@@ -2,6 +2,7 @@ import type { ExpoConfig } from "expo/config";
 
 import { BRAND_ASSET_PATHS } from "../../scripts/lib/brand-assets.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
+import { FORK_THEME_FONT_PLUGIN_FILES } from "./src/lib/forkThemeFonts.ts";
 
 type AppVariant = "development" | "preview" | "production";
 
@@ -43,17 +44,19 @@ const DEVELOPMENT_ASSETS = {
   androidNotificationColor: "#00639B",
 } as const;
 
+// Fork: the Preview build is the fork APK, so its Android icons are the Tick3d lightning icon
+// (assets/fork/tick3d-android-*.svg). iOS keeps the nightly icon.
 const PREVIEW_ASSETS = {
   appIcon: fromRepoRoot(BRAND_ASSET_PATHS.nightlyIosIconPng),
   iosIcon: fromRepoRoot(BRAND_ASSET_PATHS.nightlyIconComposerProject),
   splashIcon: fromRepoRoot(BRAND_ASSET_PATHS.nightlyIosIconPng),
-  androidAdaptiveForeground,
-  androidAdaptiveBackgroundColor: "#111533",
-  androidAdaptiveBackgroundImage: "./assets/android-icon-background-nightly.png",
-  androidSplashIcon: "./assets/android-splash-icon-nightly.png",
-  androidMonochromeIcon: "./assets/android-icon-mark.png",
-  androidNotificationIcon: "./assets/android-notification-icon.png",
-  androidNotificationColor: "#7565C7",
+  androidAdaptiveForeground: "./assets/fork/android-icon-foreground.png",
+  androidAdaptiveBackgroundColor: "#E4E7FF",
+  androidAdaptiveBackgroundImage: "./assets/fork/android-icon-background.png",
+  androidSplashIcon: "./assets/fork/android-splash-icon.png",
+  androidMonochromeIcon: "./assets/fork/android-icon-monochrome.png",
+  androidNotificationIcon: "./assets/fork/android-notification-icon.png",
+  androidNotificationColor: "#6C5CE7",
 } as const;
 
 const RELEASE_ASSETS = {
@@ -332,7 +335,12 @@ const config: ExpoConfig = {
       "expo-font",
       {
         ios: {
-          fonts: [dmSansFonts.regular, dmSansFonts.medium, dmSansFonts.bold],
+          fonts: [
+            dmSansFonts.regular,
+            dmSansFonts.medium,
+            dmSansFonts.bold,
+            ...FORK_THEME_FONT_PLUGIN_FILES.ios,
+          ],
         },
         android: {
           fonts: [
@@ -348,6 +356,7 @@ const config: ExpoConfig = {
               fontFamily: "DMSans-Bold",
               fontDefinitions: [{ path: dmSansFonts.bold, weight: 700 }],
             },
+            ...FORK_THEME_FONT_PLUGIN_FILES.android,
           ],
         },
       },

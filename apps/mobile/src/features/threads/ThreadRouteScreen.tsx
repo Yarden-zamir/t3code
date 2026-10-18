@@ -111,7 +111,7 @@ function firstRouteParam(value: string | string[] | undefined): string | null {
 
 function ThreadPane(props: { readonly children: ReactNode }) {
   return (
-    <View className="flex-1 bg-screen android:overflow-hidden android:rounded-t-[28px] android:bg-thread-canvas">
+    <View className="flex-1 bg-screen android:overflow-hidden android:rounded-t-28 android:bg-thread-canvas">
       {props.children}
     </View>
   );

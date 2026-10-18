@@ -162,11 +162,11 @@ function BranchSelectionRow(props: {
       className={cn(
         props.isFirst &&
           (Platform.OS === "android"
-            ? "overflow-hidden rounded-t-[28px]"
+            ? "overflow-hidden rounded-t-28"
             : "overflow-hidden rounded-t-2xl"),
         props.isLast &&
           (Platform.OS === "android"
-            ? "overflow-hidden rounded-b-[28px]"
+            ? "overflow-hidden rounded-b-28"
             : "overflow-hidden rounded-b-2xl"),
       )}
     >
@@ -188,7 +188,7 @@ function PickerSurface(props: { readonly children: ReactNode }) {
     <View
       className={
         Platform.OS === "android"
-          ? "overflow-hidden rounded-[28px] bg-grouped-card"
+          ? "overflow-hidden rounded-28 bg-grouped-card"
           : "overflow-hidden rounded-2xl bg-grouped-card"
       }
     >
@@ -451,7 +451,7 @@ export function BranchPickerScreen(props: {
     <View
       className={cn(
         "mb-3 overflow-hidden",
-        Platform.OS === "android" ? "rounded-[28px]" : "rounded-2xl",
+        Platform.OS === "android" ? "rounded-28" : "rounded-2xl",
       )}
     >
       <ToggleRow

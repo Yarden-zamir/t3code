@@ -347,7 +347,7 @@ export function ComposerAttachmentStrip(props: ComposerAttachmentStripProps) {
                 onPressDocument={props.onPressDocument}
               />
               <Pressable
-                className="absolute h-[22px] w-[22px] items-center justify-center rounded-[11px] bg-black/55"
+                className="absolute h-[22px] w-[22px] items-center justify-center rounded-11 bg-black/55"
                 style={{
                   top: removeButtonPlacement === "gutter" ? 0 : 4,
                   right: removeButtonPlacement === "gutter" ? 0 : 4,

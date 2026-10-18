@@ -259,7 +259,7 @@ export function ConnectionsNewRouteScreen({
             <View
               collapsable={false}
               className={cn(
-                "overflow-hidden rounded-[26px] border-continuous border bg-grouped-card",
+                "overflow-hidden rounded-26 border-continuous border bg-grouped-card",
                 pairingConnectionError ? "border-danger-foreground" : "border-transparent",
               )}
             >
@@ -322,7 +322,7 @@ function PairingScanCard(props: {
       disabled={props.cameraActive}
       onPress={props.onScanPress}
       className={cn(
-        "overflow-hidden rounded-[26px] border-continuous",
+        "overflow-hidden rounded-26 border-continuous",
         light ? "bg-white" : "bg-black",
       )}
       style={{ height: SCAN_CARD_HEIGHT }}
@@ -423,7 +423,7 @@ function T3ConnectSection() {
           accessibilityRole="button"
           disabled={!isLoaded}
           onPress={() => navigation.navigate("SettingsSheet", { screen: "SettingsAuth" })}
-          className="min-h-13 flex-row items-center gap-3 rounded-[26px] border-continuous bg-grouped-card px-4 active:opacity-70"
+          className="min-h-13 flex-row items-center gap-3 rounded-26 border-continuous bg-grouped-card px-4 active:opacity-70"
         >
           <View className="min-w-0 flex-1 py-3">
             <Text className="text-base text-foreground">Sign in to T3 Connect</Text>

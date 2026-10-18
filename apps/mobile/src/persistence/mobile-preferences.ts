@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import {
   EnvironmentId,
+  EnvironmentTheme,
   PullRequestInvolvement,
   PullRequestListFilters,
   PullRequestListState,
@@ -17,7 +18,7 @@ import {
 import type { ComposerEnterBehavior } from "../lib/composerEnterBehavior";
 import type { FollowUpBehavior } from "../lib/followUpBehavior";
 import { isMicrophoneKind, type MicrophoneEntry } from "../lib/microphonePriority";
-import { MOBILE_THEME_IDS, type MobileThemeId, type MobileThemeMode } from "../lib/mobileTheme";
+import { isMobileThemeId, type MobileThemeId, type MobileThemeMode } from "../lib/mobileTheme";
 import * as MobileDatabase from "./mobile-database";
 import * as MobileSecureStorage from "./mobile-secure-storage";
 import { MobileStorageDecodeError, MobileStorageEncodeError } from "./mobile-storage";
@@ -49,6 +50,16 @@ export type PullRequestListPreferences = typeof PullRequestListPreferences.Type;
 
 const isThreadListFilters = Schema.is(ThreadListFilters);
 const isPullRequestListPreferences = Schema.is(PullRequestListPreferences);
+const isPublishedThemes = Schema.is(Schema.Array(EnvironmentTheme));
+
+/** Fork: a scratch project is kept as `scratch`, because its id differs per environment. */
+const LastNewThreadProject = Schema.Struct({
+  environmentId: EnvironmentId,
+  projectId: Schema.String,
+  scratch: Schema.Boolean,
+});
+export type LastNewThreadProject = typeof LastNewThreadProject.Type;
+const isLastNewThreadProject = Schema.is(LastNewThreadProject);
 
 export interface Preferences {
   readonly pullRequestHideTestFiles?: boolean;
@@ -84,6 +95,12 @@ export interface Preferences {
   readonly threadListWorkingShelfExpanded?: boolean;
   readonly threadListFilters?: ThreadListFilters;
   readonly pullRequestListFilters?: PullRequestListPreferences;
+  /** Fork: the last published themes, so the app draws them before a server connects. */
+  readonly publishedThemes?: ReadonlyArray<EnvironmentTheme>;
+  /** Fork: the server `defaultTheme` that the app took last. */
+  readonly publishedDefaultThemeApplied?: string;
+  /** Fork: the project of the last new thread, for `mobileNewThreadProject: "last"`. */
+  readonly lastNewThreadProject?: LastNewThreadProject;
 }
 
 export class MobilePreferencesLoadError extends Schema.TaggedError<MobilePreferencesLoadError>()(
@@ -153,6 +170,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     threadListWorkingShelfExpanded?: boolean;
     threadListFilters?: ThreadListFilters;
     pullRequestListFilters?: PullRequestListPreferences;
+    publishedThemes?: ReadonlyArray<EnvironmentTheme>;
+    publishedDefaultThemeApplied?: string;
+    lastNewThreadProject?: LastNewThreadProject;
   } = {};
 
   if (typeof parsed.pullRequestHideTestFiles === "boolean") {
@@ -170,24 +190,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (typeof parsed.liveActivitiesEnabled === "boolean") {
     preferences.liveActivitiesEnabled = parsed.liveActivitiesEnabled;
   }
-  if (
-    typeof parsed.themeId === "string" &&
-    (MOBILE_THEME_IDS as readonly string[]).includes(parsed.themeId)
-  ) {
-    preferences.themeId = parsed.themeId as MobileThemeId;
-  }
-  if (
-    typeof parsed.lightThemeId === "string" &&
-    (MOBILE_THEME_IDS as readonly string[]).includes(parsed.lightThemeId)
-  ) {
-    preferences.lightThemeId = parsed.lightThemeId as MobileThemeId;
-  }
-  if (
-    typeof parsed.darkThemeId === "string" &&
-    (MOBILE_THEME_IDS as readonly string[]).includes(parsed.darkThemeId)
-  ) {
-    preferences.darkThemeId = parsed.darkThemeId as MobileThemeId;
-  }
+  if (isMobileThemeId(parsed.themeId)) preferences.themeId = parsed.themeId;
+  if (isMobileThemeId(parsed.lightThemeId)) preferences.lightThemeId = parsed.lightThemeId;
+  if (isMobileThemeId(parsed.darkThemeId)) preferences.darkThemeId = parsed.darkThemeId;
   if (
     parsed.themeMode === "system" ||
     parsed.themeMode === "light" ||
@@ -277,6 +282,15 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (isPullRequestListPreferences(parsed.pullRequestListFilters)) {
     preferences.pullRequestListFilters = parsed.pullRequestListFilters;
+  }
+  if (isPublishedThemes(parsed.publishedThemes)) {
+    preferences.publishedThemes = parsed.publishedThemes;
+  }
+  if (typeof parsed.publishedDefaultThemeApplied === "string") {
+    preferences.publishedDefaultThemeApplied = parsed.publishedDefaultThemeApplied;
+  }
+  if (isLastNewThreadProject(parsed.lastNewThreadProject)) {
+    preferences.lastNewThreadProject = parsed.lastNewThreadProject;
   }
   return preferences;
 }

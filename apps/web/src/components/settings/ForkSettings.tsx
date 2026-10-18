@@ -22,6 +22,10 @@ import { GlobalScriptsSettingsRows } from "./GlobalScriptsSettings";
 import { InstalledAppSettingsRow } from "./InstalledAppSettingsRow";
 import { KeybindingSyncSettingsRow } from "./KeybindingSyncSettingsRow";
 import { MachineMapSettingsRows } from "./MachinesSettings";
+import {
+  MobileNewThreadProjectSettingsRow,
+  MobilePublishedThemesSettingsRow,
+} from "./MobileAppSettings";
 import { PreferOriginRemoteSettingsRow } from "./PreferOriginRemoteSettings";
 import { PreviewLocalServerGroupsSettingsRow } from "./PreviewLocalServerGroupsSettingsRow";
 import { PullRequestFilterChipsSettingsRow } from "./PullRequestFilterChipsSettingsRow";
@@ -88,6 +92,8 @@ const FORK_SETTING_ROWS: Readonly<Record<ForkSettingRowId, ComponentType>> = {
   "preview-local-server-groups": PreviewLocalServerGroupsSettingsRow,
   "machine-map": MachineMapSettingsRows,
   "keybinding-sync": KeybindingSyncSettingsRow,
+  "mobile-published-themes": MobilePublishedThemesSettingsRow,
+  "mobile-new-thread-project": MobileNewThreadProjectSettingsRow,
 };
 
 /** Opens the row of `item` in its usual place, the way a search result does. */

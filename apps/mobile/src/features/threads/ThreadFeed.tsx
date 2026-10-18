@@ -1193,7 +1193,7 @@ function renderFeedEntry(
             />
           ) : null}
           <View
-            className="min-w-0 gap-2 rounded-[20px] px-3.5 py-2.5"
+            className="min-w-0 gap-2 rounded-20 px-3.5 py-2.5"
             style={{
               backgroundColor: userBubbleColor,
               maxWidth: props.duoColumns ? "85%" : props.userBubbleMaxWidth,
@@ -1212,7 +1212,7 @@ function renderFeedEntry(
                   attachmentId={attachment.uploadedAttachmentId}
                   name={attachment.name}
                   mimeType={attachment.mimeType}
-                  className="h-[140px] w-[180px] rounded-[14px]"
+                  className="h-[140px] w-[180px] rounded-14"
                   onPressPreview={props.onPressPreview}
                 />
               ) : attachment.type === "image" ? (
@@ -1251,8 +1251,8 @@ function renderFeedEntry(
                       mimeType={attachment.mimeType}
                       className={
                         inlineAttachmentIds.size
-                          ? "h-24 w-24 rounded-[14px] bg-user-bubble-foreground/15"
-                          : "aspect-[1.3] w-full rounded-[14px] bg-user-bubble-foreground/15"
+                          ? "h-24 w-24 rounded-14 bg-user-bubble-foreground/15"
+                          : "aspect-[1.3] w-full rounded-14 bg-user-bubble-foreground/15"
                       }
                       onPressPreview={props.onPressPreview}
                     />
@@ -1394,7 +1394,7 @@ function renderFeedEntry(
               attachmentId={attachment.id}
               name={attachment.name}
               mimeType={attachment.mimeType}
-              className="mt-1.5 aspect-[1.3] w-full rounded-[18px] bg-subtle-strong"
+              className="mt-1.5 aspect-[1.3] w-full rounded-18 bg-subtle-strong"
               onPressPreview={props.onPressPreview}
             />
           ) : isFileAttachment(attachment) ? (

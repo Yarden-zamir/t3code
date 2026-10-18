@@ -286,8 +286,8 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
       }
     >
       <View
-        className={`overflow-hidden bg-card android:rounded-[20px] ios:border ios:border-border ${
-          isInspector ? "ios:rounded-2xl ios:px-3 ios:py-1" : "ios:rounded-[22px] ios:px-4 ios:py-1"
+        className={`overflow-hidden bg-card android:rounded-20 ios:border ios:border-border ${
+          isInspector ? "ios:rounded-2xl ios:px-3 ios:py-1" : "ios:rounded-22 ios:px-4 ios:py-1"
         }`}
       >
         {sheetMenuItems.map(({ item, disabledReason }, index) => (
@@ -370,7 +370,7 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
           <Text className="px-1 text-xs font-t3-bold text-foreground-muted">
             Linked pull requests
           </Text>
-          <View className="overflow-hidden bg-card android:rounded-[20px] ios:rounded-2xl ios:border ios:border-border">
+          <View className="overflow-hidden bg-card android:rounded-20 ios:rounded-2xl ios:border ios:border-border">
             {linkedPrLines.map((line, index) => (
               <LinkedPullRequestRow
                 key={linkedPullRequestKey(line)}

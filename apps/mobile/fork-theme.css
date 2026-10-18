@@ -1,0 +1,20 @@
+/* Fork: shape tokens that a published theme sets at runtime through ScopedVariables
+   (src/lib/forkPublishedThemes.ts, publishedThemeStyleVariables). Each default keeps the stock look. */
+@theme {
+  --default-border-width: var(--theme-border-width, 1px);
+
+  /* Pixel radii of the stock design, as tokens: `rounded-20` is 20px until a theme sets a radius. */
+  --radius-3: 3px;
+  --radius-7: 7px;
+  --radius-10: 10px;
+  --radius-11: 11px;
+  --radius-12: 12px;
+  --radius-14: 14px;
+  --radius-16: 16px;
+  --radius-18: 18px;
+  --radius-20: 20px;
+  --radius-22: 22px;
+  --radius-24: 24px;
+  --radius-26: 26px;
+  --radius-28: 28px;
+}
