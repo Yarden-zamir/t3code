@@ -342,6 +342,13 @@ What New thread opens in the mobile app.
 - Back from the draft shows the project list. A share, a prompt link and "Choose a project" in the draft keep the project list.
 - **Limits:** `none` needs a server that offers threads without a project. Without one, and with `last` and no earlier new thread, the project list shows.
 
+### Camera in the mobile composer
+
+The plus button of the mobile composer, the new thread draft and question answers offers "Take Photo" next to "Photo Library" and "Choose Files".
+
+- **Works on:** mobile.
+- **Limits:** photos only, because the app asks for no microphone access. Revisit if video from the camera is needed.
+
 ### Thread card layouts
 
 Build the thread card from its elements, for desktop and web and for mobile.
