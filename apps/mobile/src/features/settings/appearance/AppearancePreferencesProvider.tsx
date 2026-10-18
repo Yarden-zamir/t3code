@@ -98,7 +98,10 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
   );
   const themeMode = normalizeMobileThemeMode(storedPreferences?.themeMode);
   const themeAppearance = themeMode === "system" ? systemColorScheme : themeMode;
-  const publishedThemes = usePublishedMobileThemes({ storedPreferences, savePreferences });
+  const { themes: publishedThemes, paletteVersion } = usePublishedMobileThemes({
+    storedPreferences,
+    savePreferences,
+  });
   const resolvedThemeIds = availableMobileThemeIds(
     resolveMobileThemeIds(storedPreferences ?? {}),
     publishedThemes,
@@ -140,8 +143,8 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
         : base;
     };
     return { light: resolve("light"), dark: resolve("dark") };
-    // Fork: `publishedThemes` changes when a server republishes a theme under the same id.
-  }, [themeIds, systemColorPalettes, publishedThemes]);
+    // Fork: `paletteVersion` changes when a server republishes a theme under the same id.
+  }, [themeIds, systemColorPalettes, paletteVersion]);
   const themeVariables = themeVariablesByAppearance[themeAppearance];
   const scopedVariables = useMemo(
     () => ({ ...themeVariables, ...publishedThemeStyleVariables(themeStyle) }),

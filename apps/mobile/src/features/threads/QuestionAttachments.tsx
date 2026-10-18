@@ -9,11 +9,7 @@ import { View } from "react-native";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ComposerAttachmentButton } from "./ComposerAttachmentButton";
 import { ComposerAttachmentStrip } from "../../components/ComposerAttachmentStrip";
-import {
-  pickComposerFiles,
-  pickComposerMedia,
-  type ComposerMediaSource,
-} from "../../lib/composerImages";
+import { pickComposerFiles, pickComposerMedia } from "../../lib/composerImages";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useNavigation } from "@react-navigation/native";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/FilePreviewModal";
@@ -135,7 +131,7 @@ export function QuestionAttachments(props: {
     props.question.id,
   );
   const attachments = drafts[key]?.attachments ?? [];
-  const pick = async (kind: ComposerMediaSource | "files") => {
+  const pick = async (kind: "media" | "files") => {
     const scope = pickerScope.current;
     changeQuestionAttachmentPreparation(key, 1);
     try {
@@ -147,7 +143,6 @@ export function QuestionAttachments(props: {
               maxBytes: capabilities?.fileAttachments?.maxUploadBytes,
             })
           : await pickComposerMedia({
-              source: kind,
               existingCount,
               maxVideoBytes: capabilities?.fileAttachments?.maxUploadBytes,
             });
@@ -175,7 +170,7 @@ export function QuestionAttachments(props: {
         <ComposerAttachmentButton
           disabled={props.disabled}
           supportsFiles={Boolean(capabilities?.fileAttachments)}
-          onPickMedia={(source) => pick(source)}
+          onPickMedia={() => pick("media")}
           onPickFiles={() => pick("files")}
         />
       ) : null}

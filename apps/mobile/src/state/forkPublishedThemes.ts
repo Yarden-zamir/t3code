@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import * as Equal from "effect/Equal";
 import { Atom } from "effect/reactivity";
-import { useEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 
 import {
   selectPublishedThemeSource,
@@ -58,18 +58,25 @@ function defaultThemePatch(
 export function usePublishedMobileThemes(input: {
   readonly storedPreferences: Preferences | null;
   readonly savePreferences: (patch: Partial<Preferences>) => void;
-}): ReadonlyArray<PublishedMobileTheme> {
+}): {
+  readonly themes: ReadonlyArray<PublishedMobileTheme>;
+  /** Grows each time the palette registry changes, so palette lookups by theme id run again. */
+  readonly paletteVersion: number;
+} {
   const { storedPreferences, savePreferences } = input;
   const source = useAtomValue(publishedThemeSourceAtom);
   const live = source.enabled === true && source.themes.length > 0 ? source.themes : null;
   const raw =
     source.enabled === false ? null : (live ?? storedPreferences?.publishedThemes ?? null);
 
-  const themes = useMemo(() => {
-    const next = (raw ?? []).map(toPublishedMobileTheme);
-    setPublishedMobileThemePalettes(new Map(next.map((theme) => [theme.id, theme.colors])));
-    return next;
-  }, [raw]);
+  const themes = useMemo(() => (raw ?? []).map(toPublishedMobileTheme), [raw]);
+  // The registry changes after the render that computed `themes`, and before the paint: the
+  // version bump renders again with the new palettes.
+  const [paletteVersion, setPaletteVersion] = useState(0);
+  useLayoutEffect(() => {
+    setPublishedMobileThemePalettes(new Map(themes.map((theme) => [theme.id, theme.colors])));
+    setPaletteVersion((version) => version + 1);
+  }, [themes]);
 
   useEffect(() => {
     if (storedPreferences === null || live === null) return;
@@ -92,5 +99,5 @@ export function usePublishedMobileThemes(input: {
     savePreferences({ ...patch, publishedDefaultThemeApplied: generation });
   }, [savePreferences, source, storedPreferences, themes]);
 
-  return themes;
+  return { themes, paletteVersion };
 }

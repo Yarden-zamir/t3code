@@ -18,6 +18,7 @@ import {
 import { getMobileUniwindThemeName } from "../../../../lib/mobileThemeRuntime";
 import { cn } from "../../../../lib/cn";
 import { useAppearancePreferences } from "../AppearancePreferencesProvider";
+import { ForkPublishedThemeCards } from "../ForkPublishedThemeCards";
 
 const APPEARANCE_MODES: ReadonlyArray<{
   readonly id: MobileThemeMode;
@@ -156,7 +157,7 @@ function ThemeCard(props: {
   );
 
   return (
-    <View className="min-w-36 flex-1 basis-[47%] gap-3 rounded-24 border border-border bg-grouped-card px-2 py-4">
+    <View className="min-w-36 flex-1 basis-[47%] gap-3 rounded-[24px] border border-border bg-grouped-card px-2 py-4">
       <Pressable
         accessibilityHint="Sets both light and dark appearances"
         accessibilityLabel={`${props.label} theme`}
@@ -165,7 +166,7 @@ function ThemeCard(props: {
           disabled: props.disabled,
           selected: props.lightSelected && props.darkSelected,
         }}
-        className="absolute inset-0 rounded-24 active:bg-subtle"
+        className="absolute inset-0 rounded-[24px] active:bg-subtle"
         disabled={props.disabled}
         onPress={props.onSelectBoth}
       />
@@ -218,8 +219,8 @@ function ModePreview(props: { readonly mode: MobileThemeMode; readonly themeIds:
   const { themeVariablesByAppearance } = useAppearancePreferences();
   if (props.mode === "system") {
     return (
-      <View className="h-24 w-14 self-center rounded-16 border-[1.5px] border-border bg-drawer p-[3px]">
-        <View className="flex-1 flex-row overflow-hidden rounded-11">
+      <View className="h-24 w-14 self-center rounded-[16px] border-[1.5px] border-border bg-drawer p-[3px]">
+        <View className="flex-1 flex-row overflow-hidden rounded-[11px]">
           <ScopedTheme theme={getMobileUniwindThemeName(props.themeIds.light, "light")}>
             <ScopedVariables variables={themeVariablesByAppearance.light}>
               <PreviewPane compact />
@@ -238,8 +239,8 @@ function ModePreview(props: { readonly mode: MobileThemeMode; readonly themeIds:
 
   return (
     <ScopedTheme theme={getMobileUniwindThemeName(props.themeIds[props.mode], props.mode)}>
-      <View className="h-24 w-14 self-center rounded-16 border-[1.5px] border-border bg-drawer p-[3px]">
-        <View className="flex-1 flex-row overflow-hidden rounded-11">
+      <View className="h-24 w-14 self-center rounded-[16px] border-[1.5px] border-border bg-drawer p-[3px]">
+        <View className="flex-1 flex-row overflow-hidden rounded-[11px]">
           <ScopedVariables variables={themeVariablesByAppearance[props.mode]}>
             <PreviewPane />
           </ScopedVariables>
@@ -264,7 +265,7 @@ function ModeCard(props: {
       accessibilityRole="radio"
       accessibilityState={{ checked: props.selected, disabled: props.disabled }}
       className={cn(
-        "min-w-0 flex-1 gap-2 rounded-24 p-2 active:scale-[0.97]",
+        "min-w-0 flex-1 gap-2 rounded-[24px] p-2 active:scale-[0.97]",
         props.selected
           ? "border-2 border-primary bg-subtle"
           : "border border-border bg-grouped-card",
@@ -299,7 +300,6 @@ export function ThemeAppearanceSection() {
     themeIds,
     themeMode,
     systemColorsAvailable,
-    publishedThemes,
   } = useAppearancePreferences();
 
   return (
@@ -341,33 +341,10 @@ export function ThemeAppearanceSection() {
         </View>
       </View>
 
-      {publishedThemes.length > 0 ? (
-        <View className="gap-3">
-          <SectionLabel>From your servers</SectionLabel>
-          <View className="flex-row flex-wrap gap-3">
-            {publishedThemes.map((theme) => (
-              <ThemeCard
-                appearances={theme.appearances}
-                disabled={!isReady}
-                key={theme.id}
-                label={theme.label}
-                darkSelected={theme.id === themeIds.dark}
-                lightSelected={theme.id === themeIds.light}
-                onSelect={(appearance) => setThemeIdForAppearance(appearance, theme.id)}
-                onSelectBoth={() => {
-                  const [only] = theme.appearances;
-                  if (theme.appearances.length === 1 && only) {
-                    setThemeIdForAppearance(only, theme.id);
-                  } else {
-                    setThemeIdForBothAppearances(theme.id);
-                  }
-                }}
-                themeId={theme.id}
-              />
-            ))}
-          </View>
-        </View>
-      ) : null}
+      <ForkPublishedThemeCards
+        renderLabel={(text) => <SectionLabel>{text}</SectionLabel>}
+        renderCard={(card) => <ThemeCard {...card} />}
+      />
     </View>
   );
 }

@@ -170,13 +170,18 @@ function publishedThemeFonts(theme: EnvironmentTheme): PublishedMobileThemeFonts
  */
 function publishedThemeStyle(theme: EnvironmentTheme): PublishedMobileThemeStyle {
   const radius = lengthToPixels(theme.radius);
+  // Only a shadow that parses goes into `boxShadow`, rebuilt from its parts.
+  const parsedShadow = theme.shadow === undefined ? null : parseThemeShadow(theme.shadow);
+  const shadow = parsedShadow
+    ? `${parsedShadow.offsetX}px ${parsedShadow.offsetY}px ${parsedShadow.radius}px ${parsedShadow.spread}px ${parsedShadow.color}`
+    : undefined;
   const borderWidth = lengthToPixels(theme.borderWidth);
   const fonts = publishedThemeFonts(theme);
   const pattern = theme.canvasPattern;
   return {
     ...(radius !== undefined ? { radius } : {}),
     ...(borderWidth !== undefined ? { borderWidth } : {}),
-    ...(theme.shadow !== undefined ? { shadow: theme.shadow } : {}),
+    ...(shadow ? { shadow } : {}),
     ...(fonts ? { fonts } : {}),
     ...(pattern === "dots" || pattern === "grid"
       ? { canvasPattern: { kind: pattern, color: nativeThemeColor(theme.canvasPatternColor) } }

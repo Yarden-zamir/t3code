@@ -503,7 +503,9 @@ export function PullRequestRouteScreen({ route }: StaticScreenProps<PullRequestP
             marginHorizontal: Platform.OS === "android" && layout.usesSplitView ? 4 : 0,
           }}
           className={
-            Platform.OS === "android" ? "overflow-hidden rounded-t-28 bg-sheet-solid" : undefined
+            Platform.OS === "android"
+              ? "overflow-hidden rounded-t-[28px] bg-sheet-solid"
+              : undefined
           }
           onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}
         >
@@ -1087,7 +1089,7 @@ export function PullRequestFileRouteScreen({
       <View
         className={
           Platform.OS === "android"
-            ? "flex-1 overflow-hidden rounded-t-28 bg-sheet-solid"
+            ? "flex-1 overflow-hidden rounded-t-[28px] bg-sheet-solid"
             : "flex-1"
         }
         collapsable={false}

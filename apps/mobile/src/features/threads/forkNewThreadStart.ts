@@ -63,21 +63,24 @@ export function useForkNewThreadStart(input: {
   }, [canStartScratch, enabled, last, mode, preferences, projects, selectProject, startScratch]);
 }
 
-/** Fork: saves the project of a new thread for `mobileNewThreadProject: "last"`. */
+/** Fork: saves the project of a new thread, only while `mobileNewThreadProject` is `last`. */
 export function useRememberNewThreadProject(): (
   project: EnvironmentProject,
   scratch: boolean,
 ) => void {
+  const mode = useAtomValue(newThreadProjectAtom);
   const savePreferences = useAtomSet(updateMobilePreferencesAtom);
   return useCallback(
-    (project, scratch) =>
+    (project, scratch) => {
+      if (mode !== "last") return;
       savePreferences({
         lastNewThreadProject: {
           environmentId: project.environmentId,
           projectId: project.id,
           scratch,
         },
-      }),
-    [savePreferences],
+      });
+    },
+    [mode, savePreferences],
   );
 }

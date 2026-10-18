@@ -22,6 +22,7 @@ import { imageMimeType } from "@t3tools/shared/image";
 import { videoMimeType } from "@t3tools/shared/video";
 import { fitComposerImage, renderPhoto } from "./composerImageFit";
 import { beginForegroundHandoff } from "./foreground-handoff";
+import { consumeCameraRequest, withCameraLauncher } from "./forkComposerCamera";
 import { uuidv4 } from "./uuid";
 import { writeFileAtomically } from "./atomic-file";
 
@@ -357,18 +358,15 @@ export async function pickComposerImages(input: { readonly existingCount: number
   };
 }
 
-/** Fork: `camera` takes one photo with the camera instead of picking from the library. */
-export type ComposerMediaSource = "library" | "camera";
-
 export async function pickComposerMedia(input: {
   readonly existingCount: number;
   readonly maxVideoBytes?: number;
-  /** The photo library when absent. */
-  readonly source?: ComposerMediaSource;
 }): Promise<{
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
   readonly error: string | null;
 }> {
+  // Fork: read before any await, see lib/forkComposerCamera.ts.
+  const camera = consumeCameraRequest();
   const remainingSlots = PROVIDER_SEND_TURN_MAX_ATTACHMENTS - input.existingCount;
   if (remainingSlots <= 0) {
     return {
@@ -386,44 +384,28 @@ export async function pickComposerMedia(input: {
       error: error instanceof Error ? error.message : "The photo library is unavailable right now.",
     };
   }
+  if (camera) imagePicker = withCameraLauncher(imagePicker);
 
   // The picker covers the Android activity, which reports the app as
   // backgrounded; the guard keeps background-triggered restarts away mid-pick.
   const endHandoff = beginForegroundHandoff();
   let result: Awaited<ReturnType<typeof imagePicker.launchImageLibraryAsync>>;
   try {
-    if (input.source === "camera") {
-      const permission = await imagePicker.requestCameraPermissionsAsync();
-      if (!permission.granted) {
-        return {
-          attachments: [],
-          error: "Camera access is off. Turn it on in the system settings of T3 Code.",
-        };
-      }
-    }
-    // Fork: the camera records no video, because the app asks for no microphone access.
-    result = await (input.source === "camera"
-      ? imagePicker.launchCameraAsync({ mediaTypes: ["images"], base64: false, quality: 1 })
-      : imagePicker.launchImageLibraryAsync({
-          mediaTypes: input.maxVideoBytes === undefined ? ["images"] : ["images", "videos"],
-          allowsMultipleSelection: true,
-          selectionLimit: remainingSlots,
-          // Bytes stay in the picker's file until we know how much of them we need. Asking for
-          // base64 here made iOS decode and re-encode every camera photo at full resolution and
-          // hand JS a 10 MB+ string, which stalled the composer for seconds.
-          base64: false,
-          quality: 1,
-          shouldDownloadFromNetwork: true,
-        }));
+    result = await imagePicker.launchImageLibraryAsync({
+      mediaTypes: input.maxVideoBytes === undefined ? ["images"] : ["images", "videos"],
+      allowsMultipleSelection: true,
+      selectionLimit: remainingSlots,
+      // Bytes stay in the picker's file until we know how much of them we need. Asking for
+      // base64 here made iOS decode and re-encode every camera photo at full resolution and
+      // hand JS a 10 MB+ string, which stalled the composer for seconds.
+      base64: false,
+      quality: 1,
+      shouldDownloadFromNetwork: true,
+    });
   } catch (error) {
     return {
       attachments: [],
-      error:
-        error instanceof Error
-          ? error.message
-          : input.source === "camera"
-            ? "Could not open the camera."
-            : "Could not open the photo library.",
+      error: error instanceof Error ? error.message : "Could not open the photo library.",
     };
   } finally {
     endHandoff();

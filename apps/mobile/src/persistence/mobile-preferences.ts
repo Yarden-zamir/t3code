@@ -18,7 +18,8 @@ import {
 import type { ComposerEnterBehavior } from "../lib/composerEnterBehavior";
 import type { FollowUpBehavior } from "../lib/followUpBehavior";
 import { isMicrophoneKind, type MicrophoneEntry } from "../lib/microphonePriority";
-import { isMobileThemeId, type MobileThemeId, type MobileThemeMode } from "../lib/mobileTheme";
+import { isPublishedMobileThemeId } from "../lib/forkPublishedThemeRegistry";
+import { MOBILE_THEME_IDS, type MobileThemeId, type MobileThemeMode } from "../lib/mobileTheme";
 import * as MobileDatabase from "./mobile-database";
 import * as MobileSecureStorage from "./mobile-secure-storage";
 import { MobileStorageDecodeError, MobileStorageEncodeError } from "./mobile-storage";
@@ -190,9 +191,27 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (typeof parsed.liveActivitiesEnabled === "boolean") {
     preferences.liveActivitiesEnabled = parsed.liveActivitiesEnabled;
   }
-  if (isMobileThemeId(parsed.themeId)) preferences.themeId = parsed.themeId;
-  if (isMobileThemeId(parsed.lightThemeId)) preferences.lightThemeId = parsed.lightThemeId;
-  if (isMobileThemeId(parsed.darkThemeId)) preferences.darkThemeId = parsed.darkThemeId;
+  if (
+    typeof parsed.themeId === "string" &&
+    ((MOBILE_THEME_IDS as readonly string[]).includes(parsed.themeId) ||
+      isPublishedMobileThemeId(parsed.themeId))
+  ) {
+    preferences.themeId = parsed.themeId as MobileThemeId;
+  }
+  if (
+    typeof parsed.lightThemeId === "string" &&
+    ((MOBILE_THEME_IDS as readonly string[]).includes(parsed.lightThemeId) ||
+      isPublishedMobileThemeId(parsed.lightThemeId))
+  ) {
+    preferences.lightThemeId = parsed.lightThemeId as MobileThemeId;
+  }
+  if (
+    typeof parsed.darkThemeId === "string" &&
+    ((MOBILE_THEME_IDS as readonly string[]).includes(parsed.darkThemeId) ||
+      isPublishedMobileThemeId(parsed.darkThemeId))
+  ) {
+    preferences.darkThemeId = parsed.darkThemeId as MobileThemeId;
+  }
   if (
     parsed.themeMode === "system" ||
     parsed.themeMode === "light" ||

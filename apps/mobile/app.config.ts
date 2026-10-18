@@ -2,6 +2,7 @@ import type { ExpoConfig } from "expo/config";
 
 import { BRAND_ASSET_PATHS } from "../../scripts/lib/brand-assets.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
+import { withForkAndroidIcon } from "./src/lib/forkAndroidIcon.ts";
 import { FORK_THEME_FONT_PLUGIN_FILES } from "./src/lib/forkThemeFonts.ts";
 
 type AppVariant = "development" | "preview" | "production";
@@ -44,19 +45,17 @@ const DEVELOPMENT_ASSETS = {
   androidNotificationColor: "#00639B",
 } as const;
 
-// Fork: the Preview build is the fork APK, so its Android icons are the Tick3d lightning icon
-// (assets/fork/tick3d-android-*.svg). iOS keeps the nightly icon.
 const PREVIEW_ASSETS = {
   appIcon: fromRepoRoot(BRAND_ASSET_PATHS.nightlyIosIconPng),
   iosIcon: fromRepoRoot(BRAND_ASSET_PATHS.nightlyIconComposerProject),
   splashIcon: fromRepoRoot(BRAND_ASSET_PATHS.nightlyIosIconPng),
-  androidAdaptiveForeground: "./assets/fork/android-icon-foreground.png",
-  androidAdaptiveBackgroundColor: "#E4E7FF",
-  androidAdaptiveBackgroundImage: "./assets/fork/android-icon-background.png",
-  androidSplashIcon: "./assets/fork/android-splash-icon.png",
-  androidMonochromeIcon: "./assets/fork/android-icon-monochrome.png",
-  androidNotificationIcon: "./assets/fork/android-notification-icon.png",
-  androidNotificationColor: "#6C5CE7",
+  androidAdaptiveForeground,
+  androidAdaptiveBackgroundColor: "#111533",
+  androidAdaptiveBackgroundImage: "./assets/android-icon-background-nightly.png",
+  androidSplashIcon: "./assets/android-splash-icon-nightly.png",
+  androidMonochromeIcon: "./assets/android-icon-mark.png",
+  androidNotificationIcon: "./assets/android-notification-icon.png",
+  androidNotificationColor: "#7565C7",
 } as const;
 
 const RELEASE_ASSETS = {
@@ -110,7 +109,10 @@ function resolveAppVariant(value: string | undefined): AppVariant {
   }
 }
 
-const variant = VARIANT_CONFIG[APP_VARIANT];
+// Fork: the fork APK (scripts/fork-android-apk.sh sets T3CODE_ANDROID_PACKAGE) gets the fork icon.
+const variant = repoEnv.T3CODE_ANDROID_PACKAGE
+  ? withForkAndroidIcon(VARIANT_CONFIG[APP_VARIANT])
+  : VARIANT_CONFIG[APP_VARIANT];
 // Fork builds (scripts/fork-android-apk.sh) install next to the store app and
 // update in place, so they set their own package and a growing version code.
 // They set the version name through upstream's T3CODE_MOBILE_VERSION.
