@@ -680,8 +680,11 @@ describe("MessagesTimeline work rows", () => {
       </div>,
     );
 
+    // Fork: subagent rows show a hoverable preview card, not a tooltip.
     const openPopup = () =>
-      document.querySelector<HTMLElement>('[data-slot="tooltip-popup"]:not([data-ending-style])');
+      document.querySelector<HTMLElement>(
+        '[data-slot="preview-card-popup"]:not([data-ending-style])',
+      );
     const rows = [
       ...screen.container.querySelectorAll<HTMLElement>('[data-v2-item-type="subagent"]'),
     ];
