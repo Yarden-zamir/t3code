@@ -164,13 +164,19 @@ it("unassigns a default shortcut and restores its condition when one is assigned
         name: "Edit shortcut for Composer: Start in Background: Unassigned",
       });
       const save = screen.getByRole("button", { name: "Save" });
+      // The pill turns into a field that takes focus after the click; keys sent earlier are lost.
+      const recording = screen.getByRole("textbox", {
+        name: "Keybinding for Composer: Start in Background",
+      });
       await unassigned.click();
+      await expect.element(recording).toHaveFocus();
       await userEvent.keyboard("{Control>}{Alt>}j{/Alt}{/Control}");
       await expect.element(save).toBeVisible();
       await userEvent.keyboard("{Escape}");
       await expect.element(save).not.toBeInTheDocument();
 
       await unassigned.click();
+      await expect.element(recording).toHaveFocus();
       await userEvent.keyboard("{Control>}{Alt>}j{/Alt}{/Control}");
       await save.click();
       expect(mutate).toHaveBeenLastCalledWith({
