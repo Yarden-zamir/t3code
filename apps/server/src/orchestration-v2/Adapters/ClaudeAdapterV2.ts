@@ -1,4 +1,5 @@
 import * as DocumentText from "../../provider/DocumentText.ts";
+import { withInlineContext } from "../ContextHandoffDelivery.ts";
 import {
   compactDynamicToolOutput,
   mcpToolResultOutput,
@@ -1531,6 +1532,45 @@ export function claudeResumeSessionAt(
   return messages.slice(0, end).findLast((message) => message.isQueuedCommand !== true)?.uuid;
 }
 
+// The CLI's own default for CLAUDE_CODE_RESUME_PROMPT, the meta prompt that re-runs a stopped turn.
+const CLAUDE_DEFAULT_RESUME_PROMPT = "Continue from where you left off.";
+// Windows caps one environment variable at 32,767 characters.
+const CLAUDE_RESUMED_STEERS_MAX_LENGTH = 16_000;
+
+/** The resume prompt that carries messages steered into the stopped turn.
+ * The pin before them branches the transcript, so without this the agent forgets them. */
+function claudeResumePrompt(messages: ReadonlyArray<ClaudeHistoryMessage>): string | undefined {
+  const end = claudeMessagesBeforeTrailingAborts(messages);
+  if (end === messages.length) return undefined;
+  const pin = messages.slice(0, end).findLastIndex((message) => message.isQueuedCommand !== true);
+  const steers = messages
+    .slice(pin + 1, end)
+    .map(({ message: { content } }) =>
+      typeof content === "string"
+        ? content
+        : Array.isArray(content)
+          ? content
+              .flatMap((block: unknown) =>
+                Predicate.isObject(block) && block.type === "text" && typeof block.text === "string"
+                  ? [block.text]
+                  : [],
+              )
+              .join("\n")
+          : "",
+    )
+    .filter((text) => text.trim() !== "");
+  if (steers.length === 0) return undefined;
+  const sent = steers.join("\n");
+  const capped =
+    sent.length > CLAUDE_RESUMED_STEERS_MAX_LENGTH
+      ? `${sent.slice(0, CLAUDE_RESUMED_STEERS_MAX_LENGTH)}…`
+      : sent;
+  return withInlineContext(
+    `Before the stop you also sent:\n${capped}`,
+    CLAUDE_DEFAULT_RESUME_PROMPT,
+  );
+}
+
 // Transcript lines can exceed 100 KB; the tail only has to reach this process's last message.
 const CLAUDE_TRANSCRIPT_TAIL_BYTES = 2 * 1024 * 1024;
 // A long terminal exchange pushes that message out of the tail; one wider read looks for it.
@@ -1769,6 +1809,7 @@ export const layerQueryRunner: Layer.Layer<
       // Jobs the agent starts inherit the thread, so port discovery can attribute their servers.
       let resumeSessionAt = sdkOptions.resumeSessionAt;
       let endsOnFailedRequest = false;
+      let resumePrompt: string | undefined;
       if (input.resume && sdkOptions.resume !== undefined) {
         const messages = yield* runClaudeWorker({
           method: "getSessionMessages",
@@ -1788,6 +1829,7 @@ export const layerQueryRunner: Layer.Layer<
         const history = messages.slice(0, boundary);
         endsOnFailedRequest = claudeHistoryEndsOnFailedRequest(history);
         resumeSessionAt = claudeResumeSessionAt(history) ?? resumeSessionAt;
+        resumePrompt = claudeResumePrompt(history);
       }
       const queryOptions = {
         ...sdkOptions,
@@ -1799,6 +1841,7 @@ export const layerQueryRunner: Layer.Layer<
             ? {
                 CLAUDE_CODE_RESUME_INTERRUPTED_TURN: "1",
                 CLAUDE_CODE_RESUME_REASON: "user_resume",
+                ...(resumePrompt === undefined ? {} : { CLAUDE_CODE_RESUME_PROMPT: resumePrompt }),
               }
             : {}),
           [PortScanner.AGENT_THREAD_ENV]: input.threadId,
