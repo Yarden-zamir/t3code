@@ -11,6 +11,7 @@ import {
   renderHistory,
   selectHistory,
 } from "@t3tools/provider-core/server/handoffBudget";
+import { isBufferedProviderNotification } from "./NotificationMailbox.ts";
 
 // A first word with a second slash is a path, not a command.
 const SLASH_COMMAND = /^\s*\/[^\s/]+(?:\s|$)/u;
@@ -20,6 +21,12 @@ export const isSlashCommandMessage = (message: {
   readonly role: string;
   readonly text: string;
 }): boolean => message.role === "user" && SLASH_COMMAND.test(message.text);
+
+/** A turn that sends no prompt: a native command, or a buffered wake whose adapter only replays provider output. */
+export const isPromptlessMessage = (
+  message: Parameters<typeof isSlashCommandMessage>[0] &
+    Parameters<typeof isBufferedProviderNotification>[0],
+): boolean => isSlashCommandMessage(message) || isBufferedProviderNotification(message);
 
 /** The provider prompt for a turn that carries inline context ahead of the user's text. */
 export const withInlineContext = (context: string, userText: string): string =>

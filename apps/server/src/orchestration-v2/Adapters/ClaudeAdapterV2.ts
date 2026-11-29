@@ -1457,6 +1457,7 @@ const decodeClaudeHistoryMessages = Schema.decodeUnknownEffect(
         type: Schema.String,
         uuid: Schema.String,
         message: Schema.Struct({ content: Schema.Unknown, model: Schema.optional(Schema.Unknown) }),
+        isQueuedCommand: Schema.optional(Schema.Boolean),
       }),
     ),
   ),
@@ -1466,6 +1467,8 @@ interface ClaudeHistoryMessage {
   readonly type: string;
   readonly uuid: string;
   readonly message: { readonly content: unknown; readonly model?: unknown };
+  // A message steered into a running turn. Its uuid is the queued prompt's id, not a transcript line.
+  readonly isQueuedCommand?: boolean | undefined;
 }
 
 // The placeholder reply the CLI records for a failed request.
@@ -1523,7 +1526,9 @@ export function claudeResumeSessionAt(
   messages: ReadonlyArray<ClaudeHistoryMessage>,
 ): string | undefined {
   const end = claudeMessagesBeforeTrailingAborts(messages);
-  return end === messages.length ? undefined : messages[end - 1]?.uuid;
+  if (end === messages.length) return undefined;
+  // `--resume-session-at` accepts only transcript line uuids, so pin before steered messages.
+  return messages.slice(0, end).findLast((message) => message.isQueuedCommand !== true)?.uuid;
 }
 
 // Transcript lines can exceed 100 KB; the tail only has to reach this process's last message.
