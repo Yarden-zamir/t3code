@@ -297,6 +297,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
           // A fresh message starts its own turn: it may skip compaction, but not steer into a turn.
           canPromoteToSteer:
             (workflow?.canPromoteToSteer ?? false) &&
+            !queuedRuns[index]!.stopBlocksPromotion &&
             (run.freshContext !== true || workflow?.promoteSkipsCompaction === true),
           // Fork: the server refuses to start a usage-limited queue, and mobile cannot continue it.
           canSendNow: workflow?.canSendNow === true && !workflow.heldByUsageLimit,

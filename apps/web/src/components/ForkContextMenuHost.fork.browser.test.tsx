@@ -53,6 +53,11 @@ function openMenu() {
   return selection;
 }
 
+// Base UI moves focus into the popup after it shows, and keys sent before that are lost.
+async function expectMenuFocused() {
+  await expect.element(page.getByRole("menu")).toHaveFocus();
+}
+
 describe("ForkContextMenuHost", () => {
   it("leaves menus to the caller until the host mounts", () => {
     setup();
@@ -91,7 +96,7 @@ describe("ForkContextMenuHost", () => {
     setup();
     await using _screen = await render(<ForkContextMenuHost />);
     void requestForkContextMenu(BINDABLE_ITEMS, { x: 300, y: 300 });
-    await expect.element(page.getByRole("menu")).toBeVisible();
+    await expectMenuFocused();
 
     await userEvent.keyboard("{ArrowDown}{ContextMenu}");
     await expect.element(page.getByRole("menuitem", { name: "Keybindings…" })).toBeVisible();
@@ -116,7 +121,7 @@ describe("ForkContextMenuHost", () => {
     const { openKeybindings } = setup();
     await using _screen = await render(<ForkContextMenuHost />);
     const selection = requestForkContextMenu(BINDABLE_ITEMS, { x: 300, y: 300 });
-    await expect.element(page.getByRole("menu")).toBeVisible();
+    await expectMenuFocused();
     const rename = page.getByRole("menuitem", { name: /^Rename/ });
 
     await userEvent.keyboard("{ArrowDown}{Shift>}{F10}{/Shift}");
@@ -169,7 +174,7 @@ describe("ForkContextMenuHost", () => {
     const invoker = focusInvoker();
     const selection = openMenu();
 
-    await expect.element(page.getByRole("menu")).toBeVisible();
+    await expectMenuFocused();
     await expect.element(page.getByText("Thread")).toBeVisible();
     await expect
       .element(page.getByRole("menuitem", { name: "Tomorrow, Thu 9:00 AM" }))
@@ -186,7 +191,7 @@ describe("ForkContextMenuHost", () => {
     setup();
     await using _screen = await render(<ForkContextMenuHost />);
     const selection = openMenu();
-    await expect.element(page.getByRole("menu")).toBeVisible();
+    await expectMenuFocused();
 
     await userEvent.keyboard("{Escape}");
 
@@ -199,7 +204,7 @@ describe("ForkContextMenuHost", () => {
     await using _screen = await render(<ForkContextMenuHost />);
     const selection = openMenu();
 
-    await expect.element(page.getByRole("menu")).toBeVisible();
+    await expectMenuFocused();
     await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}");
     await userEvent.click(page.getByRole("menuitemcheckbox", { name: "Tab two" }));
 
