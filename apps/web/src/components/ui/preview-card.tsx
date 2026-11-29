@@ -62,8 +62,8 @@ function PreviewCardTrigger<Payload>({
   );
 }
 
-// A hoverable card that flips onto the next row takes the pointer from it; keeping its side
-// shifts it over its own row instead.
+// A hoverable card that flips onto the next row takes the pointer from it. Keeping its side
+// shifts it over its own row instead, and at the top edge also over part of the next row.
 const ROW_COLLISION_AVOIDANCE = { side: "shift", align: "shift" } as const;
 
 const PreviewCardGroupContext = createContext<PreviewCardPrimitive.Handle<ReactNode> | null>(null);

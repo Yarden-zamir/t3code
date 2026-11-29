@@ -585,7 +585,8 @@ function SubagentTimelineLink(props: {
     <PreviewCardRow
       delay={200}
       popup={
-        <ThreadHoverCardPopup collisionAvoidance={ROW_COLLISION_AVOIDANCE}>
+        // The right end: a card shifted down at the top edge leaves the next row's title free.
+        <ThreadHoverCardPopup align="end" collisionAvoidance={ROW_COLLISION_AVOIDANCE}>
           <SubagentTimelineTooltip
             {...props}
             open={open ? () => open("primary") : null}
