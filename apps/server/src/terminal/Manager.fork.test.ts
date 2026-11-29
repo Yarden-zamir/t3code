@@ -149,9 +149,7 @@ const summaryQueue = (manager: TerminalManager.TerminalManager["Service"]) =>
     );
     yield* Effect.addFinalizer(() => Effect.sync(unsubscribe));
     const next = (matches: (summary: TerminalSummary) => boolean): Effect.Effect<TerminalSummary> =>
-      Queue.take(queue).pipe(
-        Effect.flatMap((summary) => (matches(summary) ? Effect.succeed(summary) : next(matches))),
-      );
+      Queue.take(queue).pipe(Effect.filterOrElse(matches, () => next(matches)));
     return next;
   });
 
