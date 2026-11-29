@@ -434,8 +434,8 @@ export const layerDefault = layer.pipe(
 );
 
 export const makeSweep = Effect.fn("ForkWorktreeArtifacts.makeSweep")(function* (guards: {
-  readonly hasTerminal: (cwd: string) => boolean;
-  readonly terminals?: () => ReadonlyArray<TerminalSummary>;
+  readonly hasTerminal: (cwd: string) => Effect.Effect<boolean>;
+  readonly terminals?: Effect.Effect<ReadonlyArray<TerminalSummary>>;
   readonly idle: (
     thread: OrchestrationV2ThreadShell,
     now: number,
@@ -592,8 +592,9 @@ export const makeSweep = Effect.fn("ForkWorktreeArtifacts.makeSweep")(function* 
             return "thread is running or has queued or pending work";
           if ((yield* setups.get(current.id))?.phase === "running")
             return "T3-known setup is running for this worktree";
-          if (guards.hasTerminal(cwd) || guards.hasTerminal(canonicalCwd)) return "open terminal";
-          for (const terminal of guards.terminals?.() ?? []) {
+          if ((yield* guards.hasTerminal(cwd)) || (yield* guards.hasTerminal(canonicalCwd)))
+            return "open terminal";
+          for (const terminal of guards.terminals === undefined ? [] : yield* guards.terminals) {
             if (terminal.status !== "running" && terminal.status !== "starting") continue;
             if (
               terminal.worktreePath !== null &&
