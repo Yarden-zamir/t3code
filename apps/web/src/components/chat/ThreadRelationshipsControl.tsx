@@ -98,7 +98,7 @@ import { openSideThread, resolveThreadOpenRoute } from "../../lib/sideChatPane";
 
 import { Menu, MenuPopup } from "../ui/menu";
 import { PreviewCard, PreviewCardTrigger } from "../ui/preview-card";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { toastManager } from "../ui/toast";
 import { Spinner } from "../ui/spinner";
@@ -887,11 +887,11 @@ export function ThreadRelationshipsPanel(props: {
         threadId,
       isSubagent,
     });
-    const provider = providers?.find(
-      (entry) =>
-        entry.instanceId === (agent?.providerInstanceId ?? node?.thread?.providerInstanceId),
-    );
-    const providerDriver = agent?.driver ?? provider?.driver;
+    const childSelection = agent?.origin === "app_owned" ? node?.thread?.modelSelection : undefined;
+    const providerInstanceId =
+      childSelection?.instanceId ?? agent?.providerInstanceId ?? node?.thread?.providerInstanceId;
+    const provider = providers?.find((entry) => entry.instanceId === providerInstanceId);
+    const providerDriver = provider?.driver ?? agent?.driver;
     const canStopWorkflow =
       canOperateWorkflow &&
       workflowGroup?.workflow.status === "running" &&
@@ -911,10 +911,10 @@ export function ThreadRelationshipsPanel(props: {
       <ThreadHoverCardPopup side="left">
         <SubagentTooltipContent
           title={threadTitle}
-          model={agent.model}
-          providerInstanceId={agent.providerInstanceId}
+          model={childSelection?.model ?? agent.model}
+          providerInstanceId={childSelection?.instanceId ?? agent.providerInstanceId}
           origin={agent.origin}
-          modelSelection={agent.modelSelection}
+          modelSelection={childSelection ?? agent.modelSelection}
           provider={provider}
           providers={providers}
           driver={providerDriver}
@@ -1122,7 +1122,7 @@ export function ThreadRelationshipsPanel(props: {
     : [];
 
   return (
-    <>
+    <TooltipProvider>
       {lineageVisible ? (
         <ThreadDetailsSection
           headingId="thread-details-lineage-heading"
@@ -1219,6 +1219,6 @@ export function ThreadRelationshipsPanel(props: {
           </ThreadLineageGroup>
         </ThreadDetailsSection>
       ) : null}
-    </>
+    </TooltipProvider>
   );
 }

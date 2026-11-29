@@ -307,6 +307,16 @@ describe("pressure levels", () => {
     expect(HostResources.roundCoarsely(0)).toBe(0);
   });
 
+  it("keeps a listed agent's small CPU use above zero cores", () => {
+    const agents = [
+      { threadId: null, agent: "codex", memoryBytes: 900 * MiB, cpuCores: 3.2 },
+      { threadId: null, agent: "preview-browser", memoryBytes: 400 * MiB, cpuCores: 0.2 },
+    ];
+    expect(HostResources.heaviestAgents(agents, "cpu").map((agent) => agent.cpuCores)).toEqual([
+      3, 0.5,
+    ]);
+  });
+
   it("ranks agents by exact size, so close ones cannot push out the largest", () => {
     // All four round to 3,328 MiB; the largest comes last.
     const agents = [3_201, 3_202, 3_203, 3_204].map((size) => ({
@@ -469,6 +479,42 @@ describe("HostResources pressure on Linux", () => {
       expect(second?.heaviestAgents).toEqual([
         { threadId: "thread-1", agent: "claude", memoryBytes: 960 * MiB, cpuCores: 3 },
       ]);
+    }).pipe(Effect.provide(pressured({}))),
+  );
+
+  it.effect("stamps when each severe episode began, so a new one is told apart", () =>
+    Effect.gen(function* () {
+      setup();
+      const hostResources = yield* HostResources.HostResources;
+      const starts: Array<number | undefined> = [];
+      for (let sample = 0; sample < 4; sample++) {
+        yield* TestClock.adjust("5 seconds");
+        starts.push((yield* hostResources.readPressure).severeSince?.cpu);
+      }
+      expect(starts).toEqual([5_000, 5_000, undefined, 20_000]);
+    }).pipe(
+      Effect.provide(
+        pressured({
+          "/proc/pressure/cpu": [
+            "some avg10=90.00 avg60=75.00\nfull avg10=0.00 avg60=0.00\n",
+            "some avg10=90.00 avg60=75.00\nfull avg10=0.00 avg60=0.00\n",
+            "some avg10=0.00 avg60=0.00\nfull avg10=0.00 avg60=0.00\n",
+            "some avg10=90.00 avg60=75.00\nfull avg10=0.00 avg60=0.00\n",
+          ],
+        }),
+      ),
+    ),
+  );
+
+  it.effect("starts a new episode after a gap nobody sampled", () =>
+    Effect.gen(function* () {
+      setup();
+      const hostResources = yield* HostResources.HostResources;
+      yield* TestClock.adjust("5 seconds");
+      const first = (yield* hostResources.readPressure).severeSince?.cpu;
+      yield* TestClock.adjust("1 minute");
+      const afterGap = (yield* hostResources.readPressure).severeSince?.cpu;
+      expect([first, afterGap]).toEqual([5_000, 65_000]);
     }).pipe(Effect.provide(pressured({}))),
   );
 

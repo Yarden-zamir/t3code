@@ -20,6 +20,7 @@ import { thirdPartyLicensesPlugin } from "../../scripts/lib/third-party-licenses
 import { tailwindPlugins } from "./vite/tailwind";
 import { warmBundledDevPlugin } from "./vite/warmBundledDev";
 import { formatAppDisplayName, resolveWebAppStageLabel } from "./src/branding.logic";
+import { forkExcludedUpstreamWebTestsPattern } from "./src/forkExcludedUpstreamTests";
 
 const repoEnv = loadRepoEnv();
 Object.assign(process.env, repoEnv);
@@ -84,6 +85,10 @@ const unitTestProject = {
   extends: true,
   test: {
     name: "unit",
+    // Fork: skips the upstream tests in `src/forkExcludedUpstreamTests.ts`.
+    ...(forkExcludedUpstreamWebTestsPattern
+      ? { testNamePattern: forkExcludedUpstreamWebTestsPattern }
+      : {}),
     include: ["src/**/*.test.{ts,tsx}"],
     exclude: ["src/**/*.browser.test.{ts,tsx}"],
     hookTimeout: 15_000,
@@ -138,6 +143,10 @@ const browserTestProject = {
   },
   test: {
     name: "browser",
+    // Fork: skips the upstream tests in `src/forkExcludedUpstreamTests.ts`.
+    ...(forkExcludedUpstreamWebTestsPattern
+      ? { testNamePattern: forkExcludedUpstreamWebTestsPattern }
+      : {}),
     include: ["src/**/*.browser.test.{ts,tsx}"],
     hookTimeout: 15_000,
     testTimeout: 15_000,

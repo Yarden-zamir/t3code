@@ -37,6 +37,7 @@ const SHARED_ONLY_SETTINGS: Readonly<Record<SettingScope, ReadonlyArray<string>>
     "defaultProjectScripts",
     "defaultRuntimeMode",
     "defaultThreadEnvMode",
+    "disabledSkills",
     "easDeviceHosts",
     "enableAgentBrowserAccess",
     "enableAgentDeviceAccess",

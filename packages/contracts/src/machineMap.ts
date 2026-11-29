@@ -110,6 +110,7 @@ const MACHINE_LOCAL_SERVER_SETTINGS = [
   "offeredSourceControlProviders",
   "usageLimitSources",
   "cloudSpeechCredentials",
+  "mcpServers",
   "textGenerators",
   // Paths on the file system of this machine.
   "worktreesDirectory",
