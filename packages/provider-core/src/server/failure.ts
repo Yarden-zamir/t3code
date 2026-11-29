@@ -40,6 +40,7 @@ export class ContextHandoffBackgroundWorkError extends Schema.TaggedError<Contex
 
 export const MAX_PROVIDER_FAILURE_MESSAGE_LENGTH = 4_096;
 const MAX_PROVIDER_FAILURE_CODE_LENGTH = 128;
+const MAX_PROVIDER_ERROR_RESULT_LENGTH = 500;
 
 const DEFAULT_PROVIDER_FAILURE_MESSAGE = "Provider turn failed.";
 
@@ -214,6 +215,21 @@ function curatedCauseMessages(cause: unknown): {
               "T3 could not confirm whether conversation history reached the provider. Retry the turn to recover the session.",
             category: categoryMessage(),
           };
+        case "ClaudeAgentSdkQueryRunnerError": {
+          // The SDK marks the CLI's own error result; exit errors carry stderr and stay hidden.
+          const sdkError = (cause as Record<string, unknown>).cause;
+          const result = stringField(sdkError, "message");
+          if (
+            category !== undefined &&
+            typeof sdkError === "object" &&
+            (sdkError as Record<string, unknown>).errorClass === "error_result" &&
+            result !== undefined
+          ) {
+            const firstLine = result.split("\n", 1)[0]!.replace(/\.+$/u, "");
+            reason ??= boundedText(firstLine, MAX_PROVIDER_ERROR_RESULT_LENGTH);
+          }
+          break;
+        }
         case "ProviderAdapterProtocolError": {
           const typedReason = (cause as Record<string, unknown>).reason;
           if (
