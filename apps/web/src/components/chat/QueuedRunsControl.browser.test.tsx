@@ -487,6 +487,7 @@ it("shares the hover tooltip between Remove and Edit and keeps it when Edit is d
   );
   await userEvent.hover(editButton);
   await act(() => vi.advanceTimersByTime(1));
-  expect(page.getByText("Edit in the composer").element()).toBeVisible();
+  // Fork: the tooltip also shows the shortcut chip after its text.
+  expect(page.getByText(/^Edit in the composer/).element()).toBeVisible();
   expect(page.getByText("Remove from queue").query()).toBeNull();
 });
