@@ -16,7 +16,6 @@ import type {
   ProjectId,
   ServerSettings,
   ServerSettingsError,
-  TerminalSummary,
   WorktreeCleanupRules,
   StorageCleanupReport,
   ThreadId,
@@ -348,14 +347,7 @@ const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const taskFolders = yield* TaskFolders.TaskFolders;
-  const liveTerminals = new Map<string, Map<string, TerminalSummary>>();
   const orphanSizes = new Map<string, number | null>();
-  const noteTerminal = (terminal: TerminalSummary) => {
-    const threadTerminals =
-      liveTerminals.get(terminal.threadId) ?? new Map<string, TerminalSummary>();
-    threadTerminals.set(terminal.terminalId, terminal);
-    liveTerminals.set(terminal.threadId, threadTerminals);
-  };
 
   const isWindows = yield* HostProcess.isWindows;
   const pathKey = (target: string) => {
@@ -371,24 +363,26 @@ const make = Effect.gen(function* () {
       !path.isAbsolute(relative)
     );
   };
-  // Fork: a sync check for the artifact sweep; the worktree sweep below uses its own effectful one.
+  // Fork: the terminal check of the artifact sweep. The worktree sweep below has its own check.
   const hasTerminalAt = (worktreePath: string) =>
-    [...liveTerminals.values()]
-      .flatMap((entries) => [...entries.values()])
-      .some((terminal) => {
-        if (terminal.status !== "starting" && terminal.status !== "running") return false;
-        const cwd = path.resolve(terminal.cwd);
-        return (
-          (terminal.worktreePath !== null &&
-            pathKey(terminal.worktreePath) === pathKey(worktreePath)) ||
-          pathKey(cwd) === pathKey(worktreePath) ||
-          inside(worktreePath, cwd)
-        );
-      });
+    terminals.listMetadata.pipe(
+      Effect.map((summaries) =>
+        summaries.some((terminal) => {
+          if (terminal.status !== "starting" && terminal.status !== "running") return false;
+          const cwd = path.resolve(terminal.cwd);
+          return (
+            (terminal.worktreePath !== null &&
+              pathKey(terminal.worktreePath) === pathKey(worktreePath)) ||
+            pathKey(cwd) === pathKey(worktreePath) ||
+            inside(worktreePath, cwd)
+          );
+        }),
+      ),
+    );
 
   const cleanWorktreeArtifacts = yield* ForkWorktreeArtifacts.makeSweep({
     hasTerminal: hasTerminalAt,
-    terminals: () => [...liveTerminals.values()].flatMap((entries) => [...entries.values()]),
+    terminals: terminals.listMetadata,
     idle: storageCleanupThreadIdle,
     activityAt: storageCleanupActivityAt,
   }).pipe(Effect.provide(ForkWorktreeArtifacts.layerDefault));
@@ -1402,9 +1396,7 @@ const make = Effect.gen(function* () {
       );
     });
     const hasTerminal = Effect.fnUntraced(function* (worktreePaths: ReadonlyArray<string>) {
-      for (const terminal of [...liveTerminals.values()].flatMap((entries) => [
-        ...entries.values(),
-      ])) {
+      for (const terminal of yield* terminals.listMetadata) {
         if (terminal.status !== "starting" && terminal.status !== "running") continue;
         if (
           (terminal.worktreePath !== null &&
@@ -2354,21 +2346,6 @@ const make = Effect.gen(function* () {
   });
 
   const start = Effect.fn("StorageCleanup.start")(function* () {
-    const unsubscribe = yield* terminals.subscribeMetadata((event) =>
-      Effect.sync(() => {
-        if (event.type === "snapshot") {
-          liveTerminals.clear();
-          for (const terminal of event.terminals) noteTerminal(terminal);
-        } else if (event.type === "upsert") {
-          noteTerminal(event.terminal);
-        } else {
-          const threadTerminals = liveTerminals.get(event.threadId);
-          threadTerminals?.delete(event.terminalId);
-          if (threadTerminals?.size === 0) liveTerminals.delete(event.threadId);
-        }
-      }),
-    );
-    yield* Effect.addFinalizer(() => Effect.sync(unsubscribe));
     const changes = yield* settingsService.subscribeChanges;
     const events = engine.streamDomainEvents;
     let lastSettings = yield* settingsService.getSettings.pipe(Effect.orDie);
