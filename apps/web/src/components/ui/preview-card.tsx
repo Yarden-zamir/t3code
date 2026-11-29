@@ -1,5 +1,5 @@
 import { PreviewCard as PreviewCardPrimitive } from "@base-ui/react/preview-card";
-import { createContext, use, useRef, useState, type RefObject } from "react";
+import { createContext, use, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { cn } from "~/lib/utils";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
@@ -40,11 +40,11 @@ function PreviewCard<Payload>(props: PreviewCardPrimitive.Root.Props<Payload>) {
   );
 }
 
-function PreviewCardTrigger({
+function PreviewCardTrigger<Payload>({
   delay = OPEN_DELAY,
   closeDelay = CLOSE_DELAY,
   ...props
-}: PreviewCardPrimitive.Trigger.Props) {
+}: PreviewCardPrimitive.Trigger.Props<Payload>) {
   const card = use(PreviewCardActionsContext);
   return (
     <PreviewCardPrimitive.Trigger
@@ -56,9 +56,43 @@ function PreviewCardTrigger({
       // a panel, so the card leaves with it.
       onClick={(event) => {
         props.onClick?.(event);
-        card?.actionsRef.current?.close();
+        (props.handle ?? card?.actionsRef.current)?.close();
       }}
     />
+  );
+}
+
+// A hoverable card that flips onto the next row takes the pointer from it. Keeping its side
+// shifts it over its own row instead, and at the top edge also over part of the next row.
+const ROW_COLLISION_AVOIDANCE = { side: "shift", align: "shift" } as const;
+
+const PreviewCardGroupContext = createContext<PreviewCardPrimitive.Handle<ReactNode> | null>(null);
+
+/** One card for a list of rows, so the next row's card opens at once and replaces it. */
+function PreviewCardGroup({ children }: { children: ReactNode }) {
+  const [handle] = useState(() => PreviewCardPrimitive.createHandle<ReactNode>());
+  return (
+    <PreviewCardGroupContext value={handle}>
+      {children}
+      <PreviewCard handle={handle}>{({ payload }) => payload}</PreviewCard>
+    </PreviewCardGroupContext>
+  );
+}
+
+/** A row's card: the enclosing PreviewCardGroup's, or a card of its own outside a group. */
+function PreviewCardRow({
+  popup,
+  ...props
+}: Omit<PreviewCardPrimitive.Trigger.Props<ReactNode>, "handle" | "payload"> & {
+  popup: ReactNode;
+}) {
+  const handle = use(PreviewCardGroupContext);
+  if (handle !== null) return <PreviewCardTrigger {...props} handle={handle} payload={popup} />;
+  return (
+    <PreviewCard>
+      <PreviewCardTrigger {...props} />
+      {popup}
+    </PreviewCard>
   );
 }
 
@@ -67,12 +101,14 @@ function PreviewCardPopup({
   align = "start",
   side = "top",
   sideOffset = 6,
+  collisionAvoidance,
   variant = "default",
   ...props
 }: PreviewCardPrimitive.Popup.Props & {
   align?: PreviewCardPrimitive.Positioner.Props["align"];
   side?: PreviewCardPrimitive.Positioner.Props["side"];
   sideOffset?: PreviewCardPrimitive.Positioner.Props["sideOffset"];
+  collisionAvoidance?: PreviewCardPrimitive.Positioner.Props["collisionAvoidance"];
   variant?: "default" | "glass";
 }) {
   const titlebarHeight = useNativeTitlebarHeight();
@@ -83,6 +119,7 @@ function PreviewCardPopup({
       <PreviewCardPrimitive.Positioner
         align={align}
         className="z-[140] max-w-(--available-width)"
+        collisionAvoidance={collisionAvoidance}
         collisionPadding={{
           top: COLLISION_PADDING + titlebarHeight,
           right: COLLISION_PADDING,
@@ -111,4 +148,11 @@ function PreviewCardPopup({
   );
 }
 
-export { PreviewCard, PreviewCardPopup, PreviewCardTrigger };
+export {
+  PreviewCard,
+  PreviewCardGroup,
+  PreviewCardPopup,
+  PreviewCardRow,
+  PreviewCardTrigger,
+  ROW_COLLISION_AVOIDANCE,
+};

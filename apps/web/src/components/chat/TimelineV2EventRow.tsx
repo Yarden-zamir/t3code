@@ -17,6 +17,7 @@ import { LinkRequestCard } from "./LinkRequestCard";
 import { SecretRequestCard } from "./SecretRequestCard";
 import { TimelineRowCtx, type TimelineRow } from "./timelineRowContext";
 import { subagentGroupTiming } from "./TimelineV2EventRow.logic";
+import { PreviewCardGroup } from "../ui/preview-card";
 
 export function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "event" }> }) {
   const ctx = use(TimelineRowCtx);
@@ -163,15 +164,17 @@ const V2SubagentGroup = memo(function V2SubagentGroup({
         <CollapsiblePanel animate={false}>
           {expanded ? (
             <div className="mt-1 mb-1 rounded-lg border border-border/60 bg-card/30 p-1">
-              {members.map((item) => (
-                <V2LifecycleRow
-                  environmentId={ctx.activeThreadEnvironmentId}
-                  key={item.id}
-                  item={item}
-                  runs={ctx.runs}
-                  onOpenThread={ctx.onOpenThread}
-                />
-              ))}
+              <PreviewCardGroup>
+                {members.map((item) => (
+                  <V2LifecycleRow
+                    environmentId={ctx.activeThreadEnvironmentId}
+                    key={item.id}
+                    item={item}
+                    runs={ctx.runs}
+                    onOpenThread={ctx.onOpenThread}
+                  />
+                ))}
+              </PreviewCardGroup>
             </div>
           ) : null}
         </CollapsiblePanel>
