@@ -262,6 +262,89 @@ it.effect("resumes a session whose history exceeds the status-probe output limit
   }).pipe(Effect.provide(Layer.merge(realQueryRunner, NodeServices.layer))),
 );
 
+const steeredSession = (steers: ReadonlyArray<unknown>) => {
+  const line = (index: number, fields: object) => ({
+    uuid: `aaaaaaaa-0000-4000-8000-00000000000${index}`,
+    parentUuid: index === 1 ? null : `aaaaaaaa-0000-4000-8000-00000000000${index - 1}`,
+    sessionId: FORK_SESSION_ID,
+    cwd: "/repo",
+    isSidechain: false,
+    timestamp: `2026-10-01T00:00:0${index}.000Z`,
+    ...fields,
+  });
+  return [
+    line(1, { type: "user", message: { role: "user", content: "Run the task" } }),
+    line(2, {
+      type: "assistant",
+      message: { role: "assistant", content: [{ type: "text", text: "Working" }] },
+    }),
+    // Claude Code stores a message steered into a running turn as a queued_command attachment.
+    ...steers.map((prompt, index) =>
+      line(3 + index, {
+        type: "attachment",
+        attachment: {
+          type: "queued_command",
+          prompt,
+          source_uuid: `bbbbbbbb-0000-4000-8000-00000000000${index + 1}`,
+        },
+      }),
+    ),
+    line(3 + steers.length, {
+      type: "user",
+      message: { role: "user", content: [{ type: "text", text: "[Request interrupted by user]" }] },
+    }),
+  ];
+};
+
+it.effect.each([
+  {
+    name: "steered messages as a user prompt",
+    steers: ["do all of it", [{ type: "text", text: "and this too" }]],
+    prompt: "do all of it\n\nand this too\n\nContinue from where you left off.",
+    resumeEnv: {
+      CLAUDE_CODE_RESUME_INTERRUPTED_TURN: undefined,
+      CLAUDE_CODE_RESUME_REASON: undefined,
+    },
+  },
+  {
+    name: "no steered messages as the CLI's resume",
+    steers: [],
+    prompt: undefined,
+    resumeEnv: {
+      CLAUDE_CODE_RESUME_INTERRUPTED_TURN: "1",
+      CLAUDE_CODE_RESUME_REASON: "user_resume",
+    },
+  },
+])("resumes a stopped turn with $name", ({ steers, prompt, resumeEnv }) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const configDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-claude-steers-" });
+    yield* writeClaudeSession(configDir, steeredSession(steers));
+    const querySpy = vi
+      .spyOn(ClaudeSdk, "query")
+      .mockImplementation(() => ({ close: vi.fn() }) as unknown as ClaudeSdk.Query);
+    yield* Effect.addFinalizer(() => Effect.sync(() => querySpy.mockRestore()));
+    const runner = yield* ClaudeAgentSdkQueryRunner;
+    const { mcpServers: _mcpServers, ...options } = resumedMcpQueryInput.options;
+    const session = yield* runner.open({
+      ...resumedMcpQueryInput,
+      resume: true,
+      options: { ...options, cwd: "/repo", env: { ...process.env, CLAUDE_CONFIG_DIR: configDir } },
+    });
+    yield* Effect.addFinalizer(() => session.close.pipe(Effect.orDie));
+    const opened = querySpy.mock.calls[0]?.[0].options;
+    assert.equal(opened?.resumeSessionAt, "aaaaaaaa-0000-4000-8000-000000000002");
+    assert.equal(session.resumePrompt, prompt);
+    assert.deepEqual(
+      {
+        CLAUDE_CODE_RESUME_INTERRUPTED_TURN: opened?.env?.CLAUDE_CODE_RESUME_INTERRUPTED_TURN,
+        CLAUDE_CODE_RESUME_REASON: opened?.env?.CLAUDE_CODE_RESUME_REASON,
+      },
+      resumeEnv,
+    );
+  }).pipe(Effect.provide(Layer.merge(realQueryRunner, NodeServices.layer))),
+);
+
 it.effect("reopens a stalled MCP registration before delivering the resumed prompt", () =>
   Effect.gen(function* () {
     const registrationStarted = Promise.withResolvers<void>();

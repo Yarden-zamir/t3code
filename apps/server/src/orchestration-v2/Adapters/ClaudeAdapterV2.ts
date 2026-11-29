@@ -812,6 +812,8 @@ export interface ClaudeAgentSdkQueryOpenInput {
 }
 
 export interface ClaudeAgentSdkQuerySession {
+  /** Text a resumed query sends as its prompt, for messages steered into the stopped turn. */
+  readonly resumePrompt?: string;
   readonly messages: Stream.Stream<SDKMessage, ClaudeAgentSdkQueryRunnerError>;
   readonly offer: (
     message: SDKUserMessage,
@@ -1531,6 +1533,33 @@ export function claudeResumeSessionAt(
   return messages.slice(0, end).findLast((message) => message.isQueuedCommand !== true)?.uuid;
 }
 
+/** The user prompt that resumes a turn with messages steered into it, or none without steers.
+ * The pin before them branches the transcript, so without this the agent forgets them. */
+function claudeResumePrompt(messages: ReadonlyArray<ClaudeHistoryMessage>): string | undefined {
+  const end = claudeMessagesBeforeTrailingAborts(messages);
+  if (end === messages.length) return undefined;
+  const pin = messages.slice(0, end).findLastIndex((message) => message.isQueuedCommand !== true);
+  // Image-only steers have no text, so they are dropped.
+  const steers = messages
+    .slice(pin + 1, end)
+    .map(({ message: { content } }) =>
+      typeof content === "string"
+        ? content
+        : Array.isArray(content)
+          ? content
+              .flatMap((block: unknown) =>
+                Predicate.isObject(block) && block.type === "text" && typeof block.text === "string"
+                  ? [block.text]
+                  : [],
+              )
+              .join("\n")
+          : "",
+    )
+    .filter((text) => text.trim() !== "");
+  if (steers.length === 0) return undefined;
+  return [...steers, "Continue from where you left off."].join("\n\n");
+}
+
 // Transcript lines can exceed 100 KB; the tail only has to reach this process's last message.
 const CLAUDE_TRANSCRIPT_TAIL_BYTES = 2 * 1024 * 1024;
 // A long terminal exchange pushes that message out of the tail; one wider read looks for it.
@@ -1769,6 +1798,7 @@ export const layerQueryRunner: Layer.Layer<
       // Jobs the agent starts inherit the thread, so port discovery can attribute their servers.
       let resumeSessionAt = sdkOptions.resumeSessionAt;
       let endsOnFailedRequest = false;
+      let resumePrompt: string | undefined;
       if (input.resume && sdkOptions.resume !== undefined) {
         const messages = yield* runClaudeWorker({
           method: "getSessionMessages",
@@ -1788,6 +1818,7 @@ export const layerQueryRunner: Layer.Layer<
         const history = messages.slice(0, boundary);
         endsOnFailedRequest = claudeHistoryEndsOnFailedRequest(history);
         resumeSessionAt = claudeResumeSessionAt(history) ?? resumeSessionAt;
+        resumePrompt = claudeResumePrompt(history);
       }
       const queryOptions = {
         ...sdkOptions,
@@ -1795,7 +1826,8 @@ export const layerQueryRunner: Layer.Layer<
         env: {
           ...(sdkOptions.env ?? hostEnvironment),
           // The CLI would re-run a failed request by itself, then run the resume prompt as a second turn.
-          ...(input.resume && !endsOnFailedRequest
+          // After a user stop it re-runs nothing, so steers go as a real prompt instead.
+          ...(input.resume && !endsOnFailedRequest && resumePrompt === undefined
             ? {
                 CLAUDE_CODE_RESUME_INTERRUPTED_TURN: "1",
                 CLAUDE_CODE_RESUME_REASON: "user_resume",
@@ -1988,6 +2020,7 @@ export const layerQueryRunner: Layer.Layer<
       );
 
       return {
+        ...(resumePrompt === undefined ? {} : { resumePrompt }),
         messages: Stream.fromAsyncIterable(
           claudeQueryMessages(queryRuntime),
           (cause) => cause,
@@ -14803,47 +14836,56 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             const appContext = turnInput.appContext ?? [];
             const delivered = deliveredAppContext.get(nativeThreadId);
             let appContextSent = false;
-            const userMessage =
-              promptUuid === null
+            const typedMessage =
+              promptUuid === null || turnInput.resume
                 ? null
-                : turnInput.resume
-                  ? {
-                      type: "user" as const,
-                      message: { role: "user" as const, content: [] },
-                      parent_tool_use_id: null,
-                      uuid: promptUuid,
-                    }
-                  : yield* makeClaudeUserMessageWithAttachments({
-                      text: promptText,
-                      // Mentions in inline handoff history are history, not this turn's skill.
-                      ...(turnInput.inlineContextLength === undefined
-                        ? {}
-                        : {
-                            skillMentionsFrom:
-                              promptText.length -
-                              turnInput.message.text.slice(turnInput.inlineContextLength).trimEnd()
-                                .length,
-                          }),
-                      attachments: turnInput.message.attachments,
-                      attachmentsDir,
-                      fileSystem,
-                      pdfReservation,
-                      ...(skills === undefined ? {} : { skills }),
-                      uuid: promptUuid,
-                    }).pipe(
-                      Effect.map((message) => {
-                        const withContext = withClaudeAppContext(
-                          message,
-                          unseenClaudeAppContext(appContext, delivered),
-                          pdfReservation,
-                        );
-                        appContextSent = withContext !== message;
-                        return withContext;
-                      }),
-                      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-                      Effect.provideService(Path.Path, path),
-                    );
+                : yield* makeClaudeUserMessageWithAttachments({
+                    text: promptText,
+                    // Mentions in inline handoff history are history, not this turn's skill.
+                    ...(turnInput.inlineContextLength === undefined
+                      ? {}
+                      : {
+                          skillMentionsFrom:
+                            promptText.length -
+                            turnInput.message.text.slice(turnInput.inlineContextLength).trimEnd()
+                              .length,
+                        }),
+                    attachments: turnInput.message.attachments,
+                    attachmentsDir,
+                    fileSystem,
+                    pdfReservation,
+                    ...(skills === undefined ? {} : { skills }),
+                    uuid: promptUuid,
+                  }).pipe(
+                    Effect.map((message) => {
+                      const withContext = withClaudeAppContext(
+                        message,
+                        unseenClaudeAppContext(appContext, delivered),
+                        pdfReservation,
+                      );
+                      appContextSent = withContext !== message;
+                      return withContext;
+                    }),
+                    Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+                    Effect.provideService(Path.Path, path),
+                  );
             const querySession = yield* openQuery(turnInput, nativeThreadId, queryPolicy);
+            const resumePrompt = querySession.query.resumePrompt;
+            const userMessage =
+              promptUuid === null || !turnInput.resume
+                ? typedMessage
+                : {
+                    type: "user" as const,
+                    message: {
+                      role: "user" as const,
+                      content:
+                        resumePrompt === undefined
+                          ? []
+                          : [{ type: "text" as const, text: resumePrompt }],
+                    },
+                    parent_tool_use_id: null,
+                    uuid: promptUuid,
+                  };
             yield* applySessionTitle(querySession.query, nativeThreadId, turnInput.appThread.title);
             const autoCompactWindow = yield* resolveAutoCompactWindow(
               querySession.settingsCwd,
@@ -15147,6 +15189,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             if (userMessage !== null) {
               yield* sdkMessageLock.withPermits(1)(
                 Effect.gen(function* () {
+                  // A buffered background result replayed above can end this turn first; a resume
+                  // prompt that carries steers is then not sent. Revisit if that resume loses steers.
                   if ((yield* Ref.get(activeTurn)) === context) yield* offerUserMessage;
                 }),
               );

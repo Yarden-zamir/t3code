@@ -283,7 +283,7 @@ it("shows Claude's error result, not its exit output, in a start failure", () =>
     }).message;
   const resultError = Object.assign(
     new Error(
-      "Claude Code returned an error result: No message found with message.uuid of: queued-1.\nsecond line",
+      "Claude Code returned an error result: No message found with message.uuid of: queued-1.\r\nsecond line",
     ),
     { errorClass: "error_result" },
   );
