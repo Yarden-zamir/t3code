@@ -298,13 +298,24 @@ const steeredSession = (steers: ReadonlyArray<unknown>) => {
 
 it.effect.each([
   {
-    name: "steered messages",
+    name: "steered messages as a user prompt",
     steers: ["do all of it", [{ type: "text", text: "and this too" }]],
-    prompt:
-      "Before the stop you also sent:\ndo all of it\nand this too\n\nUser message:\nContinue from where you left off.",
+    prompt: "do all of it\n\nand this too\n\nContinue from where you left off.",
+    resumeEnv: {
+      CLAUDE_CODE_RESUME_INTERRUPTED_TURN: undefined,
+      CLAUDE_CODE_RESUME_REASON: undefined,
+    },
   },
-  { name: "no steered messages", steers: [], prompt: undefined },
-])("resumes a stopped turn with $name in its resume prompt", ({ steers, prompt }) =>
+  {
+    name: "no steered messages as the CLI's resume",
+    steers: [],
+    prompt: undefined,
+    resumeEnv: {
+      CLAUDE_CODE_RESUME_INTERRUPTED_TURN: "1",
+      CLAUDE_CODE_RESUME_REASON: "user_resume",
+    },
+  },
+])("resumes a stopped turn with $name", ({ steers, prompt, resumeEnv }) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const configDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-claude-steers-" });
@@ -323,7 +334,14 @@ it.effect.each([
     yield* Effect.addFinalizer(() => session.close.pipe(Effect.orDie));
     const opened = querySpy.mock.calls[0]?.[0].options;
     assert.equal(opened?.resumeSessionAt, "aaaaaaaa-0000-4000-8000-000000000002");
-    assert.equal(opened?.env?.CLAUDE_CODE_RESUME_PROMPT, prompt);
+    assert.equal(session.resumePrompt, prompt);
+    assert.deepEqual(
+      {
+        CLAUDE_CODE_RESUME_INTERRUPTED_TURN: opened?.env?.CLAUDE_CODE_RESUME_INTERRUPTED_TURN,
+        CLAUDE_CODE_RESUME_REASON: opened?.env?.CLAUDE_CODE_RESUME_REASON,
+      },
+      resumeEnv,
+    );
   }).pipe(Effect.provide(Layer.merge(realQueryRunner, NodeServices.layer))),
 );
 
