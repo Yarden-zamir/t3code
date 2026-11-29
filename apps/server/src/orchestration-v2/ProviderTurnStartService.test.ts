@@ -476,6 +476,8 @@ it.each([
 
 function makeLocalCommandHarness(input: {
   readonly text: string;
+  /** Opens a working session, the one side chat cases use. */
+  readonly opensSession?: boolean;
   readonly manualContinuation?: boolean;
   readonly nativeResumeUnsupported?: boolean;
   readonly steeringRestart?: boolean;
@@ -1196,7 +1198,7 @@ function makeLocalCommandHarness(input: {
           startTurn(ProviderAdapter.resumeTurnInput(input)),
   };
   const open = vi.fn(() =>
-    input.sideChat !== undefined
+    input.sideChat !== undefined || input.opensSession === true
       ? Effect.succeed(sideChatSession as never)
       : input.interruptOpen === true
         ? Effect.interrupt
@@ -1232,7 +1234,7 @@ function makeLocalCommandHarness(input: {
       input: RunExecutionService.RunExecutionServiceV2StartRootRunInput,
     ) => Effect.Effect<void, RunExecutionService.RunExecutionServiceV2Error>
   >((runInput) =>
-    input.sideChat !== undefined
+    input.sideChat !== undefined || input.opensSession === true
       ? (runInput.resume
           ? runInput.session.resumeTurn!({
               ...runInput,
@@ -2614,6 +2616,74 @@ effectIt.effect.each([
           delivery: { nativeThreadId: "side-chat-native", status: "inline" },
         },
       ]);
+    }),
+);
+
+effectIt.effect.each(["current", "earlier"] as const)(
+  "a buffered wake sends no prompt, so the next prompted turn gets its inline history: %s run",
+  (target) =>
+    Effect.gen(function* () {
+      const wakeText = "Background task completed.";
+      const harness = makeLocalCommandHarness({
+        text: target === "current" ? wakeText : "hello?",
+        opensSession: true,
+      });
+      const projection = harness.projection();
+      const current = projection.runs.at(-1)!;
+      const wakeMessage = {
+        ...projection.messages.at(-1)!,
+        id: MessageId.make(target === "current" ? current.userMessageId : "wake-message"),
+        text: wakeText,
+        createdBy: "agent" as const,
+        creationSource: "provider" as const,
+        notification: {
+          source: { kind: "background_task" as const },
+          outcome: "updated" as const,
+          summary: "Background activity updated",
+        },
+      };
+      const wakeRun = {
+        ...current,
+        id: RunId.make("wake-run"),
+        ordinal: 1,
+        userMessageId: wakeMessage.id,
+        status: "completed" as const,
+        completedAt: projection.updatedAt,
+      };
+      harness.setProjection({
+        ...projection,
+        runs: target === "current" ? projection.runs : [wakeRun, current],
+        messages: target === "current" ? [wakeMessage] : [wakeMessage, ...projection.messages],
+        contextHandoffs: [
+          {
+            id: ContextHandoffId.make("resume-fallback-summary"),
+            threadId: projection.thread.id,
+            targetRunId: target === "current" ? current.id : wakeRun.id,
+            fromProviderThreadIds: [current.providerThreadId!],
+            toProviderThreadId: current.providerThreadId!,
+            coveredRunOrdinals: { from: 1, to: 1 },
+            strategy: "full_thread_summary",
+            status: "ready",
+            summaryMessageId: null,
+            summaryText: "THREAD_SUMMARY",
+            createdByProviderInstanceId: null,
+            createdAt: projection.updatedAt,
+            updatedAt: projection.updatedAt,
+          },
+        ],
+      });
+
+      yield* harness.start;
+
+      const text = harness.startTurn.mock.calls[0]?.[0].message.text;
+      const [handoff] = harness.projection().contextHandoffs;
+      if (target === "current") {
+        expect(text).toBe(wakeText);
+        expect(handoff?.delivery).toBeUndefined();
+      } else {
+        expect(text).toContain("THREAD_SUMMARY");
+        expect(handoff?.delivery?.status).toBe("inline");
+      }
     }),
 );
 
