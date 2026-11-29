@@ -225,7 +225,9 @@ function curatedCauseMessages(cause: unknown): {
             (sdkError as Record<string, unknown>).errorClass === "error_result" &&
             result !== undefined
           ) {
-            const firstLine = result.split("\n", 1)[0]!.replace(/\.+$/u, "");
+            let firstLine = result.split("\n", 1)[0]!;
+            if (firstLine.endsWith("\r")) firstLine = firstLine.slice(0, -1);
+            while (firstLine.endsWith(".")) firstLine = firstLine.slice(0, -1);
             reason ??= boundedText(firstLine, MAX_PROVIDER_ERROR_RESULT_LENGTH);
           }
           break;
