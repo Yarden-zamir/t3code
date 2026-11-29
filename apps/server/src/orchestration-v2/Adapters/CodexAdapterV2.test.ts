@@ -3376,6 +3376,12 @@ describe("CodexAdapterV2 post-settle continuation", () => {
                       params: {
                         config: {
                           ...CodexAdapterV2.CODEX_THREAD_CONFIG,
+                          // Fork (MM-1920): the thread's shells get its credential.
+                          "shell_environment_policy.set.T3_ACP_MCP_ENDPOINT":
+                            "http://127.0.0.1:43123/mcp",
+                          "shell_environment_policy.set.T3_ACP_MCP_AUTHORIZATION":
+                            "Bearer secret-codex-token",
+                          "shell_environment_policy.set.KITSHN_ATTEST": "t3:secret-codex-token",
                           skills: { config: [{ name: "grill-me", enabled: false }] },
                         },
                       },
