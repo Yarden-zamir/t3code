@@ -15189,6 +15189,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             if (userMessage !== null) {
               yield* sdkMessageLock.withPermits(1)(
                 Effect.gen(function* () {
+                  // A buffered background result replayed above can end this turn first; a resume
+                  // prompt that carries steers is then not sent. Revisit if that resume loses steers.
                   if ((yield* Ref.get(activeTurn)) === context) yield* offerUserMessage;
                 }),
               );
