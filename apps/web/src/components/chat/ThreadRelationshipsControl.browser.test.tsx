@@ -452,6 +452,8 @@ it("shows the current Fast mode while a child runs and after its shell is omitte
   state.family = { snapshotSequence: 1, threads: [childShell(true)] };
   await screen.rerender(panel());
   await screen.getByRole("button", { name: /Previous agents/ }).click();
+  // The card of the running row closes after a delay, and it still says Fast mode on.
+  await expect.element(popup).not.toBeInTheDocument();
   await userEvent.hover(screen.getByText(title, { exact: true }));
   await expect.element(fast).toBeInTheDocument();
 });
