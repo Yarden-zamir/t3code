@@ -75,7 +75,7 @@ import {
   MessageSquareIcon,
 } from "lucide-react";
 
-import { PreviewCard, PreviewCardTrigger } from "../ui/preview-card";
+import { PreviewCardRow, ROW_COLLISION_AVOIDANCE } from "../ui/preview-card";
 
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -582,45 +582,47 @@ function SubagentTimelineLink(props: {
   const className =
     "group/subagent flex w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left";
   return (
-    <PreviewCard>
-      <PreviewCardTrigger
-        delay={200}
-        render={
-          open === null ? (
-            <div data-v2-item-type="subagent" aria-description={statusLabel} className={className}>
-              {content}
-            </div>
-          ) : (
-            <button
-              type="button"
-              data-v2-item-type="subagent"
-              aria-label={gt("Open {title}", { title: props.title })}
-              aria-description={statusLabel}
-              {...trigger(open, { panel })}
-              className={cn(
-                className,
-                "cursor-pointer transition-colors hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
-              )}
-            >
-              {content}
-            </button>
-          )
-        }
-      />
-      <ThreadHoverCardPopup>
-        <SubagentTimelineTooltip
-          {...props}
-          open={open ? () => open("primary") : null}
-          remote={remote}
-          elapsed={agent ? <AgentElapsed agent={projectedSubagentsToRuntime([agent])[0]!} /> : null}
-          model={agent?.model ?? null}
-          modelSelection={agent?.modelSelection}
-          status={liveStatus}
-          result={agent?.result ?? props.result}
-          progress={agent?.progress ?? props.progress}
-        />
-      </ThreadHoverCardPopup>
-    </PreviewCard>
+    <PreviewCardRow
+      delay={200}
+      popup={
+        <ThreadHoverCardPopup collisionAvoidance={ROW_COLLISION_AVOIDANCE}>
+          <SubagentTimelineTooltip
+            {...props}
+            open={open ? () => open("primary") : null}
+            remote={remote}
+            elapsed={
+              agent ? <AgentElapsed agent={projectedSubagentsToRuntime([agent])[0]!} /> : null
+            }
+            model={agent?.model ?? null}
+            modelSelection={agent?.modelSelection}
+            status={liveStatus}
+            result={agent?.result ?? props.result}
+            progress={agent?.progress ?? props.progress}
+          />
+        </ThreadHoverCardPopup>
+      }
+      render={
+        open === null ? (
+          <div data-v2-item-type="subagent" aria-description={statusLabel} className={className}>
+            {content}
+          </div>
+        ) : (
+          <button
+            type="button"
+            data-v2-item-type="subagent"
+            aria-label={gt("Open {title}", { title: props.title })}
+            aria-description={statusLabel}
+            {...trigger(open, { panel })}
+            className={cn(
+              className,
+              "cursor-pointer transition-colors hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+            )}
+          >
+            {content}
+          </button>
+        )
+      }
+    />
   );
 }
 

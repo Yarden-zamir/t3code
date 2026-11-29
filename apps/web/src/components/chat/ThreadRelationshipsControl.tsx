@@ -97,7 +97,7 @@ import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { openSideThread, resolveThreadOpenRoute } from "../../lib/sideChatPane";
 
 import { Menu, MenuPopup } from "../ui/menu";
-import { PreviewCard, PreviewCardTrigger } from "../ui/preview-card";
+import { PreviewCardGroup, PreviewCardRow, ROW_COLLISION_AVOIDANCE } from "../ui/preview-card";
 import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { toastManager } from "../ui/toast";
@@ -271,12 +271,9 @@ function RelationshipHover({
 }) {
   if (card) {
     return (
-      <PreviewCard>
-        <PreviewCardTrigger delay={200} render={render}>
-          {children}
-        </PreviewCardTrigger>
-        {popup}
-      </PreviewCard>
+      <PreviewCardRow delay={200} render={render} popup={popup}>
+        {children}
+      </PreviewCardRow>
     );
   }
   return (
@@ -908,7 +905,7 @@ export function ThreadRelationshipsPanel(props: {
         ? trigger((intent) => openSideThreadRow(threadId, intent))
         : { onClick: () => openThread(threadId) };
     const relationshipPopup = agent ? (
-      <ThreadHoverCardPopup side="left">
+      <ThreadHoverCardPopup side="left" collisionAvoidance={ROW_COLLISION_AVOIDANCE}>
         <SubagentTooltipContent
           title={threadTitle}
           model={childSelection?.model ?? agent.model}
@@ -944,7 +941,7 @@ export function ThreadRelationshipsPanel(props: {
         />
       </ThreadHoverCardPopup>
     ) : (
-      <TooltipPopup side="left">
+      <TooltipPopup side="left" collisionAvoidance={ROW_COLLISION_AVOIDANCE}>
         <LineageTooltipContent title={threadTitle} hint={hint} />
       </TooltipPopup>
     );
@@ -1122,7 +1119,7 @@ export function ThreadRelationshipsPanel(props: {
     : [];
 
   return (
-    <TooltipProvider>
+    <RowHoverProvider>
       {lineageVisible ? (
         <ThreadDetailsSection
           headingId="thread-details-lineage-heading"
@@ -1219,6 +1216,15 @@ export function ThreadRelationshipsPanel(props: {
           </ThreadLineageGroup>
         </ThreadDetailsSection>
       ) : null}
+    </RowHoverProvider>
+  );
+}
+
+/** Fork: rows share one tooltip delay and one card, so the next row's popup opens at once. */
+function RowHoverProvider({ children }: { readonly children: ReactNode }) {
+  return (
+    <TooltipProvider>
+      <PreviewCardGroup>{children}</PreviewCardGroup>
     </TooltipProvider>
   );
 }
