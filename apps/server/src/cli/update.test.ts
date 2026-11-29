@@ -88,14 +88,15 @@ it.effect(
       const authHeaders: Array<string | undefined> = [];
       const httpClient = HttpClient.make((request) => {
         authHeaders.push(request.headers.authorization);
+        const assets = [{ name: CLI_RELEASE_CHECKSUMS_FILE }];
         const releases =
           request.headers.authorization === "Bearer cli-token"
             ? [
-                { tag_name: "v1.2.5", draft: true },
-                { tag_name: "v1.2.5-preview.20261112.4603", draft: true },
-                { tag_name: "v1.2.4" },
+                { tag_name: "v1.2.5", draft: true, assets },
+                { tag_name: "v1.2.5-preview.20261112.4603", draft: true, assets },
+                { tag_name: "v1.2.4", assets },
               ]
-            : [{ tag_name: "v1.2.4" }];
+            : [{ tag_name: "v1.2.4", assets }];
         return Effect.succeed(HttpClientResponse.fromWeb(request, Response.json(releases)));
       });
 
