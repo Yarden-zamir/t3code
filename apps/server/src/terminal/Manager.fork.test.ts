@@ -17,6 +17,7 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
@@ -136,6 +137,21 @@ const createManager = (options: {
 
 const errorMessagesOf = (events: ReadonlyArray<TerminalEvent>) =>
   events.flatMap((event) => (event.type === "error" ? [event.message] : []));
+
+// The metadata stream sends the state at delivery, so a test waits for the state it expects.
+const summaryQueue = (manager: TerminalManager.TerminalManager["Service"]) =>
+  Effect.gen(function* () {
+    const queue = yield* Queue.unbounded<TerminalSummary>();
+    const unsubscribe = yield* manager.subscribeMetadata((event) =>
+      event.type === "upsert"
+        ? Queue.offer(queue, event.terminal).pipe(Effect.asVoid)
+        : Effect.void,
+    );
+    yield* Effect.addFinalizer(() => Effect.sync(unsubscribe));
+    const next = (matches: (summary: TerminalSummary) => boolean): Effect.Effect<TerminalSummary> =>
+      Queue.take(queue).pipe(Effect.filterOrElse(matches, () => next(matches)));
+    return next;
+  });
 
 const threadScreen = (shell: string): TerminalOpenInput => ({
   threadId: "thread-1",
@@ -311,13 +327,7 @@ it.layer(
         forkShells: [{ name: "bash", path: "/bin/bash" }],
         forkShellIntegration: () => ({ type: "failed", notice: "[terminal] no hook files\r\n" }),
       });
-      const summaries: Array<TerminalSummary> = [];
-      const unsubscribe = yield* manager.subscribeMetadata((event) =>
-        Effect.sync(() => {
-          if (event.type === "upsert") summaries.push(event.terminal);
-        }),
-      );
-      yield* Effect.addFinalizer(() => Effect.sync(unsubscribe));
+      const nextSummary = yield* summaryQueue(manager);
 
       const snapshot = yield* manager.open(threadScreen("bash"));
 
@@ -325,8 +335,8 @@ it.layer(
       expect(pty.spawnInputs[0]?.args ?? []).not.toContain("--integrated");
       expect(snapshot.history).toContain("[terminal] no hook files");
       // The shell reports no state, as a shell without support for the hook.
-      expect(summaries.at(-1)?.status).toBe("running");
-      expect(summaries.at(-1)?.shell).toBeUndefined();
+      const summary = yield* nextSummary((terminal) => terminal.status === "running");
+      expect(summary.shell).toBeUndefined();
     }),
   );
 
@@ -381,6 +391,14 @@ it.layer(
         // The history file is written after a debounce, and the move waits for that write.
         yield* TestClock.adjust("1 second");
 
+        const removed = yield* Deferred.make<string>();
+        const unsubscribe = yield* manager.subscribeMetadata((event) =>
+          event.type === "remove"
+            ? Deferred.succeed(removed, `${event.threadId}/${event.terminalId}`).pipe(Effect.asVoid)
+            : Effect.void,
+        );
+        yield* Effect.addFinalizer(() => Effect.sync(unsubscribe));
+
         const screen = { ...threadScreenWithoutShell, threadId: "terminal-1" };
         const prepared: Array<string | null> = [];
         yield* manager.forkMoveSession({
@@ -391,6 +409,7 @@ it.layer(
         });
 
         expect(prepared).toEqual([null]);
+        expect(yield* Deferred.await(removed)).toBe("chat-1/term-2");
         // The thread screen attaches to the same process, with the output of the drawer.
         const snapshot = yield* manager.open(screen);
         expect(pty.spawnInputs).toHaveLength(1);
@@ -498,34 +517,20 @@ it.layer(
       const { manager, pty } = yield* createManager({
         forkShellIntegration: (candidate, env) => ({ type: "hooked", candidate, env }),
       });
-      const summaries: Array<TerminalSummary> = [];
-      // The end of the command is the prompt that follows a running state. A command this short
-      // raises no attention (`terminalShellState.test.ts` covers the attention rules).
-      const ended = yield* Deferred.make<void>();
-      const unsubscribe = yield* manager.subscribeMetadata((event) => {
-        if (event.type !== "upsert") return Effect.void;
-        summaries.push(event.terminal);
-        return event.terminal.shell === "prompt" &&
-          summaries.some((summary) => summary.shell === "running")
-          ? Deferred.succeed(ended, undefined).pipe(Effect.asVoid)
-          : Effect.void;
-      });
-      yield* Effect.addFinalizer(() => Effect.sync(unsubscribe));
+      // A command this short raises no attention (`terminalShellState.test.ts` covers the
+      // attention rules).
+      const nextSummary = yield* summaryQueue(manager);
 
       yield* manager.open(threadScreenWithoutShell);
+      expect((yield* nextSummary(() => true)).shell).toBe("starting");
       const shell = pty.processes[0];
       shell?.emit("\u001b]133;A\u0007");
       shell?.emit("\u001b]133;C\u0007out\r\n");
+      const running = yield* nextSummary((terminal) => terminal.shell === "running");
+      expect(running.hasRunningSubprocess).toBe(true);
       shell?.emit("\u001b]133;D;3\u0007\u001b]133;A\u0007");
-      yield* Deferred.await(ended);
-
-      expect(summaries[0]?.shell).toBe("starting");
-      expect(
-        summaries.some((summary) => summary.shell === "running" && summary.hasRunningSubprocess),
-      ).toBe(true);
-      const last = summaries.at(-1);
-      expect(last?.shell).toBe("prompt");
-      expect(last?.hasRunningSubprocess).toBe(false);
+      const ended = yield* nextSummary((terminal) => terminal.shell === "prompt");
+      expect(ended.hasRunningSubprocess).toBe(false);
     }),
   );
 

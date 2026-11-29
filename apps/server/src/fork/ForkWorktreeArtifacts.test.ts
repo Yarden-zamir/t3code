@@ -650,8 +650,8 @@ it.effect(
         ]);
       }) as unknown as SqlClient.SqlClient;
       const sweep = yield* Artifacts.makeSweep({
-        hasTerminal: () => terminal,
-        terminals: () =>
+        hasTerminal: () => Effect.sync(() => terminal),
+        terminals: Effect.sync(() =>
           terminalCwd === null
             ? []
             : [
@@ -669,6 +669,7 @@ it.effect(
                   updatedAt: "2026-10-19T00:00:00Z",
                 },
               ],
+        ),
         idle: storageCleanupThreadIdle,
         activityAt: storageCleanupActivityAt,
       }).pipe(

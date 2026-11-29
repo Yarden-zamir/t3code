@@ -85,7 +85,10 @@ it("keeps the next subagent row's title clear of a card opened at the top edge",
     { container },
   );
   await screen.getByRole("button", { name: /Worked for/ }).click();
-  await screen.getByRole("button", { name: "2 subagents", exact: true }).click();
+  const toggle = screen.getByRole("button", { name: "2 subagents", exact: true });
+  await toggle.click();
+  // The shift below moves a row under a pointer left here, and that row's card would open.
+  await userEvent.unhover(toggle);
   // Row 1 moves to y 64, as in the review capture: the card has no room above it.
   container.style.transform = "translateY(-49px)";
   using _timers = fakeTimers();
