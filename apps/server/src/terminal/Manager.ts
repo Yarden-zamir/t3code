@@ -3391,7 +3391,12 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         advanceEventSequence(session);
         return [undefined, state] as const;
       });
-      yield* persistHistory(session.threadId, session.terminalId, session.history);
+      // One worker writes every history, so waiting here would queue this error behind a slow
+      // write of another terminal. A cold open drains this key before it reads the file.
+      yield* persistWorker.enqueue(toSessionKey(session.threadId, session.terminalId), {
+        history: session.history,
+        immediate: true,
+      });
       yield* unregisterTerminal({
         threadId: session.threadId,
         terminalId: session.terminalId,
