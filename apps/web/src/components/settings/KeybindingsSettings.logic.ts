@@ -156,6 +156,11 @@ export function parseWhenExpressionDraft(
   return { ok: true, value: ast };
 }
 
+export const KEYBINDING_SOURCE_LABELS = {
+  Custom: msg("Custom", { $context: "keybinding source badge" }),
+  Project: msg("Project", { $context: "keybinding source badge" }),
+};
+
 function sourceForBinding(binding: ResolvedKeybindingRule): KeybindingSource {
   if (String(binding.command).startsWith("script.")) {
     const source: KeybindingSource = "Project";
@@ -471,7 +476,9 @@ export function filterKeybindingRows(
         .toLowerCase()
         .includes(normalizedQuery) ||
       row.when.toLowerCase().includes(normalizedQuery) ||
-      row.source.toLowerCase().includes(normalizedQuery)
+      row.source.toLowerCase().includes(normalizedQuery) ||
+      (row.source !== "Default" &&
+        resolve(KEYBINDING_SOURCE_LABELS[row.source]).toLowerCase().includes(normalizedQuery))
     );
   });
 }
