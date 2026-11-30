@@ -7,7 +7,10 @@ import {
   OrchestrationV2DispatchCommandError,
   ThreadId,
 } from "@t3tools/contracts";
-import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
+import {
+  assistantCitationLabel,
+  serializeAssistantCitation,
+} from "@t3tools/shared/assistantCitations";
 import {
   formatComposerContextReference,
   toComposerContextId,
@@ -234,7 +237,10 @@ it("links queued assistant quotes to their source and preserves the citation whe
     ],
   });
 
-  const commentedChip = page.getByRole("link", { name: `View cited assistant text: ${comment}` });
+  const commentedChip = page.getByRole("link", {
+    // Fork: a commented chip shows the quote and its comment.
+    name: `View cited assistant text: ${assistantCitationLabel({ ...citation, comment })}`,
+  });
   await expect.element(commentedChip).toBeVisible();
   expect(commentedChip.element().getAttribute("href")).toMatch(
     /^\/environment%3Alinked\/thread%3Atest#assistant-citation=/,

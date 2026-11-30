@@ -353,7 +353,9 @@ export function QueuedRunsControl({
               aria-posinset={position + 1}
               aria-setsize={items.length}
               aria-current={isEditing ? "true" : undefined}
-              {...objectMenuProps([{ label: gt("Copy text"), value: previewText }])}
+              {...objectMenuProps([
+                { label: gt("Copy text"), value: assistantCitationsToPlainText(previewText) },
+              ])}
               {...objectMenuActionsProps}
               className="group/queued flex w-full flex-col items-end gap-1"
             >
