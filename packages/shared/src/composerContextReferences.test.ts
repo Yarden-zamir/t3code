@@ -458,6 +458,7 @@ describe("provider projection", () => {
     expect(projected).toContain("environmentId: environment-vps");
     // Fork: links are machine map arrows (composerContextReferences.fork.test.ts).
     expect(projected).toContain("arrows on the machine map");
+    expect(projected).toContain("pass this environmentId to t3_thread_handoff");
     expect(projected).not.toMatch(/https?:/);
   });
 
