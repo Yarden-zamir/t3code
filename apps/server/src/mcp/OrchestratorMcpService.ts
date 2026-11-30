@@ -1041,14 +1041,12 @@ function threadPullRequests(
 }
 
 // Awaited background work keeps a thread live after its turn ends, as auto-settle and the sidebar treat it.
-function threadStatus(
-  activeStatus: OrchestratorMcpThreadListItem["status"] | null | undefined,
-  settledStatus: OrchestratorMcpThreadListItem["status"],
-  pendingBackgroundTasks: OrchestrationV2ThreadShell["pendingBackgroundTasks"],
-) {
-  if (activeStatus != null) return activeStatus;
-  if (settledStatus === "failed") return settledStatus;
-  return backgroundWorkHoldsCompletion(pendingBackgroundTasks ?? []) ? "waiting" : settledStatus;
+function threadStatus(shell: OrchestrationV2ThreadShell): OrchestratorMcpThreadListItem["status"] {
+  if (shell.activityRunStatus != null) return shell.activityRunStatus;
+  if (shell.status === "failed") return shell.status;
+  return backgroundWorkHoldsCompletion(shell.pendingBackgroundTasks ?? [])
+    ? "waiting"
+    : shell.status;
 }
 
 const LIVE_LISTED_THREAD_STATUSES: ReadonlySet<OrchestratorMcpThreadListItem["status"]> = new Set([
@@ -1058,10 +1056,6 @@ const LIVE_LISTED_THREAD_STATUSES: ReadonlySet<OrchestratorMcpThreadListItem["st
   "running",
   "waiting",
 ]);
-
-function listedThreadStatus(shell: OrchestrationV2ThreadShell) {
-  return threadStatus(shell.activityRunStatus, shell.status, shell.pendingBackgroundTasks);
-}
 
 function listItemFromShell(
   scope: McpInvocationScope,
@@ -1076,7 +1070,7 @@ function listItemFromShell(
     appLink: threadAppLinkFor(scope, shell.id),
     createdBy: shell.createdBy,
     creationSource: shell.creationSource,
-    status: listedThreadStatus(shell),
+    status: threadStatus(shell),
     latestRunId: shell.latestRunId,
     providerInstanceId: shell.modelSelection.instanceId,
     model: shell.modelSelection.model,
@@ -1097,6 +1091,20 @@ function listItemFromShell(
   };
 }
 
+function detailActiveRunId(
+  shell: OrchestrationV2ThreadShell,
+  projection: Pick<OrchestrationV2ThreadProjection, "runs">,
+): RunId | null {
+  if (shell.activeRunId !== null) return shell.activeRunId;
+  if (shell.activityRunStatus !== "waiting") return null;
+  if (shell.status === "waiting") return shell.latestRunId;
+  return (
+    projection.runs
+      .filter((run) => run.status === "waiting")
+      .toSorted((left, right) => right.ordinal - left.ordinal)[0]?.id ?? null
+  );
+}
+
 function threadDetail(
   scope: McpInvocationScope,
   projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "runtimeRequests">,
@@ -1106,8 +1114,6 @@ function threadDetail(
   nowMs: number,
   firstPage: boolean,
 ): OrchestratorMcpThreadDetail {
-  const latest = ThreadManagementService.latestRun(projection);
-  const active = ThreadManagementService.latestActiveRun(projection);
   return {
     threadId: projection.thread.id,
     projectId: projection.thread.projectId,
@@ -1116,9 +1122,9 @@ function threadDetail(
     appLink: threadAppLinkFor(scope, projection.thread.id),
     createdBy: projection.thread.createdBy,
     creationSource: projection.thread.creationSource,
-    status: threadStatus(active?.status, latest?.status ?? "idle", shell.pendingBackgroundTasks),
-    latestRunId: latest?.id ?? null,
-    activeRunId: active?.id ?? null,
+    status: threadStatus(shell),
+    latestRunId: shell.latestRunId,
+    activeRunId: detailActiveRunId(shell, projection),
     providerInstanceId: projection.thread.modelSelection.instanceId,
     model: projection.thread.modelSelection.model,
     runtimeMode: projection.thread.runtimeMode,
@@ -3822,7 +3828,7 @@ const make = Effect.gen(function* () {
       } else {
         // Status and snooze state are derived from the shell.
         const filtered = (yield* shellsOf(candidates))
-          .filter((thread) => statuses === null || statuses.has(listedThreadStatus(thread)))
+          .filter((thread) => statuses === null || statuses.has(threadStatus(thread)))
           .filter(
             (thread) => input.snoozed === undefined || isSnoozed(thread, nowMs) === input.snoozed,
           );
