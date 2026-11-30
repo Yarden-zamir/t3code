@@ -2,6 +2,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import * as Electron from "electron";
@@ -10,6 +11,7 @@ export interface ElectronMenuTemplateInput {
   readonly window: Electron.BrowserWindow;
   readonly template: readonly Electron.MenuItemConstructorOptions[];
   readonly frame?: Electron.WebFrameMain;
+  readonly source: Option.Option<NonNullable<Electron.PopupOptions["sourceType"]>>;
 }
 
 const ElectronMenuOperation = Schema.Literals(["set-application-menu", "popup-template"]);
@@ -76,6 +78,7 @@ export const make = Effect.gen(function* () {
               Electron.Menu.buildFromTemplate([...input.template]).popup({
                 window: input.window,
                 ...(input.frame ? { frame: input.frame } : {}),
+                ...(Option.isSome(input.source) ? { sourceType: input.source.value } : {}),
               }),
             catch: (cause) =>
               new ElectronMenuOperationError({
