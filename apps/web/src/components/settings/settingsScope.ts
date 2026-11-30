@@ -53,10 +53,12 @@ export function validateSettingsScopeSearch(raw: Record<string, unknown>): Setti
   const checkout = stringValue(raw.checkout);
   const circle = stringValue(raw.circle);
   return {
-    ...(project === undefined ? {} : { project }),
-    ...(machine === undefined ? {} : { machine }),
-    ...(checkout === undefined ? {} : { checkout }),
-    ...(circle === undefined ? {} : { circle }),
+    // Keep invalid present keys as explicit undefined so they override raw parent search values
+    // without forging keys that retainSettingsScope would mistake for an explicit scope reset.
+    ...(project !== undefined || Object.hasOwn(raw, "project") ? { project } : {}),
+    ...(machine !== undefined || Object.hasOwn(raw, "machine") ? { machine } : {}),
+    ...(checkout !== undefined || Object.hasOwn(raw, "checkout") ? { checkout } : {}),
+    ...(circle !== undefined || Object.hasOwn(raw, "circle") ? { circle } : {}),
   };
 }
 
