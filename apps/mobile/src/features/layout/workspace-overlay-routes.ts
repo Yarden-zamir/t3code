@@ -33,6 +33,7 @@ const LISTED_OVERLAY_ROUTES: ReadonlySet<string> = new Set([
   // Fork: the new terminal thread sheet.
   "ForkNewTerminalThread",
   "ThreadGuestShare",
+  "ThreadHandoff",
   "ThreadPullRequests",
   "ThreadQueue",
   "ThreadReviewComment",
