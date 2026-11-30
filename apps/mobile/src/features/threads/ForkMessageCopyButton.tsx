@@ -1,7 +1,7 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
-import { PROMPT_LINK_MAX_PROMPT_LENGTH } from "@t3tools/shared/promptLinks";
+import { PROMPT_LINK_MAX_PROMPT_LENGTH, sanitizeLinkedPrompt } from "@t3tools/shared/promptLinks";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import type { ComponentProps } from "react";
 
@@ -55,7 +55,9 @@ function useForkMessageMenuEntries(input: {
           },
         ]
       : []),
-    ...(input.promptLink && linkText.length <= PROMPT_LINK_MAX_PROMPT_LENGTH
+    ...(input.promptLink &&
+    linkText.length <= PROMPT_LINK_MAX_PROMPT_LENGTH &&
+    sanitizeLinkedPrompt(linkText).text.length > 0
       ? [
           {
             id: "copy-prompt-link",
