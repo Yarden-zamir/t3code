@@ -28,7 +28,7 @@ import {
   notConnected,
   sessionNow,
 } from "../rpc/client.ts";
-import type { EnvironmentShellStatus } from "./shell.ts";
+import type { EnvironmentShellStatus, ShellCommandReceipt } from "./shell.ts";
 import { type AtomCommand, provideAtomRuntime } from "./runtime.ts";
 
 type Target<I> = { readonly environmentId: EnvironmentId; readonly input: I };
@@ -239,14 +239,10 @@ export function createThreadTriageOutbox<R, E, SendError, RE>(input: {
 
   /** Queues the action on the device when its environment is not connected. */
   function queueWhenOffline<I extends { readonly threadId: ThreadId }, CE>(
-    command: AtomCommand<
-      Target<I>,
-      { readonly sequence: number },
-      CE | EnvironmentRpcUnavailableError
-    >,
+    command: AtomCommand<Target<I>, ShellCommandReceipt, CE | EnvironmentRpcUnavailableError>,
     toAction: (input: I) => PendingThreadTriage["action"],
   ): typeof command {
-    type Sent = Effect.Effect<{ readonly sequence: number }, CE | EnvironmentRpcUnavailableError>;
+    type Sent = Effect.Effect<ShellCommandReceipt, CE | EnvironmentRpcUnavailableError>;
     return {
       label: command.label,
       run: (registry, target) =>
@@ -271,7 +267,10 @@ export function createThreadTriageOutbox<R, E, SendError, RE>(input: {
               Effect.exit,
               Effect.flatMap((queued) =>
                 Exit.isSuccess(queued) && queued.value
-                  ? Effect.succeed({ sequence: snapshot.snapshotSequence })
+                  ? Effect.succeed({
+                      value: { sequence: snapshot.snapshotSequence },
+                      dispatched: undefined,
+                    })
                   : refused,
               ),
             );
