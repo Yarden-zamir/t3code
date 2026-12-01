@@ -69,6 +69,7 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { newMessageId, newThreadId } from "~/lib/utils";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
+import { requestNextUnreadThread } from "../sidebar/nextUnreadThreadRequest";
 import { readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import {
@@ -1101,7 +1102,8 @@ export function useComposerSend(input: ComposerSendInput) {
         beginLocalDispatch({
           preparingWorktree: true,
           submissionIntent:
-            submissionIntent === "background" && !isLocalDraftThread
+            (submissionIntent === "background" && !isLocalDraftThread) ||
+            submissionIntent === "nextUnread"
               ? "foreground"
               : submissionIntent,
         });
@@ -1434,7 +1436,8 @@ export function useComposerSend(input: ComposerSendInput) {
         providerInstanceId: ctxSelectedModelSelection.instanceId,
         preparingWorktree: multipleModelSelections !== null || Boolean(baseBranchForWorktree),
         submissionIntent:
-          submissionIntent === "background" && !isLocalDraftThread
+          (submissionIntent === "background" && !isLocalDraftThread) ||
+          submissionIntent === "nextUnread"
             ? "foreground"
             : submissionIntent,
       });
@@ -1735,6 +1738,12 @@ export function useComposerSend(input: ComposerSendInput) {
           currentRouteThreadKeyRef.current === routeThreadKey
         ) {
           handleNewThreadInActiveProject();
+        } else if (
+          submissionIntent === "nextUnread" &&
+          currentRouteThreadKeyRef.current === routeThreadKey &&
+          !requestNextUnreadThread()
+        ) {
+          toastManager.add({ type: "info", title: m(msg("No unread threads")) });
         }
         void recordPromptSent(environmentId);
       }

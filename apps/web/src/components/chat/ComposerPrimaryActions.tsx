@@ -16,6 +16,7 @@ import {
   PlayIcon,
   CornerUpRightIcon,
   ListPlusIcon,
+  SkipForwardIcon,
 } from "lucide-react";
 
 import { useEnvironmentIdentificationMode } from "~/hooks/useSettings";
@@ -24,6 +25,8 @@ import type { MessageResolver } from "~/i18n/messages";
 import { formatContextWindowTokens } from "~/lib/contextWindow";
 
 import { cn, isMacPlatform } from "~/lib/utils";
+import { composerSendButtonModifier } from "~/composer-logic";
+import { CTRL_CLICK_ACTION_ATTRIBUTE } from "~/keybindingsMenu";
 
 import { useShortcutModifierState } from "../../shortcutModifierState";
 
@@ -78,6 +81,8 @@ interface ComposerPrimaryActionsProps {
   canResume?: boolean;
   preserveComposerFocusOnPointerDown?: boolean;
   isEditingQueuedMessage?: boolean;
+  /** Fork: the next-unread modifier turns Send into "Send and go to next unread thread". */
+  canSendAndNextUnread?: boolean;
   onSubmitMessage?: MouseEventHandler<HTMLButtonElement>;
   onResume?: () => void;
   onPreviousPendingQuestion: () => void;
@@ -276,6 +281,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   canResume = false,
   preserveComposerFocusOnPointerDown = false,
   isEditingQueuedMessage = false,
+  canSendAndNextUnread = false,
   onSubmitMessage,
   onResume,
   onPreviousPendingQuestion,
@@ -293,15 +299,14 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     : undefined;
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
   const shortcutModifiers = useShortcutModifierState();
+  const heldModifier = composerSendButtonModifier(shortcutModifiers, navigator.platform);
   const isQueuing =
     !isEditingQueuedMessage &&
     resolveComposerDispatchMode({
       running: isRunning,
       activeTurnDefault: followUpBehavior,
       canSteer,
-      alternateModifier: isMacPlatform(navigator.platform)
-        ? shortcutModifiers.metaKey
-        : shortcutModifiers.ctrlKey,
+      alternateModifier: heldModifier === "alternate",
     }) === "queue";
   const alternateAction = alternateComposerDispatchAction(followUpBehavior);
   const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -408,6 +413,8 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   }
 
   const showResume = canResume && !hasSendableContent && !isEditingQueuedMessage;
+  const nextUnreadAvailable = canSendAndNextUnread && !isEditingQueuedMessage && !showResume;
+  const showsNextUnread = nextUnreadAvailable && heldModifier === "nextUnread";
 
   const compactTokens =
     compactBeforeSendTokens !== null && !showResume && !isEditingQueuedMessage
@@ -417,15 +424,17 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
 
   const submitLabel = showResume
     ? gt("Resume thread")
-    : isEditingQueuedMessage
-      ? gt("Update queued message")
-      : compactsBeforeSend
-        ? gt("Compact and send")
-        : isQueuing
-          ? gt("Queue message")
-          : isRunning
-            ? gt("Steer message")
-            : gt("Submit message");
+    : showsNextUnread
+      ? gt("Send and go to next unread thread")
+      : isEditingQueuedMessage
+        ? gt("Update queued message")
+        : compactsBeforeSend
+          ? gt("Compact and send")
+          : isQueuing
+            ? gt("Queue message")
+            : isRunning
+              ? gt("Steer message")
+              : gt("Submit message");
   const submitStatus = isEnvironmentUnavailable
     ? gt("Environment disconnected")
     : isSendHeld
@@ -454,6 +463,10 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
             { command: "composer.sendAlternate", name: capitalize(alternateAction) },
             { command: "composer.sendBackground", name: gt("Send in background") },
             { command: "composer.sendAndNewThread", name: gt("Send and start a new thread") },
+            {
+              command: "composer.sendAndNextUnread",
+              name: gt("Send and go to next unread thread"),
+            },
             {
               command: "composer.stash",
               name: gt("Stash", { $context: "verb, set the prompt aside for later" }),
@@ -487,6 +500,19 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         if (showResume) onResume?.();
         else onSubmitMessage?.(event);
       }}
+      onContextMenu={
+        nextUnreadAvailable
+          ? (event) => {
+              // macOS turns Ctrl+click into a primary-button `contextmenu`; a real right-click is button 2.
+              if (!isMacPlatform(navigator.platform) || event.button !== 0 || !event.ctrlKey)
+                return;
+              event.preventDefault();
+              event.stopPropagation();
+              if (stopPhase !== "landed") onSubmitMessage?.(event);
+            }
+          : undefined
+      }
+      {...(nextUnreadAvailable ? { [CTRL_CLICK_ACTION_ATTRIBUTE]: "" } : {})}
       disabled={
         isBusyOrHeld ||
         isSendDisabled ||
@@ -508,6 +534,8 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         <PlayIcon className="size-4 fill-current" aria-hidden="true" />
       ) : isEditingQueuedMessage ? (
         <CheckIcon className="size-4" aria-hidden="true" />
+      ) : showsNextUnread ? (
+        <SkipForwardIcon className="size-4" aria-hidden="true" />
       ) : isRunning && isQueuing ? (
         <ListPlusIcon className="size-4" aria-hidden="true" />
       ) : isRunning ? (

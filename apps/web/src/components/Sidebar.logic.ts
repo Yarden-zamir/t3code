@@ -953,6 +953,32 @@ export function resolveAdjacentThreadId<T>(input: {
   return currentIndex < threadIds.length - 1 ? (threadIds[currentIndex + 1] ?? null) : null;
 }
 
+/**
+ * Fork: the first unread thread after `currentThreadKey` in sidebar order, wrapping around.
+ * The current thread never counts. Without a current row the search starts at the top.
+ */
+export function resolveNextUnreadThreadKey<T>(input: {
+  threadKeys: readonly T[];
+  currentThreadKey: T | null;
+  isUnread: (key: T) => boolean;
+}): T | null {
+  const { currentThreadKey, isUnread, threadKeys } = input;
+  const start = currentThreadKey === null ? -1 : threadKeys.indexOf(currentThreadKey);
+  for (let step = 1; step <= threadKeys.length; step += 1) {
+    const key = threadKeys[(start + step) % threadKeys.length];
+    if (key !== undefined && key !== currentThreadKey && isUnread(key)) return key;
+  }
+  return null;
+}
+
+/** The unread mark a sidebar row shows. `thread.lastVisitedAt` must already be resolved. */
+export function isSidebarThreadUnread(thread: ThreadStatusInput): boolean {
+  return (
+    hasUnseenCompletion(thread) ||
+    terminalThreadStatusLabel(thread.terminal, thread.lastVisitedAt) === "Completed"
+  );
+}
+
 export type SidebarThreadStatus =
   | "connecting"
   | "reconnecting"

@@ -19,6 +19,7 @@ import {
   type ComposerPromptSegment,
 } from "./composer-editor-mentions";
 
+import { isMacPlatform } from "@t3tools/shared/keybindings";
 import {
   resolveShortcutCommand,
   type ShortcutEventLike,
@@ -27,7 +28,8 @@ import {
 
 export type ComposerTriggerKind = "path" | "pull-request" | "slash-command" | "skill";
 export type ComposerSlashCommand = "model" | "side" | "btw" | "clear";
-export type ComposerSubmissionIntent = "foreground" | "background" | "alternate";
+/** Fork: `nextUnread` sends like `background` on a thread, then opens the next unread thread. */
+export type ComposerSubmissionIntent = "foreground" | "background" | "alternate" | "nextUnread";
 
 export interface ComposerTrigger {
   kind: ComposerTriggerKind;
@@ -93,6 +95,7 @@ export function composerSubmissionIntentForKey(input: {
   if (command === "composer.sendAlternate" && input.isRunning) return "alternate";
   if (command === "composer.sendBackground" && input.isDraftThread) return "background";
   if (command === "composer.sendAndNewThread" && !input.isDraftThread) return "background";
+  if (command === "composer.sendAndNextUnread" && !input.isDraftThread) return "nextUnread";
   if (command !== null || event.key !== "Enter" || event.shiftKey || event.altKey) return null;
   if (
     composerRequiresModifier(input.sendShortcut, input.prompt ?? "") &&
@@ -101,6 +104,21 @@ export function composerSubmissionIntentForKey(input: {
   )
     return null;
   return "foreground";
+}
+
+/**
+ * Fork: what a modifier held on the send button does. The alternate modifier (⌘ on macOS, Ctrl
+ * elsewhere) flips queue and steer. The next-unread modifier is Ctrl on macOS and Alt elsewhere,
+ * because Ctrl is already the alternate modifier there. The alternate modifier wins over it.
+ */
+export function composerSendButtonModifier(
+  modifiers: { readonly metaKey: boolean; readonly ctrlKey: boolean; readonly altKey: boolean },
+  platform: string,
+): "alternate" | "nextUnread" | null {
+  const mac = isMacPlatform(platform);
+  if (mac ? modifiers.metaKey : modifiers.ctrlKey) return "alternate";
+  if (mac ? modifiers.ctrlKey : modifiers.altKey) return "nextUnread";
+  return null;
 }
 
 function clampCursor(text: string, cursor: number): number {

@@ -59,5 +59,6 @@ export const FORK_KEYBINDING_COMMANDS = [
   "chat.newTerminalLocal",
   "chat.compactContext",
   "composer.toggleCompactBeforeSend",
+  "composer.sendAndNextUnread",
 ] as const;
 export type ForkKeybindingCommand = (typeof FORK_KEYBINDING_COMMANDS)[number];

@@ -124,6 +124,7 @@ import {
   type SidebarProjectSnapshot,
 } from "../sidebarProjectGrouping";
 import { resolveProjectExpanded, useUiStateStore } from "../uiStateStore";
+import { subscribeNextUnreadThreadRequest } from "./sidebar/nextUnreadThreadRequest";
 import {
   getThreadKeysToDeselectAfterDelete,
   useThreadSelectionStore,
@@ -205,6 +206,9 @@ import {
   orderItemsByPreferredIds,
   planSidebarThreadDrop,
   resolveAdjacentThreadId,
+  resolveNextUnreadThreadKey,
+  isSidebarThreadUnread,
+  resolveThreadLastVisitedAt,
   resolveSidebarSweepKeys,
   resolveSidebarDropTarget,
   resolveSidebarDropVerb,
@@ -3186,6 +3190,29 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     routeThreadRef,
     threadByKey,
   ]);
+
+  const openNextUnreadThread = useStableCallback(() => {
+    const lastVisitedAtByKey = useUiStateStore.getState().threadLastVisitedAtById;
+    const targetKey = resolveNextUnreadThreadKey({
+      threadKeys: orderedThreadKeys,
+      currentThreadKey: routeRowThreadKey,
+      isUnread: (key) => {
+        const thread = threadByKey.get(key);
+        if (!thread) return false;
+        const lastVisitedAt = resolveThreadLastVisitedAt(
+          thread.lastVisitedAt,
+          lastVisitedAtByKey[key],
+        );
+        return isSidebarThreadUnread({ ...thread, lastVisitedAt });
+      },
+    });
+    const target = targetKey === null ? undefined : threadByKey.get(targetKey);
+    if (!target) return false;
+    navigateToThread(scopeThreadRef(target.environmentId, target.id));
+    return true;
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- answers the composer's "send and go to next unread thread" request, which arrives as a window event
+  useEffect(() => subscribeNextUnreadThreadRequest(openNextUnreadThread), [openNextUnreadThread]);
 
   const showJumpHints = useThreadJumpHintsVisible(keybindings, routeThreadRef);
   const draftJumpLabelById = showJumpHints

@@ -33,6 +33,11 @@ export const FORK_DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
     command: "composer.toggleCompactBeforeSend",
     when: "compactBeforeSendShown && !terminalFocus",
   },
+  {
+    key: "mod+alt+shift+enter",
+    command: "composer.sendAndNextUnread",
+    when: "composerFocus && !draftThreadRoute",
+  },
   { key: "mod+alt+[", command: "sidebar.previousTab", when: "!terminalFocus" },
   { key: "mod+alt+]", command: "sidebar.nextTab", when: "!terminalFocus" },
   { key: "mod+f", command: "sidebar.search", when: "sidebarFocus" },

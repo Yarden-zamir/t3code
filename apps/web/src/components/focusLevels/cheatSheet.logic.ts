@@ -176,6 +176,7 @@ const LABELS: Partial<Record<KeybindingCommand, string>> = {
   "timeline.extendUp": "Extend selection up",
   "timeline.extendDown": "Extend selection down",
   "composer.stash": "Stash draft",
+  "composer.sendAndNextUnread": "Send and go to next unread thread",
   "composer.host": "Choose host",
   "composer.effort": "Choose effort",
   "composer.mode": "Choose access mode",

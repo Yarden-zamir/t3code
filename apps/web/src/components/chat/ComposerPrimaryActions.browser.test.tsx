@@ -217,3 +217,47 @@ it("previews Steer only for the modifier that sends the alternate action on macO
   await expect.element(screen.getByRole("button", { name: "Steer message" })).toBeVisible();
   await press("keyup", "Meta");
 });
+
+it("turns Send into send and go to next unread while Ctrl is held on macOS", async () => {
+  using _platform = (() => {
+    const spy = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+    return { [Symbol.dispose]: () => spy.mockRestore() };
+  })();
+  const props = {
+    ...setup(),
+    isRunning: false,
+    canInterrupt: false,
+    hasSendableContent: true,
+    canSendAndNextUnread: true,
+  };
+  await using screen = await render(<ComposerPrimaryActions {...props} />);
+  const press = (type: "keydown" | "keyup", key: string) =>
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true }));
+    });
+  const nextUnread = screen.getByRole("button", { name: "Send and go to next unread thread" });
+
+  await press("keydown", "Control");
+  await expect.element(nextUnread).toBeVisible();
+  await press("keydown", "Meta");
+  await expect.element(screen.getByRole("button", { name: "Submit message" })).toBeVisible();
+  await press("keyup", "Meta");
+  await expect.element(nextUnread).toBeVisible();
+  await press("keyup", "Control");
+  await expect.element(screen.getByRole("button", { name: "Submit message" })).toBeVisible();
+
+  const button = screen.getByRole("button", { name: "Submit message" }).element();
+  const rightClick = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+  button.dispatchEvent(rightClick);
+  expect(props.onSubmitMessage).not.toHaveBeenCalled();
+  // macOS sends Ctrl+click as a primary-button contextmenu instead of a click.
+  const ctrlClick = new MouseEvent("contextmenu", {
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+    ctrlKey: true,
+  });
+  button.dispatchEvent(ctrlClick);
+  expect(props.onSubmitMessage).toHaveBeenCalledTimes(1);
+  expect(ctrlClick.defaultPrevented).toBe(true);
+});
