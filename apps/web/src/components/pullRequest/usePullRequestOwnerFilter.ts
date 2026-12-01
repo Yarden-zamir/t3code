@@ -22,9 +22,8 @@ import {
 /** Owners are read like labels, then lowercased to match `repositoryOwnerOf`. */
 export function pullRequestSearchOwners(
   labels: ReadonlyArray<string> | undefined,
-): Partial<Pick<PullRequestListPreferences, "owners">> {
-  const owners = labels?.map((owner) => owner.toLowerCase()).slice(0, MAX_PULL_REQUEST_LIST_OWNERS);
-  return owners === undefined ? {} : { owners };
+): PullRequestListPreferences["owners"] {
+  return labels?.map((owner) => owner.toLowerCase()).slice(0, MAX_PULL_REQUEST_LIST_OWNERS);
 }
 
 export const selectPullRequestFilters = (settings: ClientSettings) => settings.pullRequestFilters;
