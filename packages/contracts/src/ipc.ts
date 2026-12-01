@@ -1090,6 +1090,11 @@ export const DesktopPreviewArtifactInputSchema = Schema.Struct({
   path: Schema.String.check(Schema.isTrimmed()).check(Schema.isNonEmpty()),
 });
 
+export const DesktopPreviewReadArtifactInputSchema = Schema.Struct({
+  artifactId: Schema.String.check(Schema.isTrimmed()).check(Schema.isNonEmpty()),
+  maxBytes: Schema.Int.check(Schema.isGreaterThan(0)),
+});
+
 export const DesktopPreviewRecordingSaveInputSchema = Schema.Struct({
   tabId: DesktopPreviewTabIdSchema,
   mimeType: Schema.String.check(Schema.isTrimmed()).check(Schema.isNonEmpty()),
@@ -1432,6 +1437,8 @@ export interface DesktopPreviewBridge extends ForkBrowserCaptureBridge {
   ) => Promise<DesktopPreviewScreenshotArtifact | PreviewCaptureFailureEncoded>;
   revealArtifact: (path: string) => Promise<void>;
   copyArtifactToClipboard: (path: string) => Promise<void>;
+  /** Reads a capture this app saved, by its artifact id; rejects files over `maxBytes`. */
+  readArtifact: (artifactId: string, maxBytes: number) => Promise<Uint8Array>;
   pictureInPicture: {
     open: (tabId: string) => Promise<void>;
     close: (tabId: string) => Promise<void>;
