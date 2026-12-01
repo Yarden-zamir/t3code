@@ -1971,6 +1971,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     className={cn(
                       "inline-flex justify-end tabular-nums text-secondary-label transition-opacity",
                       !isWoke && "group-any-hover/sidebar-row:opacity-0",
+                      // Snooze and Settle are wider than the time, so they take its place instead of
+                      // covering the title.
+                      showSnoozeButton &&
+                        !isWoke &&
+                        "group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0",
+                      snoozeMenuOpen && "absolute right-0 opacity-0",
                     )}
                   >
                     {pendingSync ? (
@@ -2047,7 +2053,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         </TooltipPopup>
                       </Tooltip>
                     )
-                  ) : !props.settlementSupported ? null : variantAction === "unsettle" ? (
+                  ) : !props.settlementSupported &&
+                    (variantAction === "unsettle" || !showSnoozeButton) ? null : variantAction ===
+                    "unsettle" ? (
                     <Tooltip>
                       <ShortcutTrigger
                         command={props.isActive ? "thread.settle" : null}
@@ -2072,27 +2080,45 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       </TooltipPopup>
                     </Tooltip>
                   ) : (
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={
-                          <button
-                            type="button"
-                            aria-label={gt("Settle thread")}
-                            onClick={handleSettleClick}
-                            onPointerDown={handleActionPointerDown}
-                            className={cn(
-                              "pointer-events-none absolute inset-y-0 right-0 -mr-2 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-2 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                              isWoke && "group-any-hover/sidebar-row:static",
-                            )}
-                          />
-                        }
-                      >
-                        <CheckIcon className="size-3" />
-                      </TooltipTrigger>
-                      <TooltipPopup side="right">
-                        <T>Settle thread</T>
-                      </TooltipPopup>
-                    </Tooltip>
+                    <span
+                      className={cn(
+                        "pointer-events-none absolute inset-y-0 right-0 -mr-2 flex items-stretch opacity-0 transition-opacity has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
+                        (isWoke || showSnoozeButton) && "group-any-hover/sidebar-row:static",
+                        showSnoozeButton && "has-[:focus-visible]:static",
+                        snoozeMenuOpen && "pointer-events-auto static opacity-100",
+                      )}
+                    >
+                      {showSnoozeButton ? (
+                        <SnoozeMenuButton
+                          open={snoozeMenuOpen}
+                          onOpenChange={setSnoozeMenuOpen}
+                          onSnooze={handleSnoozePreset}
+                          timestampFormat={props.timestampFormat}
+                          environmentId={thread.environmentId}
+                          shortcutCommand={props.isActive ? "thread.snooze" : null}
+                        />
+                      ) : null}
+                      {props.settlementSupported ? (
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={
+                              <button
+                                type="button"
+                                aria-label={gt("Settle thread")}
+                                onClick={handleSettleClick}
+                                onPointerDown={handleActionPointerDown}
+                                className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-2 text-xs text-muted-foreground hover:text-foreground"
+                              />
+                            }
+                          >
+                            <CheckIcon className="size-3" />
+                          </TooltipTrigger>
+                          <TooltipPopup side="right">
+                            <T>Settle thread</T>
+                          </TooltipPopup>
+                        </Tooltip>
+                      ) : null}
+                    </span>
                   )}
                   {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
                 </span>
@@ -2101,7 +2127,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             </div>
             {multiline ? metaLine : null}
           </PreviewCardTrigger>
-          {isRenaming || sortable?.isDragging || props.preview ? null : detailsCard}
+          {isRenaming || snoozeMenuOpen || sortable?.isDragging || props.preview
+            ? null
+            : detailsCard}
         </PreviewCard>
       </li>
     );
