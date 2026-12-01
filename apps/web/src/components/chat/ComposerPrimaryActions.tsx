@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 
+import type { KeybindingCommand } from "@t3tools/contracts";
 import { msg, useGT, useMessages } from "gt-react";
 
 import {
@@ -84,6 +85,8 @@ interface ComposerPrimaryActionsProps {
   /** Fork: the next-unread modifier turns Send into "Send and go to next unread thread". */
   canSendAndNextUnread?: boolean;
   onSubmitMessage?: MouseEventHandler<HTMLButtonElement>;
+  /** Sends this composer's draft for a click on a send row in the send button's tooltip. */
+  onSubmitCommand: (command: KeybindingCommand) => boolean;
   onResume?: () => void;
   onPreviousPendingQuestion: () => void;
   onInterrupt: () => void;
@@ -283,6 +286,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   isEditingQueuedMessage = false,
   canSendAndNextUnread = false,
   onSubmitMessage,
+  onSubmitCommand,
   onResume,
   onPreviousPendingQuestion,
   onInterrupt,
@@ -460,13 +464,18 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         {isRunning && !isEditingQueuedMessage && canSteer ? dispatchTooltip : submitLabel}
         <ShortcutCommandRows
           commands={[
-            { command: "composer.sendAlternate", name: capitalize(alternateAction) },
-            { command: "composer.sendBackground", name: gt("Send in background") },
-            { command: "composer.sendAndNewThread", name: gt("Send and start a new thread") },
-            {
-              command: "composer.sendAndNextUnread",
-              name: gt("Send and go to next unread thread"),
-            },
+            ...(
+              [
+                ["composer.sendAlternate", capitalize(alternateAction)],
+                ["composer.sendBackground", gt("Send in background")],
+                ["composer.sendAndNewThread", gt("Send and start a new thread")],
+                ["composer.sendAndNextUnread", gt("Send and go to next unread thread")],
+              ] as const
+            ).map(([command, name]) => ({
+              command,
+              name,
+              run: () => void onSubmitCommand(command),
+            })),
             {
               command: "composer.stash",
               name: gt("Stash", { $context: "verb, set the prompt aside for later" }),

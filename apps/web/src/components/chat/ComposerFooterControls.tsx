@@ -234,6 +234,7 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   isEditingQueuedMessage: boolean;
   canSendAndNextUnread: boolean;
   onSubmitMessage: React.MouseEventHandler<HTMLButtonElement>;
+  onSubmitCommand: ComponentProps<typeof ComposerPrimaryActions>["onSubmitCommand"];
   onResume: () => void;
   onPreviousPendingQuestion: () => void;
   onInterrupt: () => void;
@@ -266,6 +267,7 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
         isEditingQueuedMessage={props.isEditingQueuedMessage}
         canSendAndNextUnread={props.canSendAndNextUnread}
         onSubmitMessage={props.onSubmitMessage}
+        onSubmitCommand={props.onSubmitCommand}
         onResume={props.onResume}
         onPreviousPendingQuestion={props.onPreviousPendingQuestion}
         onInterrupt={props.onInterrupt}

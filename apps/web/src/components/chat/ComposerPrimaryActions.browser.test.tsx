@@ -38,6 +38,7 @@ function setup() {
     onInterrupt: vi.fn(),
     onResume: vi.fn(),
     onSubmitMessage: vi.fn(),
+    onSubmitCommand: vi.fn<ChatComposerHandle["submitCommand"]>(() => true),
   } satisfies ComponentProps<typeof ComposerPrimaryActions>;
 }
 
@@ -268,7 +269,8 @@ it("turns Send into send and go to next unread while Ctrl is held on macOS", asy
   expect(ctrlClick.defaultPrevented).toBe(true);
 });
 
-it("sends from the send commands' rows in the send button's tooltip", async () => {
+it("sends this composer's draft from the send rows in its send button's tooltip", async () => {
+  // The window chat's runner, as when this composer sits in a side chat. A send row must not reach it.
   const submitCommand = vi.fn<ChatComposerHandle["submitCommand"]>(() => true);
   function Chat(props: ComponentProps<typeof ComposerPrimaryActions>) {
     useChatShortcuts({
@@ -304,7 +306,8 @@ it("sends from the send commands' rows in the send button's tooltip", async () =
   ] as const) {
     await userEvent.hover(screen.getByRole("button", { name: "Submit message" }));
     await userEvent.click(screen.getByRole("button", { name: new RegExp(`^${name}`) }));
-    expect(submitCommand).toHaveBeenLastCalledWith(command);
+    expect(props.onSubmitCommand).toHaveBeenLastCalledWith(command);
   }
+  expect(submitCommand).not.toHaveBeenCalled();
   expect(props.onSubmitMessage).not.toHaveBeenCalled();
 });

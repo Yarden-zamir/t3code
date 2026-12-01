@@ -34,6 +34,8 @@ type Commands = KeybindingCommand | ReadonlyArray<KeybindingCommand> | null;
 export interface NamedCommand {
   readonly command: KeybindingCommand;
   readonly name: string;
+  /** Runs the command on a click in place of the window chat's runner, for a row tied to one composer. */
+  readonly run?: () => void;
 }
 
 function commandList(commands: Commands): ReadonlyArray<KeybindingCommand> {
@@ -185,10 +187,12 @@ export function ShortcutSharedTrigger({
 function CommandRow({
   command,
   labels,
+  run,
   children,
 }: {
   command: KeybindingCommand;
   labels: ReadonlyArray<string>;
+  run: (() => void) | undefined;
   children: ReactNode;
 }) {
   const keybindingProps = useKeybindingProps(command);
@@ -198,7 +202,7 @@ function CommandRow({
       variant="ghost"
       className="-mx-1 justify-between"
       {...keybindingProps}
-      onClick={() => runKeybindingCommand(command)}
+      onClick={() => (run ? run() : runKeybindingCommand(command))}
     >
       <span className="text-muted-foreground">{children}</span>
       <ShortcutChips labels={labels} />
@@ -227,7 +231,7 @@ export function ShortcutCommandRows({
       {commands.map((entry, index) => {
         const labels = labelLists[index] ?? [];
         return labels.length > 0 ? (
-          <CommandRow key={entry.command} command={entry.command} labels={labels}>
+          <CommandRow key={entry.command} command={entry.command} labels={labels} run={entry.run}>
             {entry.name}
           </CommandRow>
         ) : null;
@@ -270,7 +274,12 @@ export function ShortcutTooltip({
               {named.map((entry, index) => {
                 const labels = labelLists[index] ?? [];
                 return labels.length > 0 ? (
-                  <CommandRow key={entry.command} command={entry.command} labels={labels}>
+                  <CommandRow
+                    key={entry.command}
+                    command={entry.command}
+                    labels={labels}
+                    run={entry.run}
+                  >
                     {entry.name}
                   </CommandRow>
                 ) : null;

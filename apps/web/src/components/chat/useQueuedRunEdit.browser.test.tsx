@@ -203,6 +203,7 @@ function Harness(props: {
       hasSendableContent={sendState.hasSendableContent}
       isEditingQueuedMessage
       onSubmitMessage={() => void result.saveEdit(savedContent(draft.prompt), () => {})}
+      onSubmitCommand={() => false}
       onPreviousPendingQuestion={() => {}}
       onInterrupt={() => {}}
     />
