@@ -205,6 +205,9 @@ import {
   orderItemsByPreferredIds,
   planSidebarThreadDrop,
   resolveAdjacentThreadId,
+  resolveNextUnreadThreadKey,
+  isSidebarThreadUnread,
+  resolveThreadLastVisitedAt,
   resolveSidebarSweepKeys,
   resolveSidebarDropTarget,
   resolveSidebarDropVerb,
@@ -255,6 +258,7 @@ import { copyThreadReference } from "../lib/copyThreadReference";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { isProjectPinShortcut } from "./ProjectPinButton";
 import { isInsideConfirmation } from "../shortcuts/dispatcher";
+import { registerCommandRunner } from "../shortcuts/commandRunner";
 import { SidebarContent, SidebarGroup, useSidebarMobile } from "./ui/sidebar";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
@@ -3133,6 +3137,36 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       handleThreadContextMenu(threadRef, position, source, undefined, true),
   );
 
+  const openNextUnreadThread = useStableCallback(() => {
+    const lastVisitedAtByKey = useUiStateStore.getState().threadLastVisitedAtById;
+    const targetKey = resolveNextUnreadThreadKey({
+      threadKeys: orderedThreadKeys,
+      currentThreadKey: routeRowThreadKey,
+      isUnread: (key) => {
+        const thread = threadByKey.get(key);
+        if (!thread) return false;
+        const lastVisitedAt = resolveThreadLastVisitedAt(
+          thread.lastVisitedAt,
+          lastVisitedAtByKey[key],
+        );
+        return isSidebarThreadUnread({ ...thread, lastVisitedAt });
+      },
+    });
+    const target = targetKey === null ? undefined : threadByKey.get(targetKey);
+    if (target) navigateToThread(scopeThreadRef(target.environmentId, target.id));
+    else toastManager.add({ type: "info", title: gt("No unread threads in view") });
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- runs thread.nextUnread for a click on its name and for the composer after "Send and go to next unread thread"
+  useEffect(
+    () =>
+      registerCommandRunner((command) => {
+        if (command !== "thread.nextUnread") return false;
+        openNextUnreadThread();
+        return true;
+      }),
+    [openNextUnreadThread],
+  );
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to window keydown for thread navigation shortcuts using the current thread list
   useEffect(() => {
     const onWindowKeyDown = (event: KeyboardEvent) => {
@@ -3155,6 +3189,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           navigateToThread(scopeThreadRef(targetThread.environmentId, targetThread.id));
         return true;
       };
+      if (command === "thread.nextUnread") {
+        event.preventDefault();
+        event.stopPropagation();
+        openNextUnreadThread();
+        return;
+      }
       const traversalDirection = threadTraversalDirectionFromCommand(command);
       const jumpIndex = threadJumpIndexFromCommand(command ?? "");
       if (traversalDirection === null && jumpIndex === null) return;
@@ -3182,6 +3222,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     keybindings,
     navigateToDraft,
     navigateToThread,
+    openNextUnreadThread,
     orderedRowKeys,
     routeRowKey,
     routeThreadRef,

@@ -95,7 +95,7 @@ import { textDirection } from "~/textDirection";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import {
   animateSidebarLayoutChanges,
-  hasUnseenCompletion,
+  isSidebarThreadUnread,
   resolveSidebarRowAccessibility,
   type SidebarDropVerb,
   resolveSidebarRowStatus,
@@ -945,8 +945,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     : null;
 
   const terminalLabel = terminalThreadStatusLabel(thread.terminal, lastVisitedAt);
-  const isUnread =
-    hasUnseenCompletion({ ...thread, lastVisitedAt }) || terminalLabel === "Completed";
+  const isUnread = isSidebarThreadUnread({ ...thread, lastVisitedAt });
   const status = terminalThreadRowStatus(
     resolveSidebarRowStatus({ ...thread, lastVisitedAt }),
     terminalLabel,

@@ -15,6 +15,7 @@ import {
   hasUnseenCompletion,
   orderItemsByPreferredIds,
   pinOrderKeyBetween,
+  resolveNextUnreadThreadKey,
   resolveSidebarSweepKeys,
   resolveSidebarRowStatus,
   resolveSidebarThreadStatus,
@@ -217,6 +218,25 @@ describe("orderItemsByPreferredIds", () => {
       "physical-a",
       "physical-b",
     ]);
+  });
+});
+
+describe("resolveNextUnreadThreadKey", () => {
+  it.each([
+    ["the next unread below the current", "b", ["c", "e"], "c"],
+    ["wraps to the top", "d", ["a", "b"], "a"],
+    ["skips the current thread even when unread", "c", ["c"], null],
+    ["starts at the top without a current row", null, ["b", "d"], "b"],
+    ["starts at the top when the current row is not listed", "z", ["d"], "d"],
+    ["finds nothing without unread threads", "a", [], null],
+  ] as const)("%s", (_, currentThreadKey, unread, expected) => {
+    expect(
+      resolveNextUnreadThreadKey({
+        threadKeys: ["a", "b", "c", "d", "e"],
+        currentThreadKey,
+        isUnread: (key) => (unread as readonly string[]).includes(key),
+      }),
+    ).toBe(expected);
   });
 });
 

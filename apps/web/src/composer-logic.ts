@@ -2,6 +2,7 @@ import type { ClientSettings } from "@t3tools/contracts/settings";
 import type {
   AssistantCitation,
   EnvironmentId,
+  KeybindingCommand,
   ResolvedKeybindingsConfig,
 } from "@t3tools/contracts";
 import type { ComposerPathSearchTarget } from "@t3tools/client-runtime/state/threads";
@@ -19,6 +20,7 @@ import {
   type ComposerPromptSegment,
 } from "./composer-editor-mentions";
 
+import { isMacPlatform } from "@t3tools/shared/keybindings";
 import {
   resolveShortcutCommand,
   type ShortcutEventLike,
@@ -27,7 +29,8 @@ import {
 
 export type ComposerTriggerKind = "path" | "pull-request" | "slash-command" | "skill";
 export type ComposerSlashCommand = "model" | "side" | "btw" | "clear";
-export type ComposerSubmissionIntent = "foreground" | "background" | "alternate";
+/** Fork: `nextUnread` sends like `background` on a thread, then opens the next unread thread. */
+export type ComposerSubmissionIntent = "foreground" | "background" | "alternate" | "nextUnread";
 
 export interface ComposerTrigger {
   kind: ComposerTriggerKind;
@@ -90,10 +93,8 @@ export function composerSubmissionIntentForKey(input: {
       composerRequiresModifier: composerRequiresModifier(input.sendShortcut, input.prompt ?? ""),
     },
   });
-  if (command === "composer.sendAlternate" && input.isRunning) return "alternate";
-  if (command === "composer.sendBackground" && input.isDraftThread) return "background";
-  if (command === "composer.sendAndNewThread" && !input.isDraftThread) return "background";
-  if (command !== null || event.key !== "Enter" || event.shiftKey || event.altKey) return null;
+  if (command !== null) return composerSubmissionIntentForCommand(command, input);
+  if (event.key !== "Enter" || event.shiftKey || event.altKey) return null;
   if (
     composerRequiresModifier(input.sendShortcut, input.prompt ?? "") &&
     !event.metaKey &&
@@ -101,6 +102,41 @@ export function composerSubmissionIntentForKey(input: {
   )
     return null;
   return "foreground";
+}
+
+/** The send a composer command runs, from a key or a click; null when it does not apply now. */
+export function composerSubmissionIntentForCommand(
+  command: KeybindingCommand,
+  state: { readonly isDraftThread: boolean; readonly isRunning?: boolean },
+): ComposerSubmissionIntent | null {
+  switch (command) {
+    case "composer.sendAlternate":
+      return state.isRunning === true ? "alternate" : null;
+    case "composer.sendBackground":
+      return state.isDraftThread ? "background" : null;
+    case "composer.sendAndNewThread":
+      return state.isDraftThread ? null : "background";
+    case "composer.sendAndNextUnread":
+      return state.isDraftThread ? null : "nextUnread";
+    default:
+      return null;
+  }
+}
+
+/**
+ * Fork: what a modifier held on the send button does. The alternate modifier (⌘ on macOS, Ctrl
+ * elsewhere) flips queue and steer and wins. Ctrl on macOS sends and opens the next unread thread.
+ * Windows and Linux get no held modifier for it: Alt release shows the desktop menu bar, and many
+ * window managers take Alt+click.
+ */
+export function composerSendButtonModifier(
+  modifiers: { readonly metaKey: boolean; readonly ctrlKey: boolean },
+  platform: string,
+): "alternate" | "nextUnread" | null {
+  const mac = isMacPlatform(platform);
+  if (mac ? modifiers.metaKey : modifiers.ctrlKey) return "alternate";
+  if (mac && modifiers.ctrlKey) return "nextUnread";
+  return null;
 }
 
 function clampCursor(text: string, cursor: number): number {

@@ -16,6 +16,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   clampCollapsedComposerCursor,
   collapseExpandedComposerCursor,
+  composerSendButtonModifier,
   composerSubmissionIntentForKey,
   composerStateAtPromptEnd,
   detectComposerTrigger,
@@ -95,6 +96,21 @@ describe("formatAssistantCitationForComposer", () => {
   });
 });
 
+describe("composerSendButtonModifier", () => {
+  const none = { metaKey: false, ctrlKey: false };
+  it.each([
+    ["MacIntel", {}, null],
+    ["MacIntel", { metaKey: true }, "alternate"],
+    ["MacIntel", { ctrlKey: true }, "nextUnread"],
+    ["MacIntel", { metaKey: true, ctrlKey: true }, "alternate"],
+    ["Linux x86_64", { ctrlKey: true }, "alternate"],
+    ["Linux x86_64", { metaKey: true }, null],
+    ["Win32", { ctrlKey: true }, "alternate"],
+  ] as const)("on %s with %j", (platform, held, expected) => {
+    expect(composerSendButtonModifier({ ...none, ...held }, platform)).toBe(expected);
+  });
+});
+
 describe("composerSubmissionIntentForKey", () => {
   const input = {
     keybindings: DEFAULT_RESOLVED_KEYBINDINGS,
@@ -142,6 +158,12 @@ describe("composerSubmissionIntentForKey", () => {
       ).toBe("background");
     },
   );
+
+  it("sends and opens the next unread thread on Mod+Alt+Shift+Enter outside drafts", () => {
+    const event = { ...enter, ctrlKey: true, altKey: true, shiftKey: true };
+    expect(composerSubmissionIntentForKey({ ...input, event })).toBe("nextUnread");
+    expect(composerSubmissionIntentForKey({ ...input, isDraftThread: true, event })).toBe(null);
+  });
 
   it("honors the send preference with an existing install's saved alternate binding", () => {
     const keybindings = mergeWithDefaultKeybindings(

@@ -105,6 +105,7 @@ function areaOf(command: KeybindingCommand): CheatSheetAreaId {
     case "thread":
       return command === "thread.previous" ||
         command === "thread.next" ||
+        command === "thread.nextUnread" ||
         command.startsWith("thread.jump.")
         ? "sidebar"
         : command === "thread.steerQueuedMessage" || command === "thread.editQueuedMessage"
@@ -176,6 +177,7 @@ const LABELS: Partial<Record<KeybindingCommand, string>> = {
   "timeline.extendUp": "Extend selection up",
   "timeline.extendDown": "Extend selection down",
   "composer.stash": "Stash draft",
+  "composer.sendAndNextUnread": "Send and go to next unread thread",
   "composer.host": "Choose host",
   "composer.effort": "Choose effort",
   "composer.mode": "Choose access mode",
@@ -193,6 +195,7 @@ const LABELS: Partial<Record<KeybindingCommand, string>> = {
   "sidebar.nextTab": "Next tab",
   "thread.previous": "Previous thread",
   "thread.next": "Next thread",
+  "thread.nextUnread": "Next unread thread",
   "rightPanel.toggle": "Toggle right panel",
   "rightPanel.new": "New tab",
   "rightPanel.close": "Close tab",

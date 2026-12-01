@@ -1,19 +1,25 @@
 import "~/index.css";
 
+import type { ClientSettings } from "@t3tools/contracts";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type { ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render } from "../../../test/render";
 
 vi.mock("~/hooks/useSettings", () => ({
   useEnvironmentIdentificationMode: () => "none",
-  useClientSettings: () => false,
+  useClientSettings: <T,>(select?: (settings: ClientSettings) => T) =>
+    select ? select(DEFAULT_CLIENT_SETTINGS) : false,
 }));
 vi.mock("../SidebarStageBackdrop", () => ({
   StageBackdropButtonArt: () => null,
   useSidebarStageBackdropVariant: () => null,
 }));
 
+import type { ChatComposerHandle } from "./ChatComposer";
 import { CollapsedComposerStopAction, ComposerPrimaryActions } from "./ComposerPrimaryActions";
+import { useChatShortcuts } from "./useChatShortcuts";
 
 function setup() {
   return {
@@ -32,6 +38,7 @@ function setup() {
     onInterrupt: vi.fn(),
     onResume: vi.fn(),
     onSubmitMessage: vi.fn(),
+    onSubmitCommand: vi.fn<ChatComposerHandle["submitCommand"]>(() => true),
   } satisfies ComponentProps<typeof ComposerPrimaryActions>;
 }
 
@@ -216,4 +223,91 @@ it("previews Steer only for the modifier that sends the alternate action on macO
   await press("keydown", "Meta");
   await expect.element(screen.getByRole("button", { name: "Steer message" })).toBeVisible();
   await press("keyup", "Meta");
+});
+
+it("turns Send into send and go to next unread while Ctrl is held on macOS", async () => {
+  using _platform = (() => {
+    const spy = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+    return { [Symbol.dispose]: () => spy.mockRestore() };
+  })();
+  const props = {
+    ...setup(),
+    isRunning: false,
+    canInterrupt: false,
+    hasSendableContent: true,
+    canSendAndNextUnread: true,
+  };
+  await using screen = await render(<ComposerPrimaryActions {...props} />);
+  const press = (type: "keydown" | "keyup", key: string) =>
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true }));
+    });
+  const nextUnread = screen.getByRole("button", { name: "Send and go to next unread thread" });
+
+  await press("keydown", "Control");
+  await expect.element(nextUnread).toBeVisible();
+  await press("keydown", "Meta");
+  await expect.element(screen.getByRole("button", { name: "Submit message" })).toBeVisible();
+  await press("keyup", "Meta");
+  await expect.element(nextUnread).toBeVisible();
+  await press("keyup", "Control");
+  await expect.element(screen.getByRole("button", { name: "Submit message" })).toBeVisible();
+
+  const button = screen.getByRole("button", { name: "Submit message" }).element();
+  const rightClick = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+  button.dispatchEvent(rightClick);
+  expect(props.onSubmitMessage).not.toHaveBeenCalled();
+  // macOS sends Ctrl+click as a primary-button contextmenu instead of a click.
+  const ctrlClick = new MouseEvent("contextmenu", {
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+    ctrlKey: true,
+  });
+  button.dispatchEvent(ctrlClick);
+  expect(props.onSubmitMessage).toHaveBeenCalledTimes(1);
+  expect(ctrlClick.defaultPrevented).toBe(true);
+});
+
+it("sends this composer's draft from the send rows in its send button's tooltip", async () => {
+  // The window chat's runner, as when this composer sits in a side chat. A send row must not reach it.
+  const submitCommand = vi.fn<ChatComposerHandle["submitCommand"]>(() => true);
+  function Chat(props: ComponentProps<typeof ComposerPrimaryActions>) {
+    useChatShortcuts({
+      enabled: true,
+      keybindings: [],
+      scriptKeybindings: [],
+      getShortcutContext: () => ({
+        terminalFocus: false,
+        terminalOpen: false,
+        previewFocus: false,
+        previewOpen: false,
+        isWeb: true,
+        isDesktop: false,
+        modelPickerOpen: false,
+      }),
+      threadFindActive: false,
+      composerRef: {
+        current: { submitCommand } as Partial<ChatComposerHandle> as ChatComposerHandle,
+      },
+      branchToolbarRef: { current: null },
+      closeThreadFind: () => {},
+      commands: {},
+      fallback: () => undefined,
+    });
+    return <ComposerPrimaryActions {...props} />;
+  }
+  const props = { ...setup(), isRunning: false, canInterrupt: false, hasSendableContent: true };
+  await using screen = await render(<Chat {...props} canSendAndNextUnread />);
+
+  for (const [name, command] of [
+    ["Send and start a new thread", "composer.sendAndNewThread"],
+    ["Send and go to next unread thread", "composer.sendAndNextUnread"],
+  ] as const) {
+    await userEvent.hover(screen.getByRole("button", { name: "Submit message" }));
+    await userEvent.click(screen.getByRole("button", { name: new RegExp(`^${name}`) }));
+    expect(props.onSubmitCommand).toHaveBeenLastCalledWith(command);
+  }
+  expect(submitCommand).not.toHaveBeenCalled();
+  expect(props.onSubmitMessage).not.toHaveBeenCalled();
 });

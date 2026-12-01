@@ -1,5 +1,6 @@
 import type { ComposerHandleRef } from "../../composerHandleContext";
 import type { BranchToolbarHandle } from "../BranchToolbar";
+import { COMPOSER_EDITOR_SELECTOR } from "../focusLevels/focusLevels";
 import type { ChatComposerHandle } from "./ChatComposer";
 import type { ChatShortcutCommands } from "./useChatShortcuts";
 
@@ -7,6 +8,24 @@ const openControl =
   (composerRef: ComposerHandleRef, control: Parameters<ChatComposerHandle["openControl"]>[0]) =>
   ({ event }: { readonly event: KeyboardEvent }) => {
     if (!event.repeat) composerRef.current?.openControl(control);
+  };
+
+/**
+ * A `composer.send*` command, from its key or a click on its row. A key the composer does not
+ * take now (an IME composition, a send that does not apply) goes on to the editor.
+ */
+const submit =
+  (composerRef: ComposerHandleRef, command: Parameters<ChatComposerHandle["submitCommand"]>[0]) =>
+  ({ event }: { readonly event: KeyboardEvent }) => {
+    if (event.isComposing || event.keyCode === 229) return false;
+    // A key outside the editor, such as in a rename field, does not send. A synthetic run has no target.
+    if (
+      event.target !== null &&
+      !(event.target instanceof Element && event.target.closest(COMPOSER_EDITOR_SELECTOR))
+    )
+      return false;
+    if (event.repeat) return;
+    if (composerRef.current?.submitCommand(command) !== true) return false;
   };
 
 /** Chords that open or step the composer's controls and its branch toolbar. Held keys do not repeat them. */
@@ -38,6 +57,10 @@ export function composerShortcutCommands(
       if (composerRef.current?.isCompactBeforeSendShown() !== true) return false;
       if (!event.repeat) composerRef.current.toggleCompactBeforeSend();
     },
+    "composer.sendAlternate": submit(composerRef, "composer.sendAlternate"),
+    "composer.sendBackground": submit(composerRef, "composer.sendBackground"),
+    "composer.sendAndNewThread": submit(composerRef, "composer.sendAndNewThread"),
+    "composer.sendAndNextUnread": submit(composerRef, "composer.sendAndNextUnread"),
     "chat.compactContext": ({ event }) => {
       if (composerRef.current?.canCompactContext() !== true) return false;
       if (!event.repeat) composerRef.current.compactContext();

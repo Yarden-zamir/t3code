@@ -89,6 +89,8 @@ import {
   type ComposerSubmissionIntent,
   collapseExpandedComposerCursor,
   composerRequiresModifier,
+  composerSendButtonModifier,
+  composerSubmissionIntentForCommand,
   composerSubmissionIntentForKey,
   composerStateAtPromptEnd,
   detectComposerTrigger,
@@ -374,6 +376,8 @@ export interface ChatComposerHandle {
   isCaretAtStart: () => boolean;
   compactContext: () => void;
   canCompactContext: () => boolean;
+  /** Sends as a `composer.send*` command does from its key; false when it does not apply now. */
+  submitCommand: (command: KeybindingCommand) => boolean;
   /** Whether the composer shows the "Compact before send" toggle. */
   isCompactBeforeSendShown: () => boolean;
   toggleCompactBeforeSend: () => void;
@@ -2575,7 +2579,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const handleSubmitMessage = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
     const running = phase === "running" || phase === "connecting";
-    const alternateModifier = isMacPlatform(navigator.platform) ? event.metaKey : event.ctrlKey;
+    const heldModifier = composerSendButtonModifier(event, navigator.platform);
+    const alternateModifier = heldModifier === "alternate";
+    const nextUnread =
+      heldModifier === "nextUnread" && routeKind !== "draft" && !isEditingQueuedMessage;
     submitComposer(
       event,
       resolveComposerDispatchMode({
@@ -2584,10 +2591,30 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         activeTurnDefault: followUpBehavior,
         canSteer,
       }),
-      running && alternateModifier ? "alternate" : undefined,
+      nextUnread ? "nextUnread" : running && alternateModifier ? "alternate" : undefined,
     );
   };
   const handleSubmitMessageStable = useStableCallback(handleSubmitMessage);
+  const submitCommandStable = useStableCallback((command: KeybindingCommand) => {
+    const running = phase === "running" || phase === "connecting";
+    const intent = composerSubmissionIntentForCommand(command, {
+      isDraftThread: routeKind === "draft",
+      isRunning: running,
+    });
+    if (intent === null) return false;
+    submitComposer(
+      undefined,
+      resolveComposerDispatchMode({
+        running,
+        alternateModifier: intent === "alternate",
+        activeTurnDefault: followUpBehavior,
+        canSteer,
+      }),
+      intent,
+      { fromShortcut: true },
+    );
+    return true;
+  });
   const submitCitationAndSend = () => {
     return submitComposer(
       undefined,
@@ -3639,6 +3666,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       canCompactContext: canCompactContextStable,
       isCompactBeforeSendShown: isCompactBeforeSendShownStable,
       toggleCompactBeforeSend: toggleCompactBeforeSendStable,
+      submitCommand: submitCommandStable,
       isModelPickerOpen: () => isComposerModelPickerOpen,
       isCaretAtStart: () => {
         const range = composerEditorRef.current?.readSelectionRange();
@@ -3815,6 +3843,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       canCompactContextStable,
       isCompactBeforeSendShownStable,
       toggleCompactBeforeSendStable,
+      submitCommandStable,
     ],
   );
 
@@ -4262,6 +4291,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       isPreparingWorktree={false}
                       hasSendableContent={false}
                       preserveComposerFocusOnPointerDown
+                      onSubmitCommand={submitCommandStable}
                       onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}
                       onInterrupt={handleInterruptPrimaryActionStable}
                     />
@@ -4350,7 +4380,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     canResume={showResumeAction}
                     preserveComposerFocusOnPointerDown={isMobileViewport}
                     isEditingQueuedMessage={isEditingQueuedMessage}
+                    canSendAndNextUnread={routeKind !== "draft"}
                     onSubmitMessage={handleSubmitMessageStable}
+                    onSubmitCommand={submitCommandStable}
                     onResume={onResume}
                     onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}
                     onInterrupt={handleInterruptPrimaryActionStable}

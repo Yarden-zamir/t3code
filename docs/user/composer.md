@@ -35,6 +35,10 @@ in place.
 
 See [images and videos](#images-and-videos-in-messages) for previewing and saving media.
 
+## Send and go to the next unread thread
+
+On web and desktop, **Send and go to next unread thread** sends the message, then opens the next unread thread in the visible sidebar rows. Press `mod+Alt+Shift+Enter`, click it in the send button's tooltip, or on macOS hold `Ctrl` and click the send button. It is not available on the new thread screen. To jump without sending, bind `thread.nextUnread` in **Settings → Keybindings**.
+
 ## Send while the agent is working
 
 Choose your default follow-up behavior in **Settings → Chat → Follow-up behavior** (per client):

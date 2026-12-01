@@ -15,6 +15,9 @@ type OpenKeybindings = (command: KeybindingCommand) => void;
  */
 export const KEYBINDING_COMMAND_ATTRIBUTE = "data-keybinding-command";
 
+/** Fork: macOS Ctrl+click on an element with this attribute runs its action, not the item menu. */
+export const CTRL_CLICK_ACTION_ATTRIBUTE = "data-ctrl-click-action";
+
 const KEYBINDINGS_ITEM_LABEL = "Keybindings…";
 
 // `appInit` installs this, so the menu modules do not import the router.
@@ -87,6 +90,14 @@ function onContextMenu(event: MouseEvent): void {
     event.stopPropagation();
     return;
   }
+  // macOS sends Ctrl+click as a primary-button `contextmenu`; a right-click is button 2.
+  const ctrlClick = event.button === 0 && event.ctrlKey;
+  if (
+    ctrlClick &&
+    event.target instanceof Element &&
+    event.target.closest(`[${CTRL_CLICK_ACTION_ATTRIBUTE}]`)
+  )
+    return;
   const bindable = bindableOutsideMenus(event.target);
   if (bindable === null || selectionInside(bindable.element)) return;
   event.preventDefault();

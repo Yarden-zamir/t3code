@@ -27,7 +27,7 @@ const FOCUS_LEVEL_SELECTORS = [
 ] as const satisfies ReadonlyArray<readonly [FocusLevel, string]>;
 
 const TIMELINE_SCROLLER_SELECTOR = "[data-timeline-scroller]";
-const COMPOSER_EDITOR_SELECTOR = '[data-testid="composer-editor"]';
+export const COMPOSER_EDITOR_SELECTOR = '[data-testid="composer-editor"]';
 export const SIDEBAR_ROW_SELECTOR = [
   '[data-testid="sidebar-row-slim"]',
   '[data-testid="sidebar-row-card"]',
