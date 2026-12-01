@@ -8,7 +8,7 @@ import { lazy, Suspense, useEffect, useEffectEvent, useState, type MouseEvent } 
 
 import { isCommandPaletteOpen } from "~/commandPaletteBus";
 import { isElectron } from "~/env";
-import { resolveShortcutCommand, shortcutLabelForCommand } from "~/keybindings";
+import { resolveShortcutCommand } from "~/keybindings";
 import {
   selectThreadRightPanelState,
   useRightPanelStore,
@@ -314,17 +314,11 @@ export function WorkflowsPage() {
                   showThreadPanelControl={false}
                   terminalAvailable={false}
                   terminalOpen={false}
-                  terminalShortcutLabel={null}
                   threadPanelOpen={false}
                   threadPanelPresentation="inline"
-                  threadPanelShortcutLabel={null}
                   onToggleThreadPanel={() => undefined}
                   rightPanelAvailable={runPanelAvailable}
                   rightPanelOpen={runPanelOpen}
-                  rightPanelShortcutLabel={shortcutLabelForCommand(
-                    keybindings,
-                    "rightPanel.toggle",
-                  )}
                   rightPanelUnavailableLabel={gt("Select a run first")}
                   onToggleTerminal={() => undefined}
                   onToggleRightPanel={toggleRunPanel}
