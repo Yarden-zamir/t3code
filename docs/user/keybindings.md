@@ -19,19 +19,19 @@ To free a default shortcut, choose **Unassign** from its row menu (**Reset to de
 
 ## Common composer shortcuts
 
-| Action                      | Default               | Notes                                                                              |
-| --------------------------- | --------------------- | ---------------------------------------------------------------------------------- |
-| Start / finish dictation    | `mod+shift+d`         | `Esc` discards. See [Voice input](./voice-input.md).                               |
-| Opposite queue/steer action | `mod+Enter`           | Uses the non-default follow-up behavior while a turn runs.                         |
-| Start thread in background  | `mod+Alt+Enter`       | Also `mod+Enter` in a new thread; opens a fresh draft immediately.                 |
-| Send, open next unread      | `mod+Alt+Shift+Enter` | Then opens the next unread thread. Or hold `Ctrl` (macOS) or `Alt` and click Send. |
-| Send first queued message   | `mod+Shift+Enter`     | Steers if running, or starts a turn if stopped.                                    |
-| Pick model                  | `mod+shift+m`         | `mod+shift+up/down` switches providers inside the picker.                          |
-| Pick host / environment     | `mod+shift+h`         | Bind **Composer: Cycle Host** to step without a menu.                              |
-| Pick effort                 | `mod+shift+e`         | Bind **Increase/Decrease Effort** to step without a menu.                          |
-| Pick permissions            | `mod+shift+a`         |                                                                                    |
-| Pick workspace mode         | `mod+shift+x`         | `mod+shift+l` reuses the previous worktree directly.                               |
-| Pick Git branch             | `mod+shift+g`         |                                                                                    |
+| Action                      | Default               | Notes                                                                                                             |
+| --------------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Start / finish dictation    | `mod+shift+d`         | `Esc` discards. See [Voice input](./voice-input.md).                                                              |
+| Opposite queue/steer action | `mod+Enter`           | Uses the non-default follow-up behavior while a turn runs.                                                        |
+| Start thread in background  | `mod+Alt+Enter`       | Also `mod+Enter` in a new thread; opens a fresh draft immediately.                                                |
+| Send and go to next unread  | `mod+Alt+Shift+Enter` | Opens the next unread thread after the send. See [Messages](./composer.md#send-and-go-to-the-next-unread-thread). |
+| Send first queued message   | `mod+Shift+Enter`     | Steers if running, or starts a turn if stopped.                                                                   |
+| Pick model                  | `mod+shift+m`         | `mod+shift+up/down` switches providers inside the picker.                                                         |
+| Pick host / environment     | `mod+shift+h`         | Bind **Composer: Cycle Host** to step without a menu.                                                             |
+| Pick effort                 | `mod+shift+e`         | Bind **Increase/Decrease Effort** to step without a menu.                                                         |
+| Pick permissions            | `mod+shift+a`         |                                                                                                                   |
+| Pick workspace mode         | `mod+shift+x`         | `mod+shift+l` reuses the previous worktree directly.                                                              |
+| Pick Git branch             | `mod+shift+g`         |                                                                                                                   |
 
 Configure whether `Enter` sends or requires `mod+Enter` in **Settings → Chat → Send shortcut** (`Shift+Enter` always inserts a newline).
 
@@ -142,6 +142,7 @@ The last matching rule in `keybindings.json` wins, even across different command
 
 - `thread.stop` (`mod+.`, outside terminals): Interrupts the running turn.
 - `thread.regenerateTitle`: Regenerates the focused thread's title (unbound by default).
+- `thread.nextUnread`: Opens the next unread thread below the current one in the visible sidebar rows, then wraps to the top (unbound by default). It skips collapsed folders and other sidebar tabs.
 - `thread.undo` (`mod+z`): Undoes recent sidebar actions (unpin, settle, snooze, archive, discard draft) within 5 seconds, including consecutive actions of the same kind.
 - `navigation.back` (`mod+[`) / `navigation.forward` (`mod+]`): Moves through visited pages.
 - `chat.new` / `chat.newLocal` / `chat.newWithoutProject` (`mod+alt+n`): Start new threads using your [new-thread defaults](./thread-sidebar.md#start-a-thread) or [without a project](./thread-sidebar.md#start-without-a-project).

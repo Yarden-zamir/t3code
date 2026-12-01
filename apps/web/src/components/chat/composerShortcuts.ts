@@ -9,6 +9,18 @@ const openControl =
     if (!event.repeat) composerRef.current?.openControl(control);
   };
 
+/**
+ * A `composer.send*` command, from its key or a click on its row. A key the composer does not
+ * take now (an IME composition, a send that does not apply) goes on to the editor.
+ */
+const submit =
+  (composerRef: ComposerHandleRef, command: Parameters<ChatComposerHandle["submitCommand"]>[0]) =>
+  ({ event }: { readonly event: KeyboardEvent }) => {
+    if (event.isComposing) return false;
+    if (event.repeat) return;
+    if (composerRef.current?.submitCommand(command) !== true) return false;
+  };
+
 /** Chords that open or step the composer's controls and its branch toolbar. Held keys do not repeat them. */
 export function composerShortcutCommands(
   composerRef: ComposerHandleRef,
@@ -38,6 +50,10 @@ export function composerShortcutCommands(
       if (composerRef.current?.isCompactBeforeSendShown() !== true) return false;
       if (!event.repeat) composerRef.current.toggleCompactBeforeSend();
     },
+    "composer.sendAlternate": submit(composerRef, "composer.sendAlternate"),
+    "composer.sendBackground": submit(composerRef, "composer.sendBackground"),
+    "composer.sendAndNewThread": submit(composerRef, "composer.sendAndNewThread"),
+    "composer.sendAndNextUnread": submit(composerRef, "composer.sendAndNextUnread"),
     "chat.compactContext": ({ event }) => {
       if (composerRef.current?.canCompactContext() !== true) return false;
       if (!event.repeat) composerRef.current.compactContext();

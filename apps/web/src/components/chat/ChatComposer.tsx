@@ -90,6 +90,7 @@ import {
   collapseExpandedComposerCursor,
   composerRequiresModifier,
   composerSendButtonModifier,
+  composerSubmissionIntentForCommand,
   composerSubmissionIntentForKey,
   composerStateAtPromptEnd,
   detectComposerTrigger,
@@ -375,6 +376,8 @@ export interface ChatComposerHandle {
   isCaretAtStart: () => boolean;
   compactContext: () => void;
   canCompactContext: () => boolean;
+  /** Sends as a `composer.send*` command does from its key; false when it does not apply now. */
+  submitCommand: (command: KeybindingCommand) => boolean;
   /** Whether the composer shows the "Compact before send" toggle. */
   isCompactBeforeSendShown: () => boolean;
   toggleCompactBeforeSend: () => void;
@@ -2592,6 +2595,26 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     );
   };
   const handleSubmitMessageStable = useStableCallback(handleSubmitMessage);
+  const submitCommandStable = useStableCallback((command: KeybindingCommand) => {
+    const running = phase === "running" || phase === "connecting";
+    const intent = composerSubmissionIntentForCommand(command, {
+      isDraftThread: routeKind === "draft",
+      isRunning: running,
+    });
+    if (intent === null) return false;
+    submitComposer(
+      undefined,
+      resolveComposerDispatchMode({
+        running,
+        alternateModifier: intent === "alternate",
+        activeTurnDefault: followUpBehavior,
+        canSteer,
+      }),
+      intent,
+      { fromShortcut: true },
+    );
+    return true;
+  });
   const submitCitationAndSend = () => {
     return submitComposer(
       undefined,
@@ -3643,6 +3666,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       canCompactContext: canCompactContextStable,
       isCompactBeforeSendShown: isCompactBeforeSendShownStable,
       toggleCompactBeforeSend: toggleCompactBeforeSendStable,
+      submitCommand: submitCommandStable,
       isModelPickerOpen: () => isComposerModelPickerOpen,
       isCaretAtStart: () => {
         const range = composerEditorRef.current?.readSelectionRange();
@@ -3819,6 +3843,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       canCompactContextStable,
       isCompactBeforeSendShownStable,
       toggleCompactBeforeSendStable,
+      submitCommandStable,
     ],
   );
 

@@ -97,17 +97,15 @@ describe("formatAssistantCitationForComposer", () => {
 });
 
 describe("composerSendButtonModifier", () => {
-  const none = { metaKey: false, ctrlKey: false, altKey: false };
+  const none = { metaKey: false, ctrlKey: false };
   it.each([
     ["MacIntel", {}, null],
     ["MacIntel", { metaKey: true }, "alternate"],
     ["MacIntel", { ctrlKey: true }, "nextUnread"],
-    ["MacIntel", { altKey: true }, null],
     ["MacIntel", { metaKey: true, ctrlKey: true }, "alternate"],
     ["Linux x86_64", { ctrlKey: true }, "alternate"],
-    ["Linux x86_64", { altKey: true }, "nextUnread"],
     ["Linux x86_64", { metaKey: true }, null],
-    ["Win32", { ctrlKey: true, altKey: true }, "alternate"],
+    ["Win32", { ctrlKey: true }, "alternate"],
   ] as const)("on %s with %j", (platform, held, expected) => {
     expect(composerSendButtonModifier({ ...none, ...held }, platform)).toBe(expected);
   });

@@ -69,7 +69,7 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { newMessageId, newThreadId } from "~/lib/utils";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
-import { requestNextUnreadThread } from "../sidebar/nextUnreadThreadRequest";
+import { runKeybindingCommand } from "../../shortcuts/commandRunner";
 import { readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import {
@@ -1741,9 +1741,10 @@ export function useComposerSend(input: ComposerSendInput) {
         } else if (
           submissionIntent === "nextUnread" &&
           currentRouteThreadKeyRef.current === routeThreadKey &&
-          !requestNextUnreadThread()
+          // The sidebar runs it; without a sidebar no thread is in view.
+          !runKeybindingCommand("thread.nextUnread")
         ) {
-          toastManager.add({ type: "info", title: m(msg("No unread threads")) });
+          toastManager.add({ type: "info", title: m(msg("No unread threads in view")) });
         }
         void recordPromptSent(environmentId);
       }
