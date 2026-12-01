@@ -1,4 +1,5 @@
 import {
+  EnvironmentId,
   type ProjectIconColor,
   ProviderDriverKind,
   type SlotLayout,
@@ -150,6 +151,9 @@ const CLAUDE_DRIVER = ProviderDriverKind.make("claudeAgent");
 /** The sidebar colours a running terminal through this indicator; one id stands for one process. */
 const TERMINAL_RUNNING_COLOR_CLASS = terminalStatusFromRunningIds(["preview"])!.colorClass;
 
+// The preview badge lists no pull requests, so it never reads this environment.
+const PREVIEW_ENVIRONMENT_ID = EnvironmentId.make("thread-card-preview");
+
 function sampleNodes(
   sample: SampleThread,
   timestampFormat: TimestampFormat,
@@ -214,6 +218,8 @@ function sampleNodes(
         <ThreadPullRequestBadgeControl
           render={<InlineButton />}
           badge={null}
+          environmentId={PREVIEW_ENVIRONMENT_ID}
+          projectId={null}
           pullRequests={[]}
           number={sample.pullRequest}
           url="https://github.com"

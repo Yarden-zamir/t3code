@@ -1,4 +1,4 @@
-import type { ThreadPullRequestLink } from "@t3tools/contracts";
+import { EnvironmentId, type ThreadPullRequestLink } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
@@ -38,6 +38,8 @@ it("keeps the card open while the pointer moves into it and opens a row on click
           <div>cli-utils</div>
         </ThreadHoverCard>
         <ThreadPullRequestsMiniList
+          environmentId={EnvironmentId.make("primary")}
+          projectId={null}
           pullRequests={[pullRequest]}
           onOpenPullRequest={onOpenPullRequest}
         />
