@@ -109,14 +109,18 @@ function TooltipTrigger(props: TooltipPrimitive.Trigger.Props) {
   );
 }
 
-function TooltipPositioner(props: TooltipPrimitive.Positioner.Props) {
+function TooltipPositioner({
+  hoverable,
+  ...props
+}: TooltipPrimitive.Positioner.Props & { hoverable: boolean }) {
   const titlebarHeight = useNativeTitlebarHeight();
   const holdPositionOnExit = use(TooltipScrollContext)?.holdPositionOnExit;
   return (
     <TooltipPrimitive.Positioner
-      // Hoverable: the pointer can move into the popup (Base UI keeps it open with a safe polygon).
       className={cn(
         "z-[140] max-w-(--available-width) transition-[top,left,right,bottom,transform] data-instant:transition-none",
+        // A hoverable popup takes the pointer; Base UI keeps it open with a safe polygon.
+        !hoverable && "pointer-events-none",
         // Defer repositioning until the popup's fade finishes when its trigger scrolls away.
         holdPositionOnExit && "data-closed:delay-(--default-transition-duration)",
       )}
@@ -140,6 +144,7 @@ function TooltipPopup({
   variant = "default",
   anchor,
   collisionAvoidance,
+  hoverable = true,
   children,
   ...props
 }: TooltipPrimitive.Popup.Props & {
@@ -149,6 +154,8 @@ function TooltipPopup({
   variant?: "default" | "glass" | "code";
   anchor?: TooltipPrimitive.Positioner.Props["anchor"];
   collisionAvoidance?: TooltipPrimitive.Positioner.Props["collisionAvoidance"];
+  /** False for a popup opened from code, not by hover, so it never catches clicks meant for content below. */
+  hoverable?: boolean;
 }) {
   return (
     <TooltipPrimitive.Portal>
@@ -156,6 +163,7 @@ function TooltipPopup({
         align={align}
         anchor={anchor}
         collisionAvoidance={collisionAvoidance}
+        hoverable={hoverable}
         side={side}
         sideOffset={sideOffset}
       >
