@@ -388,7 +388,10 @@ it("keeps an unsaved new keybinding open when another row's shortcut is saved", 
       await using screen = await render(<KeybindingsSettingsPanel />);
 
       await screen.getByRole("button", { name: "Add keybinding" }).click();
-      await userEvent.keyboard("composer.cycleHost");
+      await page
+        .getByRole("dialog", { name: "Command", exact: true })
+        .getByRole("combobox", { name: "Search", exact: true })
+        .fill("composer.cycleHost");
       await page.getByRole("option", { name: "Composer: Cycle Host" }).click();
       await expect
         .element(screen.getByRole("combobox", { name: "Command", exact: true }))
