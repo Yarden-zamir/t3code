@@ -112,12 +112,27 @@ function startWithMissingWorktree(
         Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
           runForThread: () => Effect.succeed({ status: "no-script" }),
         }),
-        Layer.mock(ThreadWorktreeRestore)({ pendingSetup: () => Effect.undefined }),
+        Layer.mock(ThreadWorktreeRestore)({
+          markSetupPending: () => Effect.void,
+          pendingSetup: () => Effect.undefined,
+          setupDone: () => Effect.void,
+          runSetupOnce: (_worktreePath, setup) => setup,
+        }),
         Layer.mock(ContextHandoffService.ContextHandoffServiceV2)({}),
         Layer.mock(EventSink.EventSinkV2)({ writeIfRunCurrent }),
         IdAllocator.layer,
         Layer.succeed(FileSystem.FileSystem, {
           exists: () => Effect.succeed(worktreeExists),
+          // No `.git` file to read, so no pending-submodules mark.
+          readFileString: (target: string) =>
+            Effect.fail(
+              PlatformError.systemError({
+                _tag: "NotFound",
+                module: "FileSystem",
+                method: "readFileString",
+                pathOrDescriptor: target,
+              }),
+            ),
           realPath: (target: string) =>
             realPaths.has(target)
               ? Effect.succeed(target)

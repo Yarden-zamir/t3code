@@ -567,6 +567,7 @@ it.effect("a fixed-time slot fires once when the wall clock steps back during it
         isScratchProject: () => Effect.succeed(false),
       }),
       Layer.mock(ThreadManagementService.ThreadManagementService)({}),
+      ServerSettings.layerTest(),
       Layer.mock(SecretRequests.SecretRequests)({}),
     );
     yield* Effect.gen(function* () {
