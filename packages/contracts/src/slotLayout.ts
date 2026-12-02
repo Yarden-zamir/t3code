@@ -74,22 +74,27 @@ function makeSlotLayoutSchema(required: ReadonlyArray<string>) {
   );
 }
 
+// A run diff element needs each row to subscribe to the full git status, which costs too much per
+// row. Add one when a light diff summary reaches the thread shell.
 export const THREAD_CARD_ELEMENTS = [
   "favicon",
   "project",
   "branch",
   "title",
+  "draft",
   "pin",
   "status",
+  "hostPressure",
   "terminal",
   "pullRequest",
-  "diff",
+  "issues",
   "machine",
   "providers",
   "model",
   "access",
   "plan",
   "backgroundTasks",
+  "subagents",
   "goal",
   "lineage",
   "limitReset",
@@ -100,7 +105,7 @@ export const THREAD_CARD_ELEMENTS = [
 ] as const;
 export type ThreadCardElement = (typeof THREAD_CARD_ELEMENTS)[number];
 
-/** The mobile row has no terminal or diff data, so it offers fewer elements. */
+/** The mobile row has no terminal or composer draft data, so it offers fewer elements. */
 export const MOBILE_THREAD_CARD_ELEMENTS = [
   "favicon",
   "project",
@@ -108,13 +113,16 @@ export const MOBILE_THREAD_CARD_ELEMENTS = [
   "title",
   "pin",
   "status",
+  "hostPressure",
   "pullRequest",
+  "issues",
   "machine",
   "providers",
   "model",
   "access",
   "plan",
   "backgroundTasks",
+  "subagents",
   "goal",
   "lineage",
   "limitReset",
@@ -139,15 +147,18 @@ export type MobileThreadCardLayout = SlotLayout<MobileThreadCardElement>;
 /** The layout a custom card starts from: where the thread lives on top, the title below. */
 export const DEFAULT_THREAD_CARD_LAYOUT: ThreadCardLayout = {
   rows: [
-    { start: ["favicon", "project", "branch"], end: ["pin", "status"] },
-    { start: ["title"], end: ["terminal", "pullRequest", "diff", "machine", "providers"] },
+    { start: ["favicon", "project", "branch"], end: ["hostPressure", "pin", "status"] },
+    {
+      start: ["draft", "title"],
+      end: ["terminal", "subagents", "pullRequest", "issues", "machine", "providers"],
+    },
   ],
 };
 
 export const DEFAULT_MOBILE_THREAD_CARD_LAYOUT: MobileThreadCardLayout = {
   rows: [
-    { start: ["favicon", "project", "branch"], end: ["pin", "status"] },
-    { start: ["title"], end: ["pullRequest", "machine", "providers"] },
+    { start: ["favicon", "project", "branch"], end: ["hostPressure", "pin", "status"] },
+    { start: ["title"], end: ["subagents", "pullRequest", "issues", "machine", "providers"] },
   ],
 };
 

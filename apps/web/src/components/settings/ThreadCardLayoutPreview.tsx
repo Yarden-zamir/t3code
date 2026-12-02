@@ -7,12 +7,19 @@ import {
 } from "@t3tools/contracts";
 import type { ThreadCardInfo } from "@t3tools/client-runtime/thread-card-info";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import { FolderGit2Icon, PinIcon, TerminalIcon } from "lucide-react";
+import {
+  FolderGit2Icon,
+  PinIcon,
+  SquarePenIcon,
+  TerminalIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
+import { IssueGlyph } from "../issue/issuePresentation";
 import { ProjectMonogram } from "../ProjectMonogram";
 import {
   THREAD_CARD_ACTIVE_CLASS,
@@ -23,7 +30,6 @@ import {
   THREAD_CARD_TITLE_CLASS,
   ThreadCardBranch,
   threadCardInfoNodes,
-  ThreadCardDiff,
   type ThreadCardElementNodes,
   ThreadCardLayoutContent,
   ThreadCardProjectLabel,
@@ -32,6 +38,7 @@ import {
 } from "../sidebar/threadCardParts";
 import {
   terminalStatusFromRunningIds,
+  ThreadLinkBadge,
   ThreadPullRequestBadgeControl,
 } from "../ThreadStatusIndicators";
 import { InlineButton } from "../ui/button";
@@ -49,9 +56,11 @@ interface SampleThread {
   readonly status: (ThreadCardStatus & { readonly elapsed: string | null }) | null;
   readonly time: string;
   readonly pinned: boolean;
+  readonly draft: boolean;
+  readonly hostPressure: boolean;
   readonly terminal: boolean;
   readonly pullRequest: number | null;
-  readonly diff: { readonly insertions: number; readonly deletions: number } | null;
+  readonly issue: { readonly number: number; readonly title: string } | null;
   readonly remote: boolean;
   readonly model: string;
   readonly unread: boolean;
@@ -70,9 +79,11 @@ const SAMPLE_THREADS: ReadonlyArray<SampleThread> = [
     status: { label: "Working", icon: "working", className: "text-info", elapsed: "2m" },
     time: "2m",
     pinned: false,
+    draft: false,
+    hostPressure: false,
     terminal: true,
     pullRequest: null,
-    diff: { insertions: 1476, deletions: 423 },
+    issue: { number: 709, title: "Thread cards miss linked issues" },
     remote: false,
     model: "Opus 5.5",
     unread: false,
@@ -80,6 +91,7 @@ const SAMPLE_THREADS: ReadonlyArray<SampleThread> = [
       access: "full-access",
       plan: null,
       backgroundTaskCount: 2,
+      subagentCount: 1,
       goal: { objective: "Ship compact thread cards", status: "active" },
       lineage: null,
       limitResetAt: null,
@@ -96,9 +108,11 @@ const SAMPLE_THREADS: ReadonlyArray<SampleThread> = [
     status: null,
     time: "39m",
     pinned: true,
+    draft: false,
+    hostPressure: false,
     terminal: false,
     pullRequest: 58,
-    diff: null,
+    issue: null,
     remote: true,
     model: "Sonnet 5.5",
     unread: true,
@@ -106,6 +120,7 @@ const SAMPLE_THREADS: ReadonlyArray<SampleThread> = [
       access: "approval-required",
       plan: "ready",
       backgroundTaskCount: null,
+      subagentCount: null,
       goal: null,
       lineage: "fork",
       limitResetAt: null,
@@ -127,9 +142,11 @@ const SAMPLE_THREADS: ReadonlyArray<SampleThread> = [
     },
     time: "19m",
     pinned: false,
+    draft: true,
+    hostPressure: true,
     terminal: false,
     pullRequest: null,
-    diff: null,
+    issue: null,
     remote: false,
     model: "Fable 5.1",
     unread: false,
@@ -137,6 +154,7 @@ const SAMPLE_THREADS: ReadonlyArray<SampleThread> = [
       access: "auto",
       plan: "mode",
       backgroundTaskCount: null,
+      subagentCount: null,
       goal: null,
       lineage: "subagent",
       limitResetAt: new Date(Date.now() + 2 * HOUR_MS).toISOString(),
@@ -187,6 +205,20 @@ function sampleNodes(
         {sample.title}
       </span>
     ),
+    draft: sample.draft ? (
+      <SquarePenIcon
+        aria-label="Unsent draft"
+        role="img"
+        className="size-3 shrink-0 text-warning-foreground"
+      />
+    ) : null,
+    hostPressure: sample.hostPressure ? (
+      <TriangleAlertIcon
+        aria-label="Heavy agent on a machine short on memory"
+        role="img"
+        className="size-3 shrink-0 text-warning-foreground"
+      />
+    ) : null,
     pin: sample.pinned ? (
       <PinIcon aria-label="Pinned" role="img" className={THREAD_CARD_PIN_CLASS} />
     ) : null,
@@ -228,9 +260,19 @@ function sampleNodes(
           onOpenPullRequest={(event) => event.preventDefault()}
         />
       ),
-    diff:
-      sample.diff === null ? null : (
-        <ThreadCardDiff insertions={sample.diff.insertions} deletions={sample.diff.deletions} />
+    issues:
+      sample.issue === null ? null : (
+        <ThreadLinkBadge
+          control={
+            <InlineButton aria-label={`Issue #${sample.issue.number}: ${sample.issue.title}`} />
+          }
+          Icon={IssueGlyph.issue}
+          toneClassName="text-muted-foreground"
+          text={sample.issue.number}
+          side="right"
+        >
+          <span className="block px-2 py-1 text-xs">{sample.issue.title}</span>
+        </ThreadLinkBadge>
       ),
     machine: sample.remote ? (
       <span className="inline-flex shrink-0 items-center text-sidebar-muted-foreground/70">

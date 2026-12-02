@@ -2253,12 +2253,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   <ThreadCardProjectLabel name={props.projectDisplayName} className="shrink" />
                 ) : null,
                 branch: branchLabel,
-                title: (
-                  <>
-                    {draftIndicator}
-                    {titleNode}
-                  </>
-                ),
+                title: titleNode,
+                draft: draftIndicator,
                 pin: pinIndicator,
                 status: (
                   <>
@@ -2266,19 +2262,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     {sweepDestination}
                   </>
                 ),
+                hostPressure: hostPressureIcon,
                 terminal: terminalStatusIcon,
-                // Fork: the card has one linked-items slot; the issue badge sits beside the PR one.
-                pullRequest:
-                  issueBadge === null ? (
-                    prBadge
-                  ) : (
-                    <>
-                      {prBadge}
-                      {issueBadge}
-                    </>
-                  ),
-                // Fork: the run diff has no source yet, so the slot stays empty.
-                diff: null,
+                pullRequest: prBadge,
+                issues: issueBadge,
                 machine: props.environmentLabel !== null ? environmentIcon : null,
                 providers: providerIcon,
                 ...threadCardInfoNodes({

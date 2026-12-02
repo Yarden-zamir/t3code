@@ -3,8 +3,10 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { resolveThreadCardInfo, type ThreadCardInfoSource } from "./threadCardInfo.ts";
 
-// Only the count of background tasks matters to the card.
-const task = {} as ThreadCardInfoSource["pendingBackgroundTasks"][number];
+// Only the count and kind of background tasks matter to the card.
+type Task = ThreadCardInfoSource["pendingBackgroundTasks"][number];
+const task = { kind: "background_task" } as Task;
+const subagent = { kind: "subagent" } as Task;
 
 const base: ThreadCardInfoSource = {
   runtimeMode: "full-access",
@@ -37,6 +39,7 @@ describe("resolveThreadCardInfo", () => {
       access: "full-access",
       plan: null,
       backgroundTaskCount: null,
+      subagentCount: null,
       goal: null,
       lineage: null,
       limitResetAt: null,
@@ -54,14 +57,18 @@ describe("resolveThreadCardInfo", () => {
     ).toBe("ready");
   });
 
-  it("counts background tasks and messages", () => {
+  it("counts background tasks, running subagents and messages", () => {
     const info = resolveThreadCardInfo({
       ...base,
-      pendingBackgroundTasks: [task, task],
+      pendingBackgroundTasks: [task, subagent, task],
       visibleItemCount: 42,
     });
-    expect(info.backgroundTaskCount).toBe(2);
+    expect(info.backgroundTaskCount).toBe(3);
+    expect(info.subagentCount).toBe(1);
     expect(info.messageCount).toBe(42);
+    expect(resolveThreadCardInfo({ ...base, pendingBackgroundTasks: [task] }).subagentCount).toBe(
+      null,
+    );
   });
 
   it("drops a met goal and keeps one that still drives the thread", () => {

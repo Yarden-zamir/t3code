@@ -33,6 +33,7 @@ import { cn } from "../../lib/cn";
 import { relativeTime } from "../../lib/time";
 import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
 import { QueuedMessageIcon } from "./queued-message-icon";
+import { ThreadHostPressureIcon, type ThreadHostPressureNote } from "./ThreadHostPressureIcon";
 import type { ThreadRowProviderInstance } from "./thread-provider-instance";
 import {
   getThreadListV2RowAppearance,
@@ -78,6 +79,7 @@ export function ForkThreadCardLayout(props: {
   readonly sidebarPane: boolean;
   readonly rowAppearance: ReturnType<typeof getThreadListV2RowAppearance>;
   readonly pr: ThreadPrPresentation | null;
+  readonly hostPressure: ThreadHostPressureNote | null;
   readonly providerInstance: ThreadRowProviderInstance | null;
   readonly providerIconUrl: string | undefined;
 }) {
@@ -94,6 +96,7 @@ export function ForkThreadCardLayout(props: {
     sidebarPane,
     rowAppearance,
     pr,
+    hostPressure,
     providerInstance,
     providerIconUrl,
   } = props;
@@ -349,8 +352,36 @@ export function ForkThreadCardLayout(props: {
             {statusOrTime}
           </>
         );
+      case "hostPressure":
+        return hostPressure ? (
+          <ThreadHostPressureIcon
+            note={hostPressure}
+            tintColorClassName={
+              selected ? selectedThreadRowColors.iconTintClassName : "accent-warning-foreground"
+            }
+          />
+        ) : null;
       case "pullRequest":
         return prBadge;
+      case "issues": {
+        const issues = thread.issues ?? [];
+        const first = issues[0];
+        if (first === undefined) return null;
+        return metaItem({
+          icon: "git.issue",
+          label:
+            issues.length === 1
+              ? `Issue ${first.displayKey}: ${first.title}`
+              : `${issues.length} linked issues`,
+          // "#12" for GitHub shows as "12", as the built-in row shows it; "PROJ-12" stays.
+          text:
+            issues.length > 1
+              ? `+${issues.length}`
+              : first.displayKey.startsWith("#")
+                ? first.displayKey.slice(1)
+                : first.displayKey,
+        });
+      }
       case "machine":
         return environmentText ? (
           <View className="flex-row items-center gap-1">
@@ -387,6 +418,14 @@ export function ForkThreadCardLayout(props: {
               icon: "square.3.layers.3d",
               label: `${info.backgroundTaskCount} background ${info.backgroundTaskCount === 1 ? "task" : "tasks"}`,
               text: info.backgroundTaskCount,
+            });
+      case "subagents":
+        return info.subagentCount === null
+          ? null
+          : metaItem({
+              icon: "person.2",
+              label: `${info.subagentCount} ${info.subagentCount === 1 ? "subagent" : "subagents"} running`,
+              text: info.subagentCount,
             });
       case "goal":
         return info.goal === null
