@@ -1,9 +1,11 @@
 import {
+  issueTrackerBindingScopes,
+  IssueOperationError,
   threadIssueKeysEqual,
   type IssueDetail,
   type IssueRef,
   type OrchestrationV2ThreadShell,
-  type ProjectId,
+  ProjectId,
   type ThreadId,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
@@ -11,8 +13,10 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
 import * as IssueService from "../../../issue/IssueService.ts";
+import * as IssueTrackerConnections from "../../../issue/IssueTrackerConnections.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
 import * as ThreadIssueService from "../../../orchestration-v2/ThreadIssueService.ts";
+import * as ProjectService from "../../../project/ProjectService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import {
@@ -59,6 +63,20 @@ const make = Effect.gen(function* () {
   const engine = yield* Orchestrator.OrchestratorV2;
   const issues = yield* IssueService.IssueService;
   const threadIssues = yield* ThreadIssueService.ThreadIssueService;
+  const trackers = yield* IssueTrackerConnections.IssueTrackerConnections;
+  const projects = yield* ProjectService.ProjectService;
+
+  /** The wire splits first and added accounts, and their bindings; the tools show them as one. */
+  const trackerState = trackers.list.pipe(
+    Effect.map((listed) => ({
+      accounts: [...listed.trackers, ...(listed.accounts ?? [])],
+      bindings: new Map(
+        Object.entries({ ...listed.bindings, ...listed.accountBindings }).map(
+          ([projectId, binding]) => [ProjectId.make(projectId), binding] as const,
+        ),
+      ),
+    })),
+  );
 
   /** The caller's own thread, read when a tool defaults to it. */
   const callerThread = Effect.fn("IssuesToolkit.callerThread")(function* () {
@@ -307,6 +325,81 @@ const make = Effect.gen(function* () {
     ),
     list_thread_issues: McpToolAccess.reads((input) =>
       requireThread(input.threadId).pipe(Effect.map(listThreadIssues)),
+    ),
+    list_issue_trackers: McpToolAccess.reads((input) =>
+      Effect.gen(function* () {
+        yield* McpInvocationContext.requireMcpCapability("issues");
+        const { accounts, bindings } = yield* trackerState;
+        const query = input.query?.toLowerCase();
+        return {
+          accounts: accounts.map((connection) => ({
+            tracker: connection.tracker,
+            ...(connection.accountId === undefined ? {} : { accountId: connection.accountId }),
+            ...(connection.workspace === undefined ? {} : { workspace: connection.workspace }),
+            connected: connection.connected,
+            account: connection.account,
+            detail: connection.detail,
+            scopes: connection.scopes
+              .filter(
+                (scope) =>
+                  query === undefined ||
+                  scope.key.toLowerCase().includes(query) ||
+                  scope.name.toLowerCase().includes(query),
+              )
+              .map((scope) => scope.key),
+          })),
+          bindings: [...bindings].map(([projectId, binding]) => ({ projectId, ...binding })),
+        };
+      }),
+    ),
+    bind_issue_tracker: McpToolAccess.writesEnvironment((input, check) =>
+      Effect.gen(function* () {
+        yield* McpInvocationContext.requireMcpCapability("issues");
+        const projectIds = [...new Set(input.projectIds)];
+        const found = yield* projects.listShells({ projectIds }).pipe(
+          Effect.mapError(
+            (cause) =>
+              new IssueOperationError({
+                operation: "listProjects",
+                detail: "The project list could not be read.",
+                cause,
+              }),
+          ),
+        );
+        const missing = projectIds.find((id) => !found.some((project) => project.id === id));
+        if (missing !== undefined)
+          return yield* new IssueProjectNotFoundError({ projectId: missing });
+        const { accounts, bindings } = yield* trackerState;
+        // Listing probed every tracker; the caller's access may have changed meanwhile.
+        yield* check;
+        const changed = [];
+        for (const projectId of projectIds) {
+          const previous = bindings.get(projectId) ?? null;
+          // The service skips an unbind that does not name the binding's own account.
+          const accountId = input.binding === null ? previous?.accountId : undefined;
+          yield* trackers.bindProject({
+            projectId,
+            binding: input.binding,
+            ...(accountId === undefined ? {} : { accountId }),
+          });
+          changed.push({ projectId, previous });
+        }
+        const binding = input.binding;
+        const account = accounts.find(
+          (connection) =>
+            binding !== null &&
+            connection.tracker === binding.tracker &&
+            connection.accountId === binding.accountId,
+        );
+        const listedKeys = new Set(account?.scopes.map((scope) => scope.key));
+        return {
+          projects: changed,
+          unlistedScopes:
+            binding === null
+              ? []
+              : issueTrackerBindingScopes(binding).filter((key) => !listedKeys.has(key)),
+        };
+      }),
     ),
   } satisfies McpToolAccess.Handlers<typeof IssuesToolkit.tools>;
 });

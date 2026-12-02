@@ -181,6 +181,9 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   link_issue: tool(["Link", "Linking", "Linked", "an issue"], "link-issue"),
   unlink_issue: tool(["Unlink", "Unlinking", "Unlinked", "an issue"], "unlink-issue"),
   list_thread_issues: tool(["Check", "Checking", "Checked", "linked issues"], "list-thread-issues"),
+  // Fork: project summaries stand in until these get their own translated summary actions.
+  list_issue_trackers: tool(["List", "Listing", "Listed", "issue trackers"], "project-list"),
+  bind_issue_tracker: tool(["Bind", "Binding", "Bound", "an issue tracker"], "project-update"),
   pull_request_read: tool(["Read", "Reading", "Read", "a pull request"], "read-pr", "pull-request"),
   pull_request_list: tool(
     ["List", "Listing", "Listed", "pull requests"],

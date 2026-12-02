@@ -95,6 +95,7 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 **Command line and MCP**
 
 - **[`t3 tool`](docs/fork/features.md#t3-tool):** `t3 tool list`, `describe` and `call` run T3 MCP tools from the command line.
+- **[Issue tracker bindings for agents](docs/fork/features.md#issue-tracker-bindings-for-agents):** agents list tracker accounts and bind projects to Jira projects or Linear teams.
 - **[Open workspace with a checkout](docs/fork/features.md#open-workspace-with-a-checkout):** the desktop open-workspace request accepts a checkout.
 
 ## Fork fixes

@@ -1,10 +1,13 @@
 import {
   EnvironmentId,
+  IssueTrackerAccountId,
   IssueTrackerKind,
   ProjectId,
   ProviderInstanceId,
   ThreadId,
   type IssueDetail,
+  type IssueTrackerBindProjectInput,
+  type RuntimeMode,
   type OrchestrationProjectShell,
   type ThreadIssueLink,
   SourceControlProviderKind,
@@ -22,9 +25,11 @@ import * as Stream from "effect/Stream";
 import type { Tool } from "effect/ai";
 
 import * as IssueService from "../../../issue/IssueService.ts";
+import * as IssueTrackerConnections from "../../../issue/IssueTrackerConnections.ts";
 import * as IssueTrackerRegistry from "../../../issue/IssueTrackerRegistry.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
 import * as ThreadIssueService from "../../../orchestration-v2/ThreadIssueService.ts";
+import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import { v2PullRequestThread } from "../../../orchestration-v2/testkit/pullRequestFixtures.ts";
 import * as IssueTrackerBindings from "../../../persistence/IssueTrackerBindings.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
@@ -148,8 +153,13 @@ const projectLayer = Layer.mock(ProjectService.ProjectService)({
 const makeHarness = Effect.fn("makeIssuesToolkitHarness")(function* (
   issues: ReadonlyArray<ThreadIssueLink> = [],
   issueLayer?: Layer.Layer<IssueService.IssueService>,
+  options: {
+    readonly trackers?: Layer.Layer<IssueTrackerConnections.IssueTrackerConnections>;
+    readonly callerRuntimeMode?: RuntimeMode;
+  } = {},
 ) {
   const links = yield* Ref.make<ReadonlyArray<ThreadIssueService.LinkThreadIssueInput>>([]);
+  const runtimeMode = options.callerRuntimeMode;
   const layerDependencies = Layer.mergeAll(
     projectLayer,
     Layer.mock(Orchestrator.OrchestratorV2)({
@@ -183,7 +193,13 @@ const makeHarness = Effect.fn("makeIssuesToolkitHarness")(function* (
         ),
       unlink: () => Effect.succeed({ wasLinked: true }),
     }),
-    McpToolAccessTestkit.liveThreadsLayer,
+    options.trackers ?? Layer.mock(IssueTrackerConnections.IssueTrackerConnections)({}),
+    runtimeMode === undefined
+      ? McpToolAccessTestkit.liveThreadsLayer
+      : Layer.mock(ThreadManagement.ThreadManagementService)({
+          getThreadShell: (threadId) =>
+            Effect.succeed(McpToolAccessTestkit.liveThreadShell(threadId, { runtimeMode })),
+        }),
   );
   const toolkit = yield* IssuesToolkit.pipe(
     Effect.provide(
@@ -369,6 +385,70 @@ describe("issue toolkit handlers", () => {
           .call("read_issue", { projectId: PROJECT_ID, url: detail.url }, ["pull-requests"])
           .pipe(Effect.flip),
       ).toMatchObject(refused);
+    }),
+  );
+
+  it.effect("binds projects for a full-access caller and unbinds with the binding's account", () =>
+    Effect.gen(function* () {
+      const jira = IssueTrackerKind.make("jira");
+      const work = IssueTrackerAccountId.make("work");
+      const calls = yield* Ref.make<ReadonlyArray<IssueTrackerBindProjectInput>>([]);
+      const trackers = Layer.mock(IssueTrackerConnections.IssueTrackerConnections)({
+        list: Effect.succeed({
+          trackers: [
+            {
+              tracker: jira,
+              displayName: "Jira",
+              host: "atlassian.net",
+              scopeNoun: "project",
+              credential: { label: "API token", helpUrl: null },
+              connected: true,
+              account: "user",
+              detail: null,
+              scopes: [{ key: "QCDI", name: "Data Integration" }],
+            },
+          ],
+          bindings: {},
+          accountBindings: { [PROJECT_ID]: { tracker: jira, accountId: work, scope: "OLD" } },
+        }),
+        bindProject: (input) => Ref.update(calls, (recorded) => [...recorded, input]),
+      });
+      const limited = yield* makeHarness([], undefined, {
+        trackers,
+        callerRuntimeMode: "auto-accept-edits",
+      });
+      const binding = { tracker: jira, scope: "QCDI", additionalScopes: ["QCDX"] };
+      const caps: ReadonlyArray<McpInvocationContext.McpCapability> = ["issues", "orchestration"];
+      expect(
+        yield* limited
+          .call("bind_issue_tracker", { projectIds: [PROJECT_ID], binding }, caps)
+          .pipe(Effect.flip),
+      ).toMatchObject({
+        code: "capability_denied",
+        message: expect.stringContaining("full-access"),
+      });
+      expect(yield* Ref.get(calls)).toEqual([]);
+
+      const harness = yield* makeHarness([], undefined, { trackers });
+      expect(
+        yield* harness.call("bind_issue_tracker", { projectIds: [PROJECT_ID], binding }, caps),
+      ).toEqual({
+        projects: [
+          { projectId: PROJECT_ID, previous: { tracker: jira, accountId: work, scope: "OLD" } },
+        ],
+        unlistedScopes: ["QCDX"],
+      });
+      // The service ignores an unbind that does not name the account the binding was made with.
+      yield* harness.call("bind_issue_tracker", { projectIds: [PROJECT_ID], binding: null }, caps);
+      expect(
+        yield* harness
+          .call("bind_issue_tracker", { projectIds: [ProjectId.make("gone")], binding }, caps)
+          .pipe(Effect.flip),
+      ).toMatchObject({ _tag: "IssueProjectNotFoundError", projectId: "gone" });
+      expect(yield* Ref.get(calls)).toEqual([
+        { projectId: PROJECT_ID, binding },
+        { projectId: PROJECT_ID, binding: null, accountId: work },
+      ]);
     }),
   );
 
