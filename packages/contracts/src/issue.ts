@@ -547,8 +547,8 @@ export class IssueOperationError extends Schema.TaggedError<IssueOperationError>
 
 export type IssueError = IssueUnavailableError | IssueOperationError;
 
-/** Who created a thread ↔ issue link. */
-export const ThreadIssueLinkSource = Schema.Literals(["manual", "agent"]);
+/** Who created a thread ↔ issue link. `pull-request` links a key named in a linked pull request's title. */
+export const ThreadIssueLinkSource = Schema.Literals(["manual", "agent", "pull-request"]);
 export type ThreadIssueLinkSource = typeof ThreadIssueLinkSource.Type;
 
 /**
