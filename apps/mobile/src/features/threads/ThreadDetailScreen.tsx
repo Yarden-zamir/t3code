@@ -19,6 +19,8 @@ import {
   useEnvironmentServerConfig,
   useThreadReportedModelSelection,
 } from "../../state/entities";
+import { MissingWorkspaceCard } from "./ThreadWorkspaceSheet";
+import type { useMissingWorkspace } from "./useThreadWorkspace";
 import { UsageLimitRecoveryCard } from "./UsageLimitRecoveryCard";
 import { threadHandoffClosesComposer } from "@t3tools/client-runtime/state/peerLinks";
 import { ThreadHandoffCard } from "./ThreadHandoffCard";
@@ -322,6 +324,7 @@ export interface ThreadDetailScreenProps {
   readonly onStopThread: () => void;
   /** Present while the thread's queue is held. */
   readonly onResumeQueue: (() => Promise<void>) | null;
+  readonly missingWorkspace?: ReturnType<typeof useMissingWorkspace>;
   readonly offersSideChat: boolean;
   readonly onSendMessage: (
     followUp?: ActiveTurnComposerAction,
@@ -1597,6 +1600,14 @@ function ThreadDetailBody(
                   feed={props.selectedThreadFeed}
                   pendingHandoff={props.pendingHandoff}
                   statusLines={statusLines}
+                  footer={
+                    props.missingWorkspace ? (
+                      <MissingWorkspaceCard
+                        thread={props.selectedThread}
+                        workspace={props.missingWorkspace}
+                      />
+                    ) : null
+                  }
                   worktreeSetup={props.worktreeSetup}
                   preparingWorktree={
                     props.creationState?.kind === "preparing" &&
@@ -2032,10 +2043,12 @@ function ThreadDetailBody(
                         sendBlockedReason={
                           props.draftMode
                             ? props.draftMode.sendBlockedReason
-                            : props.creationState?.kind === "preparing" &&
-                                !props.creationState.serverOwned
-                              ? gt`Starting the task…`
-                              : null
+                            : props.missingWorkspace && props.queuedRunEdit === null
+                              ? gt`Workspace folder missing`
+                              : props.creationState?.kind === "preparing" &&
+                                  !props.creationState.serverOwned
+                                ? gt`Starting the task…`
+                                : null
                         }
                         interactionLocked={props.draftMode?.interactionLocked}
                         draftKey={props.composerDraftKey ?? undefined}

@@ -111,8 +111,9 @@ function TooltipTrigger(props: TooltipPrimitive.Trigger.Props) {
 
 function TooltipPositioner({
   hoverable,
+  instantPosition = false,
   ...props
-}: TooltipPrimitive.Positioner.Props & { hoverable: boolean }) {
+}: TooltipPrimitive.Positioner.Props & { hoverable: boolean; instantPosition?: boolean }) {
   const titlebarHeight = useNativeTitlebarHeight();
   const holdPositionOnExit = use(TooltipScrollContext)?.holdPositionOnExit;
   return (
@@ -123,6 +124,7 @@ function TooltipPositioner({
         !hoverable && "pointer-events-none",
         // Defer repositioning until the popup's fade finishes when its trigger scrolls away.
         holdPositionOnExit && "data-closed:delay-(--default-transition-duration)",
+        instantPosition && "transition-none",
       )}
       collisionPadding={{
         top: COLLISION_PADDING + titlebarHeight,
@@ -145,6 +147,7 @@ function TooltipPopup({
   anchor,
   collisionAvoidance,
   hoverable = true,
+  instantPosition = false,
   children,
   ...props
 }: TooltipPrimitive.Popup.Props & {
@@ -156,6 +159,8 @@ function TooltipPopup({
   collisionAvoidance?: TooltipPrimitive.Positioner.Props["collisionAvoidance"];
   /** False for a popup opened from code, not by hover, so it never catches clicks meant for content below. */
   hoverable?: boolean;
+  /** Move to a new anchor at once rather than sliding from the previous one. */
+  instantPosition?: boolean;
 }) {
   return (
     <TooltipPrimitive.Portal>
@@ -166,6 +171,7 @@ function TooltipPopup({
         hoverable={hoverable}
         side={side}
         sideOffset={sideOffset}
+        instantPosition={instantPosition}
       >
         <TooltipPrimitive.Popup
           className={cn(
