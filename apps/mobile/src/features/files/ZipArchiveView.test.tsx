@@ -159,7 +159,7 @@ import { composerDraftsAtom } from "../../state/use-composer-drafts";
 
 function setup() {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  vi.useFakeTimers({ toFake: ["setImmediate", "clearImmediate"] });
+  vi.useFakeTimers({ toFake: ["setImmediate", "clearImmediate", "setTimeout", "clearTimeout"] });
   files.clear();
   navigation.remove = null;
   server.capabilities = { repositoryIdentity: false };
