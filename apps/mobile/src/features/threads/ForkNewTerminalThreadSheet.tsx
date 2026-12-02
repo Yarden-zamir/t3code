@@ -371,6 +371,8 @@ export function ForkNewTerminalThreadSheet({ route }: StaticScreenProps<NewTermi
       {setupCardProps !== null ? (
         <WorktreeSetupCard
           {...setupCardProps}
+          // The sheet has no Working row to carry a setup chip.
+          chipCarried={false}
           detailsOpen={setupDetailsOpen}
           onOpenDetails={() => setSetupDetailsOpen(true)}
         />
