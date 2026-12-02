@@ -32,19 +32,19 @@ export function resolveSpeechPresentation(
       return {
         status: progress
           ? resolve(
-              msg("Downloading model {percent}%", {
+              msg`Downloading model ${{
                 percent: speechModelDownloadPercent(
                   progress.downloaded,
                   Math.max(1, progress.total),
                 ),
-              }),
+              }}%`,
             )
           : resolve(msg("Starting…")),
         active: true,
       };
     case "recording":
       return {
-        status: resolve(msg("Recording", { $context: "voice input status" })),
+        status: resolve(msg({ context: "voice input status" })`Recording`),
         active: true,
       };
     case "transcribing":
@@ -140,7 +140,7 @@ export function ComposerSpeechButton(props: {
 }) {
   const gt = useGT();
   if (props.state.phase !== "idle") return null;
-  const label = gt("Start voice input");
+  const label = gt`Start voice input`;
 
   return (
     <DictationTooltip label={label}>
@@ -202,12 +202,12 @@ export function ComposerSpeechRecordingPill(props: {
 
   return (
     <VoiceInputPill size={props.size}>
-      <CancelTooltip label={gt("Cancel voice input")}>
+      <CancelTooltip label={gt`Cancel voice input`}>
         <Button
           type="button"
           size={compact ? "icon-xs" : "icon-sm-pill"}
           variant="ghost"
-          aria-label={gt("Cancel voice input")}
+          aria-label={gt`Cancel voice input`}
           onPointerDown={keepFocus}
           onClick={props.onCancel}
           className="shrink-0"
@@ -252,14 +252,14 @@ export function ComposerSpeechRecordingPill(props: {
           onClick={props.onSkipPostProcessing}
           className="shrink-0"
         >
-          {gt("Skip", { $context: "verb, skips cleaning up the transcript" })}
+          {gt({ context: "verb, skips cleaning up the transcript" })`Skip`}
         </Button>
       ) : showRecordingLayout ? (
-        <DictationTooltip label={gt("Finish voice input")}>
+        <DictationTooltip label={gt`Finish voice input`}>
           <Button
             type="button"
             size={compact ? "icon-xs" : "icon-sm-pill"}
-            aria-label={gt("Finish voice input")}
+            aria-label={gt`Finish voice input`}
             disabled={starting}
             onPointerDown={keepFocus}
             onClick={props.onStop}

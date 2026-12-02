@@ -241,16 +241,14 @@ function confirmThreadDeletion(
   const programRuns = thread.terminal?.running === true;
   const message = [
     m(
-      msg("“{title}” will be permanently deleted, including its terminal history.", {
-        title: thread.title,
-      }),
+      msg`“${{ title: thread.title }}” will be permanently deleted, including its terminal history.`,
     ),
     ...(programRuns ? [TERMINAL_PROGRAM_DELETE_NOTICE] : []),
   ].join(" ");
   Dialog.confirm({
     title,
     message,
-    confirmText: m(msg("Delete", { $context: "verb, confirms deleting a thread" })),
+    confirmText: m(msg({ context: "verb, confirms deleting a thread" })`Delete`),
     destructive: true,
     onConfirm: () => {
       void executeAction("delete", thread);
@@ -701,7 +699,7 @@ export function useThreadListActions(): {
     Dialog.prompt({
       title: m(msg("Rename thread")),
       initialValue: thread.title,
-      confirmText: m(msg("Rename", { $context: "verb, confirms renaming a thread" })),
+      confirmText: m(msg({ context: "verb, confirms renaming a thread" })`Rename`),
       onConfirm: commit,
     });
   };

@@ -70,9 +70,7 @@ export function ThreadContextChip(props: {
               />
             }
             aria-label={
-              props.messageId
-                ? gt("Message in thread, {title}", { title })
-                : gt("Thread, {title}", { title })
+              props.messageId ? gt`Message in thread, ${{ title }}` : gt`Thread, ${{ title }}`
             }
             data-markdown-copy={props.copyMarkdown}
             className="no-underline"

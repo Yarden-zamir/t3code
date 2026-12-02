@@ -38,7 +38,7 @@ export function ScrollToEndButton(props: {
     >
       <ShortcutTooltip
         command="timeline.jumpToLatest"
-        label={gt("Scroll to end")}
+        label={gt`Scroll to end`}
         side="top"
         render={
           <Button

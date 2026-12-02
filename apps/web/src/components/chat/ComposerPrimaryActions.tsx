@@ -110,8 +110,8 @@ const formatPendingPrimaryActionLabel = (
   }
   if (input.compact) {
     return input.isLastQuestion
-      ? resolve(msg("Submit", { $context: "verb, submits answers" }))
-      : resolve(msg("Next", { $context: "button that goes to the next question" }));
+      ? resolve(msg({ context: "verb, submits answers" })`Submit`)
+      : resolve(msg({ context: "button that goes to the next question" })`Next`);
   }
   if (!input.isLastQuestion) {
     return resolve(msg("Next question"));
@@ -200,14 +200,14 @@ function StopGenerationButton({
             onStopRequested();
             onInterrupt();
           }}
-          aria-label={stopPhase === "pending" ? gt("Stopping") : gt("Stop generation")}
+          aria-label={stopPhase === "pending" ? gt`Stopping` : gt`Stop generation`}
         />
       }
       label={
         <>
           {stopPhase === "pending"
-            ? gt("Stopping…")
-            : gt("Interrupt", { $context: "verb, stops the running agent" })}
+            ? gt`Stopping…`
+            : gt({ context: "verb, stops the running agent" })`Interrupt`}
           <ShortcutHint command="thread.stop" />
         </>
       }
@@ -350,7 +350,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
               {...pointerFocusProps}
               onClick={onPreviousPendingQuestion}
               disabled={pendingAction.isResponding}
-              aria-label={gt("Previous question")}
+              aria-label={gt`Previous question`}
             >
               <ChevronLeftIcon className="size-3.5" />
             </Button>
@@ -362,7 +362,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
               onClick={onPreviousPendingQuestion}
               disabled={pendingAction.isResponding}
             >
-              {gt("Previous", { $context: "button that goes to the previous question" })}
+              {gt({ context: "button that goes to the previous question" })`Previous`}
             </Button>
           )
         ) : null}
@@ -427,38 +427,38 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   const compactsBeforeSend = compactTokens !== null && !keepFullHistory;
 
   const submitLabel = showResume
-    ? gt("Resume thread")
+    ? gt`Resume thread`
     : showsNextUnread
-      ? gt("Send and go to next unread thread")
+      ? gt`Send and go to next unread thread`
       : isEditingQueuedMessage
-        ? gt("Update queued message")
+        ? gt`Update queued message`
         : compactsBeforeSend
-          ? gt("Compact and send")
+          ? gt`Compact and send`
           : isQueuing
-            ? gt("Queue message")
+            ? gt`Queue message`
             : isRunning
-              ? gt("Steer message")
-              : gt("Submit message");
+              ? gt`Steer message`
+              : gt`Submit message`;
   const submitStatus = isEnvironmentUnavailable
-    ? gt("Environment disconnected")
+    ? gt`Environment disconnected`
     : isSendHeld
-      ? gt("Sending when ready")
+      ? gt`Sending when ready`
       : (sendDisabledReason ??
         (isPreparingWorktree
-          ? gt("Preparing worktree")
+          ? gt`Preparing worktree`
           : isSendBusy
             ? isEditingQueuedMessage
-              ? gt("Updating queued message")
-              : gt("Submitting message")
+              ? gt`Updating queued message`
+              : gt`Submitting message`
             : null));
   const dispatchTooltip =
     alternateAction === "queue"
-      ? gt("Click to steer, Ctrl/⌘-click to queue")
-      : gt("Click to queue, Ctrl/⌘-click to steer");
+      ? gt`Click to steer, Ctrl/⌘-click to queue`
+      : gt`Click to queue, Ctrl/⌘-click to steer`;
   const submitTooltip =
     submitStatus ??
     (compactsBeforeSend ? (
-      gt("Summarize {tokens} tokens of history, then send", { tokens: compactTokens })
+      gt`Summarize ${{ tokens: compactTokens }} tokens of history, then send`
     ) : (
       <>
         {isRunning && !isEditingQueuedMessage && canSteer ? dispatchTooltip : submitLabel}
@@ -467,9 +467,9 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
             ...(
               [
                 ["composer.sendAlternate", capitalize(alternateAction)],
-                ["composer.sendBackground", gt("Send in background")],
-                ["composer.sendAndNewThread", gt("Send and start a new thread")],
-                ["composer.sendAndNextUnread", gt("Send and go to next unread thread")],
+                ["composer.sendBackground", gt`Send in background`],
+                ["composer.sendAndNewThread", gt`Send and start a new thread`],
+                ["composer.sendAndNextUnread", gt`Send and go to next unread thread`],
               ] as const
             ).map(([command, name]) => ({
               command,
@@ -478,7 +478,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
             })),
             {
               command: "composer.stash",
-              name: gt("Stash", { $context: "verb, set the prompt aside for later" }),
+              name: gt({ context: "verb, set the prompt aside for later" })`Stash`,
             },
           ]}
           context={{
@@ -595,9 +595,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
             className="flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-(--control-radius) px-2 font-medium text-base text-foreground/80 tabular-nums outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-64 sm:text-sm aria-pressed:bg-accent/60 aria-pressed:text-foreground [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:text-muted-foreground"
             {...pointerFocusProps}
             aria-pressed={!keepFullHistory}
-            aria-label={gt("Compact {tokens} tokens of history before sending", {
-              tokens: compactTokens,
-            })}
+            aria-label={gt`Compact ${{ tokens: compactTokens }} tokens of history before sending`}
             disabled={!canOperateThread}
             onClick={onToggleKeepFullHistory}
           />
@@ -606,11 +604,11 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
           <>
             <div>
               {keepFullHistory
-                ? gt("Next send keeps all {tokens} tokens.", { tokens: compactTokens })
-                : gt("Next send compacts {tokens} tokens first.", { tokens: compactTokens })}
+                ? gt`Next send keeps all ${{ tokens: compactTokens }} tokens.`
+                : gt`Next send compacts ${{ tokens: compactTokens }} tokens first.`}
             </div>
             <div>
-              {keepFullHistory ? gt("Click to compact first") : gt("Click to keep full history")}
+              {keepFullHistory ? gt`Click to compact first` : gt`Click to keep full history`}
               <ShortcutHint
                 command="composer.toggleCompactBeforeSend"
                 context={COMPACT_BEFORE_SEND_SHOWN}
@@ -622,8 +620,8 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         <Minimize2Icon aria-hidden="true" />
         <span className="@max-[480px]/composer-surface:hidden">
           {keepFullHistory
-            ? gt("Keep", { $context: "keep full history instead of compacting" })
-            : gt("Compact", { $context: "verb, compact history before sending" })}
+            ? gt({ context: "keep full history instead of compacting" })`Keep`
+            : gt({ context: "verb, compact history before sending" })`Compact`}
         </span>
         <span className="text-muted-foreground">{compactTokens}</span>
       </ShortcutSharedTrigger>

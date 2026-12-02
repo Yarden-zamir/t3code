@@ -60,7 +60,7 @@ export function ConnectionStatusDot({
   const dot = (
     <button
       type="button"
-      {...objectMenuProps([{ label: gt("Copy status"), value: tooltipText }])}
+      {...objectMenuProps([{ label: gt`Copy status`, value: tooltipText }])}
       aria-label={tooltipText}
       className="relative flex size-3 shrink-0 cursor-help items-center justify-center rounded-full outline-hidden"
     >

@@ -1,4 +1,5 @@
 import { ForkClientSettingsFields, ForkServerSettingsFields } from "@t3tools/contracts";
+import { mFallback } from "gt-react";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -200,7 +201,7 @@ describe("fork settings registration", () => {
               const item = searchItem(id);
               // Tests run outside the desktop app, where search drops desktop-only rows.
               if (!isSettingsSearchItemOnPlatform(item, "")) return [];
-              const results = searchSettings(item.title, items);
+              const results = searchSettings(mFallback(item.title), items);
               const found =
                 results.some(
                   (result) => result.id === id && result.to === FORK_SETTING_PLACES[entry.place].to,

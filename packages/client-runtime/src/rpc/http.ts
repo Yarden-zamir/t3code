@@ -55,10 +55,7 @@ export class RemoteEnvironmentAuthUndeclaredStatusError extends Schema.TaggedErr
 
   get i18nMessage(): MarkedText {
     return [
-      msg("Remote environment endpoint {url} returned undeclared status {status}.", {
-        url: this.requestUrl,
-        status: String(this.status),
-      }),
+      msg`Remote environment endpoint ${{ url: this.requestUrl }} returned undeclared status ${{ status: String(this.status) }}.`,
     ];
   }
 }
@@ -76,10 +73,7 @@ export class RemoteEnvironmentAuthTimeoutError extends Schema.TaggedError<Remote
 
   get i18nMessage(): MarkedText {
     return [
-      msg("Remote environment endpoint {url} timed out after {timeoutMs}ms.", {
-        url: this.requestUrl,
-        timeoutMs: String(this.timeoutMs),
-      }),
+      msg`Remote environment endpoint ${{ url: this.requestUrl }} timed out after ${{ timeoutMs: String(this.timeoutMs) }}ms.`,
     ];
   }
 }
@@ -153,9 +147,7 @@ const failRemoteRequest = (
     return Effect.fail(
       new RemoteEnvironmentAuthInvalidJsonError({
         ...translatableMessage(
-          msg("Remote environment endpoint returned an invalid response from {url}.", {
-            url: requestUrl,
-          }),
+          msg`Remote environment endpoint returned an invalid response from ${{ url: requestUrl }}.`,
         ),
         cause,
       }),
@@ -171,9 +163,7 @@ const failRemoteRequest = (
     return Effect.fail(
       new RemoteEnvironmentAuthInvalidJsonError({
         ...translatableMessage(
-          msg("Remote environment endpoint returned an invalid response from {url}.", {
-            url: requestUrl,
-          }),
+          msg`Remote environment endpoint returned an invalid response from ${{ url: requestUrl }}.`,
         ),
         cause,
       }),
@@ -182,10 +172,7 @@ const failRemoteRequest = (
   return Effect.fail(
     new RemoteEnvironmentAuthFetchError({
       ...translatableMessage(
-        msg("Failed to fetch remote environment endpoint {url} ({cause}).", {
-          url: requestUrl,
-          cause: String(cause),
-        }),
+        msg`Failed to fetch remote environment endpoint ${{ url: requestUrl }} (${{ cause: String(cause) }}).`,
       ),
       cause,
     }),

@@ -1,6 +1,6 @@
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 import {
   formatThreadLink,
@@ -14,7 +14,7 @@ import { threadLinkMessageId } from "./threadMessageLinks.ts";
 export function unknownThreadLinkLabel(
   link: ThreadLink,
   messageEnvironmentId: EnvironmentId,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): string {
   return link.environmentId === null || link.environmentId === messageEnvironmentId
     ? resolve(msg("Thread no longer available"))
@@ -30,7 +30,7 @@ export function relabelThreadLinks(
   markdown: string,
   messageEnvironmentId: EnvironmentId,
   title: (ref: ScopedThreadRef, label: string | undefined) => string | undefined,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): string {
   return replaceThreadLinks(markdown, (written, label, href) => {
     for (const ref of threadLinkCandidates(written, messageEnvironmentId)) {

@@ -153,7 +153,7 @@ export function NoticeText({
             <InfoIcon />
           </PopoverTrigger>
           <PopoverPopup
-            aria-label={gt("Notice details")}
+            aria-label={gt`Notice details`}
             tooltipStyle
             side="top"
             className="max-w-[min(30rem,calc(100vw-2rem))] whitespace-normal wrap-anywhere [--inline-button-text-align:start] [--inline-button-white-space:normal] [&_[data-slot=inline-button]]:max-w-full"
@@ -184,7 +184,7 @@ function NoticeCard({
       {...objectMenuProps([
         typeof item.title === "string"
           ? {
-              label: gt("Copy text"),
+              label: gt`Copy text`,
               value: [item.title, typeof item.description === "string" ? item.description : ""]
                 .filter(Boolean)
                 .join(" · "),
@@ -200,8 +200,8 @@ function NoticeCard({
           <NoticeText
             detailsLabel={
               typeof item.title === "string"
-                ? gt("Show full title: {title}", { title: item.title })
-                : gt("Show title details")
+                ? gt`Show full title: ${{ title: item.title }}`
+                : gt`Show title details`
             }
             className="min-w-0 truncate font-medium leading-7 sm:leading-6"
           >
@@ -211,8 +211,8 @@ function NoticeCard({
             <NoticeText
               detailsLabel={
                 typeof item.title === "string"
-                  ? gt("Show details: {title}", { title: item.title })
-                  : gt("Show notice details")
+                  ? gt`Show details: ${{ title: item.title }}`
+                  : gt`Show notice details`
               }
               className="w-0 min-w-0 grow truncate text-muted-foreground @max-[400px]:sr-only"
             >
@@ -225,7 +225,7 @@ function NoticeCard({
             {item.actions}
             {item.onDismiss ? (
               <ComposerBanner.Dismiss
-                aria-label={item.dismissLabel ?? gt("Dismiss warning")}
+                aria-label={item.dismissLabel ?? gt`Dismiss warning`}
                 onClick={item.onDismiss}
               />
             ) : null}

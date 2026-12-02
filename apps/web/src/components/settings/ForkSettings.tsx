@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { useMessages } from "gt-react";
 import type { ComponentType } from "react";
 
 import { Button } from "../ui/button";
@@ -33,6 +34,7 @@ function placeLinkProps(item: SettingsSearchItem) {
 
 export function ForkSettingsPanel() {
   const { scope } = useSettingsScope();
+  const messages = useMessages();
   const available = useAvailableSettingsSearchItems();
   const availableById = new Map(available.map((item) => [item.id, item] as const));
 
@@ -58,7 +60,7 @@ export function ForkSettingsPanel() {
                   <SettingsRow
                     key={item.id}
                     id={item.id}
-                    title={item.title}
+                    title={messages(item.title)}
                     description={entry.change}
                     control={
                       <Button

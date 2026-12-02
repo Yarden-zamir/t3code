@@ -144,8 +144,8 @@ export function SidebarSectionHeader(props: {
           showObjectMenu(event, [
             {
               label: props.toggle.expanded
-                ? gt("Hide {section}", { section: props.label })
-                : gt("Show {section}", { section: props.label }),
+                ? gt`Hide ${{ section: props.label }}`
+                : gt`Show ${{ section: props.label }}`,
               run: props.toggle.onToggle,
             },
           ])

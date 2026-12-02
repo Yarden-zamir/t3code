@@ -12,6 +12,7 @@ import {
   MessageSquareIcon,
   TargetIcon,
 } from "lucide-react";
+import { useMessages, type Msg } from "gt-react";
 import type { ComponentType, ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
@@ -196,18 +197,19 @@ function compactRelativeTimeLabel(isoDate: string): string {
 /** A small icon, with optional text, that explains itself on hover. */
 function ThreadCardMeta(props: {
   icon: ComponentType<{ className?: string }>;
-  label: string;
+  label: string | Msg;
   text?: ReactNode;
   className?: string | undefined;
 }) {
   const Icon = props.icon;
+  const label = useMessages()(props.label);
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <span
             role="img"
-            aria-label={props.label}
+            aria-label={label}
             className={cn(
               "inline-flex min-w-0 shrink-0 items-center gap-0.5 text-muted-foreground",
               props.className,
@@ -218,7 +220,7 @@ function ThreadCardMeta(props: {
         <Icon aria-hidden className="size-3 shrink-0" />
         {props.text === undefined ? null : <span className="truncate">{props.text}</span>}
       </TooltipTrigger>
-      <TooltipPopup side="top">{props.label}</TooltipPopup>
+      <TooltipPopup side="top">{label}</TooltipPopup>
     </Tooltip>
   );
 }
