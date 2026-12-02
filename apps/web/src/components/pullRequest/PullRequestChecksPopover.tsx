@@ -51,7 +51,7 @@ function LazyChecksBody({
   if (detailQuery.data === null) {
     return (
       <p className="text-muted-foreground text-xs">
-        {detailQuery.isPending ? gt("Loading checks…") : gt("No checks reported")}
+        {detailQuery.isPending ? gt`Loading checks…` : gt`No checks reported`}
       </p>
     );
   }
@@ -96,8 +96,8 @@ function ChecksBody({
               /* oxlint-disable react/no-array-index-key -- Check names can repeat; these status rows have no local state. */ <li
                 key={`${index}:${check.name}`}
                 {...objectMenuProps([
-                  { label: gt("Copy name"), value: check.name },
-                  check.url === null ? null : { label: gt("Copy link"), value: check.url },
+                  { label: gt`Copy name`, value: check.name },
+                  check.url === null ? null : { label: gt`Copy link`, value: check.url },
                 ])}
                 {...objectMenuActionsProps}
                 className="col-span-full grid grid-cols-subgrid items-center text-xs"
@@ -141,7 +141,7 @@ function ChecksBody({
           aria-expanded={showAll}
           onClick={() => setShowAll(!showAll)}
         >
-          {showAll ? gt("Show less") : gt("Show all")}
+          {showAll ? gt`Show less` : gt`Show all`}
         </Button>
       ) : null}
     </>
@@ -181,8 +181,8 @@ export function PullRequestChecksPopover({
         nativeButton={variant === "count"}
         aria-label={
           variant === "count"
-            ? gt("Open checks: {summary}", { summary: summary ?? presentation.label })
-            : gt("Checks: {summary}", { summary: presentation.label })
+            ? gt`Open checks: ${{ summary: summary ?? presentation.label }}`
+            : gt`Checks: ${{ summary: presentation.label }}`
         }
         render={
           variant === "count" ? (

@@ -36,9 +36,7 @@ export function ProjectPinButton(props: {
   readonly onToggle: () => void;
 }) {
   const gt = useGT();
-  const action = props.pinned
-    ? gt("Unpin {name}", { name: props.name })
-    : gt("Pin {name}", { name: props.name });
+  const action = props.pinned ? gt`Unpin ${{ name: props.name }}` : gt`Pin ${{ name: props.name }}`;
   return (
     <span
       className={cn(

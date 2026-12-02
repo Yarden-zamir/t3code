@@ -121,7 +121,7 @@ export function PullRequestListEmptyState({
     return (
       <PullRequestListGhost
         rows={5}
-        caption={gt("Searching every host for “{query}”", { query: shownQuery })}
+        caption={gt`Searching every host for “${{ query: shownQuery }}”`}
       />
     );
   }
@@ -150,7 +150,7 @@ export function PullRequestListEmptyState({
           </Button>
           <Button size="sm" variant="outline" disabled={refreshing} onClick={onRefresh}>
             <RefreshIcon size="sm" refreshing={refreshing} />
-            {refreshing ? gt("Checking...") : gt("Check again")}
+            {refreshing ? gt`Checking...` : gt`Check again`}
           </Button>
         </div>
       </Empty>
@@ -163,15 +163,15 @@ export function PullRequestListEmptyState({
       <EmptyHeader>
         <EmptyTitle>
           {filtered || filterCauses.length > 0
-            ? gt("Nothing under these filters")
-            : gt("No pull requests")}
+            ? gt`Nothing under these filters`
+            : gt`No pull requests`}
         </EmptyTitle>
         <EmptyDescription>
           {filterCauses.length > 0
-            ? gt("Hidden by {causes}.", { causes: filterCauses.join(" · ") })
+            ? gt`Hidden by ${{ causes: filterCauses.join(" · ") }}.`
             : filtered
-              ? gt("Widen the state, involvement or project filter to see more.")
-              : gt("Pull requests from every project in this workspace appear here.")}
+              ? gt`Widen the state, involvement or project filter to see more.`
+              : gt`Pull requests from every project in this workspace appear here.`}
         </EmptyDescription>
       </EmptyHeader>
       <div className="flex flex-wrap justify-center gap-2">
@@ -188,12 +188,12 @@ export function PullRequestListEmptyState({
         ) : null}
         {canLoadMore ? (
           <Button size="sm" variant="outline" disabled={loadingMore} onClick={onLoadMore}>
-            {loadingMore ? gt("Loading...") : gt("Load more pull requests")}
+            {loadingMore ? gt`Loading...` : gt`Load more pull requests`}
           </Button>
         ) : null}
         <Button size="sm" variant="outline" disabled={refreshing} onClick={onRefresh}>
           <RefreshIcon size="sm" refreshing={refreshing} />
-          {refreshing ? gt("Checking...") : gt("Check again")}
+          {refreshing ? gt`Checking...` : gt`Check again`}
         </Button>
       </div>
     </Empty>

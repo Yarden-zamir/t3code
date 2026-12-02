@@ -62,7 +62,7 @@ export function SidebarThreadHeader({
   const activeResultExists = resultsVisible && activeSearchResultIndex < searchResultCount;
   const newThreadLabel = (
     <>
-      {gt("New thread")}
+      {gt`New thread`}
       <ShortcutHint command={newThreadCommand} />
     </>
   );
@@ -87,8 +87,8 @@ export function SidebarThreadHeader({
             value={searchQuery}
             onChange={(event) => onSearchQueryChange(event.currentTarget.value)}
             onKeyDown={onSearchKeyDown}
-            placeholder={gt("Search", { $context: "search field placeholder" })}
-            aria-label={gt("Search threads")}
+            placeholder={gt({ context: "search field placeholder" })`Search`}
+            aria-label={gt`Search threads`}
             role="combobox"
             aria-autocomplete="list"
             aria-expanded={resultsVisible}
@@ -109,7 +109,7 @@ export function SidebarThreadHeader({
                     size="icon-micro"
                     variant="ghost-muted"
                     className="shrink-0"
-                    aria-label={gt("Clear thread search")}
+                    aria-label={gt`Clear thread search`}
                     onClick={() => {
                       onClearSearch();
                       searchInputRef.current?.focus();
@@ -126,7 +126,7 @@ export function SidebarThreadHeader({
           ) : null}
         </ShortcutTrigger>
         <TooltipPopup side="bottom">
-          {gt("Search threads")}
+          {gt`Search threads`}
           <ShortcutHint command="sidebar.search" context={{ sidebarFocus: true }} />
         </TooltipPopup>
       </Tooltip>
@@ -134,21 +134,21 @@ export function SidebarThreadHeader({
         {hasProjects ? (
           <>
             {projectScope}
-            <SidebarHeaderIconButton label={gt("Add project")} onClick={onNewProject}>
+            <SidebarHeaderIconButton label={gt`Add project`} onClick={onNewProject}>
               <AppIcon slot="sidebar.add-project" />
             </SidebarHeaderIconButton>
           </>
         ) : null}
         {terminalThreadButton}
         <SidebarHeaderIconButton
-          label={gt("New thread")}
+          label={gt`New thread`}
           command={newThreadCommand}
           tooltip={
             showNewThreadInProjectHint ? (
               <span className="flex flex-col gap-0.5">
                 <span>{newThreadLabel}</span>
                 <span className="text-muted-foreground">
-                  {gt("New thread in current project: Shift+click")}
+                  {gt`New thread in current project: Shift+click`}
                   <ShortcutHint command="chat.newLocal" />
                 </span>
               </span>

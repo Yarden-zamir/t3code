@@ -131,7 +131,7 @@ export function WorkflowsPage() {
     const path = `${directory}/${search.file}`;
     const target = { environmentId: fileEnvironmentId, filePath: path, workspaceRoot: undefined };
     void api.contextMenu
-      .show([{ id: COPY_PATH, label: gt("Copy path") }, ...fileMenu.buildItems(target)], {
+      .show([{ id: COPY_PATH, label: gt`Copy path` }, ...fileMenu.buildItems(target)], {
         x: event.clientX,
         y: event.clientY,
       })
@@ -229,7 +229,7 @@ export function WorkflowsPage() {
             reserveNativeControls={!paneOpen}
             className="border-b"
           >
-            <WorkspaceBreadcrumb ariaLabel={gt("Workflows breadcrumb")} className="flex-1">
+            <WorkspaceBreadcrumb ariaLabel={gt`Workflows breadcrumb`} className="flex-1">
               <WorkspaceBreadcrumbItem current={!editing}>
                 {editing ? (
                   <button
@@ -296,7 +296,7 @@ export function WorkflowsPage() {
               >
                 <SelectTrigger
                   size="sm"
-                  aria-label={gt("Environment", { $context: "a T3 Code server to pick" })}
+                  aria-label={gt({ context: "a T3 Code server to pick" })`Environment`}
                 >
                   <SelectValue>
                     {away ??
@@ -342,7 +342,7 @@ export function WorkflowsPage() {
                   onToggleThreadPanel={() => undefined}
                   rightPanelAvailable={runPanelAvailable}
                   rightPanelOpen={runPanelOpen}
-                  rightPanelUnavailableLabel={gt("Select a run first")}
+                  rightPanelUnavailableLabel={gt`Select a run first`}
                   onToggleTerminal={() => undefined}
                   onToggleRightPanel={toggleRunPanel}
                 />
@@ -368,14 +368,12 @@ export function WorkflowsPage() {
             </Suspense>
           ) : away !== null ? (
             <WorkflowsEmpty
-              title={gt("{name} is not connected", { name: away })}
-              description={gt(
-                "Its workflows show again when it reconnects. Pick another environment to see its runs.",
-              )}
+              title={gt`${{ name: away }} is not connected`}
+              description={gt`Its workflows show again when it reconnects. Pick another environment to see its runs.`}
             />
           ) : turnedOff ? (
             <WorkflowsEmpty
-              title={gt("Workflows are off")}
+              title={gt`Workflows are off`}
               description={
                 <T>
                   Turn them on for this server in{" "}
@@ -388,8 +386,8 @@ export function WorkflowsPage() {
             />
           ) : environmentId === null ? (
             <WorkflowsEmpty
-              title={gt("No environment connected")}
-              description={gt("Connect an environment to see its workflow runs.")}
+              title={gt`No environment connected`}
+              description={gt`Connect an environment to see its workflow runs.`}
             />
           ) : (
             <WorkflowRunsView
@@ -429,7 +427,7 @@ export function WorkflowsPage() {
               typeof window === "undefined" ? 640 : Math.min(672, Math.floor(window.innerWidth / 2))
             }
           >
-            <aside aria-label={gt("Beside the run")} className="flex min-h-0 flex-1 flex-col">
+            <aside aria-label={gt`Beside the run`} className="flex min-h-0 flex-1 flex-col">
               <WorkflowPane
                 electron={isElectron}
                 environmentId={environmentId}

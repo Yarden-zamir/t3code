@@ -403,12 +403,12 @@ function SidebarControl({
             "pointer-events-auto",
             isSidebarVisible && stageBackdropVariant && "relative top-auto translate-y-0",
           )}
-          aria-label={gt("Toggle main sidebar")}
+          aria-label={gt`Toggle main sidebar`}
         />
       }
       label={
         <>
-          {gt("Toggle main sidebar")}
+          {gt`Toggle main sidebar`}
           <ShortcutHint command="sidebar.toggle" context={{ usagePageOpen }} />
         </>
       }
@@ -453,7 +453,7 @@ export function AppSidebarLayout({
   showSidebar?: boolean;
 }) {
   const gt = useGT();
-  const sidebarArea = workspaceAreaProps("sidebar", 0, gt("Threads"));
+  const sidebarArea = workspaceAreaProps("sidebar", 0, gt`Threads`);
   const [sidebarRouteReveal] = useState<SidebarRouteReveal>(() => ({
     observedKey: null,
     pendingKey: null,
@@ -521,7 +521,7 @@ export function AppSidebarLayout({
               data-app-sidebar=""
               {...sidebarArea}
               role="navigation"
-              aria-label={gt("Threads")}
+              aria-label={gt`Threads`}
               resizable={{
                 collapseOnResize: true,
                 maxWidth: sidebarMaximumWidth,
