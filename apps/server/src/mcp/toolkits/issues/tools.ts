@@ -4,7 +4,10 @@ import {
   IssueListState,
   IssueOperationError,
   IssueState,
+  IssueTrackerAccountId,
+  IssueTrackerConnectionError,
   IssueTrackerKind,
+  IssueTrackerProjectBinding,
   IssueUnavailableError,
   McpCapabilityUnavailableError,
   OrchestratorMcpFailure,
@@ -18,6 +21,7 @@ import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
 
 import * as IssueService from "../../../issue/IssueService.ts";
+import * as IssueTrackerConnections from "../../../issue/IssueTrackerConnections.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
 import * as ThreadIssueService from "../../../orchestration-v2/ThreadIssueService.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -31,6 +35,7 @@ const dependencies = [
   ProjectService.ProjectService,
   IssueService.IssueService,
   ThreadIssueService.ThreadIssueService,
+  IssueTrackerConnections.IssueTrackerConnections,
 ];
 
 /**
@@ -128,6 +133,7 @@ export const IssueToolError = Schema.Union([
   IssueThreadNotFoundError,
   IssueProjectNotFoundError,
   IssueLinkFailedError,
+  IssueTrackerConnectionError,
 ]);
 export type IssueToolError = typeof IssueToolError.Type;
 
@@ -240,6 +246,36 @@ export const ListThreadIssuesResult = Schema.Struct({
   issues: Schema.Array(ThreadIssueEntry),
 });
 export type ListThreadIssuesResult = typeof ListThreadIssuesResult.Type;
+
+const ProjectTrackerBinding = Schema.Struct({
+  projectId: ProjectId,
+  ...IssueTrackerProjectBinding.fields,
+});
+
+export const ListIssueTrackersResult = Schema.Struct({
+  accounts: Schema.Array(
+    Schema.Struct({
+      tracker: IssueTrackerKind,
+      accountId: Schema.optional(IssueTrackerAccountId),
+      workspace: Schema.optional(Schema.String),
+      connected: Schema.Boolean,
+      account: Schema.NullOr(Schema.String),
+      detail: Schema.NullOr(Schema.String),
+      scopes: Schema.Array(Schema.String),
+    }),
+  ),
+  bindings: Schema.Array(ProjectTrackerBinding),
+});
+export type ListIssueTrackersResult = typeof ListIssueTrackersResult.Type;
+
+export const BindIssueTrackerResult = Schema.Struct({
+  projects: Schema.Array(
+    Schema.Struct({ projectId: ProjectId, previous: Schema.NullOr(IssueTrackerProjectBinding) }),
+  ),
+  /** Bound anyway: the account may list fewer scopes than it reaches. */
+  unlistedScopes: Schema.Array(Schema.String),
+});
+export type BindIssueTrackerResult = typeof BindIssueTrackerResult.Type;
 
 const ListIssuesTool = Tool.make("list_issues", {
   description:
@@ -388,6 +424,36 @@ const ListThreadIssuesTool = Tool.make("list_thread_issues", {
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false);
 
+const ListIssueTrackersTool = Tool.make("list_issue_trackers", {
+  description:
+    "List issue tracker accounts, their scope keys and project bindings. query filters scopes by key or name.",
+  parameters: Schema.Struct({ query: Schema.optional(TrimmedNonEmptyString) }),
+  success: ListIssueTrackersResult,
+  failure: IssueToolError,
+  dependencies,
+})
+  .annotate(Tool.Title, "List issue trackers")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, true);
+
+const BindIssueTrackerTool = Tool.make("bind_issue_tracker", {
+  description: "Bind projects to an issue tracker scope, or unbind them with binding null.",
+  parameters: Schema.Struct({
+    projectIds: Schema.Array(ProjectId).check(Schema.isNonEmpty(), Schema.isMaxLength(500)),
+    binding: Schema.NullOr(IssueTrackerProjectBinding),
+  }),
+  success: BindIssueTrackerResult,
+  failure: IssueToolError,
+  dependencies,
+})
+  .annotate(Tool.Title, "Bind projects to issue tracker")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false);
+
 export const IssuesToolkit = Toolkit.make(
   ListIssuesTool,
   ReadIssueTool,
@@ -397,4 +463,6 @@ export const IssuesToolkit = Toolkit.make(
   LinkIssueTool,
   UnlinkIssueTool,
   ListThreadIssuesTool,
+  ListIssueTrackersTool,
+  BindIssueTrackerTool,
 );

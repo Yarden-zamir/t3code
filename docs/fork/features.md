@@ -392,6 +392,14 @@ Sets how far back recent Claude Code and Codex sessions are offered for import, 
 - **Works on:** server.
 - An imported session keeps its first user message and the newest messages up to the limit.
 
+### Issue tracker bindings for agents
+
+An agent can see and change which Jira projects or Linear teams a project reads, as Settings > Source control & issues does. `list_issue_trackers` shows each tracker account, its scope keys and the bindings. `bind_issue_tracker` binds or unbinds one or more projects.
+
+- **Setting:** no toggle. Binding needs a full-access caller, the same as the settings write that the Settings page uses.
+- **Works on:** server, for agent tools.
+- **Limits:** an agent cannot connect or disconnect a tracker account; connect it in Settings. A scope that the account does not list is bound anyway and reported in `unlistedScopes`, because a tracker can list fewer scopes than the account reaches. Revisit when trackers list every scope.
+
 ### Publish to kitshn
 
 Agents publish a file or a folder of their workspace to kitshn, and give the card a new address name. The tools are `kitshn_publish` and `kitshn_address`. They run the machine's kitshn 2 CLI, which sends each call through the local kitshn daemon (kitshn K-1116, K-1120, K-1123, K-1714). No agent and no T3 setting holds a kitshn token.
