@@ -4615,6 +4615,30 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       yield* worker.drain();
       assert.deepEqual((yield* orchestrator.getThreadShell(threadId))?.issues, []);
       assert.deepEqual((yield* orchestrator.getThreadProjection(threadId)).thread.issues, []);
+      // An unlinked issue is never linked again from a pull request title, only by a person.
+      const relink = (source: "pull-request" | "manual") =>
+        orchestrator.dispatch({
+          type: "thread.issue.link",
+          commandId: CommandId.make(`issue-relink-${source}`),
+          threadId,
+          ...key,
+          projectId,
+          url: "https://github.com/pingdotgg/t3code/issues/42",
+          displayKey: "#42",
+          title: "Issue links",
+          source,
+        });
+      yield* relink("pull-request");
+      yield* worker.drain();
+      assert.deepEqual((yield* orchestrator.getThreadShell(threadId))?.issues, []);
+      yield* relink("manual");
+      yield* worker.drain();
+      const relinked = (yield* orchestrator.getThreadProjection(threadId)).thread;
+      assert.deepEqual(
+        relinked.issues?.map(({ source }) => source),
+        ["manual"],
+      );
+      assert.deepEqual(relinked.dismissedIssues, []);
     }),
   );
 

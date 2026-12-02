@@ -1,10 +1,7 @@
 /**
- * Links the issues a thread's pull request names in its title, such as `ENG-123: Fix login`.
- * A key counts only when a connected standalone tracker account reads its project, so text like
- * `UTF-8` is never looked up. Each sync of a pull request snapshot triggers a scan; an unlinked
- * issue is dismissed and never linked again by a scan.
- *
- * @module orchestration-v2/PullRequestIssueLinkReactor
+ * Links issues a thread's pull request title names, such as `QCDI-9296: Fix login`. A key counts
+ * only when a connected tracker account reaches its project, so `UTF-8` is never looked up. An
+ * unlinked issue is dismissed, and a scan never links it again.
  */
 import {
   issueTrackerBindingScopes,
@@ -17,7 +14,6 @@ import {
   type ThreadId,
   type ThreadPullRequestLink,
 } from "@t3tools/contracts";
-import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -66,7 +62,9 @@ export function pullRequestIssueCandidates(
   keys: ReadonlyArray<{ scope: string; key: string }>,
   connections: IssueTrackerConnectionList,
 ): ReadonlyArray<PullRequestIssueCandidate> {
-  const accounts = [...connections.trackers, ...(connections.accounts ?? [])];
+  const accounts = [...connections.trackers, ...(connections.accounts ?? [])].filter(
+    (account) => account.connected,
+  );
   const candidates = new Map<string, PullRequestIssueCandidate>();
   for (const { scope, key } of keys) {
     for (const account of accounts) {
@@ -91,7 +89,7 @@ export function pullRequestIssueCandidates(
  * project first, then a project bound to each other account. A read names a project, not an
  * account, so an account no project is bound to serves only through an unbound thread project.
  */
-export function readingProjects(
+function readingProjects(
   candidate: PullRequestIssueCandidate,
   threadProjectId: ProjectId,
   connections: IssueTrackerConnectionList,
@@ -134,6 +132,7 @@ const scanKeyOf = (threadId: ThreadId, link: ThreadPullRequestLink) =>
 export class PullRequestIssueLinkReactor extends Context.Service<
   PullRequestIssueLinkReactor,
   {
+    /** Scans each link synced from now on, and every current link once. */
     readonly start: () => Effect.Effect<void, never, Scope.Scope>;
     readonly handle: (event: OrchestrationV2DomainEvent) => Effect.Effect<void>;
   }
@@ -184,54 +183,61 @@ const make = Effect.gen(function* () {
     if (failure !== null) return yield* failure;
   });
 
+  const scan = Effect.fnUntraced(function* (threadId: ThreadId, link: ThreadPullRequestLink) {
+    if (link.source === "stack-dismissed" || link.snapshot === null) return;
+    const scanKey = scanKeyOf(threadId, link);
+    const title = link.snapshot.title;
+    if (scannedTitles.get(scanKey) === title) return;
+    const keys = issueKeysIn(title);
+    if (keys.length > 0) {
+      const thread = yield* projections.findThread(threadId);
+      if (thread === null) return;
+      // Compared by key text alone: two trackers rarely share a key.
+      const known = new Set(
+        [...(thread.issues ?? []), ...(thread.dismissedIssues ?? [])].map((issue) =>
+          issue.key.toUpperCase(),
+        ),
+      );
+      const open = keys.filter(({ key }) => !known.has(key));
+      if (open.length > 0) {
+        const listed = yield* listConnections;
+        yield* Effect.forEach(
+          pullRequestIssueCandidates(open, listed),
+          (candidate) =>
+            linkCandidate(
+              threadId,
+              candidate,
+              readingProjects(candidate, thread.projectId, listed),
+            ),
+          { discard: true },
+        );
+      }
+    }
+    scannedTitles.set(scanKey, title);
+  });
+
+  const logFailure = (threadId: ThreadId) =>
+    Effect.catch((cause) =>
+      Effect.logWarning("linking issues from a pull request title failed", { threadId, cause }),
+    );
+
   const handle: PullRequestIssueLinkReactor["Service"]["handle"] = Effect.fn(
     "PullRequestIssueLinkReactor.handle",
-  )(
-    function* (event) {
-      if (event.type !== "thread.pull-request-link-updated") return;
-      const link = event.payload;
-      if (link.source === "stack-dismissed" || link.snapshot === null) return;
-      const scanKey = scanKeyOf(event.threadId, link);
-      const title = link.snapshot.title;
-      if (scannedTitles.get(scanKey) === title) return;
-      const keys = issueKeysIn(title);
-      if (keys.length > 0) {
-        const thread = yield* projections.getThread(event.threadId);
-        // Compared by key text alone: two trackers rarely share a key.
-        const known = new Set(
-          [...(thread.issues ?? []), ...(thread.dismissedIssues ?? [])].map((issue) =>
-            issue.key.toUpperCase(),
-          ),
-        );
-        const open = keys.filter(({ key }) => !known.has(key));
-        if (open.length > 0) {
-          const listed = yield* listConnections;
-          yield* Effect.forEach(
-            pullRequestIssueCandidates(open, listed),
-            (candidate) =>
-              linkCandidate(
-                event.threadId,
-                candidate,
-                readingProjects(candidate, thread.projectId, listed),
-              ),
-            { discard: true },
-          );
-        }
+  )(function* (event) {
+    if (event.type !== "thread.pull-request-link-updated") return;
+    yield* scan(event.threadId, event.payload).pipe(logFailure(event.threadId));
+  });
+
+  // A sync dispatches only when a pull request changed, so links that settled before this
+  // feature, or before a restart cleared `scannedTitles`, are scanned once at start.
+  const backfill = Effect.fn("PullRequestIssueLinkReactor.backfill")(function* () {
+    const threads = yield* projections.getThreadsWithPullRequests();
+    for (const thread of threads) {
+      for (const link of thread.pullRequests ?? []) {
+        yield* scan(thread.id, link).pipe(logFailure(thread.id));
       }
-      scannedTitles.set(scanKey, title);
-    },
-    (effect, event) =>
-      effect.pipe(
-        Effect.catchCauseIf(
-          (cause) => !Cause.hasInterruptsOnly(cause),
-          (cause) =>
-            Effect.logWarning("linking issues from a pull request title failed", {
-              threadId: event.threadId,
-              cause,
-            }),
-        ),
-      ),
-  );
+    }
+  });
 
   const start: PullRequestIssueLinkReactor["Service"]["start"] = Effect.fn(
     "PullRequestIssueLinkReactor.start",
@@ -241,13 +247,21 @@ const make = Effect.gen(function* () {
     yield* forkParked(
       Stream.runForEach(engine.streamDomainEvents, (event) =>
         event.type === "thread.pull-request-link-updated"
-          ? FiberMap.run(scans, scanKeyOf(event.threadId, event.payload))(handle(event)).pipe(
-              Effect.asVoid,
-            )
+          ? FiberMap.run(
+              scans,
+              scanKeyOf(event.threadId, event.payload),
+            )(handle(event)).pipe(Effect.asVoid)
           : Effect.void,
       ).pipe(
         Effect.catchCause((cause) =>
           Effect.logWarning("pull request issue link event stream failed", { cause }),
+        ),
+      ),
+    );
+    yield* forkParked(
+      backfill().pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("pull request issue link backfill failed", { cause }),
         ),
       ),
     );
