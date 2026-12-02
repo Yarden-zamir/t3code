@@ -14,11 +14,11 @@ import {
 import {
   ActivityIcon,
   BotIcon,
+  BrainIcon,
   CalendarIcon,
   CircleAlertIcon,
   ClockIcon,
   CpuIcon,
-  DiffIcon,
   DotIcon,
   FolderIcon,
   GitBranchIcon,
@@ -30,12 +30,15 @@ import {
   MessageSquareIcon,
   MonitorIcon,
   PinIcon,
+  SquarePenIcon,
   TargetIcon,
   TerminalIcon,
+  TriangleAlertIcon,
   TypeIcon,
 } from "lucide-react";
 import { useState } from "react";
 
+import { IssueGlyph } from "../issue/issuePresentation";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
@@ -58,17 +61,20 @@ const ELEMENT_OPTIONS: Record<
   project: { label: "Project name", icon: FolderIcon },
   branch: { label: "Branch", icon: GitBranchIcon },
   title: { label: "Title", icon: TypeIcon },
+  draft: { label: "Unsent draft", icon: SquarePenIcon },
   pin: { label: "Pin", icon: PinIcon },
   status: { label: "Status and actions", icon: ActivityIcon },
+  hostPressure: { label: "Heavy agent warning", icon: TriangleAlertIcon },
   terminal: { label: "Terminal", icon: TerminalIcon },
   pullRequest: { label: "Pull request", icon: PullRequestGlyph.pullRequest },
-  diff: { label: "Diff", icon: DiffIcon },
+  issues: { label: "Linked issues", icon: IssueGlyph.issue },
   machine: { label: "Machine", icon: MonitorIcon },
-  providers: { label: "Agents", icon: BotIcon },
-  model: { label: "Model", icon: CpuIcon },
+  providers: { label: "Provider", icon: CpuIcon },
+  model: { label: "Model", icon: BrainIcon },
   access: { label: "Access mode", icon: LockOpenIcon },
   plan: { label: "Plan mode", icon: ListTodoIcon },
   backgroundTasks: { label: "Background tasks", icon: LayersIcon },
+  subagents: { label: "Running subagents", icon: BotIcon },
   goal: { label: "Goal", icon: TargetIcon },
   lineage: { label: "Forked from", icon: GitForkIcon },
   limitReset: { label: "Limit reset", icon: ClockIcon },
