@@ -5828,13 +5828,33 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         case "thread.issue.unlink": {
           const links = thread.issues ?? [];
           const existing = links.find((link) => threadIssueKeysEqual(link, command));
+          const dismissed = thread.dismissedIssues ?? [];
+          const isDismissed = dismissed.some((key) => threadIssueKeysEqual(key, command));
           if (command.type === "thread.issue.unlink") {
             if (!existing) return thread;
-            return { ...thread, issues: links.filter((link) => link !== existing), updatedAt: now };
+            return {
+              ...thread,
+              issues: links.filter((link) => link !== existing),
+              dismissedIssues: isDismissed
+                ? dismissed
+                : [
+                    ...dismissed,
+                    {
+                      tracker: existing.tracker,
+                      host: existing.host,
+                      scope: existing.scope,
+                      key: existing.key,
+                    },
+                  ],
+              updatedAt: now,
+            };
           }
-          if (existing) return thread;
+          if (existing || (isDismissed && command.source === "pull-request")) return thread;
           return {
             ...thread,
+            ...(isDismissed && {
+              dismissedIssues: dismissed.filter((key) => !threadIssueKeysEqual(key, command)),
+            }),
             issues: [
               ...links,
               {

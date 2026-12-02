@@ -575,6 +575,17 @@ Build the thread card from its elements, for desktop and web and for mobile.
 - Each element carries `data-thread-card-element="<name>"`, so theme CSS can style one element.
 - **Limits:** the mobile tab offers no terminal or diff element. The preview shows the mobile arrangement with web styles. Sidebar search results and app.t3.codes keep the built-in card.
 
+### Issue links from pull request titles
+
+When a linked pull request's title names an issue key, such as `QCDI-9296: Fix login`, the server links that issue to the thread. The link source is `pull-request`.
+
+- **Setting:** no toggle.
+- **Works on:** server, so every client. Jira and Linear.
+- A key counts only when a connected tracker account lists its Jira project or Linear team, so `UTF-8` is never looked up. The server reads through the thread project's bound account first, then any other account that reaches the key.
+- Unlink an issue to stop this for that thread. A manual link clears the dismissal.
+- At start, the server scans the titles of current pull request links once, because a sync runs only when a pull request changes.
+- **Limits:** the server keeps no record of scanned titles across restarts. Each start reads a key that was not found or failed one more time. Revisit if these reads hit tracker rate limits.
+
 ### Idle compaction per project
 
 A project can set its own idle compaction mode for a Claude provider instance. The mode in force comes from the project override, then the instance's own setting, then the environment default (`resolveIdleCompactionWithSource` in `packages/contracts/src/settings.ts`). An absent override inherits; there is no "default" value to store. The server timer, Claude's resume prompt and the composer's Compact chip all read this order.
