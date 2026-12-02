@@ -15,17 +15,16 @@ import { buildFileDiffEntries, getRenderablePatch } from "../../lib/diffRenderin
 import { getDiffHeaderClickAction } from "./diffHeaderClick";
 import { StyledDiffCodeView } from "./StyledDiffCodeView";
 
-/** Records each worker pool's initialization so the test can wait for highlighting. */
+/** Records each worker pool a mounted view checks, so the test can wait for highlighting. */
 function captureWorkerPools() {
-  const pools = new Map<WorkerPoolManager, Promise<void>>();
-  const initialize = WorkerPoolManager.prototype.initialize;
-  const spy = vi.spyOn(WorkerPoolManager.prototype, "initialize").mockImplementation(function (
+  const pools = new Set<WorkerPoolManager>();
+  const isInitialized = WorkerPoolManager.prototype.isInitialized;
+  // The pool is shared across tests, so a later test never sees `initialize` run.
+  const spy = vi.spyOn(WorkerPoolManager.prototype, "isInitialized").mockImplementation(function (
     this: WorkerPoolManager,
-    ...args
   ) {
-    const pending = initialize.apply(this, args);
-    pools.set(this, pending);
-    return pending;
+    pools.add(this);
+    return isInitialized.call(this);
   });
   return { pools, [Symbol.dispose]: () => spy.mockRestore() };
 }
@@ -111,9 +110,9 @@ describe("repeated diff blocks", () => {
       // This viewer fixture does not navigate or read router state.
       { router: false },
     );
-    const pool = [...pools.keys()][0]!;
+    const pool = [...pools][0]!;
     await act(async () => {
-      await pools.get(pool);
+      await pool.initialize();
       await Promise.all(parsed.files.map((file) => pool.primeDiffHighlightCache(file)));
     });
     const flush = () => act(async () => viewer?.getInstance()?.render(true));
@@ -181,8 +180,14 @@ it("tells a screen reader which lines were removed and which were added", async 
     ].join("\n"),
   );
   if (parsed?.kind !== "files") throw new Error("Expected file diffs");
+  using captured = captureWorkerPools();
+  const { pools } = captured;
+  let viewer: CodeViewHandle<undefined, undefined> | null = null;
   await using _screen = await render(
     <StyledDiffCodeView
+      viewerRef={(value) => {
+        viewer = value;
+      }}
       className="h-[600px] w-[800px]"
       items={buildFileDiffEntries(parsed.files).map(({ fileDiff, fileKey, fileVersion }) => ({
         type: "diff",
@@ -195,6 +200,12 @@ it("tells a screen reader which lines were removed and which were added", async 
     // This viewer fixture does not navigate or read router state.
     { router: false },
   );
+  const pool = [...pools][0]!;
+  await act(async () => {
+    await pool.initialize();
+    await Promise.all(parsed.files.map((file) => pool.primeDiffHighlightCache(file)));
+  });
+  await act(async () => viewer?.getInstance()?.render(true));
   await vi.waitFor(async () => {
     const text = await screenReaderText();
     expect(text).toContain("export const name = 1;Removedconst limit = 10;Addedconst limit = 20;");
