@@ -50,7 +50,7 @@ describe("slot layout schema", () => {
 describe("slot layout edits", () => {
   it("moves a placed element to another group instead of duplicating it", () => {
     const next = placeSlotLayoutElement(DEFAULT_THREAD_CARD_LAYOUT, "branch", 1, "start");
-    expect(findSlotLayoutElement(next, "branch")).toEqual({ row: 1, group: "start", index: 1 });
+    expect(findSlotLayoutElement(next, "branch")).toEqual({ row: 1, group: "start", index: 2 });
     expect(decodeLayout(next)).toEqual(next);
   });
 
@@ -59,15 +59,22 @@ describe("slot layout edits", () => {
     expect(inserted.rows[1]!.end[0]).toBe("branch");
     expect(inserted.rows[0]!.start).not.toContain("branch");
     const moved = placeSlotLayoutElement(DEFAULT_THREAD_CARD_LAYOUT, "terminal", 1, "end", 2);
-    expect(moved.rows[1]!.end).toEqual(["pullRequest", "diff", "terminal", "machine", "providers"]);
+    expect(moved.rows[1]!.end).toEqual([
+      "subagents",
+      "pullRequest",
+      "terminal",
+      "issues",
+      "machine",
+      "providers",
+    ]);
   });
 
   it("returns removed elements to the unplaced list", () => {
     expect(
       unplacedSlotLayoutElements(DEFAULT_THREAD_CARD_LAYOUT, THREAD_CARD_ELEMENTS),
-    ).not.toContain("diff");
-    const next = removeSlotLayoutElement(DEFAULT_THREAD_CARD_LAYOUT, "diff", required);
-    expect(unplacedSlotLayoutElements(next, THREAD_CARD_ELEMENTS)).toContain("diff");
+    ).not.toContain("issues");
+    const next = removeSlotLayoutElement(DEFAULT_THREAD_CARD_LAYOUT, "issues", required);
+    expect(unplacedSlotLayoutElements(next, THREAD_CARD_ELEMENTS)).toContain("issues");
   });
 
   it("refuses to remove a required element", () => {

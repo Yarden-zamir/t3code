@@ -1770,6 +1770,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         sidebarPane={sidebarPane}
         rowAppearance={rowAppearance}
         pr={pr}
+        hostPressure={hostPressure}
         providerInstance={providerInstance}
         providerIconUrl={providerIconUrl}
       />

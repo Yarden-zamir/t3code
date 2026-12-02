@@ -13,6 +13,8 @@ export interface ThreadCardInfo {
   /** `mode` while the thread runs in plan mode, `ready` when a plan waits for an answer. */
   readonly plan: "mode" | "ready" | null;
   readonly backgroundTaskCount: number | null;
+  /** The running subagents, a part of the background tasks. */
+  readonly subagentCount: number | null;
   /** The provider goal while it still drives the thread. A met goal drops out. */
   readonly goal: Pick<OrchestrationV2ProviderGoal, "objective" | "status"> | null;
   readonly lineage: "fork" | "subagent" | null;
@@ -41,6 +43,9 @@ export function resolveThreadCardInfo(thread: ThreadCardInfoSource): ThreadCardI
   // A failed run is "limited" when a usage limit stopped it, as the sidebar status reads it.
   const failed = thread.runtime?.status === "failed";
   const limited = failed && thread.runtime?.lastErrorClass === "usage_limit";
+  const subagentCount = thread.pendingBackgroundTasks.filter(
+    (task) => task.kind === "subagent",
+  ).length;
   return {
     access: thread.runtimeMode,
     plan: thread.hasActionableProposedPlan
@@ -50,6 +55,7 @@ export function resolveThreadCardInfo(thread: ThreadCardInfoSource): ThreadCardI
         : null,
     backgroundTaskCount:
       thread.pendingBackgroundTasks.length > 0 ? thread.pendingBackgroundTasks.length : null,
+    subagentCount: subagentCount > 0 ? subagentCount : null,
     goal:
       thread.goal === null || thread.goal.status === "complete"
         ? null

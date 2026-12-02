@@ -573,7 +573,7 @@ Build the thread card from its elements, for desktop and web and for mobile.
 - **Works on:** web, desktop, mobile.
 - A layout is rows of elements. Each row has a left group that takes the free width and a right group that keeps its size. Drag an element into the Hidden tray to hide it. The title and the status cannot be hidden.
 - Each element carries `data-thread-card-element="<name>"`, so theme CSS can style one element.
-- **Limits:** the mobile tab offers no terminal or diff element. The preview shows the mobile arrangement with web styles. Sidebar search results and app.t3.codes keep the built-in card.
+- **Limits:** the mobile tab offers no terminal or unsent draft element. There is no run diff element, because a diff needs the full git status for each row. Revisit when the thread shell carries a diff summary. The preview shows the mobile arrangement with web styles. Sidebar search results and app.t3.codes keep the built-in card.
 
 ### Issue links from pull request titles
 

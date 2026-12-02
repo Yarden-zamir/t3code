@@ -1,4 +1,3 @@
-import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 import type { ThreadCardInfo } from "@t3tools/client-runtime/thread-card-info";
 import type { SlotLayout, ThreadCardElement } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
@@ -93,15 +92,6 @@ export function ThreadCardBranch(props: { branch: string; leading: ReactNode }) 
   );
 }
 
-export function ThreadCardDiff(props: { insertions: number; deletions: number }) {
-  return (
-    <span className="shrink-0 font-mono">
-      <span className="text-diff-addition-foreground">+{formatDiffCount(props.insertions)}</span>{" "}
-      <span className="text-diff-deletion-foreground">−{formatDiffCount(props.deletions)}</span>
-    </span>
-  );
-}
-
 export function ThreadCardProjectLabel(props: { name: string; className?: string }) {
   return <span className={cn(THREAD_CARD_PROJECT_LABEL_CLASS, props.className)}>{props.name}</span>;
 }
@@ -115,6 +105,7 @@ type ThreadCardInfoElement =
   | "access"
   | "plan"
   | "backgroundTasks"
+  | "subagents"
   | "goal"
   | "lineage"
   | "limitReset"
@@ -152,16 +143,19 @@ function sizedElement(element: ThreadCardElement, node: ReactNode): ReactNode {
       );
     case "favicon":
     case "project":
+    case "draft":
     case "pin":
     case "status":
+    case "hostPressure":
     case "terminal":
     case "pullRequest":
-    case "diff":
+    case "issues":
     case "machine":
     case "model":
     case "access":
     case "plan":
     case "backgroundTasks":
+    case "subagents":
     case "goal":
     case "lineage":
     case "limitReset":
@@ -257,6 +251,14 @@ export function threadCardInfoNodes(input: {
           icon={LayersIcon}
           label={`${info.backgroundTaskCount} background ${info.backgroundTaskCount === 1 ? "task" : "tasks"}`}
           text={info.backgroundTaskCount}
+        />
+      ),
+    subagents:
+      info.subagentCount === null ? null : (
+        <ThreadCardMeta
+          icon={BotIcon}
+          label={`${info.subagentCount} ${info.subagentCount === 1 ? "subagent" : "subagents"} running`}
+          text={info.subagentCount}
         />
       ),
     goal:
