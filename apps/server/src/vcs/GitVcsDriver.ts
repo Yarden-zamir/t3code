@@ -525,6 +525,14 @@ export class GitVcsDriver extends Context.Service<
       input: VcsCreateWorktreeInput,
       options?: CreateWorktreeOptions,
     ) => Effect.Effect<VcsCreateWorktreeResult, GitCommandError>;
+    /**
+     * Checks out a worktree's submodules as worktree creation does, honoring the same setting.
+     * Best effort: a failure is logged and leaves them incomplete.
+     */
+    readonly updateWorktreeSubmodules: (
+      worktreePath: string,
+      options?: Pick<CreateWorktreeOptions, "progress" | "submodules">,
+    ) => Effect.Effect<void>;
     /** Deletes the macOS worktree checkout cache in the background. */
     readonly clearWorktreeCheckoutCache: Effect.Effect<void>;
     /** Force-updates local `branch` to the primary remote's `ref`. */
@@ -542,6 +550,10 @@ export class GitVcsDriver extends Context.Service<
     ) => Effect.Effect<GitRefreshCheckedOutBranchResult, GitCommandError>;
     readonly ensureRemote: (input: GitEnsureRemoteInput) => Effect.Effect<string, GitCommandError>;
     readonly resolvePrimaryRemoteName: (cwd: string) => Effect.Effect<string, GitCommandError>;
+    readonly resolvePublishedBranchRef: (
+      cwd: string,
+      branch: string,
+    ) => Effect.Effect<string | null, GitCommandError>;
     readonly resolveDefaultBranchName: (
       cwd: string,
       remoteName: string,
@@ -592,7 +604,7 @@ export class GitVcsDriver extends Context.Service<
       input: GitRenameBranchInput,
     ) => Effect.Effect<GitRenameBranchResult, GitCommandError>;
     readonly createRef: (
-      input: VcsCreateRefInput,
+      input: VcsCreateRefInput & { readonly startPoint?: string },
     ) => Effect.Effect<VcsCreateRefResult, GitCommandError>;
     readonly switchRef: (
       input: VcsSwitchRefInput,
