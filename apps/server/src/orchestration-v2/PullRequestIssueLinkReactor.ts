@@ -147,7 +147,8 @@ const make = Effect.gen(function* () {
   const listConnections = yield* Effect.cachedWithTTL(connections.list, (exit) =>
     Exit.isSuccess(exit) ? CONNECTIONS_TTL : Duration.zero,
   );
-  // In memory only: after a restart, each pull request is scanned again on its next sync.
+  // In memory only, so each start reads a not-found or failed key once more. Linked and
+  // dismissed keys cost nothing. Persist the scanned titles if restart reads hit rate limits.
   const scannedTitles = new Map<string, string>();
 
   const linkCandidate = Effect.fnUntraced(function* (
