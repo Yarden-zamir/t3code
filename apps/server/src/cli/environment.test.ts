@@ -119,10 +119,15 @@ it.effect(
         });
         expect(yield* fs.readDirectory(baseDir)).toEqual([]);
 
-        // Padded nonblank IDs stay untrimmed so unlink never targets a different peer key.
-        yield* runCli(["environment", "unlink", "--base-dir", baseDir, " env-123 "]);
-        const lines = yield* TestConsole.logLines;
-        expect(lines).toContain("No linked environment  env-123 .\n");
+        // Fork (MM-1921): a padded nonblank ID passes parsing and reaches the kitshn refusal.
+        const refused = yield* runCli([
+          "environment",
+          "unlink",
+          "--base-dir",
+          baseDir,
+          " env-123 ",
+        ]).pipe(Effect.flip);
+        expect(refused).toMatchObject({ _tag: "UserError", userMessage: MANUAL_LINK_REFUSAL });
       }),
     ).pipe(Effect.provide(Layer.mergeAll(layerCliRuntime, TestConsole.layer))),
 );

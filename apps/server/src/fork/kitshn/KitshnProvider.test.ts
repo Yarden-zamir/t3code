@@ -56,6 +56,12 @@ const makeChild = (args: ReadonlyArray<string>) =>
     const handle = ChildProcessSpawner.makeHandle({
       pid: ChildProcessSpawner.ProcessId(1),
       exitCode: Deferred.await(exited).pipe(Effect.map(ChildProcessSpawner.ExitCode)),
+      exitStatus: Deferred.await(exited).pipe(
+        Effect.map((code) => ({
+          _tag: "Exited" as const,
+          code: ChildProcessSpawner.ExitCode(code),
+        })),
+      ),
       isRunning: Deferred.isDone(exited).pipe(Effect.map((done) => !done)),
       kill: () => Effect.void,
       unref: Effect.succeed(Effect.void),
