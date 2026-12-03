@@ -521,6 +521,8 @@ interface TerminalViewportProps {
   onStatusChange?: ((status: TerminalSessionState["status"]) => void) | undefined;
   /** Fork: the bytes that the user typed, before they go to the terminal. */
   onInput?: ((data: string) => void) | undefined;
+  /** Fork: called with the input of each new terminal surface, once it exists. */
+  onSurfaceInput?: ((input: HTMLTextAreaElement) => void) | undefined;
   onAddTerminalContext?: ((selection: TerminalContextSelection) => void) | undefined;
   /** Focuses the viewport when it mounts; otherwise focus arrives through `focusTerminal`. */
   autoFocus?: boolean;
@@ -562,6 +564,7 @@ function TerminalSessionViewport({
   onSessionExited,
   onStatusChange,
   onInput,
+  onSurfaceInput,
   onAddTerminalContext,
   autoFocus = false,
   visible,
@@ -760,6 +763,9 @@ function TerminalSessionViewport({
     },
   );
   const reportInput = useEffectEvent((data: string) => onInput?.(data));
+  const reportSurfaceInput = useEffectEvent((input: HTMLTextAreaElement) =>
+    onSurfaceInput?.(input),
+  );
   const openInSystemBrowser = useOpenInSystemBrowser(environmentId);
   const openLinkInSystemBrowser = useEffectEvent((url: string) => openInSystemBrowser(url));
   const openLinkInPreview = useEffectEvent(
@@ -851,6 +857,7 @@ function TerminalSessionViewport({
       terminalRef.current = terminal;
       terminal.input.setAttribute("data-workspace-focus-default", "");
       terminal.input.readOnly = !hasTerminalWriteAccess();
+      reportSurfaceInput(terminal.input);
       // Reapply font settings hydrated during loading, when terminalRef was null.
       const currentFont = terminalFontRef.current;
       if (currentFont.family !== setupFont.family || currentFont.size !== setupFont.size) {
