@@ -8,6 +8,7 @@ import checks
 import common
 import failed_run
 import fork_tests
+import i18n
 import lockfile
 import shared_files
 import worktree
@@ -148,3 +149,20 @@ def test_lint_errors_keep_only_error_lines():
         "b.ts:2:3: error: Identifier `x` has already been declared",
         "c.ts:4:5: error t3code(z): cut it",
     ]
+
+
+def test_i18n_merge_takes_the_key_union_and_keeps_removals():
+    base = {"kept": "a", "removed_upstream": "b", "removed_fork": "c", "changed_both": "d", "changed_fork": "e"}
+    ours = {"kept": "a", "removed_upstream": "b", "changed_both": "fork", "changed_fork": "fork", "fork_new": "f"}
+    theirs = {"upstream_new": "u", "kept": "a", "removed_fork": "c", "changed_both": "upstream", "changed_fork": "e"}
+    merged, both_changed = i18n.merge(base, ours, theirs)
+    assert list(merged.items()) == [
+        ("upstream_new", "u"),
+        ("kept", "a"),
+        ("changed_both", "upstream"),
+        ("changed_fork", "fork"),
+        ("fork_new", "f"),
+    ]
+    assert both_changed == ["changed_both"]
+    assert i18n.is_catalog("apps/mobile/src/i18n/translations/de.json")
+    assert not i18n.is_catalog("apps/web/src/i18n/locales.ts")

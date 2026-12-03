@@ -3,34 +3,49 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { isEditableFocused } from "../lib/editableFocus";
 import { useStableCallback } from "./useStableCallback";
 
-const SURFACE_WAIT_MS = 2_000;
-const SURFACE_POLL_MS = 50;
 const OPEN_LAYER_SELECTOR =
   '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
 
 /**
- * Fork: focuses the terminal in `containerRef` once its surface exists, which happens after mount.
- * It takes focus from the button that opened the terminal, but not from a text field the user
- * moved to. It waits while a dialog or menu has focus, because the picker that opened the
- * terminal is often still closing.
+ * Fork: returns the callback for `TerminalViewport`'s `onSurfaceInput`. It focuses the first
+ * surface of the terminal, but not over a text field the user moved to. While a dialog or menu
+ * has focus (the picker that opened the terminal is often still closing), it waits for focus to
+ * leave that layer. Limit: it waits until unmount; add a deadline if a late grab surprises users.
  */
-export function useGrabTerminalFocus(containerRef: RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    const deadline = Date.now() + SURFACE_WAIT_MS;
-    const timer = window.setInterval(() => {
-      const input = containerRef.current?.querySelector("textarea");
+export function useGrabTerminalFocus(): (input: HTMLTextAreaElement) => void {
+  const grabbed = useRef(false);
+  const stopWaiting = useRef<(() => void) | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- removes the document focus listeners on unmount
+  useEffect(() => () => stopWaiting.current?.(), []);
+  return useStableCallback((input: HTMLTextAreaElement) => {
+    if (grabbed.current) return;
+    grabbed.current = true;
+    const grab = () => {
       const active = document.activeElement;
-      const inOpenLayer = active?.closest(OPEN_LAYER_SELECTOR) != null;
-      if (!input || inOpenLayer) {
-        if (Date.now() >= deadline) window.clearInterval(timer);
-        return;
-      }
-      window.clearInterval(timer);
-      if (active !== input && isEditableFocused(active)) return;
-      input.focus();
-    }, SURFACE_POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [containerRef]);
+      if (active?.closest(OPEN_LAYER_SELECTOR) != null) return false;
+      if (active !== input && isEditableFocused(active)) return true;
+      if (input.isConnected) input.focus();
+      return true;
+    };
+    if (grab()) return;
+    let timer: number | undefined;
+    // A closing layer moves focus to its trigger, or drops it to the page, after the event.
+    const onFocusChange = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (grab()) stop();
+      }, 0);
+    };
+    const stop = () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("focusin", onFocusChange, true);
+      document.removeEventListener("focusout", onFocusChange, true);
+      stopWaiting.current = null;
+    };
+    document.addEventListener("focusin", onFocusChange, true);
+    document.addEventListener("focusout", onFocusChange, true);
+    stopWaiting.current = stop;
+  });
 }
 
 const TERMINAL_INPUT_SELECTOR = "[data-terminal-owner] textarea";

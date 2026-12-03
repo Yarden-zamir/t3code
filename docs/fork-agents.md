@@ -109,7 +109,7 @@ Start of a run:
 The merge:
 
 - Resolve every conflict yourself. Keep the fork features and the upstream changes both working.
-- Use the [fork-repair skill](../.agents/skills/fork-repair/SKILL.md) in this order: `shared_files.py`, `lockfile.py`, `route_tree.py`, then `node scripts/fork-adopted-prs.ts sync`, `checks.py` and `fork_tests.py`.
+- Use the [fork-repair skill](../.agents/skills/fork-repair/SKILL.md) in this order: `shared_files.py`, `lockfile.py`, `route_tree.py`, `i18n.py`, then `node scripts/fork-adopted-prs.ts sync`, `checks.py` and `fork_tests.py`.
 - Run `fork_tests.py` in chunks that each take less than 10 minutes.
 - Fix the fork tests that upstream API changes broke.
 - Update `apps/server/src/provider/agentContextBudget.json` as the skill says.
