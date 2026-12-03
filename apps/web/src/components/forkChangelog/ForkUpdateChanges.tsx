@@ -34,13 +34,7 @@ interface UpdateReleasesProps extends ForkUpdateChangesProps {
 export function ForkUpdateChanges(props: ForkUpdateChangesProps) {
   const environmentId = usePrimaryEnvironmentId();
   const updateVersion = props.state.downloadedVersion ?? props.state.availableVersion;
-  const fallback = (
-    <SidebarUpdateReleaseNotes
-      shell={window.desktopBridge}
-      state={props.state}
-      tooltip={props.tooltip}
-    />
-  );
+  const fallback = <SidebarUpdateReleaseNotes shell={window.desktopBridge} state={props.state} />;
   if (environmentId === null || updateVersion === null) return fallback;
   return (
     <UpdateReleases
