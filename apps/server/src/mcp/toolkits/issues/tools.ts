@@ -21,6 +21,7 @@ import {
   TrimmedNonEmptyString,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
+import * as McpSchema from "effect/ai/McpSchema";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
 
@@ -229,6 +230,7 @@ export const ThreadIssueEntry = Schema.Struct({
   /** As the tracker named the issue when it was linked; `read_issue` has its current state. */
   displayKey: Schema.String,
   title: Schema.String,
+  watching: Schema.Boolean,
 });
 export type ThreadIssueEntry = typeof ThreadIssueEntry.Type;
 
@@ -247,6 +249,12 @@ export const UnlinkIssueResult = Schema.Struct({
   }),
 });
 export type UnlinkIssueResult = typeof UnlinkIssueResult.Type;
+
+export const WatchIssueResult = Schema.Struct({
+  ...IssueIdentityAfterWrite,
+  wasWatching: Schema.Boolean,
+});
+export type WatchIssueResult = typeof WatchIssueResult.Type;
 
 export const ListThreadIssuesResult = Schema.Struct({
   issues: Schema.Array(ThreadIssueEntry),
@@ -457,6 +465,35 @@ const UnlinkIssueTool = Tool.make("unlink_issue", {
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false);
 
+const WatchIssueTool = Tool.make("watch_issue", {
+  description:
+    "Watch an issue for a thread, linking it if needed. T3 wakes you on a status, assignee, comment or child issue change, and once on close. Your own edits through T3 do not wake you. After this call, end your turn. The watch stays on: do not call this again on a wake.",
+  parameters: Schema.Struct({ ...IssueTargetInput.fields, ...ThreadTargetInput.fields }),
+  success: WatchIssueResult,
+  failure: IssueToolError,
+  dependencies,
+})
+  .annotate(Tool.Title, "Watch issue")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromSubagents);
+
+const UnwatchIssueTool = Tool.make("unwatch_issue", {
+  description: "Stop watching an issue for a thread. It stays linked.",
+  parameters: Schema.Struct({ ...IssueTargetInput.fields, ...ThreadTargetInput.fields }),
+  success: WatchIssueResult,
+  failure: IssueToolError,
+  dependencies,
+})
+  .annotate(Tool.Title, "Stop watching issue")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromSubagents);
+
 const ListThreadIssuesTool = Tool.make("list_thread_issues", {
   description: "List the issues linked to a thread.",
   parameters: ThreadTargetInput,
@@ -509,6 +546,8 @@ export const IssuesToolkit = Toolkit.make(
   UpdateIssueTool,
   LinkIssueTool,
   UnlinkIssueTool,
+  WatchIssueTool,
+  UnwatchIssueTool,
   ListThreadIssuesTool,
   ListIssueTrackersTool,
   BindIssueTrackerTool,

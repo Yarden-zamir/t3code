@@ -206,6 +206,15 @@ export const IssueLinkedPullRequest = Schema.Struct({
 });
 export type IssueLinkedPullRequest = typeof IssueLinkedPullRequest.Type;
 
+/** A subtask or child issue: Jira's children, GitHub's sub-issues. */
+export const IssueChild = Schema.Struct({
+  key: TrimmedNonEmptyString,
+  displayKey: TrimmedNonEmptyString,
+  title: TrimmedNonEmptyString,
+  url: TrimmedNonEmptyString,
+});
+export type IssueChild = typeof IssueChild.Type;
+
 /** A list filter a tracker offers beyond labels and assignee, such as Jira's `component`. */
 export const IssueFilterFieldId = TrimmedNonEmptyString.check(
   Schema.isMaxLength(64),
@@ -308,6 +317,8 @@ export const IssueDetail = Schema.Struct({
   linkedPullRequests: Schema.Array(IssueLinkedPullRequest),
   /** Absent from a tracker with nothing beyond the common fields. */
   properties: Schema.optional(Schema.Array(IssueProperty)),
+  /** Absent where the tracker reports no child issues. */
+  children: Schema.optional(Schema.Array(IssueChild)),
 });
 export type IssueDetail = typeof IssueDetail.Type;
 
@@ -616,6 +627,26 @@ export const ThreadIssueKey = Schema.Struct({
 });
 export type ThreadIssueKey = typeof ThreadIssueKey.Type;
 
+/** What an issue watch last read, so the next read can tell what changed. */
+export const IssueWatchSeen = Schema.Struct({
+  state: IssueState,
+  assignees: Schema.Array(TrimmedNonEmptyString),
+  /** Comments up to this time were told; ones at it are told apart by `commentIds`. */
+  commentsThrough: IsoDateTime,
+  commentIds: Schema.Array(TrimmedNonEmptyString),
+  /** Null while the tracker has not reported children, so the first report is not news. */
+  children: Schema.NullOr(Schema.Array(TrimmedNonEmptyString)),
+});
+export type IssueWatchSeen = typeof IssueWatchSeen.Type;
+
+/** A watch wakes the thread when the issue changes. */
+export const ThreadIssueWatch = Schema.Struct({
+  startedAt: IsoDateTime,
+  /** Null until the first read, which records the issue as it is without a wake. */
+  seen: Schema.NullOr(IssueWatchSeen),
+});
+export type ThreadIssueWatch = typeof ThreadIssueWatch.Type;
+
 /**
  * An issue linked to a thread. `projectId` is the project the issue is read through, which the
  * detail panel needs; `url` is what the agent or user handed over.
@@ -629,6 +660,7 @@ export const ThreadIssueLink = Schema.Struct({
   /** As the tracker named the issue when it was linked; opening it reads the live state. */
   displayKey: TrimmedNonEmptyString,
   title: TrimmedNonEmptyString,
+  watch: Schema.optional(ThreadIssueWatch),
 });
 export type ThreadIssueLink = typeof ThreadIssueLink.Type;
 

@@ -223,6 +223,14 @@ export class JiraApi extends Context.Service<
       { readonly issues: ReadonlyArray<JiraIssue>; readonly nextPageToken: string | null },
       IssueTrackerError
     >;
+    /** Keys a JQL query matches, with each one's parent: one page, and whether more follow. */
+    readonly searchKeys: (input: { readonly jql: string; readonly limit: number }) => Effect.Effect<
+      {
+        readonly issues: ReadonlyArray<{ readonly key: string; readonly parent: string | null }>;
+        readonly more: boolean;
+      },
+      IssueTrackerError
+    >;
     /** With the description, the transitions the account may make, and the change history. */
     readonly getIssue: (key: string) => Effect.Effect<JiraIssue, IssueTrackerError>;
     /** Only the key and summary, for naming a link. */
@@ -449,6 +457,35 @@ export const make = Effect.gen(function* () {
       Effect.map((page) => ({ issues: page.issues, nextPageToken: page.nextPageToken ?? null })),
     );
 
+  const searchKeys: JiraApi["Service"]["searchKeys"] = (input) =>
+    send(
+      "searchKeys",
+      Schema.Struct({
+        issues: Schema.Array(
+          Schema.Struct({
+            key: Schema.String,
+            fields: Schema.Struct({
+              parent: Schema.optional(Schema.NullOr(Schema.Struct({ key: Schema.String }))),
+            }),
+          }),
+        ),
+        nextPageToken: Schema.optional(Schema.NullOr(Schema.String)),
+      }),
+      {
+        method: "POST",
+        path: "/rest/api/3/search/jql",
+        body: { jql: input.jql, maxResults: input.limit, fields: ["parent"] },
+      },
+    ).pipe(
+      Effect.map((page) => ({
+        issues: page.issues.map((issue) => ({
+          key: issue.key,
+          parent: issue.fields.parent?.key ?? null,
+        })),
+        more: page.nextPageToken != null,
+      })),
+    );
+
   const getIssue: JiraApi["Service"]["getIssue"] = (key) =>
     send("getIssue", Issue, {
       method: "GET",
@@ -673,6 +710,7 @@ export const make = Effect.gen(function* () {
     myself,
     projects,
     search,
+    searchKeys,
     getIssue,
     getIssueLink,
     sprints,

@@ -64,7 +64,12 @@ import {
   OrchestrationGetTurnDiffResult,
 } from "./checkpointDiff.ts";
 import { ModelSelection } from "./modelSelection.ts";
-import { ThreadIssueKey, ThreadIssueLink, ThreadIssueLinkSource } from "./issue.ts";
+import {
+  ThreadIssueKey,
+  ThreadIssueLink,
+  ThreadIssueLinkSource,
+  ThreadIssueWatch,
+} from "./issue.ts";
 import {
   ThreadLinkedPullRequest,
   ThreadPullRequestLink,
@@ -3693,6 +3698,13 @@ export const OrchestrationV2Command = Schema.Union([
     ...ThreadIssueKey.fields,
   }),
   Schema.Struct({
+    type: Schema.Literal("thread.issue.watch"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    ...ThreadIssueKey.fields,
+    watching: Schema.Boolean,
+  }),
+  Schema.Struct({
     type: Schema.Literal("thread.pull-request.watch"),
     commandId: CommandId,
     threadId: ThreadId,
@@ -4063,6 +4075,29 @@ const OrchestrationV2InternalCommand = Schema.Union([
     type: Schema.Literal("thread.pull-request-watch.checks-reopen"),
     commandId: CommandId,
     threadId: ThreadId,
+  }),
+  /**
+   * What the issue watch reactor read, for the watches of one thread. Applied only while each
+   * watch is the one that was read, so a stop or restart during the read wins.
+   */
+  Schema.Struct({
+    type: Schema.Literal("thread.issue-watch.sync"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    watches: Schema.NonEmptyArray(
+      Schema.Struct({
+        ...ThreadIssueKey.fields,
+        startedAt: IsoDateTime,
+        watch: Schema.NullOr(ThreadIssueWatch),
+      }),
+    ),
+    wake: Schema.optional(
+      Schema.Struct({
+        messageId: MessageId,
+        text: Schema.String,
+        notification: OrchestrationV2Notification,
+      }),
+    ),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.pull-request-watch.sync"),

@@ -23,6 +23,7 @@ const DETAIL_RESPONSE = JSON.stringify({
         __typename: "Issue",
         viewerCanSetStatus: true,
         status: null,
+        subIssues: { nodes: [] },
         number: 42,
         title: "Composer loses focus",
         url: "https://github.com/acme/web/issues/42",
@@ -587,6 +588,9 @@ describe("GitHubIssueTracker", () => {
         Object.assign(detail.data.repository.issue, {
           labels: { pageInfo: page, nodes: [] },
           closedByPullRequestsReferences: { pageInfo: page, nodes: [] },
+          subIssues: {
+            nodes: [{ number: 43, title: "Split", url: "https://github.com/acme/web/issues/43" }],
+          },
         });
         const body = operation === "IssueStatuses" ? NO_STATUSES : detail;
         return Effect.succeed(
@@ -599,7 +603,20 @@ describe("GitHubIssueTracker", () => {
         );
       });
       const api = yield* GitHubIssueTracker.make.pipe(Effect.provide(transport(http)));
-      yield* api.getIssue({ cwd: "/w", host: "github.com", scope: "acme/web", key: "42" });
+      const issue = yield* api.getIssue({
+        cwd: "/w",
+        host: "github.com",
+        scope: "acme/web",
+        key: "42",
+      });
+      expect(issue.children).toEqual([
+        {
+          key: "43",
+          displayKey: "#43",
+          title: "Split",
+          url: "https://github.com/acme/web/issues/43",
+        },
+      ]);
       // Each query spends the viewer's shared GraphQL allowance; the sidebar reads every linked issue.
       expect(operations).toHaveLength(1);
     }),
