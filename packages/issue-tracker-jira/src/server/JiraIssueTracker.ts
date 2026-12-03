@@ -83,6 +83,8 @@ const EVERYTHING: IssueViewerPermissions = {
 };
 
 const COMMENTS_PAGE = 50;
+const CHILDREN_PAGE = 100;
+const CHANGED_PAGE = 100;
 const CATEGORY_ORDER = ["new", "indeterminate", "done"];
 
 /** Jira writes `+0000` where ISO 8601 has `+00:00`. */
@@ -493,7 +495,7 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, JiraApi.JiraA
 
       getIssue: Effect.fn("JiraIssueTracker.getIssue")(function* (input) {
         const key = yield* requireKey("getIssue", input.key);
-        const [origin, issue, page, allowed, me, sprints] = yield* Effect.all(
+        const [origin, issue, page, allowed, me, sprints, children] = yield* Effect.all(
           [
             jira.origin,
             jira.getIssue(key),
@@ -509,8 +511,13 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, JiraApi.JiraA
             jira.myself().pipe(Effect.orElseSucceed(() => null)),
             // A site without Jira Software has no agile API, and so no sprints.
             jira.sprints(key).pipe(Effect.orElseSucceed(() => null)),
+            // Subtasks and an epic's issues both name it as their parent. Newest first, so a new
+            // child always falls inside the page. Unread children stay absent, never empty.
+            jira
+              .search({ jql: `parent = ${key} ORDER BY created DESC`, limit: CHILDREN_PAGE })
+              .pipe(Effect.orElseSucceed(() => null)),
           ],
-          { concurrency: 6 },
+          { concurrency: 7 },
         );
         const summary = toSummary(issue, origin, page.total);
         return {
@@ -536,7 +543,29 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, JiraApi.JiraA
           events: toEvents(issue.changelog?.histories ?? []),
           linkedPullRequests: [],
           properties: toProperties(issue, sprints),
+          ...(children === null
+            ? {}
+            : {
+                children: children.issues.map((child) => {
+                  const { key, displayKey, title, url } = toSummary(child, origin);
+                  return { key, displayKey, title, url };
+                }),
+              }),
         };
+      }),
+
+      changedWithin: Effect.fn("JiraIssueTracker.changedWithin")(function* (input) {
+        const keys = yield* Effect.forEach(input.keys, (key) => requireKey("changedWithin", key));
+        const listed = keys.join(", ");
+        // Relative minutes, because JQL reads an absolute time in the account's own time zone.
+        const page = yield* jira.searchKeys({
+          jql: `(key in (${listed}) OR parent in (${listed})) AND updated >= -${Math.ceil(input.minutes)}m`,
+          limit: CHANGED_PAGE,
+        });
+        // A capped page cannot say which issues it left out.
+        if (page.more) return keys;
+        const changed = new Set(page.issues.flatMap((issue) => [issue.key, issue.parent ?? ""]));
+        return keys.filter((key) => changed.has(key));
       }),
 
       getIssueLink: Effect.fn("JiraIssueTracker.getIssueLink")(function* (input) {

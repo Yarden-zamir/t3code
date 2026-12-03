@@ -411,6 +411,18 @@ An agent edits an issue's title, body, labels or assignees with `update_issue`, 
 - **Setting:** no toggle. `update_issue` needs a caller that may write, as `set_issue_state` does.
 - **Works on:** server, for agent tools. Every tracker that can edit issues. Filter fields: web and mobile.
 
+### Issue watch
+
+A thread can watch a linked issue, as it can watch a pull request. T3 wakes the thread with one message per sweep that lists the changes: status, assignees, close or reopen, new comments, and new child issues. The watch ends with that message when the issue closes, and after 8 failed reads in a row. `watch_issue` links the issue if needed and starts the watch. `unwatch_issue` stops it. `list_thread_issues` shows `watching`. In the web thread details and linked items panel, the eye button on an issue row starts or stops the watch.
+
+- The sweep runs every 2 minutes. Jira answers one JQL search per project and site for the issues that changed; T3 reads only those. A tracker without such a search has each watched issue read at most every 10 minutes.
+- Child issues: Jira subtasks and an epic's issues, and GitHub sub-issues on github.com. GitHub Enterprise Server, GitLab, Linear and the other trackers report no children.
+- An edit that the thread's own agent makes with `set_issue_state`, `update_issue` or `comment_on_issue` does not wake it. A close by the agent ends the watch without a message.
+- A watch pauses while its thread is archived, settled, moved or a subagent, and resumes with the news when the thread is active again.
+- **Setting:** no toggle.
+- **Works on:** server, agent tools, web. Mobile shows "watching" in the thread card's issue label only, because it has no linked issue list.
+- **Limits:** an edit through the tracker's own site or CLI by the agent's account still wakes the thread. Another person's change in the moment between an agent edit and its re-read is absorbed without a wake. While a wake waits in a busy thread's queue, T3 rereads the watched issues each sweep; revisit if busy threads strain a tracker quota.
+
 ### Publish to kitshn
 
 Agents publish a file or a folder of their workspace to kitshn with `kitshn_publish`, and give a card a new hostname with `kitshn_address`. Each step is a `kitshn op` that runs as the calling thread, with an attestation of that thread in the group `agents`, so kitshn applies the grants of that thread (kitshn `packages/edge/src/v3/plugins/files.ts`).

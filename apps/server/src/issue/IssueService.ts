@@ -218,6 +218,13 @@ export class IssueService extends Context.Service<
     readonly setState: (input: IssueSetStateInput) => Effect.Effect<void, IssueError>;
     readonly react: (input: IssueReactionInput) => Effect.Effect<void, IssueError>;
     /**
+     * Which of `keys`, all in the scope `input` names, changed in the last `minutes`, in one
+     * request. Null when the tracker cannot tell, so each issue must be read.
+     */
+    readonly changedWithin: (
+      input: IssueScopeRef & { readonly keys: ReadonlyArray<string>; readonly minutes: number },
+    ) => Effect.Effect<ReadonlyArray<string> | null, IssueError>;
+    /**
      * The tracker and container a project's own issues live in: the bound `scope` when named, else
      * the one `key`'s prefix names, else the project's default.
      */
@@ -680,6 +687,21 @@ const make = Effect.gen(function* () {
       ),
     );
 
+  const changedWithin: IssueService["Service"]["changedWithin"] = (input) =>
+    requireProject(input).pipe(
+      Effect.flatMap((project) => {
+        const read = project.api.changedWithin;
+        return read === undefined
+          ? Effect.succeed(null)
+          : read({
+              cwd: project.project.workspaceRoot,
+              host: project.host,
+              keys: input.keys,
+              minutes: input.minutes,
+            }).pipe(Effect.mapError(toIssueError("changedWithin")));
+      }),
+    );
+
   const linkMetadata: IssueService["Service"]["linkMetadata"] = (input) =>
     requireProject(input).pipe(
       Effect.flatMap((project) => {
@@ -1081,6 +1103,7 @@ const make = Effect.gen(function* () {
     update: interactive(traced("update", update)),
     setState: interactive(traced("setState", setState)),
     react: interactive(traced("react", react)),
+    changedWithin: traced("changedWithin", changedWithin),
     projectScope,
     resolveUrl,
   });

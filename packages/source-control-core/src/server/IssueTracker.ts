@@ -5,6 +5,7 @@
 import * as Schema from "effect/Schema";
 import type * as Effect from "effect/Effect";
 import type {
+  IssueChild,
   IssueState,
   IssueCandidates,
   IssueCapabilities,
@@ -100,6 +101,8 @@ export interface TrackerIssueDetail extends TrackerIssueSummary {
   readonly events: ReadonlyArray<IssueEvent>;
   readonly linkedPullRequests: ReadonlyArray<IssueLinkedPullRequest>;
   readonly properties?: ReadonlyArray<IssueProperty> | undefined;
+  /** Absent where the tracker reports no child issues. */
+  readonly children?: ReadonlyArray<IssueChild> | undefined;
 }
 
 /**
@@ -216,6 +219,17 @@ export interface IssueTrackerApi {
   readonly listCandidates?: (
     input: IssueScopeTarget & { readonly query?: string | undefined },
   ) => Effect.Effect<IssueCandidates, IssueTrackerError>;
+
+  /**
+   * Which of `keys` changed, or got a changed child issue, in the last `minutes`, in one request.
+   * An issue watch reads a tracker without it one issue at a time.
+   */
+  readonly changedWithin?: (input: {
+    readonly cwd: string;
+    readonly host: string;
+    readonly keys: ReadonlyArray<string>;
+    readonly minutes: number;
+  }) => Effect.Effect<ReadonlyArray<string>, IssueTrackerError>;
 }
 
 /** What a user saved to reach a standalone tracker: the secret, and the descriptor's fields. */

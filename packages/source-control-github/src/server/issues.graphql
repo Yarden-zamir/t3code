@@ -497,6 +497,14 @@ query IssueDetailWithStatus($owner: String!, $name: String!, $number: Int!) {
       status {
         ...PlanningStatusFields
       }
+      # GitHub caps sub-issues at 100 per issue. GitHub Enterprise Server reads skip them.
+      subIssues(first: 100) {
+        nodes {
+          number
+          title
+          url
+        }
+      }
     }
   }
 }

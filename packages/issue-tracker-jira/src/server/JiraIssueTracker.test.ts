@@ -377,6 +377,10 @@ describe("JiraIssueTracker", () => {
           fields: { sprint: null, closedSprints: [{ name: "Sprint 1" }, { name: "Sprint 2" }] },
           names: { sprint: "Sprint", closedSprints: "Closed sprint" },
         }),
+        "POST /rest/api/3/search/jql": ({ body }) => {
+          expect(body).toMatchObject({ jql: "parent = ENG-7 ORDER BY created DESC" });
+          return { issues: [issue("ENG-9")] };
+        },
         "GET /rest/api/3/mypermissions": ({ query }) => {
           expect(query.get("issueKey")).toBe("ENG-7");
           return {
@@ -427,6 +431,14 @@ describe("JiraIssueTracker", () => {
         ["assigned", "Theo"],
         ["renamed", "Issue ENG-7"],
       ]);
+      expect(detail.children).toEqual([
+        {
+          key: "ENG-9",
+          displayKey: "ENG-9",
+          title: "Issue ENG-9",
+          url: "https://acme.atlassian.net/browse/ENG-9",
+        },
+      ]);
       // Named as the site names them; an empty field is left out.
       expect(detail.properties).toEqual([
         { name: "Work type", values: ["Bug"] },
@@ -435,6 +447,33 @@ describe("JiraIssueTracker", () => {
         { name: "Sprint", values: ["Sprint 2"] },
         { name: "Components", values: ["API", "Web"] },
       ]);
+    }),
+  );
+
+  it.effect("tells which watched issues changed, counting a changed child for its parent", () =>
+    Effect.gen(function* () {
+      let more = false;
+      const { tracker } = fakeJira({
+        "POST /rest/api/3/search/jql": ({ body }) => {
+          expect(body).toMatchObject({
+            jql: "(key in (ENG-1, ENG-2, ENG-3) OR parent in (ENG-1, ENG-2, ENG-3)) AND updated >= -5m",
+            fields: ["parent"],
+          });
+          return {
+            issues: [
+              { key: "ENG-1", fields: {} },
+              { key: "ENG-9", fields: { parent: { key: "ENG-3" } } },
+            ],
+            ...(more ? { nextPageToken: "next" } : {}),
+          };
+        },
+      });
+      const api = yield* tracker;
+      const input = { ...target, keys: ["ENG-1", "eng-2", "ENG-3"], minutes: 4.5 };
+      expect(yield* api.changedWithin!(input)).toEqual(["ENG-1", "ENG-3"]);
+      // A capped page cannot rule any issue out.
+      more = true;
+      expect(yield* api.changedWithin!(input)).toEqual(["ENG-1", "ENG-2", "ENG-3"]);
     }),
   );
 

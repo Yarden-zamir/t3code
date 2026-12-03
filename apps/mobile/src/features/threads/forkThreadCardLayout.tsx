@@ -369,10 +369,11 @@ export function ForkThreadCardLayout(props: {
         if (first === undefined) return null;
         return metaItem({
           icon: "git.issue",
-          label:
+          label: `${
             issues.length === 1
               ? `Issue ${first.displayKey}: ${first.title}`
-              : `${issues.length} linked issues`,
+              : `${issues.length} linked issues`
+          }${issues.some((issue) => issue.watch !== undefined) ? ", watching" : ""}`,
           // "#12" for GitHub shows as "12", as the built-in row shows it; "PROJ-12" stays.
           text:
             issues.length > 1

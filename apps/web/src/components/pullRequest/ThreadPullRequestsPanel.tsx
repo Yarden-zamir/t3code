@@ -243,7 +243,11 @@ function LinkRowImpl({
                       </>
                     }
                   >
-                    <EyeIcon role="img" aria-label={gt`Watching`} className="size-3.5" />
+                    <EyeIcon
+                      role="img"
+                      aria-label={gt`Watching`}
+                      className="size-3.5 text-muted-foreground"
+                    />
                   </SharedTooltipTrigger>
                 ) : null}
                 {snapshot?.checksState ? <ChecksGlyph state={snapshot.checksState} /> : null}
