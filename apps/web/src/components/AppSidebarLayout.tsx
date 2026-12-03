@@ -2,6 +2,8 @@ import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
 import * as Schema from "effect/Schema";
 import {
+  lazy,
+  Suspense,
   useEffect,
   useState,
   useSyncExternalStore,
@@ -26,7 +28,6 @@ import {
 } from "../keybindings";
 import { isEditableFocused } from "../lib/editableFocus";
 import { isPreviewFocused } from "../lib/previewFocus";
-import { KeyboardCheatSheet } from "./focusLevels/KeyboardCheatSheet";
 import { useFocusLevelShortcuts } from "./focusLevels/useFocusLevelShortcuts";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import { isModelPickerOpen } from "../modelPickerVisibility";
@@ -70,6 +71,12 @@ import { NavigationHistoryButtons, NavigationHistoryRecorder } from "./ForkNavig
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { registerCommands, registerMenuAction } from "../shortcuts/dispatcher";
 import { resolveThreadRouteRef } from "../threadRoutes";
+
+const KeyboardCheatSheet = lazy(() =>
+  import("./focusLevels/KeyboardCheatSheet").then((module) => ({
+    default: module.KeyboardCheatSheet,
+  })),
+);
 
 const MACOS_TRAFFIC_LIGHTS_LEFT_INSET = "var(--desktop-window-controls-inset, 90px)";
 
@@ -513,7 +520,9 @@ export function AppSidebarLayout({
         storageKey="chat_thread_sidebar_open"
         style={sidebarProviderStyle}
       >
-        <KeyboardCheatSheet />
+        <Suspense fallback={null}>
+          <KeyboardCheatSheet />
+        </Suspense>
         {showSidebar ? (
           <>
             <SidebarBrandWidthProbe isElectron={isElectron} onWidthChange={setBrandWidth} />

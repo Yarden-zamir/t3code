@@ -113,14 +113,23 @@ const required = <A>(value: A | undefined, name: string) =>
     : Effect.succeed(value);
 const writesThread = <P extends { readonly threadId?: ThreadId | undefined }, A, E, R>(
   handle: (params: P) => Effect.Effect<A, E, R>,
-  options?: { readonly metadataOnly?: true | ((params: NoInfer<P>) => boolean) },
-) => McpToolAccess.writesThreads((params: P) => [params.threadId], handle, options);
-// Fork (MM-1923): a cancel or a reorder sends nothing, unlike an edit or a promote.
-const metadataOnly = { metadataOnly: true } as const;
-const queueMetadataOnly = {
-  metadataOnly: (input: { readonly action: string }) =>
-    input.action === "cancel" || input.action === "reorder",
-};
+) => McpToolAccess.writesThreads((params: P) => [params.threadId], handle);
+// Fork (MM-1923): a metadata write neither runs nor stops code, so a terminal thread takes it
+// without exec. In the queue, a cancel or a reorder sends nothing, unlike an edit or a promote.
+const writesThreadMetadata = <P extends { readonly threadId?: ThreadId | undefined }, A, E, R>(
+  handle: (params: P) => Effect.Effect<A, E, R>,
+) => McpToolAccess.writesThreads((params: P) => [params.threadId], handle, { metadataOnly: true });
+const writesThreadQueue = <
+  P extends { readonly threadId?: ThreadId | undefined; readonly action: string },
+  A,
+  E,
+  R,
+>(
+  handle: (params: P) => Effect.Effect<A, E, R>,
+) =>
+  McpToolAccess.writesThreads((params: P) => [params.threadId], handle, {
+    metadataOnly: (input) => input.action === "cancel" || input.action === "reorder",
+  });
 
 export const layer = McpToolAccess.toLayer(ThreadToolkit, {
   run_scheduled_task_now: McpToolAccess.writesEnvironment((input) =>
@@ -378,107 +387,101 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
         );
       }),
     ),
-    writesThread(
-      (input) =>
-        Effect.gen(function* () {
-          const runId = yield* required(input.queuedRunId, "queuedRunId");
-          switch (input.action) {
-            case "edit": {
-              const text = yield* required(input.text, "text");
-              const { threads, projection } = yield* readThread(input.threadId);
-              // An agent must not turn a person's queued message into a provider sign-out.
-              const command = yield* ThreadMessageIntake.withQueuedAttachmentsOnSignOutText({
-                type: "queued-run.edit",
-                commandId: yield* newCommandId(),
-                threadId: projection.thread.id,
-                runId,
-                text,
-              }).pipe(
-                Effect.mapError((error) =>
-                  error._tag === "EnvironmentAuthorizationError"
-                    ? new OrchestratorMcpFailure({
-                        code: "invalid_request",
-                        message: "A queued message cannot be edited into a provider sign-out.",
-                      })
-                    : dispatchFailure(error),
-                ),
-              );
-              const result = yield* threads
-                .dispatch(command)
-                .pipe(Effect.mapError(dispatchFailure));
-              return { sequence: result.sequence };
-            }
-            case "reorder": {
-              const beforeRunId = yield* required(input.beforeRunId, "beforeRunId");
-              return yield* dispatch(input.threadId, (common) => ({
-                ...common,
-                type: "queued-run.reorder",
-                runId,
-                beforeRunId,
-              }));
-            }
-            case "promote_to_steer": {
-              const targetRunId = yield* required(input.targetRunId, "targetRunId");
-              return yield* dispatch(input.threadId, (common) => ({
-                ...common,
-                type: "queued-message.promote-to-steer",
-                queuedRunId: runId,
-                targetRunId,
-              }));
-            }
-            default:
-              return yield* dispatch(input.threadId, (common) => ({
-                ...common,
-                type: "queued-run.cancel",
-                runId,
-              }));
-          }
-        }),
-      queueMetadataOnly,
-    ),
-  ),
-  t3_thread_organize: writesThread(
-    (input) =>
+    writesThreadQueue((input) =>
       Effect.gen(function* () {
-        const { threads, projection, caller } = yield* readThread(input.threadId);
-        const common = { commandId: yield* newCommandId(), threadId: projection.thread.id };
-        if (input.action === "settle") {
-          return yield* threads
-            .settleThread({ ...common, byOwnAgent: caller?.id === projection.thread.id })
-            .pipe(Effect.mapError(dispatchFailure));
-        }
-        let command: OrchestrationV2Command;
+        const runId = yield* required(input.queuedRunId, "queuedRunId");
         switch (input.action) {
-          case "snooze":
-            if (input.snoozedUntil === undefined) {
-              return yield* new OrchestratorMcpFailure({
-                code: "invalid_request",
-                message: "snooze requires snoozedUntil.",
-              });
-            }
-            command = { ...common, type: "thread.snooze", snoozedUntil: input.snoozedUntil };
-            break;
-          case "unsnooze":
-          case "unsettle":
-            command = { ...common, type: `thread.${input.action}`, reason: "user" };
-            break;
-          case "mark_unread":
-            command = { ...common, type: "thread.mark-unread" };
-            break;
-          case "pin": {
-            // Always send a key, as the client does: the reducer ignores it for a
-            // thread that is already pinned, and a projection read before this
-            // command can be stale if an unpin commits in between.
-            const orderKey = yield* topOfPinnedRunKey(threads);
-            command = { ...common, type: "thread.pin", ...(orderKey ? { orderKey } : {}) };
-            break;
+          case "edit": {
+            const text = yield* required(input.text, "text");
+            const { threads, projection } = yield* readThread(input.threadId);
+            // An agent must not turn a person's queued message into a provider sign-out.
+            const command = yield* ThreadMessageIntake.withQueuedAttachmentsOnSignOutText({
+              type: "queued-run.edit",
+              commandId: yield* newCommandId(),
+              threadId: projection.thread.id,
+              runId,
+              text,
+            }).pipe(
+              Effect.mapError((error) =>
+                error._tag === "EnvironmentAuthorizationError"
+                  ? new OrchestratorMcpFailure({
+                      code: "invalid_request",
+                      message: "A queued message cannot be edited into a provider sign-out.",
+                    })
+                  : dispatchFailure(error),
+              ),
+            );
+            const result = yield* threads.dispatch(command).pipe(Effect.mapError(dispatchFailure));
+            return { sequence: result.sequence };
+          }
+          case "reorder": {
+            const beforeRunId = yield* required(input.beforeRunId, "beforeRunId");
+            return yield* dispatch(input.threadId, (common) => ({
+              ...common,
+              type: "queued-run.reorder",
+              runId,
+              beforeRunId,
+            }));
+          }
+          case "promote_to_steer": {
+            const targetRunId = yield* required(input.targetRunId, "targetRunId");
+            return yield* dispatch(input.threadId, (common) => ({
+              ...common,
+              type: "queued-message.promote-to-steer",
+              queuedRunId: runId,
+              targetRunId,
+            }));
           }
           default:
-            command = { ...common, type: `thread.${input.action}` };
+            return yield* dispatch(input.threadId, (common) => ({
+              ...common,
+              type: "queued-run.cancel",
+              runId,
+            }));
         }
-        const result = yield* threads.dispatch(command).pipe(Effect.mapError(dispatchFailure));
-        return { sequence: result.sequence };
       }),
-    metadataOnly,
+    ),
+  ),
+  t3_thread_organize: writesThreadMetadata((input) =>
+    Effect.gen(function* () {
+      const { threads, projection, caller } = yield* readThread(input.threadId);
+      const common = { commandId: yield* newCommandId(), threadId: projection.thread.id };
+      if (input.action === "settle") {
+        return yield* threads
+          .settleThread({ ...common, byOwnAgent: caller?.id === projection.thread.id })
+          .pipe(Effect.mapError(dispatchFailure));
+      }
+      let command: OrchestrationV2Command;
+      switch (input.action) {
+        case "snooze":
+          if (input.snoozedUntil === undefined) {
+            return yield* new OrchestratorMcpFailure({
+              code: "invalid_request",
+              message: "snooze requires snoozedUntil.",
+            });
+          }
+          command = { ...common, type: "thread.snooze", snoozedUntil: input.snoozedUntil };
+          break;
+        case "unsnooze":
+        case "unsettle":
+          command = { ...common, type: `thread.${input.action}`, reason: "user" };
+          break;
+        case "mark_unread":
+          command = { ...common, type: "thread.mark-unread" };
+          break;
+        case "pin": {
+          // Always send a key, as the client does: the reducer ignores it for a
+          // thread that is already pinned, and a projection read before this
+          // command can be stale if an unpin commits in between.
+          const orderKey = yield* topOfPinnedRunKey(threads);
+          command = { ...common, type: "thread.pin", ...(orderKey ? { orderKey } : {}) };
+          break;
+        }
+        default:
+          command = { ...common, type: `thread.${input.action}` };
+      }
+      const result = yield* threads.dispatch(command).pipe(Effect.mapError(dispatchFailure));
+      return { sequence: result.sequence };
+    }),
   ),
 });

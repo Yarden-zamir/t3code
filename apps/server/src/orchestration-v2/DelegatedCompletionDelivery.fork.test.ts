@@ -267,40 +267,43 @@ it.effect("a message the user resends from a client starts before the held queue
   }).pipe(Effect.provide(layerTest)),
 );
 
-it.effect("a message held after a usage limit stays held behind an agent message", () =>
-  Effect.gen(function* () {
-    const threadId = ThreadId.make("thread:failure-hold:usage-limit");
-    yield* createThread(threadId);
-    yield* userSend(threadId, "active");
-    yield* send(threadId, "queued", {
-      createdBy: "agent",
-      creationSource: "mcp",
-      dispatchMode: { type: "queue_after_active" },
-    });
-    yield* failWithHeldQueue(threadId, "failure-hold:usage-limit-failure");
-    const orchestrator = yield* Orchestrator.OrchestratorV2;
-    const apply = yield* applier("failure-hold:usage-limit");
-    const now = yield* DateTime.now;
-    const error = (yield* orchestrator.getThreadProjection(threadId)).turnItems.find(
-      (item) => item.type === "error",
-    );
-    assert.equal(error?.type, "error");
-    if (error?.type !== "error") return;
-    yield* apply({
-      type: "turn-item.updated",
-      threadId,
-      occurredAt: now,
-      payload: { ...error, failure: { ...error.failure, class: "usage_limit" } },
-    });
+// A retry of these failures cannot pass by itself, so the hold stays the user's.
+it.effect.each(["usage_limit", "validation_error"] as const)(
+  "a message held after a %s failure stays held behind an agent message",
+  (failureClass) =>
+    Effect.gen(function* () {
+      const threadId = ThreadId.make(`thread:failure-hold:${failureClass}`);
+      yield* createThread(threadId);
+      yield* userSend(threadId, "active");
+      yield* send(threadId, "queued", {
+        createdBy: "agent",
+        creationSource: "mcp",
+        dispatchMode: { type: "queue_after_active" },
+      });
+      yield* failWithHeldQueue(threadId, `failure-hold:${failureClass}-failure`);
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const apply = yield* applier(`failure-hold:${failureClass}`);
+      const now = yield* DateTime.now;
+      const error = (yield* orchestrator.getThreadProjection(threadId)).turnItems.find(
+        (item) => item.type === "error",
+      );
+      assert.equal(error?.type, "error");
+      if (error?.type !== "error") return;
+      yield* apply({
+        type: "turn-item.updated",
+        threadId,
+        occurredAt: now,
+        payload: { ...error, failure: { ...error.failure, class: failureClass } },
+      });
 
-    yield* send(threadId, "later", {
-      createdBy: "agent",
-      creationSource: "mcp",
-      dispatchMode: { type: "queue_after_active" },
-    });
+      yield* send(threadId, "later", {
+        createdBy: "agent",
+        creationSource: "mcp",
+        dispatchMode: { type: "queue_after_active" },
+      });
 
-    assert.deepEqual(yield* runStates(threadId), ["failed", "queued:held", "starting"]);
-  }).pipe(Effect.provide(layerTest)),
+      assert.deepEqual(yield* runStates(threadId), ["failed", "queued:held", "starting"]);
+    }).pipe(Effect.provide(layerTest)),
 );
 
 it.effect("a Stop hold stays held when a wake that started ahead of it fails", () =>

@@ -45,6 +45,8 @@ import { observeVisibleAnimation } from "../../lib/visibleAnimation";
 import {
   memo,
   use,
+  lazy,
+  Suspense,
   useContext,
   useLayoutEffect,
   useEffect,
@@ -80,7 +82,6 @@ import {
   rememberTimelinePosition,
 } from "./timelineScrollAnchoring";
 import { AssistantSelectionToolbar } from "./AssistantSelectionToolbar";
-import { TimelineCursor } from "../focusLevels/TimelineCursor";
 import { type ForkMessageLinkRequest, useForkMessageLinkTarget } from "./ForkMessageLinkTarget";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { type AssistantCitationRequest } from "./AssistantCitationSource";
@@ -153,6 +154,10 @@ import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
 import { objectMenuProps } from "../../objectMenu";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
 import { useClientSettings } from "../../hooks/useSettings";
+
+const TimelineCursor = lazy(() =>
+  import("../focusLevels/TimelineCursor").then((module) => ({ default: module.TimelineCursor })),
+);
 
 function timelineListStateFor(identity: string): {
   readonly identity: string;
@@ -608,6 +613,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   }
 
   const preferredToolCallVisibility = useClientSettings((settings) => settings.toolCallVisibility);
+  const keyboardFocusLevels = useClientSettings((settings) => settings.keyboardFocusLevels);
   const screenReaderAnnouncements = useClientSettings(
     (settings) => settings.screenReaderAnnouncements,
   );
@@ -1460,13 +1466,17 @@ const ConversationTimeline = memo(function ConversationTimeline({
             className="relative h-full min-h-0"
             data-assistant-citation-viewport="true"
           >
-            <TimelineCursor
-              viewport={timelineViewportElement}
-              listRef={listRef}
-              rows={rows}
-              threadRef={citationThreadRef}
-              onCite={onCiteAssistantText}
-            />
+            {keyboardFocusLevels ? (
+              <Suspense fallback={null}>
+                <TimelineCursor
+                  viewport={timelineViewportElement}
+                  listRef={listRef}
+                  rows={rows}
+                  threadRef={citationThreadRef}
+                  onCite={onCiteAssistantText}
+                />
+              </Suspense>
+            ) : null}
             {onCiteAssistantText && citationThreadRef ? (
               <AssistantSelectionToolbar
                 viewport={timelineViewportElement}
