@@ -125,7 +125,7 @@ The server and the desktop app make no network contact that the user did not sta
 - **Setting:** `blockBackgroundNetwork` (on by default). Settings > Environments > Background network. Advanced has one switch per kind (`backgroundNetworkOverrides`): usage telemetry, automatic update checks, provider update checks with the model and price lists, T3 Connect at start, and kitshn registration at start. The main switch resets the kinds. A feature that the setting stops says so and offers Allow.
 - **Managed policy:** a kind that the administrator's policy turns off stays blocked, whatever the user sets: `limits.telemetry: false` blocks usage telemetry, `limits.updates.mode: "off"` blocks automatic update checks, and `limits.connect: false` (or `limits.clients` without `remote`) blocks T3 Connect. The row of that kind is locked and says "Set by your organization's policy".
 - **Works on:** server, desktop (update polls, and T3 Connect sign-in at launch). Web and mobile show the setting with the same switches under Advanced.
-- **Agents:** `t3_environment_preferences_update` sets both values on this machine without kitshn. `machines_set_setting` works only while kitshn is allowed.
+- **Agents:** `t3_environment_preferences_update` sets both values on each machine. They are machine-local, so `machines_set_setting` does not sync them.
 - **Limits:** the desktop app reads the setting for T3 Connect sign-in once at launch. A change applies after a restart of the app. The mobile app has no launch gate: fork builds of the app ship without T3 Connect sign-in. On mobile, a single kind can change only when the selected environments have the same values.
 
 ### Quiet reconnect after restart

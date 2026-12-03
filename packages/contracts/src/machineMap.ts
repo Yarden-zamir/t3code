@@ -144,6 +144,9 @@ const MACHINE_LOCAL_SERVER_SETTINGS = [
   "defaultAppearanceSetAt",
   // A one-time migration flag of this machine's own settings file, not a preference.
   "projectSettingsFolded",
+  // What this machine contacts on its own; a shared value would let one machine open another.
+  "blockBackgroundNetwork",
+  "backgroundNetworkOverrides",
 ] as const satisfies ReadonlyArray<keyof ServerSettings>;
 
 const MACHINE_LOCAL_CLIENT_SETTINGS = [

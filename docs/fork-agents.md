@@ -17,7 +17,7 @@ This guide maps owner tasks to the fork tools. It is for agents that operate the
 - Before every push, run `vp run fork:check` and fix each failed step. On a branch with an upstream merge not yet in `origin/main`, it exits without checks; run typecheck and the fork tests instead, then wait for Fork CI. See [Check a change before you push](fork/operations.md#check-a-change-before-you-push).
 - Put every fork behaviour behind a setting. A setting that only adds something without noticeable cost starts on. A setting that changes existing behavior or layout, installs or restarts anything, changes access or needs setup starts off.
 - Set the values of the owner's machines through the kitshn settings state (`machines_set_setting`), not through the code default.
-- "Block background network contact" is on by default and holds kitshn back. To allow kitshn on a machine, call `t3_environment_preferences_update` there with `backgroundNetworkOverrides: {"kitshn": "allow"}`; `machines_set_setting` cannot reach a machine before that.
+- "Block background network contact" is on by default and holds kitshn back. To allow kitshn on a machine, call `t3_environment_preferences_update` there with `backgroundNetworkOverrides: {"kitshn": "allow"}`. The values are machine-local, so `machines_set_setting` cannot set them.
 - Enable requested features for the owner unless told otherwise. Report this; keep code defaults separate.
 - Change shared server `threadCardLayouts` with `machines_set_setting`; backup: `_shared/thread-card-layouts.json`. Never use dotfiles settings pull scripts.
 - Harmless screenshots, T3 browser previews, read-only checks and dev servers on copied data need no permission. See [Harmless verification](fork/operations.md#harmless-verification).
