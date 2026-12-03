@@ -465,10 +465,8 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   send_to_user: tool(["Send", "Sending", "Sent", "a message"], "send-to-user"),
   // Fork: machine tools on kitshn.
   machines_read: tool(["Read", "Reading", "Read", "kitshn"], "machine-map"),
-  machines_resources: tool(["Read", "Reading", "Read", "machine resources"], "machine-map"),
   machines_set_setting: tool(["Set", "Setting", "Set", "a machine setting"], "machine-map"),
   machines_command: tool(["Send", "Sending", "Sent", "a machine command"], "machine-map"),
-  machines_queue_cancel: tool(["Cancel", "Cancelling", "Cancelled", "a queued job"], "machine-map"),
   machines_join: tool(["Join", "Joining", "Joined", "kitshn"], "machine-map"),
 };
 

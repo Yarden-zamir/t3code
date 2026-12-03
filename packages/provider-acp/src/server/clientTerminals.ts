@@ -15,7 +15,10 @@ import * as NodeBuffer from "node:buffer";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { gitForWindowsBash, SpawnExecutableResolution } from "@t3tools/shared/shell";
 
-import { KITSHN_ATTEST_ENV } from "@t3tools/provider-core/server/forkThreadCredential";
+import {
+  KITSHN_ATTEST_ENV,
+  KITSHN_ATTEST_FILE_ENV,
+} from "@t3tools/provider-core/server/forkThreadCredential";
 
 const MAX_LIVE_TERMINALS = 16;
 const MAX_UNRELEASED_TERMINALS = 64;
@@ -255,7 +258,8 @@ export const makeAcpClientTerminals = Effect.fn("makeAcpClientTerminals")(functi
                 !name.toUpperCase().startsWith("T3_ACP_MCP_") &&
                 name.toUpperCase() !== "T3CODE_THREAD_ID" &&
                 // Fork: the kitshn attestation is a thread credential too.
-                name.toUpperCase() !== KITSHN_ATTEST_ENV,
+                name.toUpperCase() !== KITSHN_ATTEST_ENV &&
+                name.toUpperCase() !== KITSHN_ATTEST_FILE_ENV,
             ),
           );
           const sessionEnvironment = options.environmentForSession?.(request.sessionId);

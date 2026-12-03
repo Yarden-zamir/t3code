@@ -1,13 +1,11 @@
 /**
- * Fork: kitshn access for requests that carry an identity (K-721, protocol 2). The daemon checks
- * the identity headers and answers the levels of the subject (`check`); T3 never reads the Access
- * token. Requests without an identity keep T3's own auth, and without kitshn 2 the server behaves
- * as upstream (K-712).
+ * Fork: kitshn access for requests that carry an Access token. The daemon verifies the token and
+ * answers from the grant table of this server's `t3-app` card (`check`); T3 never reads the token.
+ * Requests without a token keep T3's own auth, and without kitshn the server behaves as upstream.
  */
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- The cache key is a sync hash of the headers.
 import * as NodeCrypto from "node:crypto";
 
-import type { CheckRefusal } from "@kitshn/local";
 import { AuthSessionId, type AuthEnvironmentScope } from "@t3tools/contracts";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as Clock from "effect/Clock";
@@ -30,26 +28,31 @@ import * as SessionStore from "../../auth/SessionStore.ts";
 import * as ServerConfig from "../../config.ts";
 import { isMachineSubject } from "../machineMap/machineAccess.ts";
 import * as KitshnConnection from "./KitshnConnection.ts";
-import { peerOriginsOf, sessionAllowed, siteOriginOf } from "./kitshnGrantRules.ts";
+import { APP_RESOURCE_ID, appLevelOf, peerOriginsOf, sessionAllowed } from "./kitshnGrantRules.ts";
 
-/** The subject of a session that a person or device got through a `t3.app` level. */
+/** The subject of a session that a person or device got through an app card level. */
 export const KITSHN_SESSION_SUBJECT_PREFIX = "kitshn:";
 /** A session that exists only through kitshn: a person or device, or another machine. */
 const isGrantSubject = (subject: string) =>
   subject.startsWith(KITSHN_SESSION_SUBJECT_PREFIX) || isMachineSubject(subject);
 
-// K-721: at most 50 keys in one `check`.
-const CHECK_BATCH = 50;
-// The headers of a request without an Access token name no one; the daemon answer holds a while.
-const ANONYMOUS_LIFETIME = Duration.minutes(5);
-// A refusal can end without `grants-changed`: kitshn came back (`stale`), or the keys rotated (`invalid`).
+/** The header of the Access token, the only identity that the daemon verifies. */
+const ACCESS_TOKEN_HEADER = "cf-access-jwt-assertion";
+/** The levels that `check` tries, highest first: the first that it allows is the visitor's. */
+const LEVELS_HIGHEST_FIRST = ["control", "use", "view"] as const;
+// A refusal can end without `grants-changed`, for example when the Access keys rotate.
 const REFUSAL_LIFETIME = Duration.minutes(1);
+/**
+ * An answer holds until `grants-changed` or this long. Known limit: `check` names no end of the
+ * Access token, so an open WebSocket keeps its level until then. Revisit when it does.
+ */
+const VISITOR_LIFETIME = Duration.hours(24);
 const REVOKE_RETRY = Duration.seconds(30);
 // Only sessions and visitors of kitshn are kept, so the caps are a safety net.
 const TRACKED_SESSIONS_LIMIT = 1000;
 const CACHED_VISITORS_LIMIT = 1000;
 
-/** This machine on the kitshn map (K-704). The name is null before the daemon reached kitshn. */
+/** This machine on the kitshn map: its `place` card and its title, from the `register` answer. */
 export const KitshnMachine = Schema.Struct({
   id: Schema.String,
   name: Schema.NullOr(Schema.String),
@@ -74,17 +77,19 @@ export interface AccessVisitor {
     readonly id: string;
     readonly name: string;
   };
-  /** The provider level names, by resource id, of the resources that the subject reaches. */
+  /** The T3 level on the app card, by `APP_RESOURCE_ID`; empty when the visitor holds none. */
   readonly levels: Readonly<Record<string, string>>;
-  /** K-722: the subject is a machine whose effect "runs" covers this machine at automatic. */
+  /** Path A: the subject is a machine with `control` here, which a raw shell needs. */
   readonly exec: boolean;
-  /**
-   * K-726: the circles that hold both the subject and a card of this provider on this machine,
-   * smallest first. Empty when the daemon sends none (before protocol 2.3.0).
-   */
-  readonly circles: ReadonlyArray<string>;
   readonly until: number;
 }
+
+/** Why kitshn gives a request with a token no visitor. */
+export type CheckRefusal =
+  /** No daemon or no app card answered. */
+  | "unavailable"
+  /** The daemon found no valid Access token. */
+  | "invalid";
 
 export type VisitorResult =
   /** The request names no one: T3's own auth decides. */
@@ -94,7 +99,6 @@ export type VisitorResult =
   | { readonly _tag: "visitor"; readonly visitor: AccessVisitor };
 
 type Cached =
-  | { readonly _tag: "anonymous"; readonly until: number }
   /** A refusal holds a short time, so refused requests do not each ask the daemon. */
   | { readonly _tag: "refused"; readonly code: CheckRefusal; readonly until: number }
   | { readonly _tag: "visitor"; readonly visitor: AccessVisitor };
@@ -132,7 +136,7 @@ export class KitshnGrants extends Context.Service<
       visitor: AccessVisitor,
       allowed: (latest: AccessVisitor) => boolean,
     ) => Effect.Effect<void>;
-    /** K-722: a machine session of `machineId` holds the effect "runs" here at automatic now. */
+    /** Path A: a machine session of `machineId` holds `control` here now, which a raw shell needs. */
     readonly machineMayExec: (machineId: string) => Effect.Effect<boolean>;
     /** This machine, from the last `register` answer; saved, so it holds across a restart. */
     readonly machine: Effect.Effect<KitshnMachine | null>;
@@ -140,13 +144,11 @@ export class KitshnGrants extends Context.Service<
     readonly trustsPeerOrigin: (origin: string) => boolean;
     /** MM-1311: the trusted peer origins, sorted, for the server config of the clients. */
     readonly peerOrigins: () => ReadonlyArray<string>;
-    /** K-1623: the `https://` origin of this machine's T3 site while kitshn serves it, or null. */
-    readonly siteOrigin: Effect.Effect<string | null>;
   }
 >()("t3/fork/kitshn/KitshnGrants") {}
 
 /**
- * K-721: the identity decides every request that carries one, the sessions of other machines too.
+ * The identity decides every request that carries one, the sessions of other machines too.
  * A grant session needs such a request every time, so it stops working without the identity.
  */
 export const kitshnAllowsSession = (
@@ -173,11 +175,11 @@ export const kitshnAllowsSession = (
         }),
       );
 
-/**
- * K-721: `unavailable` means that the daemon could not verify now, for example without the Access
- * signing keys. It refuses a new session but ends no session.
- */
-const isTemporary = (code: CheckRefusal) => code === "unavailable";
+/** The answer of one `check` round, before its refusal gets an `until`. */
+type CheckAnswer =
+  | Extract<Cached, { readonly _tag: "visitor" }>
+  | { readonly _tag: "refused"; readonly code: CheckRefusal };
+const INVALID: CheckAnswer = { _tag: "refused", code: "invalid" };
 
 /** The cache key of a set of identity headers: one hash, so no token sits in a map key. */
 const keyOf = (headers: Readonly<Record<string, string>>) =>
@@ -186,35 +188,7 @@ const keyOf = (headers: Readonly<Record<string, string>>) =>
     .digest("hex")
     .slice(0, 48);
 
-type CheckResult = Extract<
-  KitshnConnection.AnswerOf<"check">,
-  { readonly type: "check" }
->["results"][number];
-
-const toCached = (
-  result: CheckResult,
-  headers: Readonly<Record<string, string>>,
-  nowMs: number,
-):
-  | Exclude<Cached, { readonly _tag: "refused" }>
-  | { readonly _tag: "refused"; readonly code: CheckRefusal } => {
-  if ("anonymous" in result) {
-    return { _tag: "anonymous", until: nowMs + Duration.toMillis(ANONYMOUS_LIFETIME) };
-  }
-  if ("refused" in result) return { _tag: "refused", code: result.refused.code };
-  return {
-    _tag: "visitor",
-    visitor: {
-      key: result.key,
-      headers,
-      subject: result.subject,
-      levels: result.levels,
-      exec: result.rights.includes("exec"),
-      circles: result.circles ?? [],
-      until: result.until,
-    },
-  };
-};
+const SUBJECT_TYPES = { person: "person", token: "device", place: "machine" } as const;
 
 const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
@@ -243,10 +217,7 @@ const make = Effect.gen(function* () {
   );
   const pending = new Set<AuthSessionId>(loaded.pendingRevocations);
   let machine = loaded.machine;
-  // The headers of the last register answer; they stay known while the daemon is away.
-  let identityHeaders: ReadonlyArray<string> = [];
   let peerOrigins: ReadonlySet<string> = new Set();
-  let siteOrigin: string | null = null;
   const cache = new Map<string, Cached>();
   const tracked = new Map<AuthSessionId, Tracked>();
   // Each re-check bumps it, so `awaitLoss` reads the cache again.
@@ -271,20 +242,55 @@ const make = Effect.gen(function* () {
   };
 
   const identityOf = (request: HttpServerRequest.HttpServerRequest) => {
-    const headers: Record<string, string> = {};
-    for (const name of identityHeaders) {
-      const value = request.headers[name];
-      if (typeof value === "string" && value.length > 0) headers[name] = value;
-    }
-    return headers;
+    const value = request.headers[ACCESS_TOKEN_HEADER];
+    return typeof value === "string" && value.length > 0 ? { [ACCESS_TOKEN_HEADER]: value } : {};
   };
+
+  /**
+   * The visitor of a token on the app card: `check` at each level from the highest down, so the
+   * first allowed level is the visitor's. None when the daemon or the app card is missing.
+   */
+  const check = Effect.fn("KitshnGrants.check")(function* (
+    key: string,
+    headers: Readonly<Record<string, string>>,
+  ) {
+    const cardId = yield* kitshn.appCardId;
+    if (cardId === null) return Option.none<CheckAnswer>();
+    const nowMs = yield* Clock.currentTimeMillis;
+    let visitor: KitshnConnection.Visitor | null = null;
+    let granted: KitshnConnection.Level | null = null;
+    for (const level of LEVELS_HIGHEST_FIRST) {
+      const answer = yield* kitshn
+        .request({ type: "check", cardId, level, headers })
+        .pipe(Effect.option);
+      if (Option.isNone(answer)) return Option.none<CheckAnswer>();
+      visitor = answer.value.visitor;
+      if (visitor === null) return Option.some<CheckAnswer>(INVALID);
+      if (answer.value.allowed) {
+        granted = level;
+        break;
+      }
+    }
+    if (visitor === null) return Option.some<CheckAnswer>(INVALID);
+    return Option.some<CheckAnswer>({
+      _tag: "visitor",
+      visitor: {
+        key,
+        headers,
+        subject: {
+          type: SUBJECT_TYPES[visitor.verifier],
+          id: visitor.externalId,
+          name: visitor.externalId,
+        },
+        levels: granted === null ? {} : { [APP_RESOURCE_ID]: appLevelOf(granted) },
+        exec: visitor.verifier === "place" && granted === "control",
+        until: nowMs + Duration.toMillis(VISITOR_LIFETIME),
+      },
+    });
+  });
 
   const visitor: KitshnGrants["Service"]["visitor"] = Effect.fn("KitshnGrants.visitor")(
     function* (request) {
-      const live = yield* kitshn.current;
-      if (live !== null) {
-        identityHeaders = live.answer.identityHeaders.map((name) => name.toLowerCase());
-      }
       const headers = identityOf(request);
       if (Object.keys(headers).length === 0) return { _tag: "anonymous" } as const;
       const key = keyOf(headers);
@@ -293,30 +299,24 @@ const make = Effect.gen(function* () {
       if (cached !== undefined) {
         const until = cached._tag === "visitor" ? cached.visitor.until : cached.until;
         if (until > nowMs) {
-          if (cached._tag === "refused") return { _tag: "refused", code: cached.code } as const;
-          return cached._tag === "visitor" ? cached : ({ _tag: "anonymous" } as const);
+          return cached._tag === "refused"
+            ? ({ _tag: "refused", code: cached.code } as const)
+            : cached;
         }
         cache.delete(key);
       }
       const sentAt = yield* kitshn.grantsEpoch;
-      const answer = yield* kitshn
-        .request({ type: "check", requests: [{ key, headers }] })
-        .pipe(Effect.option);
-      const result = Option.isSome(answer)
-        ? answer.value.results.find((entry) => entry.key === key)
-        : undefined;
-      if (result === undefined) return { _tag: "refused", code: "unavailable" } as const;
+      const answer = yield* check(key, headers);
+      if (Option.isNone(answer)) return { _tag: "refused", code: "unavailable" } as const;
       // The grants changed while this check ran: its answer can be older than a re-check's.
       if ((yield* kitshn.grantsEpoch) !== sentAt) return yield* visitor(request);
-      const next = toCached(result, headers, nowMs);
+      const next = answer.value;
       if (next._tag === "refused") {
-        if (!isTemporary(next.code)) {
-          remember(key, { ...next, until: nowMs + Duration.toMillis(REFUSAL_LIFETIME) });
-        }
+        remember(key, { ...next, until: nowMs + Duration.toMillis(REFUSAL_LIFETIME) });
         return next;
       }
       remember(key, next);
-      return next._tag === "visitor" ? next : ({ _tag: "anonymous" } as const);
+      return next;
     },
   );
 
@@ -371,51 +371,31 @@ const make = Effect.gen(function* () {
   });
 
   /**
-   * K-721: `grants-changed` checks every cached visitor again in batches. A session whose visitor
-   * was refused or lost its level ends; one whose token only expired is dropped, not revoked.
+   * `grants-changed` checks every cached visitor again. A session whose visitor was refused or
+   * lost its level ends.
    */
   const recheckAll = Effect.fn("KitshnGrants.recheckAll")(function* () {
     const entries = [...cache].flatMap(([key, entry]) =>
       entry._tag === "visitor" ? [{ key, headers: entry.visitor.headers }] : [],
     );
-    // Anonymous answers and refusals can change, so they are asked again on the next request.
+    // Refusals can change, so they are asked again on the next request.
     for (const [key, entry] of cache) if (entry._tag !== "visitor") cache.delete(key);
-    const expired = new Set<string>();
-    const lostAccess = new Set<string>();
-    for (let start = 0; start < entries.length; start += CHECK_BATCH) {
-      const batch = entries.slice(start, start + CHECK_BATCH);
+    for (const { key, headers } of entries) {
       const sentAt = yield* kitshn.grantsEpoch;
-      const answer = yield* kitshn.request({ type: "check", requests: batch }).pipe(Effect.option);
-      // No answer: the cached levels hold until their `until` (fail closed for new sessions only).
-      if (Option.isNone(answer)) continue;
+      const answer = yield* check(key, headers);
+      // No answer, or a token that no longer verifies (it expired): the cached level holds until
+      // its `until`. Only a lost grant ends a session.
+      if (Option.isNone(answer) || answer.value._tag === "refused") continue;
       // A newer change came in meanwhile; its own re-check, queued behind this one, decides.
       if ((yield* kitshn.grantsEpoch) !== sentAt) continue;
-      const nowMs = yield* Clock.currentTimeMillis;
-      for (const { key, headers } of batch) {
-        const result = answer.value.results.find((entry) => entry.key === key);
-        const next = result === undefined ? undefined : toCached(result, headers, nowMs);
-        if (next === undefined) continue;
-        if (next._tag === "refused") {
-          // The daemon could not verify now: the answer that T3 holds stays until its `until`.
-          if (isTemporary(next.code)) continue;
-          cache.delete(key);
-          (next.code === "expired" ? expired : lostAccess).add(key);
-          continue;
-        }
-        cache.set(key, next);
-      }
+      cache.set(key, answer.value);
     }
     const lost: Array<AuthSessionId> = [];
     for (const [sessionId, entry] of tracked) {
-      if (expired.has(entry.key)) {
-        tracked.delete(sessionId);
-        continue;
-      }
       const current = cache.get(entry.key);
       const keeps =
-        !lostAccess.has(entry.key) &&
-        (current === undefined ||
-          (current._tag === "visitor" && sessionAllowed(entry, current.visitor.levels)));
+        current === undefined ||
+        (current._tag === "visitor" && sessionAllowed(entry, current.visitor.levels));
       if (!keeps) {
         tracked.delete(sessionId);
         lost.push(sessionId);
@@ -445,9 +425,11 @@ const make = Effect.gen(function* () {
       connection === null
         ? Effect.void
         : Effect.gen(function* () {
-            peerOrigins = new Set(peerOriginsOf(connection.answer.saved.reach));
-            siteOrigin = siteOriginOf(connection.answer.saved.served);
-            yield* setMachine(connection.answer.machine);
+            peerOrigins = new Set(peerOriginsOf(connection.registered.peers));
+            yield* setMachine({
+              id: connection.registered.machineId,
+              name: connection.registered.machineName,
+            });
             if (reconnect) yield* rechecks.withPermits(1)(recheckAll());
             reconnect = true;
           }),
@@ -458,14 +440,9 @@ const make = Effect.gen(function* () {
   yield* PubSub.take(subscription).pipe(
     Effect.flatMap((event) => {
       if (event.type === "grants-changed") return rechecks.withPermits(1)(recheckAll());
-      if (event.type === "reach") {
+      if (event.type === "reach-changed") {
         return Effect.sync(() => {
-          peerOrigins = new Set(peerOriginsOf(event.cards));
-        });
-      }
-      if (event.type === "served") {
-        return Effect.sync(() => {
-          siteOrigin = siteOriginOf(event.hosts);
+          peerOrigins = new Set(peerOriginsOf(event.peers));
         });
       }
       return Effect.void;
@@ -497,7 +474,6 @@ const make = Effect.gen(function* () {
     machine: Effect.sync(() => machine),
     trustsPeerOrigin: (origin) => peerOrigins.has(origin),
     peerOrigins: () => [...peerOrigins].toSorted(),
-    siteOrigin: Effect.sync(() => siteOrigin),
   });
 });
 

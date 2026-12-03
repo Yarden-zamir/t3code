@@ -216,9 +216,6 @@ catalogs:
     '@effect/sql-sqlite-do':
       specifier: 4.2.0
       version: 4.2.0
-    '@kitshn/local':
-      specifier: https://github.com/Yarden-zamir/kitshn/releases/download/edge-9369e2611739/kitshn-local.tgz
-      version: https://github.com/Yarden-zamir/kitshn/releases/download/edge-9369e2611739/kitshn-local.tgz
     '@noble/curves':
       specifier: 1.9.1
       version: 1.9.1
@@ -937,9 +934,6 @@ importers:
       '@ff-labs/fff-node':
         specifier: 0.11.0
         version: 0.11.0(patch_hash=93f62a76399b435a76588b2bef237db0a1e85880c1ac0d0759c416e9cc579252)
-      '@kitshn/local':
-        specifier: 'catalog:'
-        version: https://github.com/Yarden-zamir/kitshn/releases/download/edge-9369e2611739/kitshn-local.tgz(effect@4.2.0(patch_hash=15c9b2ba13f36064f7632ed935b162b6be2d9ac11b85ad81bcd5cef3b667e8ca))
       '@muse-code/sdk':
         specifier: 1.4.6
         version: 1.4.6(patch_hash=7b495b607fc5d76b444c7c4d58821e839726a30e6f3c53564f0d59f2d5b42101)(@types/node@24.12.4)
@@ -5097,12 +5091,6 @@ packages:
     engines: {node: '>= 10.16.0'}
     peerDependencies:
       jsep: ^0.4.0||^1.0.0
-
-  '@kitshn/local@https://github.com/Yarden-zamir/kitshn/releases/download/edge-9369e2611739/kitshn-local.tgz':
-    resolution: {integrity: sha512-zun3WeoPcXLoZ+r+I8xiGsm+Ie5eT+8F79czyLgeMSdSEEsIpVy2Io413XIWBlJYyJHCVoYhtXoPGaDNSgb2Mw==, tarball: https://github.com/Yarden-zamir/kitshn/releases/download/edge-9369e2611739/kitshn-local.tgz}
-    version: 0.0.0-edge.9369e2611739
-    peerDependencies:
-      effect: 4.2.0
 
   '@koromix/koffi-android-arm64@3.3.6':
     resolution: {integrity: sha512-wxsPuEMDrqOR5RUdABYFNDTabhh/xwDetCUDI+/CN93QF1T7Yeq218kvDWmYT/g1wV2kU1aYdRO4D7cH9PDskw==}
@@ -17508,10 +17496,6 @@ snapshots:
   '@jsep-plugin/regex@1.1.0(jsep@1.6.0)':
     dependencies:
       jsep: 1.6.0
-
-  '@kitshn/local@https://github.com/Yarden-zamir/kitshn/releases/download/edge-9369e2611739/kitshn-local.tgz(effect@4.2.0(patch_hash=15c9b2ba13f36064f7632ed935b162b6be2d9ac11b85ad81bcd5cef3b667e8ca))':
-    dependencies:
-      effect: 4.2.0(patch_hash=15c9b2ba13f36064f7632ed935b162b6be2d9ac11b85ad81bcd5cef3b667e8ca)
 
   '@koromix/koffi-android-arm64@3.3.6':
     optional: true

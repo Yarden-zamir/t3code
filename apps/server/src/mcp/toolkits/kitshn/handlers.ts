@@ -8,10 +8,10 @@ import * as McpToolAccess from "../../McpToolAccess.ts";
 import { KitshnToolkit } from "./tools.ts";
 
 /**
- * The daemon and the files belong to this machine, so an agent on another machine gets none. A call
- * needs the thread's own credential: without it kitshn would see only the bare machine, not a thread.
+ * The daemon and the files belong to this machine, so an agent on another machine gets none. A
+ * call needs a thread: kitshn attests that thread and never sees the bare machine.
  */
-export const callingThread = Effect.fn("KitshnMcp.callingThread")(function* (operation: string) {
+const callingThread = Effect.fn("KitshnMcp.callingThread")(function* (operation: string) {
   const scope = yield* McpInvocationContext.McpInvocationContext;
   if (isMachineRequestNamespace(scope.requestNamespace)) {
     return yield* new OrchestratorMcpFailure({
@@ -20,13 +20,7 @@ export const callingThread = Effect.fn("KitshnMcp.callingThread")(function* (ope
     });
   }
   const { thread } = yield* McpInvocationContext.requireThreadScope(scope, operation);
-  if (thread.authorization === undefined) {
-    return yield* new OrchestratorMcpFailure({
-      code: "capability_denied",
-      message: `${operation} needs the MCP credential of an agent thread on this machine, so kitshn knows the thread that asks.`,
-    });
-  }
-  return { threadId: thread.threadId, authorization: thread.authorization };
+  return thread.threadId;
 });
 
 const toFailure = (error: KitshnPublish.KitshnPublishError) =>
@@ -38,18 +32,16 @@ const toFailure = (error: KitshnPublish.KitshnPublishError) =>
 export const layer = McpToolAccess.toLayer(KitshnToolkit, {
   kitshn_publish: McpToolAccess.writesEnvironment((input) =>
     Effect.gen(function* () {
-      const caller = yield* callingThread("kitshn_publish");
+      const threadId = yield* callingThread("kitshn_publish");
       const kitshn = yield* KitshnPublish.KitshnPublish;
-      return yield* kitshn
-        .publish(caller.threadId, caller.authorization, input)
-        .pipe(Effect.mapError(toFailure));
+      return yield* kitshn.publish(threadId, input).pipe(Effect.mapError(toFailure));
     }),
   ),
   kitshn_address: McpToolAccess.writesEnvironment((input) =>
     Effect.gen(function* () {
-      const caller = yield* callingThread("kitshn_address");
+      const threadId = yield* callingThread("kitshn_address");
       const kitshn = yield* KitshnPublish.KitshnPublish;
-      return yield* kitshn.address(caller.authorization, input).pipe(Effect.mapError(toFailure));
+      return yield* kitshn.address(threadId, input).pipe(Effect.mapError(toFailure));
     }),
   ),
 });

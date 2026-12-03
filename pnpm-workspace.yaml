@@ -101,8 +101,6 @@ catalog:
   remark-parse: 11.0.0
   remark-rehype: 11.1.2
   unified: 11.0.5
-  # Fork: kitshn provider protocol 2. The one pin of kitshn: fork CI reads the release tag from this line.
-  "@kitshn/local": https://github.com/Yarden-zamir/kitshn/releases/download/edge-9369e2611739/kitshn-local.tgz
 
 overrides:
   # Pin every patched package, including transitive dependencies, so lockfile-free

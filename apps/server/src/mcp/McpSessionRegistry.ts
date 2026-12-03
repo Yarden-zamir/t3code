@@ -5,11 +5,13 @@ import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as SynchronizedRef from "effect/SynchronizedRef";
 import { HttpServer } from "effect/http";
 import * as NetAddress from "effect/net/NetAddress";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as KitshnAttestFiles from "../fork/kitshn/KitshnAttestFiles.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import { routineSpan } from "@t3tools/shared/observability";
@@ -101,6 +103,10 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
   const environmentId = yield* environment.getEnvironmentId;
   const httpServer = yield* HttpServer.HttpServer;
   const state = yield* SynchronizedRef.make<RegistryState>({ records: new Map() });
+  // Fork: the file of a kitshn attestation of the thread, for the kitshn CLI of the agent's shell.
+  const attestFiles = yield* Effect.serviceOption(KitshnAttestFiles.KitshnAttestFiles);
+  const forgetAttestFiles = (matches: (session: KitshnAttestFiles.AgentSession) => boolean) =>
+    Option.isNone(attestFiles) ? Effect.void : attestFiles.value.forget(matches);
   const { now } = options;
   const currentAliveMark: Effect.Effect<AliveMark> = now
     ? Effect.sync(() => {
@@ -154,6 +160,9 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
         next.set(tokenHash, { tokenHash, scope, lastAlive: issuedAlive, expired: false });
         return { records: next };
       });
+      const attestFile = Option.isNone(attestFiles)
+        ? undefined
+        : yield* attestFiles.value.issue({ threadId: scope.thread.threadId, providerSessionId });
       return {
         config: {
           environmentId,
@@ -164,6 +173,7 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
           authorizationHeader: `Bearer ${rawToken}`,
           browserToolsAvailable: scope.capabilities.has("preview"),
           capabilities: scope.capabilities,
+          ...(attestFile === undefined ? {} : { kitshnAttestFile: attestFile }),
         },
       };
     },
@@ -229,12 +239,16 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
     revokeProviderSession: Effect.fn("McpSessionRegistry.revokeProviderSession")(
       function* (providerSessionId) {
         yield* revokeWhere((record) => record.scope.thread.providerSessionId === providerSessionId);
+        yield* forgetAttestFiles((session) => session.providerSessionId === providerSessionId);
       },
     ),
     revokeThread: Effect.fn("McpSessionRegistry.revokeThread")(function* (threadId) {
       yield* revokeWhere((record) => record.scope.thread.threadId === threadId);
+      yield* forgetAttestFiles((session) => session.threadId === threadId);
     }),
-    revokeAll: SynchronizedRef.set(state, { records: new Map() }),
+    revokeAll: SynchronizedRef.set(state, { records: new Map() }).pipe(
+      Effect.andThen(forgetAttestFiles(() => true)),
+    ),
   });
 });
 

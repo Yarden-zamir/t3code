@@ -3165,7 +3165,9 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       const shellCredential = {
         "shell_environment_policy.set.T3_ACP_MCP_ENDPOINT": "http://127.0.0.1:43123/mcp",
         "shell_environment_policy.set.T3_ACP_MCP_AUTHORIZATION": "Bearer secret-codex-token",
-        "shell_environment_policy.set.KITSHN_ATTEST": "t3:secret-codex-token",
+        // No kitshn daemon in the test: no attestation file, and no inherited token.
+        "shell_environment_policy.set.KITSHN_ATTEST": "",
+        "shell_environment_policy.set.KITSHN_ATTEST_FILE": "",
       };
       const preamble = codexReplayPreamble({
         nativeThreadId: "launch-mcp-thread",
@@ -3563,7 +3565,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
                             "http://127.0.0.1:43123/mcp",
                           "shell_environment_policy.set.T3_ACP_MCP_AUTHORIZATION":
                             "Bearer secret-codex-token",
-                          "shell_environment_policy.set.KITSHN_ATTEST": "t3:secret-codex-token",
+                          "shell_environment_policy.set.KITSHN_ATTEST": "",
+                          "shell_environment_policy.set.KITSHN_ATTEST_FILE": "",
                           skills: { config: [{ name: "grill-me", enabled: false }] },
                         },
                       },

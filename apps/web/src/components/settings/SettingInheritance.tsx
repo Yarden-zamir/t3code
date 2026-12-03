@@ -12,9 +12,6 @@ import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
-import { type CircleInheritance, circleInheritance } from "../../machineMap/circleSettings.logic";
-import { useSelectedSettingsCircle } from "../../machineMap/circleSettings";
-import { useMachineMapStates } from "../../state/machineMap";
 import type { EnvironmentPresentation } from "../../state/environments";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { resolveEnvModeLabel, WORKTREE_SUBMODULES_LABELS } from "../BranchToolbar.logic";
@@ -29,7 +26,7 @@ import { settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 interface InheritanceLayer {
-  readonly key: "project" | "circle" | "environment" | "t3.json" | "built-in";
+  readonly key: "project" | "environment" | "t3.json" | "built-in";
   readonly label: string;
   readonly value: string;
   readonly effective: boolean;
@@ -140,13 +137,9 @@ export function settingInheritanceLayers(
   target: ScopedSettingsTarget,
   environmentSettings: ServerSettings,
   key: keyof ServerSettings,
-  circle: CircleInheritance | null = null,
   resolve: MessageResolver = m,
 ): readonly InheritanceLayer[] {
-  const circleSet = circle !== null && circle.value !== undefined;
-  // The server sends a session its circle's value, so the saved value comes with the circle.
-  const environmentValue =
-    circleSet && circle.below !== undefined ? circle.below : environmentSettings[key];
+  const environmentValue = environmentSettings[key];
   const source = isProjectScopedSettingKey(key) ? target.sources[key] : "environment";
   const environmentSet = !Equal.equals(environmentValue, DEFAULT_SERVER_SETTINGS[key]);
   const fileBacked = isProjectFileBackedSettingKey(key);
@@ -163,20 +156,11 @@ export function settingInheritanceLayers(
       set: source === "project",
     });
   }
-  if (circle !== null) {
-    layers.push({
-      key: "circle",
-      label: resolve(msg`Circle: ${{ name: circle.circle.name }}`),
-      value: circleSet ? formatValue(key, circle.value, resolve) : resolve(msg("Inherits")),
-      effective: source === "environment" && circleSet,
-      set: circleSet,
-    });
-  }
   layers.push({
     key: "environment",
     label: target.label,
     value: environmentSet ? formatValue(key, environmentValue, resolve) : resolve(msg("Inherits")),
-    effective: source === "environment" && environmentSet && !circleSet,
+    effective: source === "environment" && environmentSet,
     set: environmentSet,
   });
   if (fileBacked && target.projectId !== null) {
@@ -199,7 +183,7 @@ export function settingInheritanceLayers(
     key: "built-in",
     label: resolve(msg({ context: "built-in default value" })`Default`),
     value: formatValue(key, builtIn, resolve),
-    effective: source === "environment" && !environmentSet && !circleSet,
+    effective: source === "environment" && !environmentSet,
     set: true,
   });
   return layers;
@@ -246,10 +230,6 @@ export function SettingInheritance({
   const messages = useMessages();
   const gt = useGT();
   const scopeContext = useOptionalSettingsScope();
-  const selectedCircleId = useSelectedSettingsCircle()?.circle.id;
-  const machineMapStates = useMachineMapStates([
-    ...new Set(targets.map((target) => target.environmentId)),
-  ]);
   const key = keys[0];
   if (!key || targets.length === 0) return null;
   const hasMultipleEnvironments = new Set(targets.map((target) => target.environmentId)).size > 1;
@@ -279,7 +259,6 @@ export function SettingInheritance({
       target,
       environment.serverConfig.settings,
       key,
-      circleInheritance(machineMapStates.get(target.environmentId) ?? null, selectedCircleId, key),
       messages,
     );
     const winningLayer = layers.find((layer) => layer.effective);

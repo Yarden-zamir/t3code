@@ -3,7 +3,6 @@
  * `machineMap.subscribe` sends the whole state on each change. The RPC names stay from the
  * machine map.
  */
-import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import {
@@ -12,24 +11,7 @@ import {
   PositiveInt,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
-import { ScopedSettingValues, SettingsCircle, SettingValues } from "./machineMap.ts";
-
-/** One circle of `MachineMapClientState.circles`, with its part of `t3.settings` or null. */
-export const MachineMapCircleSettings = Schema.Struct({
-  ...SettingsCircle.fields,
-  settings: Schema.NullOr(ScopedSettingValues),
-});
-export type MachineMapCircleSettings = typeof MachineMapCircleSettings.Type;
-
-/** The circle layer of one session: the circle part that applies to it. */
-export const MachineMapSessionCircle = Schema.Struct({
-  ...SettingsCircle.fields,
-  /** Only the circle-capable keys of the part. */
-  settings: ScopedSettingValues,
-  /** The server values below the circle layer, for the keys that it replaced. */
-  replaced: SettingValues,
-});
-export type MachineMapSessionCircle = typeof MachineMapSessionCircle.Type;
+import { ScopedSettingValues, SettingValues } from "./machineMap.ts";
 
 /** What a client needs of this server's kitshn connection. */
 export const MachineMapClientState = Schema.Struct({
@@ -37,46 +19,19 @@ export const MachineMapClientState = Schema.Struct({
   joined: Schema.Boolean,
   /** This machine on the kitshn map; the name is null before the daemon reached kitshn. */
   machine: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.NullOr(Schema.String) })),
-  /**
-   * K-709: the effective `t3.settings` of this session: the shared part, this machine's part over
-   * it, then the circle-capable keys of the session's circle part.
-   */
+  /** K-709: this machine's part of the T3 settings, from its kitshn plugin state. */
   settings: ScopedSettingValues,
-  /** The circle layer of this session, or null. Older servers send none. */
-  circle: Schema.NullOr(MachineMapSessionCircle).pipe(
-    Schema.withDecodingDefault(Effect.succeed(null)),
-  ),
-  /**
-   * A session of a person who is not the owner writes circle-capable keys into this circle part
-   * instead of the shared part. Null for the owner.
-   */
-  writesTo: Schema.NullOr(SettingsCircle).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
-  /**
-   * The session is the owner's: a local client, or a person or device at the kitshn level
-   * `control`. Only the owner gets `circles` and the person picker. Older servers send none.
-   */
-  owner: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
-  /** For the owner only: the circles that hold a card of this machine, smallest first. */
-  circles: Schema.Array(MachineMapCircleSettings).pipe(
-    Schema.withDecodingDefault(Effect.succeed([])),
-  ),
   /** K-1611: the provider connection to the kitshn daemon and what kitshn gave it. */
   connection: Schema.Struct({
     /** `off`: this server does not speak for the machine, with the reason in `detail`. */
     status: Schema.Literals(["off", "connecting", "registered"]),
     /** Why it is off, or why the last connection ended. */
     detail: Schema.NullOr(Schema.String),
-    /** Epoch ms when T3 ended a stuck connection before this registered one; `detail` says why. */
-    restartedAt: Schema.NullOr(Schema.Number),
     reachedMachines: NonNegativeInt,
     /** K-1609: the daemon named a link proxy for this connection. */
     linkProxy: Schema.Boolean,
-    /** K-721: epoch ms of kitshn's last answer to the daemon; null before the first one. */
-    syncedAt: Schema.NullOr(Schema.Number),
-    /** K-721: kitshn's emergency pause is on. */
-    paused: Schema.Boolean,
-    /** Protocol 2: the items that the daemon dropped from the last register or upsert. */
-    problems: Schema.Array(Schema.Struct({ path: Schema.String, reason: Schema.String })),
+    /** Why kitshn refused the app card of this machine, or null. */
+    cardError: Schema.NullOr(Schema.String),
   }),
 });
 export type MachineMapClientState = typeof MachineMapClientState.Type;
@@ -105,16 +60,6 @@ export type MachineMapShareSettingsInput = typeof MachineMapShareSettingsInput.T
 /** False when this server is not a kitshn provider: the change stays a bulk edit. */
 export const MachineMapShareSettingsResult = Schema.Struct({ shared: Schema.Boolean });
 export type MachineMapShareSettingsResult = typeof MachineMapShareSettingsResult.Type;
-
-/** The owner sets values of one circle part from T3 Settings. Only circle-capable keys apply. */
-export const MachineMapSetCircleSettingsInput = Schema.Struct({
-  circleId: TrimmedNonEmptyString,
-  server: SettingValues,
-  client: SettingValues,
-  /** True removes the whole part before the values apply, so the circle inherits again. */
-  reset: Schema.optionalKey(Schema.Boolean),
-});
-export type MachineMapSetCircleSettingsInput = typeof MachineMapSetCircleSettingsInput.Type;
 
 export class MachineMapRequestError extends Schema.TaggedError<MachineMapRequestError>()(
   "MachineMapRequestError",
@@ -149,7 +94,7 @@ export const MachineExecInput = Schema.Struct({
   }),
   command: TrimmedNonEmptyString.annotate({
     description:
-      "Shell command. macOS and Linux run it with `sh -c`. Windows runs it with PowerShell. It runs on that machine as the user of its T3 provider (kitshn's exec user), through kitshn, also when T3 does not run there.",
+      "Shell command. kitshn runs it with `sh -c` on that machine, as the user of its kitshn daemon, also when T3 does not run there. It gets no stdin.",
   }),
   cwd: Schema.optionalKey(
     TrimmedNonEmptyString.annotate({
@@ -183,7 +128,7 @@ export const MachineExecResult = Schema.Union([
     stderrTruncated: Schema.Boolean,
     durationMs: NonNegativeInt,
   }),
-  /** K-722: the owner did not approve the run within the call; it runs once they do. */
+  /** kitshn made an Ask. The run does not start: send the call again after the approval. */
   Schema.Struct({
     machine: TrimmedNonEmptyString,
     outcome: Schema.Literal("waiting"),
@@ -195,7 +140,7 @@ export type MachineExecResult = typeof MachineExecResult.Type;
 
 /**
  * MM-1919: the WebSocket route of `t3 machine exec`. The CLI opens it on its own server with the
- * MCP credential of its thread; that server runs the command through kitshn (K-722). Binary
+ * MCP credential of its thread; that server runs the command through kitshn `exec.run`. Binary
  * frames carry the data: one channel byte (`MachineExecStreamChannel`), then bytes. Text frames
  * carry `MachineExecStreamMessage` as JSON.
  */

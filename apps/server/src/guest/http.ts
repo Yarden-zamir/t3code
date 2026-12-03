@@ -24,7 +24,6 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 import { HttpRouter, HttpServerRequest, HttpServerResponse, Multipart } from "effect/http";
 import * as HttpIncomingMessage from "effect/http/HttpIncomingMessage";
 
@@ -33,7 +32,6 @@ import { htmlRenderFileName } from "@t3tools/shared/htmlRender";
 import { eventStreamResponse } from "../eventStreamResponse.ts";
 import { assetFileResponse, downloadContentDisposition } from "../http.ts";
 import type { GuestUpload } from "./guestAttachments.ts";
-import { kitshnGuestAccess } from "../fork/kitshn/kitshnGuest.ts";
 import { GuestShareAccessError, GuestShareService } from "./GuestShareService.ts";
 
 const NO_STORE = { "cache-control": "no-store" };
@@ -84,18 +82,10 @@ const sessionFor = (request: HttpServerRequest.HttpServerRequest, shareId: strin
 const requestedShareId = (request: HttpServerRequest.HttpServerRequest) =>
   new URLSearchParams(request.url.split("?", 2)[1] ?? "").get(GUEST_SHARE_PARAM);
 
-/**
- * The session for the share the request names in `?share=`: the guest cookie, or else a fork
- * kitshn `t3.thread` grant. `lost` completes when that grant ends.
- */
-const guestAccess = Effect.gen(function* () {
-  const request = yield* HttpServerRequest.HttpServerRequest;
-  const shareId = requestedShareId(request);
-  const cookie = sessionFor(request, shareId);
-  if (cookie !== "" || shareId === null) return { token: cookie, lost: Effect.never };
-  return (yield* kitshnGuestAccess(request, shareId)) ?? { token: "", lost: Effect.never };
-});
-const sessionToken = Effect.map(guestAccess, (access) => access.token);
+/** The guest cookie of the share that the request names in `?share=`. */
+const sessionToken = Effect.map(HttpServerRequest.HttpServerRequest, (request) =>
+  sessionFor(request, requestedShareId(request)),
+);
 
 /** The `?item=` a per-item route names. */
 const itemParam = Effect.map(HttpServerRequest.HttpServerRequest, (request) =>
@@ -215,11 +205,8 @@ const streamRoute = HttpRouter.add(
   `${GUEST_ROUTE_PREFIX}/stream`,
   Effect.gen(function* () {
     const guestShares = yield* GuestShareService;
-    const access = yield* guestAccess;
-    return yield* guestShares.stream(access.token).pipe(
-      Effect.map((events) =>
-        eventStreamResponse(events.pipe(Stream.interruptWhen(access.lost)), encodeStreamEvent),
-      ),
+    return yield* guestShares.stream(yield* sessionToken).pipe(
+      Effect.map((events) => eventStreamResponse(events, encodeStreamEvent)),
       Effect.catchTags({ GuestShareAccessError: errorResponse }),
     );
   }),
@@ -308,11 +295,8 @@ const commandOutputRoute = HttpRouter.add(
     const itemId = yield* itemParam;
     if (!itemId) return yield* badRequest;
     const guestShares = yield* GuestShareService;
-    const access = yield* guestAccess;
-    return yield* guestShares.commandOutput(access.token, itemId).pipe(
-      Effect.map((frames) =>
-        eventStreamResponse(frames.pipe(Stream.interruptWhen(access.lost)), encodeOutputFrame),
-      ),
+    return yield* guestShares.commandOutput(yield* sessionToken, itemId).pipe(
+      Effect.map((frames) => eventStreamResponse(frames, encodeOutputFrame)),
       Effect.catchTags({ GuestShareAccessError: errorResponse }),
     );
   }),

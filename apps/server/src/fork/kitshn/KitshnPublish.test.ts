@@ -5,7 +5,6 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
-import * as Redacted from "effect/Redacted";
 
 import * as ThreadManagementService from "../../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../../project/ProjectService.ts";
@@ -14,29 +13,54 @@ import * as KitshnPublish from "./KitshnPublish.ts";
 
 const threadId = ThreadId.make("thread-kitshn");
 const projectId = ProjectId.make("project-kitshn");
-const AUTHORIZATION = Redacted.make("Bearer thread-token");
 
-/** A workspace with a page, a dot folder, and an outside file with a link to it. */
-const setup = (options: { cli?: Partial<KitshnCli.KitshnCliRunOutput> } = {}) =>
+interface Run {
+  readonly op: string;
+  readonly input: unknown;
+  readonly body: string | undefined;
+  readonly claim: KitshnCli.Claim;
+}
+
+/**
+ * A workspace with a site folder, a dot folder, and a link to a file outside. The fake CLI answers
+ * `card.create` with a card id, and makes an Ask for the op named in `askOn`.
+ */
+const setup = (options: { readonly askOn?: string } = {}) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const base = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "kitshn-" }));
     const workspace = path.join(base, "workspace");
-    yield* fs.makeDirectory(path.join(workspace, "site"), { recursive: true });
+    yield* fs.makeDirectory(path.join(workspace, "site", "css"), { recursive: true });
+    yield* fs.makeDirectory(path.join(workspace, "site", ".cache"));
     yield* fs.makeDirectory(path.join(workspace, ".git"));
     yield* fs.writeFileString(path.join(workspace, "site", "index.html"), "<h1>hi</h1>");
+    yield* fs.writeFileString(path.join(workspace, "site", "css", "a.css"), "h1{}");
+    yield* fs.writeFileString(path.join(workspace, "site", ".cache", "x"), "skip");
+    yield* fs.writeFileString(path.join(workspace, "notes.txt"), "notes");
     yield* fs.writeFileString(path.join(workspace, ".git", "config"), "token");
     yield* fs.writeFileString(path.join(base, "outside.txt"), "private");
     yield* fs.symlink(path.join(base, "outside.txt"), path.join(workspace, "link.txt"));
 
-    const runs: Array<{ args: ReadonlyArray<string>; authorization: string }> = [];
+    const runs: Array<Run> = [];
     const dependencies = Layer.mergeAll(
       Layer.mock(KitshnCli.KitshnCli)({
-        run: (args, authorization) =>
+        run: (args, claim) =>
           Effect.sync(() => {
-            runs.push({ args, authorization: Redacted.value(authorization) });
-            return { exitCode: 0, stdout: "", stderr: "", ...options.cli };
+            const [, op = "", json = "{}", , body] = args;
+            runs.push({ op, input: JSON.parse(json), body, claim });
+            if (op === options.askOn) {
+              return {
+                exitCode: KitshnCli.ASKED_EXIT_CODE,
+                stdout: "",
+                stderr: "kitshn: approve it here: https://kit.example.com/ask/ask-7\n",
+              };
+            }
+            return {
+              exitCode: 0,
+              stdout: op === "card.create" ? '{"cardId":"card-1","changeId":"ch-1"}\n' : "{}\n",
+              stderr: "",
+            };
           }),
       }),
       Layer.mock(ThreadManagementService.ThreadManagementService)({
@@ -53,209 +77,108 @@ const setup = (options: { cli?: Partial<KitshnCli.KitshnCliRunOutput> } = {}) =>
     const kitshn = yield* KitshnPublish.KitshnPublish.pipe(
       Effect.provide(KitshnPublish.layer.pipe(Layer.provide(dependencies))),
     );
-    return { kitshn, runs, workspace, base };
+    return { kitshn, runs, workspace };
   });
 
-const WAITING_LINE =
-  '{"outcome":"waiting","proposalId":"p1","circle":"Owner","expiresAt":1790000000000}';
-
-const reasonOf = <A>(effect: Effect.Effect<A, KitshnPublish.KitshnPublishError>) =>
-  effect.pipe(
-    Effect.flip,
-    Effect.map((error) => ({ reason: error.reason, message: error.message })),
-  );
+const CLAIM = KitshnCli.threadClaim(threadId);
 
 it.layer(NodeServices.layer)("KitshnPublish", (it) => {
-  it.effect("publish passes the real workspace path and decodes the --json answer", () =>
+  it.effect("publishes a folder as a site card, one file per call, without dot paths", () =>
     Effect.gen(function* () {
-      const answer = {
-        address: "pages.example.com/calm-otter-42",
-        card: "c1",
-        kind: "page",
-        updated: false,
-        revision: null,
-      };
-      const { kitshn, runs, workspace } = yield* setup({
-        cli: { exitCode: 0, stdout: `${JSON.stringify({ ...answer, extra: 1 })}\n` },
-      });
-      const result = yield* kitshn.publish(threadId, AUTHORIZATION, {
+      const { kitshn, runs, workspace } = yield* setup();
+      const result = yield* kitshn.publish(threadId, {
         path: "site",
-        address: "calm-otter-42",
-        circle: "Agents",
+        hostname: "notes.example.com",
         public: true,
       });
-      expect(result).toEqual(answer);
-      expect(runs).toEqual([
+      expect(result).toEqual({
+        card: "card-1",
+        kind: "folder",
+        address: "https://notes.example.com/",
+        updated: false,
+        files: 2,
+      });
+      expect(runs.every((run) => run.claim.subject === CLAIM.subject)).toBe(true);
+      expect(CLAIM.group).toBe("agents");
+      expect(runs.slice(0, 2)).toEqual([
         {
-          args: [
-            "publish",
-            `${workspace}/site`,
-            "--address",
-            "calm-otter-42",
-            "--circle",
-            "Agents",
-            "--public",
-            "--json",
-          ],
-          authorization: "Bearer thread-token",
+          op: "card.create",
+          input: {
+            kind: "site",
+            roomId: "private",
+            placeId: null,
+            body: { hostname: "notes.example.com", title: "site" },
+          },
+          body: undefined,
+          claim: CLAIM,
+        },
+        {
+          op: "card.set_public",
+          input: { cardId: "card-1", public: true },
+          body: undefined,
+          claim: CLAIM,
+        },
+      ]);
+      expect(
+        runs
+          .slice(2)
+          .map((run) => ({ input: run.input, body: run.body }))
+          .toSorted((a, b) => String(a.body).localeCompare(String(b.body))),
+      ).toEqual([
+        {
+          input: { cardId: "card-1", path: "css/a.css", contentType: "text/css" },
+          body: `${workspace}/site/css/a.css`,
+        },
+        {
+          input: { cardId: "card-1", path: "index.html", contentType: "text/html" },
+          body: `${workspace}/site/index.html`,
         },
       ]);
     }),
   );
 
-  it.effect("address decodes the --json answer", () =>
+  it.effect("replaces the bytes of an earlier file card", () =>
     Effect.gen(function* () {
-      const { kitshn, runs } = yield* setup({
-        cli: {
-          exitCode: 0,
-          stdout:
-            '{"address":"pages.example.com/new","card":"c1","kind":"file","updated":true,"revision":4}',
-        },
-      });
-      expect(yield* kitshn.address(AUTHORIZATION, { card: "c1", name: "new" })).toEqual({
-        address: "pages.example.com/new",
-        card: "c1",
-        kind: "file",
-        revision: 4,
-      });
-      expect(runs[0]?.args).toEqual(["address", "c1", "new", "--json"]);
+      const { kitshn, runs } = yield* setup();
+      const result = yield* kitshn.publish(threadId, { path: "notes.txt", card: "card-9" });
+      expect(result).toMatchObject({ card: "card-9", kind: "file", address: null, updated: true });
+      expect(runs.map((run) => [run.op, run.input])).toEqual([
+        ["files.publish", { cardId: "card-9", path: null, contentType: "text/plain" }],
+      ]);
     }),
   );
 
-  it.effect("a call that the CLI stopped while it waits for an approval returns waiting", () =>
+  it.effect("stops at an Ask and names the card that the steps before made", () =>
     Effect.gen(function* () {
-      const { kitshn } = yield* setup({
-        cli: { exitCode: "waiting", stdout: `${WAITING_LINE}\n` },
-      });
-      const result = yield* kitshn.address(AUTHORIZATION, { card: "c1", name: "new" });
-      expect(result).toMatchObject({ outcome: "waiting", proposalId: "p1" });
-      expect("message" in result && result.message).toContain("call kitshn_address again");
+      const { kitshn, runs } = yield* setup({ askOn: "files.publish" });
+      const result = yield* kitshn.publish(threadId, { path: "notes.txt" });
+      expect(result).toMatchObject({ outcome: "waiting", askId: "ask-7", card: "card-1" });
+      expect(runs.map((run) => run.op)).toEqual(["card.create", "files.publish"]);
     }),
   );
 
-  it.effect("an answer after the waiting line wins", () =>
+  it.effect("refuses a link out of the workspace and a dot folder before kitshn runs", () =>
     Effect.gen(function* () {
-      const { kitshn } = yield* setup({
-        cli: {
-          exitCode: 0,
-          stdout: `${WAITING_LINE}\n{"address":"a","card":"c","kind":"page","updated":true}\n`,
-        },
-      });
-      expect(yield* kitshn.publish(threadId, AUTHORIZATION, { path: "site" })).toEqual({
-        address: "a",
-        card: "c",
-        kind: "page",
-        updated: true,
-      });
-    }),
-  );
-
-  it.effect.each([
-    {
-      name: "a denied proposal after the waiting line stays a refusal",
-      cli: {
-        exitCode: 1,
-        stdout: `${WAITING_LINE}\n{"error":"denied: proposal p1. Nothing ran."}\n`,
-      },
-      expected: { reason: "refused", message: "denied: proposal p1. Nothing ran." },
-    },
-    {
-      name: "a kitshn refusal returns its text as is",
-      cli: { exitCode: 1, stdout: '{"error":"This address is taken."}' },
-      expected: { reason: "refused", message: "This address is taken." },
-    },
-    {
-      name: "human text is unexpected",
-      cli: { exitCode: 0, stdout: "kitshn: published a.html at https://pages.example.com/a" },
-      expected: {
-        reason: "unexpected_output",
-        message: expect.stringContaining("kitshn may already have made the change"),
-      },
-    },
-    {
-      name: "extra output after the JSON is unexpected",
-      cli: {
-        exitCode: 0,
-        stdout: '{"address":"a","card":"c","kind":"page","updated":true}\nkitshn: note',
-      },
-      expected: { reason: "unexpected_output" },
-    },
-    {
-      name: "a wrong shape is unexpected",
-      cli: { exitCode: 0, stdout: '{"address":"a","card":"c","kind":"site","updated":true}' },
-      expected: { reason: "unexpected_output" },
-    },
-    {
-      name: "an empty address is unexpected",
-      cli: { exitCode: 0, stdout: '{"address":"","card":"c","kind":"page","updated":false}' },
-      expected: { reason: "unexpected_output" },
-    },
-    {
-      name: "a failed thread check fails closed with the daemon's text",
-      cli: { exitCode: 1, stdout: '{"error":"could not check the T3 thread; try again."}' },
-      expected: { reason: "refused", message: "could not check the T3 thread; try again." },
-    },
-    {
-      name: "an inactive thread fails closed with the daemon's text",
-      cli: {
-        exitCode: 1,
-        stdout: '{"error":"the T3 thread of this call is not active (archived or deleted)."}',
-      },
-      expected: {
-        reason: "refused",
-        message: "the T3 thread of this call is not active (archived or deleted).",
-      },
-    },
-    {
-      name: "a waiting note on stderr does not change the decoded refusal",
-      cli: {
-        exitCode: 1,
-        stdout: '{"error":"The owner refused."}',
-        stderr: "waiting: proposal p1 asks its approver circle (K-1722).\n",
-      },
-      expected: { reason: "refused", message: "The owner refused." },
-    },
-    {
-      name: "a one-line failure on stderr, such as no daemon, returns that line",
-      cli: {
-        exitCode: 1,
-        stdout: "",
-        stderr: "kitshn: the daemon is not running (no daemon listens on /tmp/k.sock).\n",
-      },
-      expected: {
-        reason: "refused",
-        message: "kitshn: the daemon is not running (no daemon listens on /tmp/k.sock).",
-      },
-    },
-    {
-      name: "a crash without JSON or a line is unexpected",
-      cli: { exitCode: 1, stdout: "" },
-      expected: { reason: "unexpected_output" },
-    },
-  ])("$name", ({ cli, expected }) =>
-    Effect.gen(function* () {
-      const { kitshn } = yield* setup({ cli });
-      expect(
-        yield* reasonOf(kitshn.publish(threadId, AUTHORIZATION, { path: "site/index.html" })),
-      ).toMatchObject(expected);
-    }),
-  );
-
-  it.effect("publish refuses paths outside the workspace or under a dot folder", () =>
-    Effect.gen(function* () {
-      const { kitshn, runs, base } = yield* setup();
-      for (const path of [
-        "../outside.txt",
-        `${base}/outside.txt`,
-        "link.txt",
-        ".git/config",
-        ".git",
-      ]) {
-        expect((yield* reasonOf(kitshn.publish(threadId, AUTHORIZATION, { path }))).reason).toBe(
-          "outside_workspace",
-        );
+      const { kitshn, runs } = yield* setup();
+      for (const path of ["link.txt", ".git/config", "../outside.txt"]) {
+        const error = yield* Effect.flip(kitshn.publish(threadId, { path }));
+        expect(error.reason).toBe("outside_workspace");
       }
       expect(runs).toEqual([]);
+    }),
+  );
+
+  it.effect("sets a new hostname with card.set_data", () =>
+    Effect.gen(function* () {
+      const { kitshn, runs } = yield* setup();
+      const result = yield* kitshn.address(threadId, {
+        card: "card-1",
+        hostname: "docs.example.com",
+      });
+      expect(result).toEqual({ card: "card-1", address: "https://docs.example.com/" });
+      expect(runs.map((run) => [run.op, run.input])).toEqual([
+        ["card.set_data", { cardId: "card-1", data: { hostname: "docs.example.com" } }],
+      ]);
     }),
   );
 });

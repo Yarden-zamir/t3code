@@ -66,7 +66,8 @@ const installableReleases = (httpClient: HttpClient.HttpClient) =>
  * K-717: the `updateChannel` of the T3 card. "daily" is a nightly that the "Fork daily release"
  * task promoted: it keeps its nightly tag and is no longer a prerelease.
  */
-export type ForkUpdateChannel = "nightly" | "daily";
+export const ForkUpdateChannel = Schema.Literals(["nightly", "daily"]);
+export type ForkUpdateChannel = typeof ForkUpdateChannel.Type;
 
 const newerIn = (
   releases: ReleaseIndex,

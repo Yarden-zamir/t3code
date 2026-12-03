@@ -4,7 +4,6 @@ import { CheckIcon, ChevronDownIcon, FolderIcon, LayersIcon } from "lucide-react
 import { Fragment, useState, type ReactNode } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
 
-import { PersonScope, useSettingsPersonPicker } from "../../machineMap/circleSettings";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { useEnvironments, type EnvironmentPresentation } from "../../state/environments";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
@@ -74,28 +73,7 @@ export function SettingsScopeSentence() {
   const scope = useOptionalSettingsScope();
   const pathname = useRenderedSettingsPathname();
   const { environments } = useEnvironments();
-  // Fork: the owner picks a kitshn circle on pages with person settings.
-  const { circles } = useSettingsPersonPicker();
-  if (scope === null) return null;
-  const people =
-    circles.length === 0 ? null : (
-      <PersonScope
-        value={scope.search}
-        circles={circles}
-        onChange={scope.selectScope}
-        Menu={ScopeMenu}
-      />
-    );
-  if (SETTINGS_DEVICE_ONLY_PATHS.has(pathname)) {
-    return people === null ? null : (
-      <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 px-3 text-sm text-muted-foreground sm:px-4">
-        <span className="shrink-0">
-          <T context="settings scope sentence, before the people menu">Applying settings for</T>
-        </span>
-        {people}
-      </p>
-    );
-  }
+  if (scope === null || SETTINGS_DEVICE_ONLY_PATHS.has(pathname)) return null;
   const props: SettingsScopeMenuProps = {
     value: scope.search,
     singleEnvironment: scope.singleEnvironment,
@@ -163,14 +141,6 @@ export function SettingsScopeSentence() {
             <Var>{environment}</Var>
           </span>
         </T>
-      )}
-      {people === null ? null : (
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span className="shrink-0">
-            <T context="settings scope sentence, before the people menu">for</T>
-          </span>
-          {people}
-        </span>
       )}
     </p>
   );

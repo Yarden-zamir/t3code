@@ -14,6 +14,8 @@ import {
   exchangeDeviceInvite,
   parseDeviceInvite,
   readDeviceMachines,
+  DEVICE_INVITES_NEED_KITSHN_3,
+  DEVICE_INVITES_SUPPORTED,
 } from "@t3tools/client-runtime/fork/deviceInvite";
 import type { CloudflareAccessServiceToken } from "@t3tools/client-runtime/connection";
 import * as Schema from "effect/Schema";
@@ -129,6 +131,7 @@ export function useJoinWithDeviceInvite() {
         message: "Paste a kitshn device invite link: https://<kitshn>/join/device#code=…",
       };
     }
+    if (!DEVICE_INVITES_SUPPORTED) return { joined: false, message: DEVICE_INVITES_NEED_KITSHN_3 };
     const managed = readManaged();
     const result = await enrollWithDeviceInvite(invite, {
       exchange: (next) => exchangeDeviceInvite(next, desktopDeviceName(), desktopTransport),
@@ -178,6 +181,7 @@ export function DeviceInviteSettingsRow() {
     <SettingsRow
       title="Join with a device invite"
       description={
+        (DEVICE_INVITES_SUPPORTED ? null : DEVICE_INVITES_NEED_KITSHN_3) ??
         message ??
         'Add this desktop app on the kitshn map with "Add device", then paste the invite link here. Each T3 machine that kitshn shares with it becomes an environment.'
       }
@@ -186,11 +190,15 @@ export function DeviceInviteSettingsRow() {
           <Input
             aria-label="kitshn device invite"
             value={text}
-            disabled={pending}
+            disabled={pending || !DEVICE_INVITES_SUPPORTED}
             onChange={(event) => setText(event.target.value)}
             placeholder="https://kit…/join/device#code=…"
           />
-          <Button size="sm" disabled={pending || text.trim() === ""} onClick={() => void join()}>
+          <Button
+            size="sm"
+            disabled={pending || !DEVICE_INVITES_SUPPORTED || text.trim() === ""}
+            onClick={() => void join()}
+          >
             Join
           </Button>
         </div>

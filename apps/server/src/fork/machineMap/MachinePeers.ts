@@ -1,8 +1,8 @@
 /**
- * Fork: this server as a client of other machines through kitshn links (K-1609): a link to B holds
- * while the reach has B's `t3.app` card. Calls go through the daemon's link proxy, which adds this
- * machine's token. Upstream `PeerLinks` and `PeerMcpClient` run over the links. Commands on B go
- * through kitshn instead (`MachineExec`, K-722).
+ * Fork: this server as a client of other machines through kitshn links (kitshn 3 Path A): a link to
+ * B holds while the peer list of the daemon has B's card. Calls go through the daemon's link proxy
+ * (`/<cardId>/<path>` on `link.sock`), which adds this machine's token. Upstream `PeerLinks` and
+ * `PeerMcpClient` run over the links. Commands on B go through kitshn instead (`MachineExec`).
  */
 import * as NodeModule from "node:module";
 
@@ -17,6 +17,7 @@ import {
   EnvironmentId,
   type ExecutionEnvironmentCapabilities,
   ExecutionEnvironmentDescriptor,
+  MACHINE_LEVEL_LINK_ACCESS,
   MachineId,
   type PeerLink,
   PeerLinkError,
@@ -39,10 +40,10 @@ import type * as UndiciModule from "undici";
 import * as McpInvocationContext from "../../mcp/McpInvocationContext.ts";
 import * as PeerLinks from "../../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
-import type { ReachedCard } from "@kitshn/local";
 
+import type * as KitshnConnection from "../kitshn/KitshnConnection.ts";
 import * as KitshnGrants from "../kitshn/KitshnGrants.ts";
-import { PROVIDER_NAME } from "../kitshn/KitshnProvider.ts";
+import { APP_CARD_KIND, appLevelOf } from "../kitshn/kitshnGrantRules.ts";
 import * as KitshnProvider from "../kitshn/KitshnProvider.ts";
 import {
   CLI_LOCAL_USER_REFUSAL,
@@ -141,37 +142,32 @@ export class MachinePeers extends Context.Service<
   }
 >()("t3/fork/machineMap/MachinePeers") {}
 
-/** K-1609: one link from the reach: B's `t3.app` card. */
+/** One link: a peer card of another machine. */
 export interface LinkTarget {
   readonly machine: { readonly id: MachineId; readonly name: string };
-  /** K-1609: the link proxy address of B, `/<provider>/<machine id>`, on the daemon's socket. */
+  /** The link proxy address of the card, `/<cardId>`, on the daemon's link socket. */
   readonly origin: string;
   readonly access: AuthMcpClientAccess;
 }
 
-/** The `t3.app` level names, by kitshn level or provider level, and their link access (MM-302). */
-const LINK_ACCESS: Readonly<Record<string, AuthMcpClientAccess>> = {
-  view: "read-only",
-  read: "read-only",
-  use: "auto",
-  standard: "auto",
-  control: "full-access",
-  admin: "full-access",
-};
-
-/** K-1609: the links of a reach: one per machine whose `t3.app` card this machine reaches. */
-export const linkTargets = (reach: ReadonlyArray<ReachedCard>): ReadonlyArray<LinkTarget> =>
-  reach.flatMap((card) => {
-    const access = card.kind === "t3.app" ? LINK_ACCESS[card.level] : undefined;
-    if (access === undefined) return [];
-    return [
-      {
-        machine: { id: MachineId.make(card.machineId), name: card.machineName },
-        origin: `http://link/${PROVIDER_NAME}/${encodeURIComponent(card.machineId)}`,
-        access,
-      },
-    ];
-  });
+/**
+ * One link per T3 app card in reach, with the link access of this machine's level on it (MM-302).
+ * The address names the machine until its descriptor answers.
+ */
+export const linkTargets = (
+  peers: ReadonlyArray<KitshnConnection.Peer>,
+): ReadonlyArray<LinkTarget> =>
+  peers.flatMap((peer) =>
+    peer.kind !== APP_CARD_KIND || peer.level === undefined
+      ? []
+      : [
+          {
+            machine: { id: MachineId.make(peer.machineId), name: peer.address },
+            origin: `http://link/${encodeURIComponent(peer.cardId)}`,
+            access: MACHINE_LEVEL_LINK_ACCESS[appLevelOf(peer.level)],
+          },
+        ],
+  );
 
 /**
  * Upstream's client over the kitshn links. `Layer.fresh`: the orchestration runtime builds
@@ -237,14 +233,13 @@ const make = Effect.gen(function* () {
   >();
 
   /**
-   * The reach and the link proxy now; no proxy (Windows for now) means no links, not an error. A
-   * kitshn pause empties the reach (K-721).
+   * The peers and the link proxy now; no proxy means no links, not an error.
    */
   const current = Effect.all([provider.state.pipe(Stream.runHead), provider.linkSocket]).pipe(
     Effect.map(([state, socket]) =>
       socket === null || Option.isNone(state)
         ? { targets: [] as ReadonlyArray<LinkTarget>, socket: null }
-        : { targets: linkTargets(state.value.reach), socket },
+        : { targets: linkTargets(state.value.peers), socket },
     ),
   );
 
@@ -396,7 +391,7 @@ const make = Effect.gen(function* () {
     new PeerLinkError({ reason, message });
 
   const peerLinks = PeerLinks.PeerLinks.of({
-    // The reach is the switch: a machine without reach has no links.
+    // The peer list is the switch: a machine without peers has no links.
     enabled: Effect.succeed(true),
     link: Effect.fn("MachinePeers.link")(function () {
       return manualRefused;

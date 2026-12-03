@@ -88,6 +88,7 @@ import { increment, terminalSessionsTotal } from "../observability/Metrics.ts";
 import { expandHomeVariable } from "@t3tools/provider-core/server/pathExpansion";
 import {
   KITSHN_ATTEST_ENV,
+  KITSHN_ATTEST_FILE_ENV,
   THREAD_CREDENTIAL_AUTHORIZATION_ENV,
   THREAD_CREDENTIAL_ENDPOINT_ENV,
 } from "@t3tools/provider-core/server/forkThreadCredential";
@@ -179,6 +180,7 @@ const TERMINAL_ENV_BLOCKLIST = new Set([
   THREAD_CREDENTIAL_ENDPOINT_ENV,
   THREAD_CREDENTIAL_AUTHORIZATION_ENV,
   KITSHN_ATTEST_ENV,
+  KITSHN_ATTEST_FILE_ENV,
 ]);
 const nowIso = Effect.map(DateTime.now, DateTime.formatIso);
 const MAX_TERMINAL_LABEL_LENGTH = 128;

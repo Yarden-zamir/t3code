@@ -28,57 +28,57 @@ import {
 } from "./MachinePeers.ts";
 
 /**
- * A copy of `linkTarget` in kitshn `packages/daemon/src/link.ts` (origin/main 9e6a638), the daemon side
- * of the link path contract. Copy it again when kitshn changes how it routes a link path.
+ * A copy of `linkTarget` in kitshn `packages/daemon/src/v3/link.ts` (main 48592d89), the daemon
+ * side of the link path contract. Copy it again when kitshn changes how it routes a link path.
  */
 function kitshnLinkTarget(
-  reachOf: (provider: string) => ReadonlyArray<{ machineId: string; address: string | null }>,
+  peers: ReadonlyArray<{ cardId: string; address: string }>,
   url: URL,
   scheme: "https" | "http" = "https",
 ): { readonly target: URL } | { readonly error: string; readonly status: number } {
-  const [, provider = "", machineId = "", ...rest] = url.pathname.split("/");
-  const address = reachOf(provider).find(
-    (card) => card.machineId === machineId && card.address !== null,
-  )?.address;
-  if (!address) return { error: `no address for ${provider}/${machineId}`, status: 403 };
-  const target = new URL(`${scheme}://${address}/${rest.join("/")}${url.search}`);
-  if (target.host !== address) return { error: `${url.pathname} leaves ${address}.`, status: 400 };
+  const [, cardId = "", ...rest] = url.pathname.split("/");
+  const peer = peers.find((candidate) => candidate.cardId === cardId);
+  if (peer === undefined) return { error: `this machine reaches no card ${cardId}.`, status: 403 };
+  const target = new URL(`${scheme}://${peer.address}/${rest.join("/")}${url.search}`);
+  if (target.host !== peer.address)
+    return { error: `${url.pathname} leaves ${peer.address}.`, status: 400 };
   return { target };
 }
 
-const card = (machineId: string, kind: string, level: string) => ({
+const peer = (machineId: string, level: "view" | "use" | "control" = "control") => ({
+  cardId: `card-${machineId}`,
   machineId,
-  machineName: machineId.toUpperCase(),
-  kind,
-  id: kind === "t3.app" ? "app" : "th-1",
-  address: kind === "t3.app" ? `t3-${machineId}.example.com` : null,
+  address: `t3-${machineId}.example.com`,
+  kind: "t3-app",
   level,
 });
 
-describe("linkTargets (K-1609)", () => {
-  it("links each machine whose app card this machine reaches, with the access of its level", () => {
-    const targets = linkTargets([
-      card("vps", "t3.app", "use"),
-      card("oracle", "t3.app", "view"),
-      card("mac", "t3.app", "control"),
-      card("pi", "t3.thread", "view"),
-    ]);
-    expect(targets).toEqual([
-      { machine: { id: "vps", name: "VPS" }, origin: "http://link/t3/vps", access: "auto" },
+describe("linkTargets", () => {
+  it("links each T3 app card with the access of its level, named by its address", () => {
+    expect(linkTargets([peer("vps"), peer("nas", "view")])).toEqual([
       {
-        machine: { id: "oracle", name: "ORACLE" },
-        origin: "http://link/t3/oracle",
+        machine: { id: "vps", name: "t3-vps.example.com" },
+        origin: "http://link/card-vps",
+        access: "full-access",
+      },
+      {
+        machine: { id: "nas", name: "t3-nas.example.com" },
+        origin: "http://link/card-nas",
         access: "read-only",
       },
-      { machine: { id: "mac", name: "MAC" }, origin: "http://link/t3/mac", access: "full-access" },
     ]);
   });
 
-  it("builds an origin that the kitshn link proxy routes to the T3 card of that machine", () => {
-    const reach = [card("vps", "t3.app", "use")];
-    const [target] = linkTargets(reach);
+  it("skips a card of another kind and a peer that names no level", () => {
+    const { level: _level, ...noLevel } = peer("old");
+    expect(linkTargets([{ ...peer("site"), kind: "site" }, noLevel])).toEqual([]);
+  });
+
+  it("builds an origin that the kitshn link proxy routes to the address of the card", () => {
+    const peers = [peer("vps")];
+    const [target] = linkTargets(peers);
     const routed = kitshnLinkTarget(
-      (provider) => reach.filter(() => provider === "t3"),
+      peers,
       new URL(`${target?.origin}/.well-known/t3/environment?x=1`),
     );
     expect(routed).toEqual({
@@ -89,7 +89,7 @@ describe("linkTargets (K-1609)", () => {
 
 it.effect("names the tool of a forwarded call for the link proxy audit (K-1610)", () =>
   Effect.gen(function* () {
-    const request = HttpClientRequest.post("http://link/t3/vps/mcp");
+    const request = HttpClientRequest.post("http://link/card-vps/mcp");
     const named = yield* withAuditName(request).pipe(
       Effect.provideService(KitshnAuditName, "t3_thread_read"),
     );
@@ -129,19 +129,19 @@ describe("socketClient (K-1609)", () => {
       );
       // `link` is not a DNS name: only the socket can answer.
       const response = yield* socketClient(socketPath).execute(
-        HttpClientRequest.get("http://link/t3/vps/.well-known/t3/environment"),
+        HttpClientRequest.get("http://link/card-vps/.well-known/t3/environment"),
       );
       expect(yield* response.json).toEqual({
-        path: "/t3/vps/.well-known/t3/environment",
+        path: "/card-vps/.well-known/t3/environment",
         body: "",
       });
       // A pairing request sends a form body.
       const posted = yield* socketClient(socketPath).execute(
-        HttpClientRequest.post("http://link/t3/vps/oauth/token").pipe(
+        HttpClientRequest.post("http://link/card-vps/oauth/token").pipe(
           HttpClientRequest.bodyUrlParams({ grant_type: "x" }),
         ),
       );
-      expect(yield* posted.json).toEqual({ path: "/t3/vps/oauth/token", body: "grant_type=x" });
+      expect(yield* posted.json).toEqual({ path: "/card-vps/oauth/token", body: "grant_type=x" });
     }).pipe(Effect.scoped),
   );
 });
@@ -183,14 +183,14 @@ describe("peerMcpClientLayer", () => {
           link: {
             environmentId,
             label: "VPS",
-            urls: ["http://link/t3/vps"],
+            urls: ["http://link/card-vps"],
             access: "auto",
             linkedAt: at,
             expiresAt: at,
             lastReachedAt: null,
             lastError: null,
           },
-          url: "http://link/t3/vps",
+          url: "http://link/card-vps",
           token: "session-token",
           capabilities: { repositoryIdentity: true },
         }),
@@ -218,7 +218,7 @@ describe("peerMcpClientLayer", () => {
         success: Schema.Struct({ ok: Schema.Boolean }),
       });
       expect(result).toEqual({ ok: true });
-      expect(new Set(posted)).toEqual(new Set(["http://link/t3/vps/mcp"]));
+      expect(new Set(posted)).toEqual(new Set(["http://link/card-vps/mcp"]));
     }).pipe(Effect.scoped),
   );
 });

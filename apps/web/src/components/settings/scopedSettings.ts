@@ -297,7 +297,7 @@ function forDestination(previous: ServerSettings, patch: ServerSettingsPatch): S
 }
 
 /** A key in both schemas is a server key. */
-export function splitScopedSettingsPatch(patch: ScopedSettingsPatch) {
+function splitScopedSettingsPatch(patch: ScopedSettingsPatch) {
   const clientPatch = Object.fromEntries(
     Object.entries(patch).filter(([key]) => CLIENT_KEYS.has(key) && !SERVER_KEYS.has(key)),
   ) as ClientSettingsPatch;

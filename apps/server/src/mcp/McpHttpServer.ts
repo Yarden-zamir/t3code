@@ -12,7 +12,6 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
-import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Sink from "effect/Sink";
@@ -38,7 +37,6 @@ import * as SessionStore from "../auth/SessionStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as DeviceService from "../device/DeviceService.ts";
-import * as KitshnCli from "../fork/kitshn/KitshnCli.ts";
 import * as KitshnPublish from "../fork/kitshn/KitshnPublish.ts";
 import * as HtmlRender from "../htmlRender/HtmlRender.ts";
 import * as MilestoneEvents from "../milestones/MilestoneEvents.ts";
@@ -362,15 +360,8 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   ) {
     const authorization = request.headers.authorization;
     const token = parseBearerToken(request) ?? "";
-    const threadInvocation = yield* registry.resolve(token);
     const invocation =
-      // A scope without a thread stays a client scope: adding the credential must not invent one.
-      (threadInvocation === undefined || threadInvocation.thread === undefined
-        ? threadInvocation
-        : {
-            ...threadInvocation,
-            thread: { ...threadInvocation.thread, authorization: Redacted.make(`Bearer ${token}`) },
-          }) ??
+      (yield* registry.resolve(token)) ??
       (Option.isSome(clients) && token.length > 0
         ? yield* clients.value.authenticate(request)
         : undefined);
@@ -1662,9 +1653,9 @@ const toolkitRegistrations = {
   usageSources: registerUsageSource(toolkitRegistration),
   // Fork: machine map tools.
   machineMap: toolkitRegistration(McpToolkits.machineMap, MachineMapHandlers.layer),
-  // Fork: kitshn tools.
+  // Fork: kitshn publishing. KitshnCli comes from the machine map layer of the server.
   kitshn: toolkitRegistration(McpToolkits.kitshn, KitshnHandlers.layer).pipe(
-    Layer.provide(KitshnPublish.layer.pipe(Layer.provide(KitshnCli.layer))),
+    Layer.provide(KitshnPublish.layer),
   ),
 } satisfies { readonly [Name in McpToolkitName]: Layer.Layer<never, unknown, unknown> };
 

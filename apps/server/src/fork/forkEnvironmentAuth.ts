@@ -16,7 +16,7 @@ import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 
 import type { ServerAuthInternalError } from "../auth/EnvironmentAuth.ts";
 import type { ManagedPolicyRefusedError } from "../policy/managedLimits.ts";
-import { APP_RESOURCE_ID, appLevelScopes, levelFor } from "./kitshn/kitshnGrantRules.ts";
+import { appLevel, appLevelScopes } from "./kitshn/kitshnGrantRules.ts";
 import {
   type AccessVisitor,
   KitshnGrants,
@@ -35,9 +35,9 @@ export const withPeerOrigins = (
 });
 
 /**
- * A one-use pairing credential for a request whose kitshn visitor holds a `t3.app` level (K-721),
- * or undefined. Another machine gets the session `machine:<id>`; a person or device
- * `kitshn:<type>:<id>`. Without kitshn 2 there is no Access login (K-712).
+ * A one-use pairing credential for a request whose kitshn visitor holds a level on the `t3-app`
+ * card, or undefined. Another machine gets the session `machine:<id>`; a person or device
+ * `kitshn:<type>:<id>`. Without kitshn 3 there is no Access login.
  */
 export type IssueCloudflareAccessPairingCredential = (
   request: HttpServerRequest.HttpServerRequest,
@@ -60,7 +60,7 @@ export const makeIssueCloudflareAccessPairingCredential = (input: {
   const kitshnCredential = Effect.fn("EnvironmentAuth.kitshnCredential")(function* (
     visitor: AccessVisitor,
   ) {
-    const level = levelFor("t3.app", APP_RESOURCE_ID, visitor.levels);
+    const level = appLevel(visitor.levels);
     if (level === null) return undefined;
     const { subject } = visitor;
     return yield* issuePairingCredentialForSubject({
@@ -96,7 +96,7 @@ export const makeIssueCloudflareAccessPairingCredential = (input: {
 
 /**
  * MM-1307 on kitshn: the MCP client of another machine's session: its kitshn subject is that
- * machine, with the link access of its `t3.app` level (K-1609). Bearer tokens only.
+ * machine, with the link access of its level on the `t3-app` card. Bearer tokens only.
  */
 export const kitshnMachineMcpClient = Effect.fn("kitshnMachineMcpClient")(function* (
   request: HttpServerRequest.HttpServerRequest,
@@ -112,7 +112,7 @@ export const kitshnMachineMcpClient = Effect.fn("kitshnMachineMcpClient")(functi
   if (result._tag !== "visitor" || result.visitor.subject.type !== "machine") return undefined;
   const machineId = MachineId.make(result.visitor.subject.id);
   if (session.subject !== machineSessionSubject(machineId)) return undefined;
-  const app = levelFor("t3.app", APP_RESOURCE_ID, result.visitor.levels);
+  const app = appLevel(result.visitor.levels);
   if (app === null) return undefined;
   return {
     sessionId: machineSessionSubject(machineId),
