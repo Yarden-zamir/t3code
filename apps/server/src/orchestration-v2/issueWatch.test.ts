@@ -70,7 +70,7 @@ describe("evaluateIssueWatch", () => {
     const report = evaluateIssueWatch(watched(), next);
     assert.deepEqual(
       report.changes.map((change) => change.kind),
-      kinds,
+      [...kinds],
     );
     assert.strictEqual(report.ended, ended);
   });
