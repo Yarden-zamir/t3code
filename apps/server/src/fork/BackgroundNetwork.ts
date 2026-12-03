@@ -15,7 +15,6 @@ import * as ServerSettings from "../serverSettings.ts";
 /** The guard, bound to the settings service and managed policy of the caller's layer. */
 export const make = Effect.gen(function* () {
   const settings = yield* ServerSettings.ServerSettingsService;
-  // The summary, not the file: it also blocks Connect when the policy leaves out remote clients.
   const policy = (yield* ManagedPolicy.ManagedPolicy).summary;
 
   /** Whether `contact` may run now. Settings that cannot be read block, like the default. */

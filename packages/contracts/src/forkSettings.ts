@@ -13,7 +13,11 @@ import {
   TrimmedNonEmptyString,
   TrimmedString,
 } from "./baseSchemas.ts";
-import type { ManagedUpdatesMode } from "./managedPolicy.ts";
+import {
+  managedPolicyAllowsConnect,
+  type ManagedPolicyClient,
+  type ManagedUpdatesMode,
+} from "./managedPolicy.ts";
 import { ProjectScript } from "./project.ts";
 import { PullRequestAuthorAssociation } from "./pullRequest.ts";
 import { moveLegacySidebarTabKeys, SidebarTabs } from "./sidebarTabs.ts";
@@ -418,6 +422,7 @@ type BackgroundNetworkPolicy =
         | {
             readonly telemetry?: boolean | undefined;
             readonly connect?: boolean | undefined;
+            readonly clients?: ReadonlyArray<ManagedPolicyClient> | undefined;
             readonly updates?: { readonly mode: ManagedUpdatesMode } | undefined;
           }
         | undefined;
@@ -429,7 +434,7 @@ type BackgroundNetworkPolicyLimits = NonNullable<NonNullable<BackgroundNetworkPo
 const POLICY_BLOCKS = {
   telemetry: (limits) => limits.telemetry === false,
   appUpdates: (limits) => limits.updates?.mode === "off",
-  connect: (limits) => limits.connect === false,
+  connect: (limits) => !managedPolicyAllowsConnect({ limits }),
   providerUpdates: () => false,
   kitshn: () => false,
 } satisfies Record<BackgroundNetworkContact, (limits: BackgroundNetworkPolicyLimits) => boolean>;

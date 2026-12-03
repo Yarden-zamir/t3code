@@ -5,6 +5,8 @@ import type { ReactNode } from "react";
 import { cloudAccountService, deactivateCloudRelayAccount } from "./cloudAccountService";
 import { resolveCloudPublicConfig } from "./publicConfig";
 
+// Fork: "Block background network contact" has no launch gate here. Fork builds ship no Clerk
+// key, so Clerk never loads. Revisit when a fork build ships a Clerk key.
 const cloudConfig = resolveCloudPublicConfig();
 // Build-time constant: null when this build has no cloud config.
 const publishableKey = cloudConfig.relay.url ? cloudConfig.clerk.publishableKey : null;

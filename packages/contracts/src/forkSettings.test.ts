@@ -214,6 +214,16 @@ describe("background network guard", () => {
     expect(allowed("kitshn")).toBe(true);
   });
 
+  it("blocks T3 Connect when the policy leaves out remote clients", () => {
+    const policy = { organization: "Example Corp", limits: { clients: ["desktop" as const] } };
+    const connectAllowed = {
+      ...allowAll,
+      backgroundNetworkOverrides: { connect: "allow" as const },
+    };
+    expect(allowsBackgroundNetwork(connectAllowed, "connect", policy)).toBe(false);
+    expect(allowsBackgroundNetwork(allowAll, "telemetry", policy)).toBe(true);
+  });
+
   it("keeps an override only while it differs from the main switch", () => {
     const blockAll = { blockBackgroundNetwork: true, backgroundNetworkOverrides: {} } as const;
     const kitshnAllowed = backgroundNetworkOverridesWith(blockAll, "kitshn", false);
