@@ -17,6 +17,7 @@ import type {
   IssueListSort,
   IssueLinkedPullRequest,
   IssueListState,
+  IssueProperty,
   IssueReaction,
   IssueReactionContent,
   IssueSummary,
@@ -97,6 +98,7 @@ export interface TrackerIssueDetail extends TrackerIssueSummary {
   readonly commentsUnavailable?: boolean;
   readonly events: ReadonlyArray<IssueEvent>;
   readonly linkedPullRequests: ReadonlyArray<IssueLinkedPullRequest>;
+  readonly properties?: ReadonlyArray<IssueProperty> | undefined;
 }
 
 /**

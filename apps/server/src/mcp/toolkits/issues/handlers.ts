@@ -185,6 +185,10 @@ const make = Effect.gen(function* () {
           projectId,
           state: input.state ?? "open",
           ...(input.query === undefined ? {} : { query: input.query }),
+          ...(input.labels === undefined ? {} : { labels: input.labels }),
+          ...(input.assignee === undefined ? {} : { assignee: input.assignee }),
+          ...(input.involvement === undefined ? {} : { involvement: input.involvement }),
+          ...(input.sort === undefined ? {} : { sort: input.sort }),
           ...(input.limit === undefined ? {} : { limit: input.limit }),
           ...(input.cursors === undefined ? {} : { cursors: input.cursors }),
         });
@@ -241,6 +245,7 @@ const make = Effect.gen(function* () {
             ...(comment.internal === true ? { internal: true } : {}),
           })),
           commentsTruncated: detail.commentsCursor !== null || detail.commentsUnavailable === true,
+          properties: detail.properties ?? [],
           linkedPullRequests: detail.linkedPullRequests.map((pullRequest) => ({
             url: pullRequest.url,
             title: pullRequest.title,
@@ -281,6 +286,19 @@ const make = Effect.gen(function* () {
         yield* issues.setState({
           ...refOf(target),
           state: input.state,
+        });
+        return identityOf(target);
+      }),
+    ),
+    update_issue: McpToolAccess.writesWithCapability((input) =>
+      Effect.gen(function* () {
+        const target = yield* resolveTarget(input);
+        yield* issues.update({
+          ...refOf(target),
+          ...(input.title === undefined ? {} : { title: input.title }),
+          ...(input.body === undefined ? {} : { body: input.body }),
+          ...(input.labels === undefined ? {} : { labels: input.labels }),
+          ...(input.assignees === undefined ? {} : { assignees: input.assignees }),
         });
         return identityOf(target);
       }),

@@ -62,6 +62,8 @@ const IssueProject = Schema.Struct({
   projectTypeKey: Schema.optional(Schema.String),
 });
 
+const Named = Schema.Struct({ name: Schema.String });
+
 const Issue = Schema.Struct({
   id: Schema.String,
   key: Schema.String,
@@ -76,11 +78,38 @@ const Issue = Schema.Struct({
     updated: Schema.String,
     resolutiondate: Schema.optional(Schema.NullOr(Schema.String)),
     description: Schema.optional(Schema.Unknown),
+    issuetype: Schema.optional(Schema.NullOr(Named)),
+    priority: Schema.optional(Schema.NullOr(Named)),
+    components: Schema.optional(Schema.NullOr(Schema.Array(Named))),
+    fixVersions: Schema.optional(Schema.NullOr(Schema.Array(Named))),
+    parent: Schema.optional(
+      Schema.NullOr(
+        Schema.Struct({
+          key: Schema.String,
+          fields: Schema.optional(Schema.Struct({ summary: Schema.optional(Schema.String) })),
+        }),
+      ),
+    ),
   }),
   transitions: Schema.optional(Schema.Array(Transition)),
   changelog: Schema.optional(Schema.Struct({ histories: Schema.Array(History) })),
+  /** Each requested field's name as the site shows it, from `expand=names`. */
+  names: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 });
 export type JiraIssue = typeof Issue.Type;
+
+/** Fields only a detail shows, beside the ones a listing needs. */
+export const DETAIL_FIELDS = ["issuetype", "priority", "components", "fixVersions", "parent"];
+
+const Sprint = Schema.Struct({ name: Schema.String });
+const IssueSprints = Schema.Struct({
+  fields: Schema.Struct({
+    sprint: Schema.optional(Schema.NullOr(Sprint)),
+    closedSprints: Schema.optional(Schema.NullOr(Schema.Array(Sprint))),
+  }),
+  names: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+});
+export type JiraIssueSprints = typeof IssueSprints.Type;
 
 const Comment = Schema.Struct({
   id: Schema.String,
@@ -193,6 +222,12 @@ export class JiraApi extends Context.Service<
     >;
     /** With the description, the transitions the account may make, and the change history. */
     readonly getIssue: (key: string) => Effect.Effect<JiraIssue, IssueTrackerError>;
+    /** Only the key and summary, for naming a link. */
+    readonly getIssueLink: (
+      key: string,
+    ) => Effect.Effect<{ readonly key: string; readonly summary: string }, IssueTrackerError>;
+    /** The issue's current and closed sprints, from Jira Software's agile API. */
+    readonly sprints: (key: string) => Effect.Effect<JiraIssueSprints, IssueTrackerError>;
     /** Newest first, `startAt` counting from the newest. */
     readonly getComments: (input: {
       readonly key: string;
@@ -406,9 +441,27 @@ export const make = Effect.gen(function* () {
       method: "GET",
       path: `/rest/api/3/issue/${encodeURIComponent(key)}`,
       query: {
-        fields: [...ISSUE_FIELDS, "description"].join(","),
-        expand: "transitions,changelog",
+        fields: [...ISSUE_FIELDS, ...DETAIL_FIELDS, "description"].join(","),
+        expand: "transitions,changelog,names",
       },
+    });
+
+  const getIssueLink: JiraApi["Service"]["getIssueLink"] = (key) =>
+    send(
+      "getIssueLink",
+      Schema.Struct({ key: Schema.String, fields: Schema.Struct({ summary: Schema.String }) }),
+      {
+        method: "GET",
+        path: `/rest/api/3/issue/${encodeURIComponent(key)}`,
+        query: { fields: "summary" },
+      },
+    ).pipe(Effect.map((issue) => ({ key: issue.key, summary: issue.fields.summary })));
+
+  const sprints: JiraApi["Service"]["sprints"] = (key) =>
+    send("sprints", IssueSprints, {
+      method: "GET",
+      path: `/rest/agile/1.0/issue/${encodeURIComponent(key)}`,
+      query: { fields: "sprint,closedSprints", expand: "names" },
     });
 
   const getComments: JiraApi["Service"]["getComments"] = (input) =>
@@ -552,6 +605,8 @@ export const make = Effect.gen(function* () {
     projects,
     search,
     getIssue,
+    getIssueLink,
+    sprints,
     getComments,
     permissions,
     issueTypes,

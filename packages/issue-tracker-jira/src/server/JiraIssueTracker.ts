@@ -12,6 +12,7 @@ import {
   type IssueComment,
   type IssueEvent,
   type IssueInvolvement,
+  type IssueProperty,
   type IssueState,
   type IssueViewerPermissions,
   type StandaloneIssueTrackerDescriptor,
@@ -158,6 +159,35 @@ function toComment(comment: JiraApi.JiraComment, issueUrl: string): IssueComment
     url: `${issueUrl}?focusedCommentId=${comment.id}`,
     ...(comment.jsdPublic === false ? { internal: true } : {}),
   };
+}
+
+/**
+ * The detail's Jira-only fields, named as the site names them. A field the site did not name is
+ * left out rather than labelled in English here.
+ */
+export function toProperties(
+  issue: JiraApi.JiraIssue,
+  sprints: JiraApi.JiraIssueSprints | null,
+): IssueProperty[] {
+  const { fields } = issue;
+  const parent =
+    fields.parent == null
+      ? []
+      : [[fields.parent.key, fields.parent.fields?.summary].filter(Boolean).join(" ")];
+  // The sprint the issue is in, or the last one it was in; Jira shows the same.
+  const sprint = sprints?.fields.sprint ?? sprints?.fields.closedSprints?.at(-1);
+  const entries: Array<readonly [string | undefined, ReadonlyArray<string | null | undefined>]> = [
+    [issue.names?.["issuetype"], [fields.issuetype?.name]],
+    [issue.names?.["priority"], [fields.priority?.name]],
+    [issue.names?.["parent"], parent],
+    [sprints?.names?.["sprint"], [sprint?.name]],
+    [issue.names?.["components"], (fields.components ?? []).map((component) => component.name)],
+    [issue.names?.["fixVersions"], (fields.fixVersions ?? []).map((version) => version.name)],
+  ];
+  return entries.flatMap(([name, values]) => {
+    const kept = values.flatMap((value) => (value?.trim() ? [value.trim()] : []));
+    return name?.trim() && kept.length > 0 ? [{ name: name.trim(), values: kept }] : [];
+  });
 }
 
 const words = (value: string | null | undefined) =>
@@ -395,7 +425,7 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, JiraApi.JiraA
 
       getIssue: Effect.fn("JiraIssueTracker.getIssue")(function* (input) {
         const key = yield* requireKey("getIssue", input.key);
-        const [origin, issue, page, allowed, me] = yield* Effect.all(
+        const [origin, issue, page, allowed, me, sprints] = yield* Effect.all(
           [
             jira.origin,
             jira.getIssue(key),
@@ -409,8 +439,10 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, JiraApi.JiraA
               ])
               .pipe(Effect.orElseSucceed(() => null)),
             jira.myself().pipe(Effect.orElseSucceed(() => null)),
+            // A site without Jira Software has no agile API, and so no sprints.
+            jira.sprints(key).pipe(Effect.orElseSucceed(() => null)),
           ],
-          { concurrency: 5 },
+          { concurrency: 6 },
         );
         const summary = toSummary(issue, origin, page.total);
         return {
@@ -435,6 +467,17 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, JiraApi.JiraA
           commentsCursor: page.total > page.comments.length ? String(page.comments.length) : null,
           events: toEvents(issue.changelog?.histories ?? []),
           linkedPullRequests: [],
+          properties: toProperties(issue, sprints),
+        };
+      }),
+
+      getIssueLink: Effect.fn("JiraIssueTracker.getIssueLink")(function* (input) {
+        const key = yield* requireKey("getIssueLink", input.key);
+        const [origin, issue] = yield* Effect.all([jira.origin, jira.getIssueLink(key)]);
+        return {
+          title: issue.summary,
+          displayKey: issue.key,
+          url: `${origin}/browse/${issue.key}`,
         };
       }),
 

@@ -400,6 +400,13 @@ An agent can see and change which Jira projects or Linear teams a project reads,
 - **Works on:** server, for agent tools.
 - **Limits:** an agent cannot connect or disconnect a tracker account; connect it in Settings. A scope that the account does not list is bound anyway and reported in `unlistedScopes`, because a tracker can list fewer scopes than the account reaches. Revisit when trackers list every scope.
 
+### Agent issue edits and list filters
+
+An agent edits an issue's title, body, labels or assignees with `update_issue`, as the issue detail panel does. `list_issues` takes the same filters as the Issues page: labels, assignee, involvement and sort. `read_issue` returns tracker-only fields in `properties`, such as Jira's Priority and Sprint.
+
+- **Setting:** no toggle. `update_issue` needs a caller that may write, as `set_issue_state` does.
+- **Works on:** server, for agent tools. Every tracker that can edit issues.
+
 ### Publish to kitshn
 
 Agents publish a file or a folder of their workspace to kitshn, and give the card a new address name. The tools are `kitshn_publish` and `kitshn_address`. They run the machine's kitshn 2 CLI, which sends each call through the local kitshn daemon (kitshn K-1116, K-1120, K-1123, K-1714). No agent and no T3 setting holds a kitshn token.

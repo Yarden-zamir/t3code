@@ -233,6 +233,16 @@ export const IssueCapabilities = Schema.Struct({
 export type IssueCapabilities = typeof IssueCapabilities.Type;
 
 /**
+ * A field a tracker shows on an issue beyond the common ones, in the tracker's own words: Jira's
+ * Priority, Sprint or Components. Read-only here; the tracker's own site changes it.
+ */
+export const IssueProperty = Schema.Struct({
+  name: TrimmedNonEmptyString,
+  values: Schema.Array(TrimmedNonEmptyString).check(Schema.isMinLength(1)),
+});
+export type IssueProperty = typeof IssueProperty.Type;
+
+/**
  * What the signed-in account may do with this issue, which `capabilities` says nothing about.
  * A permission the tracker reports nothing about is granted, so a refusal comes from the
  * tracker, which says why, rather than from a missing control.
@@ -272,6 +282,8 @@ export const IssueDetail = Schema.Struct({
   commentsUnavailable: Schema.optionalKey(Schema.Boolean),
   events: Schema.Array(IssueEvent),
   linkedPullRequests: Schema.Array(IssueLinkedPullRequest),
+  /** Absent from a tracker with nothing beyond the common fields. */
+  properties: Schema.optional(Schema.Array(IssueProperty)),
 });
 export type IssueDetail = typeof IssueDetail.Type;
 

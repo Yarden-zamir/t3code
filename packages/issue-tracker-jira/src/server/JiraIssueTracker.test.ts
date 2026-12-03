@@ -236,7 +236,7 @@ describe("JiraIssueTracker", () => {
       const { tracker } = fakeJira({
         "GET /rest/api/3/myself": () => JULIUS,
         "GET /rest/api/3/issue/ENG-7": ({ query }) => {
-          expect(query.get("expand")).toBe("transitions,changelog");
+          expect(query.get("expand")).toBe("transitions,changelog,names");
           return issue(
             "ENG-7",
             {
@@ -244,8 +244,20 @@ describe("JiraIssueTracker", () => {
                 type: "doc",
                 content: [{ type: "paragraph", content: [{ type: "text", text: "Body" }] }],
               },
+              issuetype: { name: "Bug" },
+              priority: { name: "High" },
+              parent: { key: "ENG-1", fields: { summary: "Checkout epic" } },
+              components: [{ name: "API" }, { name: " " }, { name: "Web" }],
+              fixVersions: [],
             },
             {
+              names: {
+                issuetype: "Work type",
+                priority: "Priority",
+                parent: "Parent",
+                components: "Components",
+                fixVersions: "Fix versions",
+              },
               transitions: [
                 { id: "31", name: "Finish", to: DONE },
                 { id: "11", name: "Back", to: TODO },
@@ -287,6 +299,10 @@ describe("JiraIssueTracker", () => {
             ],
           };
         },
+        "GET /rest/agile/1.0/issue/ENG-7": () => ({
+          fields: { sprint: null, closedSprints: [{ name: "Sprint 1" }, { name: "Sprint 2" }] },
+          names: { sprint: "Sprint", closedSprints: "Closed sprint" },
+        }),
         "GET /rest/api/3/mypermissions": ({ query }) => {
           expect(query.get("issueKey")).toBe("ENG-7");
           return {
@@ -337,6 +353,33 @@ describe("JiraIssueTracker", () => {
         ["assigned", "Theo"],
         ["renamed", "Issue ENG-7"],
       ]);
+      // Named as the site names them; an empty field is left out.
+      expect(detail.properties).toEqual([
+        { name: "Work type", values: ["Bug"] },
+        { name: "Priority", values: ["High"] },
+        { name: "Parent", values: ["ENG-1 Checkout epic"] },
+        { name: "Sprint", values: ["Sprint 2"] },
+        { name: "Components", values: ["API", "Web"] },
+      ]);
+    }),
+  );
+
+  it.effect("names a link from the summary alone, without the detail's reads", () =>
+    Effect.gen(function* () {
+      const { tracker, requests } = fakeJira({
+        "GET /rest/api/3/issue/ENG-7": ({ query }) => {
+          expect(query.get("fields")).toBe("summary");
+          return { key: "ENG-7", fields: { summary: "Fix checkout" } };
+        },
+      });
+      const api = yield* tracker;
+      const link = yield* api.getIssueLink!({ ...target, key: "eng-7" });
+      expect(link).toEqual({
+        title: "Fix checkout",
+        displayKey: "ENG-7",
+        url: "https://acme.atlassian.net/browse/ENG-7",
+      });
+      expect(requests).toHaveLength(1);
     }),
   );
 

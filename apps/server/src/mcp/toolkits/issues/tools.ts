@@ -1,7 +1,10 @@
 import {
   IssueCapabilities,
   IssueCommentAudience,
+  IssueInvolvement,
+  IssueListSort,
   IssueListState,
+  IssueProperty,
   IssueOperationError,
   IssueState,
   IssueTrackerAccountId,
@@ -198,6 +201,8 @@ export const ReadIssueResult = Schema.Struct({
   ),
   /** True when older comments remain or comments could not be read. */
   commentsTruncated: Schema.Boolean,
+  /** Tracker-only fields such as Jira's Priority or Sprint. */
+  properties: Schema.Array(IssueProperty),
   linkedPullRequests: Schema.Array(
     Schema.Struct({
       url: Schema.String,
@@ -290,6 +295,18 @@ const ListIssuesTool = Tool.make("list_issues", {
         description: "Free text the tracker matches itself.",
       }),
     ),
+    labels: Schema.optional(
+      Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(200)))
+        .check(Schema.isMaxLength(20))
+        .annotate({ description: "Label names an issue must carry, every one of them." }),
+    ),
+    assignee: Schema.optional(
+      TrimmedNonEmptyString.annotate({ description: "An assignee's login or name." }),
+    ),
+    involvement: Schema.optional(
+      IssueInvolvement.annotate({ description: "Narrows to the signed-in account's issues." }),
+    ),
+    sort: Schema.optional(IssueListSort),
     limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))),
     cursors: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   }),
@@ -384,6 +401,26 @@ const SetIssueStateTool = Tool.make("set_issue_state", {
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, true);
 
+const UpdateIssueTool = Tool.make("update_issue", {
+  description:
+    "Edit an issue's title, body, labels or assignees. Only the fields you pass change; labels and assignees replace the whole set.",
+  parameters: Schema.Struct({
+    ...IssueTargetInput.fields,
+    title: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(1024))),
+    body: Schema.optional(Schema.String.check(Schema.isMaxLength(65_536))),
+    labels: Schema.optional(Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(50))),
+    assignees: Schema.optional(Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(25))),
+  }),
+  success: IssueWriteResult,
+  failure: IssueToolError,
+  dependencies,
+})
+  .annotate(Tool.Title, "Edit issue")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, true);
+
 const LinkIssueTool = Tool.make("link_issue", {
   description:
     "Link an issue to a thread so T3 Code shows it beside the thread. Link every issue you work on or file.",
@@ -460,6 +497,7 @@ export const IssuesToolkit = Toolkit.make(
   CreateIssueTool,
   CommentOnIssueTool,
   SetIssueStateTool,
+  UpdateIssueTool,
   LinkIssueTool,
   UnlinkIssueTool,
   ListThreadIssuesTool,
