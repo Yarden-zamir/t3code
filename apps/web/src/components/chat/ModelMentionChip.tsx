@@ -1,6 +1,6 @@
 import { useGT } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, ProviderDriverKind } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectIconOverride, ProviderDriverKind } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 
@@ -18,6 +18,7 @@ interface ModelMentionPresentation {
   readonly providerDisplayName: string;
   readonly acpRegistryAgentId: string | undefined;
   readonly acpRegistryIconUrl: string | undefined;
+  readonly customIcon?: ProjectIconOverride | null | undefined;
 }
 
 function presentationsEqual(left: ModelMentionPresentation, right: ModelMentionPresentation) {
@@ -27,7 +28,8 @@ function presentationsEqual(left: ModelMentionPresentation, right: ModelMentionP
     left.driverKind === right.driverKind &&
     left.providerDisplayName === right.providerDisplayName &&
     left.acpRegistryAgentId === right.acpRegistryAgentId &&
-    left.acpRegistryIconUrl === right.acpRegistryIconUrl
+    left.acpRegistryIconUrl === right.acpRegistryIconUrl &&
+    left.customIcon === right.customIcon
   );
 }
 
@@ -52,6 +54,7 @@ const modelMentionPresentationAtom = Atom.family((key: string) =>
       providerDisplayName: entry.displayName,
       acpRegistryAgentId: entry.acpRegistryAgentId,
       acpRegistryIconUrl: entry.acpRegistryIconUrl,
+      customIcon: entry.customIcon,
     };
     const previous = Option.getOrNull(get.self<ModelMentionPresentation | null>());
     return previous && presentationsEqual(previous, next) ? previous : next;
@@ -109,6 +112,7 @@ export function ModelMentionChip(props: {
           displayName={presentation.providerDisplayName}
           acpRegistryAgentId={presentation.acpRegistryAgentId}
           acpRegistryIconUrl={presentation.acpRegistryIconUrl}
+          customIcon={presentation.customIcon}
           className="z-auto"
           iconClassName="size-[1em]"
         />

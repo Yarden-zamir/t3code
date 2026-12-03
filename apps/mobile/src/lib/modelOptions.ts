@@ -12,6 +12,7 @@ import type {
   ProjectId,
   RuntimeMode,
   ServerConfig as T3ServerConfig,
+  ServerProvider,
 } from "@t3tools/contracts";
 import {
   isManagedDriverAllowed,
@@ -45,6 +46,7 @@ export type ModelOption = {
   readonly providerBadge?: {
     readonly displayName: string;
     readonly accentColor?: string;
+    readonly customIcon?: ServerProvider["customIcon"];
     readonly showBadge: boolean;
   };
   readonly isDefault: boolean;
@@ -365,6 +367,7 @@ export function buildModelOptions(
         displayName: snapshot?.displayName ?? instance?.displayName,
       }),
       ...(accentColor ? { accentColor } : {}),
+      customIcon: snapshot?.customIcon ?? instance?.customIcon,
       showBadge: shouldShowInstanceBadge(
         {
           driverKind: driver,

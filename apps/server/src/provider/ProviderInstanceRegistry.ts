@@ -30,6 +30,7 @@ import * as Stream from "effect/Stream";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 
 import { buildUnavailableProviderSnapshot } from "./unavailableProviderSnapshot.ts";
+import { withCustomIcon } from "../fork/providerInstanceCustomIcon.ts";
 import * as ProviderInstanceRegistryMutator from "./ProviderInstanceRegistryMutator.ts";
 import type { AnyProviderDriver, ProviderInstance } from "@t3tools/provider-core/server/driver";
 
@@ -75,6 +76,7 @@ const entryEqual = (a: ProviderInstanceConfig, b: ProviderInstanceConfig): boole
 const withoutPresentation = ({
   displayName: _displayName,
   accentColor: _accentColor,
+  customIcon: _customIcon,
   usageAccess: _usageAccess,
   ...runtime
 }: ProviderInstanceConfig) => runtime;
@@ -100,7 +102,7 @@ const withLivePresentation = (
       if (stamped) next[key] = stamped;
       else delete next[key];
     }
-    return next;
+    return withCustomIcon<S>(next, current.customIcon);
   };
   const { snapshot, snapshotForCwd } = instance;
   const wrapped: ProviderInstance = {
@@ -561,7 +563,7 @@ const makeReconcile = <R>(input: {
         if (result.kind === "live") {
           builtEntries.set(instanceId, result.live);
         } else {
-          builtUnavailable.set(instanceId, result.snapshot);
+          builtUnavailable.set(instanceId, withCustomIcon(result.snapshot, entry.customIcon));
           if (result.secretsUnreadable) builtSecretsUnreadable.set(instanceId, entry);
         }
       }

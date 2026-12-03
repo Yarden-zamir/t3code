@@ -9,7 +9,7 @@ import { Atom } from "effect/reactivity";
 
 export type ThreadListProvider = Pick<
   ServerProvider,
-  "instanceId" | "driver" | "enabled" | "displayName" | "accentColor" | "iconUrl"
+  "instanceId" | "driver" | "enabled" | "displayName" | "accentColor" | "iconUrl" | "customIcon"
 >;
 
 const capabilityKeys = ["threadAutoSettleOptOut"] as const;
@@ -18,13 +18,14 @@ function selectEnvironment(config: ServerConfig, isConnected: boolean) {
   return {
     isConnected,
     providers: config.providers.map(
-      ({ instanceId, driver, enabled, displayName, accentColor, iconUrl }) => ({
+      ({ instanceId, driver, enabled, displayName, accentColor, iconUrl, customIcon }) => ({
         instanceId,
         driver,
         enabled,
         displayName,
         accentColor,
         iconUrl,
+        customIcon,
       }),
     ),
     machineKind: resolveEnvironmentMachineKind(config),
@@ -49,7 +50,9 @@ function sameProviders(
         provider.enabled === other.enabled &&
         provider.displayName === other.displayName &&
         provider.accentColor === other.accentColor &&
-        provider.iconUrl === other.iconUrl
+        provider.iconUrl === other.iconUrl &&
+        // Each push decodes a new icon object, so compare its content.
+        JSON.stringify(provider.customIcon) === JSON.stringify(other.customIcon)
       );
     })
   );

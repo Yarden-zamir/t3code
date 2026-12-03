@@ -271,6 +271,7 @@ export function ForkThreadCardLayout(props: {
         size={14}
         displayName={providerInstance.displayName}
         accentColor={providerInstance.accentColor}
+        customIcon={providerInstance.customIcon}
         showBadge={providerInstance.showBadge}
         surfaceColor={rowAppearance.providerIconSurfaceColor}
       />

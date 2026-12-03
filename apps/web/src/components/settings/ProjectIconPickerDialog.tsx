@@ -2,7 +2,7 @@ import { deriveProjectIdentity } from "../../projectIdentity";
 import { ProjectMonogram } from "../ProjectMonogram";
 import type { ProjectIconColor, ProjectIconOverride } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
-import { createElement, useState } from "react";
+import { createElement, type ReactNode, useState } from "react";
 import {
   filterProjectIconNames,
   firstEmoji,
@@ -44,12 +44,15 @@ function iconLabel(name: string): string {
 export function ProjectIconPickerDialog({
   current,
   projectName,
+  title,
   open,
   onOpenChange,
   onSelect,
 }: {
   readonly current: ProjectIconOverride | null;
   readonly projectName: string;
+  /** Fork: provider instances reuse this picker for their icon. */
+  readonly title?: ReactNode;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly onSelect: (icon: ProjectIconOverride) => void;
@@ -61,6 +64,7 @@ export function ProjectIconPickerDialog({
         <ProjectIconPickerBody
           current={current}
           projectName={projectName}
+          title={title}
           onClose={() => onOpenChange(false)}
           onSelect={onSelect}
         />
@@ -72,11 +76,13 @@ export function ProjectIconPickerDialog({
 function ProjectIconPickerBody({
   current,
   projectName,
+  title,
   onClose,
   onSelect,
 }: {
   readonly current: ProjectIconOverride | null;
   readonly projectName: string;
+  readonly title: ReactNode | undefined;
   readonly onClose: () => void;
   readonly onSelect: (icon: ProjectIconOverride) => void;
 }) {
@@ -116,9 +122,7 @@ function ProjectIconPickerBody({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>
-          <T>Choose project icon</T>
-        </DialogTitle>
+        <DialogTitle>{title ?? <T>Choose project icon</T>}</DialogTitle>
         <DialogDescription>
           <T>Choose an icon, emoji, or monogram.</T>
         </DialogDescription>

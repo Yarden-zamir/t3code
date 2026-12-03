@@ -2932,6 +2932,7 @@ it.layer(
         const driver = ProviderDriverKind.make("antigravity");
         const instanceId = ProviderInstanceId.make("account-a");
         let displayName = "Account A";
+        let customIcon: { kind: "emoji"; emoji: string } | undefined;
         const instance: ProviderInstance = {
           instanceId,
           driverKind: driver,
@@ -2952,6 +2953,7 @@ it.layer(
               instanceId,
               driver,
               displayName,
+              ...(customIcon ? { customIcon } : {}),
               status: "ready" as const,
               enabled: true,
               installed: true,
@@ -2999,6 +3001,15 @@ it.layer(
         displayName = "Account B";
         yield* PubSub.publish(changes, undefined);
         assert.isTrue(Option.isSome(yield* Fiber.join(relabelled)));
+
+        const iconChanged = yield* registry.streamChanges.pipe(
+          Stream.filter((providers) => providers[0]?.customIcon !== undefined),
+          Stream.runHead,
+          Effect.forkChild({ startImmediately: true }),
+        );
+        customIcon = { kind: "emoji", emoji: "🧪" };
+        yield* PubSub.publish(changes, undefined);
+        assert.isTrue(Option.isSome(yield* Fiber.join(iconChanged)));
       }),
     );
 

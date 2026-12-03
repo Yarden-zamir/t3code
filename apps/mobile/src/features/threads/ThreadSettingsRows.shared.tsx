@@ -79,12 +79,13 @@ export function ModelRowContent(
         {props.leadingSelection}
         {props.showProvider ? (
           <View className="shrink-0">
-            {badge?.showBadge ? (
+            {badge?.showBadge || badge?.customIcon ? (
               <ProviderInstanceIcon
                 iconUrl={props.option.providerIconUrl}
                 provider={props.option.providerDriver}
                 displayName={badge.displayName}
                 accentColor={badge.accentColor}
+                customIcon={badge.customIcon}
                 showBadge
                 surfaceClassName={surfaceClassName}
                 size={16}

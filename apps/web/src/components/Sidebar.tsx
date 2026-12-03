@@ -315,6 +315,7 @@ function sameSidebarProviderEntries(
       other.accentColor !== entry.accentColor ||
       other.acpRegistryAgentId !== entry.acpRegistryAgentId ||
       other.acpRegistryIconUrl !== entry.acpRegistryIconUrl ||
+      JSON.stringify(other.customIcon) !== JSON.stringify(entry.customIcon) ||
       other.models !== entry.models
     ) {
       return false;

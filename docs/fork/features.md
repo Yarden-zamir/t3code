@@ -833,6 +833,15 @@ The fork desktop app, its notifications and the bundled web page use the Tick3d 
   - The icon is part of the build, so no theme and no switch changes it. Revisit if a theme needs its own app icon.
   - iOS builds keep the nightly icon.
 
+### Provider instance icons
+
+Give each provider instance its own icon, so instances of the same driver are easy to tell apart. Open Settings > Providers, then click "Choose icon" on the instance card. The picker is the project icon picker: a Lucide icon, an emoji or a monogram. A chosen icon replaces the driver logo and its initials badge everywhere the instance shows. The reset button brings back the driver logo.
+
+- **Works on:** web, desktop, mobile. Mobile shows the icon but has no picker, the same as the accent color.
+- **Limits:**
+  - Mobile has no Lucide icons, so it shows a Lucide choice as a monogram of the instance name in the chosen color. Project icons do the same.
+  - No agent tool sets the icon, the display name or the accent color, because `providerInstances` is machine-local. Revisit when an agent tool edits provider instances.
+
 ### Fork settings on mobile
 
 Fork in the mobile Settings holds the fork settings that apply to the mobile app: [themes](#themes), the camera in the composer, message pins, sidebar tabs, terminal threads, thread addressing and what New thread opens. It also has "Pinned messages", see [Message pins](#message-pins). Threads also shows the camera, message pins, thread addressing and what New thread opens. A change writes the setting to each selected environment.

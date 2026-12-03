@@ -14,6 +14,7 @@ import {
   type ScopedThreadRef,
   type ServerProviderSkill,
   type ServerProviderSlashCommand,
+  type ProjectIconOverride,
 } from "@t3tools/contracts";
 import {
   BlocksIcon,
@@ -102,6 +103,7 @@ export type ComposerCommandItem =
       providerDisplayName: string;
       acpRegistryAgentId: string | undefined;
       acpRegistryIconUrl: string | undefined;
+      customIcon?: ProjectIconOverride | null | undefined;
       label: string;
       description: string;
     };
@@ -340,6 +342,7 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
           displayName={props.item.providerDisplayName}
           acpRegistryAgentId={props.item.acpRegistryAgentId}
           acpRegistryIconUrl={props.item.acpRegistryIconUrl}
+          customIcon={props.item.customIcon}
           className="size-4 shrink-0"
           iconClassName="size-4"
         />

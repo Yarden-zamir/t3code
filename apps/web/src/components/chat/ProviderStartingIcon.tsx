@@ -8,7 +8,11 @@ import {
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 
-import { brandProviderInstanceEntries, deriveProviderInstanceEntries } from "~/providerInstances";
+import {
+  brandProviderInstanceEntries,
+  deriveProviderInstanceEntries,
+  type ProviderInstanceEntry,
+} from "~/providerInstances";
 import { serverEnvironment } from "~/state/server";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 
@@ -16,6 +20,7 @@ interface ProviderStartingPresentation {
   readonly displayName: string;
   readonly acpRegistryAgentId: string | undefined;
   readonly acpRegistryIconUrl: string | undefined;
+  readonly customIcon: ProviderInstanceEntry["customIcon"];
 }
 
 // Keyed per instance so provider status pushes don't rerender the live row.
@@ -34,12 +39,15 @@ const providerStartingPresentationAtom = Atom.family((key: string) =>
       displayName: entry.displayName,
       acpRegistryAgentId: entry.acpRegistryAgentId,
       acpRegistryIconUrl: entry.acpRegistryIconUrl,
+      customIcon: entry.customIcon,
     };
     const previous = Option.getOrNull(get.self<ProviderStartingPresentation | null>());
     return previous &&
       previous.displayName === next.displayName &&
       previous.acpRegistryAgentId === next.acpRegistryAgentId &&
-      previous.acpRegistryIconUrl === next.acpRegistryIconUrl
+      previous.acpRegistryIconUrl === next.acpRegistryIconUrl &&
+      // Each push decodes a new icon object, so compare its content.
+      JSON.stringify(previous.customIcon) === JSON.stringify(next.customIcon)
       ? previous
       : next;
   }).pipe(Atom.withLabel("provider-starting-presentation")),
@@ -60,6 +68,7 @@ export function ProviderStartingIcon(props: {
       displayName={presentation?.displayName ?? PROVIDER_DISPLAY_NAMES[props.driver] ?? ""}
       acpRegistryAgentId={presentation?.acpRegistryAgentId}
       acpRegistryIconUrl={presentation?.acpRegistryIconUrl}
+      customIcon={presentation?.customIcon}
       className="z-auto"
       iconClassName="size-4"
     />

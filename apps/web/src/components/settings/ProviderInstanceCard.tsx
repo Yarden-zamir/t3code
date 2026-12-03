@@ -65,6 +65,7 @@ import {
 import { ProviderModelsSection } from "./ProviderModelsSection";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { ProviderAccentColorPicker } from "./ProviderAccentColorPicker";
+import { ForkProviderInstanceIconRow } from "./ForkProviderInstanceIconRow";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { PROVIDER_PRESENTATION } from "../usage/usageProviders";
 import { UsageAccessReads } from "../usage/UsageAccessReads";
@@ -1062,6 +1063,7 @@ export function ProviderInstanceCard({
           ? undefined
           : (readConfigString(instance.config, "registryIconUrl") ?? undefined)
       }
+      customIcon={instance.customIcon}
       showBadge={Boolean(accentColor)}
       className="size-5"
       iconClassName="size-4 text-foreground/80"
@@ -1446,6 +1448,12 @@ export function ProviderInstanceCard({
               />
             </div>
           }
+        />
+        <ForkProviderInstanceIconRow
+          instance={instance}
+          displayName={displayName}
+          readOnly={readOnly}
+          onUpdate={onUpdate}
         />
         {readsUsage ? (
           <SettingsRow
