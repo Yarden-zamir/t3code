@@ -2884,6 +2884,16 @@
   "65dacd78e64ee408": "Este navegador no puede decodificar la transmisión de este dispositivo (WebCodecs no disponible).",
   "d3136d981487784d": "Puede que tu DNS o tu firewall estén bloqueando T3 Connect. Prueba con otra red, como otra Wi-Fi o datos móviles.",
   "6fe2a1d2cdd2b639": "Puede que esté sobrecargado, en reposo o fuera de la red.",
+  "a6121a4af917d0da": "Usage telemetry",
+  "5481dfbf3140d4c7": "Automatic update checks of T3 Code",
+  "020824888e851b6b": "Provider update checks and model and price lists",
+  "a467a086c942bed5": "T3 Connect tunnel and sign-in at start",
+  "e719ae0a5d4ec534": "kitshn registration at start",
+  "424a026ad13b3f05": ["Blocked. Set by your organization's policy (", ["organization"], ")."],
+  "71c064a6d0dcbd22": "Blocked, set here",
+  "80e83aebd3fa18a2": "Blocked, follows the switch above",
+  "08e8703522ee8501": "Allowed, set here",
+  "71c32bed9ecb9557": "Allowed, follows the switch above",
   "94bf1f38fc8b649e": [["host"], " no confirmó el mensaje en 60 segundos."],
   "43f8b64a91308514": "URL de Git",
   "6e7f53f8debf9323": "URL",
@@ -3056,8 +3066,8 @@
   "e64a058cde21bcdc": "Actualiza el cliente y el servidor a versiones compatibles.",
   "2682ac8c9cb59733": "Error al subir. Toca para reintentar.",
   "e8e07f50232cd188": "0 bytes",
-  "afdd4f7405c2b82b": [["size"], " MB"],
   "355422b3b11276a5": [["size"], " KB"],
+  "afdd4f7405c2b82b": [["size"], " MB"],
   "de748d475a22455f": [["count"], " MB"],
   "6cb5e268412dbce5": [["count"], " KB"],
   "8393d630bdc22274": [
@@ -6693,6 +6703,11 @@
   "08ee131f304c3cfa": "Commit",
   "7a5d1c9379d91c1d": "Último turno",
   "44ef16f15cee8fc2": "Carpeta del proyecto",
+  "e1672565cc9545a3": "Cargando el diff de la llamada a herramienta...",
+  "fe4b289ff5686116": "Cargando el diff del punto de control...",
+  "8fa199f02cb1cd36": "Cargando cambios sin commit...",
+  "77db329b7ed9ed27": "Cargando commit...",
+  "3f0383fb3807f7e0": "Cargando cambios...",
   "6a04fa75dce373d6": "El contenido de los archivos del diff no está disponible para esta selección.",
   "9f481f15058d36fd": ["Alcance del diff: ", ["scope"]],
   "796b2a85a59aadcf": ["Abrir el commit ", ["sha"]],
@@ -6752,11 +6767,6 @@
     " de ellos."
   ],
   "89a9b0978998f956": "Contenido vacío.",
-  "e1672565cc9545a3": "Cargando el diff de la llamada a herramienta...",
-  "fe4b289ff5686116": "Cargando el diff del punto de control...",
-  "8fa199f02cb1cd36": "Cargando cambios sin commit...",
-  "77db329b7ed9ed27": "Cargando commit...",
-  "3f0383fb3807f7e0": "Cargando cambios...",
   "86baff2955934c9e": "No hay cambios netos en esta selección.",
   "0c034466ee848dbd": "No hay ningún parche disponible para esta selección.",
   "3305c46717f8dac4": [
@@ -10981,6 +10991,7 @@
   "6f2675f0185e0a7c": "Grabar de nuevo",
   "a3edb5a4f8bb2dce": "Descartar el error de entrada de voz",
   "670c758e070f7814": "No se pudieron listar los micrófonos. El predeterminado del sistema sigue funcionando.",
+  "fa38abe377bfcea4": "Micrófono guardado",
   "2d305326dda2e5da": "Del sistema",
   "0dc5834118cf4447": "Configurar la entrada de voz",
   "578735bb1c0efe74": "La entrada de voz está lista",
@@ -15667,6 +15678,29 @@
   "3943d8479dc44551": "Consulta el estado de energía del host cuando no hay ningún cliente activo en primer plano.",
   "d13f97c11d2f322b": "Restablecer todo",
   "cc310b2ec0179edf": "Configurar la actividad en segundo plano",
+  "42a0d343ac4a382b": "T3 Code makes no network contact that you did not start: no telemetry, automatic update checks, T3 Connect or kitshn registration at start. Turns, git, pull requests, a manual update check and paired environments still work. Change single kinds under Advanced.",
+  "f11ea1d411b58b70": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " kind differs from this switch under Advanced."],
+        "other": [["count"], " kinds differ from this switch under Advanced."]
+      }
+    ]
+  ],
+  "99ae4f5d92edca5d": "Reset Block background network contact to default",
+  "f4b4684271138e10": "Block background network contact",
+  "2465899276e08efd": ["Block ", ["label"]],
+  "c67e0bfcb78f9d04": ["Off. Set by your organization's policy (", ["organization"], ")."],
+  "22e154647b7ffbe7": "The desktop app applies a change to sign-in after a restart.",
+  "1de98abf8d45dc4f": {
+    "t": "span",
+    "i": 1,
+    "c": "Off: Block background network contact blocks this."
+  },
+  "52052597203bf57b": "Allow",
+  "886caad640319ba7": "Open setting",
   "f9808ed6776e5b04": "Prefijo fijo",
   "902116e86a4329e5": "Prefijo semántico",
   "696d4f99ef8a6902": "Instrucciones personalizadas",
@@ -16899,6 +16933,13 @@
   "6a328224de0502b9": "predeterminada",
   "3a6db4ed8fb7bb53": "Buscar fuentes…",
   "ea08337bcadd35b4": "No se encontraron fuentes.",
+  "23fe7a63b3d70246": "Added by this fork",
+  "3cc72bad0a14444d": {
+    "t": "span",
+    "i": 1,
+    "c": "Added by this fork"
+  },
+  "ea2963a4c6c6632f": "Open fork features",
   "552e844450a93349": "No hay datos del perfil del navegador que borrar.",
   "80015361e96c9fa9": "Sistema",
   "a5e20701f9d2dcdd": "Claro",
@@ -17220,6 +17261,9 @@
   "d3866ead082d14e5": "Añadir atajo de teclado",
   "d4345c90894a3220": "Abrir keybindings.json",
   "32a19fed76fd66c1": "You cannot change keybindings here.",
+  "6ac983a3b8352dbe": "kitshn also exposes this machine on a second hostname that ends in -mcp, for MCP clients that sign in with OAuth. Set up the Cloudflare Access bypass for its MCP paths yourself.",
+  "bc71baaa5ad620aa": "Reset MCP OAuth address to default",
+  "f5e28c8c13ee5ff0": "Expose an MCP OAuth address",
   "30744965b7824336": "Desactivado",
   "67b629d0f2dcabdb": "Cuando lo pida",
   "7649181bd2173f19": "Automático",
@@ -17444,7 +17488,6 @@
   "ad4c0dc7cb149010": "Reiniciar y desactivar",
   "6cf55bab5d92fa90": "Reiniciar y activar",
   "cf6dd5eb5d624b4b": "Micrófonos, el preferido primero",
-  "fa38abe377bfcea4": "Micrófono guardado",
   "77ed3a8ee4c895f3": ["Subir ", ["name"]],
   "efea9381e4240de0": ["Bajar ", ["name"]],
   "83cae9e2273bb008": ["Olvidar ", ["name"]],
@@ -18644,7 +18687,6 @@
   ],
   "d75009ff8e9d41d5": "Personalizado",
   "636bd8a40cf879c5": "Hereda",
-  "2d2a1869c2187a9b": ["Circle: ", ["name"]],
   "3c99f6570374198e": "Predeterminado",
   "4a83e6aa0f812ca9": [
     ["summary"],
@@ -18959,7 +19001,6 @@
   "acceecbca182eb36": "Buscar checkouts",
   "5e169fb3b957638c": "Ámbito de proyectos",
   "3a062e698b951ddc": "Proyecto no disponible",
-  "318ec78703df61c2": "Applying settings for",
   "4621c679ba854397": [
     {
       "t": "span",
@@ -19118,7 +19159,6 @@
       ]
     }
   ],
-  "7ef8bbcebdf752f9": "for",
   "a8c2b705bbb43a80": "No se encontraron coincidencias.",
   "9918143fb25b59c9": "Secciones de ajustes",
   "37f93cf8a394f529": "Buscar",
@@ -22260,6 +22300,7 @@
   "0e8e6c1fcc13f183": "No se pudo dibujar esta diapositiva.",
   "b8699141a765d996": "Diapositiva oculta",
   "cc8f5047ecbc7757": "Este libro no tiene hojas visibles.",
+  "e89641b1ab544173": "No se pudo abrir esta hoja.",
   "8884cc0b9558c120": [
     [
       "count",
@@ -22270,7 +22311,6 @@
       }
     ]
   ],
-  "e89641b1ab544173": "No se pudo abrir esta hoja.",
   "b59e148b58063f63": "No se pudieron dibujar estas celdas. Prueba a desplazarte a otra zona.",
   "47c6aaf52712cbf0": "No se pudieron dibujar estas celdas.",
   "949398bd7daa657e": "Redimensionando la vista previa...",

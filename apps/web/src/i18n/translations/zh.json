@@ -2459,6 +2459,16 @@
   "65dacd78e64ee408": "此浏览器无法解码该设备的画面（WebCodecs 不可用）。",
   "d3136d981487784d": "你的 DNS 或防火墙可能阻止了 T3 Connect。请尝试其他网络，例如其他 Wi-Fi 或移动数据网络。",
   "6fe2a1d2cdd2b639": "它可能负载过高、处于睡眠状态或已断网。",
+  "a6121a4af917d0da": "Usage telemetry",
+  "5481dfbf3140d4c7": "Automatic update checks of T3 Code",
+  "020824888e851b6b": "Provider update checks and model and price lists",
+  "a467a086c942bed5": "T3 Connect tunnel and sign-in at start",
+  "e719ae0a5d4ec534": "kitshn registration at start",
+  "424a026ad13b3f05": ["Blocked. Set by your organization's policy (", ["organization"], ")."],
+  "71c064a6d0dcbd22": "Blocked, set here",
+  "80e83aebd3fa18a2": "Blocked, follows the switch above",
+  "08e8703522ee8501": "Allowed, set here",
+  "71c32bed9ecb9557": "Allowed, follows the switch above",
   "94bf1f38fc8b649e": [["host"], " 在 60 秒内未确认该消息。"],
   "43f8b64a91308514": "Git URL",
   "6e7f53f8debf9323": "URL",
@@ -2593,8 +2603,8 @@
   "e64a058cde21bcdc": "请将客户端和服务器更新到兼容的版本。",
   "2682ac8c9cb59733": "上传失败。点按以重试。",
   "e8e07f50232cd188": "0 字节",
-  "afdd4f7405c2b82b": [["size"], " MB"],
   "355422b3b11276a5": [["size"], " KB"],
+  "afdd4f7405c2b82b": [["size"], " MB"],
   "de748d475a22455f": [["count"], " MB"],
   "6cb5e268412dbce5": [["count"], " KB"],
   "8393d630bdc22274": [
@@ -6067,6 +6077,11 @@
   "08ee131f304c3cfa": "提交",
   "7a5d1c9379d91c1d": "最近一轮",
   "44ef16f15cee8fc2": "项目文件夹",
+  "e1672565cc9545a3": "正在加载工具调用差异…",
+  "fe4b289ff5686116": "正在加载检查点差异…",
+  "8fa199f02cb1cd36": "正在加载未提交的改动…",
+  "77db329b7ed9ed27": "正在加载提交…",
+  "3f0383fb3807f7e0": "正在加载改动…",
   "6a04fa75dce373d6": "此选择没有可用的差异文件内容。",
   "9f481f15058d36fd": ["差异范围：", ["scope"]],
   "796b2a85a59aadcf": ["打开提交 ", ["sha"]],
@@ -6124,11 +6139,6 @@
     " 个。"
   ],
   "89a9b0978998f956": "内容为空。",
-  "e1672565cc9545a3": "正在加载工具调用差异…",
-  "fe4b289ff5686116": "正在加载检查点差异…",
-  "8fa199f02cb1cd36": "正在加载未提交的改动…",
-  "77db329b7ed9ed27": "正在加载提交…",
-  "3f0383fb3807f7e0": "正在加载改动…",
   "86baff2955934c9e": "此选择没有净改动。",
   "0c034466ee848dbd": "此选择没有可用的补丁。",
   "3305c46717f8dac4": [
@@ -7632,8 +7642,8 @@
   "77653142b03d1f67": "创建工作树时自动运行",
   "14b0d0551eb4b4dc": "等待其完成后再启动智能体",
   "7f8696ec0b38b0db": "会话标为已搞定时在该会话的工作树中运行",
-  "0396d0a4da08cc4f": "会话标为已搞定时停止此操作",
   "186de0880630db0b": "运行此操作时自动打开预览",
+  "0396d0a4da08cc4f": "会话标为已搞定时停止此操作",
   "557d0e2f87aa0767": "Open as an app overlay (the command runs only when the page is down)",
   "c185e6130bf6329a": "Run in background (do not open the terminal)",
   "f02cb349294e714e": "删除",
@@ -7652,6 +7662,7 @@
   "e33e526a47f7ef55": "分支",
   "ab5f392a477e78d2": "丢弃草稿",
   "876196283673938c": "Archive thread (stop the agent first)",
+  "bc7f37aa902e403d": "提供方仍在运行时无法归档。",
   "8c622302b69e0449": "Archive thread (stop the program first)",
   "875235e18aff9e7e": "归档会话",
   "4764ea56fa675e1b": "在会话中查找",
@@ -7914,7 +7925,6 @@
   "2fe165f267edbf80": "此环境的服务器尚不支持稍后处理。请更新服务器后再使用“稍后处理”。",
   "57496b93966ad0f7": "此会话正等你处理。请先回复待处理的请求，再将会话设为稍后处理。",
   "c773f8ffc9995bd7": "此环境的服务器尚不支持按会话关闭自动搞定。请更新服务器后再使用该功能。",
-  "bc7f37aa902e403d": "提供方仍在运行时无法归档。",
   "9ade536105186bfc": "此环境的服务器尚不支持置顶。请更新服务器后再使用“置顶”。",
   "9f6d295cdaf7958b": "此环境的服务器尚不支持重新排列置顶会话。请更新服务器后再调整置顶顺序。",
   "3b890173a6021412": "请更新此环境的服务器，以重新排列活动会话。",
@@ -10145,6 +10155,7 @@
   "6f2675f0185e0a7c": "重新录音",
   "a3edb5a4f8bb2dce": "关闭语音输入错误提示",
   "670c758e070f7814": "无法列出麦克风，仍可使用系统默认麦克风。",
+  "fa38abe377bfcea4": "已保存的麦克风",
   "2d305326dda2e5da": "系统默认",
   "0dc5834118cf4447": "设置语音输入",
   "578735bb1c0efe74": "语音输入已就绪",
@@ -14572,6 +14583,29 @@
   "3943d8479dc44551": "没有活跃的前台客户端时，定期检查主机电源状态。",
   "d13f97c11d2f322b": "全部重置",
   "cc310b2ec0179edf": "配置后台活动",
+  "42a0d343ac4a382b": "T3 Code makes no network contact that you did not start: no telemetry, automatic update checks, T3 Connect or kitshn registration at start. Turns, git, pull requests, a manual update check and paired environments still work. Change single kinds under Advanced.",
+  "f11ea1d411b58b70": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " kind differs from this switch under Advanced."],
+        "other": [["count"], " kinds differ from this switch under Advanced."]
+      }
+    ]
+  ],
+  "99ae4f5d92edca5d": "Reset Block background network contact to default",
+  "f4b4684271138e10": "Block background network contact",
+  "2465899276e08efd": ["Block ", ["label"]],
+  "c67e0bfcb78f9d04": ["Off. Set by your organization's policy (", ["organization"], ")."],
+  "22e154647b7ffbe7": "The desktop app applies a change to sign-in after a restart.",
+  "1de98abf8d45dc4f": {
+    "t": "span",
+    "i": 1,
+    "c": "Off: Block background network contact blocks this."
+  },
+  "52052597203bf57b": "Allow",
+  "886caad640319ba7": "Open setting",
   "f9808ed6776e5b04": "固定前缀",
   "902116e86a4329e5": "语义前缀",
   "696d4f99ef8a6902": "自定义指令",
@@ -15735,6 +15769,13 @@
   "6a328224de0502b9": "默认",
   "3a6db4ed8fb7bb53": "搜索字体…",
   "ea08337bcadd35b4": "未找到字体。",
+  "23fe7a63b3d70246": "Added by this fork",
+  "3cc72bad0a14444d": {
+    "t": "span",
+    "i": 1,
+    "c": "Added by this fork"
+  },
+  "ea2963a4c6c6632f": "Open fork features",
   "552e844450a93349": "无法清除浏览器配置数据。",
   "80015361e96c9fa9": "跟随系统",
   "a5e20701f9d2dcdd": "浅色",
@@ -16056,6 +16097,9 @@
   "d3866ead082d14e5": "添加快捷键",
   "d4345c90894a3220": "打开 keybindings.json",
   "32a19fed76fd66c1": "You cannot change keybindings here.",
+  "6ac983a3b8352dbe": "kitshn also exposes this machine on a second hostname that ends in -mcp, for MCP clients that sign in with OAuth. Set up the Cloudflare Access bypass for its MCP paths yourself.",
+  "bc71baaa5ad620aa": "Reset MCP OAuth address to default",
+  "f5e28c8c13ee5ff0": "Expose an MCP OAuth address",
   "30744965b7824336": "关闭",
   "67b629d0f2dcabdb": "当我要求时",
   "7649181bd2173f19": "自动",
@@ -16260,7 +16304,6 @@
   "ad4c0dc7cb149010": "重启并关闭",
   "6cf55bab5d92fa90": "重启并开启",
   "cf6dd5eb5d624b4b": "麦克风，优先使用排在前面的设备",
-  "fa38abe377bfcea4": "已保存的麦克风",
   "77ed3a8ee4c895f3": ["上移 ", ["name"]],
   "efea9381e4240de0": ["下移 ", ["name"]],
   "83cae9e2273bb008": ["忘记 ", ["name"]],
@@ -17406,7 +17449,6 @@
   ],
   "d75009ff8e9d41d5": "自定义",
   "636bd8a40cf879c5": "继承上层设置",
-  "2d2a1869c2187a9b": ["Circle: ", ["name"]],
   "3c99f6570374198e": "默认",
   "4a83e6aa0f812ca9": [
     ["summary"],
@@ -17712,7 +17754,6 @@
   "acceecbca182eb36": "搜索工作副本",
   "5e169fb3b957638c": "项目范围",
   "3a062e698b951ddc": "不可用的项目",
-  "318ec78703df61c2": "Applying settings for",
   "4621c679ba854397": [
     {
       "t": "span",
@@ -17871,7 +17912,6 @@
       ]
     }
   ],
-  "7ef8bbcebdf752f9": "for",
   "a8c2b705bbb43a80": "没有匹配结果。",
   "9918143fb25b59c9": "设置分类",
   "37f93cf8a394f529": "搜索",
@@ -19788,11 +19828,11 @@
   "f8fec76a8dea38d4": "未发送的草稿",
   "b0b811c800c8af57": "取消置顶会话",
   "4851fe12e61ec84b": "忽略已唤醒通知",
+  "9e8470dfcf1004d6": "搞定",
   "4fca00950ff1db87": "正在重新生成标题",
   "6bf3499c98fc67f2": "已唤醒",
   "509a9c76494bfdba": "Wake thread now",
   "467c8192b9726ba6": "恢复会话",
-  "9e8470dfcf1004d6": "搞定",
   "a50ebf873ed7e8af": [
     [
       "count",
@@ -20806,6 +20846,7 @@
   "0e8e6c1fcc13f183": "无法绘制此幻灯片。",
   "b8699141a765d996": "隐藏的幻灯片",
   "cc8f5047ecbc7757": "此工作簿没有可见的工作表。",
+  "e89641b1ab544173": "无法打开此工作表。",
   "8884cc0b9558c120": [
     [
       "count",
@@ -20815,7 +20856,6 @@
       }
     ]
   ],
-  "e89641b1ab544173": "无法打开此工作表。",
   "b59e148b58063f63": "这些单元格无法绘制。请滚动到其他区域试试。",
   "47c6aaf52712cbf0": "这些单元格无法绘制。",
   "949398bd7daa657e": "正在调整预览大小…",

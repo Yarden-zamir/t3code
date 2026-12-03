@@ -2820,6 +2820,16 @@
   "65dacd78e64ee408": "This browser cannot decode this device's stream (WebCodecs unavailable).",
   "d3136d981487784d": "Your DNS or firewall may be blocking T3 Connect. Try another network, such as a different Wi-Fi or mobile data.",
   "6fe2a1d2cdd2b639": "It may be overloaded, asleep, or off the network.",
+  "a6121a4af917d0da": "Usage telemetry",
+  "5481dfbf3140d4c7": "Automatic update checks of T3 Code",
+  "020824888e851b6b": "Provider update checks and model and price lists",
+  "a467a086c942bed5": "T3 Connect tunnel and sign-in at start",
+  "e719ae0a5d4ec534": "kitshn registration at start",
+  "424a026ad13b3f05": ["Blocked. Set by your organization's policy (", ["organization"], ")."],
+  "71c064a6d0dcbd22": "Blocked, set here",
+  "80e83aebd3fa18a2": "Blocked, follows the switch above",
+  "08e8703522ee8501": "Allowed, set here",
+  "71c32bed9ecb9557": "Allowed, follows the switch above",
   "94bf1f38fc8b649e": [["host"], " did not confirm the message within 60 seconds."],
   "43f8b64a91308514": "Git URL",
   "6e7f53f8debf9323": "URL",
@@ -2985,8 +2995,8 @@
   "e64a058cde21bcdc": "Update the client and server to compatible versions.",
   "2682ac8c9cb59733": "Upload failed. Tap to retry.",
   "e8e07f50232cd188": "0 bytes",
-  "afdd4f7405c2b82b": [["size"], " MB"],
   "355422b3b11276a5": [["size"], " KB"],
+  "afdd4f7405c2b82b": [["size"], " MB"],
   "de748d475a22455f": [["count"], " MB"],
   "6cb5e268412dbce5": [["count"], " KB"],
   "8393d630bdc22274": [
@@ -6557,6 +6567,11 @@
   "08ee131f304c3cfa": "Commit",
   "7a5d1c9379d91c1d": "Latest turn",
   "44ef16f15cee8fc2": "Project folder",
+  "e1672565cc9545a3": "Loading tool call diff...",
+  "fe4b289ff5686116": "Loading checkpoint diff...",
+  "8fa199f02cb1cd36": "Loading uncommitted changes...",
+  "77db329b7ed9ed27": "Loading commit...",
+  "3f0383fb3807f7e0": "Loading changes...",
   "6a04fa75dce373d6": "Diff file contents are unavailable for this selection.",
   "9f481f15058d36fd": ["Diff scope: ", ["scope"]],
   "796b2a85a59aadcf": ["Open commit ", ["sha"]],
@@ -6616,11 +6631,6 @@
     " of them."
   ],
   "89a9b0978998f956": "Empty content.",
-  "e1672565cc9545a3": "Loading tool call diff...",
-  "fe4b289ff5686116": "Loading checkpoint diff...",
-  "8fa199f02cb1cd36": "Loading uncommitted changes...",
-  "77db329b7ed9ed27": "Loading commit...",
-  "3f0383fb3807f7e0": "Loading changes...",
   "86baff2955934c9e": "No net changes in this selection.",
   "0c034466ee848dbd": "No patch available for this selection.",
   "3305c46717f8dac4": [
@@ -10830,6 +10840,7 @@
   "6f2675f0185e0a7c": "Record again",
   "a3edb5a4f8bb2dce": "Dismiss voice input error",
   "670c758e070f7814": "Couldn’t list microphones. The system default still works.",
+  "fa38abe377bfcea4": "Saved microphone",
   "2d305326dda2e5da": "System default",
   "0dc5834118cf4447": "Set up voice input",
   "578735bb1c0efe74": "Voice input is ready",
@@ -15491,6 +15502,29 @@
   "3943d8479dc44551": "Poll host power state when no foreground client is active.",
   "d13f97c11d2f322b": "Reset all",
   "cc310b2ec0179edf": "Configure background activity",
+  "42a0d343ac4a382b": "T3 Code makes no network contact that you did not start: no telemetry, automatic update checks, T3 Connect or kitshn registration at start. Turns, git, pull requests, a manual update check and paired environments still work. Change single kinds under Advanced.",
+  "f11ea1d411b58b70": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " kind differs from this switch under Advanced."],
+        "other": [["count"], " kinds differ from this switch under Advanced."]
+      }
+    ]
+  ],
+  "99ae4f5d92edca5d": "Reset Block background network contact to default",
+  "f4b4684271138e10": "Block background network contact",
+  "2465899276e08efd": ["Block ", ["label"]],
+  "c67e0bfcb78f9d04": ["Off. Set by your organization's policy (", ["organization"], ")."],
+  "22e154647b7ffbe7": "The desktop app applies a change to sign-in after a restart.",
+  "1de98abf8d45dc4f": {
+    "t": "span",
+    "i": 1,
+    "c": "Off: Block background network contact blocks this."
+  },
+  "52052597203bf57b": "Allow",
+  "886caad640319ba7": "Open setting",
   "f9808ed6776e5b04": "Static prefix",
   "902116e86a4329e5": "Semantic prefix",
   "696d4f99ef8a6902": "Custom instructions",
@@ -16715,6 +16749,13 @@
   "6a328224de0502b9": "default",
   "3a6db4ed8fb7bb53": "Search fonts…",
   "ea08337bcadd35b4": "No fonts found.",
+  "23fe7a63b3d70246": "Added by this fork",
+  "3cc72bad0a14444d": {
+    "t": "span",
+    "i": 1,
+    "c": "Added by this fork"
+  },
+  "ea2963a4c6c6632f": "Open fork features",
   "552e844450a93349": "Browser profile data is not available to clear.",
   "80015361e96c9fa9": "System",
   "a5e20701f9d2dcdd": "Light",
@@ -17036,6 +17077,9 @@
   "d3866ead082d14e5": "Add keybinding",
   "d4345c90894a3220": "Open keybindings.json",
   "32a19fed76fd66c1": "You cannot change keybindings here.",
+  "6ac983a3b8352dbe": "kitshn also exposes this machine on a second hostname that ends in -mcp, for MCP clients that sign in with OAuth. Set up the Cloudflare Access bypass for its MCP paths yourself.",
+  "bc71baaa5ad620aa": "Reset MCP OAuth address to default",
+  "f5e28c8c13ee5ff0": "Expose an MCP OAuth address",
   "30744965b7824336": "Off",
   "67b629d0f2dcabdb": "When I ask",
   "7649181bd2173f19": "Automatic",
@@ -17248,7 +17292,6 @@
   "ad4c0dc7cb149010": "Restart and turn off",
   "6cf55bab5d92fa90": "Restart and turn on",
   "cf6dd5eb5d624b4b": "Microphones, preferred first",
-  "fa38abe377bfcea4": "Saved microphone",
   "77ed3a8ee4c895f3": ["Move ", ["name"], " up"],
   "efea9381e4240de0": ["Move ", ["name"], " down"],
   "83cae9e2273bb008": ["Forget ", ["name"]],
@@ -18436,7 +18479,6 @@
   ],
   "d75009ff8e9d41d5": "Custom",
   "636bd8a40cf879c5": "Inherits",
-  "2d2a1869c2187a9b": ["Circle: ", ["name"]],
   "3c99f6570374198e": "Default",
   "4a83e6aa0f812ca9": [
     ["summary"],
@@ -18751,7 +18793,6 @@
   "acceecbca182eb36": "Search checkouts",
   "5e169fb3b957638c": "Project scope",
   "3a062e698b951ddc": "Unavailable project",
-  "318ec78703df61c2": "Applying settings for",
   "4621c679ba854397": [
     {
       "t": "span",
@@ -18910,7 +18951,6 @@
       ]
     }
   ],
-  "7ef8bbcebdf752f9": "for",
   "a8c2b705bbb43a80": "No matches found.",
   "9918143fb25b59c9": "Settings sections",
   "37f93cf8a394f529": "Search",
@@ -21987,6 +22027,7 @@
   "0e8e6c1fcc13f183": "This slide could not be drawn.",
   "b8699141a765d996": "Hidden slide",
   "cc8f5047ecbc7757": "This workbook has no visible sheets.",
+  "e89641b1ab544173": "This sheet could not be opened.",
   "8884cc0b9558c120": [
     [
       "count",
@@ -21997,7 +22038,6 @@
       }
     ]
   ],
-  "e89641b1ab544173": "This sheet could not be opened.",
   "b59e148b58063f63": "These cells could not be drawn. Try scrolling to another area.",
   "47c6aaf52712cbf0": "These cells could not be drawn.",
   "949398bd7daa657e": "Resizing preview...",

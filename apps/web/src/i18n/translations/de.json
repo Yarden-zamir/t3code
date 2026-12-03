@@ -2900,6 +2900,16 @@
   "65dacd78e64ee408": "Dieser Browser kann den Stream dieses Geräts nicht decodieren (WebCodecs nicht verfügbar).",
   "d3136d981487784d": "Dein DNS oder deine Firewall blockiert möglicherweise T3 Connect. Versuche ein anderes Netzwerk, etwa ein anderes WLAN oder mobile Daten.",
   "6fe2a1d2cdd2b639": "Er ist möglicherweise überlastet, im Ruhezustand oder nicht im Netzwerk.",
+  "a6121a4af917d0da": "Usage telemetry",
+  "5481dfbf3140d4c7": "Automatic update checks of T3 Code",
+  "020824888e851b6b": "Provider update checks and model and price lists",
+  "a467a086c942bed5": "T3 Connect tunnel and sign-in at start",
+  "e719ae0a5d4ec534": "kitshn registration at start",
+  "424a026ad13b3f05": ["Blocked. Set by your organization's policy (", ["organization"], ")."],
+  "71c064a6d0dcbd22": "Blocked, set here",
+  "80e83aebd3fa18a2": "Blocked, follows the switch above",
+  "08e8703522ee8501": "Allowed, set here",
+  "71c32bed9ecb9557": "Allowed, follows the switch above",
   "94bf1f38fc8b649e": [["host"], " hat die Nachricht nicht innerhalb von 60 Sekunden bestätigt."],
   "43f8b64a91308514": "Git-URL",
   "6e7f53f8debf9323": "URL",
@@ -3088,8 +3098,8 @@
   "e64a058cde21bcdc": "Aktualisiere Client und Server auf kompatible Versionen.",
   "2682ac8c9cb59733": "Upload fehlgeschlagen. Zum Wiederholen tippen.",
   "e8e07f50232cd188": "0 Byte",
-  "afdd4f7405c2b82b": [["size"], " MB"],
   "355422b3b11276a5": [["size"], " KB"],
+  "afdd4f7405c2b82b": [["size"], " MB"],
   "de748d475a22455f": [["count"], " MB"],
   "6cb5e268412dbce5": [["count"], " KB"],
   "8393d630bdc22274": [
@@ -6765,6 +6775,11 @@
   "08ee131f304c3cfa": "Commit",
   "7a5d1c9379d91c1d": "Letzte Runde",
   "44ef16f15cee8fc2": "Projektordner",
+  "e1672565cc9545a3": "Diff des Tool-Aufrufs wird geladen...",
+  "fe4b289ff5686116": "Checkpoint-Diff wird geladen...",
+  "8fa199f02cb1cd36": "Nicht committete Änderungen werden geladen...",
+  "77db329b7ed9ed27": "Commit wird geladen...",
+  "3f0383fb3807f7e0": "Änderungen werden geladen...",
   "6a04fa75dce373d6": "Für diese Auswahl sind keine Diff-Dateiinhalte verfügbar.",
   "9f481f15058d36fd": ["Diff-Umfang: ", ["scope"]],
   "796b2a85a59aadcf": ["Commit ", ["sha"], " öffnen"],
@@ -6824,11 +6839,6 @@
     " davon aus."
   ],
   "89a9b0978998f956": "Leerer Inhalt.",
-  "e1672565cc9545a3": "Diff des Tool-Aufrufs wird geladen...",
-  "fe4b289ff5686116": "Checkpoint-Diff wird geladen...",
-  "8fa199f02cb1cd36": "Nicht committete Änderungen werden geladen...",
-  "77db329b7ed9ed27": "Commit wird geladen...",
-  "3f0383fb3807f7e0": "Änderungen werden geladen...",
   "86baff2955934c9e": "Keine Nettoänderungen in dieser Auswahl.",
   "0c034466ee848dbd": "Für diese Auswahl ist kein Patch verfügbar.",
   "3305c46717f8dac4": [
@@ -11105,6 +11115,7 @@
   "6f2675f0185e0a7c": "Erneut aufnehmen",
   "a3edb5a4f8bb2dce": "Fehler der Spracheingabe schließen",
   "670c758e070f7814": "Mikrofone konnten nicht aufgelistet werden. Der Systemstandard funktioniert weiterhin.",
+  "fa38abe377bfcea4": "Gespeichertes Mikrofon",
   "2d305326dda2e5da": "Systemstandard",
   "0dc5834118cf4447": "Spracheingabe einrichten",
   "578735bb1c0efe74": "Spracheingabe ist bereit",
@@ -15720,6 +15731,29 @@
   "3943d8479dc44551": "Energiestatus des Hosts abfragen, wenn kein Client im Vordergrund aktiv ist.",
   "d13f97c11d2f322b": "Alle zurücksetzen",
   "cc310b2ec0179edf": "Hintergrundaktivität konfigurieren",
+  "42a0d343ac4a382b": "T3 Code makes no network contact that you did not start: no telemetry, automatic update checks, T3 Connect or kitshn registration at start. Turns, git, pull requests, a manual update check and paired environments still work. Change single kinds under Advanced.",
+  "f11ea1d411b58b70": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " kind differs from this switch under Advanced."],
+        "other": [["count"], " kinds differ from this switch under Advanced."]
+      }
+    ]
+  ],
+  "99ae4f5d92edca5d": "Reset Block background network contact to default",
+  "f4b4684271138e10": "Block background network contact",
+  "2465899276e08efd": ["Block ", ["label"]],
+  "c67e0bfcb78f9d04": ["Off. Set by your organization's policy (", ["organization"], ")."],
+  "22e154647b7ffbe7": "The desktop app applies a change to sign-in after a restart.",
+  "1de98abf8d45dc4f": {
+    "t": "span",
+    "i": 1,
+    "c": "Off: Block background network contact blocks this."
+  },
+  "52052597203bf57b": "Allow",
+  "886caad640319ba7": "Open setting",
   "f9808ed6776e5b04": "Statisches Präfix",
   "902116e86a4329e5": "Semantisches Präfix",
   "696d4f99ef8a6902": "Eigene Anweisungen",
@@ -16974,6 +17008,13 @@
   "6a328224de0502b9": "Standard",
   "3a6db4ed8fb7bb53": "Schriften suchen…",
   "ea08337bcadd35b4": "Keine Schriften gefunden.",
+  "23fe7a63b3d70246": "Added by this fork",
+  "3cc72bad0a14444d": {
+    "t": "span",
+    "i": 1,
+    "c": "Added by this fork"
+  },
+  "ea2963a4c6c6632f": "Open fork features",
   "552e844450a93349": "Es sind keine Browser-Profildaten zum Löschen verfügbar.",
   "80015361e96c9fa9": "System",
   "a5e20701f9d2dcdd": "Hell",
@@ -17295,6 +17336,9 @@
   "d3866ead082d14e5": "Tastenkürzel hinzufügen",
   "d4345c90894a3220": "keybindings.json öffnen",
   "32a19fed76fd66c1": "You cannot change keybindings here.",
+  "6ac983a3b8352dbe": "kitshn also exposes this machine on a second hostname that ends in -mcp, for MCP clients that sign in with OAuth. Set up the Cloudflare Access bypass for its MCP paths yourself.",
+  "bc71baaa5ad620aa": "Reset MCP OAuth address to default",
+  "f5e28c8c13ee5ff0": "Expose an MCP OAuth address",
   "30744965b7824336": "Aus",
   "67b629d0f2dcabdb": "Wenn ich darum bitte",
   "7649181bd2173f19": "Automatisch",
@@ -17511,7 +17555,6 @@
   "ad4c0dc7cb149010": "Neu starten und ausschalten",
   "6cf55bab5d92fa90": "Neu starten und einschalten",
   "cf6dd5eb5d624b4b": "Mikrofone, bevorzugte zuerst",
-  "fa38abe377bfcea4": "Gespeichertes Mikrofon",
   "77ed3a8ee4c895f3": [["name"], " nach oben verschieben"],
   "efea9381e4240de0": [["name"], " nach unten verschieben"],
   "83cae9e2273bb008": [["name"], " vergessen"],
@@ -18693,7 +18736,6 @@
   ],
   "d75009ff8e9d41d5": "Benutzerdefiniert",
   "636bd8a40cf879c5": "Übernimmt",
-  "2d2a1869c2187a9b": ["Circle: ", ["name"]],
   "3c99f6570374198e": "Standard",
   "4a83e6aa0f812ca9": [
     ["summary"],
@@ -19008,7 +19050,6 @@
   "acceecbca182eb36": "Checkouts durchsuchen",
   "5e169fb3b957638c": "Projektbereich",
   "3a062e698b951ddc": "Projekt nicht verfügbar",
-  "318ec78703df61c2": "Applying settings for",
   "4621c679ba854397": [
     {
       "t": "span",
@@ -19167,7 +19208,6 @@
       ]
     }
   ],
-  "7ef8bbcebdf752f9": "for",
   "a8c2b705bbb43a80": "Keine Treffer gefunden.",
   "9918143fb25b59c9": "Einstellungsbereiche",
   "37f93cf8a394f529": "Suchen",
@@ -22326,6 +22366,7 @@
   "0e8e6c1fcc13f183": "Diese Folie konnte nicht dargestellt werden.",
   "b8699141a765d996": "Ausgeblendete Folie",
   "cc8f5047ecbc7757": "Diese Arbeitsmappe hat keine sichtbaren Tabellenblätter.",
+  "e89641b1ab544173": "Dieses Tabellenblatt konnte nicht geöffnet werden.",
   "8884cc0b9558c120": [
     [
       "count",
@@ -22336,7 +22377,6 @@
       }
     ]
   ],
-  "e89641b1ab544173": "Dieses Tabellenblatt konnte nicht geöffnet werden.",
   "b59e148b58063f63": "Diese Zellen konnten nicht dargestellt werden. Scrolle zu einem anderen Bereich.",
   "47c6aaf52712cbf0": "Diese Zellen konnten nicht dargestellt werden.",
   "949398bd7daa657e": "Vorschau wird angepasst...",

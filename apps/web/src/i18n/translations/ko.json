@@ -2524,6 +2524,16 @@
   "65dacd78e64ee408": "이 브라우저는 이 기기의 스트림을 디코딩할 수 없습니다(WebCodecs 사용 불가).",
   "d3136d981487784d": "DNS 또는 방화벽이 T3 Connect를 차단하고 있을 수 있습니다. 다른 Wi-Fi나 모바일 데이터 같은 다른 네트워크를 사용해 보세요.",
   "6fe2a1d2cdd2b639": "과부하 상태이거나, 절전 중이거나, 네트워크에 연결되어 있지 않을 수 있습니다.",
+  "a6121a4af917d0da": "Usage telemetry",
+  "5481dfbf3140d4c7": "Automatic update checks of T3 Code",
+  "020824888e851b6b": "Provider update checks and model and price lists",
+  "a467a086c942bed5": "T3 Connect tunnel and sign-in at start",
+  "e719ae0a5d4ec534": "kitshn registration at start",
+  "424a026ad13b3f05": ["Blocked. Set by your organization's policy (", ["organization"], ")."],
+  "71c064a6d0dcbd22": "Blocked, set here",
+  "80e83aebd3fa18a2": "Blocked, follows the switch above",
+  "08e8703522ee8501": "Allowed, set here",
+  "71c32bed9ecb9557": "Allowed, follows the switch above",
   "94bf1f38fc8b649e": [["host"], "이(가) 60초 안에 메시지를 확인하지 않았습니다."],
   "43f8b64a91308514": "Git URL",
   "6e7f53f8debf9323": "URL",
@@ -2688,8 +2698,8 @@
   "e64a058cde21bcdc": "클라이언트와 서버를 호환되는 버전으로 업데이트하세요.",
   "2682ac8c9cb59733": "업로드에 실패했습니다. 탭하여 다시 시도하세요.",
   "e8e07f50232cd188": "0바이트",
-  "afdd4f7405c2b82b": [["size"], "MB"],
   "355422b3b11276a5": [["size"], " KB"],
+  "afdd4f7405c2b82b": [["size"], "MB"],
   "de748d475a22455f": [["count"], " MB"],
   "6cb5e268412dbce5": [["count"], " KB"],
   "8393d630bdc22274": [
@@ -6240,6 +6250,11 @@
   "08ee131f304c3cfa": "커밋",
   "7a5d1c9379d91c1d": "최근 턴",
   "44ef16f15cee8fc2": "프로젝트 폴더",
+  "e1672565cc9545a3": "도구 호출 변경 사항을 불러오는 중...",
+  "fe4b289ff5686116": "체크포인트 변경 사항을 불러오는 중...",
+  "8fa199f02cb1cd36": "커밋되지 않은 변경 사항을 불러오는 중...",
+  "77db329b7ed9ed27": "커밋을 불러오는 중...",
+  "3f0383fb3807f7e0": "변경 사항을 불러오는 중...",
   "6a04fa75dce373d6": "이 선택 항목의 변경된 파일 내용을 사용할 수 없습니다.",
   "9f481f15058d36fd": ["변경 사항 범위: ", ["scope"]],
   "796b2a85a59aadcf": ["커밋 ", ["sha"], " 열기"],
@@ -6297,11 +6312,6 @@
     "개가 빠져 있습니다."
   ],
   "89a9b0978998f956": "내용이 비어 있습니다.",
-  "e1672565cc9545a3": "도구 호출 변경 사항을 불러오는 중...",
-  "fe4b289ff5686116": "체크포인트 변경 사항을 불러오는 중...",
-  "8fa199f02cb1cd36": "커밋되지 않은 변경 사항을 불러오는 중...",
-  "77db329b7ed9ed27": "커밋을 불러오는 중...",
-  "3f0383fb3807f7e0": "변경 사항을 불러오는 중...",
   "86baff2955934c9e": "이 선택 항목에는 실제 변경 사항이 없습니다.",
   "0c034466ee848dbd": "이 선택 항목에 사용할 수 있는 패치가 없습니다.",
   "3305c46717f8dac4": [
@@ -10354,6 +10364,7 @@
   "6f2675f0185e0a7c": "다시 녹음",
   "a3edb5a4f8bb2dce": "음성 입력 오류 닫기",
   "670c758e070f7814": "마이크 목록을 가져올 수 없습니다. 시스템 기본값은 계속 사용할 수 있습니다.",
+  "fa38abe377bfcea4": "저장된 마이크",
   "2d305326dda2e5da": "시스템 기본값",
   "0dc5834118cf4447": "음성 입력 설정",
   "578735bb1c0efe74": "음성 입력 준비 완료",
@@ -14832,6 +14843,29 @@
   "3943d8479dc44551": "포그라운드 클라이언트가 없을 때 호스트 전원 상태를 확인합니다.",
   "d13f97c11d2f322b": "모두 재설정",
   "cc310b2ec0179edf": "백그라운드 활동 구성",
+  "42a0d343ac4a382b": "T3 Code makes no network contact that you did not start: no telemetry, automatic update checks, T3 Connect or kitshn registration at start. Turns, git, pull requests, a manual update check and paired environments still work. Change single kinds under Advanced.",
+  "f11ea1d411b58b70": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " kind differs from this switch under Advanced."],
+        "other": [["count"], " kinds differ from this switch under Advanced."]
+      }
+    ]
+  ],
+  "99ae4f5d92edca5d": "Reset Block background network contact to default",
+  "f4b4684271138e10": "Block background network contact",
+  "2465899276e08efd": ["Block ", ["label"]],
+  "c67e0bfcb78f9d04": ["Off. Set by your organization's policy (", ["organization"], ")."],
+  "22e154647b7ffbe7": "The desktop app applies a change to sign-in after a restart.",
+  "1de98abf8d45dc4f": {
+    "t": "span",
+    "i": 1,
+    "c": "Off: Block background network contact blocks this."
+  },
+  "52052597203bf57b": "Allow",
+  "886caad640319ba7": "Open setting",
   "f9808ed6776e5b04": "고정 접두사",
   "902116e86a4329e5": "의미 기반 접두사",
   "696d4f99ef8a6902": "사용자 지정 지침",
@@ -16010,6 +16044,13 @@
   "6a328224de0502b9": "기본값",
   "3a6db4ed8fb7bb53": "글꼴 검색…",
   "ea08337bcadd35b4": "글꼴이 없습니다.",
+  "23fe7a63b3d70246": "Added by this fork",
+  "3cc72bad0a14444d": {
+    "t": "span",
+    "i": 1,
+    "c": "Added by this fork"
+  },
+  "ea2963a4c6c6632f": "Open fork features",
   "552e844450a93349": "지울 브라우저 프로필 데이터가 없습니다.",
   "80015361e96c9fa9": "시스템",
   "a5e20701f9d2dcdd": "라이트",
@@ -16335,6 +16376,9 @@
   "d3866ead082d14e5": "단축키 추가",
   "d4345c90894a3220": "keybindings.json 열기",
   "32a19fed76fd66c1": "You cannot change keybindings here.",
+  "6ac983a3b8352dbe": "kitshn also exposes this machine on a second hostname that ends in -mcp, for MCP clients that sign in with OAuth. Set up the Cloudflare Access bypass for its MCP paths yourself.",
+  "bc71baaa5ad620aa": "Reset MCP OAuth address to default",
+  "f5e28c8c13ee5ff0": "Expose an MCP OAuth address",
   "30744965b7824336": "끔",
   "67b629d0f2dcabdb": "내가 요청할 때",
   "7649181bd2173f19": "자동",
@@ -16546,7 +16590,6 @@
   "ad4c0dc7cb149010": "다시 시작하고 끄기",
   "6cf55bab5d92fa90": "다시 시작하고 켜기",
   "cf6dd5eb5d624b4b": "마이크, 우선순위 순",
-  "fa38abe377bfcea4": "저장된 마이크",
   "77ed3a8ee4c895f3": [["name"], " 위로 이동"],
   "efea9381e4240de0": [["name"], " 아래로 이동"],
   "83cae9e2273bb008": [["name"], " 삭제"],
@@ -17699,7 +17742,6 @@
   ],
   "d75009ff8e9d41d5": "사용자 지정",
   "636bd8a40cf879c5": "상속됨",
-  "2d2a1869c2187a9b": ["Circle: ", ["name"]],
   "3c99f6570374198e": "기본값",
   "4a83e6aa0f812ca9": [
     ["summary"],
@@ -18012,7 +18054,6 @@
   "acceecbca182eb36": "체크아웃 검색",
   "5e169fb3b957638c": "프로젝트 범위",
   "3a062e698b951ddc": "사용할 수 없는 프로젝트",
-  "318ec78703df61c2": "Applying settings for",
   "4621c679ba854397": [
     {
       "t": "span",
@@ -18171,7 +18212,6 @@
       ]
     }
   ],
-  "7ef8bbcebdf752f9": "for",
   "a8c2b705bbb43a80": "일치하는 항목이 없습니다.",
   "9918143fb25b59c9": "설정 섹션",
   "37f93cf8a394f529": "검색",
@@ -21176,6 +21216,7 @@
   "0e8e6c1fcc13f183": "이 슬라이드를 표시할 수 없습니다.",
   "b8699141a765d996": "숨겨진 슬라이드",
   "cc8f5047ecbc7757": "이 통합 문서에는 표시되는 시트가 없습니다.",
+  "e89641b1ab544173": "이 시트를 열 수 없습니다.",
   "8884cc0b9558c120": [
     [
       "count",
@@ -21185,7 +21226,6 @@
       }
     ]
   ],
-  "e89641b1ab544173": "이 시트를 열 수 없습니다.",
   "b59e148b58063f63": "이 셀을 표시할 수 없습니다. 다른 영역으로 스크롤해 보세요.",
   "47c6aaf52712cbf0": "이 셀을 표시할 수 없습니다.",
   "949398bd7daa657e": "미리 보기 크기 조정 중...",
