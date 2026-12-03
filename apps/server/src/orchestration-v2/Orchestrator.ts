@@ -109,6 +109,7 @@ import {
 } from "./contextBoundary.ts";
 import { isPlaceholderThreadTitle } from "./placeholderThreadTitle.ts";
 import { combinePullRequestWatchWakes, type PullRequestWatchWake } from "./pullRequestWatch.ts";
+import { ISSUE_WATCH_MESSAGE_PREFIX, issueWatchPaused } from "./issueWatch.ts";
 import { outputRequestProblem } from "./runOutput.ts";
 import { userFacingDispatchErrorMessage } from "./UserFacingErrors.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
@@ -451,6 +452,16 @@ export class OrchestratorPullRequestWakeHeldError extends Schema.TaggedError<Orc
   }
 }
 
+/** Fork: an earlier issue watch wake still waits in the thread's queue. */
+export class OrchestratorIssueWakeHeldError extends Schema.TaggedError<OrchestratorIssueWakeHeldError>()(
+  "OrchestratorIssueWakeHeldError",
+  { commandId: CommandId, threadId: ThreadId },
+) {
+  override get message(): string {
+    return "An earlier issue watch wake still waits in the queue.";
+  }
+}
+
 export const OrchestratorV2Error = Schema.Union([
   OrchestratorDispatchError,
   OrchestratorThreadAlreadyExistsError,
@@ -464,6 +475,7 @@ export const OrchestratorV2Error = Schema.Union([
   OrchestratorThreadMovedError,
   OrchestratorThreadAboveModeLimitError,
   OrchestratorPullRequestWakeHeldError,
+  OrchestratorIssueWakeHeldError,
   OrchestratorProviderSelectionBusyError,
   OrchestratorRuntimeModeAboveCeilingError,
 ]);
@@ -750,6 +762,8 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.pull-request-link.sync":
     case "thread.issue.link":
     case "thread.issue.unlink":
+    case "thread.issue.watch":
+    case "thread.issue-watch.sync":
     case "thread.pull-request.watch":
     case "thread.pull-request-watch.sync":
     case "thread.pull-request-watch.checks-reopen":
@@ -4672,6 +4686,62 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     },
   );
 
+  // Rechecked under the lock after the tracker read. Record the watches first so the wake carries them.
+  const dispatchIssueWatchSync = Effect.fn("orchestrationV2.dispatch.issueWatchSync")(function* (
+    command: Extract<OrchestrationV2ServerCommand, { readonly type: "thread.issue-watch.sync" }>,
+    events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+    effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
+  ) {
+    const { thread, runs } = yield* projectionStore
+      .getThreadRecords(command.threadId, ["runs"])
+      .pipe(mapDispatchError(command));
+    const { wake } = command;
+    if (wake !== undefined) {
+      const stale = command.watches.some(
+        (entry) =>
+          (thread.issues ?? []).find((link) => threadIssueKeysEqual(link, entry))?.watch
+            ?.startedAt !== entry.startedAt,
+      );
+      if (stale || issueWatchPaused(thread)) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "The issue watch ended or its thread became inactive while it was read.",
+        });
+      }
+      // The reactor keeps the news and tells all of it once the queued wake has run.
+      if (
+        runs.some(
+          (run) =>
+            run.status === "queued" && run.userMessageId.startsWith(ISSUE_WATCH_MESSAGE_PREFIX),
+        )
+      ) {
+        return yield* new OrchestratorIssueWakeHeldError({
+          commandId: command.commandId,
+          threadId: command.threadId,
+        });
+      }
+    }
+    yield* dispatchThreadMutation(command, events, effects);
+    if (wake === undefined) return;
+    yield* dispatchMessage(
+      {
+        type: "message.dispatch",
+        commandId: command.commandId,
+        threadId: command.threadId,
+        messageId: wake.messageId,
+        text: wake.text,
+        notification: wake.notification,
+        attachments: [],
+        dispatchMode: { type: "queue_after_active" },
+        createdBy: "agent",
+        creationSource: "server",
+      },
+      events,
+      effects,
+    );
+  });
+
   // Deleted after the share change commits: the files of waiting messages it dismissed or dropped.
   const releaseGuestAttachments = (
     command: { readonly commandId: CommandId; readonly threadId: ThreadId },
@@ -4792,6 +4862,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           | "thread.pull-request-link.sync"
           | "thread.issue.link"
           | "thread.issue.unlink"
+          | "thread.issue.watch"
+          | "thread.issue-watch.sync"
           | "thread.pull-request.watch"
           | "thread.pull-request-watch.sync"
           | "thread.pull-request-watch.checks-reopen"
@@ -5875,6 +5947,38 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             updatedAt: now,
           };
         }
+        case "thread.issue.watch": {
+          const links = thread.issues ?? [];
+          const existing = links.find((link) => threadIssueKeysEqual(link, command));
+          if (existing === undefined || (existing.watch !== undefined) === command.watching) {
+            return thread;
+          }
+          const { watch: _, ...unwatched } = existing;
+          return {
+            ...thread,
+            issues: links.map((link) =>
+              link !== existing
+                ? link
+                : command.watching
+                  ? { ...unwatched, watch: { startedAt: DateTime.formatIso(now), seen: null } }
+                  : unwatched,
+            ),
+            updatedAt: now,
+          };
+        }
+        case "thread.issue-watch.sync": {
+          let changed = false;
+          const issues = (thread.issues ?? []).map((link) => {
+            const entry = command.watches.find((candidate) =>
+              threadIssueKeysEqual(candidate, link),
+            );
+            if (entry === undefined || link.watch?.startedAt !== entry.startedAt) return link;
+            changed = true;
+            const { watch: _, ...unwatched } = link;
+            return entry.watch === null ? unwatched : { ...unwatched, watch: entry.watch };
+          });
+          return changed ? { ...thread, issues } : thread;
+        }
         case "thread.pull-request-watch.checks-reopen": {
           const linked = threadPullRequestsOf(thread);
           if (!linked.some((link) => link.watch?.checksPending !== undefined)) return thread;
@@ -6066,6 +6170,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           };
       }
     })();
+    if (
+      (command.type === "thread.issue.watch" || command.type === "thread.issue-watch.sync") &&
+      updatedThread === thread
+    ) {
+      return;
+    }
     if (command.type === "thread.pull-request-watch.checks-reopen") {
       if (updatedThread === thread) return;
       yield* emit(
@@ -6146,6 +6256,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           return "thread.pull-request-synced" as const;
         case "thread.issue.link":
         case "thread.issue.unlink":
+        case "thread.issue.watch":
+        case "thread.issue-watch.sync":
           return "thread.issue-synced" as const;
         case "thread.runtime-mode.set":
           return "thread.runtime-mode-updated" as const;
@@ -17189,6 +17301,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "thread.pull-request-link.sync":
       case "thread.issue.link":
       case "thread.issue.unlink":
+      case "thread.issue.watch":
       case "thread.pull-request.sync":
       case "thread.title.regeneration.complete":
       case "thread.workspace.move":
@@ -17224,6 +17337,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         break;
       case "thread.pull-request-watch.sync":
         yield* dispatchPullRequestWatchSync(command, events, effects);
+        break;
+      case "thread.issue-watch.sync":
+        yield* dispatchIssueWatchSync(command, events, effects);
         break;
       case "thread.guest-share.open":
       case "thread.guest-share.redeem":

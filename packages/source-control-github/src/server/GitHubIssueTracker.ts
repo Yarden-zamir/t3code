@@ -380,10 +380,27 @@ export const make = Effect.gen(function* () {
         statusRead,
       );
       if (detail === null) return yield* notFound("getIssue");
+      const subIssues = "subIssues" in raw ? raw.subIssues.nodes : null;
       return {
         ...detail,
         labels: [...detail.labels, ...moreLabels],
         assignees: [...detail.assignees, ...moreAssignees],
+        ...(subIssues === null
+          ? {}
+          : {
+              children: subIssues.flatMap((child) =>
+                child === null
+                  ? []
+                  : [
+                      {
+                        key: String(child.number),
+                        displayKey: `#${child.number}`,
+                        title: child.title,
+                        url: child.url,
+                      },
+                    ],
+              ),
+            }),
       };
     }),
 

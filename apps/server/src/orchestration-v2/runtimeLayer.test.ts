@@ -24,6 +24,7 @@ import {
   ContextTransferId,
   EnvironmentId,
   EventId,
+  IssueOperationError,
   IssueTrackerKind,
   MessageId,
   NodeId,
@@ -93,6 +94,8 @@ import * as EventStore from "./EventStore.ts";
 import * as ProjectionReplay from "./testkit/ProjectionReplay.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as PullRequestWatchReactor from "./PullRequestWatchReactor.ts";
+import * as IssueWatchReactor from "./IssueWatchReactor.ts";
+import * as IssueService from "../issue/IssueService.ts";
 import { PULL_REQUEST_WATCH_WAKE_LIMIT, pullRequestWakeMessagePrefix } from "./pullRequestWatch.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as PullRequestWatchService from "../pullRequest/PullRequestWatchService.ts";
@@ -5613,6 +5616,86 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         ["#15: merged, stopped watching"],
       );
       assert.include(wakes[0]!.text, "merged into main by juliusmarminge as 3b2f958");
+    }),
+  );
+
+  it.effect("stops an issue watch with one wake after repeated read failures", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const threadId = ThreadId.make("runtime-issue-watch-unreadable");
+      const projectId = ProjectId.make("issue-watch-unreadable-project");
+      yield* seedProject({
+        projectId,
+        title: "Issue watch",
+        workspaceRoot: "/workspace/issue-watch",
+        defaultModelSelection: null,
+        createdAt: "2026-10-01T00:00:00.000Z",
+      });
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("issue-watch-unreadable-create"),
+        threadId,
+        projectId,
+        title: "Issue watch",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+      });
+      const issue = {
+        tracker: IssueTrackerKind.make("jira"),
+        host: "jira.example.com",
+        scope: "OPS",
+        key: "OPS-7",
+      };
+      yield* orchestrator.dispatch({
+        type: "thread.issue.link",
+        commandId: CommandId.make("issue-watch-unreadable-link"),
+        threadId,
+        ...issue,
+        projectId,
+        url: "https://jira.example.com/browse/OPS-7",
+        displayKey: "OPS-7",
+        title: "Rotate the keys",
+        source: "agent",
+      });
+      yield* orchestrator.dispatch({
+        type: "thread.issue.watch",
+        commandId: CommandId.make("issue-watch-unreadable-watch"),
+        threadId,
+        ...issue,
+        watching: true,
+      });
+      const reactor = yield* IssueWatchReactor.make.pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            NodeServices.layer,
+            NodeCrypto.layer,
+            Layer.mock(IssueService.IssueService)({
+              detail: () =>
+                Effect.fail(new IssueOperationError({ operation: "detail", detail: "down" })),
+              changedWithin: () => Effect.succeed(null),
+            }),
+          ),
+        ),
+      );
+      // A watch never read is read every sweep, so each sweep counts one failure.
+      for (let sweep = 1; sweep < IssueWatchReactor.ISSUE_WATCH_READ_FAILURE_LIMIT; sweep++)
+        yield* reactor.sweep;
+      assert.isDefined((yield* orchestrator.getThreadShell(threadId))?.issues?.[0]?.watch);
+      yield* reactor.sweep;
+
+      assert.isUndefined((yield* orchestrator.getThreadShell(threadId))?.issues?.[0]?.watch);
+      const wakes = (yield* orchestrator.getThreadRecords(threadId, ["messages"])).messages.filter(
+        (message) => message.notification != null,
+      );
+      assert.deepEqual(
+        wakes.map((message) => message.notification?.summary),
+        ["OPS-7: stopped watching, could not read it"],
+      );
     }),
   );
 

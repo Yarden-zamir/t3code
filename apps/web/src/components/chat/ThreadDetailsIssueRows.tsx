@@ -1,13 +1,15 @@
 import { threadIssueKeyOf, type ScopedThreadRef, type ThreadIssueLink } from "@t3tools/contracts";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { useGT, useLocale, plural, part } from "gt-react";
-import { MessageSquareIcon } from "lucide-react";
+import { T, useGT, useLocale, plural, part } from "gt-react";
+import { EyeIcon, EyeOffIcon, MessageSquareIcon } from "lucide-react";
 import { useState, type MouseEvent } from "react";
 
 import { cn } from "~/lib/utils";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useServerConfigs } from "~/state/entities";
 import { useLinkedIssueDetail } from "~/state/issues";
+import { threadEnvironment } from "~/state/threads";
+import { useAtomCommand } from "~/state/use-atom-command";
 
 import {
   IssueGlyph,
@@ -24,6 +26,7 @@ import {
   PullRequestActorLabel,
 } from "../pullRequest/pullRequestPresentation";
 import { ThreadDetailsControl, ThreadDetailsMoreButton } from "./ThreadDetailsControl";
+import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 function LinkedIssueRow({
@@ -32,12 +35,15 @@ function LinkedIssueRow({
   compact,
   mountScope,
   onOpen,
+  onSetWatching,
 }: {
   link: ThreadIssueLink;
   threadRef: ScopedThreadRef;
   compact: boolean;
   mountScope: "thread-details" | "linked-items" | "sidebar-tooltip";
   onOpen: (() => void) | undefined;
+  /** Absent where the row cannot hold controls, as in a tooltip. */
+  onSetWatching: ((watching: boolean) => void) | undefined;
 }) {
   const gt = useGT();
   const locale = useLocale();
@@ -122,6 +128,57 @@ function LinkedIssueRow({
         {comments}
       </>
     ) : null;
+  const watching = link.watch !== undefined;
+  // Watching shows at all times; the way to start shows on hover or focus only.
+  const watchControl =
+    onSetWatching === undefined ? null : (
+      <span
+        className={cn(
+          "flex shrink-0",
+          !watching &&
+            "pointer-events-none opacity-0 group-hover/issue-row:pointer-events-auto group-hover/issue-row:opacity-100 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100",
+        )}
+      >
+        <SharedTooltipTrigger
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-micro"
+              className="group/watch"
+              aria-label={
+                watching
+                  ? gt`Stop watching ${{ key: link.displayKey }}`
+                  : gt`Watch ${{ key: link.displayKey }}`
+              }
+              onClick={(event) => {
+                event.stopPropagation();
+                onSetWatching(!watching);
+              }}
+            />
+          }
+          label={
+            watching ? (
+              <T>
+                Watching: the agent wakes when the status, assignees, comments or child issues
+                change. Click to stop.
+              </T>
+            ) : (
+              <T>Watch for changes: wake the agent when this issue changes.</T>
+            )
+          }
+        >
+          {watching ? (
+            <>
+              <EyeIcon aria-hidden className="size-3.5 group-hover/watch:hidden" />
+              <EyeOffIcon aria-hidden className="hidden size-3.5 group-hover/watch:block" />
+            </>
+          ) : (
+            <EyeIcon aria-hidden className="size-3.5" />
+          )}
+        </SharedTooltipTrigger>
+      </span>
+    );
   const trackerIcon = (
     <trackerPresentation.Icon
       role="img"
@@ -150,7 +207,7 @@ function LinkedIssueRow({
     </>
   );
   return compact ? (
-    <div className="pb-1.5">
+    <div className="group/issue-row pb-1.5">
       <SharedTooltipTrigger
         render={<ThreadDetailsControl part="title" render={<a {...anchorProps} />} />}
         label={
@@ -171,18 +228,19 @@ function LinkedIssueRow({
         </span>
         {trackerIcon}
         {status}
+        {watchControl}
       </div>
     </div>
   ) : (
-    <a
-      {...anchorProps}
-      className={cn(
-        PULL_REQUEST_ROW_CLASS,
-        "px-2 hover:bg-accent/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-      )}
-    >
-      {lines}
-    </a>
+    <div className={cn(PULL_REQUEST_ROW_CLASS, "group/issue-row px-2 hover:bg-accent/60")}>
+      <a
+        {...anchorProps}
+        className="flex min-w-0 flex-1 items-center gap-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      >
+        {lines}
+      </a>
+      {watchControl}
+    </div>
   );
 }
 
@@ -200,6 +258,7 @@ export function ThreadDetailsIssueRows({
   onOpen?: () => void;
 }) {
   const [expandedThread, setExpandedThread] = useState<string | null>(null);
+  const watch = useAtomCommand(threadEnvironment.watchIssue, { reportFailure: true });
   const threadKey = scopedThreadKey(threadRef);
   const expanded = expandedThread === threadKey;
   const row = (link: ThreadIssueLink) => (
@@ -210,6 +269,22 @@ export function ThreadDetailsIssueRows({
       compact={compact}
       mountScope={mountScope}
       onOpen={onOpen}
+      onSetWatching={
+        mountScope === "sidebar-tooltip"
+          ? undefined
+          : (watching) =>
+              void watch({
+                environmentId: threadRef.environmentId,
+                input: {
+                  threadId: threadRef.threadId,
+                  tracker: link.tracker,
+                  host: link.host,
+                  scope: link.scope,
+                  key: link.key,
+                  watching,
+                },
+              })
+      }
     />
   );
   const [first, ...rest] = links;

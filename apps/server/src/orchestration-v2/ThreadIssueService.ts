@@ -8,6 +8,7 @@
 import {
   CommandId,
   threadIssueKeysEqual,
+  type IssueDetail,
   type IssueLinkedThreadsResult,
   type IssueOperationError,
   type IssueRef,
@@ -22,6 +23,7 @@ import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { listLinkedIssueThreads } from "../issue/linkedThreads.ts";
+import { evaluateIssueWatch } from "./issueWatch.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 
 export interface LinkThreadIssueInput {
@@ -48,6 +50,22 @@ export class ThreadIssueService extends Context.Service<
     readonly unlink: (
       input: UnlinkThreadIssueInput,
     ) => Effect.Effect<{ readonly wasLinked: boolean }, Orchestrator.OrchestratorV2Error>;
+    /** Starts or stops a linked issue's watch. Null when the issue is not linked to the thread. */
+    readonly setWatching: (input: {
+      readonly threadId: ThreadId;
+      readonly key: ThreadIssueKey;
+      readonly watching: boolean;
+    }) => Effect.Effect<{ readonly wasWatching: boolean } | null, Orchestrator.OrchestratorV2Error>;
+    /**
+     * After the thread's agent changed the issue through T3 Code, its watch takes `detail`, read
+     * after the change, as seen, so the agent is not woken by its own edit. A close it made ends
+     * the watch quietly.
+     */
+    readonly absorbOwnEdit: (input: {
+      readonly threadId: ThreadId;
+      readonly key: ThreadIssueKey;
+      readonly detail: IssueDetail;
+    }) => Effect.Effect<void, Orchestrator.OrchestratorV2Error>;
     /** Every thread the issue is linked to, most recently active first. */
     readonly linkedThreads: (
       key: ThreadIssueKey,
@@ -112,10 +130,62 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const linkOf = (threadId: ThreadId, key: ThreadIssueKey) =>
+    orchestrator
+      .getThreadShell(threadId)
+      .pipe(
+        Effect.map((thread) => thread?.issues?.find((link) => threadIssueKeysEqual(link, key))),
+      );
+
+  const setWatching: ThreadIssueService["Service"]["setWatching"] = Effect.fn(
+    "ThreadIssueService.setWatching",
+  )(function* (input) {
+    const link = yield* linkOf(input.threadId, input.key);
+    if (link === undefined) return null;
+    const wasWatching = link.watch !== undefined;
+    if (wasWatching !== input.watching) {
+      yield* orchestrator.dispatch({
+        type: "thread.issue.watch",
+        commandId: yield* commandId("watch", input.threadId),
+        threadId: input.threadId,
+        tracker: link.tracker,
+        host: link.host,
+        scope: link.scope,
+        key: link.key,
+        watching: input.watching,
+      });
+    }
+    return { wasWatching };
+  });
+
+  const absorbOwnEdit: ThreadIssueService["Service"]["absorbOwnEdit"] = Effect.fn(
+    "ThreadIssueService.absorbOwnEdit",
+  )(function* (input) {
+    const link = yield* linkOf(input.threadId, input.key);
+    const watch = link?.watch;
+    if (link === undefined || watch === undefined) return;
+    const report = evaluateIssueWatch(watch, input.detail);
+    yield* orchestrator.dispatch({
+      type: "thread.issue-watch.sync",
+      commandId: yield* commandId("watch-absorb", input.threadId),
+      threadId: input.threadId,
+      watches: [
+        {
+          tracker: link.tracker,
+          host: link.host,
+          scope: link.scope,
+          key: link.key,
+          startedAt: watch.startedAt,
+          watch: report.ended ? null : { startedAt: watch.startedAt, seen: report.seen },
+        },
+      ],
+    });
+  });
+
   const linkedThreads: ThreadIssueService["Service"]["linkedThreads"] = (key) =>
     listLinkedIssueThreads(key).pipe(Effect.provideService(SqlClient.SqlClient, sql));
 
-  return ThreadIssueService.of({ link, unlink, linkedThreads });
+  return ThreadIssueService.of({ link, unlink, setWatching, absorbOwnEdit, linkedThreads });
 });
 
 export const layer = Layer.effect(ThreadIssueService, make);

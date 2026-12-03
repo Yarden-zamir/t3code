@@ -55,6 +55,7 @@ function listThreadIssues(
       source: link.source,
       displayKey: link.displayKey,
       title: link.title,
+      watching: link.watch !== undefined,
     })),
   };
 }
@@ -172,6 +173,60 @@ const make = Effect.gen(function* () {
       ? Effect.failCause(cause as Cause.Cause<never>)
       : Effect.fail(new IssueLinkFailedError({ cause }));
 
+  /** The caller's own edit through T3 does not wake its issue watch. Never fails the write. */
+  const absorbOwnEdit = Effect.fn("IssuesToolkit.absorbOwnEdit")(
+    function* (target: ResolvedTarget) {
+      const thread = yield* callerThread();
+      if (thread?.issues?.find((link) => threadIssueKeysEqual(link, target))?.watch === undefined) {
+        return;
+      }
+      const detail = yield* issues.detail({ ...refOf(target), refresh: true });
+      yield* threadIssues.absorbOwnEdit({ threadId: thread.id, key: target, detail });
+    },
+    Effect.catchCause((cause) =>
+      Cause.hasInterruptsOnly(cause)
+        ? Effect.interrupt
+        : Effect.logWarning("issue watch could not take the agent's own edit", { cause }),
+    ),
+  );
+
+  /** Links the issue first when watching it, as `link_issue` would. */
+  const setWatching = Effect.fn("IssuesToolkit.setWatching")(function* (
+    input: IssueTargetInput & { readonly threadId?: ThreadId | undefined },
+    watching: boolean,
+  ) {
+    const thread = yield* requireThread(input.threadId);
+    const target: ResolvedTarget = yield* resolveTarget({
+      ...input,
+      projectId: input.projectId ?? thread.projectId,
+    });
+    const existing = (thread.issues ?? []).find((link) => threadIssueKeysEqual(link, target));
+    let url = existing?.url ?? target.url;
+    if (existing === undefined) {
+      if (!watching) return { ...identityOf(target), wasWatching: false };
+      const issue = target.issue ?? (yield* issues.linkMetadata(refOf(target)));
+      url = target.url ?? issue.url;
+      yield* threadIssues
+        .link({
+          threadId: thread.id,
+          ref: refOf(target),
+          url,
+          displayKey: issue.displayKey,
+          title: issue.title,
+          source: "agent",
+        })
+        .pipe(Effect.catchCause(linkFailure));
+    }
+    const result = yield* threadIssues
+      .setWatching({ threadId: thread.id, key: target, watching })
+      .pipe(Effect.catchCause(linkFailure));
+    return {
+      ...identityOf(target),
+      ...(url === null ? {} : { url }),
+      wasWatching: result?.wasWatching ?? false,
+    };
+  });
+
   /** A tool that changes `threadId`, or the caller's own thread when it is omitted. */
   const writesThread = <P extends { readonly threadId?: ThreadId | undefined }, A, E, R>(
     handle: (params: P) => Effect.Effect<A, E, R>,
@@ -279,6 +334,7 @@ const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const target = yield* resolveTarget(input);
         yield* issues.comment({ ...refOf(target), body: input.body, audience: input.audience });
+        yield* absorbOwnEdit(target);
         return identityOf(target);
       }),
     ),
@@ -289,6 +345,7 @@ const make = Effect.gen(function* () {
           ...refOf(target),
           state: input.state,
         });
+        yield* absorbOwnEdit(target);
         return identityOf(target);
       }),
     ),
@@ -302,6 +359,7 @@ const make = Effect.gen(function* () {
           ...(input.labels === undefined ? {} : { labels: input.labels }),
           ...(input.assignees === undefined ? {} : { assignees: input.assignees }),
         });
+        yield* absorbOwnEdit(target);
         return identityOf(target);
       }),
     ),
@@ -343,6 +401,8 @@ const make = Effect.gen(function* () {
         return { ...identityOf(target), url: existing.url, wasLinked };
       }),
     ),
+    watch_issue: writesThread((input) => setWatching(input, true)),
+    unwatch_issue: writesThread((input) => setWatching(input, false)),
     list_thread_issues: McpToolAccess.reads((input) =>
       requireThread(input.threadId).pipe(Effect.map(listThreadIssues)),
     ),

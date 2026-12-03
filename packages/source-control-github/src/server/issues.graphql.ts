@@ -1196,6 +1196,13 @@ export const PlanningStatusConnection = Schema.Struct({
 })
 export interface PlanningStatusConnection extends Schema.Struct.Type<typeof PlanningStatusConnection.fields> {}
 
+/** The connection type for Issue. */
+export const IssueConnection = Schema.Struct({
+  /** A list of nodes. */
+  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(IssueLinkMetadataRepositoryIssueIssue)))
+})
+export interface IssueConnection extends Schema.Struct.Type<typeof IssueConnection.fields> {}
+
 /** An Issue is a place to discuss ideas, enhancements, tasks, and bugs for a project. */
 export const IssueDetailWithStatusRepositoryIssueIssue = Schema.Struct({
   ...IssueDetailFields.fields,
@@ -1209,7 +1216,9 @@ export const IssueDetailWithStatusRepositoryIssueIssue = Schema.Struct({
    * available in the repository. Issue statuses are in preview and only available
    * to accounts enrolled in the preview.
    */
-  status: Schema.NullOr(PlanningStatusFields)
+  status: Schema.NullOr(PlanningStatusFields),
+  /** A list of sub-issues associated with the Issue. */
+  subIssues: IssueConnection
 })
 export interface IssueDetailWithStatusRepositoryIssueIssue extends Schema.Struct.Type<typeof IssueDetailWithStatusRepositoryIssueIssue.fields> {}
 
@@ -1239,7 +1248,7 @@ export const IssueDetailWithStatus = GraphQL.query("IssueDetailWithStatus", {
     ],
     selections: [
       { name: "viewer", body: ["{login}"] },
-      { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){viewerPermission planningStatuses(first:50){nodes{...PlanningStatusFields}}issue(number:$", "number", "){...IssueDetailFields viewerCanSetStatus status{...PlanningStatusFields}}}"] }
+      { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){viewerPermission planningStatuses(first:50){nodes{...PlanningStatusFields}}issue(number:$", "number", "){...IssueDetailFields viewerCanSetStatus status{...PlanningStatusFields}subIssues(first:100){nodes{number title url}}}}"] }
     ],
     fragments: [
       { name: "PlanningStatusFields", body: ["on PlanningStatus{id name category{key state stateReason}}"] },
