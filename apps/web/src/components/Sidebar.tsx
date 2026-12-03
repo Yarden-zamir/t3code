@@ -1777,7 +1777,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         return (
           thread !== null &&
           thread.settledOverride !== "settled" &&
-          !effectiveSnoozed(thread, { now })
+          !forkEffectiveSnoozed(thread, { now })
         );
       });
       if (nextRef) navigateToThread(nextRef);
