@@ -53,6 +53,8 @@ export interface McpProviderSessionConfig {
   readonly providerInstanceId: ProviderInstanceId;
   readonly endpoint: string;
   readonly authorizationHeader: string;
+  /** Fork: a kitshn attestation of the thread for `KITSHN_ATTEST`; absent without a kitshn daemon. */
+  readonly kitshnAttest?: string;
   /** Omit preview_* instructions when the user withholds agent browser access. */
   readonly browserToolsAvailable: boolean;
   readonly capabilities?: ReadonlySet<string>;

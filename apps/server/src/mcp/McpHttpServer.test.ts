@@ -25,7 +25,6 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
 import * as Logger from "effect/Logger";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -1604,14 +1603,6 @@ it.effect("admits provider and OAuth client credentials and points only clients 
         "provider-session",
         "client:session-1",
       ]);
-      // Fork: only a thread's own credential reaches the kitshn daemon as that thread.
-      expect(
-        seen.map((scope) =>
-          scope.thread?.authorization === undefined
-            ? undefined
-            : Redacted.value(scope.thread.authorization),
-        ),
-      ).toEqual([`Bearer ${providerToken}`, undefined]);
 
       const missing = yield* call(undefined);
       expect(missing.status).toBe(401);

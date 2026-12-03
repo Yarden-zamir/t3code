@@ -16,7 +16,6 @@ import * as Context from "effect/Context";
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as Redacted from "effect/Redacted";
 import type { McpToolExposureMode } from "@t3tools/provider-core/server/mcpSession";
 import { formatThreadV2Link } from "@t3tools/shared/threadAddress";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
@@ -38,12 +37,6 @@ export interface McpThreadCaller {
   readonly providerInstanceId: ProviderInstanceId;
   /** A delegated child task; its parent owns the work it hands back. */
   readonly subagent?: boolean;
-  /**
-   * Fork: the `Authorization` value of a request that this thread's own MCP credential made. It
-   * lives on the thread, so a scope rebuilt for another thread drops it. The kitshn tools pass it
-   * to the kitshn daemon as `KITSHN_ATTEST`, and the daemon asks this server about it (K-1752).
-   */
-  readonly authorization?: Redacted.Redacted<string> | undefined;
 }
 
 export interface McpClientCaller {

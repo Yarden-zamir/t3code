@@ -20,12 +20,9 @@ const state = (overrides: Partial<MachineMapClientState>): MachineMapClientState
   connection: {
     status: "registered",
     detail: null,
-    restartedAt: null,
     reachedMachines: 0,
     linkProxy: false,
-    syncedAt: null,
-    paused: false,
-    problems: [],
+    cardError: null,
   },
   ...overrides,
 });

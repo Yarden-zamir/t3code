@@ -1,90 +1,57 @@
 /**
- * Fork: the only module that knows how T3 reaches kitshn. It runs the machine's kitshn 2 CLI, which
- * forwards each call through the local kitshn daemon. The daemon adds the machine identity and asks
- * this T3 who holds the thread token in `KITSHN_ATTEST` (K-1752), so an agent never holds a kitshn
- * token.
+ * Fork: runs the machine's kitshn 3 CLI. A call of an agent runs as that agent's thread: T3 asks
+ * the daemon for an attestation of the thread subject and passes it in `KITSHN_ATTEST`, so the CLI
+ * calls kitshn as that subject and never as the whole machine (kitshn
+ * packages/daemon/src/v3/machine-cli.ts).
  */
-import { legacyProtocol } from "@kitshn/local";
-import { TrimmedNonEmptyString } from "@t3tools/contracts";
 import {
   KITSHN_ATTEST_ENV,
   THREAD_CREDENTIAL_AUTHORIZATION_ENV,
 } from "@t3tools/provider-core/server/forkThreadCredential";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
-import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import * as ProcessRunner from "../../processRunner.ts";
+import * as KitshnConnection from "./KitshnConnection.ts";
 
-/** The documented install path of kitshn 2. It goes before PATH, where KitSHn 1 can come first. */
-const KITSHN_2_HOME_PATH = [".local", "bin", "kitshn"] as const;
-// A little above the daemon's own 120-second call limit, so its error reaches the agent first.
-const RUN_TIMEOUT = "150 seconds";
-/** How long a call that waits for an approval runs before T3 stops it, like `machine_exec`. */
-const APPROVAL_WAIT = "60 seconds";
-// KitSHn 1 starts through `uv run`, which can take a while the first time.
+/** The documented install path of kitshn. It goes before PATH, where KitSHn 1 can come first. */
+const KITSHN_HOME_PATH = [".local", "bin", "kitshn"] as const;
+const DEFAULT_RUN_TIMEOUT = Duration.seconds(150);
 const VERSION_TIMEOUT = "30 seconds";
 // The server env can hold the credentials of an agent shell that started it; kitshn skips "".
 const NO_CREDENTIAL = { [THREAD_CREDENTIAL_AUTHORIZATION_ENV]: "", [KITSHN_ATTEST_ENV]: "" };
-const BEARER = "Bearer ";
 
-/** The answer of `kitshn version --json` of kitshn 2. KitSHn 1 has no such command. */
-const Kitshn2Version = Schema.Struct({
+/** kitshn `EXIT.asked`: the op waits for an approver, and stderr names the /ask link. */
+export const ASKED_EXIT_CODE = 3;
+
+/** The answer of `kitshn version --json` of kitshn 3 (kitshn packages/daemon/src/v3/main.ts). */
+const Kitshn3Version = Schema.Struct({
   product: Schema.Literal("kitshn"),
-  generation: Schema.Literal(2),
+  generation: Schema.Literal(3),
   version: Schema.String,
-  /** K-724: unknown, because a value that is not a string refuses instead of hiding kitshn 2. */
-  protocol: Schema.optional(Schema.Unknown),
+  protocol: Schema.String,
 });
-const decodeKitshn2Version = Schema.decodeUnknownOption(Schema.fromJsonString(Kitshn2Version));
+const decodeKitshn3Version = Schema.decodeUnknownOption(Schema.fromJsonString(Kitshn3Version));
 
-/** K-724: a kitshn 2 before K-724 names no protocol, which reads as 2.0.0. */
-const protocolOrLegacy = (protocol: unknown) =>
-  protocol === undefined ? legacyProtocol(2) : typeof protocol === "string" ? protocol : "none";
+/** The thread subject of an attestation: no `/` and no whitespace (kitshn core/attest.ts). */
+export const threadSubject = (threadId: string) => `thread-${threadId}`;
 
-/** The machine's kitshn 2 binary and the protocol that its `version --json` names. */
-export interface KitshnBinary {
-  readonly path: string;
-  readonly protocol: string;
-}
-
-/** The last stderr line that is not a `waiting:` note of a call that waits for the owner. */
+/** The last stderr line that is not empty. */
 export const lastLine = (stderr: string) =>
   stderr
     .split("\n")
     .map((line) => line.trim())
-    .findLast((line) => line !== "" && !line.startsWith("waiting:"));
-
-/** With `--json`, a call that waits for an approval prints this line on stdout before its answer. */
-const WaitingLine = Schema.Struct({
-  outcome: Schema.Literal("waiting"),
-  proposalId: TrimmedNonEmptyString,
-  circle: Schema.optional(Schema.String),
-  expiresAt: Schema.optional(Schema.Number),
-});
-export type WaitingLine = typeof WaitingLine.Type;
-const decodeWaitingLine = Schema.decodeUnknownOption(Schema.fromJsonString(WaitingLine));
-
-/** The last waiting line of a `--json` stdout, and the stdout without the waiting lines. */
-export const splitWaiting = (stdout: string) => {
-  let waiting = Option.none<WaitingLine>();
-  const rest = stdout.split("\n").filter((line) => {
-    const decoded = decodeWaitingLine(line);
-    if (Option.isSome(decoded)) waiting = decoded;
-    return Option.isNone(decoded);
-  });
-  return { waiting, rest: rest.join("\n") };
-};
+    .findLast((line) => line !== "");
 
 export class KitshnCliError extends Schema.TaggedError<KitshnCliError>()("KitshnCliError", {
-  reason: Schema.Literals(["not_installed", "not_kitshn_2", "run_failed"]),
+  reason: Schema.Literals(["not_installed", "not_kitshn_3", "run_failed", "timed_out"]),
   message: Schema.String,
 }) {}
 
@@ -94,19 +61,21 @@ export interface KitshnCliOutput {
   readonly stderr: string;
 }
 
-/** `exitCode` "waiting": the call waited for an approval for `APPROVAL_WAIT`, so T3 stopped it. */
-export interface KitshnCliRunOutput extends Omit<KitshnCliOutput, "exitCode"> {
-  readonly exitCode: number | "waiting";
+export interface KitshnCliRunOptions {
+  readonly timeout?: Duration.Duration;
+  /** Each stdout chunk as it comes, for a stream op. */
+  readonly onStdout?: (chunk: Uint8Array) => void;
 }
 
 export class KitshnCli extends Context.Service<
   KitshnCli,
   {
-    /** Runs `kitshn <args>` of kitshn 2 as the thread that `threadAuthorization` belongs to. */
+    /** Runs `kitshn <args>` as the attested `subject`. A timeout fails. */
     readonly run: (
       args: ReadonlyArray<string>,
-      threadAuthorization: Redacted.Redacted<string>,
-    ) => Effect.Effect<KitshnCliRunOutput, KitshnCliError>;
+      subject: string,
+      options?: KitshnCliRunOptions,
+    ) => Effect.Effect<KitshnCliOutput, KitshnCliError | KitshnConnection.KitshnRequestError>;
     /**
      * K-602: `kitshn join <code> --server <server>` as the server user, which joins this machine
      * and starts its daemon. Its output, or the reason that it failed.
@@ -115,8 +84,6 @@ export class KitshnCli extends Context.Service<
       readonly code: string;
       readonly server: string;
     }) => Effect.Effect<KitshnCliOutput, KitshnCliError>;
-    /** The machine's kitshn 2 binary, after its version check. */
-    readonly binary: Effect.Effect<KitshnBinary, KitshnCliError>;
   }
 >()("t3/fork/kitshn/KitshnCli") {}
 
@@ -127,10 +94,11 @@ const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const runner = yield* ProcessRunner.ProcessRunner;
-  /** Per path and mtime, so an update or a new install is checked again. The protocol, or null. */
-  const checked = new Map<string, string | null>();
+  const kitshn = yield* KitshnConnection.KitshnConnection;
+  /** Per path and mtime, so an update or a new install is checked again. */
+  const checked = new Map<string, boolean>();
 
-  /** `~/.local/bin/kitshn`, then each `kitshn` on PATH (POSIX only), which the server reads from the login shell at start. */
+  /** `~/.local/bin/kitshn`, then each `kitshn` on PATH, which the server reads from the login shell at start. */
   const candidates = Effect.gen(function* () {
     const home = yield* HostProcess.HomeDirectory;
     const env = yield* HostProcess.Environment;
@@ -144,7 +112,7 @@ const make = Effect.gen(function* () {
           "kitshn",
           name,
         )
-      : path.join(home, ...KITSHN_2_HOME_PATH);
+      : path.join(home, ...KITSHN_HOME_PATH);
     // A relative entry would make the spawn search PATH again, so the checked file may not run.
     const pathDirectories = (env.PATH ?? env.Path ?? "")
       .split(windows ? ";" : ":")
@@ -157,13 +125,12 @@ const make = Effect.gen(function* () {
     };
   });
 
-  /** The protocol of a kitshn 2 binary, or null for any other file. */
-  const kitshn2Protocol = Effect.fn("KitshnCli.kitshn2Protocol")(function* (
+  const isKitshn3 = Effect.fn("KitshnCli.isKitshn3")(function* (
     binary: string,
     mtime: Option.Option<Date>,
   ) {
     const key = Option.map(mtime, (date) => `${binary}\0${date.getTime()}`);
-    if (Option.isSome(key) && checked.has(key.value)) return checked.get(key.value) ?? null;
+    if (Option.isSome(key) && checked.has(key.value)) return checked.get(key.value) === true;
     const output = yield* runner
       .run({
         command: binary,
@@ -172,11 +139,10 @@ const make = Effect.gen(function* () {
         timeout: VERSION_TIMEOUT,
       })
       .pipe(Effect.option);
-    const decoded =
-      Option.isSome(output) && output.value.code === 0
-        ? decodeKitshn2Version(output.value.stdout)
-        : Option.none();
-    const result = Option.isSome(decoded) ? protocolOrLegacy(decoded.value.protocol) : null;
+    const result =
+      Option.isSome(output) &&
+      output.value.code === 0 &&
+      Option.isSome(decodeKitshn3Version(output.value.stdout));
     if (Option.isSome(key)) checked.set(key.value, result);
     return result;
   });
@@ -189,90 +155,68 @@ const make = Effect.gen(function* () {
       if (Option.isNone(info) || info.value.type !== "File") continue;
       // Windows has no execute bit; the `.exe` name marks a program there.
       if (!windows && (info.value.mode & 0o111) === 0) continue;
-      const protocol = yield* kitshn2Protocol(candidate, info.value.mtime);
-      if (protocol !== null) return { path: candidate, protocol } satisfies KitshnBinary;
+      if (yield* isKitshn3(candidate, info.value.mtime)) return candidate;
       refused.push(candidate);
     }
     return yield* refused.length === 0
-      ? fail("not_installed", "This machine has no kitshn 2. Join it to kitshn.")
+      ? fail("not_installed", "This machine has no kitshn 3. Join it to kitshn.")
       : fail(
-          "not_kitshn_2",
-          `This machine has no kitshn 2. Join it to kitshn. Found, but not kitshn 2: ${refused.join(", ")}.`,
+          "not_kitshn_3",
+          `This machine has no kitshn 3. Install kitshn 3. Found, but not kitshn 3: ${refused.join(", ")}.`,
         );
   });
 
-  const run: KitshnCli["Service"]["run"] = Effect.fn("KitshnCli.run")(
-    function* (args, threadAuthorization) {
-      const { path: command } = yield* binary;
-      const header = Redacted.value(threadAuthorization);
-      const token = header.startsWith(BEARER) ? header.slice(BEARER.length) : header;
-      const waiting = yield* Deferred.make<void>();
-      const decoder = new TextDecoder();
-      let stdout = "";
-      const exited = runner
-        .run({
-          command,
-          args,
-          env: { ...NO_CREDENTIAL, [KITSHN_ATTEST_ENV]: `t3:${token}` },
-          timeout: RUN_TIMEOUT,
-          timeoutBehavior: "timedOutResult",
-          onStdoutChunk: (chunk) => {
-            stdout += decoder.decode(chunk, { stream: true });
-            if (Option.isSome(splitWaiting(stdout).waiting)) {
-              Deferred.doneUnsafe(waiting, Effect.void);
-            }
-          },
-        })
-        .pipe(
-          Effect.mapError((error) =>
-            fail("run_failed", `kitshn at ${command} did not run: ${error._tag}.`),
-          ),
-          Effect.flatMap((output) =>
-            output.timedOut || output.code === null
-              ? Effect.fail(
-                  fail(
-                    "run_failed",
-                    `kitshn did not finish in ${RUN_TIMEOUT}. The kitshn daemon gives each call 120 seconds.`,
-                  ),
-                )
-              : Effect.succeed<KitshnCliRunOutput>({
-                  exitCode: Number(output.code),
-                  stdout: output.stdout,
-                  stderr: output.stderr,
-                }),
-          ),
-        );
-      // When `stopped` wins, the race interrupts the run, and that ends the CLI.
-      const stopped = Deferred.await(waiting).pipe(
-        Effect.andThen(Effect.sleep(APPROVAL_WAIT)),
-        Effect.map((): KitshnCliRunOutput => ({ exitCode: "waiting", stdout, stderr: "" })),
-      );
-      return yield* Effect.raceFirst(exited, stopped);
-    },
-  );
-
-  const join: KitshnCli["Service"]["join"] = Effect.fn("KitshnCli.join")(function* (input) {
-    const { path: command } = yield* binary;
-    const output = yield* runner
+  const spawn = (
+    command: string,
+    args: ReadonlyArray<string>,
+    env: Readonly<Record<string, string>>,
+    options: KitshnCliRunOptions,
+  ) => {
+    const timeout = options.timeout ?? DEFAULT_RUN_TIMEOUT;
+    return runner
       .run({
         command,
-        args: ["join", input.code, "--server", input.server],
-        env: NO_CREDENTIAL,
-        timeout: RUN_TIMEOUT,
+        args: [...args],
+        env,
+        timeout,
         timeoutBehavior: "timedOutResult",
+        ...(options.onStdout === undefined ? {} : { onStdoutChunk: options.onStdout }),
       })
       .pipe(
         Effect.mapError((error) =>
           fail("run_failed", `kitshn at ${command} did not run: ${error._tag}.`),
         ),
+        Effect.flatMap((output) =>
+          output.timedOut || output.code === null
+            ? Effect.fail(
+                fail("timed_out", `kitshn did not finish in ${Duration.format(timeout)}.`),
+              )
+            : Effect.succeed<KitshnCliOutput>({
+                exitCode: Number(output.code),
+                stdout: output.stdout,
+                stderr: output.stderr,
+              }),
+        ),
       );
-    if (output.timedOut || output.code === null) {
-      return yield* fail("run_failed", `kitshn join did not finish in ${RUN_TIMEOUT}.`);
-    }
-    return { exitCode: Number(output.code), stdout: output.stdout, stderr: output.stderr };
+  };
+
+  const run: KitshnCli["Service"]["run"] = Effect.fn("KitshnCli.run")(function* (
+    args,
+    subject,
+    options = {},
+  ) {
+    const command = yield* binary;
+    const ttlMs = Duration.toMillis(options.timeout ?? DEFAULT_RUN_TIMEOUT) + 60_000;
+    const { token } = yield* kitshn.request({ type: "attest", subject, ttlMs });
+    return yield* spawn(command, args, { ...NO_CREDENTIAL, [KITSHN_ATTEST_ENV]: token }, options);
   });
 
-  return KitshnCli.of({ run, join, binary });
+  const join: KitshnCli["Service"]["join"] = Effect.fn("KitshnCli.join")(function* (input) {
+    const command = yield* binary;
+    return yield* spawn(command, ["join", input.code, "--server", input.server], NO_CREDENTIAL, {});
+  });
+
+  return KitshnCli.of({ run, join });
 });
 
 export const layer = Layer.effect(KitshnCli, make);

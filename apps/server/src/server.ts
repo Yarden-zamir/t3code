@@ -244,7 +244,6 @@ import * as ForkUpdates from "./fork/ForkUpdates.ts";
 import * as BackgroundNetwork from "./fork/BackgroundNetwork.ts";
 import * as MachineExec from "./fork/machineMap/MachineExec.ts";
 import * as MachineExecRoute from "./fork/machineMap/machineExecRoute.ts";
-import * as ThreadIdentity from "./fork/ThreadIdentity.ts";
 import * as KitshnCli from "./fork/kitshn/KitshnCli.ts";
 import * as KitshnGrants from "./fork/kitshn/KitshnGrants.ts";
 import * as KitshnConnection from "./fork/kitshn/KitshnConnection.ts";
@@ -643,7 +642,7 @@ const layerProjectFaviconResolver = ProjectFaviconResolver.layer.pipe(
   Layer.provide(T3ProjectFileLoader.layer),
 );
 
-// Fork: kitshn provider (K-721). One instance of the connection and of the grants: the auth hooks,
+// Fork: the kitshn 3 plugin. One instance of the connection and of the grants: the auth hooks,
 // the guest routes, exec and the provider share them. It shares the session store of the auth
 // layer, so a revocation closes the WebSockets of that session.
 const layerKitshnGrants = KitshnGrants.layer.pipe(
@@ -667,10 +666,8 @@ const layerServerSelfUpdate = ServerSelfUpdate.layer.pipe(Layer.provide(layerDes
 const layerMachineMap = MachineExec.layer.pipe(
   Layer.provideMerge(KitshnSettingsSync.layer),
   Layer.provideMerge(MachinePeers.layer),
-  // The kitshn provider connection; the machine tools send their kitshn requests over it.
+  // The plugin socket connection; the machine tools send their kitshn requests over it.
   Layer.provideMerge(KitshnProvider.layer),
-  // K-1752: the provider attests the thread tokens that agents send with kitshn commands.
-  Layer.provideMerge(ThreadIdentity.layer.pipe(Layer.provide(ProjectionStoreV2.layer))),
   Layer.provideMerge(KitshnCli.layer),
   Layer.provideMerge(MachineHost.layer),
   // Fork: updates from the fork releases.
@@ -706,14 +703,14 @@ const layerScheduledTaskWebhookOrigin = Layer.effect(
   ScheduledTaskWebhookOrigin,
   Effect.gen(function* () {
     const secrets = yield* ServerSecretStore.ServerSecretStore;
-    const kitshnGrants = yield* KitshnGrants.KitshnGrants;
     return Effect.gen(function* () {
       const [relayUrl, tunnelConfig] = yield* Effect.all([
         secrets.get(RELAY_URL_SECRET),
         secrets.get(CLOUD_ENDPOINT_RUNTIME_CONFIG),
       ]).pipe(Effect.orElseSucceed(() => [Option.none(), Option.none()] as const));
-      // Fork: a kitshn-joined machine without T3 Connect still has a public site.
-      const kitshnSiteOrigin = yield* kitshnGrants.siteOrigin;
+      // Fork. Known limit: kitshn 3 serves no T3 site, because T3 exposes no hostname yet. Revisit
+      // when the T3 card gets a kitshn tunnel exposure.
+      const kitshnSiteOrigin = null;
       if (Option.isNone(relayUrl) || Option.isNone(tunnelConfig)) {
         return { relayHookBaseUrl: null, kitshnSiteOrigin };
       }
@@ -1330,7 +1327,7 @@ const layerMakeServer = Layer.unwrap(
           ),
         ).pipe(Layer.provide(NetService.layer))
       : Layer.empty;
-    // Fork: runs `kitshn provider` for the life of the server (K-712: without kitshn 2, it only logs).
+    // Fork: keeps the kitshn 3 plugin registered for the life of the server. Without kitshn 3, it only logs.
     const layerKitshnProvider = Layer.effectDiscard(
       ServerActivation.forkParked(
         Effect.gen(function* () {
@@ -1591,7 +1588,14 @@ const layerMakeServer = Layer.unwrap(
     return layerServerApplication.pipe(
       Layer.provide(CloudLink.layer.pipe(Layer.provideMerge(ConnectReachability.layer))),
       Layer.provideMerge(layerRuntimeServices),
-      Layer.provideMerge(McpSessionRegistry.layer.pipe(Layer.provide(layerServerEnvironment))),
+      Layer.provideMerge(
+        McpSessionRegistry.layer.pipe(
+          Layer.provide(layerServerEnvironment),
+          // Fork: agents get a kitshn attestation of their thread in KITSHN_ATTEST.
+          Layer.provide(layerKitshnGrants),
+          Layer.provide(ServerSecretStore.layer),
+        ),
+      ),
       Layer.provide(layerActivation),
       Layer.provideMerge(
         RelayTracing.layerServerRelayBroker.pipe(Layer.provide(ManagedPolicy.layer)),

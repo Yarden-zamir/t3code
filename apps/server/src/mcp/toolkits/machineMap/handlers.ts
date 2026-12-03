@@ -3,7 +3,6 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
-import { circleListFromState } from "../../../fork/kitshn/kitshnCircles.ts";
 import * as KitshnCli from "../../../fork/kitshn/KitshnCli.ts";
 import * as KitshnConnection from "../../../fork/kitshn/KitshnConnection.ts";
 import * as KitshnGrants from "../../../fork/kitshn/KitshnGrants.ts";
@@ -33,41 +32,22 @@ const refuseMachineCaller = McpInvocationContext.McpInvocationContext.pipe(
 const toFailure = (error: { readonly message: string }) =>
   new OrchestratorMcpFailure({ code: "capability_denied", message: error.message });
 
-const ask = <I extends KitshnConnection.LocalRequestInput>(request: I) =>
-  refuseMachineCaller.pipe(
-    Effect.andThen(KitshnConnection.KitshnConnection),
-    Effect.flatMap((kitshn) => kitshn.request(request)),
-    Effect.mapError(toFailure),
-  );
+/** The subject of a caller without a thread: the owner in a shell (`t3 tool call`). */
+const SHELL_SUBJECT = "shell";
 
-/** K-709: set or clear one key of one part of the `t3.settings` state. */
+/** K-709: set or clear one key of this machine's part of the T3 settings. */
 const setSetting = Effect.fn("MachineMapMcp.setSetting")(function* (
   input: typeof import("./tools.ts").MachinesSetSettingInput.Type,
 ) {
-  const scope = yield* refuseMachineCaller;
-  // A thread is an agent; `t3 tool call` without a thread credential is the owner in a shell.
-  const by = scope.thread === undefined ? "owner" : "agent";
-  // An agent gets the refusal of `setOne` for a circle part, with or without a circle id.
-  if (input.part === "circle" && input.circle === undefined && by === "owner") {
-    return yield* new OrchestratorMcpFailure({
-      code: "invalid_request",
-      message: "part circle needs circle: a circle id from circleSettings of machines_read.",
-    });
-  }
-  const target: KitshnSettingsSync.SettingsPart =
-    input.part === "circle" ? { part: "circle", circle: input.circle ?? "" } : { part: input.part };
+  yield* refuseMachineCaller;
   yield* (yield* KitshnSettingsSync.KitshnSettingsSync)
-    .setOne(
-      {
-        ...target,
-        scope: input.scope,
-        key: input.key,
-        value: input.clear === true ? undefined : input.value,
-      },
-      by,
-    )
+    .setOne({
+      scope: input.scope,
+      key: input.key,
+      value: input.clear === true ? undefined : input.value,
+    })
     .pipe(Effect.mapError(toFailure));
-  return { _tag: "setting", part: input.part, scope: input.scope, key: input.key };
+  return { _tag: "setting", scope: input.scope, key: input.key };
 });
 
 export const layer = McpToolAccess.toLayer(MachineMapToolkit, {
@@ -76,9 +56,6 @@ export const layer = McpToolAccess.toLayer(MachineMapToolkit, {
       yield* refuseMachineCaller;
       const grants = yield* KitshnGrants.KitshnGrants;
       const provider = yield* KitshnProvider.KitshnProvider;
-      const machineExec = yield* MachineExec.MachineExec;
-      // K-1611: the connection shows also when kitshn cannot answer the state ask.
-      const answer = yield* ask({ type: "ask", action: "state", target: "" }).pipe(Effect.result);
       const connection = yield* provider.connection.pipe(Stream.runHead);
       const state = yield* provider.state.pipe(Stream.runHead);
       return {
@@ -87,76 +64,34 @@ export const layer = McpToolAccess.toLayer(MachineMapToolkit, {
         connection: {
           ...Option.getOrNull(connection),
           linkProxy: (yield* provider.linkSocket) !== null,
-          syncedAt: Option.isSome(state) ? state.value.syncedAt : null,
-          paused: Option.isSome(state) && state.value.paused,
-          problems: Option.isSome(state) ? state.value.problems : [],
+          cardError: Option.isSome(state) ? state.value.cardError : null,
         },
-        // K-726: the circles that hold a card here, named by the state ask, with their parts.
-        circleSettings: (answer._tag === "Success" && "result" in answer.success
-          ? (circleListFromState(answer.success.result) ?? [])
-          : []
-        ).map((circle) => ({
-          ...circle,
-          settings: Option.isSome(state) ? (state.value.circleParts[circle.id] ?? null) : null,
-        })),
-        state:
-          answer._tag === "Success" && "result" in answer.success ? answer.success.result : null,
-        stateError: answer._tag === "Failure" ? answer.failure.message : null,
-        askResults: yield* provider.askResults,
-        jobResults: yield* provider.jobResults,
-        execResults: Option.getOrElse(
-          yield* machineExec.lateResults.pipe(Stream.runHead),
-          () => [],
-        ),
+        peers: Option.isSome(state) ? state.value.peers : [],
       };
     }),
   ),
-  machines_resources: McpToolAccess.reads(() =>
-    ask({ type: "samples" }).pipe(
-      Effect.map((answer) => ({
-        _tag: "resources",
-        newest: answer.newest,
-        history: answer.history,
-      })),
-    ),
-  ),
   machines_set_setting: McpToolAccess.writesEnvironment(setSetting),
   machines_command: McpToolAccess.writesEnvironment((input) =>
-    ask({
-      type: "ask",
-      action: "job",
-      target: input.machineId,
-      body: {
-        command: {
-          kind: "provider",
-          provider: "t3",
-          command: input.command,
-          resource: input.resource ?? "app",
-          ...(input.row === undefined ? {} : { row: input.row }),
-        },
-      },
-    }).pipe(
-      Effect.flatMap((answer): Effect.Effect<unknown, OrchestratorMcpFailure> => {
-        switch (answer.outcome) {
-          case "done":
-            return Effect.succeed({ _tag: "command", outcome: "done", result: answer.result });
-          case "waiting":
-            return Effect.succeed({
-              _tag: "command",
-              outcome: "waiting",
-              proposalId: answer.proposalId,
-            });
-          case "refused":
-          case "not-kitshn":
-            return Effect.fail(toFailure({ message: answer.reason }));
-        }
-      }),
-    ),
-  ),
-  machines_queue_cancel: McpToolAccess.writesEnvironment((input) =>
-    ask({ type: "job-cancel", jobId: input.jobId }).pipe(
-      Effect.as({ _tag: "cancelled", jobId: input.jobId }),
-    ),
+    Effect.gen(function* () {
+      const scope = yield* refuseMachineCaller;
+      const kitshn = yield* KitshnConnection.KitshnConnection;
+      const threadId = scope.thread?.threadId;
+      const answer = yield* kitshn
+        .request({
+          type: "call-op",
+          op: input.op,
+          input: { cardId: input.machineId },
+          subject: threadId === undefined ? SHELL_SUBJECT : KitshnCli.threadSubject(threadId),
+        })
+        .pipe(Effect.result);
+      if (answer._tag === "Success") {
+        return { _tag: "command", outcome: "done", result: answer.success };
+      }
+      const { askId } = answer.failure;
+      return askId === undefined
+        ? yield* toFailure(answer.failure)
+        : { _tag: "command", outcome: "waiting", askId };
+    }),
   ),
   // Joining changes the auth of this server, like an environment setting.
   machines_join: McpToolAccess.writesEnvironment((input) =>
@@ -181,7 +116,7 @@ export const layer = McpToolAccess.toLayer(MachineMapToolkit, {
     }),
   ),
   // MM-1908: the service needs a live full-access/default caller of this machine; kitshn checks
-  // the effect "runs" (K-722).
+  // the level of the thread on the other machine.
   machine_exec: McpToolAccess.writes((input) =>
     MachineExec.MachineExec.pipe(Effect.flatMap((machineExec) => machineExec.exec(input))),
   ),

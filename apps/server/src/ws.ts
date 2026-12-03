@@ -1937,8 +1937,6 @@ export const layerWsRpc = (
           ),
         );
 
-      // Fork: the session's kitshn circle layer over the saved settings.
-      const forkSettings = yield* ForkWs.sessionSettingsView;
       const loadServerConfig = Effect.fn("ws.loadServerConfig")(function* (options: {
         readonly usageLimitsCommand: boolean;
         readonly workspaceSnapshotsOnDemand: boolean;
@@ -1979,9 +1977,9 @@ export const layerWsRpc = (
               options.catalogDigests,
             )
           : commandProviders;
-        // Fork: the session's circle layer.
-        const settings = yield* forkSettings.serverSettings(
-          ServerSettings.redactServerSettingsForClient(currentSettings, settingsClient),
+        const settings = ServerSettings.redactServerSettingsForClient(
+          currentSettings,
+          settingsClient,
         );
         const discovery = yield* resolveOpenDiscoveryForConfig({
           editors: options.deferOpenDiscovery
@@ -3030,18 +3028,11 @@ export const layerWsRpc = (
                   Effect.provide(deviceHostContext),
                 )
               : undefined;
-            // Fork: a non-owner's person settings go into their circle part.
-            const nextPatch = yield* forkSettings.writePatch({
-              ...patch,
-              ...(deviceHosts ? { deviceHosts } : {}),
-            });
+            const nextPatch = { ...patch, ...(deviceHosts ? { deviceHosts } : {}) };
             const settings = yield* providerInstanceMutation === undefined
               ? serverSettings.updateSettings(nextPatch)
               : serverSettings.updateProviderInstance(providerInstanceMutation, nextPatch);
-            // Fork: the session's circle layer.
-            return yield* forkSettings.serverSettings(
-              ServerSettings.redactServerSettingsForClient(settings, settingsClient),
-            );
+            return ServerSettings.redactServerSettingsForClient(settings, settingsClient);
           }),
         [WS_METHODS.serverDiscoverSourceControl]: (_input) => sourceControlDiscovery.discover,
         [WS_METHODS.serverCheckSecretSource]: (input) => secretCheck.check(input.source),
@@ -3870,8 +3861,6 @@ export const layerWsRpc = (
                 Stream.map((settings) =>
                   ServerSettings.redactServerSettingsForClient(settings, settingsClient),
                 ),
-                // Fork: the session's circle layer, again when it changes.
-                (changes) => forkSettings.settingsChanges(config.settings, changes),
                 Stream.map((settings) => ({
                   version: 1 as const,
                   type: "settingsUpdated" as const,
@@ -4135,8 +4124,6 @@ export const layer = Layer.unwrap(
               readSettingsClient(url.value),
             ).pipe(
               Layer.provideMerge(RpcSerialization.layerJson),
-              // Fork: the socket's kitshn circles for the settings chain.
-              Layer.provide(ForkWs.kitshnSettingsSessionLayer(request)),
               // Handler-context reporters see only request defects, not server-wide defects.
               Layer.provide(DefectReporter.layer),
               Layer.provide(AcpRegistrySessions.layer),

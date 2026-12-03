@@ -5,11 +5,14 @@ import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as SynchronizedRef from "effect/SynchronizedRef";
 import { HttpServer } from "effect/http";
 import * as NetAddress from "effect/net/NetAddress";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import { threadSubject } from "../fork/kitshn/KitshnCli.ts";
+import * as KitshnConnection from "../fork/kitshn/KitshnConnection.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import { routineSpan } from "@t3tools/shared/observability";
@@ -76,6 +79,14 @@ export interface McpSessionRegistryOptions {
  * refresh the token its subprocess still holds; MCP requests cannot.
  */
 const DEFAULT_LIVENESS_WINDOW_MS = 24 * 60 * 60 * 1_000;
+/**
+ * Fork: kitshn signs an attestation for 24 hours at most. Known limit: an agent session that runs
+ * longer gets kitshn refusals until its provider session starts again. Revisit if kitshn lets a
+ * plugin renew an attestation in a running shell.
+ */
+const KITSHN_ATTEST_TTL_MS = 24 * 60 * 60 * 1_000;
+/** Fork: the daemon answers `attest` itself, so a slow answer means no attestation. */
+const KITSHN_ATTEST_WAIT = "2 seconds";
 
 const bytesToHex = (bytes: Uint8Array): string =>
   Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -101,6 +112,22 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
   const environmentId = yield* environment.getEnvironmentId;
   const httpServer = yield* HttpServer.HttpServer;
   const state = yield* SynchronizedRef.make<RegistryState>({ records: new Map() });
+  // Fork: an attestation of the thread subject for the kitshn CLI of the agent's shell.
+  const kitshn = yield* Effect.serviceOption(KitshnConnection.KitshnConnection);
+  const kitshnAttest = (threadId: ThreadId) =>
+    Option.isNone(kitshn)
+      ? Effect.undefined
+      : kitshn.value
+          .request({
+            type: "attest",
+            subject: threadSubject(threadId),
+            ttlMs: KITSHN_ATTEST_TTL_MS,
+          })
+          .pipe(
+            Effect.map(({ token }) => token),
+            Effect.timeout(KITSHN_ATTEST_WAIT),
+            Effect.orElseSucceed(() => undefined),
+          );
   const { now } = options;
   const currentAliveMark: Effect.Effect<AliveMark> = now
     ? Effect.sync(() => {
@@ -154,6 +181,7 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
         next.set(tokenHash, { tokenHash, scope, lastAlive: issuedAlive, expired: false });
         return { records: next };
       });
+      const attest = yield* kitshnAttest(scope.thread.threadId);
       return {
         config: {
           environmentId,
@@ -164,6 +192,7 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
           authorizationHeader: `Bearer ${rawToken}`,
           browserToolsAvailable: scope.capabilities.has("preview"),
           capabilities: scope.capabilities,
+          ...(attest === undefined ? {} : { kitshnAttest: attest }),
         },
       };
     },

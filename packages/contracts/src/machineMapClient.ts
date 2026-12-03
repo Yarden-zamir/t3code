@@ -66,17 +66,11 @@ export const MachineMapClientState = Schema.Struct({
     status: Schema.Literals(["off", "connecting", "registered"]),
     /** Why it is off, or why the last connection ended. */
     detail: Schema.NullOr(Schema.String),
-    /** Epoch ms when T3 ended a stuck connection before this registered one; `detail` says why. */
-    restartedAt: Schema.NullOr(Schema.Number),
     reachedMachines: NonNegativeInt,
     /** K-1609: the daemon named a link proxy for this connection. */
     linkProxy: Schema.Boolean,
-    /** K-721: epoch ms of kitshn's last answer to the daemon; null before the first one. */
-    syncedAt: Schema.NullOr(Schema.Number),
-    /** K-721: kitshn's emergency pause is on. */
-    paused: Schema.Boolean,
-    /** Protocol 2: the items that the daemon dropped from the last register or upsert. */
-    problems: Schema.Array(Schema.Struct({ path: Schema.String, reason: Schema.String })),
+    /** Why kitshn refused the app card of this machine, or null. */
+    cardError: Schema.NullOr(Schema.String),
   }),
 });
 export type MachineMapClientState = typeof MachineMapClientState.Type;
@@ -149,7 +143,7 @@ export const MachineExecInput = Schema.Struct({
   }),
   command: TrimmedNonEmptyString.annotate({
     description:
-      "Shell command. macOS and Linux run it with `sh -c`. Windows runs it with PowerShell. It runs on that machine as the user of its T3 provider (kitshn's exec user), through kitshn, also when T3 does not run there.",
+      "Shell command. kitshn runs it with `sh -c` on that machine, as the user of its kitshn daemon, also when T3 does not run there. It gets no stdin, and stdout holds stderr too.",
   }),
   cwd: Schema.optionalKey(
     TrimmedNonEmptyString.annotate({
@@ -183,7 +177,7 @@ export const MachineExecResult = Schema.Union([
     stderrTruncated: Schema.Boolean,
     durationMs: NonNegativeInt,
   }),
-  /** K-722: the owner did not approve the run within the call; it runs once they do. */
+  /** kitshn made an Ask. The run does not start: send the call again after the approval. */
   Schema.Struct({
     machine: TrimmedNonEmptyString,
     outcome: Schema.Literal("waiting"),
@@ -195,7 +189,7 @@ export type MachineExecResult = typeof MachineExecResult.Type;
 
 /**
  * MM-1919: the WebSocket route of `t3 machine exec`. The CLI opens it on its own server with the
- * MCP credential of its thread; that server runs the command through kitshn (K-722). Binary
+ * MCP credential of its thread; that server runs the command through kitshn `exec.run`. Binary
  * frames carry the data: one channel byte (`MachineExecStreamChannel`), then bytes. Text frames
  * carry `MachineExecStreamMessage` as JSON.
  */

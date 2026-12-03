@@ -110,16 +110,6 @@ Each day at 09:00 Israel time, the VPS task "Fork daily release" promotes a nigh
 - The Lint job also fetches upstream main and runs `scripts/fork-check-migrations.ts`. See [Migrations](#migrations).
 - The Lint job also fetches the commits of HEAD without their files and runs `node scripts/fork-adopted-prs.ts check`. See [Adopted upstream pull requests](#adopted-upstream-pull-requests).
 - Fork runs skip the upstream tests in `apps/server/src/fork/excludedUpstreamTests.ts` and `apps/web/src/forkExcludedUpstreamTests.ts`, each with its reason. The web list holds browser tests that the smaller runner of Fork CI cannot run in time.
-- The job "kitshn contract" builds the server bundle and runs `scripts/fork-kitshn-contract.ts`: kitshn's provider scenarios against this T3 server. It takes the daemon and the tests of the kitshn release that `pnpm-workspace.yaml` pins for `@kitshn/local`, and checks them against that release's `SHA256SUMS`.
-
-### Move the kitshn pin
-
-T3 depends on one kitshn release. Its `@kitshn/local` line in the `catalog` of `pnpm-workspace.yaml` names it, and the "kitshn contract" job uses the same release.
-
-1. Replace the release tag in that line, for example `edge-<sha12>` of a kitshn commit on main.
-2. Run `vp i`, so `pnpm-lock.yaml` gets the new tarball and its checksum.
-3. Run `vp run --filter t3 build:bundle && node scripts/fork-kitshn-contract.ts`.
-4. Commit `pnpm-workspace.yaml` and `pnpm-lock.yaml` together. Update kitshn on the machines with the T3 release that holds the pin.
 
 ### Repair agent
 
@@ -330,7 +320,7 @@ These steps set up a Linux server without a display, for example an Oracle Cloud
    curl -fsSL https://raw.githubusercontent.com/Yarden-zamir/t3code/main/scripts/fork-install/install.sh | bash
    ```
 
-2. Install kitshn 2 and join the machine with a code from "Add machine" on the kitshn map.
+2. Install kitshn 3 and join the machine with `kitshn join <code> --server <address>`. "Add machine" on kitshn gives the code. Run the T3 server as the OS user of the kitshn daemon, because `plugins.sock` has mode 0600.
 3. Set up the tunnel, see [Set up the tunnel by hand](#set-up-the-tunnel-by-hand).
 
 - The tunnel connects outbound, and the server listens only on `127.0.0.1`, so the cloud firewall needs no change. On Oracle Cloud, keep the default security list and the `iptables` rules of the image.

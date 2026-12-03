@@ -153,72 +153,60 @@ Settings > About > Diagnostics > Sync timings, below the crash reports, shows ho
 
 ## kitshn
 
-kitshn connects the T3 machines of the owner. Each T3 server is the provider `t3` of the kitshn daemon on its machine. The owner shares access between machines on the kitshn map. T3 Code has no map of its own.
+kitshn connects the T3 machines of the owner. Each T3 server is the plugin `t3` of the kitshn 3 daemon on its machine. The owner gives access between machines on kitshn. T3 Code has no map of its own.
 
-- **Setting:** none. The server uses kitshn when the machine has kitshn 2, is joined, and its daemon runs. Without kitshn, the server keeps the owner login only.
-- **Join:** on the machine, run `kitshn join <code> --server <address>`. "Add machine" on the kitshn map gives the code. Agents cannot join.
+- **Setting:** none. The server uses kitshn when the machine has kitshn 3, is joined, and its daemon runs, and [Block background network contact](#block-background-network-contact) allows kitshn. Without kitshn, the server keeps the owner login only.
+- **Join:** on the machine, run `kitshn join <code> --server <address>`. "Add machine" on kitshn gives the code. Agents cannot join.
 - **Works on:** server, web, desktop and mobile.
 - **Reference:** agents use [fork-agents.md](../fork-agents.md).
+- 🔴 **Breaking:** T3 speaks only kitshn 3 (`plugins.sock`, protocol 3.0.0). A machine with a kitshn 2 daemon has no kitshn features. The kitshn 2 cards of T3 (`t3.app`, `t3.thread`, `t3.settings`) stay on kitshn after the update; the owner deletes them by hand.
 
 ### Cards
 
-The server puts these cards on the kitshn map:
+The server keeps one card on kitshn: `t3-app`, "T3 on <machine>", with its status and version. It creates the card in the Private room of its machine, and keeps the card id in its kitshn plugin state.
 
-- `t3.app`, "T3 on <machine>": the version, the running turns and a busy fact. Its commands are Restart server, Install update when idle, Stop all agents, Pause scheduled tasks and Collect diagnostics. Its lists hold the scheduled tasks (Run now, Pause, Resume) and the client sessions (Revoke session), at most 100 rows each. Its setting `updateChannel` picks the release feed, see [Fork releases](#fork-releases).
-- `t3.thread`: one card for each thread with an open guest link.
-- `t3.settings`: the T3 settings state, see [Settings and theme sync](#settings-and-theme-sync).
-
-kitshn runs a command at once when a grant allows it. Otherwise the command waits for the owner as a kitshn job.
-
-- **Limits:** the busy fact and the lists refresh every 15 seconds. kitshn gets a card again only when it changed.
-- kitshn drops a card part that breaks its rules, such as a list row, and keeps the rest. Settings > Machines names what it dropped.
+- **Ops:** `t3.restart_server`, `t3.install_update` (when idle), `t3.stop_all_agents`, `t3.pause_scheduled_tasks`, `t3.collect_diagnostics` and `t3.set_update_channel` (`{"cardId", "channel": "nightly" | "daily"}`, see [Fork releases](#fork-releases)). Each op needs the level control. Call one with `kitshn op <op> '{"cardId":"<place card>"}'`.
+- **Limits:** the card body refreshes every 15 seconds, and kitshn gets it again only when it changed.
+- **Limits:** kitshn refuses the card when the machine holds no control on the Private room. Settings > Machines then shows the refusal. Revisit when kitshn gives a plugin a room of its own.
 
 ### Access from kitshn
 
-The kitshn grants decide who gets in: browsers through Cloudflare Access, other machines and guests. The kitshn daemon checks each new visitor and tells the server its levels. On `t3.app`, view gives `read`, use gives `standard` and control gives `admin`.
+The kitshn grants on the `t3-app` card decide who gets in through Cloudflare Access: people, device tokens and other machines. For each new visitor, the server asks the daemon `check` at control, then use, then view. The first allowed level is the visitor's. View gives `read`, use gives `standard` and control gives `admin`.
 
 - A grant that drops ends the sessions that it no longer allows. A session whose Access token only expired stays; its next request brings a new token.
-- **Pause:** kitshn's emergency pause closes every grant and every link at once (K-1618).
-- **Limits:** while the kitshn daemon is down, new visitors are refused. Open sessions keep working until their answer ends: at the latest when the Access token expires, a grant ends, or 24 hours after kitshn's last answer.
+- **Limits:** while the kitshn daemon is down, new visitors are refused. Open sessions keep working until their answer ends, at the latest 24 hours after kitshn's last answer, because `check` gives no end time.
+- **Limits:** the daemon checks a token only for a card with Access audiences. The `t3-app` card has no hostname yet, so no visitor gets a level. Revisit when T3 exposes its site through kitshn.
 
 ### Environment name from kitshn
 
-Use the kitshn map name of the machine as the server environment name. A name change on the kitshn map updates connected clients without a restart.
+Use the kitshn name of the machine as the server environment name.
 
 - **Setting:** `environmentLabelFromMachineMap` (server setting, off by default). Settings > Machines > kitshn > "Environment name from kitshn".
-- **Limits:** without a kitshn name, the server keeps the operating system name.
+- **Limits:** kitshn 3 gives a plugin no machine name, so the server keeps the operating system name. Revisit when the plugin socket names the machine.
 
 ### Work on other machines
 
 A kitshn link makes another machine a linked environment. Agents pass its `environmentId` to the T3 tools, for example `t3_thread_list`, `t3_thread_launch` or `delegate_task` with `target.environmentId`. `t3_environment_links` lists the linked machines. A delegated task runs on the other machine and wakes the parent thread when it ends.
 
-- **Setting:** on the kitshn map, the owner shares the `t3.app` card of the other machine with this machine.
-- **Access:** the level of the `t3.app` grant applies. `read` is read-only. `standard` gives `auto` and changes only the threads that its own link started. `admin` gives full access.
-- **Thread limits:** each call carries the limits of the calling thread. The other machine applies the narrower of those and the level.
+- **Setting:** on kitshn, the owner gives this machine a full grant on a card of the other machine that has an address.
+- **Access:** a link has full access. Each call carries the limits of the calling thread. The other machine applies the narrower of those and its own grant.
 - **Manual links:** `t3 environment link` and `t3 environment unlink` refuse. Settings > Environments shows the kitshn links read-only.
-- **Audit:** the kitshn link proxy records each forwarded tool call, without arguments or output.
-- **Limits:** a call goes through the link socket of the kitshn daemon, a named pipe on Windows.
+- **Limits:** a call goes through `link.sock` of the kitshn daemon: `/<cardId>/<path>` reaches the address of that card.
+- **Limits:** the peer list of kitshn names no card kind, so every reached card with an address becomes a link. A card that is not T3 stays unreachable. Revisit when the peer list names the kind.
 
 ### Commands on other machines
 
-An agent runs a shell command on another machine with `machine_exec`. kitshn runs the command on that machine, as the user of its T3 provider, in the home directory or a given directory. T3 on that machine is not needed, so this also works to repair it. The result holds the exit code, stdout and stderr. In a shell, `t3 machine exec` runs a command like ssh: stdin goes in, stdout and stderr come back as the command writes them, and the exit code is the command's.
+An agent runs a shell command on another machine with `machine_exec`. T3 runs `kitshn op exec.run` as the calling thread, and the kitshn daemon of that machine runs the command with `sh -c`. T3 on that machine is not needed, so this also works to repair it. In a shell, `t3 machine exec` streams the output of the command and exits with its exit code.
 
-- **Setting:** this machine reaches the `t3.app` card of the other machine, and the kitshn effect "runs" of this machine on that machine. "Automatic" runs each run at once, "ask" holds it for an approver circle (the owner by default), and "off" refuses it. A terminal thread that another machine starts here needs "runs" at "automatic" too.
-- **Approval:** `machine_exec` waits up to 60 seconds for the approval, then answers "waiting". The run starts when the owner approves it, and its result shows in `machines_read` (`execResults`). `t3 machine exec` prints a waiting line and waits.
-- **Who can:** a live full-access/default thread with the orchestration, worktree and pull-request tool capabilities. Restricted threads are refused. In an agent's shell, `t3 machine exec` acts as the agent's thread. Without a thread credential it is refused. No command list grants or refuses a command.
-- **Stop:** a lost connection to kitshn ends the run on both machines.
+- **Setting:** on kitshn, the owner gives the thread (`<placeId>/t3:thread-<threadId>`) the level control on the other machine. An agent's thread holds no grants of the machine.
+- **Approval:** when kitshn makes an Ask, `machine_exec` returns "waiting" with the Ask id. The run does not start by itself: after the approval, the agent sends the same call again.
+- **Who can:** a live full-access/default thread with the orchestration, worktree and pull-request tool capabilities. Restricted threads are refused. In an agent's shell, `t3 machine exec` acts as the agent's thread. Without a thread credential it is refused.
 - **In a shell:** in a checkout, use `node apps/server/src/bin.ts` instead of `t3`.
   - `t3 machine exec vps -- uname -a`
   - `t3 machine exec vps --cwd ~/app -- git status`
-  - `t3 machine exec vps -- cat app.log | grep error`
-  - `echo hi | t3 machine exec vps -- cat`
-- **Copy files:** use tar through the pipe. The target folder must exist; put `mkdir -p <folder> &&` before the remote `tar` if it does not.
-  - Folder to the other machine: `tar c -C dist . | t3 machine exec vps -- tar x -C /srv/app`
-  - Folder from the other machine: `t3 machine exec vps -- tar c -C /srv/app . | tar x -C ./backup`
-  - One file to the other machine: `t3 machine exec vps -- 'cat > /tmp/file' < file`
-- **Exit codes:** the exit code of the command. 124 when `--timeout` stops it. 255 when the stream fails: a refusal, a denial or a lost connection. The reason goes to stderr.
-- **Long jobs:** `t3 machine exec` runs for up to an hour. The end of the agent's turn does not stop it, so an agent can run it in the background. A lost connection stops the command, as with ssh. For a job that must outlive the connection, start it with `nohup <command> > job.log 2>&1 &` in a command that exits 0, and read the log later.
-- **Limits:** a `machine_exec` run lasts at most 90 seconds. Use `t3 machine exec` for longer work. `machine_exec` keeps 50,000 bytes of stdout and of stderr. On a Windows machine, PowerShell runs the command, so quote the command for PowerShell.
+  - `t3 machine exec vps -- tar c -C /srv/app . | tar x -C ./backup`
+- **Exit codes:** the exit code of the command. 124 when `--timeout` stops it. 255 for a refusal, a run that waits for an approver, or a lost connection. The reason goes to stderr.
+- **Limits:** `exec.run` gives stdout and stderr together, takes no stdin, and gives a non-zero exit code only in its error text. A `machine_exec` run lasts at most 90 seconds and keeps 50,000 bytes of output. `t3 machine exec` runs for at most 10 minutes. A Windows machine does not run `sh -c`. Revisit when `exec.run` gives these.
 
 ### Thread mentions across machines
 
@@ -231,36 +219,21 @@ The `@` menu lists the threads of this machine and of the machines that its kits
 
 ### Settings and theme sync
 
-The `t3.settings` state on kitshn holds a shared part and a part for each machine, each with server and client settings. Each machine applies the shared part, then its own part over it. In T3 Settings, a change with "All environments" selected goes into the shared part. A synced row shows a sync marker.
+kitshn keeps one plugin state for each machine. This server keeps its own part of the T3 settings there, with server and client settings, and applies it over its settings file.
 
-- Custom themes (the `themes/` folder, as `sharedThemes`), `defaultTheme` and `defaultAppearance` sync too.
-- Keybindings sync while `keybindingSync` is on (off by default). Settings > Keybindings > "Sync keybindings". The shared value replaces the whole `keybindings.json` of each machine, and the machine keeps the file before it as `keybindings.json.bak`.
-- Web, desktop and mobile apply the client settings of the machine that serves them. A browser leaves out the settings that only the desktop app uses. The mobile app takes only the settings that it has: `followUpBehavior`, `mathRenderingEnabled`, `sidebarWorkingShelfEnabled` and `sidebarProjectGroupingMode`. A change on the device stays until the synced value changes again.
-- Agents set one value of their own machine with `machines_set_setting`. Only the owner changes the shared part: in T3 Settings, or with `t3 tool call` from a shell.
+- Custom themes (the `themes/` folder, as `sharedThemes`), `defaultTheme` and `defaultAppearance` apply from that part too.
+- Keybindings apply from that part while `keybindingSync` is on (off by default). The value replaces the whole `keybindings.json`, and the machine keeps the file before it as `keybindings.json.bak`.
+- Web, desktop and mobile apply the client settings of the machine that serves them.
+- Agents set one value of their own machine with `machines_set_setting`.
 - Paths, secrets and project-keyed maps stay on each machine.
-
-#### Settings by circle
-
-`t3.settings` also holds a part for each kitshn circle that holds a card of this machine (kitshn K-726). People in a circle get their own values for person settings, such as their sidebar tabs, on the servers that they share with the owner.
-
-- **Chain:** each session reads Project, then Circle, then Environment (this machine's part), then Shared, then Default. Circle is the first circle of the person's kitshn `check` answer that has a part. kitshn lists circles from the smallest radius on the map, so a nested circle wins.
-- **Keys:** a circle part applies only person settings (`CIRCLE_SETTINGS` in `packages/contracts/src/machineMap.ts`): all client settings except load balancing, `terminalKeyMappings`, `browserCustomSearchUrl` and `webPushEnabled`, and the server settings `sidebarTabs`, `mobileSidebarTabs`, `defaultTheme`, `defaultAppearance`, `threadCardLayouts`, `snoozePresets`, `favorites`, `mobileComposerCamera`, `mobileMessagePins`, `mobileNewThreadProject`, `pinnedGlobalScriptIds`, `hiddenThreadTags` and `hideTaggedThreads`. Machine-local and shared-only settings never come from a circle.
-- **Owner:** the owner's own values come from the shared and machine parts, as before; no circle part applies to the owner. On Settings > General, Appearance, Chat, Diffs and Browser, the scope sentence has a person picker: "All people" or a circle. With a circle picked, the rows show and change that circle's values. A setting that is not a person setting is not saved then. "Reset <circle>" removes the circle's values.
-- **Other people:** a person who is not the owner sees no picker. A change of a person setting goes into the part of their first circle. Another client setting stays on their device, and another server setting changes that server as before.
-- **Inheritance card:** a person setting shows a "Circle: <name>" row between Project and Environment. It shows "Inherits" when the circle has no value, and the check mark when its value wins.
-- **Mobile:** the phone shows the values of the person who paired it, through the same client settings.
-- **Limits:**
-  - An open connection keeps the circles that it had when it connected. A reload reads them again. Revisit if circle changes must apply at once.
-  - The picker shows no circle colors, because kitshn's `state` answer has none. Circle names refresh every 15 minutes.
-  - Without kitshn protocol 2.3.0 on the daemon, no circle part applies, and a person writes as before.
-  - Only the person picker of T3 Settings sets a circle. Edits of the sidebar tabs themselves always go to the part of the person who edits them.
+- **Limits:** no other machine reads or writes the plugin state of a machine, so there is no shared part ("All environments" stays a bulk edit) and there are no circle parts. The person picker of T3 Settings shows no circles. Revisit when kitshn gives plugins a state that more machines share.
 
 ### Settings > Machines
 
-Settings > Machines shows how to join this machine to kitshn, and the kitshn settings of the selected environment. It also shows the kitshn connection: connected, connecting with the last error, or off with the reason, and the reached machines, link proxy and kitshn's last sync. `machines_read` gives agents the same state.
+Settings > Machines shows how to join this machine to kitshn, and the kitshn settings of the selected environment. It also shows the kitshn connection: connected, connecting with the last error, or off with the reason, and the reached machines and link proxy. `machines_read` gives agents the same state.
 
-- A notice names the card parts that kitshn dropped.
-- `T3CODE_KITSHN=off` in the server environment keeps a server off kitshn. A dev server never registers. Only one T3 server of a machine registers; a second one shows kitshn's refusal.
+- A notice shows when kitshn refused the `t3-app` card.
+- `T3CODE_KITSHN=off` in the server environment keeps a server off kitshn. A dev server never registers. Only one T3 server of a machine registers; the daemon refuses a second one.
 - The desktop app has "Join with a device invite": paste a kitshn device invite link there, see [Device invites](#device-invites).
 
 ### Device invites
@@ -419,44 +392,23 @@ An agent edits an issue's title, body, labels or assignees with `update_issue`, 
 - **Setting:** no toggle. `update_issue` needs a caller that may write, as `set_issue_state` does.
 - **Works on:** server, for agent tools. Every tracker that can edit issues. Filter fields: web and mobile.
 
-### Publish to kitshn
-
-Agents publish a file or a folder of their workspace to kitshn, and give the card a new address name. The tools are `kitshn_publish` and `kitshn_address`. They run the machine's kitshn 2 CLI, which sends each call through the local kitshn daemon (kitshn K-1116, K-1120, K-1123, K-1714). No agent and no T3 setting holds a kitshn token.
-
-- **Setting:** none in T3. Join the machine to kitshn, so its daemon runs. Without a daemon, the tool returns the kitshn error.
-- The call carries the thread's token in `KITSHN_ATTEST` (`t3:<token>`). The daemon asks this server over the provider connection who holds it, and kitshn labels the call with the thread (K-1752). Agent shells get `KITSHN_ATTEST` too, so `kitshn` commands of an agent name its thread.
-- A call with a thread credential fails closed. When the server cannot vouch for the thread in 2 seconds, or the thread is archived or deleted, the tool returns the kitshn error.
-- **Works on:** server, so every client.
-- Only a live full-access/default thread on this machine can publish. An agent on another machine cannot.
-- A caller without a thread credential, such as an OAuth client, gets a refusal.
-- `path` is relative to the thread's worktree, or its project folder. The tool refuses a path outside that folder after links resolve, and a path in a dot folder or to a dotfile.
-- The server uses `~/.local/bin/kitshn`, else the first `kitshn` in an absolute PATH folder that is kitshn 2. The PATH is the one that the server reads from the login shell at start. The check runs without a credential. A binary is kitshn 2 when `kitshn version --json` prints `{"product":"kitshn","generation":2,…}`. KitSHn 1 never runs. When no binary is kitshn 2, the error names the paths that it found.
-- A call stops after 150 seconds, a little above the daemon's own 120-second call limit. kitshn refuses at once when the effect of the call is "off".
-- **Approval:** a publish has the effect "shares". When its mode is "ask", kitshn asks a circle (the owner by default) and the CLI waits. After 60 seconds, the server stops the CLI and the tool returns `{outcome: "waiting", proposalId, message}`. The approval runs nothing by itself. After it, the agent sends the same call again within 1 hour, and that call runs (kitshn K-1714, K-1776). A changed call asks again. A denied or expired proposal returns the kitshn refusal.
-- **Limits:**
-  - The server checks a binary once per path and change time. A new install at the same path with the same change time is not checked again. Revisit if kitshn installs keep the change time.
-  - While the server is not connected to kitshn, kitshn calls of its threads fail, because no server vouches for the thread.
-  - A process of the same user, such as an agent in another full-access thread, can replace `~/.local/bin/kitshn` with a file that answers the version check. That file then gets the credential of the next thread that calls a kitshn tool. The change-time cache does not stop this, because the file can keep the old change time. Revisit when agents run as a user other than the server, or when kitshn signs its binary.
-
 ### kitshn provider
 
-The server shows itself as cards on the kitshn map, with its commands (kitshn K-704 to K-709). kitshn is the only way this server joins other machines. The server runs `kitshn provider` of the machine's kitshn 2 and keeps it running. The child sends JSON lines to the local kitshn daemon. Without kitshn 2, the server works as upstream T3 Code, with no machine features.
+The server is the plugin `t3` of the kitshn 3 daemon (kitshn `docs/v3/architecture.md` section 1.4). kitshn is the only way this server joins other machines. Without kitshn 3, the server works as upstream T3 Code, with no machine features.
 
-- **Start:** join the machine with `kitshn join <code> --server <address>`, or with the agent tool `machines_join` from a shell (agents cannot join). There is no setting: the server connects whenever kitshn 2 is on the machine.
-- **Cards:** one `t3.app` card "T3 on <environment name>", with the version, the running turns and a busy fact, and the server port as its site; kitshn names the host. The busy fact is "true" while an agent turn runs, so kitshn holds jobs sent "when idle". Each thread with an open guest link also gets a `t3.thread` card under the app card, named by the thread title, with an "Open thread" sticker to its guest page. The card goes when the link ends. The server checks the facts and the shared threads every 15 seconds, and sends only the cards that changed. The `t3.app` kind has owner control, so the owner always holds it.
-- **Name:** with "Environment name from kitshn" on, the environment name is the machine name on the kitshn map.
-- **Access:** for each request with identity headers (a tunnel request), the server asks the daemon (`check`, K-721). The daemon checks the Access token and the grants, and answers the levels of the subject: a person, a device or another machine. The server keeps the answer until it ends. The desktop window, loopback and tailnet pairing keep T3's own auth. A refused tunnel request gets no session; there is no other Access login.
-  - `t3.app`: `read`, `standard` and `admin` give the scopes of the levels of the same name, without pairing-link and relay rights. Another machine gets the session of that machine, with the link access of its level.
-  - `t3.thread`: opens only the guest page of that thread, without a guest link. `view` reads the thread. `send` also sends as the guest does, after the guest joined. The guest link itself works as before.
-  - When the grants change, the server checks its sessions again and ends the ones that lost access, with their WebSockets. Failed ends wait on disk (`kitshn-grants.json` in the server state dir) and run again, also after a restart.
-- **Settings:** the `t3.settings` state on kitshn sets the server settings, themes and keybindings: the shared part first, then this machine's own part over it. `machines_set_setting` sets one key of this machine's part or of the shared part; the shared part needs a full-access caller, and machine-local keys are refused.
-- **Commands:** Restart server, Install update when idle, Stop all agents, Pause scheduled tasks and Collect diagnostics. The card shows only the commands that this server can run now: Restart server needs a supervisor, and Install update needs the background service. A restart answers kitshn first and then restarts. An agent sends a command to a machine with `machines_command`, as a kitshn job; it can wait for the owner.
-- **Agent tools:** `machines_read` (what kitshn shows this machine), `machines_command`, `machines_queue_cancel` (only jobs that this machine queued), `machines_resources` (CPU, memory and disk of this machine for the last hour), `machines_set_setting` and `machines_join`. Access between machines, history, undo and presets are on the kitshn map.
-- **Diagnostics:** kitshn gets redacted diagnostics. Each process shows only its program name, never its arguments. Secrets in error texts become `REDACTED`: URL tokens such as a pairing link, `key=value` and `"key":"value"` for secret key names such as `token` and `password`, `NAME=value` env values, the word after `Bearer`, `token:` or `--token`, and known token formats.
-- **Failures:** without kitshn 2, after a refusal, or when the child exits, T3 runs normally and tries again. After a connection that registered, T3 tries again after 1 second, because a daemon restart ends the child. A child that does not answer `register` in 10 seconds, or that sends nothing for the daemon's grace time (45 seconds), counts as ended: T3 ends it and says why in Settings > Machines. Each further try waits 5, 10, 20 and then 30 seconds. After a daemon restart, kitshn holds a queued command for 60 seconds until T3 registers again, and these waits stay inside that time.
-- **Instance:** the server registers with its environment id. kitshn refuses a second T3 server of the same machine while the first one is connected. A dev server never registers, and `T3CODE_KITSHN=off` keeps a server off kitshn.
-- **Protocol:** `register` sends `protocol: 2` and `protocolVersion`, the `KITSHN_PROTOCOL` of the pinned `@kitshn/local` (kitshn K-724, K-725). The `protocolVersion` of the daemon's answer decides, and an answer without it reads as 2.0.0. `kitshn version --json` is only a check before the child starts. With the same major and another minor, T3 logs one warning per daemon version and runs; a newer feature waits on the `capabilities` of the answer, never on the minor. With another major, T3 does not register: Settings > Machines shows the reason, the server log names each reason once, and T3 tries again at the normal pace.
-- **Remove T3:** stop the T3 server first. Then run `kitshn provider forget t3` as the kitshn daemon user. The owner then selects "Forget provider" on the kitshn map.
+- **Socket:** newline-delimited JSON on `plugins.sock`: `~/Library/Application Support/kitshn/plugins.sock` on macOS, `${XDG_DATA_HOME:-~/.local/share}/kitshn/plugins.sock` on Linux, and the pipe `\\.\pipe\kitshn-plugins` on Windows. `KITSHN_PLUGINS_SOCKET` names another path. The socket has mode 0600, so the server runs as the OS user of the daemon.
+- **Start:** join the machine with `kitshn join <code> --server <address>`, or with the agent tool `machines_join` from a shell (agents cannot join). The server connects whenever the daemon runs.
+- **Register:** the server registers its ops and reads `linkSocket` and the peers from the answer, and its machine id from `status`. The daemon pushes `reach-changed`, `grants-changed`, `state` and `op`. Liveness is the socket only: a closed socket ends the connection, and the server connects again after 1, then 5, 10, 20 and 30 seconds.
+- **Card:** the server creates the `t3-app` card with a call-op without subject (`card.create`), and keeps it current with `card.set_data`. When kitshn names the card missing, the server creates it again.
+- **State:** the plugin state holds the card id, this machine's part of the settings and the update channel. A write carries the last revision (`expectedRev`), so two writes never overwrite each other.
+- **Access:** see [Access from kitshn](#access-from-kitshn). Failed session ends wait on disk (`kitshn-grants.json` in the server state dir) and run again, also after a restart.
+- **Agent shells:** each agent session gets `KITSHN_ATTEST`, an attestation of its thread subject `thread-<threadId>` for 24 hours. The `kitshn` CLI sends it with the machine token, so kitshn sees the leaf `<placeId>/t3:thread-<threadId>`. That leaf has only the grants that the owner gives it, never the grants of the machine. Agents publish with `kitshn share <file> --card <id> --hostname <name>` and call ops with `kitshn op`.
+- **Agent tools:** `machines_read`, `machines_command` (a T3 op on a machine as the calling thread), `machines_set_setting`, `machines_join` and `machine_exec`.
+- **Diagnostics:** kitshn gets redacted diagnostics. Each process shows only its program name, never its arguments. Secrets in error texts become `REDACTED`.
+- **Instance:** the daemon accepts the first live `t3` connection and refuses a second one. A dev server never registers, and `T3CODE_KITSHN=off` keeps a server off kitshn.
+- **Limits:**
+  - An attestation lives 24 hours at most. An agent session that runs longer gets kitshn refusals until its provider session starts again.
+  - The server checks the `kitshn` binary once per path and change time (`kitshn version --json` names generation 3). A process of the same user can replace `~/.local/bin/kitshn`. Revisit when agents run as a user other than the server, or when kitshn signs its binary.
 
 ### Scheduled task model
 
@@ -464,7 +416,9 @@ A scheduled task runs on any provider instance, or on the project default model.
 
 The model applies to runs that launch a new thread. A run that posts into a bound thread uses the current model of that thread.
 
-On a kitshn-joined machine without T3 Connect, the webhook URL is the kitshn site of the machine, for example `https://t3-<machine>.<zone>/api/hooks/<task>/<token>`. The site is behind Cloudflare Access, so a caller needs an Access service token. `schedule_task` and `list_scheduled_tasks` report this with `webhookNeeds`. A T3 Connect URL comes first when both exist.
+The webhook URL comes from T3 Connect. `schedule_task` and `list_scheduled_tasks` report a missing URL with `webhookNeeds`.
+
+- **Limits:** kitshn 3 gives T3 no site of its own yet, so a kitshn machine without T3 Connect has no webhook URL. Revisit when T3 exposes its site through kitshn.
 
 - **Works on:** web, desktop, mobile.
 
@@ -493,7 +447,6 @@ Tabs under the sidebar search hold threads. A thread lives in one tab, so the ta
   - The hosted app at app.t3.codes has no primary server to keep the tabs, so it shows no tabs. Revisit if hosted clients get a place for shared settings.
   - When two devices change tabs at the same moment, the last change wins. Revisit if tabs get lost in practice.
   - A machine without the map role `edit`, or off the map, keeps a change on its own server only.
-  - A person in a kitshn circle gets their own tabs: their edits go into the part of their first circle. See [Settings by circle](#settings-by-circle).
   - Tabs were called groups before. A server moves `sidebarGroups` and `mobileSidebarGroups` in `settings.json` to the new keys once at start, and renames the old `sidebar.group.*`, `sidebar.previousGroup` and `sidebar.nextGroup` keybindings. A client moves `sidebarGroupsEnabled` and `sidebarGroupSingleThreadOpens` when it loads. A machine on an older version keeps the old keys, so it does not sync tabs with a machine on a newer version until both update. The open tab resets to "Threads" once.
   - Applies only after upstream thread groups merge ([pingdotgg/t3code#15988](https://github.com/pingdotgg/t3code/pull/15988) "feat: related threads stay together as a group"): a nested thread always shows in the tab of its top thread, so a nested group never splits across tabs. This holds for views too. A drag or "Assign to tab" on a nested thread assigns its top thread. The merge agent resolves that merge with this rule.
 
@@ -839,7 +792,7 @@ The fork desktop app, its notifications and the bundled web page use the Tick3d 
 Fork in the mobile Settings holds the fork settings that apply to the mobile app: [themes](#themes), the camera in the composer, message pins, sidebar tabs, terminal threads, thread addressing and what New thread opens. It also has "Pinned messages", see [Message pins](#message-pins). Threads also shows the camera, message pins, thread addressing and what New thread opens. A change writes the setting to each selected environment.
 
 - **Works on:** mobile.
-- **Limits:** a change on the phone is the own value of each server, not the shared value on kitshn. Set the shared value with "All environments" in T3 Settings.
+- **Limits:** a change on the phone is the own value of each server. Set all servers with "All environments" in T3 Settings.
 
 ### Local server groups
 

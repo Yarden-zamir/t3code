@@ -17,7 +17,7 @@ export const MANUAL_PEER_LINKS = false;
 export const ARROW_LINKS_ACTION = "Change access on the map";
 
 export const ARROW_LINKS_EMPTY =
-  "Agents here work on another machine through a kitshn link. The owner shares that machine's T3 app and T3 agents cards with this machine on the kitshn map.";
+  "Agents here work on another machine through a kitshn link. The owner gives this machine a full grant on a card of that machine with an address, on the kitshn map.";
 
 /** The kitshn map of the zone of a T3 host (`https://t3-<machine>.<zone>`), or null. */
 export const kitshnMapUrl = (origin: string): string | null => {

@@ -33,19 +33,16 @@ const UNLISTED = "token-of-someone";
 
 const layerConfig = ServerConfig.layerTest(process.cwd(), { prefix: "t3-auth-access-test-" });
 
-// K-721: the daemon names dev@example.com at `t3.app` standard and refuses any other token.
+// The daemon allows dev@example.com up to the level use on the app card and refuses any other token.
 const layerKitshn = layerKitshnConnection(
-  answerCheck((headers) =>
+  answerCheck((headers, level) =>
     headers["cf-access-jwt-assertion"] === ALLOWED
       ? {
-          subject: { type: "person", id: "dev@example.com", name: "dev@example.com" },
-          levels: { app: "standard" },
-          rights: [],
-          until: Number.MAX_SAFE_INTEGER,
+          allowed: level !== "control",
+          visitor: { verifier: "person", externalId: "dev@example.com", passkey: false },
+          reason: level === "control" ? "no grant at control" : null,
         }
-      : headers["cf-access-jwt-assertion"] === undefined
-        ? { anonymous: true }
-        : { refused: { code: "no-access", reason: "no grant" } },
+      : { allowed: false, visitor: null, reason: "no valid token" },
   ),
 );
 

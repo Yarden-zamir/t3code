@@ -313,16 +313,6 @@ const CIRCLE_SETTINGS: Readonly<Record<SettingScope, ReadonlySet<string>>> = {
 export const isCircleSetting = (scope: SettingScope, key: string): boolean =>
   CIRCLE_SETTINGS[scope].has(key);
 
-/** The circle-capable keys of a part; a circle part applies nothing else. */
-export const circleSettingsOnly = (part: ScopedSettingValues): ScopedSettingValues => ({
-  server: Object.fromEntries(
-    Object.entries(part.server).filter(([key]) => isCircleSetting("server", key)),
-  ),
-  client: Object.fromEntries(
-    Object.entries(part.client).filter(([key]) => isCircleSetting("client", key)),
-  ),
-});
-
 /** A kitshn circle that holds a card of this provider on this machine, for the settings picker. */
 export const SettingsCircle = Schema.Struct({
   id: TrimmedNonEmptyString,
