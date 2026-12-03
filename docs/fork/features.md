@@ -402,10 +402,12 @@ An agent can see and change which Jira projects or Linear teams a project reads,
 
 ### Agent issue edits and list filters
 
-An agent edits an issue's title, body, labels or assignees with `update_issue`, as the issue detail panel does. `list_issues` takes the same filters as the Issues page: labels, assignee, involvement and sort. `read_issue` returns tracker-only fields in `properties`, such as Jira's Priority and Sprint.
+An agent edits an issue's title, body, labels or assignees with `update_issue`, as the issue detail panel does. `list_issues` takes the same filters as the Issues page: labels, assignee, involvement, sort, and the tracker's own fields in `filters`. `read_issue` returns tracker-only fields in `properties`, such as Jira's Priority and Sprint. `create_issue` takes an `issueType` on Jira.
 
+- Each tracker declares its own filter fields in `capabilities.filters`, and its candidates list their values. The Issues page and the mobile list show them without a list of their own. Jira offers component and sprint. GitHub, GitLab and Linear offer none.
+- A listing with a field that a tracker does not offer skips that tracker's scopes.
 - **Setting:** no toggle. `update_issue` needs a caller that may write, as `set_issue_state` does.
-- **Works on:** server, for agent tools. Every tracker that can edit issues.
+- **Works on:** server, for agent tools. Every tracker that can edit issues. Filter fields: web and mobile.
 
 ### Publish to kitshn
 

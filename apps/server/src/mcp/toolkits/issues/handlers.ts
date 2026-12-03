@@ -188,6 +188,7 @@ const make = Effect.gen(function* () {
           ...(input.labels === undefined ? {} : { labels: input.labels }),
           ...(input.assignee === undefined ? {} : { assignee: input.assignee }),
           ...(input.involvement === undefined ? {} : { involvement: input.involvement }),
+          ...(input.filters === undefined ? {} : { filters: input.filters }),
           ...(input.sort === undefined ? {} : { sort: input.sort }),
           ...(input.limit === undefined ? {} : { limit: input.limit }),
           ...(input.cursors === undefined ? {} : { cursors: input.cursors }),
@@ -264,6 +265,7 @@ const make = Effect.gen(function* () {
           body: input.body ?? "",
           labels: input.labels ?? [],
           assignees: input.assignees ?? [],
+          ...(input.issueType === undefined ? {} : { issueType: input.issueType }),
         });
         return {
           ...scope,

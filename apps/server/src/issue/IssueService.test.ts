@@ -490,6 +490,11 @@ describe("IssueService", () => {
               Effect.sync(() => {
                 calls += 1;
               }),
+            create: () =>
+              Effect.sync(() => {
+                calls += 1;
+                return { key: "2", displayKey: "#2", url: "https://github.com/acme/web/issues/2" };
+              }),
           }),
         ],
       });
@@ -501,6 +506,17 @@ describe("IssueService", () => {
         service.react({ ...ref, content: "heart", reacted: true }),
       );
       expect(reaction._tag).toBe("IssueOperationError");
+      const typed = yield* Effect.flip(
+        service.create({
+          ...ref,
+          title: "T",
+          body: "",
+          labels: [],
+          assignees: [],
+          issueType: "Bug",
+        }),
+      );
+      expect(typed.message).toContain("issue types");
       expect(calls).toBe(1);
     }),
   );
@@ -821,7 +837,11 @@ describe("IssueService with a standalone tracker", () => {
           }),
       });
       const projects = [project({ id: "web", repository: "acme/web" }), project({ id: "notes" })];
-      const trackers = [fakeTracker(record(GITHUB)), fakeStandaloneTracker(record(LINEAR))];
+      const linear = fakeStandaloneTracker(record(LINEAR));
+      const trackers = [
+        fakeTracker(record(GITHUB)),
+        { ...linear, capabilities: { ...linear.capabilities, filters: ["cycle"] } },
+      ];
       const bound = yield* makeService({
         projects: [...projects, project({ id: "api", repository: "acme/api" })],
         trackers,
@@ -875,6 +895,10 @@ describe("IssueService with a standalone tracker", () => {
       listed.length = 0;
       yield* bound.list({ state: "open", excludeProjectIds: ["web" as ProjectId] });
       expect(listed).toEqual(["github github.com acme/api"]);
+      // A tracker without a filtered field has no match, so it is not read.
+      listed.length = 0;
+      yield* bound.list({ state: "open", filters: { cycle: ["7"] } });
+      expect(listed.sort()).toEqual(["linear linear.app ENG", "linear linear.app OPS"]);
       // A reference picks the project's tracker by kind; both are the project's own, so writable.
       const linearRef = {
         projectId: "web" as ProjectId,

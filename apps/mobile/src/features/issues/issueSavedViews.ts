@@ -11,6 +11,9 @@ export function issueViewMatches(view: IssueSavedViewScope, scope: IssueSavedVie
       value.sort,
       [...value.labels].sort(),
       value.assignee?.login ?? null,
+      Object.entries(value.fields ?? {})
+        .map(([field, values]) => [field, [...values].sort()] as const)
+        .sort(([a], [b]) => a.localeCompare(b)),
     ]);
   return key(view) === key(scope);
 }

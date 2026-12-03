@@ -1183,6 +1183,28 @@
       }
     ]
   ],
+  "d94d200a5ffd6ed9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["", ["count"], " issue modifiée"],
+        "many": ["", ["count"], " issues modifiées"],
+        "other": ["", ["count"], " issues modifiées"]
+      }
+    ]
+  ],
+  "63affd95b5217603": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentative de modifier ", ["count"], " issue"],
+        "many": ["Tentative de modifier ", ["count"], " issues"],
+        "other": ["Tentative de modifier ", ["count"], " issues"]
+      }
+    ]
+  ],
   "fe624e918c303c7f": [
     [
       "count",
@@ -7642,17 +7664,21 @@
   "d37430d49c7b81e2": "Assignés",
   "6c153c606975ca7d": "La modification des assignés nécessite un accès de triage sur ce gestionnaire de tickets.",
   "dd633616606eb095": "Rechercher des labels",
-  "fc859072a76ba3d6": "Rechercher des personnes",
   "07c70cd83e3aa30c": "Impossible de charger les libellés",
-  "219c131ec25608b9": "Impossible de charger les personnes",
   "f63b3f39ee494c80": "Aucun libellé correspondant",
-  "c8b3f1804f03d3a6": "Aucune personne correspondante",
   "9730c3539cdb49ab": "Ce gestionnaire de tickets n’a aucun libellé",
+  "d195950285932ca0": "Il existe plus de libellés que ceux listés ici.",
+  "fc859072a76ba3d6": "Rechercher des personnes",
+  "219c131ec25608b9": "Impossible de charger les personnes",
+  "c8b3f1804f03d3a6": "Aucune personne correspondante",
   "eb46001dcc19a82b": "Personne ne peut être assigné ici",
+  "f68c98020a1dcb99": "Il existe plus de personnes que celles listées ici.",
+  "b8128300ea05380d": "Rechercher des filtres",
+  "cb9474cee463c82c": "Impossible de charger les filtres",
+  "d42fb27f884dd58a": "Aucun filtre correspondant",
+  "a1d12a9394c84fec": "Ces trackers n’ont pas d’autres filtres",
   "2804d8a3ef971826": "Essayez un autre nom.",
   "80b18b870e99f87f": "Ajoutez-les dans le gestionnaire de tickets pour les utiliser ici.",
-  "d195950285932ca0": "Il existe plus de libellés que ceux listés ici.",
-  "f68c98020a1dcb99": "Il existe plus de personnes que celles listées ici.",
   "6a66deb361123960": "Publication du commentaire",
   "eecfd4350888a86f": "Publier le commentaire",
   "c28af7f82321f337": "Laisser un commentaire",
@@ -7668,6 +7694,7 @@
   "a08dc15d5a75f0af": "Titre",
   "9c14882e16c9eef8": "Écrivez en Markdown…",
   "08e6731c7e71f01a": "Vous ne pouvez pas modifier ce ticket.",
+  "dcd869ab1f995672": "Plus de filtres",
   "2ed828f101ee52bf": "Filtrer par libellé",
   "c73d016420bae71c": "Filtrer par assigné",
   "f014b8c4f111a8d0": "Impossible de modifier les libellés",
@@ -7762,6 +7789,8 @@
   "57d8ca854c22553f": ["Libellés (", ["count"], ")…"],
   "94cfaf9b5d917194": "Assigné…",
   "17aa68259c0c3649": ["Assigné : ", ["name"], "…"],
+  "17f7ec2d221ae7ce": "Plus de filtres…",
+  "1458a879d3041788": ["Plus de filtres (", ["count"], ")…"],
   "bc35c6ff2b81f3f4": "Tri",
   "34d3e322be10a349": "Réinitialiser les filtres",
   "5e187b57c02408b8": "Tickets qui me sont assignés",
@@ -7769,6 +7798,8 @@
   "f2fd6e03515d9abc": "Filtrer par participation",
   "7a821793d52b4864": ["Libellés ", ["count"]],
   "4ca6604763ab9ec4": "Assigné",
+  "a4411ec566ed5856": ["Plus de filtres ", ["count"]],
+  "c15eee2c5a280666": "Filtrer par champs du tracker",
   "259ecde6f0782070": "Trier les tickets",
   "6fe4f3dc8564a2e4": "Chargement de tickets supplémentaires",
   "916ef61df1b2381a": "Réessayer de charger plus de tickets",
@@ -7798,6 +7829,7 @@
   "e5303c69b96c06dc": "Vérifier les modifications",
   "d06b4f34bb41ab30": "Copier le lien de la PR ou le fil",
   "ee6c5844f9bfa854": "Partager avec un invité",
+  "37217296b2d03faf": "Déplacer vers un projet…",
   "338147cdb95ab166": "Continuer sur une autre machine",
   "4e5476e3ca5fb3ab": ["Nouveau fil · ", ["environment"]],
   "f101ed3586e8039c": "Fermer la palette de commandes",
@@ -7840,6 +7872,7 @@
   "b7dc7d87177ab427": "Le projet a été créé mais n’est pas encore arrivé sur cet appareil. Il apparaîtra dans la liste des projets dès que la connexion aura rattrapé son retard.",
   "f547f83be0bbe900": "Créé sans premier commit",
   "9311d191093f2b50": ["Impossible de créer le dépôt ", ["provider"]],
+  "3b89afbe41e33667": "Chemin du dossier",
   "ea5758af01cd62b9": "Démarrez ou reconnectez un environnement avant d’ajouter un projet.",
   "e0d8f72e5eb2c0a9": ["Dépôt ", ["provider"]],
   "50202720d8a9c7b6": "Cloner depuis une URL distante",
@@ -7863,6 +7896,9 @@
   "47d6ff1f1ce9259b": "Créer le projet",
   "773b27e0db18f18e": "Ajouter un projet existant",
   "ba013365eeb16a3c": "Ouvrir un dossier ou cloner un dépôt",
+  "a2b6a9bf7a33afb7": "Changer le dossier du projet",
+  "e7bd97e7e42f893c": "Choisir un dossier de travail",
+  "39db243430e8a76e": "Utiliser ce dossier",
   "a0f6a0dbc5d114e1": "Un message attend encore d’être envoyé depuis cet appareil. Envoyez-le ou supprimez-le d’abord.",
   "36ece9a6a959f73c": "Impossible de lancer le clonage.",
   "314c0ce228e82d6e": "Destination du clone",
@@ -8227,7 +8263,6 @@
       }
     ]
   ],
-  "dcd869ab1f995672": "Plus de filtres",
   "dd4fa45481f39c2a": "Choisir l’environnement des pull requests",
   "02a2c1ebc7233b0e": "vérifications réussies",
   "4456903b0fe7a3e5": "vérifications en échec",
@@ -11161,6 +11196,7 @@
   "2d70e3b344c65591": "La conversation n’a pas pu être affichée",
   "84f4cf2931251360": "Envoyez un commentaire pour refuser cette demande",
   "071b8c1c6ac06f60": "Envoyez un message pour refuser et réorienter l’agent",
+  "4cf9f622f256004d": "Dossier de travail introuvable",
   "3931dd33281646aa": "Démarrage de la tâche…",
   "de5331276861cb54": "Copier le message",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " jetons"],
@@ -11520,6 +11556,16 @@
   ],
   "ad759f5617a56aad": "Son fil n’est pas encore disponible",
   "2a61b633ec5035a5": "Pas encore d’agent",
+  "16b4c53c12aac779": "Choisir un dossier",
+  "73ec94623d406aa9": "Continuer sans projet",
+  "82bae19370780d87": "Vérifier à nouveau",
+  "498701a5b08b60f0": "Déplacer la conversation vers un projet",
+  "fcd156036dc2d6e9": "Impossible de changer l’espace de travail.",
+  "6984eaf8ef935d1e": "Déplacer la conversation",
+  "0ee67c40e79362f8": "Dossier de travail introuvable",
+  "2df76011417604dd": "Cette conversation continuera dans un dossier vide. Son historique reste ici.",
+  "9ed416604a3e6a5f": "L’historique de la conversation est conservé. Les fichiers restent dans leur dossier actuel.",
+  "6837963e9a802a65": "Dossier actuel",
   "d78f456d2f703d4b": ["Reprise le ", ["date"], "."],
   "d9bd02973d2041d5": ["Réinitialisé le ", ["date"], "."],
   "08dda9f2f412fd4b": ["Réinitialisation le ", ["date"], "."],
@@ -12892,21 +12938,5 @@
   "729aee320c60dae6": "Tout masquer",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Appels d’outils dans la discussion",
-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
-  "37217296b2d03faf": "Déplacer vers un projet…",
-  "3b89afbe41e33667": "Chemin du dossier",
-  "a2b6a9bf7a33afb7": "Changer le dossier du projet",
-  "e7bd97e7e42f893c": "Choisir un dossier de travail",
-  "39db243430e8a76e": "Utiliser ce dossier",
-  "4cf9f622f256004d": "Dossier de travail introuvable",
-  "16b4c53c12aac779": "Choisir un dossier",
-  "73ec94623d406aa9": "Continuer sans projet",
-  "82bae19370780d87": "Vérifier à nouveau",
-  "498701a5b08b60f0": "Déplacer la conversation vers un projet",
-  "fcd156036dc2d6e9": "Impossible de changer l’espace de travail.",
-  "6984eaf8ef935d1e": "Déplacer la conversation",
-  "0ee67c40e79362f8": "Dossier de travail introuvable",
-  "2df76011417604dd": "Cette conversation continuera dans un dossier vide. Son historique reste ici.",
-  "9ed416604a3e6a5f": "L’historique de la conversation est conservé. Les fichiers restent dans leur dossier actuel.",
-  "6837963e9a802a65": "Dossier actuel"
+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
 }

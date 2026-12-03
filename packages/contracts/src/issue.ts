@@ -206,6 +206,26 @@ export const IssueLinkedPullRequest = Schema.Struct({
 });
 export type IssueLinkedPullRequest = typeof IssueLinkedPullRequest.Type;
 
+/** A list filter a tracker offers beyond labels and assignee, such as Jira's `component`. */
+export const IssueFilterFieldId = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(64),
+  Schema.isPattern(/^[a-z][a-z0-9-]*$/),
+);
+export type IssueFilterFieldId = typeof IssueFilterFieldId.Type;
+
+/**
+ * Values an issue must match, per filter field: any value of a field, and every field. A value is
+ * the id the tracker listed, or what the tracker accepts in its place, such as a name.
+ */
+export const IssueListFilters = Schema.Record(
+  IssueFilterFieldId,
+  Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(200))).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(20),
+  ),
+);
+export type IssueListFilters = typeof IssueListFilters.Type;
+
 /**
  * What a tracker can do at all, so a surface never offers an action that would fail. The
  * service refuses a call outside these before it reaches the driver.
@@ -229,6 +249,10 @@ export const IssueCapabilities = Schema.Struct({
   search: Schema.Boolean,
   /** Some issues keep internal notes apart from customer replies; see `commentAudiences`. */
   internalComments: Schema.optional(Schema.Boolean),
+  /** The filter fields a listing can narrow by; `IssueCandidates.filters` lists their values. */
+  filters: Schema.optional(Schema.Array(IssueFilterFieldId)),
+  /** A new issue can name its type; `IssueCandidates.issueTypes` lists them. */
+  issueTypes: Schema.optional(Schema.Boolean),
 });
 export type IssueCapabilities = typeof IssueCapabilities.Type;
 
@@ -342,6 +366,8 @@ export const IssueListInput = Schema.Struct({
   ),
   /** An assignee's `login`, as an issue of that tracker names them. */
   assignee: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(320))),
+  /** Tracker filter fields. A scope whose tracker lacks a named field has no match. */
+  filters: Schema.optional(IssueListFilters),
   /** Absent means `updated`. */
   sort: Schema.optional(IssueListSort),
 });
@@ -396,6 +422,8 @@ export const IssueCreateInput = Schema.Struct({
   body: IssueBody,
   labels: Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(50)),
   assignees: Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(25)),
+  /** One of the scope's `IssueCandidates.issueTypes`; absent takes the tracker's default. */
+  issueType: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(200))),
 });
 export type IssueCreateInput = typeof IssueCreateInput.Type;
 
@@ -493,6 +521,14 @@ export const IssueAssigneeCandidate = Schema.Struct({
 export type IssueAssigneeCandidate = typeof IssueAssigneeCandidate.Type;
 
 /** The labels and people a scope offers, read when a picker opens rather than with every issue. */
+export const IssueFilterField = Schema.Struct({
+  id: IssueFilterFieldId,
+  /** In the tracker's words: "Component", "Sprint". */
+  name: TrimmedNonEmptyString,
+  values: Schema.Array(Schema.Struct({ id: TrimmedNonEmptyString, name: TrimmedNonEmptyString })),
+});
+export type IssueFilterField = typeof IssueFilterField.Type;
+
 export const IssueCandidates = Schema.Struct({
   labels: Schema.Array(IssueLabelCandidate),
   assignees: Schema.Array(IssueAssigneeCandidate),
@@ -500,6 +536,10 @@ export const IssueCandidates = Schema.Struct({
   assigneeSearch: Schema.optional(Schema.Boolean),
   /** The tracker has more than were read, so somebody missing is not necessarily ineligible. */
   truncated: Schema.Boolean,
+  /** Each of `capabilities.filters` with the values the tracker offers for it. */
+  filters: Schema.optional(Schema.Array(IssueFilterField)),
+  /** Types a new issue can take, where `capabilities.issueTypes` is true. */
+  issueTypes: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
 });
 export type IssueCandidates = typeof IssueCandidates.Type;
 

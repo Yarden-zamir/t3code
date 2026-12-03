@@ -102,6 +102,9 @@ export type JiraIssue = typeof Issue.Type;
 export const DETAIL_FIELDS = ["issuetype", "priority", "components", "fixVersions", "parent"];
 
 const Sprint = Schema.Struct({ name: Schema.String });
+const SprintEntry = Schema.Struct({ id: Schema.Number, name: Schema.String, state: Schema.String });
+export type JiraSprint = typeof SprintEntry.Type;
+const decodeSprints = Schema.decodeUnknownOption(Schema.Array(SprintEntry));
 const IssueSprints = Schema.Struct({
   fields: Schema.Struct({
     sprint: Schema.optional(Schema.NullOr(Sprint)),
@@ -273,6 +276,16 @@ export class JiraApi extends Context.Service<
       { readonly users: ReadonlyArray<JiraUser>; readonly truncated: boolean },
       IssueTrackerError
     >;
+    readonly components: (
+      project: string,
+    ) => Effect.Effect<
+      ReadonlyArray<{ readonly id: string; readonly name: string }>,
+      IssueTrackerError
+    >;
+    /** Sprints on the project's recently updated issues, the most recent first. */
+    readonly recentSprints: (
+      project: string,
+    ) => Effect.Effect<ReadonlyArray<JiraSprint>, IssueTrackerError>;
     /** People matching a name or email, for turning what a client sent into an account id. */
     readonly findUsers: (
       query: string,
@@ -592,6 +605,62 @@ export const make = Effect.gen(function* () {
       true,
     ).pipe(Effect.map((page) => ({ users: page.items, truncated: page.truncated })));
 
+  const components: JiraApi["Service"]["components"] = (project) =>
+    send("components", Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })), {
+      method: "GET",
+      path: `/rest/api/3/project/${encodeURIComponent(project)}/components`,
+    });
+
+  /** The site's sprint field: a custom field whose id differs per site. */
+  const sprintField = send(
+    "sprintField",
+    Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        schema: Schema.optional(Schema.Struct({ custom: Schema.optional(Schema.String) })),
+      }),
+    ),
+    { method: "GET", path: "/rest/api/3/field" },
+  ).pipe(
+    Effect.map(
+      (fields) =>
+        fields.find((field) => field.schema?.custom === "com.pyxis.greenhopper.jira:gh-sprint")?.id,
+    ),
+  );
+
+  const recentSprints: JiraApi["Service"]["recentSprints"] = Effect.fn("JiraApi.recentSprints")(
+    function* (project) {
+      const field = yield* sprintField;
+      if (field === undefined) return [];
+      const page = yield* send(
+        "recentSprints",
+        Schema.Struct({
+          issues: Schema.Array(
+            Schema.Struct({
+              fields: Schema.Record(Schema.String, Schema.Unknown),
+            }),
+          ),
+        }),
+        {
+          method: "POST",
+          path: "/rest/api/3/search/jql",
+          body: {
+            jql: `project = "${project.replaceAll('"', "")}" AND sprint is not EMPTY ORDER BY updated DESC`,
+            maxResults: PAGE,
+            fields: [field],
+          },
+        },
+      );
+      const sprints = new Map<number, JiraSprint>();
+      for (const issue of page.issues) {
+        for (const sprint of decodeSprints(issue.fields[field]).pipe(Option.getOrElse(() => []))) {
+          if (!sprints.has(sprint.id)) sprints.set(sprint.id, sprint);
+        }
+      }
+      return [...sprints.values()];
+    },
+  );
+
   const findUsers: JiraApi["Service"]["findUsers"] = (query) =>
     send("findUsers", Schema.Array(User), {
       method: "GET",
@@ -616,6 +685,8 @@ export const make = Effect.gen(function* () {
     addComment,
     labels,
     assignable,
+    components,
+    recentSprints,
     findUsers,
   });
 });

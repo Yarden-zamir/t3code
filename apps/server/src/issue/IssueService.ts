@@ -523,6 +523,9 @@ const make = Effect.gen(function* () {
           const key = listCursorKey(project);
           // A continuation names the scopes it wants; one not named has nothing to add.
           if (continuing !== undefined && continuing[key] === undefined) return;
+          // A tracker without a filtered field has no issue that matches it.
+          const offered = project.api.capabilities.filters ?? [];
+          if (Object.keys(input.filters ?? {}).some((field) => !offered.includes(field))) return;
           const cursor = continuing?.[key];
           const filter: Effect.Effect<IssueInvolvementFilter, IssueTrackerError> =
             involvement === "all"
@@ -542,6 +545,7 @@ const make = Effect.gen(function* () {
                 query: input.query,
                 labels: input.labels,
                 assignee: input.assignee,
+                filters: input.filters,
                 sort,
                 cursor,
                 refresh: input.refresh,
@@ -728,17 +732,20 @@ const make = Effect.gen(function* () {
       Effect.flatMap((project) =>
         project.api.create === undefined || !project.api.capabilities.create
           ? Effect.fail(unsupported("create", "filing issues"))
-          : project.api
-              .create({
-                cwd: project.project.workspaceRoot,
-                host: project.host,
-                scope: project.scope,
-                title: input.title,
-                body: input.body,
-                labels: input.labels,
-                assignees: input.assignees,
-              })
-              .pipe(Effect.mapError(toIssueError("create"))),
+          : input.issueType !== undefined && project.api.capabilities.issueTypes !== true
+            ? Effect.fail(unsupported("create", "issue types"))
+            : project.api
+                .create({
+                  cwd: project.project.workspaceRoot,
+                  host: project.host,
+                  scope: project.scope,
+                  title: input.title,
+                  body: input.body,
+                  labels: input.labels,
+                  assignees: input.assignees,
+                  ...(input.issueType === undefined ? {} : { issueType: input.issueType }),
+                })
+                .pipe(Effect.mapError(toIssueError("create"))),
       ),
     );
 

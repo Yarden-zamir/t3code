@@ -2,6 +2,7 @@ import {
   IssueCapabilities,
   IssueCommentAudience,
   IssueInvolvement,
+  IssueListFilters,
   IssueListSort,
   IssueListState,
   IssueProperty,
@@ -306,6 +307,11 @@ const ListIssuesTool = Tool.make("list_issues", {
     involvement: Schema.optional(
       IssueInvolvement.annotate({ description: "Narrows to the signed-in account's issues." }),
     ),
+    filters: Schema.optional(
+      IssueListFilters.annotate({
+        description: 'Jira: component, sprint (names or ids, "openSprints()").',
+      }),
+    ),
     sort: Schema.optional(IssueListSort),
     limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))),
     cursors: Schema.optional(Schema.Record(Schema.String, Schema.String)),
@@ -349,6 +355,9 @@ const CreateIssueTool = Tool.make("create_issue", {
     body: Schema.optional(Schema.String.check(Schema.isMaxLength(65_536))),
     labels: Schema.optional(Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(50))),
     assignees: Schema.optional(Schema.Array(TrimmedNonEmptyString).check(Schema.isMaxLength(25))),
+    issueType: Schema.optional(
+      TrimmedNonEmptyString.annotate({ description: "Jira only, such as Bug. Defaults to Task." }),
+    ),
   }),
   success: CreateIssueResult,
   failure: IssueToolError,

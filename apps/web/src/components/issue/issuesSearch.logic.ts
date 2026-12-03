@@ -11,6 +11,7 @@ import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import type { IssueListTarget } from "@t3tools/client-runtime/state/issues";
 
 import type { IssuesSearch } from "./IssuesPage";
+import { issueListFilters } from "./issueListPreferences";
 
 // The router reads a bare `key=42` as a number.
 const bounded = (value: unknown): string | undefined => {
@@ -46,6 +47,7 @@ export const issuesSearchFromUrl = (raw: Record<string, unknown>): IssuesSearch 
   q: bounded(raw.q),
   label: labels(raw.label),
   assignee: bounded(raw.assignee),
+  filter: issueListFilters(raw.filter),
   order: raw.order === "created" ? "created" : undefined,
   selectedEnvironmentId: bounded(raw.selectedEnvironmentId) as EnvironmentId | undefined,
   selectedProjectId: bounded(raw.selectedProjectId) as ProjectId | undefined,
