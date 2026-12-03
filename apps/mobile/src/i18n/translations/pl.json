@@ -1340,6 +1340,30 @@
       }
     ]
   ],
+  "d94d200a5ffd6ed9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Edytowano ", ["count"], " zgłoszenie"],
+        "few": ["Edytowano ", ["count"], " zgłoszenia"],
+        "many": ["Edytowano ", ["count"], " zgłoszeń"],
+        "other": ["Edytowano ", ["count"], " zgłoszenia"]
+      }
+    ]
+  ],
+  "63affd95b5217603": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Próbowano edytować ", ["count"], " zgłoszenie"],
+        "few": ["Próbowano edytować ", ["count"], " zgłoszenia"],
+        "many": ["Próbowano edytować ", ["count"], " zgłoszeń"],
+        "other": ["Próbowano edytować ", ["count"], " zgłoszenia"]
+      }
+    ]
+  ],
   "fe624e918c303c7f": [
     [
       "count",
@@ -8502,17 +8526,21 @@
   "d37430d49c7b81e2": "Przydzieleni",
   "6c153c606975ca7d": "Zmiana przydzielonych wymaga dostępu do triage na tym trackerze.",
   "dd633616606eb095": "Szukaj etykiet",
-  "fc859072a76ba3d6": "Szukaj osób",
   "07c70cd83e3aa30c": "Nie udało się wczytać etykiet",
-  "219c131ec25608b9": "Nie udało się wczytać osób",
   "f63b3f39ee494c80": "Brak pasujących etykiet",
-  "c8b3f1804f03d3a6": "Brak pasujących osób",
   "9730c3539cdb49ab": "Ten tracker nie ma etykiet",
+  "d195950285932ca0": "Istnieje więcej etykiet, niż jest tu wymienionych.",
+  "fc859072a76ba3d6": "Szukaj osób",
+  "219c131ec25608b9": "Nie udało się wczytać osób",
+  "c8b3f1804f03d3a6": "Brak pasujących osób",
   "eb46001dcc19a82b": "Nikt nie może być tu przydzielony",
+  "f68c98020a1dcb99": "Istnieje więcej osób, niż jest tu wymienionych.",
+  "b8128300ea05380d": "Szukaj filtrów",
+  "cb9474cee463c82c": "Nie udało się wczytać filtrów",
+  "d42fb27f884dd58a": "Brak pasujących filtrów",
+  "a1d12a9394c84fec": "Te trackery nie mają więcej filtrów",
   "2804d8a3ef971826": "Spróbuj innej nazwy.",
   "80b18b870e99f87f": "Dodaj ich na trackerze, aby użyć ich tutaj.",
-  "d195950285932ca0": "Istnieje więcej etykiet, niż jest tu wymienionych.",
-  "f68c98020a1dcb99": "Istnieje więcej osób, niż jest tu wymienionych.",
   "6a66deb361123960": "Wysyłanie komentarza",
   "eecfd4350888a86f": "Wyślij komentarz",
   "c28af7f82321f337": "Zostaw komentarz",
@@ -8528,6 +8556,7 @@
   "a08dc15d5a75f0af": "Tytuł",
   "9c14882e16c9eef8": "Pisz w Markdown…",
   "08e6731c7e71f01a": "Nie możesz edytować tego zgłoszenia.",
+  "dcd869ab1f995672": "Więcej filtrów",
   "2ed828f101ee52bf": "Filtruj według etykiety",
   "c73d016420bae71c": "Filtruj według przydzielonego",
   "f014b8c4f111a8d0": "Nie udało się zmienić etykiet",
@@ -8630,6 +8659,8 @@
   "57d8ca854c22553f": ["Etykiety (", ["count"], ")…"],
   "94cfaf9b5d917194": "Przydzielony…",
   "17aa68259c0c3649": ["Przydzielony: ", ["name"], "…"],
+  "17f7ec2d221ae7ce": "Więcej filtrów…",
+  "1458a879d3041788": ["Więcej filtrów (", ["count"], ")…"],
   "bc35c6ff2b81f3f4": "Sortuj",
   "34d3e322be10a349": "Resetuj filtry",
   "5e187b57c02408b8": "Zgłoszenia przydzielone do mnie",
@@ -8637,6 +8668,8 @@
   "f2fd6e03515d9abc": "Filtruj według udziału",
   "7a821793d52b4864": ["Etykiety ", ["count"]],
   "4ca6604763ab9ec4": "Przydzielony",
+  "a4411ec566ed5856": ["Więcej filtrów ", ["count"]],
+  "c15eee2c5a280666": "Filtruj według pól trackera",
   "259ecde6f0782070": "Sortuj zgłoszenia",
   "6fe4f3dc8564a2e4": "Wczytywanie kolejnych zgłoszeń",
   "916ef61df1b2381a": "Ponów wczytywanie kolejnych zgłoszeń",
@@ -8666,6 +8699,7 @@
   "e5303c69b96c06dc": "Przejrzyj zmiany",
   "d06b4f34bb41ab30": "Skopiuj link PR lub wątek",
   "ee6c5844f9bfa854": "Udostępnij gościowi",
+  "37217296b2d03faf": "Przenieś do projektu…",
   "338147cdb95ab166": "Kontynuuj na innym komputerze",
   "4e5476e3ca5fb3ab": ["Nowy wątek · ", ["environment"]],
   "f101ed3586e8039c": "Zamknij paletę poleceń",
@@ -8708,6 +8742,7 @@
   "b7dc7d87177ab427": "Projekt został utworzony, ale jeszcze nie dotarł na to urządzenie. Pojawi się na liście projektów, gdy połączenie nadgoni.",
   "f547f83be0bbe900": "Utworzono bez pierwszego commita",
   "9311d191093f2b50": ["Nie udało się utworzyć repozytorium ", ["provider"]],
+  "3b89afbe41e33667": "Ścieżka folderu",
   "ea5758af01cd62b9": "Uruchom albo połącz ponownie środowisko przed dodaniem projektu.",
   "e0d8f72e5eb2c0a9": ["Repozytorium ", ["provider"]],
   "50202720d8a9c7b6": "Klonuj ze zdalnego adresu URL",
@@ -8731,6 +8766,9 @@
   "47d6ff1f1ce9259b": "Utwórz projekt",
   "773b27e0db18f18e": "Dodaj istniejący projekt",
   "ba013365eeb16a3c": "Otwórz folder albo sklonuj repozytorium",
+  "a2b6a9bf7a33afb7": "Zmień folder projektu",
+  "e7bd97e7e42f893c": "Wybierz folder roboczy",
+  "39db243430e8a76e": "Użyj folderu",
   "a0f6a0dbc5d114e1": "Wiadomość z tego urządzenia nadal czeka na wysłanie. Najpierw ją wyślij lub odrzuć.",
   "36ece9a6a959f73c": "Nie udało się rozpocząć klonowania.",
   "314c0ce228e82d6e": "Miejsce docelowe klonowania",
@@ -9117,7 +9155,6 @@
       }
     ]
   ],
-  "dcd869ab1f995672": "Więcej filtrów",
   "dd4fa45481f39c2a": "Wybierz środowisko pull requesta",
   "02a2c1ebc7233b0e": "kontrole przechodzą",
   "4456903b0fe7a3e5": "kontrole nie przechodzą",
@@ -12120,6 +12157,7 @@
   "2d70e3b344c65591": "Nie udało się wyświetlić rozmowy",
   "84f4cf2931251360": "Wyślij feedback, aby odrzucić to żądanie",
   "071b8c1c6ac06f60": "Wyślij wiadomość, aby odrzucić i przekierować agenta",
+  "4cf9f622f256004d": "Brak folderu roboczego",
   "3931dd33281646aa": "Uruchamianie zadania…",
   "de5331276861cb54": "Kopiuj wiadomość",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " tokenów"],
@@ -12483,6 +12521,16 @@
   ],
   "ad759f5617a56aad": "Jego wątek nie jest jeszcze dostępny",
   "2a61b633ec5035a5": "Brak agentów",
+  "16b4c53c12aac779": "Wybierz folder",
+  "73ec94623d406aa9": "Kontynuuj bez projektu",
+  "82bae19370780d87": "Sprawdź ponownie",
+  "498701a5b08b60f0": "Przenieś wątek do projektu",
+  "fcd156036dc2d6e9": "Nie udało się zmienić obszaru roboczego.",
+  "6984eaf8ef935d1e": "Przenieś wątek",
+  "0ee67c40e79362f8": "Brak folderu roboczego",
+  "2df76011417604dd": "Ten wątek będzie kontynuowany w pustym folderze. Historia rozmowy zostanie tutaj.",
+  "9ed416604a3e6a5f": "Historia rozmowy zostanie w wątku. Pliki pozostaną w bieżącym folderze.",
+  "6837963e9a802a65": "Bieżący folder",
   "d78f456d2f703d4b": ["Wznawia ", ["date"], "."],
   "d9bd02973d2041d5": ["Resetuj ", ["date"], "."],
   "08dda9f2f412fd4b": ["Resetuje ", ["date"], "."],
@@ -13883,21 +13931,5 @@
   "729aee320c60dae6": "Ukryj wszystko",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Wywołania narzędzi na czacie",
-  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne.",
-  "37217296b2d03faf": "Przenieś do projektu…",
-  "3b89afbe41e33667": "Ścieżka folderu",
-  "a2b6a9bf7a33afb7": "Zmień folder projektu",
-  "e7bd97e7e42f893c": "Wybierz folder roboczy",
-  "39db243430e8a76e": "Użyj folderu",
-  "4cf9f622f256004d": "Brak folderu roboczego",
-  "16b4c53c12aac779": "Wybierz folder",
-  "73ec94623d406aa9": "Kontynuuj bez projektu",
-  "82bae19370780d87": "Sprawdź ponownie",
-  "498701a5b08b60f0": "Przenieś wątek do projektu",
-  "fcd156036dc2d6e9": "Nie udało się zmienić obszaru roboczego.",
-  "6984eaf8ef935d1e": "Przenieś wątek",
-  "0ee67c40e79362f8": "Brak folderu roboczego",
-  "2df76011417604dd": "Ten wątek będzie kontynuowany w pustym folderze. Historia rozmowy zostanie tutaj.",
-  "9ed416604a3e6a5f": "Historia rozmowy zostanie w wątku. Pliki pozostaną w bieżącym folderze.",
-  "6837963e9a802a65": "Bieżący folder"
+  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne."
 }

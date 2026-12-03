@@ -15,6 +15,7 @@ import {
   EnvironmentTheme,
   MobileNewThreadProject,
   IssueInvolvement,
+  IssueListFilters,
   IssueListSort,
   IssueListState,
   PullRequestInvolvement,
@@ -70,6 +71,7 @@ export const IssueSavedView = Schema.Struct({
   assignee: Schema.NullOr(
     Schema.Struct({ login: Schema.String, name: Schema.NullOr(Schema.String) }),
   ),
+  fields: Schema.optional(IssueListFilters),
 });
 export type IssueSavedView = typeof IssueSavedView.Type;
 const isIssueSavedView = Schema.is(IssueSavedView);

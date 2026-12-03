@@ -4,6 +4,7 @@ import {
   EnvironmentId,
   ISSUE_LIST_MAX_EXCLUDED_PROJECTS,
   IssueInvolvement,
+  IssueListFilters,
   IssueListState,
   ProjectId,
 } from "@t3tools/contracts";
@@ -25,7 +26,19 @@ export interface IssueListPreferences {
   /** `label`, `assignee` and `order` for the same reason: the pull-request page has `labels` and `sort`. */
   readonly label?: ReadonlyArray<string> | undefined;
   readonly assignee?: string | undefined;
+  /** Tracker filter fields, such as Jira's component; `filter` beside `label`. */
+  readonly filter?: IssueListFilters | undefined;
   readonly order?: "created" | undefined;
+}
+
+const decodeFilters = Schema.decodeUnknownOption(IssueListFilters);
+
+/** Filters as the list sends them, or undefined when none are set or they do not decode. */
+export function issueListFilters(raw: unknown): IssueListFilters | undefined {
+  const decoded = decodeFilters(raw);
+  return decoded._tag === "Some" && Object.keys(decoded.value).length > 0
+    ? decoded.value
+    : undefined;
 }
 
 const DEFAULT_ISSUE_LIST_PREFERENCES = {
@@ -52,6 +65,7 @@ export const IssueListPreferencesSchema = Schema.Struct({
   q: Schema.optional(BoundedPreference),
   label: Schema.optional(Schema.Array(BoundedPreference).check(Schema.isMaxLength(LABELS_MAX))),
   assignee: Schema.optional(BoundedPreference),
+  filter: Schema.optional(IssueListFilters),
   order: Schema.optional(Schema.Literal("created")),
 });
 const decodePreferences = Schema.decodeUnknownOption(IssueListPreferencesSchema);
@@ -71,8 +85,10 @@ export function issueListPreferences(search: {
   readonly q?: string | undefined;
   readonly label?: ReadonlyArray<string> | undefined;
   readonly assignee?: string | undefined;
+  readonly filter?: IssueListFilters | undefined;
   readonly order?: "created" | undefined;
 }): IssueListPreferences {
+  const filter = issueListFilters(search.filter);
   return {
     who: search.who,
     status: search.status,
@@ -83,6 +99,7 @@ export function issueListPreferences(search: {
     ...(search.q ? { q: bounded(search.q) } : {}),
     ...(search.label?.length ? { label: search.label.slice(0, LABELS_MAX).map(bounded) } : {}),
     ...(search.assignee ? { assignee: bounded(search.assignee) } : {}),
+    ...(filter ? { filter } : {}),
     ...(search.order ? { order: search.order } : {}),
   };
 }

@@ -1148,6 +1148,26 @@
       }
     ]
   ],
+  "d94d200a5ffd6ed9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Edited ", ["count"], " issue"],
+        "other": ["Edited ", ["count"], " issues"]
+      }
+    ]
+  ],
+  "63affd95b5217603": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to edit ", ["count"], " issue"],
+        "other": ["Tried to edit ", ["count"], " issues"]
+      }
+    ]
+  ],
   "fe624e918c303c7f": [
     [
       "count",
@@ -7443,17 +7463,21 @@
   "d37430d49c7b81e2": "Assignees",
   "6c153c606975ca7d": "Changing assignees needs triage access on this tracker.",
   "dd633616606eb095": "Search labels",
-  "fc859072a76ba3d6": "Search people",
   "07c70cd83e3aa30c": "Couldn't load labels",
-  "219c131ec25608b9": "Couldn't load people",
   "f63b3f39ee494c80": "No matching labels",
-  "c8b3f1804f03d3a6": "No matching people",
   "9730c3539cdb49ab": "This tracker has no labels",
+  "d195950285932ca0": "More labels exist than are listed here.",
+  "fc859072a76ba3d6": "Search people",
+  "219c131ec25608b9": "Couldn't load people",
+  "c8b3f1804f03d3a6": "No matching people",
   "eb46001dcc19a82b": "Nobody can be assigned here",
+  "f68c98020a1dcb99": "More people exist than are listed here.",
+  "b8128300ea05380d": "Search filters",
+  "cb9474cee463c82c": "Couldn't load filters",
+  "d42fb27f884dd58a": "No matching filters",
+  "a1d12a9394c84fec": "These trackers have no more filters",
   "2804d8a3ef971826": "Try another name.",
   "80b18b870e99f87f": "Add them on the tracker to use them here.",
-  "d195950285932ca0": "More labels exist than are listed here.",
-  "f68c98020a1dcb99": "More people exist than are listed here.",
   "6a66deb361123960": "Posting comment",
   "eecfd4350888a86f": "Post comment",
   "c28af7f82321f337": "Leave a comment",
@@ -7469,6 +7493,7 @@
   "a08dc15d5a75f0af": "Title",
   "9c14882e16c9eef8": "Write in Markdown…",
   "08e6731c7e71f01a": "You can't edit this issue.",
+  "dcd869ab1f995672": "More filters",
   "2ed828f101ee52bf": "Filter by label",
   "c73d016420bae71c": "Filter by assignee",
   "f014b8c4f111a8d0": "Couldn't change labels",
@@ -7567,6 +7592,8 @@
   "57d8ca854c22553f": ["Labels (", ["count"], ")…"],
   "94cfaf9b5d917194": "Assignee…",
   "17aa68259c0c3649": ["Assignee: ", ["name"], "…"],
+  "17f7ec2d221ae7ce": "More filters…",
+  "1458a879d3041788": ["More filters (", ["count"], ")…"],
   "bc35c6ff2b81f3f4": "Sort",
   "34d3e322be10a349": "Reset filters",
   "5e187b57c02408b8": "Issues Assigned to Me",
@@ -7574,6 +7601,8 @@
   "f2fd6e03515d9abc": "Filter by involvement",
   "7a821793d52b4864": ["Labels ", ["count"]],
   "4ca6604763ab9ec4": "Assignee",
+  "a4411ec566ed5856": ["More filters ", ["count"]],
+  "c15eee2c5a280666": "Filter by tracker fields",
   "259ecde6f0782070": "Sort issues",
   "6fe4f3dc8564a2e4": "Loading more issues",
   "916ef61df1b2381a": "Retry loading more issues",
@@ -7603,6 +7632,7 @@
   "e5303c69b96c06dc": "Review changes",
   "d06b4f34bb41ab30": "Copy PR link or thread",
   "ee6c5844f9bfa854": "Share with guest",
+  "37217296b2d03faf": "Move to project…",
   "338147cdb95ab166": "Continue on another machine",
   "4e5476e3ca5fb3ab": ["New thread · ", ["environment"]],
   "f101ed3586e8039c": "Close command palette",
@@ -7645,6 +7675,7 @@
   "b7dc7d87177ab427": "The project was created but has not reached this device yet. It will appear in the project list once the connection catches up.",
   "f547f83be0bbe900": "Created without a first commit",
   "9311d191093f2b50": ["Could not create the ", ["provider"], " repository"],
+  "3b89afbe41e33667": "Folder path",
   "ea5758af01cd62b9": "Start or reconnect an environment before adding a project.",
   "e0d8f72e5eb2c0a9": [["provider"], " repository"],
   "50202720d8a9c7b6": "Clone from a remote URL",
@@ -7668,6 +7699,9 @@
   "47d6ff1f1ce9259b": "Create project",
   "773b27e0db18f18e": "Add existing project",
   "ba013365eeb16a3c": "Open a folder or clone a repository",
+  "a2b6a9bf7a33afb7": "Change project folder",
+  "e7bd97e7e42f893c": "Choose a workspace folder",
+  "39db243430e8a76e": "Use folder",
   "a0f6a0dbc5d114e1": "A message is still waiting to send from this device. Send or discard it first.",
   "36ece9a6a959f73c": "Could not start the clone.",
   "314c0ce228e82d6e": "Clone destination",
@@ -8032,7 +8066,6 @@
       }
     ]
   ],
-  "dcd869ab1f995672": "More filters",
   "dd4fa45481f39c2a": "Choose pull request environment",
   "02a2c1ebc7233b0e": "checks passing",
   "4456903b0fe7a3e5": "checks failing",
@@ -10924,6 +10957,7 @@
   "2d70e3b344c65591": "The conversation couldn't be displayed",
   "84f4cf2931251360": "Send feedback to decline this request",
   "071b8c1c6ac06f60": "Send a message to decline and redirect the agent",
+  "4cf9f622f256004d": "Workspace folder missing",
   "3931dd33281646aa": "Starting the task…",
   "de5331276861cb54": "Copy message",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " tokens"],
@@ -11281,6 +11315,16 @@
   ],
   "ad759f5617a56aad": "Its thread is not available yet",
   "2a61b633ec5035a5": "No agents yet",
+  "16b4c53c12aac779": "Choose folder",
+  "73ec94623d406aa9": "Continue without project",
+  "82bae19370780d87": "Check again",
+  "498701a5b08b60f0": "Move thread to project",
+  "fcd156036dc2d6e9": "Could not change the workspace.",
+  "6984eaf8ef935d1e": "Move thread",
+  "0ee67c40e79362f8": "Workspace folder missing",
+  "2df76011417604dd": "This thread will continue in an empty folder. Its conversation stays here.",
+  "9ed416604a3e6a5f": "The conversation stays with the thread. Files stay in their current folder.",
+  "6837963e9a802a65": "Current folder",
   "d78f456d2f703d4b": ["Resumes ", ["date"], "."],
   "d9bd02973d2041d5": ["Reset ", ["date"], "."],
   "08dda9f2f412fd4b": ["Resets ", ["date"], "."],
@@ -12639,21 +12683,5 @@
   "729aee320c60dae6": "Hide all",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Tool calls in chat",
-  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
-  "37217296b2d03faf": "Move to project…",
-  "3b89afbe41e33667": "Folder path",
-  "a2b6a9bf7a33afb7": "Change project folder",
-  "e7bd97e7e42f893c": "Choose a workspace folder",
-  "39db243430e8a76e": "Use folder",
-  "4cf9f622f256004d": "Workspace folder missing",
-  "16b4c53c12aac779": "Choose folder",
-  "73ec94623d406aa9": "Continue without project",
-  "82bae19370780d87": "Check again",
-  "498701a5b08b60f0": "Move thread to project",
-  "fcd156036dc2d6e9": "Could not change the workspace.",
-  "6984eaf8ef935d1e": "Move thread",
-  "0ee67c40e79362f8": "Workspace folder missing",
-  "2df76011417604dd": "This thread will continue in an empty folder. Its conversation stays here.",
-  "9ed416604a3e6a5f": "The conversation stays with the thread. Files stay in their current folder.",
-  "6837963e9a802a65": "Current folder"
+  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show."
 }

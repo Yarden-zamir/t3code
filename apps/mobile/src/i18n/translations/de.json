@@ -1183,6 +1183,26 @@
       }
     ]
   ],
+  "d94d200a5ffd6ed9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["", ["count"], " Issue bearbeitet"],
+        "other": ["", ["count"], " Issues bearbeitet"]
+      }
+    ]
+  ],
+  "63affd95b5217603": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Versuchte, ", ["count"], " Issue zu bearbeiten"],
+        "other": ["Versuchte, ", ["count"], " Issues zu bearbeiten"]
+      }
+    ]
+  ],
   "fe624e918c303c7f": [
     [
       "count",
@@ -7665,17 +7685,21 @@
   "d37430d49c7b81e2": "Zugewiesene Personen",
   "6c153c606975ca7d": "Zum Ändern zugewiesener Personen ist Triage-Zugriff auf diesen Tracker nötig.",
   "dd633616606eb095": "Labels durchsuchen",
-  "fc859072a76ba3d6": "Personen suchen",
   "07c70cd83e3aa30c": "Labels konnten nicht geladen werden",
-  "219c131ec25608b9": "Personen konnten nicht geladen werden",
   "f63b3f39ee494c80": "Keine passenden Labels",
-  "c8b3f1804f03d3a6": "Keine passenden Personen",
   "9730c3539cdb49ab": "Dieser Tracker hat keine Labels",
+  "d195950285932ca0": "Es gibt mehr Labels, als hier aufgeführt sind.",
+  "fc859072a76ba3d6": "Personen suchen",
+  "219c131ec25608b9": "Personen konnten nicht geladen werden",
+  "c8b3f1804f03d3a6": "Keine passenden Personen",
   "eb46001dcc19a82b": "Hier kann niemand zugewiesen werden",
+  "f68c98020a1dcb99": "Es gibt mehr Personen, als hier aufgeführt sind.",
+  "b8128300ea05380d": "Filter durchsuchen",
+  "cb9474cee463c82c": "Filter konnten nicht geladen werden",
+  "d42fb27f884dd58a": "Keine passenden Filter",
+  "a1d12a9394c84fec": "Diese Tracker haben keine weiteren Filter",
   "2804d8a3ef971826": "Versuch einen anderen Namen.",
   "80b18b870e99f87f": "Füge sie im Tracker hinzu, um sie hier zu verwenden.",
-  "d195950285932ca0": "Es gibt mehr Labels, als hier aufgeführt sind.",
-  "f68c98020a1dcb99": "Es gibt mehr Personen, als hier aufgeführt sind.",
   "6a66deb361123960": "Kommentar wird gepostet",
   "eecfd4350888a86f": "Kommentar posten",
   "c28af7f82321f337": "Kommentar hinterlassen",
@@ -7691,6 +7715,7 @@
   "a08dc15d5a75f0af": "Titel",
   "9c14882e16c9eef8": "In Markdown schreiben…",
   "08e6731c7e71f01a": "Du kannst dieses Issue nicht bearbeiten.",
+  "dcd869ab1f995672": "Weitere Filter",
   "2ed828f101ee52bf": "Nach Label filtern",
   "c73d016420bae71c": "Nach zugewiesener Person filtern",
   "f014b8c4f111a8d0": "Labels konnten nicht geändert werden",
@@ -7789,6 +7814,8 @@
   "57d8ca854c22553f": ["Labels (", ["count"], ")…"],
   "94cfaf9b5d917194": "Zugewiesene Person…",
   "17aa68259c0c3649": ["Zugewiesen: ", ["name"], "…"],
+  "17f7ec2d221ae7ce": "Weitere Filter…",
+  "1458a879d3041788": ["Weitere Filter (", ["count"], ")…"],
   "bc35c6ff2b81f3f4": "Sortierung",
   "34d3e322be10a349": "Filter zurücksetzen",
   "5e187b57c02408b8": "Mir zugewiesene Issues",
@@ -7796,6 +7823,8 @@
   "f2fd6e03515d9abc": "Nach Beteiligung filtern",
   "7a821793d52b4864": ["Labels ", ["count"]],
   "4ca6604763ab9ec4": "Zugewiesene Person",
+  "a4411ec566ed5856": ["Weitere Filter ", ["count"]],
+  "c15eee2c5a280666": "Nach Tracker-Feldern filtern",
   "259ecde6f0782070": "Issues sortieren",
   "6fe4f3dc8564a2e4": "Weitere Issues werden geladen",
   "916ef61df1b2381a": "Laden weiterer Issues wiederholen",
@@ -7825,6 +7854,7 @@
   "e5303c69b96c06dc": "Änderungen prüfen",
   "d06b4f34bb41ab30": "PR-Link oder Thread kopieren",
   "ee6c5844f9bfa854": "Mit Gast teilen",
+  "37217296b2d03faf": "In ein Projekt verschieben…",
   "338147cdb95ab166": "Auf einem anderen Rechner fortsetzen",
   "4e5476e3ca5fb3ab": ["Neuer Thread · ", ["environment"]],
   "f101ed3586e8039c": "Befehlspalette schließen",
@@ -7867,6 +7897,7 @@
   "b7dc7d87177ab427": "Das Projekt wurde erstellt, ist aber noch nicht auf diesem Gerät angekommen. Es erscheint in der Projektliste, sobald die Verbindung aufgeholt hat.",
   "f547f83be0bbe900": "Ohne ersten Commit erstellt",
   "9311d191093f2b50": ["Das ", ["provider"], "-Repository konnte nicht erstellt werden"],
+  "3b89afbe41e33667": "Ordnerpfad",
   "ea5758af01cd62b9": "Starte eine Umgebung oder verbinde sie erneut, bevor du ein Projekt hinzufügst.",
   "e0d8f72e5eb2c0a9": [["provider"], "-Repository"],
   "50202720d8a9c7b6": "Von einer Remote-URL klonen",
@@ -7890,6 +7921,9 @@
   "47d6ff1f1ce9259b": "Projekt erstellen",
   "773b27e0db18f18e": "Vorhandenes Projekt hinzufügen",
   "ba013365eeb16a3c": "Einen Ordner öffnen oder ein Repository klonen",
+  "a2b6a9bf7a33afb7": "Projektordner ändern",
+  "e7bd97e7e42f893c": "Arbeitsordner auswählen",
+  "39db243430e8a76e": "Ordner verwenden",
   "a0f6a0dbc5d114e1": "Auf diesem Gerät wartet noch eine Nachricht auf den Versand. Sende oder verwirf sie zuerst.",
   "36ece9a6a959f73c": "Das Klonen konnte nicht gestartet werden.",
   "314c0ce228e82d6e": "Klonziel",
@@ -8248,7 +8282,6 @@
       }
     ]
   ],
-  "dcd869ab1f995672": "Weitere Filter",
   "dd4fa45481f39c2a": "Pull-Request-Umgebung wählen",
   "02a2c1ebc7233b0e": "Checks erfolgreich",
   "4456903b0fe7a3e5": "Checks fehlgeschlagen",
@@ -11154,6 +11187,7 @@
   "2d70e3b344c65591": "Die Unterhaltung konnte nicht angezeigt werden",
   "84f4cf2931251360": "Sende Feedback, um diese Anfrage abzulehnen",
   "071b8c1c6ac06f60": "Sende eine Nachricht, um abzulehnen und den Agenten umzulenken",
+  "4cf9f622f256004d": "Arbeitsordner fehlt",
   "3931dd33281646aa": "Aufgabe wird gestartet…",
   "de5331276861cb54": "Nachricht kopieren",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " Tokens"],
@@ -11513,6 +11547,16 @@
   ],
   "ad759f5617a56aad": "Sein Thread ist noch nicht verfügbar",
   "2a61b633ec5035a5": "Noch keine Agenten",
+  "16b4c53c12aac779": "Ordner auswählen",
+  "73ec94623d406aa9": "Ohne Projekt fortfahren",
+  "82bae19370780d87": "Erneut prüfen",
+  "498701a5b08b60f0": "Thread in ein Projekt verschieben",
+  "fcd156036dc2d6e9": "Der Arbeitsordner konnte nicht geändert werden.",
+  "6984eaf8ef935d1e": "Thread verschieben",
+  "0ee67c40e79362f8": "Arbeitsordner fehlt",
+  "2df76011417604dd": "Dieser Thread wird in einem leeren Ordner fortgesetzt. Der Gesprächsverlauf bleibt erhalten.",
+  "9ed416604a3e6a5f": "Der Gesprächsverlauf bleibt im Thread. Die Dateien bleiben in ihrem aktuellen Ordner.",
+  "6837963e9a802a65": "Aktueller Ordner",
   "d78f456d2f703d4b": ["Wird am ", ["date"], " fortgesetzt."],
   "d9bd02973d2041d5": ["Wurde am ", ["date"], " zurückgesetzt."],
   "08dda9f2f412fd4b": ["Wird am ", ["date"], " zurückgesetzt."],
@@ -12884,21 +12928,5 @@
   "729aee320c60dae6": "Alle ausblenden",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Tool-Aufrufe im Chat",
-  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
-  "37217296b2d03faf": "In ein Projekt verschieben…",
-  "3b89afbe41e33667": "Ordnerpfad",
-  "a2b6a9bf7a33afb7": "Projektordner ändern",
-  "e7bd97e7e42f893c": "Arbeitsordner auswählen",
-  "39db243430e8a76e": "Ordner verwenden",
-  "4cf9f622f256004d": "Arbeitsordner fehlt",
-  "16b4c53c12aac779": "Ordner auswählen",
-  "73ec94623d406aa9": "Ohne Projekt fortfahren",
-  "82bae19370780d87": "Erneut prüfen",
-  "498701a5b08b60f0": "Thread in ein Projekt verschieben",
-  "fcd156036dc2d6e9": "Der Arbeitsordner konnte nicht geändert werden.",
-  "6984eaf8ef935d1e": "Thread verschieben",
-  "0ee67c40e79362f8": "Arbeitsordner fehlt",
-  "2df76011417604dd": "Dieser Thread wird in einem leeren Ordner fortgesetzt. Der Gesprächsverlauf bleibt erhalten.",
-  "9ed416604a3e6a5f": "Der Gesprächsverlauf bleibt im Thread. Die Dateien bleiben in ihrem aktuellen Ordner.",
-  "6837963e9a802a65": "Aktueller Ordner"
+  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
 }

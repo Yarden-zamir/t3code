@@ -239,6 +239,7 @@ export function IssuesPage() {
     ...(debouncedQuery ? { query: debouncedQuery } : {}),
     ...(search.label?.length ? { labels: search.label } : {}),
     ...(search.assignee ? { assignee: search.assignee } : {}),
+    ...(search.filter ? { filters: search.filter } : {}),
     ...(search.order ? { sort: search.order } : {}),
   };
   const everyProjectHidden =
@@ -375,6 +376,7 @@ export function IssuesPage() {
       q: merged.q || undefined,
       ...(merged.label?.length ? { label: merged.label } : {}),
       ...(merged.assignee ? { assignee: merged.assignee } : {}),
+      ...(merged.filter && Object.keys(merged.filter).length > 0 ? { filter: merged.filter } : {}),
       ...(merged.order ? { order: merged.order } : {}),
       ...(merged.selectedEnvironmentId
         ? { selectedEnvironmentId: merged.selectedEnvironmentId }
@@ -789,6 +791,8 @@ export function IssuesPage() {
                   onLabels={(label) => updateSearch({ label })}
                   assignee={search.assignee}
                   onAssignee={(assignee) => updateSearch({ assignee })}
+                  filters={search.filter ?? {}}
+                  onFilters={(filter) => updateSearch({ filter })}
                   projects={filterProjects}
                   hiddenProjects={hiddenProjects}
                   onHiddenProjects={(hideProjects) => updateSearch({ hideProjects })}
@@ -806,6 +810,7 @@ export function IssuesPage() {
                       q: view.q,
                       label: view.label,
                       assignee: view.assignee,
+                      filter: view.filter,
                       order: view.order,
                     })
                   }

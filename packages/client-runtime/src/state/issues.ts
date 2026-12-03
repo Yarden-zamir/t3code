@@ -7,7 +7,9 @@ import {
   type IssueCommentAudience,
   type IssueCommentsPage,
   type IssueDetail,
+  type IssueFilterField,
   type IssueLabelCandidate,
+  type IssueListFilters,
   type IssueListEntry,
   type IssueListInput,
   type IssueListResult,
@@ -538,14 +540,51 @@ export interface IssueCandidatesTarget {
 export interface MergedIssueCandidates {
   readonly labels: ReadonlyArray<IssueLabelCandidate>;
   readonly assignees: ReadonlyArray<IssueAssigneeCandidate>;
+  /** Tracker filter fields by id, each value named once. */
+  readonly filters: ReadonlyArray<IssueFilterField>;
   readonly error: string | null;
   readonly isPending: boolean;
   readonly truncated: boolean;
 }
 
+/**
+ * The fields the trackers offer, plus any a saved view set that no loaded tracker names, so a
+ * filter can always be seen and cleared. A value not offered leads its field.
+ */
+export function issueFilterFields(
+  known: ReadonlyArray<IssueFilterField>,
+  selected: IssueListFilters,
+): ReadonlyArray<IssueFilterField> {
+  const fields = known.map((field) => {
+    const offered = new Set(field.values.map((option) => option.id));
+    const unoffered = (selected[field.id] ?? []).filter((id) => !offered.has(id));
+    return { ...field, values: [...unoffered.map((id) => ({ id, name: id })), ...field.values] };
+  });
+  const unknown = Object.entries(selected).flatMap(([id, values]) =>
+    known.some((field) => field.id === id)
+      ? []
+      : [{ id, name: id, values: values.map((value) => ({ id: value, name: value })) }],
+  );
+  return [...fields, ...unknown];
+}
+
+/** Checks or unchecks one value; a field left with none is dropped, as the list input needs. */
+export function toggleIssueFilterValue(
+  filters: IssueListFilters,
+  field: string,
+  value: string,
+): IssueListFilters {
+  const { [field]: current = [], ...rest } = filters;
+  const values = current.includes(value)
+    ? current.filter((id) => id !== value)
+    : [...current, value].slice(0, 20);
+  return values.length === 0 ? rest : { ...rest, [field]: values };
+}
+
 const NO_ISSUE_CANDIDATES: MergedIssueCandidates = {
   labels: [],
   assignees: [],
+  filters: [],
   error: null,
   isPending: false,
   truncated: false,
@@ -566,6 +605,7 @@ export function createMergedIssueCandidatesAtoms<E>(
     Atom.make((get): MergedIssueCandidates => {
       const labels = new Map<string, IssueLabelCandidate>();
       const assignees = new Map<string, IssueAssigneeCandidate>();
+      const filters = new Map<string, { name: string; values: Map<string, string> }>();
       let error: string | null = null;
       let isPending = false;
       let truncated = false;
@@ -580,10 +620,22 @@ export function createMergedIssueCandidatesAtoms<E>(
           if (!labels.has(label.name)) labels.set(label.name, label);
         for (const actor of value.assignees)
           if (!assignees.has(actor.login)) assignees.set(actor.login, actor);
+        for (const field of value.filters ?? []) {
+          const merged = filters.get(field.id) ?? { name: field.name, values: new Map() };
+          for (const option of field.values)
+            if (!merged.values.has(option.id)) merged.values.set(option.id, option.name);
+          filters.set(field.id, merged);
+        }
       }
       return {
         labels: [...labels.values()].sort((a, b) => a.name.localeCompare(b.name)),
         assignees: [...assignees.values()].sort((a, b) => a.login.localeCompare(b.login)),
+        // Values keep the tracker's order, such as the newest sprint first.
+        filters: [...filters].map(([id, field]) => ({
+          id,
+          name: field.name,
+          values: [...field.values].map(([valueId, name]) => ({ id: valueId, name })),
+        })),
         error,
         isPending,
         truncated,

@@ -1,12 +1,25 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-import type { IssueCandidatesTarget } from "@t3tools/client-runtime/state/issues";
+import {
+  issueFilterFields,
+  toggleIssueFilterValue,
+  type IssueCandidatesTarget,
+} from "@t3tools/client-runtime/state/issues";
 import type {
   EnvironmentId,
+  IssueFilterField,
   IssueInvolvement,
+  IssueListFilters,
   IssueListState,
   ProjectId,
 } from "@t3tools/contracts";
-import { FolderGit2Icon, LayersIcon, ListFilterIcon, TagIcon, UserIcon } from "lucide-react";
+import {
+  FolderGit2Icon,
+  LayersIcon,
+  ListFilterIcon,
+  ListIcon,
+  TagIcon,
+  UserIcon,
+} from "lucide-react";
 import { T, useGT, plural, part } from "gt-react";
 import { useState, type ReactNode } from "react";
 
@@ -54,6 +67,8 @@ export function IssueFiltersMenu(props: {
   onLabels: (labels: ReadonlyArray<string>) => void;
   assignee: string | undefined;
   onAssignee: (assignee: string | undefined) => void;
+  filters: IssueListFilters;
+  onFilters: (filters: IssueListFilters) => void;
   projects: ReadonlyArray<ProjectFaviconProject & { readonly id: ProjectId }>;
   hiddenProjects: ReadonlySet<string>;
   onHiddenProjects: (hidden: ReadonlyArray<readonly [EnvironmentId, ProjectId]>) => void;
@@ -66,9 +81,12 @@ export function IssueFiltersMenu(props: {
     props.hiddenProjects.size > 0,
     props.assignee,
     ...props.labels,
+    ...Object.values(props.filters).flat(),
   ].filter(Boolean).length;
   // Read when the menu opens, not with every listing: one request per scope.
   const scopes = open ? props.scopes : [];
+  const known = useIssueFilterCandidates(scopes);
+  const fields = issueFilterFields(known.filters, props.filters);
   return (
     <Menu onOpenChange={setOpen}>
       <MenuTrigger render={<Button variant="outline" />}>
@@ -158,8 +176,87 @@ export function IssueFiltersMenu(props: {
             </MenuSubPopup>
           </MenuSub>
         </MenuPrimitive.FilterProvider>
+        {fields.map((field) => (
+          <MenuPrimitive.FilterProvider key={field.id} filter={null}>
+            <MenuSub>
+              <FieldTrigger field={field} value={props.filters[field.id] ?? []} />
+              <MenuSubPopup>
+                <FieldChoices
+                  field={field}
+                  isPending={known.isPending}
+                  value={props.filters[field.id] ?? []}
+                  onToggle={(value) =>
+                    props.onFilters(toggleIssueFilterValue(props.filters, field.id, value))
+                  }
+                />
+              </MenuSubPopup>
+            </MenuSub>
+          </MenuPrimitive.FilterProvider>
+        ))}
       </MenuPopup>
     </Menu>
+  );
+}
+
+function FieldTrigger(props: { field: IssueFilterField; value: ReadonlyArray<string> }) {
+  const gt = useGT();
+  const [first] = props.value;
+  const summary =
+    first === undefined
+      ? gt({ context: "no tracker field filter" })`Any`
+      : props.value.length === 1
+        ? (props.field.values.find((option) => option.id === first)?.name ?? first)
+        : gt`${{ count: props.value.length }} selected`;
+  return (
+    <MenuSubTrigger>
+      <ListIcon aria-hidden className="size-3.5" />
+      <span className="flex-1">{props.field.name}</span>
+      <span className="min-w-0 max-w-32 truncate text-xs text-muted-foreground">{summary}</span>
+    </MenuSubTrigger>
+  );
+}
+
+/** A tracker's own filter field: any checked value matches. */
+function FieldChoices(props: {
+  field: IssueFilterField;
+  isPending: boolean;
+  value: ReadonlyArray<string>;
+  onToggle: (value: string) => void;
+}) {
+  const gt = useGT();
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
+  const visible = props.field.values
+    .filter((option) => matchesIssueFilterQuery(needle, option.name))
+    .slice(0, 50);
+  return (
+    <>
+      <MenuSearchInput
+        autoFocus
+        render={<MenuPrimitive.Input />}
+        busy={props.isPending}
+        value={query}
+        onChange={(event) => setQuery(event.currentTarget.value)}
+        placeholder={gt`Search ${{ field: props.field.name }}`}
+        aria-label={gt`Search ${{ field: props.field.name }}`}
+      />
+      <MenuPrimitive.List>
+        {visible.length === 0 && !props.isPending ? (
+          <MenuItem disabled>
+            <T>Nothing found</T>
+          </MenuItem>
+        ) : null}
+        {visible.map((option) => (
+          <MenuCheckboxItem
+            key={option.id}
+            checked={props.value.includes(option.id)}
+            onCheckedChange={() => props.onToggle(option.id)}
+          >
+            <span className="min-w-0 flex-1 truncate">{option.name}</span>
+          </MenuCheckboxItem>
+        ))}
+      </MenuPrimitive.List>
+    </>
   );
 }
 

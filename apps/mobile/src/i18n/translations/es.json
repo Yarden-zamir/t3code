@@ -1178,6 +1178,28 @@
       }
     ]
   ],
+  "d94d200a5ffd6ed9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Se editó ", ["count"], " issue"],
+        "many": ["Se editaron ", ["count"], " issues"],
+        "other": ["Se editaron ", ["count"], " issues"]
+      }
+    ]
+  ],
+  "63affd95b5217603": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Se intentó editar ", ["count"], " issue"],
+        "many": ["Se intentó editar ", ["count"], " issues"],
+        "other": ["Se intentó editar ", ["count"], " issues"]
+      }
+    ]
+  ],
   "fe624e918c303c7f": [
     [
       "count",
@@ -7601,17 +7623,21 @@
   "d37430d49c7b81e2": "Asignados",
   "6c153c606975ca7d": "Para cambiar asignados se necesita acceso de triaje en este gestor de issues.",
   "dd633616606eb095": "Buscar etiquetas",
-  "fc859072a76ba3d6": "Buscar personas",
   "07c70cd83e3aa30c": "No se pudieron cargar las etiquetas",
-  "219c131ec25608b9": "No se pudieron cargar las personas",
   "f63b3f39ee494c80": "No hay etiquetas coincidentes",
-  "c8b3f1804f03d3a6": "No hay personas que coincidan",
   "9730c3539cdb49ab": "Este gestor de issues no tiene etiquetas",
+  "d195950285932ca0": "Hay más etiquetas de las que se muestran aquí.",
+  "fc859072a76ba3d6": "Buscar personas",
+  "219c131ec25608b9": "No se pudieron cargar las personas",
+  "c8b3f1804f03d3a6": "No hay personas que coincidan",
   "eb46001dcc19a82b": "Aquí no se puede asignar a nadie",
+  "f68c98020a1dcb99": "Hay más personas de las que se muestran aquí.",
+  "b8128300ea05380d": "Buscar filtros",
+  "cb9474cee463c82c": "No se pudieron cargar los filtros",
+  "d42fb27f884dd58a": "No hay filtros que coincidan",
+  "a1d12a9394c84fec": "Estos trackers no tienen más filtros",
   "2804d8a3ef971826": "Prueba con otro nombre.",
   "80b18b870e99f87f": "Añádelas en el gestor de issues para usarlas aquí.",
-  "d195950285932ca0": "Hay más etiquetas de las que se muestran aquí.",
-  "f68c98020a1dcb99": "Hay más personas de las que se muestran aquí.",
   "6a66deb361123960": "Publicando comentario",
   "eecfd4350888a86f": "Publicar comentario",
   "c28af7f82321f337": "Deja un comentario",
@@ -7627,6 +7653,7 @@
   "a08dc15d5a75f0af": "Título",
   "9c14882e16c9eef8": "Escribe en Markdown…",
   "08e6731c7e71f01a": "No puedes editar esta issue.",
+  "dcd869ab1f995672": "Más filtros",
   "2ed828f101ee52bf": "Filtrar por etiqueta",
   "c73d016420bae71c": "Filtrar por asignado",
   "f014b8c4f111a8d0": "No se pudieron cambiar las etiquetas",
@@ -7721,6 +7748,8 @@
   "57d8ca854c22553f": ["Etiquetas (", ["count"], ")…"],
   "94cfaf9b5d917194": "Asignado…",
   "17aa68259c0c3649": ["Asignado: ", ["name"], "…"],
+  "17f7ec2d221ae7ce": "Más filtros…",
+  "1458a879d3041788": ["Más filtros (", ["count"], ")…"],
   "bc35c6ff2b81f3f4": "Orden",
   "34d3e322be10a349": "Restablecer filtros",
   "5e187b57c02408b8": "Issues asignadas a mí",
@@ -7728,6 +7757,8 @@
   "f2fd6e03515d9abc": "Filtrar por participación",
   "7a821793d52b4864": ["Etiquetas ", ["count"]],
   "4ca6604763ab9ec4": "Asignado",
+  "a4411ec566ed5856": ["Más filtros ", ["count"]],
+  "c15eee2c5a280666": "Filtrar por campos del tracker",
   "259ecde6f0782070": "Ordenar issues",
   "6fe4f3dc8564a2e4": "Cargando más issues",
   "916ef61df1b2381a": "Reintentar cargar más issues",
@@ -7757,6 +7788,7 @@
   "e5303c69b96c06dc": "Revisar cambios",
   "d06b4f34bb41ab30": "Copiar enlace de la PR o hilo",
   "ee6c5844f9bfa854": "Compartir con un invitado",
+  "37217296b2d03faf": "Mover a un proyecto…",
   "338147cdb95ab166": "Continuar en otra máquina",
   "4e5476e3ca5fb3ab": ["Nuevo hilo · ", ["environment"]],
   "f101ed3586e8039c": "Cerrar paleta de comandos",
@@ -7799,6 +7831,7 @@
   "b7dc7d87177ab427": "El proyecto se creó, pero aún no ha llegado a este dispositivo. Aparecerá en la lista de proyectos cuando la conexión se ponga al día.",
   "f547f83be0bbe900": "Creado sin un primer commit",
   "9311d191093f2b50": ["No se pudo crear el repositorio de ", ["provider"]],
+  "3b89afbe41e33667": "Ruta de la carpeta",
   "ea5758af01cd62b9": "Inicia o vuelve a conectar un entorno antes de añadir un proyecto.",
   "e0d8f72e5eb2c0a9": ["Repositorio de ", ["provider"]],
   "50202720d8a9c7b6": "Clonar desde una URL remota",
@@ -7822,6 +7855,9 @@
   "47d6ff1f1ce9259b": "Crear proyecto",
   "773b27e0db18f18e": "Añadir proyecto existente",
   "ba013365eeb16a3c": "Abre una carpeta o clona un repositorio",
+  "a2b6a9bf7a33afb7": "Cambiar la carpeta del proyecto",
+  "e7bd97e7e42f893c": "Elegir una carpeta de trabajo",
+  "39db243430e8a76e": "Usar esta carpeta",
   "a0f6a0dbc5d114e1": "Todavía hay un mensaje pendiente de envío en este dispositivo. Envíalo o descártalo primero.",
   "36ece9a6a959f73c": "No se pudo iniciar la clonación.",
   "314c0ce228e82d6e": "Destino del clon",
@@ -8186,7 +8222,6 @@
       }
     ]
   ],
-  "dcd869ab1f995672": "Más filtros",
   "dd4fa45481f39c2a": "Elegir entorno de las pull requests",
   "02a2c1ebc7233b0e": "comprobaciones correctas",
   "4456903b0fe7a3e5": "comprobaciones con fallos",
@@ -11115,6 +11150,7 @@
   "2d70e3b344c65591": "No se pudo mostrar la conversación",
   "84f4cf2931251360": "Envía comentarios para rechazar esta solicitud",
   "071b8c1c6ac06f60": "Envía un mensaje para rechazar y redirigir al agente",
+  "4cf9f622f256004d": "Falta la carpeta de trabajo",
   "3931dd33281646aa": "Iniciando la tarea…",
   "de5331276861cb54": "Copiar mensaje",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " tokens"],
@@ -11474,6 +11510,16 @@
   ],
   "ad759f5617a56aad": "Su hilo aún no está disponible",
   "2a61b633ec5035a5": "Aún no hay agentes",
+  "16b4c53c12aac779": "Elegir carpeta",
+  "73ec94623d406aa9": "Continuar sin proyecto",
+  "82bae19370780d87": "Volver a comprobar",
+  "498701a5b08b60f0": "Mover el hilo a un proyecto",
+  "fcd156036dc2d6e9": "No se pudo cambiar el espacio de trabajo.",
+  "6984eaf8ef935d1e": "Mover hilo",
+  "0ee67c40e79362f8": "Falta la carpeta de trabajo",
+  "2df76011417604dd": "Este hilo continuará en una carpeta vacía. La conversación se queda aquí.",
+  "9ed416604a3e6a5f": "La conversación sigue en el hilo. Los archivos se quedan en su carpeta actual.",
+  "6837963e9a802a65": "Carpeta actual",
   "d78f456d2f703d4b": ["Se reanuda ", ["date"], "."],
   "d9bd02973d2041d5": ["Se restableció ", ["date"], "."],
   "08dda9f2f412fd4b": ["Se restablece ", ["date"], "."],
@@ -12847,21 +12893,5 @@
   "729aee320c60dae6": "Ocultar todo",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Llamadas a herramientas en el chat",
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
-  "37217296b2d03faf": "Mover a un proyecto…",
-  "3b89afbe41e33667": "Ruta de la carpeta",
-  "a2b6a9bf7a33afb7": "Cambiar la carpeta del proyecto",
-  "e7bd97e7e42f893c": "Elegir una carpeta de trabajo",
-  "39db243430e8a76e": "Usar esta carpeta",
-  "4cf9f622f256004d": "Falta la carpeta de trabajo",
-  "16b4c53c12aac779": "Elegir carpeta",
-  "73ec94623d406aa9": "Continuar sin proyecto",
-  "82bae19370780d87": "Volver a comprobar",
-  "498701a5b08b60f0": "Mover el hilo a un proyecto",
-  "fcd156036dc2d6e9": "No se pudo cambiar el espacio de trabajo.",
-  "6984eaf8ef935d1e": "Mover hilo",
-  "0ee67c40e79362f8": "Falta la carpeta de trabajo",
-  "2df76011417604dd": "Este hilo continuará en una carpeta vacía. La conversación se queda aquí.",
-  "9ed416604a3e6a5f": "La conversación sigue en el hilo. Los archivos se quedan en su carpeta actual.",
-  "6837963e9a802a65": "Carpeta actual"
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
 }

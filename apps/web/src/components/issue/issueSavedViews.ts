@@ -18,6 +18,11 @@ export function issueViewMatches(
     return JSON.stringify({
       ...normalized,
       label: normalized.label?.toSorted(),
+      filter: normalized.filter
+        ? Object.entries(normalized.filter)
+            .map(([field, values]) => [field, values.toSorted()])
+            .toSorted(([a], [b]) => String(a).localeCompare(String(b)))
+        : undefined,
       hideProjects: normalized.hideProjects?.map((pair) => JSON.stringify(pair)).toSorted(),
     });
   };

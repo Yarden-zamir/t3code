@@ -56,7 +56,7 @@ import { isSelectedIssueRow, issueParamsKey } from "./issueParams";
 import { IssueListRow } from "./IssueListRow";
 import type { PullRequestFilterMenu } from "../pull-requests/PullRequestListFilters";
 import { issueListFiltersAtom, issueSearchQuery } from "./issueListFilters";
-import { issueViewMatches } from "./issueSavedViews";
+import { issueViewMatches, type IssueSavedViewScope } from "./issueSavedViews";
 import { SavedViewsMenu } from "../layout/workspace/SavedViewsMenu";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 
@@ -141,7 +141,8 @@ export function IssuesScreen(
   const [state, setState] = useState<IssueListState>("open");
   const [involvement, setInvolvement] = useState<IssueInvolvement>("all");
   const navigation = useNavigation();
-  const [{ labels, assignee }, setFilters] = useAtom(issueListFiltersAtom);
+  const [{ labels, assignee, fields }, setFilters] = useAtom(issueListFiltersAtom);
+  const fieldCount = Object.values(fields).flat().length;
   const { themeAppearance } = useAppearancePreferences();
   const [sort, setSort] = useState<IssueListSort>("updated");
   const listInput: IssueListInput = {
@@ -151,6 +152,7 @@ export function IssuesScreen(
     ...(query ? { query } : {}),
     ...(labels.length > 0 ? { labels } : {}),
     ...(assignee === null ? {} : { assignee: assignee.login }),
+    ...(fieldCount > 0 ? { filters: fields } : {}),
     ...(sort === "updated" ? {} : { sort }),
   };
   const capable = environments.filter(
@@ -221,6 +223,10 @@ export function IssuesScreen(
   const groups = groupIssues(held, query, projects, sort);
   const entries = groups.flatMap((group) => group.rows).sort(issueOrder(sort));
   const filterScopes = issueFilterScopes(held, projects);
+  // Known from the listing itself, so the candidates are read only when the sheet opens.
+  const offersFields =
+    fieldCount > 0 ||
+    groups.some((group) => (group.tracker.capabilities?.filters ?? []).length > 0);
   const notices = [
     // An environment that failed while another answered: its issues are missing from the rows.
     ...(entries.length > 0 && list.error ? [list.error] : []),
@@ -261,7 +267,8 @@ export function IssuesScreen(
     involvement !== "all" ||
     sort !== "updated" ||
     labels.length > 0 ||
-    assignee !== null;
+    assignee !== null ||
+    fieldCount > 0;
   // The Android header's filter button opens every filter, as the pull request list's does.
   const headerMenu: PullRequestFilterMenu | null =
     Platform.OS === "android"
@@ -288,6 +295,17 @@ export function IssuesScreen(
                   ? gt`Assignee…`
                   : gt`Assignee: ${{ name: assignee.name ?? assignee.login }}…`,
             },
+            ...(offersFields
+              ? [
+                  {
+                    id: "fields",
+                    title:
+                      fieldCount === 0
+                        ? gt`More filters…`
+                        : gt`More filters (${{ count: fieldCount }})…`,
+                  },
+                ]
+              : []),
             {
               id: "sort",
               title: gt({ context: "noun, sort order menu" })`Sort`,
@@ -304,13 +322,13 @@ export function IssuesScreen(
             if (field === "state") setState(value as IssueListState);
             if (field === "involvement") setInvolvement(value as IssueInvolvement);
             if (field === "sort") setSort(value as IssueListSort);
-            if (field === "labels" || field === "assignee")
+            if (field === "labels" || field === "assignee" || field === "fields")
               navigation.navigate("IssueFilterSearch", { kind: field, scopes: filterScopes });
             if (field === "reset") {
               setState("open");
               setInvolvement("all");
               setSort("updated");
-              setFilters({ labels: [], assignee: null });
+              setFilters({ labels: [], assignee: null, fields: {} });
             }
           },
           customized,
@@ -378,7 +396,7 @@ export function IssuesScreen(
                   : FILTER_ROW_STYLE
               }
             >
-              <SavedViewsMenu
+              <SavedViewsMenu<IssueSavedViewScope>
                 read={(preferences) => preferences.issueSavedViews}
                 write={(issueSavedViews) => ({ issueSavedViews })}
                 list="issue"
@@ -391,12 +409,17 @@ export function IssuesScreen(
                   sort,
                   labels,
                   assignee,
+                  fields,
                 }}
                 onApply={(view) => {
                   setState(view.state);
                   setInvolvement(view.involvement);
                   setSort(view.sort);
-                  setFilters({ labels: view.labels, assignee: view.assignee });
+                  setFilters({
+                    labels: view.labels,
+                    assignee: view.assignee,
+                    fields: view.fields ?? {},
+                  });
                   const viewQuery = view.query.trim();
                   workspace.dispatch(
                     viewQuery
@@ -458,6 +481,24 @@ export function IssuesScreen(
                   })
                 }
               />
+              {offersFields ? (
+                <Chip
+                  label={
+                    fieldCount === 0 ? gt`More filters` : gt`More filters ${{ count: fieldCount }}`
+                  }
+                  selected={fieldCount > 0}
+                  trailingIcon="chevron.down"
+                  glass
+                  colorScheme={themeAppearance}
+                  accessibilityLabel={gt`Filter by tracker fields`}
+                  onPress={() =>
+                    navigation.navigate("IssueFilterSearch", {
+                      kind: "fields",
+                      scopes: filterScopes,
+                    })
+                  }
+                />
+              ) : null}
               <ListFilterMenu
                 label={messages(SORTS[sort])}
                 active={sort !== "updated"}

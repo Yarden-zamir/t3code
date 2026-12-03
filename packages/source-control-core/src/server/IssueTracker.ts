@@ -16,7 +16,9 @@ import type {
   IssueInvolvement,
   IssueListSort,
   IssueLinkedPullRequest,
+  IssueListFilters,
   IssueListState,
+  IssueProperty,
   IssueReaction,
   IssueReactionContent,
   IssueSummary,
@@ -97,6 +99,7 @@ export interface TrackerIssueDetail extends TrackerIssueSummary {
   readonly commentsUnavailable?: boolean;
   readonly events: ReadonlyArray<IssueEvent>;
   readonly linkedPullRequests: ReadonlyArray<IssueLinkedPullRequest>;
+  readonly properties?: ReadonlyArray<IssueProperty> | undefined;
 }
 
 /**
@@ -128,6 +131,8 @@ export interface IssueTrackerApi {
         readonly labels?: ReadonlyArray<string> | undefined;
         /** The `login` of an assignee, as this tracker's own issues name them. */
         readonly assignee?: string | undefined;
+        /** Only fields in `capabilities.filters`; the service skips a scope that lacks one. */
+        readonly filters?: IssueListFilters | undefined;
         readonly sort: IssueListSort;
         /** A cursor this tracker handed back from an earlier page. Absent asks for the first. */
         readonly cursor?: string | undefined;
@@ -156,6 +161,8 @@ export interface IssueTrackerApi {
       readonly body: string;
       readonly labels: ReadonlyArray<string>;
       readonly assignees: ReadonlyArray<string>;
+      /** Only sent when `capabilities.issueTypes` is true. */
+      readonly issueType?: string | undefined;
     },
   ) => Effect.Effect<IssueCreateResult, IssueTrackerError>;
 
