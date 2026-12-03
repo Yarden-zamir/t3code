@@ -53,6 +53,7 @@ import { redactSecretsInText } from "../redactUrlSecrets.ts";
 import * as ThreadIdentity from "../ThreadIdentity.ts";
 import { attestedLabels } from "./kitshnAttest.ts";
 import { type CircleParts, circlePartsOf, NO_CIRCLE_PARTS } from "./kitshnCircles.ts";
+import * as BackgroundNetwork from "../BackgroundNetwork.ts";
 import * as KitshnCli from "./KitshnCli.ts";
 import * as KitshnConnection from "./KitshnConnection.ts";
 import { APP_RESOURCE_ID, KINDS, threadResourceId } from "./kitshnGrantRules.ts";
@@ -380,6 +381,9 @@ export class KitshnProvider extends Context.Service<
   }
 >()("t3/fork/kitshn/KitshnProvider") {}
 
+/** The connection detail while "Block background network contact" holds kitshn back. */
+export const BACKGROUND_NETWORK_OFF = 'turned off by "Block background network contact"';
+
 /** Why this server does not speak for the machine, or none. */
 const kitshnOff = (input: {
   readonly devUrl: URL | undefined;
@@ -407,6 +411,7 @@ export const make = Effect.fn("KitshnProvider.make")(function* (
   const config = yield* ServerConfig.ServerConfig;
   const serviceScope = yield* Effect.scope;
   const off = kitshnOff({ devUrl: config.devUrl, env: yield* HostProcess.Environment });
+  const backgroundNetwork = yield* BackgroundNetwork.make;
   const providerState = yield* SubscriptionRef.make<KitshnProviderState>({
     settings: null,
     circleParts: NO_CIRCLE_PARTS,
@@ -924,6 +929,10 @@ export const make = Effect.fn("KitshnProvider.make")(function* (
     if (off !== undefined) {
       yield* SubscriptionRef.set(connection, { status: "off", detail: off });
       return yield* Effect.logDebug(`kitshn provider: ${off}`);
+    }
+    if (!(yield* backgroundNetwork.allows("kitshn"))) {
+      yield* SubscriptionRef.set(connection, { status: "off", detail: BACKGROUND_NETWORK_OFF });
+      yield* backgroundNetwork.awaitAllowed("kitshn");
     }
     return yield* connectForever;
   }).pipe(

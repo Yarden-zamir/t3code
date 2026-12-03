@@ -35,6 +35,7 @@ import {
 } from "./scopedSettings";
 import { useClearProjectOverrides, useClearScopedSettings } from "./useScopedSettings";
 import { MachineMapSyncedMarker } from "../../machineMap/shareSettings";
+import { ForkSettingContextMarker } from "./ForkSettingMarker";
 import {
   SettingInheritance,
   type SettingInheritanceState,
@@ -253,6 +254,7 @@ export function SettingsSection({
               {icon}
               {title}
             </h2>
+            <ForkSettingContextMarker level="section" />
             {titleAction}
           </div>
           {headerAction ? (
@@ -544,6 +546,7 @@ export function SettingsRow({
             <h3 className="text-sm font-medium text-foreground">{title}</h3>
             {/* Fork: MM-412. */}
             {serverScoped ? <MachineMapSyncedMarker keys={settingKeys} /> : null}
+            <ForkSettingContextMarker level="row" />
             {renderedInheritance ? (
               <span
                 className={cn(

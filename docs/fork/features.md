@@ -118,6 +118,15 @@ Trusted browser origins get credentialed CORS and session cookies. One browser p
 - **Setting:** `trustedBrowserOrigins` (empty by default). Settings > Sharing & access > "Allow pairing through a tunnel", in the desktop app. On a headless server, set `T3CODE_TRUSTED_BROWSER_ORIGINS`. A server with kitshn trusts the origins of the machines that it reaches without this setting.
 - **Works on:** web, desktop. Mobile does not need it.
 
+### Block background network contact
+
+The server and the desktop app make no network contact that the user did not start. Turns, git, pull requests, a manual update check, an issue tracker that the user opens and paired environments still work.
+
+- **Setting:** `blockBackgroundNetwork` (on by default). Settings > Environments > Background network. Advanced has one switch per kind (`backgroundNetworkOverrides`): usage telemetry, automatic update checks, provider update checks with the model and price lists, T3 Connect at start, and kitshn registration at start. The main switch resets the kinds. A feature that the setting stops says so and offers Allow.
+- **Works on:** server, desktop (update polls, and T3 Connect sign-in at launch). Web and mobile show the setting; mobile has the main switch only.
+- **Agents:** `t3_environment_preferences_update` sets both values on this machine without kitshn. `machines_set_setting` works only while kitshn is allowed.
+- **Limits:** the desktop app reads the setting for T3 Connect sign-in once at launch. A change applies after a restart of the app.
+
 ### Quiet reconnect after restart
 
 After an update, the app and the remote servers restart at about the same time. A remote server can need about 40 seconds before it accepts the connection again. With this setting on, the composer does not show "<server> is reconnecting" in the first 45 seconds after the app starts.

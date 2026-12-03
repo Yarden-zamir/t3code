@@ -6,6 +6,7 @@
 import { ForkSettingsSlot } from "./ForkSettingsSlot";
 
 export { ForkSettingsSlot } from "./ForkSettingsSlot";
+export { BackgroundNetworkBlockedNotice } from "./BackgroundNetworkSettings";
 export { FORK_SETTINGS_RESTORE_PATCH, forkChangedSettingLabels } from "./forkSettingsRestore";
 export {
   openIdleInstallPromptIfWorkRuns,

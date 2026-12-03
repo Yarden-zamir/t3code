@@ -5,6 +5,7 @@ import {
   BackForwardButtonsSettingsRow,
   RememberBackForwardHistorySettingsRow,
 } from "./BackForwardSettingsRows";
+import { BackgroundNetworkSettingsRow } from "./BackgroundNetworkSettings";
 import { BrandingHiddenSettingsRow } from "./BrandingHiddenSettingsRow";
 import { EnvironmentLabelSettingsRow } from "./EnvironmentLabelSettingsRow";
 import {
@@ -14,6 +15,7 @@ import {
   TooltipShortcutsSettingsRow,
 } from "./FocusLevelsSettingsRows";
 import { ForkChangelogSettingsRow } from "./ForkChangelogSettingsRow";
+import { ForkSettingProvider } from "./ForkSettingMarker";
 import {
   AgentSessionImportSettingsRows,
   AutoSettleWaitsForBackgroundCommandsSettingsRow,
@@ -55,6 +57,7 @@ import { TunnelPairingSettingsRow } from "./TunnelPairingSettingsRow";
 import { WebPushSettingsRow } from "./WebPushSettingsRow";
 import { WorktreePathTemplateRow } from "./WorktreePathTemplateRow";
 import {
+  forkSettingGroupDocsUrl,
   forkSettingPlace,
   forkSettingRowsAt,
   type ForkSettingPlace,
@@ -80,6 +83,7 @@ export const FORK_SETTING_ROWS: Readonly<Record<ForkSettingRowId, ComponentType>
   "worktree-artifact-eviction": WorktreeArtifactSettingsRows,
   "environment-label-from-machine-map": EnvironmentLabelSettingsRow,
   "tunnel-pairing": TunnelPairingSettingsRow,
+  "block-background-network": BackgroundNetworkSettingsRow,
   "restart-reconnect-warning-grace": RestartReconnectWarningGraceSettingsRow,
   "in-app-notification-seconds": InAppNotificationSettingsRows,
   "installed-app": InstalledAppSettingsRow,
@@ -163,17 +167,35 @@ export function ForkSettingsSlot({ place }: { readonly place: ForkSettingPlace }
   const definition = forkSettingPlace(place);
   const selectedScopeKind = useOptionalSettingsScope()?.scope.kind ?? "all";
   const scopeKind = definition.hideAtProjectScope === true ? selectedScopeKind : null;
-  const rows = forkSettingRowsAt(place)
-    .filter((entry) => isForkEntryShown(entry.ids, searchItemsById, scopeKind))
-    .map((entry) => {
-      const Row = FORK_SETTING_ROWS[entry.ids[0]];
-      return <Row key={entry.ids[0]} />;
-    });
-  if (rows.length === 0) return null;
-  if (definition.forkSection !== true || definition.section === null) return rows;
+  const shown = forkSettingRowsAt(place).filter(({ entry }) =>
+    isForkEntryShown(entry.ids, searchItemsById, scopeKind),
+  );
+  const [first] = shown;
+  if (first === undefined) return null;
+  const inForkSection = definition.forkSection === true && definition.section !== null;
+  const rows = shown.map(({ entry, group }) => {
+    const Row = FORK_SETTING_ROWS[entry.ids[0]];
+    return (
+      <ForkSettingProvider
+        key={entry.ids[0]}
+        docsUrl={forkSettingGroupDocsUrl(group)}
+        level={inForkSection ? "section" : "row"}
+      >
+        <Row />
+      </ForkSettingProvider>
+    );
+  });
+  if (!inForkSection || definition.section === null) return rows;
+  // The section marker links to the group of its first row.
   return (
-    <SettingsSection id={`fork-${place}`} title={definition.section} className={HIDE_WITHOUT_ROWS}>
-      {rows}
-    </SettingsSection>
+    <ForkSettingProvider docsUrl={forkSettingGroupDocsUrl(first.group)} level="section">
+      <SettingsSection
+        id={`fork-${place}`}
+        title={definition.section}
+        className={HIDE_WITHOUT_ROWS}
+      >
+        {rows}
+      </SettingsSection>
+    </ForkSettingProvider>
   );
 }

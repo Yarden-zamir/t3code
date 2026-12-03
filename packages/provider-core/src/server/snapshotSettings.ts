@@ -2,6 +2,7 @@ import type { ServerSettings, ServerSettingsError } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Stream from "effect/Stream";
+import { providerUpdateChecksEnabled } from "@t3tools/shared/serverSettings";
 
 import * as ProviderHost from "./ProviderHost.ts";
 
@@ -16,7 +17,8 @@ function makeProviderSnapshotSettings<Settings>(
 ): ProviderSnapshotSettings<Settings> {
   return {
     provider,
-    enableProviderUpdateChecks: settings.enableProviderUpdateChecks,
+    // Fork: "Block background network contact" can also stop the checks.
+    enableProviderUpdateChecks: providerUpdateChecksEnabled(settings),
   };
 }
 

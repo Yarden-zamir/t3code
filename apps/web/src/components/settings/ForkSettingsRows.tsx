@@ -7,6 +7,7 @@ import {
 } from "@t3tools/contracts/settings";
 
 import { Switch } from "../ui/switch";
+import { BackgroundNetworkBlockedNotice } from "./BackgroundNetworkSettings";
 import { BoundedIntegerInput } from "./BoundedIntegerInput";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { SettingResetButton, SettingsRow } from "./settingsLayout";
@@ -298,6 +299,7 @@ export function ForkUpdateModeSettingsRow() {
       serverScoped
       settingKeys={["forkUpdateMode"]}
       description="Install the newest fork release when no agent or terminal program runs. The desktop app and the background service follow it. Off: only the update button, t3 update or kitshn install-update."
+      status={<BackgroundNetworkBlockedNotice contact="appUpdates" />}
       resetAction={
         mixed || settings.forkUpdateMode !== DEFAULT_UNIFIED_SETTINGS.forkUpdateMode ? (
           <SettingResetButton

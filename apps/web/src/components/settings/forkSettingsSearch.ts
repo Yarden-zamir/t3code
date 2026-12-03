@@ -372,6 +372,16 @@ export const CONNECTIONS_ITEMS = [
     to: "/settings/connections",
     searchTerms: ["reconnecting warning banner composer server offline startup update grace delay"],
   },
+  {
+    id: "block-background-network",
+    title: "Block background network contact",
+    to: "/settings/connections",
+    scope: "environment-defaults",
+    environmentOnly: true,
+    searchTerms: [
+      "privacy offline air gap firewall telemetry analytics update check connect relay tunnel kitshn outbound network company enterprise",
+    ],
+  },
 ] as const satisfies ReadonlyArray<SettingsSearchItem>;
 
 // Fork: kitshn (MM-203).

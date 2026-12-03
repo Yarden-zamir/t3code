@@ -20,6 +20,8 @@ const FORK_RESTORED_SETTINGS = [
   ["inAppNotificationClosesOnOpen", "Close notifications of an opened thread"],
   ["webPushEnabled", "Web Push"],
   ["forkUpdateMode", "Automatic updates"],
+  ["blockBackgroundNetwork", "Block background network contact"],
+  ["backgroundNetworkOverrides", "Background network kinds"],
   ["forkChangelogEnabled", "Fork changelog"],
   ["recoverInterruptedTurns", "Recover interrupted agents"],
   ["recoverInterruptedTurnsMessage", "Recover interrupted agents message"],

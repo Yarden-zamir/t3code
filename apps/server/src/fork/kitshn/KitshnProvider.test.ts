@@ -28,6 +28,7 @@ import { ChildProcessSpawner } from "effect/process";
 import * as ServerConfig from "../../config.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
+import * as ServerSettings from "../../serverSettings.ts";
 import * as ForkUpdates from "../ForkUpdates.ts";
 import * as MachineHost from "../machineMap/MachineHost.ts";
 import * as ThreadIdentity from "../ThreadIdentity.ts";
@@ -121,10 +122,15 @@ const setup = (
     readonly switchOff?: boolean;
     /** The protocol of `kitshn version --json`. */
     readonly cliProtocol?: string;
+    readonly settings?: Parameters<typeof ServerSettings.layerTest>[0];
   } = {},
 ) =>
   Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
+    const settings = Context.get(
+      yield* Layer.build(ServerSettings.layerTest(options.settings)),
+      ServerSettings.ServerSettingsService,
+    );
     const warnings: Array<string> = [];
     const logger = Logger.make(({ logLevel, message }) => {
       if (logLevel === "Warn") warnings.push(String((message as ReadonlyArray<unknown>)[0]));
@@ -145,6 +151,7 @@ const setup = (
       Layer.provide(
         Layer.mergeAll(
           Layer.succeed(KitshnConnection.KitshnConnection, connection),
+          Layer.succeed(ServerSettings.ServerSettingsService, settings),
           Layer.succeed(ServerConfig.ServerConfig, { ...config, devUrl: undefined, port: 3773 }),
           Layer.mock(KitshnCli.KitshnCli)({
             binary: Queue.offer(binaryCalls, undefined).pipe(
@@ -253,6 +260,7 @@ const setup = (
       });
     return {
       provider,
+      settings,
       connection,
       events,
       shared,
@@ -472,6 +480,19 @@ it.layer(
       );
       expect(Option.getOrThrow(status).detail).toBe("turned off by T3CODE_KITSHN=off");
       expect(yield* Queue.size(off.binaryCalls)).toBe(0);
+
+      // Fork: "Block background network contact" holds kitshn back until kitshn is allowed.
+      const blocked = yield* setup({ settings: { blockBackgroundNetwork: true } });
+      const held = yield* blocked.provider.connection.pipe(
+        Stream.filter((connection) => connection.status === "off"),
+        Stream.runHead,
+      );
+      expect(Option.getOrThrow(held).detail).toBe(KitshnProvider.BACKGROUND_NETWORK_OFF);
+      expect(yield* Queue.size(blocked.binaryCalls)).toBe(0);
+      yield* blocked.settings
+        .updateSettings({ backgroundNetworkOverrides: { kitshn: "allow" } })
+        .pipe(Effect.orDie);
+      yield* blocked.registered();
 
       // K-725: a kitshn CLI of another major starts no bridge, and T3 checks it again later.
       const otherMajor = yield* setup({ cliProtocol: "3.0.0" });

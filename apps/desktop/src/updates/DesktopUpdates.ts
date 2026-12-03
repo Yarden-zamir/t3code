@@ -49,6 +49,7 @@ import {
 import * as ForkUpdateInstall from "./forkUpdateInstall.ts";
 import { desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
+import { persistedAllowsBackgroundNetwork } from "@t3tools/shared/serverSettings";
 import {
   createInitialDesktopUpdateState,
   reduceDesktopUpdateStateOnCheckFailure,
@@ -1126,6 +1127,15 @@ export const make = Effect.gen(function* () {
   const pollForUpdates = Effect.fn("desktop.updates.pollForUpdates")(function* (
     poller: DesktopUpdatePollerError["poller"],
   ) {
+    // Fork: pollers are background contact; a check from the user does not pass here.
+    const settingsFile = yield* fileSystem
+      .readFileString(environment.serverSettingsPath)
+      .pipe(Effect.option);
+    if (!persistedAllowsBackgroundNetwork(Option.getOrUndefined(settingsFile), "appUpdates")) {
+      return yield* logUpdaterInfo("update poll skipped: background network contact is blocked", {
+        poller,
+      });
+    }
     if (!(yield* checkForUpdates(poller))) return;
     if (!(yield* Ref.get(lastCheckFailedRef))) return;
     yield* Effect.sleep(AUTO_UPDATE_RETRY_DELAY);

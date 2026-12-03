@@ -2460,6 +2460,11 @@ export function MaintenanceSettingsPanel() {
           settingKeys={["enableProviderUpdateChecks"]}
           {...setting("provider-update-checks")}
           description={gt`Check installed provider CLIs for newer available versions and fetch model catalog updates. When off, new models may not appear.`}
+          status={
+            settings.enableProviderUpdateChecks ? (
+              <Fork.BackgroundNetworkBlockedNotice contact="providerUpdates" />
+            ) : null
+          }
           resetAction={
             settings.enableProviderUpdateChecks !==
             DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks ? (

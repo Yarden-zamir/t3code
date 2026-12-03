@@ -66,6 +66,13 @@ export function useForkMobileSettings() {
 
 const FORK_MOBILE_SWITCHES = [
   {
+    key: "blockBackgroundNetwork",
+    icon: "wifi.slash",
+    label: "Block background network contact",
+    subtitle:
+      "The server makes no network contact that you did not start: no telemetry, automatic update checks, T3 Connect or kitshn at start. Change single kinds in T3 Settings on the web or desktop.",
+  },
+  {
     key: "mobilePublishedThemes",
     icon: "paintbrush",
     label: "Themes from your servers",

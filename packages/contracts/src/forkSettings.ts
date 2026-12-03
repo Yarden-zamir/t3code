@@ -371,6 +371,41 @@ export const ForkClientSettingsPatchFields = {
  * opens a draft in the project of the last new thread on the phone, and `none` opens a draft
  * without a project. A thread link, a share or a prompt link keeps its own project.
  */
+/**
+ * Fork: the kinds of network contact that T3 Code starts without a user action. The setting
+ * `blockBackgroundNetwork` stops all of them; `backgroundNetworkOverrides` changes one kind.
+ */
+export const BackgroundNetworkContact = Schema.Literals([
+  "telemetry",
+  "appUpdates",
+  "providerUpdates",
+  "connect",
+  "kitshn",
+]);
+export type BackgroundNetworkContact = typeof BackgroundNetworkContact.Type;
+
+export const BackgroundNetworkOverride = Schema.Literals(["allow", "block"]);
+export type BackgroundNetworkOverride = typeof BackgroundNetworkOverride.Type;
+
+/** A kind without an entry follows `blockBackgroundNetwork`. */
+export const BackgroundNetworkOverrides = Schema.Record(
+  BackgroundNetworkContact,
+  Schema.optionalKey(BackgroundNetworkOverride),
+);
+export type BackgroundNetworkOverrides = typeof BackgroundNetworkOverrides.Type;
+
+/** Fork: the one rule for every background contact, on the server, the desktop app and clients. */
+export function allowsBackgroundNetwork(
+  settings: {
+    readonly blockBackgroundNetwork: boolean;
+    readonly backgroundNetworkOverrides: BackgroundNetworkOverrides;
+  },
+  contact: BackgroundNetworkContact,
+): boolean {
+  const override = settings.backgroundNetworkOverrides[contact];
+  return override === undefined ? !settings.blockBackgroundNetwork : override === "allow";
+}
+
 /** Fork: manual installs only on a request; automatic installs the newest release when idle. */
 export const ForkUpdateMode = Schema.Literals(["manual", "automatic"]);
 export type ForkUpdateMode = typeof ForkUpdateMode.Type;
@@ -430,6 +465,14 @@ export const ForkServerSettingsFields = {
    */
   forkUpdateMode: ForkUpdateMode.pipe(
     Schema.withDecodingDefault(Effect.succeed("manual" as const)),
+  ),
+  /**
+   * Fork: stop every network contact that no user action starts (`BackgroundNetworkContact`).
+   * On by default. See docs/fork/features.md "Block background network contact".
+   */
+  blockBackgroundNetwork: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  backgroundNetworkOverrides: BackgroundNetworkOverrides.pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
   ),
   /**
    * Scripts available in every project of this environment. They run where a
@@ -540,6 +583,9 @@ export const ForkServerSettingsPatchFields = {
   recoverInterruptedTurnsMessage: Schema.optionalKey(TrimmedNonEmptyString),
   recoverInterruptedTurnsSubagentMessage: Schema.optionalKey(TrimmedNonEmptyString),
   forkUpdateMode: Schema.optionalKey(ForkUpdateMode),
+  blockBackgroundNetwork: Schema.optionalKey(Schema.Boolean),
+  /** Replaces the saved overrides whole, so a removed override does not come back. */
+  backgroundNetworkOverrides: Schema.optionalKey(BackgroundNetworkOverrides),
   globalScripts: Schema.optionalKey(Schema.Array(ProjectScript)),
   pinnedGlobalScriptIds: Schema.optionalKey(Schema.Array(TrimmedNonEmptyString)),
   /** Per-project entry replacement: each entry replaces that project's pins and `null` removes them. */

@@ -17,6 +17,7 @@ import type { ProviderMaintenanceManagedAction } from "@t3tools/provider-core/se
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";
+import { providerUpdateChecksEnabled } from "@t3tools/shared/serverSettings";
 import {
   NodeRuntimeUnavailableError,
   nodeRuntimeUnavailableMessage,
@@ -298,7 +299,7 @@ export const AntigravityDriver: ProviderDriver<
       Effect.map((state) => (settings.binaryPath.trim() === "" ? state : undefined)),
     );
     const updateChecksEnabled = host.settings.get.pipe(
-      Effect.map((current) => current.enableProviderUpdateChecks),
+      Effect.map(providerUpdateChecksEnabled),
       Effect.orElseSucceed(() => true),
     );
     const updateManagedRuntime: ProviderMaintenanceManagedAction["run"] = Effect.fn(
@@ -773,7 +774,7 @@ export const AntigravityDriver: ProviderDriver<
           ),
         ),
         host.settings.changes.pipe(
-          Stream.map((current) => current.enableProviderUpdateChecks),
+          Stream.map(providerUpdateChecksEnabled),
           Stream.changes,
           Stream.tap((checksEnabled) =>
             checksEnabled
