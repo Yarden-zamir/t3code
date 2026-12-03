@@ -704,10 +704,13 @@ describe("context chip colors", () => {
     }
   });
 
-  it("leaves a bubble with opposite-shade text out of the shared solve", () => {
+  it.each([
+    ["an opposite-shade bubble", "light", "#1b4ed8"],
+    ["a mid-tone bubble only white can reach", "dark", "#6c5ce7"],
+  ] as const)("leaves %s out of the shared solve", (_name, appearance, messageSurface) => {
     const colors = {
-      ...getStandardThemeColors("light"),
-      messageSurface: "#1b4ed8",
+      ...getStandardThemeColors(appearance),
+      messageSurface,
       messageForeground: "#ffffff",
     };
     const variables = contextChipVariables(colors);

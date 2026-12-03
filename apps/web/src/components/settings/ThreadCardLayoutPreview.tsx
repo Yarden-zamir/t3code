@@ -33,6 +33,7 @@ import {
   type ThreadCardElementNodes,
   ThreadCardLayoutContent,
   ThreadCardProjectLabel,
+  threadCardStatusLabelProps,
   type ThreadCardStatus,
   ThreadCardStatusBadge,
 } from "../sidebar/threadCardParts";
@@ -76,7 +77,13 @@ const SAMPLE_THREADS: ReadonlyArray<SampleThread> = [
     project: { name: "yarden-zamir/t3code", monogram: "T3", color: "blue" },
     branch: "smaller-thread-cards-setting",
     worktree: true,
-    status: { label: "Working", icon: "working", className: "text-info", elapsed: "2m" },
+    status: {
+      label: "Working",
+      icon: "working",
+      className: "text-info",
+      tone: "info",
+      elapsed: "2m",
+    },
     time: "2m",
     pinned: false,
     draft: false,
@@ -138,6 +145,7 @@ const SAMPLE_THREADS: ReadonlyArray<SampleThread> = [
       label: "Waiting",
       icon: "waiting",
       className: "text-muted-foreground",
+      tone: "neutral",
       elapsed: "19m",
     },
     time: "19m",
@@ -224,7 +232,10 @@ function sampleNodes(
     ) : null,
     status: (
       <span className="relative ml-auto flex h-5 min-w-8 shrink-0 items-stretch justify-end text-xs">
-        <span data-sidebar-status={sample.status?.label} className={THREAD_CARD_STATUS_LABEL_CLASS}>
+        <span
+          {...threadCardStatusLabelProps(sample.status)}
+          className={THREAD_CARD_STATUS_LABEL_CLASS}
+        >
           {sample.status === null ? (
             sample.time
           ) : (
@@ -267,7 +278,7 @@ function sampleNodes(
             <InlineButton aria-label={`Issue #${sample.issue.number}: ${sample.issue.title}`} />
           }
           Icon={IssueGlyph.issue}
-          toneClassName="text-muted-foreground"
+          tone={null}
           text={sample.issue.number}
           side="right"
         >

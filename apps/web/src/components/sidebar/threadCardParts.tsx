@@ -12,7 +12,7 @@ import {
   TargetIcon,
 } from "lucide-react";
 import { useMessages, type Msg } from "gt-react";
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType, CSSProperties, ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { AppIcon } from "../AppIcon";
@@ -56,10 +56,46 @@ type ThreadCardStatusIcon =
   | "request"
   | "woke";
 
+/** What a thread status means. Themes color a status by it, never by its translated label. */
+export type ThreadStatusTone =
+  | "info"
+  | "neutral"
+  | "warning"
+  | "input"
+  | "guest"
+  | "error"
+  | "success";
+
+const THREAD_STATUS_TONE_COLOR: Record<ThreadStatusTone, string> = {
+  info: "var(--info-foreground)",
+  neutral: "var(--muted-foreground)",
+  warning: "var(--warning-foreground)",
+  input: "light-dark(var(--color-indigo-600), var(--color-indigo-300))",
+  guest: "var(--guest-foreground)",
+  error: "var(--error-foreground)",
+  success: "var(--success-foreground)",
+};
+
+/**
+ * Props for the `data-sidebar-status` element. Themes draw it as a sticker from
+ * `data-sidebar-status-tone` and `--status-tone`, the tone's text color.
+ */
+export function threadCardStatusLabelProps(status: ThreadCardStatus | null) {
+  return {
+    "data-sidebar-status": status?.label,
+    "data-sidebar-status-tone": status?.tone,
+    style:
+      status === null
+        ? undefined
+        : ({ "--status-tone": THREAD_STATUS_TONE_COLOR[status.tone] } as CSSProperties),
+  };
+}
+
 export interface ThreadCardStatus {
   readonly label: string;
   readonly icon: ThreadCardStatusIcon | null;
   readonly className: string;
+  readonly tone: ThreadStatusTone;
 }
 
 /** The status label inside the `data-sidebar-status` element, for every status but Woke. */
