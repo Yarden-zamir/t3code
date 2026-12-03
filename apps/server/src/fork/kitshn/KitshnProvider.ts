@@ -22,6 +22,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import * as ServerConfig from "../../config.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
+import * as ServerSettings from "../../serverSettings.ts";
 import * as BackgroundNetwork from "../BackgroundNetwork.ts";
 import { ForkUpdateChannel } from "../forkReleases.ts";
 import * as ForkUpdates from "../ForkUpdates.ts";
@@ -102,18 +103,21 @@ interface Stored<A> {
 /** The longest DNS label, less the `t3-` prefix of the site hostname. */
 const MAX_SITE_LABEL_LENGTH = 60;
 
+/** The suffix of the label of the second hostname, for MCP OAuth clients (`kitshnMcpOAuthAddress`). */
+const MCP_LABEL_SUFFIX = "-mcp";
+
 /**
  * The DNS label of a machine name: lowercase letters and digits, with one `-` for each run of
  * other characters. Empty when the name has no letter or digit.
  */
-export const siteLabel = (name: string): string => {
+export const siteLabel = (name: string, maxLength = MAX_SITE_LABEL_LENGTH): string => {
   let label = "";
   for (const character of name.toLowerCase()) {
     const plain = (character >= "a" && character <= "z") || (character >= "0" && character <= "9");
     if (plain) label += character;
     else if (label !== "" && !label.endsWith("-")) label += "-";
   }
-  const cut = label.slice(0, MAX_SITE_LABEL_LENGTH);
+  const cut = label.slice(0, maxLength);
   return cut.endsWith("-") ? cut.slice(0, -1) : cut;
 };
 
@@ -122,13 +126,20 @@ export const siteLabel = (name: string): string => {
  * Known limit: two machines with the same name get the same hostname, and kitshn keeps only the
  * first exposure. Revisit when kitshn names a hostname for a plugin card.
  */
-export const siteHostname = (machine: {
-  readonly machineName: string;
-  readonly machineId: string;
-  readonly zone: string;
-}): string => {
-  const label = siteLabel(machine.machineName) || siteLabel(machine.machineId);
-  return `t3-${label}.${machine.zone}`;
+export const siteHostname = (
+  machine: {
+    readonly machineName: string;
+    readonly machineId: string;
+    readonly zone: string;
+  },
+  /** `mcp`: the second hostname, `t3-<machine name>-mcp.<zone>`, for MCP OAuth clients. */
+  purpose: "site" | "mcp" = "site",
+): string => {
+  const suffix = purpose === "mcp" ? MCP_LABEL_SUFFIX : "";
+  const maxLength = MAX_SITE_LABEL_LENGTH - suffix.length;
+  const label =
+    siteLabel(machine.machineName, maxLength) || siteLabel(machine.machineId, maxLength);
+  return `t3-${label}${suffix}.${machine.zone}`;
 };
 
 /** The connection of this server to the kitshn daemon, for Settings and agents. */
@@ -234,6 +245,7 @@ const make = Effect.gen(function* () {
   const forkUpdates = yield* ForkUpdates.ForkUpdates;
   const environment = yield* ServerEnvironment.ServerEnvironment;
   const config = yield* ServerConfig.ServerConfig;
+  const serverSettings = yield* ServerSettings.ServerSettingsService;
   const path = yield* Path.Path;
   const serviceScope = yield* Effect.scope;
   const env = yield* HostProcess.Environment;
@@ -311,31 +323,36 @@ const make = Effect.gen(function* () {
   });
 
   /**
-   * The T3 site: a tunnel exposure of the app card, sent again on each connection. Known limit:
-   * kitshn can drop a refused exposure (a hostname of another card) after the daemon took it, and
-   * T3 does not hear of it. Revisit when kitshn reports kept exposures to a plugin.
+   * The T3 site, plus the `kitshnMcpOAuthAddress` hostname when on. `expose` sends the whole list.
+   * Known limit: kitshn can drop a refused exposure (a hostname of another card), and T3 does not
+   * hear of it. Revisit when kitshn reports kept exposures to a plugin.
    */
   const syncSite = (registered: KitshnConnection.Registered) => {
     let sent = "";
     return Effect.fn("KitshnProvider.syncSite")(function* (cardId: string) {
       // The port is 0 only before the server listens.
       if (registered.zone === null || config.port === 0) return;
-      const hostname = siteHostname({ ...registered, zone: registered.zone });
-      const exposure: KitshnConnection.TunnelExposure = {
+      const machine = { ...registered, zone: registered.zone };
+      const hostname = siteHostname(machine);
+      const settings = yield* serverSettings.getSettings.pipe(Effect.option);
+      // Settings that cannot be read keep the exposures as they are; the next poll reads again.
+      if (Option.isNone(settings)) return;
+      const exposure = (host: string): KitshnConnection.TunnelExposure => ({
         kind: "tunnel",
         cardId,
-        hostname,
+        hostname: host,
         service: { kind: "port", port: config.port },
-      };
-      if (stableStringify(exposure) === sent) return;
-      const exposed = yield* kitshn
-        .request({ type: "expose", exposures: [exposure] })
-        .pipe(Effect.result);
+      });
+      const exposures = settings.value.kitshnMcpOAuthAddress
+        ? [exposure(hostname), exposure(siteHostname(machine, "mcp"))]
+        : [exposure(hostname)];
+      if (stableStringify(exposures) === sent) return;
+      const exposed = yield* kitshn.request({ type: "expose", exposures }).pipe(Effect.result);
       if (exposed._tag === "Failure") {
         // A new card reaches the grant table of the daemon a moment later; the next poll retries.
         return yield* Effect.logInfo(`kitshn provider: no T3 site yet: ${exposed.failure.message}`);
       }
-      sent = stableStringify(exposure);
+      sent = stableStringify(exposures);
       yield* kitshn.setSiteOrigin(`https://${hostname}`);
     });
   };
@@ -348,8 +365,14 @@ const make = Effect.gen(function* () {
   const syncAppCard = (registered: KitshnConnection.Registered) => {
     let sentBody = "";
     const site = syncSite(registered);
+    // kitshn gives peers the `address` of the card body before any exposure hostname, so a second
+    // exposure never becomes the peer address.
+    const address =
+      registered.zone === null
+        ? {}
+        : { address: siteHostname({ ...registered, zone: registered.zone }) };
     return Effect.gen(function* () {
-      const body = yield* appCardBody;
+      const body = { ...(yield* appCardBody), ...address };
       const known = (yield* SubscriptionRef.get(pluginState))?.value.appCardId ?? null;
       if (known !== null) {
         if (stableStringify(body) === sentBody) return yield* site(known);

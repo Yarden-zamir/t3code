@@ -32,6 +32,7 @@ import { GlobalScriptsSettingsRows } from "./GlobalScriptsSettings";
 import { InAppNotificationSettingsRows } from "./InAppNotificationSettingsRows";
 import { InstalledAppSettingsRow } from "./InstalledAppSettingsRow";
 import { KeybindingSyncSettingsRow } from "./KeybindingSyncSettingsRow";
+import { KitshnMcpOAuthAddressSettingsRow } from "./KitshnMcpOAuthAddressSettingsRow";
 import { MachineMapSettingsRows } from "./MachineMapSettingsRows";
 import {
   MobileComposerCameraSettingsRow,
@@ -82,6 +83,7 @@ export const FORK_SETTING_ROWS: Readonly<Record<ForkSettingRowId, ComponentType>
   "auto-settle-waits-for-background-commands": AutoSettleWaitsForBackgroundCommandsSettingsRow,
   "worktree-artifact-eviction": WorktreeArtifactSettingsRows,
   "environment-label-from-machine-map": EnvironmentLabelSettingsRow,
+  "kitshn-mcp-oauth-address": KitshnMcpOAuthAddressSettingsRow,
   "tunnel-pairing": TunnelPairingSettingsRow,
   "block-background-network": BackgroundNetworkSettingsRow,
   "restart-reconnect-warning-grace": RestartReconnectWarningGraceSettingsRow,

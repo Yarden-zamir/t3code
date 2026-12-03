@@ -147,6 +147,8 @@ const MACHINE_LOCAL_SERVER_SETTINGS = [
   // What this machine contacts on its own; a shared value would let one machine open another.
   "blockBackgroundNetwork",
   "backgroundNetworkOverrides",
+  // The hostname is this machine's own, and the owner sets up its Access bypass for this machine.
+  "kitshnMcpOAuthAddress",
 ] as const satisfies ReadonlyArray<keyof ServerSettings>;
 
 const MACHINE_LOCAL_CLIENT_SETTINGS = [

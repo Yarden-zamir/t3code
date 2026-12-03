@@ -534,6 +534,11 @@ export const ForkServerSettingsFields = {
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
   /**
+   * Fork: kitshn also exposes this server at `t3-<machine>-mcp.<zone>`, for MCP OAuth clients that
+   * cannot do the Cloudflare Access login. The owner opens its MCP paths with an Access bypass.
+   */
+  kitshnMcpOAuthAddress: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /**
    * Scripts available in every project of this environment. They run where a
    * project script runs for the thread: its worktree, else the project root.
    * They live next to project scripts because both run on this host.
@@ -645,6 +650,7 @@ export const ForkServerSettingsPatchFields = {
   blockBackgroundNetwork: Schema.optionalKey(Schema.Boolean),
   /** Replaces the saved overrides whole, so a removed override does not come back. */
   backgroundNetworkOverrides: Schema.optionalKey(BackgroundNetworkOverrides),
+  kitshnMcpOAuthAddress: Schema.optionalKey(Schema.Boolean),
   globalScripts: Schema.optionalKey(Schema.Array(ProjectScript)),
   pinnedGlobalScriptIds: Schema.optionalKey(Schema.Array(TrimmedNonEmptyString)),
   /** Per-project entry replacement: each entry replaces that project's pins and `null` removes them. */

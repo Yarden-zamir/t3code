@@ -18,6 +18,7 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 
 - **[kitshn](docs/fork/features.md#kitshn):** the T3 server is the plugin `t3` of the kitshn 3 daemon. The owner gives access between machines on kitshn.
 - **[Cards](docs/fork/features.md#cards):** the T3 card shows the version and busy state, runs the T3 commands, and lists scheduled tasks and client sessions.
+- **[MCP OAuth address](docs/fork/features.md#mcp-oauth-address):** an optional second kitshn hostname for MCP clients that sign in with OAuth, such as a phone app.
 - **[Access from kitshn](docs/fork/features.md#access-from-kitshn):** kitshn grants decide who gets in, with saved grants for 24 hours while kitshn is out of reach.
 - **[Environment name from kitshn](docs/fork/features.md#environment-name-from-kitshn):** an optional setting for environment names from kitshn. kitshn 3 names no machine yet, so it has no effect.
 - **[Work on other machines](docs/fork/features.md#work-on-other-machines):** a kitshn link makes the other machine a linked environment, where agents delegate tasks within their own limits.

@@ -394,6 +394,13 @@ export const MACHINE_MAP_ITEMS = [
     environmentOnly: true,
   },
   {
+    id: "kitshn-mcp-oauth-address",
+    title: "MCP OAuth address",
+    to: "/settings/machines",
+    searchTerms: ["kitshn mcp oauth address hostname codex phone access bypass external client"],
+    environmentOnly: true,
+  },
+  {
     id: "machine-map",
     title: "Join machines",
     to: "/settings/machines",

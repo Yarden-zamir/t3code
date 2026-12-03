@@ -29,6 +29,7 @@ const PreferenceFields = {
   enableProviderUpdateChecks: ServerSettings.fields.enableProviderUpdateChecks,
   blockBackgroundNetwork: ServerSettings.fields.blockBackgroundNetwork,
   backgroundNetworkOverrides: ServerSettings.fields.backgroundNetworkOverrides,
+  kitshnMcpOAuthAddress: ServerSettings.fields.kitshnMcpOAuthAddress,
   backgroundActivity: Schema.Struct({ profile: BackgroundActivityProfileSelection }),
   sourceControlWritingStyle: Schema.Struct({
     mode: Schema.String,
@@ -93,6 +94,7 @@ const EnvironmentPreferencesTool = Tool.make("t3_environment_preferences_update"
     enableProviderUpdateChecks: ServerSettingsPatch.fields.enableProviderUpdateChecks,
     blockBackgroundNetwork: ServerSettingsPatch.fields.blockBackgroundNetwork,
     backgroundNetworkOverrides: ServerSettingsPatch.fields.backgroundNetworkOverrides,
+    kitshnMcpOAuthAddress: ServerSettingsPatch.fields.kitshnMcpOAuthAddress,
     backgroundActivity: Schema.optionalKey(Schema.Struct({ profile: BackgroundActivityProfile })),
     sourceControlWritingStyle: ServerSettingsPatch.fields.sourceControlWritingStyle,
   }),
