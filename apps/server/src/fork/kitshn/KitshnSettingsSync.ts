@@ -219,11 +219,6 @@ const make = Effect.gen(function* () {
           joined,
           machine,
           settings: machinePart(state.settings),
-          circle: null,
-          writesTo: null,
-          // kitshn 3 has no circles, so every session writes like the owner.
-          owner: true,
-          circles: [],
           connection: {
             status: connection.status,
             detail: connection.detail,

@@ -13,7 +13,6 @@ export interface SettingsScopeSearch {
   machine?: string | undefined;
   checkout?: string | undefined;
   /** Fork: a kitshn circle id. The owner's changes go into that circle's part. */
-  circle?: string | undefined;
 }
 
 type ScopeTargets = {
@@ -51,14 +50,12 @@ export function validateSettingsScopeSearch(raw: Record<string, unknown>): Setti
   const project = stringValue(raw.project);
   const machine = stringValue(raw.machine);
   const checkout = stringValue(raw.checkout);
-  const circle = stringValue(raw.circle);
   return {
     // Keep invalid present keys as explicit undefined so they override raw parent search values
     // without forging keys that retainSettingsScope would mistake for an explicit scope reset.
     ...(project !== undefined || Object.hasOwn(raw, "project") ? { project } : {}),
     ...(machine !== undefined || Object.hasOwn(raw, "machine") ? { machine } : {}),
     ...(checkout !== undefined || Object.hasOwn(raw, "checkout") ? { checkout } : {}),
-    ...(circle !== undefined || Object.hasOwn(raw, "circle") ? { circle } : {}),
   };
 }
 

@@ -37,6 +37,7 @@ import * as SessionStore from "../auth/SessionStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as DeviceService from "../device/DeviceService.ts";
+import * as KitshnPublish from "../fork/kitshn/KitshnPublish.ts";
 import * as HtmlRender from "../htmlRender/HtmlRender.ts";
 import * as MilestoneEvents from "../milestones/MilestoneEvents.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
@@ -106,6 +107,7 @@ import {
   DeviceStandardToolkit,
 } from "./toolkits/device/tools.ts";
 import * as HtmlHandlers from "./toolkits/html/handlers.ts";
+import * as KitshnHandlers from "./toolkits/kitshn/handlers.ts";
 import * as MachineMapHandlers from "./toolkits/machineMap/handlers.ts";
 import * as MessageHandlers from "./toolkits/message/handlers.ts";
 import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.ts";
@@ -1651,6 +1653,10 @@ const toolkitRegistrations = {
   usageSources: registerUsageSource(toolkitRegistration),
   // Fork: machine map tools.
   machineMap: toolkitRegistration(McpToolkits.machineMap, MachineMapHandlers.layer),
+  // Fork: kitshn publishing. KitshnCli comes from the machine map layer of the server.
+  kitshn: toolkitRegistration(McpToolkits.kitshn, KitshnHandlers.layer).pipe(
+    Layer.provide(KitshnPublish.layer),
+  ),
 } satisfies { readonly [Name in McpToolkitName]: Layer.Layer<never, unknown, unknown> };
 
 /** Every tool the T3 MCP server advertises. AgentContextBudget.test.ts measures this set. */

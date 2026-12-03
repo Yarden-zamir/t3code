@@ -5,7 +5,6 @@ import {
 } from "@t3tools/contracts";
 
 import { useClientSettings, updateClientSettings } from "../../hooks/useSettings";
-import { useSelectedCircleSettings, useWriteSelectedCircle } from "../../machineMap/circleSettings";
 import { Switch } from "../ui/switch";
 import { SettingResetButton, SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
@@ -16,15 +15,9 @@ const selectSingleThreadOpens = (settings: ClientSettings) => settings.sidebarTa
 /** Fork: `sidebarTabsEnabled` and `sidebarTabSingleThreadOpens`, sidebar tabs. */
 export function SidebarTabsSettingsRow() {
   const searchableSetting = useSearchableSetting();
-  // Fork: with a circle picked in the person picker, the row shows and sets that circle's values.
-  const circleValues = useSelectedCircleSettings();
-  const writeCircle = useWriteSelectedCircle();
-  const ownEnabled = useClientSettings(selectEnabled);
-  const ownSingleThreadOpens = useClientSettings(selectSingleThreadOpens);
-  const enabled = circleValues.sidebarTabsEnabled ?? ownEnabled;
-  const singleThreadOpens = circleValues.sidebarTabSingleThreadOpens ?? ownSingleThreadOpens;
-  const update = (patch: ClientSettingsPatch) =>
-    writeCircle === null ? void updateClientSettings(patch) : writeCircle(patch);
+  const enabled = useClientSettings(selectEnabled);
+  const singleThreadOpens = useClientSettings(selectSingleThreadOpens);
+  const update = (patch: ClientSettingsPatch) => void updateClientSettings(patch);
   return (
     <>
       <SettingsRow

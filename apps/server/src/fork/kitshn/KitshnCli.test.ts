@@ -178,3 +178,13 @@ it.layer(NodeServices.layer)("KitshnCli", (it) => {
     }),
   );
 });
+
+// An op that waits for an approver prints its /ask link (kitshn packages/kitshn/src/v3/client.ts askLink).
+it("reads the Ask id of the approval link", () => {
+  expect(
+    KitshnCli.askIdOf(
+      "kitshn: exec.run waits for approval. Approve it here: https://kit.example.com/ask/ask%201\n",
+    ),
+  ).toBe("ask 1");
+  expect(KitshnCli.askIdOf("kitshn: refused")).toBeNull();
+});

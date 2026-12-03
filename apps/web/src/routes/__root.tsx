@@ -41,6 +41,7 @@ import { DesktopWebLinkCoordinator } from "../components/desktop/DesktopWebLinkC
 import { RunningThreadKeepAlive } from "../components/desktop/RunningThreadKeepAlive";
 import { DesktopUpdateIdleInstall } from "../components/desktop/DesktopUpdateIdleInstall";
 import { KitshnClientSettings } from "../components/KitshnClientSettings";
+import { DEVICE_INVITES_SUPPORTED } from "@t3tools/client-runtime/fork/deviceInvite";
 import { DesktopDeviceMachines } from "../machineMap/desktopDevice";
 import { InstalledAppCoordinator } from "../components/InstalledAppCoordinator";
 import { ReopenClosedViewShortcut } from "../components/ReopenClosedViewShortcut";
@@ -212,7 +213,10 @@ function RootRouteBranch() {
       {isElectron ? <RunningThreadKeepAlive /> : null}
       {isElectron ? <DesktopUpdateIdleInstall /> : null}
       {primaryEnvironmentAuthenticated ? <KitshnClientSettings /> : null}
-      {isElectron && primaryEnvironmentAuthenticated ? <DesktopDeviceMachines /> : null}
+      {/* Fork: the machine list of a device invite needs kitshn 3 support. */}
+      {isElectron && primaryEnvironmentAuthenticated && DEVICE_INVITES_SUPPORTED ? (
+        <DesktopDeviceMachines />
+      ) : null}
       <RelayClientInstallDialog />
       <ConnectOnboardingDialog />
       <SshPasswordPromptDialog />

@@ -10,6 +10,7 @@ import { EnvironmentToolkit } from "./environment/tools.ts";
 import { FeedbackToolkit } from "./feedback/tools.ts";
 import { HtmlToolkit } from "./html/tools.ts";
 import { IssuesToolkit } from "./issues/tools.ts";
+import { KitshnToolkit } from "./kitshn/tools.ts";
 import { MachineMapToolkit } from "./machineMap/tools.ts";
 import { MessageToolkit } from "./message/tools.ts";
 import { OrchestratorToolkit } from "./orchestrator/tools.ts";
@@ -65,6 +66,8 @@ export const McpToolkits = {
   message: MessageToolkit,
   // Fork: the machine tools on kitshn (MM-801).
   machineMap: MachineMapToolkit,
+  // Fork: kitshn publishing.
+  kitshn: KitshnToolkit,
   usageSources: UsageSourceToolkit,
 } as const;
 

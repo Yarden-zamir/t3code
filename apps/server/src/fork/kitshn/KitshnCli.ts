@@ -50,6 +50,24 @@ export const lastLine = (stderr: string) =>
     .map((line) => line.trim())
     .findLast((line) => line !== "");
 
+const ASK_PATH = "/ask/";
+
+/** The Ask id in the /ask link that kitshn prints for a call that waits for an approver. */
+export const askIdOf = (stderr: string): string | null => {
+  const at = stderr.lastIndexOf(ASK_PATH);
+  if (at < 0) return null;
+  const rest = stderr.slice(at + ASK_PATH.length);
+  const end = [...rest].findIndex((char) => char.trim() === "" || "/?#".includes(char));
+  const id = end < 0 ? rest : rest.slice(0, end);
+  if (id === "") return null;
+  // kitshn encodes the id in the link (askLink of kitshn packages/kitshn/src/v3/client.ts).
+  try {
+    return decodeURIComponent(id);
+  } catch {
+    return id;
+  }
+};
+
 export class KitshnCliError extends Schema.TaggedError<KitshnCliError>()("KitshnCliError", {
   reason: Schema.Literals(["not_installed", "not_kitshn_3", "run_failed", "timed_out"]),
   message: Schema.String,

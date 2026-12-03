@@ -12,6 +12,15 @@ import {
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
+/**
+ * Known limit: the invite and machine list routes of kitshn (`/join/device`, `/device/machines`)
+ * still serve kitshn 2 cards, and a T3 server on kitshn 3 makes none. So every device invite flow
+ * shows this text and does nothing. Revisit when kitshn 3 lists `t3-app` cards for a device.
+ */
+export const DEVICE_INVITES_SUPPORTED: boolean = false;
+export const DEVICE_INVITES_NEED_KITSHN_3 =
+  "Device invites need kitshn 3 support. kitshn 3 does not list T3 machines for a device yet.";
+
 const INVITE_PATH = "/join/device";
 const CODE_LENGTH = 32;
 const HEX = "0123456789abcdef";

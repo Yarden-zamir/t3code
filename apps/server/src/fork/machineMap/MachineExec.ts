@@ -39,7 +39,6 @@ const TRUNCATED_MARKER = `\n[output truncated at ${MACHINE_EXEC_MAX_OUTPUT_BYTES
 const SHELL_SUBJECT = "shell";
 /** The error text of `exec.run` for a non-zero exit: "the command exited with <code>". */
 const EXITED_WITH = "exited with ";
-const ASK_PATH = "/ask/";
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 
 /**
@@ -97,22 +96,6 @@ export const exitCodeOf = (stderr: string): number | null => {
   return Number.isSafeInteger(code) ? code : null;
 };
 
-/** The Ask id in the /ask link that kitshn prints for a call that waits for an approver. */
-export const askIdOf = (stderr: string): string | null => {
-  const at = stderr.lastIndexOf(ASK_PATH);
-  if (at < 0) return null;
-  const rest = stderr.slice(at + ASK_PATH.length);
-  const end = [...rest].findIndex((char) => char.trim() === "" || "/?#".includes(char));
-  const id = end < 0 ? rest : rest.slice(0, end);
-  if (id === "") return null;
-  // kitshn encodes the id in the link (askLink of kitshn packages/kitshn/src/v3/client.ts).
-  try {
-    return decodeURIComponent(id);
-  } catch {
-    return id;
-  }
-};
-
 /** What one `kitshn op exec.run` call ended with. */
 type RunEnd =
   | { readonly _tag: "exited"; readonly exitCode: number }
@@ -123,7 +106,7 @@ type RunEnd =
 const endOf = (output: KitshnCli.KitshnCliOutput): RunEnd => {
   if (output.exitCode === 0) return { _tag: "exited", exitCode: 0 };
   if (output.exitCode === KitshnCli.ASKED_EXIT_CODE) {
-    return { _tag: "waiting", askId: askIdOf(output.stderr) ?? "unknown" };
+    return { _tag: "waiting", askId: KitshnCli.askIdOf(output.stderr) ?? "unknown" };
   }
   const exitCode = exitCodeOf(output.stderr);
   return exitCode === null

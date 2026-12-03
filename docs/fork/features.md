@@ -109,6 +109,7 @@ Upstream guest links ([Guest links](../user/guest-links.md)) need T3 Connect, an
 
 - **Setting:** the upstream beta `guestSharingEnabled` (off by default), Settings > Labs > Guest links. The tunnel address is `T3CODE_TUNNEL_PAIRING_URL`.
 - **Works on:** server. The guest uses any browser. The owner creates links from web, desktop and mobile, as upstream.
+- 🔴 **Needs kitshn 3 support:** on kitshn 2, a person with a kitshn grant on the `t3.thread` card of a shared thread opened it through Cloudflare Access without the guest link. kitshn 3 names no visitor for a plugin card without an exposed hostname, so this server makes no thread cards and only the guest link opens a shared thread. Revisit when kitshn 3 exposes plugin cards and sends their Access audiences.
 - **Limits:** the tunnel host must let guests reach the guest paths. See [Guest links through Cloudflare Access](operations.md#guest-links-through-cloudflare-access). When T3 Connect starts to serve the machine, links on the tunnel host stop working, because each guest request must match the current host. Revisit when upstream guest links accept a host other than T3 Connect.
 
 ### Trusted sibling environments
@@ -226,7 +227,7 @@ kitshn keeps one plugin state for each machine. This server keeps its own part o
 - Web, desktop and mobile apply the client settings of the machine that serves them.
 - Agents set one value of their own machine with `machines_set_setting`.
 - Paths, secrets and project-keyed maps stay on each machine.
-- **Limits:** no other machine reads or writes the plugin state of a machine, so there is no shared part ("All environments" stays a bulk edit) and there are no circle parts. The person picker of T3 Settings shows no circles. Revisit when kitshn gives plugins a state that more machines share.
+- **Limits:** no other machine reads or writes the plugin state of a machine, so there is no shared part ("All environments" stays a bulk edit). Revisit when kitshn gives plugins a state that more machines share. kitshn 3 has no circles, so T3 Settings has no person picker and no circle parts.
 
 ### Settings > Machines
 
@@ -234,9 +235,11 @@ Settings > Machines shows how to join this machine to kitshn, and the kitshn set
 
 - A notice shows when kitshn refused the `t3-app` card.
 - `T3CODE_KITSHN=off` in the server environment keeps a server off kitshn. A dev server never registers. Only one T3 server of a machine registers; the daemon refuses a second one.
-- The desktop app has "Join with a device invite": paste a kitshn device invite link there, see [Device invites](#device-invites).
+- The desktop app has "Join with a device invite". It needs kitshn 3 support, see [Device invites](#device-invites).
 
 ### Device invites
+
+🔴 **Needs kitshn 3 support:** device invites are off. The invite and machine list routes of kitshn (`/join/device`, `/device/machines`) still list only kitshn 2 `t3.app` cards, and a T3 server on kitshn 3 makes a `t3-app` card. The desktop row, the `t3code://join-device` link and the phone paste show "Device invites need kitshn 3 support", and the desktop app does not read the machine list. Revisit when kitshn 3 lists `t3-app` cards for a device. The text below describes the feature as it works on kitshn 2.
 
 A phone or a desktop app joins kitshn with its own device token (K-1601). On the kitshn map, "Add device" gives a one-time link `https://<kitshn>/join/device#code=…`. It works once and expires after 15 minutes.
 
@@ -392,6 +395,21 @@ An agent edits an issue's title, body, labels or assignees with `update_issue`, 
 - **Setting:** no toggle. `update_issue` needs a caller that may write, as `set_issue_state` does.
 - **Works on:** server, for agent tools. Every tracker that can edit issues. Filter fields: web and mobile.
 
+### Publish to kitshn
+
+Agents publish a file or a folder of their workspace to kitshn with `kitshn_publish`, and give a card a new hostname with `kitshn_address`. Each step is a `kitshn op` that runs as the calling thread, with its `KITSHN_ATTEST`, so kitshn applies the grants of that thread (kitshn `packages/edge/src/v3/plugins/files.ts`).
+
+- **Setting:** none in T3. Join the machine to kitshn 3, and give the thread (`<placeId>/t3:thread-<threadId>`) the level control on the Private room.
+- **Steps:** `card.create` makes a `file` card (one file) or a `site` card (a folder, or a `.html` file as its `index.html`) in the Private room. `card.set_public` follows when `public` is true. `files.publish` sends each file with `--body`. With `card`, the call replaces the bytes of that card, and `hostname` sets its new hostname with `card.set_data`.
+- **Who can:** a live full-access thread on this machine. An agent on another machine cannot.
+- `path` is relative to the worktree of the thread, or its project folder. The tool refuses a path outside that folder after links resolve, and a path in a dot folder or to a dot file. A folder skips its dot paths.
+- **Approval:** when kitshn makes an Ask, the step does not run, and no step after it runs. The tool returns `{outcome: "waiting", askId, card, message}`. After the approval, the agent calls the tool again, with `card` when a card exists.
+- **Limits:**
+  - Without `hostname`, a card has no web address. kitshn 3 gives the plugin no zone, so T3 makes no address by itself. Revisit when the plugin socket names the zone.
+  - A folder sends one `files.publish` call for each file, at most 500 files. Revisit when kitshn takes a folder in one call.
+  - The old hostname stops answering at once after `kitshn_address`. Revisit when kitshn redirects an old hostname.
+  - An update without `hostname` returns `address: null`, because the tool does not read the card.
+
 ### kitshn provider
 
 The server is the plugin `t3` of the kitshn 3 daemon (kitshn `docs/v3/architecture.md` section 1.4). kitshn is the only way this server joins other machines. Without kitshn 3, the server works as upstream T3 Code, with no machine features.
@@ -402,8 +420,8 @@ The server is the plugin `t3` of the kitshn 3 daemon (kitshn `docs/v3/architectu
 - **Card:** the server creates the `t3-app` card with a call-op without subject (`card.create`), and keeps it current with `card.set_data`. When kitshn names the card missing, the server creates it again.
 - **State:** the plugin state holds the card id, this machine's part of the settings and the update channel. A write carries the last revision (`expectedRev`), so two writes never overwrite each other.
 - **Access:** see [Access from kitshn](#access-from-kitshn). Failed session ends wait on disk (`kitshn-grants.json` in the server state dir) and run again, also after a restart.
-- **Agent shells:** each agent session gets `KITSHN_ATTEST`, an attestation of its thread subject `thread-<threadId>` for 24 hours. The `kitshn` CLI sends it with the machine token, so kitshn sees the leaf `<placeId>/t3:thread-<threadId>`. That leaf has only the grants that the owner gives it, never the grants of the machine. Agents publish with `kitshn share <file> --card <id> --hostname <name>` and call ops with `kitshn op`.
-- **Agent tools:** `machines_read`, `machines_command` (a T3 op on a machine as the calling thread), `machines_set_setting`, `machines_join` and `machine_exec`.
+- **Agent shells:** each agent session gets `KITSHN_ATTEST`, an attestation of its thread subject `thread-<threadId>` for 24 hours. The `kitshn` CLI sends it with the machine token, so kitshn sees the leaf `<placeId>/t3:thread-<threadId>`. That leaf has only the grants that the owner gives it, never the grants of the machine. Agents call ops with `kitshn op`, and publish with `kitshn_publish`, see [Publish to kitshn](#publish-to-kitshn).
+- **Agent tools:** `machines_read`, `machines_command` (a T3 op on a machine as the calling thread), `machines_set_setting`, `machines_join`, `machine_exec`, `kitshn_publish` and `kitshn_address`.
 - **Diagnostics:** kitshn gets redacted diagnostics. Each process shows only its program name, never its arguments. Secrets in error texts become `REDACTED`.
 - **Instance:** the daemon accepts the first live `t3` connection and refuses a second one. A dev server never registers, and `T3CODE_KITSHN=off` keeps a server off kitshn.
 - **Limits:**
