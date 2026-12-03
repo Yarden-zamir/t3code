@@ -7,7 +7,7 @@ import {
   providerInstanceInitials,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 
-import { ProviderDriverKind } from "@t3tools/contracts";
+import { ProviderDriverKind, type ProjectIconOverride } from "@t3tools/contracts";
 import {
   AnthropicIcon,
   AntigravityIcon,
@@ -21,6 +21,7 @@ import {
 import { cn } from "~/lib/utils";
 import { providerClients } from "../settings/providerDriverMeta";
 import { ProviderPackageIcon } from "./ProviderPackageIcon";
+import { ForkProviderCustomIcon } from "./ForkProviderCustomIcon";
 import {
   AcpRegistryAgentIcon,
   officialAcpRegistryIconUrlForAgentId,
@@ -95,6 +96,8 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   accentColor?: string | undefined;
   acpRegistryAgentId?: string | undefined;
   acpRegistryIconUrl?: string | undefined;
+  /** Fork: the instance's chosen icon. It replaces the logo and hides the initials badge. */
+  customIcon?: ProjectIconOverride | null | undefined;
   showBadge?: boolean;
   badgeContent?: "initials" | "none";
   size?: "default" | "compact";
@@ -103,6 +106,15 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   badgeClassName?: string;
   indicatorBackground?: string;
 }) {
+  if (props.customIcon)
+    return (
+      <ForkProviderCustomIcon
+        icon={props.customIcon}
+        compact={props.size === "compact"}
+        className={props.className}
+        iconClassName={props.iconClassName}
+      />
+    );
   const Icon = PROVIDER_ICON_BY_PROVIDER[props.driverKind] ?? null;
   const packageIcon = providerClients.get(props.driverKind)?.icon;
   const indicatorBackground = props.indicatorBackground ?? "var(--card)";

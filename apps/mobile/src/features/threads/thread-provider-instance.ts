@@ -13,6 +13,7 @@ export interface ThreadRowProviderInstance {
   readonly driverKind: ProviderDriverKind;
   readonly displayName: string;
   readonly accentColor?: string | undefined;
+  readonly customIcon?: ThreadListProvider["customIcon"];
   readonly showBadge: boolean;
 }
 
@@ -32,6 +33,7 @@ export function resolveThreadProviderInstance(
   };
   return {
     ...entry,
+    customIcon: snapshot.customIcon,
     showBadge: shouldShowInstanceBadge(
       { ...entry, enabled: snapshot.enabled },
       providers.map((provider) => ({ driverKind: provider.driver, enabled: provider.enabled })),

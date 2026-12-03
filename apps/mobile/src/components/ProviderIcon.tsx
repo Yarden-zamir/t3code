@@ -7,7 +7,8 @@ import {
   providerInstanceInitials,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 import { useId, useState } from "react";
-import { resolveOfficialAcpRegistryIconUrl } from "@t3tools/contracts";
+import { resolveOfficialAcpRegistryIconUrl, type ProjectIconOverride } from "@t3tools/contracts";
+import { ChosenIconView } from "./ProjectFavicon";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { AppText as Text } from "./ui/AppText";
 import { cn } from "../lib/cn";
@@ -184,8 +185,15 @@ export function ProviderInstanceIcon(props: {
   readonly showBadge?: boolean;
   readonly surfaceColor?: string;
   readonly surfaceClassName?: string;
+  /** Fork: the instance's chosen icon. It replaces the logo and hides the initials badge. */
+  readonly customIcon?: ProjectIconOverride | null | undefined;
 }) {
   const accentColor = normalizeProviderAccentColor(props.accentColor);
+  if (props.customIcon) {
+    return (
+      <ChosenIconView icon={props.customIcon} title={props.displayName} size={props.size ?? 16} />
+    );
+  }
   return (
     <View style={{ position: "relative" }}>
       <View style={{ opacity: 0.6 }}>
