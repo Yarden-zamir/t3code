@@ -26,7 +26,6 @@ import {
   PullRequestActorLabel,
 } from "../pullRequest/pullRequestPresentation";
 import { ThreadDetailsControl, ThreadDetailsMoreButton } from "./ThreadDetailsControl";
-import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 function LinkedIssueRow({
@@ -141,10 +140,11 @@ function LinkedIssueRow({
       >
         <SharedTooltipTrigger
           render={
-            <Button
+            <ThreadDetailsControl
               type="button"
               variant="ghost"
-              size="icon-micro"
+              size="sm"
+              part="icon"
               className="group/watch"
               aria-label={
                 watching
