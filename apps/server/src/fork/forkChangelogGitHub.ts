@@ -28,6 +28,7 @@ export type GitHubCommit = typeof GitHubCommit.Type;
 /** One page of `GET repos/{repo}/compare/{base}...{head}`. Commits come oldest first. */
 export const GitHubCompare = Schema.Struct({
   html_url: Schema.String,
+  merge_base_commit: Schema.Struct({ sha: Schema.String }),
   total_commits: Schema.Int,
   commits: Schema.Array(GitHubCommit),
 });
@@ -130,18 +131,39 @@ function toForkCommit(commit: GitHubCommit, fork: boolean): ForkCommit {
 }
 
 /**
- * The commits of a release range, newest first, each marked as a fork or an upstream commit.
- * A commit is a fork commit when `forkShas` (the commits that upstream main does not contain)
- * holds it. Merge commits are left out: a sync merge carries no change of its own.
+ * The commits of a range that `upstreamHead` reaches through parents inside the range. When
+ * `upstreamHead` is the merge base of the range head and upstream main, these are exactly the
+ * upstream commits of the range: an ancestor of an upstream commit is upstream, and every path
+ * from `upstreamHead` to an upstream range commit stays inside the range.
+ */
+export function upstreamCommitsIn(
+  range: ReadonlyArray<GitHubCommit>,
+  upstreamHead: string,
+): ReadonlySet<string> {
+  const bySha = new Map(range.map((commit) => [commit.sha, commit]));
+  const upstream = new Set<string>();
+  const pending = [upstreamHead];
+  for (let sha = pending.pop(); sha !== undefined; sha = pending.pop()) {
+    const commit = bySha.get(sha);
+    if (commit === undefined || upstream.has(sha)) continue;
+    upstream.add(sha);
+    pending.push(...commit.parents.map((parent) => parent.sha));
+  }
+  return upstream;
+}
+
+/**
+ * The commits of a range, newest first, each marked as a fork or an upstream commit.
+ * Merge commits are left out: a sync merge carries no change of its own.
  */
 export function markForkCommits(
   rangeOldestFirst: ReadonlyArray<GitHubCommit>,
-  forkShas: ReadonlySet<string>,
+  isUpstream: (sha: string) => boolean,
 ): ForkCommit[] {
   return rangeOldestFirst
     .filter((commit) => commit.parents.length <= 1)
     .toReversed()
-    .map((commit) => toForkCommit(commit, forkShas.has(commit.sha)));
+    .map((commit) => toForkCommit(commit, !isUpstream(commit.sha)));
 }
 
 /** Published releases, newest version first. Equal versions keep the newest publication first. */
