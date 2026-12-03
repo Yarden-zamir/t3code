@@ -1,5 +1,6 @@
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import type { EnvironmentId, EnvironmentMachineKind } from "@t3tools/contracts";
+import { useMessages } from "gt-react-native";
 import { useEffect, useState } from "react";
 import {
   Animated as CoreAnimated,
@@ -20,6 +21,7 @@ import Animated, {
 import Svg, { Path } from "react-native-svg";
 
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
+import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text, AppTextInput } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
@@ -220,8 +222,13 @@ export function FileContextView(props: {
   readonly onRemove: () => void;
   readonly onDone: () => void;
 }) {
+  const messages = useMessages();
+  const locale = useFormattingLocale();
   return (
-    <EditorHeader title={props.name} subtitle={formatAttachmentSize(props.sizeBytes)}>
+    <EditorHeader
+      title={props.name}
+      subtitle={formatAttachmentSize(props.sizeBytes, messages, locale)}
+    >
       <TextButton label="Remove" onPress={props.onRemove} />
       <TextButton label="Done" onPress={props.onDone} />
     </EditorHeader>
