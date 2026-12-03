@@ -2,7 +2,12 @@ import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
 import { ProjectId } from "./baseSchemas.ts";
-import { moveLegacyForkClientSettingKeys, moveLegacySidebarOwnerFilter } from "./forkSettings.ts";
+import {
+  allowsBackgroundNetwork,
+  backgroundNetworkOverridesWith,
+  moveLegacyForkClientSettingKeys,
+  moveLegacySidebarOwnerFilter,
+} from "./forkSettings.ts";
 import {
   ClientSettingsSchema,
   ClientSettingsPatch,
@@ -183,5 +188,49 @@ describe("ServerSettings global scripts and pins", () => {
       decodeServerSettingsPatch({ pinnedProjectScriptIds: { "project-1": null } })
         .pinnedProjectScriptIds,
     ).toEqual({ "project-1": null });
+  });
+});
+
+describe("background network guard", () => {
+  const allowAll = { blockBackgroundNetwork: false, backgroundNetworkOverrides: {} } as const;
+
+  it("blocks a kind that a managed policy turns off, even when the user allows it", () => {
+    const policy = {
+      organization: "Example Corp",
+      limits: { telemetry: false, connect: false, updates: { mode: "off" as const } },
+    };
+    const allowed = (contact: Parameters<typeof allowsBackgroundNetwork>[1]) =>
+      allowsBackgroundNetwork(
+        { ...allowAll, backgroundNetworkOverrides: { [contact]: "allow" } },
+        contact,
+        policy,
+      );
+    expect((["telemetry", "appUpdates", "connect"] as const).map(allowed)).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(allowed("providerUpdates")).toBe(true);
+    expect(allowed("kitshn")).toBe(true);
+  });
+
+  it("keeps an override only while it differs from the main switch", () => {
+    const blockAll = { blockBackgroundNetwork: true, backgroundNetworkOverrides: {} } as const;
+    const kitshnAllowed = backgroundNetworkOverridesWith(blockAll, "kitshn", false);
+    expect(kitshnAllowed).toEqual({ kitshn: "allow" });
+    expect(
+      allowsBackgroundNetwork(
+        { ...blockAll, backgroundNetworkOverrides: kitshnAllowed },
+        "kitshn",
+        undefined,
+      ),
+    ).toBe(true);
+    expect(
+      backgroundNetworkOverridesWith(
+        { ...blockAll, backgroundNetworkOverrides: kitshnAllowed },
+        "kitshn",
+        true,
+      ),
+    ).toEqual({});
   });
 });

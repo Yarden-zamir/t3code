@@ -71,10 +71,17 @@ describe("serverSettings helpers", () => {
     ];
     for (const [file, kitshn, telemetry] of cases) {
       expect([
-        persistedAllowsBackgroundNetwork(file, "kitshn"),
-        persistedAllowsBackgroundNetwork(file, "telemetry"),
+        persistedAllowsBackgroundNetwork(file, "kitshn", undefined),
+        persistedAllowsBackgroundNetwork(file, "telemetry", undefined),
       ]).toEqual([kitshn, telemetry]);
     }
+  });
+
+  it("lets a managed policy block a kind that the settings file allows", () => {
+    const allowAll = '{"blockBackgroundNetwork":false}';
+    const policy = { organization: "Example Corp", limits: { telemetry: false } };
+    expect(persistedAllowsBackgroundNetwork(allowAll, "telemetry", policy)).toBe(false);
+    expect(persistedAllowsBackgroundNetwork(allowAll, "kitshn", policy)).toBe(true);
   });
 
   it("keeps runInBackground through global and project script saves", () => {

@@ -13,6 +13,7 @@ import {
   TrimmedNonEmptyString,
   TrimmedString,
 } from "./baseSchemas.ts";
+import type { ManagedUpdatesMode } from "./managedPolicy.ts";
 import { ProjectScript } from "./project.ts";
 import { PullRequestAuthorAssociation } from "./pullRequest.ts";
 import { moveLegacySidebarTabKeys, SidebarTabs } from "./sidebarTabs.ts";
@@ -394,14 +395,67 @@ export const BackgroundNetworkOverrides = Schema.Record(
 );
 export type BackgroundNetworkOverrides = typeof BackgroundNetworkOverrides.Type;
 
-/** Fork: the one rule for every background contact, on the server, the desktop app and clients. */
+/** The overrides after one kind is set to `blocked`: a kind that matches the main switch follows it. */
+export function backgroundNetworkOverridesWith(
+  settings: {
+    readonly blockBackgroundNetwork: boolean;
+    readonly backgroundNetworkOverrides: BackgroundNetworkOverrides;
+  },
+  contact: BackgroundNetworkContact,
+  blocked: boolean,
+): BackgroundNetworkOverrides {
+  const { [contact]: _previous, ...others } = settings.backgroundNetworkOverrides;
+  return blocked === settings.blockBackgroundNetwork
+    ? others
+    : { ...others, [contact]: blocked ? "block" : "allow" };
+}
+
+/** The parts of a managed policy (file or summary) that can block a background contact. */
+type BackgroundNetworkPolicy =
+  | {
+      readonly organization: string;
+      readonly limits?:
+        | {
+            readonly telemetry?: boolean | undefined;
+            readonly connect?: boolean | undefined;
+            readonly updates?: { readonly mode: ManagedUpdatesMode } | undefined;
+          }
+        | undefined;
+    }
+  | undefined;
+
+type BackgroundNetworkPolicyLimits = NonNullable<NonNullable<BackgroundNetworkPolicy>["limits"]>;
+
+const POLICY_BLOCKS = {
+  telemetry: (limits) => limits.telemetry === false,
+  appUpdates: (limits) => limits.updates?.mode === "off",
+  connect: (limits) => limits.connect === false,
+  providerUpdates: () => false,
+  kitshn: () => false,
+} satisfies Record<BackgroundNetworkContact, (limits: BackgroundNetworkPolicyLimits) => boolean>;
+
+/** The organization whose managed policy blocks `contact`, or undefined when it does not. */
+export function backgroundNetworkPolicyBlock(
+  policy: BackgroundNetworkPolicy,
+  contact: BackgroundNetworkContact,
+): string | undefined {
+  const limits = policy?.limits;
+  return limits !== undefined && POLICY_BLOCKS[contact](limits) ? policy?.organization : undefined;
+}
+
+/**
+ * Fork: the one rule for every background contact, on the server, the desktop app and clients.
+ * A managed policy that blocks `contact` wins over the user setting.
+ */
 export function allowsBackgroundNetwork(
   settings: {
     readonly blockBackgroundNetwork: boolean;
     readonly backgroundNetworkOverrides: BackgroundNetworkOverrides;
   },
   contact: BackgroundNetworkContact,
+  policy: BackgroundNetworkPolicy,
 ): boolean {
+  if (backgroundNetworkPolicyBlock(policy, contact) !== undefined) return false;
   const override = settings.backgroundNetworkOverrides[contact];
   return override === undefined ? !settings.blockBackgroundNetwork : override === "allow";
 }

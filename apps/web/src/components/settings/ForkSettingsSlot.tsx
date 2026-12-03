@@ -15,7 +15,7 @@ import {
   TooltipShortcutsSettingsRow,
 } from "./FocusLevelsSettingsRows";
 import { ForkChangelogSettingsRow } from "./ForkChangelogSettingsRow";
-import { ForkSettingProvider } from "./ForkSettingMarker";
+import { ForkSectionProvider } from "./ForkSettingMarker";
 import {
   AgentSessionImportSettingsRows,
   AutoSettleWaitsForBackgroundCommandsSettingsRow,
@@ -172,23 +172,14 @@ export function ForkSettingsSlot({ place }: { readonly place: ForkSettingPlace }
   );
   const [first] = shown;
   if (first === undefined) return null;
-  const inForkSection = definition.forkSection === true && definition.section !== null;
-  const rows = shown.map(({ entry, group }) => {
+  const rows = shown.map(({ entry }) => {
     const Row = FORK_SETTING_ROWS[entry.ids[0]];
-    return (
-      <ForkSettingProvider
-        key={entry.ids[0]}
-        docsUrl={forkSettingGroupDocsUrl(group)}
-        level={inForkSection ? "section" : "row"}
-      >
-        <Row />
-      </ForkSettingProvider>
-    );
+    return <Row key={entry.ids[0]} />;
   });
-  if (!inForkSection || definition.section === null) return rows;
+  if (definition.forkSection !== true || definition.section === null) return rows;
   // The section marker links to the group of its first row.
   return (
-    <ForkSettingProvider docsUrl={forkSettingGroupDocsUrl(first.group)} level="section">
+    <ForkSectionProvider docsUrl={forkSettingGroupDocsUrl(first.group)}>
       <SettingsSection
         id={`fork-${place}`}
         title={definition.section}
@@ -196,6 +187,6 @@ export function ForkSettingsSlot({ place }: { readonly place: ForkSettingPlace }
       >
         {rows}
       </SettingsSection>
-    </ForkSettingProvider>
+    </ForkSectionProvider>
   );
 }

@@ -1131,7 +1131,14 @@ export const make = Effect.gen(function* () {
     const settingsFile = yield* fileSystem
       .readFileString(environment.serverSettingsPath)
       .pipe(Effect.option);
-    if (!persistedAllowsBackgroundNetwork(Option.getOrUndefined(settingsFile), "appUpdates")) {
+    // A policy with updates off already turns the updater off through DesktopUpdatePolicy.
+    if (
+      !persistedAllowsBackgroundNetwork(
+        Option.getOrUndefined(settingsFile),
+        "appUpdates",
+        undefined,
+      )
+    ) {
       return yield* logUpdaterInfo("update poll skipped: background network contact is blocked", {
         poller,
       });

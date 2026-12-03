@@ -2,6 +2,7 @@ import { ForkClientSettingsFields, ForkServerSettingsFields } from "@t3tools/con
 import { mFallback } from "gt-react";
 import { describe, expect, it } from "vite-plus/test";
 
+import * as ForkSearch from "./forkSettingsSearch";
 import featuresDoc from "../../../../../docs/fork/features.md?raw";
 
 import {
@@ -123,6 +124,21 @@ function featuresDocAnchors(): ReadonlySet<string> {
 }
 
 describe("fork settings registration", () => {
+  it("marks every fork search item: FORK_SEARCH_ITEMS holds each item list", () => {
+    const lists = Object.entries(ForkSearch).filter(
+      ([name, value]) =>
+        name.endsWith("_ITEMS") && name !== "FORK_SEARCH_ITEMS" && Array.isArray(value),
+    );
+    const marked = new Set(ForkSearch.FORK_SEARCH_ITEMS.map((item) => item.id));
+    const unmarked = lists.flatMap(([, items]) =>
+      (items as ReadonlyArray<{ readonly id: string }>)
+        .map((item) => item.id)
+        .filter((id) => !marked.has(id)),
+    );
+    expect(lists.length).toBeGreaterThan(0);
+    expect(unmarked).toEqual([]);
+  });
+
   it("links the fork marker of each group to its section in docs/fork/features.md", () => {
     const anchors = featuresDocAnchors();
     const missing = forkSettingGroups

@@ -1,18 +1,23 @@
 import {
   allowsBackgroundNetwork,
   type BackgroundNetworkContact,
-  type BackgroundNetworkOverrides,
   BackgroundNetworkContact as BackgroundNetworkContactSchema,
+  backgroundNetworkOverridesWith,
+  backgroundNetworkPolicyBlock,
   DEFAULT_SERVER_SETTINGS,
 } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
-import { msg, part, plural, T, useGT, useMessages } from "gt-react";
+import {
+  BACKGROUND_NETWORK_CONTACT_LABELS,
+  backgroundNetworkKindStatus,
+} from "@t3tools/client-runtime/fork/backgroundNetwork";
+import { part, plural, T, useGT, useMessages } from "gt-react";
 
 import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
 import { AdvancedSettings } from "./AdvancedSettings";
 import { ScopedSwitch } from "./ScopedSwitch";
-import { SettingResetButton, SettingsRow } from "./settingsLayout";
+import { SettingResetButton, SettingsRow, useSettingsTargetPolicies } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 import {
   useScopedSettings,
@@ -23,23 +28,12 @@ import {
 const CONTACTS = BackgroundNetworkContactSchema.literals;
 const SETTING_KEYS = ["blockBackgroundNetwork", "backgroundNetworkOverrides"] as const;
 const SEARCH_ID = "block-background-network";
-const CONTACT_LABELS = {
-  telemetry: msg("Usage telemetry"),
-  appUpdates: msg("Automatic update checks of T3 Code"),
-  providerUpdates: msg("Provider update checks and model and price lists"),
-  connect: msg("T3 Connect tunnel and sign-in at start"),
-  kitshn: msg("kitshn registration at start"),
-} satisfies Record<BackgroundNetworkContact, string>;
 
-/** The overrides after one kind is set to `blocked`: a kind that matches the main switch follows it. */
-function overridesWith(
-  current: BackgroundNetworkOverrides,
-  blockAll: boolean,
-  contact: BackgroundNetworkContact,
-  blocked: boolean,
-): BackgroundNetworkOverrides {
-  const { [contact]: _previous, ...others } = current;
-  return blocked === blockAll ? others : { ...others, [contact]: blocked ? "block" : "allow" };
+/** The first policy of the settings targets that blocks `contact`, so it wins over the setting. */
+function useBlockingPolicy() {
+  const policies = useSettingsTargetPolicies();
+  return (contact: BackgroundNetworkContact) =>
+    policies.find((policy) => backgroundNetworkPolicyBlock(policy, contact) !== undefined);
 }
 
 /** Fork: "Block background network contact", with one switch per kind under Advanced. */
@@ -49,6 +43,7 @@ export function BackgroundNetworkSettingsRow() {
   const searchableSetting = useSearchableSetting();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
+  const blockingPolicy = useBlockingPolicy();
   const mixed = useScopedSettingsMixed([...SETTING_KEYS]);
   const changedKinds = Object.keys(settings.backgroundNetworkOverrides).length;
   const isDefault =
@@ -96,9 +91,10 @@ export function BackgroundNetworkSettingsRow() {
     >
       <AdvancedSettings targetIds={[]}>
         {CONTACTS.map((contact) => {
-          const blocked = !allowsBackgroundNetwork(settings, contact);
+          const policy = blockingPolicy(contact);
+          const blocked = !allowsBackgroundNetwork(settings, contact, policy);
           const differs = settings.backgroundNetworkOverrides[contact] !== undefined;
-          const label = m(CONTACT_LABELS[contact]);
+          const label = m(BACKGROUND_NETWORK_CONTACT_LABELS[contact]);
           return (
             <label
               key={contact}
@@ -107,23 +103,24 @@ export function BackgroundNetworkSettingsRow() {
               <span className="min-w-0">
                 <span className="text-foreground">{label}</span>
                 <span className="block text-muted-foreground">
-                  {blocked
-                    ? differs
-                      ? gt`Blocked, set here`
-                      : gt`Blocked, follows the switch above`
-                    : differs
-                      ? gt`Allowed, set here`
-                      : gt`Allowed, follows the switch above`}
+                  {backgroundNetworkKindStatus(
+                    { policyOrganization: policy?.organization, blocked, differs },
+                    m,
+                  )}
                 </span>
+                {contact === "connect" ? (
+                  <span className="block text-muted-foreground">
+                    <T>The desktop app applies a change to sign-in after a restart.</T>
+                  </span>
+                ) : null}
               </span>
               <Switch
                 checked={blocked}
-                disabled={mixed}
+                disabled={mixed || policy !== undefined}
                 onCheckedChange={(checked) =>
                   updateSettings({
-                    backgroundNetworkOverrides: overridesWith(
-                      settings.backgroundNetworkOverrides,
-                      settings.blockBackgroundNetwork,
+                    backgroundNetworkOverrides: backgroundNetworkOverridesWith(
+                      settings,
                       contact,
                       Boolean(checked),
                     ),
@@ -141,16 +138,26 @@ export function BackgroundNetworkSettingsRow() {
 
 /**
  * Fork: the reverse state of a feature that "Block background network contact" turns off. Shows
- * why the feature is off, with Allow for this kind and a link to the setting.
+ * why the feature is off, with Allow for this kind and a link to the setting. A managed policy
+ * that blocks the kind leaves only its message: users cannot allow it.
  */
 export function BackgroundNetworkBlockedNotice({
   contact,
 }: {
   readonly contact: BackgroundNetworkContact;
 }) {
+  const gt = useGT();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
-  if (allowsBackgroundNetwork(settings, contact)) return null;
+  const policy = useBlockingPolicy()(contact);
+  if (allowsBackgroundNetwork(settings, contact, policy)) return null;
+  if (policy !== undefined) {
+    return (
+      <div className="text-xs text-muted-foreground">
+        {gt`Off. Set by your organization's policy (${{ organization: policy.organization }}).`}
+      </div>
+    );
+  }
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
       <T>
@@ -161,12 +168,7 @@ export function BackgroundNetworkBlockedNotice({
         variant="outline"
         onClick={() =>
           updateSettings({
-            backgroundNetworkOverrides: overridesWith(
-              settings.backgroundNetworkOverrides,
-              settings.blockBackgroundNetwork,
-              contact,
-              false,
-            ),
+            backgroundNetworkOverrides: backgroundNetworkOverridesWith(settings, contact, false),
           })
         }
       >

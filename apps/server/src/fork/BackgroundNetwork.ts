@@ -9,11 +9,14 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
+import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../serverSettings.ts";
 
-/** The guard, bound to the settings service of the caller's layer. */
+/** The guard, bound to the settings service and managed policy of the caller's layer. */
 export const make = Effect.gen(function* () {
   const settings = yield* ServerSettings.ServerSettingsService;
+  // The summary, not the file: it also blocks Connect when the policy leaves out remote clients.
+  const policy = (yield* ManagedPolicy.ManagedPolicy).summary;
 
   /** Whether `contact` may run now. Settings that cannot be read block, like the default. */
   const allows = Effect.fn("BackgroundNetwork.allows")(function* (
@@ -28,7 +31,8 @@ export const make = Effect.gen(function* () {
       ),
       Effect.option,
     );
-    const allowed = Option.isSome(current) && allowsBackgroundNetwork(current.value, contact);
+    const allowed =
+      Option.isSome(current) && allowsBackgroundNetwork(current.value, contact, policy);
     if (!allowed) {
       yield* Effect.logDebug(`Blocked by "Block background network contact": ${contact}.`);
     }
@@ -47,7 +51,7 @@ export const make = Effect.gen(function* () {
           `Waiting for "Block background network contact" to allow: ${contact}.`,
         );
         yield* changes.pipe(
-          Stream.filter((next) => allowsBackgroundNetwork(next, contact)),
+          Stream.filter((next) => allowsBackgroundNetwork(next, contact, policy)),
           Stream.runHead,
         );
       }),

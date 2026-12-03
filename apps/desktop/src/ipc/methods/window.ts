@@ -122,10 +122,18 @@ export const installConnectAtStartAllowed = Effect.fn("desktop.ipc.window.instal
     const settingsFile = yield* (yield* FileSystem.FileSystem)
       .readFileString(environment.serverSettingsPath)
       .pipe(Effect.option);
-    const allowed = persistedAllowsBackgroundNetwork(
-      Option.getOrUndefined(settingsFile),
-      "connect",
+    // A policy that cannot be used blocks, like an unreadable settings file.
+    const policy = yield* (yield* DesktopManagedPolicy.DesktopManagedPolicy).read.pipe(
+      Effect.map((found) => ({ usable: true as const, document: found?.document })),
+      Effect.orElseSucceed(() => ({ usable: false as const, document: undefined })),
     );
+    const allowed =
+      policy.usable &&
+      persistedAllowsBackgroundNetwork(
+        Option.getOrUndefined(settingsFile),
+        "connect",
+        policy.document,
+      );
     yield* ipc.handleSync(
       DesktopIpc.makeSyncIpcMethod({
         channel: IpcChannels.GET_CONNECT_AT_START_ALLOWED_CHANNEL,

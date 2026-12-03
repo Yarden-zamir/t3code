@@ -28,6 +28,7 @@ import { ChildProcessSpawner } from "effect/process";
 import * as ServerConfig from "../../config.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
+import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import * as ForkUpdates from "../ForkUpdates.ts";
 import * as MachineHost from "../machineMap/MachineHost.ts";
@@ -152,6 +153,7 @@ const setup = (
         Layer.mergeAll(
           Layer.succeed(KitshnConnection.KitshnConnection, connection),
           Layer.succeed(ServerSettings.ServerSettingsService, settings),
+          ManagedPolicy.layerTest(),
           Layer.succeed(ServerConfig.ServerConfig, { ...config, devUrl: undefined, port: 3773 }),
           Layer.mock(KitshnCli.KitshnCli)({
             binary: Queue.offer(binaryCalls, undefined).pipe(

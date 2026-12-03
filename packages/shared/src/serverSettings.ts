@@ -64,9 +64,10 @@ const decodeBackgroundNetworkSettingsJson = Schema.decodeUnknownOption(
 export function persistedAllowsBackgroundNetwork(
   raw: string | undefined,
   contact: BackgroundNetworkContact,
+  policy: Parameters<typeof allowsBackgroundNetwork>[2],
 ): boolean {
   const settings = raw === undefined ? Option.none() : decodeBackgroundNetworkSettingsJson(raw);
-  return Option.isSome(settings) && allowsBackgroundNetwork(settings.value, contact);
+  return Option.isSome(settings) && allowsBackgroundNetwork(settings.value, contact, policy);
 }
 
 /** Fork: provider update checks run only when both upstream's switch and the fork guard allow them. */
@@ -77,7 +78,9 @@ export function providerUpdateChecksEnabled(
   >,
 ): boolean {
   return (
-    settings.enableProviderUpdateChecks && allowsBackgroundNetwork(settings, "providerUpdates")
+    settings.enableProviderUpdateChecks &&
+    // No managed policy limit covers provider update checks.
+    allowsBackgroundNetwork(settings, "providerUpdates", undefined)
   );
 }
 

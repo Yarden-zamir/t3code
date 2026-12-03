@@ -467,3 +467,21 @@ export const TERMINAL_ITEMS = [
     environmentOnly: true,
   },
 ] as const satisfies ReadonlyArray<SettingsSearchItem>;
+
+/** Every fork search item. A row whose search id is in this list shows the fork marker. */
+export const FORK_SEARCH_ITEMS: ReadonlyArray<SettingsSearchItem> = [
+  ...WORKTREE_ITEMS,
+  ...ORGANIZATION_ITEMS,
+  ...APPEARANCE_ITEMS,
+  ...GLOBAL_SCRIPTS_ITEMS,
+  ...NOTIFICATION_ITEMS,
+  ...BEHAVIOR_ITEMS,
+  ...AGENT_SESSION_IMPORT_ITEMS,
+  ...KEYBOARD_ITEMS,
+  ...ABOUT_ITEMS,
+  ...PULL_REQUEST_ITEMS,
+  ...CONNECTIONS_ITEMS,
+  ...MACHINE_MAP_ITEMS,
+  ...PREVIEW_ITEMS,
+  ...TERMINAL_ITEMS,
+];
