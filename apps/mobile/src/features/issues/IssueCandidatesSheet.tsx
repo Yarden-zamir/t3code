@@ -22,7 +22,7 @@ interface Candidate {
 /** The searchable checklist behind the label and assignee pickers. */
 export function IssueCandidatesSheet(props: {
   readonly title: string;
-  readonly noun: "labels" | "people";
+  readonly noun: "labels" | "people" | "values";
   readonly query: string;
   readonly onQueryChange: (query: string) => void;
   readonly candidates: ReadonlyArray<Candidate>;
@@ -35,12 +35,34 @@ export function IssueCandidatesSheet(props: {
   readonly onToggle: (key: string) => void;
 }) {
   const gt = useGT();
-  const labels = props.noun === "labels";
   const searching = props.query.trim().length > 0;
+  const copy = {
+    labels: {
+      placeholder: gt`Search labels`,
+      loadError: gt`Couldn't load labels`,
+      noMatch: gt`No matching labels`,
+      none: gt`This tracker has no labels`,
+      truncated: gt`More labels exist than are listed here.`,
+    },
+    people: {
+      placeholder: gt`Search people`,
+      loadError: gt`Couldn't load people`,
+      noMatch: gt`No matching people`,
+      none: gt`Nobody can be assigned here`,
+      truncated: gt`More people exist than are listed here.`,
+    },
+    values: {
+      placeholder: gt`Search filters`,
+      loadError: gt`Couldn't load filters`,
+      noMatch: gt`No matching filters`,
+      none: gt`These trackers have no more filters`,
+      truncated: null,
+    },
+  }[props.noun];
   return (
     <PullRequestSearchSheet
       title={props.title}
-      placeholder={labels ? gt`Search labels` : gt`Search people`}
+      placeholder={copy.placeholder}
       closeAccessibilityLabel={gt`Close ${{ title: props.title.toLowerCase() }}`}
       clearAccessibilityLabel={gt`Clear search`}
       query={props.query}
@@ -90,19 +112,7 @@ export function IssueCandidatesSheet(props: {
             ) : (
               <View>
                 <EmptyState
-                  title={
-                    props.loadError
-                      ? labels
-                        ? gt`Couldn't load labels`
-                        : gt`Couldn't load people`
-                      : searching
-                        ? labels
-                          ? gt`No matching labels`
-                          : gt`No matching people`
-                        : labels
-                          ? gt`This tracker has no labels`
-                          : gt`Nobody can be assigned here`
-                  }
+                  title={props.loadError ? copy.loadError : searching ? copy.noMatch : copy.none}
                   detail={
                     props.loadError ??
                     (searching
@@ -116,12 +126,8 @@ export function IssueCandidatesSheet(props: {
             )
           }
           ListFooterComponent={
-            props.truncated ? (
-              <Text className="py-4 text-xs text-foreground-muted">
-                {labels
-                  ? gt`More labels exist than are listed here.`
-                  : gt`More people exist than are listed here.`}
-              </Text>
+            props.truncated && copy.truncated ? (
+              <Text className="py-4 text-xs text-foreground-muted">{copy.truncated}</Text>
             ) : undefined
           }
         />

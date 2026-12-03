@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -163,42 +164,39 @@ function makeService(input: {
     IssueTrackerBindings.IssueTrackerBindingsRepository["Service"]["list"]
   >;
 }) {
-  return IssueService.IssueService.pipe(
-    Effect.provide(
-      IssueService.layer.pipe(
-        Layer.provide(
-          Layer.mergeAll(
-            Layer.mock(IssueTrackerBindings.IssueTrackerBindingsRepository)({
-              list: () =>
-                input.readBindings ??
-                Effect.succeed(
-                  new Map(
-                    Object.entries(input.bindings ?? {}).map(([id, binding]) => [
-                      id as ProjectId,
-                      binding,
-                    ]),
-                  ),
+  // Built in the test's scope, so reads the service forks in its own scope keep running.
+  return Layer.build(
+    IssueService.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.mock(IssueTrackerBindings.IssueTrackerBindingsRepository)({
+            list: () =>
+              input.readBindings ??
+              Effect.succeed(
+                new Map(
+                  Object.entries(input.bindings ?? {}).map(([id, binding]) => [
+                    id as ProjectId,
+                    binding,
+                  ]),
                 ),
-            }),
-            Layer.succeed(
-              IssueTrackerRegistry.IssueTrackerRegistry,
-              IssueTrackerRegistry.fromTrackers(input.trackers),
-            ),
-            Layer.mock(ProjectService.ProjectService)({
-              listShells: () => Effect.succeed(input.projects),
-              getShell: (projectId) =>
-                Effect.succeed(
-                  Option.fromNullishOr(input.projects.find((p) => p.id === projectId)),
-                ),
-            }),
-            Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
-              resolve: () => Effect.succeed(null),
-            }),
+              ),
+          }),
+          Layer.succeed(
+            IssueTrackerRegistry.IssueTrackerRegistry,
+            IssueTrackerRegistry.fromTrackers(input.trackers),
           ),
+          Layer.mock(ProjectService.ProjectService)({
+            listShells: () => Effect.succeed(input.projects),
+            getShell: (projectId) =>
+              Effect.succeed(Option.fromNullishOr(input.projects.find((p) => p.id === projectId))),
+          }),
+          Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
+            resolve: () => Effect.succeed(null),
+          }),
         ),
       ),
     ),
-  );
+  ).pipe(Effect.map(Context.get(IssueService.IssueService)));
 }
 
 describe("IssueService", () => {
@@ -475,6 +473,46 @@ describe("IssueService", () => {
     }),
   );
 
+  it.effect("reads filter choices once for projects that share a tracker scope", () =>
+    Effect.gen(function* () {
+      const reads: Array<string> = [];
+      const service = yield* makeService({
+        projects: [project({ id: "web" }), project({ id: "api" }), project({ id: "home" })],
+        trackers: [
+          fakeStandaloneTracker({
+            listCandidates: (input) =>
+              Effect.gen(function* () {
+                const account = (yield* IssueTrackerAccount) ?? "first";
+                reads.push(`${account} ${input.query ?? ""}`.trim());
+                return { labels: [], assignees: [], truncated: false };
+              }),
+          }),
+        ],
+        bindings: {
+          web: { tracker: LINEAR, scope: "ENG" },
+          api: { tracker: LINEAR, scope: "ENG" },
+          home: { tracker: LINEAR, accountId: IssueTrackerAccountId.make("second"), scope: "ENG" },
+        },
+      });
+      const scope = (projectId: string) => ({
+        projectId: projectId as ProjectId,
+        tracker: LINEAR,
+        host: "linear.app",
+        scope: "ENG",
+      });
+      // Many projects bound to one Jira project cost the tracker one read.
+      yield* Effect.all([service.candidates(scope("web")), service.candidates(scope("api"))], {
+        concurrency: "unbounded",
+      });
+      yield* service.candidates(scope("api"));
+      expect(reads).toEqual(["first"]);
+      // Another account may see other choices, and a people search is never shared.
+      yield* service.candidates(scope("home"));
+      yield* service.candidates({ ...scope("web"), query: "ada" });
+      expect(reads).toEqual(["first", "second", "first ada"]);
+    }),
+  );
+
   it.effect("refuses what the tracker did not declare before calling it", () =>
     Effect.gen(function* () {
       let calls = 0;
@@ -490,6 +528,11 @@ describe("IssueService", () => {
               Effect.sync(() => {
                 calls += 1;
               }),
+            create: () =>
+              Effect.sync(() => {
+                calls += 1;
+                return { key: "2", displayKey: "#2", url: "https://github.com/acme/web/issues/2" };
+              }),
           }),
         ],
       });
@@ -501,6 +544,17 @@ describe("IssueService", () => {
         service.react({ ...ref, content: "heart", reacted: true }),
       );
       expect(reaction._tag).toBe("IssueOperationError");
+      const typed = yield* Effect.flip(
+        service.create({
+          ...ref,
+          title: "T",
+          body: "",
+          labels: [],
+          assignees: [],
+          issueType: "Bug",
+        }),
+      );
+      expect(typed.message).toContain("issue types");
       expect(calls).toBe(1);
     }),
   );
@@ -821,7 +875,11 @@ describe("IssueService with a standalone tracker", () => {
           }),
       });
       const projects = [project({ id: "web", repository: "acme/web" }), project({ id: "notes" })];
-      const trackers = [fakeTracker(record(GITHUB)), fakeStandaloneTracker(record(LINEAR))];
+      const linear = fakeStandaloneTracker(record(LINEAR));
+      const trackers = [
+        fakeTracker(record(GITHUB)),
+        { ...linear, capabilities: { ...linear.capabilities, filters: ["cycle"] } },
+      ];
       const bound = yield* makeService({
         projects: [...projects, project({ id: "api", repository: "acme/api" })],
         trackers,
@@ -875,6 +933,10 @@ describe("IssueService with a standalone tracker", () => {
       listed.length = 0;
       yield* bound.list({ state: "open", excludeProjectIds: ["web" as ProjectId] });
       expect(listed).toEqual(["github github.com acme/api"]);
+      // A tracker without a filtered field has no match, so it is not read.
+      listed.length = 0;
+      yield* bound.list({ state: "open", filters: { cycle: ["7"] } });
+      expect(listed.sort()).toEqual(["linear linear.app ENG", "linear linear.app OPS"]);
       // A reference picks the project's tracker by kind; both are the project's own, so writable.
       const linearRef = {
         projectId: "web" as ProjectId,

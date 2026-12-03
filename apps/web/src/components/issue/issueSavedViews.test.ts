@@ -20,6 +20,7 @@ const preferences = {
   q: "crash",
   label: ["bug", "priority"],
   assignee: "octocat",
+  filter: { sprint: ["7", "8"], component: ["10001"] },
   order: "created",
 } as const;
 const view = { id: "mine", name: "Issues Assigned to Me", preferences };
@@ -30,6 +31,13 @@ describe("saved issue views", () => {
       true,
     );
     expect(issueViewMatches(view, { ...preferences, assignee: undefined })).toBe(false);
+    expect(
+      issueViewMatches(view, {
+        ...preferences,
+        filter: { component: ["10001"], sprint: ["8", "7"] },
+      }),
+    ).toBe(true);
+    expect(issueViewMatches(view, { ...preferences, filter: { sprint: ["7"] } })).toBe(false);
     expect(issueViewMatches(view, { ...preferences, label: ["bug"] })).toBe(false);
     expect(
       issueViewMatches(view, {

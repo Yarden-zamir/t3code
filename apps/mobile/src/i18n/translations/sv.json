@@ -1173,6 +1173,26 @@
       }
     ]
   ],
+  "d94d200a5ffd6ed9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Redigerade ", ["count"], " ärende"],
+        "other": ["Redigerade ", ["count"], " ärenden"]
+      }
+    ]
+  ],
+  "63affd95b5217603": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Försökte redigera ", ["count"], " ärende"],
+        "other": ["Försökte redigera ", ["count"], " ärenden"]
+      }
+    ]
+  ],
   "fe624e918c303c7f": [
     [
       "count",
@@ -7535,17 +7555,21 @@
   "d37430d49c7b81e2": "Tilldelade",
   "6c153c606975ca7d": "Att ändra tilldelade kräver triageåtkomst i den här ärendehanteraren.",
   "dd633616606eb095": "Sök etiketter",
-  "fc859072a76ba3d6": "Sök personer",
   "07c70cd83e3aa30c": "Kunde inte läsa in etiketter",
-  "219c131ec25608b9": "Kunde inte läsa in personer",
   "f63b3f39ee494c80": "Inga matchande etiketter",
-  "c8b3f1804f03d3a6": "Inga matchande personer",
   "9730c3539cdb49ab": "Den här ärendehanteraren har inga etiketter",
+  "d195950285932ca0": "Det finns fler etiketter än som listas här.",
+  "fc859072a76ba3d6": "Sök personer",
+  "219c131ec25608b9": "Kunde inte läsa in personer",
+  "c8b3f1804f03d3a6": "Inga matchande personer",
   "eb46001dcc19a82b": "Ingen kan tilldelas här",
+  "f68c98020a1dcb99": "Det finns fler personer än som listas här.",
+  "b8128300ea05380d": "Sök filter",
+  "cb9474cee463c82c": "Det gick inte att läsa in filter",
+  "d42fb27f884dd58a": "Inga matchande filter",
+  "a1d12a9394c84fec": "De här ärendehanterarna har inga fler filter",
   "2804d8a3ef971826": "Prova ett annat namn.",
   "80b18b870e99f87f": "Lägg till dem i ärendehanteraren för att använda dem här.",
-  "d195950285932ca0": "Det finns fler etiketter än som listas här.",
-  "f68c98020a1dcb99": "Det finns fler personer än som listas här.",
   "6a66deb361123960": "Publicerar kommentar",
   "eecfd4350888a86f": "Publicera kommentar",
   "c28af7f82321f337": "Lämna en kommentar",
@@ -7561,6 +7585,7 @@
   "a08dc15d5a75f0af": "Titel",
   "9c14882e16c9eef8": "Skriv i Markdown…",
   "08e6731c7e71f01a": "Du kan inte redigera det här ärendet.",
+  "dcd869ab1f995672": "Fler filter",
   "2ed828f101ee52bf": "Filtrera efter etikett",
   "c73d016420bae71c": "Filtrera efter tilldelad",
   "f014b8c4f111a8d0": "Kunde inte ändra etiketter",
@@ -7659,6 +7684,8 @@
   "57d8ca854c22553f": ["Etiketter (", ["count"], ")…"],
   "94cfaf9b5d917194": "Tilldelad…",
   "17aa68259c0c3649": ["Tilldelad: ", ["name"], "…"],
+  "17f7ec2d221ae7ce": "Fler filter…",
+  "1458a879d3041788": ["Fler filter (", ["count"], ")…"],
   "bc35c6ff2b81f3f4": "Sortering",
   "34d3e322be10a349": "Återställ filter",
   "5e187b57c02408b8": "Ärenden tilldelade till mig",
@@ -7666,6 +7693,8 @@
   "f2fd6e03515d9abc": "Filtrera efter inblandning",
   "7a821793d52b4864": ["Etiketter ", ["count"]],
   "4ca6604763ab9ec4": "Tilldelad",
+  "a4411ec566ed5856": ["Fler filter ", ["count"]],
+  "c15eee2c5a280666": "Filtrera efter fält i ärendehanteraren",
   "259ecde6f0782070": "Sortera ärenden",
   "6fe4f3dc8564a2e4": "Läser in fler ärenden",
   "916ef61df1b2381a": "Försök läsa in fler ärenden igen",
@@ -7695,6 +7724,7 @@
   "e5303c69b96c06dc": "Granska ändringar",
   "d06b4f34bb41ab30": "Kopiera PR-länk eller tråd",
   "ee6c5844f9bfa854": "Dela med en gäst",
+  "37217296b2d03faf": "Flytta till projekt…",
   "338147cdb95ab166": "Fortsätt på en annan dator",
   "4e5476e3ca5fb3ab": ["Ny tråd · ", ["environment"]],
   "f101ed3586e8039c": "Stäng kommandopaletten",
@@ -7737,6 +7767,7 @@
   "b7dc7d87177ab427": "Projektet skapades men har inte nått den här enheten än. Det visas i projektlistan när anslutningen har kommit ikapp.",
   "f547f83be0bbe900": "Skapat utan en första commit",
   "9311d191093f2b50": ["Kunde inte skapa ", ["provider"], "-repot"],
+  "3b89afbe41e33667": "Sökväg till mappen",
   "ea5758af01cd62b9": "Starta eller återanslut en miljö innan du lägger till ett projekt.",
   "e0d8f72e5eb2c0a9": [["provider"], "-repo"],
   "50202720d8a9c7b6": "Klona från en fjärr-URL",
@@ -7760,6 +7791,9 @@
   "47d6ff1f1ce9259b": "Skapa projekt",
   "773b27e0db18f18e": "Lägg till befintligt projekt",
   "ba013365eeb16a3c": "Öppna en mapp eller klona ett repo",
+  "a2b6a9bf7a33afb7": "Byt projektmapp",
+  "e7bd97e7e42f893c": "Välj en arbetsmapp",
+  "39db243430e8a76e": "Använd mapp",
   "a0f6a0dbc5d114e1": "Ett meddelande väntar fortfarande på att skickas från den här enheten. Skicka eller kasta det först.",
   "36ece9a6a959f73c": "Det gick inte att starta kloningen.",
   "314c0ce228e82d6e": "Mål för kloning",
@@ -8110,7 +8144,6 @@
       }
     ]
   ],
-  "dcd869ab1f995672": "Fler filter",
   "dd4fa45481f39c2a": "Välj miljö för pull requests",
   "02a2c1ebc7233b0e": "kontroller godkända",
   "4456903b0fe7a3e5": "kontroller misslyckas",
@@ -11022,6 +11055,7 @@
   "2d70e3b344c65591": "Konversationen kunde inte visas",
   "84f4cf2931251360": "Skicka feedback för att avböja den här begäran",
   "071b8c1c6ac06f60": "Skicka ett meddelande för att avböja och styra om agenten",
+  "4cf9f622f256004d": "Arbetsmappen saknas",
   "3931dd33281646aa": "Startar uppgiften…",
   "de5331276861cb54": "Kopiera meddelande",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " token"],
@@ -11381,6 +11415,16 @@
   ],
   "ad759f5617a56aad": "Dess tråd är inte tillgänglig än",
   "2a61b633ec5035a5": "Inga agenter än",
+  "16b4c53c12aac779": "Välj mapp",
+  "73ec94623d406aa9": "Fortsätt utan projekt",
+  "82bae19370780d87": "Kontrollera igen",
+  "498701a5b08b60f0": "Flytta tråden till ett projekt",
+  "fcd156036dc2d6e9": "Det gick inte att byta arbetsyta.",
+  "6984eaf8ef935d1e": "Flytta tråd",
+  "0ee67c40e79362f8": "Arbetsmappen saknas",
+  "2df76011417604dd": "Tråden fortsätter i en tom mapp. Konversationen finns kvar här.",
+  "9ed416604a3e6a5f": "Konversationen följer med tråden. Filerna ligger kvar i den nuvarande mappen.",
+  "6837963e9a802a65": "Nuvarande mapp",
   "d78f456d2f703d4b": ["Återupptas ", ["date"], "."],
   "d9bd02973d2041d5": ["Återställdes ", ["date"], "."],
   "08dda9f2f412fd4b": ["Återställs ", ["date"], "."],
@@ -12712,21 +12756,5 @@
   "729aee320c60dae6": "Dölj alla",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Verktygsanrop i chatten",
-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
-  "37217296b2d03faf": "Flytta till projekt…",
-  "3b89afbe41e33667": "Sökväg till mappen",
-  "a2b6a9bf7a33afb7": "Byt projektmapp",
-  "e7bd97e7e42f893c": "Välj en arbetsmapp",
-  "39db243430e8a76e": "Använd mapp",
-  "4cf9f622f256004d": "Arbetsmappen saknas",
-  "16b4c53c12aac779": "Välj mapp",
-  "73ec94623d406aa9": "Fortsätt utan projekt",
-  "82bae19370780d87": "Kontrollera igen",
-  "498701a5b08b60f0": "Flytta tråden till ett projekt",
-  "fcd156036dc2d6e9": "Det gick inte att byta arbetsyta.",
-  "6984eaf8ef935d1e": "Flytta tråd",
-  "0ee67c40e79362f8": "Arbetsmappen saknas",
-  "2df76011417604dd": "Tråden fortsätter i en tom mapp. Konversationen finns kvar här.",
-  "9ed416604a3e6a5f": "Konversationen följer med tråden. Filerna ligger kvar i den nuvarande mappen.",
-  "6837963e9a802a65": "Nuvarande mapp"
+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
 }

@@ -165,7 +165,9 @@ describe("JiraIssueTracker", () => {
         "POST /rest/api/3/search/jql": ({ body }) => {
           expect(body).toMatchObject({
             jql:
-              'project = "ENG" AND statusCategory != Done AND assignee = currentUser() ' +
+              'project = "ENG" AND component in (10001, "Web") ' +
+              "AND (sprint in openSprints() OR sprint in (42)) " +
+              "AND statusCategory != Done AND assignee = currentUser() " +
               'AND assignee = "acc_theo" AND labels = "bug" ' +
               'AND (text ~ "12" OR key = "ENG-12") ORDER BY created DESC',
             maxResults: 30,
@@ -185,6 +187,7 @@ describe("JiraIssueTracker", () => {
         involvement: "assigned",
         assignee: "Theo",
         labels: ["bug"],
+        filters: { component: ["10001", "Web"], sprint: ["openSprints()", "42"] },
         query: "12",
         sort: "created",
         cursor: "page2",
@@ -204,6 +207,77 @@ describe("JiraIssueTracker", () => {
           assignees: [{ login: "Theo", name: "Theo", avatarUrl: "https://avatars.test/acc_theo" }],
           labels: [{ name: "bug", color: null }],
           commentCount: 0,
+        },
+      ]);
+    }),
+  );
+
+  it.effect("refuses a filter field Jira does not offer", () =>
+    Effect.gen(function* () {
+      const { tracker, requests } = fakeJira({});
+      const api = yield* tracker;
+      const error = yield* api
+        .listIssues({ ...listInput, filters: { milestone: ["v1"] } })
+        .pipe(Effect.flip);
+      expect(error.detail).toBe('Jira has no "milestone" filter.');
+      expect(requests).toHaveLength(0);
+    }),
+  );
+
+  it.effect("offers components, recent sprints and issue types as candidates", () =>
+    Effect.gen(function* () {
+      const { tracker } = fakeJira({
+        "GET /rest/api/3/label": () => ({ values: [] }),
+        "GET /rest/api/3/user/assignable/search": ({ query }) =>
+          query.get("startAt") === "0" ? [THEO] : [],
+        "GET /rest/api/3/project/ENG/components": () => [
+          { id: "10001", name: "API" },
+          { id: "10002", name: " " },
+        ],
+        "GET /rest/api/3/field": () => [
+          { id: "summary" },
+          { id: "customfield_10020", schema: { custom: "com.pyxis.greenhopper.jira:gh-sprint" } },
+        ],
+        "POST /rest/api/3/search/jql": ({ body }) => {
+          expect(body).toMatchObject({
+            jql: 'project = "ENG" AND sprint is not EMPTY ORDER BY updated DESC',
+            fields: ["customfield_10020"],
+          });
+          return {
+            issues: [
+              { fields: { customfield_10020: [{ id: 7, name: "Sprint 7", state: "closed" }] } },
+              {
+                fields: {
+                  customfield_10020: [
+                    { id: 7, name: "Sprint 7", state: "closed" },
+                    { id: 8, name: "Sprint 8", state: "active" },
+                  ],
+                },
+              },
+            ],
+          };
+        },
+        "GET /rest/api/3/issue/createmeta/ENG/issuetypes": () => ({
+          issueTypes: [
+            { id: "5", name: "Sub-task", subtask: true },
+            { id: "1", name: "Bug" },
+          ],
+        }),
+      });
+      const api = yield* tracker;
+      const candidates = yield* api.listCandidates!(target);
+      expect(candidates.issueTypes).toEqual(["Bug"]);
+      // An open sprint leads, then closed ones from the most recently updated issue.
+      expect(candidates.filters).toEqual([
+        { id: "component", name: "Component", values: [{ id: "10001", name: "API" }] },
+        {
+          id: "sprint",
+          name: "Sprint",
+          values: [
+            { id: "openSprints()", name: "Open sprints" },
+            { id: "8", name: "Sprint 8" },
+            { id: "7", name: "Sprint 7" },
+          ],
         },
       ]);
     }),
@@ -236,7 +310,7 @@ describe("JiraIssueTracker", () => {
       const { tracker } = fakeJira({
         "GET /rest/api/3/myself": () => JULIUS,
         "GET /rest/api/3/issue/ENG-7": ({ query }) => {
-          expect(query.get("expand")).toBe("transitions,changelog");
+          expect(query.get("expand")).toBe("transitions,changelog,names");
           return issue(
             "ENG-7",
             {
@@ -244,8 +318,20 @@ describe("JiraIssueTracker", () => {
                 type: "doc",
                 content: [{ type: "paragraph", content: [{ type: "text", text: "Body" }] }],
               },
+              issuetype: { name: "Bug" },
+              priority: { name: "High" },
+              parent: { key: "ENG-1", fields: { summary: "Checkout epic" } },
+              components: [{ name: "API" }, { name: " " }, { name: "Web" }],
+              fixVersions: [],
             },
             {
+              names: {
+                issuetype: "Work type",
+                priority: "Priority",
+                parent: "Parent",
+                components: "Components",
+                fixVersions: "Fix versions",
+              },
               transitions: [
                 { id: "31", name: "Finish", to: DONE },
                 { id: "11", name: "Back", to: TODO },
@@ -287,6 +373,10 @@ describe("JiraIssueTracker", () => {
             ],
           };
         },
+        "GET /rest/agile/1.0/issue/ENG-7": () => ({
+          fields: { sprint: null, closedSprints: [{ name: "Sprint 1" }, { name: "Sprint 2" }] },
+          names: { sprint: "Sprint", closedSprints: "Closed sprint" },
+        }),
         "GET /rest/api/3/mypermissions": ({ query }) => {
           expect(query.get("issueKey")).toBe("ENG-7");
           return {
@@ -337,6 +427,33 @@ describe("JiraIssueTracker", () => {
         ["assigned", "Theo"],
         ["renamed", "Issue ENG-7"],
       ]);
+      // Named as the site names them; an empty field is left out.
+      expect(detail.properties).toEqual([
+        { name: "Work type", values: ["Bug"] },
+        { name: "Priority", values: ["High"] },
+        { name: "Parent", values: ["ENG-1 Checkout epic"] },
+        { name: "Sprint", values: ["Sprint 2"] },
+        { name: "Components", values: ["API", "Web"] },
+      ]);
+    }),
+  );
+
+  it.effect("names a link from the summary alone, without the detail's reads", () =>
+    Effect.gen(function* () {
+      const { tracker, requests } = fakeJira({
+        "GET /rest/api/3/issue/ENG-7": ({ query }) => {
+          expect(query.get("fields")).toBe("summary");
+          return { key: "ENG-7", fields: { summary: "Fix checkout" } };
+        },
+      });
+      const api = yield* tracker;
+      const link = yield* api.getIssueLink!({ ...target, key: "eng-7" });
+      expect(link).toEqual({
+        title: "Fix checkout",
+        displayKey: "ENG-7",
+        url: "https://acme.atlassian.net/browse/ENG-7",
+      });
+      expect(requests).toHaveLength(1);
     }),
   );
 
@@ -407,7 +524,25 @@ describe("JiraIssueTracker", () => {
         displayKey: "ENG-9",
         url: "https://acme.atlassian.net/browse/ENG-9",
       });
-      expect(requests.at(-1)?.body).toEqual({
+      expect(requests.at(-1)?.body).toMatchObject({
+        fields: { issuetype: { id: "3" } },
+      });
+      yield* api.create({
+        ...target,
+        title: "Bug",
+        body: "",
+        labels: [],
+        assignees: [],
+        issueType: "bug",
+      });
+      expect(requests.at(-1)?.body).toMatchObject({ fields: { issuetype: { id: "1" } } });
+      const unknown = yield* api
+        .create({ ...target, title: "X", body: "", labels: [], assignees: [], issueType: "Epic" })
+        .pipe(Effect.flip);
+      expect(unknown.detail).toBe(
+        'Jira project ENG has no issue type "Epic". Use one of: Bug, Task.',
+      );
+      expect(requests.filter((request) => request.method === "POST").at(-2)?.body).toEqual({
         fields: {
           project: { key: "ENG" },
           issuetype: { id: "3" },

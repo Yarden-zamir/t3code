@@ -32,6 +32,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ExternalLinkIcon,
+  ListIcon,
   TagIcon,
   UserPlusIcon,
   UsersIcon,
@@ -866,6 +867,15 @@ export function IssueDetailPanel({
                 ) : null}
               </span>
             </PullRequestMetaRow>
+            {(detail.properties ?? []).map((property) => (
+              <PullRequestMetaRow
+                key={property.name}
+                icon={<ListIcon className="size-3.5" />}
+                label={property.name}
+              >
+                <span className="block break-words">{property.values.join(", ")}</span>
+              </PullRequestMetaRow>
+            ))}
           </div>
         </div>
 

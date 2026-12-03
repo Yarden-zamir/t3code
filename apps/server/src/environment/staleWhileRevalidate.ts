@@ -7,9 +7,9 @@ import * as Ref from "effect/Ref";
 
 const REFRESH_TIMEOUT = Duration.seconds(30);
 
-type Entry<A> =
+type Entry<A, E> =
   | { readonly _tag: "Empty" }
-  | { readonly _tag: "Scanning"; readonly scan: Deferred.Deferred<A> }
+  | { readonly _tag: "Scanning"; readonly scan: Deferred.Deferred<A, E> }
   | {
       readonly _tag: "Ready";
       readonly value: A;
@@ -19,17 +19,18 @@ type Entry<A> =
 
 // Shared scans survive caller cancellation; monotonic TTL bounds cache age.
 // Warm reads return stale data while a scope-owned, bounded refresh runs.
-export const makeStaleWhileRevalidate = Effect.fn("StaleWhileRevalidate.make")(function* <A>(
-  discover: Effect.Effect<A>,
-  ttl: Duration.Input,
-) {
+// A failed first scan fails its waiters and is not kept; a failed refresh keeps the stale value.
+export const makeStaleWhileRevalidate = Effect.fn("StaleWhileRevalidate.make")(function* <
+  A,
+  E = never,
+>(discover: Effect.Effect<A, E>, ttl: Duration.Input) {
   const ttlNanos = Duration.toNanosUnsafe(Duration.fromInputUnsafe(ttl));
   const scope = yield* Effect.scope;
-  const state = yield* Ref.make<Entry<A>>({ _tag: "Empty" });
+  const state = yield* Ref.make<Entry<A, E>>({ _tag: "Empty" });
 
-  const settle = Effect.fn("StaleWhileRevalidate.settle")(function* (exit: Exit.Exit<A>) {
+  const settle = Effect.fn("StaleWhileRevalidate.settle")(function* (exit: Exit.Exit<A, E>) {
     const now = yield* Clock.monotonicTimeNanos;
-    yield* Ref.update(state, (entry): Entry<A> =>
+    yield* Ref.update(state, (entry): Entry<A, E> =>
       Exit.isSuccess(exit)
         ? {
             _tag: "Ready",
@@ -42,9 +43,9 @@ export const makeStaleWhileRevalidate = Effect.fn("StaleWhileRevalidate.make")(f
           : { _tag: "Empty" },
     );
   });
-  const fork = (scan: Effect.Effect<unknown>) =>
+  const fork = (scan: Effect.Effect<unknown, E>) =>
     scan.pipe(Effect.ignoreCause({ log: true }), Effect.interruptible, Effect.forkIn(scope));
-  const firstScan = (scan: Deferred.Deferred<A>) =>
+  const firstScan = (scan: Deferred.Deferred<A, E>) =>
     fork(
       discover.pipe(
         Effect.onExit((exit) => settle(exit).pipe(Effect.andThen(Deferred.done(scan, exit)))),
@@ -58,10 +59,10 @@ export const makeStaleWhileRevalidate = Effect.fn("StaleWhileRevalidate.make")(f
     // interrupted between them would leave a claimed scan that never runs.
     const result = yield* Ref.modify(
       state,
-      (entry): readonly [readonly [Effect.Effect<unknown>, Effect.Effect<A>], Entry<A>] => {
+      (entry): readonly [readonly [Effect.Effect<unknown>, Effect.Effect<A, E>], Entry<A, E>] => {
         switch (entry._tag) {
           case "Empty": {
-            const scan = Deferred.makeUnsafe<A>();
+            const scan = Deferred.makeUnsafe<A, E>();
             return [[firstScan(scan), Deferred.await(scan)], { _tag: "Scanning", scan }];
           }
           case "Scanning":

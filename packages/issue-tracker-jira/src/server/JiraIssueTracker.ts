@@ -11,7 +11,10 @@ import {
   type IssueCapabilities,
   type IssueComment,
   type IssueEvent,
+  type IssueFilterField,
   type IssueInvolvement,
+  type IssueListFilters,
+  type IssueProperty,
   type IssueState,
   type IssueViewerPermissions,
   type StandaloneIssueTrackerDescriptor,
@@ -64,7 +67,12 @@ const CAPABILITIES: IssueCapabilities = {
   events: true,
   search: true,
   internalComments: true,
+  filters: ["component", "sprint"],
+  issueTypes: true,
 };
+
+/** The sprint filter's value for every open sprint, which JQL names by this function. */
+const OPEN_SPRINTS = "openSprints()";
 
 const EVERYTHING: IssueViewerPermissions = {
   setState: true,
@@ -160,6 +168,35 @@ function toComment(comment: JiraApi.JiraComment, issueUrl: string): IssueComment
   };
 }
 
+/**
+ * The detail's Jira-only fields, named as the site names them. A field the site did not name is
+ * left out rather than labelled in English here.
+ */
+export function toProperties(
+  issue: JiraApi.JiraIssue,
+  sprints: JiraApi.JiraIssueSprints | null,
+): IssueProperty[] {
+  const { fields } = issue;
+  const parent =
+    fields.parent == null
+      ? []
+      : [[fields.parent.key, fields.parent.fields?.summary].filter(Boolean).join(" ")];
+  // The sprint the issue is in, or the last one it was in; Jira shows the same.
+  const sprint = sprints?.fields.sprint ?? sprints?.fields.closedSprints?.at(-1);
+  const entries: Array<readonly [string | undefined, ReadonlyArray<string | null | undefined>]> = [
+    [issue.names?.["issuetype"], [fields.issuetype?.name]],
+    [issue.names?.["priority"], [fields.priority?.name]],
+    [issue.names?.["parent"], parent],
+    [sprints?.names?.["sprint"], [sprint?.name]],
+    [issue.names?.["components"], (fields.components ?? []).map((component) => component.name)],
+    [issue.names?.["fixVersions"], (fields.fixVersions ?? []).map((version) => version.name)],
+  ];
+  return entries.flatMap(([name, values]) => {
+    const kept = values.flatMap((value) => (value?.trim() ? [value.trim()] : []));
+    return name?.trim() && kept.length > 0 ? [{ name: name.trim(), values: kept }] : [];
+  });
+}
+
 const words = (value: string | null | undefined) =>
   (value ?? "").split(/\s+/u).filter((word) => word.length > 0);
 
@@ -215,6 +252,32 @@ function toEvents(histories: ReadonlyArray<JiraApi.JiraHistory>): IssueEvent[] {
 
 /** A JQL string literal. */
 const quoted = (value: string) => `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
+
+const isId = (value: string) => value.length > 0 && [...value].every((c) => c >= "0" && c <= "9");
+
+/** A listed id stays an id; anything else is the name JQL also accepts. */
+const jqlValues = (values: ReadonlyArray<string>) =>
+  values.map((value) => (isId(value) ? value : quoted(value))).join(", ");
+
+/** One clause per field, so values of a field are alternatives and fields all apply. */
+export function filterClauses(filters: IssueListFilters | undefined) {
+  return Effect.forEach(Object.entries(filters ?? {}), ([field, values]) => {
+    switch (field) {
+      case "component":
+        return Effect.succeed(`component in (${jqlValues(values)})`);
+      case "sprint": {
+        const named = values.filter((value) => value !== OPEN_SPRINTS);
+        const clauses = [
+          ...(named.length < values.length ? [`sprint in ${OPEN_SPRINTS}`] : []),
+          ...(named.length > 0 ? [`sprint in (${jqlValues(named)})`] : []),
+        ];
+        return Effect.succeed(`(${clauses.join(" OR ")})`);
+      }
+      default:
+        return Effect.fail(JiraApi.fail("listIssues", "failed", `Jira has no "${field}" filter.`));
+    }
+  });
+}
 
 function involvementClause(involvement: IssueInvolvement): string | null {
   switch (involvement) {
@@ -313,6 +376,39 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, JiraApi.JiraA
       return found.accountId;
     });
 
+    const filterFields = Effect.fn("JiraIssueTracker.filterFields")(function* (project: string) {
+      const [components, sprints] = yield* Effect.all(
+        [
+          jira.components(project),
+          // A site without Jira Software has no sprints.
+          jira.recentSprints(project).pipe(Effect.orElseSucceed(() => [])),
+        ],
+        { concurrency: 2 },
+      );
+      const open = sprints.filter((sprint) => sprint.state !== "closed");
+      const closed = sprints.filter((sprint) => sprint.state === "closed");
+      const fields: IssueFilterField[] = [
+        {
+          id: "component",
+          name: "Component",
+          values: components.flatMap((component) =>
+            component.name.trim() ? [{ id: component.id, name: component.name.trim() }] : [],
+          ),
+        },
+        {
+          id: "sprint",
+          name: "Sprint",
+          values: [
+            { id: OPEN_SPRINTS, name: "Open sprints" },
+            ...[...open, ...closed].flatMap((sprint) =>
+              sprint.name.trim() ? [{ id: String(sprint.id), name: sprint.name.trim() }] : [],
+            ),
+          ],
+        },
+      ];
+      return fields;
+    });
+
     const labelNames = (operation: string, labels: ReadonlyArray<string>) =>
       Effect.forEach(labels, (label) =>
         /\s/u.test(label.trim())
@@ -361,9 +457,11 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, JiraApi.JiraA
           input.query === undefined
             ? null
             : new RegExp(`^(?:${project}-|#)?([1-9]\\d*)$`, "iu").exec(input.query.trim());
+        const filtered = yield* filterClauses(input.filters);
         const jql = (withReference: boolean) =>
           [
             `project = ${quoted(project)}`,
+            ...filtered,
             ...(input.state === "all"
               ? []
               : [`statusCategory ${input.state === "closed" ? "=" : "!="} Done`]),
@@ -395,7 +493,7 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, JiraApi.JiraA
 
       getIssue: Effect.fn("JiraIssueTracker.getIssue")(function* (input) {
         const key = yield* requireKey("getIssue", input.key);
-        const [origin, issue, page, allowed, me] = yield* Effect.all(
+        const [origin, issue, page, allowed, me, sprints] = yield* Effect.all(
           [
             jira.origin,
             jira.getIssue(key),
@@ -409,8 +507,10 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, JiraApi.JiraA
               ])
               .pipe(Effect.orElseSucceed(() => null)),
             jira.myself().pipe(Effect.orElseSucceed(() => null)),
+            // A site without Jira Software has no agile API, and so no sprints.
+            jira.sprints(key).pipe(Effect.orElseSucceed(() => null)),
           ],
-          { concurrency: 5 },
+          { concurrency: 6 },
         );
         const summary = toSummary(issue, origin, page.total);
         return {
@@ -435,6 +535,17 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, JiraApi.JiraA
           commentsCursor: page.total > page.comments.length ? String(page.comments.length) : null,
           events: toEvents(issue.changelog?.histories ?? []),
           linkedPullRequests: [],
+          properties: toProperties(issue, sprints),
+        };
+      }),
+
+      getIssueLink: Effect.fn("JiraIssueTracker.getIssueLink")(function* (input) {
+        const key = yield* requireKey("getIssueLink", input.key);
+        const [origin, issue] = yield* Effect.all([jira.origin, jira.getIssueLink(key)]);
+        return {
+          title: issue.summary,
+          displayKey: issue.key,
+          url: `${origin}/browse/${issue.key}`,
         };
       }),
 
@@ -460,10 +571,19 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, JiraApi.JiraA
           labelNames("create", input.labels),
           accountId("create", input.scope, input.assignees),
         ]);
+        const topLevel = types.filter((candidate) => !candidate.subtask);
         // Jira files nothing without a type; a Task is the one nearly every project has.
         const type =
-          types.find((candidate) => candidate.name === "Task") ??
-          types.find((candidate) => !candidate.subtask);
+          input.issueType === undefined
+            ? (topLevel.find((candidate) => candidate.name === "Task") ?? topLevel[0])
+            : topLevel.find((candidate) => sameText(candidate.name, input.issueType!));
+        if (type === undefined && input.issueType !== undefined) {
+          return yield* JiraApi.fail(
+            "create",
+            "failed",
+            `Jira project ${project} has no issue type "${input.issueType}". Use one of: ${topLevel.map((candidate) => candidate.name).join(", ")}.`,
+          );
+        }
         if (type === undefined) {
           return yield* JiraApi.fail(
             "create",
@@ -554,10 +674,30 @@ export const make: Effect.Effect<StandaloneIssueTrackerApi, never, JiraApi.JiraA
               projectKey(input.scope),
               input.query === undefined ? undefined : { query: input.query },
             ),
+            // Extras for a filter or a new issue; without them the pickers still work.
+            input.query === undefined
+              ? filterFields(projectKey(input.scope)).pipe(Effect.option)
+              : Effect.succeedNone,
+            input.query === undefined
+              ? jira.issueTypes(projectKey(input.scope)).pipe(
+                  Effect.map((types) =>
+                    types.flatMap((type) => (type.subtask || !type.name.trim() ? [] : [type.name])),
+                  ),
+                  Effect.option,
+                )
+              : Effect.succeedNone,
           ],
-          { concurrency: 2 },
+          { concurrency: 4 },
         ).pipe(
-          Effect.map(([labels, people]) => ({
+          Effect.map(([labels, people, filters, issueTypes]) => ({
+            ...Option.match(filters, {
+              onNone: () => ({}),
+              onSome: (value) => ({ filters: value }),
+            }),
+            ...Option.match(issueTypes, {
+              onNone: () => ({}),
+              onSome: (value) => ({ issueTypes: value }),
+            }),
             labels: labels.names.flatMap((name) =>
               name.trim() ? [{ name, color: null, description: null }] : [],
             ),

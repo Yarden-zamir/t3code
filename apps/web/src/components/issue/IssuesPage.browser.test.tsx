@@ -92,6 +92,7 @@ vi.mock(import("~/state/issues"), async (original) => {
         { id: "1", login: "alice", name: null, avatarUrl: null },
         { id: "2", login: "julius", name: null, avatarUrl: null },
       ],
+      filters: [],
       error: null,
       isPending: false,
       truncated: false,
@@ -357,6 +358,8 @@ describe("IssueFiltersMenu keyboard focus", () => {
         stateOptions={[{ value: "open", label: "Open", Icon }]}
         onState={() => {}}
         involvement="all"
+        filters={{}}
+        onFilters={() => {}}
         involvementOptions={[{ value: "all", label: "All", Icon }]}
         onInvolvement={() => {}}
         scopes={[]}
@@ -429,6 +432,8 @@ describe("IssueFiltersMenu keyboard focus", () => {
         stateOptions={[{ value: "open", label: "Open", Icon }]}
         onState={() => {}}
         involvement="all"
+        filters={{}}
+        onFilters={() => {}}
         involvementOptions={[{ value: "all", label: "All", Icon }]}
         onInvolvement={() => {}}
         scopes={[]}
