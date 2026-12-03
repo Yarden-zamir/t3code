@@ -4,10 +4,12 @@
  *
  * @module managedLimits
  */
-import type {
-  ManagedPolicyClient,
-  ManagedPolicyDocument,
-  ServerAuthPolicy,
+import {
+  managedPolicyAllowsConnect,
+  managedPolicyAllowsRemoteClients,
+  type ManagedPolicyClient,
+  type ManagedPolicyDocument,
+  type ServerAuthPolicy,
 } from "@t3tools/contracts";
 import {
   disableTailscaleServe,
@@ -70,11 +72,11 @@ export function allowsAuthPolicy(policy: PolicyDocument, authPolicy: ServerAuthP
 
 /** Whether anything off this machine may pair, by LAN, Tailscale, or a minted link. */
 export const allowsRemoteClients = (policy: PolicyDocument) =>
-  allowsAuthPolicy(policy, "remote-reachable");
+  managedPolicyAllowsRemoteClients(policy.document);
 
 /** T3 Connect is a way for remote clients in, so a policy without `remote` turns it off too. */
 export const allowsConnect = (policy: PolicyDocument) =>
-  policy.document?.limits?.connect !== false && allowsRemoteClients(policy);
+  managedPolicyAllowsConnect(policy.document);
 
 const refuse = (policy: PolicyDocument, action: string, detail?: string) =>
   new ManagedPolicyRefusedError({

@@ -35,6 +35,7 @@ import * as ServiceLauncherClient from "../cloud/serviceLauncherClient.ts";
 import { parseServiceState, SERVICE_STATE_FILE } from "../cloud/serviceProtocol.ts";
 import * as ServerSelfUpdate from "../cloud/selfUpdate.ts";
 import * as ServerConfig from "../config.ts";
+import * as BackgroundNetwork from "./BackgroundNetwork.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ServerLifecycleEvents from "../serverLifecycleEvents.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -133,6 +134,7 @@ const make = Effect.gen(function* () {
   const threads = yield* ThreadManagement.ThreadManagementService;
   const terminals = yield* TerminalManager.TerminalManager;
   const settings = yield* ServerSettings.ServerSettingsService;
+  const backgroundNetwork = yield* BackgroundNetwork.make;
   const httpClient = yield* HttpClient.HttpClient;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -243,7 +245,10 @@ const make = Effect.gen(function* () {
 
   const check = Effect.gen(function* () {
     const { forkUpdateMode } = yield* settings.getSettings;
-    if (!(forkUpdateMode === "automatic" || (yield* Ref.get(installWhenIdle)))) return;
+    // "Install when idle" is a user action; only the automatic mode is background contact.
+    const whenIdle = yield* Ref.get(installWhenIdle);
+    if (!(forkUpdateMode === "automatic" || whenIdle)) return;
+    if (!whenIdle && !(yield* backgroundNetwork.allows("appUpdates"))) return;
     const work = yield* runningWork;
     if (work.agents) return;
     const version = yield* newerRelease;

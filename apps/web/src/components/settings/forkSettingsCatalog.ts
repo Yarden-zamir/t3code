@@ -62,6 +62,11 @@ export const FORK_SETTING_PLACES = {
     hideAtProjectScope: true,
   },
   "access-local": { to: "/settings/access", section: null },
+  "connections-background-network": {
+    to: "/settings/connections",
+    section: "Background network",
+    forkSection: true,
+  },
   "connections-warnings": {
     to: "/settings/connections",
     section: "Connection warnings",
@@ -110,6 +115,7 @@ const FORK_SETTING_GROUPS = [
     title: "Remote access",
     entries: [
       { ids: ["tunnel-pairing"], place: "access-local" },
+      { ids: ["block-background-network"], place: "connections-background-network" },
       { ids: ["restart-reconnect-warning-grace"], place: "connections-warnings" },
     ],
   },
@@ -187,6 +193,7 @@ const FORK_SETTING_GROUPS = [
   },
   {
     title: "Scripts and keyboard",
+    docs: "scripts-and-terminal",
     entries: [
       { ids: ["global-scripts"], place: "threads-global-scripts" },
       { ids: ["app-toggle-shortcuts"], place: "keybindings-keyboard" },
@@ -199,6 +206,7 @@ const FORK_SETTING_GROUPS = [
   },
   {
     title: "Terminal",
+    docs: "scripts-and-terminal",
     entries: [
       { ids: ["terminal-thread-font-limits"], place: "terminal-all-terminals" },
       { ids: ["terminal-key-mappings"], place: "terminal-all-terminals" },
@@ -239,6 +247,8 @@ const FORK_SETTING_GROUPS = [
   },
 ] as const satisfies ReadonlyArray<{
   readonly title: string;
+  /** The docs/fork/features.md anchor of the group, when it is not the slug of `title`. */
+  readonly docs?: string;
   readonly entries: ReadonlyArray<ForkSettingEntry>;
 }>;
 
@@ -256,17 +266,34 @@ export type UpstreamSettingRowId = Exclude<
   { readonly place: string } | { readonly linkOnly: true }
 >["ids"][0];
 
-export const forkSettingGroups: ReadonlyArray<{
+export type ForkSettingGroup = {
   readonly title: string;
+  readonly docs?: string;
   readonly entries: ReadonlyArray<ForkSettingCatalogEntry>;
-}> = FORK_SETTING_GROUPS;
+};
 
-/** The fork rows of one place, in catalog order. */
-export function forkSettingRowsAt(place: ForkSettingPlace): ReadonlyArray<ForkSettingRowEntry> {
+export const forkSettingGroups: ReadonlyArray<ForkSettingGroup> = FORK_SETTING_GROUPS;
+
+export const FORK_FEATURES_DOC_URL =
+  "https://github.com/Yarden-zamir/t3code/blob/main/docs/fork/features.md";
+
+/** The heading anchor of a group in docs/fork/features.md, as GitHub renders it. */
+export function forkSettingGroupAnchor(group: Pick<ForkSettingGroup, "title" | "docs">): string {
+  return group.docs ?? group.title.toLowerCase().replaceAll(" ", "-");
+}
+
+export function forkSettingGroupDocsUrl(group: Pick<ForkSettingGroup, "title" | "docs">): string {
+  return `${FORK_FEATURES_DOC_URL}#${forkSettingGroupAnchor(group)}`;
+}
+
+/** The fork rows of one place, in catalog order, each with its group. */
+export function forkSettingRowsAt(
+  place: ForkSettingPlace,
+): ReadonlyArray<{ readonly entry: ForkSettingRowEntry; readonly group: ForkSettingGroup }> {
   return forkSettingGroups.flatMap((group) =>
-    group.entries.filter(
-      (entry): entry is ForkSettingRowEntry => "place" in entry && entry.place === place,
-    ),
+    group.entries
+      .filter((entry): entry is ForkSettingRowEntry => "place" in entry && entry.place === place)
+      .map((entry) => ({ entry, group })),
   );
 }
 

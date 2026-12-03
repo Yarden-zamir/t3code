@@ -8,6 +8,7 @@ import { InfoIcon, Undo2Icon } from "lucide-react";
 import {
   DEFAULT_SERVER_SETTINGS,
   isManagedSettingPath,
+  type ManagedPolicySummary,
   type ServerSettings,
 } from "@t3tools/contracts";
 import * as Equal from "effect/Equal";
@@ -35,6 +36,7 @@ import {
 } from "./scopedSettings";
 import { useClearProjectOverrides, useClearScopedSettings } from "./useScopedSettings";
 import { MachineMapSyncedMarker } from "../../machineMap/shareSettings";
+import { ForkRowMarker, ForkSectionMarker } from "./ForkSettingMarker";
 import {
   SettingInheritance,
   type SettingInheritanceState,
@@ -253,6 +255,7 @@ export function SettingsSection({
               {icon}
               {title}
             </h2>
+            <ForkSectionMarker />
             {titleAction}
           </div>
           {headerAction ? (
@@ -313,6 +316,18 @@ function projectOverrides(
   });
 }
 
+/** The managed policy of each environment the settings page writes to; undefined when unmanaged. */
+export function useSettingsTargetPolicies(): ReadonlyArray<ManagedPolicySummary | undefined> {
+  const context = useOptionalSettingsScope();
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const serverConfigs = useServerConfigs();
+  return (
+    context
+      ? context.connectedEnvironments.map((environment) => environment.serverConfig)
+      : [primaryEnvironmentId === null ? undefined : serverConfigs.get(primaryEnvironmentId)]
+  ).map((config) => config?.managedPolicy);
+}
+
 export function SettingsRow({
   title,
   description,
@@ -365,22 +380,17 @@ export function SettingsRow({
     ? context.connectedEnvironments.length > 0 &&
       context.connectedEnvironments.every((target) => writableIds.has(target.environmentId))
     : primaryCanWrite;
-  const serverConfigs = useServerConfigs();
+  const targetPolicies = useSettingsTargetPolicies();
   // An administrator's lock on any target wins over every other reason a control is inert.
   const lockablePaths = [...settingKeys, ...managedPaths];
   const managedBy =
     lockablePaths.length === 0
       ? undefined
-      : (context
-          ? context.connectedEnvironments.map((environment) => environment.serverConfig)
-          : [primaryEnvironmentId === null ? undefined : serverConfigs.get(primaryEnvironmentId)]
-        )
-          .map((config) => config?.managedPolicy)
-          .find(
-            (policy) =>
-              policy !== undefined &&
-              lockablePaths.some((path) => isManagedSettingPath(policy, path)),
-          )?.organization;
+      : targetPolicies.find(
+          (policy) =>
+            policy !== undefined &&
+            lockablePaths.some((path) => isManagedSettingPath(policy, path)),
+        )?.organization;
   const clearOverrides = useClearScopedSettings();
   const clearProjectOverrides = useClearProjectOverrides();
   const isProjectScope =
@@ -544,6 +554,7 @@ export function SettingsRow({
             <h3 className="text-sm font-medium text-foreground">{title}</h3>
             {/* Fork: MM-412. */}
             {serverScoped ? <MachineMapSyncedMarker keys={settingKeys} /> : null}
+            <ForkRowMarker id={rowProps.id} />
             {renderedInheritance ? (
               <span
                 className={cn(

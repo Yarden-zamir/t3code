@@ -43,6 +43,7 @@ import type {
   TranscriptUsageFormat,
   UsageRecord,
 } from "@t3tools/provider-core/server/usage";
+import * as BackgroundNetwork from "../fork/BackgroundNetwork.ts";
 import { grokUsageFormat } from "./grokTranscriptUsage.ts";
 import {
   canonicalModelFilter,
@@ -180,6 +181,7 @@ export const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const config = yield* ServerConfig.ServerConfig;
   const settingsService = yield* ServerSettings.ServerSettingsService;
+  const backgroundNetwork = yield* BackgroundNetwork.make;
   const httpClient = yield* HttpClient.HttpClient;
   const hostEnvironment = yield* HostProcess.Environment;
   const hostPlatform = yield* HostProcess.Platform;
@@ -332,6 +334,11 @@ export const make = Effect.gen(function* () {
   });
 
   const ensureRates = (force: boolean) => ratesLock.withPermit(loadRates(force));
+  // Fork: a usage read fetches prices as background contact; "Refresh prices" is the user's.
+  const ensureRatesInBackground = Effect.flatMap(
+    backgroundNetwork.allows("providerUpdates"),
+    (allowed) => (allowed ? ensureRates(false) : loadSavedRates),
+  );
 
   // Rates are kept for RATES_TTL_MS, so a model released after the table was fetched would stay unpriced
   // that long. A scan that meets a model the table does not list refetches early: once per model against
@@ -344,6 +351,7 @@ export const make = Effect.gen(function* () {
       (model) => !checkedUnlistedModels.has(model) && isUnlistedModel(rates, model),
     );
     if (unlisted.length === 0) return;
+    if (!(yield* backgroundNetwork.allows("providerUpdates"))) return;
     yield* ensureRates(true);
     const now = yield* Clock.currentTimeMillis;
     // A failed fetch leaves the models unchecked, so a later scan tries again.
@@ -982,7 +990,7 @@ export const make = Effect.gen(function* () {
         );
       const [, scanned] = yield* Effect.all(
         [
-          fromMemory ? loadSavedRates : provisional ? ensureRates(false) : Effect.void,
+          fromMemory ? loadSavedRates : provisional ? ensureRatesInBackground : Effect.void,
           collectDirs(
             resolved,
             windowStartMs,
@@ -997,7 +1005,7 @@ export const make = Effect.gen(function* () {
       return { scannedDirs: scanned, fromMemory };
     });
     const [{ scannedDirs, fromMemory }] = yield* Effect.all(
-      [collect, provisional ? Effect.void : ensureRates(false)],
+      [collect, provisional ? Effect.void : ensureRatesInBackground],
       { concurrency: 2 },
     );
 

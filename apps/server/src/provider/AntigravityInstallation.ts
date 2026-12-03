@@ -3,6 +3,7 @@ import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as ModelManifest from "./ModelManifest.ts";
 import { cliArchiveTarCommand } from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
+import { providerUpdateChecksEnabled } from "@t3tools/shared/serverSettings";
 import {
   ProviderDriverKind,
   TrimmedNonEmptyString,
@@ -139,7 +140,7 @@ export class AntigravityInstallation extends Context.Service<
       return yield* makeAntigravityInstallation({
         baseDir: config.baseDir,
         updateChecksEnabled: settings.getSettings.pipe(
-          Effect.map((value) => value.enableProviderUpdateChecks),
+          Effect.map(providerUpdateChecksEnabled),
           Effect.orElseSucceed(() => false),
         ),
       });

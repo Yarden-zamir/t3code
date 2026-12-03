@@ -147,6 +147,29 @@ export const ManagedPolicySummary = Schema.Struct({
 });
 export type ManagedPolicySummary = typeof ManagedPolicySummary.Type;
 
+/** The limits a Connect decision reads; both a policy file and a summary fit. */
+type RemoteAccessPolicy =
+  | {
+      readonly limits?:
+        | {
+            readonly clients?: ReadonlyArray<ManagedPolicyClient> | undefined;
+            readonly connect?: boolean | undefined;
+          }
+        | undefined;
+    }
+  | undefined;
+
+/** Whether anything off this machine may pair. No policy, or no `clients` limit, allows it. */
+export function managedPolicyAllowsRemoteClients(policy: RemoteAccessPolicy): boolean {
+  const clients = policy?.limits?.clients;
+  return clients === undefined || clients.includes("remote");
+}
+
+/** T3 Connect is a way for remote clients in, so a policy without `remote` turns it off too. */
+export function managedPolicyAllowsConnect(policy: RemoteAccessPolicy): boolean {
+  return policy?.limits?.connect !== false && managedPolicyAllowsRemoteClients(policy);
+}
+
 /** The message every surface shows when the policy stops an update. */
 export function managedUpdatesMessage(organization: string): string {
   return `${organization} manages T3 Code updates.`;

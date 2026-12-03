@@ -1,5 +1,7 @@
 import type { ModelPreferences } from "@t3tools/contracts/settings";
 import {
+  allowsBackgroundNetwork,
+  type BackgroundNetworkContact,
   DEFAULT_MODEL_BY_PROVIDER,
   DEFAULT_TEXT_GENERATION_MODEL,
   DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER,
@@ -45,6 +47,42 @@ const ServerObservabilitySettingsJson = fromLenientJson(
 const decodeServerObservabilitySettingsJson = Schema.decodeUnknownOption(
   ServerObservabilitySettingsJson,
 );
+
+const decodeBackgroundNetworkSettingsJson = Schema.decodeUnknownOption(
+  fromLenientJson(
+    Schema.Struct({
+      blockBackgroundNetwork: ServerSettings.fields.blockBackgroundNetwork,
+      backgroundNetworkOverrides: ServerSettings.fields.backgroundNetworkOverrides,
+    }),
+  ),
+);
+
+/**
+ * Fork: whether the server settings file allows `contact`, for a process that cannot ask the
+ * server, such as the desktop updater. A missing or unreadable file blocks, like the default.
+ */
+export function persistedAllowsBackgroundNetwork(
+  raw: string | undefined,
+  contact: BackgroundNetworkContact,
+  policy: Parameters<typeof allowsBackgroundNetwork>[2],
+): boolean {
+  const settings = raw === undefined ? Option.none() : decodeBackgroundNetworkSettingsJson(raw);
+  return Option.isSome(settings) && allowsBackgroundNetwork(settings.value, contact, policy);
+}
+
+/** Fork: provider update checks run only when both upstream's switch and the fork guard allow them. */
+export function providerUpdateChecksEnabled(
+  settings: Pick<
+    ServerSettings,
+    "enableProviderUpdateChecks" | "blockBackgroundNetwork" | "backgroundNetworkOverrides"
+  >,
+): boolean {
+  return (
+    settings.enableProviderUpdateChecks &&
+    // No managed policy limit covers provider update checks.
+    allowsBackgroundNetwork(settings, "providerUpdates", undefined)
+  );
+}
 
 export function isModelSelectionProviderEnabled(
   settings: ServerSettings,
@@ -418,6 +456,7 @@ export function applyServerSettingsPatch(
     threadCardLayouts: threadCardLayoutsPatch,
     // Fork: replaced whole, so deleted tabs and assignments do not come back.
     sidebarTabs: sidebarTabsPatch,
+    backgroundNetworkOverrides: backgroundNetworkOverridesPatch,
     pinnedMessages: pinnedMessagesPatch,
     projectAgentBrowserAccessOverrides: _legacyBrowserAccess,
     projectAutoPullOverrides: _legacyAutoPull,
@@ -518,6 +557,9 @@ export function applyServerSettingsPatch(
       ? {}
       : { threadCardLayouts: { ...current.threadCardLayouts, ...threadCardLayoutsPatch } }),
     ...(sidebarTabsPatch === undefined ? {} : { sidebarTabs: sidebarTabsPatch }),
+    ...(backgroundNetworkOverridesPatch === undefined
+      ? {}
+      : { backgroundNetworkOverrides: backgroundNetworkOverridesPatch }),
     ...(pinnedMessagesPatch === undefined
       ? {}
       : { pinnedMessages: applyMessagePinsPatch(current.pinnedMessages, pinnedMessagesPatch) }),

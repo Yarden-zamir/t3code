@@ -1,4 +1,5 @@
 import {
+  allowsBackgroundNetwork,
   ModelCapabilities,
   TrimmedNonEmptyString,
   type ProviderDriverKind,
@@ -252,6 +253,13 @@ export const make = Effect.gen(function* () {
       Effect.catchCause(() => Effect.succeed(null)),
     );
     if (settings !== null && !settings.enableProviderUpdateChecks) return manifest;
+    // Fork: a forced refresh follows a user action; others are background contact.
+    if (
+      !force &&
+      (settings === null || !allowsBackgroundNetwork(settings, "providerUpdates", undefined))
+    ) {
+      return manifest;
+    }
 
     lastAttemptMs = now;
     const fetched = yield* httpClient.get(MODEL_MANIFEST_URL).pipe(

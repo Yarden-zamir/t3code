@@ -4,6 +4,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { AppTokenSettingsSection } from "./forkAppTokenSettings";
+import { ForkMobileBackgroundNetworkSection } from "./forkMobileBackgroundNetwork";
 import {
   ForkMobileNewThreadSection,
   ForkMobileSwitchRows,
@@ -40,6 +41,7 @@ export function SettingsForkRouteScreen() {
             <SettingsSection title="Web app and look">
               <ForkMobileSwitchRows settings={settings} />
             </SettingsSection>
+            <ForkMobileBackgroundNetworkSection settings={settings} />
             <SidebarTabSettingsSection />
             <AppTokenSettingsSection />
             <ForkMobileNewThreadSection settings={settings} />

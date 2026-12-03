@@ -100,6 +100,13 @@ export function hasCloudPublicConfig(): boolean {
     return false;
   }
 
+  // Fork: Clerk contacts its servers as it loads, so the desktop app asks the background guard.
+  if (
+    typeof window !== "undefined" &&
+    window.desktopBridge?.getConnectAtStartAllowed?.() === false
+  ) {
+    return false;
+  }
   // Electron has its own auth runtime; development keys also support private browser origins.
   if (
     typeof window === "undefined" ||

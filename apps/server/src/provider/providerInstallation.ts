@@ -9,6 +9,7 @@ import {
   type ProviderSetupInput,
 } from "@t3tools/contracts";
 import { resolveCommandPath } from "@t3tools/shared/shell";
+import { providerUpdateChecksEnabled } from "@t3tools/shared/serverSettings";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -182,7 +183,7 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
         Effect.tap(({ installation }) =>
           settings.getSettings.pipe(
             Effect.flatMap((current) =>
-              current.enableProviderUpdateChecks
+              providerUpdateChecksEnabled(current)
                 ? Effect.forkDetach(installation.checkForUpdate)
                 : Effect.void,
             ),

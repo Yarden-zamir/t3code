@@ -68,7 +68,10 @@ import {
   useAvailableSettingsSearchItems,
   useHasSecretProvidersEnvironment,
 } from "./useAvailableSettingsSearchItems";
-import { forkSettingsSearchItems } from "./forkSettingsCatalog";
+import { FORK_FEATURES_DOC_URL, forkSettingsSearchItems } from "./forkSettingsCatalog";
+import { ForkSettingMarker } from "./ForkSettingMarker";
+// Fork: the pages that the fork adds, from the labels of its search categories.
+import { SECTION_LABELS as FORK_SETTINGS_PAGES } from "./forkSettingsSearch";
 import { handleSettingsSectionKeyDown } from "./settingsSectionNavigation";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 
@@ -445,6 +448,19 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                                   >
                                     {m(SETTINGS_NAV_LABELS[to])}
                                   </span>
+                                  {Object.hasOwn(FORK_SETTINGS_PAGES, to) ? (
+                                    <span
+                                      className={cn(
+                                        "ml-auto inline-flex",
+                                        !compactSearchOpen && "max-md:hidden",
+                                      )}
+                                    >
+                                      <ForkSettingMarker
+                                        docsUrl={FORK_FEATURES_DOC_URL}
+                                        focusable={false}
+                                      />
+                                    </span>
+                                  ) : null}
                                 </SidebarMenuButton>
                               </SidebarMenuItem>
                             );

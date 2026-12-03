@@ -370,7 +370,11 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
 ) {
   const { automaticGitFetchInterval, providerHealthRefreshInterval, ...overridesForMerge } =
     overrides;
-  const merged = deepMerge(DEFAULT_SERVER_SETTINGS, overridesForMerge);
+  // Fork: tests run with background network contact allowed, as upstream; guard tests opt in.
+  const merged = deepMerge(
+    { ...DEFAULT_SERVER_SETTINGS, blockBackgroundNetwork: false },
+    overridesForMerge,
+  );
   const initialSettings = yield* normalizeServerSettings({
     ...merged,
     ...(automaticGitFetchInterval !== undefined

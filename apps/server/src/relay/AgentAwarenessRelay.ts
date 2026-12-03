@@ -50,6 +50,7 @@ import {
 } from "../cloud/config.ts";
 import { EnvironmentSigningKey } from "../cloud/environmentKeys.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as BackgroundNetwork from "../fork/BackgroundNetwork.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -461,8 +462,13 @@ export const make = Effect.gen(function* () {
       : null;
   });
 
+  // Fork: publishing to the T3 Connect relay is background contact of the "connect" kind.
+  const backgroundNetwork = yield* BackgroundNetwork.make;
   const readPublishAgentActivityEnabled = readSecretString(PUBLISH_AGENT_ACTIVITY_SECRET).pipe(
     Effect.map(isAgentActivityPublishingEnabledValue),
+    Effect.flatMap((enabled) =>
+      enabled ? backgroundNetwork.allows("connect") : Effect.succeed(false),
+    ),
   );
 
   const makeRelayClient = (relayConfig: {

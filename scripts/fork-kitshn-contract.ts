@@ -84,8 +84,14 @@ try {
     "--daemon",
     daemon,
     "--provider",
-    // `exec`: a stop signal reaches T3 itself, not a shell around it.
-    `exec node ${server} serve --port ${SERVER_PORT} --host 127.0.0.1 --base-dir "$(mktemp -d)"`,
+    // "Block background network contact" holds kitshn back by default, so the fresh base dir
+    // allows it. `exec`: a stop signal reaches T3 itself, not a shell around it.
+    [
+      'base="$(mktemp -d)"',
+      'mkdir -p "$base/userdata"',
+      `printf '%s' '${JSON.stringify({ backgroundNetworkOverrides: { kitshn: "allow" } })}' > "$base/userdata/settings.json"`,
+      `exec node ${server} serve --port ${SERVER_PORT} --host 127.0.0.1 --base-dir "$base"`,
+    ].join("; "),
   ]);
 } finally {
   NodeFS.rmSync(folder, { recursive: true, force: true });

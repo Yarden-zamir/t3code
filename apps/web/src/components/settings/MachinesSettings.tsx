@@ -3,6 +3,7 @@ import { DeviceInviteSettingsRow } from "../../machineMap/desktopDevice";
 import { useMachineMapState } from "../../state/machineMap";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
 import { ForkSettingsSlot } from "./ForkSettingsSlot";
+import { BackgroundNetworkBlockedNotice } from "./BackgroundNetworkSettings";
 import type { MachineMapClientState } from "@t3tools/contracts";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
@@ -90,6 +91,9 @@ function ConnectionRow({ connection }: { connection: MachineMapClientState["conn
     <SettingsRow
       title={title}
       description={description}
+      status={
+        connection.status === "off" ? <BackgroundNetworkBlockedNotice contact="kitshn" /> : null
+      }
       copyActions={[
         { label: "Copy status", value: [title, description].filter(Boolean).join(". ") },
       ]}

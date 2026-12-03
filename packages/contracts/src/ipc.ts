@@ -1134,6 +1134,8 @@ export interface DesktopBridge {
   getDatabaseMigrationProgress?: () => Promise<DatabaseMigrationProgress | null>;
   /** `null` until the desktop host has read the login shell's environment; ask again later. */
   getRelayTelemetryEnabled: () => boolean | null;
+  /** Fork: whether "Block background network contact" lets T3 Connect sign-in load at launch. */
+  getConnectAtStartAllowed?: () => boolean;
   getPathForFile: (file: File) => string;
   getClientPlatform: () => string;
   restartAudioService?: () => Promise<boolean>;

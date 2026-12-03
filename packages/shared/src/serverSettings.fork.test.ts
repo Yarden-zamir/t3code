@@ -1,7 +1,7 @@
 import { DEFAULT_SERVER_SETTINGS, MessageId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import { resolveProjectScripts } from "./projectScripts.ts";
-import { applyServerSettingsPatch } from "./serverSettings.ts";
+import { applyServerSettingsPatch, persistedAllowsBackgroundNetwork } from "./serverSettings.ts";
 
 const FOLDED_SERVER_SETTINGS = { ...DEFAULT_SERVER_SETTINGS, projectSettingsFolded: true };
 
@@ -43,6 +43,45 @@ describe("serverSettings helpers", () => {
       assignments: { "environment:thread-2": "default" },
       defaultTab: {},
     });
+  });
+
+  it("replaces background network overrides whole, so a removed override stays removed", () => {
+    const saved = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      backgroundNetworkOverrides: { kitshn: "allow", telemetry: "block" },
+    });
+    const next = applyServerSettingsPatch(saved, {
+      backgroundNetworkOverrides: { kitshn: "allow" },
+    });
+    expect(next.backgroundNetworkOverrides).toEqual({ kitshn: "allow" });
+  });
+
+  it("reads the background network guard from a settings file, blocking when unsure", () => {
+    const cases: ReadonlyArray<readonly [string | undefined, boolean, boolean]> = [
+      // [settings file, kitshn allowed, telemetry allowed]
+      [undefined, false, false],
+      ["not json", false, false],
+      ["{}", false, false],
+      ['{"blockBackgroundNetwork":false}', true, true],
+      ['{"backgroundNetworkOverrides":{"kitshn":"allow"}}', true, false],
+      [
+        '{"blockBackgroundNetwork":false,"backgroundNetworkOverrides":{"telemetry":"block"}}',
+        true,
+        false,
+      ],
+    ];
+    for (const [file, kitshn, telemetry] of cases) {
+      expect([
+        persistedAllowsBackgroundNetwork(file, "kitshn", undefined),
+        persistedAllowsBackgroundNetwork(file, "telemetry", undefined),
+      ]).toEqual([kitshn, telemetry]);
+    }
+  });
+
+  it("lets a managed policy block a kind that the settings file allows", () => {
+    const allowAll = '{"blockBackgroundNetwork":false}';
+    const policy = { organization: "Example Corp", limits: { telemetry: false } };
+    expect(persistedAllowsBackgroundNetwork(allowAll, "telemetry", policy)).toBe(false);
+    expect(persistedAllowsBackgroundNetwork(allowAll, "kitshn", policy)).toBe(true);
   });
 
   it("keeps runInBackground through global and project script saves", () => {

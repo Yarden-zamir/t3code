@@ -2,8 +2,12 @@ import { ForkClientSettingsFields, ForkServerSettingsFields } from "@t3tools/con
 import { mFallback } from "gt-react";
 import { describe, expect, it } from "vite-plus/test";
 
+import * as ForkSearch from "./forkSettingsSearch";
+import featuresDoc from "../../../../../docs/fork/features.md?raw";
+
 import {
   FORK_SETTING_PLACES,
+  forkSettingGroupAnchor,
   forkSettingGroups,
   forkSettingsSearchItems,
   type ForkSettingPlace,
@@ -63,6 +67,8 @@ const FORK_PAGE_ROWS: Record<
   recoverInterruptedTurnsMessage: "recover-interrupted-turns",
   recoverInterruptedTurnsSubagentMessage: "recover-interrupted-turns",
   forkUpdateMode: "fork-update-mode",
+  blockBackgroundNetwork: "block-background-network",
+  backgroundNetworkOverrides: "block-background-network",
   globalScripts: "global-scripts",
   pinnedGlobalScriptIds: { notListed: "The pin buttons of the scripts set it." },
   pinnedProjectScriptIds: { notListed: "The pin buttons of the scripts set it." },
@@ -105,7 +111,42 @@ const forkSettingKeys = [
   ...Object.keys(ForkServerSettingsFields),
 ] as ReadonlyArray<ForkSettingKey>;
 
+/** The heading anchors of docs/fork/features.md, as GitHub makes them. */
+function featuresDocAnchors(): ReadonlySet<string> {
+  const keep = (char: string) =>
+    (char >= "a" && char <= "z") || (char >= "0" && char <= "9") || char === " " || char === "-";
+  return new Set(
+    featuresDoc
+      .split("\n")
+      .filter((line) => line.startsWith("## "))
+      .map((line) => [...line.slice(3).toLowerCase()].filter(keep).join("").replaceAll(" ", "-")),
+  );
+}
+
 describe("fork settings registration", () => {
+  it("marks every fork search item: FORK_SEARCH_ITEMS holds each item list", () => {
+    const lists = Object.entries(ForkSearch).filter(
+      ([name, value]) =>
+        name.endsWith("_ITEMS") && name !== "FORK_SEARCH_ITEMS" && Array.isArray(value),
+    );
+    const marked = new Set(ForkSearch.FORK_SEARCH_ITEMS.map((item) => item.id));
+    const unmarked = lists.flatMap(([, items]) =>
+      (items as ReadonlyArray<{ readonly id: string }>)
+        .map((item) => item.id)
+        .filter((id) => !marked.has(id)),
+    );
+    expect(lists.length).toBeGreaterThan(0);
+    expect(unmarked).toEqual([]);
+  });
+
+  it("links the fork marker of each group to its section in docs/fork/features.md", () => {
+    const anchors = featuresDocAnchors();
+    const missing = forkSettingGroups
+      .map((group) => `${group.title}: #${forkSettingGroupAnchor(group)}`)
+      .filter((label) => !anchors.has(label.slice(label.indexOf("#") + 1)));
+    expect(missing).toEqual([]);
+  });
+
   it("lists each fork setting on Settings > Fork", () => {
     const catalogIds = new Set<string>(
       forkSettingGroups.flatMap((group) => group.entries.flatMap((entry) => entry.ids)),
