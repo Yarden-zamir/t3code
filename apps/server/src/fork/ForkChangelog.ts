@@ -22,17 +22,20 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+
+import * as BackgroundNetwork from "./BackgroundNetwork.ts";
 
 import {
   GitHubCompare,
-  type GitHubCommit,
   GitHubPullRequests,
   GitHubReleases,
   GitHubWorkflowRuns,
   forkWorkflowState,
   markForkCommits,
   orderForkReleases,
+  upstreamCommitsIn,
 } from "./forkChangelogGitHub.ts";
 
 const HOST = "github.com";
@@ -45,9 +48,10 @@ const UPSTREAM_REF_PREFIX = UPSTREAM_REPOSITORY.replace("/", ":");
 const CI_WORKFLOW = "fork-ci.yml";
 const RELEASE_PAGE_SIZE = 50;
 const COMPARE_PAGE_SIZE = 100;
-// A release range or the fork commit list longer than this is cut and reported as `truncated`.
-// Revisit when the fork carries more than 500 commits of its own.
+// A release range or the upstream pending list longer than this is cut and reported as `truncated`.
 const COMPARE_MAX_PAGES = 5;
+/** The changelog dialog shows this many releases first, so the server loads them ahead. */
+const WARM_RELEASE_COUNT = 10;
 // The merge agent pull request is looked up in the newest 100 open pull requests.
 // Revisit when the fork keeps more than 100 pull requests open.
 const PULL_REQUEST_PAGE_SIZE = 100;
@@ -98,25 +102,46 @@ export const make = Effect.gen(function* () {
       ),
     );
 
-  /** Every page of a compare, up to the page limit. Commits come oldest first. */
+  const comparePage = (repository: string, range: string, page: number) =>
+    readJson(
+      "compare",
+      `repos/${repository}/compare/${range}?per_page=${COMPARE_PAGE_SIZE}&page=${page}`,
+      decodeCompare,
+    );
+
+  /**
+   * Every page of a compare, up to the page limit. Commits come oldest first. GitHub computes the
+   * compare again for each page, so the pages after the first load in parallel.
+   */
   const compare = Effect.fn("ForkChangelog.compare")(function* (repository: string, range: string) {
-    const commits: GitHubCommit[] = [];
-    let total = 0;
-    let url = "";
-    for (let page = 1; page <= COMPARE_MAX_PAGES; page += 1) {
-      const answer = yield* readJson(
-        "compare",
-        `repos/${repository}/compare/${range}?per_page=${COMPARE_PAGE_SIZE}&page=${page}`,
-        decodeCompare,
-      );
-      if (page === 1) {
-        total = answer.total_commits;
-        url = answer.html_url;
-      }
-      commits.push(...answer.commits);
-      if (answer.commits.length < COMPARE_PAGE_SIZE) break;
-    }
-    return { commits, total, url, truncated: commits.length < total };
+    const first = yield* comparePage(repository, range, 1);
+    const pageCount = Math.min(
+      COMPARE_MAX_PAGES,
+      Math.ceil(first.total_commits / COMPARE_PAGE_SIZE),
+    );
+    const rest = yield* Effect.forEach(
+      Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) => index + 2),
+      (page) => comparePage(repository, range, page),
+      { concurrency: "unbounded" },
+    );
+    const commits = [first, ...rest].flatMap((answer) => answer.commits);
+    return {
+      commits,
+      total: first.total_commits,
+      url: first.html_url,
+      truncated: commits.length < first.total_commits,
+    };
+  });
+
+  /** The newest upstream main commit that a fork tag contains. A tag does not move, so neither does it. */
+  const upstreamMergeBase = Effect.fn("ForkChangelog.upstreamMergeBase")(function* (tag: string) {
+    // One commit per page: only the merge base is read. GitHub still sends the file list.
+    const answer = yield* readJson(
+      "upstreamMergeBase",
+      `repos/${UPSTREAM_REPOSITORY}/compare/main...${FORK_REF_PREFIX}:${tag}?per_page=1`,
+      decodeCompare,
+    );
+    return answer.merge_base_commit.sha;
   });
 
   const releasesCache = yield* Cache.makeWith(
@@ -130,7 +155,46 @@ export const make = Effect.gen(function* () {
   );
   const listReleases = Cache.get(releasesCache, "releases");
 
-  const readReleaseChanges = Effect.fn("ForkChangelog.releaseChanges")(function* (tag: string) {
+  const readReleaseChanges = Effect.fn("ForkChangelog.loadReleaseChanges")(function* ({
+    tag,
+    previousTag,
+  }: {
+    readonly tag: string;
+    readonly previousTag: string | null;
+  }) {
+    if (previousTag === null) {
+      return {
+        tag,
+        previousTag,
+        commits: [],
+        truncated: false,
+        compareUrl: null,
+      } satisfies ForkReleaseChanges;
+    }
+    // Tags come from the release list, so they are safe in a path.
+    const [range, mergeBase] = yield* Effect.all(
+      [compare(FORK_REPOSITORY, `${previousTag}...${tag}`), upstreamMergeBase(tag)],
+      { concurrency: 2 },
+    );
+    // Limit: in a truncated range the walk misses the upstream commits that only cut commits
+    // reach, so some shown upstream commits count as fork commits. The release reports `truncated`.
+    const upstream = upstreamCommitsIn(range.commits, mergeBase);
+    return {
+      tag,
+      previousTag,
+      commits: markForkCommits(range.commits, (sha) => upstream.has(sha)),
+      truncated: range.truncated,
+      compareUrl: range.url,
+    } satisfies ForkReleaseChanges;
+  });
+  // The changes of a range between two published tags do not change, so they stay cached.
+  const releaseChangesCache = yield* Cache.makeWith(readReleaseChanges, {
+    capacity: RELEASE_PAGE_SIZE,
+    timeToLive: successFor(Duration.infinity),
+  });
+  const releaseChanges = Effect.fn("ForkChangelog.releaseChanges")(function* ({
+    tag,
+  }: ForkReleaseChangesInput) {
     const { releases } = yield* listReleases;
     const index = releases.findIndex((release) => release.tag === tag);
     if (index < 0) {
@@ -139,30 +203,8 @@ export const make = Effect.gen(function* () {
         detail: `No fork release has the tag ${tag}.`,
       });
     }
-    const previous = releases[index + 1] ?? null;
-    // Tags come from the release list above, so they are safe in a path.
-    const [range, forkOnly] = yield* Effect.all(
-      [
-        previous === null
-          ? Effect.succeed(null)
-          : compare(FORK_REPOSITORY, `${previous.tag}...${tag}`),
-        compare(UPSTREAM_REPOSITORY, `main...${FORK_REF_PREFIX}:${tag}`),
-      ],
-      { concurrency: 2 },
-    );
-    const forkShas = new Set(forkOnly.commits.map((commit) => commit.sha));
-    return {
-      tag,
-      previousTag: previous?.tag ?? null,
-      commits: markForkCommits(range?.commits ?? forkOnly.commits, forkShas),
-      truncated: (range?.truncated ?? false) || forkOnly.truncated,
-      compareUrl: range?.url ?? null,
-    } satisfies ForkReleaseChanges;
-  });
-  // A published release does not change, so its changes stay cached.
-  const releaseChangesCache = yield* Cache.makeWith(readReleaseChanges, {
-    capacity: 32,
-    timeToLive: successFor("1 hour"),
+    const previousTag = releases[index + 1]?.tag ?? null;
+    return yield* Cache.get(releaseChangesCache, { tag, previousTag });
   });
 
   const syncPullRequest = Effect.fn("ForkChangelog.syncPullRequest")(function* () {
@@ -188,32 +230,59 @@ export const make = Effect.gen(function* () {
     } satisfies ForkSyncPullRequest;
   });
 
-  const upstreamPending = Effect.gen(function* () {
+  const readUpstreamPending = Effect.gen(function* () {
     const [pending, pullRequest] = yield* Effect.all(
       [compare(FORK_REPOSITORY, `main...${UPSTREAM_REF_PREFIX}:main`), syncPullRequest()],
       { concurrency: 2 },
     );
     return {
       // Fork main lacks every one of these commits, so none is a fork commit.
-      commits: markForkCommits(pending.commits, new Set()),
+      commits: markForkCommits(pending.commits, () => true),
       total: pending.total,
       truncated: pending.truncated,
       compareUrl: pending.url,
       syncPullRequest: pullRequest,
     } satisfies ForkUpstreamPending;
   }).pipe(Effect.withSpan("ForkChangelog.upstreamPending"));
+  const upstreamPendingCache = yield* Cache.makeWith((_key: "pending") => readUpstreamPending, {
+    capacity: 1,
+    timeToLive: successFor("1 minute"),
+  });
 
   return ForkChangelog.of({
     listReleases,
-    releaseChanges: Effect.fn("ForkChangelog.releaseChanges")(function ({ tag }) {
-      return Cache.get(releaseChangesCache, tag);
-    }),
-    upstreamPending,
+    releaseChanges,
+    upstreamPending: Cache.get(upstreamPendingCache, "pending"),
   });
 });
 
+/** Loads the newest release changes ahead, so the first open of the changelog does not wait. */
+const warmReleaseChanges = (changelog: ForkChangelog["Service"]) =>
+  changelog.listReleases.pipe(
+    Effect.flatMap(({ releases }) =>
+      Effect.forEach(
+        releases.slice(0, WARM_RELEASE_COUNT),
+        (release) => changelog.releaseChanges({ tag: release.tag }),
+        { concurrency: 2, discard: true },
+      ),
+    ),
+    Effect.ignore({ log: "Debug" }),
+  );
+
 // The GitHub driver builds its own `GitHubRest`, so the fork changelog builds one too. Limit: it
 // keeps its own view of the GitHub quota. Revisit if the changelog sends more than its cached reads.
-export const layer = Layer.effect(ForkChangelog, make).pipe(
-  Layer.provide(GitHubRest.layerWithDependencies),
-);
+export const layer = Layer.effect(
+  ForkChangelog,
+  Effect.gen(function* () {
+    const changelog = yield* make;
+    const backgroundNetwork = yield* BackgroundNetwork.make;
+    // A cached range costs nothing, so each round asks GitHub only for the release list and for
+    // releases published since the last round. No user action starts it, so the block applies.
+    yield* backgroundNetwork.allows("appUpdates").pipe(
+      Effect.flatMap((allowed) => (allowed ? warmReleaseChanges(changelog) : Effect.void)),
+      Effect.repeat(Schedule.spaced("30 minutes")),
+      Effect.forkScoped,
+    );
+    return changelog;
+  }),
+).pipe(Layer.provide(GitHubRest.layerWithDependencies));

@@ -6,12 +6,13 @@ import {
   type GitHubRelease,
   markForkCommits,
   orderForkReleases,
+  upstreamCommitsIn,
 } from "./forkChangelogGitHub.ts";
 
-const commit = (sha: string, parentCount = 1): GitHubCommit => ({
+const commit = (sha: string, parents: ReadonlyArray<string>): GitHubCommit => ({
   sha,
   html_url: `https://github.com/Yarden-zamir/t3code/commit/${sha}`,
-  parents: Array.from({ length: parentCount }, (_, index) => ({ sha: `${sha}-parent-${index}` })),
+  parents: parents.map((parent) => ({ sha: parent })),
   author: sha === "u1" ? null : { login: `login-${sha}` },
   commit: {
     message: `subject ${sha}\n\nbody`,
@@ -28,11 +29,17 @@ const release = (tag: string, publishedAt: string | null, draft = false): GitHub
 });
 
 describe("markForkCommits", () => {
-  it("keeps fork and upstream commits in one list, newest first, and drops merges", () => {
-    const commits = markForkCommits(
-      [commit("u1"), commit("f1"), commit("merge", 2), commit("u2"), commit("f2")],
-      new Set(["f1", "f2", "merge"]),
-    );
+  it("marks the commits that the upstream merge base reaches as upstream, and drops merges", () => {
+    // The previous release is `prev`; the release merges upstream up to `u2`, then adds `f2`.
+    const range = [
+      commit("u1", ["upstream-before"]),
+      commit("f1", ["prev"]),
+      commit("u2", ["u1"]),
+      commit("merge", ["f1", "u2"]),
+      commit("f2", ["merge"]),
+    ];
+    const upstream = upstreamCommitsIn(range, "u2");
+    const commits = markForkCommits(range, (sha) => upstream.has(sha));
 
     expect(commits.map((entry) => [entry.sha, entry.fork])).toEqual([
       ["f2", true],

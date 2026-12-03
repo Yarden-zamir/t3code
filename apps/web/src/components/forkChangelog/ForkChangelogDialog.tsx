@@ -227,6 +227,8 @@ function ReleaseSection({
           error={changes.error}
           retry={changes.refresh}
         />
+      ) : data.previousTag === null ? (
+        <Notice>This is the oldest listed release, so no earlier release shows its commits.</Notice>
       ) : (
         <>
           {data.commits.length === 0 ? (
@@ -241,9 +243,6 @@ function ReleaseSection({
                 <TextLink href={data.compareUrl}>See all on GitHub</TextLink>
               ) : null}
             </Notice>
-          ) : null}
-          {data.previousTag === null ? (
-            <Notice>This is the oldest listed release, so it shows only its fork commits.</Notice>
           ) : null}
         </>
       )}
