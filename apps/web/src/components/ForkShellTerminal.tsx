@@ -65,7 +65,7 @@ export function ForkShellTerminal(props: {
     worktreePath: props.worktreePath,
   });
   const containerRef = useRef<HTMLDivElement>(null);
-  useGrabTerminalFocus(containerRef);
+  const grabTerminalFocus = useGrabTerminalFocus();
   const readOnly = props.readOnlyNotice !== undefined;
   const canOperate =
     useEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope) && !readOnly;
@@ -130,6 +130,7 @@ export function ForkShellTerminal(props: {
         onSessionExited={() => {}}
         onStatusChange={setStatus}
         onInput={props.onInput}
+        onSurfaceInput={grabTerminalFocus}
         autoFocus
         visible
         keybindings={props.keybindings}

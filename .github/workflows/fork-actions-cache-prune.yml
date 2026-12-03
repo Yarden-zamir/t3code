@@ -1,0 +1,42 @@
+name: Fork Actions cache prune
+
+# GitHub evicts the least recently used caches when a repository passes 10 GB. The fork's main
+# runs save new pnpm and Gradle entries under new content hashes, so the old entries filled the
+# limit and eviction dropped Gradle entries that Fork Android still restored. After each main run
+# of a workflow that saves caches, this workflow deletes the entries that a newer entry of the
+# same key prefix replaces. See scripts/fork-actions-cache-prune.ts.
+
+on:
+  workflow_run:
+    workflows: [Fork CI, Fork Release, Fork Android]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: fork-actions-cache-prune
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  prune:
+    name: Delete replaced caches
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            scripts/fork-actions-cache-prune.ts
+            package.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: package.json
+      - run: node scripts/fork-actions-cache-prune.ts
