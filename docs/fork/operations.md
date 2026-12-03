@@ -479,6 +479,7 @@ A later T3 storage-cleanup hook can spawn `node scripts/fork-build-cache-prune.t
 - It runs outside the Fork Release concurrency group, so the slow Gradle build never delays the next release. A newer run cancels an older one.
 - It builds only when the app changed since the newest earlier release with an APK: `apps/mobile/`, `packages/`, `pnpm-lock.yaml`, `patches/`, `scripts/fork-android-apk.sh` or the workflow. Otherwise it skips and names that release in a notice. A skipped release cancels no build.
 - To force a build for a release, run Fork Android by hand on main with the input `release_tag`, for example `gh workflow run fork-android.yml -R Yarden-zamir/t3code --ref main -f release_tag=<tag>`.
+- After each main run of Fork CI, Fork Release or Fork Android, `.github/workflows/fork-actions-cache-prune.yml` deletes the caches that a newer entry of the same key prefix replaces. Without it, the caches pass GitHub's 10 GB limit, and eviction drops Gradle entries that the build still restores ("Could not find kotlin-stdlib").
 - It only uploads to an existing release, and never creates one. A failure marks only Fork Android and does not call the repair agent. A run from a branch uploads the APK as a workflow artifact.
 - The APK is the nightly ("Preview") app with the package `com.yardenzamir.t3code`. It holds arm64 code only.
 - The version name is the fork release version. The version code is the commit time in minutes since 2026-01-01, so it only grows along main.
