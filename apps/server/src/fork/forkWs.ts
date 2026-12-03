@@ -101,7 +101,7 @@ export const layerForkWsRpc = (currentSession: EnvironmentAuth.AuthenticatedSess
           forkChangelog.releaseChanges(input),
         [FORK_WS_METHODS.forkChangelogUpstreamPending]: (_input) => forkChangelog.upstreamPending,
         [FORK_WS_METHODS.machineMapSubscribe]: (_input) => settingsSync.clientState,
-        [FORK_WS_METHODS.machineMapShareSettings]: (_input) => settingsSync.share,
+        [FORK_WS_METHODS.machineMapShareSettings]: (input) => settingsSync.share(input),
         [FORK_WS_METHODS.machineMapReadableEnvironments]: (_input) => readableEnvironments(),
         [FORK_WS_METHODS.webPushPublicKey]: (_input) =>
           webPush.publicKey.pipe(Effect.map((publicKey) => ({ publicKey }))),

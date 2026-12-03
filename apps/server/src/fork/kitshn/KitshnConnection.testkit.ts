@@ -13,7 +13,23 @@ import * as KitshnConnection from "./KitshnConnection.ts";
 
 export const TEST_MACHINE_ID = "place-self";
 export const TEST_APP_CARD_ID = "card-t3-app";
-export const TEST_PEER = { cardId: "card-b", machineId: "place-b", address: "b.example.com" };
+const TEST_PEER: KitshnConnection.Peer = {
+  cardId: "card-b",
+  machineId: "place-b",
+  address: "b.example.com",
+  kind: "t3-app",
+  level: "control",
+};
+
+/** The `register` answer of the fake daemon. */
+export const TEST_REGISTERED: KitshnConnection.Registered = {
+  protocol: KitshnConnection.KITSHN_PROTOCOL,
+  linkSocket: "/data/link.sock",
+  peers: [TEST_PEER],
+  machineId: TEST_MACHINE_ID,
+  machineName: "Studio",
+  zone: "example.com",
+};
 
 /** One line that the plugin sent. */
 export type FakeDaemonLine = Record<string, unknown> & {
@@ -24,7 +40,7 @@ export type FakeDaemonLine = Record<string, unknown> & {
 /**
  * A fake kitshn 3 daemon on a real Unix socket (kitshn packages/daemon/src/v3/protocol.ts).
  * `answer` gets each line of the plugin and a reply function, and returns true when it answered.
- * Otherwise the fake answers `register` and `status` like the daemon.
+ * Otherwise the fake answers `register` like the daemon.
  */
 export const fakeDaemon = (
   answer: (line: FakeDaemonLine, reply: (message: object) => void) => boolean = () => false,
@@ -44,6 +60,8 @@ export const fakeDaemon = (
       });
       const server = NodeNet.createServer((client) => {
         connected(client);
+        // T3 ends its side when the test scope closes; Linux reports that as a reset.
+        client.on("error", () => undefined);
         const reply = (message: object) => client.write(`${JSON.stringify(message)}\n`);
         let buffer = "";
         client.on("data", (chunk) => {
@@ -60,22 +78,7 @@ export const fakeDaemon = (
                 type: "reply",
                 id: line.id,
                 ok: true,
-                data: { protocol: "3.0.0", linkSocket: "/data/link.sock", peers: [TEST_PEER] },
-              });
-            } else if (line.type === "status") {
-              reply({
-                type: "reply",
-                id: line.id,
-                ok: true,
-                data: {
-                  version: "3.0.0",
-                  protocol: "3.0.0",
-                  connected: true,
-                  machineId: TEST_MACHINE_ID,
-                  server: "https://kit.example.com",
-                  plugins: [],
-                  grantsCount: 1,
-                },
+                data: TEST_REGISTERED,
               });
             }
           }
@@ -111,12 +114,7 @@ export const layerKitshnConnection = (
     Effect.gen(function* () {
       const connection = yield* KitshnConnection.make;
       yield* connection.attach({
-        registered: {
-          protocol: KitshnConnection.KITSHN_PROTOCOL,
-          linkSocket: "/link.sock",
-          peers: [],
-        },
-        machineId: TEST_MACHINE_ID,
+        registered: { ...TEST_REGISTERED, peers: [] },
         request,
         answerOp: () => Effect.void,
         endStream: () => Effect.void,

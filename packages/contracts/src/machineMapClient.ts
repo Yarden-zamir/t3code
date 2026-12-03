@@ -94,7 +94,7 @@ export const MachineExecInput = Schema.Struct({
   }),
   command: TrimmedNonEmptyString.annotate({
     description:
-      "Shell command. kitshn runs it with `sh -c` on that machine, as the user of its kitshn daemon, also when T3 does not run there. It gets no stdin, and stdout holds stderr too.",
+      "Shell command. kitshn runs it with `sh -c` on that machine, as the user of its kitshn daemon, also when T3 does not run there. It gets no stdin.",
   }),
   cwd: Schema.optionalKey(
     TrimmedNonEmptyString.annotate({

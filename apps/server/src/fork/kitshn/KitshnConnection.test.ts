@@ -11,7 +11,7 @@ import * as KitshnConnection from "./KitshnConnection.ts";
 import {
   type FakeDaemonLine as Line,
   fakeDaemon,
-  TEST_PEER as PEER,
+  TEST_REGISTERED,
 } from "./KitshnConnection.testkit.ts";
 
 const REGISTER: KitshnConnection.RegisterInput = {
@@ -20,7 +20,7 @@ const REGISTER: KitshnConnection.RegisterInput = {
 };
 
 describe("KitshnConnection.connectSession", () => {
-  it.live("registers as t3 and reads the machine id from status", () =>
+  it.live("registers as t3 and reads this machine from the register answer", () =>
     Effect.gen(function* () {
       const daemon = yield* fakeDaemon();
       const session = yield* KitshnConnection.connectSession(
@@ -28,19 +28,13 @@ describe("KitshnConnection.connectSession", () => {
         REGISTER,
         () => Effect.void,
       );
-      expect(session.registered).toEqual({
-        protocol: "3.0.0",
-        linkSocket: "/data/link.sock",
-        peers: [PEER],
-      });
-      expect(session.machineId).toBe("place-self");
+      expect(session.registered).toEqual(TEST_REGISTERED);
       expect(daemon.received[0]).toMatchObject({
         type: "register",
         plugin: "t3",
         version: "1.2.3",
         ops: REGISTER.ops,
       });
-      expect(daemon.received[1]).toMatchObject({ type: "status" });
     }).pipe(Effect.scoped),
   );
 
@@ -113,6 +107,25 @@ describe("KitshnConnection.connectSession", () => {
         subject: "thread-1",
       });
       expect(yield* Deferred.await(reached)).toEqual({ type: "reach-changed", peers: [] });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("keeps the kitshn error code of a refused call-op", () =>
+    Effect.gen(function* () {
+      const daemon = yield* fakeDaemon((line, reply) => {
+        if (line.type !== "call-op") return false;
+        reply({ type: "reply", id: line.id, ok: false, error: "No card c1.", code: "not-found" });
+        return true;
+      });
+      const session = yield* KitshnConnection.connectSession(
+        daemon.path,
+        REGISTER,
+        () => Effect.void,
+      );
+      const error = yield* session
+        .request({ type: "call-op", op: "card.set_data", input: { cardId: "c1", data: {} } })
+        .pipe(Effect.asVoid, Effect.flip);
+      expect(error).toMatchObject({ message: "No card c1.", code: "not-found" });
     }).pipe(Effect.scoped),
   );
 

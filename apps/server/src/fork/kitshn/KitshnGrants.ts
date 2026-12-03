@@ -52,7 +52,7 @@ const REVOKE_RETRY = Duration.seconds(30);
 const TRACKED_SESSIONS_LIMIT = 1000;
 const CACHED_VISITORS_LIMIT = 1000;
 
-/** This machine on the kitshn map: its `place` card. kitshn gives a plugin no machine name. */
+/** This machine on the kitshn map: its `place` card and its title, from the `register` answer. */
 export const KitshnMachine = Schema.Struct({
   id: Schema.String,
   name: Schema.NullOr(Schema.String),
@@ -426,7 +426,10 @@ const make = Effect.gen(function* () {
         ? Effect.void
         : Effect.gen(function* () {
             peerOrigins = new Set(peerOriginsOf(connection.registered.peers));
-            yield* setMachine({ id: connection.machineId, name: null });
+            yield* setMachine({
+              id: connection.registered.machineId,
+              name: connection.registered.machineName,
+            });
             if (reconnect) yield* rechecks.withPermits(1)(recheckAll());
             reconnect = true;
           }),

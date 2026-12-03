@@ -320,7 +320,7 @@ These steps set up a Linux server without a display, for example an Oracle Cloud
    curl -fsSL https://raw.githubusercontent.com/Yarden-zamir/t3code/main/scripts/fork-install/install.sh | bash
    ```
 
-2. Install kitshn 3 and join the machine with `kitshn join <code> --server <address>`. "Add machine" on kitshn gives the code. Run the T3 server as the OS user of the kitshn daemon, because `plugins.sock` has mode 0600.
+2. Install kitshn 3 and join the machine with `kitshn join <code> --server <address>`. "Add machine" on kitshn gives the code. Run the T3 server as the OS user of the kitshn daemon, because `plugins.sock` has mode 0600. When the daemon runs as another OS user, set `KITSHN_PLUGINS_SOCKET_GROUP` on the daemon to a group of the T3 user, and set `KITSHN_PLUGINS_SOCKET` for T3 to the socket path of the daemon.
 3. Set up the tunnel, see [Set up the tunnel by hand](#set-up-the-tunnel-by-hand).
 
 - The tunnel connects outbound, and the server listens only on `127.0.0.1`, so the cloud firewall needs no change. On Oracle Cloud, keep the default security list and the `iptables` rules of the image.

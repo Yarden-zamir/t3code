@@ -13,6 +13,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Predicate from "effect/Predicate";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
@@ -27,9 +28,8 @@ import * as ForkUpdates from "../ForkUpdates.ts";
 import * as MachineHost from "../machineMap/MachineHost.ts";
 import { redactSecretsInText } from "../redactUrlSecrets.ts";
 import * as KitshnConnection from "./KitshnConnection.ts";
+import { APP_CARD_KIND } from "./kitshnGrantRules.ts";
 
-/** The card kind of this server's card. A plugin creates only its own kinds (`t3`, `t3-<name>`). */
-const APP_CARD_KIND = "t3-app";
 /** The switch that keeps this server off kitshn. */
 const KITSHN_SWITCH_ENV = "T3CODE_KITSHN";
 /** The daemon's own override of the plugin socket path. */
@@ -65,7 +65,9 @@ const SET_UPDATE_CHANNEL_OP = "t3.set_update_channel";
 const UpdateChannelInput = Schema.Struct({ channel: ForkUpdateChannel });
 const decodeUpdateChannelInput = Schema.decodeUnknownOption(UpdateChannelInput);
 
-/** What T3 keeps in its kitshn plugin state (`<placeId>/t3`). kitshn stores it and never reads it. */
+/**
+ * What T3 keeps in its machine plugin state (`<placeId>/t3`). kitshn stores it and never reads it.
+ */
 const PluginState = Schema.Struct({
   appCardId: Schema.NullOr(Schema.String),
   /** This machine's part of the T3 settings, as `KitshnSettingsSync` writes it. */
@@ -78,8 +80,56 @@ const EMPTY_PLUGIN_STATE: PluginState = {
   settings: null,
   updateChannel: "nightly",
 };
+
+/** What T3 keeps in its shared plugin state (`t3`): the same value for every machine. */
+const SharedState = Schema.Struct({
+  /** The shared part of the T3 settings. Each machine applies its own part over it. */
+  settings: Schema.NullOr(Schema.Unknown),
+});
+type SharedState = typeof SharedState.Type;
+const EMPTY_SHARED_STATE: SharedState = { settings: null };
+
 const decodePluginState = Schema.decodeUnknownOption(PluginState);
+const decodeSharedState = Schema.decodeUnknownOption(SharedState);
 const decodeCreatedCard = Schema.decodeUnknownOption(Schema.Struct({ cardId: Schema.String }));
+
+/** A plugin state as kitshn last pushed it, and its revision. */
+interface Stored<A> {
+  readonly value: A;
+  readonly rev: string | null;
+}
+
+/** The longest DNS label, less the `t3-` prefix of the site hostname. */
+const MAX_SITE_LABEL_LENGTH = 60;
+
+/**
+ * The DNS label of a machine name: lowercase letters and digits, with one `-` for each run of
+ * other characters. Empty when the name has no letter or digit.
+ */
+export const siteLabel = (name: string): string => {
+  let label = "";
+  for (const character of name.toLowerCase()) {
+    const plain = (character >= "a" && character <= "z") || (character >= "0" && character <= "9");
+    if (plain) label += character;
+    else if (label !== "" && !label.endsWith("-")) label += "-";
+  }
+  const cut = label.slice(0, MAX_SITE_LABEL_LENGTH);
+  return cut.endsWith("-") ? cut.slice(0, -1) : cut;
+};
+
+/**
+ * The hostname of the T3 site of this machine: `t3-<machine name>.<zone>`, as with kitshn 2.
+ * Known limit: two machines with the same name get the same hostname, and kitshn keeps only the
+ * first exposure. Revisit when kitshn names a hostname for a plugin card.
+ */
+export const siteHostname = (machine: {
+  readonly machineName: string;
+  readonly machineId: string;
+  readonly zone: string;
+}): string => {
+  const label = siteLabel(machine.machineName) || siteLabel(machine.machineId);
+  return `t3-${label}.${machine.zone}`;
+};
 
 /** The connection of this server to the kitshn daemon, for Settings and agents. */
 export type KitshnConnectionStatus =
@@ -96,6 +146,8 @@ export interface KitshnProviderState {
   readonly cardError: string | null;
   /** This machine's part of the T3 settings, undecoded; null when none is stored. */
   readonly settings: unknown;
+  /** The shared part of the T3 settings, undecoded; null when none is stored. */
+  readonly sharedSettings: unknown;
   /** Path A: the cards of other machines that this machine reaches. */
   readonly peers: ReadonlyArray<KitshnConnection.Peer>;
 }
@@ -111,8 +163,12 @@ export class KitshnProvider extends Context.Service<
     readonly linkSocket: Effect.Effect<string | null>;
     /** The connection now, then each change. */
     readonly connection: Stream.Stream<KitshnConnectionStatus>;
-    /** Replaces this machine's part of the T3 settings in the plugin state. */
+    /** Replaces this machine's part of the T3 settings in the machine plugin state. */
     readonly setSettings: (
+      settings: unknown,
+    ) => Effect.Effect<void, KitshnConnection.KitshnRequestError>;
+    /** Replaces the shared part of the T3 settings in the shared plugin state. */
+    readonly setSharedSettings: (
       settings: unknown,
     ) => Effect.Effect<void, KitshnConnection.KitshnRequestError>;
   }
@@ -150,6 +206,15 @@ const pluginsSocketPath = (input: {
   return input.join(data, "kitshn", "plugins.sock");
 };
 
+/**
+ * True when the socket file exists but its mode refuses this OS user: a socket of another OS user
+ * refuses T3 unless T3 is in the socket's group.
+ */
+const isAccessDenied = (error: unknown): boolean =>
+  Predicate.hasProperty(error, "cause") &&
+  Predicate.hasProperty(error.cause, "code") &&
+  error.cause.code === "EACCES";
+
 const CUT_NOTE = "\n[cut at 64 KiB]";
 // MachineHost redacts the diagnostics at the source, which the machine map portal shares.
 const opOutput = (outcome: MachineHost.CommandOutcome): KitshnConnection.OpResult => {
@@ -162,12 +227,6 @@ const opOutput = (outcome: MachineHost.CommandOutcome): KitshnConnection.OpResul
       : text.slice(0, MAX_OP_OUTPUT_LENGTH - CUT_NOTE.length) + CUT_NOTE;
   return outcome.ok ? { ok: true, data: cut } : { ok: false, error: cut };
 };
-
-/**
- * The text of the kernel's not-found error (kitshn `op.ts`), after the op name that the daemon
- * puts first. Known limit: `call-op` carries no error code; revisit when it does.
- */
-const isMissingCard = (message: string, cardId: string) => message.includes(`No card ${cardId}.`);
 
 const make = Effect.gen(function* () {
   const kitshn = yield* KitshnConnection.KitshnConnection;
@@ -191,13 +250,12 @@ const make = Effect.gen(function* () {
     appCardId: null,
     cardError: null,
     settings: null,
+    sharedSettings: null,
     peers: [],
   });
-  /** The plugin state as kitshn last pushed it, and its revision; null before the first push. */
-  const pluginState = yield* SubscriptionRef.make<{
-    readonly value: PluginState;
-    readonly rev: string | null;
-  } | null>(null);
+  /** The plugin states as kitshn last pushed them; null before the first push. */
+  const pluginState = yield* SubscriptionRef.make<Stored<PluginState> | null>(null);
+  const sharedState = yield* SubscriptionRef.make<Stored<SharedState> | null>(null);
   const linkSocket = yield* Ref.make<string | null>(null);
   const connection = yield* SubscriptionRef.make<KitshnConnectionStatus>({
     status: "connecting",
@@ -217,23 +275,31 @@ const make = Effect.gen(function* () {
   }));
 
   /**
-   * Writes the plugin state with `update`, from the last pushed state. With no push yet, the
+   * Writes one plugin state with `update`, from the last pushed state. With no push yet, the
    * write expects no stored state, so it never replaces a state that T3 did not read.
    */
-  const writePluginState = (update: (current: PluginState) => PluginState) =>
+  const writeState = <A>(
+    scope: KitshnConnection.StateScope,
+    stored: SubscriptionRef.SubscriptionRef<Stored<A> | null>,
+    empty: A,
+    update: (current: A) => A,
+  ) =>
     stateWrites.withPermit(
       Effect.gen(function* () {
-        const current = yield* SubscriptionRef.get(pluginState);
-        const next = update(current?.value ?? EMPTY_PLUGIN_STATE);
+        const current = yield* SubscriptionRef.get(stored);
+        const next = update(current?.value ?? empty);
         yield* kitshn.request({
           type: "state-set",
           blob: next,
           expectedRev: current?.rev ?? null,
+          scope,
         });
         // kitshn pushes the new revision; until then the next write knows the value.
-        yield* SubscriptionRef.set(pluginState, { value: next, rev: current?.rev ?? null });
+        yield* SubscriptionRef.set(stored, { value: next, rev: current?.rev ?? null });
       }),
     );
+  const writePluginState = (update: (current: PluginState) => PluginState) =>
+    writeState("machine", pluginState, EMPTY_PLUGIN_STATE, update);
 
   const appCardBody = Effect.gen(function* () {
     const descriptor = yield* environment.getDescriptor;
@@ -245,28 +311,61 @@ const make = Effect.gen(function* () {
   });
 
   /**
-   * Keeps one `t3-app` card on this machine: it creates the card once and keeps its id in the
-   * plugin state, then sends its body again when it changed.
+   * The T3 site: a tunnel exposure of the app card, sent again on each connection. Known limit:
+   * kitshn can drop a refused exposure (a hostname of another card) after the daemon took it, and
+   * T3 does not hear of it. Revisit when kitshn reports kept exposures to a plugin.
    */
-  const syncAppCard = (machineId: string) => {
+  const syncSite = (registered: KitshnConnection.Registered) => {
+    let sent = "";
+    return Effect.fn("KitshnProvider.syncSite")(function* (cardId: string) {
+      // The port is 0 only before the server listens.
+      if (registered.zone === null || config.port === 0) return;
+      const hostname = siteHostname({ ...registered, zone: registered.zone });
+      const exposure: KitshnConnection.TunnelExposure = {
+        kind: "tunnel",
+        cardId,
+        hostname,
+        service: { kind: "port", port: config.port },
+      };
+      if (stableStringify(exposure) === sent) return;
+      const exposed = yield* kitshn
+        .request({ type: "expose", exposures: [exposure] })
+        .pipe(Effect.result);
+      if (exposed._tag === "Failure") {
+        // A new card reaches the grant table of the daemon a moment later; the next poll retries.
+        return yield* Effect.logInfo(`kitshn provider: no T3 site yet: ${exposed.failure.message}`);
+      }
+      sent = stableStringify(exposure);
+      yield* kitshn.setSiteOrigin(`https://${hostname}`);
+    });
+  };
+
+  /**
+   * Keeps one `t3-app` card on this machine: it creates the card once and keeps its id in the
+   * plugin state, then sends its body again when it changed. The card is a bare plugin card: it
+   * stays in Private on this machine and is not public (kitshn `docs/v3/architecture.md` §1.4).
+   */
+  const syncAppCard = (registered: KitshnConnection.Registered) => {
     let sentBody = "";
+    const site = syncSite(registered);
     return Effect.gen(function* () {
       const body = yield* appCardBody;
       const known = (yield* SubscriptionRef.get(pluginState))?.value.appCardId ?? null;
       if (known !== null) {
-        if (stableStringify(body) === sentBody) return;
+        if (stableStringify(body) === sentBody) return yield* site(known);
         const updated = yield* kitshn
           .request({ type: "call-op", op: "card.set_data", input: { cardId: known, data: body } })
           .pipe(Effect.result);
         if (updated._tag === "Success") {
           sentBody = stableStringify(body);
-          return yield* SubscriptionRef.update(providerState, (state) => ({
+          yield* SubscriptionRef.update(providerState, (state) => ({
             ...state,
             appCardId: known,
             cardError: null,
           }));
+          return yield* site(known);
         }
-        if (!isMissingCard(updated.failure.message, known)) {
+        if (updated.failure.code !== "not-found") {
           return yield* SubscriptionRef.update(providerState, (state) => ({
             ...state,
             appCardId: known,
@@ -275,13 +374,16 @@ const make = Effect.gen(function* () {
         }
         // The owner deleted the card on the map: T3 makes a new one.
       }
-      // Known limit: a plugin knows no Room of its machine, so the card starts in Private, which
-      // needs the owner's grant to the machine. Revisit when kitshn names a Room for plugin cards.
       const created = yield* kitshn
         .request({
           type: "call-op",
           op: "card.create",
-          input: { kind: APP_CARD_KIND, roomId: "private", placeId: machineId, body },
+          input: {
+            kind: APP_CARD_KIND,
+            roomId: "private",
+            placeId: registered.machineId,
+            body,
+          },
         })
         .pipe(Effect.result);
       if (created._tag === "Failure") {
@@ -317,6 +419,7 @@ const make = Effect.gen(function* () {
         appCardId: cardId.value.cardId,
         cardError: null,
       }));
+      yield* site(cardId.value.cardId);
     });
   };
 
@@ -370,6 +473,19 @@ const make = Effect.gen(function* () {
   const onState = Effect.fn("KitshnProvider.onState")(function* (
     event: Extract<KitshnConnection.DaemonEvent, { readonly type: "state" }>,
   ) {
+    if (event.scope === "shared") {
+      const shared = decodeSharedState(event.blob);
+      if (Option.isNone(shared)) {
+        return yield* Effect.logWarning(
+          "kitshn provider: the shared T3 state has an unknown shape; T3 keeps its last one.",
+        );
+      }
+      yield* SubscriptionRef.set(sharedState, { value: shared.value, rev: event.rev });
+      return yield* SubscriptionRef.update(providerState, (state) => ({
+        ...state,
+        sharedSettings: shared.value.settings,
+      }));
+    }
     const decoded = decodePluginState(event.blob);
     if (Option.isNone(decoded)) {
       return yield* Effect.logWarning(
@@ -415,7 +531,9 @@ const make = Effect.gen(function* () {
         onEvent,
       );
       yield* Effect.addFinalizer(() =>
-        Effect.all([kitshn.attach(null), Ref.set(linkSocket, null)], { discard: true }),
+        Effect.all([kitshn.attach(null), Ref.set(linkSocket, null), kitshn.setSiteOrigin(null)], {
+          discard: true,
+        }),
       );
       yield* Ref.set(linkSocket, session.registered.linkSocket);
       yield* SubscriptionRef.update(providerState, (state) => ({
@@ -425,11 +543,11 @@ const make = Effect.gen(function* () {
       yield* kitshn.attach(session);
       yield* SubscriptionRef.update(providerState, (state) => ({
         ...state,
-        machineId: session.machineId,
+        machineId: session.registered.machineId,
       }));
       yield* SubscriptionRef.set(connection, { status: "registered", detail: null });
       yield* Effect.logInfo("kitshn provider: registered");
-      yield* syncAppCard(session.machineId).pipe(
+      yield* syncAppCard(session.registered).pipe(
         Effect.andThen(Effect.sleep(CARD_POLL)),
         Effect.forever,
         Effect.forkScoped,
@@ -442,7 +560,9 @@ const make = Effect.gen(function* () {
         ended:
           error._tag === "KitshnRequestError"
             ? `kitshn refused the registration: ${error.message}`
-            : `no kitshn daemon at ${socketPath}`,
+            : isAccessDenied(error)
+              ? `T3 may not open the kitshn socket at ${socketPath}. ${KitshnConnection.SOCKET_GROUP_HINT}`
+              : `no kitshn daemon at ${socketPath}`,
         registered: false,
       }),
     ),
@@ -508,6 +628,12 @@ const make = Effect.gen(function* () {
     linkSocket: Ref.get(linkSocket),
     setSettings: Effect.fn("KitshnProvider.setSettings")(function* (settings) {
       yield* writePluginState((current) => ({ ...current, settings }));
+    }),
+    setSharedSettings: Effect.fn("KitshnProvider.setSharedSettings")(function* (settings) {
+      yield* writeState("shared", sharedState, EMPTY_SHARED_STATE, (current) => ({
+        ...current,
+        settings,
+      }));
     }),
   });
 });

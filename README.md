@@ -21,8 +21,8 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 - **[Access from kitshn](docs/fork/features.md#access-from-kitshn):** kitshn grants decide who gets in, with saved grants for 24 hours while kitshn is out of reach.
 - **[Environment name from kitshn](docs/fork/features.md#environment-name-from-kitshn):** an optional setting for environment names from kitshn. kitshn 3 names no machine yet, so it has no effect.
 - **[Work on other machines](docs/fork/features.md#work-on-other-machines):** a kitshn link makes the other machine a linked environment, where agents delegate tasks within their own limits.
-- **[Commands on other machines](docs/fork/features.md#commands-on-other-machines):** `machine_exec` and `t3 machine exec` run commands on another machine through the kitshn op `exec.run`, as the calling thread.
-- **[Settings and theme sync](docs/fork/features.md#settings-and-theme-sync):** each machine keeps its part of the settings, themes and keybindings in its kitshn plugin state.
+- **[Commands on other machines](docs/fork/features.md#commands-on-other-machines):** `machine_exec` and `t3 machine exec` run commands on another machine through the kitshn ops `exec.call` and `exec.run`, as the calling thread.
+- **[Settings and theme sync](docs/fork/features.md#settings-and-theme-sync):** the shared part of the settings, themes and keybindings syncs across machines through the shared kitshn plugin state, and each machine keeps its own part in its machine state.
 - **[Settings > Machines](docs/fork/features.md#settings--machines):** how to join, and notices for the host handover and the desktop machine list.
 - **[Device invites](docs/fork/features.md#device-invites):** a phone or the desktop app joins kitshn with its own device token from a one-time link.
 - **[Machines panel](docs/fork/features.md#machines-panel):** the right panel of a thread lists the machines that the kitshn links reach.

@@ -17,6 +17,7 @@ import {
   EnvironmentId,
   type ExecutionEnvironmentCapabilities,
   ExecutionEnvironmentDescriptor,
+  MACHINE_LEVEL_LINK_ACCESS,
   MachineId,
   type PeerLink,
   PeerLinkError,
@@ -42,6 +43,7 @@ import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 
 import type * as KitshnConnection from "../kitshn/KitshnConnection.ts";
 import * as KitshnGrants from "../kitshn/KitshnGrants.ts";
+import { APP_CARD_KIND, appLevelOf } from "../kitshn/kitshnGrantRules.ts";
 import * as KitshnProvider from "../kitshn/KitshnProvider.ts";
 import {
   CLI_LOCAL_USER_REFUSAL,
@@ -149,18 +151,23 @@ export interface LinkTarget {
 }
 
 /**
- * One full-access link per peer card; the address names the machine until its descriptor answers.
- * Known limit: a peer names no card kind, so a card that is not T3 becomes an unreachable link.
- * Revisit when the peer list names the kind.
+ * One link per T3 app card in reach, with the link access of this machine's level on it (MM-302).
+ * The address names the machine until its descriptor answers.
  */
 export const linkTargets = (
   peers: ReadonlyArray<KitshnConnection.Peer>,
 ): ReadonlyArray<LinkTarget> =>
-  peers.map((peer) => ({
-    machine: { id: MachineId.make(peer.machineId), name: peer.address },
-    origin: `http://link/${encodeURIComponent(peer.cardId)}`,
-    access: "full-access",
-  }));
+  peers.flatMap((peer) =>
+    peer.kind !== APP_CARD_KIND || peer.level === undefined
+      ? []
+      : [
+          {
+            machine: { id: MachineId.make(peer.machineId), name: peer.address },
+            origin: `http://link/${encodeURIComponent(peer.cardId)}`,
+            access: MACHINE_LEVEL_LINK_ACCESS[appLevelOf(peer.level)],
+          },
+        ],
+  );
 
 /**
  * Upstream's client over the kitshn links. `Layer.fresh`: the orchestration runtime builds

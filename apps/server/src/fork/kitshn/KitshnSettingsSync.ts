@@ -1,11 +1,12 @@
 /**
- * Fork: this machine's part of the T3 settings, kept in its kitshn plugin state (K-709).
- * Known limit: no other machine reads that state, so there is no shared part and there are no
- * circle parts; the circle fields of the client contract stay empty. Revisit when kitshn shares it.
+ * Fork: the T3 settings in the kitshn plugin states (K-709). The shared state holds the part of
+ * every machine; the machine state holds this machine's part. This server applies the shared part,
+ * then its own part over it, to its files. Machine-local settings never leave this machine.
  */
 import {
   KEYBINDINGS_SETTING_KEY,
   type MachineMapClientState,
+  type MachineMapShareSettingsInput,
   type MachineMapShareSettingsResult,
   isMachineLocalSetting,
   ScopedSettingValues,
@@ -44,9 +45,40 @@ const encodeServerSettings = Schema.encodeEffect(ServerSettingsSchema);
 const decodePart = Schema.decodeUnknownOption(ScopedSettingValues);
 const EMPTY_PART: ScopedSettingValues = { server: {}, client: {} };
 
-/** This machine's part of the settings. A part that does not decode is empty. */
-const machinePart = (settings: unknown): ScopedSettingValues =>
+/** One part of the settings. A part that does not decode is empty. */
+const settingsPart = (settings: unknown): ScopedSettingValues =>
   Option.getOrElse(decodePart(settings), () => EMPTY_PART);
+
+/** K-709: the shared part, then this machine's part over it. */
+export const effectiveSettings = (state: {
+  readonly settings: unknown;
+  readonly sharedSettings: unknown;
+}): ScopedSettingValues => {
+  const shared = settingsPart(state.sharedSettings);
+  const machine = settingsPart(state.settings);
+  return {
+    server: { ...shared.server, ...machine.server },
+    client: { ...shared.client, ...machine.client },
+  };
+};
+
+/** MM-411: the shared part with the saved values of `input.server` and the `input.client` values. */
+export const sharedPartAfterShare = (
+  shared: ScopedSettingValues,
+  savedServer: SettingValues,
+  input: MachineMapShareSettingsInput,
+): ScopedSettingValues => {
+  const server = { ...shared.server };
+  for (const key of input.server) {
+    if (!isMachineLocalSetting("server", key) && Object.hasOwn(savedServer, key)) {
+      server[key] = savedServer[key];
+    }
+  }
+  return {
+    server,
+    client: { ...shared.client, ...withoutMachineLocalSettings("client", input.client) },
+  };
+};
 
 /** Why one setting could not be set. */
 export class KitshnSettingRefused extends Schema.TaggedError<KitshnSettingRefused>()(
@@ -55,6 +87,8 @@ export class KitshnSettingRefused extends Schema.TaggedError<KitshnSettingRefuse
 ) {}
 
 export interface SettingChange {
+  /** `shared`: the part of every machine. `machine`: this machine's part, which applies over it. */
+  readonly part: "machine" | "shared";
   readonly scope: "server" | "client";
   readonly key: string;
   /** Undefined clears the key. */
@@ -63,27 +97,38 @@ export interface SettingChange {
 
 /** The rule and the write of `KitshnSettingsSync.setOne`. */
 const makeSetOne = (
-  provider: Pick<KitshnProvider.KitshnProvider["Service"], "state" | "setSettings">,
+  provider: Pick<
+    KitshnProvider.KitshnProvider["Service"],
+    "state" | "setSettings" | "setSharedSettings"
+  >,
 ) =>
-  Effect.fn("KitshnSettingsSync.setOne")(function* (change: SettingChange) {
+  Effect.fn("KitshnSettingsSync.setOne")(function* (change: SettingChange, by: "owner" | "agent") {
     if (isMachineLocalSetting(change.scope, change.key)) {
       return yield* new KitshnSettingRefused({
         message: `${change.key} belongs to one machine and is not set through kitshn.`,
       });
     }
+    // The shared part reaches every machine, also machines whose grants this server cannot see.
+    if (change.part === "shared" && by === "agent") {
+      return yield* new KitshnSettingRefused({
+        message:
+          "Agents do not change the shared settings of every machine. Set part machine for this machine, or ask the owner to change the shared value in T3 Settings with All environments.",
+      });
+    }
     const current = yield* provider.state.pipe(Stream.runHead);
     const before = Option.match(current, {
       onNone: () => EMPTY_PART,
-      onSome: (state) => machinePart(state.settings),
+      onSome: (state) =>
+        settingsPart(change.part === "shared" ? state.sharedSettings : state.settings),
     });
     const { [change.key]: _old, ...rest } = before[change.scope];
     const next: ScopedSettingValues = {
       ...before,
       [change.scope]: change.value === undefined ? rest : { ...rest, [change.key]: change.value },
     };
-    yield* provider
-      .setSettings(next)
-      .pipe(Effect.mapError((error) => new KitshnSettingRefused({ message: error.message })));
+    yield* (change.part === "shared" ? provider.setSharedSettings : provider.setSettings)(
+      next,
+    ).pipe(Effect.mapError((error) => new KitshnSettingRefused({ message: error.message })));
   });
 
 export class KitshnSettingsSync extends Context.Service<
@@ -93,10 +138,18 @@ export class KitshnSettingsSync extends Context.Service<
     readonly run: Effect.Effect<void>;
     /** What a client needs of the kitshn connection, then each change (`machineMap.subscribe`). */
     readonly clientState: Stream.Stream<MachineMapClientState>;
-    /** MM-411: kitshn 3 has no shared part, so the change always stays a bulk edit. */
-    readonly share: Effect.Effect<MachineMapShareSettingsResult>;
-    /** Sets or clears one key of this machine's part. */
-    readonly setOne: (change: SettingChange) => Effect.Effect<void, KitshnSettingRefused>;
+    /**
+     * MM-411: puts the saved values of `input.server` and the `input.client` values in the shared
+     * part. `shared` is false when this server is not on kitshn: the change stays a bulk edit.
+     */
+    readonly share: (
+      input: MachineMapShareSettingsInput,
+    ) => Effect.Effect<MachineMapShareSettingsResult>;
+    /** Sets or clears one key of one part. An agent never sets the shared part. */
+    readonly setOne: (
+      change: SettingChange,
+      by: "owner" | "agent",
+    ) => Effect.Effect<void, KitshnSettingRefused>;
   }
 >()("t3/fork/kitshn/KitshnSettingsSync") {}
 
@@ -178,8 +231,8 @@ const make = Effect.gen(function* () {
 
   // Before kitshn answered, there is no state, so the settings of this server stay as they are.
   const effective = provider.state.pipe(
-    Stream.filter((state) => state.settings !== null),
-    Stream.map((state) => machinePart(state.settings)),
+    Stream.filter((state) => state.settings !== null || state.sharedSettings !== null),
+    Stream.map(effectiveSettings),
     Stream.changesWith((left, right) => stableStringify(left) === stableStringify(right)),
   );
 
@@ -218,7 +271,7 @@ const make = Effect.gen(function* () {
         Effect.map(([joined, machine, linkSocket]): MachineMapClientState => ({
           joined,
           machine,
-          settings: machinePart(state.settings),
+          settings: effectiveSettings(state),
           connection: {
             status: connection.status,
             detail: connection.detail,
@@ -235,7 +288,23 @@ const make = Effect.gen(function* () {
   return KitshnSettingsSync.of({
     run,
     clientState,
-    share: Effect.succeed({ shared: false }),
+    share: Effect.fn("KitshnSettingsSync.share")(
+      function* (input) {
+        if (!(yield* grants.active)) return { shared: false };
+        const state = yield* provider.state.pipe(Stream.runHead);
+        const shared = settingsPart(Option.isSome(state) ? state.value.sharedSettings : null);
+        const saved = yield* reportedServerSettings(yield* settings.getSettings);
+        yield* provider.setSharedSettings(sharedPartAfterShare(shared, saved, input));
+        return { shared: true };
+      },
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+      Effect.catch((error) =>
+        Effect.logWarning("kitshn settings: could not store the shared settings.", {
+          cause: error.message,
+        }).pipe(Effect.as({ shared: false })),
+      ),
+    ),
     setOne: makeSetOne(provider),
   });
 });

@@ -15,7 +15,7 @@ import * as SessionStore from "../../auth/SessionStore.ts";
 import * as ServerConfig from "../../config.ts";
 import { kitshnMachineMcpClient } from "../forkEnvironmentAuth.ts";
 import * as KitshnConnection from "./KitshnConnection.ts";
-import { TEST_APP_CARD_ID, TEST_MACHINE_ID } from "./KitshnConnection.testkit.ts";
+import { TEST_APP_CARD_ID, TEST_REGISTERED } from "./KitshnConnection.testkit.ts";
 import { appLevelScopes } from "./kitshnGrantRules.ts";
 import * as KitshnGrants from "./KitshnGrants.ts";
 
@@ -59,8 +59,7 @@ const harness = Effect.gen(function* () {
   const duringNextCheck = yield* Ref.make<Effect.Effect<void> | null>(null);
   const connection = yield* KitshnConnection.make;
   const daemon: KitshnConnection.LiveConnection = {
-    registered: { protocol: KitshnConnection.KITSHN_PROTOCOL, linkSocket: "/link.sock", peers: [] },
-    machineId: TEST_MACHINE_ID,
+    registered: { ...TEST_REGISTERED, peers: [] },
     answerOp: () => Effect.void,
     endStream: () => Effect.void,
     request: (input) =>

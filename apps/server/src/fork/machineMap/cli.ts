@@ -8,6 +8,7 @@ import { MACHINE_EXEC_STREAM_PATH } from "@t3tools/contracts";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
 import { Argument, Command, Flag } from "effect/cli";
 
@@ -66,7 +67,7 @@ const execCommand = Command.make("exec", {
   ),
 }).pipe(
   Command.withDescription(
-    "Run a command on another machine linked through kitshn (the kitshn op exec.run). The output comes back on stdout as it is written, stderr included, and the exit code is the command's. The command gets no stdin. A timeout exits 124. A refusal, a run that waits for an approver, or a lost connection exits 255. In an agent's shell it acts as the agent's thread, with the limits of that thread; without a thread credential it is refused. The thread needs the level control on that machine on kitshn.",
+    "Run a command on another machine linked through kitshn (the kitshn op exec.run). The output comes back on stdout as it is written, stderr included, and the exit code is the command's. A stdin that is not a terminal goes to the command, at most 64 KiB of text; the command starts after it ended. A timeout exits 124. A refusal, a run that waits for an approver, or a lost connection exits 255. In an agent's shell it acts as the agent's thread, with the limits of that thread; without a thread credential it is refused. The thread needs the level control on that machine on kitshn.",
   ),
   Command.withExamples([
     { command: "t3 machine exec vps -- uname -a", description: "Run one command." },
@@ -101,6 +102,7 @@ const execCommand = Command.make("exec", {
                 }),
             ),
           );
+          const stdio = yield* Stdio.Stdio;
           return yield* runExecClient({
             socket,
             start: {
@@ -110,8 +112,8 @@ const execCommand = Command.make("exec", {
               ...(Option.isSome(flags.cwd) ? { cwd: flags.cwd.value } : {}),
               ...(timeoutSeconds === undefined ? {} : { timeoutSeconds }),
             },
-            // kitshn 3 exec.run has no stdin.
-            stdin: Stream.empty,
+            // exec.run starts after stdin ended, so a terminal would hold it forever.
+            stdin: process.stdin.isTTY ? Stream.empty : stdio.stdin,
             stdout: writeTo(process.stdout),
             stderr: writeTo(process.stderr),
           });

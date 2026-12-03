@@ -7,19 +7,25 @@ import type { McpProviderSessionConfig } from "./mcpSession.ts";
  */
 export const THREAD_CREDENTIAL_ENDPOINT_ENV = "T3_ACP_MCP_ENDPOINT";
 export const THREAD_CREDENTIAL_AUTHORIZATION_ENV = "T3_ACP_MCP_AUTHORIZATION";
-/** A kitshn 3 attestation of the thread subject, which the kitshn CLI sends as `X-Kitshn-Attest`. */
+/**
+ * A kitshn 3 attestation of the thread subject, which the kitshn CLI sends as `X-Kitshn-Attest`.
+ * T3 sets it to "" in agent shells: the CLI reads `KITSHN_ATTEST_FILE` only when it is empty.
+ */
 export const KITSHN_ATTEST_ENV = "KITSHN_ATTEST";
+/** A 0600 file that holds the attestation; T3 renews it before it expires, and the CLI reads it on each call. */
+export const KITSHN_ATTEST_FILE_ENV = "KITSHN_ATTEST_FILE";
 
 /** Blanks the names in a child whose environment extends the server's; every reader skips "". */
 export const NO_THREAD_CREDENTIAL = {
   [THREAD_CREDENTIAL_ENDPOINT_ENV]: "",
   [THREAD_CREDENTIAL_AUTHORIZATION_ENV]: "",
   [KITSHN_ATTEST_ENV]: "",
+  [KITSHN_ATTEST_FILE_ENV]: "",
 } as const;
 
 type ThreadCredential = Pick<
   McpProviderSessionConfig,
-  "endpoint" | "authorizationHeader" | "kitshnAttest"
+  "endpoint" | "authorizationHeader" | "kitshnAttestFile"
 >;
 
 export function threadCredentialEnvironment(
@@ -31,7 +37,8 @@ export function threadCredentialEnvironment(
         [THREAD_CREDENTIAL_ENDPOINT_ENV]: session.endpoint,
         [THREAD_CREDENTIAL_AUTHORIZATION_ENV]: session.authorizationHeader,
         // "" without an attestation, so an inherited one never applies.
-        [KITSHN_ATTEST_ENV]: session.kitshnAttest ?? "",
+        [KITSHN_ATTEST_ENV]: "",
+        [KITSHN_ATTEST_FILE_ENV]: session.kitshnAttestFile ?? "",
       };
 }
 
@@ -47,6 +54,7 @@ export function withThreadCredential(
     [THREAD_CREDENTIAL_ENDPOINT_ENV]: _endpoint,
     [THREAD_CREDENTIAL_AUTHORIZATION_ENV]: _authorization,
     [KITSHN_ATTEST_ENV]: _attest,
+    [KITSHN_ATTEST_FILE_ENV]: _attestFile,
     ...rest
   } = environment;
   return { ...rest, ...threadCredentialEnvironment(session) };

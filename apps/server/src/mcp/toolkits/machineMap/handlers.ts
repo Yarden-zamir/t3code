@@ -32,22 +32,25 @@ const refuseMachineCaller = McpInvocationContext.McpInvocationContext.pipe(
 const toFailure = (error: { readonly message: string }) =>
   new OrchestratorMcpFailure({ code: "capability_denied", message: error.message });
 
-/** The subject of a caller without a thread: the owner in a shell (`t3 tool call`). */
-const SHELL_SUBJECT = "shell";
-
-/** K-709: set or clear one key of this machine's part of the T3 settings. */
+/** K-709: set or clear one key of one part of the T3 settings. */
 const setSetting = Effect.fn("MachineMapMcp.setSetting")(function* (
   input: typeof import("./tools.ts").MachinesSetSettingInput.Type,
 ) {
-  yield* refuseMachineCaller;
+  const scope = yield* refuseMachineCaller;
+  // A thread is an agent; `t3 tool call` without a thread credential is the owner in a shell.
+  const by = scope.thread === undefined ? "owner" : "agent";
   yield* (yield* KitshnSettingsSync.KitshnSettingsSync)
-    .setOne({
-      scope: input.scope,
-      key: input.key,
-      value: input.clear === true ? undefined : input.value,
-    })
+    .setOne(
+      {
+        part: input.part,
+        scope: input.scope,
+        key: input.key,
+        value: input.clear === true ? undefined : input.value,
+      },
+      by,
+    )
     .pipe(Effect.mapError(toFailure));
-  return { _tag: "setting", scope: input.scope, key: input.key };
+  return { _tag: "setting", part: input.part, scope: input.scope, key: input.key };
 });
 
 export const layer = McpToolAccess.toLayer(MachineMapToolkit, {
@@ -81,7 +84,7 @@ export const layer = McpToolAccess.toLayer(MachineMapToolkit, {
           type: "call-op",
           op: input.op,
           input: { cardId: input.machineId },
-          subject: threadId === undefined ? SHELL_SUBJECT : KitshnCli.threadSubject(threadId),
+          ...(threadId === undefined ? KitshnCli.SHELL_CLAIM : KitshnCli.threadClaim(threadId)),
         })
         .pipe(Effect.result);
       if (answer._tag === "Success") {

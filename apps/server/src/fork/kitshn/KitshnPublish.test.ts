@@ -18,7 +18,7 @@ interface Run {
   readonly op: string;
   readonly input: unknown;
   readonly body: string | undefined;
-  readonly subject: string;
+  readonly claim: KitshnCli.Claim;
 }
 
 /**
@@ -45,10 +45,10 @@ const setup = (options: { readonly askOn?: string } = {}) =>
     const runs: Array<Run> = [];
     const dependencies = Layer.mergeAll(
       Layer.mock(KitshnCli.KitshnCli)({
-        run: (args, subject) =>
+        run: (args, claim) =>
           Effect.sync(() => {
             const [, op = "", json = "{}", , body] = args;
-            runs.push({ op, input: JSON.parse(json), body, subject });
+            runs.push({ op, input: JSON.parse(json), body, claim });
             if (op === options.askOn) {
               return {
                 exitCode: KitshnCli.ASKED_EXIT_CODE,
@@ -80,7 +80,7 @@ const setup = (options: { readonly askOn?: string } = {}) =>
     return { kitshn, runs, workspace };
   });
 
-const SUBJECT = KitshnCli.threadSubject(threadId);
+const CLAIM = KitshnCli.threadClaim(threadId);
 
 it.layer(NodeServices.layer)("KitshnPublish", (it) => {
   it.effect("publishes a folder as a site card, one file per call, without dot paths", () =>
@@ -98,7 +98,8 @@ it.layer(NodeServices.layer)("KitshnPublish", (it) => {
         updated: false,
         files: 2,
       });
-      expect(runs.every((run) => run.subject === SUBJECT)).toBe(true);
+      expect(runs.every((run) => run.claim.subject === CLAIM.subject)).toBe(true);
+      expect(CLAIM.group).toBe("agents");
       expect(runs.slice(0, 2)).toEqual([
         {
           op: "card.create",
@@ -109,13 +110,13 @@ it.layer(NodeServices.layer)("KitshnPublish", (it) => {
             body: { hostname: "notes.example.com", title: "site" },
           },
           body: undefined,
-          subject: SUBJECT,
+          claim: CLAIM,
         },
         {
           op: "card.set_public",
           input: { cardId: "card-1", public: true },
           body: undefined,
-          subject: SUBJECT,
+          claim: CLAIM,
         },
       ]);
       expect(

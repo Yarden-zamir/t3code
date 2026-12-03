@@ -16,12 +16,68 @@ import * as ServerSettings from "../../serverSettings.ts";
 import * as ForkUpdates from "../ForkUpdates.ts";
 import * as MachineHost from "../machineMap/MachineHost.ts";
 import * as KitshnConnection from "./KitshnConnection.ts";
-import { fakeDaemon } from "./KitshnConnection.testkit.ts";
+import {
+  type FakeDaemonLine,
+  fakeDaemon,
+  TEST_MACHINE_ID,
+  TEST_REGISTERED,
+} from "./KitshnConnection.testkit.ts";
 import * as KitshnProvider from "./KitshnProvider.ts";
 
 const layerTest = ServerConfig.layerTest(process.cwd(), { prefix: "kitshn-provider-" }).pipe(
   Layer.provideMerge(NodeServices.layer),
 );
+
+/** The provider on the fake daemon at `socket`, with the services that it reads. */
+const buildProvider = Effect.fn(function* (options: {
+  readonly socket: string;
+  readonly blockBackgroundNetwork: boolean;
+}) {
+  const config = yield* ServerConfig.ServerConfig;
+  const settings = Context.get(
+    yield* Layer.build(
+      ServerSettings.layerTest({ blockBackgroundNetwork: options.blockBackgroundNetwork }),
+    ),
+    ServerSettings.ServerSettingsService,
+  );
+  const connection = Context.get(
+    yield* Layer.build(KitshnConnection.layer),
+    KitshnConnection.KitshnConnection,
+  );
+  const context = yield* Layer.build(
+    KitshnProvider.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.succeed(KitshnConnection.KitshnConnection, connection),
+          Layer.succeed(ServerSettings.ServerSettingsService, settings),
+          ManagedPolicy.layerTest(),
+          Layer.succeed(ServerConfig.ServerConfig, { ...config, devUrl: undefined, port: 4321 }),
+          Layer.mock(ForkUpdates.ForkUpdates)({ available: false }),
+          Layer.mock(MachineHost.MachineHost)({
+            supportedCommands: () => [],
+            isDesktopCommand: () => false,
+            supervised: true,
+          }),
+          Layer.mock(ServerEnvironment.ServerEnvironment)({
+            getEnvironmentId: Effect.succeed(EnvironmentId.make("environment:kitshn")),
+            getDescriptor: Effect.succeed({
+              environmentId: EnvironmentId.make("environment:kitshn"),
+              label: "studio",
+              platform: { os: "linux", arch: "x64" },
+              serverVersion: "1.2.3",
+              capabilities: { repositoryIdentity: false },
+            }),
+          }),
+        ),
+      ),
+    ),
+  ).pipe(
+    Effect.provideService(HostProcess.Platform, "linux"),
+    Effect.provideService(HostProcess.HomeDirectory, "/home/owner"),
+    Effect.provideService(HostProcess.Environment, { KITSHN_PLUGINS_SOCKET: options.socket }),
+  );
+  return { provider: Context.get(context, KitshnProvider.KitshnProvider), settings, connection };
+});
 
 describe("KitshnProvider", () => {
   it.live(
@@ -33,45 +89,11 @@ describe("KitshnProvider", () => {
           if (line.type === "register") Deferred.doneUnsafe(registered, Effect.void);
           return false;
         });
-        const config = yield* ServerConfig.ServerConfig;
-        // The default of a real install; the test settings layer starts without it.
-        const settings = Context.get(
-          yield* Layer.build(ServerSettings.layerTest({ blockBackgroundNetwork: true })),
-          ServerSettings.ServerSettingsService,
-        );
-        const context = yield* Layer.build(
-          KitshnProvider.layer.pipe(
-            Layer.provide(
-              Layer.mergeAll(
-                KitshnConnection.layer,
-                Layer.succeed(ServerSettings.ServerSettingsService, settings),
-                ManagedPolicy.layerTest(),
-                Layer.succeed(ServerConfig.ServerConfig, { ...config, devUrl: undefined }),
-                Layer.mock(ForkUpdates.ForkUpdates)({ available: false }),
-                Layer.mock(MachineHost.MachineHost)({
-                  supportedCommands: () => [],
-                  isDesktopCommand: () => false,
-                  supervised: true,
-                }),
-                Layer.mock(ServerEnvironment.ServerEnvironment)({
-                  getEnvironmentId: Effect.succeed(EnvironmentId.make("environment:kitshn")),
-                  getDescriptor: Effect.succeed({
-                    environmentId: EnvironmentId.make("environment:kitshn"),
-                    label: "studio",
-                    platform: { os: "linux", arch: "x64" },
-                    serverVersion: "1.2.3",
-                    capabilities: { repositoryIdentity: false },
-                  }),
-                }),
-              ),
-            ),
-          ),
-        ).pipe(
-          Effect.provideService(HostProcess.Platform, "linux"),
-          Effect.provideService(HostProcess.HomeDirectory, "/home/owner"),
-          Effect.provideService(HostProcess.Environment, { KITSHN_PLUGINS_SOCKET: daemon.path }),
-        );
-        const provider = Context.get(context, KitshnProvider.KitshnProvider);
+        const { provider, settings } = yield* buildProvider({
+          socket: daemon.path,
+          // The default of a real install; the test settings layer starts without it.
+          blockBackgroundNetwork: true,
+        });
         yield* Effect.forkScoped(provider.run);
 
         const held = yield* provider.connection.pipe(
@@ -90,4 +112,91 @@ describe("KitshnProvider", () => {
         expect(daemon.received[0]).toMatchObject({ type: "register", plugin: "t3" });
       }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
+
+  it.live("makes a new bare card when kitshn lost the old one, and exposes it as the T3 site", () =>
+    Effect.gen(function* () {
+      const exposed = yield* Deferred.make<FakeDaemonLine>();
+      const daemon = yield* fakeDaemon((line, reply) => {
+        const ok = (data: unknown) => reply({ type: "reply", id: line.id, ok: true, data });
+        switch (line.type) {
+          case "register":
+            // A push before the register reply reaches T3 first.
+            reply({
+              type: "state",
+              blob: { appCardId: "card-old", settings: null, updateChannel: "nightly" },
+              rev: "1",
+              scope: "machine",
+            });
+            ok(TEST_REGISTERED);
+            return true;
+          case "call-op":
+            if (line["op"] === "card.set_data") {
+              reply({
+                type: "reply",
+                id: line.id,
+                ok: false,
+                error: "card.set_data: No card card-old.",
+                code: "not-found",
+              });
+            } else ok({ cardId: "card-new", changeId: "change-1" });
+            return true;
+          case "state-set":
+            ok(null);
+            return true;
+          case "expose":
+            ok(null);
+            Deferred.doneUnsafe(exposed, Effect.succeed(line));
+            return true;
+          default:
+            return false;
+        }
+      });
+      const { provider, connection } = yield* buildProvider({
+        socket: daemon.path,
+        blockBackgroundNetwork: false,
+      });
+      yield* Effect.forkScoped(provider.run);
+
+      expect(yield* Deferred.await(exposed)).toMatchObject({
+        exposures: [
+          {
+            kind: "tunnel",
+            cardId: "card-new",
+            hostname: "t3-studio.example.com",
+            service: { kind: "port", port: 4321 },
+          },
+        ],
+      });
+      const create = daemon.received.find((line) => line["op"] === "card.create");
+      // A bare plugin call: no subject, Private on this machine, not public.
+      expect(create).toMatchObject({
+        input: { kind: "t3-app", roomId: "private", placeId: TEST_MACHINE_ID },
+      });
+      expect(create).not.toHaveProperty("subject");
+      expect(create?.["input"]).not.toHaveProperty("public");
+      expect(daemon.received.find((line) => line.type === "state-set")).toMatchObject({
+        scope: "machine",
+        blob: { appCardId: "card-new" },
+        expectedRev: "1",
+      });
+      const site = yield* connection.siteOrigin.pipe(
+        Stream.filter((origin) => origin !== null),
+        Stream.runHead,
+      );
+      expect(Option.getOrNull(site)).toBe("https://t3-studio.example.com");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+});
+
+describe("siteHostname", () => {
+  it("makes one DNS label of the machine name, or of the machine id without one", () => {
+    const zone = "example.com";
+    expect(
+      KitshnProvider.siteHostname({ machineName: "Sam's MacBook Pro", machineId: "p1", zone }),
+    ).toBe("t3-sam-s-macbook-pro.example.com");
+    expect(KitshnProvider.siteHostname({ machineName: "🙂", machineId: "place_A1", zone })).toBe(
+      "t3-place-a1.example.com",
+    );
+    expect(KitshnProvider.siteLabel(`${"a".repeat(59)} b`)).toBe("a".repeat(59));
+  });
 });

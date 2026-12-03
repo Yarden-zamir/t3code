@@ -1,7 +1,7 @@
 /**
  * Fork: the machine tools. They call the kitshn 3 daemon of this machine. A call of an agent runs
  * as the attested subject of its thread, which holds only the grants that the owner gave it on
- * kitshn. The tool names stay from the machine map. `machine_exec` is the kitshn op `exec.run`.
+ * kitshn. The tool names stay from the machine map. `machine_exec` is the kitshn op `exec.call`.
  */
 import {
   MACHINE_EXEC_MAX_OUTPUT_BYTES,
@@ -52,6 +52,10 @@ const MachinesReadTool = Tool.make("machines_read", {
   .annotate(Tool.Destructive, false);
 
 export const MachinesSetSettingInput = Schema.Struct({
+  part: Schema.Literals(["machine", "shared"]).annotate({
+    description:
+      "machine: this machine's own value, which applies over the shared one. shared: the value of every machine on kitshn. Only the owner sets shared, so an agent thread is refused.",
+  }),
   scope: SettingScope.annotate({
     description: "server: T3 server settings (settings.json). client: settings of all client apps.",
   }),
@@ -66,14 +70,14 @@ export const MachinesSetSettingInput = Schema.Struct({
   ),
   clear: Schema.optionalKey(
     Schema.Boolean.annotate({
-      description: "True removes the value, also when `value` is set.",
+      description: "True removes the value from that part, also when `value` is set.",
     }),
   ),
 });
 
 const MachinesSetSettingTool = Tool.make("machines_set_setting", {
   ...shared,
-  description: `Set or clear one T3 setting of this machine in the state that kitshn keeps for it. The value applies over the settings file of this machine. It cannot change another machine. The result is {"_tag":"setting", scope, key}. ${KITSHN_NOTE}`,
+  description: `Set or clear one T3 setting in the state that kitshn keeps: this machine's own part, or the shared part of every machine. Each machine applies the shared part, then its own part over it. It cannot change the part of another machine. The result is {"_tag":"setting", part, scope, key}. ${KITSHN_NOTE}`,
   parameters: MachinesSetSettingInput,
   success: Schema.Unknown,
 }).annotate(Tool.Destructive, true);
@@ -113,7 +117,7 @@ const MachinesJoinTool = Tool.make("machines_join", {
 
 const MachineExecTool = Tool.make("machine_exec", {
   ...shared,
-  description: `Run a shell command on another machine through kitshn (the op exec.run), as the user of its kitshn daemon; T3 there is not needed, so it can repair T3. Use it for work that needs that machine: logs, builds, git, services. It runs with sh -c, so not on Windows. The calling thread needs the level control on that machine on kitshn, and a live full-access/default caller with orchestration, worktree and pull-requests tool capabilities. When an approver must allow it, the result is outcome "waiting" with proposalId (the kitshn Ask id): tell the user, and send the call again once they allowed it. The call waits for the command, at most the timeout. stdout holds stdout and stderr together; stderr is empty. exitCode is null after a timeout. In a shell, \`t3 machine exec <machine> -- <command>\` streams the output for up to 10 minutes. The result is {machine, outcome ("exited" or "timedOut"), exitCode, signal, stdout, stderr, stdoutTruncated, stderrTruncated, durationMs} or {machine, outcome "waiting", proposalId, message}. stdout keeps ${MACHINE_EXEC_MAX_OUTPUT_BYTES} bytes, then a truncation marker.`,
+  description: `Run a shell command on another machine through kitshn (the op exec.call), as the user of its kitshn daemon; T3 there is not needed, so it can repair T3. Use it for work that needs that machine: logs, builds, git, services. It runs with sh -c, so not on Windows. The calling thread needs the level control on that machine on kitshn, and a live full-access/default caller with orchestration, worktree and pull-requests tool capabilities. When an approver must allow it, the call waits for the answer within the timeout, then runs. If no answer comes in time, the result is outcome "waiting" with proposalId (the kitshn Ask id): tell the user, and send the call again once they allowed it. The call waits for the command, at most the timeout. exitCode is null after a timeout. In a shell, \`t3 machine exec <machine> -- <command>\` streams the output for up to 10 minutes. The result is {machine, outcome ("exited" or "timedOut"), exitCode, signal, stdout, stderr, stdoutTruncated, stderrTruncated, durationMs} or {machine, outcome "waiting", proposalId, message}. stdout and stderr each keep ${MACHINE_EXEC_MAX_OUTPUT_BYTES} bytes, then a truncation marker.`,
   parameters: MachineExecInput,
   success: MachineExecResult,
 }).annotate(Tool.Destructive, true);

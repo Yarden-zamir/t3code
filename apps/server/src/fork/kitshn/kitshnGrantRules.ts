@@ -18,6 +18,9 @@ const APP_LEVELS = { view: "read", use: "standard", control: "admin" } as const 
 >;
 export type AppLevel = (typeof APP_LEVELS)[Level];
 
+/** The card kind of the card of each T3 server. A plugin creates only its own kinds (`t3`, `t3-<name>`). */
+export const APP_CARD_KIND = "t3-app";
+
 /** The key of the app card in `AccessVisitor.levels`. */
 export const APP_RESOURCE_ID = "app";
 
@@ -53,14 +56,13 @@ export const sessionAllowed = (
 };
 
 /**
- * MM-1311: the `https://` origins of the cards in this machine's reach. Their pages are trusted
- * like the explicit list while the link holds. Only a bare host becomes an origin. Known limit: a
- * kitshn peer names no card kind, so every reached card counts, not only T3 cards. Revisit when
- * the peer list names the kind.
+ * MM-1311: the `https://` origins of the T3 app cards in this machine's reach. Their pages are
+ * trusted like the explicit list while the link holds. Only a bare host becomes an origin.
  */
 export const peerOriginsOf = (
-  peers: ReadonlyArray<{ readonly address: string }>,
-): ReadonlyArray<string> => peers.flatMap((peer) => hostOrigin(peer.address) ?? []);
+  peers: ReadonlyArray<{ readonly address: string; readonly kind?: string }>,
+): ReadonlyArray<string> =>
+  peers.flatMap((peer) => (peer.kind === APP_CARD_KIND ? (hostOrigin(peer.address) ?? []) : []));
 
 const hostOrigin = (host: string): string | null => {
   const url = URL.parse(`https://${host}`);

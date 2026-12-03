@@ -244,6 +244,7 @@ import * as ForkUpdates from "./fork/ForkUpdates.ts";
 import * as BackgroundNetwork from "./fork/BackgroundNetwork.ts";
 import * as MachineExec from "./fork/machineMap/MachineExec.ts";
 import * as MachineExecRoute from "./fork/machineMap/machineExecRoute.ts";
+import * as KitshnAttestFiles from "./fork/kitshn/KitshnAttestFiles.ts";
 import * as KitshnCli from "./fork/kitshn/KitshnCli.ts";
 import * as KitshnGrants from "./fork/kitshn/KitshnGrants.ts";
 import * as KitshnConnection from "./fork/kitshn/KitshnConnection.ts";
@@ -703,14 +704,14 @@ const layerScheduledTaskWebhookOrigin = Layer.effect(
   ScheduledTaskWebhookOrigin,
   Effect.gen(function* () {
     const secrets = yield* ServerSecretStore.ServerSecretStore;
+    const kitshn = yield* KitshnConnection.KitshnConnection;
     return Effect.gen(function* () {
       const [relayUrl, tunnelConfig] = yield* Effect.all([
         secrets.get(RELAY_URL_SECRET),
         secrets.get(CLOUD_ENDPOINT_RUNTIME_CONFIG),
       ]).pipe(Effect.orElseSucceed(() => [Option.none(), Option.none()] as const));
-      // Fork. Known limit: kitshn 3 serves no T3 site, because T3 exposes no hostname yet. Revisit
-      // when the T3 card gets a kitshn tunnel exposure.
-      const kitshnSiteOrigin = null;
+      // Fork: a kitshn-joined machine without T3 Connect still has a public site.
+      const kitshnSiteOrigin = Option.getOrNull(yield* Stream.runHead(kitshn.siteOrigin));
       if (Option.isNone(relayUrl) || Option.isNone(tunnelConfig)) {
         return { relayHookBaseUrl: null, kitshnSiteOrigin };
       }
@@ -1591,8 +1592,8 @@ const layerMakeServer = Layer.unwrap(
       Layer.provideMerge(
         McpSessionRegistry.layer.pipe(
           Layer.provide(layerServerEnvironment),
-          // Fork: agents get a kitshn attestation of their thread in KITSHN_ATTEST.
-          Layer.provide(layerKitshnGrants),
+          // Fork: agents get a file of a kitshn attestation of their thread in KITSHN_ATTEST_FILE.
+          Layer.provide(KitshnAttestFiles.layer.pipe(Layer.provide(layerKitshnGrants))),
           Layer.provide(ServerSecretStore.layer),
         ),
       ),

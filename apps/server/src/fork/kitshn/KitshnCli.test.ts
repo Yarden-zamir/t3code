@@ -15,7 +15,7 @@ import { layerKitshnConnection } from "./KitshnConnection.testkit.ts";
 // kitshn may add fields; a source run prints version "dev".
 const KITSHN_3 =
   '{"product":"kitshn","generation":3,"version":"dev","protocol":"3.0.0","added":true}';
-const SUBJECT = KitshnCli.threadSubject("thread-1");
+const CLAIM = KitshnCli.threadClaim("thread-1");
 
 /**
  * Fake `kitshn` files: each answers `version --json` with its own text, and the fake runner records
@@ -105,7 +105,7 @@ const setup = (binaries: {
           LOCALAPPDATA: path.join(base, "local"),
         }),
       );
-    const run = host(cli.run(["op", "files.publish", "{}"], SUBJECT));
+    const run = host(cli.run(["op", "files.publish", "{}"], CLAIM));
     return { run, runs, attested, homeBinary, pathBinaries };
   });
 
@@ -123,13 +123,22 @@ it.layer(NodeServices.layer)("KitshnCli", (it) => {
         [pathBinaries[1], "op"],
         [pathBinaries[1], "op"],
       ]);
-      expect(attested[0]).toMatchObject({ type: "attest", subject: "thread-thread-1" });
+      expect(attested[0]).toMatchObject({
+        type: "attest",
+        subject: "thread-thread-1",
+        group: "agents",
+      });
       // The runner merges `env` over the server env, so a credential there never reaches the probe
       // and the real run gets exactly the attestation of this thread.
-      expect(runs[0]?.env).toEqual({ T3_ACP_MCP_AUTHORIZATION: "", KITSHN_ATTEST: "" });
+      expect(runs[0]?.env).toEqual({
+        T3_ACP_MCP_AUTHORIZATION: "",
+        KITSHN_ATTEST: "",
+        KITSHN_ATTEST_FILE: "",
+      });
       expect(runs[2]?.env).toEqual({
         T3_ACP_MCP_AUTHORIZATION: "",
         KITSHN_ATTEST: "attested-token",
+        KITSHN_ATTEST_FILE: "",
       });
     }),
   );

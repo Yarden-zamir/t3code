@@ -136,7 +136,7 @@ const make = Effect.gen(function* () {
     const output = yield* cli
       .run(
         ["op", name, json, ...(body === undefined ? [] : ["--body", body])],
-        KitshnCli.threadSubject(threadId),
+        KitshnCli.threadClaim(threadId),
       )
       .pipe(Effect.mapError((error) => fail("refused", error.message)));
     if (output.exitCode === KitshnCli.ASKED_EXIT_CODE) {

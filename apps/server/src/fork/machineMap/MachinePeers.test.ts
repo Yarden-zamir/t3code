@@ -45,21 +45,33 @@ function kitshnLinkTarget(
   return { target };
 }
 
-const peer = (machineId: string) => ({
+const peer = (machineId: string, level: "view" | "use" | "control" = "control") => ({
   cardId: `card-${machineId}`,
   machineId,
   address: `t3-${machineId}.example.com`,
+  kind: "t3-app",
+  level,
 });
 
 describe("linkTargets", () => {
-  it("links each peer card with full access, named by its address", () => {
-    expect(linkTargets([peer("vps")])).toEqual([
+  it("links each T3 app card with the access of its level, named by its address", () => {
+    expect(linkTargets([peer("vps"), peer("nas", "view")])).toEqual([
       {
         machine: { id: "vps", name: "t3-vps.example.com" },
         origin: "http://link/card-vps",
         access: "full-access",
       },
+      {
+        machine: { id: "nas", name: "t3-nas.example.com" },
+        origin: "http://link/card-nas",
+        access: "read-only",
+      },
     ]);
+  });
+
+  it("skips a card of another kind and a peer that names no level", () => {
+    const { level: _level, ...noLevel } = peer("old");
+    expect(linkTargets([{ ...peer("site"), kind: "site" }, noLevel])).toEqual([]);
   });
 
   it("builds an origin that the kitshn link proxy routes to the address of the card", () => {

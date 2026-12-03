@@ -27,14 +27,32 @@ const PLUGIN_NAME = "t3";
 export const LEVELS = ["view", "use", "control"] as const;
 export type Level = (typeof LEVELS)[number];
 
-/** Path A: a card on another machine that this machine reaches, and the address of its exposure. */
+/**
+ * Path A: a card on another machine that this machine reaches, and the address of its exposure.
+ * kitshn sends `kind` and `level` optional on the wire; a peer without them is no T3 link.
+ */
 export const Peer = Schema.Struct({
   cardId: Schema.String,
   /** The id of the other machine's `place` card. */
   machineId: Schema.String,
   address: Schema.String,
+  kind: Schema.optionalKey(Schema.String),
+  /** The highest level that this machine holds on the card with no Ask. */
+  level: Schema.optionalKey(Schema.Literals(LEVELS)),
 });
 export type Peer = typeof Peer.Type;
+
+/** `machine` state belongs to this machine; `shared` state to the plugin on every machine. */
+export const StateScope = Schema.Literals(["machine", "shared"]);
+export type StateScope = typeof StateScope.Type;
+
+/** A tunnel exposure of a card of this plugin: kitshn routes `hostname` to the local port. */
+export interface TunnelExposure {
+  readonly kind: "tunnel";
+  readonly cardId: string;
+  readonly hostname: string;
+  readonly service: { readonly kind: "port"; readonly port: number };
+}
 
 const Caller = Schema.Struct({
   leafId: Schema.String,
@@ -55,6 +73,8 @@ const ReplyError = Schema.Struct({
   error: Schema.String,
   /** A `call-op` that made an Ask. */
   askId: Schema.optionalKey(Schema.String),
+  /** The op error code of kitshn, such as `not-found`, `refused` or `paused`. */
+  code: Schema.optionalKey(Schema.String),
 });
 
 /** The messages from the daemon that are no reply: the pushes. */
@@ -82,6 +102,8 @@ export const DaemonEvent = Schema.Union([
     type: Schema.Literal("state"),
     blob: Schema.Unknown,
     rev: Schema.NullOr(Schema.String),
+    /** A message without `scope` means `machine`. */
+    scope: Schema.optionalKey(StateScope),
   }),
 ]);
 export type DaemonEvent = typeof DaemonEvent.Type;
@@ -95,6 +117,15 @@ export const Registered = Schema.Struct({
   protocol: Schema.String,
   linkSocket: Schema.String,
   peers: Schema.Array(Peer),
+  /** The id of this machine's `place` card. */
+  machineId: Schema.String,
+  /**
+   * The title of this machine's `place` card. Known limit (kitshn): a rename reaches T3 at the
+   * next connection.
+   */
+  machineName: Schema.String,
+  /** The DNS zone of tunnel exposures; null before the daemon connected to kitshn once. */
+  zone: Schema.NullOr(Schema.String),
 });
 export type Registered = typeof Registered.Type;
 
@@ -116,13 +147,23 @@ const REPLIES = {
   attest: Schema.Struct({ token: Schema.String, exp: Schema.Number, externalId: Schema.String }),
   "state-set": Schema.Unknown,
   "call-op": Schema.Unknown,
-  /** `machineId` is the id of this machine's `place` card. */
-  status: Schema.Struct({ connected: Schema.Boolean, machineId: Schema.String }),
+  /** `answer` is null while the Ask waits; `state` is `pending`, `approved`, `denied` or `expired`. */
+  "ask-status": Schema.Struct({
+    id: Schema.String,
+    state: Schema.String,
+    answer: Schema.NullOr(
+      Schema.Struct({ by: Schema.String, duration: Schema.NullOr(Schema.String) }),
+    ),
+    expiresAt: Schema.Number,
+  }),
+  expose: Schema.Unknown,
 } as const;
+
+/** The attested subjects of T3 agents join the kitshn Member set `<placeId>/t3:agents`. */
+export const AGENTS_GROUP = "agents";
 
 /** The requests that T3 sends, without their `id`. */
 export type Request =
-  | { readonly type: "status" }
   | {
       readonly type: "check";
       readonly cardId: string;
@@ -134,9 +175,16 @@ export type Request =
       readonly type: "attest";
       readonly subject: string;
       readonly labels?: Readonly<Record<string, string>>;
+      /** The first call of a new subject puts it in the Member set `<placeId>/t3:<group>`. */
+      readonly group?: typeof AGENTS_GROUP;
       readonly ttlMs?: number;
     }
-  | { readonly type: "state-set"; readonly blob: unknown; readonly expectedRev?: string | null }
+  | {
+      readonly type: "state-set";
+      readonly blob: unknown;
+      readonly expectedRev?: string | null;
+      readonly scope: StateScope;
+    }
   | {
       readonly type: "call-op";
       readonly op: string;
@@ -144,8 +192,13 @@ export type Request =
       /** With a subject, the call runs as that attested subject alone; without, as the machine. */
       readonly subject?: string;
       readonly labels?: Readonly<Record<string, string>>;
+      readonly group?: typeof AGENTS_GROUP;
       readonly reason?: string;
-    };
+    }
+  /** Reads an Ask that a `call-op` made, as `subject` when it is set. */
+  | { readonly type: "ask-status"; readonly askId: string; readonly subject?: string }
+  /** The whole list of tunnel exposures of this plugin. */
+  | { readonly type: "expose"; readonly exposures: ReadonlyArray<TunnelExposure> };
 export type ReplyOf<T extends Request["type"]> = (typeof REPLIES)[T]["Type"];
 
 /** The answer of T3 to an `op` of the daemon. */
@@ -153,10 +206,17 @@ export type OpResult =
   | { readonly ok: true; readonly data: unknown }
   | { readonly ok: false; readonly error: string };
 
-/** Why a request to kitshn got no answer. `askId`: the call waits for an approver. */
+/**
+ * Why a request to kitshn got no answer. `askId`: the call waits for an approver. `code`: the op
+ * error code of kitshn, such as `not-found`.
+ */
 export class KitshnRequestError extends Schema.TaggedError<KitshnRequestError>()(
   "KitshnRequestError",
-  { message: Schema.String, askId: Schema.optional(Schema.String) },
+  {
+    message: Schema.String,
+    askId: Schema.optional(Schema.String),
+    code: Schema.optional(Schema.String),
+  },
 ) {}
 
 // The daemon answers local requests itself; a `call-op` waits for kitshn, whose machine ops take
@@ -177,8 +237,6 @@ export interface Answers {
 
 export interface LiveConnection extends Answers {
   readonly registered: Registered;
-  /** The id of this machine's `place` card. */
-  readonly machineId: string;
   readonly request: SendRequest;
 }
 
@@ -197,7 +255,6 @@ export interface RegisterInput {
 }
 
 const decodeRegistered = Schema.decodeUnknownEffect(Registered);
-const decodeStatus = Schema.decodeUnknownEffect(REPLIES.status);
 
 /**
  * One plugin socket connection, registered as `t3`. Every push goes to `onEvent` in order, also
@@ -269,6 +326,7 @@ export const connectSession = Effect.fn("KitshnConnection.connectSession")(funct
           new KitshnRequestError({
             message: message.error,
             ...(message.askId === undefined ? {} : { askId: message.askId }),
+            ...(message.code === undefined ? {} : { code: message.code }),
           }),
         );
   });
@@ -306,27 +364,22 @@ export const connectSession = Effect.fn("KitshnConnection.connectSession")(funct
       ),
     ),
   );
-  const status = yield* request({ type: "status" }).pipe(
-    Effect.flatMap((data) =>
-      decodeStatus(data).pipe(
-        Effect.mapError(
-          () =>
-            new KitshnRequestError({ message: "kitshn answered status with an unknown shape." }),
-        ),
-      ),
-    ),
-  );
   return {
     ...answers,
     registered,
-    machineId: status.machineId,
     request,
     closed: Deferred.await(closed),
   } satisfies Session;
 });
 
-const NOT_CONNECTED =
-  "This server has no connection to kitshn. It needs kitshn 3 on this machine, joined to kitshn, with its daemon running.";
+/**
+ * How a daemon of another OS user lets T3 connect (kitshn `docs/v3/architecture.md` §1.4): the
+ * daemon gives its socket a group, and T3 runs as a member of that group.
+ */
+export const SOCKET_GROUP_HINT =
+  "When the kitshn daemon runs as another OS user, set KITSHN_PLUGINS_SOCKET_GROUP on the daemon to a group of the T3 user, and set KITSHN_PLUGINS_SOCKET for T3 to the socket path of the daemon.";
+
+const NOT_CONNECTED = `This server has no connection to kitshn. It needs kitshn 3 on this machine, joined to kitshn, with its daemon running. ${SOCKET_GROUP_HINT}`;
 
 export class KitshnConnection extends Context.Service<
   KitshnConnection,
@@ -347,10 +400,17 @@ export class KitshnConnection extends Context.Service<
     ) => Effect.Effect<ReplyOf<R["type"]>, KitshnRequestError>;
     /** The id of this server's `t3-app` card, for `check`; null before kitshn made it. */
     readonly appCardId: Effect.Effect<string | null>;
+    /**
+     * The `https://` origin of the T3 site, which the app card's tunnel exposure serves, then each
+     * change; null while the daemon has no exposure of T3.
+     */
+    readonly siteOrigin: Stream.Stream<string | null>;
     /** `KitshnProvider` only: the connection that registered, or null when it closed. */
     readonly attach: (live: LiveConnection | null) => Effect.Effect<void>;
     /** `KitshnProvider` only. */
     readonly setAppCardId: (cardId: string | null) => Effect.Effect<void>;
+    /** `KitshnProvider` only. */
+    readonly setSiteOrigin: (origin: string | null) => Effect.Effect<void>;
     readonly publish: (event: DaemonEvent) => Effect.Effect<void>;
   }
 >()("t3/fork/kitshn/KitshnConnection") {}
@@ -360,6 +420,7 @@ export const make = Effect.gen(function* () {
   const events = yield* PubSub.unbounded<DaemonEvent>();
   let grantsEpoch = 0;
   let appCardId: string | null = null;
+  const siteOrigin = yield* SubscriptionRef.make<string | null>(null);
 
   const request = Effect.fn("KitshnConnection.request")(function* <R extends Request>(input: R) {
     const connection = yield* SubscriptionRef.get(live);
@@ -383,6 +444,10 @@ export const make = Effect.gen(function* () {
     subscribe: PubSub.subscribe(events),
     request,
     appCardId: Effect.sync(() => appCardId),
+    siteOrigin: SubscriptionRef.changes(siteOrigin),
+    setSiteOrigin: Effect.fn("KitshnConnection.setSiteOrigin")((origin: string | null) =>
+      SubscriptionRef.set(siteOrigin, origin),
+    ),
     setAppCardId: Effect.fn("KitshnConnection.setAppCardId")((cardId: string | null) =>
       Effect.sync(() => {
         // A new card has no answers yet, so the cached ones are old.

@@ -6,6 +6,7 @@
  */
 import {
   KITSHN_ATTEST_ENV,
+  KITSHN_ATTEST_FILE_ENV,
   THREAD_CREDENTIAL_AUTHORIZATION_ENV,
 } from "@t3tools/provider-core/server/forkThreadCredential";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -26,7 +27,11 @@ const KITSHN_HOME_PATH = [".local", "bin", "kitshn"] as const;
 const DEFAULT_RUN_TIMEOUT = Duration.seconds(150);
 const VERSION_TIMEOUT = "30 seconds";
 // The server env can hold the credentials of an agent shell that started it; kitshn skips "".
-const NO_CREDENTIAL = { [THREAD_CREDENTIAL_AUTHORIZATION_ENV]: "", [KITSHN_ATTEST_ENV]: "" };
+const NO_CREDENTIAL = {
+  [THREAD_CREDENTIAL_AUTHORIZATION_ENV]: "",
+  [KITSHN_ATTEST_ENV]: "",
+  [KITSHN_ATTEST_FILE_ENV]: "",
+};
 
 /** kitshn `EXIT.asked`: the op waits for an approver, and stderr names the /ask link. */
 export const ASKED_EXIT_CODE = 3;
@@ -40,8 +45,21 @@ const Kitshn3Version = Schema.Struct({
 });
 const decodeKitshn3Version = Schema.decodeUnknownOption(Schema.fromJsonString(Kitshn3Version));
 
-/** The thread subject of an attestation: no `/` and no whitespace (kitshn core/attest.ts). */
-export const threadSubject = (threadId: string) => `thread-${threadId}`;
+/** Who a kitshn call acts as: an attested subject, and the Member set that its first call joins. */
+export interface Claim {
+  /** No `/` and no whitespace (kitshn core/attest.ts). */
+  readonly subject: string;
+  readonly group?: typeof KitshnConnection.AGENTS_GROUP;
+}
+
+/** An agent thread: kitshn puts its leaf in the Member set `<placeId>/t3:agents`. */
+export const threadClaim = (threadId: string): Claim => ({
+  subject: `thread-${threadId}`,
+  group: KitshnConnection.AGENTS_GROUP,
+});
+
+/** The owner in a shell (`t3 tool call` without a thread credential): no agent. */
+export const SHELL_CLAIM: Claim = { subject: "shell" };
 
 /** The last stderr line that is not empty. */
 export const lastLine = (stderr: string) =>
@@ -88,10 +106,10 @@ export interface KitshnCliRunOptions {
 export class KitshnCli extends Context.Service<
   KitshnCli,
   {
-    /** Runs `kitshn <args>` as the attested `subject`. A timeout fails. */
+    /** Runs `kitshn <args>` as the attested subject of `claim`. A timeout fails. */
     readonly run: (
       args: ReadonlyArray<string>,
-      subject: string,
+      claim: Claim,
       options?: KitshnCliRunOptions,
     ) => Effect.Effect<KitshnCliOutput, KitshnCliError | KitshnConnection.KitshnRequestError>;
     /**
@@ -220,12 +238,12 @@ const make = Effect.gen(function* () {
 
   const run: KitshnCli["Service"]["run"] = Effect.fn("KitshnCli.run")(function* (
     args,
-    subject,
+    claim,
     options = {},
   ) {
     const command = yield* binary;
     const ttlMs = Duration.toMillis(options.timeout ?? DEFAULT_RUN_TIMEOUT) + 60_000;
-    const { token } = yield* kitshn.request({ type: "attest", subject, ttlMs });
+    const { token } = yield* kitshn.request({ type: "attest", ...claim, ttlMs });
     return yield* spawn(command, args, { ...NO_CREDENTIAL, [KITSHN_ATTEST_ENV]: token }, options);
   });
 
