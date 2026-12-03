@@ -6,10 +6,9 @@ import { visibilityParentKey } from "@t3tools/client-runtime/state/threads";
 import * as Option from "effect/Option";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { T } from "gt-react";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 
 import ChatView from "./ChatView";
-import { ForkTerminalThreadScreen } from "./ForkTerminalThreadScreen";
 import { BackgroundThreadContext, HiddenThreadContext } from "./chat/backgroundThread";
 import { leaveMissingRoute, useSettleNavigationTraverse } from "../forkNavigationHistory";
 import { Button } from "./ui/button";
@@ -32,6 +31,12 @@ import {
   resolveThreadRouteRenderState,
   type ThreadRouteTarget,
 } from "../threadRoutes";
+
+const ForkTerminalThreadScreen = lazy(() =>
+  import("./ForkTerminalThreadScreen").then((module) => ({
+    default: module.ForkTerminalThreadScreen,
+  })),
+);
 
 /**
  * Keeps the family of an open thread the shell leaves out (an older settled thread) in the shell
@@ -236,10 +241,12 @@ export function ThreadRouteView({
     // Fork: a terminal thread has its own screen and never mounts ChatView.
     if (renderState === "ready" || renderState === "loading") {
       view = (
-        <ForkTerminalThreadScreen
-          key={scopedThreadKey(target.threadRef)}
-          threadRef={target.threadRef}
-        />
+        <Suspense fallback={null}>
+          <ForkTerminalThreadScreen
+            key={scopedThreadKey(target.threadRef)}
+            threadRef={target.threadRef}
+          />
+        </Suspense>
       );
     }
   } else if (offShellBlocked) {

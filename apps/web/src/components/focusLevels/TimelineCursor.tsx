@@ -1,16 +1,10 @@
-import {
-  type AssistantCitation,
-  type ClientSettings,
-  MessageId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { type AssistantCitation, MessageId, type ScopedThreadRef } from "@t3tools/contracts";
 import type { LegendListRef } from "@legendapp/list/react";
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import {
   type AssistantCitationSourceAnchor,
   captureAssistantTextRange,
 } from "~/lib/assistantTextSelection";
-import { useClientSettings } from "../../hooks/useSettings";
 import { toastManager } from "../ui/toast";
 import { useForkCopyMessageLink } from "../chat/ForkCopyMessageLink";
 import { useForkToggleMessagePin } from "../chat/ForkMessagePins";
@@ -36,7 +30,6 @@ const ROW_CONTENT_SELECTOR = "[data-assistant-citation-source], [data-user-messa
 /** Leaves this much of the timeline above or below the cursor when it scrolls into view. */
 const SCROLL_MARGIN_PX = 32;
 const MOUNT_WAIT_FRAMES = 12;
-const selectKeyboardFocusLevels = (settings: ClientSettings) => settings.keyboardFocusLevels;
 
 interface Unit {
   /** Null for a text unit, a sentence or a code line, which has no deeper units. */
@@ -224,14 +217,13 @@ export function TimelineCursor(props: {
     latest.current = { ...props, copyMessageLink, toggleMessagePin };
   });
 
-  const enabled = useClientSettings(selectKeyboardFocusLevels);
-  // While the setting is on, the scroller takes focus for the timeline level, outside the tab
-  // order. Like the selection toolbar, it waits for the viewport.
+  // The parent mounts the cursor only while `keyboardFocusLevels` is on. The scroller takes
+  // focus for the timeline level, outside the tab order. It waits for the viewport.
   useEffect(() => {
     const scroller = asHtmlElement(
       props.viewport ? props.listRef.current?.getScrollableNode() : null,
     );
-    if (!scroller || !enabled) return;
+    if (!scroller) return;
     const addedTabIndex = !scroller.hasAttribute("tabindex");
     if (addedTabIndex) scroller.tabIndex = -1;
     scroller.dataset.timelineScroller = "";
@@ -239,13 +231,13 @@ export function TimelineCursor(props: {
       if (addedTabIndex) scroller.removeAttribute("tabindex");
       delete scroller.dataset.timelineScroller;
     };
-  }, [props.viewport, props.listRef, enabled]);
+  }, [props.viewport, props.listRef]);
 
   const hasViewport = props.viewport !== null;
   const environmentId = props.threadRef?.environmentId;
   const threadId = props.threadRef?.threadId;
   useEffect(() => {
-    if (!hasViewport || !enabled) return;
+    if (!hasViewport) return;
     let cursor: Cursor | null = null;
     const rowIds = () => latest.current.rows.map((row) => row.id);
     const scroller = () => {
@@ -684,7 +676,7 @@ export function TimelineCursor(props: {
       document.removeEventListener("selectionchange", onSelectionChange);
       paint(null);
     };
-  }, [hasViewport, enabled, environmentId, threadId]);
+  }, [hasViewport, environmentId, threadId]);
 
   return null;
 }
