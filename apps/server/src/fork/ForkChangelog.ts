@@ -25,6 +25,8 @@ import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 
+import * as BackgroundNetwork from "./BackgroundNetwork.ts";
+
 import {
   GitHubCompare,
   GitHubPullRequests,
@@ -273,9 +275,11 @@ export const layer = Layer.effect(
   ForkChangelog,
   Effect.gen(function* () {
     const changelog = yield* make;
+    const backgroundNetwork = yield* BackgroundNetwork.make;
     // A cached range costs nothing, so each round asks GitHub only for the release list and for
-    // releases published since the last round.
-    yield* warmReleaseChanges(changelog).pipe(
+    // releases published since the last round. No user action starts it, so the block applies.
+    yield* backgroundNetwork.allows("appUpdates").pipe(
+      Effect.flatMap((allowed) => (allowed ? warmReleaseChanges(changelog) : Effect.void)),
       Effect.repeat(Schedule.spaced("30 minutes")),
       Effect.forkScoped,
     );
