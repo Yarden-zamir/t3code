@@ -15,7 +15,6 @@ import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
-import * as Socket from "effect/socket/Socket";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
@@ -223,6 +222,8 @@ export class KitshnRequestError extends Schema.TaggedError<KitshnRequestError>()
 // up to 10 minutes.
 const REQUEST_TIMEOUT = Duration.seconds(30);
 const CALL_OP_TIMEOUT = Duration.minutes(11);
+const OPEN_TIMEOUT = Duration.seconds(5);
+const textEncoder = new TextEncoder();
 
 /** The raw request of a session: its reply data, before the decode of its type. */
 type SendRequest = (request: Request) => Effect.Effect<unknown, KitshnRequestError>;
@@ -266,17 +267,22 @@ export const connectSession = Effect.fn("KitshnConnection.connectSession")(funct
   register: RegisterInput,
   onEvent: (event: DaemonEvent, answers: Answers) => Effect.Effect<void>,
 ) {
-  const socket = yield* NodeSocket.makeNet({ path, openTimeout: Duration.seconds(5) });
+  const socket = yield* NodeSocket.makeNet({ path, openTimeout: OPEN_TIMEOUT });
+  // `makeNet` connects only when the reader opens, and a write before that waits for an open that
+  // a failed connect never gives. Opening here fails at once with the socket error.
+  const reader = yield* socket.reader;
   const writer = yield* socket.writer;
   const pending = new Map<string, Deferred.Deferred<unknown, KitshnRequestError>>();
   const closed = yield* Deferred.make<string>();
   let lastId = 0;
 
+  // A write to a closed socket can wait without end, so the close ends the write.
   const write = (message: object) =>
     writer.write(`${JSON.stringify(message)}\n`).pipe(
       Effect.catch((error) =>
         Deferred.succeed(closed, `the kitshn socket refused a write: ${error.message}`),
       ),
+      Effect.raceFirst(Deferred.await(closed)),
       Effect.asVoid,
     );
 
@@ -287,9 +293,8 @@ export const connectSession = Effect.fn("KitshnConnection.connectSession")(funct
     const id = `t${++lastId}`;
     const reply = yield* Deferred.make<unknown, KitshnRequestError>();
     pending.set(id, reply);
-    yield* write({ ...message, id });
     const answered = yield* Effect.raceFirst(
-      Deferred.await(reply),
+      write({ ...message, id }).pipe(Effect.andThen(Deferred.await(reply))),
       Deferred.await(closed).pipe(
         Effect.flatMap((reason) => new KitshnRequestError({ message: reason })),
       ),
@@ -331,7 +336,9 @@ export const connectSession = Effect.fn("KitshnConnection.connectSession")(funct
         );
   });
 
-  yield* Socket.toStream(socket).pipe(
+  yield* Stream.fromEffectRepeat(reader.pull).pipe(
+    Stream.flattenIterable,
+    Stream.map((chunk) => (typeof chunk === "string" ? textEncoder.encode(chunk) : chunk)),
     Stream.decodeText,
     Stream.splitLines,
     Stream.runForEach(handleLine),

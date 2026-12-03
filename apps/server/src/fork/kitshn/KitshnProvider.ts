@@ -17,6 +17,7 @@ import * as Predicate from "effect/Predicate";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import type * as Socket from "effect/socket/Socket";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
@@ -221,10 +222,10 @@ const pluginsSocketPath = (input: {
  * True when the socket file exists but its mode refuses this OS user: a socket of another OS user
  * refuses T3 unless T3 is in the socket's group.
  */
-const isAccessDenied = (error: unknown): boolean =>
-  Predicate.hasProperty(error, "cause") &&
-  Predicate.hasProperty(error.cause, "code") &&
-  error.cause.code === "EACCES";
+const isAccessDenied = (error: Socket.SocketError): boolean =>
+  error.reason._tag === "SocketOpenError" &&
+  Predicate.hasProperty(error.reason.cause, "code") &&
+  error.reason.cause.code === "EACCES";
 
 const CUT_NOTE = "\n[cut at 64 KiB]";
 // MachineHost redacts the diagnostics at the source, which the machine map portal shares.
@@ -575,7 +576,7 @@ const make = Effect.gen(function* () {
         Effect.forever,
         Effect.forkScoped,
       );
-      return { ended: yield* session.closed, registered: true };
+      return { ended: yield* session.closed, registered: true, defect: undefined };
     }),
   ).pipe(
     Effect.catch((error) =>
@@ -587,6 +588,15 @@ const make = Effect.gen(function* () {
               ? `T3 may not open the kitshn socket at ${socketPath}. ${KitshnConnection.SOCKET_GROUP_HINT}`
               : `no kitshn daemon at ${socketPath}`,
         registered: false,
+        defect: undefined,
+      }),
+    ),
+    // A bug must not end the provider for the life of the server: it logs and tries again.
+    Effect.catchDefect((defect) =>
+      Effect.succeed({
+        ended: `T3 failed while it connected to kitshn: ${defect instanceof Error ? defect.message : String(defect)}`,
+        registered: false,
+        defect,
       }),
     ),
   );
@@ -601,14 +611,16 @@ const make = Effect.gen(function* () {
     let failures = 0;
     let lastEnded = "";
     while (true) {
-      const { ended, registered } = yield* connectOnce;
+      const { ended, registered, defect } = yield* connectOnce;
       failures = registered ? 0 : failures + 1;
       const delay = retryDelay(failures);
       const message = `kitshn provider: ${ended}. It tries again in ${Duration.format(delay)}.`;
       // A machine without kitshn says the same thing on each try; log it once.
       yield* ended === lastEnded && !registered
         ? Effect.logDebug(message)
-        : Effect.logInfo(message);
+        : defect === undefined
+          ? Effect.logInfo(message)
+          : Effect.logWarning(message, { cause: defect });
       lastEnded = ended;
       yield* SubscriptionRef.set(connection, { status: "connecting", detail: ended });
       yield* Effect.sleep(delay);

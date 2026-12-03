@@ -129,6 +129,19 @@ describe("KitshnConnection.connectSession", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.live("fails at once with the socket error when no daemon listens at the path", () =>
+    Effect.gen(function* () {
+      const daemon = yield* fakeDaemon();
+      yield* daemon.stop;
+      const error = yield* KitshnConnection.connectSession(
+        daemon.path,
+        REGISTER,
+        () => Effect.void,
+      ).pipe(Effect.flip);
+      expect(error).toMatchObject({ _tag: "SocketError", reason: { cause: { code: "ENOENT" } } });
+    }).pipe(Effect.scoped),
+  );
+
   it.live("completes closed when the daemon closes, and fails a request that waits", () =>
     Effect.gen(function* () {
       const daemon = yield* fakeDaemon((line) => line.type === "attest");

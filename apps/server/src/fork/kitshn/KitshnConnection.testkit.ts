@@ -40,25 +40,31 @@ export type FakeDaemonLine = Record<string, unknown> & {
 /**
  * A fake kitshn 3 daemon on a real Unix socket (kitshn packages/daemon/src/v3/protocol.ts).
  * `answer` gets each line of the plugin and a reply function, and returns true when it answered.
- * Otherwise the fake answers `register` like the daemon.
+ * Otherwise the fake answers `register` like the daemon. `path` reuses the socket path of a
+ * stopped fake, as a restarted daemon does. `stop` ends every connection and removes the socket.
  */
 export const fakeDaemon = (
   answer: (line: FakeDaemonLine, reply: (message: object) => void) => boolean = () => false,
+  options: { readonly path?: string } = {},
 ) =>
   Effect.acquireRelease(
     Effect.callback<{
       readonly path: string;
       readonly received: Array<FakeDaemonLine>;
       readonly socket: Promise<NodeNet.Socket>;
+      readonly stop: Effect.Effect<void>;
     }>((resume) => {
-      const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "k3-"));
-      const path = NodePath.join(dir, "plugins.sock");
+      const path =
+        options.path ??
+        NodePath.join(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "k3-")), "plugins.sock");
       const received: Array<FakeDaemonLine> = [];
+      const clients = new Set<NodeNet.Socket>();
       let connected: (socket: NodeNet.Socket) => void = () => undefined;
       const socket = new Promise<NodeNet.Socket>((resolve) => {
         connected = resolve;
       });
       const server = NodeNet.createServer((client) => {
+        clients.add(client);
         connected(client);
         // T3 ends its side when the test scope closes; Linux reports that as a reset.
         client.on("error", () => undefined);
@@ -84,10 +90,16 @@ export const fakeDaemon = (
           }
         });
       });
-      server.listen(path, () => resume(Effect.succeed({ path, received, socket })));
+      const stop = Effect.callback<void>((resumeStop) => {
+        for (const client of clients) client.destroy();
+        // A listening Unix socket server removes its path when it closes.
+        if (server.listening) server.close(() => resumeStop(Effect.void));
+        else resumeStop(Effect.void);
+      });
+      server.listen(path, () => resume(Effect.succeed({ path, received, socket, stop })));
       return Effect.sync(() => server.close());
     }),
-    () => Effect.void,
+    (daemon) => daemon.stop,
   );
 
 /** The daemon's `check` at one level: one answer for each set of identity headers and level. */
