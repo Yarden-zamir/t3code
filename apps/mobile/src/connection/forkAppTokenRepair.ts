@@ -13,7 +13,10 @@ import {
   requestHeaderOrigin,
   routeHttpBaseUrl,
 } from "@t3tools/client-runtime/connection";
-import { readDeviceMachines } from "@t3tools/client-runtime/fork/deviceInvite";
+import {
+  DEVICE_INVITES_SUPPORTED,
+  readDeviceMachines,
+} from "@t3tools/client-runtime/fork/deviceInvite";
 import { deviceMachinesUrl, type EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -138,6 +141,8 @@ function disabledByRepair(): ReadonlySet<EnvironmentId> {
 
 export const layer = Layer.effectDiscard(
   Effect.gen(function* () {
+    // The repair reads the device machine list of kitshn, which needs kitshn 3 support.
+    if (!DEVICE_INVITES_SUPPORTED) return;
     const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
     const onboarding = yield* ConnectionOnboarding.ConnectionOnboarding;
     const syncRequests = yield* Queue.sliding<void>(1);

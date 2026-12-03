@@ -247,7 +247,7 @@ Settings > Machines shows how to join this machine to kitshn, and the kitshn set
 
 ### Device invites
 
-🔴 **Needs kitshn 3 support:** device invites are off. The invite and machine list routes of kitshn (`/join/device`, `/device/machines`) still list only kitshn 2 `t3.app` cards, and a T3 server on kitshn 3 makes a `t3-app` card. The desktop row, the `t3code://join-device` link and the phone paste show "Device invites need kitshn 3 support", and the desktop app does not read the machine list. Revisit when kitshn 3 lists `t3-app` cards for a device. The text below describes the feature as it works on kitshn 2.
+🔴 **Needs kitshn 3 support:** device invites are off. The invite and machine list routes of kitshn (`/join/device`, `/device/machines`) still list only kitshn 2 `t3.app` cards, and a T3 server on kitshn 3 makes a `t3-app` card. The desktop row, the `t3code://join-device` link and the phone paste show "Device invites need kitshn 3 support", and neither the desktop app nor the phone reads the machine list. A phone does not pair again by itself, and Settings > Fork has no App token section. Revisit when kitshn 3 lists `t3-app` cards for a device. The text below describes the feature as it works on kitshn 2.
 
 A phone or a desktop app joins kitshn with its own device token (K-1601). On the kitshn map, "Add device" gives a one-time link `https://<kitshn>/join/device#code=…`. It works once and expires after 15 minutes.
 

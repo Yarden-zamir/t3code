@@ -3,6 +3,7 @@
  * machine list from the portal now (MM-914), so a machine that gained access pairs at once.
  */
 import { useAtomValue } from "@effect/atom-react";
+import { DEVICE_INVITES_SUPPORTED } from "@t3tools/client-runtime/fork/deviceInvite";
 import { AsyncResult } from "effect/reactivity";
 
 import { ListActionRow } from "../../components/ui/ListActionRow";
@@ -13,7 +14,8 @@ import { SettingsSection } from "./components/SettingsSection";
 export function AppTokenSettingsSection() {
   const preferences = useAtomValue(mobilePreferencesAtom);
   const client = AsyncResult.isSuccess(preferences) ? preferences.value.appTokenClient : undefined;
-  if (client === undefined) return null;
+  // "Refresh machines" reads the device machine list of kitshn, which needs kitshn 3 support.
+  if (client === undefined || !DEVICE_INVITES_SUPPORTED) return null;
   return (
     <SettingsSection
       title="App token"
