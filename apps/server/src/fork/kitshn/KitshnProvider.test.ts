@@ -32,11 +32,15 @@ const layerTest = ServerConfig.layerTest(process.cwd(), { prefix: "kitshn-provid
 const buildProvider = Effect.fn(function* (options: {
   readonly socket: string;
   readonly blockBackgroundNetwork: boolean;
+  readonly kitshnMcpOAuthAddress?: boolean;
 }) {
   const config = yield* ServerConfig.ServerConfig;
   const settings = Context.get(
     yield* Layer.build(
-      ServerSettings.layerTest({ blockBackgroundNetwork: options.blockBackgroundNetwork }),
+      ServerSettings.layerTest({
+        blockBackgroundNetwork: options.blockBackgroundNetwork,
+        kitshnMcpOAuthAddress: options.kitshnMcpOAuthAddress ?? false,
+      }),
     ),
     ServerSettings.ServerSettingsService,
   );
@@ -113,78 +117,93 @@ describe("KitshnProvider", () => {
       }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
-  it.live("makes a new bare card when kitshn lost the old one, and exposes it as the T3 site", () =>
-    Effect.gen(function* () {
-      const exposed = yield* Deferred.make<FakeDaemonLine>();
-      const daemon = yield* fakeDaemon((line, reply) => {
-        const ok = (data: unknown) => reply({ type: "reply", id: line.id, ok: true, data });
-        switch (line.type) {
-          case "register":
-            // A push before the register reply reaches T3 first.
-            reply({
-              type: "state",
-              blob: { appCardId: "card-old", settings: null, updateChannel: "nightly" },
-              rev: "1",
-              scope: "machine",
-            });
-            ok(TEST_REGISTERED);
-            return true;
-          case "call-op":
-            if (line["op"] === "card.set_data") {
+  it.live.each([
+    { kitshnMcpOAuthAddress: false, hostnames: ["t3-studio.example.com"] },
+    {
+      kitshnMcpOAuthAddress: true,
+      hostnames: ["t3-studio.example.com", "t3-studio-mcp.example.com"],
+    },
+  ])(
+    "makes a new bare card when kitshn lost the old one, and exposes it as the T3 site (MCP OAuth address $kitshnMcpOAuthAddress)",
+    ({ kitshnMcpOAuthAddress, hostnames }) =>
+      Effect.gen(function* () {
+        const exposed = yield* Deferred.make<FakeDaemonLine>();
+        const daemon = yield* fakeDaemon((line, reply) => {
+          const ok = (data: unknown) => reply({ type: "reply", id: line.id, ok: true, data });
+          switch (line.type) {
+            case "register":
+              // A push before the register reply reaches T3 first.
               reply({
-                type: "reply",
-                id: line.id,
-                ok: false,
-                error: "card.set_data: No card card-old.",
-                code: "not-found",
+                type: "state",
+                blob: { appCardId: "card-old", settings: null, updateChannel: "nightly" },
+                rev: "1",
+                scope: "machine",
               });
-            } else ok({ cardId: "card-new", changeId: "change-1" });
-            return true;
-          case "state-set":
-            ok(null);
-            return true;
-          case "expose":
-            ok(null);
-            Deferred.doneUnsafe(exposed, Effect.succeed(line));
-            return true;
-          default:
-            return false;
-        }
-      });
-      const { provider, connection } = yield* buildProvider({
-        socket: daemon.path,
-        blockBackgroundNetwork: false,
-      });
-      yield* Effect.forkScoped(provider.run);
+              ok(TEST_REGISTERED);
+              return true;
+            case "call-op":
+              if (line["op"] === "card.set_data") {
+                reply({
+                  type: "reply",
+                  id: line.id,
+                  ok: false,
+                  error: "card.set_data: No card card-old.",
+                  code: "not-found",
+                });
+              } else ok({ cardId: "card-new", changeId: "change-1" });
+              return true;
+            case "state-set":
+              ok(null);
+              return true;
+            case "expose":
+              ok(null);
+              Deferred.doneUnsafe(exposed, Effect.succeed(line));
+              return true;
+            default:
+              return false;
+          }
+        });
+        const { provider, connection } = yield* buildProvider({
+          socket: daemon.path,
+          blockBackgroundNetwork: false,
+          kitshnMcpOAuthAddress,
+        });
+        yield* Effect.forkScoped(provider.run);
 
-      expect(yield* Deferred.await(exposed)).toMatchObject({
-        exposures: [
-          {
-            kind: "tunnel",
-            cardId: "card-new",
-            hostname: "t3-studio.example.com",
-            service: { kind: "port", port: 4321 },
+        expect(yield* Deferred.await(exposed)).toEqual(
+          expect.objectContaining({
+            exposures: hostnames.map((hostname) => ({
+              kind: "tunnel",
+              cardId: "card-new",
+              hostname,
+              service: { kind: "port", port: 4321 },
+            })),
+          }),
+        );
+        const create = daemon.received.find((line) => line["op"] === "card.create");
+        // A bare plugin call: no subject, Private on this machine, not public. The body pins the
+        // site as the peer address, so a second exposure never becomes it.
+        expect(create).toMatchObject({
+          input: {
+            kind: "t3-app",
+            roomId: "private",
+            placeId: TEST_MACHINE_ID,
+            body: { address: "t3-studio.example.com" },
           },
-        ],
-      });
-      const create = daemon.received.find((line) => line["op"] === "card.create");
-      // A bare plugin call: no subject, Private on this machine, not public.
-      expect(create).toMatchObject({
-        input: { kind: "t3-app", roomId: "private", placeId: TEST_MACHINE_ID },
-      });
-      expect(create).not.toHaveProperty("subject");
-      expect(create?.["input"]).not.toHaveProperty("public");
-      expect(daemon.received.find((line) => line.type === "state-set")).toMatchObject({
-        scope: "machine",
-        blob: { appCardId: "card-new" },
-        expectedRev: "1",
-      });
-      const site = yield* connection.siteOrigin.pipe(
-        Stream.filter((origin) => origin !== null),
-        Stream.runHead,
-      );
-      expect(Option.getOrNull(site)).toBe("https://t3-studio.example.com");
-    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+        });
+        expect(create).not.toHaveProperty("subject");
+        expect(create?.["input"]).not.toHaveProperty("public");
+        expect(daemon.received.find((line) => line.type === "state-set")).toMatchObject({
+          scope: "machine",
+          blob: { appCardId: "card-new" },
+          expectedRev: "1",
+        });
+        const site = yield* connection.siteOrigin.pipe(
+          Stream.filter((origin) => origin !== null),
+          Stream.runHead,
+        );
+        expect(Option.getOrNull(site)).toBe("https://t3-studio.example.com");
+      }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 });
 
@@ -198,5 +217,11 @@ describe("siteHostname", () => {
       "t3-place-a1.example.com",
     );
     expect(KitshnProvider.siteLabel(`${"a".repeat(59)} b`)).toBe("a".repeat(59));
+    // The `-mcp` suffix fits in the same 63-character DNS label.
+    const long = KitshnProvider.siteHostname(
+      { machineName: "a".repeat(70), machineId: "p1", zone },
+      "mcp",
+    );
+    expect(long).toBe(`t3-${"a".repeat(56)}-mcp.example.com`);
   });
 });

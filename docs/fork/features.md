@@ -177,6 +177,14 @@ The server exposes its `t3-app` card on `t3-<machine name>.<zone>` through the t
 - **Limits:** two machines with the same name get the same hostname. kitshn keeps the first exposure and drops the other, and T3 does not hear of it. Revisit when kitshn names a hostname for a plugin card or reports the kept exposures.
 - **Limits:** the tunnel reaches `localhost:<port>` of the server. A server that listens only on another address is not reachable.
 
+### MCP OAuth address
+
+An MCP client that signs in with OAuth, such as the Codex app on a phone, cannot do the Cloudflare Access login. With this setting on, kitshn also exposes the `t3-app` card on `t3-<machine name>-mcp.<zone>`, with the same port and the same card grants. The site hostname stays the address of the machine for other machines and for Access logins. Add the second address to the client as `https://t3-<machine name>-mcp.<zone>/mcp`.
+
+- **Setting:** `kitshnMcpOAuthAddress` (server setting, off by default, local to each machine). Settings > Machines > kitshn > "MCP OAuth address". Agents call `t3_environment_preferences_update` with `kitshnMcpOAuthAddress: true`. Off removes the second exposure.
+- **Setup:** kitshn puts an Access app in front of the second hostname too, and kitshn 3 has no bypass paths on an exposure. Set up the Cloudflare Access bypass for these paths of the second hostname yourself: `/mcp`, `/oauth/mcp/register`, `/oauth/mcp/token`, `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource/mcp`. Do not change the Access app that kitshn made, because kitshn overwrites it.
+- **Limits:** a change of the setting reaches kitshn on the next card refresh, within 15 seconds.
+
 ### Access from kitshn
 
 The kitshn grants on the `t3-app` card decide who gets in through Cloudflare Access: people, device tokens and other machines. For each new visitor, the server asks the daemon `check` at control, then use, then view. The first allowed level is the visitor's. View gives `read`, use gives `standard` and control gives `admin`.

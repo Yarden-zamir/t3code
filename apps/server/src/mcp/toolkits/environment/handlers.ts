@@ -28,6 +28,7 @@ export function preferences(settings: ServerSettings) {
     enableProviderUpdateChecks,
     blockBackgroundNetwork,
     backgroundNetworkOverrides,
+    kitshnMcpOAuthAddress,
     backgroundActivity,
     sourceControlWritingStyle,
   } = settings;
@@ -38,6 +39,7 @@ export function preferences(settings: ServerSettings) {
     enableProviderUpdateChecks,
     blockBackgroundNetwork,
     backgroundNetworkOverrides,
+    kitshnMcpOAuthAddress,
     backgroundActivity: { profile: backgroundActivity.profile },
     sourceControlWritingStyle: {
       ...sourceControlWritingStyle,

@@ -82,6 +82,7 @@ const FORK_PAGE_ROWS: Record<
   sidebarTabs: { notListed: "Content that the user builds in the sidebar." },
   keybindingSync: "keybinding-sync",
   environmentLabelFromMachineMap: "environment-label-from-machine-map",
+  kitshnMcpOAuthAddress: "kitshn-mcp-oauth-address",
   previewLocalServerGroups: "preview-local-server-groups",
   mobilePublishedThemes: "mobile-published-themes",
   mobileNewThreadProject: "mobile-new-thread-project",
@@ -104,6 +105,7 @@ const KEPT_BY_RESTORE: Partial<Record<ForkSettingKey, string>> = {
   pinnedMessages: "User data, like project scripts.",
   sidebarTabs: "Content that the user built, like keybindings.",
   threadCardLayouts: "Content that the user built, like keybindings.",
+  kitshnMcpOAuthAddress: "Access, like tunnel pairing: the owner sets up its Access bypass.",
 };
 
 const forkSettingKeys = [
