@@ -10,6 +10,7 @@ import * as Exit from "effect/Exit";
 import * as Hash from "effect/Hash";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Scope from "effect/Scope";
 import {
   IssueOperationError,
   IssueTrackerKind,
@@ -58,6 +59,7 @@ import { parseUrl } from "@t3tools/shared/url";
 import * as IssueTrackerBindings from "../persistence/IssueTrackerBindings.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
+import { makeStaleWhileRevalidate } from "../environment/staleWhileRevalidate.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import * as IssueTrackerRegistry from "./IssueTrackerRegistry.ts";
 
@@ -66,17 +68,21 @@ const SCOPE_CONCURRENCY = 4;
 // Every client polls linked issues; one shared read per window keeps them off the tracker's quota.
 const DETAIL_CACHE_TTL = Duration.seconds(30);
 const DETAIL_CACHE_CAPACITY = 512;
+/** Filter choices change rarely, and a Jira read costs several requests per scope. */
+const CANDIDATES_TTL = Duration.minutes(5);
+// One entry per tracker account and scope; raise it if a server binds more scopes than this.
+const CANDIDATES_CACHE_CAPACITY = 128;
 
 /** Equal by `key` alone, so the cache can run the read it carries on a miss. */
-class DetailRead implements Equal.Equal {
+class KeyedRead<A> implements Equal.Equal {
   readonly key: string;
-  readonly lookup: Effect.Effect<TrackerIssueDetail, IssueError>;
-  constructor(key: string, lookup: Effect.Effect<TrackerIssueDetail, IssueError>) {
+  readonly lookup: Effect.Effect<A, IssueError>;
+  constructor(key: string, lookup: Effect.Effect<A, IssueError>) {
     this.key = key;
     this.lookup = lookup;
   }
   [Equal.symbol](that: unknown): boolean {
-    return that instanceof DetailRead && that.key === this.key;
+    return that instanceof KeyedRead && that.key === this.key;
   }
   [Hash.symbol](): number {
     return Hash.string(this.key);
@@ -244,13 +250,23 @@ const make = Effect.gen(function* () {
   const projects = yield* ProjectService.ProjectService;
   const repositoryIdentities = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
   const bindings = yield* IssueTrackerBindings.IssueTrackerBindingsRepository;
-  const details = yield* Cache.makeWith((read: DetailRead) => read.lookup, {
+  const details = yield* Cache.makeWith((read: KeyedRead<TrackerIssueDetail>) => read.lookup, {
     capacity: DETAIL_CACHE_CAPACITY,
     timeToLive: (exit) => (Exit.isSuccess(exit) ? DETAIL_CACHE_TTL : Duration.zero),
   });
+  const serviceScope = yield* Effect.scope;
+  // Projects that share a scope (19 projects on one Jira project) share one read; the stale
+  // answer is served while a newer one loads.
+  const candidateReads = yield* Cache.makeWith(
+    (read: KeyedRead<IssueCandidates>) =>
+      makeStaleWhileRevalidate(read.lookup, CANDIDATES_TTL).pipe(
+        Effect.provideService(Scope.Scope, serviceScope),
+      ),
+    { capacity: CANDIDATES_CACHE_CAPACITY, timeToLive: () => Duration.infinity },
+  );
   /** After a write, the next read must see it. */
   const invalidateDetail = (project: ProjectTrackerBinding, key: string) =>
-    Cache.invalidate(details, new DetailRead(detailCacheKey(project, key), Effect.never));
+    Cache.invalidate(details, new KeyedRead(detailCacheKey(project, key), Effect.never));
 
   const resolveStandaloneBindings = (
     binding: IssueTrackerProjectBinding | undefined,
@@ -649,7 +665,7 @@ const make = Effect.gen(function* () {
       Effect.flatMap((project) =>
         Cache.get(
           details,
-          new DetailRead(
+          new KeyedRead(
             detailCacheKey(project, input.key),
             project.api
               .getIssue({
@@ -710,21 +726,34 @@ const make = Effect.gen(function* () {
       ),
     );
 
+  const readCandidates = (
+    project: SupportedProject,
+    listCandidates: NonNullable<IssueTrackerApi["listCandidates"]>,
+    query: string | undefined,
+  ) => {
+    const read = listCandidates({
+      cwd: project.project.workspaceRoot,
+      host: project.host,
+      scope: project.scope,
+      ...(query === undefined ? {} : { query }),
+    }).pipe(Effect.mapError(toIssueError("candidates")));
+    // A people search is typed by one user, so only the unfiltered answer is shared.
+    return query === undefined
+      ? Cache.get(candidateReads, new KeyedRead(detailCacheKey(project, "candidates"), read)).pipe(
+          Effect.flatten,
+        )
+      : read;
+  };
+
   const candidates: IssueService["Service"]["candidates"] = (input) =>
     requireProject(input).pipe(
-      Effect.flatMap((project) =>
-        project.api.listCandidates === undefined ||
-        !(project.api.capabilities.labels || project.api.capabilities.assignees)
+      Effect.flatMap((project) => {
+        const listCandidates = project.api.listCandidates;
+        return listCandidates === undefined ||
+          !(project.api.capabilities.labels || project.api.capabilities.assignees)
           ? Effect.fail(unsupported("candidates", "labels or assignees"))
-          : project.api
-              .listCandidates({
-                cwd: project.project.workspaceRoot,
-                host: project.host,
-                scope: project.scope,
-                ...(input.query?.trim() ? { query: input.query.trim() } : {}),
-              })
-              .pipe(Effect.mapError(toIssueError("candidates"))),
-      ),
+          : readCandidates(project, listCandidates, input.query?.trim() || undefined);
+      }),
     );
 
   const create: IssueService["Service"]["create"] = (input) =>
