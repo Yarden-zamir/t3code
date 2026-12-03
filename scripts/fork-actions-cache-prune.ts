@@ -74,7 +74,9 @@ if (import.meta.main) {
     ]),
   );
   const stale = staleEntries(entries);
-  console.log(`${entries.length} caches on ${MAIN_REF}, ${stale.length} replaced by a newer entry.`);
+  console.log(
+    `${entries.length} caches on ${MAIN_REF}, ${stale.length} replaced by a newer entry.`,
+  );
   for (const entry of stale) {
     console.log(`${values["dry-run"] ? "would delete" : "delete"} ${entry.id} ${entry.key}`);
     if (!values["dry-run"]) gh(["cache", "delete", String(entry.id)]);
