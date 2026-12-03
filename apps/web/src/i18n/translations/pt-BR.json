@@ -2874,6 +2874,16 @@
   "65dacd78e64ee408": "Este navegador não consegue decodificar o stream deste dispositivo (WebCodecs indisponível).",
   "d3136d981487784d": "Seu DNS ou firewall pode estar bloqueando o T3 Connect. Tente outra rede, como outro Wi-Fi ou dados móveis.",
   "6fe2a1d2cdd2b639": "Ele pode estar sobrecarregado, em repouso ou fora da rede.",
+  "a6121a4af917d0da": "Usage telemetry",
+  "5481dfbf3140d4c7": "Automatic update checks of T3 Code",
+  "020824888e851b6b": "Provider update checks and model and price lists",
+  "a467a086c942bed5": "T3 Connect tunnel and sign-in at start",
+  "e719ae0a5d4ec534": "kitshn registration at start",
+  "424a026ad13b3f05": ["Blocked. Set by your organization's policy (", ["organization"], ")."],
+  "71c064a6d0dcbd22": "Blocked, set here",
+  "80e83aebd3fa18a2": "Blocked, follows the switch above",
+  "08e8703522ee8501": "Allowed, set here",
+  "71c32bed9ecb9557": "Allowed, follows the switch above",
   "94bf1f38fc8b649e": [["host"], " não confirmou a mensagem em 60 segundos."],
   "43f8b64a91308514": "URL do Git",
   "6e7f53f8debf9323": "URL",
@@ -3050,8 +3060,8 @@
   "e64a058cde21bcdc": "Atualize o cliente e o servidor para versões compatíveis.",
   "2682ac8c9cb59733": "Falha no envio. Toque para tentar novamente.",
   "e8e07f50232cd188": "0 bytes",
-  "afdd4f7405c2b82b": [["size"], " MB"],
   "355422b3b11276a5": [["size"], " KB"],
+  "afdd4f7405c2b82b": [["size"], " MB"],
   "de748d475a22455f": [["count"], " MB"],
   "6cb5e268412dbce5": [["count"], " KB"],
   "8393d630bdc22274": [
@@ -6695,6 +6705,11 @@
   "08ee131f304c3cfa": "Commit",
   "7a5d1c9379d91c1d": "Último turno",
   "44ef16f15cee8fc2": "Pasta do projeto",
+  "e1672565cc9545a3": "Carregando o diff da chamada de ferramenta...",
+  "fe4b289ff5686116": "Carregando o diff do checkpoint...",
+  "8fa199f02cb1cd36": "Carregando alterações sem commit...",
+  "77db329b7ed9ed27": "Carregando commit...",
+  "3f0383fb3807f7e0": "Carregando alterações...",
   "6a04fa75dce373d6": "O conteúdo dos arquivos do diff não está disponível para esta seleção.",
   "9f481f15058d36fd": ["Escopo do diff: ", ["scope"]],
   "796b2a85a59aadcf": ["Abrir commit ", ["sha"]],
@@ -6754,11 +6769,6 @@
     " deles."
   ],
   "89a9b0978998f956": "Conteúdo vazio.",
-  "e1672565cc9545a3": "Carregando o diff da chamada de ferramenta...",
-  "fe4b289ff5686116": "Carregando o diff do checkpoint...",
-  "8fa199f02cb1cd36": "Carregando alterações sem commit...",
-  "77db329b7ed9ed27": "Carregando commit...",
-  "3f0383fb3807f7e0": "Carregando alterações...",
   "86baff2955934c9e": "Nenhuma alteração líquida nesta seleção.",
   "0c034466ee848dbd": "Nenhum patch disponível para esta seleção.",
   "3305c46717f8dac4": [
@@ -7792,8 +7802,27 @@
   "5bbac0e5afeec779": "Thread atual",
   "e71fe029bb3fd940": ["Message in thread, ", ["title"]],
   "1f5e04895bb5ed00": ["Thread, ", ["title"]],
+  "91dd9851247de1ac": "este ambiente",
+  "02158996aa76f7f1": "Pesquisando…",
+  "4fb8f22ba6bb3b31": "Falha na pesquisa",
   "06bdcfa05cbfd906": "Escolha uma thread",
   "113f80410a1d881b": "Pesquisar threads ou projetos...",
+  "06a8cac168bb5f7d": [
+    "Nenhuma thread ativa em ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Threads de outros ambientes não podem ser vinculadas aqui."
+  ],
+  "250b26e22ab65d29": [
+    "Nenhuma thread ativa corresponde à busca em ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Threads de outros ambientes não podem ser vinculadas aqui."
+  ],
   "2f664754d005d9a7": "Nenhuma thread ativa encontrada.",
   "6095e59daf8ac2d6": "Vinculada",
   "957f597e50409e51": "Thread concluída",
@@ -9775,7 +9804,6 @@
   "02a9a9ff42e37247": "um ambiente vinculado",
   "4004d4b5a854dac4": ["Em ", ["label"], " via ", ["via"], " · Trabalhando"],
   "bff148052d4f9ff3": ["Em ", ["label"], " via ", ["via"]],
-  "91dd9851247de1ac": "este ambiente",
   "6e7b13e85e075f50": ["Conectado a ", ["label"]],
   "1c2c38af6c109fe0": "Este dispositivo está pareado com ele e pode usar suas threads.",
   "e92cc2a7387f69a1": ["Conectando a ", ["label"], "…"],
@@ -10327,6 +10355,10 @@
     ]
   ],
   "0d10fae8b000d03a": ["Responsáveis: ", ["names"]],
+  "d59c97f2a236ec11": ["Parar de acompanhar ", ["key"]],
+  "4686a69291f605d2": ["Acompanhar ", ["key"]],
+  "b0df165134c10e5a": "Acompanhando: o agente acorda quando o status, os responsáveis, os comentários ou as issues filhas mudam. Clique para parar.",
+  "a558d5f709ee9dae": "Acompanhar mudanças: acordar o agente quando esta issue mudar.",
   "42f634397f3960aa": "Mostrar nos detalhes da thread",
   "e3738ef0423ddfe7": "Redefinir para o padrão",
   "6db1a671fe0d556c": "Carga da máquina",
@@ -10552,8 +10584,6 @@
   "eb14f029220a1981": "Dispensar erro",
   "e2dd1df33d37f171": "Limite de uso do ChatGPT atingido",
   "847d9f569fae7112": "Copiar pedido para o administrador",
-  "02158996aa76f7f1": "Pesquisando…",
-  "4fb8f22ba6bb3b31": "Falha na pesquisa",
   "de15a761c845d969": "Resultado anterior",
   "0a64b8e3c2f85eed": "Próximo resultado",
   "a5c773ea160bd33a": "Fechar a localização",
@@ -11021,6 +11051,7 @@
   "6f2675f0185e0a7c": "Gravar novamente",
   "a3edb5a4f8bb2dce": "Dispensar erro da entrada de voz",
   "670c758e070f7814": "Não foi possível listar os microfones. O padrão do sistema continua funcionando.",
+  "fa38abe377bfcea4": "Microfone salvo",
   "2d305326dda2e5da": "Padrão do sistema",
   "0dc5834118cf4447": "Configurar entrada de voz",
   "578735bb1c0efe74": "A entrada de voz está pronta",
@@ -12355,6 +12386,7 @@
   "15c077af28a80771": "Só valores das células. Gráficos, imagens e formatação não são mostrados. Pré-visualização limitada a 250.000 linhas, 1.024 colunas e texto de célula limitado.",
   "05222a2449fdb67e": "Só valores das células. Gráficos, imagens e formatação não são mostrados.",
   "9fd5e1a67eef8abb": "Texto e imagens. O layout e os objetos incorporados podem ser diferentes do original.",
+  "a50be788ea7f39dd": "Esta planilha tem valores além das colunas mostradas na visualização.",
   "4e847c438e6e8535": "Esta planilha está vazia.",
   "1b663256ff527feb": "Não foi possível renderizar este documento do Office.",
   "5cf1904d8d2547e8": "Não foi possível carregar o visualizador do Office.",
@@ -15705,6 +15737,29 @@
   "3943d8479dc44551": "Consulta o estado de energia do host quando nenhum cliente em primeiro plano está ativo.",
   "d13f97c11d2f322b": "Redefinir tudo",
   "cc310b2ec0179edf": "Configurar a atividade em segundo plano",
+  "42a0d343ac4a382b": "T3 Code makes no network contact that you did not start: no telemetry, automatic update checks, T3 Connect or kitshn registration at start. Turns, git, pull requests, a manual update check and paired environments still work. Change single kinds under Advanced.",
+  "f11ea1d411b58b70": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " kind differs from this switch under Advanced."],
+        "other": [["count"], " kinds differ from this switch under Advanced."]
+      }
+    ]
+  ],
+  "99ae4f5d92edca5d": "Reset Block background network contact to default",
+  "f4b4684271138e10": "Block background network contact",
+  "2465899276e08efd": ["Block ", ["label"]],
+  "c67e0bfcb78f9d04": ["Off. Set by your organization's policy (", ["organization"], ")."],
+  "22e154647b7ffbe7": "The desktop app applies a change to sign-in after a restart.",
+  "1de98abf8d45dc4f": {
+    "t": "span",
+    "i": 1,
+    "c": "Off: Block background network contact blocks this."
+  },
+  "52052597203bf57b": "Allow",
+  "886caad640319ba7": "Open setting",
   "f9808ed6776e5b04": "Prefixo fixo",
   "902116e86a4329e5": "Prefixo semântico",
   "696d4f99ef8a6902": "Instruções personalizadas",
@@ -16941,6 +16996,13 @@
   "6a328224de0502b9": "padrão",
   "3a6db4ed8fb7bb53": "Pesquisar fontes…",
   "ea08337bcadd35b4": "Nenhuma fonte encontrada.",
+  "23fe7a63b3d70246": "Added by this fork",
+  "3cc72bad0a14444d": {
+    "t": "span",
+    "i": 1,
+    "c": "Added by this fork"
+  },
+  "ea2963a4c6c6632f": "Open fork features",
   "552e844450a93349": "Os dados do perfil do navegador não estão disponíveis para limpeza.",
   "80015361e96c9fa9": "Sistema",
   "a5e20701f9d2dcdd": "Claro",
@@ -17262,6 +17324,9 @@
   "d3866ead082d14e5": "Adicionar atalho de teclado",
   "d4345c90894a3220": "Abrir keybindings.json",
   "32a19fed76fd66c1": "You cannot change keybindings here.",
+  "6ac983a3b8352dbe": "kitshn also exposes this machine on a second hostname that ends in -mcp, for MCP clients that sign in with OAuth. Set up the Cloudflare Access bypass for its MCP paths yourself.",
+  "bc71baaa5ad620aa": "Reset MCP OAuth address to default",
+  "f5e28c8c13ee5ff0": "Expose an MCP OAuth address",
   "30744965b7824336": "Desativado",
   "67b629d0f2dcabdb": "Quando eu pedir",
   "7649181bd2173f19": "Automático",
@@ -17480,7 +17545,6 @@
   "ad4c0dc7cb149010": "Reiniciar e desativar",
   "6cf55bab5d92fa90": "Reiniciar e ativar",
   "cf6dd5eb5d624b4b": "Microfones, preferido primeiro",
-  "fa38abe377bfcea4": "Microfone salvo",
   "77ed3a8ee4c895f3": ["Mover ", ["name"], " para cima"],
   "efea9381e4240de0": ["Mover ", ["name"], " para baixo"],
   "83cae9e2273bb008": ["Esquecer ", ["name"]],
@@ -18673,7 +18737,6 @@
   ],
   "d75009ff8e9d41d5": "Personalizado",
   "636bd8a40cf879c5": "Herda",
-  "2d2a1869c2187a9b": ["Circle: ", ["name"]],
   "3c99f6570374198e": "Padrão",
   "4a83e6aa0f812ca9": [
     ["summary"],
@@ -18988,7 +19051,6 @@
   "acceecbca182eb36": "Pesquisar checkouts",
   "5e169fb3b957638c": "Escopo de projeto",
   "3a062e698b951ddc": "Projeto indisponível",
-  "318ec78703df61c2": "Applying settings for",
   "4621c679ba854397": [
     {
       "t": "span",
@@ -19147,7 +19209,6 @@
       ]
     }
   ],
-  "7ef8bbcebdf752f9": "for",
   "a8c2b705bbb43a80": "Nenhum resultado encontrado.",
   "9918143fb25b59c9": "Seções de configurações",
   "37f93cf8a394f529": "Pesquisar",
@@ -22279,6 +22340,7 @@
   "0e8e6c1fcc13f183": "Não foi possível desenhar este slide.",
   "b8699141a765d996": "Slide oculto",
   "cc8f5047ecbc7757": "Esta pasta de trabalho não tem planilhas visíveis.",
+  "e89641b1ab544173": "Não foi possível abrir esta planilha.",
   "8884cc0b9558c120": [
     [
       "count",
@@ -22289,7 +22351,6 @@
       }
     ]
   ],
-  "e89641b1ab544173": "Não foi possível abrir esta planilha.",
   "b59e148b58063f63": "Não foi possível desenhar estas células. Tente rolar para outra área.",
   "47c6aaf52712cbf0": "Não foi possível desenhar estas células.",
   "949398bd7daa657e": "Redimensionando pré-visualização...",
