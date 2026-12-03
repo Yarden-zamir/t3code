@@ -1003,10 +1003,11 @@ function WhenClauseControl({
   onChange: (value: KeybindingWhenNode | undefined) => void;
   onValidityChange: (valid: boolean) => void;
 }) {
-  // Closing unmounts the builder, which drops an unparsed draft and keeps the last valid value.
   const gt = useGT();
+  const [openCount, setOpenCount] = useState(0);
   const handleOpenChange = (open: boolean) => {
-    if (!open) onValidityChange(true);
+    if (open) setOpenCount((count) => count + 1);
+    else onValidityChange(true);
   };
 
   return (
@@ -1026,6 +1027,7 @@ function WhenClauseControl({
       </PopoverTrigger>
       <PopoverContent align="start" sideOffset={6}>
         <WhenExpressionBuilder
+          key={openCount}
           value={value}
           variables={variables}
           onChange={onChange}
