@@ -11,6 +11,7 @@ import {
 import type { PullRequestState } from "@t3tools/contracts";
 import { msg } from "gt-react";
 import type { Unresolved } from "~/i18n/messages";
+import type { ContextChipAccentKind } from "~/lib/contextChipAccents";
 
 export const PullRequestGlyph = {
   pullRequest: GitPullRequestArrowIcon,
@@ -28,6 +29,8 @@ export type PullRequestGlyphIcon = (typeof PullRequestGlyph)[keyof typeof PullRe
 
 export interface PullRequestStatePresentation {
   readonly label: string;
+  /** The theme-solved chip color; `toneClassName` paints text in it. */
+  readonly tone: ContextChipAccentKind;
   readonly toneClassName: string;
   readonly Icon: PullRequestGlyphIcon;
 }
@@ -35,22 +38,26 @@ export interface PullRequestStatePresentation {
 export const PULL_REQUEST_STATE_PRESENTATION = {
   open: {
     label: msg({ context: "pull request state" })`Open`,
-    toneClassName: "text-emerald-600 dark:text-emerald-300/90",
+    tone: "pr-open",
+    toneClassName: "text-(--context-chip-pr-open)",
     Icon: PullRequestGlyph.pullRequest,
   },
   draft: {
     label: msg({ context: "pull request state" })`Draft`,
-    toneClassName: "text-zinc-500 dark:text-zinc-400/80",
+    tone: "pr-draft",
+    toneClassName: "text-(--context-chip-pr-draft)",
     Icon: PullRequestGlyph.draft,
   },
   closed: {
     label: msg({ context: "pull request state" })`Closed`,
-    toneClassName: "text-red-600 dark:text-red-300/90",
+    tone: "pr-closed",
+    toneClassName: "text-(--context-chip-pr-closed)",
     Icon: PullRequestGlyph.closed,
   },
   merged: {
     label: msg({ context: "pull request state" })`Merged`,
-    toneClassName: "text-violet-600 dark:text-violet-300/90",
+    tone: "pr-merged",
+    toneClassName: "text-(--context-chip-pr-merged)",
     Icon: PullRequestGlyph.merged,
   },
 } as const satisfies Record<PullRequestState | "draft", Unresolved<PullRequestStatePresentation>>;

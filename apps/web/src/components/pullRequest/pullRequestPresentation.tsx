@@ -92,7 +92,7 @@ function reviewDecisionPresentation(decision: PullRequestReviewDecision) {
       return {
         Icon: UserRoundXIcon,
         label: msg("Changes requested"),
-        toneClassName: "text-amber-600/90 dark:text-amber-400/80",
+        toneClassName: "text-warning-foreground",
       };
     case "review-required":
       return {
@@ -227,17 +227,17 @@ const CHECK_STATUS_PRESENTATION = {
   pending: {
     label: msg({ context: "check status" })`Running`,
     Icon: Spinner,
-    toneClassName: "text-amber-500",
+    toneClassName: "text-warning-foreground",
   },
   "action-required": {
     label: msg("Awaiting action"),
     Icon: CircleDotIcon,
-    toneClassName: "text-amber-600 dark:text-amber-400/90",
+    toneClassName: "text-warning-foreground",
   },
   success: {
     label: msg({ context: "check status" })`Passed`,
     Icon: CircleCheckIcon,
-    toneClassName: "text-emerald-600 dark:text-emerald-300/90",
+    toneClassName: "text-(--context-chip-pr-open)",
   },
   failure: {
     label: msg({ context: "check status" })`Failed`,
@@ -305,7 +305,7 @@ const CHECKS_STATE_PRESENTATION = {
   pending: {
     label: msg("Some checks haven't completed yet"),
     Icon: CircleDotIcon,
-    toneClassName: "text-amber-600 dark:text-amber-400/90",
+    toneClassName: "text-warning-foreground",
   },
 } as const satisfies Record<
   PullRequestChecksState,
@@ -337,7 +337,7 @@ const REVIEW_OUTCOME_PRESENTATION = {
       context: "tooltip: this approval was given before the latest commits were pushed",
     })`Approved earlier changes`,
     Icon: CircleCheckIcon,
-    toneClassName: "text-emerald-600 dark:text-emerald-300/90",
+    toneClassName: "text-(--context-chip-pr-open)",
     ringClassName: "ring-2 ring-emerald-500 dark:ring-emerald-400",
     staleRingClassName:
       "ring-2 ring-[color-mix(in_srgb,var(--color-emerald-500)_35%,var(--background))] dark:ring-[color-mix(in_srgb,var(--color-emerald-400)_35%,var(--background))]",

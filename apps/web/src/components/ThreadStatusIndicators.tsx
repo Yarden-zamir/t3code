@@ -45,6 +45,7 @@ import { useRender } from "@base-ui/react/use-render";
 
 import {
   type ComponentType,
+  type CSSProperties,
   type ReactNode,
   type AnimationEvent,
   type MouseEvent,
@@ -52,6 +53,7 @@ import {
 } from "react";
 
 import { cn } from "../lib/utils";
+import { contextChipColorVariable, type ContextChipAccentKind } from "../lib/contextChipAccents";
 import { Button } from "./ui/button";
 import { revealThreadTerminal } from "../lib/revealThreadTerminal";
 
@@ -99,6 +101,7 @@ import { resolvePullRequestState } from "./pullRequest/pullRequestPresentation";
 
 export interface PrStatusIndicator {
   label: string;
+  tone: ContextChipAccentKind;
   colorClass: string;
   Icon: PullRequestGlyphIcon;
   tooltip: string;
@@ -247,6 +250,8 @@ function linkedPullRequestSnapshotStatus(
 
 export interface ThreadPullRequestBadgePresentation {
   readonly Icon: PullRequestGlyphIcon;
+  /** Null while the state is unknown: the badge paints muted text. */
+  readonly tone: ContextChipAccentKind | null;
   readonly toneClassName: string;
   readonly label: string;
   readonly text: string | number;
@@ -475,6 +480,7 @@ function resolveThreadPullRequestBadgePresentation(
     const aggregate = PULL_REQUEST_STATE_PRESENTATION[badge.state];
     return {
       Icon: PullRequestGlyph.stack,
+      tone: aggregate.tone,
       toneClassName: aggregate.toneClassName,
       label: stackBadgeLabel(
         badge.state,
@@ -503,6 +509,7 @@ function resolveThreadPullRequestBadgePresentation(
     const aggregate = PULL_REQUEST_STATE_PRESENTATION[badge.state];
     return {
       Icon: aggregate.Icon,
+      tone: aggregate.tone,
       toneClassName: aggregate.toneClassName,
       label: moreLinkedBadgeLabel(badge.state, tooltip, badge.others, resolve),
       text: `+${badge.others + 1}`,
@@ -510,6 +517,7 @@ function resolveThreadPullRequestBadgePresentation(
   }
   return {
     Icon: status?.Icon ?? PullRequestGlyph.pullRequest,
+    tone: status?.tone ?? null,
     toneClassName: status?.colorClass ?? "text-muted-foreground",
     label: tooltip,
     text: number,
@@ -615,7 +623,7 @@ function PullRequestBadge({
       key={opensList ? "list" : "link"}
       control={control}
       Icon={presentation.Icon}
-      toneClassName={presentation.toneClassName}
+      tone={presentation.tone}
       text={presentation.text}
       side={side}
     >
@@ -644,25 +652,36 @@ function PullRequestBadge({
 
 type ThreadLinkBadgeSide = "top" | "right";
 
+/**
+ * The trigger carries the state color as `--thread-link-tone` and its name as
+ * `data-thread-link-tone`, so a theme can paint the badge from its meaning.
+ */
 export function ThreadLinkBadge({
   control,
   Icon,
-  toneClassName,
+  tone,
   text,
   side = "top",
   children,
 }: {
   control: ReactElement;
   Icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
-  toneClassName: string;
+  /** Null while the state is unknown: muted text. */
+  tone: ContextChipAccentKind | null;
   text: string | number;
   side?: ThreadLinkBadgeSide | undefined;
   children: ReactNode;
 }) {
+  const toneColor =
+    tone === null ? "var(--muted-foreground)" : `var(${contextChipColorVariable(tone)})`;
   return (
     <PreviewCard>
-      <PreviewCardTrigger render={control}>
-        <span className={cn("contents font-normal text-xs tabular-nums", toneClassName)}>
+      <PreviewCardTrigger
+        render={control}
+        data-thread-link-tone={tone ?? "neutral"}
+        style={{ "--thread-link-tone": toneColor } as CSSProperties}
+      >
+        <span className="contents font-normal text-xs text-(--thread-link-tone) tabular-nums">
           <Icon aria-hidden className="size-3 shrink-0" />
           <span className="max-w-16 truncate">{text}</span>
         </span>
@@ -862,6 +881,7 @@ export function prStatusIndicator(
   );
   return {
     label,
+    tone: state.tone,
     colorClass: state.toneClassName,
     Icon: state.Icon,
     tooltip: resolve(msg`${{ tooltipLead }}: ${{ title: pr.title }}`),

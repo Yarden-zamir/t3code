@@ -139,6 +139,7 @@ import {
   ThreadCardLayoutContent,
   ThreadCardProjectLabel,
   ThreadCardStatusBadge,
+  threadCardStatusLabelProps,
 } from "./threadCardParts";
 import { useThreadShell } from "../../state/entities";
 import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
@@ -981,54 +982,63 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 : gt({ context: "thread status" })`Working`,
           icon: "working" as const,
           className: "text-info-foreground",
+          tone: "info" as const,
         }
       : status === "waiting"
         ? {
             label: gt({ context: "thread status" })`Waiting`,
             icon: "waiting" as const,
             className: "text-muted-foreground",
+            tone: "neutral" as const,
           }
         : status === "approval"
           ? {
               label: gt({ context: "thread status: needs approval" })`Approval`,
               icon: "approval" as const,
               className: "text-warning-foreground",
+              tone: "warning" as const,
             }
           : status === "input"
             ? {
                 label: gt({ context: "thread status: needs user input" })`Input`,
                 icon: "input" as const,
                 className: "text-indigo-600 dark:text-indigo-300",
+                tone: "input" as const,
               }
             : status === "request"
               ? {
                   label: gt({ context: "thread status: guest request" })`Request`,
                   icon: "request" as const,
                   className: "text-guest-foreground",
+                  tone: "guest" as const,
                 }
               : status === "limited"
                 ? {
                     label: gt({ context: "thread status: usage limited" })`Limited`,
                     icon: "failed" as const,
                     className: "text-warning-foreground",
+                    tone: "warning" as const,
                   }
                 : status === "failed"
                   ? {
                       label: gt({ context: "thread status" })`Failed`,
                       icon: "failed" as const,
                       className: "text-error-foreground",
+                      tone: "error" as const,
                     }
                   : isWoke
                     ? {
                         label: gt({ context: "thread status: woke from snooze" })`Woke`,
                         icon: "woke" as const,
                         className: "text-warning-foreground",
+                        tone: "warning" as const,
                       }
                     : isUnread
                       ? {
                           label: gt({ context: "thread status" })`Done`,
                           icon: "done" as const,
                           className: "text-success-foreground",
+                          tone: "success" as const,
                         }
                       : null;
   const topStatus =
@@ -1042,6 +1052,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 : gt`Offline`,
           icon: "connection" as const,
           className: "text-muted-foreground",
+          tone: "neutral" as const,
         }
       : runStatus;
   const isWokeStatus = topStatus?.icon === "woke";
@@ -1403,7 +1414,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         />
       }
       Icon={issueStatus?.Icon ?? IssueGlyph.issue}
-      toneClassName={issueStatus?.toneClassName ?? "text-muted-foreground"}
+      tone={issueStatus?.tone ?? null}
       text={issueCount === 1 ? firstIssue.displayKey.replace(/^#/, "") : `+${issueCount}`}
       side="right"
     >
@@ -1558,7 +1569,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       )}
     >
       <span
-        data-sidebar-status={topStatus?.label}
+        {...threadCardStatusLabelProps(topStatus ?? null)}
         className={cn(
           isWokeStatus && statusInSlot && !pendingSync
             ? "pointer-events-auto"

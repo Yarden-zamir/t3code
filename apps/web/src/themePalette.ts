@@ -795,13 +795,24 @@ export function contextChipVariables(colors: ThemeColors): Readonly<Record<strin
       : canvas;
   };
   const isDark = (color: ThemeRgbColor) => themeRelativeLuminance(color) < 0.179;
-  const messageMatchesCanvas = isDark(onCanvas(colors.messageSurface)) === isDark(canvas);
-  const surfaces = [canvas, onCanvas(colors.surface), onCanvas(colors.surfaceRaised)];
-  if (messageMatchesCanvas) surfaces.push(onCanvas(colors.messageSurface));
-  const contrastOnSurfaces = (color: ThemeRgbColor) =>
+  const contrastOn = (color: ThemeRgbColor, surfaces: ReadonlyArray<ThemeRgbColor>) =>
     Math.min(...surfaces.map((surface) => themeContrastRatio(color, surface)));
-  const blackContrast = contrastOnSurfaces(THEME_BLACK_FOREGROUND);
-  const whiteContrast = contrastOnSurfaces(THEME_WHITE_FOREGROUND);
+  const bestContrastOn = (surfaces: ReadonlyArray<ThemeRgbColor>) =>
+    Math.max(
+      contrastOn(THEME_BLACK_FOREGROUND, surfaces),
+      contrastOn(THEME_WHITE_FOREGROUND, surfaces),
+    );
+  const message = onCanvas(colors.messageSurface);
+  const surfaces = [canvas, onCanvas(colors.surface), onCanvas(colors.surfaceRaised)];
+  // A mid-tone bubble that only black or white can reach would bleach every chip,
+  // so it reads its chips in the bubble's own text color instead.
+  const messageJoinsSolve =
+    isDark(message) === isDark(canvas) &&
+    bestContrastOn([...surfaces, message]) >=
+      Math.min(CONTEXT_CHIP_CONTRAST, bestContrastOn(surfaces));
+  if (messageJoinsSolve) surfaces.push(message);
+  const blackContrast = contrastOn(THEME_BLACK_FOREGROUND, surfaces);
+  const whiteContrast = contrastOn(THEME_WHITE_FOREGROUND, surfaces);
   const direction = blackContrast >= whiteContrast ? "darker" : "lighter";
   const minContrast = Math.min(CONTEXT_CHIP_CONTRAST, Math.max(blackContrast, whiteContrast));
   const accents: Array<[string, string]> = [
@@ -818,7 +829,7 @@ export function contextChipVariables(colors: ThemeColors): Readonly<Record<strin
       return [[variable, themeRgbToHexColor(themeOklchToRgb(solved))]];
     }),
   );
-  if (!messageMatchesCanvas) variables[CONTEXT_CHIP_MESSAGE_VARIABLE] = colors.messageForeground;
+  if (!messageJoinsSolve) variables[CONTEXT_CHIP_MESSAGE_VARIABLE] = colors.messageForeground;
   return variables;
 }
 
