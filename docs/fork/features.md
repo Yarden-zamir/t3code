@@ -330,7 +330,7 @@ A timeline of fork releases and their commits, the upstream commits that fork ma
 - **Ask agent:** opens a thread in the fork project of the same machine, with a changelog chip and a prompt to read and send. The fork project is the first project whose repository is `Yarden-zamir/t3code`, as the only remote or as `origin` beside an `upstream` remote. Without one, the menu shows an error.
 - **Limits:**
   - The server reads GitHub with the GitHub credential of its machine (settings, `GH_TOKEN` or `gh auth login`). Without a credential, the changelog shows the GitHub error.
-  - Each release costs two GitHub requests, so the timeline shows 10 releases first, and "Show older releases" adds 10 more. A range of more than 500 commits stops at 500 with a note. Revisit if GitHub rate limits become a problem.
+  - Each release costs two GitHub requests once: the server keeps the changes of a release while it runs. Every 30 minutes, the server loads the 10 newest releases ahead. The timeline shows 10 releases first, and "Show older releases" adds 10 more. The oldest listed release has no earlier release, so it shows no commits. A range of more than 500 commits stops at 500 with a note.
   - When GitHub does not answer, the update popover shows the release notes instead.
 
 ### Maintainer tools

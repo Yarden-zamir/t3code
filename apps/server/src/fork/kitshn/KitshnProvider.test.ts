@@ -5,6 +5,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
@@ -28,11 +29,21 @@ const layerTest = ServerConfig.layerTest(process.cwd(), { prefix: "kitshn-provid
   Layer.provideMerge(NodeServices.layer),
 );
 
+const DESCRIPTOR = {
+  environmentId: EnvironmentId.make("environment:kitshn"),
+  label: "studio",
+  platform: { os: "linux", arch: "x64" },
+  serverVersion: "1.2.3",
+  capabilities: { repositoryIdentity: false },
+} as const;
+
 /** The provider on the fake daemon at `socket`, with the services that it reads. */
 const buildProvider = Effect.fn(function* (options: {
   readonly socket: string;
   readonly blockBackgroundNetwork: boolean;
   readonly kitshnMcpOAuthAddress?: boolean;
+  /** The environment descriptor; a fixed one by default. */
+  readonly descriptor?: ServerEnvironment.ServerEnvironment["Service"]["getDescriptor"];
 }) {
   const config = yield* ServerConfig.ServerConfig;
   const settings = Context.get(
@@ -64,13 +75,7 @@ const buildProvider = Effect.fn(function* (options: {
           }),
           Layer.mock(ServerEnvironment.ServerEnvironment)({
             getEnvironmentId: Effect.succeed(EnvironmentId.make("environment:kitshn")),
-            getDescriptor: Effect.succeed({
-              environmentId: EnvironmentId.make("environment:kitshn"),
-              label: "studio",
-              platform: { os: "linux", arch: "x64" },
-              serverVersion: "1.2.3",
-              capabilities: { repositoryIdentity: false },
-            }),
+            getDescriptor: options.descriptor ?? Effect.succeed(DESCRIPTOR),
           }),
         ),
       ),
@@ -204,6 +209,73 @@ describe("KitshnProvider", () => {
         );
         expect(Option.getOrNull(site)).toBe("https://t3-studio.example.com");
       }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+});
+
+describe("KitshnProvider reconnect", () => {
+  it.live("keeps trying after a daemon restart and a defect, and shows why it reconnects", () =>
+    Effect.gen(function* () {
+      let broken = false;
+      const first = yield* fakeDaemon();
+      const { provider } = yield* buildProvider({
+        socket: first.path,
+        blockBackgroundNetwork: false,
+        descriptor: Effect.suspend(() =>
+          broken ? Effect.die(new Error("descriptor bug")) : Effect.succeed(DESCRIPTOR),
+        ),
+      });
+      const statusWhere = (matches: (status: KitshnProvider.KitshnConnectionStatus) => boolean) =>
+        provider.connection.pipe(
+          Stream.filter(matches),
+          Stream.runHead,
+          Effect.map(Option.getOrThrow),
+        );
+      yield* Effect.forkScoped(provider.run);
+      yield* statusWhere((status) => status.status === "registered");
+
+      // The daemon restarts: its socket goes, and the next connect of T3 hits a defect.
+      broken = true;
+      yield* first.stop;
+      const failed = yield* statusWhere(
+        (status) =>
+          status.status === "connecting" && status.detail?.includes("descriptor bug") === true,
+      );
+      expect(failed.detail).toContain("descriptor bug");
+
+      broken = false;
+      broken = false;
+      const registered = yield* Deferred.make<void>();
+      yield* fakeDaemon(
+        (line) => {
+          if (line.type === "register") Deferred.doneUnsafe(registered, Effect.void);
+          return false;
+        },
+        { path: first.path },
+      );
+      yield* Deferred.await(registered);
+      yield* statusWhere((status) => status.status === "registered");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.live("names the socket group when T3 may not open the socket of the daemon", () =>
+    Effect.gen(function* () {
+      const daemon = yield* fakeDaemon();
+      yield* (yield* FileSystem.FileSystem).chmod(daemon.path, 0o000);
+      const { provider } = yield* buildProvider({
+        socket: daemon.path,
+        blockBackgroundNetwork: false,
+      });
+      yield* Effect.forkScoped(provider.run);
+      const refused = yield* provider.connection.pipe(
+        Stream.filter((status) => status.detail !== null),
+        Stream.runHead,
+        Effect.map(Option.getOrThrow),
+      );
+      expect(refused).toEqual({
+        status: "connecting",
+        detail: `T3 may not open the kitshn socket at ${daemon.path}. ${KitshnConnection.SOCKET_GROUP_HINT}`,
+      });
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 });
 
