@@ -4872,8 +4872,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 WHERE thread_id = ${threadId} ORDER BY rowid ASC
               `
               : sql<PayloadRow>`
-                -- Megabytes on a long thread, and projectContextHandoffForWire drops both.
-                SELECT json_remove(payload_json, '$.history', '$.delivery') AS payload_json
+                -- Megabytes on a long thread; projectContextHandoffForWire keeps only history counts.
+                SELECT json_replace(
+                  json_remove(payload_json, '$.history.omittedItemIds', '$.delivery'),
+                  '$.history.messages',
+                  json('[]')
+                ) AS payload_json
                 FROM orchestration_v2_projection_context_handoffs AS handoff
                 WHERE handoff.thread_id = ${threadId}
                   AND (

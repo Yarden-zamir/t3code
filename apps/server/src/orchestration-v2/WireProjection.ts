@@ -307,8 +307,17 @@ export function projectTurnItemForDetail(item: OrchestrationV2TurnItem): Orchest
 export function projectContextHandoffForWire(
   handoff: OrchestrationV2ContextHandoff,
 ): OrchestrationV2ContextHandoff {
-  const { history: _history, delivery: _delivery, ...projected } = handoff;
-  return { ...projected, summaryText: "" };
+  const { history, delivery: _delivery, ...projected } = handoff;
+  // Clients show how much a summary left out, so the wire keeps the counts and drops the messages.
+  return {
+    ...projected,
+    summaryText: "",
+    ...(history === undefined
+      ? {}
+      : {
+          history: { messages: [], coverage: history.coverage, omittedItems: history.omittedItems },
+        }),
+  };
 }
 
 export function projectThreadProjectionForWire(
