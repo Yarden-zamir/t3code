@@ -484,7 +484,7 @@ export function ForkTerminalThreadScreen(props: { readonly threadRef: ScopedThre
         layoutControls={panelToggleControls}
         // No composer: the panel offers no comments and no "Add to chat".
         composerDraftTarget={null}
-        configuredPreviewUrls={NO_PROJECT_SCRIPTS}
+        previewScripts={NO_PROJECT_SCRIPTS}
         workspaceMutationId={workspace.mutationId}
         // No composer: previews and terminals offer no "send to chat".
         onSendAnnotation={undefined}
