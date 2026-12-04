@@ -1,6 +1,14 @@
 import { deriveProjectIdentity } from "../../projectIdentity";
 import { ProjectMonogram } from "../ProjectMonogram";
-import type { ProjectIconColor, ProjectIconOverride } from "@t3tools/contracts";
+import {
+  PROVIDER_INSTANCE_IMAGE_ICON_MAX_BYTES,
+  PROVIDER_INSTANCE_IMAGE_ICON_MIME_TYPES,
+  providerInstanceImageIconSrc,
+  type ProjectIconColor,
+  type ProjectIconOverride,
+  type ProviderInstanceCustomIcon,
+  type ProviderInstanceImageIcon,
+} from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
 import { createElement, type ReactNode, useState } from "react";
 import {
@@ -41,32 +49,62 @@ function iconLabel(name: string): string {
     .join(" ");
 }
 
+type PickerTarget =
+  | {
+      readonly current: ProjectIconOverride | null;
+      readonly onSelect: (icon: ProjectIconOverride) => void;
+      readonly allowImage?: false;
+    }
+  | {
+      /** Fork: provider instances also take a small image. */
+      readonly current: ProviderInstanceCustomIcon | null;
+      readonly onSelect: (icon: ProviderInstanceCustomIcon) => void;
+      readonly allowImage: true;
+    };
+
+const isImageMimeType = (type: string): type is ProviderInstanceImageIcon["mimeType"] =>
+  (PROVIDER_INSTANCE_IMAGE_ICON_MIME_TYPES as ReadonlyArray<string>).includes(type);
+
+const IMAGE_MAX_KB = PROVIDER_INSTANCE_IMAGE_ICON_MAX_BYTES / 1024;
+type ImageReadError = "type" | "size" | "read";
+
+const readImageIcon = (file: File): Promise<ProviderInstanceImageIcon | ImageReadError> => {
+  const mimeType = file.type;
+  if (!isImageMimeType(mimeType)) return Promise.resolve("type");
+  if (file.size > PROVIDER_INSTANCE_IMAGE_ICON_MAX_BYTES) return Promise.resolve("size");
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.addEventListener("load", () => {
+      const url = String(reader.result);
+      resolve({ kind: "image", mimeType, data: url.slice(url.indexOf(",") + 1) });
+    });
+    reader.addEventListener("error", () => resolve("read"));
+    reader.readAsDataURL(file);
+  });
+};
+
 export function ProjectIconPickerDialog({
-  current,
   projectName,
   title,
   open,
   onOpenChange,
-  onSelect,
-}: {
-  readonly current: ProjectIconOverride | null;
+  ...target
+}: PickerTarget & {
   readonly projectName: string;
   /** Fork: provider instances reuse this picker for their icon. */
   readonly title?: ReactNode;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
-  readonly onSelect: (icon: ProjectIconOverride) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogPopup className="w-full sm:w-[32rem]">
         {/* The popup mounts per open, so the draft below starts from `current` each time. */}
         <ProjectIconPickerBody
-          current={current}
+          target={target}
           projectName={projectName}
           title={title}
           onClose={() => onOpenChange(false)}
-          onSelect={onSelect}
         />
       </DialogPopup>
     </Dialog>
@@ -74,27 +112,26 @@ export function ProjectIconPickerDialog({
 }
 
 function ProjectIconPickerBody({
-  current,
+  target,
   projectName,
   title,
   onClose,
-  onSelect,
 }: {
-  readonly current: ProjectIconOverride | null;
+  readonly target: PickerTarget;
   readonly projectName: string;
   readonly title: ReactNode | undefined;
   readonly onClose: () => void;
-  readonly onSelect: (icon: ProjectIconOverride) => void;
 }) {
+  const current = target.current;
   const gt = useGT();
   const m = useMessages();
   const automatic = deriveProjectIdentity(projectName);
-  const [mode, setMode] = useState<ProjectIconOverride["kind"]>(current?.kind ?? "lucide");
+  const [mode, setMode] = useState<ProviderInstanceCustomIcon["kind"]>(current?.kind ?? "lucide");
   const [iconName, setIconName] = useState<string>(
     current?.kind === "lucide" ? current.name : DEFAULT_ICON,
   );
   const [color, setColor] = useState<ProjectIconColor>(
-    current && current.kind !== "emoji" ? current.color : automatic.color,
+    current?.kind === "lucide" || current?.kind === "monogram" ? current.color : automatic.color,
   );
   const [letters, setLetters] = useState(
     current?.kind === "monogram" ? current.text : automatic.monogram,
@@ -102,20 +139,32 @@ function ProjectIconPickerBody({
   const [emoji, setEmoji] = useState(current?.kind === "emoji" ? current.emoji : "💻");
   const [query, setQuery] = useState("");
   const [customEmoji, setCustomEmoji] = useState("");
+  const [image, setImage] = useState(current?.kind === "image" ? current : null);
+  const [imageError, setImageError] = useState<ImageReadError | null>(null);
+  const imageErrorText =
+    imageError === "type"
+      ? gt`Choose an SVG, PNG or WebP file.`
+      : imageError === "size"
+        ? gt`The image is larger than ${{ size: IMAGE_MAX_KB }} KB.`
+        : imageError === "read"
+          ? gt`The file could not be read.`
+          : null;
 
   const icons = filterProjectIconNames(query);
   const selectedColorClassName = projectIconColorClassName(color);
   const monogram = letters.normalize("NFKC").trim().toUpperCase();
   const validMonogram = isValidProjectMonogram(monogram);
+  const canSave = mode === "monogram" ? validMonogram : mode === "image" ? image !== null : true;
   const save = () => {
-    if (mode === "monogram" && !validMonogram) return;
-    onSelect(
+    if (!canSave) return;
+    const icon: ProjectIconOverride =
       mode === "monogram"
         ? { kind: "monogram", text: monogram, color }
         : mode === "lucide"
           ? { kind: "lucide", name: iconName, color }
-          : { kind: "emoji", emoji },
-    );
+          : { kind: "emoji", emoji };
+    if (!target.allowImage) target.onSelect(icon);
+    else target.onSelect(mode === "image" && image ? image : icon);
     onClose();
   };
 
@@ -124,7 +173,11 @@ function ProjectIconPickerBody({
       <DialogHeader>
         <DialogTitle>{title ?? <T>Choose project icon</T>}</DialogTitle>
         <DialogDescription>
-          <T>Choose an icon, emoji, or monogram.</T>
+          {target.allowImage ? (
+            <T>Choose an icon, emoji, monogram, or image.</T>
+          ) : (
+            <T>Choose an icon, emoji, or monogram.</T>
+          )}
         </DialogDescription>
       </DialogHeader>
       <DialogPanel className="flex min-h-0 flex-col">
@@ -134,7 +187,13 @@ function ProjectIconPickerBody({
           value={[mode]}
           onValueChange={(next) => {
             const value = next[0];
-            if (value === "lucide" || value === "emoji" || value === "monogram") setMode(value);
+            if (
+              value === "lucide" ||
+              value === "emoji" ||
+              value === "monogram" ||
+              (value === "image" && target.allowImage)
+            )
+              setMode(value);
           }}
         >
           <Toggle value="lucide">
@@ -146,9 +205,14 @@ function ProjectIconPickerBody({
           <Toggle value="monogram">
             <T>Monogram</T>
           </Toggle>
+          {target.allowImage ? (
+            <Toggle value="image">
+              <T>Image</T>
+            </Toggle>
+          ) : null}
         </ToggleGroup>
 
-        {mode !== "emoji" ? (
+        {mode === "lucide" || mode === "monogram" ? (
           <div>
             <div className="mb-2 text-xs font-medium text-muted-foreground">
               <T>Color</T>
@@ -250,6 +314,47 @@ function ProjectIconPickerBody({
               </p>
             </div>
           </div>
+        ) : mode === "image" ? (
+          <div className="flex items-center gap-4 py-2">
+            <div className="flex size-12 shrink-0 items-center justify-center rounded-md border border-border">
+              {image ? (
+                <img
+                  alt={gt`Image preview`}
+                  src={providerInstanceImageIconSrc(image)}
+                  className="size-8 object-contain"
+                />
+              ) : null}
+            </div>
+            <div className="flex-1 space-y-2">
+              <label htmlFor="provider-icon-image" className="text-sm font-medium">
+                <T>Image file</T>
+              </label>
+              <Input
+                id="provider-icon-image"
+                type="file"
+                accept={PROVIDER_INSTANCE_IMAGE_ICON_MIME_TYPES.join(",")}
+                aria-describedby="provider-icon-image-hint"
+                aria-invalid={imageError !== null}
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  if (!file) return;
+                  void readImageIcon(file).then((result) => {
+                    if (typeof result === "string") setImageError(result);
+                    else {
+                      setImage(result);
+                      setImageError(null);
+                    }
+                  });
+                }}
+              />
+              <p
+                id="provider-icon-image-hint"
+                className={cn("text-xs", imageError ? "text-destructive" : "text-muted-foreground")}
+              >
+                {imageErrorText ?? gt`SVG, PNG or WebP, up to ${{ size: IMAGE_MAX_KB }} KB.`}
+              </p>
+            </div>
+          </div>
         ) : (
           <>
             <ScrollArea scrollFade className="max-h-64">
@@ -294,7 +399,7 @@ function ProjectIconPickerBody({
         <Button variant="outline" onClick={onClose}>
           <T>Cancel</T>
         </Button>
-        <Button onClick={save} disabled={mode === "monogram" && !validMonogram}>
+        <Button onClick={save} disabled={!canSave}>
           <T>Save icon</T>
         </Button>
       </DialogFooter>
