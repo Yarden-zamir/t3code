@@ -113,6 +113,8 @@ import {
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { SidebarFolderDrop } from "./sidebar/SidebarFolderDrop";
 import {
+  buildProjectGroups,
+  memberIconFallbacks,
   pickableProjectGroups,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
@@ -921,6 +923,7 @@ function useSidebarLookups() {
   const providerEntriesByEnvironment = useAtomValue(sidebarProviderEntriesAtom);
   const { unsortedProjectGroups, projectGroups } = useSidebarProjectGroupSnapshots();
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
   const threads = useQuietThreadShells();
   // Fork: the sidebar filters. The owner filter and hidden projects narrow the groups that the
   // project scope offers.
@@ -946,6 +949,24 @@ function useSidebarLookups() {
   const projectGroupByScopeKey = new Map(
     projectGroups.map((project) => [project.projectKey, project] as const),
   );
+  // Built from projects alone, not the sidebar's groups, which are rebuilt on every thread update
+  // and would hand every row new arrays.
+  const projectIconFallbacksByKey = new Map(
+    buildProjectGroups({
+      projects,
+      settings: projectGroupingSettings,
+      preferredEnvironmentId: primaryEnvironmentId,
+      groupScratchProjects: true,
+    }).flatMap((group) => {
+      const members = group.members.map((member) => member.project);
+      return members.flatMap((member) => {
+        const fallbacks = memberIconFallbacks(members, group.representative, member);
+        return fallbacks.length > 0
+          ? [[`${member.environmentId}:${member.id}`, fallbacks] as const]
+          : [];
+      });
+    }),
+  );
   const filterLabel = ForkSidebar.makeSidebarFilterLabeler({
     projectNameByKey: new Map(
       projectGroups.map((project) => [project.projectKey, project.displayName] as const),
@@ -964,6 +985,7 @@ function useSidebarLookups() {
     projectByKey,
     projectDisplayNameByKey,
     projectGroupByScopeKey,
+    projectIconFallbacksByKey,
   };
 }
 
@@ -1025,6 +1047,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projectByKey,
     projectDisplayNameByKey,
     projectGroupByScopeKey,
+    projectIconFallbacksByKey,
   } = useSidebarLookups();
   const delegatedUnderParent = useDelegatedUnderParent();
   const router = useRouter();
@@ -3496,6 +3519,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           project={
                             projectByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null
                           }
+                          projectIconFallbacks={projectIconFallbacksByKey.get(
+                            `${thread.environmentId}:${thread.projectId}`,
+                          )}
                           projectDisplayName={
                             projectDisplayNameByKey.get(
                               `${thread.environmentId}:${thread.projectId}`,
@@ -3727,6 +3753,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               projectByKey.get(`${thread.environmentId}:${thread.projectId}`) ??
                               null
                             }
+                            projectIconFallbacks={projectIconFallbacksByKey.get(
+                              `${thread.environmentId}:${thread.projectId}`,
+                            )}
                             projectDisplayName={
                               projectDisplayNameByKey.get(
                                 `${thread.environmentId}:${thread.projectId}`,
@@ -3769,6 +3798,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           terminalLabels={draftTerminalLabels}
                           jumpLabelByDraftId={draftJumpLabelById}
                           projectByKey={projectByKey}
+                          projectIconFallbacksByKey={projectIconFallbacksByKey}
                           projectDisplayNameByKey={projectDisplayNameByKey}
                           routeDraftId={routeDraftIdForRows}
                           layout={rowLayout}
