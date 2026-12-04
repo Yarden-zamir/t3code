@@ -337,6 +337,7 @@ export class ThreadLaunchService extends Context.Service<
       | ThreadLaunchBranchExistsError
       | ThreadLaunchBranchConflictError
       | ThreadLaunchNotRepositoryError
+      | ThreadLaunchRepositoryUnusableError
       | TaskFolderError
     >;
   }

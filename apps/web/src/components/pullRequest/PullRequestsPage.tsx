@@ -1331,8 +1331,7 @@ export function PullRequestsPage() {
     (!querySettled || (showingCarried && listQuery.isPending));
   // Fork: `pullRequestFilters`. The active menu filters show as chips above the list, and
   // the empty list names the filters that emptied it.
-  const filterChipHosts = hosts.length > 0 ? hosts : expectedHosts;
-  const filterChipHost = filterChipHosts.find((entry) => entry.host === search.host);
+  const filterChipHost = hostEntries.find((entry) => entry.host === search.host);
   const resolveLabel = (option: { readonly label: string | Msg } | undefined) =>
     option === undefined ? undefined : resolve(option.label);
   const filterChips = pullRequestFiltersEnabled
@@ -1360,7 +1359,7 @@ export function PullRequestsPage() {
             search.host === undefined
               ? null
               : filterChipHost
-                ? pullRequestHostLabel(filterChipHosts, filterChipHost)
+                ? pullRequestHostLabel(hostEntries, filterChipHost)
                 : search.host,
           review:
             resolveLabel(REVIEW_OPTIONS.find((option) => option.value === search.review)) ?? null,
