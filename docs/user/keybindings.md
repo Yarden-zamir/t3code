@@ -143,6 +143,7 @@ The last matching rule in `keybindings.json` wins, even across different command
 - `thread.stop` (`mod+.`, outside terminals): Interrupts the running turn.
 - `thread.regenerateTitle`: Regenerates the focused thread's title (unbound by default).
 - `thread.nextUnread`: Opens the next unread thread below the current one in the visible sidebar rows, then wraps to the top (unbound by default). It skips collapsed folders and other sidebar tabs.
+- `sideChat.openAsThread` (`mod+alt+o`, outside terminals): Opens the focused side chat, or the side chat tab in the right panel, as a full thread. See [Side chats](./thread-sidebar.md#side-chats).
 - `thread.undo` (`mod+z`): Undoes recent sidebar actions (unpin, settle, snooze, archive, discard draft) within 5 seconds, including consecutive actions of the same kind.
 - `navigation.back` (`mod+[`) / `navigation.forward` (`mod+]`): Moves through visited pages.
 - `chat.new` / `chat.newLocal` / `chat.newWithoutProject` (`mod+alt+n`): Start new threads using your [new-thread defaults](./thread-sidebar.md#start-a-thread) or [without a project](./thread-sidebar.md#start-without-a-project).

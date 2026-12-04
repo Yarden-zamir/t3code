@@ -153,11 +153,13 @@ import {
   useDelegatedUnderParent,
   useHiddenThreadKeys,
   useEnvironmentThreadRefs,
+  readThreadShell,
   useProjects,
   useServerConfigs,
   useVisibleThreadShells,
   waitForProject,
 } from "../state/entities";
+import { runKeybindingCommand } from "../shortcuts/commandRunner";
 import { isShownUnderParent, visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
 import {
   resolveThreadActionProjectRef,
@@ -195,6 +197,7 @@ import {
 import {
   PULL_REQUESTS_PANEL_REF,
   selectActiveRightPanel,
+  selectActiveRightPanelSurface,
   useRightPanelStore,
 } from "../rightPanelStore";
 import { getLatestThreadForProject, sortThreads } from "@t3tools/client-runtime/state/thread-sort";
@@ -563,6 +566,19 @@ function OpenCommandPaletteDialog(props: {
         ? scopeThreadRef(activeThread.environmentId, activeThread.id)
         : null;
   const openPanelPullRequestUrl = useOpenPanelPullRequestUrl(referenceThreadRef);
+  const activePanelSurface = useRightPanelStore((state) =>
+    selectActiveRightPanelSurface(
+      state.byThreadKey,
+      activeThread ? scopeThreadRef(activeThread.environmentId, activeThread.id) : null,
+    ),
+  );
+  // The chat runs the command on itself when it is a side chat, else on its visible side chat tab.
+  const sideChatPromotable =
+    activeThread?.lineage.sideChat === true ||
+    (activeThread != null &&
+      activePanelSurface?.kind === "thread" &&
+      readThreadShell(scopeThreadRef(activeThread.environmentId, activePanelSurface.threadId))
+        ?.lineage.sideChat === true);
   const workflowsReachable = useWorkflowEnvironmentIds().length > 0;
   const activeThreadServerConfig = useServerConfigs().get(
     activeThread?.environmentId ?? ("" as EnvironmentId),
@@ -1840,6 +1856,21 @@ function OpenCommandPaletteDialog(props: {
     }),
   );
   actionItems.push(themeEditorItem);
+
+  if (sideChatPromotable) {
+    actionItems.push({
+      kind: "action",
+      value: "action:side-chat.open-as-thread",
+      searchTerms: ["side chat", "open as thread", "promote", "keep", "full thread", "sidebar"],
+      title: gt`Open side chat as thread`,
+      description: gt`Moves it to the sidebar as its own thread. You cannot undo this.`,
+      icon: <MessageSquareIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "sideChat.openAsThread",
+      run: async () => {
+        runKeybindingCommand("sideChat.openAsThread");
+      },
+    });
+  }
 
   if (environments.some((environment) => environment.serverConfig !== null)) {
     actionItems.push({
