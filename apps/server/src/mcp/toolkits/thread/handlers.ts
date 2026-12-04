@@ -240,6 +240,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
               targetThreadId,
               sourcePoint,
               ...(title === undefined ? {} : { title }),
+              ...(input.sideChat ? { sideChat: true } : {}),
               createdBy: "agent",
               creationSource: "mcp",
             })
