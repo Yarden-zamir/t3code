@@ -456,6 +456,39 @@ const addUsage = (total: Usage, usage: typeof ApiResponse.Type.usage) => {
   total.cacheRead += usage.cache_read_input_tokens ?? 0;
 };
 
+/** The Messages API endpoint that answered a request, or the CLIProxyAPI server. */
+type Served = "primary" | "fallback" | "proxy";
+/**
+ * Tokens one sample spent, by agent and shell simulator. The `fallback` usages are the part the
+ * fallback endpoint served, which costs no API credit. `endpoints` counts Claude requests.
+ */
+type Spent = {
+  readonly usage: Usage;
+  readonly shellUsage: Usage;
+  readonly fallbackUsage: Usage;
+  readonly fallbackShellUsage: Usage;
+  readonly endpoints: Record<Exclude<Served, "proxy">, number>;
+};
+const emptySpent = (): Spent => ({
+  usage: emptyUsage(),
+  shellUsage: emptyUsage(),
+  fallbackUsage: emptyUsage(),
+  fallbackShellUsage: emptyUsage(),
+  endpoints: { primary: 0, fallback: 0 },
+});
+const recordUsage = (
+  spent: Spent,
+  role: "agent" | "shell",
+  served: Served,
+  usage: typeof ApiResponse.Type.usage,
+) => {
+  addUsage(role === "agent" ? spent.usage : spent.shellUsage, usage);
+  if (served === "proxy") return;
+  spent.endpoints[served]++;
+  if (served === "fallback")
+    addUsage(role === "agent" ? spent.fallbackUsage : spent.fallbackShellUsage, usage);
+};
+
 const text = (value: string): Block => ({ type: "text", text: value });
 const reminder = (value: string) => text(`<system-reminder>\n${value}\n</system-reminder>`);
 const valueText = (value: unknown) =>
@@ -1007,7 +1040,7 @@ type Sample = {
   readonly tools: Array<ApiTool>;
   readonly repo: string;
   readonly shell: Array<ShellEntry>;
-  readonly shellUsage: Usage;
+  readonly spent: Spent;
   readonly linked: Set<string>;
   /** The branch PR the agent opened in this sample, which links alone do not prove. */
   openedPullRequest: number | undefined;
@@ -1072,7 +1105,7 @@ export const makeSample = (testCase: McpToolUseCase, base: Base): Sample => {
     tools: [...base.nativeTools],
     repo: testCase.setup.world?.repo ?? "acme/app",
     shell,
-    shellUsage: emptyUsage(),
+    spent: emptySpent(),
     linked: new Set([...urls, ...shell.flatMap(createdPullRequests)]),
     openedByBranch: new Map(),
     forgeChanges: [],
@@ -2104,7 +2137,8 @@ export const mockOutput = (sample: Sample, command: string) =>
     : shellMocksFor(sample, command).find((mock) => new RegExp(mock.match).test(command))?.output;
 
 type Config = {
-  readonly apiKey: string;
+  /** Unset on a Codex run without an Anthropic key: its shell simulator then uses the proxy. */
+  readonly anthropic?: Anthropic;
   readonly model: Model;
   readonly proxy?: { readonly url: string; readonly headers: Readonly<Record<string, string>> };
   readonly effort: string;
@@ -2132,9 +2166,9 @@ const simulate = Effect.fn("evaluateMcpToolUse.simulate")(function* (
   if (output === undefined) {
     const body = shellRequest(sample, call, config.shellModel);
     const response = isPricedModel(config.shellModel)
-      ? yield* callModel(config.apiKey, body, config.apiKey ? undefined : config.proxy)
-      : yield* callCodex(config, shellResponsesRequest(body));
-    addUsage(sample.shellUsage, response.usage);
+      ? yield* callModel(config, body)
+      : { ...(yield* callCodex(config, shellResponsesRequest(body))), served: "proxy" as const };
+    recordUsage(sample.spent, "shell", response.served, response.usage);
     output = shellOutput(response.content);
   }
   if (call.tool === "Bash" && output === "") output = "(Bash completed with no output)";
@@ -2819,7 +2853,8 @@ const callCodex = Effect.fn("evaluateMcpToolUse.callCodex")(function* (
   config: Config,
   body: unknown,
 ) {
-  const raw = yield* postModel("", body, config.proxy, true);
+  if (config.proxy === undefined) return yield* Effect.die(new Error("Codex needs the proxy."));
+  const raw = yield* postModel(config.proxy, body, true).pipe(Effect.orDie);
   const completed = raw
     .split("\n")
     .filter((line) => line.startsWith("data: "))
@@ -2864,10 +2899,18 @@ const RETRY = Schedule.min([Schedule.exponential("2 seconds"), Schedule.spaced("
   Schedule.jittered,
 );
 
+class ModelApiError extends Schema.TaggedError<ModelApiError>()("ModelApiError", {
+  status: Schema.Number,
+  body: Schema.String,
+}) {
+  override get message(): string {
+    return `Model API ${this.status}: ${this.body}`;
+  }
+}
+
 const postModel = Effect.fn("evaluateMcpToolUse.postModel")(function* (
-  apiKey: string,
+  target: { readonly url: string; readonly headers: Readonly<Record<string, string>> },
   body: unknown,
-  proxy?: Config["proxy"],
   responses = false,
 ) {
   const client = (yield* HttpClient.HttpClient).pipe(
@@ -2881,32 +2924,113 @@ const postModel = Effect.fn("evaluateMcpToolUse.postModel")(function* (
       times: 8,
     }),
   );
-  const anthropicUrl = yield* Config.String("T3CODE_EVAL_ANTHROPIC_URL").pipe(
-    Config.withDefault("https://api.anthropic.com/v1"),
-  );
   const response = yield* HttpClientRequest.post(
-    `${(proxy?.url ?? anthropicUrl).replace(/\/+$/, "")}/${responses ? "responses" : "messages"}`,
+    `${target.url.replace(/\/+$/, "")}/${responses ? "responses" : "messages"}`,
   ).pipe(
     HttpClientRequest.setHeaders({
-      ...(apiKey ? { "x-api-key": apiKey } : {}),
       "anthropic-version": "2023-06-01",
       // Claude Code sends this beta for `defer_loading` tools and `tool_reference` results.
       "anthropic-beta": "advanced-tool-use-2025-11-20",
-      ...proxy?.headers,
+      ...target.headers,
     }),
     HttpClientRequest.bodyJson(body),
     Effect.flatMap(client.execute),
   );
   if (response.status !== 200) {
-    const body = yield* response.text;
-    return yield* Effect.die(new Error(`Model API ${response.status}: ${body}`));
+    return yield* new ModelApiError({ status: response.status, body: yield* response.text });
   }
   return yield* response.text;
 });
-const callModel = (apiKey: string, body: unknown, proxy?: Config["proxy"]) =>
-  postModel(apiKey, body, proxy).pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(Schema.fromJsonString(ApiResponse))),
+
+type AnthropicEndpoint = { readonly url: string; readonly apiKey: string };
+/** Where Claude requests go. `active` moves to `fallback` once, for the rest of the run. */
+type Anthropic = {
+  active: "primary" | "fallback";
+  readonly primary?: AnthropicEndpoint;
+  readonly fallback?: AnthropicEndpoint;
+};
+
+const ApiErrorBody = Schema.Struct({
+  error: Schema.Struct({
+    type: Schema.String,
+    message: Schema.optional(Schema.String),
+    details: Schema.optional(
+      Schema.NullOr(Schema.Struct({ error_code: Schema.optional(Schema.String) })),
+    ),
+  }),
+});
+const decodeApiErrorBody = Schema.decodeUnknownOption(Schema.fromJsonString(ApiErrorBody));
+const KEY_ERROR_TYPES = new Set(["authentication_error", "billing_error", "permission_error"]);
+
+/**
+ * Whether a Messages API error means the key cannot pay for or reach the model, so a run moves to
+ * its fallback endpoint. Rate limits (429) and overload (529) are retried instead, except the 429
+ * for a spent monthly cap. Shapes: https://platform.claude.com/docs/en/api/errors
+ */
+export const isKeyFailure = (status: number, body: string) => {
+  if (status === 401 || status === 402 || status === 403) return true;
+  const error = Option.getOrUndefined(decodeApiErrorBody(body))?.error;
+  if (error === undefined) return false;
+  return (
+    KEY_ERROR_TYPES.has(error.type) ||
+    error.details?.error_code === "enforced_spend_limit_reached" ||
+    // A key with no credit gets a plain 400 invalid_request_error; only its message names the cause.
+    (status === 400 && (error.message ?? "").toLowerCase().includes("credit balance is too low"))
   );
+};
+
+const anthropicTarget = (endpoint: AnthropicEndpoint) => ({
+  url: endpoint.url,
+  headers: endpoint.apiKey ? { "x-api-key": endpoint.apiKey } : {},
+});
+
+/** Posts to the active Claude endpoint, and moves the run to the fallback on a key failure. */
+const postClaude = Effect.fn("evaluateMcpToolUse.postClaude")(function* (
+  anthropic: Anthropic,
+  body: unknown,
+) {
+  const { primary, fallback } = anthropic;
+  if (anthropic.active === "primary" && primary !== undefined) {
+    const result = yield* postModel(anthropicTarget(primary), body).pipe(
+      Effect.catchTags({
+        ModelApiError: (error) =>
+          fallback !== undefined && isKeyFailure(error.status, error.body)
+            ? Effect.succeed(error)
+            : Effect.die(error),
+      }),
+      Effect.orDie,
+    );
+    if (typeof result === "string") return { text: result, served: "primary" as const };
+    // Concurrent samples can fail at once; the first one switches the run and logs it.
+    if (anthropic.active === "primary") {
+      anthropic.active = "fallback";
+      yield* Effect.logWarning(
+        `The primary Anthropic endpoint answered ${result.status}, so the rest of the run uses the fallback endpoint.`,
+      );
+    }
+  }
+  if (fallback === undefined) return yield* Effect.die(new Error("No Anthropic endpoint."));
+  const text = yield* postModel(anthropicTarget(fallback), body).pipe(Effect.orDie);
+  return { text, served: "fallback" as const };
+});
+
+const decodeApiResponse = Schema.decodeUnknownEffect(Schema.fromJsonString(ApiResponse));
+
+/** A Claude request: to Anthropic, else through the proxy on a Codex run without a key. */
+const callModel = Effect.fn("evaluateMcpToolUse.callModel")(function* (
+  config: Config,
+  body: unknown,
+) {
+  if (config.anthropic) {
+    const { text, served } = yield* postClaude(config.anthropic, body);
+    return { ...(yield* decodeApiResponse(text)), served };
+  }
+  if (config.proxy === undefined) {
+    return yield* Effect.die(new Error("No Anthropic key and no proxy."));
+  }
+  const text = yield* postModel(config.proxy, body).pipe(Effect.orDie);
+  return { ...(yield* decodeApiResponse(text)), served: "proxy" as const };
+});
 
 /** A tool call as graded. Claude Code runs an `Agent` in the background unless told otherwise. */
 const recordedCall = (step: number, use: typeof ToolUse.Type): Call => {
@@ -2948,9 +3072,9 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
   testCase: McpToolUseCase,
   config: Config,
   base: Base,
-  spent: { readonly usage: Usage; readonly shellUsage: Usage },
+  spent: Spent,
 ) {
-  const sample = { ...makeSample(testCase, base), shellUsage: spent.shellUsage };
+  const sample = { ...makeSample(testCase, base), spent };
   yield* withDevices(sample);
   yield* withBackgroundWait(sample);
   const runPromise = Effect.runPromiseWith(yield* Effect.context<HttpClient.HttpClient>());
@@ -2960,7 +3084,6 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
   const start = messages.length;
   const calls: Array<Call> = [];
   const said: Array<string> = [];
-  const { usage } = spent;
   let stopReason = "max_steps";
   let finalText = "";
   // Codex's code-mode cells take more model calls, so a case's own budget grows for it too.
@@ -2970,9 +3093,9 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
   for (let step = 0; step < maxSteps; step++) {
     modelCalls++;
     const response = input
-      ? yield* callCodex(config, codexRequest(base, input))
-      : yield* callModel(config.apiKey, requestBody(sample, config.effort, messages));
-    addUsage(usage, response.usage);
+      ? { ...(yield* callCodex(config, codexRequest(base, input))), served: "proxy" as const }
+      : yield* callModel(config, requestBody(sample, config.effort, messages));
+    recordUsage(spent, "agent", response.served, response.usage);
     if ("raw" in response) {
       input?.push(...response.raw);
       transcript.push(...response.raw);
@@ -3083,8 +3206,7 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
     cwd: base.environment.cwd,
     linked: [...sample.linked],
     ...(sample.devices ? { launchers: [...sample.devices.launchers] } : {}),
-    usage,
-    shellUsage: sample.shellUsage,
+    ...spent,
     transcript: input ? transcript : messages.slice(start),
   };
 }, Effect.scoped);
@@ -3111,6 +3233,10 @@ type ResultRow = Pick<McpToolUseCase, "id" | "kind" | "pattern"> & {
   readonly error?: string;
   readonly usage: Usage;
   readonly shellUsage: Usage;
+  /** Absent in rows from before the fallback endpoint existed. */
+  readonly fallbackUsage?: Usage;
+  readonly fallbackShellUsage?: Usage;
+  readonly endpoints?: Spent["endpoints"];
 };
 
 /** The share of samples that passed. Samples that errored are left out: NaN if all did. */
@@ -3125,12 +3251,24 @@ const groups = <A>(rows: ReadonlyArray<A>, key: (row: A) => string) =>
   [...Map.groupBy(rows, key)].toSorted(([left], [right]) => left.localeCompare(right));
 
 const USAGE_KEYS = ["input", "output", "cacheWrite", "cacheRead"] as const;
-/** Token totals and their cost in USD at one model's prices. Proxy runs have no price. */
-const spend = (usages: ReadonlyArray<Usage>, model: ShellModel | undefined) => {
-  const total = (key: keyof Usage) => usages.reduce((sum, usage) => sum + usage[key], 0);
+/**
+ * Token totals and their cost in USD at one model's prices. Proxy runs have no price, and the
+ * `unbilled` part, which the fallback endpoint served, costs no API credit.
+ */
+const spend = (
+  usages: ReadonlyArray<Usage>,
+  model: ShellModel | undefined,
+  unbilled: ReadonlyArray<Usage | undefined> = [],
+) => {
+  const total = (list: ReadonlyArray<Usage | undefined>, key: keyof Usage) =>
+    list.reduce((sum, usage) => sum + (usage?.[key] ?? 0), 0);
   const price = (key: keyof Usage) => (model && isPricedModel(model) ? PRICES[model][key] : 0);
-  const cost = USAGE_KEYS.reduce((sum, key) => sum + total(key) * price(key), 0) / 1e6;
-  return { cost, tokens: USAGE_KEYS.map((key) => `${key} ${total(key)}`).join(", ") };
+  const cost =
+    USAGE_KEYS.reduce(
+      (sum, key) => sum + (total(usages, key) - total(unbilled, key)) * price(key),
+      0,
+    ) / 1e6;
+  return { cost, tokens: USAGE_KEYS.map((key) => `${key} ${total(usages, key)}`).join(", ") };
 };
 
 /** Markdown report. With a baseline, each case shows its earlier pass rate and the change. */
@@ -3143,12 +3281,17 @@ export const summarize = (
   const agent = spend(
     rows.map((row) => row.usage),
     codex ? undefined : options.model,
+    rows.map((row) => row.fallbackUsage),
   );
   const shell = spend(
     rows.map((row) => row.shellUsage),
     options.shellModel,
+    rows.map((row) => row.fallbackShellUsage),
   );
   const cost = agent.cost + shell.cost;
+  const requests = (endpoint: keyof Spent["endpoints"]) =>
+    rows.reduce((sum, row) => sum + (row.endpoints?.[endpoint] ?? 0), 0);
+  const fallbackNote = `- The fallback endpoint served ${requests("fallback")} of ${requests("primary") + requests("fallback")} Claude requests, in ${rows.filter((row) => (row.endpoints?.fallback ?? 0) > 0).length} samples. Their tokens are counted below but cost no API credit, so the cost leaves them out.`;
   const table = (title: string, key: (row: ResultRow) => string, compare = false) => [
     `## ${title}\n`,
     compare ? "| Group | Pass | Baseline | Delta |" : "| Group | Pass |",
@@ -3183,6 +3326,7 @@ export const summarize = (
     codex
       ? "- Cost: the agent is not priced. The Codex model provider (see README) may use a subscription or bill an API key per token; agent tokens are below."
       : `- Estimated cost $${cost.toFixed(2)}, $${(cost / rows.length).toFixed(3)} per sample.`,
+    ...(requests("fallback") > 0 ? [fallbackNote] : []),
     `- Agent tokens: ${agent.tokens}${codex ? "." : ` ($${agent.cost.toFixed(2)}).`}`,
     `- Shell simulator (${options.shellModel}) tokens: ${shell.tokens} (API-price estimate $${shell.cost.toFixed(2)}).`,
     ...(codex
@@ -3439,15 +3583,29 @@ const main = Effect.gen(function* () {
     }
     return;
   }
-  const apiKey = yield* Config.String("ANTHROPIC_API_KEY").pipe(Config.withDefault(""));
+  const env = (name: string) => Config.String(name).pipe(Config.withDefault(""));
+  // T3CODE_EVAL_ANTHROPIC_API_KEY comes first: ANTHROPIC_API_KEY in a shell moves Claude Code
+  // itself to API billing.
+  const apiKey = (yield* env("T3CODE_EVAL_ANTHROPIC_API_KEY")) || (yield* env("ANTHROPIC_API_KEY"));
+  const primaryUrl = (yield* env("T3CODE_EVAL_ANTHROPIC_URL")) || "https://api.anthropic.com/v1";
+  const fallbackUrl = yield* env("T3CODE_EVAL_ANTHROPIC_FALLBACK_URL");
+  const fallbackKey = yield* env("T3CODE_EVAL_ANTHROPIC_FALLBACK_API_KEY");
+  const anthropic: Anthropic | undefined =
+    apiKey || fallbackUrl
+      ? {
+          active: apiKey ? "primary" : "fallback",
+          ...(apiKey ? { primary: { url: primaryUrl, apiKey } } : {}),
+          ...(fallbackUrl ? { fallback: { url: fallbackUrl, apiKey: fallbackKey } } : {}),
+        }
+      : undefined;
   const out = flags.out;
-  if ((!apiKey && !codex) || out === undefined) {
+  if ((!anthropic && !codex) || out === undefined) {
     const message =
-      "Set ANTHROPIC_API_KEY and pass --out <directory>. ANTHROPIC_AUTH_TOKEN and ANTHROPIC_BASE_URL are never used; set T3CODE_EVAL_ANTHROPIC_URL to use another endpoint.";
+      "Set T3CODE_EVAL_ANTHROPIC_API_KEY (or ANTHROPIC_API_KEY) or T3CODE_EVAL_ANTHROPIC_FALLBACK_URL, and pass --out <directory>. ANTHROPIC_AUTH_TOKEN and ANTHROPIC_BASE_URL are never used; set T3CODE_EVAL_ANTHROPIC_URL to use another endpoint.";
     return yield* Effect.die(new Error(message));
   }
   const config: Config = {
-    apiKey,
+    ...(anthropic ? { anthropic } : {}),
     model: flags.model,
     ...(codex || !isPricedModel(flags["shell-model"]) ? { proxy: proxyConfig() } : {}),
     effort,
@@ -3485,8 +3643,12 @@ const main = Effect.gen(function* () {
       arm: flags.arm,
       shellModel: config.shellModel,
     };
-    const usage = { usage: emptyUsage(), shellUsage: emptyUsage() };
-    const privateValues = [config.apiKey, ...Object.values(config.proxy?.headers ?? {})]
+    const usage = emptySpent();
+    const privateValues = [
+      config.anthropic?.primary?.apiKey ?? "",
+      config.anthropic?.fallback?.apiKey ?? "",
+      ...Object.values(config.proxy?.headers ?? {}),
+    ]
       .flatMap((value) => [value, value.replace(/^Bearer /i, "")])
       .filter(Boolean);
     return runSample(testCase, config, baseFor(testCase), usage).pipe(

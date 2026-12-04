@@ -1,13 +1,18 @@
 import { Image } from "expo-image";
-import { Defs, LinearGradient, Path, Stop, Svg } from "react-native-svg";
+import { Defs, LinearGradient, Path, Stop, Svg, SvgXml } from "react-native-svg";
 import { View } from "react-native";
 import {
   normalizeProviderAccentColor,
   providerAccentForegroundColor,
   providerInstanceInitials,
 } from "@t3tools/client-runtime/state/provider-instance-display";
-import { useId, useState } from "react";
-import { resolveOfficialAcpRegistryIconUrl, type ProjectIconOverride } from "@t3tools/contracts";
+import { useId, useMemo, useState } from "react";
+import {
+  providerInstanceImageIconSrc,
+  resolveOfficialAcpRegistryIconUrl,
+  type ProviderInstanceCustomIcon,
+  type ProviderInstanceImageIcon,
+} from "@t3tools/contracts";
 import { ChosenIconView } from "./ProjectFavicon";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { AppText as Text } from "./ui/AppText";
@@ -176,6 +181,29 @@ export function providerInstanceNameLabel(props: {
     : null;
 }
 
+/** Fork: React Native Image draws no SVG, so an SVG icon goes through SvgXml. */
+function ProviderImageIconView(props: {
+  readonly icon: ProviderInstanceImageIcon;
+  readonly size: number;
+}) {
+  const { mimeType, data } = props.icon;
+  const xml = useMemo(
+    () =>
+      mimeType === "image/svg+xml"
+        ? new TextDecoder().decode(Uint8Array.from(atob(data), (char) => char.charCodeAt(0)))
+        : null,
+    [mimeType, data],
+  );
+  if (xml !== null) return <SvgXml xml={xml} width={props.size} height={props.size} />;
+  return (
+    <Image
+      source={{ uri: providerInstanceImageIconSrc(props.icon) }}
+      style={{ width: props.size, height: props.size }}
+      contentFit="contain"
+    />
+  );
+}
+
 export function ProviderInstanceIcon(props: {
   readonly iconUrl?: string | null;
   readonly provider: string | null | undefined;
@@ -186,9 +214,11 @@ export function ProviderInstanceIcon(props: {
   readonly surfaceColor?: string;
   readonly surfaceClassName?: string;
   /** Fork: the instance's chosen icon. It replaces the logo and hides the initials badge. */
-  readonly customIcon?: ProjectIconOverride | null | undefined;
+  readonly customIcon?: ProviderInstanceCustomIcon | null | undefined;
 }) {
   const accentColor = normalizeProviderAccentColor(props.accentColor);
+  if (props.customIcon?.kind === "image")
+    return <ProviderImageIconView icon={props.customIcon} size={props.size ?? 16} />;
   if (props.customIcon) {
     return (
       <ChosenIconView icon={props.customIcon} title={props.displayName} size={props.size ?? 16} />

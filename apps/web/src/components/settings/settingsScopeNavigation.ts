@@ -1,4 +1,7 @@
-import type { SearchMiddleware } from "@tanstack/react-router";
+import { redirect, type AnyRoute, type SearchMiddleware } from "@tanstack/react-router";
+import * as Schema from "effect/Schema";
+
+import { readLocalStorageValue, writeLocalStorageValue } from "../../hooks/useLocalStorage";
 
 import { validateSettingsScopeSearch, type SettingsScopeSearch } from "./settingsScope";
 
@@ -30,3 +33,18 @@ export const retainSettingsScope: SearchMiddleware<SettingsScopeSearch> = ({ sea
   );
   return { ...previousScope, ...result };
 };
+
+const LAST_SETTINGS_PAGE_KEY = "t3code:last-settings-page";
+const LastSettingsPage = Schema.NullOr(Schema.String);
+
+/** A bare `/settings` opens the last page this device showed, or General when that page is gone. */
+export function lastSettingsPageRedirect(settingsRoute: AnyRoute) {
+  const saved = readLocalStorageValue(LAST_SETTINGS_PAGE_KEY, null, LastSettingsPage);
+  const pages: ReadonlyArray<AnyRoute> = settingsRoute.children ?? [];
+  const to = saved !== null && pages.some((page) => page.fullPath === saved) ? saved : null;
+  return redirect({ to: to ?? "/settings/general", replace: true });
+}
+
+export function rememberSettingsPage(pathname: string) {
+  writeLocalStorageValue(LAST_SETTINGS_PAGE_KEY, pathname, null, LastSettingsPage);
+}
