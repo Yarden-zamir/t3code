@@ -105,7 +105,9 @@ describe("handoff budget", () => {
       },
     });
     assert.equal(projected.summaryText, "");
-    assert.isUndefined(projected.history);
+    // Counts stay for the "summary, N left out" divider; the messages stay off the wire.
+    assert.deepEqual(projected.history?.messages, []);
+    assert.equal(projected.history?.omittedItems, handoff.history?.omittedItems);
     assert.isUndefined(projected.delivery);
     assert.equal(decodeHandoff(projected).id, handoff.id);
     assert.deepEqual(handoff.history?.messages, messages);
