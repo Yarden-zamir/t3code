@@ -9,6 +9,7 @@ import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { readDeviceInviteAppLink } from "@t3tools/client-runtime/fork/deviceInvite";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { promptLinkAppPath } from "@t3tools/shared/promptLinks";
+import { readPrefilledPairingAppPath } from "@t3tools/shared/forkPairingLink";
 import { readPairingAppLink, resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import { readThreadAppLink, type ThreadAddress } from "@t3tools/shared/threadAddress";
 import { useRouter } from "@tanstack/react-router";
@@ -270,6 +271,11 @@ export function DesktopWebLinkCoordinator() {
     const threadAddress = readThreadAppLink(url);
     if (threadAddress !== null) {
       await openThreadLink(url, threadAddress);
+      return;
+    }
+    const prefilledPairingPath = readPrefilledPairingAppPath(url);
+    if (prefilledPairingPath !== null) {
+      await router.navigate({ href: prefilledPairingPath });
       return;
     }
     const appPath = promptLinkAppPath(url);

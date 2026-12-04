@@ -294,6 +294,9 @@ const RPC_AGGREGATES = {
   [WS_METHODS.terminalMoveToThread]: "terminal",
   [WS_METHODS.forkUpdatesTerminalHold]: "forkUpdates",
   [WS_METHODS.threadRecreateWorktree]: "vcs",
+  [WS_METHODS.extensionListAttached]: "extension",
+  [WS_METHODS.extensionUpdateSettings]: "extension",
+  [WS_METHODS.extensionSubscribeAttached]: "extension",
 } as const satisfies Readonly<Record<WsRpcMethod, string>>;
 
 const RPC_SPAN_PREFIX = "ws.rpc";

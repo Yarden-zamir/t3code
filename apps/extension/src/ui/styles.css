@@ -1,0 +1,206 @@
+@import "tailwindcss";
+@source "../";
+@source "../../../web/src/components/sidebar/threadCardParts.tsx";
+@source "../../../web/src/components/SlotLayoutView.tsx";
+@source "../../../web/src/components/ProjectFavicon.tsx";
+@source "../../../web/src/components/ProjectMonogram.tsx";
+@source "../../../web/src/components/EnvironmentMachineIcon.tsx";
+@source "../../../web/src/components/AppIcon.tsx";
+@source "../../../web/src/components/chat/ProviderInstanceIcon.tsx";
+@source "../../../web/src/components/chat/ForkProviderCustomIcon.tsx";
+@source "../../../web/src/components/ui/middle-truncate.tsx";
+
+@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant light (&:where(.light, .light *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-secondary-label: var(--secondary-label);
+  --color-icon-muted: var(--icon-muted);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-error: var(--error);
+  --color-error-foreground: var(--error-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-guest: var(--guest);
+  --color-guest-foreground: var(--guest-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted-foreground: var(--sidebar-muted-foreground);
+  --color-sidebar-row-hover: var(--sidebar-row-hover);
+  --color-sidebar-row-active: var(--sidebar-row-active);
+  --color-sidebar-row-selected: var(--sidebar-row-selected);
+  --color-sidebar-border: var(--sidebar-border);
+  --default-border-width: var(--theme-border-width, 1px);
+}
+
+:host,
+:root,
+[data-t3-theme-root] {
+  --radius: 0.625rem;
+  --sidebar-row-content-inset: 0.625rem;
+  --sidebar-content-inset: 0.5rem;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --background: #ffffff;
+  --foreground: #18181b;
+  --card: #ffffff;
+  --card-foreground: #18181b;
+  --popover: #ffffff;
+  --popover-foreground: #18181b;
+  --primary: #18181b;
+  --primary-foreground: #fafafa;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #18181b;
+  --muted: #f4f4f5;
+  --muted-foreground: #71717a;
+  --secondary-label: #71717a;
+  --icon-muted: #71717a;
+  --accent: #f4f4f5;
+  --accent-foreground: #18181b;
+  --border: #e4e4e7;
+  --input: #e4e4e7;
+  --ring: #71717a;
+
+  --error: #dc2626;
+  --error-foreground: #dc2626;
+  --destructive: #dc2626;
+  --destructive-foreground: #fafafa;
+  --warning: #d97706;
+  --warning-foreground: #d97706;
+  --info: #2563eb;
+  --info-foreground: #2563eb;
+  --success: #16a34a;
+  --success-foreground: #16a34a;
+  --guest: #7c3aed;
+  --guest-foreground: #7c3aed;
+
+  --sidebar: #f8f8f9;
+  --sidebar-foreground: #18181b;
+  --sidebar-muted-foreground: #71717a;
+  --sidebar-row-hover: #ececef;
+  --sidebar-row-active: #e4e4e7;
+  --sidebar-row-selected: #e4e4e7;
+  --sidebar-border: #e4e4e7;
+
+  font-family: var(--font-sans);
+  color: var(--foreground);
+  box-sizing: border-box;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+}
+
+[data-t3-theme-root].dark {
+  --background: #0f0f11;
+  --foreground: #f4f4f5;
+  --card: #161619;
+  --card-foreground: #f4f4f5;
+  --popover: #1c1c20;
+  --popover-foreground: #f4f4f5;
+  --primary: #fafafa;
+  --primary-foreground: #18181b;
+  --secondary: #27272a;
+  --secondary-foreground: #f4f4f5;
+  --muted: #27272a;
+  --muted-foreground: #a1a1aa;
+  --secondary-label: #a1a1aa;
+  --icon-muted: #a1a1aa;
+  --accent: #27272a;
+  --accent-foreground: #f4f4f5;
+  --border: #2e2e32;
+  --input: #2e2e32;
+  --ring: #71717a;
+
+  --error: #f87171;
+  --error-foreground: #f87171;
+  --destructive: #ef4444;
+  --destructive-foreground: #fafafa;
+  --warning: #fbbf24;
+  --warning-foreground: #fbbf24;
+  --info: #60a5fa;
+  --info-foreground: #60a5fa;
+  --success: #4ade80;
+  --success-foreground: #4ade80;
+  --guest: #a78bfa;
+  --guest-foreground: #a78bfa;
+
+  --sidebar: #141417;
+  --sidebar-foreground: #f4f4f5;
+  --sidebar-muted-foreground: #a1a1aa;
+  --sidebar-row-hover: #222227;
+  --sidebar-row-active: #2a2a30;
+  --sidebar-row-selected: #2a2a30;
+  --sidebar-border: #27272a;
+}
+
+[data-t3-theme-root][data-theme-id]:not([data-theme-id=""]) {
+  --background: var(--app-theme-canvas);
+  --foreground: var(--app-theme-text);
+  --card: var(--app-theme-surface);
+  --card-foreground: var(--app-theme-text);
+  --popover: var(--app-theme-surface-overlay);
+  --popover-foreground: var(--app-theme-text);
+  --primary: var(--app-theme-message-action);
+  --primary-foreground: var(--app-theme-message-action-foreground);
+  --secondary: var(--app-theme-secondary);
+  --secondary-foreground: var(--app-theme-secondary-foreground);
+  --muted: var(--app-theme-muted);
+  --muted-foreground: var(--app-theme-muted-foreground);
+  --secondary-label: var(--app-theme-secondary-label);
+  --icon-muted: var(--app-theme-icon-muted);
+  --accent: var(--app-theme-accent-surface);
+  --accent-foreground: var(--app-theme-accent-surface-foreground);
+  --error: var(--app-theme-error);
+  --error-foreground: var(--app-theme-error-foreground);
+  --destructive: var(--error);
+  --destructive-foreground: var(--error-foreground);
+  --warning: var(--app-theme-warning);
+  --warning-foreground: var(--app-theme-warning-foreground);
+  --border: var(--app-theme-border);
+  --input: var(--app-theme-input);
+  --ring: var(--app-theme-focus);
+  --sidebar: var(--app-theme-sidebar);
+  --sidebar-foreground: var(--app-theme-sidebar-foreground);
+  --sidebar-muted-foreground: var(--app-theme-sidebar-muted-foreground);
+  --sidebar-row-hover: var(--app-theme-sidebar-row-hover);
+  --sidebar-row-active: var(--app-theme-sidebar-row-active);
+  --sidebar-row-selected: var(--app-theme-sidebar-row-selected);
+  --sidebar-border: var(--app-theme-sidebar-border);
+}
+
+/* Fork theme structural overrides mirrored from apps/web/src/fork-theme.css */
+[data-t3-theme-root][data-theme-border-width] [data-testid="sidebar-row-card"] {
+  border-width: var(--theme-border-width);
+  border-style: solid;
+  border-color: var(--sidebar-border);
+}
+
+[data-t3-theme-root][data-theme-shadow] [data-testid="sidebar-row-card"] {
+  box-shadow: var(--theme-shadow);
+}
+
+[data-t3-theme-root][data-theme-radius] [data-testid="sidebar-row-card"] {
+  border-radius: var(--radius);
+}

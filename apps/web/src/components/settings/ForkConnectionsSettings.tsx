@@ -34,6 +34,7 @@ import {
 import { SettingsRow } from "./settingsLayout";
 
 export { ForkSettingsSlot } from "./ForkSettingsSlot";
+export { BrowserExtensionsSection } from "./ForkBrowserExtensionsSettings";
 
 /** Request headers and the Access state of one saved backend row. */
 export function useEnvironmentRequestHeaders(
