@@ -284,7 +284,7 @@ export function antigravityUsageEnvironment(
       : {}),
     HOME: home,
     USERPROFILE: home,
-    // Keeps the CLI on the copied token file instead of the keyring entry every profile shares.
+    // Matches the ACP session environment. macOS still reads the login keychain under $HOME.
     SSH_CONNECTION: baseEnv.SSH_CONNECTION || "127.0.0.1 0 127.0.0.1 0",
     AGY_ACP_FORCE_FILE_STORAGE: "1",
     AGY_CLI_DISABLE_AUTO_UPDATE: "true",
