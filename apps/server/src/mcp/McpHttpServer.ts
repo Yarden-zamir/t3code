@@ -37,6 +37,7 @@ import * as SessionStore from "../auth/SessionStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as DeviceService from "../device/DeviceService.ts";
+import * as KitshnConnection from "../fork/kitshn/KitshnConnection.ts";
 import * as KitshnPublish from "../fork/kitshn/KitshnPublish.ts";
 import * as HtmlRender from "../htmlRender/HtmlRender.ts";
 import * as MilestoneEvents from "../milestones/MilestoneEvents.ts";
@@ -316,6 +317,8 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   const pullRequests = yield* Effect.serviceOption(PullRequestService.PullRequestService);
   const projections = yield* Effect.serviceOption(ProjectionStore.ProjectionStoreV2);
   const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
+  // Fork: the kitshn and machine tools follow the live kitshn connection.
+  const kitshnConnection = yield* Effect.serviceOption(KitshnConnection.KitshnConnection);
   // Auth runs once per request, so a response that streams on ends when the outside client's
   // session is revoked or expires. `events/stream` ends itself first with
   // `notifications/events/terminated`, which cutting the body here would lose.
@@ -401,6 +404,9 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
             Effect.map(Option.getOrUndefined),
           );
     const toolExposure = parseMcpToolExposureMode(request.headers[MCP_TOOL_EXPOSURE_HEADER]);
+    const kitshn = Option.isNone(kitshnConnection)
+      ? undefined
+      : (yield* kitshnConnection.value.current) !== null;
     return {
       ...limited,
       linkedEnvironments,
@@ -409,6 +415,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       origin,
       ...(forge === undefined ? {} : { forge }),
       ...(toolExposure === undefined ? {} : { toolExposure }),
+      ...(kitshn === undefined ? {} : { kitshn }),
     };
   });
   // Untraced: a span here would wrap the tool call; the HTTP server span already covers it.
@@ -1926,8 +1933,27 @@ export const layerMilestoneEvents = Layer.effectDiscard(
   Layer.provide(layerWebhookTransport),
 );
 
+// Fork: clients list the tools again when kitshn connects or drops, as the kitshn tools follow it.
+const layerKitshnToolsListChanged = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const kitshn = yield* Effect.serviceOption(KitshnConnection.KitshnConnection);
+    if (Option.isNone(kitshn)) return;
+    yield* kitshn.value.live.pipe(
+      Stream.map((live) => live !== null),
+      Stream.changes,
+      Stream.drop(1),
+      Stream.runForEach(() => server.notifications["notifications/tools/list_changed"]({})),
+      Effect.forkScoped,
+    );
+  }),
+);
+
 export const layer = layerMcpTransport(
-  Layer.mergeAll(layerTools, layerToolSearch, layerMilestoneEvents).pipe(
-    Layer.provide(ToolFailures.layer),
-  ),
+  Layer.mergeAll(
+    layerTools,
+    layerToolSearch,
+    layerMilestoneEvents,
+    layerKitshnToolsListChanged,
+  ).pipe(Layer.provide(ToolFailures.layer)),
 );

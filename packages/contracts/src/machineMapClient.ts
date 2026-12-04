@@ -90,16 +90,15 @@ export const MACHINE_EXEC_MAX_OUTPUT_BYTES = 50_000;
 
 export const MachineExecInput = Schema.Struct({
   machine: TrimmedNonEmptyString.annotate({
-    description: "Id or name of the other machine, as machines_read lists it. Names ignore case.",
+    description: "Id or name from machines_read; names ignore case.",
   }),
   command: TrimmedNonEmptyString.annotate({
-    description:
-      "Shell command. kitshn runs it with `sh -c` on that machine, as the user of its kitshn daemon, also when T3 does not run there. It gets no stdin.",
+    description: "Runs with `sh -c`, without stdin.",
   }),
   cwd: Schema.optionalKey(
     TrimmedNonEmptyString.annotate({
       description:
-        "Working directory on that machine. Omit for the home directory of the user that runs it. A project path from t3_project_list on that machine works.",
+        "Working directory there. Default: that user's home. A project path from t3_project_list there works.",
     }),
   ),
   timeoutSeconds: Schema.optionalKey(

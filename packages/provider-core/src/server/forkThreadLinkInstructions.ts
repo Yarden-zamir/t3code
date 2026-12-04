@@ -1,6 +1,6 @@
 /**
  * Fork: how an agent links one message. Appended to the upstream thread link rule of
- * `T3_CODE_ORCHESTRATION_SECTIONS` and to the `t3_thread_read` description, which returns the ids.
+ * `T3_CODE_ORCHESTRATION_SECTIONS`, which every provider gets.
  * A client without the fork or with `threadAddressing` off ignores the fragment and opens the thread.
  */
 export const FORK_MESSAGE_LINK_INSTRUCTIONS =

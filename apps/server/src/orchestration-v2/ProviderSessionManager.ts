@@ -69,6 +69,7 @@ import {
 } from "../mcp/mcpEnvironmentReferences.ts";
 import { readLoginShellVariables } from "../os-jank.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as KitshnConnection from "../fork/kitshn/KitshnConnection.ts";
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
@@ -500,6 +501,7 @@ export const layerWithOptions = (
       const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
       /** Unreadable settings must preserve explicit browser-access opt-outs. */
       const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
+      const kitshnConnection = yield* Effect.serviceOption(KitshnConnection.KitshnConnection);
       const projectService = yield* Effect.serviceOption(ProjectService.ProjectService);
       const spawner = yield* Effect.serviceOption(ChildProcessSpawner.ChildProcessSpawner);
       const withEnvironmentReferences = Effect.fn(
@@ -553,6 +555,10 @@ export const layerWithOptions = (
             Effect.map((settings) => settings.agentFeedback.mode),
             Effect.orElseSucceed(() => "off" as const),
           );
+      // Fork: read per turn, like the kitshn tool gate in McpHttpServer.
+      const kitshnRegistered = Option.isNone(kitshnConnection)
+        ? Effect.succeed(false)
+        : kitshnConnection.value.current.pipe(Effect.map((live) => live !== null));
       const agentAccessSettings = Effect.fn("ProviderSessionManagerV2.agentAccessSettings")(
         function* (threadId: ThreadId) {
           if (Option.isNone(serverSettings))
@@ -2986,8 +2992,10 @@ export const layerWithOptions = (
             ),
           startTurn: (input) =>
             busyTurn(input, () =>
-              agentFeedbackMode.pipe(
-                Effect.flatMap((agentFeedback) => runtime.startTurn({ ...input, agentFeedback })),
+              Effect.all([agentFeedbackMode, kitshnRegistered]).pipe(
+                Effect.flatMap(([agentFeedback, kitshn]) =>
+                  runtime.startTurn({ ...input, agentFeedback, kitshn }),
+                ),
                 turnMetrics("send", input.modelSelection.model),
               ),
             ),

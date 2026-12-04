@@ -3,9 +3,11 @@
  * must not cross machines. kitshn grants decide what another machine may do (K-706, K-1609).
  */
 import { MachineId } from "@t3tools/contracts";
+import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
+import * as Fiber from "effect/Fiber";
 
-import type { McpInvocationScope } from "../../mcp/McpInvocationContext.ts";
+import { McpInvocationContext, type McpInvocationScope } from "../../mcp/McpInvocationContext.ts";
 
 const MACHINE_SUBJECT_PREFIX = "machine:";
 const CLIENT_SUBJECT_PREFIX = "client:";
@@ -67,6 +69,16 @@ export const CLI_LOCAL_USER_REFUSAL =
 /** MM-1920: the local-user session of the CLI works on this machine only. */
 export const isCliLocalUser = (scope: McpInvocationScope) =>
   scope.thread === undefined && scope.client?.label === CLI_LOCAL_USER_LABEL;
+
+/**
+ * `McpSchema.EnabledWhen` of the kitshn and machine tools: a thread sees them only while a kitshn
+ * daemon is registered here. Outside clients, such as the `t3` CLI, always see them.
+ */
+export const hiddenWithoutKitshn = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return scope?.thread === undefined || scope.kitshn !== false;
+};
 
 /** `McpSchema.EnabledWhen` of `t3_environment_link` and `t3_environment_unlink`: links come from kitshn. */
 export const manualLinkToolsEnabled = (): boolean => false;
