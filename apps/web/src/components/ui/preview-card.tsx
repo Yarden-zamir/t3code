@@ -118,7 +118,7 @@ function PreviewCardPopup({
     <PreviewCardPrimitive.Portal>
       <PreviewCardPrimitive.Positioner
         align={align}
-        className="z-[140] max-w-(--available-width)"
+        className="z-[140] max-w-(--available-width) data-anchor-hidden:pointer-events-none data-anchor-hidden:opacity-0"
         collisionAvoidance={collisionAvoidance}
         collisionPadding={{
           top: COLLISION_PADDING + titlebarHeight,
