@@ -89,7 +89,6 @@ import {
   type ComposerSubmissionIntent,
   collapseExpandedComposerCursor,
   composerRequiresModifier,
-  composerSendButtonModifier,
   composerSubmissionIntentForCommand,
   composerSubmissionIntentForKey,
   composerStateAtPromptEnd,
@@ -2584,20 +2583,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   });
   const handleSubmitMessage = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
-    const running = phase === "running" || phase === "connecting";
-    const heldModifier = composerSendButtonModifier(event, navigator.platform);
-    const alternateModifier = heldModifier === "alternate";
-    const nextUnread =
-      heldModifier === "nextUnread" && routeKind !== "draft" && !isEditingQueuedMessage;
     submitComposer(
       event,
       resolveComposerDispatchMode({
-        running,
-        alternateModifier,
+        running: phase === "running" || phase === "connecting",
+        alternateModifier: false,
         activeTurnDefault: followUpBehavior,
         canSteer,
       }),
-      nextUnread ? "nextUnread" : running && alternateModifier ? "alternate" : undefined,
     );
   };
   const handleSubmitMessageStable = useStableCallback(handleSubmitMessage);
@@ -4407,10 +4400,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     runId={activeThread?.runtime?.activeRunId ?? null}
                     followUpBehavior={followUpBehavior}
                     canSteer={canSteer}
-                    alternateShortcutContext={{
-                      composerFocus: true,
+                    sendShortcutContext={{
                       draftThreadRoute: routeKind === "draft",
-                      turnRunning: true,
                       composerRequiresModifier: composerRequiresModifier(
                         settings.sendShortcut,
                         prompt,
@@ -4426,7 +4417,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     canResume={showResumeAction}
                     preserveComposerFocusOnPointerDown={isMobileViewport}
                     isEditingQueuedMessage={isEditingQueuedMessage}
-                    canSendAndNextUnread={routeKind !== "draft"}
                     onSubmitMessage={handleSubmitMessageStable}
                     onSubmitCommand={submitCommandStable}
                     onResume={onResume}

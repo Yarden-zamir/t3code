@@ -214,9 +214,7 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   runId: string | null;
   followUpBehavior: "queue" | "steer";
   canSteer: boolean;
-  alternateShortcutContext: ComponentProps<
-    typeof ComposerPrimaryActions
-  >["alternateShortcutContext"];
+  sendShortcutContext: ComponentProps<typeof ComposerPrimaryActions>["sendShortcutContext"];
   voiceInputActive?: boolean;
   isSendBusy: boolean;
   isSendHeld?: boolean;
@@ -226,7 +224,6 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   canResume: boolean;
   preserveComposerFocusOnPointerDown?: boolean;
   isEditingQueuedMessage: boolean;
-  canSendAndNextUnread: boolean;
   onSubmitMessage: React.MouseEventHandler<HTMLButtonElement>;
   onSubmitCommand: ComponentProps<typeof ComposerPrimaryActions>["onSubmitCommand"];
   onResume: () => void;
@@ -248,7 +245,7 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
         runId={props.runId}
         followUpBehavior={props.followUpBehavior}
         canSteer={props.canSteer}
-        alternateShortcutContext={props.alternateShortcutContext}
+        sendShortcutContext={props.sendShortcutContext}
         voiceInputActive={props.voiceInputActive ?? false}
         isSendBusy={props.isSendBusy}
         isSendHeld={props.isSendHeld ?? false}
@@ -259,7 +256,6 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
         canResume={props.canResume}
         preserveComposerFocusOnPointerDown={props.preserveComposerFocusOnPointerDown ?? false}
         isEditingQueuedMessage={props.isEditingQueuedMessage}
-        canSendAndNextUnread={props.canSendAndNextUnread}
         onSubmitMessage={props.onSubmitMessage}
         onSubmitCommand={props.onSubmitCommand}
         onResume={props.onResume}
