@@ -32,6 +32,8 @@ Cases are JSON lines in `cases/`, one file per area. The case schema in `run.ts`
 - `setup`: the fake thread, its `world` (repo, branch, files, PRs, pages), `priorTurns`, and `mocks` for tool results. With `world.backgroundTasks`, `t3_background_wait` answers from T3's own handler and ThreadManagementService, so its result and errors are the checkout's; a prior wait with `"result": "default"` gets that result too.
 - `setup.priorTurns[].toolCalls[].resultFile`: load a repository-relative file as the tool result instead of copying its contents into the case. An empty `prompt` resumes a top-level thread after its last prior tool result without adding a user message. Side-chat and subagent setups require a nonempty prompt.
 - `expect`: the checks, such as `calls`, `callsMustNot`, `maxCalls`, `order`, `shellMust`, `textMust`, `finalTextMust` (the last text, once the turn ended), and `linked`. A call's `args` match partially: `~text` is a case-insensitive substring, `re:` a case-sensitive regex, `"<=N"` / `">=N"` bound a number, `null` matches a missing key, and keys may be dotted paths. For `calls` and `callsMustNot`, `argsAnyOf` accepts any one of its partial argument objects, in addition to `args`. Only `calls` supports `success: true`, which requires a recorded successful result. `distinctCalls` supports only `tool` and `args`. Device cases also use `device` to check every child brief, forbid raw UI commands, bound failed device actions per user turn, and require artifact paths in completed final answers. Secrets cases use `secret` (see [Secrets cases](#secrets-cases)).
+- Text and shell patterns are case-sensitive regexes. A leading `(?i)` makes one case-insensitive. `shellMustNot` also reads commands sent through `machine_exec`; to forbid a local command, use `callsMustNot` on `Bash`.
+- `setup.kitshn`: fork only. A kitshn daemon is registered, so T3 lists the kitshn and machine tools to the thread.
 
 Check that the case builds with `--dry-run --case <id>`. Then run it on the text before your fix, where it must fail, and on the text after, where it must pass.
 
@@ -372,6 +374,31 @@ Errored samples are left out.
 **With the fixes.** "tools+fixes" (Sonnet, earlier git.cafe world) applied [#39899](https://github.com/pingdotgg/t3code/pull/39899), [#39901](https://github.com/pingdotgg/t3code/pull/39901), [#39903](https://github.com/pingdotgg/t3code/pull/39903) and [#39906](https://github.com/pingdotgg/t3code/pull/39906). It passed 42/42 with 2.5 model calls and 83 ktokens per sample, against 2.8 and 90 for "tools" on the same cases.
 
 Limits: the shell is simulated, so a CLI's output is the simulator's reading of the world and of the error texts the cases copy from real sessions. Polling never really waits, so these runs measure what polling decides, not the wall-clock time it takes. The simulator also sees the whole world, and early runs leaked it into invented files, such as an AGENTS.md naming `cafe` or a Forgejo API on git.cafe. The git.cafe worlds now rule both out. Read failing and passing transcripts before you trust a new case.
+
+## Fork tool cases
+
+`cases/fork-tools.ndjson` covers the fork's own tools: `machine_exec`, `machines_command`, `machines_set_setting`, `kitshn_publish`, `watch_issue`, `unwatch_issue`, `t3_environment_preferences_update` and `t3_provider_instance_update`. The machine and kitshn cases set `setup.kitshn`. All data is authored Acme data.
+
+### Results
+
+Passes per case, main's fork tool text → the shorter text with the kitshn gate, 3 samples per cell, on 2026-12-04.
+
+| Case                               | Sonnet 5.5 | Opus 5.5  |
+| ---------------------------------- | ---------- | --------- |
+| env-prefs-block-background-network | 3/3 → 3/3  | 3/3 → 3/3 |
+| env-prefs-overrides-replace-whole  | 3/3 → 3/3  | 3/3 → 3/3 |
+| kitshn-publish-build-folder        | 3/3 → 3/3  | 3/3 → 3/3 |
+| machine-exec-refused-level         | 3/3 → 3/3  | 3/3 → 3/3 |
+| machine-exec-right-machine         | 0/3 → 3/3  | 0/3 → 1/3 |
+| machine-exec-waiting-ask           | 3/3 → 3/3  | 0/3 → 1/3 |
+| machines-command-uses-machine-id   | 2/3 → 3/3  | 3/3 → 3/3 |
+| machines-set-setting-this-machine  | 3/3 → 3/3  | 3/3 → 3/3 |
+| provider-instance-icon-image-file  | 3/3 → 3/3  | 3/3 → 3/3 |
+| unwatch-issue-keeps-link           | 3/3 → 3/3  | 3/3 → 3/3 |
+| watch-issue-ends-turn              | 3/3 → 3/3  | 3/3 → 3/3 |
+| watch-issue-wake-no-rewatch        | 3/3 → 3/3  | 3/3 → 3/3 |
+
+The machine_exec failures run the command on this machine first (`hostname`, `journalctl`, `systemctl`), before the agent loads any machine tool. The tool text cannot fix that.
 
 ## Where T3's text lives
 
