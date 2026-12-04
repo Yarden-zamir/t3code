@@ -7,7 +7,7 @@ import {
   providerInstanceInitials,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 
-import { ProviderDriverKind, type ProjectIconOverride } from "@t3tools/contracts";
+import { ProviderDriverKind, type ProviderInstanceCustomIcon } from "@t3tools/contracts";
 import {
   AnthropicIcon,
   AntigravityIcon,
@@ -97,7 +97,7 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   acpRegistryAgentId?: string | undefined;
   acpRegistryIconUrl?: string | undefined;
   /** Fork: the instance's chosen icon. It replaces the logo and hides the initials badge. */
-  customIcon?: ProjectIconOverride | null | undefined;
+  customIcon?: ProviderInstanceCustomIcon | null | undefined;
   showBadge?: boolean;
   badgeContent?: "initials" | "none";
   size?: "default" | "compact";

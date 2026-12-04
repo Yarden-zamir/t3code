@@ -14,7 +14,7 @@ import {
   type ScopedThreadRef,
   type ServerProviderSkill,
   type ServerProviderSlashCommand,
-  type ProjectIconOverride,
+  type ProviderInstanceCustomIcon,
 } from "@t3tools/contracts";
 import {
   BlocksIcon,
@@ -103,7 +103,7 @@ export type ComposerCommandItem =
       providerDisplayName: string;
       acpRegistryAgentId: string | undefined;
       acpRegistryIconUrl: string | undefined;
-      customIcon?: ProjectIconOverride | null | undefined;
+      customIcon?: ProviderInstanceCustomIcon | null | undefined;
       label: string;
       description: string;
     };

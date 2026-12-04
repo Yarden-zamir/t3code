@@ -1,4 +1,4 @@
-import type { ProjectIconOverride } from "@t3tools/contracts";
+import { providerInstanceImageIconSrc, type ProviderInstanceCustomIcon } from "@t3tools/contracts";
 
 import { cn } from "~/lib/utils";
 import { ProjectIconView } from "../ProjectFavicon";
@@ -8,7 +8,7 @@ import { ProjectIconView } from "../ProjectFavicon";
  * initials badge. The middle span takes the caller's icon size; the icon keeps its own color.
  */
 export function ForkProviderCustomIcon(props: {
-  readonly icon: ProjectIconOverride;
+  readonly icon: ProviderInstanceCustomIcon;
   readonly compact: boolean;
   readonly className?: string | undefined;
   readonly iconClassName?: string | undefined;
@@ -27,7 +27,17 @@ export function ForkProviderCustomIcon(props: {
           props.iconClassName,
         )}
       >
-        <ProjectIconView icon={props.icon} className="size-full" />
+        {props.icon.kind === "image" ? (
+          // An SVG in <img> runs no scripts.
+          <img
+            alt=""
+            src={providerInstanceImageIconSrc(props.icon)}
+            className="size-full object-contain"
+            draggable={false}
+          />
+        ) : (
+          <ProjectIconView icon={props.icon} className="size-full" />
+        )}
       </span>
     </span>
   );
