@@ -3,6 +3,7 @@ import { ForkSharedClientSettings } from "./features/settings/ForkSharedClientSe
 import { installForkNativePush } from "./features/agent-awareness/forkNativePush";
 import { installComposerAttachmentUploads } from "./state/composer-attachment-uploads";
 import { installThreadOutboxDelivery } from "./state/threadOutboxDelivery";
+import { installCacheWarmup } from "./state/forkCacheWarmup";
 import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
 import { requireNativeModule } from "expo";
@@ -223,6 +224,7 @@ const appServiceDisposers = [
   installSubscriptionUsageRefresh(),
   installPermissionUpdateNotice(),
   installThreadOutboxDelivery(),
+  installCacheWarmup(),
   installComposerAttachmentUploads(),
   startIncomingShareInbox(),
   installAgentNotificationNavigation(linkToAppPath),
