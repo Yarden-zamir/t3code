@@ -14,6 +14,7 @@ import { FORK_EXCLUDED_UPSTREAM_TESTS } from "./src/fork/excludedUpstreamTests.t
 import { forkUndiciRequirePlugin } from "./scripts/forkUndiciRequirePlugin.ts";
 
 // NSIS install time tracks file count, not bytes.
+import { cliAssets } from "../../scripts/lib/cli-assets.ts";
 import {
   isExternalCliDependency,
   shouldBundleCliDependency,
@@ -113,6 +114,8 @@ export default mergeConfig(
             };
           },
         },
+        // Fork: SEA modules may not import undici as ESM.
+        ...(packExecutable ? [forkUndiciRequirePlugin()] : []),
       ],
       // SEA embeds one entry; expose the workers as hidden subcommands.
       entry: packBootstrap
@@ -123,10 +126,8 @@ export default mergeConfig(
       outDir: packBootstrap ? "dist-exe" : packExecutable ? cliAssetDir : "dist",
       sourcemap: !packExecutable,
       clean: true,
-      // SEA can only resolve built-ins; keep dynamic imports inside each emitted module.
-      ...(packExecutable
-        ? { outputOptions: { codeSplitting: false }, plugins: [forkUndiciRequirePlugin()] }
-        : {}),
+      // The SEA main can only resolve built-ins; bin.ts serves the CLI's chunks from SEA assets.
+      ...(packBootstrap ? { outputOptions: { codeSplitting: false } } : {}),
       ...(packMode === "1"
         ? {
             exe: {
@@ -138,7 +139,7 @@ export default mergeConfig(
                 useCodeCache: false,
                 // The bootstrap loads the embedded CLI with require(esm).
                 execArgv: ["--require-module"],
-                assets: { "binMain.mjs": NodePath.join(cliAssetDir, "binMain.mjs") },
+                assets: cliAssets(cliAssetDir),
               },
             },
           }
