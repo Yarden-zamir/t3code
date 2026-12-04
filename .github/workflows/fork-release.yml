@@ -27,8 +27,9 @@ on:
 # One run at a time, and a run is never cancelled, so a release is never half
 # published. GitHub keeps one waiting run: a newer push replaces it, so a
 # burst of pushes builds only the running commit and the newest one.
+# A manual run from a branch uses its own group, so it never replaces a run of main.
 concurrency:
-  group: fork-release
+  group: fork-release-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -147,6 +148,9 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # The jobs desktop and linux share their steps through the anchor platform-steps.
+  # Each platform publishes its own files, so the Mac release does not wait
+  # for the slower Windows build, and a Windows failure does not stop it.
   desktop:
     name: Desktop ${{ matrix.label }}
     needs: [prepare]
@@ -155,15 +159,14 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: write
-    # Each platform publishes its own files, so the Mac release does not wait
-    # for the slower Windows build, and a Windows failure does not stop it.
     strategy:
       fail-fast: false
       matrix:
         include:
           - label: macOS arm64
-            # Xcode 26 builds the Apple Speech helper, as in upstream's release.
-            runner: macos-26
+            # macos-26 runners were often all busy, so this job got no runner. The macos-15
+            # image has Xcode 26, which builds the Apple Speech helper (step "Select Xcode 26").
+            runner: macos-15
             platform: mac
             target: dmg
             arch: arm64
@@ -174,22 +177,7 @@ jobs:
             target: nsis
             arch: x64
             rust_target: x86_64-pc-windows-msvc
-          # node-pty compiles from source on Linux, so each arch builds on its own hardware.
-          - label: Linux x64
-            runner: ubuntu-24.04
-            platform: linux
-            target: AppImage
-            arch: x64
-            rust_target: x86_64-unknown-linux-gnu
-            resource_key: linux-x64
-          - label: Linux arm64
-            runner: ubuntu-24.04-arm
-            platform: linux
-            target: AppImage
-            arch: arm64
-            rust_target: aarch64-unknown-linux-gnu
-            resource_key: linux-arm64
-    steps:
+    steps: &platform-steps
       - uses: actions/checkout@v6
         with:
           ref: ${{ needs.prepare.outputs.sha }}
@@ -305,6 +293,17 @@ jobs:
         shell: bash
         run: cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target "${{ matrix.rust_target }}"
 
+      # The default Xcode of macos-15 is 16. Limit: the step fails when the image drops Xcode 26.
+      # Then move the job back to macos-26.
+      - name: Select Xcode 26
+        if: matrix.platform == 'mac'
+        run: |
+          set -euo pipefail
+          xcode="$(find /Applications -maxdepth 1 -name "Xcode_26*.app" | sort -V | tail -n 1)"
+          [[ -n "$xcode" ]] || { echo "The runner image has no Xcode 26." >&2; exit 1; }
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+
       # electron-builder only signs with a trusted identity. The self-made
       # certificate is its own root, so trust it on the runner for code signing.
       - name: Trust fork signing certificate
@@ -367,9 +366,9 @@ jobs:
         run: |
           set -euo pipefail
           monitor_dir="$RUNNER_TEMP/cli-resource-monitor"
-          mkdir -p "$monitor_dir/${{ matrix.resource_key }}"
+          mkdir -p "$monitor_dir/linux-${{ matrix.arch }}"
           cp "native/resource-monitor/target/${{ matrix.rust_target }}/release/t3-resource-monitor" \
-            "$monitor_dir/${{ matrix.resource_key }}/"
+            "$monitor_dir/linux-${{ matrix.arch }}/"
           node scripts/build-cli-archive.ts \
             --platform linux \
             --arch "${{ matrix.arch }}" \
@@ -449,13 +448,42 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # The Linux rows also build the server archives. They are a job of their own,
+  # so the checksums and the server updates never wait for a starved macOS job.
+  linux:
+    name: Desktop ${{ matrix.label }}
+    needs: [prepare]
+    if: needs.prepare.outputs.released != 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # node-pty compiles from source on Linux, so each arch builds on its own hardware.
+          - label: Linux x64
+            runner: ubuntu-24.04
+            platform: linux
+            target: AppImage
+            arch: x64
+            rust_target: x86_64-unknown-linux-gnu
+          - label: Linux arm64
+            runner: ubuntu-24.04-arm
+            platform: linux
+            target: AppImage
+            arch: arm64
+            rust_target: aarch64-unknown-linux-gnu
+    steps: *platform-steps
+
   # Writes SHA256SUMS for the server archives and uploads it last. The server
   # updaters need it, so a release without it is not installable on servers.
   # It runs only when every server archive exists, so it never marks a release
   # with a missing archive as ready. A desktop failure does not stop it.
   checksums:
     name: Server checksums
-    needs: [prepare, desktop]
+    needs: [prepare, linux]
     if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.released != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -468,7 +496,7 @@ jobs:
           merge-multiple: true
           path: release-cli
 
-      # Keep in step with the Linux rows of the desktop matrix.
+      # Keep in step with the matrix of the linux job.
       - name: Write SHA256SUMS
         run: |
           set -euo pipefail
@@ -500,7 +528,7 @@ jobs:
   # Off until the T3_AGENT_WEBHOOK_URL secret is set.
   notify_agent:
     name: Notify repair agent
-    needs: [prepare, desktop, checksums]
+    needs: [prepare, desktop, linux, checksums]
     if: failure() && github.event.inputs.notify_agent != 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
