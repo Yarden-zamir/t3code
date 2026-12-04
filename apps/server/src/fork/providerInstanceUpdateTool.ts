@@ -2,6 +2,8 @@ import {
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
   PROVIDER_INSTANCE_IMAGE_ICON_MAX_BYTES,
+  ProviderAccentColor,
+  ProviderInstanceConfig,
   ProviderInstanceCustomIcon,
   ProviderInstanceId,
   TrimmedNonEmptyString,
@@ -27,18 +29,25 @@ const IMAGE_FILE_TYPES = {
   webp: "image/webp",
 } as const;
 
-const ProviderInstanceIconSetTool = Tool.make("t3_provider_instance_icon_set", {
+const ProviderInstanceUpdateTool = Tool.make("t3_provider_instance_update", {
   failure: OrchestratorMcpFailure,
   failureMode: "return",
-  description: `Set the icon of a provider instance, which replaces its driver logo. Give exactly one of icon (null restores the logo), svg (SVG text) or imageFile (a .svg, .png or .webp path on the target server). Images are at most ${PROVIDER_INSTANCE_IMAGE_ICON_MAX_BYTES / 1024} KB.`,
+  description: `Change how a provider instance looks. Omitted fields stay. Null clears displayName or accentColor (#rrggbb). For the icon give at most one of icon (null restores the driver logo), svg (SVG text) or imageFile (a .svg, .png or .webp path on the target server, at most ${PROVIDER_INSTANCE_IMAGE_ICON_MAX_BYTES / 1024} KB).`,
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     instanceId: ProviderInstanceId,
+    displayName: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
+    accentColor: Schema.optional(Schema.NullOr(ProviderAccentColor)),
     icon: Schema.optional(Schema.NullOr(ProviderInstanceCustomIcon)),
     svg: Schema.optional(TrimmedNonEmptyString),
     imageFile: Schema.optional(TrimmedNonEmptyString),
   }),
-  success: Schema.Struct({ instanceId: ProviderInstanceId, icon: Schema.NullOr(Schema.String) }),
+  success: Schema.Struct({
+    instanceId: ProviderInstanceId,
+    displayName: Schema.NullOr(Schema.String),
+    accentColor: Schema.NullOr(Schema.String),
+    icon: Schema.NullOr(Schema.String),
+  }),
   dependencies: [
     McpInvocationContext.McpInvocationContext,
     ThreadManagementService.ThreadManagementService,
@@ -50,26 +59,39 @@ const ProviderInstanceIconSetTool = Tool.make("t3_provider_instance_icon_set", {
   ],
 }).annotate(Tool.Destructive, true);
 
-type Input = typeof ProviderInstanceIconSetTool.parametersSchema.Type;
+type Input = typeof ProviderInstanceUpdateTool.parametersSchema.Type;
 
 const invalid = (message: string) =>
   new OrchestratorMcpFailure({ code: "invalid_request", message });
 const decodeIcon = Schema.decodeUnknownEffect(ProviderInstanceCustomIcon);
+// Type side only: the stored entry is already decoded, so its secret transforms must not run again.
+const decodeConfig = Schema.decodeUnknownEffect(Schema.toType(ProviderInstanceConfig));
+
+/** Undefined keeps a field, null removes it, and any other value replaces it. */
+const withFields = (instance: ProviderInstanceConfig, fields: Record<string, unknown>) => {
+  const next: Record<string, unknown> = { ...instance };
+  for (const [key, value] of Object.entries(fields)) {
+    if (value === null) delete next[key];
+    else if (value !== undefined) next[key] = value;
+  }
+  return next;
+};
 
 const imageIcon = (mimeType: string, bytes: Uint8Array) =>
   decodeIcon({ kind: "image", mimeType, data: Buffer.from(bytes).toString("base64") }).pipe(
     Effect.mapError((issue) => invalid(issue.message)),
   );
 
-/** The icon the input names, with svg and imageFile read into an image icon. */
-const resolveIcon = Effect.fn("ProviderInstanceIconTool.resolveIcon")(function* (input: Input) {
+/** The icon the input names, with svg and imageFile read into an image icon; undefined keeps it. */
+const resolveIcon = Effect.fn("ProviderInstanceUpdateTool.resolveIcon")(function* (input: Input) {
   const given = [input.icon !== undefined, input.svg !== undefined, input.imageFile !== undefined];
-  if (given.filter(Boolean).length !== 1)
-    return yield* invalid("Give exactly one of icon, svg or imageFile.");
+  if (given.filter(Boolean).length > 1)
+    return yield* invalid("Give at most one of icon, svg or imageFile.");
   if (input.icon !== undefined) return input.icon;
   if (input.svg !== undefined)
     return yield* imageIcon("image/svg+xml", new TextEncoder().encode(input.svg));
-  const path = input.imageFile!;
+  if (input.imageFile === undefined) return undefined;
+  const path = input.imageFile;
   const extension = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
   const mimeType = Object.hasOwn(IMAGE_FILE_TYPES, extension)
     ? IMAGE_FILE_TYPES[extension as keyof typeof IMAGE_FILE_TYPES]
@@ -82,7 +104,7 @@ const resolveIcon = Effect.fn("ProviderInstanceIconTool.resolveIcon")(function* 
   return yield* imageIcon(mimeType, bytes);
 });
 
-const iconSetHandler = McpToolAccess.writesEnvironment((input: Input, check) =>
+const updateHandler = McpToolAccess.writesEnvironment((input: Input, check) =>
   Effect.gen(function* () {
     const scope = yield* McpInvocationContext.McpInvocationContext;
     const executor = yield* ThreadCommandExecutor.ThreadCommandExecutor;
@@ -108,17 +130,23 @@ const iconSetHandler = McpToolAccess.writesEnvironment((input: Input, check) =>
           )?.driver;
       if (driver === undefined)
         return yield* invalid(`No provider instance has the id ${input.instanceId}.`);
-      const { customIcon: _replaced, ...instance } = current.providerInstances[
-        input.instanceId
-      ] ?? { driver };
+      const instance = yield* decodeConfig(
+        withFields(current.providerInstances[input.instanceId] ?? { driver }, {
+          displayName: input.displayName,
+          accentColor: input.accentColor,
+          customIcon: icon,
+        }),
+      ).pipe(Effect.mapError((issue) => invalid(issue.message)));
+      // Name, color and icon are presentation, so the registry keeps the instance running.
       yield* settings
-        .updateProviderInstance({
-          operation: "upsert",
-          instanceId: input.instanceId,
-          instance: icon === null ? instance : { ...instance, customIcon: icon },
-        })
+        .updateProviderInstance({ operation: "upsert", instanceId: input.instanceId, instance })
         .pipe(Effect.mapError(() => invalid("The settings could not be saved.")));
-      return { instanceId: input.instanceId, icon: icon?.kind ?? null };
+      return {
+        instanceId: input.instanceId,
+        displayName: instance.displayName ?? null,
+        accentColor: instance.accentColor ?? null,
+        icon: instance.customIcon?.kind ?? null,
+      };
     });
     return yield* scope.thread === undefined
       ? update
@@ -126,12 +154,12 @@ const iconSetHandler = McpToolAccess.writesEnvironment((input: Input, check) =>
   }),
 );
 
-export const ProviderInstanceIconToolkit = Toolkit.make(ProviderInstanceIconSetTool);
-export const providerInstanceIconHandlers = McpToolAccess.toLayer(ProviderInstanceIconToolkit, {
-  t3_provider_instance_icon_set: iconSetHandler,
+export const ProviderInstanceUpdateToolkit = Toolkit.make(ProviderInstanceUpdateTool);
+export const providerInstanceUpdateHandlers = McpToolAccess.toLayer(ProviderInstanceUpdateToolkit, {
+  t3_provider_instance_update: updateHandler,
 });
 
-export const registerProviderInstanceIcon = (register: typeof toolkitRegistration) =>
-  register(ProviderInstanceIconToolkit, providerInstanceIconHandlers).pipe(
+export const registerProviderInstanceUpdate = (register: typeof toolkitRegistration) =>
+  register(ProviderInstanceUpdateToolkit, providerInstanceUpdateHandlers).pipe(
     Layer.provide(ThreadCommandExecutor.layer),
   );

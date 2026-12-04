@@ -841,7 +841,7 @@ Give each provider instance its own icon, so instances of the same driver are ea
 - **Limits:**
   - Mobile has no Lucide icons, so it shows a Lucide choice as a monogram of the instance name in the chosen color. Project icons do the same.
   - Project icons have no Image tab: projects go in every thread list snapshot, so images there cost more.
-- **Agents:** `t3_provider_instance_icon_set` sets the icon of one instance on its server. It takes an icon, SVG text or the path of an image file on that server, which it reads once. No agent tool sets the display name or the accent color.
+- **Agents:** `t3_provider_instance_update` changes the display name, the accent color and the icon of one instance on its server. Omitted fields stay. The icon is an icon, SVG text or the path of an image file on that server, which it reads once. A change does not restart the instance.
 
 ### Fork settings on mobile
 

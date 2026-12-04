@@ -76,6 +76,12 @@ export type ResolvedProviderInstanceEnvironment = ReadonlyArray<
 export const ProviderUsageAccess = Schema.Literals(["allowed", "denied"]);
 export type ProviderUsageAccess = typeof ProviderUsageAccess.Type;
 
+/** The accent color format that clients render; other stored values fall back to the driver color. */
+export const ProviderAccentColor = TrimmedNonEmptyString.check(
+  Schema.isPattern(/^#[0-9a-fA-F]{6}$/),
+);
+export const isProviderAccentColor = Schema.is(ProviderAccentColor);
+
 /** Drivers decode their own config; unknown-driver envelopes round-trip verbatim across versions. */
 export const ProviderInstanceConfig = Schema.Struct({
   driver: ProviderDriverKind,

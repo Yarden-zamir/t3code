@@ -1,6 +1,6 @@
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 
-import { ProviderInstanceIconToolkit } from "../../fork/providerInstanceIconTool.ts";
+import { ProviderInstanceUpdateToolkit } from "../../fork/providerInstanceUpdateTool.ts";
 import { UsageSourceToolkit } from "../../fork/usageSourceTool.ts";
 import { manualLinkToolsEnabled } from "../../fork/machineMap/machineAccess.ts";
 import * as McpInvocationContext from "../McpInvocationContext.ts";
@@ -70,8 +70,8 @@ export const McpToolkits = {
   // Fork: kitshn publishing.
   kitshn: KitshnToolkit,
   usageSources: UsageSourceToolkit,
-  // Fork: provider instance icons.
-  providerInstanceIcons: ProviderInstanceIconToolkit,
+  // Fork: provider instance name, color and icon.
+  providerInstances: ProviderInstanceUpdateToolkit,
 } as const;
 
 export type McpToolkitName = keyof typeof McpToolkits;

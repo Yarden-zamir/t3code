@@ -21,9 +21,9 @@ import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.t
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as Settings from "../serverSettings.ts";
 import {
-  ProviderInstanceIconToolkit,
-  providerInstanceIconHandlers,
-} from "./providerInstanceIconTool.ts";
+  ProviderInstanceUpdateToolkit,
+  providerInstanceUpdateHandlers,
+} from "./providerInstanceUpdateTool.ts";
 
 const environmentId = EnvironmentId.make("environment:icons");
 const threadId = ThreadId.make("thread:icons");
@@ -31,7 +31,7 @@ const claudeWork = ProviderInstanceId.make("claudeWork");
 const codex = ProviderInstanceId.make("codex");
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>';
 
-const layer = McpToolAccess.HandlersLayer.layer(providerInstanceIconHandlers).pipe(
+const layer = McpToolAccess.HandlersLayer.layer(providerInstanceUpdateHandlers).pipe(
   Layer.provideMerge(
     Layer.mergeAll(
       ThreadCommandExecutor.layer,
@@ -70,12 +70,12 @@ const layer = McpToolAccess.HandlersLayer.layer(providerInstanceIconHandlers).pi
   ),
 );
 
-it.effect("sets an image icon from SVG text or a file, and null restores the logo", () =>
+it.effect("updates name, color and icon, keeps omitted fields, and null clears a field", () =>
   Effect.gen(function* () {
-    const toolkit = yield* ProviderInstanceIconToolkit;
+    const toolkit = yield* ProviderInstanceUpdateToolkit;
     const settings = yield* Settings.ServerSettingsService;
     const call = (params: object) =>
-      toolkit.handle("t3_provider_instance_icon_set", { environmentId, ...params } as never).pipe(
+      toolkit.handle("t3_provider_instance_update", { environmentId, ...params } as never).pipe(
         Stream.unwrap,
         Stream.runCollect,
         Effect.map((result) => result.at(-1)?.result),
@@ -84,6 +84,8 @@ it.effect("sets an image icon from SVG text or a file, and null restores the log
 
     expect(yield* call({ instanceId: claudeWork, svg })).toEqual({
       instanceId: claudeWork,
+      displayName: "Work",
+      accentColor: null,
       icon: "image",
     });
     expect((yield* icons)[claudeWork]).toEqual({
@@ -106,8 +108,16 @@ it.effect("sets an image icon from SVG text or a file, and null restores the log
       customIcon: { kind: "image", mimeType: "image/png", data: "AQID" },
     });
 
-    yield* call({ instanceId: claudeWork, icon: null });
-    expect((yield* icons)[claudeWork]).toEqual({ driver: "claudeAgent", displayName: "Work" });
+    // The icon is omitted here, so it stays.
+    yield* call({ instanceId: claudeWork, displayName: " Personal ", accentColor: "#12ab34" });
+    expect((yield* icons)[claudeWork]).toMatchObject({
+      displayName: "Personal",
+      accentColor: "#12ab34",
+      customIcon: { kind: "image" },
+    });
+
+    yield* call({ instanceId: claudeWork, icon: null, accentColor: null });
+    expect((yield* icons)[claudeWork]).toEqual({ driver: "claudeAgent", displayName: "Personal" });
 
     for (const invalid of [
       { instanceId: claudeWork, svg: `<svg>${"x".repeat(17_000)}</svg>` },
@@ -116,5 +126,8 @@ it.effect("sets an image icon from SVG text or a file, and null restores the log
       { instanceId: ProviderInstanceId.make("missing"), svg },
     ])
       expect(yield* call(invalid)).toMatchObject({ code: "invalid_request" });
+    // The settings UI renders only #rrggbb, so the input schema refuses other colors.
+    const badColor = yield* Effect.exit(call({ instanceId: claudeWork, accentColor: "red" }));
+    expect(String(badColor)).toContain("ToolParameterValidationError");
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );
