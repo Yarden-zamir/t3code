@@ -47,6 +47,7 @@ export const FORK_KEYBINDING_COMMANDS = [
   "thread.snooze",
   "thread.rename",
   "thread.markUnread",
+  "sideChat.openAsThread",
   "approval.approve",
   "approval.alwaysAllow",
   "approval.decline",

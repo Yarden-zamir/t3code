@@ -44,6 +44,7 @@ import {
   markThreadUnread,
   mergeThreadBack,
   promoteQueuedRun,
+  promoteSideChat,
   resumeThreadQueue,
   retryWorkspacePreparation,
   linkThreadPullRequest,
@@ -300,6 +301,12 @@ export function createThreadEnvironmentAtoms<R, E>(
     unarchive: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:unarchive",
       execute: unarchiveThread,
+      scheduler,
+      concurrency,
+    }),
+    promoteSideChat: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:promote-side-chat",
+      execute: promoteSideChat,
       scheduler,
       concurrency,
     }),

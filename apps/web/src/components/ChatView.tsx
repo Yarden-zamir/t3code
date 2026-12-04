@@ -321,6 +321,7 @@ import {
   useThreadError,
   useThreadStatus,
   useThreadHistory,
+  readThreadShell,
   useQuietThreadShell,
   useThreadCheckpointSummaries,
 } from "../state/entities";
@@ -351,6 +352,7 @@ import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
 import { useThreadPinnedScripts } from "./PinnedScripts";
 import { useSideChat } from "./chat/useSideChat";
+import { usePromoteSideChat } from "./chat/usePromoteSideChat";
 import {
   forkSummaryOmittedItems,
   sideThreadComposer,
@@ -3183,6 +3185,14 @@ export default function ChatView(props: ChatViewProps) {
   });
 
   const rightPanelTabsRef = useRef<RightPanelTabsHandle>(null);
+  const promoteSideChat = usePromoteSideChat();
+  // This chat when it is a side chat, else the side chat tab its right panel shows.
+  const sideChatToPromote = (() => {
+    if (activeThread?.lineage.sideChat === true) return activeThreadRef;
+    if (activeRightPanelSurface?.kind !== "thread" || activeThreadRef === null) return null;
+    const ref = scopeThreadRef(activeThreadRef.environmentId, activeRightPanelSurface.threadId);
+    return readThreadShell(ref)?.lineage.sideChat === true ? ref : null;
+  })();
   const closeActiveRightPanelSurfaceStable = useStableCallback(() => {
     if (rightPanelTabsRef.current?.closeSelectedTabs()) return;
     if (activeRightPanelSurface) closeRightPanelSurface(activeRightPanelSurface);
@@ -3209,6 +3219,10 @@ export default function ChatView(props: ChatViewProps) {
       "rightPanel.close": ({ event }) => {
         if (!activeRightPanelSurface) return false;
         if (!event.repeat) closeActiveRightPanelSurfaceStable();
+      },
+      "sideChat.openAsThread": ({ event }) => {
+        if (sideChatToPromote === null || !canOperateThread) return false;
+        if (!event.repeat) void promoteSideChat(sideChatToPromote);
       },
       "thread.copyReference": ({ event }) => {
         if (!event.repeat) copyActiveThreadReference();

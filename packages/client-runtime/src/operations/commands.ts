@@ -551,6 +551,7 @@ function simpleThreadCommand(
   type:
     | "thread.archive"
     | "thread.unarchive"
+    | "thread.side-chat.promote"
     | "thread.settle"
     | "thread.pin"
     | "thread.unpin"
@@ -622,6 +623,12 @@ export const unarchiveThread = Effect.fn("EnvironmentCommands.unarchiveThread")(
   input: UnarchiveThreadInput,
 ) {
   return yield* simpleThreadCommand("thread.unarchive", input);
+});
+
+export const promoteSideChat = Effect.fn("EnvironmentCommands.promoteSideChat")(function* (
+  input: ThreadCommandInput,
+) {
+  return yield* simpleThreadCommand("thread.side-chat.promote", input);
 });
 
 export const settleThread = Effect.fn("EnvironmentCommands.settleThread")(function* (

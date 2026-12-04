@@ -41,6 +41,8 @@ import { toastManager } from "../ui/toast";
 import { BackgroundThreadContext } from "./backgroundThread";
 import { closeThreadFindIn } from "./threadFindStore";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { ShortcutHint, ShortcutSharedTrigger } from "../focusLevels/ShortcutHint";
+import { usePromoteSideChat } from "./usePromoteSideChat";
 
 /**
  * A side chat or a subagent as a tab: the thread's own chat, which decides its bottom, the
@@ -98,6 +100,16 @@ export default function SideThreadPane(props: {
   const [deleting, setDeleting] = useState(false);
   // Closing an unused side chat deletes it, which would leave the link unreadable.
   const canAddToChat = shell !== null && shell.latestUserMessageAt !== null;
+  const promoteSideChat = usePromoteSideChat();
+  const [promoting, setPromoting] = useState(false);
+  // The server refuses until the first message starts the side chat's fork.
+  const canPromote = canOperate && canAddToChat && !deleting && !promoting;
+  const openAsThread = async () => {
+    if (!canPromote) return;
+    setPromoting(true);
+    await promoteSideChat(threadRef);
+    setPromoting(false);
+  };
   const addToChat = () => {
     if (!canAddToChat) return;
     useComposerDraftStore
@@ -162,6 +174,30 @@ export default function SideThreadPane(props: {
       {isSideChat ? (
         <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border pr-1 pl-3">
           <h2 className="min-w-0 flex-1 truncate text-xs font-medium">{title}</h2>
+          <ShortcutSharedTrigger
+            command={canPromote ? "sideChat.openAsThread" : null}
+            render={
+              <Button
+                variant="ghost"
+                size="xs"
+                aria-disabled={!canPromote || undefined}
+                onClick={() => void openAsThread()}
+              >
+                <T>Open as thread</T>
+              </Button>
+            }
+            label={
+              canAddToChat ? (
+                <>
+                  {gt`Moves this side chat to its own thread in the sidebar. It then stays when the main thread is archived or deleted. You cannot undo this.`}
+                  <ShortcutHint command="sideChat.openAsThread" />
+                </>
+              ) : (
+                gt`Available after the first message.`
+              )
+            }
+            side="bottom"
+          />
           <SharedTooltipTrigger
             render={
               <Button
@@ -184,7 +220,7 @@ export default function SideThreadPane(props: {
             variant="ghost"
             size="icon-xs"
             aria-label={gt`Delete side chat`}
-            disabled={!canOperate || shell === null || deleting}
+            disabled={!canOperate || shell === null || deleting || promoting}
             onClick={() => void deleteSideChat()}
           >
             <Trash2Icon />

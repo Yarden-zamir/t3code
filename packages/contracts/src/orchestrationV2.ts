@@ -239,6 +239,7 @@ export const OrchestrationV2AppThreadLineage = Schema.Struct({
   parentThreadId: Schema.NullOr(ThreadId),
   relationshipToParent: Schema.NullOr(Schema.Literals(["fork", "subagent"])),
   rootThreadId: ThreadId,
+  /** `false` marks a side chat promoted to a full thread; it is listed like any fork. */
   sideChat: Schema.optional(Schema.Boolean),
   /** An agent step of a workflow run, which the thread's `workflowRun` names. */
   workflowStep: Schema.optional(Schema.Boolean),
@@ -3536,6 +3537,12 @@ export const OrchestrationV2Command = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("thread.unarchive"),
+    commandId: CommandId,
+    threadId: ThreadId,
+  }),
+  /** One-way: the side chat becomes a listed fork that outlives its parent. */
+  Schema.Struct({
+    type: Schema.Literal("thread.side-chat.promote"),
     commandId: CommandId,
     threadId: ThreadId,
   }),
