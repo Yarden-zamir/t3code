@@ -101,6 +101,7 @@ function areaOf(command: KeybindingCommand): CheatSheetAreaId {
     case "terminal":
       return "terminal";
     case "approval":
+    case "sideChat":
       return "thread";
     case "thread":
       return command === "thread.previous" ||
@@ -212,6 +213,7 @@ const LABELS: Partial<Record<KeybindingCommand, string>> = {
   "thread.undo": "Undo thread action",
   "thread.snooze": "Snooze or wake thread",
   "thread.rename": "Rename thread",
+  "sideChat.openAsThread": "Open side chat as thread",
   "approval.approve": "Approve",
   "approval.decline": "Decline",
   "navigation.back": "Back",

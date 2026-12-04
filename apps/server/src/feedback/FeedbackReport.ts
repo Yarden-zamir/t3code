@@ -212,6 +212,9 @@ export const T3_CLI_COMMANDS: ReadonlyArray<string> = [
   // Fork: the machine and tool commands.
   "t3 machine",
   "t3 machine exec",
+  "t3 native-push",
+  "t3 native-push clear-key",
+  "t3 native-push set-key",
   "t3 tool",
   "t3 tool call",
   "t3 tool describe",

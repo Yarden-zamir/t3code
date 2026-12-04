@@ -7,7 +7,8 @@
 # Usage:
 #   scripts/fork-android-apk.sh build <unsigned.apk>
 #     Needs ANDROID_HOME, a JDK 17+, T3CODE_ANDROID_VERSION_CODE (grows with each
-#     build) and T3CODE_MOBILE_VERSION. Uses no signing secrets.
+#     build) and T3CODE_MOBILE_VERSION. Uses no signing secrets. Set
+#     T3CODE_ANDROID_GOOGLE_SERVICES_FILE to a google-services.json for native push.
 #   scripts/fork-android-apk.sh sign <unsigned.apk> <signed.apk>
 #     Needs ANDROID_HOME, ANDROID_KEYSTORE (path), ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS.
 set -euo pipefail

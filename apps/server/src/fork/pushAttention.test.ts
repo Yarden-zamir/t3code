@@ -1,7 +1,11 @@
 import type { TerminalSummary } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 
-import { attentionTransition, newTerminalAttentions, terminalAttentionTitle } from "./WebPush.ts";
+import {
+  attentionTransition,
+  newTerminalAttentions,
+  terminalAttentionTitle,
+} from "./pushAttention.ts";
 
 describe("attentionTransition", () => {
   it("notifies when a thread starts to wait or a running thread ends", () => {

@@ -52,6 +52,12 @@ import {
   WebPushSubscribeInput,
   WebPushTestResult,
 } from "./webPush.ts";
+import {
+  NativePushDeviceInput,
+  NativePushError,
+  NativePushRegisterInput,
+  NativePushTestResult,
+} from "./nativePush.ts";
 
 export const FORK_WS_METHODS = {
   // Fork changelog (fork feature)
@@ -68,6 +74,11 @@ export const FORK_WS_METHODS = {
   webPushPublicKey: "webPush.publicKey",
   webPushSubscribe: "webPush.subscribe",
   webPushTest: "webPush.test",
+
+  // Fork: native push to the fork Android APK (nativePush.ts)
+  nativePushRegister: "nativePush.register",
+  nativePushUnregister: "nativePush.unregister",
+  nativePushTest: "nativePush.test",
 
   // Fork: preview local server groups (forkPreview.ts)
   forkPreviewSubscribeLocalListeners: "forkPreview.subscribeLocalListeners",
@@ -150,6 +161,25 @@ const WsWebPushTestRpc = Rpc.make(FORK_WS_METHODS.webPushTest, {
   error: webPushError,
 });
 
+const nativePushError = Schema.Union([NativePushError, EnvironmentAuthorizationError]);
+/** Fork: saves or replaces the FCM token and the key of one phone on this server. */
+const WsNativePushRegisterRpc = Rpc.make(FORK_WS_METHODS.nativePushRegister, {
+  payload: NativePushRegisterInput,
+  success: Schema.Struct({}),
+  error: nativePushError,
+});
+const WsNativePushUnregisterRpc = Rpc.make(FORK_WS_METHODS.nativePushUnregister, {
+  payload: NativePushDeviceInput,
+  success: Schema.Struct({}),
+  error: nativePushError,
+});
+/** Fork: sends a test notification to one phone of this server. */
+const WsNativePushTestRpc = Rpc.make(FORK_WS_METHODS.nativePushTest, {
+  payload: NativePushDeviceInput,
+  success: NativePushTestResult,
+  error: nativePushError,
+});
+
 /** Fork: every local listener that the upstream list leaves out, again on each change. */
 const WsForkPreviewSubscribeLocalListenersRpc = Rpc.make(
   FORK_WS_METHODS.forkPreviewSubscribeLocalListeners,
@@ -215,6 +245,9 @@ export const ForkWsRpcGroup = RpcGroup.make(
   WsWebPushPublicKeyRpc,
   WsWebPushSubscribeRpc,
   WsWebPushTestRpc,
+  WsNativePushRegisterRpc,
+  WsNativePushUnregisterRpc,
+  WsNativePushTestRpc,
   WsForkPreviewSubscribeLocalListenersRpc,
   WsVcsPrepareDraftWorktreeRpc,
   WsTerminalMoveToThreadRpc,
@@ -255,6 +288,10 @@ export const FORK_RPC_READ_SCOPES = {
   [FORK_WS_METHODS.webPushPublicKey]: AuthOrchestrationReadScope,
   [FORK_WS_METHODS.webPushSubscribe]: AuthOrchestrationReadScope,
   [FORK_WS_METHODS.webPushTest]: AuthOrchestrationReadScope,
+  // Fork: the same reason as Web Push. A device id is random, so a client removes only its own.
+  [FORK_WS_METHODS.nativePushRegister]: AuthOrchestrationReadScope,
+  [FORK_WS_METHODS.nativePushUnregister]: AuthOrchestrationReadScope,
+  [FORK_WS_METHODS.nativePushTest]: AuthOrchestrationReadScope,
   // Fork: the same data class as `subscribeDiscoveredLocalServers`.
   [FORK_WS_METHODS.forkPreviewSubscribeLocalListeners]: AuthOrchestrationReadScope,
   // Fork: prints the update notice in held terminals, as the desktop update reports need.

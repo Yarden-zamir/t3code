@@ -839,3 +839,57 @@ class AgentNotificationsCompletionTest : AgentNotificationsFixture() {
     assertEquals(1, manager.activeNotifications.size)
   }
 }
+
+/** Fork: native push from a fork server, encrypted like `encryptPushData` in `fcmPush.ts`. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [26, 36], manifest = Config.NONE)
+class ForkEncryptedPushTest : AgentNotificationsFixture() {
+  private fun encrypted(key: String, deviceId: String, alertId: String): Map<String, String> {
+    val plain = org.json.JSONObject(
+      mapOf(
+        "device_id" to deviceId,
+        "updated_at" to System.currentTimeMillis().toString(),
+        "alert_id" to alertId,
+        "alert_group" to "environment/thread",
+        "alert_title" to "Input needed",
+        "alert_body" to "Fix the build",
+        "alert_path" to "/threads/environment/thread",
+      )
+    ).toString()
+    val iv = ByteArray(12) { it.toByte() }
+    val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(
+      javax.crypto.Cipher.ENCRYPT_MODE,
+      javax.crypto.spec.SecretKeySpec(android.util.Base64.decode(key, android.util.Base64.NO_WRAP), "AES"),
+      javax.crypto.spec.GCMParameterSpec(128, iv),
+    )
+    val encode = { bytes: ByteArray -> android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP) }
+    return mapOf(
+      "t3_kind" to "agent_activity_enc",
+      "device_id" to deviceId,
+      "iv" to encode(iv),
+      "ct" to encode(cipher.doFinal(plain.toByteArray())),
+    )
+  }
+
+  @Test
+  fun showsAnAlertThatDecryptsWithTheKeyOfThisPhone() {
+    AgentNotifications.clearForkPush(context)
+    assertEquals(null, AgentNotifications.forkPushIdentity(context, "t3code-preview", false))
+    val identity = AgentNotifications.forkPushIdentity(context, "t3code-preview", true)!!
+    assertEquals(identity, AgentNotifications.forkPushIdentity(context, "t3code-preview", false))
+    val deviceId = identity.getValue("deviceId")
+    val otherKey = android.util.Base64.encodeToString(ByteArray(32), android.util.Base64.NO_WRAP)
+
+    AgentNotifications.receiveEncrypted(context, encrypted(otherKey, deviceId, "wrong-key"))
+    assertTrue(manager.activeNotifications.isEmpty())
+
+    AgentNotifications.receiveEncrypted(context, encrypted(identity.getValue("key"), deviceId, "ok"))
+    val alert = manager.activeNotifications.single().notification
+    assertEquals("Input needed", alert.extras.getString(Notification.EXTRA_TITLE))
+
+    AgentNotifications.clearForkPush(context)
+    AgentNotifications.receiveEncrypted(context, encrypted(identity.getValue("key"), deviceId, "after"))
+    assertEquals(1, manager.activeNotifications.size)
+  }
+}

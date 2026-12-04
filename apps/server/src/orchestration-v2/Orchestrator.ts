@@ -736,6 +736,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.create":
     case "thread.archive":
     case "thread.unarchive":
+    case "thread.side-chat.promote":
     case "thread.delete":
     case "thread.guest-share.open":
     case "thread.guest-share.redeem":
@@ -4843,6 +4844,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         readonly type:
           | "thread.archive"
           | "thread.unarchive"
+          | "thread.side-chat.promote"
           | "thread.settle"
           | "thread.unsettle"
           | "thread.snooze"
@@ -4999,6 +5001,35 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           commandId: command.commandId,
           commandType: command.type,
           cause: `Thread ${command.threadId} has running delegated tasks. Wait for them or cancel them before archiving.`,
+        });
+      }
+    }
+    // `false` marks a side chat that was already promoted, so a repeat changes nothing.
+    if (command.type === "thread.side-chat.promote" && thread.lineage.sideChat !== false) {
+      if (thread.lineage.sideChat !== true) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: `Thread ${command.threadId} is not a side chat.`,
+        });
+      }
+      // The first message picks the side chat's context path from its unclaimed fork transfer.
+      const { contextTransfers } = yield* projectionStore
+        .getThreadRecords(command.threadId, ["contextTransfers"])
+        .pipe(mapDispatchError(command));
+      if (
+        contextTransfers.some(
+          (transfer) =>
+            transfer.type === "fork" &&
+            transfer.targetThreadId === command.threadId &&
+            transfer.status === "pending" &&
+            transfer.targetRunId === null,
+        )
+      ) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: `Side chat ${command.threadId} has no message yet. Send one before you open it as a thread.`,
         });
       }
     }
@@ -5544,6 +5575,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           };
         case "thread.unarchive":
           return { ...thread, archivedAt: null, updatedAt: now };
+        case "thread.side-chat.promote":
+          return thread.lineage.sideChat === false
+            ? thread
+            : { ...thread, lineage: { ...thread.lineage, sideChat: false }, updatedAt: now };
         case "thread.settle": {
           const wasPinned = thread.pinnedAt != null;
           const alreadySettled =
@@ -6248,6 +6283,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         case "thread.workspace.move":
         case "thread.metadata.update":
         case "thread.title.regeneration.complete":
+        case "thread.side-chat.promote":
           return "thread.metadata-updated" as const;
         case "thread.pull-request.link":
         case "thread.pull-request.unlink":
@@ -17340,6 +17376,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "thread.interaction-mode.set":
       case "thread.model-selection.set":
       case "provider.switch":
+      case "thread.side-chat.promote":
         yield* dispatchThreadMutation(command, events, effects);
         break;
       case "thread.pull-request.unlink":
@@ -18129,6 +18166,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return yield* command.type === "thread.delete"
         ? threadDispatch.withDeletionLock(cascade)
         : cascade;
+    }
+    // A parent's archive or delete takes its side chats under the parent's lock. Promotion takes it
+    // too, so a cascade never acts on a side chat that was promoted after the cascade read it.
+    if (command.type === "thread.side-chat.promote") {
+      const parentThreadId = (yield* findThread(command.threadId))?.lineage.parentThreadId ?? null;
+      return yield* parentThreadId === null
+        ? dispatch
+        : threadDispatch.withLock(parentThreadId, dispatch);
     }
     // Taken before the lineage read, so a message whose read yields keeps its
     // place ahead of later messages to the same thread.

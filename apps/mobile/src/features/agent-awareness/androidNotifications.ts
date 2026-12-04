@@ -8,6 +8,15 @@ interface AndroidAgentNotifications {
   setThreadOnScreen?(path: string | null): void;
   openLiveUpdateSettings?(): boolean;
   showShowcaseActivity?(scheme: string, data: Record<string, string>): void;
+  // Fork: the identity of native push from fork servers (forkNativePush.ts).
+  forkPushIdentity?(scheme: string, create: boolean): ForkPushIdentity | null;
+  clearForkPush?(): void;
+}
+
+export interface ForkPushIdentity {
+  readonly deviceId: string;
+  /** A 256-bit AES-GCM key as base64. */
+  readonly key: string;
 }
 
 const native =
@@ -36,6 +45,15 @@ export function showAndroidShowcaseAgentActivity(data: Record<string, string>): 
   if (!native?.showShowcaseActivity) return false;
   native.showShowcaseActivity(appScheme(), data);
   return true;
+}
+
+/** Fork: the native push identity of this phone. With `create`, makes one when it has none. */
+export function forkPushIdentity(create: boolean): ForkPushIdentity | null {
+  return native?.forkPushIdentity?.(appScheme(), create) ?? null;
+}
+
+export function clearForkPush(): void {
+  native?.clearForkPush?.();
 }
 
 export function clearAndroidAgentNotifications(): void {

@@ -756,8 +756,9 @@ export const layer: Layer.Layer<
                         message.id === source.userMessageId && isPromptlessMessage(message),
                     ))),
             )));
+      // A promoted side chat (`false`) still delivers its undelivered side chat context once.
       const isSideChatHandoff = (handoff: OrchestrationV2ContextHandoff) =>
-        projection.thread.lineage.sideChat === true &&
+        projection.thread.lineage.sideChat !== undefined &&
         ContextHandoffService.isSideChatContextHandoff(handoff);
       const handoffs = projection.contextHandoffs.filter(
         (handoff) =>

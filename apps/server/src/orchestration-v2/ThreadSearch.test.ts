@@ -75,6 +75,7 @@ const thread = (
     readonly deletedAt?: DateTime.Utc;
     readonly subagentOf?: ThreadId;
     readonly sideChatOf?: ThreadId;
+    readonly promoted?: boolean;
     readonly title?: string;
     readonly settledAt?: DateTime.Utc;
     readonly linkedPullRequest?: ThreadLinkedPullRequest;
@@ -112,7 +113,7 @@ const thread = (
             parentThreadId: overrides.sideChatOf,
             relationshipToParent: "fork",
             rootThreadId: overrides.sideChatOf,
-            sideChat: true,
+            sideChat: overrides.promoted !== true,
           }
         : { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
     forkedFrom: null,
@@ -539,6 +540,7 @@ it.layer(layerTest)("ThreadSearch", (it) => {
       const parent = ThreadId.make("thread:tokens-parent");
       const subagent = ThreadId.make("thread:tokens-subagent");
       const sideChat = ThreadId.make("thread:tokens-side-chat");
+      const promoted = ThreadId.make("thread:tokens-promoted-side-chat");
       yield* createProject(project);
       yield* Effect.forEach(
         [
@@ -554,6 +556,8 @@ it.layer(layerTest)("ThreadSearch", (it) => {
           message(subagent, "subagent", "assistant", "ThreadSearchService renamed"),
           thread(sideChat, project, { sideChatOf: parent, title: "ThreadSearchService question" }),
           message(sideChat, "side-chat", "user", "Why rename ThreadSearchService?"),
+          thread(promoted, project, { sideChatOf: parent, promoted: true }),
+          message(promoted, "promoted", "user", "Keep the ThreadSearchService notes"),
         ],
         projections.apply,
         { discard: true },
@@ -562,7 +566,10 @@ it.layer(layerTest)("ThreadSearch", (it) => {
       const result = yield* search.search({ query: "search servi" });
       assert.deepEqual(
         result.matches.map((match) => [match.threadId, match.snippet]),
-        [[parent, "Rename ThreadSearchService before shipping"]],
+        [
+          [promoted, "Keep the ThreadSearchService notes"],
+          [parent, "Rename ThreadSearchService before shipping"],
+        ],
       );
       // A snippet cut inside a webhook URL shows its token as withheld, and the token is not searchable.
       assert.deepEqual(

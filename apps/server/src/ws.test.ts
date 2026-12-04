@@ -212,6 +212,7 @@ import * as PreviewServerGroups from "./fork/PreviewServerGroups.ts";
 import * as TerminalThreadMove from "./fork/TerminalThreadMove.ts";
 import * as ForkWorktreeRecreate from "./fork/ForkWorktreeRecreate.ts";
 import * as WebPush from "./fork/webPush/WebPush.ts";
+import * as NativePush from "./fork/nativePush/NativePush.ts";
 
 const snapshotConfig = (fields: Partial<ServerConfig>) =>
   ({ availableEditors: [], settings: {}, ...fields }) as unknown as ServerConfig;
@@ -1084,6 +1085,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(TerminalThreadMove.TerminalThreadMove)({}),
   Layer.mock(ForkWorktreeRecreate.ForkWorktreeRecreate)({}),
   Layer.mock(WebPush.WebPush)({}),
+  Layer.mock(NativePush.NativePush)({}),
   Layer.mock(KitshnSettingsSync.KitshnSettingsSync)({}),
   FeatureFlags.layerTest(),
 );

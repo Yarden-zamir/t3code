@@ -33,6 +33,7 @@ import * as PreviewServerGroups from "./PreviewServerGroups.ts";
 import * as TerminalThreadMove from "./TerminalThreadMove.ts";
 import * as ForkWorktreeRecreate from "./ForkWorktreeRecreate.ts";
 import * as WebPush from "./webPush/WebPush.ts";
+import * as NativePush from "./nativePush/NativePush.ts";
 import * as BrowserExtensionService from "./extension/BrowserExtensionService.ts";
 
 /** The fork RPC tags, which the upstream handler object in `ws.ts` omits. */
@@ -78,6 +79,7 @@ export const layerForkWsRpc = (currentSession: EnvironmentAuth.AuthenticatedSess
       const machinePeers = yield* Effect.serviceOption(MachinePeers.MachinePeers);
       const environment = yield* ServerEnvironment.ServerEnvironment;
       const webPush = yield* WebPush.WebPush;
+      const nativePush = yield* NativePush.NativePush;
       const portDiscovery = yield* PortScanner.PortDiscovery;
       const previewServerGroups = yield* PreviewServerGroups.PreviewServerGroups;
       const threadLaunch = yield* ThreadLaunchService.ThreadLaunchService;
@@ -113,6 +115,11 @@ export const layerForkWsRpc = (currentSession: EnvironmentAuth.AuthenticatedSess
           webPush.publicKey.pipe(Effect.map((publicKey) => ({ publicKey }))),
         [FORK_WS_METHODS.webPushSubscribe]: (input) => webPush.subscribe(input).pipe(Effect.as({})),
         [FORK_WS_METHODS.webPushTest]: (input) => webPush.test(input.endpoint),
+        [FORK_WS_METHODS.nativePushRegister]: (input) =>
+          nativePush.register(input).pipe(Effect.as({})),
+        [FORK_WS_METHODS.nativePushUnregister]: (input) =>
+          nativePush.unregister(input.deviceId).pipe(Effect.as({})),
+        [FORK_WS_METHODS.nativePushTest]: (input) => nativePush.test(input.deviceId),
         // The scanner polls only while retained, as for `subscribeDiscoveredLocalServers`.
         [FORK_WS_METHODS.forkPreviewSubscribeLocalListeners]: (_input) =>
           Stream.unwrap(portDiscovery.retain.pipe(Effect.as(previewServerGroups.listeners))),

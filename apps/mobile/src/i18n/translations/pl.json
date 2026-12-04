@@ -10436,6 +10436,36 @@
   "3d4be11b053efa4a": ["Trasa ", ["position"], " z ", ["count"]],
   "ebecc712208e02ad": [["address"], " · znaleziono automatycznie"],
   "369d06ab8037283f": "Dotyczy trasy oznaczonej W użyciu. Inne trasy mogą mieć inne uprawnienia i nie zostały sprawdzone.",
+  "3b3b00b87a721ef5": "Powiadomienia wyłączone",
+  "dfe4a75c3fdd310a": "Powiadomienia zostały odrzucone dla tej aplikacji. Otwórz Ustawienia, aby je włączyć.",
+  "b06180a9433ec7bc": "Powiadomienia niedostępne",
+  "85070393668c6a27": "This app build has no push service. Install a newer build.",
+  "20c5f881388e0d08": "Nie udało się dokończyć włączania powiadomień",
+  "06137f24e850b333": "No connected environment accepted this device. Notifications start when an environment connects.",
+  "6fc9884db98c17aa": "Test sent",
+  "3c3f9ad3e9ebd711": [
+    "Sent a test notification from ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " environment"],
+        "other": [["count"], " environments"]
+      }
+    ],
+    "."
+  ],
+  "dd34523bd7749fdc": "Test failed",
+  "182b3c77dc557d2a": [
+    "The environments answered: ",
+    ["answers"],
+    ". An environment needs its FCM key (t3 native-push set-key) for no-key."
+  ],
+  "192bb51838a88629": "No connected environment. Connect an environment and try again.",
+  "1d8d992f311ad550": "Aktywność agenta",
+  "4bc673fc6e560b1e": "Powiadomienia urządzenia",
+  "d8f6982757eed755": "Each connected environment notifies this phone when a thread needs you, completes or fails.",
+  "a37f38535c1cb889": "Send a test notification",
   "27466aeeff56956a": ["Zaktualizować ", ["environment"], "?"],
   "c3e3275eb18a9258": [
     "Instaluje ",
@@ -10596,18 +10626,14 @@
   "efc1c9bd6297535c": "Resetuj karty",
   "2e6a07a7d9171845": ["Powiadomienia wymagają ", ["product"], " w tej wersji aplikacji."],
   "ef321515d35aa916": "Zainstaluj nowszą wersję aplikacji, aby włączyć powiadomienia",
-  "b06180a9433ec7bc": "Powiadomienia niedostępne",
   "a38154647e6810ab": "Nie udało się poprosić o uprawnienie do powiadomień.",
-  "20c5f881388e0d08": "Nie udało się dokończyć włączania powiadomień",
   "ba8ca8505f83237b": [
     "Dostęp do powiadomień został przyznany, ale nie udało się zarejestrować tego urządzenia w ",
     ["product"],
     ". Powiadomienia zaczną działać, gdy rejestracja się uda."
   ],
   "a4003c18149ab034": "Powiadomienia agenta są niedostępne na tej platformie.",
-  "3b3b00b87a721ef5": "Powiadomienia wyłączone",
   "c32e8b907cbdc263": "Powiadomienia nie zostały włączone.",
-  "dfe4a75c3fdd310a": "Powiadomienia zostały odrzucone dla tej aplikacji. Otwórz Ustawienia, aby je włączyć.",
   "5489739014bd2a51": [
     "Aktualizacje Live Activity wymagają ",
     ["product"],
@@ -10643,8 +10669,6 @@
     ["environments"],
     "."
   ],
-  "1d8d992f311ad550": "Aktywność agenta",
-  "4bc673fc6e560b1e": "Powiadomienia urządzenia",
   "8550992440d452e9": "Aktualizacje na żywo agenta",
   "6d63f6013a39f986": "Bieżąca aktywność agenta",
   "776b65760a83bf16": "Aktualizacje Live Activity",

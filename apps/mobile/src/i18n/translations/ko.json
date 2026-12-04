@@ -8789,6 +8789,36 @@
   "3d4be11b053efa4a": ["경로 ", ["count"], "개 중 ", ["position"], "번째"],
   "ebecc712208e02ad": [["address"], " · 자동으로 찾음"],
   "369d06ab8037283f": "사용 중으로 표시된 경로에 적용됩니다. 다른 경로는 권한이 다를 수 있으며 확인하지 않았습니다.",
+  "3b3b00b87a721ef5": "알림 꺼짐",
+  "dfe4a75c3fdd310a": "이 앱의 알림이 거부되었습니다. 설정을 열어 허용하세요.",
+  "b06180a9433ec7bc": "알림을 사용할 수 없음",
+  "85070393668c6a27": "This app build has no push service. Install a newer build.",
+  "20c5f881388e0d08": "알림 사용 설정을 완료할 수 없습니다",
+  "06137f24e850b333": "No connected environment accepted this device. Notifications start when an environment connects.",
+  "6fc9884db98c17aa": "Test sent",
+  "3c3f9ad3e9ebd711": [
+    "Sent a test notification from ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " environment"],
+        "other": [["count"], " environments"]
+      }
+    ],
+    "."
+  ],
+  "dd34523bd7749fdc": "Test failed",
+  "182b3c77dc557d2a": [
+    "The environments answered: ",
+    ["answers"],
+    ". An environment needs its FCM key (t3 native-push set-key) for no-key."
+  ],
+  "192bb51838a88629": "No connected environment. Connect an environment and try again.",
+  "1d8d992f311ad550": "에이전트 활동",
+  "4bc673fc6e560b1e": "기기 알림",
+  "d8f6982757eed755": "Each connected environment notifies this phone when a thread needs you, completes or fails.",
+  "a37f38535c1cb889": "Send a test notification",
   "27466aeeff56956a": [["environment"], "을(를) 업데이트할까요?"],
   "c3e3275eb18a9258": [
     ["product"],
@@ -8955,18 +8985,14 @@
   "efc1c9bd6297535c": "탭 재설정",
   "2e6a07a7d9171845": ["이 앱 빌드에서 알림을 사용하려면 ", ["product"], "이(가) 필요합니다."],
   "ef321515d35aa916": "알림을 사용하려면 최신 앱 빌드를 설치하세요",
-  "b06180a9433ec7bc": "알림을 사용할 수 없음",
   "a38154647e6810ab": "알림 권한을 요청할 수 없습니다.",
-  "20c5f881388e0d08": "알림 사용 설정을 완료할 수 없습니다",
   "ba8ca8505f83237b": [
     "알림 액세스가 허용되었지만 이 기기를 ",
     ["product"],
     "에 등록할 수 없습니다. 등록이 완료되면 알림이 시작됩니다."
   ],
   "a4003c18149ab034": "이 플랫폼에서는 에이전트 알림을 사용할 수 없습니다.",
-  "3b3b00b87a721ef5": "알림 꺼짐",
   "c32e8b907cbdc263": "알림이 활성화되지 않았습니다.",
-  "dfe4a75c3fdd310a": "이 앱의 알림이 거부되었습니다. 설정을 열어 허용하세요.",
   "5489739014bd2a51": [
     "릴레이가 이 기기에 업데이트를 전달하려면 실시간 활동 업데이트에 ",
     ["product"],
@@ -8998,8 +9024,6 @@
     ["environments"],
     "."
   ],
-  "1d8d992f311ad550": "에이전트 활동",
-  "4bc673fc6e560b1e": "기기 알림",
   "8550992440d452e9": "에이전트 실시간 업데이트",
   "6d63f6013a39f986": "진행 중인 에이전트 활동",
   "776b65760a83bf16": "실시간 현황 업데이트",

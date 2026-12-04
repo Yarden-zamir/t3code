@@ -292,7 +292,7 @@ A signed Android APK of fork main, on fork releases that changed the app. It ins
 - **Mirror:** `apk.yarden-zamir.com` is a kitshn Worker app (`kitshn.config.ts`, `scripts/apk-mirror/worker.js`) that lists the release APKs at `/index.html`, redirects `/latest/t3code-android.apk` to the newest one, and serves each APK from Cloudflare's cache after its first download from GitHub. The list refreshes within 5 minutes of a release. When GitHub refuses the Worker's call, the last good list stays in use for 30 days; a GitHub secret `KITSHN_GITHUB_TOKEN` lifts the limit (K-808).
 - **Install by hand:** open the APK of the newest release that has one, and allow installs from that browser. Install a newer APK over it to update. Most releases have no APK, because only a release that changed the app builds one.
 - **Limits:**
-  - No push notifications, because the build has no `google-services.json`. Revisit when the fork has a Firebase project.
+  - Push notifications come from each connected server, not from T3 Connect. See [Native push](#native-push). Ongoing activity and Live Updates need T3 Connect, so the APK does not show them.
   - `t3code://` links open the Play Store app, because the APK uses the `t3code-preview` scheme. `t3-thread://` links open the APK, see [Thread addressing](#thread-addressing).
   - No over-the-air updates, because those come from the upstream Expo project. Update with Obtainium.
   - arm64 phones only.
@@ -779,9 +779,21 @@ A phone gets thread notifications while the installed app is closed, from each s
 
 - **Setting:** client setting `webPushEnabled` (on by default). Settings > General > Notifications > "Web Push". It needs the installed app setting and system notifications. "Send a test" sends a test push.
 - Failed registration retries automatically with increasing delays, then stops. The failure appears separately from the enabled preference. Reconnect or reload to try again after retries stop.
-- **Works on:** web browsers, mainly the installed web app on a phone. The native mobile app has its own push, see [Android APK](#android-apk).
+- **Works on:** web browsers, mainly the installed web app on a phone. The fork Android APK has its own push, see [Native push](#native-push).
 - A server pushes when a thread starts to wait for approval or input, or when a running thread completes or fails. A compaction that T3 Code starts on its own pushes only when it fails, like the page notification. A terminal thread also pushes for a new attention on its main terminal: Input needed, Program done or Program failed, like the page notification.
 - A push replaces the page notification of the same thread. No push shows when the window in front already shows that thread.
+
+### Native push
+
+The fork Android APK gets thread notifications from each connected server while the app is closed, without T3 Connect.
+
+- **Setting:** Settings > Notifications > "Device Notifications" in the APK (off until you turn it on). "Send a test notification" asks each connected server for a test push.
+- **Setup:** each server needs the FCM service account of the Firebase project `t3-fork-26263`. Run `t3 native-push set-key < service-account.json` on the machine. `t3 native-push clear-key` removes it. The server reads the key at the next push, so it needs no restart.
+- **Works on:** the fork Android APK. Each server sends the pushes itself through FCM, on the same events as [Web Push](#web-push).
+- The phone makes its own AES-256-GCM key and registers it with each server. Each push is encrypted with that key, so FCM sees no thread titles. Turning the setting off removes the device from each connected server and deletes the key.
+- **Limits:**
+  - A push shows an alert only. The ongoing activity card needs T3 Connect. Revisit if the owner wants the card from fork servers.
+  - A server that is offline when you turn the setting off keeps the device until the phone registers again. Its pushes no longer decrypt, so the phone shows nothing.
 
 ### Themes
 

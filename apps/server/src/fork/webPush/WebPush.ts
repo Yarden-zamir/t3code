@@ -1,18 +1,11 @@
 /**
- * Fork: Web Push. Browsers subscribe with the server VAPID key, and the server pushes when a thread
- * starts to wait for the user, completes or fails, and for a new attention on a terminal thread's
- * main terminal. The key is in the secret store, subscriptions in `<stateDir>/web-push.json`. With
- * no subscription, the service reads no thread.
+ * Fork: Web Push. Browsers subscribe with the server VAPID key, and the server pushes on the
+ * events of `pushAttention.ts`. The key is in the secret store, subscriptions in
+ * `<stateDir>/web-push.json`. With no subscription, the service reads no thread.
  */
 import {
-  DEFAULT_TERMINAL_ID,
   type EnvironmentId,
-  isTerminalThread,
   type OrchestrationV2ThreadShell,
-  type TerminalAttention,
-  type TerminalMetadataStreamEvent,
-  type TerminalSummary,
-  ThreadId,
   WebPushError,
   type WebPushMessage,
   type WebPushSubscribeInput,
@@ -20,9 +13,7 @@ import {
   WebPushSubscription,
   TrimmedNonEmptyString,
 } from "@t3tools/contracts";
-import { type AgentAwarenessPhase, projectThreadAwarenessV2 } from "@t3tools/shared/agentAwareness";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
-import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import { fromJsonStringPretty, fromLenientJson } from "@t3tools/shared/schemaJson";
 import {
   generateVapidJwk,
@@ -41,15 +32,10 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import type * as Scope from "effect/Scope";
-import * as Stream from "effect/Stream";
 
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../../config.ts";
-import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
-import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
-import * as TerminalManager from "../../terminal/Manager.ts";
-import { shouldPublishAgentAwarenessEvent } from "../../relay/AgentAwarenessRelay.ts";
-import { forkParked } from "../../serverActivation.ts";
+import { makeAttentionWatcher } from "../pushAttention.ts";
 
 const KEY_SECRET_NAME = "web-push-vapid-jwk";
 
@@ -61,89 +47,6 @@ type SavedSubscription = typeof SavedSubscription.Type;
 const SavedState = Schema.Struct({ subscriptions: Schema.Array(SavedSubscription) });
 const decodeSavedState = Schema.decodeUnknownEffect(fromLenientJson(SavedState));
 const encodeSavedState = Schema.encodeEffect(fromJsonStringPretty(SavedState));
-
-const ACTIVE_PHASES: ReadonlySet<AgentAwarenessPhase> = new Set([
-  "starting",
-  "running",
-  "waiting_for_approval",
-  "waiting_for_input",
-]);
-
-/**
- * The phase change that needs a notification, or null. A thread first seen since start never
- * notifies, so a restart does not repeat alerts. Completion or failure notifies only after an
- * active phase, because a new session reads `completed` before its first turn. Shells leave out
- * silent idle compactions unless they fail, so those notify only on failure.
- */
-export function attentionTransition(
-  previous: AgentAwarenessPhase | null | undefined,
-  next: AgentAwarenessPhase | null,
-): "waiting_for_approval" | "waiting_for_input" | "completed" | "failed" | null {
-  if (previous === undefined || next === previous) return null;
-  if (next === "waiting_for_approval" || next === "waiting_for_input") return next;
-  if ((next === "completed" || next === "failed") && previous !== null) {
-    return ACTIVE_PHASES.has(previous) ? next : null;
-  }
-  return null;
-}
-
-function transitionTitle(
-  thread: OrchestrationV2ThreadShell,
-  transition: NonNullable<ReturnType<typeof attentionTransition>>,
-): string {
-  // The same titles as `ThreadNotificationCoordinator`.
-  return transition === "completed"
-    ? "Thread completed"
-    : transition === "waiting_for_approval"
-      ? "Approval needed"
-      : transition === "waiting_for_input"
-        ? "Input needed"
-        : thread.lastErrorClass === "usage_limit"
-          ? "Usage limit reached"
-          : "Thread failed";
-}
-
-/** The same titles as `ForkTerminalThreadNotifications` on the web. */
-export function terminalAttentionTitle(attention: TerminalAttention): string {
-  if (attention.kind === "bell") return "Input needed";
-  return (attention.exitCode ?? 0) !== 0 ? "Program failed" : "Program done";
-}
-
-/**
- * The attentions of main terminals in a metadata event that were not there before, and the
- * record of each thread's last attention after it. The snapshot at the start of a subscription
- * only records, so a resubscription does not repeat old attentions.
- */
-export function newTerminalAttentions(
-  seen: ReadonlyMap<string, string>,
-  event: TerminalMetadataStreamEvent,
-): {
-  readonly seen: ReadonlyMap<string, string>;
-  readonly fresh: ReadonlyArray<{
-    readonly threadId: string;
-    readonly attention: TerminalAttention;
-  }>;
-} {
-  if (event.type === "remove") {
-    if (event.terminalId !== DEFAULT_TERMINAL_ID) return { seen, fresh: [] };
-    const next = new Map(seen);
-    next.delete(event.threadId);
-    return { seen: next, fresh: [] };
-  }
-  const terminals: ReadonlyArray<TerminalSummary> =
-    event.type === "snapshot" ? event.terminals : [event.terminal];
-  const next = new Map(event.type === "snapshot" ? [] : seen);
-  const fresh: Array<{ readonly threadId: string; readonly attention: TerminalAttention }> = [];
-  for (const terminal of terminals) {
-    const attention = terminal.attention;
-    if (terminal.terminalId !== DEFAULT_TERMINAL_ID || attention === undefined) continue;
-    if (event.type === "upsert" && seen.get(terminal.threadId) !== attention.at) {
-      fresh.push({ threadId: terminal.threadId, attention });
-    }
-    next.set(terminal.threadId, attention.at);
-  }
-  return { seen: next, fresh };
-}
 
 function messageFor(
   environmentId: EnvironmentId,
@@ -177,9 +80,6 @@ const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const secrets = yield* ServerSecretStore.ServerSecretStore;
-  const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
-  const threads = yield* ThreadManagement.ThreadManagementService;
-  const terminals = yield* TerminalManager.TerminalManager;
   const statePath = path.join(config.stateDir, "web-push.json");
 
   // A broken file must not stop the server. It starts with no subscription and logs why.
@@ -277,85 +177,15 @@ const make = Effect.gen(function* () {
       { concurrency: "unbounded", discard: true },
     );
 
-  // The last phase of each thread since the start. Cleared while nobody subscribed.
-  const phases = new Map<ThreadId, AgentAwarenessPhase | null>();
-
-  const observeThread = Effect.fn("WebPush.observeThread")(
-    function* (threadId: ThreadId) {
-      const targets = yield* Ref.get(subscriptions);
-      if (targets.length === 0) {
-        phases.clear();
-        return;
-      }
-      const thread = yield* threads.getThreadShell(threadId);
-      const environmentId = yield* serverEnvironment.getEnvironmentId;
-      const phase =
-        thread === null || thread.archivedAt !== null
-          ? null
-          : (projectThreadAwarenessV2({
-              environmentId,
-              project: { title: "" },
-              thread,
-            })?.phase ?? null);
-      const transition = attentionTransition(phases.get(threadId), phase);
-      phases.set(threadId, phase);
-      if (transition === null || thread === null) return;
-      yield* deliverToAll(
-        targets,
-        messageFor(environmentId, thread, transitionTitle(thread, transition)),
-      );
-    },
-    (effect, threadId) =>
-      effect.pipe(
-        Effect.catchCause((cause) =>
-          Effect.logWarning("Web Push could not read a thread", { threadId, cause: String(cause) }),
+  const start = yield* makeAttentionWatcher({
+    name: "Web Push",
+    hasTargets: Ref.get(subscriptions).pipe(Effect.map((targets) => targets.length > 0)),
+    notify: (notice) =>
+      Ref.get(subscriptions).pipe(
+        Effect.flatMap((targets) =>
+          deliverToAll(targets, messageFor(notice.environmentId, notice.thread, notice.title)),
         ),
       ),
-  );
-
-  const worker = yield* makeDrainableWorker(observeThread);
-
-  const notifyTerminalAttention = Effect.fn("WebPush.notifyTerminalAttention")(
-    function* (input: { readonly threadId: string; readonly attention: TerminalAttention }) {
-      const targets = yield* Ref.get(subscriptions);
-      if (targets.length === 0) return;
-      const thread = yield* threads.getThreadShell(ThreadId.make(input.threadId));
-      if (thread === null || thread.archivedAt !== null || !isTerminalThread(thread)) return;
-      const environmentId = yield* serverEnvironment.getEnvironmentId;
-      yield* deliverToAll(
-        targets,
-        messageFor(environmentId, thread, terminalAttentionTitle(input.attention)),
-      );
-    },
-    (effect, input) =>
-      effect.pipe(
-        Effect.catchCause((cause) =>
-          Effect.logWarning("Web Push could not read a terminal thread", {
-            threadId: input.threadId,
-            cause: String(cause),
-          }),
-        ),
-      ),
-  );
-  const terminalWorker = yield* makeDrainableWorker(notifyTerminalAttention);
-
-  const start: WebPush["Service"]["start"] = Effect.fn("WebPush.start")(function* () {
-    yield* forkParked(
-      Stream.runForEach(threads.streamDomainEvents, (event) =>
-        shouldPublishAgentAwarenessEvent(event) ? worker.enqueue(event.threadId) : Effect.void,
-      ),
-    );
-    let seenAttentions: ReadonlyMap<string, string> = new Map();
-    yield* forkParked(
-      Effect.acquireRelease(
-        terminals.subscribeMetadata((event) => {
-          const { seen, fresh } = newTerminalAttentions(seenAttentions, event);
-          seenAttentions = seen;
-          return Effect.forEach(fresh, terminalWorker.enqueue, { discard: true });
-        }),
-        (unsubscribe) => Effect.sync(unsubscribe),
-      ).pipe(Effect.andThen(Effect.never), Effect.scoped),
-    );
   });
 
   return WebPush.of({

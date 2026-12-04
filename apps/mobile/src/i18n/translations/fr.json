@@ -9506,6 +9506,36 @@
   "3d4be11b053efa4a": ["Route ", ["position"], " sur ", ["count"]],
   "ebecc712208e02ad": [["address"], " · trouvée automatiquement"],
   "369d06ab8037283f": "S’applique à la route marquée Utilisée. Les autres routes peuvent avoir des autorisations différentes et n’ont pas été vérifiées.",
+  "3b3b00b87a721ef5": "Notifications désactivées",
+  "dfe4a75c3fdd310a": "Les notifications ont été refusées pour cette app. Ouvrez les Réglages pour les activer.",
+  "b06180a9433ec7bc": "Notifications indisponibles",
+  "85070393668c6a27": "This app build has no push service. Install a newer build.",
+  "20c5f881388e0d08": "Impossible de terminer l’activation des notifications",
+  "06137f24e850b333": "No connected environment accepted this device. Notifications start when an environment connects.",
+  "6fc9884db98c17aa": "Test sent",
+  "3c3f9ad3e9ebd711": [
+    "Sent a test notification from ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " environment"],
+        "other": [["count"], " environments"]
+      }
+    ],
+    "."
+  ],
+  "dd34523bd7749fdc": "Test failed",
+  "182b3c77dc557d2a": [
+    "The environments answered: ",
+    ["answers"],
+    ". An environment needs its FCM key (t3 native-push set-key) for no-key."
+  ],
+  "192bb51838a88629": "No connected environment. Connect an environment and try again.",
+  "1d8d992f311ad550": "Activité des agents",
+  "4bc673fc6e560b1e": "Notifications de l’appareil",
+  "d8f6982757eed755": "Each connected environment notifies this phone when a thread needs you, completes or fails.",
+  "a37f38535c1cb889": "Send a test notification",
   "27466aeeff56956a": ["Mettre à jour ", ["environment"], " ?"],
   "c3e3275eb18a9258": [
     "Installer ",
@@ -9675,18 +9705,14 @@
   "efc1c9bd6297535c": "Réinitialiser les onglets",
   "2e6a07a7d9171845": ["Les notifications nécessitent ", ["product"], " dans ce build de l’app."],
   "ef321515d35aa916": "Installez un build plus récent de l’app pour activer les notifications",
-  "b06180a9433ec7bc": "Notifications indisponibles",
   "a38154647e6810ab": "Impossible de demander l’autorisation de notification.",
-  "20c5f881388e0d08": "Impossible de terminer l’activation des notifications",
   "ba8ca8505f83237b": [
     "L’accès aux notifications a été accordé, mais cet appareil n’a pas pu être inscrit auprès de ",
     ["product"],
     ". Les notifications commenceront dès que l’inscription aura réussi."
   ],
   "a4003c18149ab034": "Les notifications des agents ne sont pas disponibles sur cette plateforme.",
-  "3b3b00b87a721ef5": "Notifications désactivées",
   "c32e8b907cbdc263": "Les notifications n’ont pas été activées.",
-  "dfe4a75c3fdd310a": "Les notifications ont été refusées pour cette app. Ouvrez les Réglages pour les activer.",
   "5489739014bd2a51": [
     "Les mises à jour des Live Activities nécessitent ",
     ["product"],
@@ -9722,8 +9748,6 @@
     ["environments"],
     "."
   ],
-  "1d8d992f311ad550": "Activité des agents",
-  "4bc673fc6e560b1e": "Notifications de l’appareil",
   "8550992440d452e9": "Live Updates des agents",
   "6d63f6013a39f986": "Activité en cours des agents",
   "776b65760a83bf16": "Mises à jour des Live Activities",

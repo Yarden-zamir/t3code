@@ -253,6 +253,7 @@ import * as KitshnProvider from "./fork/kitshn/KitshnProvider.ts";
 import * as KitshnSettingsSync from "./fork/kitshn/KitshnSettingsSync.ts";
 import * as MachineHost from "./fork/machineMap/MachineHost.ts";
 import * as WebPush from "./fork/webPush/WebPush.ts";
+import * as NativePush from "./fork/nativePush/NativePush.ts";
 import * as BrowserExtensionRoutes from "./fork/extension/routes.ts";
 import * as BrowserExtensionService from "./fork/extension/BrowserExtensionService.ts";
 import * as PullRequestWatchService from "./pullRequest/PullRequestWatchService.ts";
@@ -900,6 +901,8 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   layerMachineMap,
   // Fork: Web Push to the browsers that subscribed on this server.
   WebPush.layerWorker.pipe(Layer.provideMerge(WebPush.layer)),
+  // Fork: native push to the fork Android APK, through FCM.
+  NativePush.layerWorker.pipe(Layer.provideMerge(NativePush.layer)),
   // Fork: closes the shells of terminal thread drafts that their client left.
   AbandonedTerminalDrafts.layer,
   // Fork: a drawer terminal becomes a terminal thread (`terminal.moveToThread`).

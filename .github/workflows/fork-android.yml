@@ -189,12 +189,21 @@ jobs:
 
       # Android refuses an update with a lower version code, and a run number
       # restarts with each new workflow. The commit time in minutes since
-      # 2026-01-01 only grows along main.
+      # 2026-01-01 only grows along main. The Firebase config of the fork
+      # project (t3-fork-26263) turns on native push; without it the APK
+      # builds with no push.
       - name: Build unsigned APK
         env:
           T3CODE_MOBILE_VERSION: ${{ needs.plan.outputs.version }}
+          FORK_ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.FORK_ANDROID_GOOGLE_SERVICES_JSON }}
         run: |
           set -euo pipefail
+          if [[ -n "$FORK_ANDROID_GOOGLE_SERVICES_JSON" ]]; then
+            export T3CODE_ANDROID_GOOGLE_SERVICES_FILE="$RUNNER_TEMP/google-services.json"
+            printf '%s' "$FORK_ANDROID_GOOGLE_SERVICES_JSON" > "$T3CODE_ANDROID_GOOGLE_SERVICES_FILE"
+          else
+            echo "::warning title=No push::The secret FORK_ANDROID_GOOGLE_SERVICES_JSON is empty, so the APK has no push notifications."
+          fi
           T3CODE_ANDROID_VERSION_CODE="$(( ($(git show -s --format=%ct HEAD) - 1767225600) / 60 ))"
           export T3CODE_ANDROID_VERSION_CODE
           echo "Version code ${T3CODE_ANDROID_VERSION_CODE}, version name ${T3CODE_MOBILE_VERSION}."
