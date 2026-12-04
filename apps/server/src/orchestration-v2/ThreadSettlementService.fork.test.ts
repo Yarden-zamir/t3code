@@ -24,6 +24,7 @@ import * as Stream from "effect/Stream";
 import { TestClock } from "effect/testing";
 
 import * as GitManager from "../git/GitManager.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as ServerActivation from "../serverActivation.ts";
@@ -130,7 +131,7 @@ it.effect("keeps a merged thread unsettled while its background command runs", (
       ).pipe(
         Layer.provide(
           Layer.mergeAll(
-            PendingSettleScripts.layer,
+            PendingSettleScripts.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
             Layer.mock(ProjectStore.ProjectStoreV2)({
               listShells: () =>
                 Effect.succeed([
@@ -241,7 +242,7 @@ it.effect("keeps the shell of a terminal thread open when it settles", () =>
       ).pipe(
         Layer.provide(
           Layer.mergeAll(
-            PendingSettleScripts.layer,
+            PendingSettleScripts.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
             Layer.mock(ProjectStore.ProjectStoreV2)({ listShells: () => Effect.succeed([]) }),
             Layer.mock(ProjectionStore.ProjectionStoreV2)({
               getSettlementCandidates: () => Effect.succeed([]),
