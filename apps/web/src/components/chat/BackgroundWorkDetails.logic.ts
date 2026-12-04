@@ -14,6 +14,8 @@ export interface BackgroundWorkRef {
   readonly taskId: string | undefined;
   /** The provider tool call that started the work. */
   readonly toolUseId: string | undefined;
+  /** The command the provider reported at start, so it shows when the start item is not loaded. */
+  readonly command: string | undefined;
   readonly childThreadId: ThreadId | undefined;
   readonly outputFile: string | undefined;
 }
@@ -40,7 +42,8 @@ export function backgroundWorkFromPendingTask(
     kind: task.kind,
     description: task.description,
     taskId: task.taskId,
-    toolUseId: undefined,
+    toolUseId: task.nativeItemId,
+    command: task.command?.trim() || undefined,
     childThreadId: task.kind === "subagent" ? task.childThreadId : undefined,
     outputFile: undefined,
   };
@@ -67,6 +70,7 @@ export function backgroundWorkFromNotification(
             description: undefined,
             taskId: undefined,
             toolUseId: undefined,
+            command: undefined,
             childThreadId,
             outputFile: undefined,
           },
@@ -77,6 +81,7 @@ export function backgroundWorkFromNotification(
         description: undefined,
         taskId: task.taskId,
         toolUseId: task.toolUseId,
+        command: undefined,
         childThreadId: tasks.length === 1 ? childThreadId : undefined,
         outputFile: task.outputFile,
       }));
@@ -151,7 +156,7 @@ export function resolveBackgroundWorkDetails(
   return {
     kind: ref.kind,
     description: ref.description ?? (start === undefined ? undefined : startDescription(start)),
-    definition: start === undefined ? undefined : startDefinition(start),
+    definition: ref.command ?? (start === undefined ? undefined : startDefinition(start)),
     outputFile: ref.outputFile,
   };
 }
