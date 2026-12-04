@@ -64,7 +64,10 @@ function metadataCommand(input: {
   readonly commandId: CommandId;
   readonly threadId: ThreadId;
   readonly update: ThreadMetadataMcpUpdateInput;
-}): Extract<OrchestrationV2Command, { readonly type: "thread.metadata.update" }> {
+}): Extract<
+  OrchestrationV2Command,
+  { readonly type: "thread.metadata.update" | "thread.side-chat.promote" }
+> {
   switch (input.update.action) {
     case "rename":
       return {
@@ -79,6 +82,12 @@ function metadataCommand(input: {
         commandId: input.commandId,
         threadId: input.threadId,
         regenerateTitle: true,
+      };
+    case "promote_side_chat":
+      return {
+        type: "thread.side-chat.promote",
+        commandId: input.commandId,
+        threadId: input.threadId,
       };
   }
 }

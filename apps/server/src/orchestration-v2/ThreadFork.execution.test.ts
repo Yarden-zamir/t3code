@@ -5,6 +5,7 @@ import {
   CheckpointScopeId,
   CommandId,
   EventId,
+  isListedThreadLineage,
   MessageId,
   NodeId,
   ProjectId,
@@ -1638,6 +1639,70 @@ it.effect(
       assert.isNull(yield* archivedAt(busy));
       assert.deepEqual(yield* archivedAt(archivedFirst), childArchivedAt);
     }).pipe(Effect.provide(forkCases[0]!.layer)),
+);
+
+it.effect("a promoted side chat is listed, stays linked, and outlives its parent", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const parentId = ThreadId.make("side-chat-promote-parent");
+    const sideChatId = ThreadId.make("side-chat-promote-child");
+    yield* createParent(parentId);
+    yield* writeParentRun({
+      threadId: parentId,
+      runId: RunId.make("side-chat-promote-parent-run"),
+      ordinal: 1,
+      status: "completed",
+      text: "Parent work",
+      stable: true,
+    });
+    yield* forkSideChat("side-chat-promote-fork", parentId, sideChatId);
+    const promote = (commandId: string, threadId: ThreadId) =>
+      orchestrator.dispatch({
+        type: "thread.side-chat.promote",
+        commandId: CommandId.make(commandId),
+        threadId,
+      });
+    const lineage = (threadId: ThreadId) =>
+      orchestrator.getThreadProjection(threadId).pipe(Effect.map(({ thread }) => thread.lineage));
+
+    // The first message picks the side chat's context path, so promotion waits for it.
+    const early = yield* promote("side-chat-promote-early", sideChatId).pipe(Effect.flip);
+    assert.include(String(early.cause), "has no message yet");
+    const notSideChat = yield* promote("side-chat-promote-parent", parentId).pipe(Effect.flip);
+    assert.include(String(notSideChat.cause), "is not a side chat");
+    assert.isFalse(isListedThreadLineage(yield* lineage(sideChatId)));
+
+    yield* askSideChat(sideChatId, "side-chat-promote-message");
+    yield* promote("side-chat-promote", sideChatId);
+    assert.deepEqual(yield* lineage(sideChatId), {
+      parentThreadId: parentId,
+      relationshipToParent: "fork",
+      rootThreadId: parentId,
+      sideChat: false,
+    });
+    assert.isTrue(isListedThreadLineage(yield* lineage(sideChatId)));
+    const promotedAt = (yield* orchestrator.getThreadProjection(sideChatId)).thread.updatedAt;
+    yield* TestClock.adjust("1 second");
+    yield* promote("side-chat-promote-again", sideChatId);
+    assert.deepEqual(
+      (yield* orchestrator.getThreadProjection(sideChatId)).thread.updatedAt,
+      promotedAt,
+    );
+
+    yield* orchestrator.dispatch({
+      type: "thread.archive",
+      commandId: CommandId.make("side-chat-promote-archive-parent"),
+      threadId: parentId,
+    });
+    yield* orchestrator.dispatch({
+      type: "thread.delete",
+      commandId: CommandId.make("side-chat-promote-delete-parent"),
+      threadId: parentId,
+    });
+    const { thread } = yield* orchestrator.getThreadProjection(sideChatId);
+    assert.isNull(thread.archivedAt);
+    assert.isNull(thread.deletedAt);
+  }).pipe(Effect.provide(forkCases[0]!.layer)),
 );
 
 it.effect("a side chat opened during the parent's first turn starts from a digest", () =>

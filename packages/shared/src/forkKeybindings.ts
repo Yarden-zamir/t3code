@@ -73,6 +73,7 @@ export const FORK_DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   { key: "mod+alt+s", command: "thread.snooze", when: "!terminalFocus" },
   { key: "mod+alt+r", command: "thread.rename", when: "!terminalFocus" },
   { key: "mod+shift+u", command: "thread.markUnread", when: "!terminalFocus" },
+  { key: "mod+alt+o", command: "sideChat.openAsThread", when: "!terminalFocus" },
   { key: "mod+y", command: "approval.approve", when: APPROVAL_KEYS },
   { key: "mod+shift+y", command: "approval.alwaysAllow", when: APPROVAL_KEYS },
   { key: "mod+alt+y", command: "approval.decline", when: APPROVAL_KEYS },

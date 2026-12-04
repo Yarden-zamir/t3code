@@ -671,6 +671,7 @@ const FORK_COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "thread.snooze": msg("Thread: Snooze"),
   "thread.rename": msg("Thread: Rename"),
   "thread.markUnread": msg("Thread: Mark Unread"),
+  "sideChat.openAsThread": msg("Side Chat: Open as Thread"),
   "approval.approve": msg("Approval: Approve"),
   "approval.alwaysAllow": msg("Approval: Always Allow"),
   "approval.decline": msg("Approval: Decline"),
