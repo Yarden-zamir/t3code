@@ -20,11 +20,13 @@ import {
   type ComposerPromptSegment,
 } from "./composer-editor-mentions";
 
-import { isMacPlatform } from "@t3tools/shared/keybindings";
+import { matchesKeybindingShortcutModifiers } from "@t3tools/shared/keybindings";
 import {
+  effectiveShortcutsForCommand,
   resolveShortcutCommand,
   type ShortcutEventLike,
   type ShortcutMatchContext,
+  type ShortcutModifierStateLike,
 } from "./keybindings";
 
 export type ComposerTriggerKind = "path" | "pull-request" | "slash-command" | "skill";
@@ -123,20 +125,34 @@ export function composerSubmissionIntentForCommand(
   }
 }
 
+/** Fork: the send variants of the send button, in the order its hover rows list them. */
+export const COMPOSER_SEND_VARIANT_COMMANDS = [
+  "composer.sendAlternate",
+  "composer.sendBackground",
+  "composer.sendAndNewThread",
+  "composer.sendAndNextUnread",
+] as const satisfies ReadonlyArray<KeybindingCommand>;
+export type ComposerSendVariantCommand = (typeof COMPOSER_SEND_VARIANT_COMMANDS)[number];
+
 /**
- * Fork: what a modifier held on the send button does. The alternate modifier (⌘ on macOS, Ctrl
- * elsewhere) flips queue and steer and wins. Ctrl on macOS sends and opens the next unread thread.
- * Windows and Linux get no held modifier for it: Alt release shows the desktop menu bar, and many
- * window managers take Alt+click.
+ * Fork: the send variant whose Enter binding has exactly the held modifiers, so the held-key
+ * button, a modified click and the Enter key run the same command. Only Enter bindings count: a
+ * click stands in for Enter, not for another key.
  */
-export function composerSendButtonModifier(
-  modifiers: { readonly metaKey: boolean; readonly ctrlKey: boolean },
-  platform: string,
-): "alternate" | "nextUnread" | null {
-  const mac = isMacPlatform(platform);
-  if (mac ? modifiers.metaKey : modifiers.ctrlKey) return "alternate";
-  if (mac && modifiers.ctrlKey) return "nextUnread";
-  return null;
+export function composerSendVariantForModifiers(
+  modifiers: ShortcutModifierStateLike,
+  keybindings: ResolvedKeybindingsConfig,
+  options: { readonly platform: string; readonly context: Partial<ShortcutMatchContext> },
+): ComposerSendVariantCommand | null {
+  return (
+    COMPOSER_SEND_VARIANT_COMMANDS.find((command) =>
+      effectiveShortcutsForCommand(keybindings, command, options).some(
+        (shortcut) =>
+          shortcut.key === "enter" &&
+          matchesKeybindingShortcutModifiers(modifiers, shortcut, options.platform),
+      ),
+    ) ?? null
+  );
 }
 
 function clampCursor(text: string, cursor: number): number {

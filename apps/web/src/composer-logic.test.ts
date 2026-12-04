@@ -22,7 +22,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   clampCollapsedComposerCursor,
   collapseExpandedComposerCursor,
-  composerSendButtonModifier,
+  composerSendVariantForModifiers,
   composerSubmissionIntentForKey,
   composerStateAtPromptEnd,
   detectComposerTrigger,
@@ -105,18 +105,49 @@ describe("formatAssistantCitationForComposer", () => {
   });
 });
 
-describe("composerSendButtonModifier", () => {
-  const none = { metaKey: false, ctrlKey: false };
+describe("composerSendVariantForModifiers", () => {
+  const none = { metaKey: false, ctrlKey: false, altKey: false, shiftKey: false };
+  const thread = { composerFocus: true, draftThreadRoute: false, turnRunning: false };
+  const running = { ...thread, turnRunning: true };
   it.each([
-    ["MacIntel", {}, null],
-    ["MacIntel", { metaKey: true }, "alternate"],
-    ["MacIntel", { ctrlKey: true }, "nextUnread"],
-    ["MacIntel", { metaKey: true, ctrlKey: true }, "alternate"],
-    ["Linux x86_64", { ctrlKey: true }, "alternate"],
-    ["Linux x86_64", { metaKey: true }, null],
-    ["Win32", { ctrlKey: true }, "alternate"],
-  ] as const)("on %s with %j", (platform, held, expected) => {
-    expect(composerSendButtonModifier({ ...none, ...held }, platform)).toBe(expected);
+    // The held button shows the command that Enter with the same modifiers runs.
+    ["MacIntel", thread, { ctrlKey: true }, null],
+    [
+      "MacIntel",
+      thread,
+      { metaKey: true, altKey: true, shiftKey: true },
+      "composer.sendAndNextUnread",
+    ],
+    ["MacIntel", thread, { metaKey: true, altKey: true }, "composer.sendAndNewThread"],
+    ["MacIntel", running, { metaKey: true }, "composer.sendAlternate"],
+    ["MacIntel", thread, { metaKey: true }, null],
+    [
+      "Win32",
+      thread,
+      { ctrlKey: true, altKey: true, shiftKey: true },
+      "composer.sendAndNextUnread",
+    ],
+    ["Win32", running, { ctrlKey: true }, "composer.sendAlternate"],
+    ["Win32", running, { metaKey: true }, null],
+  ] as const)("on %s in %j with %j", (platform, context, held, expected) => {
+    expect(
+      composerSendVariantForModifiers({ ...none, ...held }, DEFAULT_RESOLVED_KEYBINDINGS, {
+        platform,
+        context,
+      }),
+    ).toBe(expected);
+  });
+
+  it("follows a custom Enter binding", () => {
+    const keybindings = mergeWithDefaultKeybindings(
+      compileResolvedKeybindingsConfig([
+        { key: "ctrl+enter", command: "composer.sendAndNextUnread", when: "composerFocus" },
+      ]),
+    );
+    const options = { platform: "MacIntel", context: thread };
+    expect(composerSendVariantForModifiers({ ...none, ctrlKey: true }, keybindings, options)).toBe(
+      "composer.sendAndNextUnread",
+    );
   });
 });
 
