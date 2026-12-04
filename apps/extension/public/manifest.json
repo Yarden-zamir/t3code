@@ -24,7 +24,7 @@
     "service_worker": "background.js",
     "type": "module"
   },
-  "permissions": ["storage", "tabs"],
+  "permissions": ["storage", "activeTab", "alarms", "scripting"],
   "optional_host_permissions": ["http://*/*", "https://*/*"],
   "content_scripts": [
     {

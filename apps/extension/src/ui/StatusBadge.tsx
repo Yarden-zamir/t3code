@@ -26,16 +26,16 @@ export function StatusBadge({
   threads,
   appearance,
   openTarget,
-  endpointUrl,
-  canWatch,
+  resolveEndpointUrl,
+  canWatchForEnvironment,
   onOpenUrl,
   onToggleWatch,
 }: {
   readonly threads: ReadonlyArray<BrowserExtensionThreadCard>;
   readonly appearance: BrowserExtensionAppearance | null;
   readonly openTarget: BrowserExtensionOpenTarget;
-  readonly endpointUrl: string | null;
-  readonly canWatch: boolean;
+  readonly resolveEndpointUrl: (environmentId: string) => string | null;
+  readonly canWatchForEnvironment: (environmentId: string) => boolean;
   readonly onOpenUrl: (url: string) => void;
   readonly onToggleWatch?: (
     environmentId: string,
@@ -87,7 +87,7 @@ export function StatusBadge({
               environmentId: first.environmentId,
               threadId: first.id,
               openTarget,
-              endpointUrl,
+              endpointUrl: resolveEndpointUrl(first.environmentId),
             }),
           );
         }}
@@ -118,8 +118,8 @@ export function StatusBadge({
                 card={card}
                 appearance={appearance}
                 openTarget={openTarget}
-                endpointUrl={endpointUrl}
-                canWatch={canWatch}
+                endpointUrl={resolveEndpointUrl(card.environmentId)}
+                canWatch={canWatchForEnvironment(card.environmentId)}
                 onOpenUrl={onOpenUrl}
                 onToggleWatch={onToggleWatch}
               />

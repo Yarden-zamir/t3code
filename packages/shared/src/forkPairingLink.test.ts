@@ -59,9 +59,14 @@ describe("forkPairingLink", () => {
     );
   });
 
-  it("ignores unrelated deep links", () => {
+  it("ignores unrelated deep links and accepts numeric createLink=1 from router search parsing", () => {
     expect(readPrefilledPairingAppPath("t3code://threads/env/thread")).toBeNull();
     expect(readPrefilledPairingAppPath("https://example.com/settings/access")).toBeNull();
     expect(readPrefilledPairingIntent({})).toBeNull();
+    expect(readPrefilledPairingIntent({ createLink: 1 })).toEqual({
+      label: null,
+      scopes: [],
+      unknownScopes: [],
+    });
   });
 });

@@ -87,6 +87,7 @@ export function readPrefilledPairingIntent(search: {
 }): PrefilledPairingLinkIntent | null {
   const wantsOpen =
     search.createLink === true ||
+    search.createLink === 1 ||
     search.createLink === "1" ||
     search.createLink === "true" ||
     (typeof search.scopes === "string" && search.scopes.trim().length > 0);

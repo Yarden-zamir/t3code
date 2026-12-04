@@ -23,6 +23,7 @@ export interface AskT3Props {
   readonly relatedThreads: ReadonlyArray<BrowserExtensionThreadCard>;
   readonly openTarget: BrowserExtensionOpenTarget;
   readonly endpointUrl: string | null;
+  readonly resolveEndpointUrl?: ((environmentId: string) => string | null) | undefined;
   readonly newThreadRepo?: string | null | undefined;
   readonly newThreadPr?: string | null | undefined;
   readonly onSearchRecent: (query: string) => Promise<ReadonlyArray<BrowserExtensionThreadCard>>;
@@ -38,6 +39,7 @@ export function AskT3Menu({
   relatedThreads,
   openTarget,
   endpointUrl,
+  resolveEndpointUrl,
   newThreadRepo,
   newThreadPr,
   onSearchRecent,
@@ -99,7 +101,7 @@ export function AskT3Menu({
         environmentId: thread.environmentId,
         threadId: thread.id,
         openTarget,
-        endpointUrl,
+        endpointUrl: resolveEndpointUrl ? resolveEndpointUrl(thread.environmentId) : endpointUrl,
         prompt,
       }),
     );

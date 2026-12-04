@@ -27,7 +27,7 @@ function sampleCard(
     projectFaviconDataUrl: null,
     title: "PR Links Extension",
     branch: "feat/extension",
-    worktreePath: "/tmp/wt",
+    hasWorktree: true,
     createdAt: "2026-12-04T12:00:00.000Z",
     updatedAt: "2026-12-04T14:00:00.000Z",
     activityAt: "2026-12-04T14:00:00.000Z",

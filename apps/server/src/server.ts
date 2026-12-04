@@ -1082,60 +1082,59 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.effectDiscard(
     ThreadHandoff.ThreadHandoff.pipe(Effect.flatMap((handoff) => handoff.start_())),
   ),
-)
-  .pipe(
-    Layer.provide(BrowserExtensionService.layer.pipe(Layer.provide(PullRequestWatchService.layer))),
-  )
-  .pipe(
-    Layer.provide(
+).pipe(
+  Layer.provide(
+    Layer.mergeAll(
       PullRequestReviewGuideService.layer.pipe(Layer.provide(PullRequestReviewGuides.layer)),
+      BrowserExtensionService.layer.pipe(Layer.provide(PullRequestWatchService.layer)),
     ),
-    // delegate_task to a linked environment, from /mcp and the follower above.
-    Layer.provide(RemoteDelegation.layer.pipe(Layer.provide(ProjectionStoreV2.layer))),
-    // Links agents ask for: shown in a thread from /mcp, answered over WebSocket.
-    Layer.provide(PeerLinkRequests.layer),
-    // Moving a thread to a linked environment, from Settings, menus and agents,
-    // and applying one moved here (t3_thread_import).
-    Layer.provide(
-      Layer.merge(
-        ThreadHandoff.layer.pipe(Layer.provide(ProjectionStoreV2.layer)),
-        HandoffImport.layer,
-      ).pipe(Layer.provideMerge(HandoffGit.layer)),
+  ),
+  // delegate_task to a linked environment, from /mcp and the follower above.
+  Layer.provide(RemoteDelegation.layer.pipe(Layer.provide(ProjectionStoreV2.layer))),
+  // Links agents ask for: shown in a thread from /mcp, answered over WebSocket.
+  Layer.provide(PeerLinkRequests.layer),
+  // Moving a thread to a linked environment, from Settings, menus and agents,
+  // and applying one moved here (t3_thread_import).
+  Layer.provide(
+    Layer.merge(
+      ThreadHandoff.layer.pipe(Layer.provide(ProjectionStoreV2.layer)),
+      HandoffImport.layer,
+    ).pipe(Layer.provideMerge(HandoffGit.layer)),
+  ),
+  // Share the service so HTTP/WS clients single-flight reads and invalidate each other's cached patches.
+  Layer.provide(layerPullRequestService),
+  Layer.provide(layerThreadIssueService),
+  Layer.provide(layerIssueService),
+  // The same activity instance RunExecutionService reports to, by layer memoization.
+  Layer.provide(
+    ServerBrowser.layer.pipe(
+      Layer.provide(Layer.merge(DesktopBrowserChannel.layer, PreviewAgentActivity.layer)),
     ),
-    // Share the service so HTTP/WS clients single-flight reads and invalidate each other's cached patches.
-    Layer.provide(layerPullRequestService),
-    Layer.provide(layerThreadIssueService),
-    Layer.provide(layerIssueService),
-    // The same activity instance RunExecutionService reports to, by layer memoization.
-    Layer.provide(
-      ServerBrowser.layer.pipe(
-        Layer.provide(Layer.merge(DesktopBrowserChannel.layer, PreviewAgentActivity.layer)),
-      ),
+  ),
+  Layer.provide(PreviewBrowser.layer),
+  // Links to other environments, shared by clients (WebSocket) and agents (/mcp).
+  // Fork: `MachinePeers.layer` in the runtime core provides the links, from the kitshn reach,
+  // and `MachineCallHistory` reports each forwarded call to the kitshn audit (MM-1922, K-1610).
+  Layer.provide(
+    Layer.mergeAll(MachineCallHistory.layer, PeerThreadRelay.layer, PeerClientPairing.layer),
+  ),
+  Layer.provide(
+    SpeechService.layer.pipe(
+      Layer.provide(layerServerSettings),
+      Layer.provide(SpeechModelStore.layer),
     ),
-    Layer.provide(PreviewBrowser.layer),
-    // Links to other environments, shared by clients (WebSocket) and agents (/mcp).
-    // Fork: `MachinePeers.layer` in the runtime core provides the links, from the kitshn reach,
-    // and `MachineCallHistory` reports each forwarded call to the kitshn audit (MM-1922, K-1610).
-    Layer.provide(
-      Layer.mergeAll(MachineCallHistory.layer, PeerThreadRelay.layer, PeerClientPairing.layer),
-    ),
-    Layer.provide(
-      SpeechService.layer.pipe(
-        Layer.provide(layerServerSettings),
-        Layer.provide(SpeechModelStore.layer),
-      ),
-    ),
-    Layer.provide(CloudSpeech.layer.pipe(Layer.provide(SecretResolver.layer))),
-    Layer.provide(layerServerSettings),
-    Layer.provide(PreviewAutomationBroker.layer),
-    Layer.provide(layerServerSelfUpdate),
-    Layer.provide(ProviderMaintenanceRunner.layer),
-    Layer.provide(layerCommandReadiness),
-    // Fork: one instance, so every client shares its GitHub caches.
-    Layer.provide(ForkChangelog.layer),
-    Layer.provide(ServerHttp.layerBrowserApiCors),
-    Layer.provide(ServerHttp.layerHttpCompression),
-  );
+  ),
+  Layer.provide(CloudSpeech.layer.pipe(Layer.provide(SecretResolver.layer))),
+  Layer.provide(layerServerSettings),
+  Layer.provide(PreviewAutomationBroker.layer),
+  Layer.provide(layerServerSelfUpdate),
+  Layer.provide(ProviderMaintenanceRunner.layer),
+  Layer.provide(layerCommandReadiness),
+  // Fork: one instance, so every client shares its GitHub caches.
+  Layer.provide(ForkChangelog.layer),
+  Layer.provide(ServerHttp.layerBrowserApiCors),
+  Layer.provide(ServerHttp.layerHttpCompression),
+);
 
 const layerMakeServer = Layer.unwrap(
   Effect.gen(function* () {

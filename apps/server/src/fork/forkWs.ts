@@ -84,6 +84,7 @@ export const layerForkWsRpc = (currentSession: EnvironmentAuth.AuthenticatedSess
       const terminalThreadMove = yield* TerminalThreadMove.TerminalThreadMove;
       const forkUpdates = yield* ForkUpdates.ForkUpdates;
       const worktreeRecreate = yield* ForkWorktreeRecreate.ForkWorktreeRecreate;
+      // The server provides it; bare RPC layers in tests omit the extension service.
       const browserExtension = yield* Effect.serviceOption(
         BrowserExtensionService.BrowserExtensionService,
       );

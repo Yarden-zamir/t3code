@@ -15,6 +15,7 @@ import {
   type BrowserExtensionWatchRequest,
   DEFAULT_BROWSER_EXTENSION_SETTINGS,
   IsoDateTime,
+  type OrchestrationV2ThreadShell,
   type ProjectId,
   ProviderInstanceCustomIcon,
   threadIssueKeysEqual,
@@ -60,8 +61,21 @@ import {
 
 const STATE_FILE_NAME = "browser-extensions.json";
 const MAX_FAVICON_BYTES = 32 * 1024;
-const MAX_BACKGROUND_BYTES = 512 * 1024;
-const THEME_BACKGROUND_EXTENSIONS = ["webp", "png", "jpg", "jpeg"] as const;
+const LAST_SEEN_PERSIST_INTERVAL_MS = 5 * 60 * 1000;
+const SNAPSHOT_CACHE_TTL_MS = 2_000;
+
+const SHELL_IGNORED_DOMAIN_EVENT_TYPES = new Set([
+  "message.updated",
+  "turn-item.updated",
+  "checkpoint-scope.created",
+  "checkpoint.captured",
+  "context-transfer.created",
+  "context-transfer.updated",
+]);
+
+function isExtensionRelevantDomainEvent(type: string): boolean {
+  return !SHELL_IGNORED_DOMAIN_EVENT_TYPES.has(type);
+}
 
 const SavedExtensionClient = Schema.Struct({
   sessionId: AuthSessionId,
@@ -135,6 +149,7 @@ export class BrowserExtensionService extends Context.Service<
       sessionId: AuthSessionId,
       patch: BrowserExtensionSettingsPatch,
       currentSessionId?: AuthSessionId,
+      options?: { readonly allowCreate?: boolean },
     ) => Effect.Effect<BrowserExtensionClientRecord, BrowserExtensionError>;
     readonly subscribeAttached: (
       currentSessionId: AuthSessionId,
@@ -248,15 +263,6 @@ const make = Effect.gen(function* () {
     return dataUrl;
   });
 
-  const resolveThemeBackgroundDataUrl = Effect.fnUntraced(function* (themeId: string) {
-    for (const ext of THEME_BACKGROUND_EXTENSIONS) {
-      const candidate = path.join(config.environmentThemesDir, `${themeId}.${ext}`);
-      const dataUrl = yield* readImageDataUrl(candidate, MAX_BACKGROUND_BYTES);
-      if (dataUrl !== null) return dataUrl;
-    }
-    return null;
-  });
-
   const getAppearanceImpl = Effect.fn("BrowserExtensionService.getAppearance")(function* () {
     const [descriptor, settings, themes, instances, unavailable] = yield* Effect.all([
       environment.getDescriptor,
@@ -284,10 +290,6 @@ const make = Effect.gen(function* () {
     const matchedTheme = rawDefaultTheme
       ? (themes.find((theme) => theme.id === rawDefaultTheme) ?? null)
       : null;
-    const backgroundDataUrl =
-      matchedTheme?.background !== undefined
-        ? yield* resolveThemeBackgroundDataUrl(matchedTheme.id)
-        : null;
 
     const liveSnapshots = yield* Effect.forEach(
       instances,
@@ -302,7 +304,6 @@ const make = Effect.gen(function* () {
               snapshot.customIcon && isValidCustomIcon(snapshot.customIcon)
                 ? snapshot.customIcon
                 : null,
-            acpAgentId: null as string | null,
             acpIconUrl: snapshot.iconUrl ?? null,
           })),
           Effect.orElseSucceed(() => ({
@@ -311,7 +312,6 @@ const make = Effect.gen(function* () {
             displayName: instance.displayName ?? instance.instanceId,
             accentColor: instance.accentColor ?? null,
             customIcon: null,
-            acpAgentId: null as string | null,
             acpIconUrl: null as string | null,
           })),
         ),
@@ -330,7 +330,6 @@ const make = Effect.gen(function* () {
           accentColor: entry.accentColor ?? null,
           customIcon:
             entry.customIcon && isValidCustomIcon(entry.customIcon) ? entry.customIcon : null,
-          acpAgentId: null as string | null,
           acpIconUrl: entry.iconUrl ?? null,
         })),
     ];
@@ -349,9 +348,7 @@ const make = Effect.gen(function* () {
       defaultTheme: rawDefaultTheme,
       defaultAppearance: rawDefaultAppearance,
       theme: matchedTheme,
-      backgroundDataUrl,
       threadCardLayout: settings.threadCardLayouts.desktop,
-      timestampFormat: "locale" as const,
       providers,
       environment: {
         environmentId: descriptor.environmentId,
@@ -362,9 +359,31 @@ const make = Effect.gen(function* () {
   });
   const getAppearance: BrowserExtensionService["Service"]["getAppearance"] = getAppearanceImpl();
 
+  interface CachedSnapshotContext {
+    readonly includeArchived: boolean;
+    readonly loadedAtMs: number;
+    readonly value: {
+      readonly environment: BrowserExtensionAppearance["environment"];
+      readonly threads: ReadonlyArray<OrchestrationV2ThreadShell>;
+      readonly projects: ReadonlyMap<ProjectId, MatchProjectContext>;
+    };
+  }
+
+  const snapshotCacheRef = yield* Ref.make<CachedSnapshotContext | null>(null);
+
   const loadSnapshotContext = Effect.fn("BrowserExtensionService.loadSnapshotContext")(function* (
     includeArchived: boolean,
   ) {
+    const nowMs = yield* Clock.currentTimeMillis;
+    const cached = yield* Ref.get(snapshotCacheRef);
+    if (
+      cached &&
+      nowMs - cached.loadedAtMs < SNAPSHOT_CACHE_TTL_MS &&
+      (cached.includeArchived === includeArchived || (cached.includeArchived && !includeArchived))
+    ) {
+      return cached.value;
+    }
+
     const [descriptor, activeSnapshot, archivedSnapshot, projects] = yield* Effect.all([
       environment.getDescriptor,
       orchestrator.getShellSnapshot({ location: "active" }).pipe(
@@ -426,7 +445,7 @@ const make = Effect.gen(function* () {
       }
     }
 
-    return {
+    const value = {
       environment: {
         environmentId: descriptor.environmentId,
         label: descriptor.label,
@@ -435,6 +454,8 @@ const make = Effect.gen(function* () {
       threads: [...threadMap.values()],
       projects: new Map<ProjectId, MatchProjectContext>(projectEntries),
     };
+    yield* Ref.set(snapshotCacheRef, { includeArchived, loadedAtMs: nowMs, value });
+    return value;
   });
 
   const upsertAttachedClient = Effect.fn("BrowserExtensionService.upsertAttachedClient")(function* (
@@ -445,6 +466,7 @@ const make = Effect.gen(function* () {
       .listClientSessions(session.sessionId)
       .pipe(Effect.orElseSucceed(() => []));
     const authSession = sessions.find((entry) => entry.sessionId === session.sessionId);
+    const nowMs = yield* Clock.currentTimeMillis;
     const now = DateTime.formatIso(yield* DateTime.now);
     const label =
       clientInfo?.label?.trim() || authSession?.client.label?.trim() || "Browser Extension";
@@ -455,11 +477,27 @@ const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const current = yield* Ref.get(clientsRef);
         const existing = current.get(session.sessionId);
+        const nextBrowser = browser ?? existing?.browser ?? null;
+        const nextVersion = version ?? existing?.version ?? null;
+        const previousSeenMs = existing ? Date.parse(existing.lastSeenAt) : Number.NaN;
+        const seenStale =
+          !Number.isFinite(previousSeenMs) ||
+          nowMs - previousSeenMs >= LAST_SEEN_PERSIST_INTERVAL_MS;
+        const metadataChanged =
+          !existing ||
+          existing.label !== label ||
+          existing.browser !== nextBrowser ||
+          existing.version !== nextVersion;
+
+        if (existing && !metadataChanged && !seenStale) {
+          return existing;
+        }
+
         const record: SavedExtensionClient = {
           sessionId: session.sessionId,
           label,
-          browser: browser ?? existing?.browser ?? null,
-          version: version ?? existing?.version ?? null,
+          browser: nextBrowser,
+          version: nextVersion,
           lastSeenAt: now,
           settings: existing?.settings ?? DEFAULT_BROWSER_EXTENSION_SETTINGS,
         };
@@ -467,7 +505,9 @@ const make = Effect.gen(function* () {
         next.set(session.sessionId, record);
         yield* persistState(next);
         yield* Ref.set(clientsRef, next);
-        yield* PubSub.publish(attachedChangedPubSub, undefined);
+        if (metadataChanged) {
+          yield* PubSub.publish(attachedChangedPubSub, undefined);
+        }
         return record;
       }),
     );
@@ -491,7 +531,7 @@ const make = Effect.gen(function* () {
   const matchThreads: BrowserExtensionService["Service"]["matchThreads"] = Effect.fn(
     "BrowserExtensionService.matchThreads",
   )(function* (input) {
-    const includeArchived = input.includeArchived ?? true;
+    const includeArchived = input.includeArchived ?? false;
     const includeSubagents = input.includeSubagents ?? false;
     const limit = input.limit ?? 50;
     const [ctx, nowMs] = yield* Effect.all([
@@ -513,7 +553,7 @@ const make = Effect.gen(function* () {
   const matchBatch: BrowserExtensionService["Service"]["matchBatch"] = Effect.fn(
     "BrowserExtensionService.matchBatch",
   )(function* (input) {
-    const includeArchived = input.includeArchived ?? true;
+    const includeArchived = input.includeArchived ?? false;
     const includeSubagents = input.includeSubagents ?? false;
     const limitPerItem = input.limitPerItem ?? 6;
     const [ctx, nowMs] = yield* Effect.all([
@@ -715,7 +755,7 @@ const make = Effect.gen(function* () {
 
   const updateSettings: BrowserExtensionService["Service"]["updateSettings"] = Effect.fn(
     "BrowserExtensionService.updateSettings",
-  )(function* (sessionId, patch, currentSessionId) {
+  )(function* (sessionId, patch, currentSessionId, options) {
     const activeSessions = yield* auth
       .listClientSessions(currentSessionId ?? sessionId)
       .pipe(Effect.orElseSucceed(() => []));
@@ -726,7 +766,7 @@ const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const current = yield* Ref.get(clientsRef);
         const existing = current.get(sessionId);
-        if (!existing && !liveSession) {
+        if (!existing && (!options?.allowCreate || !liveSession)) {
           return yield* new BrowserExtensionError({
             code: "not_found",
             message: "Attached browser extension was not found.",
@@ -809,7 +849,9 @@ const make = Effect.gen(function* () {
     const threadsStream: Stream.Stream<BrowserExtensionStreamEvent, BrowserExtensionError> =
       orchestrator.streamDomainEvents.pipe(
         Stream.catch(() => Stream.empty),
-        Stream.debounce(Duration.millis(250)),
+        Stream.filter((event) => isExtensionRelevantDomainEvent(event.type)),
+        Stream.tap(() => Ref.set(snapshotCacheRef, null)),
+        Stream.debounce(Duration.seconds(2)),
         Stream.map(() => ({ type: "threadsChanged" as const })),
       );
 

@@ -4,11 +4,13 @@ import { AlertCircleIcon, RefreshCwIcon, SearchIcon, SettingsIcon, ZapIcon } fro
 import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import type {
-  ExtensionPublicState,
-  ExtensionRequest,
-  MatchPageResponse,
-  RecentThreadsResponse,
+import {
+  canWatchForEnvironment,
+  endpointUrlForEnvironment,
+  type ExtensionPublicState,
+  type ExtensionRequest,
+  type MatchPageResponse,
+  type RecentThreadsResponse,
 } from "../shared/messages";
 import { parseGitHubPageFromUrl } from "../sites/github";
 import { parseJiraPageFromUrl } from "../sites/jira";
@@ -38,7 +40,7 @@ function PopupApp() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchThreads, setSearchThreads] = useState<ReadonlyArray<BrowserExtensionThreadCard>>([]);
   const [environmentFilter, setEnvironmentFilter] = useState<string>("all");
-  const [includeArchived, setIncludeArchived] = useState(true);
+  const [includeArchived, setIncludeArchived] = useState(false);
   const [includeSubagents, setIncludeSubagents] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -127,7 +129,12 @@ function PopupApp() {
   }, [tab, searchQuery, includeArchived, includeSubagents, state?.configured]);
 
   const handleToggleWatch = async (environmentId: string, watch: BrowserExtensionWatchRequest) => {
-    await sendBg({ type: "toggleWatch", environmentId, watch });
+    const resp = await sendBg<
+      { readonly ok: true } | { readonly ok: false; readonly error?: string }
+    >({ type: "toggleWatch", environmentId, watch });
+    if (!resp || !resp.ok) {
+      throw new Error(resp?.error ?? "Failed to update watch status.");
+    }
     await loadData(includeArchived, includeSubagents);
   };
 
@@ -171,6 +178,7 @@ function PopupApp() {
                 relatedThreads={pageThreads}
                 openTarget={state.settings.openTarget}
                 endpointUrl={state.primaryEndpointUrl}
+                resolveEndpointUrl={(envId) => endpointUrlForEnvironment(state, envId)}
                 newThreadRepo={pageContext.newThreadRepo}
                 newThreadPr={pageContext.newThreadPr}
                 onSearchRecent={handleSearchRecent}
@@ -338,8 +346,8 @@ function PopupApp() {
                       card={card}
                       appearance={state.appearance}
                       openTarget={state.settings.openTarget}
-                      endpointUrl={state.primaryEndpointUrl}
-                      canWatch={state.canWatch}
+                      endpointUrl={endpointUrlForEnvironment(state, card.environmentId)}
+                      canWatch={canWatchForEnvironment(state, card.environmentId)}
                       highlighted={tab === "page" && index === 0}
                       onOpenUrl={openUrlFromPopup}
                       onToggleWatch={handleToggleWatch}

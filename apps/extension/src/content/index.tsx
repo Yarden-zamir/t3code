@@ -4,13 +4,15 @@ import { RefreshCwIcon, SettingsIcon, ZapIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-import type {
-  ExtensionPublicState,
-  ExtensionPushMessage,
-  ExtensionRequest,
-  MatchBatchResponse,
-  MatchPageResponse,
-  RecentThreadsResponse,
+import {
+  canWatchForEnvironment,
+  endpointUrlForEnvironment,
+  type ExtensionPublicState,
+  type ExtensionPushMessage,
+  type ExtensionRequest,
+  type MatchBatchResponse,
+  type MatchPageResponse,
+  type RecentThreadsResponse,
 } from "../shared/messages";
 import {
   collectGitHubContextualActions,
@@ -51,6 +53,7 @@ let currentPage: PageDetailContext | null = null;
 let currentPageThreads: ReadonlyArray<BrowserExtensionThreadCard> = [];
 let lastUrl = "";
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingHiddenRefresh = false;
 
 function sendBg<T>(message: ExtensionRequest): Promise<T> {
   return chrome.runtime.sendMessage<T>(message);
@@ -86,7 +89,12 @@ async function handleToggleWatch(
   environmentId: string,
   watch: BrowserExtensionWatchRequest,
 ): Promise<void> {
-  await sendBg({ type: "toggleWatch", environmentId, watch });
+  const response = await sendBg<
+    { readonly ok: true } | { readonly ok: false; readonly error?: string }
+  >({ type: "toggleWatch", environmentId, watch });
+  if (!response || !response.ok) {
+    throw new Error(response?.error ?? "Failed to update watch status.");
+  }
   await refreshCurrentPage();
 }
 
@@ -106,7 +114,8 @@ function createShadowMount(
     host.style.display = "block";
     host.style.marginBottom = "12px";
   }
-  const shadow = host.attachShadow({ mode: "open" });
+  // Closed shadow root keeps rendered thread metadata inaccessible to host page scripts.
+  const shadow = host.attachShadow({ mode: "closed" });
   const style = document.createElement("style");
   style.textContent = extensionCssText;
   shadow.appendChild(style);
@@ -171,6 +180,7 @@ function RelatedThreadsPanel({
                 relatedThreads={threads}
                 openTarget={state.settings.openTarget}
                 endpointUrl={state.primaryEndpointUrl}
+                resolveEndpointUrl={(envId) => endpointUrlForEnvironment(state, envId)}
                 newThreadRepo={page.newThreadRepo}
                 newThreadPr={page.newThreadPr}
                 onSearchRecent={searchRecentThreads}
@@ -221,8 +231,8 @@ function RelatedThreadsPanel({
                   card={card}
                   appearance={state.appearance}
                   openTarget={state.settings.openTarget}
-                  endpointUrl={state.primaryEndpointUrl}
-                  canWatch={state.canWatch}
+                  endpointUrl={endpointUrlForEnvironment(state, card.environmentId)}
+                  canWatch={canWatchForEnvironment(state, card.environmentId)}
                   highlighted={
                     index === 0 &&
                     (card.matchReason === "pr-link" || card.matchReason === "issue-link")
@@ -322,6 +332,7 @@ function renderContextualActions(
           relatedThreads={threads}
           openTarget={state.settings.openTarget}
           endpointUrl={state.primaryEndpointUrl}
+          resolveEndpointUrl={(envId) => endpointUrlForEnvironment(state, envId)}
           newThreadRepo={action.newThreadRepo}
           newThreadPr={action.newThreadPr}
           onSearchRecent={searchRecentThreads}
@@ -376,8 +387,8 @@ async function refreshListBadges(
           threads={matched}
           appearance={response.state.appearance}
           openTarget={response.state.settings.openTarget}
-          endpointUrl={response.state.primaryEndpointUrl}
-          canWatch={response.state.canWatch}
+          resolveEndpointUrl={(envId) => endpointUrlForEnvironment(response.state, envId)}
+          canWatchForEnvironment={(envId) => canWatchForEnvironment(response.state, envId)}
           onOpenUrl={openExtensionUrl}
           onToggleWatch={handleToggleWatch}
         />
@@ -483,6 +494,13 @@ function scheduleRefresh(delayMs = 250): void {
 chrome.runtime.onMessage.addListener((raw) => {
   if (!raw || typeof raw !== "object" || !("type" in raw)) return;
   const msg = raw as ExtensionPushMessage;
+  if (document.visibilityState !== "visible") {
+    if (msg.type === "stateUpdated") {
+      currentState = msg.state;
+    }
+    pendingHiddenRefresh = true;
+    return;
+  }
   if (msg.type === "stateUpdated") {
     currentState = msg.state;
     if (currentPage && currentPage.query.kind !== "github-repo") {
@@ -491,6 +509,13 @@ chrome.runtime.onMessage.addListener((raw) => {
     scheduleRefresh(150);
   } else if (msg.type === "threadsChanged") {
     scheduleRefresh(150);
+  }
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && pendingHiddenRefresh) {
+    pendingHiddenRefresh = false;
+    scheduleRefresh(100);
   }
 });
 

@@ -38,7 +38,18 @@ function parseCustomHosts(raw: string): ReadonlyArray<string> {
   ];
 }
 
-function AttachedExtensionRow({
+function isUnsupportedExtensionRpcError(error: string): boolean {
+  const lower = error.toLowerCase();
+  return (
+    lower.includes("unknown method") ||
+    lower.includes("method not found") ||
+    lower.includes("unsupported") ||
+    lower.includes("not implemented") ||
+    lower.includes("extension.subscribeattached")
+  );
+}
+
+function AttachedExtensionSettingsBody({
   environmentId,
   client,
   canWrite,
@@ -48,7 +59,6 @@ function AttachedExtensionRow({
   readonly canWrite: boolean;
 }) {
   const gt = useGT();
-  const [expanded, setExpanded] = useState(false);
   const [customHostsDraft, setCustomHostsDraft] = useState(
     client.settings.enabledSites.customJiraHosts.join(", "),
   );
@@ -69,8 +79,10 @@ function AttachedExtensionRow({
   };
 
   const handleSaveCustomHosts = async () => {
+    const nextHosts = parseCustomHosts(customHostsDraft);
+    if (nextHosts.join(",") === client.settings.enabledSites.customJiraHosts.join(",")) return;
     await applyPatch({
-      enabledSites: { customJiraHosts: parseCustomHosts(customHostsDraft) },
+      enabledSites: { customJiraHosts: nextHosts },
     });
   };
 
@@ -101,9 +113,197 @@ function AttachedExtensionRow({
     await applyPatch({ templates: defaults });
   };
 
+  return (
+    <div className="space-y-4 border-t border-border/50 bg-muted/15 px-3 py-4 sm:px-4">
+      <div className="divide-y divide-border/50 rounded-lg border border-border/60 bg-background">
+        <SettingsRow
+          title={gt`GitHub`}
+          description={gt`Show related threads, status badges, and Ask T3 on github.com.`}
+          control={
+            <Switch
+              checked={client.settings.enabledSites.github}
+              disabled={!canWrite || saving}
+              onCheckedChange={(checked) => void applyPatch({ enabledSites: { github: checked } })}
+            />
+          }
+        />
+        <SettingsRow
+          title={gt`Jira`}
+          description={gt`Show related threads, status badges, and Ask T3 on Atlassian Jira.`}
+          control={
+            <Switch
+              checked={client.settings.enabledSites.jira}
+              disabled={!canWrite || saving}
+              onCheckedChange={(checked) => void applyPatch({ enabledSites: { jira: checked } })}
+            />
+          }
+        />
+        <SettingsRow
+          title={gt`Custom Jira hosts`}
+          description={gt`Optional self-hosted Jira hostnames, comma-separated.`}
+          control={
+            <Input
+              size="sm"
+              className="w-56"
+              value={customHostsDraft}
+              disabled={!canWrite || saving}
+              placeholder="jira.company.com"
+              onChange={(event) => setCustomHostsDraft(event.target.value)}
+              onBlur={() => void handleSaveCustomHosts()}
+            />
+          }
+        />
+        <SettingsRow
+          title={gt`List status badges`}
+          description={gt`Show compact live-status badges on pull request, issue, and Jira lists.`}
+          control={
+            <Switch
+              checked={client.settings.showListBadges}
+              disabled={!canWrite || saving}
+              onCheckedChange={(checked) => void applyPatch({ showListBadges: checked })}
+            />
+          }
+        />
+        <SettingsRow
+          title={gt`Include archived threads`}
+          description={gt`Include archived threads below active matches.`}
+          control={
+            <Switch
+              checked={client.settings.includeArchived}
+              disabled={!canWrite || saving}
+              onCheckedChange={(checked) => void applyPatch({ includeArchived: checked })}
+            />
+          }
+        />
+        <SettingsRow
+          title={gt`Include sub-agent threads`}
+          description={gt`Show delegated and provider sub-agent threads in results.`}
+          control={
+            <Switch
+              checked={client.settings.includeSubagents}
+              disabled={!canWrite || saving}
+              onCheckedChange={(checked) => void applyPatch({ includeSubagents: checked })}
+            />
+          }
+        />
+        <SettingsRow
+          title={gt`Open links in`}
+          description={gt`Choose whether thread and Ask T3 links open in the desktop app or web app.`}
+          control={
+            <Select
+              value={client.settings.openTarget}
+              disabled={!canWrite || saving}
+              onValueChange={(next) => {
+                if (next === "desktop" || next === "web") {
+                  void applyPatch({ openTarget: next as BrowserExtensionOpenTarget });
+                }
+              }}
+            >
+              <SelectTrigger size="sm" className="w-36" aria-label={gt`Open links in`}>
+                <SelectValue>
+                  {(value: BrowserExtensionOpenTarget) =>
+                    value === "web" ? gt`Web app` : gt`Desktop app`
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectPopup alignItemWithTrigger={false}>
+                <SelectItem value="desktop">
+                  <T>Desktop app</T>
+                </SelectItem>
+                <SelectItem value="web">
+                  <T>Web app</T>
+                </SelectItem>
+              </SelectPopup>
+            </Select>
+          }
+        />
+        <SettingsRow
+          title={gt`Max cards per page`}
+          description={gt`Maximum related thread cards shown inline before expanding.`}
+          control={
+            <Input
+              size="sm"
+              type="number"
+              min={BROWSER_EXTENSION_MAX_CARDS_MIN}
+              max={BROWSER_EXTENSION_MAX_CARDS_MAX}
+              className="w-20"
+              value={maxCardsDraft}
+              disabled={!canWrite || saving}
+              onChange={(event) => setMaxCardsDraft(event.target.value)}
+              onBlur={() => void handleSaveMaxCards()}
+            />
+          }
+        />
+      </div>
+
+      <div className="space-y-3 rounded-lg border border-border/60 bg-background p-3 sm:p-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h4 className="text-xs font-medium text-foreground">
+              <T>Composer templates</T>
+            </h4>
+            <p className="text-xs text-muted-foreground">
+              <T>
+                Prefilled text when opening T3 from GitHub or Jira. Variables: {"{{url}}"},{" "}
+                {"{{title}}"}, {"{{number}}"}, {"{{repo}}"}, {"{{key}}"}, {"{{author}}"},{" "}
+                {"{{body}}"}, {"{{checkName}}"}, {"{{checkUrl}}"}.
+              </T>
+            </p>
+          </div>
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={!canWrite || saving}
+            onClick={() => void handleResetTemplates()}
+          >
+            <RotateCcwIcon className="size-3" />
+            <T>Reset templates</T>
+          </Button>
+        </div>
+        <div className="grid gap-3">
+          {(
+            [
+              ["pr", gt`Pull request`],
+              ["prComment", gt`Pull request comment`],
+              ["ciCheck", gt`CI check`],
+              ["issue", gt`Issue / Jira ticket`],
+              ["issueComment", gt`Issue / Jira comment`],
+            ] as const
+          ).map(([key, label]) => (
+            <label key={key} className="block space-y-1">
+              <span className="block text-xs font-medium text-foreground">{label}</span>
+              <Textarea
+                size="sm"
+                rows={2}
+                value={templatesDraft[key]}
+                disabled={!canWrite || saving}
+                onChange={(event) =>
+                  setTemplatesDraft((current) => ({ ...current, [key]: event.target.value }))
+                }
+                onBlur={() => void handleSaveTemplate(key)}
+              />
+            </label>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AttachedExtensionRow({
+  environmentId,
+  client,
+  canWrite,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly client: BrowserExtensionClientRecord;
+  readonly canWrite: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
   const metadataParts = [client.browser, client.version ? `v${client.version}` : null].filter(
     (part): part is string => part !== null && part.length > 0,
   );
+  const settingsSyncKey = JSON.stringify(client.settings);
 
   return (
     <div className="border-b border-border/60 last:border-b-0">
@@ -140,183 +340,12 @@ function AttachedExtensionRow({
       </div>
 
       {expanded ? (
-        <div className="space-y-4 border-t border-border/50 bg-muted/15 px-3 py-4 sm:px-4">
-          <div className="divide-y divide-border/50 rounded-lg border border-border/60 bg-background">
-            <SettingsRow
-              title={gt`GitHub`}
-              description={gt`Show related threads, status badges, and Ask T3 on github.com.`}
-              control={
-                <Switch
-                  checked={client.settings.enabledSites.github}
-                  disabled={!canWrite || saving}
-                  onCheckedChange={(checked) =>
-                    void applyPatch({ enabledSites: { github: checked } })
-                  }
-                />
-              }
-            />
-            <SettingsRow
-              title={gt`Jira`}
-              description={gt`Show related threads, status badges, and Ask T3 on Atlassian Jira.`}
-              control={
-                <Switch
-                  checked={client.settings.enabledSites.jira}
-                  disabled={!canWrite || saving}
-                  onCheckedChange={(checked) =>
-                    void applyPatch({ enabledSites: { jira: checked } })
-                  }
-                />
-              }
-            />
-            <SettingsRow
-              title={gt`Custom Jira hosts`}
-              description={gt`Optional self-hosted Jira hostnames, comma-separated.`}
-              control={
-                <Input
-                  size="sm"
-                  className="w-56"
-                  value={customHostsDraft}
-                  disabled={!canWrite || saving}
-                  placeholder="jira.company.com"
-                  onChange={(event) => setCustomHostsDraft(event.target.value)}
-                  onBlur={() => void handleSaveCustomHosts()}
-                />
-              }
-            />
-            <SettingsRow
-              title={gt`List status badges`}
-              description={gt`Show compact live-status badges on pull request, issue, and Jira lists.`}
-              control={
-                <Switch
-                  checked={client.settings.showListBadges}
-                  disabled={!canWrite || saving}
-                  onCheckedChange={(checked) => void applyPatch({ showListBadges: checked })}
-                />
-              }
-            />
-            <SettingsRow
-              title={gt`Include archived threads`}
-              description={gt`Include archived threads below active matches.`}
-              control={
-                <Switch
-                  checked={client.settings.includeArchived}
-                  disabled={!canWrite || saving}
-                  onCheckedChange={(checked) => void applyPatch({ includeArchived: checked })}
-                />
-              }
-            />
-            <SettingsRow
-              title={gt`Include sub-agent threads`}
-              description={gt`Show delegated and provider sub-agent threads in results.`}
-              control={
-                <Switch
-                  checked={client.settings.includeSubagents}
-                  disabled={!canWrite || saving}
-                  onCheckedChange={(checked) => void applyPatch({ includeSubagents: checked })}
-                />
-              }
-            />
-            <SettingsRow
-              title={gt`Open links in`}
-              description={gt`Choose whether thread and Ask T3 links open in the desktop app or web app.`}
-              control={
-                <Select
-                  value={client.settings.openTarget}
-                  disabled={!canWrite || saving}
-                  onValueChange={(next) => {
-                    if (next === "desktop" || next === "web") {
-                      void applyPatch({ openTarget: next as BrowserExtensionOpenTarget });
-                    }
-                  }}
-                >
-                  <SelectTrigger size="sm" className="w-36" aria-label={gt`Open links in`}>
-                    <SelectValue>
-                      {(value: BrowserExtensionOpenTarget) =>
-                        value === "web" ? gt`Web app` : gt`Desktop app`
-                      }
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectPopup alignItemWithTrigger={false}>
-                    <SelectItem value="desktop">
-                      <T>Desktop app</T>
-                    </SelectItem>
-                    <SelectItem value="web">
-                      <T>Web app</T>
-                    </SelectItem>
-                  </SelectPopup>
-                </Select>
-              }
-            />
-            <SettingsRow
-              title={gt`Max cards per page`}
-              description={gt`Maximum related thread cards shown inline before expanding.`}
-              control={
-                <Input
-                  size="sm"
-                  type="number"
-                  min={BROWSER_EXTENSION_MAX_CARDS_MIN}
-                  max={BROWSER_EXTENSION_MAX_CARDS_MAX}
-                  className="w-20"
-                  value={maxCardsDraft}
-                  disabled={!canWrite || saving}
-                  onChange={(event) => setMaxCardsDraft(event.target.value)}
-                  onBlur={() => void handleSaveMaxCards()}
-                />
-              }
-            />
-          </div>
-
-          <div className="space-y-3 rounded-lg border border-border/60 bg-background p-3 sm:p-4">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h4 className="text-xs font-medium text-foreground">
-                  <T>Composer templates</T>
-                </h4>
-                <p className="text-xs text-muted-foreground">
-                  <T>
-                    Prefilled text when opening T3 from GitHub or Jira. Variables: {"{{url}}"},{" "}
-                    {"{{title}}"}, {"{{number}}"}, {"{{repo}}"}, {"{{key}}"}, {"{{author}}"},{" "}
-                    {"{{body}}"}, {"{{checkName}}"}, {"{{checkUrl}}"}.
-                  </T>
-                </p>
-              </div>
-              <Button
-                size="xs"
-                variant="outline"
-                disabled={!canWrite || saving}
-                onClick={() => void handleResetTemplates()}
-              >
-                <RotateCcwIcon className="size-3" />
-                <T>Reset templates</T>
-              </Button>
-            </div>
-            <div className="grid gap-3">
-              {(
-                [
-                  ["pr", gt`Pull request`],
-                  ["prComment", gt`Pull request comment`],
-                  ["ciCheck", gt`CI check`],
-                  ["issue", gt`Issue / Jira ticket`],
-                  ["issueComment", gt`Issue / Jira comment`],
-                ] as const
-              ).map(([key, label]) => (
-                <label key={key} className="block space-y-1">
-                  <span className="block text-xs font-medium text-foreground">{label}</span>
-                  <Textarea
-                    size="sm"
-                    rows={2}
-                    value={templatesDraft[key]}
-                    disabled={!canWrite || saving}
-                    onChange={(event) =>
-                      setTemplatesDraft((current) => ({ ...current, [key]: event.target.value }))
-                    }
-                    onBlur={() => void handleSaveTemplate(key)}
-                  />
-                </label>
-              ))}
-            </div>
-          </div>
-        </div>
+        <AttachedExtensionSettingsBody
+          key={settingsSyncKey}
+          environmentId={environmentId}
+          client={client}
+          canWrite={canWrite}
+        />
       ) : null}
     </div>
   );
@@ -334,7 +363,9 @@ export function BrowserExtensionsSection({
   const { clients, error } = useAttachedBrowserExtensions(environmentId, canRead);
 
   if (environmentId === null || !canRead) return null;
-  if (clients.length === 0 && error === null) return null;
+  if (clients.length === 0 && (error === null || isUnsupportedExtensionRpcError(error))) {
+    return null;
+  }
 
   return (
     <SettingsSection title={gt`Browser extensions`}>

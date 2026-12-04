@@ -111,7 +111,6 @@ function CardProviders({
               displayName={provider.displayName}
               accentColor={provider.accentColor ?? undefined}
               customIcon={provider.customIcon ?? undefined}
-              acpRegistryAgentId={provider.acpAgentId ?? undefined}
               acpRegistryIconUrl={provider.acpIconUrl ?? undefined}
               showBadge={provider.showBadge}
               size="compact"
@@ -149,6 +148,7 @@ export function ExtensionThreadCard({
     card.status === "working" || card.status === "preparing" || card.status === "waiting";
   const nowMs = useLiveNow(needsSecondTick);
   const [watchBusy, setWatchBusy] = useState(false);
+  const [watchError, setWatchError] = useState<string | null>(null);
 
   const layout = knownSlotLayout(
     appearance?.threadCardLayout ?? DEFAULT_THREAD_CARD_LAYOUT,
@@ -203,7 +203,7 @@ export function ExtensionThreadCard({
     info,
     modelLabel: card.modelLabel,
     unread: card.unread,
-    timestampFormat: appearance?.timestampFormat ?? "locale",
+    timestampFormat: "locale",
   });
 
   const primaryPr = card.pullRequests[0] ?? null;
@@ -219,7 +219,7 @@ export function ExtensionThreadCard({
       <ThreadCardBranch
         branch={card.branch}
         leading={
-          card.worktreePath?.trim() ? (
+          card.hasWorktree ? (
             <FolderGit2Icon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
           ) : null
         }
@@ -281,6 +281,7 @@ export function ExtensionThreadCard({
     event.stopPropagation();
     if (!canToggleThisWatch || !watchTarget || watchBusy) return;
     setWatchBusy(true);
+    setWatchError(null);
     try {
       const request: BrowserExtensionWatchRequest =
         watchTarget.kind === "pull-request"
@@ -302,6 +303,8 @@ export function ExtensionThreadCard({
               watching: !watchTarget.watching,
             };
       await onToggleWatch(card.environmentId, request);
+    } catch (error) {
+      setWatchError(error instanceof Error ? error.message : "Failed to update watch status.");
     } finally {
       setWatchBusy(false);
     }
@@ -350,6 +353,9 @@ export function ExtensionThreadCard({
               </span>
             ))}
           </div>
+        ) : null}
+        {watchError ? (
+          <p className="mt-1 px-2.5 pb-1 text-[10px] text-error">{watchError}</p>
         ) : null}
       </div>
 

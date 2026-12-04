@@ -8,18 +8,28 @@ import {
   EnvironmentId,
   ThreadId,
 } from "@t3tools/contracts";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import { HttpRouter } from "effect/http";
 import { describe, expect, it } from "vite-plus/test";
 
 import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
+import * as SessionStore from "../../auth/SessionStore.ts";
 import * as BrowserExtensionService from "./BrowserExtensionService.ts";
 import * as BrowserExtensionRoutes from "./routes.ts";
 
 function makeTestApp(
   sessionScopes: ReadonlyArray<EnvironmentAuth.AuthenticatedSession["scopes"][number]> | null,
+  options?: {
+    readonly sessionRevoked?: Deferred.Deferred<void>;
+    readonly eventStream?: Stream.Stream<
+      { readonly type: "threadsChanged" },
+      BrowserExtensionError
+    >;
+  },
 ) {
   const authLayer = Layer.succeed(EnvironmentAuth.EnvironmentAuth, {
     authenticateHttpRequest: () =>
@@ -33,6 +43,11 @@ function makeTestApp(
           }),
   } as unknown as EnvironmentAuth.EnvironmentAuth["Service"]);
 
+  const sessionsLayer = Layer.succeed(SessionStore.SessionStore, {
+    awaitInvalidation: () =>
+      options?.sessionRevoked ? Deferred.await(options.sessionRevoked) : Effect.never,
+  } as unknown as SessionStore.SessionStore["Service"]);
+
   const serviceLayer = Layer.succeed(BrowserExtensionService.BrowserExtensionService, {
     bootstrap: (session) =>
       Effect.succeed({
@@ -42,9 +57,7 @@ function makeTestApp(
           defaultTheme: null,
           defaultAppearance: null,
           theme: null,
-          backgroundDataUrl: null,
           threadCardLayout: null,
-          timestampFormat: "locale",
           providers: [],
           environment: {
             environmentId: EnvironmentId.make("env-1"),
@@ -82,11 +95,11 @@ function makeTestApp(
         },
       }),
     subscribeAttached: () => Stream.empty,
-    streamEvents: () => Stream.empty,
+    streamEvents: () => options?.eventStream ?? Stream.empty,
   });
 
   const routeLayer = BrowserExtensionRoutes.layer.pipe(
-    Layer.provide(Layer.merge(authLayer, serviceLayer)),
+    Layer.provide(Layer.mergeAll(authLayer, sessionsLayer, serviceLayer)),
   );
   return HttpRouter.toWebHandler(routeLayer);
 }
@@ -193,6 +206,44 @@ describe("browser extension HTTP route scopes", () => {
         readonly settings: { readonly showListBadges: boolean };
       };
       expect(body.settings.showListBadges).toBe(false);
+    } finally {
+      await dispose();
+    }
+  });
+
+  it("closes /api/extension/events when the extension session is revoked", async () => {
+    let triggerRevoke: (() => void) | undefined;
+    const revokedPromise = new Promise<void>((resolve) => {
+      triggerRevoke = resolve;
+    });
+    const revoked = Deferred.makeUnsafe<void>();
+    void revokedPromise.then(() => Deferred.doneUnsafe(revoked, Exit.void));
+    const { handler, dispose } = makeTestApp([AuthExtensionReadScope], {
+      sessionRevoked: revoked,
+      eventStream: Stream.concat(Stream.make({ type: "threadsChanged" as const }), Stream.never),
+    });
+    try {
+      const response = await handler(new Request("http://localhost/api/extension/events"));
+      expect(response.status).toBe(200);
+      const reader = response.body!.getReader();
+      const decoder = new TextDecoder();
+      let seenEvent = false;
+      for (let i = 0; i < 4 && !seenEvent; i += 1) {
+        const chunk = await reader.read();
+        expect(chunk.done).toBe(false);
+        if (decoder.decode(chunk.value).includes('"type":"threadsChanged"')) {
+          seenEvent = true;
+        }
+      }
+      expect(seenEvent).toBe(true);
+
+      triggerRevoke?.();
+      let closed = false;
+      for (let i = 0; i < 4 && !closed; i += 1) {
+        const chunk = await reader.read();
+        if (chunk.done) closed = true;
+      }
+      expect(closed).toBe(true);
     } finally {
       await dispose();
     }

@@ -69,4 +69,31 @@ declare namespace chrome {
     function create(createProperties: { readonly url: string }): Promise<Tab>;
     function sendMessage(tabId: number, message: unknown): Promise<unknown>;
   }
+
+  namespace alarms {
+    interface Alarm {
+      readonly name: string;
+    }
+    function create(name: string, alarmInfo: { readonly periodInMinutes: number }): Promise<void>;
+    const onAlarm: {
+      addListener(callback: (alarm: Alarm) => void): void;
+    };
+  }
+
+  namespace scripting {
+    interface RegisteredContentScript {
+      readonly id: string;
+      readonly matches?: ReadonlyArray<string>;
+      readonly js?: ReadonlyArray<string>;
+      readonly runAt?: "document_start" | "document_end" | "document_idle";
+      readonly persistAcrossSessions?: boolean;
+    }
+    function getRegisteredContentScripts(filter?: {
+      readonly ids?: ReadonlyArray<string>;
+    }): Promise<Array<RegisteredContentScript>>;
+    function registerContentScripts(scripts: ReadonlyArray<RegisteredContentScript>): Promise<void>;
+    function unregisterContentScripts(filter?: {
+      readonly ids?: ReadonlyArray<string>;
+    }): Promise<void>;
+  }
 }

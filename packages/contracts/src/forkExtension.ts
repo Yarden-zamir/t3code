@@ -9,14 +9,20 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
+import { AuthBrowserExtensionScopes, AuthStandardClientScopes } from "./auth.ts";
 import { EnvironmentMachineKind } from "./environment.ts";
 import { IssueTrackerKind } from "./issue.ts";
 import { ProjectIconOverride, ProviderInstanceCustomIcon } from "./projectIcon.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 import { RuntimeMode } from "./providerPolicy.ts";
 import { EnvironmentTheme } from "./server.ts";
-import { TimestampFormat } from "./settings.ts";
 import { StoredThreadCardLayout } from "./slotLayout.ts";
+
+// Older SSH hosts do not grant extension:* scopes; avoid re-pairing standard clients on every connect.
+const EXTENSION_SCOPE_SET = new Set<string>(AuthBrowserExtensionScopes);
+export const FORK_REQUIRED_STANDARD_CLIENT_SCOPES = AuthStandardClientScopes.filter(
+  (scope) => !EXTENSION_SCOPE_SET.has(scope),
+);
 
 const BROWSER_EXTENSION_MAX_CARDS_DEFAULT = 8;
 export const BROWSER_EXTENSION_MAX_CARDS_MIN = 1;
@@ -92,7 +98,7 @@ export const BrowserExtensionSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed({ github: true, jira: true, customJiraHosts: [] })),
   ),
   showListBadges: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
-  includeArchived: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  includeArchived: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   includeSubagents: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   maxCardsPerPage: Schema.Int.check(
     Schema.isBetween({
@@ -112,7 +118,7 @@ export type BrowserExtensionSettings = typeof BrowserExtensionSettings.Type;
 export const DEFAULT_BROWSER_EXTENSION_SETTINGS: BrowserExtensionSettings = {
   enabledSites: { github: true, jira: true, customJiraHosts: [] },
   showListBadges: true,
-  includeArchived: true,
+  includeArchived: false,
   includeSubagents: false,
   maxCardsPerPage: BROWSER_EXTENSION_MAX_CARDS_DEFAULT,
   openTarget: "desktop",
@@ -194,7 +200,6 @@ export const BrowserExtensionProviderVisual = Schema.Struct({
   displayName: Schema.String,
   accentColor: Schema.NullOr(Schema.String),
   customIcon: Schema.NullOr(ProviderInstanceCustomIcon),
-  acpAgentId: Schema.NullOr(Schema.String),
   acpIconUrl: Schema.NullOr(Schema.String),
   showBadge: Schema.Boolean,
 });
@@ -211,9 +216,7 @@ export const BrowserExtensionAppearance = Schema.Struct({
   defaultTheme: Schema.NullOr(Schema.String),
   defaultAppearance: Schema.NullOr(Schema.Literals(["light", "dark", "system"])),
   theme: Schema.NullOr(EnvironmentTheme),
-  backgroundDataUrl: Schema.NullOr(Schema.String),
   threadCardLayout: Schema.NullOr(StoredThreadCardLayout),
-  timestampFormat: TimestampFormat,
   providers: Schema.Array(BrowserExtensionProviderVisual),
   environment: BrowserExtensionEnvironmentInfo,
 });
@@ -292,7 +295,7 @@ export const BrowserExtensionThreadCard = Schema.Struct({
   projectFaviconDataUrl: Schema.NullOr(Schema.String),
   title: Schema.String,
   branch: Schema.NullOr(Schema.String),
-  worktreePath: Schema.NullOr(Schema.String),
+  hasWorktree: Schema.Boolean,
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
   activityAt: IsoDateTime,

@@ -362,24 +362,49 @@ function OptionsApp() {
                 />
               </label>
               <div className="flex items-center justify-between gap-3 px-3 py-2.5 text-xs">
-                <span>Custom Jira hosts (comma-separated)</span>
-                <input
-                  type="text"
-                  value={customHostsDraft}
-                  placeholder="jira.company.com"
-                  onChange={(event) => setCustomHostsDraft(event.target.value)}
-                  onBlur={() =>
-                    void patchSettings({
-                      enabledSites: {
-                        customJiraHosts: customHostsDraft
-                          .split(/[\s,]+/)
-                          .map((h) => h.trim().toLowerCase())
-                          .filter(Boolean),
-                      },
-                    })
-                  }
-                  className="w-56 rounded-md border border-input bg-background px-2 py-1 text-xs outline-none"
-                />
+                <div>
+                  <span>Custom Jira hosts (comma-separated)</span>
+                  <p className="text-[11px] text-muted-foreground">
+                    Grant host permission to inject T3 Code panels on self-hosted Jira domains.
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={customHostsDraft}
+                    placeholder="jira.company.com"
+                    onChange={(event) => setCustomHostsDraft(event.target.value)}
+                    className="w-48 rounded-md border border-input bg-background px-2 py-1 text-xs outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const hosts = [
+                        ...new Set(
+                          customHostsDraft
+                            .split(/[\s,]+/)
+                            .map((h) =>
+                              h
+                                .trim()
+                                .toLowerCase()
+                                .replace(/^https?:\/\//, "")
+                                .replace(/\/.*$/, ""),
+                            )
+                            .filter(Boolean),
+                        ),
+                      ];
+                      const origins = hosts.map((host) => `https://${host}/*`);
+                      void (
+                        origins.length > 0
+                          ? chrome.permissions.request({ origins }).catch(() => false)
+                          : Promise.resolve(true)
+                      ).then(() => patchSettings({ enabledSites: { customJiraHosts: hosts } }));
+                    }}
+                    className="rounded-md border border-border bg-background px-2 py-1 text-xs font-medium hover:bg-muted"
+                  >
+                    Save
+                  </button>
+                </div>
               </div>
               <label className="flex items-center justify-between gap-3 px-3 py-2.5 text-xs">
                 <span>Show live-status badges on PR, Issue, and Jira lists</span>

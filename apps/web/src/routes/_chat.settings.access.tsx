@@ -9,7 +9,7 @@ function validateAccessSearch(search: Record<string, unknown>): {
   const createLink =
     typeof search.createLink === "string" && search.createLink.trim().length > 0
       ? search.createLink.trim()
-      : search.createLink === true
+      : search.createLink === true || search.createLink === 1
         ? "1"
         : undefined;
   const label =

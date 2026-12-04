@@ -134,6 +134,68 @@ async function broadcastToTabs(message: ExtensionPushMessage): Promise<void> {
   }
 }
 
+const CUSTOM_JIRA_SCRIPT_ID = "t3-custom-jira-content";
+const KEEPALIVE_ALARM_NAME = "t3-ext-refresh";
+
+const EXTENSION_PAGE_ONLY_REQUESTS = new Set<ExtensionRequest["type"]>([
+  "pairEndpoint",
+  "removeEndpoint",
+  "updateEndpointName",
+  "updateSettings",
+  "refreshAll",
+]);
+
+function isSafeHttpUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+async function syncCustomJiraContentScripts(hosts: ReadonlyArray<string>): Promise<void> {
+  if (!chrome.scripting) return;
+  const candidateOrigins: string[] = [];
+  for (const raw of hosts) {
+    const cleaned = raw
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, "")
+      .replace(/\/.*$/, "");
+    if (!cleaned || cleaned === "github.com" || cleaned.endsWith(".atlassian.net")) continue;
+    candidateOrigins.push(`https://${cleaned}/*`);
+  }
+
+  const grantedOrigins: string[] = [];
+  for (const origin of candidateOrigins) {
+    const allowed = await chrome.permissions.contains({ origins: [origin] }).catch(() => false);
+    if (allowed) grantedOrigins.push(origin);
+  }
+
+  try {
+    const existing = await chrome.scripting.getRegisteredContentScripts({
+      ids: [CUSTOM_JIRA_SCRIPT_ID],
+    });
+    if (existing.length > 0) {
+      await chrome.scripting.unregisterContentScripts({ ids: [CUSTOM_JIRA_SCRIPT_ID] });
+    }
+    if (grantedOrigins.length > 0) {
+      await chrome.scripting.registerContentScripts([
+        {
+          id: CUSTOM_JIRA_SCRIPT_ID,
+          matches: grantedOrigins,
+          js: ["content.js"],
+          runAt: "document_idle",
+          persistAcrossSessions: true,
+        },
+      ]);
+    }
+  } catch {
+    // Ignore dynamic script registration errors when host permission is not yet granted.
+  }
+}
+
 function stopEndpointStream(id: string): void {
   const rt = runtimeByEndpointId.get(id);
   if (!rt) return;
@@ -161,6 +223,7 @@ function startEndpointStream(saved: SavedEndpoint): void {
       if (event.type === "settingsUpdated") {
         settingsCache = event.settings;
         void saveCachedSettings(event.settings);
+        void syncCustomJiraContentScripts(event.settings.enabledSites.customJiraHosts);
         void broadcastToTabs({ type: "stateUpdated", state: buildPublicState() });
       } else if (event.type === "appearanceUpdated") {
         rt.appearance = event.appearance;
@@ -236,6 +299,10 @@ async function ensureInitialized(): Promise<void> {
       endpointsCache = await loadSavedEndpoints();
       settingsCache = await loadCachedSettings();
       await Promise.allSettled(endpointsCache.map((entry) => bootstrapEndpoint(entry, true)));
+      await syncCustomJiraContentScripts(settingsCache.enabledSites.customJiraHosts);
+      if (chrome.alarms) {
+        void chrome.alarms.create(KEEPALIVE_ALARM_NAME, { periodInMinutes: 1 });
+      }
       initialized = true;
     })().finally(() => {
       initPromise = null;
@@ -402,6 +469,7 @@ async function handleRequest(message: ExtensionRequest): Promise<unknown> {
           }),
       );
       await saveCachedSettings(settingsCache);
+      await syncCustomJiraContentScripts(settingsCache.enabledSites.customJiraHosts);
       const state = buildPublicState();
       await broadcastToTabs({ type: "stateUpdated", state });
       return { ok: true, data: state };
@@ -489,17 +557,25 @@ async function handleRequest(message: ExtensionRequest): Promise<unknown> {
     }
 
     case "openUrl": {
+      if (!isSafeHttpUrl(message.url)) {
+        return { ok: false, error: "Only http(s) URLs can be opened in a browser tab." };
+      }
       await chrome.tabs.create({ url: message.url });
       return { ok: true, data: {} };
     }
   }
 }
 
-chrome.runtime.onMessage.addListener((rawMessage, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((rawMessage, sender, sendResponse) => {
   if (!rawMessage || typeof rawMessage !== "object" || !("type" in rawMessage)) {
     return false;
   }
-  void handleRequest(rawMessage as ExtensionRequest)
+  const request = rawMessage as ExtensionRequest;
+  if (sender.tab !== undefined && EXTENSION_PAGE_ONLY_REQUESTS.has(request.type)) {
+    sendResponse({ ok: false, error: "Privileged action requires an extension page." });
+    return false;
+  }
+  void handleRequest(request)
     .then((response) => sendResponse(response))
     .catch((error) =>
       sendResponse({
@@ -509,6 +585,22 @@ chrome.runtime.onMessage.addListener((rawMessage, _sender, sendResponse) => {
     );
   return true;
 });
+
+if (chrome.alarms) {
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name !== KEEPALIVE_ALARM_NAME) return;
+    void ensureInitialized().then(() =>
+      Promise.allSettled(
+        endpointsCache
+          .filter((entry) => {
+            const rt = runtimeByEndpointId.get(entry.id);
+            return !rt || !rt.connected || rt.abortController === null;
+          })
+          .map((entry) => bootstrapEndpoint(entry, true)),
+      ),
+    );
+  });
+}
 
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === "install") {

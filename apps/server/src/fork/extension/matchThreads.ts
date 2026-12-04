@@ -334,7 +334,7 @@ function buildThreadCard(input: {
     projectFaviconDataUrl: projectCtx?.faviconDataUrl ?? null,
     title: thread.title || "Untitled thread",
     branch: thread.branch,
-    worktreePath: thread.worktreePath,
+    hasWorktree: Boolean(thread.worktreePath?.trim()),
     createdAt,
     updatedAt,
     activityAt,
@@ -372,10 +372,24 @@ interface ThreadMatchCandidate {
   readonly linkedWatchTarget: BrowserExtensionWatchTarget | null;
 }
 
+interface CompiledIssueQueryRegexes {
+  readonly hashRef: RegExp;
+  readonly branchRef: RegExp;
+}
+
+function compileIssueRegexes(query: BrowserExtensionMatchQuery): CompiledIssueQueryRegexes | null {
+  if (query.kind !== "github-issue") return null;
+  return {
+    hashRef: new RegExp(`(?:^|[^\\w#])#${query.number}(?!\\d)`),
+    branchRef: new RegExp(`(?:^|[^\\d])${query.number}(?!\\d)`),
+  };
+}
+
 function evaluateThreadMatch(
   query: BrowserExtensionMatchQuery,
   thread: OrchestrationV2ThreadShell,
   projectCtx: MatchProjectContext | undefined,
+  issueRegexes: CompiledIssueQueryRegexes | null,
 ): ThreadMatchCandidate | null {
   const prLinks = activePullRequestLinks(thread);
   const issueLinks = thread.issues ?? [];
@@ -498,9 +512,8 @@ function evaluateThreadMatch(
       }
 
       // Tier 2: thread in same repo referencing `#<number>` in PR title, branch, or thread title.
-      if (projectMatchesRepository(repoIdentity, host, repo)) {
-        const hashRef = new RegExp(`(?:^|[^\\w#])#${query.number}(?!\\d)`);
-        const branchRef = new RegExp(`(?:^|[^\\d])${query.number}(?!\\d)`);
+      if (projectMatchesRepository(repoIdentity, host, repo) && issueRegexes) {
+        const { hashRef, branchRef } = issueRegexes;
         const prTitleMatch = prLinks.some(
           (link) => link.snapshot?.title && hashRef.test(link.snapshot.title),
         );
@@ -647,6 +660,7 @@ export function matchThreadsForQuery(
   input: MatchThreadsInput,
 ): ReadonlyArray<BrowserExtensionThreadCard> {
   const nowMs = input.nowMs;
+  const issueRegexes = compileIssueRegexes(input.query);
   const matched: Array<{
     readonly card: BrowserExtensionThreadCard;
     readonly activityMs: number;
@@ -659,7 +673,7 @@ export function matchThreadsForQuery(
     if (!input.includeSubagents && isSubagent) continue;
 
     const projectCtx = input.projects.get(thread.projectId);
-    const match = evaluateThreadMatch(input.query, thread, projectCtx);
+    const match = evaluateThreadMatch(input.query, thread, projectCtx, issueRegexes);
     if (!match) continue;
 
     const derived = deriveThreadCardStatus(thread);

@@ -30,6 +30,23 @@ export interface ExtensionPublicState {
   readonly canEditSettings: boolean;
 }
 
+export function endpointUrlForEnvironment(
+  state: ExtensionPublicState,
+  environmentId: string,
+): string | null {
+  const match = state.endpoints.find((entry) => entry.environmentId === environmentId);
+  return match?.endpoint ?? state.primaryEndpointUrl;
+}
+
+export function canWatchForEnvironment(
+  state: ExtensionPublicState,
+  environmentId: string,
+): boolean {
+  const match = state.endpoints.find((entry) => entry.environmentId === environmentId);
+  if (!match) return state.canWatch;
+  return match.scopes.includes("extension:watch");
+}
+
 export type ExtensionRequest =
   | { readonly type: "getState" }
   | {

@@ -2,11 +2,9 @@ import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime
 import { m as resolveMessage } from "~/i18n/messages";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { SessionPermissions } from "./SessionPermissions";
-import { useNavigate, useSearch } from "@tanstack/react-router";
-import {
-  readPrefilledPairingIntent,
-  type PrefilledPairingLinkIntent,
-} from "@t3tools/shared/forkPairingLink";
+import { useSearch } from "@tanstack/react-router";
+import { type PrefilledPairingLinkIntent } from "@t3tools/shared/forkPairingLink";
+import { useForkPairingIntent } from "./ForkPairingIntent";
 import { ChevronRightIcon, EllipsisIcon } from "lucide-react";
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { type ReactNode, useState } from "react";
@@ -195,36 +193,14 @@ export function ConnectionsSettings({ view }: { readonly view: "environments" | 
 
 function AccessSettings() {
   const gt = useGT();
-  const navigate = useNavigate();
   // A link that names an environment, such as the MCP wizard's, opens the page on it. The
   // settings layout remounts this page when the link changes.
-  const searchState = useSearch({
+  const linkedEnvironmentId = useSearch({
     strict: false,
-    select: (search) => ({
-      machine: typeof search.machine === "string" ? EnvironmentId.make(search.machine) : null,
-      createLink: search.createLink,
-      label: search.label,
-      scopes: search.scopes,
-    }),
+    select: (search) =>
+      typeof search.machine === "string" ? EnvironmentId.make(search.machine) : null,
   });
-  const linkedEnvironmentId = searchState.machine;
-  const initialPairingIntent = readPrefilledPairingIntent(searchState);
-  const pairingIntentKey = initialPairingIntent
-    ? `${initialPairingIntent.label ?? ""}:${initialPairingIntent.scopes.join(",")}`
-    : "default";
-  const handlePairingIntentConsumed = () => {
-    void navigate({
-      to: "/settings/access",
-      search: (previous) => {
-        const next = { ...previous } as Record<string, unknown>;
-        delete next.createLink;
-        delete next.label;
-        delete next.scopes;
-        return next;
-      },
-      replace: true,
-    });
-  };
+  const pairingIntent = useForkPairingIntent();
   const [selectedEnvironmentId, setSelectedEnvironmentId] = useState(linkedEnvironmentId);
   const { candidates, environment: accessEnvironment } =
     useAccessEnvironment(selectedEnvironmentId);
@@ -286,9 +262,9 @@ function AccessSettings() {
       view="access"
       accessEnvironmentId={accessEnvironmentId}
       accessEnvironmentPicker={picker}
-      initialPairingIntent={initialPairingIntent}
-      pairingIntentKey={pairingIntentKey}
-      onPairingIntentConsumed={handlePairingIntentConsumed}
+      initialPairingIntent={pairingIntent.intent}
+      pairingIntentKey={pairingIntent.key}
+      onPairingIntentConsumed={pairingIntent.consume}
     />
   );
 }

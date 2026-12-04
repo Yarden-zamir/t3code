@@ -1,4 +1,5 @@
 import type { BrowserExtensionOpenTarget, BrowserExtensionTemplates } from "@t3tools/contracts";
+import { PROMPT_LINK_MAX_PROMPT_LENGTH, promptLinkDeepLink } from "@t3tools/shared/promptLinks";
 
 export type TemplateKind = keyof BrowserExtensionTemplates;
 
@@ -16,7 +17,6 @@ export interface TemplateContext {
 }
 
 const MAX_BODY_CHARS = 1500;
-const MAX_PROMPT_CHARS = 7500;
 
 function cleanBodyText(value: string | null | undefined): string {
   if (!value) return "";
@@ -44,8 +44,8 @@ export function renderPromptTemplate(template: string, context: TemplateContext)
   });
 
   const trimmed = rendered.trim();
-  if (trimmed.length <= MAX_PROMPT_CHARS) return trimmed;
-  return `${trimmed.slice(0, MAX_PROMPT_CHARS).trimEnd()}…`;
+  if (trimmed.length <= PROMPT_LINK_MAX_PROMPT_LENGTH) return trimmed;
+  return `${trimmed.slice(0, PROMPT_LINK_MAX_PROMPT_LENGTH - 1).trimEnd()}…`;
 }
 
 export function buildOpenThreadUrl(input: {
@@ -58,17 +58,16 @@ export function buildOpenThreadUrl(input: {
   const env = encodeURIComponent(input.environmentId);
   const thread = encodeURIComponent(input.threadId);
   const prompt = input.prompt?.trim() ?? "";
+  const query = prompt ? `?${new URLSearchParams({ prompt }).toString()}` : "";
+  const appPath = `/${env}/${thread}${query}`;
 
   if (input.openTarget === "web" && input.endpointUrl) {
     const base = input.endpointUrl.replace(/\/+$/, "");
-    const url = new URL(`${base}/${env}/${thread}`);
-    if (prompt) url.searchParams.set("prompt", prompt);
-    return url.toString();
+    return new URL(appPath, `${base}/`).toString();
   }
 
   if (prompt) {
-    const params = new URLSearchParams({ prompt });
-    return `t3code://threads/${env}/${thread}?${params.toString()}`;
+    return promptLinkDeepLink(appPath);
   }
   return `t3-thread://v2/${env}/${thread}`;
 }
@@ -89,10 +88,11 @@ export function buildNewThreadUrl(input: {
   if (input.prompt.trim()) {
     params.set("prompt", input.prompt.trim());
   }
+  const appPath = `/new?${params.toString()}`;
 
   if (input.openTarget === "web" && input.endpointUrl) {
     const base = input.endpointUrl.replace(/\/+$/, "");
-    return `${base}/new?${params.toString()}`;
+    return new URL(appPath, `${base}/`).toString();
   }
-  return `t3code://new?${params.toString()}`;
+  return promptLinkDeepLink(appPath);
 }

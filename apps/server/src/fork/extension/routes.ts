@@ -14,25 +14,25 @@ import {
   BrowserExtensionMatchBatchRequest,
   BrowserExtensionMatchRequest,
   BrowserExtensionSettingsPatch,
+  BrowserExtensionStreamEvent,
   BrowserExtensionWatchRequest,
 } from "@t3tools/contracts";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
+import * as SessionStore from "../../auth/SessionStore.ts";
+import { eventStreamResponse } from "../../eventStreamResponse.ts";
 import * as BrowserExtensionService from "./BrowserExtensionService.ts";
 
 const decodeMatchRequest = Schema.decodeUnknownEffect(BrowserExtensionMatchRequest);
 const decodeMatchBatchRequest = Schema.decodeUnknownEffect(BrowserExtensionMatchBatchRequest);
 const decodeWatchRequest = Schema.decodeUnknownEffect(BrowserExtensionWatchRequest);
 const decodeSettingsPatch = Schema.decodeUnknownEffect(BrowserExtensionSettingsPatch);
+const encodeStreamEvent = Schema.encodeEffect(Schema.fromJsonString(BrowserExtensionStreamEvent));
 const isBrowserExtensionError = Schema.is(BrowserExtensionError);
-
-const encoder = new TextEncoder();
 
 function jsonError(status: number, body: Record<string, unknown>) {
   return HttpServerResponse.jsonUnsafe(body, { status });
@@ -115,6 +115,7 @@ const readJsonBody = Effect.fnUntraced(function* (request: HttpServerRequest.Htt
 export const layer = HttpRouter.use((router) =>
   Effect.gen(function* () {
     const auth = yield* EnvironmentAuth.EnvironmentAuth;
+    const sessions = yield* SessionStore.SessionStore;
     const service = yield* BrowserExtensionService.BrowserExtensionService;
     const withExtensionAuth = makeWithExtensionAuth(auth, service);
 
@@ -222,6 +223,7 @@ export const layer = HttpRouter.use((router) =>
             session.sessionId,
             patch,
             session.sessionId,
+            { allowCreate: true },
           );
           return HttpServerResponse.jsonUnsafe({ settings: updated.settings });
         }),
@@ -233,27 +235,14 @@ export const layer = HttpRouter.use((router) =>
       "/api/extension/events",
       withExtensionAuth(AuthExtensionReadScope, (_request, session, service) =>
         Effect.sync(() => {
-          const eventBytes: Stream.Stream<Uint8Array> = service
-            .streamEvents(session.sessionId)
-            .pipe(
-              Stream.map((event) => encoder.encode(`data: ${JSON.stringify(event)}\n\n`)),
-              Stream.catch(() => Stream.empty as Stream.Stream<Uint8Array>),
-            );
-          const keepAlive: Stream.Stream<Uint8Array> = Stream.fromEffect(
-            Effect.sleep(Duration.seconds(25)).pipe(Effect.as(encoder.encode(": keepalive\n\n"))),
-          ).pipe(Stream.repeat(Schedule.forever));
-          const initial: Stream.Stream<Uint8Array> = Stream.make(encoder.encode(": connected\n\n"));
-          const body: Stream.Stream<Uint8Array> = Stream.concat(
-            initial,
-            Stream.merge(eventBytes, keepAlive),
+          const revoked = sessions
+            .awaitInvalidation(session.sessionId, session.proofKeyThumbprint)
+            .pipe(Effect.ignore);
+          const events = service.streamEvents(session.sessionId).pipe(
+            Stream.catch(() => Stream.empty),
+            Stream.interruptWhen(revoked),
           );
-          return HttpServerResponse.stream(body, {
-            contentType: "text/event-stream",
-            headers: {
-              "Cache-Control": "no-cache, no-transform",
-              Connection: "keep-alive",
-            },
-          });
+          return eventStreamResponse(events, encodeStreamEvent);
         }),
       ),
     );

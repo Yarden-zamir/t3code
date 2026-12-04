@@ -81,7 +81,6 @@ export interface ResolvedExtensionTheme {
   readonly cssVariables: Readonly<Record<string, string>>;
   readonly dataAttributes: Readonly<Record<string, string>>;
   readonly sanitizedCss: string;
-  readonly icons: Readonly<Record<string, string>> | null;
 }
 
 export function detectSystemAppearance(): ThemeAppearance {
@@ -217,6 +216,5 @@ export function resolveExtensionTheme(
     cssVariables,
     dataAttributes,
     sanitizedCss: adaptThemeCssForShadowRoot(envTheme?.css),
-    icons: envTheme?.icons ?? null,
   };
 }
