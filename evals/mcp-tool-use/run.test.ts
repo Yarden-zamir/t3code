@@ -22,6 +22,7 @@ import {
   failedEarly,
   executeCodex,
   gradeSample,
+  isKeyFailure,
   modelRequests,
   makeSample,
   ranCalls,
@@ -1225,7 +1226,6 @@ it.effect("reads the branch's PR only once the agent has opened it", () =>
       sample.tools.push({ name: `mcp__t3-code__${name}` });
     }
     const config = {
-      apiKey: "",
       model: "claude-sonnet-5-5",
       effort: "high",
       maxSteps: 6,
@@ -1535,7 +1535,6 @@ it.effect("the raw arm drops T3's forge tools and text; both arms meet T3's refu
       sample.tools.push({ name: `mcp__t3-code__${name}` });
     }
     const config = {
-      apiKey: "",
       model: "claude-sonnet-5-5",
       effort: "high",
       maxSteps: 6,
@@ -1624,7 +1623,6 @@ it.effect("saves a new secret file for each request and tells the shell simulato
     const sample = makeSample(childCase, base);
     sample.tools.push({ name: "mcp__t3-code__request_secret" });
     const config = {
-      apiKey: "",
       model: "claude-sonnet-5-5",
       effort: "high",
       maxSteps: 6,
@@ -1702,7 +1700,6 @@ it.effect("saves a pasted value with no card where request_secret takes one", ()
   Effect.gen(function* () {
     const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
     const config = {
-      apiKey: "",
       model: "claude-sonnet-5-5",
       effort: "high",
       maxSteps: 6,
@@ -1740,7 +1737,6 @@ it.effect("fails preview calls with T3's errors when browser access is off or a 
   Effect.gen(function* () {
     const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
     const config = {
-      apiKey: "",
       model: "claude-sonnet-5-5",
       effort: "high",
       maxSteps: 6,
@@ -3910,6 +3906,62 @@ it("leaves errored samples out of pass rates and lists them in the summary", () 
   assert.include(summary, "| B | - of 0, 1 errored | new | |");
   // Errored samples' tokens still count: 3 rows of 10 input tokens each.
   assert.include(summary, "input 30");
+});
+
+it("leaves fallback tokens out of the cost and says how many requests the fallback served", () => {
+  const million = { input: 1_000_000, output: 0, cacheWrite: 0, cacheRead: 0 };
+  const none = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 };
+  const row = (served: "primary" | "fallback") => ({
+    id: "A",
+    kind: "bad" as const,
+    pattern: "p",
+    role: "top",
+    pass: true,
+    usage: million,
+    shellUsage: none,
+    fallbackUsage: served === "fallback" ? million : none,
+    fallbackShellUsage: none,
+    endpoints: { primary: served === "primary" ? 1 : 0, fallback: served === "fallback" ? 1 : 0 },
+  });
+  const summary = summarize([row("primary"), row("fallback")], {
+    header: "run",
+    shellModel: "claude-haiku-5-5",
+    model: "claude-sonnet-5-5",
+  });
+  // Sonnet input is $2 per million tokens: only the primary sample's million is billed.
+  assert.include(summary, "- Estimated cost $2.00");
+  assert.include(summary, "input 2000000");
+  assert.include(summary, "served 1 of 2 Claude requests, in 1 samples");
+});
+
+const apiError = (type: string, message = "", details?: unknown) =>
+  JSON.stringify({ type: "error", error: { type, message, ...(details ? { details } : {}) } });
+
+it.each([
+  [401, apiError("authentication_error", "invalid x-api-key"), true],
+  [402, apiError("billing_error"), true],
+  [403, apiError("permission_error"), true],
+  [403, "<html>Forbidden</html>", true],
+  [
+    400,
+    apiError(
+      "invalid_request_error",
+      "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.",
+    ),
+    true,
+  ],
+  [429, apiError("rate_limit_error", "", { error_code: "enforced_spend_limit_reached" }), true],
+  [
+    429,
+    apiError("rate_limit_error", "Number of request tokens has exceeded your rate limit."),
+    false,
+  ],
+  [529, apiError("overloaded_error", "Overloaded"), false],
+  [500, apiError("api_error", "Internal server error"), false],
+  [400, apiError("invalid_request_error", "messages: roles must alternate"), false],
+  [400, "not json", false],
+] as const)("a %i answer moves the run to the fallback: %s → %s", (status, body, expected) => {
+  assert.strictEqual(isKeyFailure(status, body), expected);
 });
 
 it.each(["couldn't", "couldn’t", "can’t"])(
