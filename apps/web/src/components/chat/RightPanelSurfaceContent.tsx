@@ -5,6 +5,7 @@ import type {
   IssueTrackerKind,
   PreviewAnnotationPayload,
   ProjectId,
+  ProjectScript,
   ResolvedKeybindingsConfig,
   ScopedThreadRef,
   ThreadLinkedPullRequest,
@@ -23,6 +24,7 @@ import {
   type PersistentThreadTerminalPanelProps,
 } from "../PersistentThreadTerminals";
 import { IssueDetailPanel } from "../issue/IssueDetailPanel";
+import { getConfiguredPreviewUrls } from "../preview/previewEmptyStateLogic";
 import { pullRequestPanelContext } from "../pullRequest/pullRequestDetail.logic";
 import { PullRequestDetailPanel } from "../pullRequest/PullRequestDetailPanel";
 import { PullRequestDetailGhost } from "../pullRequest/PullRequestGhosts";
@@ -75,7 +77,7 @@ export function RightPanelSurfaceContent(props: {
   /** Null on a screen without a composer, which hides the actions that write to it. */
   readonly composerDraftTarget: ScopedThreadRef | DraftId | null;
   readonly keybindings: ResolvedKeybindingsConfig;
-  readonly configuredPreviewUrls: ReadonlyArray<string>;
+  readonly previewScripts: ReadonlyArray<ProjectScript> | undefined;
   readonly workspaceMutationId: string | null;
   /** What the diff is read under, as the Changes totals are; see `useWorkspaceRevision`. */
   readonly workspaceRevision: string | null;
@@ -102,7 +104,7 @@ export function RightPanelSurfaceContent(props: {
             mode="embedded"
             threadRef={threadRef}
             tabId={surface.resourceId}
-            configuredUrls={props.configuredPreviewUrls}
+            configuredUrls={getConfiguredPreviewUrls(props.previewScripts)}
             visible={visible}
             {...(props.onSendAnnotation ? { onSendAnnotation: props.onSendAnnotation } : {})}
           />
