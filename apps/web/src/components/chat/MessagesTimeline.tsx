@@ -1,4 +1,4 @@
-import { T, useGT, useMessages, Var } from "gt-react";
+import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
 import {
@@ -322,6 +322,8 @@ interface MessagesTimelineProps {
     readonly title: string;
     /** A side chat's inherited rows collapse into this link. */
     readonly sideChat?: boolean;
+    /** Set when the history came as a summary, not a native copy: the items it left out. */
+    readonly summaryOmittedItems?: number;
     /** Where it runs, when that is another environment. */
     readonly environmentLabel?: string;
     /** What this thread is to it, when not its subagent or side chat: `Step of`, say. */
@@ -1225,9 +1227,29 @@ const ConversationTimeline = memo(function ConversationTimeline({
                   })`Subagent of`)
             }
             detail={
-              parentThreadLink.environmentLabel === undefined
-                ? parentThreadLink.title
-                : gt`${{ title: parentThreadLink.title }} on ${{ environment: parentThreadLink.environmentLabel }}`
+              <>
+                <span className="min-w-0 max-w-80 truncate">
+                  {parentThreadLink.environmentLabel === undefined
+                    ? parentThreadLink.title
+                    : gt`${{ title: parentThreadLink.title }} on ${{ environment: parentThreadLink.environmentLabel }}`}
+                </span>
+                {parentThreadLink.summaryOmittedItems === undefined ? null : (
+                  <span className="shrink-0 whitespace-pre">
+                    {" · "}
+                    {parentThreadLink.summaryOmittedItems === 0
+                      ? gt({
+                          context: "side chat history came as a summary, not a full copy",
+                        })`summary`
+                      : gt`${plural(
+                          { count: parentThreadLink.summaryOmittedItems },
+                          {
+                            one: part`summary, ${{ count: parentThreadLink.summaryOmittedItems }} earlier item left out`,
+                            other: part`summary, ${{ count: parentThreadLink.summaryOmittedItems }} earlier items left out`,
+                          },
+                        )}`}
+                  </span>
+                )}
+              </>
             }
             icon={parentThreadLink.sideChat ? MessagesSquareIcon : BotIcon}
             {...(parentThreadLink.open === undefined

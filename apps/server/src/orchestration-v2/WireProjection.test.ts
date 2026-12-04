@@ -9,6 +9,7 @@ import {
   NodeId,
   EventId,
   ProjectId,
+  RunId,
   ProviderDriverKind,
   ProviderInstanceId,
   ThreadId,
@@ -84,6 +85,46 @@ describe("orchestration V2 wire projection", () => {
     };
     expect(JSON.stringify(projectDomainEventForWire(event))).not.toContain(item.summary);
     expect(item.summary).toBe("PRIVATE_HANDOFF_TRANSCRIPT");
+
+    const handoffEvent = projectDomainEventForWire({
+      ...event,
+      type: "context-handoff.updated",
+      payload: {
+        id: item.contextHandoffId,
+        threadId: base.threadId,
+        targetRunId: RunId.make("run-1"),
+        fromProviderThreadIds: [],
+        toProviderThreadId: item.toProviderThreadId,
+        coveredRunOrdinals: { from: 1, to: 1 },
+        strategy: "full_thread_summary",
+        status: "ready",
+        summaryMessageId: null,
+        summaryText: item.summary,
+        history: {
+          messages: [
+            {
+              role: "user",
+              text: item.summary,
+              threadId: base.threadId,
+              runId: null,
+              itemId: TurnItemId.make("message-1"),
+              providerThreadId: null,
+              status: "completed",
+              kind: "message",
+            },
+          ],
+          coverage: "recent",
+          omittedItems: 7,
+          omittedItemIds: [TurnItemId.make("omitted-1")],
+        },
+        createdByProviderInstanceId: null,
+        createdAt: base.updatedAt,
+        updatedAt: base.updatedAt,
+      },
+    });
+    expect(JSON.stringify(handoffEvent)).not.toContain(item.summary);
+    // Side chat dividers show how much a summary left out.
+    expect(handoffEvent).toMatchObject({ payload: { history: { messages: [], omittedItems: 7 } } });
   });
 
   it("preserves image metadata through wire and JSON contracts while redacting output", () => {
