@@ -4050,7 +4050,7 @@ it.effect("SQL snapshot windows leave handoff bodies in SQLite without changing 
       [handoffs[0]!.id, handoffs[1]!.id],
     );
     for (const row of windowHandoffs) {
-      assert.isUndefined(row.history);
+      assert.deepEqual(row.history, { messages: [], coverage: "full", omittedItems: 0 });
       assert.isUndefined(row.delivery);
     }
     const full = yield* store.getThreadSnapshot(threadId);

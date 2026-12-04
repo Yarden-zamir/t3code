@@ -352,7 +352,11 @@ import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
 import { useThreadPinnedScripts } from "./PinnedScripts";
 import { useSideChat } from "./chat/useSideChat";
-import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
+import {
+  forkSummaryOmittedItems,
+  sideThreadComposer,
+  sideThreadKindOf,
+} from "@t3tools/client-runtime/side-thread";
 import { useOpenSurfaceInMainView } from "../hooks/useOpenSurfaceInMainView";
 import { useRemoteOpenState } from "~/remoteOpen";
 import { shouldShowOpenInPicker } from "./chat/OpenInPicker.logic";
@@ -1074,11 +1078,15 @@ export default function ChatView(props: ChatViewProps) {
   const parentThreadLink = (() => {
     if (sideChatParentRef !== null) {
       const title = sideChatParent?.title ?? gt`Parent thread`;
+      const summaryOmittedItems =
+        serverProjection === null ? null : forkSummaryOmittedItems(serverProjection);
+      const summary = summaryOmittedItems === null ? {} : { summaryOmittedItems };
       // Embedded, the parent is the view around it.
-      if (embedded) return { title, sideChat: true };
+      if (embedded) return { title, sideChat: true, ...summary };
       return {
         title,
         sideChat: true,
+        ...summary,
         open: (): void => {
           void navigate({
             to: "/$environmentId/$threadId",

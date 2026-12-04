@@ -1,4 +1,8 @@
-import type { OrchestrationV2AppThread, SideThreadOpenTarget } from "@t3tools/contracts";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2ThreadProjection,
+  SideThreadOpenTarget,
+} from "@t3tools/contracts";
 
 /**
  * A thread that opens beside the one you are in. `linked` lives on a linked environment this client
@@ -23,6 +27,25 @@ export function sideThreadKindOf(
   }
   if (thread.lineage.relationshipToParent !== "subagent") return null;
   return thread.creationSource === "provider" ? "provider-subagent" : "subagent";
+}
+
+/**
+ * How many parent items a thread's fork summary left out, or null when it did not start from a
+ * summary (a native copy, or a fork that has not started yet).
+ */
+export function forkSummaryOmittedItems(
+  projection: Pick<OrchestrationV2ThreadProjection, "contextTransfers" | "contextHandoffs"> & {
+    readonly thread: Pick<OrchestrationV2ThreadProjection["thread"], "id">;
+  },
+): number | null {
+  const resolution = projection.contextTransfers.findLast(
+    (transfer) => transfer.type === "fork" && transfer.targetThreadId === projection.thread.id,
+  )?.resolution;
+  if (resolution?.strategy !== "portable_context") return null;
+  const handoff = projection.contextHandoffs.find(
+    (candidate) => candidate.id === resolution.contextHandoffId,
+  );
+  return handoff?.history?.omittedItems ?? 0;
 }
 
 export type SideThreadComposer =
