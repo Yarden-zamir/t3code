@@ -48,6 +48,10 @@ export const AuthAccessWriteScope = "access:write" as const;
 export const AuthRelayReadScope = "relay:read" as const;
 export const AuthRelayWriteScope = "relay:write" as const;
 export const AuthRelayConfigureScope = "relay:configure" as const;
+// Fork: least-privilege scopes for the browser extension.
+export const AuthExtensionReadScope = "extension:read" as const;
+export const AuthExtensionWatchScope = "extension:watch" as const;
+export const AuthExtensionSettingsScope = "extension:settings" as const;
 export const AuthEnvironmentScope = Schema.Literals([
   AuthOrchestrationReadScope,
   AuthOrchestrationOperateScope,
@@ -67,6 +71,9 @@ export const AuthEnvironmentScope = Schema.Literals([
   AuthRelayReadScope,
   AuthRelayWriteScope,
   AuthRelayConfigureScope,
+  AuthExtensionReadScope,
+  AuthExtensionWatchScope,
+  AuthExtensionSettingsScope,
 ]);
 export type AuthEnvironmentScope = typeof AuthEnvironmentScope.Type;
 export const AuthEnvironmentScopes = Schema.Array(AuthEnvironmentScope);
@@ -110,6 +117,9 @@ const legacyParents: Partial<Record<AuthEnvironmentScope, AuthEnvironmentScope>>
   [AuthSourceControlWriteScope]: AuthOrchestrationOperateScope,
   [AuthFilesystemWriteScope]: AuthOrchestrationOperateScope,
   [AuthTerminalReadScope]: AuthTerminalOperateScope,
+  [AuthExtensionReadScope]: AuthOrchestrationReadScope,
+  [AuthExtensionWatchScope]: AuthOrchestrationOperateScope,
+  [AuthExtensionSettingsScope]: AuthOrchestrationOperateScope,
 };
 
 /** Keep permission denials decodable by clients with the original scope enum. */
@@ -170,6 +180,15 @@ export const AuthStandardClientScopes = [
   AuthAccessReadScope,
   AuthAccessWriteScope,
   AuthRelayWriteScope,
+  AuthExtensionReadScope,
+  AuthExtensionWatchScope,
+  AuthExtensionSettingsScope,
+] as const;
+
+export const AuthBrowserExtensionScopes = [
+  AuthExtensionReadScope,
+  AuthExtensionWatchScope,
+  AuthExtensionSettingsScope,
 ] as const;
 
 export const AuthAdministrativeClientScopes = [

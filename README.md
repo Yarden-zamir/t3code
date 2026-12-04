@@ -13,6 +13,7 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 - **[Block background network contact](docs/fork/features.md#block-background-network-contact):** no telemetry, automatic update checks, T3 Connect or kitshn at start unless allowed, per kind (on by default).
 - **[Quiet reconnect after restart](docs/fork/features.md#quiet-reconnect-after-restart):** right after the app starts, the composer waits before it warns that a server is reconnecting (off by default).
 - **[Sync timings on mobile](docs/fork/features.md#sync-timings-on-mobile):** Settings > Diagnostics shows how long each step of a chat sync takes, per environment.
+- **[Browser extension](docs/fork/features.md#browser-extension):** a Manifest V3 extension in `apps/extension` for GitHub and Jira with live T3 thread cards, watch toggles, Ask T3 deep links, prefilled scope pairing links, and settings editable in T3 Code.
 
 **kitshn** (each line needs kitshn 3 on the machine, joined to kitshn)
 

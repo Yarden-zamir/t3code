@@ -921,3 +921,14 @@ Right-click menus use the app's own menu, also in the desktop app, in place of t
 The desktop open-workspace request accepts a checkout.
 
 - **Works on:** desktop.
+
+### Browser extension
+
+`apps/extension` builds a Manifest V3 Chromium extension for GitHub and Jira. It reuses the web thread card components and loads the server's active theme, custom theme CSS, provider icons and `threadCardLayouts`.
+
+- **Pairing and scopes:** three least-privilege scopes cover the extension: `extension:read` (thread card metadata, live status, theme and own settings, with no access to messages, diffs, files or secrets), `extension:watch` (toggle watch on pull requests and issues that a thread already links), and `extension:settings` (sync extension preferences back to T3 Code). Opening `/settings/access?createLink=1&label=...&scopes=...` or `t3code://settings/access?...` opens the Create pairing link dialog with those values prefilled.
+- **Surfaces:** GitHub pull requests, issues, branches, PR lists and issue lists; Jira issue pages (`*.atlassian.net` and optional custom hosts), boards and issue lists. Lists show compact live-status badges with an inline thread card popover.
+- **Actions:** cards linked to the current PR or issue offer a Watch / Watching toggle that calls `PullRequestWatchService` or `ThreadIssueService`. "Ask T3" opens a related thread, any searched thread, or a new thread with a templated composer prompt via `t3code://` or the server's web URL.
+- **Settings:** Settings > Access > Browser extensions edits each attached extension's enabled sites, display options and composer templates, and pushes changes over `/api/extension/events`. State lives in `<stateDir>/browser-extensions.json`.
+- **Works on:** server, web, desktop and Chromium browsers (`vp run --filter @t3tools/extension build`, then load `apps/extension/dist` unpacked).
+- **Limits:** custom Jira hosts need host permission in Chrome on first use; relay-only endpoints without a direct HTTP/HTTPS address are not reachable from the extension.

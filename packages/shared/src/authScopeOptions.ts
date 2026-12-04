@@ -3,6 +3,9 @@ import {
   AuthAccessWriteScope,
   AuthDiagnosticsReadScope,
   AuthEnvironmentMaintainScope,
+  AuthExtensionReadScope,
+  AuthExtensionSettingsScope,
+  AuthExtensionWatchScope,
   AuthFilesystemReadScope,
   AuthFilesystemWriteScope,
   type AuthGrantScope,
@@ -112,6 +115,23 @@ export const AUTH_SCOPE_OPTIONS: ReadonlyArray<{
     description: msg(
       "Set up or replace T3 Connect, including its trusted pairing credential issuer.",
     ),
+  },
+  {
+    scope: AuthExtensionReadScope,
+    title: msg("Browser extension read"),
+    description: msg(
+      "Read related thread cards, live status, themes, and this extension’s settings. Cannot read messages, diffs, or files.",
+    ),
+  },
+  {
+    scope: AuthExtensionWatchScope,
+    title: msg("Browser extension watch"),
+    description: msg("Watch or unwatch pull requests and issues already linked to a thread."),
+  },
+  {
+    scope: AuthExtensionSettingsScope,
+    title: msg("Browser extension settings"),
+    description: msg("Sync this browser extension’s own preferences with T3 Code."),
   },
 ];
 

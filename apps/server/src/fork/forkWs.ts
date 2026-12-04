@@ -3,6 +3,7 @@
  * layer and calls the helpers below, so the upstream file keeps one line per hook.
  */
 import {
+  BrowserExtensionError,
   CommandId,
   FORK_WS_METHODS,
   ForkWsRpcGroup,
@@ -32,6 +33,7 @@ import * as PreviewServerGroups from "./PreviewServerGroups.ts";
 import * as TerminalThreadMove from "./TerminalThreadMove.ts";
 import * as ForkWorktreeRecreate from "./ForkWorktreeRecreate.ts";
 import * as WebPush from "./webPush/WebPush.ts";
+import * as BrowserExtensionService from "./extension/BrowserExtensionService.ts";
 
 /** The fork RPC tags, which the upstream handler object in `ws.ts` omits. */
 export const FORK_WS_RPC_TAGS = Object.values(FORK_WS_METHODS);
@@ -82,6 +84,9 @@ export const layerForkWsRpc = (currentSession: EnvironmentAuth.AuthenticatedSess
       const terminalThreadMove = yield* TerminalThreadMove.TerminalThreadMove;
       const forkUpdates = yield* ForkUpdates.ForkUpdates;
       const worktreeRecreate = yield* ForkWorktreeRecreate.ForkWorktreeRecreate;
+      const browserExtension = yield* Effect.serviceOption(
+        BrowserExtensionService.BrowserExtensionService,
+      );
       /** MM-1907: this environment first, then the machines that its agents read. */
       const readableEnvironments = Effect.fn("ForkWs.readableEnvironments")(function* () {
         const self = yield* environment.getDescriptor;
@@ -127,6 +132,27 @@ export const layerForkWsRpc = (currentSession: EnvironmentAuth.AuthenticatedSess
         [FORK_WS_METHODS.forkUpdatesTerminalHold]: (input) =>
           forkUpdates.terminalHold(input.heldSince),
         [FORK_WS_METHODS.threadRecreateWorktree]: (input) => worktreeRecreate.recreate(input),
+        [FORK_WS_METHODS.extensionListAttached]: (_input) =>
+          Option.isSome(browserExtension)
+            ? browserExtension.value.listAttached(currentSession.sessionId)
+            : Effect.succeed([]),
+        [FORK_WS_METHODS.extensionUpdateSettings]: (input) =>
+          Option.isSome(browserExtension)
+            ? browserExtension.value.updateSettings(
+                input.sessionId,
+                input.patch,
+                currentSession.sessionId,
+              )
+            : Effect.fail(
+                new BrowserExtensionError({
+                  code: "unavailable",
+                  message: "Browser extension service is unavailable.",
+                }),
+              ),
+        [FORK_WS_METHODS.extensionSubscribeAttached]: (_input) =>
+          Option.isSome(browserExtension)
+            ? browserExtension.value.subscribeAttached(currentSession.sessionId)
+            : Stream.make([]),
       });
     }),
   );

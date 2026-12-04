@@ -7,6 +7,10 @@
       "types": "./src/webPush.ts",
       "import": "./src/webPush.ts"
     },
+    "./forkPairingLink": {
+      "types": "./src/forkPairingLink.ts",
+      "import": "./src/forkPairingLink.ts"
+    },
     "./png": {
       "types": "./src/png.ts",
       "import": "./src/png.ts"
