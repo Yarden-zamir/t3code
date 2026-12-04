@@ -14,6 +14,7 @@ import { receiveCodexAuthCallback, CodexAuthCallbackError } from "./CodexAuthCal
 import * as ElectronShell from "../electron/ElectronShell.ts";
 import { providerAuthReturnUrl } from "@t3tools/shared/providerAuthReturnUrl";
 import { promptLinkAppPath } from "@t3tools/shared/promptLinks";
+import { readPrefilledPairingAppPath } from "@t3tools/shared/forkPairingLink";
 import { readPairingAppLink } from "@t3tools/shared/remote";
 import { readThreadAppLink } from "@t3tools/shared/threadAddress";
 import { readDeviceInviteAppLink } from "@t3tools/client-runtime/fork/deviceInvite";
@@ -225,6 +226,7 @@ export const make = Effect.gen(function* () {
         if (
           !value ||
           (promptLinkAppPath(value) === null &&
+            readPrefilledPairingAppPath(value) === null &&
             readPairingAppLink(value) === null &&
             readDeviceInviteAppLink(value) === null &&
             readThreadAppLink(value) === null)

@@ -3,6 +3,8 @@ import { m as resolveMessage } from "~/i18n/messages";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { SessionPermissions } from "./SessionPermissions";
 import { useSearch } from "@tanstack/react-router";
+import { type PrefilledPairingLinkIntent } from "@t3tools/shared/forkPairingLink";
+import { useForkPairingIntent } from "./ForkPairingIntent";
 import { ChevronRightIcon, EllipsisIcon } from "lucide-react";
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { type ReactNode, useState } from "react";
@@ -198,6 +200,7 @@ function AccessSettings() {
     select: (search) =>
       typeof search.machine === "string" ? EnvironmentId.make(search.machine) : null,
   });
+  const pairingIntent = useForkPairingIntent();
   const [selectedEnvironmentId, setSelectedEnvironmentId] = useState(linkedEnvironmentId);
   const { candidates, environment: accessEnvironment } =
     useAccessEnvironment(selectedEnvironmentId);
@@ -259,6 +262,9 @@ function AccessSettings() {
       view="access"
       accessEnvironmentId={accessEnvironmentId}
       accessEnvironmentPicker={picker}
+      initialPairingIntent={pairingIntent.intent}
+      pairingIntentKey={pairingIntent.key}
+      onPairingIntentConsumed={pairingIntent.consume}
     />
   );
 }
@@ -267,10 +273,16 @@ function ConnectionsSettingsContent({
   view,
   accessEnvironmentId,
   accessEnvironmentPicker = null,
+  initialPairingIntent = null,
+  pairingIntentKey = "default",
+  onPairingIntentConsumed,
 }: {
   readonly view: "environments" | "access";
   readonly accessEnvironmentId: EnvironmentId | null;
   readonly accessEnvironmentPicker?: ReactNode;
+  readonly initialPairingIntent?: PrefilledPairingLinkIntent | null;
+  readonly pairingIntentKey?: string;
+  readonly onPairingIntentConsumed?: () => void;
 }) {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
@@ -1462,9 +1474,12 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
               control={
                 canWriteAccess ? (
                   <AuthorizedClientsHeaderAction
+                    key={pairingIntentKey}
                     environmentId={accessEnvironmentId}
                     delegatableScopes={currentSessionScopes ?? []}
                     onPairingLinkCreated={handlePairingLinkCreated}
+                    initialPairingIntent={initialPairingIntent}
+                    onPairingIntentConsumed={onPairingIntentConsumed}
                     clientSessions={
                       canReadAccess &&
                       authAccessChanges.error === null &&
@@ -1496,6 +1511,10 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
               </ScrollArea>
             </FoldedSettingsSection>
           ) : null}
+          <ForkConnections.BrowserExtensionsSection
+            environmentId={accessEnvironmentId}
+            canRead={canReadAccess}
+          />
           {canReadAccess &&
           connectDevices !== null &&
           (connectDeviceRequests.length > 0 || connectDevices.length > 0) ? (

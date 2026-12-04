@@ -58,6 +58,27 @@
       // knip run beside it in check:changed must not report.
       "ignore": ["npm-launcher/**", ".knip-test-*/**"],
     },
+    "apps/extension": {
+      // Chrome MV3 manifest loads these entries by path; styles.css is loaded with ?inline.
+      "entry": [
+        "src/background/index.ts!",
+        "src/content/index.tsx!",
+        "src/popup/main.tsx!",
+        "src/options/main.tsx!",
+        "src/shims/webAssets.ts!",
+        "src/shims/webUtils.ts!",
+        "vite.config.ts",
+        "vite.content.config.ts",
+      ],
+      // Used by shared @t3web components bundled via Vite alias.
+      "ignoreDependencies": [
+        "@base-ui/react",
+        "@effect/atom-react",
+        "dompurify",
+        "effect",
+        "tailwindcss",
+      ],
+    },
     "apps/server": {
       // Vite+ pack entries and the launcher used by installed background services.
       "entry": [

@@ -253,6 +253,9 @@ import * as KitshnProvider from "./fork/kitshn/KitshnProvider.ts";
 import * as KitshnSettingsSync from "./fork/kitshn/KitshnSettingsSync.ts";
 import * as MachineHost from "./fork/machineMap/MachineHost.ts";
 import * as WebPush from "./fork/webPush/WebPush.ts";
+import * as BrowserExtensionRoutes from "./fork/extension/routes.ts";
+import * as BrowserExtensionService from "./fork/extension/BrowserExtensionService.ts";
+import * as PullRequestWatchService from "./pullRequest/PullRequestWatchService.ts";
 import * as MachineCallHistory from "./fork/machineMap/MachineCallHistory.ts";
 import * as MachinePeers from "./fork/machineMap/MachinePeers.ts";
 import * as CodexUsageHistory from "./usage/CodexUsageHistory.ts";
@@ -1069,6 +1072,8 @@ const layerMakeRoutes = Layer.mergeAll(
   ),
   // Fork: machine map, the stream of `t3 machine exec` (MM-1919).
   MachineExecRoute.layer.pipe(Layer.provide(McpOAuth.layerMcpClientAuthenticator)),
+  // Fork: least-privilege browser extension HTTP routes.
+  BrowserExtensionRoutes.layer,
   // Follows delegated tasks running in linked environments, including after a restart.
   Layer.effectDiscard(
     RemoteDelegation.RemoteDelegation.pipe(Effect.flatMap((remote) => remote.start())),
@@ -1079,7 +1084,10 @@ const layerMakeRoutes = Layer.mergeAll(
   ),
 ).pipe(
   Layer.provide(
-    PullRequestReviewGuideService.layer.pipe(Layer.provide(PullRequestReviewGuides.layer)),
+    Layer.mergeAll(
+      PullRequestReviewGuideService.layer.pipe(Layer.provide(PullRequestReviewGuides.layer)),
+      BrowserExtensionService.layer.pipe(Layer.provide(PullRequestWatchService.layer)),
+    ),
   ),
   // delegate_task to a linked environment, from /mcp and the follower above.
   Layer.provide(RemoteDelegation.layer.pipe(Layer.provide(ProjectionStoreV2.layer))),
