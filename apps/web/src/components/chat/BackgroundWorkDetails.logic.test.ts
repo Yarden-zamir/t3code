@@ -92,6 +92,29 @@ describe("resolveBackgroundWorkDetails", () => {
     });
   });
 
+  it("shows a running background shell's command from its pending task", () => {
+    const pending = backgroundWorkFromPendingTask({
+      taskId: "bshell",
+      kind: "command",
+      description: "Wait for the sweep",
+      command: "until grep -q done sweep.log; do sleep 60; done",
+      nativeItemId: "toolu_not_loaded",
+    });
+    expect(resolveBackgroundWorkDetails([], pending).definition).toBe(
+      "until grep -q done sweep.log; do sleep 60; done",
+    );
+    expect(
+      resolveBackgroundWorkDetails(
+        turnItems,
+        backgroundWorkFromPendingTask({
+          taskId: "bshell",
+          kind: "command",
+          nativeItemId: "toolu_shell",
+        }),
+      ),
+    ).toMatchObject({ definition: "pnpm dev" });
+  });
+
   it("knows only the kind when the start of the work is unknown", () => {
     const details = resolveBackgroundWorkDetails(
       turnItems,
