@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { useAtomValue } from "@effect/atom-react";
 import type { KeybindingCommand } from "@t3tools/contracts";
 import { msg, useGT, useMessages } from "gt-react";
 
@@ -17,7 +18,10 @@ import {
   PlayIcon,
   CornerUpRightIcon,
   ListPlusIcon,
-  SkipForwardIcon,
+  type LucideIcon,
+  MailIcon,
+  SendToBackIcon,
+  SquarePenIcon,
 } from "lucide-react";
 
 import { useEnvironmentIdentificationMode } from "~/hooks/useSettings";
@@ -25,9 +29,13 @@ import { useEnvironmentIdentificationMode } from "~/hooks/useSettings";
 import type { MessageResolver } from "~/i18n/messages";
 import { formatContextWindowTokens } from "~/lib/contextWindow";
 
-import { cn, isMacPlatform } from "~/lib/utils";
-import { composerSendButtonModifier } from "~/composer-logic";
-import { CTRL_CLICK_ACTION_ATTRIBUTE } from "~/keybindingsMenu";
+import { cn } from "~/lib/utils";
+import {
+  COMPOSER_SEND_VARIANT_COMMANDS,
+  composerSendVariantForModifiers,
+  type ComposerSendVariantCommand,
+} from "~/composer-logic";
+import { primaryServerKeybindingsAtom } from "~/state/server";
 
 import { useShortcutModifierState } from "../../shortcutModifierState";
 
@@ -69,7 +77,8 @@ interface ComposerPrimaryActionsProps {
   runId?: string | null;
   followUpBehavior?: "queue" | "steer";
   canSteer?: boolean;
-  alternateShortcutContext?: React.ComponentProps<typeof ShortcutHint>["context"];
+  /** The when-clause context of the composer's send keys, for its hover rows and held keys. */
+  sendShortcutContext?: React.ComponentProps<typeof ShortcutHint>["context"];
   /** Dictation is running; Send finishes it and submits once the transcript lands. */
   voiceInputActive?: boolean;
   isSendBusy: boolean;
@@ -82,8 +91,6 @@ interface ComposerPrimaryActionsProps {
   canResume?: boolean;
   preserveComposerFocusOnPointerDown?: boolean;
   isEditingQueuedMessage?: boolean;
-  /** Fork: the next-unread modifier turns Send into "Send and go to next unread thread". */
-  canSendAndNextUnread?: boolean;
   onSubmitMessage?: MouseEventHandler<HTMLButtonElement>;
   /** Sends this composer's draft for a click on a send row in the send button's tooltip. */
   onSubmitCommand: (command: KeybindingCommand) => boolean;
@@ -273,7 +280,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   runId = null,
   followUpBehavior = "steer",
   canSteer = true,
-  alternateShortcutContext,
+  sendShortcutContext,
   voiceInputActive = false,
   isSendBusy,
   isSendHeld = false,
@@ -284,7 +291,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   canResume = false,
   preserveComposerFocusOnPointerDown = false,
   isEditingQueuedMessage = false,
-  canSendAndNextUnread = false,
   onSubmitMessage,
   onSubmitCommand,
   onResume,
@@ -303,17 +309,42 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     : undefined;
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
   const shortcutModifiers = useShortcutModifierState();
-  const heldModifier = composerSendButtonModifier(shortcutModifiers, navigator.platform);
+  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const showResume = canResume && !hasSendableContent && !isEditingQueuedMessage;
+  const sendContext = {
+    ...sendShortcutContext,
+    composerFocus: true,
+    turnRunning: isRunning && !isEditingQueuedMessage && canSteer,
+  };
+  // The variant that Enter with the held modifiers runs; a click runs it too.
+  const heldVariant =
+    isEditingQueuedMessage || showResume
+      ? null
+      : composerSendVariantForModifiers(shortcutModifiers, keybindings, {
+          platform: navigator.platform,
+          context: sendContext,
+        });
   const isQueuing =
     !isEditingQueuedMessage &&
     resolveComposerDispatchMode({
       running: isRunning,
       activeTurnDefault: followUpBehavior,
       canSteer,
-      alternateModifier: heldModifier === "alternate",
+      alternateModifier: heldVariant === "composer.sendAlternate",
     }) === "queue";
   const alternateAction = alternateComposerDispatchAction(followUpBehavior);
   const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+  // The alternate variant keeps the queue and steer look of a running turn below.
+  const sendVariants: Record<ComposerSendVariantCommand, { name: string; Icon?: LucideIcon }> = {
+    "composer.sendAlternate": { name: capitalize(alternateAction) },
+    "composer.sendBackground": { name: gt`Send in background`, Icon: SendToBackIcon },
+    "composer.sendAndNewThread": { name: gt`Send and start a new thread`, Icon: SquarePenIcon },
+    "composer.sendAndNextUnread": { name: gt`Send and go to next unread thread`, Icon: MailIcon },
+  };
+  const heldSend =
+    heldVariant !== null && heldVariant !== "composer.sendAlternate"
+      ? sendVariants[heldVariant]
+      : null;
   const isSendDisabled = !canOperateThread || sendDisabledReason !== null;
   const stageBackdropVariant = useSidebarStageBackdropVariant(environmentIdentificationMode);
 
@@ -416,10 +447,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     );
   }
 
-  const showResume = canResume && !hasSendableContent && !isEditingQueuedMessage;
-  const nextUnreadAvailable = canSendAndNextUnread && !isEditingQueuedMessage && !showResume;
-  const showsNextUnread = nextUnreadAvailable && heldModifier === "nextUnread";
-
   const compactTokens =
     compactBeforeSendTokens !== null && !showResume && !isEditingQueuedMessage
       ? formatContextWindowTokens(compactBeforeSendTokens)
@@ -428,8 +455,8 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
 
   const submitLabel = showResume
     ? gt`Resume thread`
-    : showsNextUnread
-      ? gt`Send and go to next unread thread`
+    : heldSend
+      ? heldSend.name
       : isEditingQueuedMessage
         ? gt`Update queued message`
         : compactsBeforeSend
@@ -464,16 +491,9 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         {isRunning && !isEditingQueuedMessage && canSteer ? dispatchTooltip : submitLabel}
         <ShortcutCommandRows
           commands={[
-            ...(
-              [
-                ["composer.sendAlternate", capitalize(alternateAction)],
-                ["composer.sendBackground", gt`Send in background`],
-                ["composer.sendAndNewThread", gt`Send and start a new thread`],
-                ["composer.sendAndNextUnread", gt`Send and go to next unread thread`],
-              ] as const
-            ).map(([command, name]) => ({
+            ...COMPOSER_SEND_VARIANT_COMMANDS.map((command) => ({
               command,
-              name,
+              name: sendVariants[command].name,
               run: () => void onSubmitCommand(command),
             })),
             {
@@ -481,11 +501,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
               name: gt({ context: "verb, set the prompt aside for later" })`Stash`,
             },
           ]}
-          context={{
-            composerFocus: true,
-            ...alternateShortcutContext,
-            turnRunning: isRunning && !isEditingQueuedMessage && canSteer,
-          }}
+          context={sendContext}
         />
       </>
     ));
@@ -507,21 +523,11 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
           return;
         }
         if (showResume) onResume?.();
-        else onSubmitMessage?.(event);
+        else if (heldVariant !== null) {
+          event.preventDefault();
+          onSubmitCommand(heldVariant);
+        } else onSubmitMessage?.(event);
       }}
-      onContextMenu={
-        nextUnreadAvailable
-          ? (event) => {
-              // macOS turns Ctrl+click into a primary-button `contextmenu`; a real right-click is button 2.
-              if (!isMacPlatform(navigator.platform) || event.button !== 0 || !event.ctrlKey)
-                return;
-              event.preventDefault();
-              event.stopPropagation();
-              if (stopPhase !== "landed") onSubmitMessage?.(event);
-            }
-          : undefined
-      }
-      {...(nextUnreadAvailable ? { [CTRL_CLICK_ACTION_ATTRIBUTE]: "" } : {})}
       disabled={
         isBusyOrHeld ||
         isSendDisabled ||
@@ -543,8 +549,8 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         <PlayIcon className="size-4 fill-current" aria-hidden="true" />
       ) : isEditingQueuedMessage ? (
         <CheckIcon className="size-4" aria-hidden="true" />
-      ) : showsNextUnread ? (
-        <SkipForwardIcon className="size-4" aria-hidden="true" />
+      ) : heldSend?.Icon ? (
+        <heldSend.Icon className="size-4" aria-hidden="true" />
       ) : isRunning && isQueuing ? (
         <ListPlusIcon className="size-4" aria-hidden="true" />
       ) : isRunning ? (
@@ -567,7 +573,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     <Tooltip key="submit">
       <ShortcutTrigger
         command={isRunning && !isEditingQueuedMessage && canSteer ? "composer.sendAlternate" : null}
-        context={alternateShortcutContext ?? {}}
+        context={sendContext}
         render={<span className="inline-flex" />}
       >
         {sendButton}

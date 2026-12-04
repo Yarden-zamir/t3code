@@ -16,7 +16,7 @@ Write or run an eval when a change affects what a model sees or does: agent inst
 ## Run an eval
 
 1. Run `vp i` at the repo root.
-2. Put the API keys the eval needs in the repo root `.env`. It is gitignored, and the eval scripts load it. Never print or commit a key.
+2. Put the API keys the eval needs in the repo root `.env`. It is gitignored, and the eval scripts load it. Never print or commit a key. Do not export `ANTHROPIC_API_KEY` in a shell, because Claude Code then bills that key. [mcp-tool-use](mcp-tool-use/) reads `T3CODE_EVAL_ANTHROPIC_API_KEY` first and can fall back to a second endpoint.
 3. From `evals/`, run `pnpm <eval> --out runs/<name>`. `runs/` is gitignored.
 
 Each eval's README lists its models, flags, and cost. Start with one case and one sample to check the setup.

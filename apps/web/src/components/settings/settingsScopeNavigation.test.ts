@@ -9,7 +9,12 @@ import {
 import { describe, expect, it } from "vite-plus/test";
 
 import { resolveSettingsScope } from "./settingsScope";
-import { retainSettingsScope, validateSettingsRouteSearch } from "./settingsScopeNavigation";
+import {
+  lastSettingsPageRedirect,
+  rememberSettingsPage,
+  retainSettingsScope,
+  validateSettingsRouteSearch,
+} from "./settingsScopeNavigation";
 
 import { Route as ProvidersRoute } from "../../routes/_chat.settings.providers";
 import { validateScheduledTasksSearch } from "./scheduledTasksSettings.logic";
@@ -21,16 +26,17 @@ const checkoutSearch = {
 };
 
 function createSettingsRouter(initialEntry = "/settings/general") {
+  // The last page is device storage that outlives one router.
+  rememberSettingsPage("/settings/general");
   const root = createRootRoute();
   const settings = createRoute({
     getParentRoute: () => root,
     path: "settings",
     validateSearch: validateSettingsRouteSearch,
     search: { middlewares: [retainSettingsScope] },
-    beforeLoad: ({ location }) => {
-      if (location.pathname === "/settings") {
-        throw redirect({ to: "/settings/general", replace: true });
-      }
+    beforeLoad: ({ location, preload }) => {
+      if (location.pathname === "/settings") throw lastSettingsPageRedirect(settings);
+      if (!preload) rememberSettingsPage(location.pathname);
     },
   });
   const general = createRoute({ getParentRoute: () => settings, path: "general" });
@@ -243,6 +249,21 @@ describe("settings scope navigation", () => {
     await router.navigate(router.state.redirect!.options);
     expect(router.state.location.pathname).toBe("/settings/general");
     expect(router.state.location.search).toEqual({ machine: "remote-server" });
+  });
+
+  it("opens the last settings page viewed unless it is gone or a link names a page", async () => {
+    const router = createSettingsRouter();
+    const openSettings = async () => {
+      await router.navigate({ to: "/settings" });
+      await router.navigate(router.state.redirect!.options);
+      return router.state.location.pathname;
+    };
+    await router.navigate({ to: "/settings/projects" });
+    expect(await openSettings()).toBe("/settings/projects");
+    await router.navigate({ to: "/settings/integrations" });
+    expect(router.state.location.pathname).toBe("/settings/integrations");
+    rememberSettingsPage("/settings/removed-page");
+    expect(await openSettings()).toBe("/settings/general");
   });
 
   it("drops boolean, numeric, and blank scope params and keeps legacy environmentId fallback", async () => {
