@@ -85,7 +85,7 @@ function ShortcutChips({ labels }: { labels: ReadonlyArray<string> }) {
   const limit = useClientSettings(selectShortcutLimit);
   const hidden = labels.length - limit;
   return (
-    <span className="ms-1.5 inline-flex items-center gap-1 align-middle">
+    <span className="ms-1.5 inline-flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1 align-middle">
       {labels.slice(0, limit).map((label) => (
         <Kbd key={label}>{label}</Kbd>
       ))}
@@ -198,13 +198,13 @@ function CommandRow({
   const keybindingProps = useKeybindingProps(command);
   return (
     <Button
-      size="xs"
+      size="xs-multiline"
       variant="ghost"
       className="-mx-1 justify-between"
       {...keybindingProps}
       onClick={() => (run ? run() : runKeybindingCommand(command))}
     >
-      <span className="text-muted-foreground">{children}</span>
+      <span className="min-w-0 text-muted-foreground">{children}</span>
       <ShortcutChips labels={labels} />
     </Button>
   );
