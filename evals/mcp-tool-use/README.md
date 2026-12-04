@@ -398,7 +398,9 @@ Passes per case, main's fork tool text → the shorter text with the kitshn gate
 | watch-issue-ends-turn              | 3/3 → 3/3  | 3/3 → 3/3 |
 | watch-issue-wake-no-rewatch        | 3/3 → 3/3  | 3/3 → 3/3 |
 
-The machine_exec failures run the command on this machine first (`hostname`, `journalctl`, `systemctl`), before the agent loads any machine tool. The tool text cannot fix that.
+The machine_exec failures ran the command on this machine first (`journalctl`, `systemctl`), before the agent loaded any machine tool. A line in the runtime instructions, shown only while kitshn is registered, fixes them: `machine-exec-right-machine` and `machine-exec-waiting-ask` pass 3/3 on Sonnet 5.5 and 3/3 on Opus 5.5.
+
+The kitshn gate takes 7 names out of the deferred tool list of a thread without kitshn. On Sonnet 5.5 that alone lowers two upstream cases. Main against the gate, 24 samples each: `br-look-on-web-missing-cli` 15/24 → 4/24, `OWN-03` 24/24 → 17/24. With the names listed again, the same text gives 7/12 and 12/12. The request bodies differ only in those names.
 
 ## Where T3's text lives
 
