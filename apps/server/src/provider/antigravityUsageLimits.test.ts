@@ -69,14 +69,22 @@ const probeWith = Effect.fn("probeWith")(function* (input: {
       path.join(profileDirectory, "antigravity-acp", "antigravity-oauth-token"),
       "instance-token",
     );
+  } else {
+    const staleCopy = path.join(profileDirectory, "usage-home", ".gemini", "antigravity-cli");
+    yield* fs.makeDirectory(staleCopy, { recursive: true });
+    yield* fs.writeFileString(path.join(staleCopy, "antigravity-oauth-token"), "old-account");
   }
+  const userHome = path.join(root, "user");
   const executablePath = path.join(root, "agy");
-  yield* fs.writeFileString(executablePath, `#!/bin/sh\n${input.script}\n`);
+  yield* fs.writeFileString(
+    executablePath,
+    `#!/bin/sh\nUSER_HOME=${shellQuote(userHome)}\n${input.script}\n`,
+  );
   yield* fs.chmod(executablePath, 0o755);
   const usage = yield* makeAntigravityUsageProbe({
     profileDirectory,
     authMethod: "oauth-personal",
-    environment: { PATH: "/usr/bin:/bin" },
+    environment: { PATH: "/usr/bin:/bin", HOME: userHome },
     executable: Effect.succeed({
       executablePath,
       version: input.version === undefined ? "1.5.22" : input.version,
@@ -164,14 +172,20 @@ describe("Antigravity usage limits", () => {
       }).pipe(Effect.scoped),
     );
 
-    it.effect("asks for sign-in without running agy when the instance has no token", () =>
+    it.effect("reads limits from the OS keychain sign-in when the instance has no token file", () =>
       Effect.gen(function* () {
         if (yield* HostProcess.isWindows) return;
-        const limits = yield* probeWith({ script: "exit 9", signedIn: false });
-        expect(limits.unavailable).toEqual({
-          reason: "unsupported",
-          message: "Sign in with Google to see Antigravity limits.",
+        const limits = yield* probeWith({
+          signedIn: false,
+          script: [
+            `[ ! -e "$HOME/.gemini/antigravity-cli/antigravity-oauth-token" ] || exit 8`,
+            // macOS finds the login keychain under $HOME, where `agy acp` keeps Google sign-ins.
+            `if [ "$(uname)" = Darwin ]; then [ "$(readlink "$HOME/Library/Keychains")" = "$USER_HOME/Library/Keychains" ] || exit 7; fi`,
+            `printf '%s' ${shellQuote(JSON.stringify(USAGE_OUTPUT))}`,
+          ].join("\n"),
         });
+        expect(limits.unavailable).toBeUndefined();
+        expect(limits.windows).toHaveLength(3);
       }).pipe(Effect.scoped),
     );
   });

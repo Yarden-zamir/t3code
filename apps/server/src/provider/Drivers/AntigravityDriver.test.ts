@@ -75,6 +75,29 @@ function shellQuote(value: string): string {
   return `'${value.replaceAll("'", `'"'"'`)}'`;
 }
 
+const usageOutput = {
+  status: "SUCCESS",
+  command: {
+    name: "usage",
+    data: {
+      groups: [
+        {
+          name: "Gemini Models",
+          buckets: [
+            {
+              id: "gemini-weekly",
+              name: "Weekly Limit Remaining",
+              window: "weekly",
+              remaining_fraction: 0.5,
+              reset_time: "2026-12-08T06:54:52Z",
+            },
+          ],
+        },
+      ],
+    },
+  },
+};
+
 const noManagedRuntime: ProviderInstallState = {
   driver: ProviderDriverKind.make("antigravity"),
   operationId: null,
@@ -144,6 +167,12 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       executablePath,
       [
         "#!/bin/sh",
+        // The limits read runs `agy usage --json`, which decides the sign-in itself.
+        `if [ "$1" = usage ]; then`,
+        ...(options.loginRequired
+          ? [`  echo 'Error: Please sign in to view account usage.' >&2`, "  exit 1"]
+          : [`  printf '%s' ${shellQuote(JSON.stringify(usageOutput))}`, "  exit 0"]),
+        "fi",
         ...(options.loginRequired
           ? [`printf '%s\\n' ${shellQuote(ANTIGRAVITY_AUTH_STDOUT_PREFIX + authorizationUrl)}`]
           : []),
@@ -195,6 +224,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     credentialKeys: ReadonlyArray<string>;
     geminiApiKey: string | undefined;
     agent: boolean;
+    usage: boolean;
     handle: ChildProcessSpawner.ChildProcessHandle;
   }> = [];
 
@@ -273,7 +303,8 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
           blockedCredentialKeys.has(key.toUpperCase()),
         ),
         geminiApiKey: env("GEMINI_API_KEY"),
-        agent: agentExecutables.has(command.command),
+        agent: agentExecutables.has(command.command) && command.args[0] !== "usage",
+        usage: agentExecutables.has(command.command) && command.args[0] === "usage",
         handle,
       });
       return handle;
@@ -319,8 +350,20 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     for (const launch of launches) {
       yield* launch.handle.exitCode.pipe(Effect.ignore);
       expect(yield* launch.handle.isRunning).toBe(false);
-      if (launch.cwd) expect(yield* fs.exists(launch.cwd)).toBe(false);
+      // The limits read runs in the instance's durable usage home.
+      if (launch.cwd && !launch.usage) expect(yield* fs.exists(launch.cwd)).toBe(false);
     }
+  });
+  // A signed-in check starts a background limits read; its result lands after it releases the executable.
+  const usageRead = Effect.gen(function* () {
+    const landed = yield* instance.snapshot.streamChanges.pipe(
+      Stream.filter((snapshot) => snapshot.usageLimits !== undefined),
+      Stream.runHead,
+      Effect.forkScoped,
+    );
+    yield* Effect.yieldNow;
+    if ((yield* instance.snapshot.getSnapshot).usageLimits !== undefined) return;
+    yield* Fiber.join(landed);
   });
   return {
     instance,
@@ -343,6 +386,7 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     launches,
     readRequests,
     assertClosed,
+    usageRead,
   };
 });
 
@@ -444,10 +488,12 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         expect(snapshot.models.every((model) => model.isLegacy !== true)).toBe(true);
         expect(snapshot.slashCommands.map((command) => command.name)).toEqual(["plan", "logout"]);
         expect(snapshot.supportsTextGeneration).toBe(true);
+        yield* h.usageRead;
         h.controls.selected = h.second;
         yield* h.refresh();
 
         expect(h.acquisitions).toEqual([
+          { binaryPath: "", path: h.instancePath },
           { binaryPath: "", path: h.instancePath },
           { binaryPath: "", path: h.instancePath },
         ]);
@@ -469,7 +515,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           expect(launch.extendEnv).toBe(false);
         }
         for (const launch of h.launches) expect(launch.credentialKeys).toEqual([]);
-        expect(h.releases).toEqual([h.first.version, h.second.version]);
+        expect(h.releases).toEqual([h.first.version, h.first.version, h.second.version]);
         const requests = yield* h.readRequests;
         expect(requests.map((request) => request.method)).toEqual([
           "initialize",
@@ -628,7 +674,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         // Gemini Enterprise can strip the native MCP servers, and the documented `acp-mcp-call`
         // fallback reads these from the shell.
         const agentLaunches = h.launches.filter(
-          (launch) => launch.command === h.first.executablePath,
+          (launch) => launch.agent && launch.command === h.first.executablePath,
         );
         expect(agentLaunches).toHaveLength(2);
         expect(agentLaunches[1]?.environment).toMatchObject({
@@ -703,6 +749,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
       Effect.gen(function* () {
         const h = yield* makeHarness();
         yield* h.refresh();
+        yield* h.usageRead;
         h.controls.selected = h.signedOut;
         const error = yield* h.refresh().pipe(Effect.flip);
         expect(error.detail).toContain("Sign in to Antigravity");
@@ -711,8 +758,9 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         expect(snapshot.models).toEqual([]);
         expect(snapshot.slashCommands).toEqual([]);
         expect(snapshot.supportsTextGeneration).toBe(false);
-        expect(h.acquisitions).toHaveLength(2);
-        expect(h.releases).toEqual([h.first.version, h.signedOut.version]);
+        // Model refreshes and the signed-in limits read.
+        expect(h.acquisitions).toHaveLength(3);
+        expect(h.releases).toEqual([h.first.version, h.first.version, h.signedOut.version]);
         yield* h.assertClosed;
       }),
   );
@@ -861,6 +909,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
     Effect.gen(function* () {
       const h = yield* makeHarness();
       yield* h.refresh();
+      yield* h.usageRead;
       const before = yield* h.instance.snapshot.getSnapshot;
       h.controls.failResolution = true;
       const error = yield* h.refresh().pipe(Effect.flip);
@@ -868,8 +917,8 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
       const after = yield* h.instance.snapshot.getSnapshot;
       expect(after.models).toEqual(before.models);
       expect(after.auth).toEqual(before.auth);
-      expect(h.acquisitions).toHaveLength(2);
-      expect(h.releases).toEqual([h.first.version]);
+      expect(h.acquisitions).toHaveLength(3);
+      expect(h.releases).toEqual([h.first.version, h.first.version]);
       yield* h.assertClosed;
     }),
   );
