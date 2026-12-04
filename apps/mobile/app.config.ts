@@ -519,6 +519,8 @@ const config: ExpoConfig = {
   extra: {
     appVariant: APP_VARIANT,
     iosPersonalTeamBuild: isIosPersonalTeamBuild,
+    // Fork: the fork APK gets native push from fork servers instead of the relay.
+    forkApk: Boolean(repoEnv.T3CODE_ANDROID_PACKAGE),
     relay: {
       url: repoEnv.T3CODE_RELAY_URL ?? null,
     },

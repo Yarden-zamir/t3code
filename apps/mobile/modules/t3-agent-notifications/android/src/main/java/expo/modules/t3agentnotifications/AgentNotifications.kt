@@ -11,18 +11,30 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Build
+import android.util.Base64
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.google.firebase.messaging.RemoteMessage
 import expo.modules.notifications.service.ExpoFirebaseMessagingService
+import java.security.GeneralSecurityException
 import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
+import org.json.JSONException
+import org.json.JSONObject
 
 class AgentMessagingService : ExpoFirebaseMessagingService() {
   override fun onMessageReceived(remoteMessage: RemoteMessage) {
     if (remoteMessage.data["t3_kind"] == "agent_activity") {
       AgentNotifications.receive(this, remoteMessage.data)
+    } else if (remoteMessage.data["t3_kind"] == "agent_activity_enc") {
+      // Fork: native push from a fork server, encrypted with this phone's key.
+      AgentNotifications.receiveEncrypted(this, remoteMessage.data)
     } else {
       super.onMessageReceived(remoteMessage)
     }
@@ -44,6 +56,7 @@ class AgentActivityExpiryReceiver : BroadcastReceiver() {
 /** Handles data pushes natively so delivery does not depend on a running JS bridge. */
 object AgentNotifications {
   private const val STORE = "t3-agent-notifications"
+  private const val FORK_PUSH_STORE = "t3-fork-native-push"
   private const val ACTIVITY_CHANNEL = "agent-activity"
   private const val ALERT_CHANNEL = "agent-alerts"
   private const val ACTIVITY_TAG = "t3-agent-activity"
@@ -136,6 +149,74 @@ object AgentNotifications {
       val alerted = showAlert(context, prefs, scheme, data)
       updateActivity(context, prefs, data, updatedAt, alerted)
     }
+  }
+
+  /**
+   * Fork: the id and the AES-256-GCM key that this phone registers with fork servers. Kept apart
+   * from the relay store, which `clear` empties on a T3 Connect sign-out. Null without `create`.
+   */
+  @Synchronized
+  fun forkPushIdentity(context: Context, scheme: String, create: Boolean): Map<String, String>? {
+    val store = context.getSharedPreferences(FORK_PUSH_STORE, Context.MODE_PRIVATE)
+    val saved = store.getString("deviceId", null)?.let { id ->
+      store.getString("key", null)?.let { key -> mapOf("deviceId" to id, "key" to key) }
+    }
+    if (saved == null && !create) return null
+    val identity = saved ?: run {
+      val key = ByteArray(32).also { SecureRandom().nextBytes(it) }
+      mapOf(
+        "deviceId" to UUID.randomUUID().toString(),
+        "key" to Base64.encodeToString(key, Base64.NO_WRAP),
+      )
+    }
+    store.edit().putString("deviceId", identity["deviceId"]).putString("key", identity["key"])
+      .putString("scheme", scheme).apply()
+    channels(context)
+    return identity
+  }
+
+  /** Fork: forgets the identity, so pushes made for it no longer decrypt. */
+  @Synchronized
+  fun clearForkPush(context: Context) {
+    context.getSharedPreferences(FORK_PUSH_STORE, Context.MODE_PRIVATE).edit().clear().apply()
+  }
+
+  /**
+   * Fork: a push from a fork server. A message that decrypts with this phone's key comes from a
+   * server that the phone registered with, so it needs no `user_hash`. It shows only the alert.
+   */
+  @Synchronized
+  fun receiveEncrypted(context: Context, data: Map<String, String>) {
+    val identity = context.getSharedPreferences(FORK_PUSH_STORE, Context.MODE_PRIVATE)
+    val deviceId = identity.getString("deviceId", null) ?: return
+    val key = identity.getString("key", null) ?: return
+    if (data["device_id"] != deviceId) return
+    val decrypted = decrypt(key, data["iv"] ?: return, data["ct"] ?: return) ?: return
+    if (decrypted["device_id"] != deviceId) return
+    val updatedAt = decrypted["updated_at"]?.toLongOrNull() ?: return
+    val fresh = System.currentTimeMillis() - updatedAt in -MAX_MESSAGE_AGE_MS..MAX_MESSAGE_AGE_MS
+    if (fresh && NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+      channels(context)
+      val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+      showAlert(context, prefs, identity.getString("scheme", "t3code") ?: "t3code", decrypted)
+    }
+  }
+
+  private fun decrypt(key: String, iv: String, ct: String): Map<String, String>? = try {
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(
+      Cipher.DECRYPT_MODE,
+      SecretKeySpec(Base64.decode(key, Base64.NO_WRAP), "AES"),
+      GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)),
+    )
+    val json = JSONObject(String(cipher.doFinal(Base64.decode(ct, Base64.NO_WRAP)), Charsets.UTF_8))
+    json.keys().asSequence().associateWith { json.getString(it) }
+  } catch (_: GeneralSecurityException) {
+    null
+  } catch (_: IllegalArgumentException) {
+    null
+  } catch (_: JSONException) {
+    null
   }
 
   // The relay sends this hash instead of the account id, which FCM would see.

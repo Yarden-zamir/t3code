@@ -9306,6 +9306,36 @@
   "3d4be11b053efa4a": ["Route ", ["position"], " of ", ["count"]],
   "ebecc712208e02ad": [["address"], " · found automatically"],
   "369d06ab8037283f": "Applies to the route marked In use. Other routes may have different permissions and have not been checked.",
+  "3b3b00b87a721ef5": "Notifications disabled",
+  "dfe4a75c3fdd310a": "Notifications were denied for this app. Open Settings to enable them.",
+  "b06180a9433ec7bc": "Notifications unavailable",
+  "85070393668c6a27": "This app build has no push service. Install a newer build.",
+  "20c5f881388e0d08": "Couldn't finish enabling notifications",
+  "06137f24e850b333": "No connected environment accepted this device. Notifications start when an environment connects.",
+  "6fc9884db98c17aa": "Test sent",
+  "3c3f9ad3e9ebd711": [
+    "Sent a test notification from ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " environment"],
+        "other": [["count"], " environments"]
+      }
+    ],
+    "."
+  ],
+  "dd34523bd7749fdc": "Test failed",
+  "182b3c77dc557d2a": [
+    "The environments answered: ",
+    ["answers"],
+    ". An environment needs its FCM key (t3 native-push set-key) for no-key."
+  ],
+  "192bb51838a88629": "No connected environment. Connect an environment and try again.",
+  "1d8d992f311ad550": "Agent activity",
+  "4bc673fc6e560b1e": "Device Notifications",
+  "d8f6982757eed755": "Each connected environment notifies this phone when a thread needs you, completes or fails.",
+  "a37f38535c1cb889": "Send a test notification",
   "27466aeeff56956a": ["Update ", ["environment"], "?"],
   "c3e3275eb18a9258": [
     "Install ",
@@ -9466,18 +9496,14 @@
   "efc1c9bd6297535c": "Reset tabs",
   "2e6a07a7d9171845": ["Notifications require ", ["product"], " in this app build."],
   "ef321515d35aa916": "Install a newer app build to enable notifications",
-  "b06180a9433ec7bc": "Notifications unavailable",
   "a38154647e6810ab": "Could not request notification permission.",
-  "20c5f881388e0d08": "Couldn't finish enabling notifications",
   "ba8ca8505f83237b": [
     "Notification access was granted, but this device could not be registered with ",
     ["product"],
     ". Notifications will start once registration succeeds."
   ],
   "a4003c18149ab034": "Agent notifications are unavailable on this platform.",
-  "3b3b00b87a721ef5": "Notifications disabled",
   "c32e8b907cbdc263": "Notifications were not enabled.",
-  "dfe4a75c3fdd310a": "Notifications were denied for this app. Open Settings to enable them.",
   "5489739014bd2a51": [
     "Live Activity updates require ",
     ["product"],
@@ -9509,8 +9535,6 @@
     ["environments"],
     "."
   ],
-  "1d8d992f311ad550": "Agent activity",
-  "4bc673fc6e560b1e": "Device Notifications",
   "8550992440d452e9": "Agent Live Updates",
   "6d63f6013a39f986": "Ongoing Agent Activity",
   "776b65760a83bf16": "Live Activity Updates",

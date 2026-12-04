@@ -30,6 +30,15 @@ class T3AgentNotificationsModule : Module() {
       appContext.reactContext?.let { AgentNotifications.showcase(it, scheme, data) }
     }
 
+    // Fork: the identity that the fork APK registers with fork servers (`nativePush.register`).
+    Function("forkPushIdentity") { scheme: String, create: Boolean ->
+      appContext.reactContext?.let { AgentNotifications.forkPushIdentity(it, scheme, create) }
+    }
+
+    Function("clearForkPush") {
+      appContext.reactContext?.let { AgentNotifications.clearForkPush(it) }
+    }
+
     Function("setThreadOnScreen") { path: String? ->
       AgentNotifications.setThreadOnScreen(path)
     }

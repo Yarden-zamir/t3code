@@ -43,6 +43,7 @@ import { toolCommand } from "./cli/tool.ts";
 import { traceCommand } from "./cli/trace.ts";
 import { triageCommand } from "./cli/triage.ts";
 import { machineCommand } from "./fork/machineMap/cli.ts";
+import { nativePushCommand } from "./fork/nativePush/cli.ts";
 import { connectCommand, statusCommand, upCommand } from "./cli/up.ts";
 
 const layerCliRuntime = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer);
@@ -122,6 +123,8 @@ export const makeCli = ({ cloudEnabled = hasCloudPublicConfig } = {}) =>
       triageCommand,
       // Fork: machine map.
       machineCommand,
+      // Fork: the FCM key of native push.
+      nativePushCommand,
       cloudEnabled ? connectCommand : connectUnavailableCommand,
     ]),
   );
