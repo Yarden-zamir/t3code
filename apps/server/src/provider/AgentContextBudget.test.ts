@@ -152,6 +152,8 @@ const claudeSystemAppend = () => {
     resume: false,
     cwd: null,
     mcpServers: { "t3-code": { type: "http", url: "http://127.0.0.1/mcp" } },
+    // Fork: the worst case, as for the tool list: a kitshn daemon is registered.
+    kitshn: true,
   });
   return typeof systemPrompt === "object" && "append" in systemPrompt ? systemPrompt.append : "";
 };
@@ -159,7 +161,7 @@ const claudeSystemAppend = () => {
 const codexAdditionalContext = () =>
   Object.values(
     buildCodexAdditionalContext(
-      { model: "gpt-6.1-sol", modelName: "GPT-6.1 Sol", reasoningEffort: "high" },
+      { model: "gpt-6.1-sol", modelName: "GPT-6.1 Sol", reasoningEffort: "high", kitshn: true },
       { browser: true, device: true },
     ),
   )
