@@ -400,7 +400,15 @@ Passes per case, main's fork tool text → the shorter text with the kitshn gate
 
 The machine_exec failures ran the command on this machine first (`journalctl`, `systemctl`), before the agent loaded any machine tool. A line in the runtime instructions, shown only while kitshn is registered, fixes them: `machine-exec-right-machine` and `machine-exec-waiting-ask` pass 3/3 on Sonnet 5.5 and 3/3 on Opus 5.5.
 
-The kitshn gate takes 7 names out of the deferred tool list of a thread without kitshn. On Sonnet 5.5 that alone lowers two upstream cases. Main against the gate, 24 samples each: `br-look-on-web-missing-cli` 15/24 → 4/24, `OWN-03` 24/24 → 17/24. With the names listed again, the same text gives 7/12 and 12/12. The request bodies differ only in those names.
+The kitshn gate takes 7 names out of the deferred tool list of a thread without kitshn. On Sonnet 5.5 that changed two upstream cases. Upstream's own text ran in the same runner on 2026-12-04.
+
+| Case                       | Upstream | Main  | Gate  | Gate, unlinked-machine line kitshn-only |
+| -------------------------- | -------- | ----- | ----- | --------------------------------------- |
+| br-look-on-web-missing-cli | 3/12     | 15/24 | 4/24  | 5/12                                    |
+| OWN-03                     | 24/24    | 24/24 | 38/48 | 36/36                                   |
+
+- `br-look-on-web-missing-cli` fails as often on upstream's text. The fork names happened to lift it on main.
+- In the failing `OWN-03` samples, the agent chained `open …; snapshot` with `;`, so one call counted two device failures. Any one of three fork-only sentences, set back to upstream's wording, restored 12/12. The fix moves the unlinked-machine sentence into the kitshn-only line, where it applies.
 
 ## Where T3's text lives
 
