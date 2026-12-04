@@ -2,6 +2,8 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m as resolveMessage } from "~/i18n/messages";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { AUTH_SCOPE_OPTIONS as PAIRING_SCOPE_OPTIONS } from "@t3tools/shared/authScopeOptions";
+import { type PrefilledPairingLinkIntent } from "@t3tools/shared/forkPairingLink";
+import { ForkExtensionScopePresetButton, ForkPairingIntentBanner } from "./ForkPairingIntent";
 import { PlugIcon, PlusIcon, QrCodeIcon } from "lucide-react";
 import { type ReactNode, memo, useId, useRef, useState } from "react";
 import { T, useGT, useMessages, plural, part } from "gt-react";
@@ -585,6 +587,8 @@ type AuthorizedClientsHeaderActionProps = {
   isRevokingOtherClients: boolean;
   onRevokeOtherClients: () => void;
   delegatableScopes: ReadonlyArray<AuthEnvironmentScope>;
+  initialPairingIntent?: PrefilledPairingLinkIntent | null | undefined;
+  onPairingIntentConsumed?: (() => void) | undefined;
 };
 
 export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHeaderAction({
@@ -594,6 +598,8 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
   isRevokingOtherClients,
   onRevokeOtherClients,
   delegatableScopes,
+  initialPairingIntent = null,
+  onPairingIntentConsumed,
 }: AuthorizedClientsHeaderActionProps) {
   const gt = useGT();
   const m = useMessages();
@@ -605,12 +611,14 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
   const createPairingCredential = useAtomCommand(authEnvironment.createPairingCredential, {
     reportFailure: false,
   });
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(initialPairingIntent !== null);
   const pairingDialogSessionRef = useRef(0);
-  const [pairingLabel, setPairingLabel] = useState("");
-  const [pairingScopes, setPairingScopes] = useState<ReadonlyArray<AuthGrantScope>>([
-    ...AuthStandardClientScopes,
-  ]);
+  const [pairingLabel, setPairingLabel] = useState(initialPairingIntent?.label ?? "");
+  const [pairingScopes, setPairingScopes] = useState<ReadonlyArray<AuthGrantScope>>(() =>
+    initialPairingIntent && initialPairingIntent.scopes.length > 0
+      ? [...initialPairingIntent.scopes]
+      : AuthStandardClientScopes.filter((scope) => delegatableScopes.includes(scope)),
+  );
   const selectedScopes = pairingScopes.filter((scope) => delegatableScopes.includes(scope));
   const terminalSelected = selectedScopes.includes(AuthTerminalOperateScope);
   const relayAdminSelected = selectedScopes.includes(AuthRelayConfigureScope);
@@ -624,6 +632,9 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
       setPairingScopes(
         AuthStandardClientScopes.filter((scope) => delegatableScopes.includes(scope)),
       );
+      if (initialPairingIntent !== null) {
+        onPairingIntentConsumed?.();
+      }
     }
   };
 
@@ -714,6 +725,11 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
                 authorized client.
               </T>
             </DialogDescription>
+            <ForkPairingIntentBanner
+              intent={initialPairingIntent}
+              requestedScopes={pairingScopes}
+              delegatableScopes={delegatableScopes}
+            />
           </DialogHeader>
           <DialogPanel>
             <label className="block">
@@ -744,7 +760,11 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
                     <T>Limit what the paired client can do.</T>
                   </p>
                 </div>
-                <div className="flex gap-1">
+                <div className="flex flex-wrap gap-1">
+                  <ForkExtensionScopePresetButton
+                    disabled={isCreatingPairingLink}
+                    onSelect={setPairingScopes}
+                  />
                   <Button
                     size="xs"
                     variant="outline"

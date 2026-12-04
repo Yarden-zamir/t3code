@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import {
+  AuthAccessReadScope,
   AuthEnvironmentMaintainScope,
   AuthOrchestrationReadScope,
   AuthSettingsWriteScope,
@@ -13,6 +14,11 @@ import {
   AuthTerminalOperateScope,
   EnvironmentAuthorizationError,
 } from "./auth.ts";
+import {
+  BrowserExtensionClientRecord,
+  BrowserExtensionError,
+  BrowserExtensionUpdateSettingsRpcInput,
+} from "./forkExtension.ts";
 import {
   ForkChangelogError,
   ForkReleaseChanges,
@@ -74,6 +80,11 @@ export const FORK_WS_METHODS = {
   forkUpdatesTerminalHold: "forkUpdates.terminalHold",
   // Fork: a thread whose worktree folder is gone moves to a new worktree (forkWorktreeRecreate.ts)
   threadRecreateWorktree: "thread.recreateWorktree",
+
+  // Fork: attached browser extensions and their editable settings (forkExtension.ts)
+  extensionListAttached: "extension.listAttached",
+  extensionUpdateSettings: "extension.updateSettings",
+  extensionSubscribeAttached: "extension.subscribeAttached",
 } as const;
 
 const forkChangelogError = Schema.Union([ForkChangelogError, EnvironmentAuthorizationError]);
@@ -176,6 +187,24 @@ const WsThreadRecreateWorktreeRpc = Rpc.make(FORK_WS_METHODS.threadRecreateWorkt
   error: Schema.Union([WorktreeMcpFailure, EnvironmentAuthorizationError]),
 });
 
+const browserExtensionError = Schema.Union([BrowserExtensionError, EnvironmentAuthorizationError]);
+const WsExtensionListAttachedRpc = Rpc.make(FORK_WS_METHODS.extensionListAttached, {
+  payload: Schema.Struct({}),
+  success: Schema.Array(BrowserExtensionClientRecord),
+  error: browserExtensionError,
+});
+const WsExtensionUpdateSettingsRpc = Rpc.make(FORK_WS_METHODS.extensionUpdateSettings, {
+  payload: BrowserExtensionUpdateSettingsRpcInput,
+  success: BrowserExtensionClientRecord,
+  error: browserExtensionError,
+});
+const WsExtensionSubscribeAttachedRpc = Rpc.make(FORK_WS_METHODS.extensionSubscribeAttached, {
+  payload: Schema.Struct({}),
+  success: Schema.Array(BrowserExtensionClientRecord),
+  error: browserExtensionError,
+  stream: true,
+});
+
 export const ForkWsRpcGroup = RpcGroup.make(
   WsForkChangelogListReleasesRpc,
   WsForkChangelogReleaseChangesRpc,
@@ -191,6 +220,9 @@ export const ForkWsRpcGroup = RpcGroup.make(
   WsTerminalMoveToThreadRpc,
   WsForkUpdatesTerminalHoldRpc,
   WsThreadRecreateWorktreeRpc,
+  WsExtensionListAttachedRpc,
+  WsExtensionUpdateSettingsRpc,
+  WsExtensionSubscribeAttachedRpc,
 );
 
 /** The fork part of `CLIENT_GUARDED_RPC_SCOPES`. */
@@ -205,6 +237,8 @@ export const FORK_CLIENT_GUARDED_RPC_SCOPES = {
   // Fork: creates a worktree and a branch, as `vcs.createWorktree` does. The server also requires
   // orchestration operate, because it rebinds the thread and sends a message.
   [FORK_WS_METHODS.threadRecreateWorktree]: AuthSourceControlWriteScope,
+  // Fork: updates preferences for an attached browser extension from T3 Settings.
+  [FORK_WS_METHODS.extensionUpdateSettings]: AuthSettingsWriteScope,
 } as const;
 
 /** The fork RPCs that the server's `RPC_REQUIRED_SCOPES` adds to `CLIENT_GUARDED_RPC_SCOPES`. */
@@ -225,4 +259,7 @@ export const FORK_RPC_READ_SCOPES = {
   [FORK_WS_METHODS.forkPreviewSubscribeLocalListeners]: AuthOrchestrationReadScope,
   // Fork: prints the update notice in held terminals, as the desktop update reports need.
   [FORK_WS_METHODS.forkUpdatesTerminalHold]: AuthEnvironmentMaintainScope,
+  // Fork: lists attached browser extensions alongside authorized clients.
+  [FORK_WS_METHODS.extensionListAttached]: AuthAccessReadScope,
+  [FORK_WS_METHODS.extensionSubscribeAttached]: AuthAccessReadScope,
 } as const;
