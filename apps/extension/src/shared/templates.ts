@@ -63,7 +63,7 @@ export function buildOpenThreadUrl(input: {
 
   if (input.openTarget === "web" && input.endpointUrl) {
     const base = input.endpointUrl.replace(/\/+$/, "");
-    return new URL(appPath, `${base}/`).toString();
+    return new URL(appPath.slice(1), `${base}/`).toString();
   }
 
   if (prompt) {
@@ -92,7 +92,7 @@ export function buildNewThreadUrl(input: {
 
   if (input.openTarget === "web" && input.endpointUrl) {
     const base = input.endpointUrl.replace(/\/+$/, "");
-    return new URL(appPath, `${base}/`).toString();
+    return new URL(appPath.slice(1), `${base}/`).toString();
   }
   return promptLinkDeepLink(appPath);
 }

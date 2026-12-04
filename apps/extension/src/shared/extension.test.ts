@@ -90,6 +90,25 @@ describe("browser extension helpers", () => {
     ).toBe("t3code://threads/env-1/t-1?prompt=Check+CI");
 
     expect(
+      buildOpenThreadUrl({
+        environmentId: "env-1",
+        threadId: "t-1",
+        openTarget: "web",
+        endpointUrl: "https://t3.example.com/prefix/",
+        prompt: "Review this",
+      }),
+    ).toBe("https://t3.example.com/prefix/env-1/t-1?prompt=Review+this");
+
+    expect(
+      buildNewThreadUrl({
+        prompt: "Investigate",
+        openTarget: "web",
+        endpointUrl: "https://t3.example.com/prefix",
+        pr: "org/repo#42",
+      }),
+    ).toBe("https://t3.example.com/prefix/new?pr=org%2Frepo%2342&prompt=Investigate");
+
+    expect(
       buildNewThreadUrl({
         prompt: "Fix check",
         openTarget: "web",

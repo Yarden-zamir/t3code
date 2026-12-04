@@ -57,9 +57,8 @@ export function ForkPairingIntentBanner({
 }) {
   const unavailableScopes = requestedScopes.filter((scope) => !delegatableScopes.includes(scope));
   const unknownScopes = intent?.unknownScopes ?? [];
-  const droppedScopes = [...unavailableScopes, ...unknownScopes];
 
-  if (intent === null && droppedScopes.length === 0) return null;
+  if (intent === null && unavailableScopes.length === 0 && unknownScopes.length === 0) return null;
 
   return (
     <div className="mt-2 space-y-1.5">
@@ -71,14 +70,25 @@ export function ForkPairingIntentBanner({
           </T>
         </p>
       ) : null}
-      {droppedScopes.length > 0 ? (
+      {unavailableScopes.length > 0 ? (
         <p className="rounded-md border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-xs text-warning-foreground">
           <T>
             Your current session cannot grant{" "}
             <Var>
-              <code>{droppedScopes.join(", ")}</code>
+              <code>{unavailableScopes.join(", ")}</code>
             </Var>
             . Sign in again to grant these permissions.
+          </T>
+        </p>
+      ) : null}
+      {unknownScopes.length > 0 ? (
+        <p className="rounded-md border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-xs text-warning-foreground">
+          <T>
+            Not recognized by this server:{" "}
+            <Var>
+              <code>{unknownScopes.join(", ")}</code>
+            </Var>
+            .
           </T>
         </p>
       ) : null}

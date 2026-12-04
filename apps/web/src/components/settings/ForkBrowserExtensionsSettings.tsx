@@ -38,17 +38,6 @@ function parseCustomHosts(raw: string): ReadonlyArray<string> {
   ];
 }
 
-function isUnsupportedExtensionRpcError(error: string): boolean {
-  const lower = error.toLowerCase();
-  return (
-    lower.includes("unknown method") ||
-    lower.includes("method not found") ||
-    lower.includes("unsupported") ||
-    lower.includes("not implemented") ||
-    lower.includes("extension.subscribeattached")
-  );
-}
-
 function AttachedExtensionSettingsBody({
   environmentId,
   client,
@@ -360,12 +349,10 @@ export function BrowserExtensionsSection({
 }) {
   const gt = useGT();
   const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
-  const { clients, error } = useAttachedBrowserExtensions(environmentId, canRead);
+  const { clients, error, unsupported } = useAttachedBrowserExtensions(environmentId, canRead);
 
-  if (environmentId === null || !canRead) return null;
-  if (clients.length === 0 && (error === null || isUnsupportedExtensionRpcError(error))) {
-    return null;
-  }
+  if (environmentId === null || !canRead || unsupported) return null;
+  if (clients.length === 0 && error === null) return null;
 
   return (
     <SettingsSection title={gt`Browser extensions`}>

@@ -7,9 +7,18 @@ import {
   type EnvironmentId,
   WS_METHODS,
 } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
+import * as Cause from "effect/Cause";
+import { AsyncResult, Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";
-import { useEnvironmentQuery } from "./query";
+import { formatEnvironmentQueryError } from "./query";
+
+const UNKNOWN_EXTENSION_SUBSCRIPTION_TAG = `Unknown request tag: ${WS_METHODS.extensionSubscribeAttached}`;
+
+const EMPTY_ATTACHED_ATOM = Atom.make(AsyncResult.initial<never, never>(false)).pipe(
+  Atom.withLabel("web-browser-extensions:empty"),
+);
 
 const attachedBrowserExtensionsAtom = createEnvironmentRpcSubscriptionAtomFamily(
   connectionAtomRuntime,
@@ -29,20 +38,35 @@ export const updateBrowserExtensionSettings = createEnvironmentRpcCommand(connec
   },
 });
 
+function isUnknownRpcTagCause(cause: Cause.Cause<unknown>): boolean {
+  const squashed = Cause.squash(cause);
+  if (typeof squashed === "string") {
+    return squashed === UNKNOWN_EXTENSION_SUBSCRIPTION_TAG;
+  }
+  if (squashed instanceof Error) {
+    return squashed.message === UNKNOWN_EXTENSION_SUBSCRIPTION_TAG;
+  }
+  return false;
+}
+
 export function useAttachedBrowserExtensions(
   environmentId: EnvironmentId | null,
   enabled: boolean,
 ): {
   readonly clients: ReadonlyArray<BrowserExtensionClientRecord>;
   readonly error: string | null;
+  readonly unsupported: boolean;
 } {
-  const query = useEnvironmentQuery(
+  const atom =
     environmentId === null || !enabled
-      ? null
-      : attachedBrowserExtensionsAtom({ environmentId, input: {} }),
-  );
+      ? EMPTY_ATTACHED_ATOM
+      : attachedBrowserExtensionsAtom({ environmentId, input: {} });
+  const result = useAtomValue(atom);
+  const unsupported = result._tag === "Failure" && isUnknownRpcTagCause(result.cause);
   return {
-    clients: query.data ?? [],
-    error: query.error,
+    clients: AsyncResult.getOrElse(result, () => []),
+    error:
+      result._tag === "Failure" && !unsupported ? formatEnvironmentQueryError(result.cause) : null,
+    unsupported,
   };
 }

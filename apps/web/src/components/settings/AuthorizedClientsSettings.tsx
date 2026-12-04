@@ -617,7 +617,7 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
   const [pairingScopes, setPairingScopes] = useState<ReadonlyArray<AuthGrantScope>>(() =>
     initialPairingIntent && initialPairingIntent.scopes.length > 0
       ? [...initialPairingIntent.scopes]
-      : [...AuthStandardClientScopes],
+      : AuthStandardClientScopes.filter((scope) => delegatableScopes.includes(scope)),
   );
   const selectedScopes = pairingScopes.filter((scope) => delegatableScopes.includes(scope));
   const terminalSelected = selectedScopes.includes(AuthTerminalOperateScope);

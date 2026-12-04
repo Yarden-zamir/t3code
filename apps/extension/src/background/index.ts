@@ -215,6 +215,22 @@ function startEndpointStream(saved: SavedEndpoint): void {
   const controller = new AbortController();
   rt.abortController = controller;
 
+  const onStreamEnded = () => {
+    if (rt.abortController === controller) {
+      rt.abortController = null;
+    }
+    if (controller.signal.aborted) return;
+    rt.connected = false;
+    if (rt.reconnectTimer !== null) clearTimeout(rt.reconnectTimer);
+    rt.reconnectTimer = setTimeout(() => {
+      rt.reconnectTimer = null;
+      const stillSaved = endpointsCache.find((entry) => entry.id === saved.id);
+      if (stillSaved) {
+        void bootstrapEndpoint(stillSaved, true);
+      }
+    }, 10_000);
+  };
+
   void streamExtensionEvents({
     endpoint: saved.endpoint,
     token: saved.token,
@@ -235,16 +251,7 @@ function startEndpointStream(saved: SavedEndpoint): void {
         });
       }
     },
-  }).catch(() => {
-    if (controller.signal.aborted) return;
-    rt.connected = false;
-    rt.reconnectTimer = setTimeout(() => {
-      const stillSaved = endpointsCache.find((entry) => entry.id === saved.id);
-      if (stillSaved) {
-        void bootstrapEndpoint(stillSaved, true);
-      }
-    }, 10_000);
-  });
+  }).then(onStreamEnded, onStreamEnded);
 }
 
 async function bootstrapEndpoint(saved: SavedEndpoint, startStream: boolean): Promise<void> {
@@ -571,7 +578,10 @@ chrome.runtime.onMessage.addListener((rawMessage, sender, sendResponse) => {
     return false;
   }
   const request = rawMessage as ExtensionRequest;
-  if (sender.tab !== undefined && EXTENSION_PAGE_ONLY_REQUESTS.has(request.type)) {
+  const extensionOriginPrefix = chrome.runtime.getURL("");
+  const isExtensionPage =
+    typeof sender.url === "string" && sender.url.startsWith(extensionOriginPrefix);
+  if (!isExtensionPage && EXTENSION_PAGE_ONLY_REQUESTS.has(request.type)) {
     sendResponse({ ok: false, error: "Privileged action requires an extension page." });
     return false;
   }
