@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { TrimmedNonEmptyString } from "./baseSchemas.ts";
-import { ReceivedProjectIcon } from "./projectIcon.ts";
+import { ReceivedProviderInstanceIcon } from "./projectIcon.ts";
 import { SecretReference } from "./secretReference.ts";
 
 const PROVIDER_SLUG_MAX_CHARS = 64;
@@ -82,7 +82,7 @@ export const ProviderInstanceConfig = Schema.Struct({
   displayName: Schema.optional(TrimmedNonEmptyString),
   accentColor: Schema.optional(TrimmedNonEmptyString),
   /** Fork: replaces the driver logo and its initials badge. Null is an icon kind of a newer build. */
-  customIcon: Schema.optional(ReceivedProjectIcon),
+  customIcon: Schema.optional(ReceivedProviderInstanceIcon),
   environment: Schema.optionalKey(ProviderInstanceEnvironment),
   enabled: Schema.optionalKey(Schema.Boolean),
   usageAccess: Schema.optionalKey(ProviderUsageAccess),

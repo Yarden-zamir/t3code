@@ -1,4 +1,4 @@
-import type { ProjectIconOverride, ProviderInstanceConfig } from "@t3tools/contracts";
+import type { ProviderInstanceCustomIcon, ProviderInstanceConfig } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
 import { lazy, Suspense, useState } from "react";
 
@@ -24,7 +24,7 @@ export function ForkProviderInstanceIconRow(props: {
   const gt = useGT();
   const [pickerOpen, setPickerOpen] = useState(false);
   const icon = props.instance.customIcon ?? null;
-  const update = (next: ProjectIconOverride | null) => {
+  const update = (next: ProviderInstanceCustomIcon | null) => {
     const { customIcon: _omit, ...rest } = props.instance;
     props.onUpdate(next ? { ...rest, customIcon: next } : rest);
   };
@@ -45,7 +45,9 @@ export function ForkProviderInstanceIconRow(props: {
               ? `${icon.text} · ${icon.color}`
               : icon?.kind === "emoji"
                 ? icon.emoji
-                : gt`Driver logo with initials`
+                : icon?.kind === "image"
+                  ? gt`Image`
+                  : gt`Driver logo with initials`
         }
         resetAction={
           icon ? (
@@ -75,6 +77,7 @@ export function ForkProviderInstanceIconRow(props: {
       {pickerOpen && !props.readOnly ? (
         <Suspense fallback={null}>
           <ProjectIconPickerDialog
+            allowImage
             current={icon}
             projectName={props.displayName}
             title={<T>Choose provider icon</T>}

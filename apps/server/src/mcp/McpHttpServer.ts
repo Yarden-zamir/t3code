@@ -76,6 +76,7 @@ import {
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
 import * as PreviewControlsHandlers from "./toolkits/previewControls/handlers.ts";
 import { registerUsageSource } from "../fork/usageSourceTool.ts";
+import { registerProviderInstanceIcon } from "../fork/providerInstanceIconTool.ts";
 import * as FeedbackHandlers from "./toolkits/feedback/handlers.ts";
 import * as Feedback from "../feedback/FeedbackService.ts";
 import * as EnvironmentHandlers from "./toolkits/environment/handlers.ts";
@@ -1651,6 +1652,7 @@ const toolkitRegistrations = {
   html: layerHtmlToolkit,
   message: layerMessageToolkit,
   usageSources: registerUsageSource(toolkitRegistration),
+  providerInstanceIcons: registerProviderInstanceIcon(toolkitRegistration),
   // Fork: machine map tools.
   machineMap: toolkitRegistration(McpToolkits.machineMap, MachineMapHandlers.layer),
   // Fork: kitshn publishing. KitshnCli comes from the machine map layer of the server.

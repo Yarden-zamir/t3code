@@ -1,4 +1,4 @@
-import type { ProjectIconOverride, ProviderDriverKind } from "@t3tools/contracts";
+import type { ProviderInstanceCustomIcon, ProviderDriverKind } from "@t3tools/contracts";
 import { T } from "gt-react";
 import { FolderGit2Icon, FolderIcon, GitBranchIcon } from "lucide-react";
 import { ProjectFavicon, type ProjectFaviconProject } from "./ProjectFavicon";
@@ -41,7 +41,7 @@ export function ThreadCommandSubtitle(props: {
   providerDisplayName?: string | null;
   acpRegistryAgentId?: string | undefined;
   acpRegistryIconUrl?: string | undefined;
-  customIcon?: ProjectIconOverride | null | undefined;
+  customIcon?: ProviderInstanceCustomIcon | null | undefined;
   variant?: ThreadCommandSubtitleVariant;
   className?: string;
 }) {

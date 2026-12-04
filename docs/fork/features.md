@@ -835,12 +835,13 @@ The fork desktop app, its notifications and the bundled web page use the Tick3d 
 
 ### Provider instance icons
 
-Give each provider instance its own icon, so instances of the same driver are easy to tell apart. Open Settings > Providers, then click "Choose icon" on the instance card. The picker is the project icon picker: a Lucide icon, an emoji or a monogram. A chosen icon replaces the driver logo and its initials badge everywhere the instance shows. The reset button brings back the driver logo.
+Give each provider instance its own icon, so instances of the same driver are easy to tell apart. Open Settings > Providers, then click "Choose icon" on the instance card. The picker is the project icon picker: a Lucide icon, an emoji or a monogram. Its Image tab takes an SVG, PNG or WebP file of at most 16 KB. The setting keeps the image itself, so remote and mobile clients get it with the other settings. A chosen icon replaces the driver logo and its initials badge everywhere the instance shows. The reset button brings back the driver logo.
 
 - **Works on:** web, desktop, mobile. Mobile shows the icon but has no picker, the same as the accent color.
 - **Limits:**
   - Mobile has no Lucide icons, so it shows a Lucide choice as a monogram of the instance name in the chosen color. Project icons do the same.
-  - No agent tool sets the icon, the display name or the accent color, because `providerInstances` is machine-local. Revisit when an agent tool edits provider instances.
+  - Project icons have no Image tab: projects go in every thread list snapshot, so images there cost more.
+- **Agents:** `t3_provider_instance_icon_set` sets the icon of one instance on its server. It takes an icon, SVG text or the path of an image file on that server, which it reads once. No agent tool sets the display name or the accent color.
 
 ### Fork settings on mobile
 

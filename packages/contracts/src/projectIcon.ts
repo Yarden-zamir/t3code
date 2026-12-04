@@ -112,3 +112,61 @@ export const ReceivedProjectIcon = ForwardCompatibleUnion(projectIconMembers, "k
     }),
   ),
 );
+
+/** Fork: a provider instance icon can also be a small image, kept in its settings. */
+export const PROVIDER_INSTANCE_IMAGE_ICON_MIME_TYPES = [
+  "image/svg+xml",
+  "image/png",
+  "image/webp",
+] as const;
+export const PROVIDER_INSTANCE_IMAGE_ICON_MAX_BYTES = 16 * 1024;
+// Settings go to every client over the websocket, so the cap stays small.
+const maxBase64Length = Math.ceil(PROVIDER_INSTANCE_IMAGE_ICON_MAX_BYTES / 3) * 4;
+const ProviderInstanceImageIcon = Schema.Struct({
+  kind: Schema.Literal("image"),
+  mimeType: Schema.Literals(PROVIDER_INSTANCE_IMAGE_ICON_MIME_TYPES),
+  data: Schema.String.check(
+    Schema.makeFilter(
+      (data: string) =>
+        data.length <= maxBase64Length ||
+        `The image is larger than ${PROVIDER_INSTANCE_IMAGE_ICON_MAX_BYTES / 1024} KB.`,
+    ),
+    Schema.makeFilter(
+      (data: string) =>
+        /^[A-Za-z0-9+/]+={0,2}$/.test(data) ||
+        "The image data must be base64 without a data: prefix.",
+    ),
+  ),
+});
+export type ProviderInstanceImageIcon = typeof ProviderInstanceImageIcon.Type;
+
+export const ProviderInstanceCustomIcon = Schema.Union([
+  ProjectLucideIcon,
+  ProjectEmojiIcon,
+  ProjectMonogramIcon,
+  ProviderInstanceImageIcon,
+]);
+export type ProviderInstanceCustomIcon = typeof ProviderInstanceCustomIcon.Type;
+
+const providerInstanceIconMembers = [...projectIconMembers, ProviderInstanceImageIcon] as const;
+type ProviderInstanceIconMember = (typeof providerInstanceIconMembers)[number]["Type"];
+
+export const ReceivedProviderInstanceIcon = ForwardCompatibleUnion(
+  providerInstanceIconMembers,
+  "kind",
+).pipe(
+  Schema.decodeTo(
+    Schema.NullOr(Schema.toType(ProviderInstanceCustomIcon)),
+    SchemaTransformation.transform<
+      ProviderInstanceCustomIcon | null,
+      ProviderInstanceIconMember | UnknownUnionMember<"kind">
+    >({
+      decode: (icon) =>
+        isUnknownUnionMember(icon) ? null : icon.kind === "image" ? icon : fromLegacyMonogram(icon),
+      encode: (icon) => icon as ProviderInstanceIconMember,
+    }),
+  ),
+);
+
+export const providerInstanceImageIconSrc = (icon: ProviderInstanceImageIcon): string =>
+  `data:${icon.mimeType};base64,${icon.data}`;
