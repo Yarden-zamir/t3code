@@ -67,7 +67,7 @@ import {
   type ThreadHistoryMeta,
 } from "./threadHistoryMerge.ts";
 import * as ThreadSnapshotLoader from "./threadSnapshotHttp.ts";
-import { syncTimings } from "../fork/syncTimings.ts";
+import { confirmThreadSync, followThreadSync } from "../fork/threadSyncActivity.ts";
 import { makeThreadRequestsResolvedAnnouncer } from "./threadRequests.ts";
 import {
   EMPTY_ENVIRONMENT_THREAD_STATE,
@@ -82,11 +82,6 @@ function statusWithoutLiveData(
 ): EnvironmentThreadStatus {
   return Option.isSome(data) ? "cached" : "empty";
 }
-
-const THREAD_TIMING_MARKS = {
-  synchronizing: "threadSynchronizing",
-  live: "threadLive",
-} as const;
 
 const THREAD_SYNC_ERROR = msg("Could not synchronize the thread.");
 const HISTORY_LOAD_ERROR = msg("Could not load earlier activity.");
@@ -316,7 +311,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
         sequence: initialSequence,
       };
   const state = yield* SubscriptionRef.make(initialState);
-  yield* syncTimings.followStatus(environmentId, state, THREAD_TIMING_MARKS);
+  yield* followThreadSync(environmentId, threadId, state);
   const canLoadHistory = Option.isSome(httpClient) && Option.isSome(historyController);
   const acceptsBoundedSocketSnapshots = yield* Ref.make(canLoadHistory);
   const lastSequence = yield* SubscriptionRef.make(initialSequence);
@@ -781,6 +776,9 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
         }
         yield* applyEventsLocked(events, live);
         yield* remember;
+        if (items.some((item) => item.kind === "synchronized")) {
+          confirmThreadSync(environmentId, threadId);
+        }
       }),
     );
   });
