@@ -8575,6 +8575,36 @@
   "3d4be11b053efa4a": ["线路 ", ["position"], "/", ["count"]],
   "ebecc712208e02ad": [["address"], " · 自动发现"],
   "369d06ab8037283f": "适用于标记为“使用中”的线路。其他线路的权限可能不同，且尚未检查。",
+  "3b3b00b87a721ef5": "通知已停用",
+  "dfe4a75c3fdd310a": "此应用的通知已被拒绝。请打开“设置”以启用。",
+  "b06180a9433ec7bc": "通知不可用",
+  "85070393668c6a27": "This app build has no push service. Install a newer build.",
+  "20c5f881388e0d08": "无法完成启用通知",
+  "06137f24e850b333": "No connected environment accepted this device. Notifications start when an environment connects.",
+  "6fc9884db98c17aa": "Test sent",
+  "3c3f9ad3e9ebd711": [
+    "Sent a test notification from ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " environment"],
+        "other": [["count"], " environments"]
+      }
+    ],
+    "."
+  ],
+  "dd34523bd7749fdc": "Test failed",
+  "182b3c77dc557d2a": [
+    "The environments answered: ",
+    ["answers"],
+    ". An environment needs its FCM key (t3 native-push set-key) for no-key."
+  ],
+  "192bb51838a88629": "No connected environment. Connect an environment and try again.",
+  "1d8d992f311ad550": "智能体活动",
+  "4bc673fc6e560b1e": "设备通知",
+  "d8f6982757eed755": "Each connected environment notifies this phone when a thread needs you, completes or fails.",
+  "a37f38535c1cb889": "Send a test notification",
   "27466aeeff56956a": ["更新 ", ["environment"], "？"],
   "c3e3275eb18a9258": [
     "安装 ",
@@ -8727,18 +8757,14 @@
   "efc1c9bd6297535c": "重置标签",
   "2e6a07a7d9171845": ["此应用版本中的通知需要 ", ["product"], "。"],
   "ef321515d35aa916": "安装更新版本的应用以启用通知",
-  "b06180a9433ec7bc": "通知不可用",
   "a38154647e6810ab": "无法请求通知权限。",
-  "20c5f881388e0d08": "无法完成启用通知",
   "ba8ca8505f83237b": [
     "已授予通知权限，但此设备无法注册到 ",
     ["product"],
     "。注册成功后通知将开始推送。"
   ],
   "a4003c18149ab034": "此平台不支持智能体通知。",
-  "3b3b00b87a721ef5": "通知已停用",
   "c32e8b907cbdc263": "未启用通知。",
-  "dfe4a75c3fdd310a": "此应用的通知已被拒绝。请打开“设置”以启用。",
   "5489739014bd2a51": ["实时活动更新需要 ", ["product"], "，以便中继将更新推送到此设备。"],
   "c37bed0bc91263e4": "进行中活动不可用",
   "6262bd719c6b7cbc": "无法启用智能体通知。",
@@ -8762,8 +8788,6 @@
   "e51066bbde412e6d": ["打开系统设置以关闭 ", ["product"], " 的通知。"],
   "dfcfe85561376db5": "部分环境已更新",
   "7b645ac406ceafe3": ["设备设置未保存。新设置已应用于：", ["environments"], "。"],
-  "1d8d992f311ad550": "智能体活动",
-  "4bc673fc6e560b1e": "设备通知",
   "8550992440d452e9": "智能体实时更新",
   "6d63f6013a39f986": "进行中的智能体活动",
   "776b65760a83bf16": "实时活动更新",

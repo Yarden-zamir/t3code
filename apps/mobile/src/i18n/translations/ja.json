@@ -8858,6 +8858,36 @@
   "3d4be11b053efa4a": ["ルート ", ["position"], " / ", ["count"]],
   "ebecc712208e02ad": [["address"], " · 自動検出"],
   "369d06ab8037283f": "「使用中」と表示されたルートに適用されます。他のルートでは権限が異なる場合があり、確認されていません。",
+  "3b3b00b87a721ef5": "通知は無効です",
+  "dfe4a75c3fdd310a": "このアプリの通知は拒否されています。有効にするには設定を開いてください。",
+  "b06180a9433ec7bc": "通知を利用できません",
+  "85070393668c6a27": "This app build has no push service. Install a newer build.",
+  "20c5f881388e0d08": "通知の有効化を完了できませんでした",
+  "06137f24e850b333": "No connected environment accepted this device. Notifications start when an environment connects.",
+  "6fc9884db98c17aa": "Test sent",
+  "3c3f9ad3e9ebd711": [
+    "Sent a test notification from ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " environment"],
+        "other": [["count"], " environments"]
+      }
+    ],
+    "."
+  ],
+  "dd34523bd7749fdc": "Test failed",
+  "182b3c77dc557d2a": [
+    "The environments answered: ",
+    ["answers"],
+    ". An environment needs its FCM key (t3 native-push set-key) for no-key."
+  ],
+  "192bb51838a88629": "No connected environment. Connect an environment and try again.",
+  "1d8d992f311ad550": "エージェントのアクティビティ",
+  "4bc673fc6e560b1e": "デバイスの通知",
+  "d8f6982757eed755": "Each connected environment notifies this phone when a thread needs you, completes or fails.",
+  "a37f38535c1cb889": "Send a test notification",
   "27466aeeff56956a": [["environment"], " を更新しますか？"],
   "c3e3275eb18a9258": [
     ["product"],
@@ -9019,18 +9049,14 @@
   "efc1c9bd6297535c": "タブをリセット",
   "2e6a07a7d9171845": ["このアプリのビルドで通知を使うには ", ["product"], " が必要です。"],
   "ef321515d35aa916": "通知を有効にするには新しいアプリのビルドをインストールしてください",
-  "b06180a9433ec7bc": "通知を利用できません",
   "a38154647e6810ab": "通知の権限をリクエストできませんでした。",
-  "20c5f881388e0d08": "通知の有効化を完了できませんでした",
   "ba8ca8505f83237b": [
     "通知へのアクセスは許可されましたが、このデバイスを ",
     ["product"],
     " に登録できませんでした。登録が成功すると通知が始まります。"
   ],
   "a4003c18149ab034": "このプラットフォームではエージェントの通知を利用できません。",
-  "3b3b00b87a721ef5": "通知は無効です",
   "c32e8b907cbdc263": "通知は有効になりませんでした。",
-  "dfe4a75c3fdd310a": "このアプリの通知は拒否されています。有効にするには設定を開いてください。",
   "5489739014bd2a51": [
     "ライブアクティビティの更新には、リレーがこのデバイスに更新を届けるために ",
     ["product"],
@@ -9062,8 +9088,6 @@
     ["environments"],
     "。"
   ],
-  "1d8d992f311ad550": "エージェントのアクティビティ",
-  "4bc673fc6e560b1e": "デバイスの通知",
   "8550992440d452e9": "エージェントのライブアップデート",
   "6d63f6013a39f986": "進行中のエージェントのアクティビティ",
   "776b65760a83bf16": "ライブアクティビティの更新",
