@@ -3,15 +3,20 @@ import { NodeHttpServer } from "@effect/platform-node";
 import {
   EnvironmentId,
   OrchestratorMcpFailure,
+  ProviderInstanceId,
   ProviderInteractionMode,
   RuntimeMode,
+  ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import { Tool, Toolkit } from "effect/ai";
+import { McpSchema, Tool, Toolkit } from "effect/ai";
 import { HttpBody, HttpClient, HttpRouter } from "effect/http";
 
+import * as KitshnConnection from "../fork/kitshn/KitshnConnection.ts";
+import { hiddenWithoutKitshn } from "../fork/machineMap/machineAccess.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as McpHttpServer from "./McpHttpServer.ts";
@@ -165,4 +170,122 @@ it.effect(
         expect(yield* start("root/default")).toBe(400);
       }),
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("lists the kitshn tools to a thread only while kitshn is registered", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const threadToken = "kitshnThreadToken";
+      const clientToken = "kitshn-client.signature";
+      const threadScope: McpInvocationContext.McpThreadInvocationScope = {
+        environmentId,
+        requestNamespace: threadToken,
+        thread: {
+          threadId: ThreadId.make("thread-kitshn"),
+          providerSessionId: threadToken,
+          providerInstanceId: ProviderInstanceId.make("codex"),
+        },
+        client: undefined,
+        capabilities: new Set(["orchestration"]),
+        issuedAt: 1,
+      };
+      const clientScope: McpInvocationContext.McpInvocationScope = {
+        environmentId,
+        requestNamespace: "client:cli",
+        thread: undefined,
+        client: { sessionId: "cli", label: "CLI", access: "auto" },
+        capabilities: new Set(["orchestration"]),
+        issuedAt: 1,
+      };
+      const KitshnOnlyToolkit = Toolkit.make(
+        Tool.make("on_kitshn", {
+          description: "Asks kitshn.",
+          success: Schema.Struct({ ok: Schema.Boolean }),
+          failure: OrchestratorMcpFailure,
+          failureMode: "return",
+        }).annotate(McpSchema.EnabledWhen, hiddenWithoutKitshn),
+        Tool.make("always", {
+          description: "Always listed.",
+          success: Schema.Struct({ ok: Schema.Boolean }),
+          failure: OrchestratorMcpFailure,
+          failureMode: "return",
+        }),
+      );
+      const live = yield* Ref.make<KitshnConnection.LiveConnection | null>(null);
+      const serverLayer = McpHttpServer.layerMcpTransport(
+        McpHttpServer.toolkitRegistration(
+          KitshnOnlyToolkit,
+          McpToolAccess.toLayer(KitshnOnlyToolkit, {
+            on_kitshn: McpToolAccess.reads(() => Effect.succeed({ ok: true })),
+            always: McpToolAccess.reads(() => Effect.succeed({ ok: true })),
+          }),
+        ),
+      ).pipe(
+        Layer.provide(ServerSettings.layerTest()),
+        Layer.provide(McpToolAccessTestkit.liveThreadsLayer),
+        Layer.provide(Layer.mock(KitshnConnection.KitshnConnection)({ current: Ref.get(live) })),
+        Layer.provide(
+          Layer.mock(McpSessionRegistry.McpSessionRegistry)({
+            resolve: (presented) =>
+              Effect.succeed(presented === threadToken ? threadScope : undefined),
+          }),
+        ),
+        Layer.provide(
+          Layer.succeed(McpHttpServer.McpClientAuthenticator, {
+            authenticate: (request) =>
+              Effect.succeed(
+                request.headers.authorization === `Bearer ${clientToken}` ? clientScope : undefined,
+              ),
+          }),
+        ),
+      );
+      yield* HttpRouter.serve(serverLayer, { disableListenLog: true, disableLogger: true }).pipe(
+        Layer.build,
+      );
+      const httpClient = yield* HttpClient.HttpClient;
+      const decodeTools = Schema.decodeUnknownEffect(
+        Schema.fromJsonString(
+          Schema.Struct({
+            result: Schema.Struct({ tools: Schema.Array(Schema.Struct({ name: Schema.String })) }),
+          }),
+        ),
+      );
+      const listed = (token: string) =>
+        Effect.gen(function* () {
+          const headers = {
+            accept: "application/json, text/event-stream",
+            authorization: `Bearer ${token}`,
+          };
+          const initialize = yield* httpClient.post("/mcp", {
+            headers,
+            body: HttpBody.text(
+              `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"1.0.0"}}}`,
+              "application/json",
+            ),
+          });
+          const response = yield* httpClient.post("/mcp", {
+            headers: {
+              ...headers,
+              "mcp-session-id": initialize.headers["mcp-session-id"]!,
+              "mcp-protocol-version": "2025-06-18",
+            },
+            body: HttpBody.text(
+              `{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}`,
+              "application/json",
+            ),
+          });
+          const body = yield* decodeTools(yield* response.text);
+          return body.result.tools.map((tool) => tool.name);
+        });
+
+      expect(yield* listed(threadToken)).toEqual(["always"]);
+      // The `t3` CLI diagnoses a missing daemon with these tools, so outside clients keep them.
+      expect(yield* listed(clientToken)).toEqual(["on_kitshn", "always"]);
+      // A reconnect lists them again on the next request.
+      yield* Ref.set(live, {} as KitshnConnection.LiveConnection);
+      expect(yield* listed(threadToken)).toEqual(["on_kitshn", "always"]);
+      yield* Ref.set(live, null);
+      expect(yield* listed(threadToken)).toEqual(["always"]);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

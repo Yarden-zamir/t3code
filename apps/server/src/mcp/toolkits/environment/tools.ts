@@ -86,7 +86,7 @@ const EnvironmentReadTool = Tool.make("t3_environment_read", {
 const EnvironmentPreferencesTool = Tool.make("t3_environment_preferences_update", {
   ...shared,
   description:
-    "Update environment-wide preferences. Live full-access or default caller thread only. Omitted fields are unchanged; `customInstructions: ''` clears it. `blockBackgroundNetwork` stops network contact that no user action starts; `backgroundNetworkOverrides` allows or blocks one kind on its own and replaces the saved overrides whole.",
+    "Update environment-wide preferences. Live full-access or default caller thread only. Omitted fields are unchanged; `customInstructions: ''` clears it. `blockBackgroundNetwork` stops network contact no user action starts. `backgroundNetworkOverrides` sets kinds apart and replaces the saved overrides whole.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     defaultThreadEnvMode: ServerSettingsPatch.fields.defaultThreadEnvMode,

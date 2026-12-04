@@ -32,7 +32,7 @@ const IMAGE_FILE_TYPES = {
 const ProviderInstanceUpdateTool = Tool.make("t3_provider_instance_update", {
   failure: OrchestratorMcpFailure,
   failureMode: "return",
-  description: `Change how a provider instance looks. Omitted fields stay. Null clears displayName or accentColor (#rrggbb). For the icon give at most one of icon (null restores the driver logo), svg (SVG text) or imageFile (a .svg, .png or .webp path on the target server, at most ${PROVIDER_INSTANCE_IMAGE_ICON_MAX_BYTES / 1024} KB).`,
+  description: `Change how a provider instance looks. Omitted fields stay. Null clears displayName or accentColor (#rrggbb). Icon: at most one of icon (null: driver logo), svg (SVG text) or imageFile (a .svg, .png or .webp path on the target server, at most ${PROVIDER_INSTANCE_IMAGE_ICON_MAX_BYTES / 1024} KB).`,
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     instanceId: ProviderInstanceId,

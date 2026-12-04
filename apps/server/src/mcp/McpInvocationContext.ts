@@ -173,6 +173,8 @@ export interface McpInvocationScope {
   readonly forge?: boolean;
   /** Set from `t3-tool-exposure` when an ACP client defers optional T3 MCP tools. */
   readonly toolExposure?: McpToolExposureMode | undefined;
+  /** Fork: false while no kitshn daemon is registered here; `/mcp` reads it per request. */
+  readonly kitshn?: boolean;
 }
 
 /**
