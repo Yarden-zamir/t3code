@@ -444,6 +444,7 @@ import { setDraftTerminalMode, useDraftTerminalShell } from "../forkDraftTermina
 import { useTerminalModeAvailable } from "../hooks/useForkTerminalThreads";
 import { ThreadVisitWatermark } from "./chat/ThreadVisitWatermark";
 import { ChatTerminalDrawers } from "./chat/ChatTerminalDrawers";
+import { RightPanelTerminalReconciler } from "./PersistentThreadTerminals";
 import { ChatRightPanel } from "./chat/ChatRightPanel";
 import type { RightPanelTabsHandle } from "./RightPanelTabs";
 import { useDraftEnvironmentRouting } from "./chat/useDraftEnvironmentRouting";
@@ -1702,6 +1703,7 @@ export default function ChatView(props: ChatViewProps) {
     backgroundSubmissionPending,
   } = useLocalDispatchState({
     environmentId,
+    threadKey: routeThreadKey,
     activeThread,
     activeLatestRun,
     latestUserMessageId:
@@ -2547,13 +2549,6 @@ export default function ChatView(props: ChatViewProps) {
     terminalUiState.terminalOpen,
   ]);
 
-  // Promotion drops draftId while a send may still be dispatching, so key by thread.
-  const [localDispatchThreadId, setLocalDispatchThreadId] = useState(threadId);
-  if (localDispatchThreadId !== threadId) {
-    setLocalDispatchThreadId(threadId);
-    resetLocalDispatch();
-  }
-
   const activeWorktreePath = activeThread?.worktreePath ?? null;
   const derivedEnvMode: DraftThreadEnvMode = resolveEffectiveEnvMode({
     activeWorktreePath,
@@ -2606,7 +2601,9 @@ export default function ChatView(props: ChatViewProps) {
       ? (pendingServerThreadStartFromOriginByThreadId[activeThread?.id ?? ""] ??
         activeProjectSettings.settings.newWorktreesStartFromOrigin)
       : false;
-  const worktreeRepositoryChoices = useWorktreeRepositoryChoices(activeProject);
+  const worktreeRepositoryChoices = useWorktreeRepositoryChoices(activeProject, {
+    revalidateOnReturn: isLocalDraftThread || canOverrideServerThreadEnvMode,
+  });
   const workspaceModesOffered = offersWorkspaceModes({
     isScratchProject: activeProjectIsScratch,
     isGitRepo,
@@ -4565,6 +4562,9 @@ export default function ChatView(props: ChatViewProps) {
             onAddTerminalContext={addTerminalContextToDraftStable}
           />
         )}
+        {activeThreadRef && !embedded ? (
+          <RightPanelTerminalReconciler threadRef={activeThreadRef} />
+        ) : null}
       </div>
 
       {rightPanelPresent && activeThreadRef && !embedded ? (

@@ -35,7 +35,7 @@ import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "..
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { cn, isMacPlatform } from "../lib/utils";
 import { primaryServerKeybindingsAtom } from "../state/server";
-import { useEnvironmentIdentificationMode } from "../hooks/useSettings";
+import { useClientSettings, useEnvironmentIdentificationMode } from "../hooks/useSettings";
 import {
   PanelAnimationSuppressionProvider,
   usePanelAnimationSettings,
@@ -486,7 +486,8 @@ export function AppSidebarLayout({
   const [pinnedScriptsWidth, setPinnedScriptsWidth] = useState(0);
   const [navigationButtonsWidth, setNavigationButtonsWidth] = useState(0);
   const titlebarExtrasWidth = pinnedScriptsWidth + navigationButtonsWidth;
-  const sidebarMinimumWidth = resolveThreadSidebarMinimumWidth(brandWidth);
+  const interfaceFontSize = useClientSettings((settings) => settings.fontSizeInterface);
+  const sidebarMinimumWidth = resolveThreadSidebarMinimumWidth(brandWidth, interfaceFontSize);
   const sidebarMaximumWidth = resolveThreadSidebarMaximumWidth(viewportWidth, sidebarMinimumWidth);
   const resetSidebarWidth = () => {
     try {

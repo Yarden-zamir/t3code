@@ -5,6 +5,7 @@ import {
   type ProjectId,
   type ProjectProviderInstanceOverride,
   type ProjectSettingsOverrides,
+  type ProviderInstanceConfig,
   type ProviderInstanceId,
   sessionGrantsScope,
   type ServerSettings,
@@ -85,6 +86,20 @@ export function resolveRemoteOperateAccess(input: {
 
 /** Row id of the project idle compaction select, so the thread's Usage row can link to it. */
 export const PROJECT_IDLE_COMPACTION_ROW_ID = "project-compact-idle-threads";
+
+/** Older servers save an instance without the fields their schema lacks (e.g. `usageAccess`). */
+export function providerInstanceFieldsDropped(
+  sent: ProviderInstanceConfig,
+  saved: ProviderInstanceConfig | undefined,
+): boolean {
+  if (saved === undefined) return false;
+  return Object.entries(sent).some(
+    ([key, value]) =>
+      key !== "config" &&
+      value !== undefined &&
+      saved[key as keyof ProviderInstanceConfig] === undefined,
+  );
+}
 
 /** Send providerInstances even when empty; omission preserves the stored map for older clients. */
 export function buildProviderInstanceOverridePatch<K extends keyof ProjectProviderInstanceOverride>(
