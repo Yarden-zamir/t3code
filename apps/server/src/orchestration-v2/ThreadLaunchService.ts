@@ -256,6 +256,20 @@ export class ThreadLaunchNotRepositoryError extends Schema.TaggedError<ThreadLau
   }
 }
 
+export class ThreadLaunchRepositoryUnusableError extends Schema.TaggedError<ThreadLaunchRepositoryUnusableError>()(
+  "ThreadLaunchRepositoryUnusableError",
+  {
+    projectId: ProjectId,
+    projectTitle: Schema.String,
+    workspaceRoot: Schema.String,
+    cause: Schema.Defect(),
+  },
+) {
+  override get message(): string {
+    return `Git cannot use the repository of project "${this.projectTitle}" (${this.workspaceRoot}), so it cannot get a worktree. Check the repository's Git configuration, such as a core.worktree that points outside the project folder.`;
+  }
+}
+
 export class ThreadLaunchService extends Context.Service<
   ThreadLaunchService,
   {
@@ -280,6 +294,7 @@ export class ThreadLaunchService extends Context.Service<
       | ThreadLaunchBranchExistsError
       | ThreadLaunchBranchConflictError
       | ThreadLaunchNotRepositoryError
+      | ThreadLaunchRepositoryUnusableError
       | TaskFolderError
     >;
     /** True only when the project's folder is known not to be a Git repository. */
@@ -515,10 +530,11 @@ const make = Effect.gen(function* () {
     if (taskPlan !== null && !taskPlan.projectIsRepository) return;
     const { baseRef, branch } = strategy;
     // Errors keep their order below: missing repository, then base ref, then branch exists or conflicts.
-    const [outside, hasBaseCommit, localBranches] = yield* Effect.all(
+    const [outside, repositoryRoot, hasBaseCommit, localBranches] = yield* Effect.all(
       [
         // Fork: only Git's own answer marks a folder outside a repository, as in launch().
         git.isOutsideRepository(cwd).pipe(Effect.orElseSucceed(() => false)),
+        git.repositoryRoot(cwd).pipe(Effect.orElseSucceed(() => undefined)),
         // `:/text` is a commit search, which cannot be asked for a commit type.
         baseRef.startsWith(":")
           ? Effect.succeed(true)
@@ -534,12 +550,17 @@ const make = Effect.gen(function* () {
       ],
       { concurrency: "unbounded" },
     );
-    if (outside)
-      return yield* new ThreadLaunchNotRepositoryError({
-        projectId: project.id,
-        projectTitle: project.title,
-        workspaceRoot: cwd,
-      });
+    const attributes = { projectId: project.id, projectTitle: project.title, workspaceRoot: cwd };
+    if (outside) return yield* new ThreadLaunchNotRepositoryError(attributes);
+    if (repositoryRoot === null) {
+      // The registry reports a repository Git cannot read as none; ask Git whether it is usable.
+      const unusable = yield* checkpointStore.isGitRepository(cwd).pipe(Effect.flip, Effect.option);
+      if (Option.isSome(unusable))
+        return yield* new ThreadLaunchRepositoryUnusableError({
+          ...attributes,
+          cause: unusable.value,
+        });
+    }
     const baseResolves =
       hasBaseCommit ||
       (yield* Effect.gen(function* () {
