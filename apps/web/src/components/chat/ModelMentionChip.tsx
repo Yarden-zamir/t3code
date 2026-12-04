@@ -1,6 +1,10 @@
 import { useGT } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, ProjectIconOverride, ProviderDriverKind } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  ProviderInstanceCustomIcon,
+  ProviderDriverKind,
+} from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 
@@ -18,7 +22,7 @@ interface ModelMentionPresentation {
   readonly providerDisplayName: string;
   readonly acpRegistryAgentId: string | undefined;
   readonly acpRegistryIconUrl: string | undefined;
-  readonly customIcon?: ProjectIconOverride | null | undefined;
+  readonly customIcon?: ProviderInstanceCustomIcon | null | undefined;
 }
 
 function presentationsEqual(left: ModelMentionPresentation, right: ModelMentionPresentation) {

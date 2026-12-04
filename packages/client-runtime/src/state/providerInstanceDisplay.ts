@@ -1,5 +1,6 @@
 import {
   defaultInstanceIdForDriver,
+  isProviderAccentColor,
   PROVIDER_DISPLAY_NAMES,
   type ProviderDriverKind,
   type ServerProvider,
@@ -51,8 +52,7 @@ export function providerInstanceInitials(label: string): string {
 
 export function normalizeProviderAccentColor(value: string | undefined): string | undefined {
   const trimmed = value?.trim();
-  if (!trimmed) return undefined;
-  return /^#[0-9a-fA-F]{6}$/u.test(trimmed) ? trimmed : undefined;
+  return isProviderAccentColor(trimmed) ? trimmed : undefined;
 }
 
 export function providerAccentForegroundColor(accentColor: string) {
