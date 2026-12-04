@@ -473,6 +473,7 @@ A later T3 storage-cleanup hook can spawn `node scripts/fork-build-cache-prune.t
 - It only uploads to an existing release, and never creates one. A failure marks only Fork Android and does not call the repair agent. A run from a branch uploads the APK as a workflow artifact.
 - The APK is the nightly ("Preview") app with the package `com.yardenzamir.t3code`. It holds arm64 code only.
 - The version name is the fork release version. The version code is the commit time in minutes since 2026-01-01, so it only grows along main.
+- The secret `FORK_ANDROID_GOOGLE_SERVICES_JSON` holds the `google-services.json` of the Firebase project `t3-fork-26263`. The build step writes it to a temporary file for [Native push](features.md#native-push). If the secret is empty, the APK builds without push, and the run shows a warning.
 - The fork key in `_shared/android-signing/` signs every APK. The repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS` hold the same key. Only the signing step sees them. Android refuses an update with another key, so do not replace the key.
 - Upstream's mobile workflows need Expo, Google Play or Blacksmith runners. They are disabled on the fork. After a sync that adds a `mobile-*` workflow, disable it with `gh workflow disable "<name>" -R Yarden-zamir/t3code`.
 
