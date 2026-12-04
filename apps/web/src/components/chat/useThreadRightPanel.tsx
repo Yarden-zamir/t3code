@@ -4,6 +4,7 @@ import {
   AuthTerminalOperateScope,
   type PreviewAnnotationPayload,
   type ProjectId,
+  type ProjectScript,
   type ResolvedKeybindingsConfig,
   type ScopedThreadRef,
   type ServerConfig,
@@ -437,7 +438,7 @@ export function ThreadRightPanelView(props: {
   /** The panel toggles, shown in the sheet's tab bar. */
   readonly layoutControls: ReactNode;
   readonly composerDraftTarget: ScopedThreadRef | DraftId | null;
-  readonly configuredPreviewUrls: ReadonlyArray<string>;
+  readonly previewScripts: ReadonlyArray<ProjectScript> | undefined;
   readonly workspaceMutationId: string | null;
   readonly onSendAnnotation:
     | ((annotation: PreviewAnnotationPayload, image: ComposerImageAttachment | null) => void)
@@ -464,7 +465,7 @@ export function ThreadRightPanelView(props: {
       visible={panel.rightPanelOpen}
       composerDraftTarget={props.composerDraftTarget}
       keybindings={keybindings}
-      configuredPreviewUrls={props.configuredPreviewUrls}
+      previewScripts={props.previewScripts}
       workspaceMutationId={props.workspaceMutationId}
       workspaceRevision={props.workspaceMutationId}
       getShortcutContext={getShortcutContext}

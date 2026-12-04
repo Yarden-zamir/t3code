@@ -267,6 +267,7 @@ const make = Effect.gen(function* () {
   const candidateReads = yield* Cache.makeWith(
     (read: KeyedRead<IssueCandidates>) =>
       makeStaleWhileRevalidate(read.lookup, CANDIDATES_TTL).pipe(
+        Effect.map(({ read }) => read),
         Effect.provideService(Scope.Scope, serviceScope),
       ),
     { capacity: CANDIDATES_CACHE_CAPACITY, timeToLive: () => Duration.infinity },

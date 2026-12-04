@@ -69,7 +69,7 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ComposerControl, ComposerSelectControl } from "./ComposerControl";
 import { useComposerMenuProps } from "./composerEventScope";
-import { ComposerSurface } from "./ComposerSurface";
+import { composerMainSurfaceClassName } from "./ComposerSurface";
 import { WorktreeSetupCard } from "./WorktreeSetupCard";
 
 /** A command that runs this long is a program (an editor, a dev server), not a typo. */
@@ -584,7 +584,7 @@ export function ForkDraftTerminalComposer(props: {
   }, [draftId, environmentId]);
 
   return (
-    <ComposerSurface.Main>
+    <div data-chat-composer-main-surface="true" className={composerMainSurfaceClassName()}>
       <div className="flex h-[min(22rem,45vh)] min-h-40 overflow-hidden rounded-t-3xl p-2 pb-0 bg-(--terminal-background)">
         {workspace.kind === "new-worktree" ? (
           <NewWorktreePanel
@@ -677,6 +677,6 @@ export function ForkDraftTerminalComposer(props: {
           </>
         ) : null}
       </div>
-    </ComposerSurface.Main>
+    </div>
   );
 }
