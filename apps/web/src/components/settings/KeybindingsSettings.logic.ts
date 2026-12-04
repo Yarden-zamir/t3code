@@ -392,6 +392,19 @@ export function buildKeybindingRows(
   return rowsWithConflicts;
 }
 
+// Labels and queries can arrive decomposed (macOS input, pasted text), so "é" must match "e\u0301".
+function matchesSearchQuery(text: string, query: string): boolean {
+  return text.normalize("NFC").toLowerCase().includes(query.trim().normalize("NFC").toLowerCase());
+}
+
+export function commandMatchesQuery(
+  command: KeybindingCommand,
+  query: string,
+  resolve: MessageResolver = m,
+): boolean {
+  return matchesSearchQuery(`${command} ${commandLabel(command, resolve)}`, query);
+}
+
 const isKeybindingCommand = Schema.is(KeybindingCommandSchema);
 
 export interface KeybindingsSearch {
@@ -464,21 +477,19 @@ export function filterKeybindingRows(
   filter: KeybindingRowFilter,
   resolve: MessageResolver = m,
 ): ReadonlyArray<KeybindingRow> {
-  const normalizedQuery = filter.query.trim().toLowerCase();
+  const matches = (text: string) => matchesSearchQuery(text, filter.query);
   return rows.filter((row) => {
     if (filter.command !== undefined && row.command !== filter.command) return false;
-    if (normalizedQuery.length === 0) return true;
+    if (filter.query.trim().length === 0) return true;
     return (
-      row.command.toLowerCase().includes(normalizedQuery) ||
-      commandLabel(row.command, resolve).toLowerCase().includes(normalizedQuery) ||
-      row.key.toLowerCase().includes(normalizedQuery) ||
-      formatShortcutLabel(row.binding.shortcut, filter.platform)
-        .toLowerCase()
-        .includes(normalizedQuery) ||
-      row.when.toLowerCase().includes(normalizedQuery) ||
-      row.source.toLowerCase().includes(normalizedQuery) ||
-      (row.source !== "Default" &&
-        resolve(KEYBINDING_SOURCE_LABELS[row.source]).toLowerCase().includes(normalizedQuery))
+      matches(row.command) ||
+      matches(commandLabel(row.command, resolve)) ||
+      matches(row.key) ||
+      // The row shows the platform label ("Ctrl+K"), not the stored "mod+k".
+      matches(formatShortcutLabel(row.binding.shortcut, filter.platform)) ||
+      matches(row.when) ||
+      matches(row.source) ||
+      (row.source !== "Default" && matches(resolve(KEYBINDING_SOURCE_LABELS[row.source])))
     );
   });
 }
