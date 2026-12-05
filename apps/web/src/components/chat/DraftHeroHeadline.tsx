@@ -183,7 +183,7 @@ export function DraftHeroHeadline({
     pendingScratchRef.current = null;
     if (!moveDraftToProject(draftId, project)) {
       // Fork: a draft in Terminal mode opens the other project's draft in Terminal mode too.
-      void openProjectDraft(scopeProjectRef(project.environmentId, project.id), {
+      return openProjectDraft(scopeProjectRef(project.environmentId, project.id), {
         kind: isDraftInTerminalMode(draftId) ? "terminal" : "chat",
       });
     }
@@ -200,7 +200,7 @@ export function DraftHeroHeadline({
       return false;
     }
     pendingScratchRef.current = null;
-    selectProject(project);
+    await selectProject(project);
     return true;
   };
 
@@ -231,7 +231,7 @@ export function DraftHeroHeadline({
         if (!entry || item.value === activeProjectKey) {
           return;
         }
-        selectProject(entry.targetProject);
+        void selectProject(entry.targetProject);
       }}
     >
       <Tooltip>

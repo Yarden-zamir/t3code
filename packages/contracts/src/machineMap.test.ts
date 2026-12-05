@@ -51,6 +51,7 @@ const SHARED_ONLY_SETTINGS: Readonly<Record<SettingScope, ReadonlyArray<string>>
     "keepAwakeWhileAgentsWork",
     "keybindingSync",
     "linkedEnvironmentsEnabled",
+    "mcpGatewayEnabled",
     "mobilePublishedThemes",
     "newWorktreesStartFromOrigin",
     "observability",

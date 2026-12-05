@@ -148,7 +148,8 @@ function SettingsContentLayout() {
   const contentScopeKey =
     pathname === "/settings/diagnostics" ||
     pathname === "/settings/providers" ||
-    pathname === "/settings/machines"
+    pathname === "/settings/machines" ||
+    pathname === "/settings/tools"
       ? environment?.environmentId
       : // Only the scope remounts the page; page params such as `command` keep its state.
         JSON.stringify([search.project, search.machine, search.checkout]);
@@ -194,7 +195,8 @@ function SettingsRouteLayout() {
       singleEnvironment={
         pathname === "/settings/providers" ||
         pathname === "/settings/secrets" ||
-        pathname === "/settings/machines"
+        pathname === "/settings/machines" ||
+        pathname === "/settings/tools"
       }
       deviceOnly={SETTINGS_DEVICE_ONLY_PATHS.has(pathname)}
       onChange={(next) => {
