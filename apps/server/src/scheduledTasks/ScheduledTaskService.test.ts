@@ -407,6 +407,7 @@ const restartAfterInterruptedFixedTimeRun = (options: {
             ScheduledTaskService.layer,
             Layer.mergeAll(
               ManagedPolicy.layerTest(),
+              ServerSettings.layerTest(),
               Layer.mock(ThreadLaunchService.ThreadLaunchService)({
                 launch: (input) =>
                   Ref.update(launches, (all) => [...all, input.initialMessage?.text ?? ""]).pipe(

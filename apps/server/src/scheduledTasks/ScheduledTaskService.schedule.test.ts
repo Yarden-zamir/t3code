@@ -435,6 +435,7 @@ it.effect(
       const layerDependencies = Layer.mergeAll(
         NodeCrypto.layer,
         ManagedPolicy.layerTest(),
+        ServerSettings.layerTest(),
         Layer.mock(Scheduler.Scheduler)({
           register: (name, work) =>
             name !== "scheduled-tasks"
