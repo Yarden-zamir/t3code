@@ -32,6 +32,7 @@ import {
 } from "@t3tools/contracts";
 
 import packageJson from "../../package.json" with { type: "json" };
+import * as PendingUploadOwners from "../assets/PendingUploadOwners.ts";
 import { parseBearerToken } from "../auth/EnvironmentAuth.ts";
 import * as SessionStore from "../auth/SessionStore.ts";
 import * as ServerConfig from "../config.ts";
@@ -1587,7 +1588,7 @@ const layerFeedbackToolkit = toolkitRegistration(McpToolkits.feedback, FeedbackH
 export const layerAttachmentToolkit = toolkitRegistration(
   McpToolkits.attachment,
   AttachmentHandlers.layer,
-);
+).pipe(Layer.provide(PendingUploadOwners.layer));
 
 export const layerPullRequestsToolkit = toolkitRegistration(
   McpToolkits.pullRequests,

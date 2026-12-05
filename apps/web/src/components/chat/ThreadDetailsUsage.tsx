@@ -134,6 +134,7 @@ export function ThreadDetailsUsage({
       title={gt`Usage limits`}
       showHeading={false}
       onContextMenu={(event) => forkUsageMenu(event, usageText)}
+      data-thread-details-compact-rows
     >
       <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
         {resolved?.kind === "pool" ? (
@@ -255,6 +256,7 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
       title={gt`Context window`}
       showHeading={false}
       onContextMenu={(event) => forkUsageMenu(event, `Context: ${usedTokens}`)}
+      data-thread-details-compact-rows
     >
       <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
         <UsageRow
