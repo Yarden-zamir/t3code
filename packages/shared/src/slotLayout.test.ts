@@ -101,13 +101,27 @@ describe("threadCardLayouts settings patch", () => {
     expect(next.threadCardLayouts).toEqual({
       desktop: shorter,
       mobile: DEFAULT_MOBILE_THREAD_CARD_LAYOUT,
+      extension: null,
+    });
+    const withExtension = applyServerSettingsPatch(next, {
+      threadCardLayouts: { extension: shorter },
+    });
+    expect(withExtension.threadCardLayouts).toEqual({
+      desktop: shorter,
+      mobile: DEFAULT_MOBILE_THREAD_CARD_LAYOUT,
+      extension: shorter,
     });
     expect(
-      applyServerSettingsPatch(next, { threadCardLayouts: { desktop: null } }).threadCardLayouts,
-    ).toEqual({ desktop: null, mobile: DEFAULT_MOBILE_THREAD_CARD_LAYOUT });
+      applyServerSettingsPatch(withExtension, { threadCardLayouts: { desktop: null } })
+        .threadCardLayouts,
+    ).toEqual({ desktop: null, mobile: DEFAULT_MOBILE_THREAD_CARD_LAYOUT, extension: shorter });
   });
 
   it("is off by default", () => {
-    expect(DEFAULT_SERVER_SETTINGS.threadCardLayouts).toEqual({ desktop: null, mobile: null });
+    expect(DEFAULT_SERVER_SETTINGS.threadCardLayouts).toEqual({
+      desktop: null,
+      mobile: null,
+      extension: null,
+    });
   });
 });
