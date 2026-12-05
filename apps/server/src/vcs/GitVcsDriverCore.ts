@@ -7162,9 +7162,13 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     yield* Effect.gen(function* () {
       yield* Effect.sleep(Duration.millis(delay));
       const copied = yield* Effect.try({ try: stamp, catch: swapFailed });
-      yield* fileSystem.copyFile(indexPath, copyPath);
-      // Keep the checkout's timestamp so this refresh still re-reads the files stamped in it.
-      yield* fileSystem.utimes(copyPath, checkoutTime, checkoutTime);
+      // An interrupt does not stop Node's copy. Without this, removeWorktree can interrupt the
+      // refresh and then have the copy land in the admin directory while Git deletes it.
+      yield* fileSystem.copyFile(indexPath, copyPath).pipe(
+        // Keep the checkout's timestamp so this refresh still re-reads the files stamped in it.
+        Effect.andThen(fileSystem.utimes(copyPath, checkoutTime, checkoutTime)),
+        Effect.uninterruptible,
+      );
       yield* refresh({ GIT_INDEX_FILE: copyPath });
       // Synchronous, so a busy event loop cannot stretch the time a Git command finds the lock.
       // link fails when the lock exists; once it is ours, release it on any failure.
