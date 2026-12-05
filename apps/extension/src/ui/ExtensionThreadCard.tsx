@@ -316,11 +316,10 @@ export function ExtensionThreadCard({
     ...(card.subagent ? ["Sub-agent"] : []),
   ];
 
+  const showWatch = canToggleThisWatch && watchTarget !== null;
+
   return (
-    <li
-      data-thread-item={`${card.environmentId}:${card.id}`}
-      className="flex list-none items-stretch gap-1.5"
-    >
+    <li data-thread-item={`${card.environmentId}:${card.id}`} className="list-none">
       <div
         role="button"
         tabIndex={0}
@@ -333,11 +332,37 @@ export function ExtensionThreadCard({
             onOpenUrl(threadHref);
           }
         }}
-        className={`${THREAD_CARD_SURFACE_CLASS} ${highlighted ? THREAD_CARD_ACTIVE_CLASS : THREAD_CARD_IDLE_CLASS} flex-1`}
+        className={`${THREAD_CARD_SURFACE_CLASS} ${highlighted ? THREAD_CARD_ACTIVE_CLASS : THREAD_CARD_IDLE_CLASS}`}
       >
         <ThreadCardLayoutContent layout={layout} nodes={nodes} />
-        {secondaryTags.length > 0 || card.archived ? (
+        {secondaryTags.length > 0 || card.archived || showWatch ? (
           <div className="flex flex-wrap items-center gap-1.5 px-(--sidebar-row-content-inset) pb-1.5 text-[11px] text-muted-foreground">
+            {showWatch ? (
+              <button
+                type="button"
+                disabled={watchBusy}
+                onClick={(event) => void handleWatchClick(event)}
+                onKeyDown={(event) => event.stopPropagation()}
+                aria-pressed={watchTarget.watching}
+                aria-label={
+                  watchTarget.watching
+                    ? "Stop waking this thread on changes"
+                    : "Wake this thread when this item changes"
+                }
+                className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
+                  watchTarget.watching
+                    ? "border-info/50 bg-info/10 text-info hover:bg-info/20"
+                    : "border-border/70 bg-card text-foreground hover:bg-muted"
+                }`}
+              >
+                {watchTarget.watching ? (
+                  <EyeIcon aria-hidden className="size-3" />
+                ) : (
+                  <EyeOffIcon aria-hidden className="size-3" />
+                )}
+                {watchTarget.watching ? "Watching" : "Watch"}
+              </button>
+            ) : null}
             {card.archived ? (
               <span className="inline-flex items-center gap-0.5">
                 <ArchiveIcon aria-hidden className="size-3" />
@@ -358,34 +383,6 @@ export function ExtensionThreadCard({
           <p className="mt-1 px-2.5 pb-1 text-[10px] text-error">{watchError}</p>
         ) : null}
       </div>
-
-      {canToggleThisWatch && watchTarget ? (
-        <button
-          type="button"
-          disabled={watchBusy}
-          onClick={(event) => void handleWatchClick(event)}
-          aria-label={
-            watchTarget.watching ? "Stop watching in this thread" : "Watch in this thread"
-          }
-          className={`inline-flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-md border px-2 text-[11px] font-medium transition-colors ${
-            watchTarget.watching
-              ? "border-info/50 bg-info/10 text-info hover:bg-info/20"
-              : "border-border bg-card text-foreground hover:bg-muted"
-          }`}
-        >
-          {watchTarget.watching ? (
-            <>
-              <EyeOffIcon aria-hidden className="size-3.5" />
-              <span>Watching</span>
-            </>
-          ) : (
-            <>
-              <EyeIcon aria-hidden className="size-3.5" />
-              <span>Watch</span>
-            </>
-          )}
-        </button>
-      ) : null}
     </li>
   );
 }

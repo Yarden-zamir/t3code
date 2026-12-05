@@ -121,25 +121,12 @@ function hostnameOfUrl(rawUrl: string | null | undefined): string | null {
   }
 }
 
-function isoString(value: unknown): string | null {
-  if (typeof value === "string") return value;
-  if (value !== null && typeof value === "object" && "epochMillis" in value) {
-    const millis = (value as { readonly epochMillis: number }).epochMillis;
-    if (Number.isFinite(millis)) return DateTime.formatIso(DateTime.makeUnsafe(millis));
-  }
-  return null;
+function isoString(value: DateTime.Utc | null | undefined): string | null {
+  return value ? DateTime.formatIso(value) : null;
 }
 
-function toEpochMs(value: unknown): number {
-  if (typeof value === "string") {
-    const parsed = Date.parse(value);
-    return Number.isFinite(parsed) ? parsed : 0;
-  }
-  if (value !== null && typeof value === "object" && "epochMillis" in value) {
-    const millis = (value as { readonly epochMillis: number }).epochMillis;
-    return Number.isFinite(millis) ? millis : 0;
-  }
-  return 0;
+function toEpochMs(value: DateTime.Utc | null | undefined): number {
+  return value ? DateTime.toEpochMillis(value) : 0;
 }
 
 function isSubagentOrHiddenThread(thread: OrchestrationV2ThreadShell): boolean {
@@ -282,7 +269,7 @@ function buildThreadCard(input: {
 }): BrowserExtensionThreadCard {
   const { thread, projectCtx, environment } = input;
   const derived = deriveThreadCardStatus(thread);
-  const createdAt = isoString(thread.createdAt) ?? DateTime.formatIso(DateTime.makeUnsafe(0));
+  const createdAt = DateTime.formatIso(thread.createdAt);
   const updatedAt = isoString(thread.updatedAt) ?? createdAt;
   const activityMs = Math.max(
     toEpochMs(thread.updatedAt),
@@ -356,7 +343,7 @@ function buildThreadCard(input: {
     messageCount: thread.visibleItemCount > 0 ? thread.visibleItemCount : null,
     lastError: derived.status === "failed" ? (thread.lastError ?? null) : null,
     limitResetAt:
-      thread.lastErrorClass === "usage_limit" ? isoString(thread.usageLimitResetAt) : null,
+      thread.lastErrorClass === "usage_limit" ? (thread.usageLimitResetAt ?? null) : null,
     providerIds: providerIdsForThread(thread),
     pullRequests,
     issues,

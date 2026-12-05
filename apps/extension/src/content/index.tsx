@@ -98,6 +98,17 @@ async function handleToggleWatch(
   await refreshCurrentPage();
 }
 
+let extensionStyleSheet: CSSStyleSheet | null = null;
+
+// One parsed sheet shared by every panel, badge and action mount on the page.
+function sharedStyleSheet(): CSSStyleSheet {
+  if (!extensionStyleSheet) {
+    extensionStyleSheet = new CSSStyleSheet();
+    extensionStyleSheet.replaceSync(extensionCssText);
+  }
+  return extensionStyleSheet;
+}
+
 function createShadowMount(
   hostTag: "div" | "span",
   attrName: string,
@@ -116,9 +127,7 @@ function createShadowMount(
   }
   // Closed shadow root keeps rendered thread metadata inaccessible to host page scripts.
   const shadow = host.attachShadow({ mode: "closed" });
-  const style = document.createElement("style");
-  style.textContent = extensionCssText;
-  shadow.appendChild(style);
+  shadow.adoptedStyleSheets = [sharedStyleSheet()];
   const container = document.createElement("div");
   shadow.appendChild(container);
   const root = createRoot(container);
