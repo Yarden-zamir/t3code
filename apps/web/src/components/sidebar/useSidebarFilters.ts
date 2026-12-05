@@ -26,7 +26,7 @@ import {
   type SidebarFilterField,
   sidebarProjectGroupMemberKeys,
 } from "../filters/sidebarFilters.logic";
-import { filterSidebarV2VisibleThreads } from "../Sidebar.logic";
+import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
 
 export type StoredSidebarFilterField = StoredSidebarFilter["field"];
 
@@ -46,11 +46,9 @@ export function useSidebarFilters<Group extends SidebarProjectSnapshot>(input: {
 }) {
   const { unsortedProjectGroups, projectGroups, projectGroupingSettings } = input;
   // Counts cover the threads the sidebar lists: no archived threads and no subagents.
-  const listedThreads = filterSidebarV2VisibleThreads(
-    input.threads,
-    null,
-    useDelegatedUnderParent(),
-  );
+  const listedThreads = filterVisibleThreadListThreads(input.threads, {
+    delegatedUnderParent: useDelegatedUnderParent(),
+  });
   const ownerFilterEnabled = useClientSettings((s) => s.pullRequestFilters);
   const savedFilters = useClientSettings((s) => s.sidebarFilters);
   const storedFilters = ownerFilterEnabled
