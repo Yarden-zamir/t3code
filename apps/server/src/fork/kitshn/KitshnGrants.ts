@@ -445,6 +445,10 @@ const make = Effect.gen(function* () {
           peerOrigins = new Set(peerOriginsOf(event.peers));
         });
       }
+      // The id comes from `register` alone, so a rename before the first connection has no machine.
+      if (event.type === "machine-changed" && machine !== null) {
+        return setMachine({ id: machine.id, name: event.machineName });
+      }
       return Effect.void;
     }),
     Effect.forever,
