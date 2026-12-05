@@ -125,7 +125,7 @@ import {
   ThreadSearchPullRequestNumber,
 } from "../ThreadStatusIndicators";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "../Sidebar.snooze";
-import { ShortcutHint, ShortcutTrigger } from "../focusLevels/ShortcutHint";
+import { ShortcutHint, ShortcutSharedTrigger } from "../focusLevels/ShortcutHint";
 import { resolveThreadCardInfo } from "@t3tools/client-runtime/thread-card-info";
 import { slotLayoutHeightPx } from "../SlotLayoutView";
 import {
@@ -142,6 +142,7 @@ import {
   ThreadCardProjectLabel,
   ThreadCardStatusBadge,
   threadCardStatusLabelProps,
+  SIDEBAR_TOOLTIP_DELAY_MS,
 } from "./threadCardParts";
 import { useThreadShell } from "../../state/entities";
 import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
@@ -161,7 +162,6 @@ import { namedClipboardTarget, writeTextToClipboard } from "../../hooks/useCopyT
 import { Kbd } from "../ui/kbd";
 import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { PreviewCard, PreviewCardTrigger } from "../ui/preview-card";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
   SidebarThreadHostPressureIcon,
   SidebarThreadHostPressureLine,
@@ -206,14 +206,17 @@ function compactSidebarTimeLabel(timestamp: string, nowMs: number, resolve: Mess
 
 function PendingSyncLabel() {
   return (
-    <Tooltip>
-      <TooltipTrigger render={<span />}>
-        <T>Pending</T>
-      </TooltipTrigger>
-      <TooltipPopup side="top">
-        <T>Waiting to sync with its environment</T>
-      </TooltipPopup>
-    </Tooltip>
+    <SharedTooltipTrigger
+      render={<span />}
+      delay={SIDEBAR_TOOLTIP_DELAY_MS}
+      label={
+        <>
+          <T>Waiting to sync with its environment</T>
+        </>
+      }
+    >
+      <T>Pending</T>
+    </SharedTooltipTrigger>
   );
 }
 
@@ -566,30 +569,31 @@ function SnoozeMenuButton(props: {
     : [];
   return (
     <Menu open={open} onOpenChange={onOpenChange}>
-      <Tooltip>
-        <ShortcutTrigger
-          command={props.shortcutCommand}
-          render={
-            <MenuTrigger
-              render={
-                <button
-                  type="button"
-                  aria-label={gt`Snooze thread`}
-                  onClick={(event) => event.stopPropagation()}
-                  onDoubleClick={(event) => event.stopPropagation()}
-                  className="inline-flex h-full cursor-pointer items-center gap-0.5 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
-                />
-              }
-            />
-          }
-        >
-          <ClockIcon className="size-3" />
-        </ShortcutTrigger>
-        <TooltipPopup>
-          <T>Snooze thread</T>
-          <ShortcutHint command={props.shortcutCommand} />
-        </TooltipPopup>
-      </Tooltip>
+      <ShortcutSharedTrigger
+        command={props.shortcutCommand}
+        render={
+          <MenuTrigger
+            render={
+              <button
+                type="button"
+                aria-label={gt`Snooze thread`}
+                onClick={(event) => event.stopPropagation()}
+                onDoubleClick={(event) => event.stopPropagation()}
+                className="inline-flex h-full cursor-pointer items-center gap-0.5 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
+              />
+            }
+          />
+        }
+        delay={SIDEBAR_TOOLTIP_DELAY_MS}
+        label={
+          <>
+            <T>Snooze thread</T>
+            <ShortcutHint command={props.shortcutCommand} />
+          </>
+        }
+      >
+        <ClockIcon className="size-3" />
+      </ShortcutSharedTrigger>
       <MenuPopup side="bottom" align="end">
         {presets.map((preset) => (
           <MenuItem
@@ -1461,54 +1465,56 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     />
   );
   const draftIndicator = hasUnsentDraft ? (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <span
-            role="img"
-            aria-label={gt`Unsent draft`}
-            data-testid={`sidebar-draft-indicator-${thread.id}`}
-            className="inline-flex shrink-0 items-center"
-          />
-        }
-      >
-        <SquarePenIcon aria-hidden className={draftPenClassName} />
-      </TooltipTrigger>
-      <TooltipPopup side="top">
-        <T>Unsent draft</T>
-      </TooltipPopup>
-    </Tooltip>
+    <SharedTooltipTrigger
+      render={
+        <span
+          role="img"
+          aria-label={gt`Unsent draft`}
+          data-testid={`sidebar-draft-indicator-${thread.id}`}
+          className="inline-flex shrink-0 items-center"
+        />
+      }
+      delay={SIDEBAR_TOOLTIP_DELAY_MS}
+      label={
+        <>
+          <T>Unsent draft</T>
+        </>
+      }
+    >
+      <SquarePenIcon aria-hidden className={draftPenClassName} />
+    </SharedTooltipTrigger>
   ) : null;
   const showPin =
     props.isPinned && (!sortable?.isDragging || (props.dragOverPinned && props.dropVerb === null));
   const pinIndicator = showPin ? (
     props.pinningSupported && canOperateThread && !sortable?.isDragging ? (
-      <Tooltip>
-        <ShortcutTrigger
-          command={props.isActive ? "thread.pin" : null}
-          render={
-            <button
-              type="button"
-              aria-label={gt`Unpin thread`}
-              onClick={handleUnpinClick}
-              className="group/unpin inline-flex cursor-pointer items-center rounded-sm text-muted-foreground/65 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            />
-          }
-        >
-          <PinIcon
-            aria-hidden
-            className="size-3 shrink-0 group-hover/unpin:hidden group-focus-visible/unpin:hidden"
+      <ShortcutSharedTrigger
+        command={props.isActive ? "thread.pin" : null}
+        render={
+          <button
+            type="button"
+            aria-label={gt`Unpin thread`}
+            onClick={handleUnpinClick}
+            className="group/unpin inline-flex cursor-pointer items-center rounded-sm text-muted-foreground/65 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           />
-          <PinOffIcon
-            aria-hidden
-            className="hidden size-3 shrink-0 group-hover/unpin:block group-focus-visible/unpin:block"
-          />
-        </ShortcutTrigger>
-        <TooltipPopup>
-          <T>Unpin thread</T>
-          <ShortcutHint command={props.isActive ? "thread.pin" : null} />
-        </TooltipPopup>
-      </Tooltip>
+        }
+        delay={SIDEBAR_TOOLTIP_DELAY_MS}
+        label={
+          <>
+            <T>Unpin thread</T>
+            <ShortcutHint command={props.isActive ? "thread.pin" : null} />
+          </>
+        }
+      >
+        <PinIcon
+          aria-hidden
+          className="size-3 shrink-0 group-hover/unpin:hidden group-focus-visible/unpin:hidden"
+        />
+        <PinOffIcon
+          aria-hidden
+          className="hidden size-3 shrink-0 group-hover/unpin:block group-focus-visible/unpin:block"
+        />
+      </ShortcutSharedTrigger>
     ) : (
       <PinIcon aria-label={gt`Pinned`} role="img" className={THREAD_CARD_PIN_CLASS} />
     )
@@ -1518,159 +1524,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     <SidebarThreadHostPressureIcon environmentId={thread.environmentId} threadId={thread.id} />
   );
 
-  // A time that ends the top line sits in the status slot, where hover swaps it for row controls.
-  // Read from the layout: agents folded in from another line join after it. A fork card layout
-  // keeps its own status slot.
-  const slotTime = props.layout.top.at(-1)?.id === "time" ? props.layout.top.at(-1) : undefined;
-  const timeInStatusSlot = cardLayout !== null || slotTime !== undefined;
-  // A hidden time leaves the status in the corner, so a status never goes missing.
-  const statusInSlot = timeInStatusSlot || props.layout.hidden.some((token) => token.id === "time");
-  // The status takes the time's place, wherever the layout puts the time.
-  const statusNode = pendingSync ? (
-    <PendingSyncLabel />
-  ) : topStatus ? (
-    isWokeStatus ? (
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <button
-              type="button"
-              aria-label={gt`Dismiss Woke notification`}
-              onClick={handleAcknowledgeWokeClick}
-              className={cn(
-                "inline-flex cursor-pointer items-center gap-1 rounded-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                topStatus.className,
-              )}
-            >
-              <AlarmClockIcon aria-hidden className="size-4 shrink-0" />
-              <span role="status">{topStatus.label}</span>
-            </button>
-          }
-        />
-        <TooltipPopup side="top">
-          <T>Dismiss Woke notification</T>
-        </TooltipPopup>
-      </Tooltip>
-    ) : (
-      <ThreadCardStatusBadge
-        status={topStatus}
-        trailing={
-          status === "preparing" || status === "working" ? (
-            <span aria-hidden>
-              <WorkingDuration
-                environmentId={thread.environmentId}
-                startedAt={resolveWorkingStartedAt(thread)}
-              />
-            </span>
-          ) : status === "waiting" ? (
-            <span aria-hidden>
-              <WorkingDuration
-                environmentId={thread.environmentId}
-                startedAt={thread.latestRun?.completedAt ?? null}
-              />
-            </span>
-          ) : null
-        }
-      />
-    )
-  ) : null;
-  const activityTime = <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />;
-
-  const statusSlot = sortable?.isDragging ? (
-    dragDestination
-  ) : (
-    <span
-      className={cn(
-        "group/sidebar-status-slot relative ml-auto flex h-5 shrink-0 items-stretch justify-end text-xs",
-        // Room for the time or status only when the slot shows one.
-        statusInSlot && "min-w-8",
-        props.sweepAction !== null && "hidden",
-        jumpHintLabel && JUMP_HINT_SLOT_CLASS_NAME,
-      )}
-    >
-      <span
-        {...threadCardStatusLabelProps(topStatus ?? null)}
-        className={cn(
-          isWokeStatus && statusInSlot && !pendingSync
-            ? "pointer-events-auto"
-            : cn(
-                "pointer-events-none group-has-[:focus-visible]/sidebar-status-slot:absolute group-has-[:focus-visible]/sidebar-status-slot:right-0 group-has-[:focus-visible]/sidebar-status-slot:opacity-0 group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0 group-any-hover/sidebar-row:opacity-0",
-                // The open menu takes the row's hover, so it holds the label where hover
-                // put it. A Woke label stays in the layout, or the buttons slide from
-                // under the pointer.
-                snoozeMenuOpen && "absolute right-0 opacity-0",
-              ),
-          THREAD_CARD_STATUS_LABEL_CLASS,
-        )}
-      >
-        {statusInSlot && statusNode !== null ? statusNode : timeInStatusSlot ? activityTime : null}
-      </span>
-      {props.settlementSupported || showSnoozeButton || hasUnsentDraft ? (
-        <span
-          className={cn(
-            // Mouse clicks leave Settle focused; focus-within would pin controls over
-            // the status label after the pointer leaves. Use focus-visible instead.
-            "pointer-events-none absolute inset-y-0 right-0 flex items-stretch opacity-0 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:static has-[:focus-visible]:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:static group-any-hover/sidebar-row:opacity-100",
-            snoozeMenuOpen && "pointer-events-auto static opacity-100",
-          )}
-        >
-          {hasUnsentDraft ? (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <button
-                    type="button"
-                    aria-label={gt`Discard draft`}
-                    onClick={handleDiscardDraftClick}
-                    className="inline-flex cursor-pointer items-center rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
-                  />
-                }
-              >
-                <XIcon className="size-3.5" />
-              </TooltipTrigger>
-              <TooltipPopup side="top">
-                <T>Discard draft</T>
-              </TooltipPopup>
-            </Tooltip>
-          ) : null}
-          {showSnoozeButton ? (
-            <SnoozeMenuButton
-              open={snoozeMenuOpen}
-              onOpenChange={setSnoozeMenuOpen}
-              onSnooze={handleSnoozePreset}
-              timestampFormat={props.timestampFormat}
-              environmentId={thread.environmentId}
-              shortcutCommand={props.isActive ? "thread.snooze" : null}
-            />
-          ) : null}
-          {props.settlementSupported ? (
-            <Tooltip>
-              <ShortcutTrigger
-                command={props.isActive ? "thread.settle" : null}
-                render={
-                  <button
-                    type="button"
-                    aria-label={gt`Settle thread`}
-                    onClick={handleSettleClick}
-                    onPointerDown={handleActionPointerDown}
-                    className="-mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
-                  />
-                }
-              >
-                <CheckIcon className="size-3.5" />
-                <T>Settle</T>
-              </ShortcutTrigger>
-              <TooltipPopup side="right">
-                <T>Settle thread</T>
-                <ShortcutHint command={props.isActive ? "thread.settle" : null} />
-              </TooltipPopup>
-            </Tooltip>
-          ) : null}
-        </span>
-      ) : null}
-      {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
-    </span>
-  );
   const sweepDestination = props.sweepAction !== null ? dragDestination : null;
   const titleNode = (
     <>
@@ -1780,6 +1633,163 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {runningSubagents}
       </SharedTooltipTrigger>
     ) : null;
+  // A time that ends the top line sits in the status slot, where hover swaps it for row controls.
+  // Read from the layout: agents folded in from another line join after it. A fork card layout
+  // keeps its own status slot.
+  const slotTime = props.layout.top.at(-1)?.id === "time" ? props.layout.top.at(-1) : undefined;
+  const timeInStatusSlot = cardLayout !== null || slotTime !== undefined;
+  // A hidden time leaves the status in the corner, so a status never goes missing.
+  const statusInSlot = timeInStatusSlot || props.layout.hidden.some((token) => token.id === "time");
+  // The status takes the time's place, wherever the layout puts the time.
+  const statusNode = pendingSync ? (
+    <PendingSyncLabel />
+  ) : topStatus ? (
+    isWokeStatus ? (
+      <SharedTooltipTrigger
+        render={
+          <button
+            type="button"
+            aria-label={gt`Dismiss Woke notification`}
+            onClick={handleAcknowledgeWokeClick}
+            className={cn(
+              "inline-flex cursor-pointer items-center gap-1 rounded-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              topStatus.className,
+            )}
+          >
+            <AlarmClockIcon aria-hidden className="size-4 shrink-0" />
+            <span role="status">{topStatus.label}</span>
+          </button>
+        }
+        delay={SIDEBAR_TOOLTIP_DELAY_MS}
+        label={
+          <>
+            <T>Dismiss Woke notification</T>
+          </>
+        }
+      />
+    ) : (
+      <ThreadCardStatusBadge
+        status={topStatus}
+        trailing={
+          status === "preparing" || status === "working" ? (
+            <span aria-hidden>
+              <WorkingDuration
+                environmentId={thread.environmentId}
+                startedAt={resolveWorkingStartedAt(thread)}
+              />
+            </span>
+          ) : status === "waiting" ? (
+            <span aria-hidden>
+              <WorkingDuration
+                environmentId={thread.environmentId}
+                startedAt={thread.latestRun?.completedAt ?? null}
+              />
+            </span>
+          ) : null
+        }
+      />
+    )
+  ) : null;
+  const activityTime = <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />;
+
+  const statusSlot = sortable?.isDragging ? (
+    dragDestination
+  ) : (
+    <span
+      className={cn(
+        "group/sidebar-status-slot relative ml-auto flex h-5 shrink-0 items-stretch justify-end text-xs",
+        // Room for the time or status only when the slot shows one.
+        statusInSlot && "min-w-8",
+        props.sweepAction !== null && "hidden",
+        jumpHintLabel && JUMP_HINT_SLOT_CLASS_NAME,
+      )}
+    >
+      <span
+        {...threadCardStatusLabelProps(topStatus ?? null)}
+        className={cn(
+          isWokeStatus && statusInSlot && !pendingSync
+            ? "pointer-events-auto"
+            : cn(
+                "pointer-events-none group-has-[:focus-visible]/sidebar-status-slot:absolute group-has-[:focus-visible]/sidebar-status-slot:right-0 group-has-[:focus-visible]/sidebar-status-slot:opacity-0 group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0 group-any-hover/sidebar-row:opacity-0",
+                // The open menu takes the row's hover, so it holds the label where hover
+                // put it. A Woke label stays in the layout, or the buttons slide from
+                // under the pointer.
+                snoozeMenuOpen && "absolute right-0 opacity-0",
+              ),
+          THREAD_CARD_STATUS_LABEL_CLASS,
+        )}
+      >
+        {statusInSlot && statusNode !== null ? statusNode : timeInStatusSlot ? activityTime : null}
+      </span>
+      {props.settlementSupported || showSnoozeButton || hasUnsentDraft ? (
+        <span
+          className={cn(
+            // Mouse clicks leave Settle focused; focus-within would pin controls over
+            // the status label after the pointer leaves. Use focus-visible instead.
+            "pointer-events-none absolute inset-y-0 right-0 flex items-stretch opacity-0 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:static has-[:focus-visible]:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:static group-any-hover/sidebar-row:opacity-100",
+            snoozeMenuOpen && "pointer-events-auto static opacity-100",
+          )}
+        >
+          {hasUnsentDraft ? (
+            <SharedTooltipTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label={gt`Discard draft`}
+                  onClick={handleDiscardDraftClick}
+                  className="inline-flex cursor-pointer items-center rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
+                />
+              }
+              delay={SIDEBAR_TOOLTIP_DELAY_MS}
+              label={
+                <>
+                  <T>Discard draft</T>
+                </>
+              }
+            >
+              <XIcon className="size-3.5" />
+            </SharedTooltipTrigger>
+          ) : null}
+          {showSnoozeButton ? (
+            <SnoozeMenuButton
+              open={snoozeMenuOpen}
+              onOpenChange={setSnoozeMenuOpen}
+              onSnooze={handleSnoozePreset}
+              timestampFormat={props.timestampFormat}
+              environmentId={thread.environmentId}
+              shortcutCommand={props.isActive ? "thread.snooze" : null}
+            />
+          ) : null}
+          {props.settlementSupported ? (
+            <ShortcutSharedTrigger
+              command={props.isActive ? "thread.settle" : null}
+              render={
+                <button
+                  type="button"
+                  aria-label={gt`Settle thread`}
+                  onClick={handleSettleClick}
+                  onPointerDown={handleActionPointerDown}
+                  className="-mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
+                />
+              }
+              side="right"
+              delay={SIDEBAR_TOOLTIP_DELAY_MS}
+              label={
+                <>
+                  <T>Settle thread</T>
+                  <ShortcutHint command={props.isActive ? "thread.settle" : null} />
+                </>
+              }
+            >
+              <CheckIcon className="size-3.5" />
+              <T>Settle</T>
+            </ShortcutSharedTrigger>
+          ) : null}
+        </span>
+      ) : null}
+      {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
+    </span>
+  );
   const itemNode = (token: SidebarRowToken): ReactNode => {
     switch (token.id) {
       case "projectIcon":
@@ -2052,26 +2062,27 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         {props.snoozeWakeLabelText}
                       </span>
                     ) : (inFolder ? isWokeStatus : isWoke) ? (
-                      <Tooltip>
-                        <TooltipTrigger
-                          render={
-                            <button
-                              type="button"
-                              aria-label={gt`Dismiss Woke notification`}
-                              onClick={handleAcknowledgeWokeClick}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded-sm text-xs font-medium text-warning-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                            >
-                              <AlarmClockIcon aria-hidden className="size-3" />
-                              <span role="status">
-                                <T context="thread status: woke from snooze">Woke</T>
-                              </span>
-                            </button>
-                          }
-                        />
-                        <TooltipPopup side="top">
-                          <T>Dismiss Woke notification</T>
-                        </TooltipPopup>
-                      </Tooltip>
+                      <SharedTooltipTrigger
+                        render={
+                          <button
+                            type="button"
+                            aria-label={gt`Dismiss Woke notification`}
+                            onClick={handleAcknowledgeWokeClick}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-sm text-xs font-medium text-warning-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                          >
+                            <AlarmClockIcon aria-hidden className="size-3" />
+                            <span role="status">
+                              <T context="thread status: woke from snooze">Woke</T>
+                            </span>
+                          </button>
+                        }
+                        delay={SIDEBAR_TOOLTIP_DELAY_MS}
+                        label={
+                          <>
+                            <T>Dismiss Woke notification</T>
+                          </>
+                        }
+                      />
                     ) : inFolder && topStatus ? (
                       // Folder rows have no status line, so the status takes the time slot.
                       <span className="text-xs">
@@ -2091,41 +2102,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   </span>
                   {variantAction === "unsnooze" ? (
                     !props.snoozeSupported ? null : (
-                      <Tooltip>
-                        <ShortcutTrigger
-                          command={props.isActive ? "thread.snooze" : null}
-                          render={
-                            <button
-                              type="button"
-                              aria-label={gt`Wake thread now`}
-                              onClick={handleUnsnoozeClick}
-                              onPointerDown={handleActionPointerDown}
-                              className={cn(
-                                "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                                isWoke && "group-any-hover/sidebar-row:static",
-                              )}
-                            />
-                          }
-                        >
-                          <AlarmClockOffIcon className="mb-px size-3" />
-                        </ShortcutTrigger>
-                        <TooltipPopup>
-                          <T>Wake thread now</T>
-                          <ShortcutHint command={props.isActive ? "thread.snooze" : null} />
-                        </TooltipPopup>
-                      </Tooltip>
-                    )
-                  ) : !props.settlementSupported &&
-                    (variantAction === "unsettle" || !showSnoozeButton) ? null : variantAction ===
-                    "unsettle" ? (
-                    <Tooltip>
-                      <ShortcutTrigger
-                        command={props.isActive ? "thread.settle" : null}
+                      <ShortcutSharedTrigger
+                        command={props.isActive ? "thread.snooze" : null}
                         render={
                           <button
                             type="button"
-                            aria-label={gt`Un-settle thread`}
-                            onClick={handleUnsettleClick}
+                            aria-label={gt`Wake thread now`}
+                            onClick={handleUnsnoozeClick}
                             onPointerDown={handleActionPointerDown}
                             className={cn(
                               "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
@@ -2133,14 +2116,45 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                             )}
                           />
                         }
+                        delay={SIDEBAR_TOOLTIP_DELAY_MS}
+                        label={
+                          <>
+                            <T>Wake thread now</T>
+                            <ShortcutHint command={props.isActive ? "thread.snooze" : null} />
+                          </>
+                        }
                       >
-                        <Undo2Icon className="mb-px size-3.5" />
-                      </ShortcutTrigger>
-                      <TooltipPopup side="right">
-                        <T>Un-settle thread</T>
-                        <ShortcutHint command={props.isActive ? "thread.settle" : null} />
-                      </TooltipPopup>
-                    </Tooltip>
+                        <AlarmClockOffIcon className="mb-px size-3" />
+                      </ShortcutSharedTrigger>
+                    )
+                  ) : !props.settlementSupported &&
+                    (variantAction === "unsettle" || !showSnoozeButton) ? null : variantAction ===
+                    "unsettle" ? (
+                    <ShortcutSharedTrigger
+                      command={props.isActive ? "thread.settle" : null}
+                      render={
+                        <button
+                          type="button"
+                          aria-label={gt`Un-settle thread`}
+                          onClick={handleUnsettleClick}
+                          onPointerDown={handleActionPointerDown}
+                          className={cn(
+                            "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
+                            isWoke && "group-any-hover/sidebar-row:static",
+                          )}
+                        />
+                      }
+                      side="right"
+                      delay={SIDEBAR_TOOLTIP_DELAY_MS}
+                      label={
+                        <>
+                          <T>Un-settle thread</T>
+                          <ShortcutHint command={props.isActive ? "thread.settle" : null} />
+                        </>
+                      }
+                    >
+                      <Undo2Icon className="mb-px size-3.5" />
+                    </ShortcutSharedTrigger>
                   ) : (
                     <span
                       className={cn(
@@ -2161,24 +2175,26 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         />
                       ) : null}
                       {props.settlementSupported ? (
-                        <Tooltip>
-                          <TooltipTrigger
-                            render={
-                              <button
-                                type="button"
-                                aria-label={gt`Settle thread`}
-                                onClick={handleSettleClick}
-                                onPointerDown={handleActionPointerDown}
-                                className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-2 text-xs text-muted-foreground hover:text-foreground"
-                              />
-                            }
-                          >
-                            <CheckIcon className="size-3" />
-                          </TooltipTrigger>
-                          <TooltipPopup side="right">
-                            <T>Settle thread</T>
-                          </TooltipPopup>
-                        </Tooltip>
+                        <SharedTooltipTrigger
+                          render={
+                            <button
+                              type="button"
+                              aria-label={gt`Settle thread`}
+                              onClick={handleSettleClick}
+                              onPointerDown={handleActionPointerDown}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-2 text-xs text-muted-foreground hover:text-foreground"
+                            />
+                          }
+                          side="right"
+                          delay={SIDEBAR_TOOLTIP_DELAY_MS}
+                          label={
+                            <>
+                              <T>Settle thread</T>
+                            </>
+                          }
+                        >
+                          <CheckIcon className="size-3" />
+                        </SharedTooltipTrigger>
                       ) : null}
                     </span>
                   )}

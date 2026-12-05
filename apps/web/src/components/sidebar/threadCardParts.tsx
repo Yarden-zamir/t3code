@@ -20,7 +20,7 @@ import { formatRelativeTimeLabel, formatShortTimestamp } from "../../timestampFo
 import { runtimeModeConfig } from "../chat/runtimeModeConfig";
 import { SlotLayoutView } from "../SlotLayoutView";
 import { MiddleTruncate } from "../ui/middle-truncate";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 /**
  * Presentational parts of the sidebar thread card. The sidebar row and the
@@ -44,6 +44,8 @@ export const THREAD_CARD_TITLE_CLASS =
 export const THREAD_CARD_STATUS_LABEL_CLASS =
   "flex items-center self-center justify-self-end tabular-nums text-secondary-label";
 export const THREAD_CARD_PIN_CLASS = "size-3 shrink-0 text-muted-foreground/65";
+/** Fork: sidebar row tooltips open after 150 ms, faster than the shared tooltip's default. */
+export const SIDEBAR_TOOLTIP_DELAY_MS = 150;
 
 type ThreadCardStatusIcon =
   | "connection"
@@ -234,24 +236,23 @@ function ThreadCardMeta(props: {
   const Icon = props.icon;
   const label = useMessages()(props.label);
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <span
-            role="img"
-            aria-label={label}
-            className={cn(
-              "inline-flex min-w-0 shrink-0 items-center gap-0.5 text-muted-foreground",
-              props.className,
-            )}
-          />
-        }
-      >
-        <Icon aria-hidden className="size-3 shrink-0" />
-        {props.text === undefined ? null : <span className="truncate">{props.text}</span>}
-      </TooltipTrigger>
-      <TooltipPopup side="top">{label}</TooltipPopup>
-    </Tooltip>
+    <SharedTooltipTrigger
+      render={
+        <span
+          role="img"
+          aria-label={label}
+          className={cn(
+            "inline-flex min-w-0 shrink-0 items-center gap-0.5 text-muted-foreground",
+            props.className,
+          )}
+        />
+      }
+      delay={SIDEBAR_TOOLTIP_DELAY_MS}
+      label={label}
+    >
+      <Icon aria-hidden className="size-3 shrink-0" />
+      {props.text === undefined ? null : <span className="truncate">{props.text}</span>}
+    </SharedTooltipTrigger>
   );
 }
 
@@ -323,14 +324,13 @@ export function threadCardInfoNodes(input: {
       ),
     error:
       info.error === null ? null : (
-        <Tooltip>
-          <TooltipTrigger
-            render={<span className="min-w-0 max-w-[50%] shrink truncate text-error" />}
-          >
-            {info.error}
-          </TooltipTrigger>
-          <TooltipPopup side="top">{info.error}</TooltipPopup>
-        </Tooltip>
+        <SharedTooltipTrigger
+          render={<span className="min-w-0 max-w-[50%] shrink truncate text-error" />}
+          delay={SIDEBAR_TOOLTIP_DELAY_MS}
+          label={info.error}
+        >
+          {info.error}
+        </SharedTooltipTrigger>
       ),
     unread: input.unread ? (
       <span role="img" aria-label="Unread" className="size-1.5 shrink-0 rounded-full bg-primary" />
