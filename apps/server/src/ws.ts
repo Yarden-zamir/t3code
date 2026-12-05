@@ -373,7 +373,7 @@ export const withLateConfigDiscovery = <E, R>(
   config: ClientServerConfig,
   liveUpdates: Stream.Stream<ServerConfigStreamEvent, E, R>,
   launcher: EditorDiscovery,
-  remoteOpenTargets: RemoteOpenTargets.RemoteOpenTargets["Service"],
+  remoteOpenTargets: Pick<RemoteOpenTargets.RemoteOpenTargets["Service"], "resolveTargets">,
   directEndpoints: Pick<DirectEndpoints.DirectEndpoints["Service"], "resolve">,
 ) => {
   const lateEditorConfig = Stream.fromEffect(launcher.resolveAvailableEditors()).pipe(
@@ -456,7 +456,7 @@ export const withLateConfigDiscovery = <E, R>(
 
 // Discoveries run side by side so the slowest one, not their sum, bounds the
 // server config snapshot. Each degrades on timeout rather than failing it.
-export const resolveOpenDiscoveryForConfig = <T, D, E1, R1, E2, R2, E3, R3, E4, R4>(discovery: {
+const resolveOpenDiscoveryForConfig = <T, D, E1, R1, E2, R2, E3, R3, E4, R4>(discovery: {
   readonly editors: Effect.Effect<ReadonlyArray<EditorId>, E1, R1>;
   readonly fileManagerRevealKind: Effect.Effect<FileManagerRevealKind | undefined, E2, R2>;
   readonly remoteOpenTargets: Effect.Effect<ReadonlyArray<T>, E3, R3>;
@@ -3986,14 +3986,12 @@ export const layerWsRpc = (
                 initialConfig,
                 liveUpdates,
                 {
-                  // The snapshot may hold stale editors from an expired cache; deliver its refresh.
+                  // The snapshot may hold stale editors or targets from an expired cache; deliver its refresh.
                   resolveAvailableEditors: () => externalLauncher.resolveSettledAvailableEditors(),
                   resolveFileManagerRevealKind: () =>
                     externalLauncher.resolveSettledFileManagerRevealKind(),
                 },
-                {
-                  resolveTargets: () => Fiber.join(remoteTargets),
-                },
+                { resolveTargets: () => remoteOpenTargets.resolveSettledTargets() },
                 { resolve: () => Fiber.join(directResult) },
               );
               const events = Stream.concat(

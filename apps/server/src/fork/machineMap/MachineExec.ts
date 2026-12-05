@@ -37,11 +37,8 @@ import { dataFrame, type ExecSocket, PING_INTERVAL, readFrame } from "./machineE
 const DEFAULT_TIMEOUT_SECONDS = 30;
 /** kitshn ends a machine op after 10 minutes (MACHINE_CALL_TIMEOUT_MS of the kitshn Worker). */
 const STREAM_TIMEOUT_SECONDS = 600;
-/**
- * Known limit: the stdin of `t3 machine exec` goes in the argument of `kitshn op`, and Linux takes
- * at most 128 KiB in one argument. Revisit when `kitshn op` reads its input from a file.
- */
-const MAX_STDIN_BYTES = 64 * 1024;
+/** The largest `stdin` of `exec.run` (STDIN_MAX_BYTES of kitshn packages/daemon/src/v3/plugins/exec.ts). */
+const MAX_STDIN_BYTES = 256 * 1024;
 const TRUNCATED_MARKER = `\n[output truncated at ${MACHINE_EXEC_MAX_OUTPUT_BYTES} bytes]`;
 /** The error text of `exec.run` for a non-zero exit: "the command exited with <code>". */
 const EXITED_WITH = "exited with ";
@@ -151,6 +148,24 @@ const shellInput = (input: {
   argv: ["sh", "-c", input.command],
   cwd: input.cwd ?? null,
   env: {},
+});
+
+/**
+ * The `kitshn op exec.run` call: its arguments, and the op input for the stdin of kitshn. Linux
+ * takes at most 128 KiB in one argument, so the input never goes in an argument.
+ */
+export const execRunCall = Effect.fn("MachineExec.execRunCall")(function* (input: {
+  readonly cardId: string;
+  readonly command: string;
+  readonly cwd?: string | undefined;
+  readonly stdin: string;
+}) {
+  const stdin = yield* encodeJson({
+    ...shellInput(input),
+    // Without `stdin`, the program gets no stdin.
+    ...(input.stdin === "" ? {} : { stdin: input.stdin }),
+  }).pipe(Effect.orDie);
+  return { args: ["op", "exec.run", "--input", "-"], stdin } as const;
 });
 
 const make = Effect.gen(function* () {
@@ -284,15 +299,12 @@ const make = Effect.gen(function* () {
     },
     onStdout: (chunk: Uint8Array) => void,
   ) {
-    const opInput = yield* encodeJson({
-      ...shellInput(input),
-      // Without `stdin`, the program gets no stdin.
-      ...(input.stdin === "" ? {} : { stdin: input.stdin }),
-    }).pipe(Effect.orDie);
+    const call = yield* execRunCall(input);
     return yield* cli
-      .run(["op", "exec.run", opInput], claim, {
+      .run(call.args, claim, {
         timeout: Duration.seconds(input.timeoutSeconds),
         onStdout,
+        stdin: call.stdin,
       })
       .pipe(
         Effect.map(endOf),

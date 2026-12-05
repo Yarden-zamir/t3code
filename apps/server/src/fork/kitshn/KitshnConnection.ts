@@ -97,6 +97,15 @@ export const DaemonEvent = Schema.Union([
   }),
   Schema.Struct({ type: Schema.Literal("stream-close"), stream: Schema.Int }),
   Schema.Struct({ type: Schema.Literal("grants-changed"), cardIds: Schema.Array(Schema.String) }),
+  /**
+   * Each new value of `machineName` and `zone` of `Registered`. The first one comes when T3
+   * registered before the daemon connected to kitshn.
+   */
+  Schema.Struct({
+    type: Schema.Literal("machine-changed"),
+    machineName: Schema.String,
+    zone: Schema.NullOr(Schema.String),
+  }),
   Schema.Struct({
     type: Schema.Literal("state"),
     blob: Schema.Unknown,
@@ -111,19 +120,19 @@ const decodeDaemonLine = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Union([ReplyOk, ReplyError, DaemonEvent])),
 );
 
-/** The answer to `register`. */
+/**
+ * The answer to `register`. It is the value at that moment: `reach-changed` brings each later
+ * `peers`, and `machine-changed` each later `machineName` and `zone`.
+ */
 export const Registered = Schema.Struct({
   protocol: Schema.String,
   linkSocket: Schema.String,
   peers: Schema.Array(Peer),
   /** The id of this machine's `place` card. */
   machineId: Schema.String,
-  /**
-   * The title of this machine's `place` card. Known limit (kitshn): a rename reaches T3 at the
-   * next connection.
-   */
+  /** The title of this machine's `place` card; the machine id before the daemon first connected to kitshn. */
   machineName: Schema.String,
-  /** The DNS zone of tunnel exposures; null before the daemon connected to kitshn once. */
+  /** The DNS zone of tunnel exposures; null before the daemon first connected to kitshn. */
   zone: Schema.NullOr(Schema.String),
 });
 export type Registered = typeof Registered.Type;
