@@ -5472,6 +5472,15 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
             );
           }
         }
+        // The layer is shared, so a watch left on would be read by later tests' sweeps.
+        yield* orchestrator.dispatch({
+          type: "thread.pull-request.watch",
+          commandId: CommandId.make(`pr-watch-start-end-${label}`),
+          threadId,
+          ...key,
+          watching: false,
+        });
+        yield* worker.drain();
       }),
   );
 
