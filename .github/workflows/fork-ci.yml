@@ -122,6 +122,10 @@ jobs:
         run: vp run --filter @t3tools/desktop ensure:electron
       - if: needs.changes.outputs.code == 'true'
         run: vp run knip:check
+      # Merges edit the translation catalogs by hand. A catalog change counts as code.
+      - name: Check i18n catalogs
+        if: needs.changes.outputs.code == 'true'
+        run: vp run i18n:check
       - if: needs.changes.outputs.code == 'true'
         run: vp check
       - name: Check the changed files
