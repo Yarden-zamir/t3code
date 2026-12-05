@@ -12,7 +12,7 @@ import {
 
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import type { SidebarThreadSummary } from "../../types";
-import { resolveSidebarThreadStatus } from "../Sidebar.logic";
+import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import type { FilterOperator } from "./FilterChip";
 
 export type SidebarFilterField = "project" | StoredFilterField;
@@ -171,7 +171,7 @@ export function applySidebarFilters<
   };
 }
 
-type NeedingUserThread = SidebarFilterThread & Parameters<typeof resolveSidebarThreadStatus>[0];
+type NeedingUserThread = SidebarFilterThread & Parameters<typeof resolveThreadListStatus>[0];
 
 /**
  * For each active filter, the threads it hides that wait for an approval or an answer. The chip
@@ -184,7 +184,7 @@ export function countHiddenThreadsNeedingUser(input: {
   readonly threads: readonly NeedingUserThread[];
 }): ReadonlyMap<SidebarFilterField, number> {
   const needingUser = input.threads.filter((thread) => {
-    const status = resolveSidebarThreadStatus(thread);
+    const status = resolveThreadListStatus(thread);
     return status === "approval" || status === "input";
   });
   const counts = new Map<SidebarFilterField, number>();

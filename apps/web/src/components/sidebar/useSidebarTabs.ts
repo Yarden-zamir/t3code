@@ -32,11 +32,9 @@ import { useThreadSelectionStore } from "../../threadSelectionStore";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { SidebarThreadSummary } from "../../types";
 import { useUiStateStore } from "../../uiStateStore";
-import {
-  filterSidebarV2VisibleThreads,
-  hasUnseenCompletion,
-  resolveThreadLastVisitedAt,
-} from "../Sidebar.logic";
+import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
+import { hasUnseenCompletion } from "@t3tools/client-runtime/state/thread-status";
+import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { toastManager } from "../ui/toast";
 import { filterSidebarThreads, type SidebarFilter } from "../filters/sidebarFilters.logic";
 import { useSidebarTabStore } from "./sidebarTabStore";
@@ -188,15 +186,15 @@ export function useSidebarTabs(input: {
 
   const projects = buildSidebarTabProjectFacts(input.projects);
   // Non-archived sidebar threads: what the tabs hold and what an assignment can name.
-  const liveThreads = filterSidebarV2VisibleThreads(
-    input.threads,
-    null,
-    input.delegatedUnderParent,
-  );
-  const threads = filterSidebarV2VisibleThreads(
+  const liveThreads = filterVisibleThreadListThreads(input.threads, {
+    delegatedUnderParent: input.delegatedUnderParent,
+  });
+  const threads = filterVisibleThreadListThreads(
     filterSidebarThreads(input.threads, input.listFilter.projectKeys, input.listFilter.filters),
-    input.scopedProjectKeys,
-    input.delegatedUnderParent,
+    {
+      scopedProjectKeys: input.scopedProjectKeys,
+      delegatedUnderParent: input.delegatedUnderParent,
+    },
   );
 
   // Known rules and view flags, once per change of the tabs, not once per thread.

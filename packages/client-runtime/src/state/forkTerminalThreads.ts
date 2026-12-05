@@ -20,7 +20,14 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 
 import type { EnvironmentThreadShell } from "./models.ts";
-import { isThreadWorking } from "./threadInbox.ts";
+import { isThreadWorking, sortWorkingThreadsBySend } from "./threadInbox.ts";
+import {
+  partitionThreadList,
+  resolveThreadListSection,
+  type PartitionableThread,
+  type PartitionThreadListInput,
+  type ThreadListPartition,
+} from "./threadList.ts";
 import { effectiveSnoozed, threadWokeAt, type ThreadSnoozeShell } from "./threadSettled.ts";
 
 /** What the thread lists know of the main terminal of a terminal thread. */
@@ -243,7 +250,7 @@ export function forkThreadIsWorking(
  * The thread waits: its run waits on another thread, or background work that the agent waits on
  * holds its completion. The row status shows Waiting, and the Waiting shelf lists it.
  */
-export function forkThreadIsWaiting(
+function forkThreadIsWaiting(
   thread: Pick<EnvironmentThreadShell, "runtime"> & {
     readonly blockedOnThreadWait?: boolean | undefined;
     readonly pendingBackgroundTasks?: EnvironmentThreadShell["pendingBackgroundTasks"] | undefined;
@@ -303,4 +310,55 @@ export function forkThreadWokeAt(
   const wokeAt = threadWokeAt(shell, options);
   if (shell.snoozedUntil == null || Number.isNaN(Date.parse(shell.snoozedUntil))) return wokeAt;
   return terminalRaisedHandAt(shell.terminal, shell.snoozedAt) ?? wokeAt;
+}
+
+/**
+ * `partitionThreadList` with the fork rules of web and mobile: a bell or an ended program wakes a
+ * snoozed terminal thread, a terminal thread works while a program runs, boring mode also orders
+ * by terminal attention, and a working thread that waits moves to `waitingThreads`.
+ */
+export function forkPartitionThreadList<
+  T extends PartitionableThread &
+    Pick<
+      EnvironmentThreadShell,
+      "terminal" | "lastVisitedAt" | "blockedOnThreadWait" | "pendingBackgroundTasks"
+    >,
+>(
+  input: PartitionThreadListInput<T>,
+): ThreadListPartition<T> & { readonly waitingThreads: readonly T[] } {
+  const isWorking = input.isWorking ?? forkThreadIsWorking;
+  const queuedThreadKeys = input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined;
+  const partition = partitionThreadList({
+    ...input,
+    isWorking,
+    inboxReturnAt: forkInboxReturnAt(input.inboxReturnAt),
+    overrideThread: (thread, threadKey) => {
+      const overridden = input.overrideThread?.(thread, threadKey) ?? null;
+      if (overridden !== null) return overridden;
+      const options = { now: input.now };
+      const supportsSnooze = input.snoozeEnvironmentIds?.has(thread.environmentId) ?? true;
+      if (!supportsSnooze || !effectiveSnoozed(thread, options)) return null;
+      if (forkEffectiveSnoozed(thread, options)) return null;
+      // Its terminal woke it: list it where it would be without the snooze.
+      const settled =
+        (input.settlementEnvironmentIds?.has(thread.environmentId) ?? true) &&
+        thread.settledOverride === "settled" &&
+        queuedThreadKeys?.has(threadKey) !== true;
+      const pinned = thread.pinnedAt != null;
+      const working =
+        !settled && !pinned && input.workingShelfEnabled === true && isWorking(thread);
+      return {
+        thread,
+        section: resolveThreadListSection({ snoozed: false, settled, pinned, working }),
+      };
+    },
+  });
+  return {
+    ...partition,
+    activeThreads: input.sortActiveBySend
+      ? sortWorkingThreadsBySend(partition.activeThreads, forkInboxReturnAt<T>(undefined))
+      : partition.activeThreads,
+    workingThreads: partition.workingThreads.filter((thread) => !forkThreadIsWaiting(thread)),
+    waitingThreads: partition.workingThreads.filter(forkThreadIsWaiting),
+  };
 }
