@@ -68,7 +68,7 @@ let currentState: ExtensionPublicState | null = null;
 let currentPage: PageDetailContext | null = null;
 let collapsedBySite: Readonly<Record<string, boolean>> = {};
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
-let syncTimer: ReturnType<typeof setTimeout> | null = null;
+let syncFrame: number | null = null;
 let missingBadgeTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingHiddenRefresh = false;
 let lastUrl = window.location.href;
@@ -476,17 +476,18 @@ function renderContextualActions(
     return;
   }
   const activeKeys = new Set(actions.map((action) => action.actionKey));
-  for (const [key, mounted] of mountedActions) {
-    if (!activeKeys.has(key) || !mounted.host.isConnected) unmountEntry(mountedActions, key);
+  for (const key of mountedActions.keys()) {
+    if (!activeKeys.has(key)) unmountEntry(mountedActions, key);
   }
 
   for (const action of actions) {
     let mount = mountedActions.get(action.actionKey);
     if (!mount) {
       mount = createShadowMount("span", ACTION_HOST_ATTR, action.actionKey);
-      action.mountTarget.appendChild(mount.host);
       mountedActions.set(action.actionKey, mount);
     }
+    // Move the existing button back after a site re-render instead of rebuilding it.
+    if (mount.host.parentElement !== action.mountTarget) action.mountTarget.appendChild(mount.host);
     renderInMount(mount, state, [threads, action.label, action.context.url], () => (
       <AskT3Menu
         compact
@@ -533,6 +534,12 @@ function renderBadges(
     const matched = badgeMatches.get(cacheKeyFor(item.query, state));
     if (matched === undefined) {
       missing.push(item);
+      // Keep a badge already on screen while its result is looked up.
+      const kept = mountedBadges.get(item.itemKey);
+      if (kept) {
+        activeKeys.add(item.itemKey);
+        if (kept.host.previousElementSibling !== item.anchor) item.anchor.after(kept.host);
+      }
       continue;
     }
     if (matched.length === 0) continue;
@@ -754,11 +761,12 @@ const observer = new MutationObserver(() => {
     scheduleRefresh(0);
     return;
   }
-  if (syncTimer !== null) return;
-  syncTimer = setTimeout(() => {
-    syncTimer = null;
+  // Next frame, before paint: a mount the site removed comes back before anyone can see it gone.
+  if (syncFrame !== null) return;
+  syncFrame = requestAnimationFrame(() => {
+    syncFrame = null;
     syncMounts();
-  }, 150);
+  });
 });
 
 observer.observe(document.body, { childList: true, subtree: true });
