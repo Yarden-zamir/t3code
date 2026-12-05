@@ -25,6 +25,7 @@ import { TestClock } from "effect/testing";
 
 import * as GitManager from "../git/GitManager.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as ServerActivation from "../serverActivation.ts";
@@ -163,6 +164,9 @@ it.effect("keeps a merged thread unsettled while its background command runs", (
               hasActiveSubprocess: () => Effect.succeed(false),
             }),
             Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({}),
+            Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
+              resolve: () => Effect.succeed(null),
+            }),
             Layer.mock(GitManager.GitManager)({
               branchPullRequest: () => Effect.succeed(null),
               invalidateStatus: () => Effect.void,
@@ -253,6 +257,9 @@ it.effect("keeps the shell of a terminal thread open when it settles", () =>
               closeOnSettle: (input) => Queue.offer(closedIdle, input),
             }),
             Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({}),
+            Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
+              resolve: () => Effect.succeed(null),
+            }),
             Layer.mock(GitManager.GitManager)({}),
             Layer.mock(PullRequestService.PullRequestService)({
               subscribeMerges: Effect.succeed(Stream.never),
