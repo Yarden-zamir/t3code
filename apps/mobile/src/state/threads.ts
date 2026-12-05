@@ -48,14 +48,16 @@ export const environmentThreads = createEnvironmentThreadStateAtoms(connectionAt
 export const environmentThreadDetails = createEnvironmentThreadDetailAtoms(
   environmentThreads.stateAtom,
 );
+// Fork: every shell atom set gets the terminal states, or lists miss the terminal thread rules.
+const terminalThreadStatesAtom = createTerminalThreadStatesAtom({
+  metadata: terminalEnvironment.metadata,
+  sessionState: environmentSession.sessionStateAtom,
+});
 export const environmentThreadShells = createEnvironmentThreadShellAtoms({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   connectionPhaseAtom: environmentPresentations.connectionPhaseAtom,
   snapshotAtom: threadEnvironment.snapshotAtom,
-  terminalThreadStatesAtom: createTerminalThreadStatesAtom({
-    metadata: terminalEnvironment.metadata,
-    sessionState: environmentSession.sessionStateAtom,
-  }),
+  terminalThreadStatesAtom,
   hiddenThreadTagsAtom: serverEnvironment.hiddenThreadTagsAtom,
 });
 const steadyShells = createSteadyShellAtoms({
@@ -74,6 +76,7 @@ export const steadyNavigationThreadShellsAtom = createEnvironmentThreadShellAtom
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   connectionPhaseAtom: environmentPresentations.connectionPhaseAtom,
   snapshotAtom: steadyShells.snapshotAtom,
+  terminalThreadStatesAtom,
   hiddenThreadTagsAtom: serverEnvironment.hiddenThreadTagsAtom,
 }).navigationThreadShellsAtom;
 export const childThreadApprovalsAtom = createChildThreadApprovalsAtom({
