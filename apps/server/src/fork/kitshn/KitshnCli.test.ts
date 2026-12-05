@@ -106,7 +106,7 @@ const setup = (binaries: {
         }),
       );
     const run = host(cli.run(["op", "files.publish", "{}"], CLAIM));
-    return { run, runs, attested, homeBinary, pathBinaries };
+    return { run, runs, attested, homeBinary, pathBinaries, cli, host };
   });
 
 it.layer(NodeServices.layer)("KitshnCli", (it) => {
@@ -139,6 +139,17 @@ it.layer(NodeServices.layer)("KitshnCli", (it) => {
         T3_ACP_MCP_AUTHORIZATION: "",
         KITSHN_ATTEST: "attested-token",
         KITSHN_ATTEST_FILE: "",
+      });
+    }),
+  );
+
+  it.effect("gives kitshn the stdin of a run, for op --input -", () =>
+    Effect.gen(function* () {
+      const { cli, host, runs } = yield* setup({ path: [KITSHN_3] });
+      yield* host(cli.run(["op", "exec.run", "--input", "-"], CLAIM, { stdin: '{"a":1}' }));
+      expect(runs.at(-1)).toMatchObject({
+        args: ["op", "exec.run", "--input", "-"],
+        stdin: '{"a":1}',
       });
     }),
   );

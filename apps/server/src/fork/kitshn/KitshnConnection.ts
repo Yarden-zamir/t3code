@@ -130,9 +130,9 @@ export const Registered = Schema.Struct({
   peers: Schema.Array(Peer),
   /** The id of this machine's `place` card. */
   machineId: Schema.String,
-  /** The title of this machine's `place` card; the machine id before the daemon connected to kitshn once. */
+  /** The title of this machine's `place` card; the machine id before the daemon first connected to kitshn. */
   machineName: Schema.String,
-  /** The DNS zone of tunnel exposures; null before the daemon connected to kitshn once. */
+  /** The DNS zone of tunnel exposures; null before the daemon first connected to kitshn. */
   zone: Schema.NullOr(Schema.String),
 });
 export type Registered = typeof Registered.Type;

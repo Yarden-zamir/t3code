@@ -165,7 +165,7 @@ export type DeviceMachineList =
   | { readonly _tag: "refused" }
   | { readonly _tag: "unreachable" };
 
-/** K-1601: the T3 servers that the token opens: only `t3.app` cards. */
+/** K-1601: the T3 servers that the token opens: only the T3 app cards (`t3-app`, `t3.app`). */
 export async function readDeviceMachines(
   machinesUrl: string,
   token: { readonly clientId: string; readonly clientSecret: string },

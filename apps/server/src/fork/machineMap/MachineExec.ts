@@ -150,6 +150,24 @@ const shellInput = (input: {
   env: {},
 });
 
+/**
+ * The `kitshn op exec.run` call: its arguments, and the op input for the stdin of kitshn. Linux
+ * takes at most 128 KiB in one argument, so the input never goes in an argument.
+ */
+export const execRunCall = Effect.fn("MachineExec.execRunCall")(function* (input: {
+  readonly cardId: string;
+  readonly command: string;
+  readonly cwd?: string | undefined;
+  readonly stdin: string;
+}) {
+  const stdin = yield* encodeJson({
+    ...shellInput(input),
+    // Without `stdin`, the program gets no stdin.
+    ...(input.stdin === "" ? {} : { stdin: input.stdin }),
+  }).pipe(Effect.orDie);
+  return { args: ["op", "exec.run", "--input", "-"], stdin } as const;
+});
+
 const make = Effect.gen(function* () {
   const provider = yield* KitshnProvider.KitshnProvider;
   const cli = yield* KitshnCli.KitshnCli;
@@ -281,17 +299,12 @@ const make = Effect.gen(function* () {
     },
     onStdout: (chunk: Uint8Array) => void,
   ) {
-    const opInput = yield* encodeJson({
-      ...shellInput(input),
-      // Without `stdin`, the program gets no stdin.
-      ...(input.stdin === "" ? {} : { stdin: input.stdin }),
-    }).pipe(Effect.orDie);
-    // Linux takes at most 128 KiB in one argument, so the input goes through the stdin of kitshn.
+    const call = yield* execRunCall(input);
     return yield* cli
-      .run(["op", "exec.run", "--input", "-"], claim, {
+      .run(call.args, claim, {
         timeout: Duration.seconds(input.timeoutSeconds),
         onStdout,
-        stdin: opInput,
+        stdin: call.stdin,
       })
       .pipe(
         Effect.map(endOf),
