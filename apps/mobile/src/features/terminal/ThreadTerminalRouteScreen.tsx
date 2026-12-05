@@ -95,6 +95,7 @@ import {
 import { createTerminalPasteSession } from "./terminalPaste";
 import { cacheTerminalGridSize, getCachedTerminalGridSize } from "./terminalUiState";
 import { useForkTerminalThreadTitle } from "./useForkTerminalThreadTitle";
+import { useForkTerminalThreadVisit } from "./useForkTerminalThreadVisit";
 import { getKeyboardShowEpoch, subscribeKeyboardShowing } from "./terminalKeyboardShowing";
 
 function TerminalHeader(props: {
@@ -442,6 +443,7 @@ function ThreadTerminal(props: {
   const retryEnvironment = useRetryEnvironment();
   const selectedThreadDetail = useSelectedThreadProjection();
   useForkTerminalThreadTitle(selectedThread);
+  useForkTerminalThreadVisit({ thread: selectedThread, terminalId, sessions: knownSessions });
   const selectedThreadDetailWorktreePath =
     selectedThreadDetail?.projection.thread.worktreePath ?? null;
   const routeThreadIdRaw = firstRouteParam(params.threadId);
