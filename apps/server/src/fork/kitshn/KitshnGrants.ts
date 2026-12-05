@@ -445,6 +445,10 @@ const make = Effect.gen(function* () {
           peerOrigins = new Set(peerOriginsOf(event.peers));
         });
       }
+      // The event names no id: the id comes only from `register` or from the saved cache.
+      if (event.type === "machine-changed" && machine !== null) {
+        return setMachine({ id: machine.id, name: event.machineName });
+      }
       return Effect.void;
     }),
     Effect.forever,

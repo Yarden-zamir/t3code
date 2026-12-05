@@ -20,6 +20,7 @@ const NOT_COVERED = [
   "the full test suites of the Test, Test Web and Test Server jobs (only the tests below run)",
   "typecheck of the packages that depend on a changed package",
   "the desktop build (Build job) and the Rust crates (Rust job)",
+  "the i18n catalog check of the Lint job (`vp run i18n:check`)",
   "the .github/scripts tests and Fork Android and Fork Release",
 ];
 const SCRIPT_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);

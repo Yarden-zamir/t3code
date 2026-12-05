@@ -5,7 +5,7 @@
 """Runs the repair checks one after another in the foreground, and reports each step.
 
 Steps: `vp i --frozen-lockfile`, `vp run typecheck`, the migration check against upstream/main, the adopted pull request
-check, and on a fork-fix/ branch `vp run fork:check`. A fork-sync/ branch skips fork:check:
+check, `vp run i18n:check`, and on a fork-fix/ branch `vp run fork:check`. A fork-sync/ branch skips fork:check:
 on a merge with upstream it checks hundreds of files, and Fork CI checks the pull request.
 A fork-sync/ branch lints the files that differ from upstream/main instead, because a new
 upstream lint rule can fail on fork files that the merge did not touch. A fork-sync/ branch
@@ -77,6 +77,8 @@ def steps(vp: str, branch: str, fork_files: list[str]) -> list[tuple[str, list[s
         ("typecheck", [vp, "run", "typecheck"]),
         ("migrations", ["node", "scripts/fork-check-migrations.ts", "upstream/main"]),
         ("adopted PRs", ["node", "scripts/fork-adopted-prs.ts", "check"]),
+        # Merges edit the translation catalogs by hand, and Fork CI's lint job checks them.
+        ("i18n", [vp, "run", "i18n:check"]),
     ]
     if branch.startswith("fork-fix/"):
         result.append(("fork:check", [vp, "run", "fork:check"]))
