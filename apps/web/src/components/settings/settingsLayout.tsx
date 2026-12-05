@@ -6,12 +6,10 @@ import { useEnvironmentScope, useEnvironmentsWithScope } from "../../state/sessi
 import { useServerConfigs } from "../../state/entities";
 import { InfoIcon, Undo2Icon } from "lucide-react";
 import {
-  DEFAULT_SERVER_SETTINGS,
   isManagedSettingPath,
   type ManagedPolicySummary,
   type ServerSettings,
 } from "@t3tools/contracts";
-import * as Equal from "effect/Equal";
 import { useGT } from "gt-react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { createContext, type ComponentPropsWithoutRef, type ReactNode, useContext } from "react";
@@ -38,6 +36,7 @@ import { useClearProjectOverrides, useClearScopedSettings } from "./useScopedSet
 import { MachineMapSyncedMarker } from "../../machineMap/shareSettings";
 import { ForkRowMarker, ForkSectionMarker } from "./ForkSettingMarker";
 import {
+  isEnvironmentSettingCustomized,
   SettingInheritance,
   type SettingInheritanceState,
   type SettingOverridingProject,
@@ -501,7 +500,7 @@ export function SettingsRow({
         const environmentSettings = environmentSettingsById.get(candidate.environmentId);
         return (
           environmentSettings !== undefined &&
-          !Equal.equals(environmentSettings[key], DEFAULT_SERVER_SETTINGS[key])
+          isEnvironmentSettingCustomized(environmentSettings, key)
         );
       }),
     );
