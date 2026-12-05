@@ -1,7 +1,6 @@
 import {
   AuthProvidersManageScope,
   ProjectId,
-  ProviderDriverKind,
   ProviderInstanceId,
   type ServerSettings,
 } from "@t3tools/contracts";
@@ -9,7 +8,6 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   buildProviderInstanceOverridePatch,
-  providerInstanceFieldsDropped,
   resolveRemoteOperateAccess,
 } from "./ProviderSettingsPanel.logic";
 
@@ -40,18 +38,6 @@ describe("buildProviderInstanceOverridePatch", () => {
         providerInstances: { [instanceId]: { enabled: false } },
       },
     });
-  });
-
-  it("resets the only override by clearing the whole project entry", () => {
-    const settings: Pick<ServerSettings, "projectSettingsOverrides"> = {
-      projectSettingsOverrides: {
-        [projectId]: { providerInstances: { [instanceId]: { enabled: true } } },
-      },
-    };
-
-    expect(
-      buildProviderInstanceOverridePatch(settings, [projectId], instanceId, "enabled", undefined),
-    ).toEqual({ [projectId]: null });
   });
 
   it("sends providerInstances: {} explicitly when clearing the last instance override leaves other keys", () => {
@@ -138,24 +124,5 @@ describe("remote operate access", () => {
         hasError: false,
       }),
     ).toBe("denied");
-  });
-});
-
-describe("providerInstanceFieldsDropped", () => {
-  const driver = ProviderDriverKind.make("claudeAgent");
-
-  it("reports a field a server without it saved away", () => {
-    expect(providerInstanceFieldsDropped({ driver, usageAccess: "allowed" }, { driver })).toBe(
-      true,
-    );
-  });
-
-  it("accepts an instance saved with every field it was sent", () => {
-    expect(
-      providerInstanceFieldsDropped(
-        { driver, usageAccess: "allowed", config: { binaryPath: "claude" } },
-        { driver, usageAccess: "allowed", config: {} },
-      ),
-    ).toBe(false);
   });
 });

@@ -12,10 +12,10 @@ import {
   isListedThreadLineage,
   isProviderNativeSubagentThread,
   isTerminalThread,
-  OrchestrationV2ThreadShell,
+  type OrchestrationV2ThreadShell,
 } from "@t3tools/contracts";
-import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
+import { sameData } from "./sameData.ts";
 
 import type { TerminalThreadState, TerminalThreadStates } from "./forkTerminalThreads.ts";
 import type { EnvironmentThreadShell, PendingSubagentRequest } from "./models.ts";
@@ -69,7 +69,10 @@ export function isShownUnderParent(
   lineage: OrchestrationV2ThreadShell["lineage"],
   delegatedUnderParent: ReadonlySet<string>,
 ): boolean {
-  return !isListedThreadLineage(lineage) || delegatedUnderParent.has(threadKey(ref));
+  return (
+    !isListedThreadLineage(lineage) ||
+    (delegatedUnderParent.size > 0 && delegatedUnderParent.has(threadKey(ref)))
+  );
 }
 
 /**
@@ -302,8 +305,6 @@ export function childThreadInputsTitle(
   );
 }
 
-const sameWireThreadShell = Schema.toEquivalence(OrchestrationV2ThreadShell);
-
 // While a run streams, the server bumps the shell's timestamps, item counts and
 // latest message several times a second. Only the zero crossing of the counts
 // says anything (whether the thread has started). Once the run stops every
@@ -327,7 +328,7 @@ function sameApartFromStreaming(
   return (
     before.itemCount > 0 === after.itemCount > 0 &&
     before.visibleItemCount > 0 === after.visibleItemCount > 0 &&
-    sameWireThreadShell(
+    sameData(
       {
         ...before,
         updatedAt: after.updatedAt,
@@ -943,8 +944,11 @@ export function createEnvironmentThreadShellAtoms(input: {
     return next;
   }).pipe(Atom.withLabel("environment-delegated-under-parent"));
 
+  // Lists that arrange threads read this. Like quietThreadShellAtom, a row keeps its shell
+  // through a running thread's streaming ticks, so those leave the array and its lists alone.
   let previousNavigationShells: ReadonlyArray<EnvironmentThreadShell> = [];
   const navigationThreadShellsAtom = Atom.make((get) => {
+    const previous = previousNavigationShells;
     const next: EnvironmentThreadShell[] = [];
     const underParent = get(delegatedUnderParentAtom);
     const hidden = get(hiddenThreadKeysAtom);
@@ -956,7 +960,7 @@ export function createEnvironmentThreadShellAtoms(input: {
         if (
           thread.archivedAt !== null ||
           isShownUnderParent({ environmentId, threadId: thread.id }, thread.lineage, underParent) ||
-          hidden.has(threadKey({ environmentId, threadId: thread.id }))
+          (hidden.size > 0 && hidden.has(threadKey({ environmentId, threadId: thread.id })))
         ) {
           continue;
         }
@@ -974,7 +978,19 @@ export function createEnvironmentThreadShellAtoms(input: {
       next.length = 0;
       next.push(...listed);
     }
-    if (arrayElementsEqual(previousNavigationShells, next)) return previousNavigationShells;
+    // A tick moves no row, so the row's previous shell sits at the same index.
+    for (const [index, shell] of next.entries()) {
+      const held = previous[index];
+      if (
+        held !== undefined &&
+        held !== shell &&
+        held.id === shell.id &&
+        sameApartFromStreaming(held, shell)
+      ) {
+        next[index] = held;
+      }
+    }
+    if (arrayElementsEqual(previous, next)) return previous;
     previousNavigationShells = next;
     return next;
   }).pipe(Atom.withLabel("environment-navigation-thread-shells"));
