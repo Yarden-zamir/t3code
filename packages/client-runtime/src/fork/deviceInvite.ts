@@ -12,12 +12,8 @@ import {
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
-/**
- * Known limit: the invite and machine list routes of kitshn (`/join/device`, `/device/machines`)
- * still serve kitshn 2 cards, and a T3 server on kitshn 3 makes none. So every device invite flow
- * shows this text and does nothing. Revisit when kitshn 3 lists `t3-app` cards for a device.
- */
-export const DEVICE_INVITES_SUPPORTED: boolean = false;
+/** Device invites are enabled now that kitshn v3 serves `/join/device` and `/device/machines`. */
+export const DEVICE_INVITES_SUPPORTED: boolean = true;
 export const DEVICE_INVITES_NEED_KITSHN_3 =
   "Device invites need kitshn 3 support. kitshn 3 does not list T3 machines for a device yet.";
 
@@ -165,7 +161,7 @@ export type DeviceMachineList =
   | { readonly _tag: "refused" }
   | { readonly _tag: "unreachable" };
 
-/** K-1601: the T3 servers that the token opens: only `t3.app` cards. */
+/** K-1601: the T3 servers that the token opens: only the T3 app cards (`t3-app`, `t3.app`). */
 export async function readDeviceMachines(
   machinesUrl: string,
   token: { readonly clientId: string; readonly clientSecret: string },

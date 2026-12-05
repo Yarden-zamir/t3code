@@ -233,7 +233,7 @@ An agent runs a shell command on another machine with `machine_exec`. T3 calls t
   - `t3 machine exec vps --cwd ~/app -- git status`
   - `t3 machine exec vps -- tar c -C /srv/app . | tar x -C ./backup`
 - **Exit codes:** the exit code of the command. 124 when `--timeout` stops it. 255 for a refusal, a run that waits for an approver, or a lost connection. The reason goes to stderr.
-- **Stdin:** `machine_exec` gives the command no stdin. `t3 machine exec` sends a stdin that is not a terminal, at most 64 KiB of UTF-8 text. The command starts after that stdin ended.
+- **Stdin:** `machine_exec` gives the command no stdin. `t3 machine exec` sends a stdin that is not a terminal, at most 256 KiB of UTF-8 text. The command starts after that stdin ended.
 - **Limits:** `exec.run` gives stdout and stderr together, and gives a non-zero exit code only in its error text. `exec.call` keeps 256 KiB of output and names one cut for both streams. A `machine_exec` run lasts at most 90 seconds and keeps 50,000 bytes of each stream. `t3 machine exec` runs for at most 10 minutes. A Windows machine does not run `sh -c`. Revisit when `exec.run` gives these.
 
 ### Thread mentions across machines

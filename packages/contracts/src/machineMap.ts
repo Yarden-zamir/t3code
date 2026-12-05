@@ -388,12 +388,15 @@ export const deviceMachinesUrl = (origin: string): string | null => {
   return dot <= 0 ? null : `https://kit.${host.slice(dot + 1)}/device/machines`;
 };
 
-/** The T3 servers of a device machine list: only `t3.app` cards. */
+/** The kind of the card of a T3 server: `t3-app` on kitshn 3, `t3.app` on kitshn 2. */
+const T3_APP_KINDS: ReadonlyArray<string> = ["t3-app", "t3.app"];
+
+/** The T3 servers of a device machine list: only the T3 app cards, of kitshn 3 and of kitshn 2. */
 export const t3AppMachines = (response: {
   readonly machines: ReadonlyArray<DeviceMachine>;
 }): ClientMachinesResponse => ({
   machines: response.machines
-    .filter((machine) => machine.kind === "t3.app")
+    .filter((machine) => T3_APP_KINDS.includes(machine.kind))
     .map(({ card: _card, kind: _kind, level: _level, ...machine }) => machine),
 });
 

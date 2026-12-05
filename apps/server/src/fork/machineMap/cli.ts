@@ -67,7 +67,7 @@ const execCommand = Command.make("exec", {
   ),
 }).pipe(
   Command.withDescription(
-    "Run a command on another machine linked through kitshn (the kitshn op exec.run). The output comes back on stdout as it is written, stderr included, and the exit code is the command's. A stdin that is not a terminal goes to the command, at most 64 KiB of text; the command starts after it ended. A timeout exits 124. A refusal, a run that waits for an approver, or a lost connection exits 255. In an agent's shell it acts as the agent's thread, with the limits of that thread; without a thread credential it is refused. The thread needs the level control on that machine on kitshn.",
+    "Run a command on another machine linked through kitshn (the kitshn op exec.run). The output comes back on stdout as it is written, stderr included, and the exit code is the command's. A stdin that is not a terminal goes to the command, at most 256 KiB of text; the command starts after it ended. A timeout exits 124. A refusal, a run that waits for an approver, or a lost connection exits 255. In an agent's shell it acts as the agent's thread, with the limits of that thread; without a thread credential it is refused. The thread needs the level control on that machine on kitshn.",
   ),
   Command.withExamples([
     { command: "t3 machine exec vps -- uname -a", description: "Run one command." },
