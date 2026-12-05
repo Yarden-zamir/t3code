@@ -2,6 +2,7 @@ import type {
   EnvironmentId,
   IssueListCursors,
   IssueListEntry,
+  IssueListFilters as TrackerFilters,
   IssueListProjectError,
   IssueListResult,
   IssueListSort,
@@ -10,6 +11,7 @@ import type {
   SourceControlProviderKind,
 } from "@t3tools/contracts";
 
+import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import { mergeIssueListPage } from "./state/issues.ts";
 import { sourceControlClients } from "./sourceControlClients.ts";
 import type { EnvironmentProject } from "./state/shell.ts";
@@ -355,4 +357,34 @@ export function issueFilterScopes(
     }
   }
   return scopes;
+}
+
+/** The issue list's label and assignee filters, shared by the list and its filter pickers. */
+export interface IssueListFilters {
+  readonly labels: ReadonlyArray<string>;
+  /** Kept with the name the picker showed, so the chip can say who without the candidates. */
+  readonly assignee: { readonly login: string; readonly name: string | null } | null;
+  /** The tracker's own filter fields, such as Jira's component and sprint. */
+  readonly fields: TrackerFilters;
+}
+
+/** The picks the listed scopes no longer offer, which a picker still lists so they can be removed. */
+export function unofferedIssueFilters(
+  filters: Omit<IssueListFilters, "fields">,
+  offered: {
+    readonly labels: ReadonlyArray<{ readonly name: string }>;
+    readonly assignees: ReadonlyArray<{ readonly login: string }>;
+  },
+): Omit<IssueListFilters, "fields"> {
+  const login = filters.assignee?.login;
+  return {
+    labels: filters.labels.filter((name) => !offered.labels.some((label) => label.name === name)),
+    assignee: offered.assignees.some((actor) => actor.login === login) ? null : filters.assignee,
+  };
+}
+
+/** A pasted wall of text searches by its start rather than failing the server's 200-unit limit. */
+export function issueSearchQuery(typed: string): string {
+  const trimmed = typed.trim();
+  return trimmed.slice(0, splitsSurrogatePair(trimmed, 200) ? 199 : 200).trim();
 }

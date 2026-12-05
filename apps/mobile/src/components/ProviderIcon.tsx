@@ -7,6 +7,8 @@ import {
   providerInstanceInitials,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 import { useId, useMemo, useState } from "react";
+
+export { providerInstanceNameLabel } from "@t3tools/client-runtime/state/thread-provider-instance";
 import {
   providerInstanceImageIconSrc,
   resolveOfficialAcpRegistryIconUrl,
@@ -165,20 +167,6 @@ export function ProviderIcon(props: ProviderIconProps) {
       />
     </Svg>
   );
-}
-
-/** Local ACP agents share one fallback glyph, so a badge alone cannot tell instances apart. */
-export function providerInstanceNameLabel(props: {
-  readonly provider: string | null | undefined;
-  readonly iconUrl?: string | null | undefined;
-  readonly displayName: string;
-  readonly showBadge: boolean;
-}): string | null {
-  return props.showBadge &&
-    props.provider === "acpRegistry" &&
-    resolveOfficialAcpRegistryIconUrl(props.iconUrl) === null
-    ? props.displayName
-    : null;
 }
 
 /** Fork: React Native Image draws no SVG, so an SVG icon goes through SvgXml. */

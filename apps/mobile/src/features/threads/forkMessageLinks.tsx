@@ -10,7 +10,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import { View } from "react-native";
 
 import { Toast } from "../../components/ui/Toast";
-import type { ThreadFeedEntry } from "../../lib/threadActivity";
+import type { ThreadFeedEntry } from "@t3tools/client-runtime/work-log/thread-feed";
 import { useEnvironmentServerConfig } from "../../state/entities";
 
 /*
