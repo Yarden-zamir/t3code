@@ -441,7 +441,15 @@ function renderPanel(page: PageDetailContext, state: ExtensionPublicState, loadi
 
   const threads = pageMatches.get(cacheKeyFor(page.query, state)) ?? [];
   const collapsed = collapsedBySite[page.site] === true;
-  renderInMount(mount, state, [page.pageKey, threads, loading, collapsed], () => (
+  const inputs = [
+    page.pageKey,
+    page.heading,
+    page.templateContext.title,
+    threads,
+    loading,
+    collapsed,
+  ];
+  renderInMount(mount, state, inputs, () => (
     <RelatedThreadsPanel
       page={page}
       threads={threads}
@@ -597,9 +605,10 @@ async function lookUpBadges(
     includeSubagents: state.settings.includeSubagents,
     limitPerItem: 6,
   });
-  if (!response || !response.ok) return;
+  // A failed lookup counts as "no threads" until the next full refresh, so it never retries per DOM change.
+  const matches = response && response.ok ? response.matches : {};
   for (const item of pending) {
-    badgeMatches.set(cacheKeyFor(item.query, state), response.matches[item.itemKey] ?? []);
+    badgeMatches.set(cacheKeyFor(item.query, state), matches[item.itemKey] ?? []);
   }
   renderBadges(items, state);
 }
@@ -652,7 +661,10 @@ function syncMounts(): void {
   }
 }
 
+let refreshSequence = 0;
+
 async function refreshCurrentPage(): Promise<void> {
+  const sequence = ++refreshSequence;
   const stateResp = await sendBg<
     { readonly ok: true; readonly data: ExtensionPublicState } | { readonly ok: false }
   >({ type: "getState" });
@@ -691,6 +703,8 @@ async function refreshCurrentPage(): Promise<void> {
       includeSubagents: state.settings.includeSubagents,
       limit: Math.max(state.settings.maxCardsPerPage * 2, 20),
     });
+    // A newer refresh started meanwhile; its answer wins, even if this one lands later.
+    if (sequence !== refreshSequence) return;
     if (matchResp && matchResp.ok) pageMatches.set(key, matchResp.threads);
     if (currentPage?.pageKey === page.pageKey) {
       renderPanel(page, state, false);

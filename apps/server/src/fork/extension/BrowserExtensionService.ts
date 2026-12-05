@@ -374,6 +374,8 @@ const make = Effect.gen(function* () {
 
   const snapshotCacheRef = yield* Ref.make<CachedSnapshotContext | null>(null);
   const snapshotRebuildLock = yield* Semaphore.make(1);
+  // Counts thread changes, so a rebuild that read its data before a change stays marked stale.
+  const threadChangeCountRef = yield* Ref.make(0);
 
   const usableSnapshot = (cached: CachedSnapshotContext | null, includeArchived: boolean) =>
     cached && (cached.includeArchived || !includeArchived) ? cached : null;
@@ -381,6 +383,7 @@ const make = Effect.gen(function* () {
   const buildSnapshotContext = Effect.fn("BrowserExtensionService.buildSnapshotContext")(function* (
     includeArchived: boolean,
   ) {
+    const changeCountAtStart = yield* Ref.get(threadChangeCountRef);
     const nowMs = yield* Clock.currentTimeMillis;
     const [descriptor, activeSnapshot, archivedSnapshot, projects] = yield* Effect.all([
       environment.getDescriptor,
@@ -452,7 +455,8 @@ const make = Effect.gen(function* () {
       threads: [...threadMap.values()],
       projects: new Map<ProjectId, MatchProjectContext>(projectEntries),
     };
-    yield* Ref.set(snapshotCacheRef, { includeArchived, loadedAtMs: nowMs, stale: false, value });
+    const stale = (yield* Ref.get(threadChangeCountRef)) !== changeCountAtStart;
+    yield* Ref.set(snapshotCacheRef, { includeArchived, loadedAtMs: nowMs, stale, value });
     return value;
   });
 
@@ -873,7 +877,13 @@ const make = Effect.gen(function* () {
         Stream.catch(() => Stream.empty),
         Stream.filter((event) => isExtensionRelevantDomainEvent(event.type)),
         Stream.tap(() =>
-          Ref.update(snapshotCacheRef, (cached) => (cached ? { ...cached, stale: true } : cached)),
+          Ref.update(threadChangeCountRef, (count) => count + 1).pipe(
+            Effect.andThen(
+              Ref.update(snapshotCacheRef, (cached) =>
+                cached ? { ...cached, stale: true } : cached,
+              ),
+            ),
+          ),
         ),
         Stream.debounce(Duration.seconds(2)),
         Stream.map(() => ({ type: "threadsChanged" as const })),
