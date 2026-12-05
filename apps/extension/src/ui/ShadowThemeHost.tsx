@@ -2,7 +2,7 @@ import "./initI18n";
 import type { BrowserExtensionAppearance } from "@t3tools/contracts";
 import { applyThemeStyle, publishedThemeStyle } from "@t3web/forkThemeStyle";
 import { GTProvider } from "gt-react";
-import { type CSSProperties, type ReactNode, useEffect, useRef } from "react";
+import { type CSSProperties, type ReactNode, useLayoutEffect, useRef } from "react";
 
 import { resolveExtensionTheme } from "../shared/theme";
 
@@ -23,7 +23,8 @@ export function ThemeSurface({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const resolved = resolveExtensionTheme(appearance);
 
-  useEffect(() => {
+  // Before paint: a new mount must never show one frame without the theme tokens.
+  useLayoutEffect(() => {
     const el = rootRef.current;
     if (!el) return;
     applyThemeStyle(el, appearance?.theme ? publishedThemeStyle(appearance.theme) : undefined);
