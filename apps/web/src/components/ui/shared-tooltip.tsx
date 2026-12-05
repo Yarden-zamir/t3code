@@ -46,7 +46,7 @@ interface SharedTooltipContent {
   readonly holdPositionOnExit?: boolean;
   readonly variant?: TooltipVariant;
   readonly className?: string;
-  /** Fork: open delay in ms, for lists that open faster than Base UI's default. */
+  /** Fork: open delay in ms on the shared tooltip; the Base UI fallback keeps its own default. */
   readonly delay?: number;
 }
 
@@ -549,9 +549,7 @@ export function SharedTooltipTrigger({
   if (tooltip) return withSharedTooltip(render, tooltip, children);
   return (
     <Tooltip disabled={inactive}>
-      <TooltipTrigger render={render} {...(delay === undefined ? {} : { delay })}>
-        {children}
-      </TooltipTrigger>
+      <TooltipTrigger render={render}>{children}</TooltipTrigger>
       <TooltipPopup
         side={side}
         {...(align ? { align } : {})}
