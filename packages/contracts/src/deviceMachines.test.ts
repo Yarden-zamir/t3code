@@ -11,16 +11,29 @@ describe("device machine list (K-1601)", () => {
   });
 
   it("keeps only the T3 app cards, in the shape of the portal list", () => {
-    const machine = (kind: string) => ({
-      id: MachineId.make("vps"),
+    const machine = (kind: string, id = "vps") => ({
+      id: MachineId.make(id),
       name: "VPS",
-      origin: "https://t3-vps.example.com",
+      origin: `https://t3-${id}.example.com`,
       card: "c1",
       kind,
       level: "use",
     });
-    expect(t3AppMachines({ machines: [machine("t3.app"), machine("t3.agents")] })).toEqual({
-      machines: [{ id: "vps", name: "VPS", origin: "https://t3-vps.example.com" }],
+    // kitshn 3 names the card `t3-app`, kitshn 2 `t3.app`; one list can hold both.
+    expect(
+      t3AppMachines({
+        machines: [
+          machine("t3-app", "mac"),
+          machine("t3.app"),
+          machine("t3.agents"),
+          machine("t3-agents"),
+        ],
+      }),
+    ).toEqual({
+      machines: [
+        { id: "mac", name: "VPS", origin: "https://t3-mac.example.com" },
+        { id: "vps", name: "VPS", origin: "https://t3-vps.example.com" },
+      ],
     });
     expect(
       t3AppMachines({ machines: [{ ...machine("t3.app"), online: false }] }).machines[0]?.online,

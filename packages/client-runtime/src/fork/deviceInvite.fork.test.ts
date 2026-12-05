@@ -135,15 +135,18 @@ describe("exchangeDeviceInvite answer", () => {
 });
 
 describe("readDeviceMachines", () => {
-  it("keeps only the t3.app cards", async () => {
+  it("keeps only the T3 app cards, of kitshn 3 (t3-app) and of kitshn 2 (t3.app)", async () => {
     const list = await readDeviceMachines(
       ENROLLED.machinesUrl,
       TOKEN,
-      answering(json(200, { machines: ENROLLED.machines })),
+      answering(json(200, { machines: [machine("mac", "t3-app"), ...ENROLLED.machines] })),
     );
     expect(list).toEqual({
       _tag: "machines",
-      machines: [{ id: "vps", name: "VPS", origin: "https://t3-vps.example.com" }],
+      machines: [
+        { id: "mac", name: "MAC", origin: "https://t3-mac.example.com" },
+        { id: "vps", name: "VPS", origin: "https://t3-vps.example.com" },
+      ],
     });
   });
 

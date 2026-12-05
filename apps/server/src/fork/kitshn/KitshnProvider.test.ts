@@ -210,6 +210,62 @@ describe("KitshnProvider", () => {
         expect(Option.getOrNull(site)).toBe("https://t3-studio.example.com");
       }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
+
+  it.live(
+    "exposes the T3 site once machine-changed names the zone, for a daemon that T3 reached first",
+    () =>
+      Effect.gen(function* () {
+        const exposed = yield* Deferred.make<FakeDaemonLine>();
+        let pushed = false;
+        const daemon = yield* fakeDaemon((line, reply) => {
+          const ok = (data: unknown) => reply({ type: "reply", id: line.id, ok: true, data });
+          switch (line.type) {
+            case "register":
+              reply({
+                type: "state",
+                blob: { appCardId: "card-1", settings: null, updateChannel: "nightly" },
+                rev: "1",
+                scope: "machine",
+              });
+              // The daemon has no `accepted` of kitshn yet: no zone, and the id as the name.
+              ok({ ...TEST_REGISTERED, machineName: TEST_MACHINE_ID, zone: null });
+              return true;
+            case "call-op":
+              ok(null);
+              if (!pushed) {
+                pushed = true;
+                reply({ type: "machine-changed", machineName: "Studio", zone: "example.com" });
+              }
+              return true;
+            case "expose":
+              ok(null);
+              Deferred.doneUnsafe(exposed, Effect.succeed(line));
+              return true;
+            default:
+              return false;
+          }
+        });
+        const { provider, connection } = yield* buildProvider({
+          socket: daemon.path,
+          blockBackgroundNetwork: false,
+        });
+        yield* Effect.forkScoped(provider.run);
+
+        expect(yield* Deferred.await(exposed)).toMatchObject({
+          exposures: [{ cardId: "card-1", hostname: "t3-studio.example.com" }],
+        });
+        const bodies = daemon.received
+          .filter((line) => line["op"] === "card.set_data")
+          .map((line) => line["input"]);
+        expect(bodies[0]).not.toHaveProperty("data.address");
+        expect(bodies.at(-1)).toMatchObject({ data: { address: "t3-studio.example.com" } });
+        const site = yield* connection.siteOrigin.pipe(
+          Stream.filter((origin) => origin !== null),
+          Stream.runHead,
+        );
+        expect(Option.getOrNull(site)).toBe("https://t3-studio.example.com");
+      }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
 });
 
 describe("KitshnProvider reconnect", () => {

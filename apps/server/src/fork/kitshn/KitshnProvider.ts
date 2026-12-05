@@ -14,6 +14,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
+import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
@@ -328,13 +329,14 @@ const make = Effect.gen(function* () {
    * Known limit: kitshn can drop a refused exposure (a hostname of another card), and T3 does not
    * hear of it. Revisit when kitshn reports kept exposures to a plugin.
    */
-  const syncSite = (registered: KitshnConnection.Registered) => {
+  const syncSite = (machine: Effect.Effect<KitshnConnection.Registered>) => {
     let sent = "";
     return Effect.fn("KitshnProvider.syncSite")(function* (cardId: string) {
+      const registered = yield* machine;
       // The port is 0 only before the server listens.
       if (registered.zone === null || config.port === 0) return;
-      const machine = { ...registered, zone: registered.zone };
-      const hostname = siteHostname(machine);
+      const named = { ...registered, zone: registered.zone };
+      const hostname = siteHostname(named);
       const settings = yield* serverSettings.getSettings.pipe(Effect.option);
       // Settings that cannot be read keep the exposures as they are; the next poll reads again.
       if (Option.isNone(settings)) return;
@@ -345,7 +347,7 @@ const make = Effect.gen(function* () {
         service: { kind: "port", port: config.port },
       });
       const exposures = settings.value.kitshnMcpOAuthAddress
-        ? [exposure(hostname), exposure(siteHostname(machine, "mcp"))]
+        ? [exposure(hostname), exposure(siteHostname(named, "mcp"))]
         : [exposure(hostname)];
       if (stableStringify(exposures) === sent) return;
       const exposed = yield* kitshn.request({ type: "expose", exposures }).pipe(Effect.result);
@@ -363,16 +365,17 @@ const make = Effect.gen(function* () {
    * plugin state, then sends its body again when it changed. The card is a bare plugin card: it
    * stays in Private on this machine and is not public (kitshn `docs/v3/architecture.md` §1.4).
    */
-  const syncAppCard = (registered: KitshnConnection.Registered) => {
+  const syncAppCard = (machine: Effect.Effect<KitshnConnection.Registered>) => {
     let sentBody = "";
-    const site = syncSite(registered);
-    // kitshn gives peers the `address` of the card body before any exposure hostname, so a second
-    // exposure never becomes the peer address.
-    const address =
-      registered.zone === null
-        ? {}
-        : { address: siteHostname({ ...registered, zone: registered.zone }) };
+    const site = syncSite(machine);
     return Effect.gen(function* () {
+      const registered = yield* machine;
+      // kitshn gives peers the `address` of the card body before any exposure hostname, so a second
+      // exposure never becomes the peer address.
+      const address =
+        registered.zone === null
+          ? {}
+          : { address: siteHostname({ ...registered, zone: registered.zone }) };
       const body = { ...(yield* appCardBody), ...address };
       const known = (yield* SubscriptionRef.get(pluginState))?.value.appCardId ?? null;
       if (known !== null) {
@@ -528,6 +531,13 @@ const make = Effect.gen(function* () {
   const connectOnce = Effect.scoped(
     Effect.gen(function* () {
       const connectionScope = yield* Effect.scope;
+      // The last `machine-changed`: the daemon sends one only after its `register` answer.
+      const machineChange = yield* Ref.make<Pick<
+        KitshnConnection.Registered,
+        "machineName" | "zone"
+      > | null>(null);
+      // One slot: several changes during one card sync start one more sync.
+      const machineChanged = yield* Queue.sliding<void>(1);
       const onEvent = (
         event: KitshnConnection.DaemonEvent,
         answers: KitshnConnection.Answers,
@@ -544,6 +554,14 @@ const make = Effect.gen(function* () {
               ...state,
               peers: event.peers,
             })).pipe(Effect.andThen(kitshn.publish(event)));
+          case "machine-changed":
+            return Ref.set(machineChange, {
+              machineName: event.machineName,
+              zone: event.zone,
+            }).pipe(
+              Effect.andThen(Queue.offer(machineChanged, undefined)),
+              Effect.andThen(kitshn.publish(event)),
+            );
           default:
             // `grants-changed` and `stream-close` go to their readers.
             return kitshn.publish(event);
@@ -571,8 +589,12 @@ const make = Effect.gen(function* () {
       }));
       yield* SubscriptionRef.set(connection, { status: "registered", detail: null });
       yield* Effect.logInfo("kitshn provider: registered");
-      yield* syncAppCard(session.registered).pipe(
-        Effect.andThen(Effect.sleep(CARD_POLL)),
+      // A change starts the next sync early and never interrupts one, so a new card always
+      // reaches the plugin state.
+      yield* syncAppCard(
+        Ref.get(machineChange).pipe(Effect.map((change) => ({ ...session.registered, ...change }))),
+      ).pipe(
+        Effect.andThen(Queue.take(machineChanged).pipe(Effect.timeoutOption(CARD_POLL))),
         Effect.forever,
         Effect.forkScoped,
       );
