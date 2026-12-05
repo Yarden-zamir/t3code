@@ -5,4 +5,5 @@ import { Atom } from "effect/reactivity";
 export const issueListFiltersAtom = Atom.make<IssueListFilters>({
   labels: [],
   assignee: null,
+  fields: {},
 }).pipe(Atom.keepAlive);

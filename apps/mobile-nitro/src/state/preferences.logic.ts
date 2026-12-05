@@ -15,7 +15,7 @@ import {
 import { ToolCallVisibility } from "@t3tools/contracts/settings";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { MOBILE_THEME_IDS, type MobileThemeId } from "@t3tools/shared/mobileTheme";
+import { MOBILE_THEME_IDS } from "@t3tools/shared/mobileTheme";
 
 import { NAVIGATION_TAB_ORDER, type NavigationTab } from "../navigation/navigationTabs.ts";
 
@@ -153,7 +153,8 @@ export type ThemePreference = typeof ThemePreference.Type;
 
 /** apps/mobile's color themes, including Android Material You. */
 export const ThemeId = Schema.Literals(MOBILE_THEME_IDS);
-export type ThemeId = MobileThemeId;
+// Fork: the shared MobileThemeId also names server-published themes, which this trial app does not offer.
+export type ThemeId = typeof ThemeId.Type;
 
 export const MobileFontId = Schema.Literals(["system", "dm-sans"]);
 export type MobileFontId = typeof MobileFontId.Type;
