@@ -46,6 +46,8 @@ interface SharedTooltipContent {
   readonly holdPositionOnExit?: boolean;
   readonly variant?: TooltipVariant;
   readonly className?: string;
+  /** Fork: open delay in ms on the shared tooltip; the Base UI fallback keeps its own default. */
+  readonly delay?: number;
 }
 
 interface SharedTooltipState extends SharedTooltipContent {
@@ -198,7 +200,7 @@ export function SharedTooltipProvider({ children }: { children: ReactNode }) {
         const next = pending.current;
         pending.current = null;
         if (next) commit(next);
-      }, OPEN_DELAY_MS);
+      }, content.delay ?? OPEN_DELAY_MS);
     };
     const hover: SharedTooltipApi["hover"] = (anchor, content, onHover) => {
       hovered.current.set(anchor, { content, onHover });
@@ -515,6 +517,7 @@ export function SharedTooltipTrigger({
   variant,
   className,
   disabled = false,
+  delay,
 }: {
   render: ReactElement;
   children?: ReactNode;
@@ -526,6 +529,7 @@ export function SharedTooltipTrigger({
   variant?: SharedTooltipContent["variant"];
   className?: SharedTooltipContent["className"];
   disabled?: boolean | undefined;
+  delay?: SharedTooltipContent["delay"];
 }) {
   const inactive = disabled === true || renderedDisabled(render);
   const tooltip = useSharedTooltip(
@@ -538,6 +542,7 @@ export function SharedTooltipTrigger({
       ...(sideOffset === undefined ? {} : { sideOffset }),
       ...(variant ? { variant } : {}),
       ...(className ? { className } : {}),
+      ...(delay === undefined ? {} : { delay }),
     },
     !inactive,
   );
