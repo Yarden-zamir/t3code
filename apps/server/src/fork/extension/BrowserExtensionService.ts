@@ -350,7 +350,7 @@ const make = Effect.gen(function* () {
       defaultTheme: rawDefaultTheme,
       defaultAppearance: rawDefaultAppearance,
       theme: matchedTheme,
-      threadCardLayout: settings.threadCardLayouts.desktop,
+      threadCardLayout: settings.threadCardLayouts.extension ?? settings.threadCardLayouts.desktop,
       providers,
       environment: {
         environmentId: descriptor.environmentId,

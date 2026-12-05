@@ -174,6 +174,10 @@ export const ThreadCardLayouts = Schema.Struct({
   mobile: Schema.NullOr(StoredThreadCardLayout).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
+  /** Fork: cards the browser extension shows on GitHub and Jira; `null` uses `desktop`. */
+  extension: Schema.NullOr(StoredThreadCardLayout).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
 });
 export type ThreadCardLayouts = typeof ThreadCardLayouts.Type;
 export type ThreadCardSurface = keyof ThreadCardLayouts;

@@ -10,7 +10,7 @@ import {
   THREAD_CARD_ELEMENTS,
 } from "@t3tools/contracts";
 import type { ThreadCardInfo } from "@t3tools/client-runtime/thread-card-info";
-import { ProviderInstanceIcon } from "@t3web/components/chat/ProviderInstanceIcon";
+import { ProviderStackIcons } from "@t3web/components/sidebar/ProviderStackIcons";
 import {
   EnvironmentMachineIcon,
   environmentMachineIcon,
@@ -95,32 +95,23 @@ function CardProviders({
   readonly providerIds: ReadonlyArray<string>;
   readonly providersById: ReadonlyMap<string, BrowserExtensionProviderVisual>;
 }) {
-  if (providerIds.length === 0) return null;
-  return (
-    <span className="inline-flex shrink-0 items-center -space-x-1">
-      {providerIds.map((id, index) => {
-        const provider = providersById.get(id);
-        if (!provider) return null;
-        const isCurrent = index === providerIds.length - 1;
-        return (
-          <span
-            key={id}
-            className={isCurrent ? "relative z-10 inline-flex" : "inline-flex opacity-40 grayscale"}
-          >
-            <ProviderInstanceIcon
-              driverKind={provider.driverKind}
-              displayName={provider.displayName}
-              accentColor={provider.accentColor ?? undefined}
-              customIcon={provider.customIcon ?? undefined}
-              acpRegistryIconUrl={provider.acpIconUrl ?? undefined}
-              showBadge={provider.showBadge}
-              size="compact"
-            />
-          </span>
-        );
-      })}
-    </span>
-  );
+  const entries = providerIds.flatMap((id) => {
+    const provider = providersById.get(id);
+    return provider === undefined
+      ? []
+      : [
+          {
+            key: id,
+            driverKind: provider.driverKind,
+            displayName: provider.displayName,
+            accentColor: provider.accentColor ?? undefined,
+            acpRegistryIconUrl: provider.acpIconUrl ?? undefined,
+            customIcon: provider.customIcon,
+          },
+        ];
+  });
+  const current = providersById.get(providerIds.at(-1) ?? "");
+  return <ProviderStackIcons entries={entries} showCurrentBadge={current?.showBadge ?? false} />;
 }
 
 export function ExtensionThreadCard({
