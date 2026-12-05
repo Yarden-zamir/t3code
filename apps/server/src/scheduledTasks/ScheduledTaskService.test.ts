@@ -325,6 +325,7 @@ const restartAfterInterruptedOnceRun = (accepted: boolean) =>
               }),
               Layer.mock(ThreadManagementService.ThreadManagementService)({}),
               Layer.mock(SecretRequests.SecretRequests)({}),
+              ServerSettings.layerTest(),
               NodeCrypto.layer,
               Scheduler.layer,
             ),
