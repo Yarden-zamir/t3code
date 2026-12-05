@@ -221,6 +221,29 @@ export function parseGitHubPageFromUrl(url: URL, doc?: Document): PageDetailCont
   return null;
 }
 
+const SIDEBAR_HEADINGS = new Set(["Reviewers", "Assignees", "Labels"]);
+
+// GitHub ships new PR and issue layouts without stable ids. Their metadata sidebar always
+// carries these headings, so find one and climb to the column that sits beside the main one.
+function findSidebarColumnByHeading(doc: Document): HTMLElement | null {
+  const heading = [...doc.querySelectorAll<HTMLElement>("h2, h3, h4, summary, button")].find((el) =>
+    SIDEBAR_HEADINGS.has(el.textContent?.trim() ?? ""),
+  );
+  let node: HTMLElement | null = heading ?? null;
+  while (node?.parentElement && node.parentElement !== doc.body) {
+    const parent = node.parentElement;
+    const style = getComputedStyle(parent);
+    const isRow =
+      style.display.includes("grid") ||
+      (style.display.includes("flex") && style.flexDirection.startsWith("row"));
+    if (isRow && parent.getBoundingClientRect().width > node.getBoundingClientRect().width * 1.8) {
+      return node;
+    }
+    node = parent;
+  }
+  return null;
+}
+
 export function findGitHubPanelMountTarget(
   doc: Document,
   page: PageDetailContext,
@@ -230,6 +253,8 @@ export function findGitHubPanelMountTarget(
       "#partial-discussion-sidebar, [data-testid='issue-viewer-metadata-pane']",
     );
     if (sidebar) return { container: sidebar, position: "prepend" };
+    const column = findSidebarColumnByHeading(doc);
+    if (column) return { container: column, position: "prepend" };
     const header = doc.querySelector<HTMLElement>("#partial-discussion-header, .gh-header");
     if (header) return { container: header, position: "after" };
   }

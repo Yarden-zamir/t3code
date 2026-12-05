@@ -10,7 +10,7 @@ import {
   THREAD_CARD_ELEMENTS,
 } from "@t3tools/contracts";
 import type { ThreadCardInfo } from "@t3tools/client-runtime/thread-card-info";
-import { ProviderInstanceIcon } from "@t3web/components/chat/ProviderInstanceIcon";
+import { ProviderStackIcons } from "@t3web/components/sidebar/ProviderStackIcons";
 import {
   EnvironmentMachineIcon,
   environmentMachineIcon,
@@ -52,6 +52,7 @@ import {
   threadCardStatusForExtension,
 } from "../shared/status";
 import { buildOpenThreadUrl } from "../shared/templates";
+import { Hint } from "./Hint";
 
 function useLiveNow(needsSeconds: boolean): number {
   const [now, setNow] = useState(() => Date.now());
@@ -94,32 +95,23 @@ function CardProviders({
   readonly providerIds: ReadonlyArray<string>;
   readonly providersById: ReadonlyMap<string, BrowserExtensionProviderVisual>;
 }) {
-  if (providerIds.length === 0) return null;
-  return (
-    <span className="inline-flex shrink-0 items-center -space-x-1">
-      {providerIds.map((id, index) => {
-        const provider = providersById.get(id);
-        if (!provider) return null;
-        const isCurrent = index === providerIds.length - 1;
-        return (
-          <span
-            key={id}
-            className={isCurrent ? "relative z-10 inline-flex" : "inline-flex opacity-40 grayscale"}
-          >
-            <ProviderInstanceIcon
-              driverKind={provider.driverKind}
-              displayName={provider.displayName}
-              accentColor={provider.accentColor ?? undefined}
-              customIcon={provider.customIcon ?? undefined}
-              acpRegistryIconUrl={provider.acpIconUrl ?? undefined}
-              showBadge={provider.showBadge}
-              size="compact"
-            />
-          </span>
-        );
-      })}
-    </span>
-  );
+  const entries = providerIds.flatMap((id) => {
+    const provider = providersById.get(id);
+    return provider === undefined
+      ? []
+      : [
+          {
+            key: id,
+            driverKind: provider.driverKind,
+            displayName: provider.displayName,
+            accentColor: provider.accentColor ?? undefined,
+            acpRegistryIconUrl: provider.acpIconUrl ?? undefined,
+            customIcon: provider.customIcon,
+          },
+        ];
+  });
+  const current = providersById.get(providerIds.at(-1) ?? "");
+  return <ProviderStackIcons entries={entries} showCurrentBadge={current?.showBadge ?? false} />;
 }
 
 export function ExtensionThreadCard({
@@ -310,17 +302,29 @@ export function ExtensionThreadCard({
     }
   };
 
-  const secondaryTags: ReadonlyArray<string> = [
-    ...(card.matchReason === "branch" ? ["Branch match"] : []),
-    ...(card.matchReason === "cross-link" ? ["Related key"] : []),
-    ...(card.subagent ? ["Sub-agent"] : []),
+  const secondaryTags: ReadonlyArray<{ readonly label: string; readonly hint: string }> = [
+    ...(card.matchReason === "branch"
+      ? [{ label: "Branch match", hint: "Not linked here. This thread works on the same branch." }]
+      : []),
+    ...(card.matchReason === "cross-link"
+      ? [
+          {
+            label: "Related key",
+            hint: "Not linked here. This thread mentions this key in its title, branch or links.",
+          },
+        ]
+      : []),
+    ...(card.subagent
+      ? [{ label: "Sub-agent", hint: "A sub-agent or delegate thread started by another thread." }]
+      : []),
   ];
 
+  const showWatch = canToggleThisWatch && watchTarget !== null;
+  const watchLabel =
+    watchTarget?.kind === "pull-request" ? `PR #${watchTarget.number}` : (watchTarget?.key ?? "");
+
   return (
-    <li
-      data-thread-item={`${card.environmentId}:${card.id}`}
-      className="flex list-none items-stretch gap-1.5"
-    >
+    <li data-thread-item={`${card.environmentId}:${card.id}`} className="list-none">
       <div
         role="button"
         tabIndex={0}
@@ -333,11 +337,45 @@ export function ExtensionThreadCard({
             onOpenUrl(threadHref);
           }
         }}
-        className={`${THREAD_CARD_SURFACE_CLASS} ${highlighted ? THREAD_CARD_ACTIVE_CLASS : THREAD_CARD_IDLE_CLASS} flex-1`}
+        className={`${THREAD_CARD_SURFACE_CLASS} ${highlighted ? THREAD_CARD_ACTIVE_CLASS : THREAD_CARD_IDLE_CLASS}`}
       >
         <ThreadCardLayoutContent layout={layout} nodes={nodes} />
-        {secondaryTags.length > 0 || card.archived ? (
+        {secondaryTags.length > 0 || card.archived || showWatch ? (
           <div className="flex flex-wrap items-center gap-1.5 px-(--sidebar-row-content-inset) pb-1.5 text-[11px] text-muted-foreground">
+            {showWatch ? (
+              <Hint
+                label={
+                  watchTarget.watching
+                    ? `This thread watches ${watchLabel} and wakes when it changes. Click to stop watching.`
+                    : `This thread does not watch ${watchLabel}. Click to wake it when ${watchLabel} changes.`
+                }
+              >
+                <button
+                  type="button"
+                  disabled={watchBusy}
+                  onClick={(event) => void handleWatchClick(event)}
+                  onKeyDown={(event) => event.stopPropagation()}
+                  aria-pressed={watchTarget.watching}
+                  aria-label={
+                    watchTarget.watching
+                      ? "Stop waking this thread on changes"
+                      : "Wake this thread when this item changes"
+                  }
+                  className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
+                    watchTarget.watching
+                      ? "border-info/50 bg-info/10 text-info hover:bg-info/20"
+                      : "border-border/70 bg-card text-foreground hover:bg-muted"
+                  }`}
+                >
+                  {watchTarget.watching ? (
+                    <EyeIcon aria-hidden className="size-3" />
+                  ) : (
+                    <EyeOffIcon aria-hidden className="size-3" />
+                  )}
+                  {watchTarget.watching ? "Watching" : "Watch"}
+                </button>
+              </Hint>
+            ) : null}
             {card.archived ? (
               <span className="inline-flex items-center gap-0.5">
                 <ArchiveIcon aria-hidden className="size-3" />
@@ -345,12 +383,11 @@ export function ExtensionThreadCard({
               </span>
             ) : null}
             {secondaryTags.map((tag) => (
-              <span
-                key={tag}
-                className="rounded border border-border/70 bg-muted/50 px-1.5 py-0.5 text-[10px] font-medium"
-              >
-                {tag}
-              </span>
+              <Hint key={tag.label} label={tag.hint}>
+                <span className="rounded border border-border/70 bg-muted/50 px-1.5 py-0.5 text-[10px] font-medium">
+                  {tag.label}
+                </span>
+              </Hint>
             ))}
           </div>
         ) : null}
@@ -358,34 +395,6 @@ export function ExtensionThreadCard({
           <p className="mt-1 px-2.5 pb-1 text-[10px] text-error">{watchError}</p>
         ) : null}
       </div>
-
-      {canToggleThisWatch && watchTarget ? (
-        <button
-          type="button"
-          disabled={watchBusy}
-          onClick={(event) => void handleWatchClick(event)}
-          aria-label={
-            watchTarget.watching ? "Stop watching in this thread" : "Watch in this thread"
-          }
-          className={`inline-flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-md border px-2 text-[11px] font-medium transition-colors ${
-            watchTarget.watching
-              ? "border-info/50 bg-info/10 text-info hover:bg-info/20"
-              : "border-border bg-card text-foreground hover:bg-muted"
-          }`}
-        >
-          {watchTarget.watching ? (
-            <>
-              <EyeOffIcon aria-hidden className="size-3.5" />
-              <span>Watching</span>
-            </>
-          ) : (
-            <>
-              <EyeIcon aria-hidden className="size-3.5" />
-              <span>Watch</span>
-            </>
-          )}
-        </button>
-      ) : null}
     </li>
   );
 }

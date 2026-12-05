@@ -81,10 +81,16 @@ export function parseJiraPageFromUrl(
 export function findJiraPanelMountTarget(
   doc: Document,
 ): { readonly container: HTMLElement; readonly position: "prepend" | "before" | "after" } | null {
-  const contextPane = doc.querySelector<HTMLElement>(
-    "[data-testid='issue.views.issue-details.issue-layout.container-right'], [data-testid='issue-view-layout-templates-default.ui.foundation-content.right-container'], #viewissuesidebar",
+  // Jira's right container is a flex row; mount inside its single column, above "Details".
+  const details = doc.querySelector<HTMLElement>(
+    "[data-testid='issue-view-product-templates-views.ui.context.visible-hidden.ui.context-items']",
   );
-  if (contextPane) return { container: contextPane, position: "prepend" };
+  if (details) return { container: details, position: "before" };
+
+  const rightColumn = doc.querySelector<HTMLElement>(
+    "[data-testid='issue.views.issue-details.issue-layout.right-most-column'], #viewissuesidebar",
+  );
+  if (rightColumn) return { container: rightColumn, position: "prepend" };
 
   const summaryHeading = doc.querySelector<HTMLElement>(
     "[data-testid='issue.views.issue-base.foundation.summary.heading'], #summary-val",

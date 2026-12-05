@@ -62,7 +62,9 @@ import {
 const STATE_FILE_NAME = "browser-extensions.json";
 const MAX_FAVICON_BYTES = 32 * 1024;
 const LAST_SEEN_PERSIST_INTERVAL_MS = 5 * 60 * 1000;
-const SNAPSHOT_CACHE_TTL_MS = 2_000;
+// Rebuilding the shell snapshot takes seconds on large histories, so lookups serve the last
+// snapshot and refresh it in the background after a thread change or once it is this old.
+const SNAPSHOT_MAX_AGE_MS = 60_000;
 
 const SHELL_IGNORED_DOMAIN_EVENT_TYPES = new Set([
   "message.updated",
@@ -348,7 +350,7 @@ const make = Effect.gen(function* () {
       defaultTheme: rawDefaultTheme,
       defaultAppearance: rawDefaultAppearance,
       theme: matchedTheme,
-      threadCardLayout: settings.threadCardLayouts.desktop,
+      threadCardLayout: settings.threadCardLayouts.extension ?? settings.threadCardLayouts.desktop,
       providers,
       environment: {
         environmentId: descriptor.environmentId,
@@ -362,6 +364,7 @@ const make = Effect.gen(function* () {
   interface CachedSnapshotContext {
     readonly includeArchived: boolean;
     readonly loadedAtMs: number;
+    readonly stale: boolean;
     readonly value: {
       readonly environment: BrowserExtensionAppearance["environment"];
       readonly threads: ReadonlyArray<OrchestrationV2ThreadShell>;
@@ -370,20 +373,18 @@ const make = Effect.gen(function* () {
   }
 
   const snapshotCacheRef = yield* Ref.make<CachedSnapshotContext | null>(null);
+  const snapshotRebuildLock = yield* Semaphore.make(1);
+  // Counts thread changes, so a rebuild that read its data before a change stays marked stale.
+  const threadChangeCountRef = yield* Ref.make(0);
 
-  const loadSnapshotContext = Effect.fn("BrowserExtensionService.loadSnapshotContext")(function* (
+  const usableSnapshot = (cached: CachedSnapshotContext | null, includeArchived: boolean) =>
+    cached && (cached.includeArchived || !includeArchived) ? cached : null;
+
+  const buildSnapshotContext = Effect.fn("BrowserExtensionService.buildSnapshotContext")(function* (
     includeArchived: boolean,
   ) {
+    const changeCountAtStart = yield* Ref.get(threadChangeCountRef);
     const nowMs = yield* Clock.currentTimeMillis;
-    const cached = yield* Ref.get(snapshotCacheRef);
-    if (
-      cached &&
-      nowMs - cached.loadedAtMs < SNAPSHOT_CACHE_TTL_MS &&
-      (cached.includeArchived === includeArchived || (cached.includeArchived && !includeArchived))
-    ) {
-      return cached.value;
-    }
-
     const [descriptor, activeSnapshot, archivedSnapshot, projects] = yield* Effect.all([
       environment.getDescriptor,
       orchestrator.getShellSnapshot({ location: "active" }).pipe(
@@ -454,8 +455,33 @@ const make = Effect.gen(function* () {
       threads: [...threadMap.values()],
       projects: new Map<ProjectId, MatchProjectContext>(projectEntries),
     };
-    yield* Ref.set(snapshotCacheRef, { includeArchived, loadedAtMs: nowMs, value });
+    const stale = (yield* Ref.get(threadChangeCountRef)) !== changeCountAtStart;
+    yield* Ref.set(snapshotCacheRef, { includeArchived, loadedAtMs: nowMs, stale, value });
     return value;
+  });
+
+  const loadSnapshotContext = Effect.fn("BrowserExtensionService.loadSnapshotContext")(function* (
+    includeArchived: boolean,
+  ) {
+    const nowMs = yield* Clock.currentTimeMillis;
+    const cached = usableSnapshot(yield* Ref.get(snapshotCacheRef), includeArchived);
+    if (cached) {
+      if (cached.stale || nowMs - cached.loadedAtMs >= SNAPSHOT_MAX_AGE_MS) {
+        yield* buildSnapshotContext(cached.includeArchived).pipe(
+          snapshotRebuildLock.withPermitsIfAvailable(1),
+          Effect.ignoreCause({ log: true }),
+          Effect.forkDetach,
+        );
+      }
+      return cached.value;
+    }
+    // Cold start: one rebuild; concurrent lookups wait for it instead of starting their own.
+    return yield* snapshotRebuildLock.withPermits(1)(
+      Effect.gen(function* () {
+        const ready = usableSnapshot(yield* Ref.get(snapshotCacheRef), includeArchived);
+        return ready ? ready.value : yield* buildSnapshotContext(includeArchived);
+      }),
+    );
   });
 
   const upsertAttachedClient = Effect.fn("BrowserExtensionService.upsertAttachedClient")(function* (
@@ -850,7 +876,15 @@ const make = Effect.gen(function* () {
       orchestrator.streamDomainEvents.pipe(
         Stream.catch(() => Stream.empty),
         Stream.filter((event) => isExtensionRelevantDomainEvent(event.type)),
-        Stream.tap(() => Ref.set(snapshotCacheRef, null)),
+        Stream.tap(() =>
+          Ref.update(threadChangeCountRef, (count) => count + 1).pipe(
+            Effect.andThen(
+              Ref.update(snapshotCacheRef, (cached) =>
+                cached ? { ...cached, stale: true } : cached,
+              ),
+            ),
+          ),
+        ),
         Stream.debounce(Duration.seconds(2)),
         Stream.map(() => ({ type: "threadsChanged" as const })),
       );

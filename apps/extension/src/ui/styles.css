@@ -1,14 +1,6 @@
 @import "tailwindcss";
 @source "../";
-@source "../../../web/src/components/sidebar/threadCardParts.tsx";
-@source "../../../web/src/components/SlotLayoutView.tsx";
-@source "../../../web/src/components/ProjectFavicon.tsx";
-@source "../../../web/src/components/ProjectMonogram.tsx";
-@source "../../../web/src/components/EnvironmentMachineIcon.tsx";
-@source "../../../web/src/components/AppIcon.tsx";
-@source "../../../web/src/components/chat/ProviderInstanceIcon.tsx";
-@source "../../../web/src/components/chat/ForkProviderCustomIcon.tsx";
-@source "../../../web/src/components/ui/middle-truncate.tsx";
+@source "../../../web/src/components";
 
 @custom-variant dark (&:where(.dark, .dark *));
 @custom-variant light (&:where(.light, .light *));

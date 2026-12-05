@@ -103,12 +103,26 @@ export function ThreadCardLayoutSettingsRows() {
     layouts.desktop === null ? null : knownSlotLayout(layouts.desktop, THREAD_CARD_ELEMENTS);
   const mobileLayout =
     layouts.mobile === null ? null : knownSlotLayout(layouts.mobile, MOBILE_THREAD_CARD_ELEMENTS);
-  const surfaceLabel = surface === "desktop" ? "desktop and web" : "mobile";
+  const extensionLayout =
+    layouts.extension === null ? null : knownSlotLayout(layouts.extension, THREAD_CARD_ELEMENTS);
+  const surfaceLabel =
+    surface === "desktop"
+      ? "desktop and web"
+      : surface === "mobile"
+        ? "mobile"
+        : "browser extension";
 
   const setDesktop = (next: ThreadCardLayout | null) =>
     updateSettings({ threadCardLayouts: { desktop: next } });
   const setMobile = (next: MobileThreadCardLayout | null) =>
     updateSettings({ threadCardLayouts: { mobile: next } });
+  const setExtension = (next: ThreadCardLayout | null) =>
+    updateSettings({ threadCardLayouts: { extension: next } });
+  const resetSurface = () => {
+    if (surface === "desktop") setDesktop(null);
+    else if (surface === "mobile") setMobile(null);
+    else setExtension(null);
+  };
 
   return (
     <>
@@ -119,23 +133,30 @@ export function ThreadCardLayoutSettingsRows() {
           value={[surface]}
           onValueChange={(next) => {
             const value = next[0];
-            if (value === "desktop" || value === "mobile") setSurface(value);
+            if (value === "desktop" || value === "mobile" || value === "extension") {
+              setSurface(value);
+            }
           }}
         >
           <Toggle value="desktop">Desktop & web</Toggle>
           <Toggle value="mobile">Mobile</Toggle>
+          <Toggle value="extension">Browser extension</Toggle>
         </ToggleGroup>
       </div>
       <SettingsRow
         {...searchableSetting("thread-card-layout")}
         serverScoped
         settingKeys={["threadCardLayouts"]}
-        description={`Arrange the ${surfaceLabel} thread card yourself. Every server you connect to gets the same layout.`}
+        description={
+          surface === "extension"
+            ? "Arrange the thread cards the browser extension shows on GitHub and Jira. Off, they match the desktop and web card."
+            : `Arrange the ${surfaceLabel} thread card yourself. Every server you connect to gets the same layout.`
+        }
         resetAction={
           mixed || layout !== null ? (
             <SettingResetButton
               ariaLabel={`Reset ${surfaceLabel} card layout to default`}
-              onClick={() => (surface === "desktop" ? setDesktop(null) : setMobile(null))}
+              onClick={resetSurface}
             />
           ) : null
         }
@@ -145,7 +166,12 @@ export function ThreadCardLayoutSettingsRows() {
             checked={layout !== null}
             onCheckedChange={(checked) => {
               if (surface === "desktop") setDesktop(checked ? DEFAULT_THREAD_CARD_LAYOUT : null);
-              else setMobile(checked ? DEFAULT_MOBILE_THREAD_CARD_LAYOUT : null);
+              else if (surface === "mobile") {
+                setMobile(checked ? DEFAULT_MOBILE_THREAD_CARD_LAYOUT : null);
+              } else {
+                // Starts from the card the extension shows today: the desktop one.
+                setExtension(checked ? (desktopLayout ?? DEFAULT_THREAD_CARD_LAYOUT) : null);
+              }
             }}
             aria-label={`Custom ${surfaceLabel} card layout`}
           />
@@ -158,6 +184,19 @@ export function ThreadCardLayoutSettingsRows() {
               elements={DESKTOP_OPTIONS}
               required={REQUIRED_THREAD_CARD_ELEMENTS}
               onChange={setDesktop}
+              renderPreview={(layout) => (
+                <ThreadCardLayoutPreview layout={layout} surface="desktop" />
+              )}
+            />
+          </div>
+        ) : null}
+        {surface === "extension" && extensionLayout !== null ? (
+          <div className="flex flex-col gap-3 pt-3">
+            <SlotLayoutBuilder
+              layout={extensionLayout}
+              elements={DESKTOP_OPTIONS}
+              required={REQUIRED_THREAD_CARD_ELEMENTS}
+              onChange={setExtension}
               renderPreview={(layout) => (
                 <ThreadCardLayoutPreview layout={layout} surface="desktop" />
               )}

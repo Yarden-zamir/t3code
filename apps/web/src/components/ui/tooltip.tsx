@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { cn } from "~/lib/utils";
+import { usePortalContainer } from "./portalContainer";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
 
 // Base UI's default, restated because a padding object zeroes the sides it omits.
@@ -177,7 +178,7 @@ function TooltipPopup({
   instantPosition?: boolean;
 }) {
   return (
-    <TooltipPrimitive.Portal>
+    <TooltipPrimitive.Portal container={usePortalContainer()}>
       <TooltipPositioner
         align={align}
         anchor={anchor}

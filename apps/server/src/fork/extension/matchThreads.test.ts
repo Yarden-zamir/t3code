@@ -199,6 +199,27 @@ describe("matchThreadsForQuery", () => {
     expect(matched[2]?.matchReason).toBe("branch");
   });
 
+  it("reports card times from the thread's real timestamps", () => {
+    const thread = makeThread("t-times", {
+      createdAt: DateTime.makeUnsafe(NOW_MS - 7_200_000),
+      updatedAt: DateTime.makeUnsafe(NOW_MS - 600_000),
+    });
+
+    const [card] = listRecentThreadCards({
+      threads: [thread],
+      projects: makeProjectCtx(),
+      environment: ENV,
+      search: "",
+      includeArchived: true,
+      includeSubagents: true,
+      limit: 5,
+      nowMs: NOW_MS,
+    });
+
+    expect(card?.createdAt).toBe("2026-12-04T13:00:00.000Z");
+    expect(card?.activityAt).toBe("2026-12-04T14:50:00.000Z");
+  });
+
   it("hides subagents and delegated threads by default and ranks parents ahead when included", () => {
     const projects = makeProjectCtx();
     const issueLink = {

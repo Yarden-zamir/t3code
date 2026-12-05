@@ -690,6 +690,7 @@ export const ForkServerSettingsPatchFields = {
     Schema.Struct({
       desktop: Schema.optionalKey(Schema.NullOr(StoredThreadCardLayout)),
       mobile: Schema.optionalKey(Schema.NullOr(StoredThreadCardLayout)),
+      extension: Schema.optionalKey(Schema.NullOr(StoredThreadCardLayout)),
     }),
   ),
   /** Merges per field: a patched field replaces the saved one. */

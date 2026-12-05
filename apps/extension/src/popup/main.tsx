@@ -84,7 +84,6 @@ function PopupApp() {
         });
         if (matchResp && matchResp.ok) {
           setPageThreads(matchResp.threads);
-          setState(matchResp.state);
         }
       } else {
         setPageThreads([]);

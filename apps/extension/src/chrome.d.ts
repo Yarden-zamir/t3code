@@ -42,6 +42,7 @@ declare namespace chrome {
       remove(keys: string | ReadonlyArray<string>): Promise<void>;
     }
     const local: StorageArea;
+    const session: StorageArea;
   }
 
   namespace permissions {
