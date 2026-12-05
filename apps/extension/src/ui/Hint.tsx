@@ -5,16 +5,21 @@ import type { ReactElement, ReactNode } from "react";
 export function Hint({
   label,
   side = "top",
+  hoverable = true,
   children,
 }: {
   readonly label: ReactNode;
   readonly side?: "top" | "bottom" | "left" | "right";
+  /** False lets clicks pass through, for controls packed next to each other. */
+  readonly hoverable?: boolean;
   readonly children: ReactElement;
 }) {
   return (
     <Tooltip>
       <TooltipTrigger render={children} />
-      <TooltipPopup side={side}>{label}</TooltipPopup>
+      <TooltipPopup side={side} hoverable={hoverable}>
+        {label}
+      </TooltipPopup>
     </Tooltip>
   );
 }

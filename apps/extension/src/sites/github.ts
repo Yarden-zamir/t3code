@@ -229,19 +229,41 @@ function findSidebarColumnByHeading(doc: Document): HTMLElement | null {
   const heading = [...doc.querySelectorAll<HTMLElement>("h2, h3, h4, summary, button")].find((el) =>
     SIDEBAR_HEADINGS.has(el.textContent?.trim() ?? ""),
   );
-  let node: HTMLElement | null = heading ?? null;
-  while (node?.parentElement && node.parentElement !== doc.body) {
+  if (!heading) return null;
+  let node: HTMLElement = heading;
+  while (node.parentElement && node.parentElement !== doc.body) {
     const parent = node.parentElement;
-    const style = getComputedStyle(parent);
-    const isRow =
-      style.display.includes("grid") ||
-      (style.display.includes("flex") && style.flexDirection.startsWith("row"));
-    if (isRow && parent.getBoundingClientRect().width > node.getBoundingClientRect().width * 1.8) {
-      return node;
+    if (
+      isRowLayout(parent) &&
+      parent.getBoundingClientRect().width > node.getBoundingClientRect().width * 1.8
+    ) {
+      return verticalContainerOf(node, heading);
     }
     node = parent;
   }
   return null;
+}
+
+function isRowLayout(element: HTMLElement): boolean {
+  const style = getComputedStyle(element);
+  return (
+    style.display.includes("grid") ||
+    (style.display.includes("flex") && style.flexDirection.startsWith("row"))
+  );
+}
+
+// A column can itself be a row (GitHub's pane wrapper is `row-reverse`); prepending there would
+// add a new column. Step down toward the heading until the container stacks its children.
+function verticalContainerOf(column: HTMLElement, heading: HTMLElement): HTMLElement {
+  let container = column;
+  while (isRowLayout(container) || getComputedStyle(container).display === "contents") {
+    const next = [...container.children].find(
+      (child): child is HTMLElement => child instanceof HTMLElement && child.contains(heading),
+    );
+    if (!next || next === heading) break;
+    container = next;
+  }
+  return container;
 }
 
 export function findGitHubPanelMountTarget(

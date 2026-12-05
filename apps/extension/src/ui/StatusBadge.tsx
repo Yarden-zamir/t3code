@@ -69,7 +69,8 @@ export function StatusBadge({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <Hint label={hint}>
+      {/* List chips sit in stacked rows; a tooltip above would cover the chip above and catch its click. */}
+      <Hint label={hint} side="right" hoverable={false}>
         <PopoverTrigger
           render={
             <button
