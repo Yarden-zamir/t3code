@@ -37,11 +37,8 @@ import { dataFrame, type ExecSocket, PING_INTERVAL, readFrame } from "./machineE
 const DEFAULT_TIMEOUT_SECONDS = 30;
 /** kitshn ends a machine op after 10 minutes (MACHINE_CALL_TIMEOUT_MS of the kitshn Worker). */
 const STREAM_TIMEOUT_SECONDS = 600;
-/**
- * Known limit: the stdin of `t3 machine exec` goes in the argument of `kitshn op`, and Linux takes
- * at most 128 KiB in one argument. Revisit when `kitshn op` reads its input from a file.
- */
-const MAX_STDIN_BYTES = 64 * 1024;
+/** The largest `stdin` of `exec.run` (STDIN_MAX_BYTES of kitshn packages/daemon/src/v3/plugins/exec.ts). */
+const MAX_STDIN_BYTES = 256 * 1024;
 const TRUNCATED_MARKER = `\n[output truncated at ${MACHINE_EXEC_MAX_OUTPUT_BYTES} bytes]`;
 /** The error text of `exec.run` for a non-zero exit: "the command exited with <code>". */
 const EXITED_WITH = "exited with ";
@@ -289,10 +286,12 @@ const make = Effect.gen(function* () {
       // Without `stdin`, the program gets no stdin.
       ...(input.stdin === "" ? {} : { stdin: input.stdin }),
     }).pipe(Effect.orDie);
+    // Linux takes at most 128 KiB in one argument, so the input goes through the stdin of kitshn.
     return yield* cli
-      .run(["op", "exec.run", opInput], claim, {
+      .run(["op", "exec.run", "--input", "-"], claim, {
         timeout: Duration.seconds(input.timeoutSeconds),
         onStdout,
+        stdin: opInput,
       })
       .pipe(
         Effect.map(endOf),

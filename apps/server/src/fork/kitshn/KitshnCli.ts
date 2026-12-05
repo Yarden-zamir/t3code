@@ -101,6 +101,8 @@ export interface KitshnCliRunOptions {
   readonly timeout?: Duration.Duration;
   /** Each stdout chunk as it comes, for a stream op. */
   readonly onStdout?: (chunk: Uint8Array) => void;
+  /** The stdin of kitshn, for `op --input -`. */
+  readonly stdin?: string;
 }
 
 export class KitshnCli extends Context.Service<
@@ -217,6 +219,7 @@ const make = Effect.gen(function* () {
         timeout,
         timeoutBehavior: "timedOutResult",
         ...(options.onStdout === undefined ? {} : { onStdoutChunk: options.onStdout }),
+        ...(options.stdin === undefined ? {} : { stdin: options.stdin }),
       })
       .pipe(
         Effect.mapError((error) =>
