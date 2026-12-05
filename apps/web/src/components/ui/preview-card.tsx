@@ -2,6 +2,7 @@ import { PreviewCard as PreviewCardPrimitive } from "@base-ui/react/preview-card
 import { createContext, use, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { cn } from "~/lib/utils";
+import { usePortalContainer } from "./portalContainer";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
 
 // Base UI's default, restated because a padding object zeroes the sides it omits.
@@ -113,9 +114,10 @@ function PreviewCardPopup({
 }) {
   const titlebarHeight = useNativeTitlebarHeight();
   const card = use(PreviewCardActionsContext);
+  const portalContainer = usePortalContainer();
   if (card?.nestedOpen) return null;
   return (
-    <PreviewCardPrimitive.Portal>
+    <PreviewCardPrimitive.Portal container={portalContainer}>
       <PreviewCardPrimitive.Positioner
         align={align}
         className="z-[140] max-w-(--available-width) data-anchor-hidden:pointer-events-none data-anchor-hidden:opacity-0"

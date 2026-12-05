@@ -4,6 +4,7 @@ import { useState } from "react";
 import type * as React from "react";
 
 import { cn } from "~/lib/utils";
+import { usePortalContainer } from "./portalContainer";
 import { buttonVariants } from "./button";
 import { renderClosingPositioner } from "./closing-positioner";
 import { Input, type InputProps } from "./input";
@@ -153,7 +154,7 @@ function MenuPopup({
 }) {
   const [itemMenu, setItemMenu] = useState<ItemMenuRequest | null>(null);
   return (
-    <MenuPrimitive.Portal keepMounted={keepMounted}>
+    <MenuPrimitive.Portal container={usePortalContainer()} keepMounted={keepMounted}>
       {/* A kept-mounted portal stays mounted while closed, so it cannot tell when it is open. */}
       {keepMounted ? null : <OpenPopupRegistration />}
       <MenuPrimitive.Positioner

@@ -8,11 +8,13 @@ import {
   type BrowserExtensionThreadCard,
   DEFAULT_BROWSER_EXTENSION_SETTINGS,
 } from "@t3tools/contracts";
-import type {
-  EndpointSummary,
-  ExtensionPublicState,
-  ExtensionPushMessage,
-  ExtensionRequest,
+import {
+  type EndpointSummary,
+  type ExtensionPublicState,
+  type ExtensionPushMessage,
+  type ExtensionRequest,
+  listCacheKey,
+  matchCacheKey,
 } from "../shared/messages";
 import {
   loadCachedSettings,
@@ -34,6 +36,12 @@ import {
   postWatchToggle,
   streamExtensionEvents,
 } from "./api";
+import {
+  loadCachedAppearances,
+  readCachedMatches,
+  saveCachedAppearance,
+  writeCachedMatches,
+} from "./cache";
 
 interface RuntimeEndpointState {
   connected: boolean;
@@ -243,6 +251,7 @@ function startEndpointStream(saved: SavedEndpoint): void {
         void broadcastToTabs({ type: "stateUpdated", state: buildPublicState() });
       } else if (event.type === "appearanceUpdated") {
         rt.appearance = event.appearance;
+        void saveCachedAppearance(saved.id, event.appearance);
         void broadcastToTabs({ type: "stateUpdated", state: buildPublicState() });
       } else if (event.type === "threadsChanged") {
         void broadcastToTabs({
@@ -267,6 +276,7 @@ async function bootstrapEndpoint(saved: SavedEndpoint, startStream: boolean): Pr
     rt.connected = true;
     rt.lastError = null;
     rt.appearance = response.appearance;
+    void saveCachedAppearance(saved.id, response.appearance);
     settingsCache = response.settings;
     await saveCachedSettings(response.settings);
 
@@ -305,7 +315,20 @@ async function ensureInitialized(): Promise<void> {
     initPromise = (async () => {
       endpointsCache = await loadSavedEndpoints();
       settingsCache = await loadCachedSettings();
-      await Promise.allSettled(endpointsCache.map((entry) => bootstrapEndpoint(entry, true)));
+      const cachedAppearances = await loadCachedAppearances();
+      for (const entry of endpointsCache) {
+        const cached = cachedAppearances[entry.id];
+        if (cached) {
+          const rt = getRuntime(entry.id);
+          rt.appearance = cached;
+          rt.connected = true;
+        }
+      }
+      const bootstraps = Promise.allSettled(
+        endpointsCache.map((entry) => bootstrapEndpoint(entry, true)),
+      );
+      // With a cached appearance, answer at once and let the bootstrap refresh it behind the scenes.
+      if (endpointsCache.some((entry) => !cachedAppearances[entry.id])) await bootstraps;
       await syncCustomJiraContentScripts(settingsCache.enabledSites.customJiraHosts);
       if (chrome.alarms) {
         void chrome.alarms.create(KEEPALIVE_ALARM_NAME, { periodInMinutes: 1 });
@@ -359,6 +382,9 @@ async function handleRequest(message: ExtensionRequest): Promise<unknown> {
       return { ok: true, data: state };
     }
 
+    case "cachedMatches":
+      return { ok: true, matches: await readCachedMatches(message.keys) };
+
     case "matchPage": {
       const includeArchived = message.includeArchived ?? settingsCache.includeArchived;
       const includeSubagents = message.includeSubagents ?? settingsCache.includeSubagents;
@@ -384,16 +410,16 @@ async function handleRequest(message: ExtensionRequest): Promise<unknown> {
           }
         }),
       );
-      return {
-        ok: true,
-        threads: mergeAndSortCards(results, limit),
-        state: buildPublicState(),
-      };
+      const threads = mergeAndSortCards(results, limit);
+      void writeCachedMatches({
+        [matchCacheKey(message.query, includeArchived, includeSubagents)]: threads,
+      });
+      return { ok: true, threads };
     }
 
     case "matchBatch": {
       if (message.items.length === 0 || endpointsCache.length === 0) {
-        return { ok: true, matches: {}, state: buildPublicState() };
+        return { ok: true, matches: {} };
       }
       const includeArchived = message.includeArchived ?? settingsCache.includeArchived;
       const includeSubagents = message.includeSubagents ?? settingsCache.includeSubagents;
@@ -413,15 +439,18 @@ async function handleRequest(message: ExtensionRequest): Promise<unknown> {
         }),
       );
       const merged: Record<string, ReadonlyArray<BrowserExtensionThreadCard>> = {};
+      const byCacheKey: Record<string, ReadonlyArray<BrowserExtensionThreadCard>> = {};
       for (const item of message.items) {
         const lists = perEndpoint
           .map((map) => map[item.itemKey] ?? [])
           .filter((list) => list.length > 0);
-        if (lists.length > 0) {
-          merged[item.itemKey] = mergeAndSortCards(lists, limitPerItem);
-        }
+        const cards = mergeAndSortCards(lists, limitPerItem);
+        byCacheKey[listCacheKey(matchCacheKey(item.query, includeArchived, includeSubagents))] =
+          cards;
+        if (cards.length > 0) merged[item.itemKey] = cards;
       }
-      return { ok: true, matches: merged, state: buildPublicState() };
+      void writeCachedMatches(byCacheKey);
+      return { ok: true, matches: merged };
     }
 
     case "recentThreads": {

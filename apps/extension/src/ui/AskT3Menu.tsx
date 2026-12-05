@@ -3,8 +3,9 @@ import type {
   BrowserExtensionTemplates,
   BrowserExtensionThreadCard,
 } from "@t3tools/contracts";
+import { Popover, PopoverPopup, PopoverTrigger } from "@t3web/components/ui/popover";
 import { PlusIcon, SearchIcon, SendIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   buildNewThreadUrl,
@@ -13,6 +14,7 @@ import {
   type TemplateContext,
   type TemplateKind,
 } from "../shared/templates";
+import { EXTENSION_POPUP_CLASS, Hint } from "./Hint";
 
 export interface AskT3Props {
   readonly label?: string;
@@ -49,7 +51,6 @@ export function AskT3Menu({
   const [search, setSearch] = useState("");
   const [recentThreads, setRecentThreads] = useState<ReadonlyArray<BrowserExtensionThreadCard>>([]);
   const [loading, setLoading] = useState(false);
-  const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -72,25 +73,6 @@ export function AskT3Menu({
       clearTimeout(timer);
     };
   }, [open, search, onSearchRecent]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: MouseEvent) => {
-      const path = event.composedPath();
-      if (containerRef.current && !path.includes(containerRef.current)) {
-        setOpen(false);
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onPointerDown, true);
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown, true);
-      document.removeEventListener("keydown", onKeyDown, true);
-    };
-  }, [open]);
 
   const prompt = renderPromptTemplate(templates[templateKind], context);
 
@@ -126,24 +108,30 @@ export function AskT3Menu({
   );
 
   return (
-    <div ref={containerRef} className="relative inline-flex">
-      <button
-        type="button"
-        onClick={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          setOpen((current) => !current);
-        }}
-        className={`inline-flex items-center gap-1 rounded-md border border-border bg-card font-medium text-foreground shadow-xs transition-colors hover:bg-muted ${
-          compact ? "px-1.5 py-0.5 text-[11px]" : "px-2.5 py-1 text-xs"
-        }`}
+    <Popover open={open} onOpenChange={setOpen}>
+      <Hint label="Send this page to a T3 thread: pick a related or recent thread, or start a new one. The composer opens prefilled from your template.">
+        <PopoverTrigger
+          render={
+            <button
+              type="button"
+              className={`inline-flex items-center gap-1 rounded-md border border-border bg-card font-medium text-foreground shadow-xs transition-colors hover:bg-muted ${
+                compact ? "px-1.5 py-0.5 text-[11px]" : "px-2.5 py-1 text-xs"
+              }`}
+            />
+          }
+        >
+          <SendIcon aria-hidden className={compact ? "size-3" : "size-3.5"} />
+          <span>{label}</span>
+        </PopoverTrigger>
+      </Hint>
+      <PopoverPopup
+        side="bottom"
+        align="end"
+        padding="none"
+        width="md"
+        className={EXTENSION_POPUP_CLASS}
       >
-        <SendIcon aria-hidden className={compact ? "size-3" : "size-3.5"} />
-        <span>{label}</span>
-      </button>
-
-      {open ? (
-        <div className="absolute right-0 top-full z-50 mt-1.5 w-80 overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-lg">
+        <div className="overflow-hidden">
           <div className="border-b border-border/60 p-2">
             <button
               type="button"
@@ -223,7 +211,7 @@ export function AskT3Menu({
             </div>
           </div>
         </div>
-      ) : null}
-    </div>
+      </PopoverPopup>
+    </Popover>
   );
 }

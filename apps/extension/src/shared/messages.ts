@@ -95,6 +95,7 @@ export type ExtensionRequest =
       readonly type: "removeEndpoint";
       readonly id: string;
     }
+  | { readonly type: "cachedMatches"; readonly keys: ReadonlyArray<string> }
   | { readonly type: "refreshAll" }
   | { readonly type: "openOptions" }
   | { readonly type: "openUrl"; readonly url: string };
@@ -106,13 +107,24 @@ export type ExtensionPushMessage =
 export interface MatchPageResponse {
   readonly ok: true;
   readonly threads: ReadonlyArray<BrowserExtensionThreadCard>;
-  readonly state: ExtensionPublicState;
 }
 
 export interface MatchBatchResponse {
   readonly ok: true;
   readonly matches: Readonly<Record<string, ReadonlyArray<BrowserExtensionThreadCard>>>;
-  readonly state: ExtensionPublicState;
+}
+
+export function matchCacheKey(
+  query: BrowserExtensionMatchQuery,
+  includeArchived: boolean,
+  includeSubagents: boolean,
+): string {
+  return `${JSON.stringify(query)}|${includeArchived ? "a" : ""}${includeSubagents ? "s" : ""}`;
+}
+
+/** List badges ask for fewer cards than the page panel, so their cache entries stay apart. */
+export function listCacheKey(key: string): string {
+  return `list:${key}`;
 }
 
 export interface RecentThreadsResponse {

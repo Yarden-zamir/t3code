@@ -5,12 +5,14 @@ import type {
   BrowserExtensionWatchRequest,
 } from "@t3tools/contracts";
 import { AppIcon } from "@t3web/components/AppIcon";
+import { Popover, PopoverPopup, PopoverTrigger } from "@t3web/components/ui/popover";
 import { EyeIcon, ZapIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { summarizeListBadge } from "../shared/status";
 import { buildOpenThreadUrl } from "../shared/templates";
 import { ExtensionThreadCard } from "./ExtensionThreadCard";
+import { EXTENSION_POPUP_CLASS, Hint } from "./Hint";
 
 const TONE_CLASSES = {
   info: "border-info/50 bg-info/15 text-info",
@@ -43,90 +45,81 @@ export function StatusBadge({
   ) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement | null>(null);
   const summary = summarizeListBadge(threads);
-
-  useEffect(() => {
-    if (!open) return;
-    const handleOutside = (event: MouseEvent) => {
-      const path = event.composedPath();
-      if (containerRef.current && !path.includes(containerRef.current)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleOutside, true);
-    return () => document.removeEventListener("mousedown", handleOutside, true);
-  }, [open]);
 
   if (!summary) return null;
 
-  const handleClick = (event: React.MouseEvent) => {
-    event.preventDefault();
-    event.stopPropagation();
-    if (threads.length === 1 && !event.altKey && !open) {
-      setOpen(true);
-      return;
-    }
-    setOpen((current) => !current);
+  const openFirstThread = () => {
+    const first = threads[0];
+    if (!first) return;
+    onOpenUrl(
+      buildOpenThreadUrl({
+        environmentId: first.environmentId,
+        threadId: first.id,
+        openTarget,
+        endpointUrl: resolveEndpointUrl(first.environmentId),
+      }),
+    );
   };
 
-  return (
-    <div ref={containerRef} className="relative inline-flex align-middle">
-      <button
-        type="button"
-        data-sidebar-status={summary.label}
-        data-sidebar-status-tone={summary.tone}
-        onClick={handleClick}
-        onDoubleClick={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          const first = threads[0];
-          if (!first) return;
-          onOpenUrl(
-            buildOpenThreadUrl({
-              environmentId: first.environmentId,
-              threadId: first.id,
-              openTarget,
-              endpointUrl: resolveEndpointUrl(first.environmentId),
-            }),
-          );
-        }}
-        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none shadow-xs transition-opacity hover:opacity-90 ${TONE_CLASSES[summary.tone]}`}
-      >
-        {summary.icon === "watching" ? (
-          <EyeIcon aria-hidden className="size-3 shrink-0" />
-        ) : summary.icon === "idle" ? (
-          <ZapIcon aria-hidden className="size-3 shrink-0" />
-        ) : (
-          <AppIcon slot={`status.${summary.icon}`} className="size-3 shrink-0" />
-        )}
-        <span>{summary.label}</span>
-        {summary.count > 1 && summary.icon !== "idle" ? (
-          <span className="opacity-75">+{summary.count - 1}</span>
-        ) : null}
-      </button>
+  const hint =
+    threads.length === 1
+      ? `1 T3 thread works on this. Status: ${summary.label}. Click to see it, double-click to open it.`
+      : `${threads.length} T3 threads work on this. Most urgent: ${summary.label}. Click to see them, double-click to open the first.`;
 
-      {open ? (
-        <div
-          className="absolute left-0 top-full z-50 mt-1.5 w-[22rem] rounded-lg border border-border bg-sidebar p-2 text-sidebar-foreground shadow-xl"
-          onClick={(event) => event.stopPropagation()}
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <Hint label={hint}>
+        <PopoverTrigger
+          render={
+            <button
+              type="button"
+              data-sidebar-status={summary.label}
+              data-sidebar-status-tone={summary.tone}
+              onDoubleClick={(event) => {
+                event.preventDefault();
+                setOpen(false);
+                openFirstThread();
+              }}
+              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none shadow-xs transition-opacity hover:opacity-90 ${TONE_CLASSES[summary.tone]}`}
+            />
+          }
         >
-          <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
-            {threads.map((card) => (
-              <ExtensionThreadCard
-                key={`${card.environmentId}:${card.id}`}
-                card={card}
-                appearance={appearance}
-                openTarget={openTarget}
-                endpointUrl={resolveEndpointUrl(card.environmentId)}
-                canWatch={canWatchForEnvironment(card.environmentId)}
-                onOpenUrl={onOpenUrl}
-                onToggleWatch={onToggleWatch}
-              />
-            ))}
-          </ul>
-        </div>
-      ) : null}
-    </div>
+          {summary.icon === "watching" ? (
+            <EyeIcon aria-hidden className="size-3 shrink-0" />
+          ) : summary.icon === "idle" ? (
+            <ZapIcon aria-hidden className="size-3 shrink-0" />
+          ) : (
+            <AppIcon slot={`status.${summary.icon}`} className="size-3 shrink-0" />
+          )}
+          <span>{summary.label}</span>
+          {summary.count > 1 && summary.icon !== "idle" ? (
+            <span className="opacity-75">+{summary.count - 1}</span>
+          ) : null}
+        </PopoverTrigger>
+      </Hint>
+      <PopoverPopup
+        side="bottom"
+        align="start"
+        padding="none"
+        width="lg"
+        className={EXTENSION_POPUP_CLASS}
+      >
+        <ul className="m-0 flex list-none flex-col gap-1.5 bg-sidebar p-2 text-sidebar-foreground">
+          {threads.map((card) => (
+            <ExtensionThreadCard
+              key={`${card.environmentId}:${card.id}`}
+              card={card}
+              appearance={appearance}
+              openTarget={openTarget}
+              endpointUrl={resolveEndpointUrl(card.environmentId)}
+              canWatch={canWatchForEnvironment(card.environmentId)}
+              onOpenUrl={onOpenUrl}
+              onToggleWatch={onToggleWatch}
+            />
+          ))}
+        </ul>
+      </PopoverPopup>
+    </Popover>
   );
 }

@@ -52,6 +52,7 @@ import {
   threadCardStatusForExtension,
 } from "../shared/status";
 import { buildOpenThreadUrl } from "../shared/templates";
+import { Hint } from "./Hint";
 
 function useLiveNow(needsSeconds: boolean): number {
   const [now, setNow] = useState(() => Date.now());
@@ -310,13 +311,26 @@ export function ExtensionThreadCard({
     }
   };
 
-  const secondaryTags: ReadonlyArray<string> = [
-    ...(card.matchReason === "branch" ? ["Branch match"] : []),
-    ...(card.matchReason === "cross-link" ? ["Related key"] : []),
-    ...(card.subagent ? ["Sub-agent"] : []),
+  const secondaryTags: ReadonlyArray<{ readonly label: string; readonly hint: string }> = [
+    ...(card.matchReason === "branch"
+      ? [{ label: "Branch match", hint: "Not linked here. This thread works on the same branch." }]
+      : []),
+    ...(card.matchReason === "cross-link"
+      ? [
+          {
+            label: "Related key",
+            hint: "Not linked here. This thread mentions this key in its title, branch or links.",
+          },
+        ]
+      : []),
+    ...(card.subagent
+      ? [{ label: "Sub-agent", hint: "A sub-agent or delegate thread started by another thread." }]
+      : []),
   ];
 
   const showWatch = canToggleThisWatch && watchTarget !== null;
+  const watchLabel =
+    watchTarget?.kind === "pull-request" ? `PR #${watchTarget.number}` : (watchTarget?.key ?? "");
 
   return (
     <li data-thread-item={`${card.environmentId}:${card.id}`} className="list-none">
@@ -338,30 +352,38 @@ export function ExtensionThreadCard({
         {secondaryTags.length > 0 || card.archived || showWatch ? (
           <div className="flex flex-wrap items-center gap-1.5 px-(--sidebar-row-content-inset) pb-1.5 text-[11px] text-muted-foreground">
             {showWatch ? (
-              <button
-                type="button"
-                disabled={watchBusy}
-                onClick={(event) => void handleWatchClick(event)}
-                onKeyDown={(event) => event.stopPropagation()}
-                aria-pressed={watchTarget.watching}
-                aria-label={
+              <Hint
+                label={
                   watchTarget.watching
-                    ? "Stop waking this thread on changes"
-                    : "Wake this thread when this item changes"
+                    ? `This thread watches ${watchLabel} and wakes when it changes. Click to stop watching.`
+                    : `This thread does not watch ${watchLabel}. Click to wake it when ${watchLabel} changes.`
                 }
-                className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
-                  watchTarget.watching
-                    ? "border-info/50 bg-info/10 text-info hover:bg-info/20"
-                    : "border-border/70 bg-card text-foreground hover:bg-muted"
-                }`}
               >
-                {watchTarget.watching ? (
-                  <EyeIcon aria-hidden className="size-3" />
-                ) : (
-                  <EyeOffIcon aria-hidden className="size-3" />
-                )}
-                {watchTarget.watching ? "Watching" : "Watch"}
-              </button>
+                <button
+                  type="button"
+                  disabled={watchBusy}
+                  onClick={(event) => void handleWatchClick(event)}
+                  onKeyDown={(event) => event.stopPropagation()}
+                  aria-pressed={watchTarget.watching}
+                  aria-label={
+                    watchTarget.watching
+                      ? "Stop waking this thread on changes"
+                      : "Wake this thread when this item changes"
+                  }
+                  className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
+                    watchTarget.watching
+                      ? "border-info/50 bg-info/10 text-info hover:bg-info/20"
+                      : "border-border/70 bg-card text-foreground hover:bg-muted"
+                  }`}
+                >
+                  {watchTarget.watching ? (
+                    <EyeIcon aria-hidden className="size-3" />
+                  ) : (
+                    <EyeOffIcon aria-hidden className="size-3" />
+                  )}
+                  {watchTarget.watching ? "Watching" : "Watch"}
+                </button>
+              </Hint>
             ) : null}
             {card.archived ? (
               <span className="inline-flex items-center gap-0.5">
@@ -370,12 +392,11 @@ export function ExtensionThreadCard({
               </span>
             ) : null}
             {secondaryTags.map((tag) => (
-              <span
-                key={tag}
-                className="rounded border border-border/70 bg-muted/50 px-1.5 py-0.5 text-[10px] font-medium"
-              >
-                {tag}
-              </span>
+              <Hint key={tag.label} label={tag.hint}>
+                <span className="rounded border border-border/70 bg-muted/50 px-1.5 py-0.5 text-[10px] font-medium">
+                  {tag.label}
+                </span>
+              </Hint>
             ))}
           </div>
         ) : null}

@@ -216,8 +216,8 @@ describe("matchThreadsForQuery", () => {
       nowMs: NOW_MS,
     });
 
-    expect(card?.createdAt).toBe(new Date(NOW_MS - 7_200_000).toISOString());
-    expect(card?.activityAt).toBe(new Date(NOW_MS - 600_000).toISOString());
+    expect(card?.createdAt).toBe("2026-12-04T13:00:00.000Z");
+    expect(card?.activityAt).toBe("2026-12-04T14:50:00.000Z");
   });
 
   it("hides subagents and delegated threads by default and ranks parents ahead when included", () => {
