@@ -32,9 +32,8 @@ export interface AskT3Props {
   readonly onOpenUrl: (url: string) => void;
 }
 
-export function AskT3Menu({
-  label = "Ask T3",
-  compact = false,
+/** The Ask T3 choices: a new thread, related threads and searchable recent threads. */
+export function AskT3Picker({
   templateKind,
   templates,
   context,
@@ -46,14 +45,13 @@ export function AskT3Menu({
   newThreadPr,
   onSearchRecent,
   onOpenUrl,
-}: AskT3Props) {
-  const [open, setOpen] = useState(false);
+  onPicked,
+}: Omit<AskT3Props, "label" | "compact"> & { readonly onPicked?: () => void }) {
   const [search, setSearch] = useState("");
   const [recentThreads, setRecentThreads] = useState<ReadonlyArray<BrowserExtensionThreadCard>>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
     let cancelled = false;
     const timer = setTimeout(() => {
       setLoading(true);
@@ -72,12 +70,11 @@ export function AskT3Menu({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [open, search, onSearchRecent]);
+  }, [search, onSearchRecent]);
 
   const prompt = renderPromptTemplate(templates[templateKind], context);
 
   const openExistingThread = (thread: BrowserExtensionThreadCard) => {
-    setOpen(false);
     onOpenUrl(
       buildOpenThreadUrl({
         environmentId: thread.environmentId,
@@ -87,10 +84,10 @@ export function AskT3Menu({
         prompt,
       }),
     );
+    onPicked?.();
   };
 
   const openNewThread = () => {
-    setOpen(false);
     onOpenUrl(
       buildNewThreadUrl({
         prompt,
@@ -100,12 +97,96 @@ export function AskT3Menu({
         pr: newThreadPr,
       }),
     );
+    onPicked?.();
   };
 
   const relatedKeys = new Set(relatedThreads.map((t) => `${t.environmentId}:${t.id}`));
   const filteredRecent = recentThreads.filter(
     (t) => !relatedKeys.has(`${t.environmentId}:${t.id}`),
   );
+
+  return (
+    <div className="overflow-hidden">
+      <div className="border-b border-border/60 p-2">
+        <button
+          type="button"
+          onClick={openNewThread}
+          className="flex w-full items-center gap-2 rounded-md bg-primary px-2.5 py-1.5 text-left text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
+        >
+          <PlusIcon aria-hidden className="size-3.5 shrink-0" />
+          <span className="truncate">New T3 thread (prefilled composer)</span>
+        </button>
+      </div>
+
+      <div className="border-b border-border/60 p-2">
+        <div className="flex items-center gap-1.5 rounded-md border border-input bg-background px-2 py-1">
+          <SearchIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+          <input
+            type="text"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search any thread…"
+            className="w-full bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
+            autoFocus
+          />
+        </div>
+      </div>
+
+      <div className="max-h-64 overflow-y-auto p-1.5">
+        {relatedThreads.length > 0 && !search.trim() ? (
+          <div className="mb-1.5">
+            <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Related threads
+            </div>
+            {relatedThreads.map((thread) => (
+              <button
+                key={`${thread.environmentId}:${thread.id}`}
+                type="button"
+                onClick={() => openExistingThread(thread)}
+                className="flex w-full flex-col rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted"
+              >
+                <span className="truncate text-xs font-medium text-foreground">{thread.title}</span>
+                <span className="truncate text-[11px] text-muted-foreground">
+                  {thread.projectTitle}
+                  {thread.branch ? ` · ${thread.branch}` : ""}
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        <div>
+          <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            {search.trim() ? "Matching threads" : "Recent threads"}
+          </div>
+          {loading ? (
+            <p className="px-2 py-2 text-xs text-muted-foreground">Loading threads…</p>
+          ) : filteredRecent.length === 0 ? (
+            <p className="px-2 py-2 text-xs text-muted-foreground">No threads found.</p>
+          ) : (
+            filteredRecent.map((thread) => (
+              <button
+                key={`${thread.environmentId}:${thread.id}`}
+                type="button"
+                onClick={() => openExistingThread(thread)}
+                className="flex w-full flex-col rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted"
+              >
+                <span className="truncate text-xs font-medium text-foreground">{thread.title}</span>
+                <span className="truncate text-[11px] text-muted-foreground">
+                  {thread.projectTitle}
+                  {thread.branch ? ` · ${thread.branch}` : ""}
+                </span>
+              </button>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function AskT3Menu({ label = "Ask T3", compact = false, ...pickerProps }: AskT3Props) {
+  const [open, setOpen] = useState(false);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -131,86 +212,7 @@ export function AskT3Menu({
         width="md"
         className={EXTENSION_POPUP_CLASS}
       >
-        <div className="overflow-hidden">
-          <div className="border-b border-border/60 p-2">
-            <button
-              type="button"
-              onClick={openNewThread}
-              className="flex w-full items-center gap-2 rounded-md bg-primary px-2.5 py-1.5 text-left text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
-            >
-              <PlusIcon aria-hidden className="size-3.5 shrink-0" />
-              <span className="truncate">New T3 thread (prefilled composer)</span>
-            </button>
-          </div>
-
-          <div className="border-b border-border/60 p-2">
-            <div className="flex items-center gap-1.5 rounded-md border border-input bg-background px-2 py-1">
-              <SearchIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-              <input
-                type="text"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search any thread…"
-                className="w-full bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
-                autoFocus
-              />
-            </div>
-          </div>
-
-          <div className="max-h-64 overflow-y-auto p-1.5">
-            {relatedThreads.length > 0 && !search.trim() ? (
-              <div className="mb-1.5">
-                <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  Related threads
-                </div>
-                {relatedThreads.map((thread) => (
-                  <button
-                    key={`${thread.environmentId}:${thread.id}`}
-                    type="button"
-                    onClick={() => openExistingThread(thread)}
-                    className="flex w-full flex-col rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted"
-                  >
-                    <span className="truncate text-xs font-medium text-foreground">
-                      {thread.title}
-                    </span>
-                    <span className="truncate text-[11px] text-muted-foreground">
-                      {thread.projectTitle}
-                      {thread.branch ? ` · ${thread.branch}` : ""}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            ) : null}
-
-            <div>
-              <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                {search.trim() ? "Matching threads" : "Recent threads"}
-              </div>
-              {loading ? (
-                <p className="px-2 py-2 text-xs text-muted-foreground">Loading threads…</p>
-              ) : filteredRecent.length === 0 ? (
-                <p className="px-2 py-2 text-xs text-muted-foreground">No threads found.</p>
-              ) : (
-                filteredRecent.map((thread) => (
-                  <button
-                    key={`${thread.environmentId}:${thread.id}`}
-                    type="button"
-                    onClick={() => openExistingThread(thread)}
-                    className="flex w-full flex-col rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted"
-                  >
-                    <span className="truncate text-xs font-medium text-foreground">
-                      {thread.title}
-                    </span>
-                    <span className="truncate text-[11px] text-muted-foreground">
-                      {thread.projectTitle}
-                      {thread.branch ? ` · ${thread.branch}` : ""}
-                    </span>
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
+        <AskT3Picker {...pickerProps} onPicked={() => setOpen(false)} />
       </PopoverPopup>
     </Popover>
   );

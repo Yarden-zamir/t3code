@@ -71,6 +71,37 @@ declare namespace chrome {
     function sendMessage(tabId: number, message: unknown): Promise<unknown>;
   }
 
+  namespace contextMenus {
+    type Context = "all" | "page" | "frame" | "selection" | "link" | "image";
+    interface OnClickData {
+      readonly menuItemId: string | number;
+      readonly selectionText?: string;
+      readonly pageUrl?: string;
+    }
+    function create(properties: {
+      readonly id: string;
+      readonly title: string;
+      readonly contexts: ReadonlyArray<Context>;
+    }): void;
+    function removeAll(): Promise<void>;
+    const onClicked: {
+      addListener(callback: (info: OnClickData, tab?: tabs.Tab) => void): void;
+    };
+  }
+
+  namespace action {
+    function openPopup(): Promise<void>;
+  }
+
+  namespace windows {
+    function create(createData: {
+      readonly url: string;
+      readonly type: "popup" | "normal";
+      readonly width?: number;
+      readonly height?: number;
+    }): Promise<unknown>;
+  }
+
   namespace alarms {
     interface Alarm {
       readonly name: string;
@@ -96,5 +127,9 @@ declare namespace chrome {
     function unregisterContentScripts(filter?: {
       readonly ids?: ReadonlyArray<string>;
     }): Promise<void>;
+    function executeScript<TResult>(injection: {
+      readonly target: { readonly tabId: number };
+      readonly func: () => TResult;
+    }): Promise<Array<{ readonly result?: TResult }>>;
   }
 }

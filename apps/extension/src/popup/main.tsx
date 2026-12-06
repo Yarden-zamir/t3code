@@ -1,6 +1,13 @@
 import "../ui/initI18n";
 import type { BrowserExtensionThreadCard, BrowserExtensionWatchRequest } from "@t3tools/contracts";
-import { AlertCircleIcon, RefreshCwIcon, SearchIcon, SettingsIcon, ZapIcon } from "lucide-react";
+import {
+  AlertCircleIcon,
+  RefreshCwIcon,
+  SearchIcon,
+  SendIcon,
+  SettingsIcon,
+  ZapIcon,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -15,7 +22,13 @@ import {
 import { parseGitHubPageFromUrl } from "../sites/github";
 import { parseJiraPageFromUrl } from "../sites/jira";
 import type { PageDetailContext } from "../sites/types";
-import { AskT3Menu } from "../ui/AskT3Menu";
+import {
+  OPEN_SEND_TAB_KEY,
+  type PageForSend,
+  readPageForSend,
+  sendTemplateContext,
+} from "../shared/sendPage";
+import { AskT3Menu, AskT3Picker } from "../ui/AskT3Menu";
 import { ExtensionThreadCard } from "../ui/ExtensionThreadCard";
 import { ThemeSurface } from "../ui/ShadowThemeHost";
 import "../ui/styles.css";
@@ -32,9 +45,19 @@ function openUrlFromPopup(url: string): void {
   void chrome.tabs.create({ url });
 }
 
+// The fallback window from the right-click menu names its tab; the toolbar popup uses the active one.
+async function targetTab(): Promise<chrome.tabs.Tab | undefined> {
+  const tabId = Number(new URLSearchParams(window.location.search).get("tabId"));
+  const tabs = await chrome.tabs.query(
+    Number.isInteger(tabId) && tabId > 0 ? {} : { active: true, currentWindow: true },
+  );
+  return Number.isInteger(tabId) && tabId > 0 ? tabs.find((tab) => tab.id === tabId) : tabs[0];
+}
+
 function PopupApp() {
   const [state, setState] = useState<ExtensionPublicState | null>(null);
-  const [tab, setTab] = useState<"page" | "find">("page");
+  const [tab, setTab] = useState<"page" | "find" | "send">("page");
+  const [pageForSend, setPageForSend] = useState<PageForSend | null>(null);
   const [pageContext, setPageContext] = useState<PageDetailContext | null>(null);
   const [pageThreads, setPageThreads] = useState<ReadonlyArray<BrowserExtensionThreadCard>>([]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -59,8 +82,14 @@ function PopupApp() {
       if (overrideArchived === undefined) setIncludeArchived(archived);
       if (overrideSubagents === undefined) setIncludeSubagents(subagents);
 
-      const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-      const activeUrl = tabs[0]?.url;
+      const activeTab = await targetTab();
+      const activeUrl = activeTab?.url;
+      if (activeTab) void readPageForSend(activeTab).then(setPageForSend);
+      const openSend = (await chrome.storage.session.get(OPEN_SEND_TAB_KEY))[OPEN_SEND_TAB_KEY];
+      if (openSend === true) {
+        void chrome.storage.session.remove(OPEN_SEND_TAB_KEY);
+        setTab("send");
+      }
       let detected: PageDetailContext | null = null;
       if (activeUrl) {
         try {
@@ -87,7 +116,7 @@ function PopupApp() {
         }
       } else {
         setPageThreads([]);
-        if (!detected) setTab("find");
+        if (!detected && openSend !== true) setTab("send");
       }
     } finally {
       setLoading(false);
@@ -265,6 +294,18 @@ function PopupApp() {
                 >
                   Find threads
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setTab("send")}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                    tab === "send"
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                  }`}
+                >
+                  <SendIcon aria-hidden className="size-3" />
+                  Send page
+                </button>
               </div>
 
               {state.endpoints.length > 1 ? (
@@ -299,7 +340,20 @@ function PopupApp() {
               </div>
             ) : null}
 
-            <div className="flex items-center gap-3 border-b border-sidebar-border/60 px-3 py-1.5 text-[11px] text-muted-foreground">
+            {tab === "send" ? (
+              <SendPageTab
+                page={pageForSend}
+                state={state}
+                relatedThreads={pageThreads}
+                newThreadRepo={pageContext?.newThreadRepo}
+                newThreadPr={pageContext?.newThreadPr}
+                onSearchRecent={handleSearchRecent}
+              />
+            ) : null}
+
+            <div
+              className={`flex items-center gap-3 border-b border-sidebar-border/60 px-3 py-1.5 text-[11px] text-muted-foreground ${tab === "send" ? "hidden" : ""}`}
+            >
               <label className="inline-flex cursor-pointer items-center gap-1.5">
                 <input
                   type="checkbox"
@@ -326,7 +380,9 @@ function PopupApp() {
               </label>
             </div>
 
-            <div className="max-h-[420px] overflow-y-auto p-2.5">
+            <div
+              className={`max-h-[420px] overflow-y-auto p-2.5 ${tab === "send" ? "hidden" : ""}`}
+            >
               {loading && visibleThreads.length === 0 ? (
                 <p className="py-6 text-center text-xs text-muted-foreground">Loading threads…</p>
               ) : visibleThreads.length === 0 ? (
@@ -359,6 +415,57 @@ function PopupApp() {
         )}
       </div>
     </ThemeSurface>
+  );
+}
+
+function SendPageTab({
+  page,
+  state,
+  relatedThreads,
+  newThreadRepo,
+  newThreadPr,
+  onSearchRecent,
+}: {
+  readonly page: PageForSend | null;
+  readonly state: ExtensionPublicState;
+  readonly relatedThreads: ReadonlyArray<BrowserExtensionThreadCard>;
+  readonly newThreadRepo: string | null | undefined;
+  readonly newThreadPr: string | null | undefined;
+  readonly onSearchRecent: (query: string) => Promise<ReadonlyArray<BrowserExtensionThreadCard>>;
+}) {
+  if (!page) {
+    return <p className="p-4 text-center text-xs text-muted-foreground">Reading this page…</p>;
+  }
+  const sendsSelection = page.selection.trim().length > 0;
+  return (
+    <div className="flex flex-col">
+      <div className="border-b border-sidebar-border/60 px-3 py-2 text-[11px] text-muted-foreground">
+        <p className="truncate font-medium text-foreground">{page.title || page.url}</p>
+        <p className="truncate">{page.url}</p>
+        <p className="mt-1">
+          {sendsSelection
+            ? `Sends your selection (${page.selection.trim().length} characters).`
+            : page.excerpt.trim()
+              ? "No selection: sends a short excerpt of the page. Select text first to send only that."
+              : "Sends the link and the title."}
+        </p>
+      </div>
+      <AskT3Picker
+        templateKind="page"
+        templates={state.settings.templates}
+        context={sendTemplateContext(page)}
+        relatedThreads={relatedThreads}
+        openTarget={state.settings.openTarget}
+        endpointUrl={state.primaryEndpointUrl}
+        resolveEndpointUrl={(envId) => endpointUrlForEnvironment(state, envId)}
+        newThreadRepo={newThreadRepo}
+        newThreadPr={newThreadPr}
+        onSearchRecent={onSearchRecent}
+        onOpenUrl={openUrlFromPopup}
+        // Close after the link started; closing first ends the popup before the link opens.
+        onPicked={() => setTimeout(() => window.close(), 150)}
+      />
+    </div>
   );
 }
 

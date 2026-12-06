@@ -36,6 +36,7 @@ export const DEFAULT_BROWSER_EXTENSION_TEMPLATES = {
   ciCheck: 'Investigate failing check "{{checkName}}" on PR #{{number}} ({{checkUrl}})',
   issue: "Look at {{key}} ({{title}}): {{url}}",
   issueComment: "Look at this comment by {{author}} on {{key}} ({{url}}):\n\n> {{body}}",
+  page: "Look at {{title}}: {{url}}\n\n{{selection}}",
 } as const;
 
 const ExtensionTemplate = Schema.String.check(
@@ -58,6 +59,10 @@ export const BrowserExtensionTemplates = Schema.Struct({
   issueComment: ExtensionTemplate.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_BROWSER_EXTENSION_TEMPLATES.issueComment)),
   ),
+  /** Any page sent from the right-click menu or the popup; `selection` is the quoted text. */
+  page: ExtensionTemplate.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_BROWSER_EXTENSION_TEMPLATES.page)),
+  ),
 });
 export type BrowserExtensionTemplates = typeof BrowserExtensionTemplates.Type;
 
@@ -67,6 +72,7 @@ export const BrowserExtensionTemplatesPatch = Schema.Struct({
   ciCheck: Schema.optionalKey(ExtensionTemplate),
   issue: Schema.optionalKey(ExtensionTemplate),
   issueComment: Schema.optionalKey(ExtensionTemplate),
+  page: Schema.optionalKey(ExtensionTemplate),
 });
 export type BrowserExtensionTemplatesPatch = typeof BrowserExtensionTemplatesPatch.Type;
 
@@ -164,6 +170,7 @@ export function applyBrowserExtensionSettingsPatch(
       ciCheck: patch.templates?.ciCheck ?? current.templates.ciCheck,
       issue: patch.templates?.issue ?? current.templates.issue,
       issueComment: patch.templates?.issueComment ?? current.templates.issueComment,
+      page: patch.templates?.page ?? current.templates.page,
     },
   };
 }

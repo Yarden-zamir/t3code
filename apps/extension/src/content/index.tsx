@@ -600,7 +600,8 @@ async function lookUpBadges(
   if (cached && cached.ok) {
     for (const key of keys) {
       const cards = cached.matches[listCacheKey(key)];
-      if (cards) badgeMatches.set(key, cards);
+      // The worker cache can be older than what is on screen; it only fills gaps.
+      if (cards && !badgeMatches.has(key)) badgeMatches.set(key, cards);
     }
     renderBadges(items, state);
   }
@@ -732,53 +733,77 @@ function scheduleRefresh(delayMs = 250): void {
   }, delayMs);
 }
 
-chrome.runtime.onMessage.addListener((raw) => {
-  if (!raw || typeof raw !== "object" || !("type" in raw)) return;
-  const msg = raw as ExtensionPushMessage;
-  if (msg.type === "stateUpdated") currentState = msg.state;
-  if (document.visibilityState !== "visible") {
-    pendingHiddenRefresh = true;
-    return;
-  }
-  if (msg.type === "stateUpdated") {
-    renderOverlay(msg.state);
-    syncMounts();
-  }
-  scheduleRefresh(150);
-});
+// The manifest and a custom Jira host registration can both inject this script into one page;
+// they share one isolated world, so the second copy stays idle instead of fighting the first.
+const contentScriptGlobal = globalThis as { __t3ExtensionContentScript?: true };
+const alreadyRunning = contentScriptGlobal.__t3ExtensionContentScript === true;
+contentScriptGlobal.__t3ExtensionContentScript = true;
 
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && pendingHiddenRefresh) {
-    pendingHiddenRefresh = false;
-    scheduleRefresh(100);
-  }
-});
+if (!alreadyRunning) startContentScript();
 
-// GitHub (Turbo) and Jira re-render and navigate without page loads; keep mounts in step.
-const observer = new MutationObserver(() => {
-  if (window.location.href !== lastUrl) {
-    lastUrl = window.location.href;
-    scheduleRefresh(0);
-    return;
-  }
-  // Next frame, before paint: a mount the site removed comes back before anyone can see it gone.
-  if (syncFrame !== null) return;
-  syncFrame = requestAnimationFrame(() => {
-    syncFrame = null;
-    syncMounts();
-  });
-});
-
-observer.observe(document.body, { childList: true, subtree: true });
-document.addEventListener("turbo:load", () => scheduleRefresh(0));
-window.addEventListener("popstate", () => scheduleRefresh(0));
-
-void chrome.storage.local
-  .get(COLLAPSED_STORAGE_KEY)
-  .then((raw) => {
-    const value = raw[COLLAPSED_STORAGE_KEY];
-    if (value && typeof value === "object") {
-      collapsedBySite = value as Record<string, boolean>;
+function startContentScript(): void {
+  chrome.runtime.onMessage.addListener((raw) => {
+    if (!raw || typeof raw !== "object" || !("type" in raw)) return;
+    const msg = raw as ExtensionPushMessage;
+    if (msg.type === "stateUpdated") currentState = msg.state;
+    if (document.visibilityState !== "visible") {
+      pendingHiddenRefresh = true;
+      return;
     }
-  })
-  .finally(() => scheduleRefresh(0));
+    if (msg.type === "stateUpdated") {
+      renderOverlay(msg.state);
+      syncMounts();
+    }
+    scheduleRefresh(150);
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && pendingHiddenRefresh) {
+      pendingHiddenRefresh = false;
+      scheduleRefresh(100);
+    }
+  });
+
+  // GitHub (Turbo) and Jira re-render and navigate without page loads; keep mounts in step.
+  function anyMountDetached(): boolean {
+    for (const map of [mountedPanels, mountedBadges, mountedActions]) {
+      for (const mount of map.values()) {
+        if (!mount.host.isConnected) return true;
+      }
+    }
+    return false;
+  }
+
+  const observer = new MutationObserver(() => {
+    if (window.location.href !== lastUrl) {
+      lastUrl = window.location.href;
+      scheduleRefresh(0);
+      return;
+    }
+    // Sites commit re-renders in a task after this frame's animation callbacks, so a removed mount
+    // comes back right here, before paint. Other changes wait for the next frame.
+    if (anyMountDetached()) {
+      syncMounts();
+      return;
+    }
+    if (syncFrame !== null) return;
+    syncFrame = requestAnimationFrame(() => {
+      syncFrame = null;
+      syncMounts();
+    });
+  });
+
+  observer.observe(document.body, { childList: true, subtree: true });
+  document.addEventListener("turbo:load", () => scheduleRefresh(0));
+  window.addEventListener("popstate", () => scheduleRefresh(0));
+
+  void chrome.storage.local
+    .get(COLLAPSED_STORAGE_KEY)
+    .then((raw) => {
+      const value = raw[COLLAPSED_STORAGE_KEY];
+      if (value && typeof value === "object") {
+        collapsedBySite = value as Record<string, boolean>;
+      }
+    })
+    .finally(() => scheduleRefresh(0));
+}

@@ -257,6 +257,7 @@ function AttachedExtensionSettingsBody({
               ["ciCheck", gt`CI check`],
               ["issue", gt`Issue / Jira ticket`],
               ["issueComment", gt`Issue / Jira comment`],
+              ["page", gt`Any page (right-click menu)`],
             ] as const
           ).map(([key, label]) => (
             <label key={key} className="block space-y-1">

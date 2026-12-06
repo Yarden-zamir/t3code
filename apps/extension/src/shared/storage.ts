@@ -103,6 +103,7 @@ export async function loadCachedSettings(): Promise<BrowserExtensionSettings> {
       issueComment:
         candidate.templates?.issueComment ??
         DEFAULT_BROWSER_EXTENSION_SETTINGS.templates.issueComment,
+      page: candidate.templates?.page ?? DEFAULT_BROWSER_EXTENSION_SETTINGS.templates.page,
     },
   };
 }
