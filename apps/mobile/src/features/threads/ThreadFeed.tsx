@@ -197,6 +197,10 @@ import { NativeScrollViewMarker } from "../../native/NativeScrollViewMarker";
 import Animated, { FadeIn, FadeInDown, type SharedValue } from "react-native-reanimated";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { scopedThreadKey } from "../../lib/scopedEntities";
+import {
+  notifyClipboardWriteStart,
+  subscribeClipboardWriteStart,
+} from "../../lib/clipboardWriteObserver";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { downloadAndShareAttachment } from "../../lib/attachmentDownload";
 import type { AttachPreviewFile } from "../../lib/mediaActionsSource";
@@ -252,6 +256,7 @@ import {
 } from "../../lib/markdownLinks";
 import {
   createThreadFeedCache,
+  createWorkRowCopyCoordinator,
   feedEntryHistoryEndOrdinal,
   threadFeedCompactionLabels,
   failedFeedRunIds,
@@ -265,6 +270,8 @@ import {
   isSecretRequestActivityGroup,
   type ThreadFeedEntry,
   type ThreadFeedLatestRun,
+  type WorkRowCopyCoordinator,
+  type WorkRowCopyRequest,
   messageFoldRunId,
   threadFeedEntryMatchesSource,
 } from "@t3tools/client-runtime/work-log/thread-feed";
@@ -1773,6 +1780,7 @@ function ThreadAutomationMessageRow(props: {
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
   readonly linkHandlers: MarkdownLinkHandlers;
   readonly renderImage: MarkdownImageRenderer;
+  readonly onCancelPendingWorkRowCopy: () => void;
 }) {
   const gt = useGT();
   const navigation = useNavigation();
@@ -1840,6 +1848,7 @@ function ThreadAutomationMessageRow(props: {
                 skills={props.skills}
                 linkHandlers={props.linkHandlers}
                 renderImage={props.renderImage}
+                onCancelPendingWorkRowCopy={props.onCancelPendingWorkRowCopy}
               />
             </MarkdownImageAvailableWidthContext>
           </View>
@@ -1870,6 +1879,7 @@ function ThreadAutomationMessageRow(props: {
             buttonSize={28}
             iconSize={13}
             text={props.text}
+            onBeforeCopy={props.onCancelPendingWorkRowCopy}
             tintColor={props.iconSubtleColor}
           />
         </View>
@@ -2045,7 +2055,8 @@ function renderFeedEntry(
     readonly unsettledTurnId: RunId | null;
     readonly compactionLabelsByEntryId: ReadonlyMap<string, { title: string; compacting: string }>;
     readonly failedRunIds: ReadonlySet<RunId>;
-    readonly onCopyWorkRow: (rowId: string, value: string) => void;
+    readonly onCancelPendingWorkRowCopy: () => void;
+    readonly onCopyWorkRow: (request: WorkRowCopyRequest) => void;
     readonly onToggleWorkGroup: (groupId: string, anchorKey: string) => void;
     readonly onToggleWorkRow: (rowId: string, anchorKey: string) => void;
     readonly onToggleToolRow: (rowId: string, anchorKey: string, groupId?: string) => void;
@@ -2413,6 +2424,7 @@ function renderFeedEntry(
           skills={props.skills}
           linkHandlers={props.markdownLinkHandlers}
           renderImage={props.renderMarkdownImage}
+          onCancelPendingWorkRowCopy={props.onCancelPendingWorkRowCopy}
         />
       );
     }
@@ -2656,6 +2668,7 @@ function renderFeedEntry(
                           skills={props.skills}
                           linkHandlers={props.markdownLinkHandlers}
                           renderImage={props.renderMarkdownImage}
+                          onCancelPendingWorkRowCopy={props.onCancelPendingWorkRowCopy}
                         />
                       </CollapsibleUserMessageBody>
                     </MarkdownImageAvailableWidthContext>
@@ -2733,6 +2746,7 @@ function renderFeedEntry(
                   buttonSize={28}
                   iconSize={13}
                   text={presentation.text}
+                  onBeforeCopy={props.onCancelPendingWorkRowCopy}
                   onCopy={
                     message.context && presentation.attribution !== "guest"
                       ? () =>
@@ -2800,6 +2814,7 @@ function renderFeedEntry(
               messageId={message.id}
               accessibilityLabel={m(msg("Copy message"))}
               text={renderedText}
+              onBeforeCopy={props.onCancelPendingWorkRowCopy}
               tintColor={iconSubtleColor}
               buttonSize={props.replyActionSize.button}
               iconSize={props.replyActionSize.icon}
@@ -2880,6 +2895,7 @@ type UserMessageContentProps = {
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
   readonly linkHandlers: MarkdownLinkHandlers;
   readonly renderImage: MarkdownImageRenderer;
+  readonly onCancelPendingWorkRowCopy: () => void;
 };
 
 function UserMessageContent(props: UserMessageContentProps) {
@@ -2973,6 +2989,7 @@ function UserMessageContent(props: UserMessageContentProps) {
               (item) => item.contextId === reference.contextId,
             );
             if (actionId === "copy-context" && record) {
+              props.onCancelPendingWorkRowCopy();
               void writeComposerContextClipboard(
                 formatComposerContextReference({
                   ...reference,
@@ -3265,6 +3282,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   if (!focused && retainedMediaRowId !== null) setRetainedMediaRowId(null);
   const { themeAppearance } = useAppearancePreferences();
   const copyFeedbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const workRowCopyRef = useRef<WorkRowCopyCoordinator | null>(null);
   const headerMaterialVisibleRef = useRef(false);
   const { width: windowWidth, fontScale } = useWindowDimensions();
   const { appearance } = useAppearancePreferences();
@@ -3314,7 +3332,20 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const onInlinePlaybackStart = () => {
     markdownLinkRequest.current?.abort();
   };
-  useFocusEffect(useCallback(() => () => markdownLinkRequest.current?.abort(), []));
+  const cancelPendingWorkRowCopy = () => {
+    notifyClipboardWriteStart();
+  };
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        markdownLinkRequest.current?.abort();
+        workRowCopyRef.current?.cancel();
+      },
+      [],
+    ),
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to app clipboard writes so a slow work-row detail fetch never overwrites a newer copy
+  useEffect(() => subscribeClipboardWriteStart(() => workRowCopyRef.current?.cancel()), []);
   // A preview belongs to the thread and presentation it was opened from: a change closes it and
   // aborts a pending lookup.
   const markdownLinkScope = JSON.stringify([
@@ -3322,8 +3353,15 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     props.threadId,
     props.contentPresentation.kind,
   ]);
-  // oxlint-disable-next-line react/exhaustive-effect-dependencies, t3code/no-unreasoned-state-sync -- A scope change (thread or presentation) aborts the pending link lookup opened from the old scope.
-  useLayoutEffect(() => () => markdownLinkRequest.current?.abort(), [markdownLinkScope]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A scope change (thread or presentation) aborts pending link lookups and copy detail fetches opened from the old scope.
+  useLayoutEffect(
+    () => () => {
+      markdownLinkRequest.current?.abort();
+      workRowCopyRef.current?.cancel();
+    },
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- re-run cleanup whenever scope changes
+    [markdownLinkScope],
+  );
   const [preview, setPreview] = useState<{
     readonly scope: string;
     readonly file: FilePreviewSource | null;
@@ -3724,13 +3762,17 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       if (skill) {
         const instructionsPath = enrichedSkillInstructionsPath(skill);
         if (actionId === "open-skill" && instructionsPath) openSkillInstructions(instructionsPath);
-        else if (actionId === "copy-skill") copyTextWithHaptic(`$${skill.name}`);
+        else if (actionId === "copy-skill") {
+          cancelPendingWorkRowCopy();
+          copyTextWithHaptic(`$${skill.name}`);
+        }
         return;
       }
       const thread = resolveLinkedThread(href);
       if (thread) {
         if (actionId === "open-thread") onMarkdownLinkPress(href);
         else if (actionId === "copy-thread-link") {
+          cancelPendingWorkRowCopy();
           // Fork: a t3-thread link; the fork app has no hosted-origin App Links. Revisit when it does.
           const title =
             appAtomRegistry.get(environmentThreadShells.threadShellAtom(thread))?.title ?? "";
@@ -3751,7 +3793,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             { environmentId: String(props.environmentId), threadId: String(props.threadId) },
             deviceUrl,
           );
-        } else if (actionId === "copy-link") copyTextWithHaptic(href);
+        } else if (actionId === "copy-link") {
+          cancelPendingWorkRowCopy();
+          copyTextWithHaptic(href);
+        }
         return;
       }
       const target = resolveFileChipTarget(href, props.workspaceRoot);
@@ -3765,6 +3810,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
               ? resolveFileLinkPath(props.workspaceRoot, presentation.path)
               : null;
           if (presentation.kind !== "file" || path === null) return;
+          cancelPendingWorkRowCopy();
           markdownLinkRequest.current?.abort();
           const request = new AbortController();
           markdownLinkRequest.current = request;
@@ -4400,9 +4446,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     }
   }
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears copy feedback and disclosure animation timers and the disclosure and reflow frames on unmount
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears copy feedback, pending copy fetches, disclosure animation timers, and disclosure and reflow frames on unmount
   useEffect(
     () => () => {
+      workRowCopyRef.current?.cancel();
       if (copyFeedbackTimeoutRef.current) clearTimeout(copyFeedbackTimeoutRef.current);
       if (disclosureMotionTimer.current !== null) clearTimeout(disclosureMotionTimer.current);
       if (disclosureSettleFrameRef.current !== null) {
@@ -4530,7 +4577,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     });
   };
 
-  const onCopyWorkRow = (rowId: string, value: string) => {
+  const commitCopyWorkRow = (rowId: string, value: string) => {
     copyTextWithHaptic(value, {
       target: "thread-work-row",
       feedback: "selection",
@@ -4545,6 +4592,19 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       );
       copyFeedbackTimeoutRef.current = null;
     }, 1200);
+  };
+
+  const onCopyWorkRow = (request: WorkRowCopyRequest) => {
+    let coordinator = workRowCopyRef.current;
+    if (coordinator === null) {
+      coordinator = createWorkRowCopyCoordinator({ onCopyStart: notifyClipboardWriteStart });
+      workRowCopyRef.current = coordinator;
+    }
+    void coordinator.copy({
+      ...request,
+      resolve: m,
+      onCopy: commitCopyWorkRow,
+    });
   };
 
   const onToggleWorkGroup = (groupId: string, anchorKey: string) => {
@@ -4791,6 +4851,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             unsettledTurnId,
             compactionLabelsByEntryId,
             failedRunIds,
+            onCancelPendingWorkRowCopy: cancelPendingWorkRowCopy,
             onCopyWorkRow,
             onToggleWorkGroup,
             onToggleWorkRow,
