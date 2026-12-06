@@ -547,6 +547,7 @@ it("computes per-row reorderSupported accurately across single pinned, active, s
       shelfPreferencesLoaded: true,
       workingShelfEnabled: props.workingShelfEnabled,
       workingShelfExpanded: false,
+      waitingShelfExpanded: false,
       snoozedShelfExpanded: true,
       settledShelfExpanded: true,
       selectedThreadKey: null,
