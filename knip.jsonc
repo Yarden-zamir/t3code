@@ -12,7 +12,7 @@
         // CodeRabbit loads its configuration by filename.
         ".coderabbit.config.ts",
         // kitshn reads the recipe (K-802).
-        "kitshn.config.ts",
+        "kitshn.recipe.ts",
         ".github/scripts/thread-transfer-report.cjs",
         ".github/scripts/pr-limits.cjs",
         ".github/scripts/test-delta.cjs",
@@ -35,7 +35,7 @@
       "entry": [
         // These fixture scripts are injected into a browser page by path.
         "fixtures/*/*.js",
-        // kitshn bundles the Worker that kitshn.config.ts names.
+        // kitshn bundles the Worker that kitshn.recipe.ts names.
         "apk-mirror/worker.js",
         "knip-schemas.ts",
         "linux-after-pack.ts",
