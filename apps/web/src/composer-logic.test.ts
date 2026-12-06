@@ -54,7 +54,7 @@ describe("composerSendVariantForModifiers", () => {
     ],
     ["MacIntel", thread, { metaKey: true, altKey: true }, "composer.sendAndNewThread"],
     ["MacIntel", running, { metaKey: true }, "composer.sendAlternate"],
-    ["MacIntel", thread, { metaKey: true }, null],
+    ["MacIntel", thread, { metaKey: true }, "composer.sendAndNextThread"],
     [
       "Win32",
       thread,
