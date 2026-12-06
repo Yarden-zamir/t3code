@@ -138,7 +138,7 @@ Working rules:
 - Never write to `~/.t3/userdata`.
 - Run tests with `GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1`, and without `T3_ACP_MCP_AUTHORIZATION`, `T3_ACP_MCP_ENDPOINT`, `KITSHN_ATTEST`, `KITSHN_ATTEST_FILE` and `T3_SERVICE_LAUNCHER_CONTEXT`.
 - Do not run `vp run check:changed`. It takes more than 10 minutes on a merge.
-- Do not run evals with an API key.
+- Run evals only when the merge changes fork model-facing text. Use `T3CODE_EVAL_ANTHROPIC_API_KEY` as [evals/README.md](../evals/README.md) says. Never set `ANTHROPIC_API_KEY`.
 
 To pause the merge agent, call `schedule_task` on the Mac with the `scheduledTaskId` of "Fork merge" and `enabled: false`.
 
