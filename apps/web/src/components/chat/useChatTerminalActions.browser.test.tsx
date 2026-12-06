@@ -61,8 +61,8 @@ function Harness(props: {
     composerRef: { current: null },
     terminalUiState: {
       ...selectThreadTerminalUiState({}, null),
-      terminalIds: ["default"],
-      activeTerminalId: "default",
+      terminalIds: ["term-1"],
+      activeTerminalId: "term-1",
     },
     activeThread: { worktreePath: null } as unknown as EnvironmentThreadShell,
     activeThreadId: threadId,
@@ -88,7 +88,7 @@ function Harness(props: {
 async function runScript(projectScript: ProjectScript) {
   const focused: string[] = [];
   using targets = new DisposableStack();
-  for (const terminalId of ["default", "new-terminal"]) {
+  for (const terminalId of ["term-1", "new-terminal"]) {
     targets.defer(
       registerTerminalFocusTarget({
         threadRef,
@@ -126,7 +126,7 @@ it("runs a visible script in the idle active terminal and focuses it", async () 
   setup();
   const { focused } = await runScript(script({}));
 
-  expect(terminal.launches).toEqual([{ terminalId: "default" }]);
-  expect(terminal.writes.map((write) => write.terminalId)).toEqual(["default"]);
-  expect(focused).toEqual(["default"]);
+  expect(terminal.launches).toEqual([{ terminalId: "term-1" }]);
+  expect(terminal.writes.map((write) => write.terminalId)).toEqual(["term-1"]);
+  expect(focused).toEqual(["term-1"]);
 });
