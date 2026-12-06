@@ -32,6 +32,9 @@ const oauthServer = (
     /** Where the metadata lives: the usual well-knowns, only under an issuer's path (OpenID
      * Connect), or only in the challenge to an unauthenticated request. */
     readonly discovery?: "standard" | "oidc-appended" | "challenge";
+    /** The path the resource document names, `/mcp` by default; Slack names only its origin
+     * and serves the document only at the root well-known. */
+    readonly resourcePath?: string;
     /** Metadata past the size T3 reads. */
     readonly oversizedMetadata?: boolean;
   } = {},
@@ -44,6 +47,7 @@ const oauthServer = (
           readonly url: string;
           readonly grants: Array<string>;
           readonly tokenRequests: Array<TokenRequest>;
+          readonly tokenResources: Array<string | null>;
           /** What the next refresh answers; a normal grant when unset. */
           refresh: { readonly status: number; readonly body: unknown } | undefined;
           readonly close: () => void;
@@ -51,6 +55,7 @@ const oauthServer = (
           const discovery = options.discovery ?? "standard";
           const grants: Array<string> = [];
           const tokenRequests: Array<TokenRequest> = [];
+          const tokenResources: Array<string | null> = [];
           const server = NodeHttp.createServer((request, response) => {
             let body = "";
             request.on("data", (chunk) => (body += chunk));
@@ -63,10 +68,14 @@ const oauthServer = (
               const path = (request.url ?? "").split("?")[0] ?? "";
               const issuer =
                 options.issuer ?? (discovery === "oidc-appended" ? `${base}/tenant` : base);
+              const resourcePath = options.resourcePath ?? "/mcp";
               const resourceDocument = {
-                resource: `${base}/mcp`,
+                resource: `${base}${resourcePath}`,
                 authorization_servers: [options.authorizationServer ?? issuer],
               };
+              if (path === "/.well-known/oauth-protected-resource/mcp" && resourcePath === "") {
+                return json(404, {});
+              }
               if (path.startsWith("/.well-known/oauth-protected-resource")) {
                 return discovery === "challenge" ? json(404, {}) : json(200, resourceDocument);
               }
@@ -105,6 +114,7 @@ const oauthServer = (
                   basic: (request.headers.authorization ?? "").startsWith("Basic "),
                   secretInBody: form.has("client_secret"),
                 });
+                tokenResources.push(form.get("resource"));
                 if (options.tokenError !== undefined) {
                   return json(400, { error: options.tokenError });
                 }
@@ -123,6 +133,7 @@ const oauthServer = (
             url: "",
             grants,
             tokenRequests,
+            tokenResources,
             refresh: undefined as { readonly status: number; readonly body: unknown } | undefined,
             close: () => server.close(),
           };
@@ -437,6 +448,38 @@ it.effect("finds metadata under an issuer's path and in a sign-in challenge", ()
       };
       assert.strictEqual(yield* oauth.status(server), "signedOut", discovery);
     }
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+it.effect("takes a resource that names the server's origin or a parent path, like Slack's", () =>
+  Effect.gen(function* () {
+    const oauth = yield* McpClientOAuth.McpClientOAuth;
+    for (const [resourcePath, expected] of [
+      ["", "signedOut"],
+      ["/", "signedOut"],
+      ["/mcp/", "signedOut"],
+      ["/m", "noSignIn"],
+      ["/other", "noSignIn"],
+      ["/mcp/deeper", "noSignIn"],
+    ] as const) {
+      const mock = yield* oauthServer({ resourcePath });
+      const server: ResolvedMcpServer = {
+        name: `resource${resourcePath}`,
+        transport: { type: "http", url: mock.url, headers: [] },
+      };
+      assert.strictEqual(yield* oauth.status(server), expected, resourcePath);
+    }
+
+    // The grant is for the resource the document names, as the MCP SDK sends it.
+    const mock = yield* oauthServer({ resourcePath: "" });
+    const server: ResolvedMcpServer = {
+      name: "slack-shaped",
+      transport: { type: "http", url: mock.url, headers: [] },
+    };
+    const { authorizationUrl } = yield* oauth.start(server);
+    assert.strictEqual(new URL(authorizationUrl).searchParams.get("resource"), mock.base);
+    yield* oauth.complete(server, approve(authorizationUrl).toString());
+    assert.deepStrictEqual(mock.tokenResources, [mock.base]);
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 
