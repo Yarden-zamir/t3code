@@ -15,6 +15,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
+import { pastedUrl } from "@t3tools/shared/oauthCallback";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import { parseCredentialDestination } from "./mcpUpstreamDestination.ts";
@@ -136,12 +137,12 @@ const readCapped = <E>(body: Stream.Stream<Uint8Array, E>) =>
     );
   });
 
-/** A pasted address may lack its scheme. */
 function parsePasted(text: string): URL | undefined {
-  for (const candidate of [text.trim(), `http://${text.trim()}`]) {
-    if (URL.canParse(candidate)) return new URL(candidate);
+  try {
+    return pastedUrl(text);
+  } catch {
+    return undefined;
   }
-  return undefined;
 }
 
 /** Equal as identifiers: RFC 8414 and 9728 compare them exactly, a trailing slash aside. */
@@ -498,11 +499,14 @@ const make = Effect.gen(function* () {
     if (!tokenEndpointTrusted(server, discovery.issuer, discovery.tokenEndpoint)) {
       return yield* refuseTrust(server);
     }
-    // Nothing listens here: the user pastes back the address the browser was sent to.
-    const port = yield* random.intBetween(20_000, 60_000);
-    const redirectUri = `http://127.0.0.1:${port}/callback`;
-    const registered =
-      server.transport.type === "http" ? server.transport.oauth?.clientId : undefined;
+    const configured = server.transport.type === "http" ? server.transport.oauth : undefined;
+    // Nothing listens here: the user pastes back the address the browser was sent to, so a
+    // fixed port never collides and works when the browser is on another device.
+    const redirectUri =
+      configured?.callbackPort === undefined
+        ? `http://127.0.0.1:${yield* random.intBetween(20_000, 60_000)}/callback`
+        : `http://localhost:${configured.callbackPort}/callback`;
+    const registered = configured?.clientId;
     let client: { readonly clientId: string; readonly issuedClientSecret: string | undefined };
     if (registered !== undefined) {
       if (!configuredIssuerAllowed(server, discovery.issuer)) return yield* refuseTrust(server);

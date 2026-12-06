@@ -1,4 +1,5 @@
 import {
+  McpOAuthCallbackPort,
   McpServerName,
   type McpServerConfig,
   type McpServerTransport,
@@ -40,6 +41,8 @@ export interface McpOAuthDraft {
   readonly secretSaved: boolean;
   readonly issuer: string;
   readonly tokenEndpoint: string;
+  /** Empty lets T3 pick a port for the sign-in redirect. */
+  readonly callbackPort: string;
 }
 
 let nextVariableId = 0;
@@ -83,6 +86,7 @@ function oauthDraftOf(
     secretSaved: oauth?.clientSecret?.valueRedacted === true,
     issuer: oauth?.issuer ?? "",
     tokenEndpoint: oauth?.tokenEndpoint ?? "",
+    callbackPort: oauth?.callbackPort?.toString() ?? "",
   };
 }
 
@@ -94,7 +98,7 @@ export type McpServerDraftProblem =
   | { readonly field: "name"; readonly reason: "invalid" | "taken" }
   | { readonly field: "command" | "url"; readonly reason: "missing" | "invalid" }
   | {
-      readonly field: "issuer" | "tokenEndpoint" | "clientId";
+      readonly field: "issuer" | "tokenEndpoint" | "clientId" | "callbackPort";
       readonly reason: "invalid" | "missing";
     }
   | {
@@ -104,6 +108,7 @@ export type McpServerDraftProblem =
     };
 
 const isServerName = Schema.is(McpServerName);
+const isCallbackPort = Schema.is(McpOAuthCallbackPort);
 const VARIABLE_NAME = /^[^\s=:]+$/;
 // The server expands `${NAME}`, `${NAME:-default}` and `${env:NAME}` when a session starts.
 const ENVIRONMENT_REFERENCE = /\$\{(?:env:)?[A-Za-z_][A-Za-z0-9_]*(?::-[^}]*)?\}/g;
@@ -142,6 +147,10 @@ export function draftProblem(
         if (!URL.canParse(value) || !/^https?:$/.test(new URL(value).protocol)) {
           return { field, reason: "invalid" };
         }
+      }
+      const port = oauth.callbackPort.trim();
+      if (port.length > 0 && !isCallbackPort(Number(port))) {
+        return { field: "callbackPort", reason: "invalid" };
       }
     }
   }
@@ -193,6 +202,9 @@ function oauthOf(oauth: McpOAuthDraft): Extract<McpServerTransport, { type: "htt
     ...(oauth.tokenEndpoint.trim().length === 0
       ? {}
       : { tokenEndpoint: oauth.tokenEndpoint.trim() }),
+    ...(oauth.callbackPort.trim().length === 0
+      ? {}
+      : { callbackPort: Number(oauth.callbackPort.trim()) }),
     ...(clientSecret === undefined ? {} : { clientSecret }),
   };
 }

@@ -1,4 +1,5 @@
 import {
+  McpServerOAuth,
   BackgroundActivityProfile,
   BackgroundActivityProfileSelection,
   ExecutionEnvironmentDescriptor,
@@ -118,10 +119,7 @@ const mcpServerFields = <Value extends Schema.Top>(value: Value) =>
     url: Schema.optionalKey(TrimmedNonEmptyString),
     headers: Schema.optionalKey(Schema.Record(TrimmedNonEmptyString, value)),
     oauth: Schema.optionalKey(
-      Schema.Struct({
-        clientId: TrimmedNonEmptyString,
-        clientSecret: Schema.optionalKey(value),
-      }),
+      Schema.Struct({ ...McpServerOAuth.fields, clientSecret: Schema.optionalKey(value) }),
     ),
   });
 const mcpShared = {
