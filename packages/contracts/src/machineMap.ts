@@ -137,8 +137,9 @@ const MACHINE_LOCAL_SERVER_SETTINGS = [
   // SSH hosts and the device setup of this machine.
   "deviceHosts",
   "deviceOnboardingCompleted",
-  // The icon that tells this machine apart from the others.
+  // The icon and the name that tell this machine apart from the others.
   "environmentIcon",
+  "environmentName",
   // The time of the last local theme or appearance change (MM-408).
   "defaultThemeSetAt",
   "defaultAppearanceSetAt",

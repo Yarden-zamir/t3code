@@ -5,6 +5,7 @@ import type {
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { compareSemverVersions } from "@t3tools/shared/semver";
+import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -177,12 +178,16 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
         yield* fs.symlink(target, keychains);
       }
     }
+    const env = antigravityUsageEnvironment(input.environment, usageHome, caBundlePath);
+    const resolved = yield* resolveSpawnCommand(executable.executablePath, ["usage", "--json"], {
+      env,
+    });
     const child = yield* spawner.spawn(
-      ChildProcess.make(executable.executablePath, ["usage", "--json"], {
+      ChildProcess.make(resolved.command, resolved.args, {
         cwd: usageHome,
-        env: antigravityUsageEnvironment(input.environment, usageHome, caBundlePath),
+        env,
         extendEnv: false,
-        shell: false,
+        shell: resolved.shell,
         stdin: "ignore",
       }),
     );
@@ -202,7 +207,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
         message: SIGN_IN_MESSAGE,
       });
     }
-    // A PATH or custom executable has no known version until it rejects the subcommand.
+    // An unversioned custom or PATH executable has no known version until it rejects the subcommand.
     if (/unexpected argument "usage"/.test(stderr.text)) {
       return makeUnavailableUsageLimits({
         checkedAt,

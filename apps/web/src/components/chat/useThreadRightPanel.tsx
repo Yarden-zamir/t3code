@@ -43,7 +43,6 @@ import {
   selectThreadRightPanelState,
   useRightPanelStore,
 } from "../../rightPanelStore";
-import { useDeviceState } from "../../state/device";
 import { useEnvironmentSupportsServerBrowser } from "../../state/entities";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { useTerminalUiStateStore } from "../../terminalUiStateStore";
@@ -89,7 +88,7 @@ export function useThreadRightPanel(input: {
   readonly projectId: ProjectId | null;
   readonly isServerThread: boolean;
   readonly isGitRepo: boolean;
-  readonly serverConfig: Pick<ServerConfig, "environment"> | null;
+  readonly serverConfig: Pick<ServerConfig, "environment" | "settings"> | null;
   readonly pullRequests: ReadonlyArray<ThreadPullRequestLink>;
   readonly linkedPullRequest: ThreadLinkedPullRequest | null;
   readonly branchPullRequest: ThreadLinkedPullRequest | null | undefined;
@@ -236,9 +235,6 @@ export function useThreadRightPanel(input: {
         })
       : null;
   const pullRequestSurfaceAvailable = supportsPullRequests && pullRequestPanelTarget !== null;
-  const { state: deviceState, loaded: deviceStateLoaded } = useDeviceState(
-    activeThreadRef?.environmentId ?? null,
-  );
   const {
     closeSurface: closeRightPanelSurface,
     closeSelectedSurfaces: closeSelectedRightPanelSurfaces,
@@ -255,8 +251,7 @@ export function useThreadRightPanel(input: {
     activeProject,
     activeRightPanelSurface,
     activePreviewState,
-    deviceState,
-    deviceStateLoaded,
+    serverSettings: serverConfig?.settings ?? null,
     pullRequestPanelTarget,
     threadPanelPresentation,
     isServerThread,
@@ -398,7 +393,6 @@ export function useThreadRightPanel(input: {
     canvasPreview,
     pendingFileSurfaceIds,
     handleFilePendingChangeStable,
-    deviceState,
     terminalLabelsById: activeTerminalLabelsById,
     pullRequestsCapabilityKnown,
     supportsPullRequests,
@@ -580,11 +574,7 @@ export function ThreadRightPanelHosts(props: { readonly panel: ThreadRightPanel 
   const miniPlayer = panel.shownPreviewMiniPlayer;
   return (
     <>
-      <DeviceSetupDialogHost
-        threadKey={panel.threadKey}
-        threadRef={threadRef}
-        state={panel.deviceState}
-      />
+      <DeviceSetupDialogHost threadKey={panel.threadKey} threadRef={threadRef} />
       {panel.canOperatePreview && threadRef && panel.activeEnvironmentServerBrowser ? (
         <PreviewSessionSync threadRef={threadRef} />
       ) : null}
