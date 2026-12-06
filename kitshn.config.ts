@@ -8,5 +8,4 @@ export default defineApp({
     vars: { REPO: "Yarden-zamir/t3code" },
     hostname: "apk.yarden-zamir.com",
   },
-  public: true,
 });
