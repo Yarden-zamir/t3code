@@ -1,9 +1,9 @@
-# Fork: deploys the Android APK mirror (kitshn.config.ts) when its files change.
+# Fork: deploys the Android APK mirror (kitshn.recipe.ts) when its files change.
 name: kitshn
 on:
   push:
     branches: [main]
-    paths: [kitshn.config.ts, scripts/apk-mirror/**, .github/workflows/fork-kitshn.yml]
+    paths: [kitshn.recipe.ts, scripts/apk-mirror/**, .github/workflows/fork-kitshn.yml]
   workflow_dispatch:
 permissions:
   contents: read
