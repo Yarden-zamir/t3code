@@ -109,5 +109,16 @@ export function ForkMessageCopyButton({
         : {})}
     />
   );
-  return <LongPressMenu entries={entries}>{button}</LongPressMenu>;
+  const menuEntries = entries.map((entry) =>
+    entry.id.startsWith("copy-")
+      ? {
+          ...entry,
+          run: () => {
+            props.onBeforeCopy?.();
+            entry.run();
+          },
+        }
+      : entry,
+  );
+  return <LongPressMenu entries={menuEntries}>{button}</LongPressMenu>;
 }
