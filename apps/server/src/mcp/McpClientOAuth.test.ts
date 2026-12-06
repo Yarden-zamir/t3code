@@ -165,6 +165,7 @@ it.effect("signs a server in, hands sessions its token and refreshes it before i
     const approved = new URL(authorizationUrl);
     assert.strictEqual(approved.searchParams.get("client_id"), "registered");
     const callback = new URL(approved.searchParams.get("redirect_uri")!);
+    assert.strictEqual(callback.hostname, "127.0.0.1");
     callback.searchParams.set("code", "c");
     callback.searchParams.set("state", approved.searchParams.get("state")!);
     // A pasted address from another sign-in, or another page with this state, is refused.
@@ -187,6 +188,27 @@ it.effect("signs a server in, hands sessions its token and refreshes it before i
       transport: { type: "http", url: `${mock.url}/elsewhere`, headers: [] },
     };
     assert.isUndefined(yield* oauth.accessToken(moved));
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+it.effect("a configured callback port fixes the redirect to Claude Code's form", () =>
+  Effect.gen(function* () {
+    const mock = yield* oauthServer();
+    const oauth = yield* McpClientOAuth.McpClientOAuth;
+    const server: ResolvedMcpServer = {
+      name: "chat",
+      transport: {
+        type: "http",
+        url: mock.url,
+        headers: [],
+        oauth: { clientId: "approved-app", callbackPort: 3118 },
+      },
+    };
+    const { authorizationUrl } = yield* oauth.start(server);
+    const callback = approve(authorizationUrl);
+    assert.strictEqual(`${callback.origin}${callback.pathname}`, "http://localhost:3118/callback");
+    yield* oauth.complete(server, callback.toString());
+    assert.strictEqual(yield* oauth.status(server), "signedIn");
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 

@@ -65,6 +65,10 @@ export const McpStdioTransport = Schema.Struct({
 });
 export type McpStdioTransport = typeof McpStdioTransport.Type;
 
+export const McpOAuthCallbackPort = Schema.Int.check(
+  Schema.isBetween({ minimum: 1024, maximum: 65535 }),
+);
+
 /**
  * A client the user registered with the server's OAuth provider, for servers such as Google's
  * that don't let a client register itself. Its secret is kept like a variable's value.
@@ -81,6 +85,11 @@ export const McpServerOAuth = Schema.Struct({
    * to the issuer's origin or to this exact address.
    */
   tokenEndpoint: Schema.optionalKey(TrimmedNonEmptyString),
+  /**
+   * Fixes the sign-in redirect to `http://localhost:<port>/callback`, as Claude Code's
+   * `callbackPort` does, for a client registered with that exact redirect.
+   */
+  callbackPort: Schema.optionalKey(McpOAuthCallbackPort),
   clientSecret: Schema.optionalKey(
     Schema.Struct({
       value: Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
