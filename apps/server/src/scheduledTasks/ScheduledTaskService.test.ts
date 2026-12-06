@@ -846,6 +846,7 @@ it.effect("a launch that fails because the project is gone records that reason",
           }),
           NodeCrypto.layer,
           Layer.succeed(Scheduler.Scheduler, { register: () => Effect.void }),
+          ServerSettings.layerTest(),
         ),
       ),
     );
