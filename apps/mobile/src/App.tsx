@@ -61,7 +61,13 @@ import { subscribeComposerDraftModelReconciliation } from "./state/use-composer-
 import { environmentThreadShells, foregroundReturnsAtom, threadEnvironment } from "./state/threads";
 import { environmentShell, shellCachesReadAtom } from "./state/shell";
 import { OverlayPortalHost } from "./components/ui/OverlayPortal";
-import { restoreDraftLinkState, shouldHandleAppLink, threadLinkAsAppLink } from "./lib/appLinking";
+import {
+  consumeInitialAppURL,
+  restoreDraftLinkState,
+  shouldHandleAppLink,
+  threadLinkAsAppLink,
+} from "./lib/appLinking";
+import { consumeAndroidLaunchIntent } from "./native/androidLaunchIntent";
 import { hasCloudPublicConfig } from "./features/cloud/publicConfig";
 import { takeScheduledTaskNewLink } from "./features/settings/scheduled-task-editor-state";
 import {
@@ -156,7 +162,13 @@ const appLinking = {
   config: { initialRouteName: "Home" },
   filter: (url: string) => shouldHandleAppLink(url, hasCloudPublicConfig()),
   getInitialURL: async () => {
-    const url = await Linking.getInitialURL();
+    const url = await consumeInitialAppURL({
+      getInitialURL: () => Linking.getInitialURL(),
+      clearInitialURL: () => Linking.clearInitialURL(),
+      consumeNativeLaunchIntent: () => consumeAndroidLaunchIntent("url"),
+      cloudConfigured: hasCloudPublicConfig(),
+      isAndroid: Platform.OS === "android",
+    });
     return url === null ? await launchWorkspaceURL() : threadLinkAsAppLink(url);
   },
   subscribe: (listener: (url: string) => void) => {
