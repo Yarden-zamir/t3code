@@ -1,9 +1,33 @@
+import type { KeybindingCommand } from "@t3tools/contracts";
 import type { ComposerHandleRef } from "../../composerHandleContext";
 import type { BranchToolbarHandle } from "../BranchToolbar";
 import { COMPOSER_EDITOR_SELECTOR } from "../focusLevels/focusLevels";
 import { closeOpenPopups } from "../ui/open-popups";
 import type { ChatComposerHandle } from "./ChatComposer";
-import type { ChatShortcutCommands } from "./useChatShortcuts";
+import type { ChatShortcutCommands, ChatShortcutHandler } from "./useChatShortcuts";
+
+const COMPOSER_SHORTCUT_KEYS = [
+  "modelPicker.toggle",
+  "composer.increaseEffort",
+  "composer.decreaseEffort",
+  "composer.host",
+  "composer.effort",
+  "composer.mode",
+  "composer.workspace",
+  "composer.branch",
+  "composer.previousWorktree",
+  "composer.toggleCompactBeforeSend",
+  "composer.sendAlternate",
+  "composer.sendBackground",
+  "composer.sendAndNewThread",
+  "composer.sendAndNextThread",
+  "composer.sendAndNextUnread",
+  "chat.compactContext",
+] as const satisfies readonly KeybindingCommand[];
+
+export const COMPOSER_SHORTCUT_COMMANDS: ReadonlySet<KeybindingCommand> = new Set(
+  COMPOSER_SHORTCUT_KEYS,
+);
 
 const openControl =
   (composerRef: ComposerHandleRef, control: Parameters<ChatComposerHandle["openControl"]>[0]) =>
@@ -69,5 +93,5 @@ export function composerShortcutCommands(
       if (composerRef.current?.canCompactContext() !== true) return false;
       if (!event.repeat) composerRef.current.compactContext();
     },
-  } satisfies ChatShortcutCommands;
+  } satisfies Record<(typeof COMPOSER_SHORTCUT_KEYS)[number], ChatShortcutHandler>;
 }
