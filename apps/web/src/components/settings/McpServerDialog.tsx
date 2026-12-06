@@ -405,6 +405,17 @@ function McpServerForm({
                       }
                     />
                   </Field>
+                  <Field label={<T>Scopes, if the client may ask only for some</T>}>
+                    <Input
+                      value={draft.oauth.scopes}
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder={gt`The ones the server asks for`}
+                      onChange={(event) =>
+                        update({ oauth: { ...draft.oauth, scopes: event.target.value } })
+                      }
+                    />
+                  </Field>
                 </>
               ) : null}
             </div>

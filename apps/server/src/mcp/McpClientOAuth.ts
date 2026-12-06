@@ -70,7 +70,8 @@ interface Discovery {
   readonly authorizationEndpoint: string;
   readonly tokenEndpoint: string;
   readonly registrationEndpoint: string | undefined;
-  readonly scopes: ReadonlyArray<string>;
+  /** The issuer lists `offline_access`, so a sign-in that names scopes adds it to get a refresh token. */
+  readonly offlineAccess: boolean;
   readonly basicAuthOnly: boolean;
 }
 
@@ -218,7 +219,6 @@ const grantMatches = (
 function discoveryFrom(
   resource: string,
   issuer: string,
-  protectedResource: Readonly<Record<string, unknown>> | undefined,
   authServer: Readonly<Record<string, unknown>> | undefined,
 ): Discovery | null {
   // The metadata must name the issuer it was fetched for, or another server's endpoints could
@@ -234,7 +234,7 @@ function discoveryFrom(
   const authorizationEndpoint = endpoint(authServer?.authorization_endpoint);
   const tokenEndpoint = endpoint(authServer?.token_endpoint);
   if (authorizationEndpoint === undefined || tokenEndpoint === undefined) return null;
-  const scopes = protectedResource?.scopes_supported;
+  const scopes = authServer?.scopes_supported;
   const methods = authServer?.token_endpoint_auth_methods_supported;
   return {
     resource,
@@ -244,9 +244,7 @@ function discoveryFrom(
     // Like the token endpoint, wherever the issuer's verified metadata puts it: registration
     // sends no secret, and any secret it issues is the issuer's own.
     registrationEndpoint: endpoint(authServer?.registration_endpoint),
-    scopes: Array.isArray(scopes)
-      ? scopes.filter((scope): scope is string => typeof scope === "string")
-      : [],
+    offlineAccess: Array.isArray(scopes) && scopes.includes("offline_access"),
     // RFC 8414 §2: without the list, the server takes `client_secret_basic`.
     basicAuthOnly:
       methods === undefined ||
@@ -342,21 +340,48 @@ const make = Effect.gen(function* () {
    * A server may name its resource metadata only in the challenge to an unauthenticated request
    * (MCP authorization, RFC 9728 §5.1). Only an address on the server's own origin is followed.
    */
-  const challengedMetadata = (resource: URL) =>
+  const challengeOf = (resource: URL) =>
     http.execute(HttpClientRequest.get(resource.toString())).pipe(
       Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
       Effect.provideService(HttpClient.TracerPropagationEnabled, false),
       Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
       Effect.timeout(REQUEST_TIMEOUT),
-      Effect.map((response) => {
-        const challenge = response.headers["www-authenticate"] ?? "";
+      Effect.map((response) =>
+        response.status === 401 ? (response.headers["www-authenticate"] ?? "") : "",
+      ),
+      Effect.orElseSucceed(() => ""),
+    );
+  const challengedMetadata = (resource: URL) =>
+    challengeOf(resource).pipe(
+      Effect.map((challenge) => {
         const named = /resource_metadata="([^"]+)"/i.exec(challenge)?.[1];
         const url = named === undefined ? undefined : parseCredentialDestination(named);
-        return response.status === 401 && url?.origin === resource.origin ? url : undefined;
+        return url?.origin === resource.origin ? url : undefined;
       }),
-      Effect.orElseSucceed(() => undefined),
       Effect.flatMap((url) => (url === undefined ? Effect.undefined : metadata(url.toString()))),
     );
+  /**
+   * Like Claude Code: the configured scopes, else what the server's challenge names, else none.
+   * The full `scopes_supported` list can hold scopes a workspace admin must approve (Slack).
+   */
+  const scopesFor = Effect.fn("McpClientOAuth.scopesFor")(function* (
+    server: ResolvedMcpServer,
+    url: string,
+    discovery: Discovery,
+  ) {
+    const configured = configuredOAuth(server)?.scopes;
+    const resource = parseCredentialDestination(url);
+    const challenged =
+      configured !== undefined || resource === undefined
+        ? undefined
+        : /(?:^|[\s,])scope="([^"]*)"/i.exec(yield* challengeOf(resource))?.[1];
+    const named = (configured ?? challenged ?? "").split(" ").filter((scope) => scope !== "");
+    // Asking for `offline_access` alone would narrow a grant the server would otherwise choose.
+    if (named.length > 0 && discovery.offlineAccess && !named.includes("offline_access")) {
+      named.push("offline_access");
+    }
+    return named.join(" ");
+  });
 
   const metadata = (url: string) =>
     send(HttpClientRequest.get(url)).pipe(
@@ -395,7 +420,7 @@ const make = Effect.gen(function* () {
       (issuerPath === ""
         ? undefined
         : yield* metadata(`${issuer.origin}${issuerPath}/.well-known/openid-configuration`));
-    const value = discoveryFrom(named ?? url, issuer.toString(), protectedResource, authServer);
+    const value = discoveryFrom(named ?? url, issuer.toString(), authServer);
     discovered.set(url, { at: now, value });
     return value;
   });
@@ -552,7 +577,8 @@ const make = Effect.gen(function* () {
     params.set("code_challenge", challenge);
     params.set("code_challenge_method", "S256");
     params.set("resource", discovery.resource);
-    if (discovery.scopes.length > 0) params.set("scope", discovery.scopes.join(" "));
+    const scope = yield* scopesFor(server, url, discovery);
+    if (scope !== "") params.set("scope", scope);
     // Google issues a refresh token only when asked for offline access.
     if (authorization.hostname.endsWith("google.com")) {
       params.set("access_type", "offline");

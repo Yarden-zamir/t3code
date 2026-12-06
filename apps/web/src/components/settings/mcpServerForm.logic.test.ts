@@ -52,6 +52,7 @@ describe("MCP server form", () => {
         oauth: {
           clientId: "1234.apps.googleusercontent.com",
           callbackPort: 3118,
+          scopes: "gmail.readonly",
           clientSecret: { value: "", sensitive: true, valueRedacted: true },
         },
       },

@@ -90,6 +90,11 @@ export const McpServerOAuth = Schema.Struct({
    * `callbackPort` does, for a client registered with that exact redirect.
    */
   callbackPort: Schema.optionalKey(McpOAuthCallbackPort),
+  /**
+   * Space-separated scopes to request, as Claude Code's `oauth.scopes`. Without it, sign-in asks
+   * for what the server's 401 challenge names, or for no scope.
+   */
+  scopes: Schema.optionalKey(TrimmedNonEmptyString),
   clientSecret: Schema.optionalKey(
     Schema.Struct({
       value: Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed(""))),

@@ -105,7 +105,8 @@ const mockUpstream = Effect.acquireRelease(
             }
             if (path !== "/mcp") return json(404, {});
             const token = (request.headers.authorization ?? "").replace(/^Bearer /, "");
-            if (refused.has(token)) {
+            // Sign-in probes for the challenge without a token.
+            if (refused.has(token) || (request.method === "GET" && token === "")) {
               return json(
                 401,
                 { error: "invalid_token" },
@@ -318,13 +319,18 @@ const handlerFor = (
 const rpc = (method: string, id = 1, params: object = {}) =>
   JSON.stringify({ jsonrpc: "2.0", id, method, params });
 
-const signIn = Effect.fn("signIn")(function* (server: ResolvedMcpServer) {
+const signIn = Effect.fn("signIn")(function* (
+  server: ResolvedMcpServer,
+  upstream: { readonly hits: Array<UpstreamHit> },
+) {
   const oauth = yield* McpClientOAuth.McpClientOAuth;
   const approved = new URL((yield* oauth.start(server)).authorizationUrl);
   const callback = new URL(approved.searchParams.get("redirect_uri")!);
   callback.searchParams.set("code", "c");
   callback.searchParams.set("state", approved.searchParams.get("state")!);
   yield* oauth.complete(server, callback.toString());
+  // Sign-in reads the server's challenge; only relayed calls count as hits.
+  upstream.hits.length = 0;
 });
 
 const setup = Effect.gen(function* () {
@@ -347,7 +353,7 @@ const setup = Effect.gen(function* () {
     name: "files",
     transport: { type: "stdio", command: "files-mcp", args: [], env: [] },
   };
-  yield* signIn(logs).pipe(Effect.provide(services));
+  yield* signIn(logs, upstream).pipe(Effect.provide(services));
   const gateway = Context.get(services, McpGateway.McpGateway);
   const servers = [unsigned, local, logs];
   const route = (enabled = true) =>
@@ -663,7 +669,7 @@ it.live("never follows an upstream redirect with the token", () =>
       name: "moved",
       transport: { type: "http", url: `${upstream.base}/moved`, headers: [] },
     };
-    yield* signIn(moved).pipe(Effect.provide(services));
+    yield* signIn(moved, upstream).pipe(Effect.provide(services));
     yield* gateway.route({
       enabled: true,
       providerInstanceId: claude,
@@ -743,7 +749,7 @@ it.live("asks for a sign-in when a routed grant is lost, and recovers without a 
 
     // Signing in again through T3 serves the same routed session on its next request.
     upstream.refused.clear();
-    yield* signIn(logs).pipe(Effect.provide(services));
+    yield* signIn(logs, upstream).pipe(Effect.provide(services));
     const recovered = yield* call(handler, "/mcp/up/logs", { bearer: "session-a" });
     assert.strictEqual(recovered.status, 200);
     assert.isFalse(yield* gateway.signInRequired(threadA, "logs"));

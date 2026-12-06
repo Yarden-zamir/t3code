@@ -43,6 +43,8 @@ export interface McpOAuthDraft {
   readonly tokenEndpoint: string;
   /** Empty lets T3 pick a port for the sign-in redirect. */
   readonly callbackPort: string;
+  /** Empty asks for what the server names. */
+  readonly scopes: string;
 }
 
 let nextVariableId = 0;
@@ -87,6 +89,7 @@ function oauthDraftOf(
     issuer: oauth?.issuer ?? "",
     tokenEndpoint: oauth?.tokenEndpoint ?? "",
     callbackPort: oauth?.callbackPort?.toString() ?? "",
+    scopes: oauth?.scopes ?? "",
   };
 }
 
@@ -205,6 +208,7 @@ function oauthOf(oauth: McpOAuthDraft): Extract<McpServerTransport, { type: "htt
     ...(oauth.callbackPort.trim().length === 0
       ? {}
       : { callbackPort: Number(oauth.callbackPort.trim()) }),
+    ...(oauth.scopes.trim().length === 0 ? {} : { scopes: oauth.scopes.trim() }),
     ...(clientSecret === undefined ? {} : { clientSecret }),
   };
 }

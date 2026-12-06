@@ -122,6 +122,7 @@ it.effect("t3_mcp_server_update saves a secretRef as a secret and never shows it
           oauth: {
             clientId: "lin-client",
             callbackPort: 3118,
+            scopes: "channels:read",
             clientSecret: { secretRef: clientRef },
           },
         },
@@ -138,6 +139,7 @@ it.effect("t3_mcp_server_update saves a secretRef as a secret and never shows it
       oauth: {
         clientId: "lin-client",
         callbackPort: 3118,
+        scopes: "channels:read",
         clientSecret: { value: "client-secret", sensitive: true },
       },
     });
@@ -147,7 +149,12 @@ it.effect("t3_mcp_server_update saves a secretRef as a secret and never shows it
           enabled: true,
           url: "https://mcp.linear.app/mcp",
           headers: { Authorization: { stored: true }, "X-Team": "${LINEAR_TEAM}" },
-          oauth: { clientId: "lin-client", callbackPort: 3118, clientSecret: { stored: true } },
+          oauth: {
+            clientId: "lin-client",
+            callbackPort: 3118,
+            scopes: "channels:read",
+            clientSecret: { stored: true },
+          },
         },
       },
     });

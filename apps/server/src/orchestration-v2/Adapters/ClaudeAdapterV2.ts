@@ -3112,6 +3112,7 @@ function claudeHttpMcpServer(transport: Extract<ResolvedMcpServer["transport"], 
           oauth: {
             clientId: oauth.clientId,
             ...(oauth.callbackPort === undefined ? {} : { callbackPort: oauth.callbackPort }),
+            ...(oauth.scopes === undefined ? {} : { scopes: oauth.scopes }),
             ...(oauth.clientSecret?.value ? { clientSecret: oauth.clientSecret.value } : {}),
           },
         }),
