@@ -501,6 +501,7 @@ function OptionsApp() {
                   ["ciCheck", "Failing CI check"],
                   ["issue", "Issue / Jira ticket"],
                   ["issueComment", "Issue / Jira comment"],
+                  ["page", "Any page (right-click menu)"],
                 ] as const
               ).map(([key, label]) => (
                 <label key={key} className="block space-y-1">

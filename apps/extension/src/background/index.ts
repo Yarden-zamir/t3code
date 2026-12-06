@@ -42,6 +42,7 @@ import {
   saveCachedAppearance,
   writeCachedMatches,
 } from "./cache";
+import { OPEN_SEND_TAB_KEY } from "../shared/sendPage";
 
 interface RuntimeEndpointState {
   connected: boolean;
@@ -641,7 +642,42 @@ if (chrome.alarms) {
   });
 }
 
+const SEND_SELECTION_MENU_ID = "t3-send-selection";
+const SEND_PAGE_MENU_ID = "t3-send-page";
+
+function createSendMenus(): void {
+  void chrome.contextMenus.removeAll().then(() => {
+    chrome.contextMenus.create({
+      id: SEND_SELECTION_MENU_ID,
+      title: "Send selection to T3",
+      contexts: ["selection"],
+    });
+    chrome.contextMenus.create({
+      id: SEND_PAGE_MENU_ID,
+      title: "Send page to T3",
+      contexts: ["page", "frame", "link", "image"],
+    });
+  });
+}
+
+// The popup reads the page itself (the click grants activeTab), so only the tab choice travels.
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId !== SEND_SELECTION_MENU_ID && info.menuItemId !== SEND_PAGE_MENU_ID) return;
+  void chrome.storage.session.set({ [OPEN_SEND_TAB_KEY]: true });
+  // openPopup must run inside the click's user gesture, so it is not awaited after other work.
+  chrome.action.openPopup().catch(() => {
+    if (tab?.id === undefined) return;
+    void chrome.windows.create({
+      url: chrome.runtime.getURL(`popup.html?tabId=${tab.id}`),
+      type: "popup",
+      width: 440,
+      height: 600,
+    });
+  });
+});
+
 chrome.runtime.onInstalled.addListener((details) => {
+  createSendMenus();
   if (details.reason === "install") {
     void loadSavedEndpoints().then((saved) => {
       if (saved.length === 0) {
