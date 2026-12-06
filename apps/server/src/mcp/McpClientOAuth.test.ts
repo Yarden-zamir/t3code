@@ -37,6 +37,10 @@ const oauthServer = (
     readonly resourcePath?: string;
     /** Metadata past the size T3 reads. */
     readonly oversizedMetadata?: boolean;
+    /** The scope its 401 challenge names; Slack's names none. */
+    readonly challengeScope?: string;
+    /** The issuer lists `offline_access`; Slack's doesn't. */
+    readonly offlineAccess?: boolean;
   } = {},
 ) =>
   Effect.acquireRelease(
@@ -72,6 +76,8 @@ const oauthServer = (
               const resourceDocument = {
                 resource: `${base}${resourcePath}`,
                 authorization_servers: [options.authorizationServer ?? issuer],
+                // Like Slack's: some of these need a workspace admin's approval.
+                scopes_supported: ["read", "write", "admin:approve"],
               };
               if (path === "/.well-known/oauth-protected-resource/mcp" && resourcePath === "") {
                 return json(404, {});
@@ -80,10 +86,15 @@ const oauthServer = (
                 return discovery === "challenge" ? json(404, {}) : json(200, resourceDocument);
               }
               if (discovery === "challenge" && path === "/prm") return json(200, resourceDocument);
-              if (discovery === "challenge" && path === "/mcp" && request.method === "GET") {
-                response.writeHead(401, {
-                  "www-authenticate": `Bearer resource_metadata="${base}/prm"`,
-                });
+              const challenged = discovery === "challenge" || options.challengeScope !== undefined;
+              if (challenged && path === "/mcp" && request.method === "GET") {
+                const params = [
+                  ...(discovery === "challenge" ? [`resource_metadata="${base}/prm"`] : []),
+                  ...(options.challengeScope === undefined
+                    ? []
+                    : [`scope="${options.challengeScope}"`]),
+                ];
+                response.writeHead(401, { "www-authenticate": `Bearer ${params.join(", ")}` });
                 return response.end();
               }
               const metadataPath =
@@ -100,6 +111,9 @@ const oauthServer = (
                   authorization_endpoint: `${base}/authorize`,
                   token_endpoint: `${options.tokenEndpointBase ?? base}/token`,
                   registration_endpoint: `${options.tokenEndpointBase ?? base}/register`,
+                  ...(options.offlineAccess
+                    ? { scopes_supported: ["read", "write", "offline_access"] }
+                    : {}),
                   ...(options.basicOnly
                     ? { token_endpoint_auth_methods_supported: ["client_secret_basic"] }
                     : {}),
@@ -221,6 +235,39 @@ it.effect("a configured callback port fixes the redirect to Claude Code's form",
     // An address bar that hides `http://` must not turn `localhost:` into a scheme.
     yield* oauth.complete(server, callback.toString().replace("http://", ""));
     assert.strictEqual(yield* oauth.status(server), "signedIn");
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+it.effect("asks for the scopes settings or the server's challenge name, like Claude Code", () =>
+  Effect.gen(function* () {
+    const oauth = yield* McpClientOAuth.McpClientOAuth;
+    for (const [label, options, scopes, expected] of [
+      ["slack-shaped", {}, undefined, null],
+      ["challenged", { challengeScope: "read" }, undefined, "read"],
+      ["challenged-pinned", { discovery: "challenge", challengeScope: "read" }, undefined, "read"],
+      ["configured", { challengeScope: "read" }, "read  write", "read write"],
+      [
+        "offline",
+        { challengeScope: "read", offlineAccess: true },
+        undefined,
+        "read offline_access",
+      ],
+      ["offline-unnamed", { offlineAccess: true }, undefined, null],
+      ["offline-listed", { offlineAccess: true }, "offline_access read", "offline_access read"],
+    ] as const) {
+      const mock = yield* oauthServer(options);
+      const server: ResolvedMcpServer = {
+        name: label,
+        transport: {
+          type: "http",
+          url: mock.url,
+          headers: [],
+          ...(scopes === undefined ? {} : { oauth: { clientId: "app", scopes } }),
+        },
+      };
+      const { authorizationUrl } = yield* oauth.start(server);
+      assert.strictEqual(new URL(authorizationUrl).searchParams.get("scope"), expected, label);
+    }
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 

@@ -980,7 +980,8 @@ An HTTP MCP server's `oauth` takes `callbackPort` (1024 to 65535). T3 then sends
 
 - **Setting:** per MCP server, Settings > Tools > the server > **Redirect port**. Agents set `oauth.callbackPort` with `t3_mcp_server_update`.
 - **Works on:** server, for web, desktop and agent tools.
-- **Limits:** T3 does not listen on the port; paste the address back, as for other OAuth sign-ins. With the MCP gateway off, only Claude uses `callbackPort`.
+- **Scopes:** like Claude Code, sign-in asks for `oauth.scopes` (Settings > Tools > **Scopes**), else the scope in the server's 401 challenge, else no scope, and adds `offline_access` when the issuer lists it and scopes are sent. It never asks for every scope in `scopes_supported`, which made Slack ask for admin approval.
+- **Limits:** T3 does not listen on the port; paste the address back, as for other OAuth sign-ins. With the MCP gateway off, only Claude uses `callbackPort` and `scopes`.
 
 ### Open workspace with a checkout
 

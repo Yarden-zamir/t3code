@@ -81,12 +81,16 @@ the client ID of Claude's Slack plugin, needs `"callbackPort": 3118`:
 }
 ```
 
+T3 Code asks only for the scopes the server names when it asks you to sign in, so you don't get
+scopes a workspace admin must approve. To ask for specific ones, set `scopes` under `oauth` (or
+**Scopes** in Settings → Tools) to a space-separated list, such as `"scopes": "channels:history chat:write"`.
+
 After you approve, the browser goes to that address and may show an error page. Copy the whole address
 from the address bar and paste it into T3 Code to finish signing in.
 
 With **Settings → Labs → MCP gateway** on, T3 Code signs in to such servers itself, and every agent
 that gets your servers reaches them through T3 Code, which keeps the sign-in out of the agent's
-config. With it off, only Claude and Codex use `oauth`, only Claude uses `callbackPort`, and other
+config. With it off, only Claude and Codex use `oauth`, only Claude uses `callbackPort` and `scopes`, and other
 agents connect without it.
 
 Set `"enabled": false` on a server to switch it off without removing it. The names `t3-code` and

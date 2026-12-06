@@ -591,6 +591,7 @@ describe("ClaudeAdapterV2 MCP query overrides", () => {
               oauth: {
                 clientId: "client-id",
                 callbackPort: 3118,
+                scopes: "gmail.readonly",
                 clientSecret: { value: "client-secret", sensitive: true },
               },
             },
@@ -617,7 +618,12 @@ describe("ClaudeAdapterV2 MCP query overrides", () => {
       type: "http" as const,
       url: "https://gmailmcp.googleapis.com/mcp/v1",
       headers: {},
-      oauth: { clientId: "client-id", callbackPort: 3118, clientSecret: "client-secret" },
+      oauth: {
+        clientId: "client-id",
+        callbackPort: 3118,
+        scopes: "gmail.readonly",
+        clientSecret: "client-secret",
+      },
     };
     assert.deepEqual(overrides, {
       // Its tools go through the session's approval like any other tool.
