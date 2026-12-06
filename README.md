@@ -1,6 +1,6 @@
 # Yarden-zamir fork of T3 Code
 
-This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code). The upstream README starts below the line. Each fork behavior is a setting that starts on when it only adds something, and off when it changes behavior, installs or restarts anything, changes access or needs setup. Settings > Fork shows every fork setting, in the groups of this list. Each line links to its section in [docs/fork/features.md](docs/fork/features.md). Maintainer procedures: [docs/fork/operations.md](docs/fork/operations.md).
+This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code). The upstream README starts below the line. Each fork behavior is a setting that starts on when it only adds something, and off when it changes behavior, installs or restarts anything, changes access or needs setup. Settings > Fork shows every fork setting, in the groups of this list, and a fork badge marks each fork row in the other Settings pages. Each line links to its section in [docs/fork/features.md](docs/fork/features.md). Maintainer procedures: [docs/fork/operations.md](docs/fork/operations.md).
 
 ## Fork features
 
@@ -13,21 +13,22 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 - **[Block background network contact](docs/fork/features.md#block-background-network-contact):** no telemetry, automatic update checks, T3 Connect or kitshn at start unless allowed, per kind (on by default).
 - **[Quiet reconnect after restart](docs/fork/features.md#quiet-reconnect-after-restart):** right after the app starts, the composer waits before it warns that a server is reconnecting (off by default).
 - **[Sync timings on mobile](docs/fork/features.md#sync-timings-on-mobile):** Settings > Diagnostics shows how long each step of a chat sync takes, per environment.
-- **[Browser extension](docs/fork/features.md#browser-extension):** a Manifest V3 extension in `apps/extension` for GitHub and Jira with live T3 thread cards, watch toggles, Ask T3 deep links, prefilled scope pairing links, and settings editable in T3 Code.
 - **[Message cache warm-up on mobile](docs/fork/features.md#message-cache-warm-up-on-mobile):** after the chat list syncs, the mobile app loads the newest chats into its message cache, so they open without a wait.
 
 **kitshn** (each line needs kitshn 3 on the machine, joined to kitshn)
 
 - **[kitshn](docs/fork/features.md#kitshn):** the T3 server is the plugin `t3` of the kitshn 3 daemon. The owner gives access between machines on kitshn.
-- **[Cards](docs/fork/features.md#cards):** the T3 card shows the version and busy state, runs the T3 commands, and lists scheduled tasks and client sessions.
+- **[Cards](docs/fork/features.md#cards):** the T3 card shows the version and runs the T3 ops: restart, install an update, stop all agents, pause scheduled tasks, collect diagnostics and the update channel.
+- **[T3 site](docs/fork/features.md#t3-site):** kitshn exposes the T3 card on `t3-<machine>.<zone>`, the address for Access logins, other machines and webhook URLs.
 - **[MCP OAuth address](docs/fork/features.md#mcp-oauth-address):** an optional second kitshn hostname for MCP clients that sign in with OAuth, such as a phone app.
 - **[Access from kitshn](docs/fork/features.md#access-from-kitshn):** kitshn grants decide who gets in, with saved grants for 24 hours while kitshn is out of reach.
-- **[Environment name from kitshn](docs/fork/features.md#environment-name-from-kitshn):** an optional setting for environment names from kitshn. kitshn 3 names no machine yet, so it has no effect.
+- **[Environment name from kitshn](docs/fork/features.md#environment-name-from-kitshn):** an optional setting that uses the kitshn machine name as the environment name.
 - **[Work on other machines](docs/fork/features.md#work-on-other-machines):** a kitshn link makes the other machine a linked environment, where agents delegate tasks within their own limits.
 - **[Commands on other machines](docs/fork/features.md#commands-on-other-machines):** `machine_exec` and `t3 machine exec` run commands on another machine through the kitshn ops `exec.call` and `exec.run`, as the calling thread.
+- **[Thread mentions across machines](docs/fork/features.md#thread-mentions-across-machines):** the `@` menu lists the threads of linked machines, and agents read them there.
 - **[Settings and theme sync](docs/fork/features.md#settings-and-theme-sync):** the shared part of the settings, themes and keybindings syncs across machines through the shared kitshn plugin state, and each machine keeps its own part in its machine state.
-- **[Settings > Machines](docs/fork/features.md#settings--machines):** how to join, and notices for the host handover and the desktop machine list.
-- **[Device invites](docs/fork/features.md#device-invites):** a phone or the desktop app joins kitshn with its own device token from a one-time link.
+- **[Settings > Machines](docs/fork/features.md#settings--machines):** how to join, the kitshn settings of the environment, and the state of the kitshn connection.
+- **[Device invites](docs/fork/features.md#device-invites):** a phone or the desktop app joins kitshn with its own device token from a one-time link. Off until kitshn 3 lists T3 machines for a device.
 - **[Machines panel](docs/fork/features.md#machines-panel):** the right panel of a thread lists the machines that the kitshn links reach.
 
 **Updates and releases**
@@ -51,6 +52,9 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 - **[Pull requests from origin](docs/fork/features.md#pull-requests-from-origin):** a fork checkout uses the pull requests of its fork, not of upstream.
 - **[Pull request watch remark filter](docs/fork/features.md#pull-request-watch-remark-filter):** select which comments and reviews wake a watching agent.
 - **[Agent session import limits](docs/fork/features.md#agent-session-import-limits):** the import window and the message limit for imported sessions.
+- **[Issue tracker bindings for agents](docs/fork/features.md#issue-tracker-bindings-for-agents):** agents list tracker accounts and bind projects to Jira projects or Linear teams.
+- **[Agent issue edits and list filters](docs/fork/features.md#agent-issue-edits-and-list-filters):** agents edit issues and filter `list_issues` like the Issues page; Jira issues show type, priority, parent, sprint and components.
+- **[Issue watch](docs/fork/features.md#issue-watch):** a thread watches a linked issue and wakes on status, assignee, comment and child issue changes.
 - **[Publish to kitshn](docs/fork/features.md#publish-to-kitshn):** agents publish a file or folder of their workspace to kitshn as their thread, with no kitshn token.
 - **[kitshn provider](docs/fork/features.md#kitshn-provider):** the server keeps a `t3-app` card on kitshn with ops such as `t3.restart_server`, and agent shells act on kitshn as their thread.
 - **[Scheduled task model](docs/fork/features.md#scheduled-task-model):** a scheduled task runs on any provider instance, or on the project default model.
@@ -58,19 +62,25 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 **Threads**
 
 - **[Worktree lifecycle](docs/fork/features.md#worktree-lifecycle):** a path template places new worktrees, idle worktrees lose ignored build outputs and dependencies, cleanup deletes branches that restore can rebuild, and resume recreates a missing checkout with project setup (each part off by default).
+- **[Auto-settle waits for background commands](docs/fork/features.md#auto-settle-waits-for-background-commands):** auto-settle skips a thread while its agent runs a background command (off by default).
 - **[Sidebar tabs](docs/fork/features.md#sidebar-tabs):** tabs above the sidebar list that hold threads, filled by drag or by rules. Mobile shows and edits them too.
 - **[Waiting shelf](docs/fork/features.md#waiting-shelf):** threads that wait on other threads or background work get their own shelf under Working.
 - **[Message pins](docs/fork/features.md#message-pins):** pin messages, and list the pins in thread details, in the sidebar and in the mobile Settings.
 - **[Thread addressing](docs/fork/features.md#thread-addressing):** thread links in chat show as attached-thread chips, each message has a link of its own, and a thread address from Slack or GitHub opens the desktop app (off by default).
+- **[Side chats as threads](docs/fork/features.md#side-chats-as-threads):** a side chat becomes a normal thread, and agents start side chats.
+- **[Send and go to next unread thread](docs/fork/features.md#send-and-go-to-next-unread-thread):** send, then open the next unread thread in the sidebar.
+- **[Clear the project from the new thread heading](docs/fork/features.md#clear-the-project-from-the-new-thread-heading):** an x next to the project name starts a draft without a project.
 - **[New thread on mobile](docs/fork/features.md#new-thread-on-mobile):** New thread in the mobile app opens the project list, the last project, or no project.
 - **[Camera in the mobile composer](docs/fork/features.md#camera-in-the-mobile-composer):** the plus button of the mobile composer can take a photo.
 - **[Android assistant panel](docs/fork/features.md#android-assistant-panel):** the Android assistant button starts a thread with the screen.
 - **[Read aloud on mobile](docs/fork/features.md#read-aloud-on-mobile):** hear a reply, or every new reply of a thread.
 - **[Issue links from pull request titles](docs/fork/features.md#issue-links-from-pull-request-titles):** a Jira or Linear key in a linked pull request's title links that issue to the thread.
+- **[Idle compaction per project](docs/fork/features.md#idle-compaction-per-project):** a project sets its own idle compaction mode for a Claude instance, and thread details show the prompt cache expiry.
 
 **Filters**
 
 - **[Pull request filters](docs/fork/features.md#pull-request-filters):** filter the pull request page and the sidebar by repository owner, and show the active pull request filters as chips.
+- **[Sidebar filters](docs/fork/features.md#sidebar-filters):** one Filter menu narrows the sidebar by project, machine, model, branch and owner, with chips.
 
 **Scripts and terminal**
 
@@ -83,25 +93,30 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 - **[Terminal threads](docs/fork/features.md#terminal-threads):** a thread whose screen is a live terminal; schedules and agents can type into it.
 - **[Terminal key mappings](docs/fork/features.md#terminal-key-mappings):** keys that a terminal sends as fixed bytes, with a preset for zsh editor keys.
 - **[Terminal history](docs/fork/features.md#terminal-history):** how many lines and megabytes of output the server keeps for each terminal.
-- **[Terminal settings](docs/fork/features.md#terminal-settings):** app shortcuts first in the terminal, and a confirmation before a terminal closes.
+- **[Terminal settings](docs/fork/features.md#terminal-settings):** app shortcuts take priority in a focused terminal.
 
 **Web app and look**
 
 - **[Installed web app](docs/fork/features.md#installed-web-app):** each server web app installs as an app, with an offline page and an app badge.
+- **[In-app notification options](docs/fork/features.md#in-app-notification-options):** how long in-app notifications show, which ones show, and when they close.
 - **[Web Push](docs/fork/features.md#web-push):** a phone gets thread notifications while the app is closed, with registration retries and a separate failure status.
-- **[Thread card layouts](docs/fork/features.md#thread-card-layouts):** build the thread card from its elements, for desktop and for mobile.
+- **[Native push](docs/fork/features.md#native-push):** the fork Android APK gets encrypted thread notifications from each server through FCM, without T3 Connect.
+- **[Thread card layouts](docs/fork/features.md#thread-card-layouts):** build the thread card from its elements, for desktop, mobile and the browser extension.
 - **[Local server groups](docs/fork/features.md#local-server-groups):** the browser Local servers list also shows servers that no T3 terminal started.
 - **[Themes](docs/fork/features.md#themes):** the theme that you select carries its shape, fonts, canvas pattern, user CSS and icons, and the phone can follow it. The fork app uses the Tick3d lightning icon.
+- **[Provider instance icons](docs/fork/features.md#provider-instance-icons):** each provider instance can have its own icon, emoji, monogram or small image.
 - **[Fork settings on mobile](docs/fork/features.md#fork-settings-on-mobile):** a Fork page in the mobile Settings.
 - **[Back and forward](docs/fork/features.md#back-and-forward):** back and forward buttons in the title bar, and a desktop back history that stays after a restart.
 - **[Hide T3 branding](docs/fork/features.md#hide-t3-branding):** a setting hides the sidebar wordmark and the build pill.
+- **[Settings reopens the last page](docs/fork/features.md#settings-reopens-the-last-page):** Settings opens on the page that you viewed last on this device.
 - **[App context menu](docs/fork/features.md#app-context-menu):** right-click menus use the app's own menu with keyboard navigation, also in the desktop app.
 
 **Command line and MCP**
 
 - **[`t3 tool`](docs/fork/features.md#t3-tool):** `t3 tool list`, `describe` and `call` run T3 MCP tools from the command line.
-- **[Issue tracker bindings for agents](docs/fork/features.md#issue-tracker-bindings-for-agents):** agents list tracker accounts and bind projects to Jira projects or Linear teams.
+- **[MCP OAuth redirect port](docs/fork/features.md#mcp-oauth-redirect-port):** an MCP server's OAuth sign-in can use a fixed `localhost` redirect port, for example for Slack.
 - **[Open workspace with a checkout](docs/fork/features.md#open-workspace-with-a-checkout):** the desktop open-workspace request accepts a checkout.
+- **[Browser extension](docs/fork/features.md#browser-extension):** a Chromium extension shows live T3 thread cards on GitHub and Jira, with watch toggles and Ask T3, and sends any page or selection to a thread.
 
 ## Fork fixes
 

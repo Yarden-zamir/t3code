@@ -1,90 +1,12 @@
 # Fork features
 
-The user-facing features of the fork [Yarden-zamir/t3code](https://github.com/Yarden-zamir/t3code). The groups follow the README list and Settings > Fork. Settings > Fork shows every fork setting, with the same rows as their proper places, and links to each place. Maintainer procedures are in [operations.md](operations.md).
+The user-facing features of the fork [Yarden-zamir/t3code](https://github.com/Yarden-zamir/t3code). The groups follow the README list and Settings > Fork. Settings > Fork shows every fork setting, with the same rows as their proper places, and links to each place. In every Settings page, a small fork badge marks each fork row, fork section and fork page. Hover the badge to open the group of that setting in this file. Maintainer procedures are in [operations.md](operations.md).
 
 Each section names:
 
 - **Setting:** the settings key, its default and its place in Settings. A server setting applies to every client of that environment. A client setting applies to one browser or device.
 - **Works on:** web, desktop and mobile. "Server" means that the server does it for every client.
 - **Limits:** known limits, each with the condition to revisit it.
-
-## Local usage hubs
-
-An agent with full access can add a local CLIProxyAPI hub to the server's usage sources. It can
-request the management key privately, or read an existing owner-only key file on macOS or Linux.
-The source belongs to that server; remove it in Settings > Providers > Usage providers.
-
-- **Setting:** no toggle: full-access tool that writes the existing usage source setting.
-- **Works on:** server, for web, desktop, mobile and agent tools.
-- **Limits:** the hub URL must use a loopback IP address. Windows supports a private key request;
-  importing a key from a file requires a server on macOS or Linux.
-
-## Central build caches
-
-Local builds can keep their disposable Vite caches and Android app outputs outside checkouts.
-
-- **Setting:** `T3_FORK_CENTRAL_BUILD_CACHE=1` in the build environment (off by default). `XDG_CACHE_HOME` chooses the cache base; otherwise it is `~/.cache`. No installed-app setting is needed.
-- **Works on:** local web, server, desktop and marketing Vite tools, shared-client tests, and Android prebuilds. Each canonical checkout path has its own SHA-256 key. APKs remain at `apps/mobile/android/app/build/outputs/apk` through a link.
-- **Limits:** existing local outputs are not moved or deleted. Enable before a clean Android prebuild. Root Android outputs, dependency codegen and `.cxx` stay in place. Disabling the variable does not remove an existing link; the next clean prebuild restores the normal layout. `node scripts/fork-build-cache-prune.ts --dry-run` previews central-only cleanup, with 14 days as the default age. See [operations](operations.md#central-build-caches).
-
-## Worktrees
-
-### Worktree lifecycle
-
-A thread worktree goes through four stages. The fork adds three server settings to upstream's worktree location and storage cleanup rules.
-
-| Stage   | What it decides                   | Setting                                                                          |
-| ------- | --------------------------------- | -------------------------------------------------------------------------------- |
-| Place   | Where a new worktree goes         | `worktreePathTemplate` (empty by default: the worktree location applies)         |
-| Keep    | What stays while a thread is idle | `worktreeArtifactsAfterDays` (off by default; 1–3650 days)                       |
-| Clean   | When the folder and the branch go | Upstream cleanup rules for the folder; `restoreWorktreesOnResume` for the branch |
-| Restore | What resume rebuilds              | `restoreWorktreesOnResume` (off by default)                                      |
-
-All three are in Settings > Worktrees > Creation: "Worktree path template", "Evict worktree artifacts" and "Restore worktrees on resume". The stages work on the server, for web, desktop, mobile, agent tools and scheduled turns.
-
-#### Place
-
-A template decides where new worktrees go, for example next to `main/` in a `.bare` container.
-
-- The variables are `{worktrees}` (the worktree location), `{repoDir}` (the checkout, or the `.bare` container), `{repo}` (the folder name of `{repoDir}`), `{branch}` (with `/` changed to `-`) and `{branchLeaf}` (the last part of the branch). The template must hold `{branch}` or `{branchLeaf}`.
-- For a `.bare` container, use `{repoDir}/{branchLeaf}`. A worktree for `feat/api/qcdi-1234-auth` then goes to `<container>/qcdi-1234-auth`, next to `main/`.
-- In a normal clone, a template path inside a checkout uses the default worktree location instead, so `{repoDir}/{branchLeaf}` works for both layouts. To place normal clone worktrees elsewhere, use `{worktrees}/{repo}/{branch}` or `{repoDir}/../{repo}-{branch}`.
-- With a template, an auto-named thread names its branch from the first six words of its first message, so the folder and the branch keep the same name. The static branch naming mode adds its prefix. A taken name gets a `-1`, `-2` suffix. After 100 taken suffixes, the thread keeps its temporary `t3/<id>` branch. When a branch such as `t3` blocks `t3/x`, the name becomes `t3-x`.
-- Storage cleanup treats a template worktree outside the worktree location as managed, because T3 marks the worktrees that it creates.
-- **Limits:** a branch that you type, and a pull request branch, keep their names. If their folder exists, the launch fails and names the folder. Use `{branch}` when different branches end in the same last part.
-
-#### Keep
-
-The folder, the branch and the saved path of a thread stay until a clean rule applies. With `worktreeArtifactsAfterDays` set, ignored build outputs go before dependencies, and the worktree and its branch stay. The storage cleanup report splits logical file bytes and folder counts into Android builds, Gradle caches, other builds, other caches and `node_modules`. These are not recorded as physical space freed: pnpm files can share APFS blocks with its store. Evicted dependencies run normal project setup before the next turn, even if eviction has since been switched off. Build outputs do not trigger setup or an extra build step on resume; the agent's next build recreates them.
-
-The measured Mac examples were 6.91 GiB logical `node_modules` removed for 0.13 GiB reclaimed, and 1.35 GiB `apps/mobile/android/app/build` removed for 1.18 GiB reclaimed. These are reference measurements, not a conversion rule or a prediction of the next cleanup's physical reclamation.
-
-- **Eligibility:** this protects process cwds and T3-known active work. A single idle thread must own the checkout. It must be inactive for the configured days, or settled for one minute. Shared threads and subagents, running, queued or pending work, setup, builds, open terminals and uncertain process visibility keep artifacts. T3 metadata naming the worktree blocks cleanup even when its cwd is higher. Any process cwd in the checkout, a descendant or its container (the immediate parent holding sibling worktrees) also blocks cleanup. A deleted or unreadable cwd blocks cleanup only when its old path is in the checkout, a descendant or its container. The nearest readable folder above it gives that path. This rule also applies to T3 terminal and provider session cwds. A project setup script must be configured. These guards stay independent of the process scan and run again before deletion.
-- **Files:** exact reviewed relative paths only, including `apps/mobile/android/app/build`; there is no arbitrary `build` or `dist` basename rule. Dependency paths are expanded from workspace declarations into exact `node_modules` paths. Git must ignore each folder and track no file within it. Extension and path rules classify conservatively; they do not prove where a file came from or distinguish every hand-written ignored `.js` or `.json` file from generated output. A `.env*` file, secret, original source or unknown content, `_shared` link, or link outside the checkout keeps the whole folder. For an unrecognized file type, the report says the folder was kept and gives its reason and an example path. Kotlin incremental table exceptions apply only under `kotlin/<task>/cacheable/caches-jvm/`. Shared pnpm storage is not managed by this feature.
-- **Limits:** orphan Git worktrees without a stored T3 thread are excluded. A clean process list does not prove no external activity. A process above the container, such as one with cwd `$HOME` or `/`, can still act on the worktree through an absolute path; revisit if a real tool does that. T3-known active work remains protected independently of that cwd bound. Process checks support macOS and Linux. Other systems keep artifacts until inspection is available. This setting does not change upstream whole-worktree cleanup rules. With [central build caches](#central-build-caches) on, `apps/mobile/android/app/build` is a link, so this feature keeps it. Use `node scripts/fork-build-cache-prune.ts` for the central caches.
-
-#### Clean
-
-Upstream's storage cleanup rules decide when a worktree folder goes (Settings > Storage, and per project). With `restoreWorktreesOnResume` on, each cleanup run also deletes the local branch of a thread worktree whose folder is gone, when restore can rebuild that branch. This keeps a repeated message, such as a scheduled task, from using up all branch name suffixes.
-
-- **Rule:** cleanup deletes a branch only when all of these are true. No Git worktree registration uses it, also one whose folder is gone. It is not the default branch of `origin`. No thread folder that names it still exists. If a thread that can still resume names it, including an archived thread, its tip is on `origin`'s default branch, because restore recreates a deleted branch from there. If only deleted threads name it, each commit is on the default branch or on a remote-tracking ref. A branch with other commits always stays.
-- **See it:** the storage cleanup report shows "Deleted branch …" with the reason, and the server log has one line for each deleted branch.
-- **Limits:** without `origin` or its default branch (`refs/remotes/origin/HEAD`), every branch stays. A stale remote-tracking ref counts as on the remote; cleanup does not fetch for it. A branch with a squash-merged pull request has commits beyond the default branch, so it stays. Revisit this when such branches pile up.
-
-#### Restore
-
-Restore a missing worktree at its saved path before starting the next turn. An existing folder starts as it is, on any branch, as upstream does. After artifact eviction, setup runs in it when it is still a worktree of the project. If its branch still exists, recovery preserves it. If the branch was deleted, recovery fetches origin's default branch and creates the saved branch name from that revision. The thread warns that earlier uncommitted work is not in the recreated checkout. Project setup runs before the agent starts. Dependencies that artifact eviction removed also run normal setup. A missing `node_modules` that eviction did not remove does not run setup. The thread shows the restore as an activity. A stopped, failed or crashed setup closes that activity, and so does a server restart during setup. Missing build outputs do not add a setup or build step on resume; the next build recreates them.
-
-- **Way out:** when the folder of a branch worktree is gone and cannot be restored, the failure row offers "Recreate on a new branch" on web, desktop and mobile. It creates a worktree on `<branch>-restored`, from the old branch when it still exists and from the default branch otherwise. It runs project setup and sends the message of the latest failed run again, as the user who clicked. That message runs before the messages that the failure held. If the message cannot be sent, the button shows the error. A lead agent moves such a thread with `t3_worktree_handoff` and its `threadId`. A `continuationPrompt` from the lead can run after the messages that the failure held, and the lead gets its result.
-- **Limits:** a conflicting path stops recovery and setup after eviction. A failed recovery fails the turn with the reason ("Couldn't restore thread workspace"). Only this checkout's Git registration is repaired; no broad prune runs. When its branch exists, its saved index and refs, including staged changes, stay. Existing branches are never reset. Deleted-branch recovery requires a reachable origin with a discoverable default branch; its old index is not restored. Dependencies require a configured project setup script. When this setting is off, upstream's recovery runs unchanged: for a managed worktree path, it runs `git worktree prune` and adds the worktree again, without project setup. It creates a deleted branch from the current branch of the project, and a failed recovery fails the turn. Pending dependency restoration after artifact eviction still runs.
-
-### Auto-settle waits for background commands
-
-Auto-settle skips a thread while a background command of its agent runs, for example a typecheck that a Claude agent started with `run_in_background`. Settling stops the agent session, and that kills the command before it can wake the agent. Upstream auto-settle waits only for monitors, background agents and other background tasks.
-
-- **Setting:** `autoSettleWaitsForBackgroundCommands` (server setting, off by default). Settings > Threads > Auto-settle > "Auto-settle waits for background commands".
-- **Works on:** server, for every provider that reports background commands. Manual settle still stops the session.
-- **Limits:** a command left running, such as a dev server, holds the thread until the session releases idle background work (`DEFAULT_MAX_IDLE_PIN_MS` in `apps/server/src/orchestration-v2/ProviderSessionManager.ts`). Revisit this if threads with dev servers stay unsettled too long.
 
 ## Remote access
 
@@ -293,6 +215,7 @@ The right panel of a thread lists the machines that the kitshn links of this mac
 Nightly desktop builds for macOS, Windows and Linux, plus Linux server archives and `SHA256SUMS`. A release builds on each push to main that changes more than docs. `t3 update`, "Update everything" and `scripts/install.sh` install from the fork releases. Each morning one nightly becomes a release with notes in three sections: fork changes, upstream changes and their integration. How releases build: [Fork Release](operations.md#fork-release) and [Daily release](operations.md#daily-release).
 
 - **Works on:** desktop and server.
+- **Update channel:** each server takes `nightly` (default, every nightly) or `daily` (only the releases that the daily release promoted). The owner sets it per machine with the kitshn op `t3.set_update_channel` on the T3 card, see [Cards](#cards). A change of channel never installs an older build.
 - **Limits:** macOS builds use a self-made certificate and are not notarized, so the first install needs Control-click > Open. Revisit if the fork gets an Apple developer account.
   - The fork releases have one track, so the desktop app hides the upstream Settings > About > Update track switch and its search item (`SHOWS_DESKTOP_UPDATE_TRACK` in `apps/web/src/components/settings/forkSettingsSearch.ts`). That switch moves machines to upstream npm releases. A saved Stable channel loads as nightly (`apps/desktop/src/settings/DesktopAppSettings.ts`), and the server refuses a Stable switch from a remote client (`apps/server/src/cloud/selfUpdate.ts`). Revisit if the fork publishes a stable track.
 
@@ -322,7 +245,7 @@ One update policy for the desktop app and the server. Only the last step differs
 - **Start an update by hand:**
   - Desktop: the update button. While agents, background shells or terminal programs run, it offers "Install when idle" next to "Install now".
   - Server: `t3 update` on the machine. It installs at once and does not wait for idle.
-  - Agents and other machines: the kitshn command install-update of the T3 card (`machines_command` with `install-update`). It waits for idle with either setting.
+  - Agents and other machines: the kitshn op `t3.install_update` of the T3 card (`machines_command` with `op` `t3.install_update`). It waits for idle with either setting.
 - **Install:** one command per OS family, see [Install the fork](operations.md#install-the-fork).
 - **Works on:** desktop (macOS, Windows, Linux) and the server of `t3 service install` on Linux. The fork publishes server archives only for Linux.
 - **Limits:**
@@ -345,6 +268,14 @@ A timeline of fork releases and their commits, the upstream commits that fork ma
   - Each release costs two GitHub requests once: the server keeps the changes of a release while it runs. Every 30 minutes, the server loads the 10 newest releases ahead. The timeline shows 10 releases first, and "Show older releases" adds 10 more. The oldest listed release has no earlier release, so it shows no commits. A range of more than 500 commits stops at 500 with a note.
   - When GitHub does not answer, the update popover shows the release notes instead.
 
+### Central build caches
+
+Local builds can keep their disposable Vite caches and Android app outputs outside checkouts.
+
+- **Setting:** `T3_FORK_CENTRAL_BUILD_CACHE=1` in the build environment (off by default). `XDG_CACHE_HOME` chooses the cache base; otherwise it is `~/.cache`. No installed-app setting is needed.
+- **Works on:** local web, server, desktop and marketing Vite tools, shared-client tests, and Android prebuilds. Each canonical checkout path has its own SHA-256 key. APKs remain at `apps/mobile/android/app/build/outputs/apk` through a link.
+- **Limits:** existing local outputs are not moved or deleted. Enable before a clean Android prebuild. Root Android outputs, dependency codegen and `.cxx` stay in place. Disabling the variable does not remove an existing link; the next clean prebuild restores the normal layout. `node scripts/fork-build-cache-prune.ts --dry-run` previews central-only cleanup, with 14 days as the default age. See [operations](operations.md#central-build-caches).
+
 ### Maintainer tools
 
 These README lines are maintainer procedures:
@@ -355,6 +286,17 @@ These README lines are maintainer procedures:
 - Repair agent: [Repair agent](operations.md#repair-agent).
 
 ## Agents
+
+### Local usage hubs
+
+An agent with full access can add a local CLIProxyAPI hub to the server's usage sources. It can
+request the management key privately, or read an existing owner-only key file on macOS or Linux.
+The source belongs to that server; remove it in Settings > Providers > Usage providers.
+
+- **Setting:** no toggle: full-access tool that writes the existing usage source setting.
+- **Works on:** server, for web, desktop, mobile and agent tools.
+- **Limits:** the hub URL must use a loopback IP address. Windows supports a private key request;
+  importing a key from a file requires a server on macOS or Linux.
 
 ### Recover interrupted agents
 
@@ -420,6 +362,7 @@ An agent edits an issue's title, body, labels or assignees with `update_issue`, 
 
 - Each tracker declares its own filter fields in `capabilities.filters`, and its candidates list their values. The Issues page and the mobile list show them without a list of their own. Jira offers component and sprint. GitHub, GitLab and Linear offer none.
 - A listing with a field that a tracker does not offer skips that tracker's scopes.
+- On web and mobile, the issue detail lists Jira's type, priority, parent, sprint, components and fix versions under Assignees, read-only. A Jira site without the agile API shows no sprint.
 - **Setting:** no toggle. `update_issue` needs a caller that may write, as `set_issue_state` does.
 - **Works on:** server, for agent tools. Every tracker that can edit issues. Filter fields: web and mobile.
 
@@ -474,13 +417,69 @@ A scheduled task runs on any provider instance, or on the project default model.
 
 The model applies to runs that launch a new thread. A run that posts into a bound thread uses the current model of that thread.
 
-The webhook URL comes from T3 Connect. `schedule_task` and `list_scheduled_tasks` report a missing URL with `webhookNeeds`.
-
-- **Limits:** kitshn 3 gives T3 no site of its own yet, so a kitshn machine without T3 Connect has no webhook URL. Revisit when T3 exposes its site through kitshn.
+The webhook URL comes from T3 Connect. Without T3 Connect, a machine on kitshn uses its [T3 site](#t3-site): `https://<site>/api/hooks/<task>/<token>`. A caller of that URL needs a Cloudflare Access service token. `schedule_task` and `list_scheduled_tasks` then add `webhookNeeds: "Cloudflare Access service token"`, and Settings shows the same note.
 
 - **Works on:** web, desktop, mobile.
+- **Limits:** a machine without T3 Connect and without a kitshn site has no webhook URL.
 
 ## Threads
+
+### Worktree lifecycle
+
+A thread worktree goes through four stages. The fork adds three server settings to upstream's worktree location and storage cleanup rules.
+
+| Stage   | What it decides                   | Setting                                                                          |
+| ------- | --------------------------------- | -------------------------------------------------------------------------------- |
+| Place   | Where a new worktree goes         | `worktreePathTemplate` (empty by default: the worktree location applies)         |
+| Keep    | What stays while a thread is idle | `worktreeArtifactsAfterDays` (off by default; 1–3650 days)                       |
+| Clean   | When the folder and the branch go | Upstream cleanup rules for the folder; `restoreWorktreesOnResume` for the branch |
+| Restore | What resume rebuilds              | `restoreWorktreesOnResume` (off by default)                                      |
+
+All three are in Settings > Worktrees > Creation: "Worktree path template", "Evict worktree artifacts" and "Restore worktrees on resume". The stages work on the server, for web, desktop, mobile, agent tools and scheduled turns.
+
+#### Place
+
+A template decides where new worktrees go, for example next to `main/` in a `.bare` container.
+
+- The variables are `{worktrees}` (the worktree location), `{repoDir}` (the checkout, or the `.bare` container), `{repo}` (the folder name of `{repoDir}`), `{branch}` (with `/` changed to `-`) and `{branchLeaf}` (the last part of the branch). The template must hold `{branch}` or `{branchLeaf}`.
+- For a `.bare` container, use `{repoDir}/{branchLeaf}`. A worktree for `feat/api/qcdi-1234-auth` then goes to `<container>/qcdi-1234-auth`, next to `main/`.
+- In a normal clone, a template path inside a checkout uses the default worktree location instead, so `{repoDir}/{branchLeaf}` works for both layouts. To place normal clone worktrees elsewhere, use `{worktrees}/{repo}/{branch}` or `{repoDir}/../{repo}-{branch}`.
+- With a template, an auto-named thread names its branch from the first six words of its first message, so the folder and the branch keep the same name. The static branch naming mode adds its prefix. A taken name gets a `-1`, `-2` suffix. After 100 taken suffixes, the thread keeps its temporary `t3/<id>` branch. When a branch such as `t3` blocks `t3/x`, the name becomes `t3-x`.
+- Storage cleanup treats a template worktree outside the worktree location as managed, because T3 marks the worktrees that it creates.
+- **Limits:** a branch that you type, and a pull request branch, keep their names. If their folder exists, the launch fails and names the folder. Use `{branch}` when different branches end in the same last part.
+
+#### Keep
+
+The folder, the branch and the saved path of a thread stay until a clean rule applies. With `worktreeArtifactsAfterDays` set, ignored build outputs go before dependencies, and the worktree and its branch stay. The storage cleanup report splits logical file bytes and folder counts into Android builds, Gradle caches, other builds, other caches and `node_modules`. These are not recorded as physical space freed: pnpm files can share APFS blocks with its store. Evicted dependencies run normal project setup before the next turn, even if eviction has since been switched off. Build outputs do not trigger setup or an extra build step on resume; the agent's next build recreates them.
+
+The measured Mac examples were 6.91 GiB logical `node_modules` removed for 0.13 GiB reclaimed, and 1.35 GiB `apps/mobile/android/app/build` removed for 1.18 GiB reclaimed. These are reference measurements, not a conversion rule or a prediction of the next cleanup's physical reclamation.
+
+- **Eligibility:** this protects process cwds and T3-known active work. A single idle thread must own the checkout. It must be inactive for the configured days, or settled for one minute. Shared threads and subagents, running, queued or pending work, setup, builds, open terminals and uncertain process visibility keep artifacts. T3 metadata naming the worktree blocks cleanup even when its cwd is higher. Any process cwd in the checkout, a descendant or its container (the immediate parent holding sibling worktrees) also blocks cleanup. A deleted or unreadable cwd blocks cleanup only when its old path is in the checkout, a descendant or its container. The nearest readable folder above it gives that path. This rule also applies to T3 terminal and provider session cwds. A project setup script must be configured. These guards stay independent of the process scan and run again before deletion.
+- **Files:** exact reviewed relative paths only, including `apps/mobile/android/app/build`; there is no arbitrary `build` or `dist` basename rule. Dependency paths are expanded from workspace declarations into exact `node_modules` paths. Git must ignore each folder and track no file within it. Extension and path rules classify conservatively; they do not prove where a file came from or distinguish every hand-written ignored `.js` or `.json` file from generated output. A `.env*` file, secret, original source or unknown content, `_shared` link, or link outside the checkout keeps the whole folder. For an unrecognized file type, the report says the folder was kept and gives its reason and an example path. Kotlin incremental table exceptions apply only under `kotlin/<task>/cacheable/caches-jvm/`. Shared pnpm storage is not managed by this feature.
+- **Limits:** orphan Git worktrees without a stored T3 thread are excluded. A clean process list does not prove no external activity. A process above the container, such as one with cwd `$HOME` or `/`, can still act on the worktree through an absolute path; revisit if a real tool does that. T3-known active work remains protected independently of that cwd bound. Process checks support macOS and Linux. Other systems keep artifacts until inspection is available. This setting does not change upstream whole-worktree cleanup rules. With [central build caches](#central-build-caches) on, `apps/mobile/android/app/build` is a link, so this feature keeps it. Use `node scripts/fork-build-cache-prune.ts` for the central caches.
+
+#### Clean
+
+Upstream's storage cleanup rules decide when a worktree folder goes (Settings > Storage, and per project). With `restoreWorktreesOnResume` on, each cleanup run also deletes the local branch of a thread worktree whose folder is gone, when restore can rebuild that branch. This keeps a repeated message, such as a scheduled task, from using up all branch name suffixes.
+
+- **Rule:** cleanup deletes a branch only when all of these are true. No Git worktree registration uses it, also one whose folder is gone. It is not the default branch of `origin`. No thread folder that names it still exists. If a thread that can still resume names it, including an archived thread, its tip is on `origin`'s default branch, because restore recreates a deleted branch from there. If only deleted threads name it, each commit is on the default branch or on a remote-tracking ref. A branch with other commits always stays.
+- **See it:** the storage cleanup report shows "Deleted branch …" with the reason, and the server log has one line for each deleted branch.
+- **Limits:** without `origin` or its default branch (`refs/remotes/origin/HEAD`), every branch stays. A stale remote-tracking ref counts as on the remote; cleanup does not fetch for it. A branch with a squash-merged pull request has commits beyond the default branch, so it stays. Revisit this when such branches pile up.
+
+#### Restore
+
+Restore a missing worktree at its saved path before starting the next turn. An existing folder starts as it is, on any branch, as upstream does. After artifact eviction, setup runs in it when it is still a worktree of the project. If its branch still exists, recovery preserves it. If the branch was deleted, recovery fetches origin's default branch and creates the saved branch name from that revision. The thread warns that earlier uncommitted work is not in the recreated checkout. Project setup runs before the agent starts. Dependencies that artifact eviction removed also run normal setup. A missing `node_modules` that eviction did not remove does not run setup. The thread shows the restore as an activity. A stopped, failed or crashed setup closes that activity, and so does a server restart during setup. Missing build outputs do not add a setup or build step on resume; the next build recreates them.
+
+- **Way out:** when the folder of a branch worktree is gone and cannot be restored, the failure row offers "Recreate on a new branch" on web, desktop and mobile. It creates a worktree on `<branch>-restored`, from the old branch when it still exists and from the default branch otherwise. It runs project setup and sends the message of the latest failed run again, as the user who clicked. That message runs before the messages that the failure held. If the message cannot be sent, the button shows the error. A lead agent moves such a thread with `t3_worktree_handoff` and its `threadId`. A `continuationPrompt` from the lead can run after the messages that the failure held, and the lead gets its result.
+- **Limits:** a conflicting path stops recovery and setup after eviction. A failed recovery fails the turn with the reason ("Couldn't restore thread workspace"). Only this checkout's Git registration is repaired; no broad prune runs. When its branch exists, its saved index and refs, including staged changes, stay. Existing branches are never reset. Deleted-branch recovery requires a reachable origin with a discoverable default branch; its old index is not restored. Dependencies require a configured project setup script. When this setting is off, upstream's recovery runs unchanged: for a managed worktree path, it runs `git worktree prune` and adds the worktree again, without project setup. It creates a deleted branch from the current branch of the project, and a failed recovery fails the turn. Pending dependency restoration after artifact eviction still runs.
+
+### Auto-settle waits for background commands
+
+Auto-settle skips a thread while a background command of its agent runs, for example a typecheck that a Claude agent started with `run_in_background`. Settling stops the agent session, and that kills the command before it can wake the agent. Upstream auto-settle waits only for monitors, background agents and other background tasks.
+
+- **Setting:** `autoSettleWaitsForBackgroundCommands` (server setting, off by default). Settings > Threads > Auto-settle > "Auto-settle waits for background commands".
+- **Works on:** server, for every provider that reports background commands. Manual settle still stops the session.
+- **Limits:** a command left running, such as a dev server, holds the thread until the session releases idle background work (`DEFAULT_MAX_IDLE_PIN_MS` in `apps/server/src/orchestration-v2/ProviderSessionManager.ts`). Revisit this if threads with dev servers stay unsettled too long.
 
 ### Sidebar tabs
 
@@ -555,6 +554,32 @@ Pin a message with the pin button beside its copy buttons, or with the command p
 - **Storage:** the server setting `pinnedMessages` of the environment, so all its clients show the same pins. Restore defaults keeps the pins. kitshn does not sync them, because thread ids belong to one environment.
 - **Limits:** an environment keeps 200 pins. A pin keeps a 160-character excerpt and the thread title from the time of the pin. A pin of a thread that the sidebar does not list shows "Thread archived or deleted". "Message deleted" shows only for the open thread, when all its history is loaded. Agents have no MCP tool for pins.
 
+### Side chats as threads
+
+A side chat can become a normal thread, and agents can start side chats. User guide: [Side chats](../user/thread-sidebar.md#side-chats).
+
+- **Setting:** none. Click **Open as thread** in the side chat header, press `mod+alt+o` (`sideChat.openAsThread`), or run **Open side chat as thread** from the command palette. On mobile, long-press the side chat.
+- **Works on:** web, desktop, mobile.
+- After the change, the thread shows in the sidebar, search, the command palette and the MCP thread lists. Archive or delete of the parent no longer takes it.
+- **Agents:** `t3_thread_transfer` with `action: "fork"` and `sideChat: true` starts a side chat.
+- **Limits:** the change is one-way; archive or delete the thread instead. It is available after the first message of the side chat. The thread keeps the folder of its parent.
+
+### Send and go to next unread thread
+
+The composer submit menu has **Send and go to next unread thread**. It sends, then opens the next unread thread below the current one in the visible sidebar rows. User guide: [Messages](../user/composer.md#send-and-go-to-the-next-unread-thread).
+
+- **Setting:** none. The key is `composer.sendAndNextUnread` (`mod+alt+shift+enter`). `thread.nextUnread` jumps without a send; it has no default key. Bind both in Settings > Keybindings.
+- **Works on:** web, desktop. On macOS, hold Ctrl and click the send button.
+- **Limits:** not on the new thread screen. Unread threads in collapsed folders or other sidebar tabs are skipped. With none, the thread stays open and "No unread threads in view" shows.
+
+### Clear the project from the new thread heading
+
+An x next to the project name in "What should we build in <project>?" starts a draft without a project. It does the same as "or start without a project" below it, with the same `chat.newWithoutProject` key.
+
+- **Setting:** none.
+- **Works on:** web, desktop. The x shows on hover or keyboard focus, and always on touch screens.
+- **Limits:** the mobile draft has no such control; start without a project from the mobile project picker.
+
 ### New thread on mobile
 
 What New thread opens in the mobile app.
@@ -594,16 +619,6 @@ A read-aloud button next to copy and fork on each reply. Holding it reads every 
 - The text is cleaned for speech: a code block becomes "Code block.", and markup characters are dropped.
 - Only replies of runs that complete after the thread starts to read aloud count, so a thread never reads its history.
 - **Limits:** replies are read only while the app or the assistant panel is on screen, because Android pauses JS timers in the background. Revisit if users ask for replies with the screen off: that needs a native player driven by the agent push notification.
-
-### Thread card layouts
-
-Build the thread card from its elements, for desktop and web and for mobile.
-
-- **Setting:** server setting `threadCardLayouts` with `desktop` and `mobile` (both `null` by default: the built-in card). Settings > Appearance > Thread cards. The setting is shared with every connected server that supports shared settings.
-- **Works on:** web, desktop, mobile.
-- A layout is rows of elements. Each row has a left group that takes the free width and a right group that keeps its size. Drag an element into the Hidden tray to hide it. The title and the status cannot be hidden.
-- Each element carries `data-thread-card-element="<name>"`, so theme CSS can style one element.
-- **Limits:** the mobile tab offers no terminal or unsent draft element. There is no run diff element, because a diff needs the full git status for each row. Revisit when the thread shell carries a diff summary. The preview shows the mobile arrangement with web styles. Sidebar search results and app.t3.codes keep the built-in card.
 
 ### Issue links from pull request titles
 
@@ -698,6 +713,7 @@ Tooltips, menus and the command palette show the keys of an action as chips, suc
 - **Setting:** client settings `tooltipShortcuts` (on by default) and `tooltipShortcutLimit` (default 4, 1 to 9). Settings > Keybindings > Keyboard > "Shortcuts in tooltips" and "Keys per tooltip".
 - **Works on:** web, desktop.
 - Your own keys come first. More keys than the limit show as "+N".
+- Every tooltip stays open while the pointer moves into it. A command that a tooltip names is a button that runs it, with the same right-click **Keybindings…** menu, for example the send variants and the Model, Effort and Permissions keys of the composer model control. Rich cards, such as the sidebar thread card and the pull request chip card, open on hover and hold their own buttons.
 - Compaction keys: `chat.compactContext` (`mod+alt+shift+c`) runs "Compact context". `composer.toggleCompactBeforeSend` (`mod+alt+shift+k`) flips the "Compact" or "Keep" toggle, with the `when` condition `compactBeforeSendShown`.
 - **Limits:** a sidebar tab names no digit while focus levels are off. A sidebar row names the pin and settle keys only for the open thread.
 
@@ -857,6 +873,16 @@ The fork desktop app, its notifications and the bundled web page use the Tick3d 
   - The icon is part of the build, so no theme and no switch changes it. Revisit if a theme needs its own app icon.
   - iOS builds keep the nightly icon.
 
+### Thread card layouts
+
+Build the thread card from its elements, for desktop and web, for mobile and for the [browser extension](#browser-extension).
+
+- **Setting:** server setting `threadCardLayouts` with `desktop`, `mobile` and `extension` (all `null` by default: the built-in card). Settings > Appearance > Thread cards, with one tab for each. Without its own layout, the extension uses the desktop and web card. The setting is shared with every connected server that supports shared settings.
+- **Works on:** web, desktop, mobile, browser extension.
+- A layout is rows of elements. Each row has a left group that takes the free width and a right group that keeps its size. Drag an element into the Hidden tray to hide it. The title and the status cannot be hidden.
+- Each element carries `data-thread-card-element="<name>"`, so theme CSS can style one element.
+- **Limits:** the mobile tab offers no terminal or unsent draft element. There is no run diff element, because a diff needs the full git status for each row. Revisit when the thread shell carries a diff summary. The preview shows the mobile arrangement with web styles. Sidebar search results and app.t3.codes keep the built-in card.
+
 ### Provider instance icons
 
 Give each provider instance its own icon, so instances of the same driver are easy to tell apart. Open Settings > Providers, then click "Choose icon" on the instance card. The picker is the project icon picker: a Lucide icon, an emoji or a monogram. Its Image tab takes an SVG, PNG or WebP file of at most 16 KB. The setting keeps the image itself, so remote and mobile clients get it with the other settings. A chosen icon replaces the driver logo and its initials badge everywhere the instance shows. The reset button brings back the driver logo.
@@ -906,6 +932,14 @@ Back and forward buttons sit right of the sidebar toggle, like in VS Code. A but
   - In a browser without the Navigation API, such as an older Safari or Firefox, both buttons stay enabled, and a missing thread goes to a new thread instead of a skip.
   - Mouse buttons 4 and 5 and trackpad swipes do not go back or forward in the desktop app.
 
+### Settings reopens the last page
+
+Settings opens on the page that you viewed last on this device, not on General. A link that names a page still opens that page.
+
+- **Setting:** none. The page is kept in the local storage of the browser or the desktop app.
+- **Works on:** web, desktop. The mobile app already reopens its last Settings page in column layouts.
+- **Limits:** a page that no longer exists opens General.
+
 ### Hide T3 branding
 
 Hides the T3 Code wordmark in the top left of the sidebar and the build pill, such as "Dev" or "Nightly". New thread in the sidebar header, the command palette and its key still open the home view.
@@ -940,6 +974,14 @@ Right-click menus use the app's own menu, also in the desktop app, in place of t
 - To call a dev server from an agent shell, unset `T3_ACP_MCP_ENDPOINT` and `T3_ACP_MCP_AUTHORIZATION`. The CLI refuses a `--base-dir` or `T3CODE_HOME` that does not match the shell's thread credential.
 - **Limits:** the shells of Cursor and OpenCode 2 agents get no thread credential, so they use the full-access session. That session runs nothing on another machine and forwards no tool there: `machine_exec`, `t3 machine exec`, and tools or delegation with the `environmentId` of another machine refuse it. Use a thread. The `machines_*` tools ask the kitshn daemon of this machine.
 
+### MCP OAuth redirect port
+
+An HTTP MCP server's `oauth` takes `callbackPort` (1024 to 65535). T3 then sends the redirect `http://localhost:<port>/callback`, as Claude Code does. Use it for a server that signs in only approved apps with a fixed redirect, such as Slack (`"callbackPort": 3118`). User guide: [Tools](../user/tools.md).
+
+- **Setting:** per MCP server, Settings > Tools > the server > **Redirect port**. Agents set `oauth.callbackPort` with `t3_mcp_server_update`.
+- **Works on:** server, for web, desktop and agent tools.
+- **Limits:** T3 does not listen on the port; paste the address back, as for other OAuth sign-ins. With the MCP gateway off, only Claude uses `callbackPort`.
+
 ### Open workspace with a checkout
 
 The desktop open-workspace request accepts a checkout.
@@ -948,11 +990,15 @@ The desktop open-workspace request accepts a checkout.
 
 ### Browser extension
 
-`apps/extension` builds a Manifest V3 Chromium extension for GitHub and Jira. It reuses the web thread card components and loads the server's active theme, custom theme CSS, provider icons and `threadCardLayouts`.
+A Chromium extension (`apps/extension`) shows the T3 threads of a GitHub or Jira page, with their live status, on that page. It uses the thread cards, the theme, the custom theme CSS and the provider icons of the paired server.
 
-- **Pairing and scopes:** three least-privilege scopes cover the extension: `extension:read` (thread card metadata, live status, theme and own settings, with no access to messages, diffs, files or secrets), `extension:watch` (toggle watch on pull requests and issues that a thread already links), and `extension:settings` (sync extension preferences back to T3 Code). Opening `/settings/access?createLink=1&label=...&scopes=...` or `t3code://settings/access?...` opens the Create pairing link dialog with those values prefilled.
-- **Surfaces:** GitHub pull requests, issues, branches, PR lists and issue lists; Jira issue pages (`*.atlassian.net` and optional custom hosts), boards and issue lists. Lists show compact live-status badges with an inline thread card popover.
-- **Actions:** cards linked to the current PR or issue offer a Watch / Watching toggle that calls `PullRequestWatchService` or `ThreadIssueService`. "Ask T3" opens a related thread, any searched thread, or a new thread with a templated composer prompt via `t3code://` or the server's web URL.
-- **Settings:** Settings > Access > Browser extensions edits each attached extension's enabled sites, display options and composer templates, and pushes changes over `/api/extension/events`. State lives in `<stateDir>/browser-extensions.json`.
-- **Works on:** server, web, desktop and Chromium browsers (`vp run --filter @t3tools/extension build`, then load `apps/extension/dist` unpacked).
-- **Limits:** custom Jira hosts need host permission in Chrome on first use; relay-only endpoints without a direct HTTP/HTTPS address are not reachable from the extension.
+- **Start:**
+  1. Build it with `vp run --filter @t3tools/extension build`.
+  2. In Chrome, open `chrome://extensions`, turn on Developer mode, and load `apps/extension/dist` unpacked.
+  3. In the extension options, open T3 Code with the prefilled scopes, create the pairing link, and paste its one-time code.
+- **Scopes:** the pairing link asks for three scopes only. `extension:read` reads thread card data, live status, the theme and the extension's own settings, but no messages, diffs, files or secrets. `extension:watch` starts or stops the watch of a pull request or issue that a thread already links. `extension:settings` saves the extension preferences in T3 Code. A link to `/settings/access?createLink=1&label=...&scopes=...` (or `t3code://settings/access?...`) opens the Create pairing link dialog with these values filled in.
+- **On GitHub and Jira:** pull requests, issues, branches and their lists on GitHub. Issues, boards and issue lists on Jira (`*.atlassian.net` and custom hosts). A page shows a panel with the cards of its threads. A list shows a status badge on each row; click it for the card. A card of the current pull request or issue has a Watch toggle. "Ask T3" opens a related thread, a thread that you search for, or a new thread with a prompt from a template.
+- **On any page:** right-click and pick "Send selection to T3" or "Send page to T3". The popup opens on its Send page tab. It sends the selection as a quote, or else a short excerpt of the page text, with the title and the URL. Pick a related or recent thread, or a new one. T3 Code opens with the composer filled in, and you press send. `Alt+Shift+T` opens the popup.
+- **Setting:** Settings > Environments > Browser extensions, for each paired extension: the sites, the display options and the composer templates, also the "Any page" template of the right-click menu. A change reaches the extension at once. The card layout is the `extension` tab of [Thread card layouts](#thread-card-layouts).
+- **Works on:** server, web and desktop (settings), and Chromium browsers.
+- **Limits:** a custom Jira host needs a host permission in Chrome on first use. The extension cannot reach a server that has only a relay address and no direct HTTP or HTTPS address.
