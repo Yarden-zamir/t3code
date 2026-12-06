@@ -716,10 +716,21 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
     { discard: true },
   );
 
+  // Thread lists compare `confirmedResumes` with the count they saw last, so every later state
+  // keeps it.
+  let confirmedResumes = 0;
   // These and `reportProgress` are untraced: they run per event inside the attempt's span, and
   // a traced call captures a stack each time.
   const setState = (next: SupervisorConnectionState) =>
-    setIfChanged(state, next, sameConnectionState);
+    setIfChanged(
+      state,
+      confirmedResumes === 0 ? next : { ...next, confirmedResumes },
+      sameConnectionState,
+    );
+  const confirmResume = Effect.suspend(() => {
+    confirmedResumes += 1;
+    return SubscriptionRef.update(state, (current) => ({ ...current, confirmedResumes }));
+  });
 
   const signal = (next: SupervisorSignal) => Queue.offer(signals, next).pipe(Effect.asVoid);
 
@@ -1189,6 +1200,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
       // the socket, needs a fresh check only if the running one sees a frame.
       let recheck = false;
       let longResume = isLongResume(next);
+      let mobileResume = isMobileResume(next);
       const startSilentSocketCheck = Effect.gen(function* () {
         silentSocket = yield* Effect.forkChild(awaitSilentSocket(lease, routeKind, longResume));
         recheck = false;
@@ -1308,6 +1320,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
           if (Exit.isSuccess(probeEvent.exit)) {
             yield* Ref.set(probeUnanswered, false);
             yield* dropReplacement;
+            if (mobileResume) yield* confirmResume;
           }
           yield* probeEvent.exit;
           break;
@@ -1319,6 +1332,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
           yield* stopSilentSocketCheck;
           return endDuringProbe === "reset";
         }
+        mobileResume ||= isMobileResume(probeEvent.signal);
         const signalTimeout = probeTimeoutFor(probeEvent.signal, routeKind);
         if (signalTimeout !== undefined) {
           // A retry or network signal wants a definite answer, even when its
