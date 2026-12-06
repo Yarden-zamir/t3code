@@ -119,6 +119,10 @@ export const layer: Layer.Layer<TurnItemPositionStoreV2, never, SqlClient.SqlCli
               : yield* runBucket({ threadId, runId, runOrdinal });
           const lowerBound = bucket * POSITIONS_PER_RUN;
           const upperBound = lowerBound + POSITIONS_PER_RUN - 1;
+          const nextPosition =
+            placement === "run_start"
+              ? sql`CASE WHEN COALESCE(MIN(ordinal), ${upperBound}) > ${lowerBound} THEN ${lowerBound} ELSE MAX(ordinal) + 1 END`
+              : sql`COALESCE(MAX(ordinal), ${lowerBound}) + 1`;
           if (current !== undefined) {
             // A steer that missed its turn starts the next run; it moves into that run's range.
             if (!moveToEnd && current >= lowerBound && current <= upperBound) {
@@ -129,7 +133,7 @@ export const layer: Layer.Layer<TurnItemPositionStoreV2, never, SqlClient.SqlCli
             SET ordinal = (
               SELECT CASE
                 WHEN MAX(ordinal) = ${current} THEN ${current}
-                ELSE COALESCE(MAX(ordinal), ${lowerBound}) + 1
+                ELSE ${nextPosition}
               END
               FROM orchestration_v2_turn_item_positions
               WHERE thread_id = ${threadId}
@@ -144,11 +148,7 @@ export const layer: Layer.Layer<TurnItemPositionStoreV2, never, SqlClient.SqlCli
             SELECT
               ${threadId},
               ${turnItemId},
-              ${
-                placement === "run_start"
-                  ? sql`CASE WHEN COALESCE(MIN(ordinal), ${upperBound}) > ${lowerBound} THEN ${lowerBound} ELSE MAX(ordinal) + 1 END`
-                  : sql`COALESCE(MAX(ordinal), ${lowerBound}) + 1`
-              }
+              ${nextPosition}
             FROM orchestration_v2_turn_item_positions
             WHERE thread_id = ${threadId}
               AND ordinal >= ${lowerBound}

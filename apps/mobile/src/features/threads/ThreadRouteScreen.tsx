@@ -760,13 +760,22 @@ function ThreadRouteContent(
     label: "load earlier thread history",
     reportFailure: false,
   });
+  const hasDeferredTurnWork =
+    selectedThreadDetail?.visibleTurnItems.some(
+      (row) => row.item.deferredWork?.deferredTurn === true,
+    ) === true;
   const historyControls = (() => {
     const history = selectedThreadDetailState.history;
     if (!selectedThread) {
       return undefined;
     }
     const gaps = history.gaps ?? [];
-    if (!history.hasMoreHistory && history.error === null && gaps.length === 0) {
+    if (
+      !history.hasMoreHistory &&
+      history.error === null &&
+      gaps.length === 0 &&
+      !hasDeferredTurnWork
+    ) {
       return undefined;
     }
     return {
@@ -774,6 +783,7 @@ function ThreadRouteContent(
       loading: history.loading,
       error: history.error === null ? null : threadErrorText(history.error, m),
       gaps,
+      hasDeferredTurnWork,
       onLoadGap: (gapSeamItemId: string) =>
         loadEarlierHistory({
           environmentId: selectedThread.environmentId,

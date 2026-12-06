@@ -93,3 +93,4 @@ export * from "./webPush.ts";
 export * from "./nativePush.ts";
 export * from "./slotLayout.ts";
 export * from "./forkExtension.ts";
+export * from "./readAloud.ts";
