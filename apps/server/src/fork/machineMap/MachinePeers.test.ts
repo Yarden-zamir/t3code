@@ -16,7 +16,9 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
+import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as PeerLinks from "../../peer/PeerLinks.ts";
+import { descriptorOf } from "../../peer/PeerLinks.testkit.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import { machineOfRequestNamespace, machineRequestNamespace } from "./machineAccess.ts";
 import {
@@ -219,6 +221,13 @@ describe("peerMcpClientLayer", () => {
       });
       expect(result).toEqual({ ok: true });
       expect(new Set(posted)).toEqual(new Set(["http://link/card-vps/mcp"]));
-    }).pipe(Effect.scoped),
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mock(ServerEnvironment.ServerEnvironment)({
+          getDescriptor: Effect.succeed(descriptorOf("env-here", "Here")),
+        }),
+      ),
+    ),
   );
 });
