@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
+import { useMemo } from "react";
 
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -17,6 +18,14 @@ export function useThreadListV2ShelfPreferences() {
     loaded && preferencesResult.value.threadListWorkingShelfExpanded === true;
   const waitingShelfExpanded =
     loaded && preferencesResult.value.threadListWaitingShelfExpanded === true;
+  const boringSidebarEnabled = loaded && preferencesResult.value.boringSidebarEnabled === true;
+  const collapsedFolders = loaded
+    ? preferencesResult.value.threadListCollapsedProjectFolders
+    : null;
+  const collapsedProjectFolderKeys = useMemo(
+    () => new Set(collapsedFolders ?? []),
+    [collapsedFolders],
+  );
 
   // Transforms read optimistic state so same-frame presses toggle twice.
   const toggleSnoozedShelf = () => {
@@ -51,6 +60,16 @@ export function useThreadListV2ShelfPreferences() {
       }),
     });
   };
+  const toggleProjectFolder = (folderKey: string) => {
+    if (!loaded) return;
+    void savePreferences({
+      transform: (current) => {
+        const next = new Set(current.threadListCollapsedProjectFolders ?? []);
+        if (!next.delete(folderKey)) next.add(folderKey);
+        return { threadListCollapsedProjectFolders: [...next] };
+      },
+    });
+  };
 
   return {
     loaded,
@@ -59,9 +78,12 @@ export function useThreadListV2ShelfPreferences() {
     workingShelfEnabled,
     workingShelfExpanded,
     waitingShelfExpanded,
+    boringSidebarEnabled,
+    collapsedProjectFolderKeys,
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
     toggleWaitingShelf,
+    toggleProjectFolder,
   } as const;
 }

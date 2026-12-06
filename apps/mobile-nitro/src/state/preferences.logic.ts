@@ -266,6 +266,7 @@ const Preferences = Schema.Struct({
   pullRequestSavedViews: Schema.Array(PullRequestSavedView),
   issueSavedViews: Schema.Array(IssueSavedView),
   workingShelfEnabled: Schema.Boolean,
+  boringSidebarEnabled: Schema.Boolean,
   useLastProjectForNewThreads: Schema.Boolean,
   lastThreadProject: Schema.NullOr(ThreadProjectRef),
   navigationTabOrder: Schema.Array(NavigationTabSchema),
@@ -273,6 +274,7 @@ const Preferences = Schema.Struct({
   threadRowLayout: ThreadRowLayoutSchema,
   connectionTracesEnabled: Schema.Boolean,
   threadListWorkingShelfExpanded: Schema.Boolean,
+  threadListCollapsedProjectFolders: Schema.Array(Schema.String),
   threadListSnoozedShelfExpanded: Schema.Boolean,
   threadListSettledShelfExpanded: Schema.Boolean,
   /** Accounts that chose "Don't show this again" on the post-sign-in T3 Connect sheet. */
@@ -314,6 +316,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   pullRequestSavedViews: [],
   issueSavedViews: [],
   workingShelfEnabled: true,
+  boringSidebarEnabled: false,
   useLastProjectForNewThreads: true,
   lastThreadProject: null,
   navigationTabOrder: [],
@@ -321,6 +324,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   threadRowLayout: {},
   connectionTracesEnabled: true,
   threadListWorkingShelfExpanded: false,
+  threadListCollapsedProjectFolders: [],
   threadListSnoozedShelfExpanded: false,
   threadListSettledShelfExpanded: false,
   connectOnboardingOptOutAccounts: [],
@@ -434,6 +438,11 @@ export function decodePreferences(raw: string | undefined): Preferences {
       record.workingShelfEnabled,
       DEFAULT_PREFERENCES.workingShelfEnabled,
     ),
+    boringSidebarEnabled: fieldOr(
+      Schema.Boolean,
+      record.boringSidebarEnabled,
+      DEFAULT_PREFERENCES.boringSidebarEnabled,
+    ),
     useLastProjectForNewThreads: fieldOr(
       Schema.Boolean,
       record.useLastProjectForNewThreads,
@@ -457,6 +466,15 @@ export function decodePreferences(raw: string | undefined): Preferences {
       record.threadListWorkingShelfExpanded,
       DEFAULT_PREFERENCES.threadListWorkingShelfExpanded,
     ),
+    threadListCollapsedProjectFolders: Array.isArray(record.threadListCollapsedProjectFolders)
+      ? [
+          ...new Set(
+            record.threadListCollapsedProjectFolders.filter(
+              (key): key is string => typeof key === "string" && key.length > 0,
+            ),
+          ),
+        ]
+      : DEFAULT_PREFERENCES.threadListCollapsedProjectFolders,
     threadListSnoozedShelfExpanded: fieldOr(
       Schema.Boolean,
       record.threadListSnoozedShelfExpanded,
