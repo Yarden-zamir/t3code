@@ -63,6 +63,7 @@ export function composerShortcutCommands(
     "composer.sendAlternate": submit(composerRef, "composer.sendAlternate"),
     "composer.sendBackground": submit(composerRef, "composer.sendBackground"),
     "composer.sendAndNewThread": submit(composerRef, "composer.sendAndNewThread"),
+    "composer.sendAndNextThread": submit(composerRef, "composer.sendAndNextThread"),
     "composer.sendAndNextUnread": submit(composerRef, "composer.sendAndNextUnread"),
     "chat.compactContext": ({ event }) => {
       if (composerRef.current?.canCompactContext() !== true) return false;
