@@ -15,6 +15,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
+import { pastedUrl } from "@t3tools/shared/oauthCallback";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import { parseCredentialDestination } from "./mcpUpstreamDestination.ts";
@@ -136,12 +137,12 @@ const readCapped = <E>(body: Stream.Stream<Uint8Array, E>) =>
     );
   });
 
-/** A pasted address may lack its scheme. */
 function parsePasted(text: string): URL | undefined {
-  for (const candidate of [text.trim(), `http://${text.trim()}`]) {
-    if (URL.canParse(candidate)) return new URL(candidate);
+  try {
+    return pastedUrl(text);
+  } catch {
+    return undefined;
   }
-  return undefined;
 }
 
 /** Equal as identifiers: RFC 8414 and 9728 compare them exactly, a trailing slash aside. */

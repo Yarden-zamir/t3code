@@ -207,7 +207,8 @@ it.effect("a configured callback port fixes the redirect to Claude Code's form",
     const { authorizationUrl } = yield* oauth.start(server);
     const callback = approve(authorizationUrl);
     assert.strictEqual(`${callback.origin}${callback.pathname}`, "http://localhost:3118/callback");
-    yield* oauth.complete(server, callback.toString());
+    // An address bar that hides `http://` must not turn `localhost:` into a scheme.
+    yield* oauth.complete(server, callback.toString().replace("http://", ""));
     assert.strictEqual(yield* oauth.status(server), "signedIn");
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );

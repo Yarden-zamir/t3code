@@ -86,7 +86,8 @@ from the address bar and paste it into T3 Code to finish signing in.
 
 With **Settings → Labs → MCP gateway** on, T3 Code signs in to such servers itself, and every agent
 that gets your servers reaches them through T3 Code, which keeps the sign-in out of the agent's
-config. With it off, only Claude and Codex use `oauth`; other agents connect without it.
+config. With it off, only Claude and Codex use `oauth`, only Claude uses `callbackPort`, and other
+agents connect without it.
 
 Set `"enabled": false` on a server to switch it off without removing it. The names `t3-code` and
 `t3-code-direct` are taken by T3 Code's own servers.
