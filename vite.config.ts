@@ -648,7 +648,7 @@ export default defineConfig({
           "apps/mobile/src/features/connection/useClientEnroll.ts",
           "apps/mobile/src/features/diagnostics/ForkSyncTimingsSection.tsx",
           "apps/mobile/src/features/home/forkSidebarTabBar.tsx",
-          "apps/mobile/src/features/read-aloud/ReadAloudButton.tsx",
+          "apps/mobile/src/features/read-aloud/ForkReadAloudButton.tsx",
           "apps/mobile/src/features/settings/SettingsAssistantProjectRouteScreen.tsx",
           "apps/mobile/src/features/settings/SettingsAssistantRouteScreen.tsx",
           "apps/mobile/src/features/settings/SettingsForkPinsRouteScreen.tsx",

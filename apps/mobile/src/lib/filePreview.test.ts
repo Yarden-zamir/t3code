@@ -57,6 +57,21 @@ const audio = vi.hoisted(() => ({
   navigate: vi.fn(),
   query: vi.fn(),
 }));
+vi.mock("../features/read-aloud/ReadAloudButton", () => ({
+  ReadAloudButton: () => null,
+  useReadAloudHighlight: () => null,
+}));
+vi.mock("../features/read-aloud/useReadAloudSettings", () => ({
+  useReadAloudSettings: () => ({ provider: "off" }),
+}));
+vi.mock("../features/read-aloud/playback", () => ({
+  readAloudController: {
+    getSnapshot: () => ({ id: null }),
+    subscribe: () => () => {},
+    isReading: () => false,
+    stop: vi.fn(),
+  },
+}));
 vi.mock("expo-audio", () => ({
   AudioModule: { setAudioSessionOwner: audio.setSessionOwner },
   useAudioPlayer: () => audio.player,
@@ -109,7 +124,7 @@ vi.mock("../components/ui/AppText", () => ({
 vi.mock("../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
 // Fork: the feed's thread links, message links and read-aloud button load native modules.
 vi.mock("../components/ui/Toast", () => ({ Toast: () => null }));
-vi.mock("../features/read-aloud/ReadAloudButton", () => ({ ReadAloudButton: () => null }));
+vi.mock("../features/read-aloud/ForkReadAloudButton", () => ({ ForkReadAloudButton: () => null }));
 vi.mock("../features/threads/ForkMessageCopyButton", () => ({ ForkMessageCopyButton: () => null }));
 vi.mock("../connection/catalog", async () => {
   const { Atom } = await import("effect/reactivity");

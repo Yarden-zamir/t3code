@@ -15,6 +15,7 @@
       "types": "./src/forkPairingLink.ts",
       "import": "./src/forkPairingLink.ts"
     },
+    "./read-aloud": "./src/readAloud.ts",
     "./formatBytes": {
       "types": "./src/formatBytes.ts",
       "import": "./src/formatBytes.ts"
@@ -790,6 +791,10 @@
     "./hostRequest": {
       "types": "./src/hostRequest.ts",
       "import": "./src/hostRequest.ts"
+    },
+    "./turnFoldReplies": {
+      "types": "./src/turnFoldReplies.ts",
+      "import": "./src/turnFoldReplies.ts"
     }
   },
   "scripts": {

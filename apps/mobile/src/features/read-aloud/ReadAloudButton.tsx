@@ -1,85 +1,76 @@
-import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import * as Haptics from "expo-haptics";
-import {
-  AccessibilityInfo,
-  Platform,
-  Pressable,
-  ToastAndroid,
-  type ColorValue,
-} from "react-native";
-
+import { useEffect, useSyncExternalStore } from "react";
+import { useGT } from "gt-react-native";
+import { Pressable } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { useUpdateVoicePreferences, useVoicePreferences } from "../../state/voice-preferences";
-import { readAloud, readingAloudIdAtom, stopReadingAloud } from "./readAloud";
-
-function announce(message: string) {
-  if (Platform.OS === "android") ToastAndroid.show(message, ToastAndroid.SHORT);
-  else AccessibilityInfo.announceForAccessibility(message);
-}
+import * as Dialog from "../../components/ui/Dialog";
+import { readAloudButtonAction, type ReadAloudHighlight } from "@t3tools/client-runtime/read-aloud";
+import { readAloudController, warmReadAloud } from "./playback";
+import { useReadAloudSettings } from "./useReadAloudSettings";
 
 /**
- * Fork: reads one reply aloud. Holding it reads every new reply of the thread aloud, until it is
- * held again. The filled, tinted icon shows that the thread reads new replies.
+ * The block and word being read in message `id` (the button's id), as markdown ranges of the
+ * text that message renders plus text cues, or null while another message or none is read.
  */
-export function ReadAloudButton(props: {
-  readonly environmentId: EnvironmentId;
-  readonly threadId: ThreadId;
-  readonly messageId: string;
-  readonly text: string;
-  readonly tintColor: ColorValue;
+export function useReadAloudHighlight(id: string): ReadAloudHighlight | null {
+  return useSyncExternalStore(readAloudController.subscribeHighlight, () => {
+    const highlight = readAloudController.getHighlight();
+    return highlight?.id === id ? highlight : null;
+  });
+}
+
+/** Shows `title` and the error when reading message `id` failed. */
+export function alertReadAloudError(id: string, title: string) {
+  const result = readAloudController.getSnapshot();
+  if (result.id === id && result.status === "error") Dialog.alert(title, result.error);
+}
+
+export function ReadAloudButton({
+  id,
+  text,
+  buttonSize,
+  iconSize,
+}: {
+  id: string;
+  text: string;
+  buttonSize: number;
+  iconSize: number;
 }) {
-  const voice = useVoicePreferences();
-  const updateVoice = useUpdateVoicePreferences();
-  const readingId = useAtomValue(readingAloudIdAtom);
-  if (!voice.readAloudButton) return null;
-
-  const reading = readingId === props.messageId;
-  const threadReads = voice.readAloudThreads.some(
-    (ref) => ref.environmentId === props.environmentId && ref.threadId === props.threadId,
+  const settings = useReadAloudSettings();
+  const state = useSyncExternalStore(
+    readAloudController.subscribe,
+    readAloudController.getSnapshot,
   );
-  const toggleThread = () => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    updateVoice({
-      readAloudThreads: threadReads
-        ? voice.readAloudThreads.filter(
-            (ref) => ref.environmentId !== props.environmentId || ref.threadId !== props.threadId,
-          )
-        : [
-            ...voice.readAloudThreads,
-            { environmentId: props.environmentId, threadId: props.threadId },
-          ],
-    });
-    announce(threadReads ? "New replies are no longer read aloud" : "New replies are read aloud");
-  };
-
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Loading the environment's local model while replies are on screen hides its startup from the first click.
+  useEffect(() => warmReadAloud(settings), [settings]);
+  const gt = useGT();
+  if (settings.provider === "off") return null;
+  const action = readAloudButtonAction(state, id);
+  const reading = action !== "read";
+  const label =
+    action === "cancel"
+      ? gt`Cancel speech generation`
+      : action === "stop"
+        ? gt`Stop reading`
+        : action === "resume"
+          ? gt`Resume reading`
+          : gt`Read aloud`;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={reading ? "Stop reading aloud" : "Read aloud"}
-      accessibilityHint={
-        threadReads
-          ? "Hold to stop reading new replies of this thread"
-          : "Hold to read every new reply of this thread"
-      }
-      accessibilityState={{ selected: threadReads }}
-      disabled={props.text.length === 0}
-      hitSlop={8}
-      onPress={() =>
-        reading
-          ? stopReadingAloud()
-          : readAloud({ id: props.messageId, markdown: props.text, rate: voice.readAloudRate })
-      }
-      onLongPress={toggleThread}
-      className="h-7 w-7 items-center justify-center rounded-[9px]"
-      style={({ pressed }) => ({ opacity: pressed ? 0.52 : 1 })}
+      accessibilityLabel={label}
+      accessibilityState={{ selected: reading }}
+      className="items-center justify-center"
+      style={{ width: buttonSize, height: buttonSize }}
+      onPress={async () => {
+        await readAloudController.toggle(id, text, settings);
+        alertReadAloudError(id, gt`Could not read aloud`);
+      }}
     >
+      {/* The same speaker as web; the player above the composer shows what is being read. */}
       <SymbolView
-        name={reading ? "stop.fill" : threadReads ? "speaker.wave.2.fill" : "speaker.wave.2"}
-        size={13}
-        tintColor={threadReads ? undefined : props.tintColor}
-        tintColorClassName={threadReads ? "accent-primary" : undefined}
-        type="monochrome"
+        name="speaker.wave.2"
+        size={iconSize}
+        tintColorClassName={reading ? "accent-foreground" : "accent-foreground-secondary"}
       />
     </Pressable>
   );

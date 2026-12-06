@@ -162,6 +162,8 @@ const MACHINE_LOCAL_CLIENT_SETTINGS = [
   // Microphones of this machine.
   "voiceMicrophone",
   "voiceMicrophones",
+  // Names the environment that reads replies aloud and the model downloaded there.
+  "readAloud",
 ] as const satisfies ReadonlyArray<keyof ClientSettings>;
 
 const MACHINE_LOCAL_SETTINGS: Readonly<Record<SettingScope, ReadonlySet<string>>> = {
