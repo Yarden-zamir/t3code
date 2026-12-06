@@ -188,6 +188,14 @@ import * as SecretRequests from "../src/secrets/SecretRequests.ts";
 import * as ServerLifecycleEvents from "../src/serverLifecycleEvents.ts";
 import * as ServerRuntimeStartup from "../src/serverRuntimeStartup.ts";
 import * as ServerSettings from "../src/serverSettings.ts";
+import * as ForkChangelog from "../src/fork/ForkChangelog.ts";
+import * as ForkUpdates from "../src/fork/ForkUpdates.ts";
+import * as ForkWorktreeRecreate from "../src/fork/ForkWorktreeRecreate.ts";
+import * as KitshnSettingsSync from "../src/fork/kitshn/KitshnSettingsSync.ts";
+import * as NativePush from "../src/fork/nativePush/NativePush.ts";
+import * as PreviewServerGroups from "../src/fork/PreviewServerGroups.ts";
+import * as TerminalThreadMove from "../src/fork/TerminalThreadMove.ts";
+import * as WebPush from "../src/fork/webPush/WebPush.ts";
 import * as BuiltInDrivers from "../src/sourceControl/builtInDrivers.ts";
 import * as SourceControlDiscovery from "../src/sourceControl/SourceControlDiscovery.ts";
 import * as SourceControlRepositoryService from "../src/sourceControl/SourceControlRepositoryService.ts";
@@ -1378,6 +1386,14 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
             }),
         }),
         Layer.mock(WorkspaceFolders.WorkspaceFolders)({}),
+        Layer.mock(ForkChangelog.ForkChangelog)({}),
+        Layer.mock(ForkUpdates.ForkUpdates)({ available: false }),
+        Layer.mock(PreviewServerGroups.PreviewServerGroups)({}),
+        Layer.mock(TerminalThreadMove.TerminalThreadMove)({}),
+        Layer.mock(ForkWorktreeRecreate.ForkWorktreeRecreate)({}),
+        Layer.mock(WebPush.WebPush)({}),
+        Layer.mock(NativePush.NativePush)({}),
+        Layer.mock(KitshnSettingsSync.KitshnSettingsSync)({}),
         Layer.mock(TaskFolders.TaskFolders)({}),
         Layer.mock(ThreadWorktreeRestore)({}),
         Layer.mock(LayoutCommandApprovalWrites.LayoutCommandApprovalWrites)({}),

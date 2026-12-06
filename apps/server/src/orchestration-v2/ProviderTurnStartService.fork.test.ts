@@ -164,19 +164,21 @@ function startWithMissingWorktree(
           getTurnStartContext: () =>
             Effect.succeed({
               ...projection,
+              routableSubagents: [],
               hasConversation: projection.messages.some(
                 (m) =>
                   m.role === "user" &&
                   (m.text.trim().toLowerCase() !== "/compact" || m.attachments.length > 0),
               ),
             }),
-          getRuntimeRecoveryProjection: () =>
+          getInheritedBackgroundTurnItems: () =>
             Effect.fail(
               new ProjectionStore.ProjectionStoreReadError({
                 threadId,
                 cause: "simulated inherited-background projection failure",
               }),
             ),
+          getThread: () => Effect.succeed(projection.thread),
         }),
         Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({ open: openSession }),
         Layer.mock(ProviderAuthService.ProviderAuthService)({

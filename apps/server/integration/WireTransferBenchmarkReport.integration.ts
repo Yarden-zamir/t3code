@@ -137,10 +137,11 @@ const SCENARIO_CEILINGS: Readonly<
   Record<WireTransportMode, Readonly<Record<WireScenarioId, WireMetricCeiling>>>
 > = {
   remote: {
-    "config-cold-open": { totalWireBytes: 6_050, totalDecodedBytes: 41_200 },
-    "config-late-discovery": { totalWireBytes: 15_200, totalDecodedBytes: 122_000 },
+    // Fork: config and settings carry the fork settings and capabilities; same headroom rule, fork baseline.
+    "config-cold-open": { totalWireBytes: 7_650, totalDecodedBytes: 58_500 },
+    "config-late-discovery": { totalWireBytes: 20_650, totalDecodedBytes: 174_000 },
     "config-provider-refresh": { totalWireBytes: 300, totalDecodedBytes: 1_600 },
-    "settings-single-field-edit": { totalWireBytes: 350, totalDecodedBytes: 7_900 },
+    "settings-single-field-edit": { totalWireBytes: 350, totalDecodedBytes: 10_600 },
     "server-lifecycle-subscribe": { totalWireBytes: 650, totalDecodedBytes: 1_100 },
     "shell-snapshot-cold": { totalWireBytes: 2_900, totalDecodedBytes: 50_500 },
     "shell-snapshot-conditional": { totalWireBytes: 2_900, totalDecodedBytes: 50_500 },
@@ -166,10 +167,10 @@ const SCENARIO_CEILINGS: Readonly<
     "telemetry-history-poll": { totalWireBytes: 2_950, totalDecodedBytes: 43_800 },
   },
   uncompressed: {
-    "config-cold-open": { totalWireBytes: 41_200, totalDecodedBytes: 41_200 },
-    "config-late-discovery": { totalWireBytes: 122_000, totalDecodedBytes: 122_000 },
+    "config-cold-open": { totalWireBytes: 58_500, totalDecodedBytes: 58_500 },
+    "config-late-discovery": { totalWireBytes: 174_100, totalDecodedBytes: 174_000 },
     "config-provider-refresh": { totalWireBytes: 1_600, totalDecodedBytes: 1_600 },
-    "settings-single-field-edit": { totalWireBytes: 7_900, totalDecodedBytes: 7_900 },
+    "settings-single-field-edit": { totalWireBytes: 10_600, totalDecodedBytes: 10_600 },
     "server-lifecycle-subscribe": { totalWireBytes: 1_150, totalDecodedBytes: 1_100 },
     "shell-snapshot-cold": { totalWireBytes: 51_000, totalDecodedBytes: 50_500 },
     "shell-snapshot-conditional": { totalWireBytes: 51_000, totalDecodedBytes: 50_500 },
