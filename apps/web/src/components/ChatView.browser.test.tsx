@@ -506,12 +506,13 @@ it("a mounted thread view lets go of the thread structures it has replaced", asy
   }
   // The thread keeps its latest structure, and the timeline may remember the one before it.
   // Pending work can hold an old structure briefly on a slow machine, so collect until it settles.
+  const keptRounds = () =>
+    shown.slice(0, -2).flatMap((structure, round) => (structure.deref() ? [round] : []));
+  // Fork: a full collection can outlast waitFor's window on a loaded runner, so run one first.
+  await cdp().send("HeapProfiler.collectGarbage");
   await vi.waitFor(async () => {
-    await cdp().send("HeapProfiler.collectGarbage");
-    const kept = shown
-      .slice(0, -2)
-      .flatMap((structure, round) => (structure.deref() ? [round] : []));
-    expect(kept).toEqual([]);
+    if (keptRounds().length > 0) await cdp().send("HeapProfiler.collectGarbage");
+    expect(keptRounds()).toEqual([]);
   });
 });
 
