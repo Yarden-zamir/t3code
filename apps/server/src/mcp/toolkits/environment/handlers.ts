@@ -1,5 +1,6 @@
 import {
   type McpServerConfig,
+  type McpServerOAuth,
   type McpServerProjectOverride,
   type McpServerVariable,
   OrchestratorMcpFailure,
@@ -80,7 +81,7 @@ function mcpServersView(servers: { readonly [name: string]: McpServerEntry }) {
                   ? {}
                   : {
                       oauth: {
-                        clientId: transport.oauth.clientId,
+                        ...withoutSecret(transport.oauth),
                         ...(transport.oauth.clientSecret === undefined
                           ? {}
                           : {
@@ -107,8 +108,12 @@ interface McpServerInput {
   readonly env?: { readonly [name: string]: McpValue };
   readonly url?: string;
   readonly headers?: { readonly [name: string]: McpValue };
-  readonly oauth?: { readonly clientId: string; readonly clientSecret?: McpValue };
+  readonly oauth?: Omit<McpServerOAuth, "clientSecret"> & { readonly clientSecret?: McpValue };
 }
+const withoutSecret = <OAuth extends { readonly clientSecret?: unknown }>({
+  clientSecret: _,
+  ...rest
+}: OAuth) => rest;
 const invalid = (message: string) =>
   new OrchestratorMcpFailure({ code: "invalid_request", message });
 
@@ -202,7 +207,7 @@ const mcpServerConfig = Effect.fn("EnvironmentToolkit.mcpServerConfig")(function
       ? {}
       : {
           oauth: {
-            clientId: server.oauth.clientId,
+            ...withoutSecret(server.oauth),
             ...(clientSecret === undefined ? {} : { clientSecret }),
           },
         };
@@ -230,7 +235,12 @@ const projectServerEntry = Effect.fn("EnvironmentToolkit.projectServerEntry")(fu
   if (server.command !== undefined || server.url !== undefined) {
     return yield* mcpServerConfig(server, existing, projectId);
   }
-  if (server.args !== undefined || server.env !== undefined || server.headers !== undefined) {
+  if (
+    server.args !== undefined ||
+    server.env !== undefined ||
+    server.headers !== undefined ||
+    server.oauth !== undefined
+  ) {
     return yield* invalid(
       "Give `command` or `url`, or only `enabled` to switch the environment's.",
     );

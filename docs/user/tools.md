@@ -66,9 +66,28 @@ agent like any other key:
 }
 ```
 
+Some clients only accept one fixed sign-in redirect, `http://localhost:<port>/callback`. Set that
+port as `callbackPort` under `oauth`, or as **Redirect port** in Settings → Tools. Slack, which uses
+the client ID of Claude's Slack plugin, needs `"callbackPort": 3118`:
+
+```json
+{
+  "mcpServers": {
+    "slack": {
+      "url": "https://mcp.slack.com/mcp",
+      "oauth": { "clientId": "1601185624273.8899143856786", "callbackPort": 3118 }
+    }
+  }
+}
+```
+
+After you approve, the browser goes to that address and may show an error page. Copy the whole address
+from the address bar and paste it into T3 Code to finish signing in.
+
 With **Settings → Labs → MCP gateway** on, T3 Code signs in to such servers itself, and every agent
 that gets your servers reaches them through T3 Code, which keeps the sign-in out of the agent's
-config. With it off, only Claude and Codex use `oauth`; other agents connect without it.
+config. With it off, only Claude and Codex use `oauth`, only Claude uses `callbackPort`, and other
+agents connect without it.
 
 Set `"enabled": false` on a server to switch it off without removing it. The names `t3-code` and
 `t3-code-direct` are taken by T3 Code's own servers.
