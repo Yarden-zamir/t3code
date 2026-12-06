@@ -13,6 +13,7 @@ import {
 import { FORK_DEFAULT_KEYBINDINGS } from "./forkKeybindings.ts";
 
 export {
+  createKeybindingShortcutMatcher,
   duplicateSymbolLetterKey,
   EVENT_CODE_SHORTCUT_KEYS,
   isMacPlatform,
