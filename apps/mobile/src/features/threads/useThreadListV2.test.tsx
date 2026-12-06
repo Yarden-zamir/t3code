@@ -340,6 +340,7 @@ it("keeps list layout, resolvers, and unaffected rows stable across 12 hosts bec
       shelfPreferencesLoaded: true,
       workingShelfEnabled: props.workingShelfEnabled,
       workingShelfExpanded: false,
+      waitingShelfExpanded: false,
       snoozedShelfExpanded: false,
       settledShelfExpanded: false,
       selectedThreadKey: null,
