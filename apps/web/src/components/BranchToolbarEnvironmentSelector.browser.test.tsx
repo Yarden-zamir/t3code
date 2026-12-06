@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock(import("~/state/server"), async () => {
   const { Atom } = await import("effect/reactivity");
   return {
+    // Fork: the theme palette reads the published environment themes when the file loads.
+    themeServerEnvironmentThemesAtom: Atom.make([]),
     primaryServerKeybindingsAtom: Atom.make([
       {
         command: "thread.pin",
@@ -26,13 +28,16 @@ vi.mock(import("~/state/server"), async () => {
   } as never;
 });
 
-vi.mock(
-  import("~/connection/catalog"),
-  () =>
-    ({
-      environmentCatalog: { setPinned: {} },
-    }) as never,
-);
+vi.mock(import("~/connection/catalog"), async () => {
+  const { Atom } = await import("effect/reactivity");
+  return {
+    environmentCatalog: {
+      setPinned: {},
+      // Fork: the theme palette finds the primary environment in the catalog when the file loads.
+      catalogValueAtom: Atom.make({ entries: new Map() }),
+    },
+  } as never;
+});
 
 vi.mock(import("~/state/use-atom-command"), () => ({
   useAtomCommand: (() => async (input: { environmentId: EnvironmentId; pinned: boolean }) => {
@@ -128,7 +133,10 @@ it("pins from an open selector without selecting or jumping rows, then reorders 
   await expect.poll(optionLabels).toEqual(["VPS", "This machine", "Studio"]);
   expect(document.querySelectorAll('[data-slot="select-separator"]')).toHaveLength(1);
 
-  const pinStudio = document.querySelector<HTMLButtonElement>('button[title^="Pin Studio"]');
+  // Fork: the pin button shows a tooltip instead of a `title`, so find it in the Studio row.
+  const pinStudio = [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+    .find((option) => option.textContent?.trim() === "Studio")
+    ?.querySelector<HTMLButtonElement>("button");
   expect(pinStudio).not.toBeNull();
   await userEvent.click(pinStudio!);
 
