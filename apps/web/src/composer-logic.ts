@@ -32,7 +32,12 @@ import {
 export type ComposerTriggerKind = "path" | "pull-request" | "slash-command" | "skill";
 export type ComposerSlashCommand = "model" | "side" | "btw" | "clear";
 /** Fork: `nextUnread` sends like `background` on a thread, then opens the next unread thread. */
-export type ComposerSubmissionIntent = "foreground" | "background" | "alternate" | "nextUnread";
+export type ComposerSubmissionIntent =
+  | "foreground"
+  | "background"
+  | "next"
+  | "alternate"
+  | "nextUnread";
 
 export interface ComposerTrigger {
   kind: ComposerTriggerKind;
@@ -121,6 +126,8 @@ export function composerSubmissionIntentForCommand(
       return state.isDraftThread ? "background" : null;
     case "composer.sendAndNewThread":
       return state.isDraftThread ? null : "background";
+    case "composer.sendAndNextThread":
+      return state.isDraftThread ? null : "next";
     case "composer.sendAndNextUnread":
       return state.isDraftThread ? null : "nextUnread";
     default:
@@ -133,6 +140,7 @@ export const COMPOSER_SEND_VARIANT_COMMANDS = [
   "composer.sendAlternate",
   "composer.sendBackground",
   "composer.sendAndNewThread",
+  "composer.sendAndNextThread",
   "composer.sendAndNextUnread",
 ] as const satisfies ReadonlyArray<KeybindingCommand>;
 export type ComposerSendVariantCommand = (typeof COMPOSER_SEND_VARIANT_COMMANDS)[number];

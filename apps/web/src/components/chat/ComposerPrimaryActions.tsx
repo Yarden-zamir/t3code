@@ -13,6 +13,7 @@ import { msg, useGT, useMessages } from "gt-react";
 
 import {
   CheckIcon,
+  ArrowDownIcon,
   ChevronLeftIcon,
   Minimize2Icon,
   PlayIcon,
@@ -339,6 +340,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     "composer.sendAlternate": { name: capitalize(alternateAction) },
     "composer.sendBackground": { name: gt`Send in background`, Icon: SendToBackIcon },
     "composer.sendAndNewThread": { name: gt`Send and start a new thread`, Icon: SquarePenIcon },
+    "composer.sendAndNextThread": { name: gt`Send and go to next thread`, Icon: ArrowDownIcon },
     "composer.sendAndNextUnread": { name: gt`Send and go to next unread thread`, Icon: MailIcon },
   };
   const heldSend =
