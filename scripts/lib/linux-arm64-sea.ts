@@ -1,7 +1,7 @@
-// TEMPORARY one-time workaround for a Node --build-sea bug on Linux arm64.
-// It breaks kernels with 16 KiB or 64 KiB pages. Revert when Node ships a fix.
-// Node issue: https://github.com/nodejs/node/issues/67048
-// Workaround PR: https://github.com/pingdotgg/t3code/pull/25825
+// Linux arm64 builds natively with this Node's own --build-sea. Node 26.14 Linux builds are PIE,
+// and postject injection of them breaks N-API for native addons. The --build-sea output passes
+// the 16/64 KiB page check, so arm64 can likely join tsdown's SEA_TARGETS once a release proves it.
+// Origin: https://github.com/nodejs/node/issues/67048, https://github.com/pingdotgg/t3code/pull/25825
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
