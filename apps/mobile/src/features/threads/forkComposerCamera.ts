@@ -1,6 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { MenuAction } from "@react-native-menu/menu";
-import { msg } from "gt-react-native";
 import { Atom } from "effect/reactivity";
 
 import { environmentServerConfigsAtom } from "../../state/server";
@@ -17,19 +15,4 @@ const composerCameraAtom = Atom.make((get) =>
 
 export function useComposerCameraEnabled(): boolean {
   return useAtomValue(composerCameraAtom);
-}
-
-export const TAKE_PHOTO_ACTION_ID = "camera";
-
-/** The plus menu with "Take Photo" after "Photo Library", and without "Choose Files" for a server without files. */
-export function withTakePhoto(
-  actions: ReadonlyArray<MenuAction>,
-  supportsFiles: boolean,
-): MenuAction[] {
-  return actions.flatMap((action) => {
-    if (action.id === "files" && !supportsFiles) return [];
-    return action.id === "photos"
-      ? [action, { id: TAKE_PHOTO_ACTION_ID, title: msg("Take Photo"), image: "camera" }]
-      : [action];
-  });
 }
