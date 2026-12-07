@@ -43,7 +43,7 @@ If a turn fails because its workspace folder is missing, T3 pauses sending and s
 
 Enabled by default (**Settings → General → Working section**, per device). Unpinned threads that are actively running collapse into a **Working** section below Active. Threads that wait on subagents, watched PRs, monitors, or `sleep` timers go to a **Waiting** section below it. Both return to the top of Active when they finish, fail, or need input.
 
-While enabled, Active is sorted by most recent return (manual reordering is paused until you turn it off).
+On web and desktop, drag a thread in **Active** to change its position. When a thread returns from **Working**, it goes to the top of **Active**. The other threads keep their order.
 
 ### Group threads by project (beta)
 
