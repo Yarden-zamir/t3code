@@ -1,8 +1,7 @@
-// TEMPORARY one-time workaround for a Node --build-sea bug on Linux arm64.
-// It breaks kernels with 16 KiB or 64 KiB pages. Revert when Node ships a fix.
-// Node issue: https://github.com/nodejs/node/issues/67048
-// Workaround PR: https://github.com/pingdotgg/t3code/pull/25825
-import * as NodeModule from "node:module";
+// Linux arm64 builds natively with this Node's own --build-sea. Node 26.14 Linux builds are PIE,
+// and postject injection of them breaks N-API for native addons. The --build-sea output passes
+// the 16/64 KiB page check, so arm64 can likely join tsdown's SEA_TARGETS once a release proves it.
+// Origin: https://github.com/nodejs/node/issues/67048, https://github.com/pingdotgg/t3code/pull/25825
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -31,7 +30,9 @@ const run = Effect.fn("LinuxArm64Sea.run")(function* (args: Array<string>, verbo
   }
 });
 
-// Builds the SEA blob with this Node and injects it into a copy of this Node with postject.
+// Builds the executable from this Node with its own --build-sea. Node 26.14 Linux builds are
+// PIE, and postject output of them cannot resolve N-API symbols for native addons;
+// build-cli-archive.ts still checks the result with assertLinuxArm64PageCompatibility.
 export const injectLinuxArm64Sea = Effect.fn("LinuxArm64Sea.inject")(function* (input: {
   bundlePath: string;
   cliAssetDir: string;
@@ -48,14 +49,14 @@ export const injectLinuxArm64Sea = Effect.fn("LinuxArm64Sea.inject")(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const temp = yield* fs.makeTempDirectoryScoped({ prefix: "t3-sea-" });
-  const blobPath = path.join(temp, "sea.blob");
   const configPath = path.join(temp, "sea.json");
   yield* fs.writeFileString(
     configPath,
     yield* encodeJson({
       main: input.bundlePath,
       assets: cliAssets(input.cliAssetDir),
-      output: blobPath,
+      output: input.outputPath,
+      executable: process.execPath,
       mainFormat: "module",
       disableExperimentalSEAWarning: true,
       // Node SEA useCodeCache breaks import(), which the server needs.
@@ -64,21 +65,8 @@ export const injectLinuxArm64Sea = Effect.fn("LinuxArm64Sea.inject")(function* (
       execArgv: ["--require-module"],
     }),
   );
-  yield* run(["--experimental-sea-config", configPath], input.verbose);
-  yield* fs.copyFile(process.execPath, input.outputPath);
+  yield* run(["--build-sea", configPath], input.verbose);
   yield* fs.chmod(input.outputPath, 0o755);
-  const require = NodeModule.createRequire(import.meta.url);
-  yield* run(
-    [
-      require.resolve("postject/dist/cli.js"),
-      input.outputPath,
-      "NODE_SEA_BLOB",
-      blobPath,
-      "--sentinel-fuse",
-      "NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2",
-    ],
-    input.verbose,
-  );
 }, Effect.scoped);
 
 // Kernels map LOAD segments in whole pages. Checking at 64 KiB covers 4, 16, and 64 KiB kernels.
