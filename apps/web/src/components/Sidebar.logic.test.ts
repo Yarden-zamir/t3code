@@ -640,7 +640,7 @@ describe("Working shelf (beta)", () => {
               ["a1", "f"],
               ["a2", "t"],
             ]),
-            activeTimeOrdered: true,
+            reorderableKeys: new Set(["p1", "a1", "a2", "w1", "x1", "s1"]),
           }),
         ).toEqual({ kind: "none" });
       },
@@ -663,7 +663,7 @@ describe("Working shelf (beta)", () => {
           ["a1", null],
           ["a2", null],
         ]),
-        activeReorderableKeys: new Set(["a1", "a2"]),
+        reorderableKeys: new Set(["a1", "a2"]),
       });
       expect(plan.kind).toBe("move-active");
       if (plan.kind !== "move-active") return;
@@ -682,7 +682,7 @@ describe("Working shelf (beta)", () => {
           ["offline", "m"],
           ["a2", "t"],
         ]),
-        activeReorderableKeys: new Set(["a2"]),
+        reorderableKeys: new Set(["a2"]),
       });
       expect(above.kind === "move-active" && above.assignments[0]!.orderKey < "m").toBe(true);
     });

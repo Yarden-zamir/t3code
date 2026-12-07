@@ -324,7 +324,6 @@ describe("sidebar drag projection", () => {
       items,
       settledOrder: [],
       settledExpanded: false,
-      activeOrder: ["a1", "p"],
     });
     const args = layout(items, "p", "a1");
     // Scrolled out of view: the Waiting row has no measured rect.
