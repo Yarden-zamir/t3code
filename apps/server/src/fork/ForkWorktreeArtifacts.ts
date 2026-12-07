@@ -287,14 +287,12 @@ const make = Effect.gen(function* () {
                     const store = segments[0] === ".pnpm" ? segments[1] : undefined;
                     const name = valid.value.name.replaceAll("/", "+");
                     const key = `${name}@${valid.value.version}`;
-                    if (
-                      !(
-                        store === key ||
-                        store?.startsWith(`${key}_`) ||
-                        store?.startsWith(`${key}(`) ||
-                        store?.startsWith(`${name}@file+`)
-                      )
-                    )
+                    if (!(
+                      store === key ||
+                      store?.startsWith(`${key}_`) ||
+                      store?.startsWith(`${key}(`) ||
+                      store?.startsWith(`${name}@file+`)
+                    ))
                       continue;
                     payloads.set(start, true);
                     return true;

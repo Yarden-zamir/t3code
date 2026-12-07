@@ -146,9 +146,12 @@
       // reports an entire component module when nothing imports it.
       // Fork: src/state/forkRelease.ts replaces the npm check, but npmRelease.ts stays
       // unchanged so that the upstream merge takes it without conflicts.
+      // Fork: the fork sidebar has its own project filter rows, so ProjectComboboxRow.tsx
+      // has no caller; it stays unchanged for the same reason.
       "ignoreIssues": {
         "src/components/ui/*.tsx": ["exports", "nsExports", "duplicates"],
         "src/state/npmRelease.ts": ["exports"],
+        "src/components/ProjectComboboxRow.tsx": ["exports"],
       },
     },
     "apps/docs": {
