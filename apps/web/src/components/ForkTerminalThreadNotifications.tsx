@@ -7,6 +7,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import type { AnyRouter } from "@tanstack/react-router";
+import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import { CircleAlertIcon, CircleCheckIcon, MessageCircleQuestionIcon } from "lucide-react";
@@ -93,6 +94,9 @@ export function watchForkTerminalThreadNotifications(input: {
         environmentId,
         threadId,
         threadTitle: thread.title,
+        visitedAtMs: thread.lastVisitedAt
+          ? DateTime.toEpochMillis(thread.lastVisitedAt)
+          : Number.NEGATIVE_INFINITY,
         outcome: attention.kind === "bell" ? "input" : failed ? "failed" : "done",
         viewing: activeThreadId() === threadId,
         router,
@@ -138,12 +142,13 @@ function notifyTerminalThread(input: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly threadTitle: string;
+  readonly visitedAtMs: number;
   readonly outcome: keyof typeof OUTCOME_PRESENTATION;
   readonly viewing: boolean;
   readonly router: AnyRouter;
   readonly trackNotification: TrackNotification;
 }) {
-  const { environmentId, threadId, threadTitle, router, trackNotification } = input;
+  const { environmentId, threadId, threadTitle, visitedAtMs, router, trackNotification } = input;
   const { notificationMode: mode, inAppNotificationsEnabled } = getClientSettings();
   const { title, toastType, icon } = OUTCOME_PRESENTATION[input.outcome];
   const openThread = () =>
@@ -184,7 +189,7 @@ function notifyTerminalThread(input: {
   const tag = threadNotificationTag(environmentId, threadId);
   try {
     const notification = new Notification(title, { body: threadTitle, tag, silent: true });
-    trackNotification(environmentId, threadId, notification);
+    trackNotification(environmentId, threadId, visitedAtMs, notification);
     notification.addEventListener("click", () => {
       notification.close();
       window.focus();
@@ -199,7 +204,7 @@ function notifyTerminalThread(input: {
       openThread,
     )
       .then((shown) => {
-        if (shown) trackNotification(environmentId, threadId, shown, "replacedByTag");
+        if (shown) trackNotification(environmentId, threadId, visitedAtMs, shown, "replacedByTag");
       })
       .catch(() => undefined);
   }
