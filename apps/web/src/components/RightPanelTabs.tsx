@@ -1,7 +1,11 @@
 import { msg, T, useGT, useMessages } from "gt-react";
 
 import { contextMenuSourceOf } from "../contextMenuSource";
-
+import {
+  preloadPullRequestDetailPanel,
+  preloadRightPanelSurface,
+  preloadThreadPullRequestsPanel,
+} from "./chat/rightPanelSurfacePreload";
 import { m, type MessageResolver } from "../i18n/messages";
 
 import type { KeybindingCommand } from "@t3tools/contracts";
@@ -390,6 +394,7 @@ function SurfaceMenuItem(props: {
   shortcut: string;
   /** The keybinding command that opens the same surface, such as `diff.toggle`. */
   command?: KeybindingCommand | undefined;
+  onPreload?: () => void;
   onClick: () => void;
   children: ReactNode;
 }) {
@@ -397,6 +402,8 @@ function SurfaceMenuItem(props: {
     <MenuItem
       {...(props.command ? { [KEYBINDING_COMMAND_ATTRIBUTE]: props.command } : {})}
       className={!props.available ? "data-disabled:pointer-events-auto" : undefined}
+      onPointerEnter={props.available ? props.onPreload : undefined}
+      onFocus={props.available ? props.onPreload : undefined}
       onClick={props.onClick}
       disabled={!props.available}
       aria-keyshortcuts={props.shortcut}
@@ -478,6 +485,7 @@ function RightPanelEmptyState(props: {
       shortcut: "P",
       available: props.pullRequestAvailable,
       disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.pullRequest),
+      onPreload: preloadPullRequestDetailPanel,
       onClick: props.onAddPullRequest,
     },
     {
@@ -486,6 +494,7 @@ function RightPanelEmptyState(props: {
       shortcut: "L",
       available: props.pullRequestsAvailable,
       disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.pullRequests),
+      onPreload: preloadThreadPullRequestsPanel,
       onClick: props.onAddPullRequests,
     },
     {
@@ -620,6 +629,8 @@ function RightPanelEmptyState(props: {
                   {...("command" in action
                     ? { [KEYBINDING_COMMAND_ATTRIBUTE]: action.command }
                     : {})}
+                  onPointerEnter={"onPreload" in action ? action.onPreload : undefined}
+                  onFocus={"onPreload" in action ? action.onPreload : undefined}
                   onClick={action.onClick}
                   className={cn(
                     "flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-2.5 text-left text-sm transition-colors group-hover:bg-accent/60",
@@ -1234,6 +1245,10 @@ function RightPanelTab(
                   ? undefined
                   : gt`${{ title }}, ${{ state: messages(SIDE_CHAT_STATE_LABELS[sideChatState]) }}`
               }
+              onPointerEnter={
+                props.active ? undefined : () => preloadRightPanelSurface(surface.kind)
+              }
+              onFocus={props.active ? undefined : () => preloadRightPanelSurface(surface.kind)}
               onClick={(event) => onActivate(surface, event.shiftKey)}
             >
               <span className={cn("truncate", isPreviewFileSurface(surface) && "italic")}>
@@ -1406,6 +1421,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       shortcut: "P",
       available: props.pullRequestAvailable,
       disabledReason: messages(SURFACE_DISABLED_REASONS.pullRequest),
+      onPreload: preloadPullRequestDetailPanel,
       onClick: props.onAddPullRequest,
     },
     {
@@ -1414,6 +1430,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       shortcut: "L",
       available: props.pullRequestsAvailable,
       disabledReason: messages(SURFACE_DISABLED_REASONS.pullRequests),
+      onPreload: preloadThreadPullRequestsPanel,
       onClick: props.onAddPullRequests,
     },
     {
@@ -1889,6 +1906,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                           disabledReason={action.disabledReason}
                           shortcut={action.shortcut}
                           command={"command" in action ? action.command : undefined}
+                          {...("onPreload" in action ? { onPreload: action.onPreload } : {})}
                           onClick={action.onClick}
                         >
                           <Icon />

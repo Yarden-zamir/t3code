@@ -1594,6 +1594,7 @@ function ThreadDetailBody(
                 <McpServerIconsProvider environmentId={props.environmentId}>
                   <ThreadFeed
                     toolCallVisibility={toolCallVisibility}
+                    windowsHost={props.serverConfig?.environment.platform.os === "windows"}
                     environmentId={props.environmentId}
                     threadId={props.selectedThread.id}
                     detailRef={props.selectedThreadDetailRef}

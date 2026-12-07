@@ -48,10 +48,8 @@ import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { useTerminalUiStateStore } from "../../terminalUiStateStore";
 import { MAX_TERMINALS_PER_GROUP } from "../../types";
 import { shouldRenderPreviewMiniPlayer } from "../ChatView.logic";
-import {
-  ThreadPreviewMiniPlayer,
-  useThreadPreviewCanvasSource,
-} from "../preview/ThreadPreviewMiniPlayer";
+import { ThreadPreviewMiniPlayerHost } from "../preview/ThreadPreviewMiniPlayerHost";
+import { useThreadPreviewCanvasSource } from "../preview/threadPreviewMiniPlayerState";
 import { usePreviewSession } from "../preview/usePreviewSession";
 import { threadPullRequestPanelTarget } from "../pullRequest/pullRequestDetail.logic";
 import { RightPanelTabs, type RightPanelTabsHandle } from "../RightPanelTabs";
@@ -579,7 +577,7 @@ export function ThreadRightPanelHosts(props: { readonly panel: ThreadRightPanel 
         <PreviewSessionSync threadRef={threadRef} />
       ) : null}
       {threadRef && miniPlayer ? (
-        <ThreadPreviewMiniPlayer
+        <ThreadPreviewMiniPlayerHost
           key={`${panel.threadKey}:${previewMiniPlayerSourceKey(miniPlayer.source)}`}
           threadRef={threadRef}
           miniPlayer={miniPlayer}

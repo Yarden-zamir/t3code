@@ -6,7 +6,7 @@ import { ThreadTerminalStatusButton } from "../ThreadStatusIndicators";
 import { discardComposerDraft } from "../../lib/discardComposerDraft";
 import { formatWorktreePathForDisplay } from "../../worktreeCleanup";
 import { contextMenuSourceOf } from "../../contextMenuSource";
-import { requestCustomSnooze } from "../CustomSnoozeDialog";
+import { requestCustomSnooze } from "../customSnoozeDialogStore";
 import { useSupportsMultiplePullRequests } from "~/hooks/useSupportsMultiplePullRequests";
 import { useDeadlinePassed } from "~/hooks/useDeadline";
 import { resolveThreadCurrentPullRequestLink } from "@t3tools/client-runtime/thread-pull-requests";
@@ -149,6 +149,7 @@ import { useThreadShell } from "../../state/entities";
 import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
 import { ThreadSearchMatchExcerpt } from "../ThreadSearchMatch";
 import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
+import { preloadThreadPullRequestsPanel } from "../chat/rightPanelSurfacePreload";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { ProviderStackIcons } from "./ProviderStackIcons";
 import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
@@ -1394,6 +1395,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       control={
         <InlineButton
           aria-label={issueLabel}
+          onPointerEnter={preloadThreadPullRequestsPanel}
+          onFocus={preloadThreadPullRequestsPanel}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => {
             event.stopPropagation();
