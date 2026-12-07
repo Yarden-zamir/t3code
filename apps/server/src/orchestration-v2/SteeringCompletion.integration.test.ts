@@ -42,6 +42,7 @@ import { DispatchModeLimit } from "./DispatchModeLimit.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
+import { pullRequestWakeMessagePrefix } from "./pullRequestWatch.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
@@ -763,7 +764,13 @@ it.effect.each([
             ],
           });
         }
-        const messageId = MessageId.make("message:notice");
+        const pullRequestKey = { host: "github.com", repository: "example/repo", number: 1 };
+        // Fork: a wake for one pull request names it in its message ID.
+        const messageId = MessageId.make(
+          notice === "pull request watch"
+            ? `${pullRequestWakeMessagePrefix(pullRequestKey)}notice`
+            : "message:notice",
+        );
         const summary =
           notice === "pull request watch"
             ? "Pull request checks passed"
@@ -776,7 +783,7 @@ it.effect.each([
           notice === "pull request watch" ? summary : `${summary}\nexit 0: built 12 files`;
         let notification: NonNullable<OrchestrationV2ConversationMessage["notification"]>;
         if (notice === "pull request watch") {
-          const key = { host: "github.com", repository: "example/repo", number: 1 };
+          const key = pullRequestKey;
           yield* orchestrator.dispatch({
             type: "thread.pull-request.watch",
             commandId: CommandId.make("notice-watch"),
