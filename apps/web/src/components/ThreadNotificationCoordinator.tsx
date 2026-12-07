@@ -94,6 +94,7 @@ export function startThreadNotifications(
     }
   >();
   const watched = new Map<EnvironmentId, WatchedEnvironment>();
+  let notificationSequence = 0;
 
   const trackNotification: TrackNotification = (
     environmentId,
@@ -102,10 +103,11 @@ export function startThreadNotifications(
     notification,
     replaced,
   ) => {
+    const tag = threadNotificationTag(environmentId, threadId);
     // Fork: a service worker notification replaces the earlier one of its tag by itself, and
     // closing that earlier object can close the new one, because both share the tag.
-    if (replaced !== "replacedByTag") pending.get(notification.tag)?.notification.close();
-    pending.set(notification.tag, { environmentId, threadId, notification, visitedAtMs });
+    if (replaced !== "replacedByTag") pending.get(tag)?.notification.close();
+    pending.set(tag, { environmentId, threadId, notification, visitedAtMs });
     setNotificationBadge(pending.size);
   };
   // Visits are only recorded while a window is focused, so a later visit means another client read it.
@@ -253,13 +255,17 @@ export function startThreadNotifications(
       Notification.permission !== "granted"
     )
       return;
+    const windows = isWindowsPlatform(navigator.platform);
+    const tag = threadNotificationTag(environmentId, thread.id);
     try {
       const notification = new Notification(title, {
         body: thread.title,
-        tag: threadNotificationTag(environmentId, thread.id),
+        // Windows closes a toast that reuses a tag as soon as it shows, so its click never fires;
+        // trackNotification closes the thread's previous one instead.
+        tag: windows ? `${tag}-${(notificationSequence += 1)}` : tag,
         silent: true,
         // Windows drops clicks after a toast moves into Notification Center.
-        requireInteraction: kind === "completion" && isWindowsPlatform(navigator.platform),
+        requireInteraction: kind === "completion" && windows,
       });
       trackNotification(environmentId, thread.id, threadVisitedAtMs(thread), notification);
       notification.addEventListener("click", () => {
