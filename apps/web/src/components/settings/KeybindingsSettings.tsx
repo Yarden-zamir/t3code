@@ -20,6 +20,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
+  memo,
   useDeferredValue,
   useReducer,
   useRef,
@@ -1183,7 +1184,8 @@ function KeybindingHoverRowMenu(props: {
   );
 }
 
-function KeybindingSettingsRow(props: KeybindingRowProps) {
+// Memoized: a save changes `isSaving` on one row, and the list must not re-render every row.
+const KeybindingSettingsRow = memo(function KeybindingSettingsRow(props: KeybindingRowProps) {
   const {
     row,
     isSaving,
@@ -1237,7 +1239,7 @@ function KeybindingSettingsRow(props: KeybindingRowProps) {
       }
     />
   );
-}
+});
 
 function useNewKeybindingDraft({
   allRows,
@@ -1598,11 +1600,12 @@ function keybindingAnchorIds(rows: ReturnType<typeof buildKeybindingRows>) {
 }
 
 // Cache rows in a separate hook so the compiler does not rebuild them per search keystroke.
+// Call every hook first: the compiler does not cache a value that is used across a hook call.
 function useKeybindingCatalog() {
   const sendShortcut = useClientSettings((settings) => settings.sendShortcut);
   const serverKeybindings = useSettingsScope().environment?.serverConfig?.keybindings;
-  const merged = mergeWithDefaultKeybindings(serverKeybindings ?? []);
   const m = useMessages();
+  const merged = mergeWithDefaultKeybindings(serverKeybindings ?? []);
   return {
     commandOptions: buildKeybindingCommandOptions(merged, m),
     allRows: buildKeybindingRows(merged, navigator.platform, sendShortcut, m),
@@ -1675,10 +1678,11 @@ export function KeybindingsSettingsPanel() {
       : [commandFilter, ...catalog.commandOptions];
   const rows = filterKeybindingRows(allRows, { query, command: commandFilter }, m);
   const groups = groupKeybindingRows(rows);
+  // Before the hook below, so the compiler caches rows and groups across renders.
+  const anchorIds = keybindingAnchorIds(rows);
   // Building every row takes a long frame, so the page opens at once and the list fills in
   // without blocking input. A search the user types renders the same way.
   const shownGroups = useDeferredValue(groups, null);
-  const anchorIds = keybindingAnchorIds(rows);
 
   const openKeybindingsFile = () => {
     if (
