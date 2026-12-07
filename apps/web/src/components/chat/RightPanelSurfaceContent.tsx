@@ -199,7 +199,9 @@ export function RightPanelSurfaceContent(props: {
               },
               surface,
             )}
-            composerDraftTarget={props.composerDraftTarget}
+            {...(props.composerDraftTarget === null
+              ? {}
+              : { composerDraftTarget: props.composerDraftTarget })}
             onBack={pullRequest.onBack}
           />
         </Suspense>
