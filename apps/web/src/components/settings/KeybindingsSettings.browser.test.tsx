@@ -19,30 +19,29 @@ vi.mock(import("../../state/use-atom-command"), async (original) => ({
   ...(await original()),
   useAtomCommand: vi.fn(() => vi.fn()) as never,
 }));
-vi.mock(import("./SettingsScopeContext"), async (original) => ({
-  ...(await original()),
-  useSettingsScope: (() => {
-    const environment = {
-      environmentId: "env",
-      label: "Build workstation",
-      serverConfig: {
-        keybindings: compileResolvedKeybindingsConfig([
-          { command: "composer.sendBackground", key: "mod+alt+enter", when: "false" },
-        ]),
-        keybindingsConfigPath: null,
-        availableEditors: [],
-      },
-    };
-    return {
-      scope: { kind: "environment" },
-      environment,
-      environments: [environment],
-      connectedEnvironments: [environment],
-      targets: [],
-      target: null,
-    };
-  }) as never,
-}));
+vi.mock(import("./SettingsScopeContext"), async (original) => {
+  const environment = {
+    environmentId: "env",
+    label: "Build workstation",
+    serverConfig: {
+      keybindings: compileResolvedKeybindingsConfig([
+        { command: "composer.sendBackground", key: "mod+alt+enter", when: "false" },
+      ]),
+      keybindingsConfigPath: null,
+      availableEditors: [],
+    },
+  };
+  // One object, as the real context gives: a new one per call rebuilds every row on each render.
+  const settingsScope = {
+    scope: { kind: "environment" },
+    environment,
+    environments: [environment],
+    connectedEnvironments: [environment],
+    targets: [],
+    target: null,
+  };
+  return { ...(await original()), useSettingsScope: (() => settingsScope) as never };
+});
 import { KeybindingsSettingsPanel } from "./KeybindingsSettings";
 
 it("unassigns a default shortcut and restores its condition when one is assigned again", async () => {
