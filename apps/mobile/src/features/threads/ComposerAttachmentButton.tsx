@@ -5,29 +5,28 @@ import { Pressable } from "react-native";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { Menu } from "../../components/ui/Menu";
-import { takePhotoWith } from "../../lib/forkComposerCamera";
-import {
-  TAKE_PHOTO_ACTION_ID,
-  useComposerCameraEnabled,
-  withTakePhoto,
-} from "./forkComposerCamera";
+import type { ComposerMediaSource } from "../../lib/composerImages";
+import { useComposerCameraEnabled } from "./forkComposerCamera";
 
-const ATTACHMENT_MENU_ACTIONS: MenuAction[] = [
-  { id: "photos", title: msg("Photo Library"), image: "photo" },
-  { id: "files", title: msg("Choose Files"), image: "folder" },
-];
+const CAMERA_MENU_ACTION: MenuAction = { id: "camera", title: msg("Take Photo"), image: "camera" };
+const PHOTOS_MENU_ACTION: MenuAction = {
+  id: "photos",
+  title: msg("Photo Library"),
+  image: "photo",
+};
+const FILES_MENU_ACTION: MenuAction = { id: "files", title: msg("Choose Files"), image: "folder" };
 
 export function ComposerAttachmentButton(props: {
   readonly disabled?: boolean;
   readonly size?: "regular" | "large";
   readonly supportsFiles: boolean;
-  readonly onPickMedia: () => Promise<void>;
+  readonly onPickMedia: (source: ComposerMediaSource) => Promise<void>;
   readonly onPickFiles: () => Promise<void>;
 }) {
   const gt = useGT();
   const m = useMessages();
   const { scale } = useAndroidControlSizing();
-  // Fork: "Take Photo" in the menu while `mobileComposerCamera` is on (forkComposerCamera.ts).
+  // Fork: "Take Photo" only while `mobileComposerCamera` is on (forkComposerCamera.ts).
   const camera = useComposerCameraEnabled();
   const button = (
     <Pressable
@@ -36,7 +35,7 @@ export function ComposerAttachmentButton(props: {
       accessibilityState={{ disabled: props.disabled }}
       className="size-[44px] shrink-0 items-center justify-center rounded-full active:opacity-70 disabled:opacity-50"
       disabled={props.disabled}
-      onPress={props.supportsFiles || camera ? undefined : () => void props.onPickMedia()}
+      onPress={props.supportsFiles || camera ? undefined : () => void props.onPickMedia("library")}
     >
       <SymbolView
         name="plus"
@@ -51,21 +50,23 @@ export function ComposerAttachmentButton(props: {
   if (props.disabled || (!props.supportsFiles && !camera)) {
     return button;
   }
+  const actions = [
+    ...(camera ? [CAMERA_MENU_ACTION] : []),
+    PHOTOS_MENU_ACTION,
+    ...(props.supportsFiles ? [FILES_MENU_ACTION] : []),
+  ];
 
   return (
     <Menu
       accessible
       accessibilityLabel={gt`Add attachment`}
       accessibilityRole="button"
-      actions={(camera
-        ? withTakePhoto(ATTACHMENT_MENU_ACTIONS, props.supportsFiles)
-        : ATTACHMENT_MENU_ACTIONS
-      ).map((action) => ({ ...action, title: m(action.title) }))}
+      actions={actions.map((action) => ({ ...action, title: m(action.title) }))}
       onPressAction={({ nativeEvent }) => {
-        if (nativeEvent.event === "photos") {
-          void props.onPickMedia();
-        } else if (nativeEvent.event === TAKE_PHOTO_ACTION_ID) {
-          void takePhotoWith(props.onPickMedia);
+        if (nativeEvent.event === "camera") {
+          void props.onPickMedia("camera");
+        } else if (nativeEvent.event === "photos") {
+          void props.onPickMedia("library");
         } else if (nativeEvent.event === "files") {
           void props.onPickFiles();
         }

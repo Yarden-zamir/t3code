@@ -13650,6 +13650,8 @@
   ],
   "aee6ee218f9a6d73": "Deselects this thread.",
   "7e2ae05570ad9a39": "Selects this thread.",
+  "56ef974c72b05473": "Take Photo",
+  "b3e9819921187846": "Could not open the camera.",
   "d94d200a5ffd6ed9": [
     [
       "count",
@@ -13784,7 +13786,6 @@
   "3a1bdc75ce00679c": "Could not open the side chat as a thread",
   "cd391f1c19253956": "Open as thread",
   "6d7d0a1993b0ad31": "Moves it to the thread list. You cannot undo this.",
-  "56ef974c72b05473": "Take Photo",
   "0668127573310264": "Waiting",
   "f060f97f8a45de7d": [
     [
