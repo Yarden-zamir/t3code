@@ -11,6 +11,8 @@ Customize T3 Code's theme, light/dark appearance, math rendering, motion, and cu
   - When the server turns on **Themes on mobile** in **Settings → Appearance → Mobile app**, the phone also offers the published themes under **From your servers**, and takes the server default theme once.
   - On Android 12+, **Material You** pulls colors from your wallpaper (configurable separately for light and dark), and **Material You Layout** controls Material You shapes and spacing independently of the theme.
 
+To replace the desktop interface with your own build or try live edits, see [Custom frontends on desktop](./custom-frontends.md).
+
 ## Composer context
 
 Git-backed projects show branch and worktree controls below the composer before the first message. Turn on **Settings → Appearance → Composer context** (web and desktop) to keep those controls visible after the thread starts.

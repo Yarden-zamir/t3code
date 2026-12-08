@@ -47,7 +47,7 @@ import {
 } from "@t3tools/contracts";
 import { delegatedTaskProgress } from "@t3tools/provider-core/server/subagentProjection";
 import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
-import { latestUnheldRun } from "@t3tools/shared/orchestrationV2ThreadError";
+import { latestUnheldRun, runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import { threadTranscriptHeader } from "@t3tools/shared/threadTranscript";
 import { AgentScope } from "@t3tools/shared/AgentScope";
 import * as Clock from "effect/Clock";
@@ -1224,6 +1224,21 @@ const make = Effect.gen(function* () {
             })).messages;
       const messagesByRun = Map.groupBy(laterMessages, (message) => message.runId);
       const dropped = new Set<RunId>();
+      // Work an earlier run left open is that run's, unless the selected run continues it.
+      if (input.runId !== undefined) {
+        const runsById = new Map(all.runs.map((run) => [run.id, run]));
+        const continued = new Set<RunId>();
+        for (
+          let ancestor = selectedRun.restartContinuationOfRunId;
+          ancestor !== undefined && !continued.has(ancestor);
+          ancestor = runsById.get(ancestor)?.restartContinuationOfRunId
+        ) {
+          continued.add(ancestor);
+        }
+        for (const run of all.runs) {
+          if (run.ordinal < selectedRun.ordinal && !continued.has(run.id)) dropped.add(run.id);
+        }
+      }
       for (const run of laterRuns) {
         if (run.restartContinuationOfRunId !== undefined) {
           if (dropped.has(run.restartContinuationOfRunId)) dropped.add(run.id);
@@ -1262,14 +1277,19 @@ const make = Effect.gen(function* () {
       }
       if (progress.state !== "result_available" || progress.resultRun === undefined)
         return undefined;
-      // The thread-wide check would count the runs left out above.
+      // The thread-wide check would count the runs left out above, so check the kept runs from
+      // the result on, as that check does.
+      const resultRun = progress.resultRun;
       const pending =
         dropped.size === 0
           ? yield* orchestrator
               .delegatedTaskResultPending(input.threadId)
               .pipe(Effect.mapError(loadError))
-          : yield* orchestrator.restartContinuationPending(progress.resultRun);
-      return pending ? undefined : progress.resultRun;
+          : (yield* Effect.forEach(
+              records.runs.filter((run) => run.id === resultRun.id || runRanAfter(run, resultRun)),
+              orchestrator.restartContinuationPending,
+            )).includes(true);
+      return pending ? undefined : resultRun;
     });
     const evaluate = Effect.fn("orchestrationV2.threadManagement.evaluate")(function* (
       runs: ReadonlyArray<OrchestrationV2Run>,
@@ -1599,6 +1619,20 @@ const make = Effect.gen(function* () {
             ["runs", "providerThreads"],
             { stopRunIds: [] },
           );
+          const limit = yield* DispatchModeLimit;
+          const exceeded =
+            limit === undefined ? undefined : exceededDispatchModeLimit(limit, records.thread);
+          if (limit !== undefined && exceeded !== undefined) {
+            if (limit.refused !== undefined) {
+              yield* Ref.set(limit.refused, {
+                threadId: input.threadId,
+                runtimeMode: records.thread.runtimeMode,
+                interactionMode: records.thread.interactionMode,
+                mode: exceeded,
+              });
+            }
+            return yield* new OrchestrationV2ForceStopThreadError({ threadId: input.threadId });
+          }
           // The run Force stop acts on: the active one, else the latest that started. Queued
           // follow-ups never ran, so they neither count as targets nor supersede the request.
           const target =
