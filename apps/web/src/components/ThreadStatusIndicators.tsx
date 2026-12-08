@@ -689,6 +689,7 @@ export function ThreadLinkBadge({
   Icon,
   tone,
   text,
+  capText = true,
   side = "top",
   children,
 }: {
@@ -697,6 +698,8 @@ export function ThreadLinkBadge({
   /** Null while the state is unknown: muted text. */
   tone: ContextChipAccentKind | null;
   text: string | number;
+  /** Issue keys show in full; they are what tells neighbouring issues apart. */
+  capText?: boolean | undefined;
   side?: ThreadLinkBadgeSide | undefined;
   children: ReactNode;
 }) {
@@ -711,7 +714,7 @@ export function ThreadLinkBadge({
       >
         <span className="contents font-normal text-xs text-(--thread-link-tone) tabular-nums">
           <Icon aria-hidden className="size-3 shrink-0" />
-          <span className="max-w-16 truncate">{text}</span>
+          <span className={cn("truncate", capText && "max-w-16")}>{text}</span>
         </span>
       </PreviewCardTrigger>
       <ThreadHoverCardPopup
