@@ -2126,20 +2126,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     ) : inFolder && topStatus ? (
                       // Folder rows have no status line, so the status takes the time slot.
                       // Outline rows keep the room for the title and show the icon alone.
-                      outline ? (
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-1 text-xs font-medium",
-                            topStatus.className,
-                          )}
-                        >
-                          <TopStatusIcon icon={topStatus.icon} className="size-3" />
-                        </span>
-                      ) : (
-                        <span className="text-xs">
-                          <ThreadCardStatusBadge status={topStatus} />
-                        </span>
-                      )
+                      <span className="text-xs">
+                        <ThreadCardStatusBadge status={topStatus} iconOnly={outline} />
+                      </span>
                     ) : outline ? null : (
                       <span className="text-xs">
                         <RelativeTimeLabel
