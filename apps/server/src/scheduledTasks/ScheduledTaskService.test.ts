@@ -919,6 +919,7 @@ it.effect.each([
             }),
             NodeCrypto.layer,
             Layer.succeed(Scheduler.Scheduler, { register: () => Effect.void }),
+            ServerSettings.layerTest(),
           ),
         ),
       );
