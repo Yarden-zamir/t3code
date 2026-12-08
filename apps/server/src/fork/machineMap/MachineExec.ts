@@ -1,8 +1,8 @@
 /**
- * Fork: `machine_exec` (MM-1908) as the kitshn op `exec.call`, and `t3 machine exec` (MM-1919) as
- * `kitshn op exec.run`, which streams the output. Both run as the calling thread. A run that made
- * an Ask waits for the approver until its timeout, then runs (kitshn
- * packages/daemon/src/v3/plugins/exec.ts).
+ * Fork: `machine_exec` (MM-1908) as the kitshn op `exec.run` (`wait: true`), and `t3 machine exec`
+ * (MM-1919) as `kitshn run`, which streams stdin and stdout over a Session. Both run as the calling
+ * thread. A run that made an Ask waits for the approver until its timeout, then runs (kitshn
+ * packages/core/src/exec-ops.ts).
  */
 import {
   MACHINE_EXEC_MAX_OUTPUT_BYTES,
@@ -35,23 +35,27 @@ import { NO_LINK } from "./machineAccess.ts";
 import { dataFrame, type ExecSocket, PING_INTERVAL, readFrame } from "./machineExecStream.ts";
 
 const DEFAULT_TIMEOUT_SECONDS = 30;
+/** kitshn's longest `exec.run { wait: true }` timeout (WAIT_MAX_TIMEOUT_MS of kitshn core/exec-ops.ts). */
+const MAX_WAIT_TIMEOUT_MS = 9 * 60_000;
 /** kitshn ends a machine op after 10 minutes (MACHINE_CALL_TIMEOUT_MS of the kitshn Worker). */
 const STREAM_TIMEOUT_SECONDS = 600;
-/** The largest `stdin` of `exec.run` (STDIN_MAX_BYTES of kitshn packages/daemon/src/v3/plugins/exec.ts). */
+/** The largest `stdin` buffered by `t3 machine exec`. */
 const MAX_STDIN_BYTES = 256 * 1024;
 const TRUNCATED_MARKER = `\n[output truncated at ${MACHINE_EXEC_MAX_OUTPUT_BYTES} bytes]`;
-/** The error text of `exec.run` for a non-zero exit: "the command exited with <code>". */
+/** Legacy `exec.run` stderr text for a non-zero exit: "the command exited with <code>". */
 const EXITED_WITH = "exited with ";
-const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 
-/** The answer of `exec.call`. `truncated`: kitshn kept only the first 256 KiB of the output. */
-const ExecCallOutput = Schema.Struct({
-  exitCode: Schema.Int,
+/** The `Done` answer of `exec.run { wait: true }` (kitshn core/exec-ops.ts). */
+const ExecRunDoneOutput = Schema.Struct({
+  kind: Schema.Literal("done"),
+  jobId: Schema.String,
+  exitCode: Schema.NullOr(Schema.Int),
+  signal: Schema.NullOr(Schema.String),
   stdout: Schema.String,
   stderr: Schema.String,
   truncated: Schema.Boolean,
 });
-const decodeExecCallOutput = Schema.decodeUnknownEffect(ExecCallOutput);
+const decodeExecRunDoneOutput = Schema.decodeUnknownEffect(ExecRunDoneOutput);
 
 /**
  * Each call acts for its own caller: the MCP request that it serves names the caller.
@@ -114,31 +118,32 @@ export const exitCodeOf = (stderr: string): number | null => {
   return Number.isSafeInteger(code) ? code : null;
 };
 
-/** What one `kitshn op exec.run` call ended with. */
-type RunEnd =
-  | { readonly _tag: "exited"; readonly exitCode: number }
+/** What one `kitshn run` call ended with. */
+export type RunEnd =
+  | { readonly _tag: "exited"; readonly exitCode: number; readonly stderr: string }
   | { readonly _tag: "timedOut" }
   | { readonly _tag: "waiting"; readonly askId: string }
   | { readonly _tag: "refused"; readonly message: string };
 
-const endOf = (output: KitshnCli.KitshnCliOutput): RunEnd => {
-  if (output.exitCode === 0) return { _tag: "exited", exitCode: 0 };
+/**
+ * Classifies one finished `kitshn run` call: exit 0 is success; exit 3 with a `/ask/` link is a
+ * pending Ask; a stderr line prefixed with `kitshn:` (other than a legacy non-zero exit message)
+ * is a kitshn refusal/failure; any other non-zero exit is the remote command's own exit code.
+ */
+export const endOf = (output: KitshnCli.KitshnCliOutput): RunEnd => {
+  if (output.exitCode === 0) return { _tag: "exited", exitCode: 0, stderr: output.stderr };
   if (output.exitCode === KitshnCli.ASKED_EXIT_CODE) {
     const askId = KitshnCli.askIdOf(output.stderr);
-    return askId === null
-      ? { _tag: "refused", message: "kitshn made an Ask but named no Ask id." }
-      : { _tag: "waiting", askId };
+    if (askId !== null) return { _tag: "waiting", askId };
   }
-  const exitCode = exitCodeOf(output.stderr);
-  return exitCode === null
-    ? {
-        _tag: "refused",
-        message: KitshnCli.lastLine(output.stderr) ?? `kitshn exited with ${output.exitCode}.`,
-      }
-    : { _tag: "exited", exitCode };
+  const legacyExit = exitCodeOf(output.stderr);
+  if (legacyExit !== null) return { _tag: "exited", exitCode: legacyExit, stderr: "" };
+  const last = KitshnCli.lastLine(output.stderr);
+  if (last?.startsWith("kitshn:")) return { _tag: "refused", message: last };
+  return { _tag: "exited", exitCode: output.exitCode, stderr: output.stderr };
 };
 
-/** The `exec` input for a shell command on the target. */
+/** The `exec.run` input for a shell command on the target. */
 const shellInput = (input: {
   readonly cardId: string;
   readonly command: string;
@@ -151,8 +156,8 @@ const shellInput = (input: {
 });
 
 /**
- * The `kitshn op exec.run` call: its arguments, and the op input for the stdin of kitshn. Linux
- * takes at most 128 KiB in one argument, so the input never goes in an argument.
+ * The `kitshn run` call for `t3 machine exec`: streams stdout over a Session and pipes `stdin`
+ * directly on kitshn's stdin (passing `--no-stdin` when empty so the remote command gets no stdin).
  */
 export const execRunCall = Effect.fn("MachineExec.execRunCall")(function* (input: {
   readonly cardId: string;
@@ -160,12 +165,17 @@ export const execRunCall = Effect.fn("MachineExec.execRunCall")(function* (input
   readonly cwd?: string | undefined;
   readonly stdin: string;
 }) {
-  const stdin = yield* encodeJson({
-    ...shellInput(input),
-    // Without `stdin`, the program gets no stdin.
-    ...(input.stdin === "" ? {} : { stdin: input.stdin }),
-  }).pipe(Effect.orDie);
-  return { args: ["op", "exec.run", "--input", "-"], stdin } as const;
+  const args = [
+    "run",
+    input.cardId,
+    ...(input.cwd !== undefined ? ["--cwd", input.cwd] : []),
+    ...(input.stdin === "" ? ["--no-stdin"] : []),
+    "--",
+    "sh",
+    "-c",
+    input.command,
+  ];
+  return { args, stdin: input.stdin } as const;
 });
 
 const make = Effect.gen(function* () {
@@ -203,7 +213,7 @@ const make = Effect.gen(function* () {
   });
 
   /**
-   * Runs the command on the other machine with `exec.call`.
+   * Runs the command on the other machine with `exec.run { wait: true }`.
    *
    * Known limit: the command runs with `sh -c`, so a Windows target does not run it. Revisit when
    * the peer list names the platform of a machine.
@@ -211,15 +221,18 @@ const make = Effect.gen(function* () {
   const exec: MachineExec["Service"]["exec"] = Effect.fn("MachineExec.exec")(function* (input) {
     const claim = yield* callerClaim;
     const target = yield* resolveTarget(input.machine);
-    const timeoutMs = (input.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS) * 1000;
+    const timeoutMs = Math.min(
+      (input.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS) * 1000,
+      MAX_WAIT_TIMEOUT_MS,
+    );
     const deadlineMs = (yield* Clock.currentTimeMillis) + timeoutMs;
     const call = Effect.gen(function* () {
       const startedAt = yield* Clock.currentTimeMillis;
       const answer = yield* kitshn
         .request({
           type: "call-op",
-          op: "exec.call",
-          input: { ...shellInput({ ...input, cardId: target.id }), timeoutMs },
+          op: "exec.run",
+          input: { ...shellInput({ ...input, cardId: target.id }), wait: true, timeoutMs },
           ...claim,
         })
         .pipe(Effect.result);
@@ -268,8 +281,8 @@ const make = Effect.gen(function* () {
       }
       return yield* denied(failure.message);
     }
-    const output = yield* decodeExecCallOutput(answer.success).pipe(
-      Effect.mapError(() => unreachable("kitshn answered exec.call with an unknown shape.")),
+    const output = yield* decodeExecRunDoneOutput(answer.success).pipe(
+      Effect.mapError(() => unreachable("kitshn answered exec.run with an unknown shape.")),
     );
     const stdout = truncated(output.stdout);
     const stderr = truncated(output.stderr);
@@ -277,7 +290,7 @@ const make = Effect.gen(function* () {
       machine: target.name,
       outcome: "exited",
       exitCode: output.exitCode,
-      signal: null,
+      signal: output.signal,
       stdout: stdout.text,
       stderr: stderr.text,
       // kitshn names one cut for both streams.
@@ -287,7 +300,7 @@ const make = Effect.gen(function* () {
     } satisfies MachineExecResult;
   });
 
-  /** One `kitshn op exec.run` call as `claim`, with its stdout to `onStdout` as it comes. */
+  /** One `kitshn run` call as `claim`, with its stdout to `onStdout` as it comes. */
   const runStream = Effect.fn("MachineExec.runStream")(function* (
     claim: KitshnCli.Claim,
     input: {
@@ -304,7 +317,7 @@ const make = Effect.gen(function* () {
       .run(call.args, claim, {
         timeout: Duration.seconds(input.timeoutSeconds),
         onStdout,
-        stdin: call.stdin,
+        ...(call.stdin === "" ? {} : { stdin: call.stdin }),
       })
       .pipe(
         Effect.map(endOf),
@@ -409,6 +422,11 @@ const make = Effect.gen(function* () {
         case "timedOut":
           return yield* client.message({ type: "exit", outcome: "timedOut", exitCode: null });
         case "exited":
+          if (end.stderr !== "") {
+            yield* client.send(
+              dataFrame(MachineExecStreamChannel.stderr, new TextEncoder().encode(end.stderr)),
+            );
+          }
           return yield* client.message({
             type: "exit",
             outcome: "exited",

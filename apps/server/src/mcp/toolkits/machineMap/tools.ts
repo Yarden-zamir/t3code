@@ -1,7 +1,7 @@
 /**
  * Fork: the machine tools. They call the kitshn 3 daemon of this machine. A call of an agent runs
  * as the attested subject of its thread, which holds only the grants that the owner gave it on
- * kitshn. The tool names stay from the machine map. `machine_exec` is the kitshn op `exec.call`.
+ * kitshn. The tool names stay from the machine map. `machine_exec` is the kitshn op `exec.run` (`wait: true`).
  */
 import {
   MACHINE_EXEC_MAX_OUTPUT_BYTES,
