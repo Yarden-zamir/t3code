@@ -32,6 +32,7 @@ it.effect("a late remote target snapshot keeps a newer environment label", () =>
       { resolveTargets: () => Deferred.await(labelSent).pipe(Effect.as(targets)) },
       { resolve: () => Effect.succeed([]) },
       Effect.succeed("renamed"),
+      Effect.succeedNone,
     ).pipe(
       Stream.tap((event) =>
         event.type === "snapshot" ? Deferred.succeed(labelSent, undefined) : Effect.void,
