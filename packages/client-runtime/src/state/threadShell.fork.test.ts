@@ -53,6 +53,7 @@ function makeHarness(environmentIds: ReadonlyArray<EnvironmentId> = [environment
       connectionPhaseAtom,
       snapshotAtom,
       hiddenThreadTagsAtom: () => Atom.make(null),
+      threadGroupsEnabledAtom: () => Atom.make(true),
     }),
   };
 }
@@ -148,6 +149,7 @@ describe("terminal thread state on thread shells", () => {
       connectionPhaseAtom,
       snapshotAtom,
       hiddenThreadTagsAtom: () => Atom.make(null),
+      threadGroupsEnabledAtom: () => Atom.make(true),
       terminalThreadStatesAtom: (id) => {
         reads.push(id);
         return states;
