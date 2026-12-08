@@ -189,10 +189,11 @@ export function DraftHeroHeadline({
     }
     pendingScratchRef.current = null;
     if (!moveDraftToProject(draftId, project)) {
+      const projectRef = scopeProjectRef(project.environmentId, project.id);
+      const group = useComposerDraftStore.getState().getDraftSession(draftId)?.group;
       // Fork: a draft in Terminal mode opens the other project's draft in Terminal mode too.
-      return openProjectDraft(scopeProjectRef(project.environmentId, project.id), {
-        kind: isDraftInTerminalMode(draftId) ? "terminal" : "chat",
-      });
+      const kind = isDraftInTerminalMode(draftId) ? "terminal" : "chat";
+      return openProjectDraft(projectRef, group ? { kind, group } : { kind });
     }
   };
   const startScratch = async (): Promise<boolean> => {
