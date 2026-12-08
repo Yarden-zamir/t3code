@@ -9,6 +9,7 @@ export const THREAD_DETAILS_ITEMS = [
   { id: "scripts", label: msg("Project scripts"), defaultVisible: true },
   { id: "branch", label: msg("Branch and pull request"), defaultVisible: true },
   { id: "gitActions", label: msg("Git actions"), defaultVisible: true },
+  { id: "repositories", label: msg("Repositories"), defaultVisible: true },
   {
     id: "changes",
     label: msg({ context: "thread details item: version control changes" })`Changes`,
@@ -53,9 +54,9 @@ function defaultVisible(item: ThreadDetailsItem, settings: ThreadDetailsItemSett
   if (item.id === "promptCache") {
     return settings.threadDetailsItems.context ?? settings.threadDetailsUsageEnabled;
   }
-  return item.id === "usage" || item.id === "context"
-    ? settings.threadDetailsUsageEnabled
-    : item.defaultVisible;
+  if (item.id === "usage" || item.id === "context") return settings.threadDetailsUsageEnabled;
+  if (item.id === "repositories") return settings.threadDetailsItems.gitActions ?? true;
+  return item.defaultVisible;
 }
 
 export function resolveThreadDetailsVisibility(
@@ -77,9 +78,13 @@ export function setThreadDetailsItem(
 ): ClientSettings["threadDetailsItems"] {
   const { [item.id]: _previous, ...rest } = settings.threadDetailsItems;
   // The prompt cache default moves with Context, so a choice for it is always stored.
-  return visible === defaultVisible(item, settings) && item.id !== "promptCache"
-    ? rest
-    : { ...rest, [item.id]: visible };
+  const next =
+    visible === defaultVisible(item, settings) && item.id !== "promptCache"
+      ? rest
+      : { ...rest, [item.id]: visible };
+  return item.id === "gitActions" && rest.repositories === undefined
+    ? { ...next, repositories: settings.threadDetailsItems.gitActions ?? true }
+    : next;
 }
 
 export function isDefaultThreadDetailsVisibility(visibility: ThreadDetailsVisibility) {
