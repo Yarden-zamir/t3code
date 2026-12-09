@@ -208,7 +208,7 @@ export function AnnotatableCodeView({
       moved = true;
       return { ...comment, ...relocated };
     });
-    if (moved) setReviewComments(composerDraftTarget, next);
+    if (moved && composerDraftTarget !== null) setReviewComments(composerDraftTarget, next);
   }, [composerDraftTarget, files, reviewComments, sectionId, setReviewComments]);
 
   const draftEntry = draft ? draftAnnotation(draft.comment) : null;
