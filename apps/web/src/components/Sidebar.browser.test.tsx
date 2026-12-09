@@ -1137,6 +1137,7 @@ describe("sidebar thread group collapse", () => {
       defaultProjectRef: { environmentId: proj.environmentId, projectId: proj.id },
       defaultProjectFallbackReady: true,
       handleNewThread: vi.fn().mockResolvedValue(null),
+      handleNewTerminalThread: vi.fn().mockResolvedValue(null),
       routeDraftId: null,
       routeThreadRef: null,
     });
