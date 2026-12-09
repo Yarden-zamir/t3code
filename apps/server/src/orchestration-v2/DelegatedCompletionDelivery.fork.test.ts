@@ -18,6 +18,7 @@ import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAda
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -241,6 +242,8 @@ it.effect.each([
       yield* failWithHeldQueue(threadId, `failure-hold:${name}`);
       assert.deepEqual(yield* runStates(threadId), ["failed", "queued:held"]);
 
+      // Delivery order ties go to automatic runs, so the later message needs a later time.
+      yield* TestClock.adjust("1 second");
       yield* send(threadId, "later", fields);
 
       // The held message starts first; the later one waits behind it, not held.

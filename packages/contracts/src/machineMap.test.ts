@@ -233,6 +233,7 @@ const SHARED_ONLY_SETTINGS: Readonly<Record<SettingScope, ReadonlyArray<string>>
     "toolCallVisibility",
     "tooltipShortcutLimit",
     "tooltipShortcuts",
+    "usageLimitsShowUsed",
     "voiceShortcutMode",
     "wordWrap",
   ],
