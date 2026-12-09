@@ -52,6 +52,8 @@ const USAGE_OUTPUT = {
   },
 };
 
+const USER_HOME = "/t3-test-user-home";
+
 const shellQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
 
 const probeWith = Effect.fn("probeWith")(function* (input: {
@@ -69,22 +71,14 @@ const probeWith = Effect.fn("probeWith")(function* (input: {
       path.join(profileDirectory, "antigravity-acp", "antigravity-oauth-token"),
       "instance-token",
     );
-  } else {
-    const staleCopy = path.join(profileDirectory, "usage-home", ".gemini", "antigravity-cli");
-    yield* fs.makeDirectory(staleCopy, { recursive: true });
-    yield* fs.writeFileString(path.join(staleCopy, "antigravity-oauth-token"), "old-account");
   }
-  const userHome = path.join(root, "user");
   const executablePath = path.join(root, "agy");
-  yield* fs.writeFileString(
-    executablePath,
-    `#!/bin/sh\nUSER_HOME=${shellQuote(userHome)}\n${input.script}\n`,
-  );
+  yield* fs.writeFileString(executablePath, `#!/bin/sh\n${input.script}\n`);
   yield* fs.chmod(executablePath, 0o755);
   const usage = yield* makeAntigravityUsageProbe({
     profileDirectory,
     authMethod: "oauth-personal",
-    environment: { PATH: "/usr/bin:/bin", HOME: userHome },
+    environment: { PATH: "/usr/bin:/bin", HOME: USER_HOME },
     executable: Effect.succeed({
       executablePath,
       version: input.version === undefined ? "1.5.22" : input.version,
@@ -132,6 +126,21 @@ describe("Antigravity usage limits", () => {
             windowDurationMins: 300,
           },
         ]);
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("reads the CLI's own sign-in from the user's home without a profile token", () =>
+      Effect.gen(function* () {
+        if (yield* HostProcess.isWindows) return;
+        const limits = yield* probeWith({
+          signedIn: false,
+          script: [
+            `[ "$HOME" = ${USER_HOME} ] || { echo 'Error: Please sign in to view account usage.' >&2; exit 1; }`,
+            `printf '%s' ${shellQuote(JSON.stringify(USAGE_OUTPUT))}`,
+          ].join("\n"),
+        });
+        expect(limits.unavailable).toBeUndefined();
+        expect(limits.windows).toHaveLength(3);
       }).pipe(Effect.scoped),
     );
 
@@ -214,23 +223,6 @@ describe("Antigravity usage limits", () => {
         const limits = yield* probeWith({ script, ...(version === undefined ? {} : { version }) });
         expect(limits.windows).toEqual([]);
         expect(limits.unavailable).toMatchObject(expected);
-      }).pipe(Effect.scoped),
-    );
-
-    it.effect("reads limits from the OS keychain sign-in when the instance has no token file", () =>
-      Effect.gen(function* () {
-        if (yield* HostProcess.isWindows) return;
-        const limits = yield* probeWith({
-          signedIn: false,
-          script: [
-            `[ ! -e "$HOME/.gemini/antigravity-cli/antigravity-oauth-token" ] || exit 8`,
-            // macOS finds the login keychain under $HOME, where `agy acp` keeps Google sign-ins.
-            `if [ "$(uname)" = Darwin ]; then [ "$(readlink "$HOME/Library/Keychains")" = "$USER_HOME/Library/Keychains" ] || exit 7; fi`,
-            `printf '%s' ${shellQuote(JSON.stringify(USAGE_OUTPUT))}`,
-          ].join("\n"),
-        });
-        expect(limits.unavailable).toBeUndefined();
-        expect(limits.windows).toHaveLength(3);
       }).pipe(Effect.scoped),
     );
   });
