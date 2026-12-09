@@ -143,17 +143,6 @@ it.layer(NodeServices.layer)("KitshnCli", (it) => {
     }),
   );
 
-  it.effect("gives kitshn the stdin of a run, for op --input -", () =>
-    Effect.gen(function* () {
-      const { cli, host, runs } = yield* setup({ path: [KITSHN_3] });
-      yield* host(cli.run(["op", "exec.run", "--input", "-"], CLAIM, { stdin: '{"a":1}' }));
-      expect(runs.at(-1)).toMatchObject({
-        args: ["op", "exec.run", "--input", "-"],
-        stdin: '{"a":1}',
-      });
-    }),
-  );
-
   it.effect("finds kitshn.exe on a Windows PATH, which has no execute bit", () =>
     Effect.gen(function* () {
       const { run, runs, pathBinaries } = yield* setup({ path: [KITSHN_3], windows: true });
@@ -203,7 +192,7 @@ it.layer(NodeServices.layer)("KitshnCli", (it) => {
 it("reads the Ask id of the approval link", () => {
   expect(
     KitshnCli.askIdOf(
-      "kitshn: exec.run waits for approval. Approve it here: https://kit.example.com/ask/ask%201\n",
+      "kitshn: files.publish waits for approval. Approve it here: https://kitshn.example.com/ask/ask%201\n",
     ),
   ).toBe("ask 1");
   expect(KitshnCli.askIdOf("kitshn: refused")).toBeNull();

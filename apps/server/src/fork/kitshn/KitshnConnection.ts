@@ -70,8 +70,6 @@ const ReplyError = Schema.Struct({
   id: Schema.String,
   ok: Schema.Literal(false),
   error: Schema.String,
-  /** A `call-op` that made an Ask. */
-  askId: Schema.optionalKey(Schema.String),
   /** The op error code of kitshn, such as `not-found`, `refused` or `paused`. */
   code: Schema.optionalKey(Schema.String),
 });
@@ -155,15 +153,6 @@ const REPLIES = {
   attest: Schema.Struct({ token: Schema.String, exp: Schema.Number, externalId: Schema.String }),
   "state-set": Schema.Unknown,
   "call-op": Schema.Unknown,
-  /** `answer` is null while the Ask waits; `state` is `pending`, `approved`, `denied` or `expired`. */
-  "ask-status": Schema.Struct({
-    id: Schema.String,
-    state: Schema.String,
-    answer: Schema.NullOr(
-      Schema.Struct({ by: Schema.String, duration: Schema.NullOr(Schema.String) }),
-    ),
-    expiresAt: Schema.Number,
-  }),
   expose: Schema.Unknown,
 } as const;
 
@@ -182,7 +171,6 @@ export type Request =
   | {
       readonly type: "attest";
       readonly subject: string;
-      readonly labels?: Readonly<Record<string, string>>;
       /** The first call of a new subject puts it in the Member set `<placeId>/t3:<group>`. */
       readonly group?: typeof AGENTS_GROUP;
       readonly ttlMs?: number;
@@ -196,15 +184,9 @@ export type Request =
   | {
       readonly type: "call-op";
       readonly op: string;
+      /** Runs as the machine. Agents call ops through the `kitshn` CLI as their thread. */
       readonly input: unknown;
-      /** With a subject, the call runs as that attested subject alone; without, as the machine. */
-      readonly subject?: string;
-      readonly labels?: Readonly<Record<string, string>>;
-      readonly group?: typeof AGENTS_GROUP;
-      readonly reason?: string;
     }
-  /** Reads an Ask that a `call-op` made, as `subject` when it is set. */
-  | { readonly type: "ask-status"; readonly askId: string; readonly subject?: string }
   /** The whole list of tunnel exposures of this plugin. */
   | { readonly type: "expose"; readonly exposures: ReadonlyArray<TunnelExposure> };
 export type ReplyOf<T extends Request["type"]> = (typeof REPLIES)[T]["Type"];
@@ -215,14 +197,13 @@ export type OpResult =
   | { readonly ok: false; readonly error: string };
 
 /**
- * Why a request to kitshn got no answer. `askId`: the call waits for an approver. `code`: the op
- * error code of kitshn, such as `not-found`.
+ * Why a request to kitshn got no answer. `code`: the op error code of kitshn, such as
+ * `not-found`.
  */
 export class KitshnRequestError extends Schema.TaggedError<KitshnRequestError>()(
   "KitshnRequestError",
   {
     message: Schema.String,
-    askId: Schema.optional(Schema.String),
     code: Schema.optional(Schema.String),
   },
 ) {}
@@ -339,7 +320,6 @@ export const connectSession = Effect.fn("KitshnConnection.connectSession")(funct
           reply,
           new KitshnRequestError({
             message: message.error,
-            ...(message.askId === undefined ? {} : { askId: message.askId }),
             ...(message.code === undefined ? {} : { code: message.code }),
           }),
         );

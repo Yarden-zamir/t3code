@@ -13,8 +13,6 @@ import {
   type DeviceInvite,
   enrollWithDeviceInvite,
   exchangeDeviceInvite,
-  DEVICE_INVITES_NEED_KITSHN_3,
-  DEVICE_INVITES_SUPPORTED,
   parseDeviceInvite,
 } from "@t3tools/client-runtime/fork/deviceInvite";
 
@@ -108,13 +106,9 @@ export function useClientEnroll(
     (text: string): boolean => {
       const invite = parseDeviceInvite(text);
       if (invite === null) return false;
-      if (!DEVICE_INVITES_SUPPORTED) {
-        setError(DEVICE_INVITES_NEED_KITSHN_3);
-        return true;
-      }
       void run(invite);
       return true;
     },
-    [run, setError],
+    [run],
   );
 }

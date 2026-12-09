@@ -42,20 +42,14 @@ import * as KitshnProvider from "./KitshnProvider.ts";
 const decodePatch = Schema.decodeUnknownEffect(ServerSettingsPatch);
 const CLIENT_STATE_REFRESH = Duration.seconds(30);
 const encodeServerSettings = Schema.encodeEffect(ServerSettingsSchema);
-const decodePart = Schema.decodeUnknownOption(ScopedSettingValues);
-const EMPTY_PART: ScopedSettingValues = { server: {}, client: {} };
-
-/** One part of the settings. A part that does not decode is empty. */
-const settingsPart = (settings: unknown): ScopedSettingValues =>
-  Option.getOrElse(decodePart(settings), () => EMPTY_PART);
 
 /** K-709: the shared part, then this machine's part over it. */
 export const effectiveSettings = (state: {
   readonly settings: unknown;
   readonly sharedSettings: unknown;
 }): ScopedSettingValues => {
-  const shared = settingsPart(state.sharedSettings);
-  const machine = settingsPart(state.settings);
+  const shared = KitshnProvider.settingsPart(state.sharedSettings);
+  const machine = KitshnProvider.settingsPart(state.settings);
   return {
     server: { ...shared.server, ...machine.server },
     client: { ...shared.client, ...machine.client },
@@ -80,57 +74,6 @@ export const sharedPartAfterShare = (
   };
 };
 
-/** Why one setting could not be set. */
-export class KitshnSettingRefused extends Schema.TaggedError<KitshnSettingRefused>()(
-  "KitshnSettingRefused",
-  { message: Schema.String },
-) {}
-
-export interface SettingChange {
-  /** `shared`: the part of every machine. `machine`: this machine's part, which applies over it. */
-  readonly part: "machine" | "shared";
-  readonly scope: "server" | "client";
-  readonly key: string;
-  /** Undefined clears the key. */
-  readonly value: unknown;
-}
-
-/** The rule and the write of `KitshnSettingsSync.setOne`. */
-const makeSetOne = (
-  provider: Pick<
-    KitshnProvider.KitshnProvider["Service"],
-    "state" | "setSettings" | "setSharedSettings"
-  >,
-) =>
-  Effect.fn("KitshnSettingsSync.setOne")(function* (change: SettingChange, by: "owner" | "agent") {
-    if (isMachineLocalSetting(change.scope, change.key)) {
-      return yield* new KitshnSettingRefused({
-        message: `${change.key} belongs to one machine and is not set through kitshn.`,
-      });
-    }
-    // The shared part reaches every machine, also machines whose grants this server cannot see.
-    if (change.part === "shared" && by === "agent") {
-      return yield* new KitshnSettingRefused({
-        message:
-          "Agents do not change the shared settings of every machine. Set part machine for this machine, or ask the owner to change the shared value in T3 Settings with All environments.",
-      });
-    }
-    const current = yield* provider.state.pipe(Stream.runHead);
-    const before = Option.match(current, {
-      onNone: () => EMPTY_PART,
-      onSome: (state) =>
-        settingsPart(change.part === "shared" ? state.sharedSettings : state.settings),
-    });
-    const { [change.key]: _old, ...rest } = before[change.scope];
-    const next: ScopedSettingValues = {
-      ...before,
-      [change.scope]: change.value === undefined ? rest : { ...rest, [change.key]: change.value },
-    };
-    yield* (change.part === "shared" ? provider.setSharedSettings : provider.setSettings)(
-      next,
-    ).pipe(Effect.mapError((error) => new KitshnSettingRefused({ message: error.message })));
-  });
-
 export class KitshnSettingsSync extends Context.Service<
   KitshnSettingsSync,
   {
@@ -145,11 +88,6 @@ export class KitshnSettingsSync extends Context.Service<
     readonly share: (
       input: MachineMapShareSettingsInput,
     ) => Effect.Effect<MachineMapShareSettingsResult>;
-    /** Sets or clears one key of one part. An agent never sets the shared part. */
-    readonly setOne: (
-      change: SettingChange,
-      by: "owner" | "agent",
-    ) => Effect.Effect<void, KitshnSettingRefused>;
   }
 >()("t3/fork/kitshn/KitshnSettingsSync") {}
 
@@ -292,7 +230,9 @@ const make = Effect.gen(function* () {
       function* (input) {
         if (!(yield* grants.active)) return { shared: false };
         const state = yield* provider.state.pipe(Stream.runHead);
-        const shared = settingsPart(Option.isSome(state) ? state.value.sharedSettings : null);
+        const shared = KitshnProvider.settingsPart(
+          Option.isSome(state) ? state.value.sharedSettings : null,
+        );
         const saved = yield* reportedServerSettings(yield* settings.getSettings);
         yield* provider.setSharedSettings(sharedPartAfterShare(shared, saved, input));
         return { shared: true };
@@ -305,7 +245,6 @@ const make = Effect.gen(function* () {
         }).pipe(Effect.as({ shared: false })),
       ),
     ),
-    setOne: makeSetOne(provider),
   });
 });
 

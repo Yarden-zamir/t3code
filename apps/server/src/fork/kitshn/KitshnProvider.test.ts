@@ -266,6 +266,90 @@ describe("KitshnProvider", () => {
         expect(Option.getOrNull(site)).toBe("https://t3-studio.example.com");
       }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
+
+  it.live("t3.set_setting sets and clears keys of the machine part, and refuses bad changes", () =>
+    Effect.gen(function* () {
+      const card = { cardId: "card-1" };
+      const ops = {
+        set: { ...card, scope: "server", key: "recoverInterruptedTurns", value: true },
+        clientSet: { ...card, scope: "client", key: "inAppNotificationsEnabled", value: false },
+        // A key of a removed setting still clears.
+        clear: { ...card, scope: "server", key: "b" },
+        local: { ...card, scope: "server", key: "mcpServers", value: [] },
+        unknown: { ...card, scope: "server", key: "recoverInteruptedTurns", value: true },
+        badValue: { ...card, scope: "server", key: "recoverInterruptedTurns", value: "yes" },
+        badScope: { ...card, scope: "desk", key: "recoverInterruptedTurns", value: true },
+        clearUnset: { ...card, scope: "client", key: "inAppNotificationsEnabled2" },
+      };
+      const writes: Array<FakeDaemonLine> = [];
+      const answers: Array<FakeDaemonLine> = [];
+      const results = yield* Deferred.make<ReadonlyArray<FakeDaemonLine>>();
+      const caller = { leafId: "leaf-1", verifier: "place", externalId: "place-self/t3:thread-1" };
+      const daemon = yield* fakeDaemon((line, reply) => {
+        switch (line.type) {
+          case "register":
+            reply({
+              type: "state",
+              blob: {
+                appCardId: "card-1",
+                settings: { server: { a: 1, b: 2 }, client: {} },
+                updateChannel: "nightly",
+              },
+              rev: "1",
+              scope: "machine",
+            });
+            reply({ type: "reply", id: line.id, ok: true, data: TEST_REGISTERED });
+            void daemon.socket.then((socket) => {
+              for (const [id, input] of Object.entries(ops)) {
+                socket.write(
+                  `${JSON.stringify({ type: "op", id, op: "t3.set_setting", cardId: "card-1", caller, input })}\n`,
+                );
+              }
+            });
+            return true;
+          case "state-set":
+            writes.push(line);
+            reply({ type: "reply", id: line.id, ok: true, data: { rev: "2" } });
+            return true;
+          case "result":
+            answers.push(line);
+            if (answers.length === Object.keys(ops).length) {
+              Deferred.doneUnsafe(results, Effect.succeed(answers));
+            }
+            return true;
+          default:
+            return line.type === "call-op" || line.type === "expose";
+        }
+      });
+      const { provider } = yield* buildProvider({
+        socket: daemon.path,
+        blockBackgroundNetwork: false,
+      });
+      yield* Effect.forkScoped(provider.run);
+
+      const okById = Object.fromEntries(
+        (yield* Deferred.await(results)).map((line) => [line.id, line["ok"]]),
+      );
+      expect(okById).toEqual({
+        set: true,
+        clientSet: true,
+        clear: true,
+        local: false,
+        unknown: false,
+        badValue: false,
+        badScope: false,
+        clearUnset: false,
+      });
+      expect(writes.at(-1)?.["blob"]).toEqual({
+        appCardId: "card-1",
+        settings: {
+          server: { a: 1, recoverInterruptedTurns: true },
+          client: { inAppNotificationsEnabled: false },
+        },
+        updateChannel: "nightly",
+      });
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
 });
 
 describe("KitshnProvider reconnect", () => {

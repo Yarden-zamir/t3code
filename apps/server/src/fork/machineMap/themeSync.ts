@@ -82,6 +82,20 @@ const themeProblem = (id: string, value: unknown) => {
   return { json, css } as const;
 };
 
+/** Why a theme setting value cannot apply, or null. The apply path checks the same. */
+export const themeSettingProblem = (key: string, value: unknown): string | null => {
+  if (key === DEFAULT_THEME_KEY) {
+    return typeof value === "string" ? null : "defaultTheme is a theme id, or empty to clear it.";
+  }
+  const decoded = decodeSharedThemes(value);
+  if (decoded._tag === "Failure") return "sharedThemes is an object of themes by id.";
+  for (const [id, theme] of Object.entries(decoded.value)) {
+    const checked = themeProblem(id, theme);
+    if ("problem" in checked) return `sharedThemes.${id}: ${checked.problem}`;
+  }
+  return null;
+};
+
 /** MM-409: writes each changed theme into the folder. Themes not in the value stay. */
 const writeSharedThemes = Effect.fn(function* (
   themesDir: string,

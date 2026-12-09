@@ -73,7 +73,7 @@ describe("KitshnConnection.connectSession", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.live("passes reach-changed on, and fails a call-op that made an Ask with its askId", () =>
+  it.live("passes reach-changed on, and fails a refused call-op with its message", () =>
     Effect.gen(function* () {
       const reached = yield* Deferred.make<KitshnConnection.DaemonEvent>();
       const daemon = yield* fakeDaemon((line, reply) => {
@@ -83,8 +83,7 @@ describe("KitshnConnection.connectSession", () => {
           type: "reply",
           id: line.id,
           ok: false,
-          error: "exec.run waits for an approver",
-          askId: "ask-1",
+          error: "t3.stop_all_agents waits for an approver",
         });
         return true;
       });
@@ -96,15 +95,13 @@ describe("KitshnConnection.connectSession", () => {
           type: "call-op",
           op: "t3.stop_all_agents",
           input: { cardId: "place-b" },
-          subject: "thread-1",
         })
         .pipe(Effect.asVoid, Effect.flip);
-      expect(error).toMatchObject({ message: "exec.run waits for an approver", askId: "ask-1" });
+      expect(error).toMatchObject({ message: "t3.stop_all_agents waits for an approver" });
       expect(daemon.received.at(-1)).toMatchObject({
         type: "call-op",
         op: "t3.stop_all_agents",
         input: { cardId: "place-b" },
-        subject: "thread-1",
       });
       expect(yield* Deferred.await(reached)).toEqual({ type: "reach-changed", peers: [] });
     }).pipe(Effect.scoped),

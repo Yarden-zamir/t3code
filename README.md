@@ -24,11 +24,11 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 - **[Access from kitshn](docs/fork/features.md#access-from-kitshn):** kitshn grants decide who gets in, with saved grants for 24 hours while kitshn is out of reach.
 - **[Environment name from kitshn](docs/fork/features.md#environment-name-from-kitshn):** an optional setting that uses the kitshn machine name as the environment name.
 - **[Work on other machines](docs/fork/features.md#work-on-other-machines):** a kitshn link makes the other machine a linked environment, where agents delegate tasks within their own limits.
-- **[Commands on other machines](docs/fork/features.md#commands-on-other-machines):** `machine_exec` and `t3 machine exec` run commands on another machine through the kitshn ops `exec.call` and `exec.run`, as the calling thread.
+- **[Commands on other machines](docs/fork/features.md#commands-on-other-machines):** agents run commands on another machine with `kitshn run` in their shell, as their thread.
 - **[Thread mentions across machines](docs/fork/features.md#thread-mentions-across-machines):** the `@` menu lists the threads of linked machines, and agents read them there.
 - **[Settings and theme sync](docs/fork/features.md#settings-and-theme-sync):** the shared part of the settings, themes and keybindings syncs across machines through the shared kitshn plugin state, and each machine keeps its own part in its machine state.
 - **[Settings > Machines](docs/fork/features.md#settings--machines):** how to join, the kitshn settings of the environment, and the state of the kitshn connection.
-- **[Device invites](docs/fork/features.md#device-invites):** a phone or the desktop app joins kitshn with its own device token from a one-time link. Off until kitshn 3 lists T3 machines for a device.
+- **[Device invites](docs/fork/features.md#device-invites):** a phone or the desktop app joins kitshn with its own device token from a one-time link.
 - **[Machines panel](docs/fork/features.md#machines-panel):** the right panel of a thread lists the machines that the kitshn links reach.
 
 **Updates and releases**

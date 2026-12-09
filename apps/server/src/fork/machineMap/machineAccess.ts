@@ -36,9 +36,9 @@ const MACHINE_REQUEST_NAMESPACE_PREFIX = "machine-session:";
 export const MACHINE_MCP_CAPABILITIES = ["orchestration", "worktree", "pull-requests"] as const;
 
 /**
- * The MCP request namespace of a machine session. The machine tools refuse such callers, so an
+ * The MCP request namespace of a machine session. The kitshn tools refuse such callers, so an
  * agent on another machine cannot ask kitshn as this machine or use its links. It names the
- * source machine for `machine_exec` (MM-1908). The id is URI-encoded, so it holds no `:`.
+ * source machine for terminal thread checks (MM-1923). The id is URI-encoded, so it holds no `:`.
  */
 export const machineRequestNamespace = (client: {
   readonly machineId: MachineId;
@@ -71,8 +71,8 @@ export const isCliLocalUser = (scope: McpInvocationScope) =>
   scope.thread === undefined && scope.client?.label === CLI_LOCAL_USER_LABEL;
 
 /**
- * `McpSchema.EnabledWhen` of the kitshn and machine tools: a thread sees them only while a kitshn
- * daemon is registered here. Outside clients, such as the `t3` CLI, always see them.
+ * `McpSchema.EnabledWhen` of the kitshn tools: a thread sees them only while a kitshn daemon is
+ * registered here. Outside clients, such as the `t3` CLI, always see them.
  */
 export const hiddenWithoutKitshn = (): boolean => {
   const fiber = Fiber.getCurrent();

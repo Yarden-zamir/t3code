@@ -12,12 +12,10 @@ import {
   RequestHeaderStore,
   requestHeaderOrigin,
   routeHttpBaseUrl,
+  withCloudflareAccessServiceToken,
 } from "@t3tools/client-runtime/connection";
-import {
-  DEVICE_INVITES_SUPPORTED,
-  readDeviceMachines,
-} from "@t3tools/client-runtime/fork/deviceInvite";
-import { deviceMachinesUrl, type EnvironmentId } from "@t3tools/contracts";
+import { readDeviceMachines } from "@t3tools/client-runtime/fork/deviceInvite";
+import { deviceMachinesUrl, type EnvironmentId, movedKitshnUrl } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -78,7 +76,8 @@ const readKitshn = Effect.fn("mobile.appTokenRepair.readKitshn")(function* (
   return yield* Effect.promise(() =>
     firstDeviceList(
       candidates,
-      (origin) => kitshnUrl ?? deviceMachinesUrl(origin),
+      // K-1209: a URL saved on the old host reads the new one; the sync then saves the new URL.
+      (origin) => (kitshnUrl === null ? deviceMachinesUrl(origin) : movedKitshnUrl(kitshnUrl)),
       (machinesUrl, token) => readDeviceMachines(machinesUrl, token, kitshnTransport),
     ),
   );
@@ -101,6 +100,34 @@ const adoptKitshnToken = Effect.fn("mobile.appTokenRepair.adoptKitshnToken")(fun
   for (const write of deviceTokenWrites(requestHeaderRules(), origins, answer.token)) {
     yield* store.set(write.origin, write.headers).pipe(Effect.ignore);
   }
+});
+
+/**
+ * K-1209: removes the service token from the old `kitshn` host `kit.<zone>` once its list moved to
+ * `kitshn.<zone>` and the token is verified saved on the new host.
+ */
+const dropMovedKitshnHeaders = Effect.fn("mobile.appTokenRepair.dropMovedKitshnHeaders")(function* (
+  savedUrl: string,
+  machinesUrl: string,
+  clientId: string,
+) {
+  const oldOrigin = requestHeaderOrigin(savedUrl);
+  const newOrigin = requestHeaderOrigin(machinesUrl);
+  if (
+    savedUrl === machinesUrl ||
+    movedKitshnUrl(savedUrl) !== machinesUrl ||
+    oldOrigin === null ||
+    newOrigin === null
+  ) {
+    return;
+  }
+  const rules = requestHeaderRules();
+  if (!appTokenOrigins(rules, clientId).has(newOrigin)) return;
+  const oldRule = rules.find((rule) => rule.origin === oldOrigin);
+  if (oldRule === undefined) return;
+  const nextHeaders = withCloudflareAccessServiceToken(oldRule.headers, null);
+  const store = yield* RequestHeaderStore;
+  yield* store.set(oldOrigin, nextHeaders).pipe(Effect.ignore);
 });
 
 /** The machine origin of each saved environment with a bearer route. */
@@ -141,8 +168,6 @@ function disabledByRepair(): ReadonlySet<EnvironmentId> {
 
 export const layer = Layer.effectDiscard(
   Effect.gen(function* () {
-    // The repair reads the device machine list of kitshn, which needs kitshn 3 support.
-    if (!DEVICE_INVITES_SUPPORTED) return;
     const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
     const onboarding = yield* ConnectionOnboarding.ConnectionOnboarding;
     const syncRequests = yield* Queue.sliding<void>(1);
@@ -207,7 +232,12 @@ export const layer = Layer.effectDiscard(
       }
       const token = portal.token.clientId;
       tokenClientId = token;
-      if (portal.machines.length > 0) yield* adoptKitshnToken(portal);
+      if (portal.machines.length > 0) {
+        yield* adoptKitshnToken(portal);
+        if (saved !== null) {
+          yield* dropMovedKitshnHeaders(saved.machinesUrl, portal.machinesUrl, token);
+        }
+      }
       if (saved?.machinesUrl !== portal.machinesUrl || saved.clientId !== token) {
         saveMobilePreferencesInBackground({
           appTokenClient: { ...saved, machinesUrl: portal.machinesUrl, clientId: token },

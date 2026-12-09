@@ -15,7 +15,7 @@ type RunsWith = Pick<ModelSelection, "instanceId">;
 
 /**
  * Fork (MM-1923): a terminal thread types messages into a shell, so a launch, send, interrupt or
- * terminal scheduled task runs shell commands, as `machine_exec` does. A machine session needs
+ * terminal scheduled task runs shell commands, as `kitshn run` does. A machine session needs
  * the kitshn effect "runs" on this machine (K-722); metadata writes skip this (`metadataOnly`). `runsWith` is the work model,
  * an effect that resolves only for a machine session without exec, so others never pay for it.
  */

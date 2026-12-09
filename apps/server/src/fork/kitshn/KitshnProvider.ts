@@ -4,7 +4,12 @@
  * keeps one `t3-app` card. A missing daemon or a refusal only logs, and the server tries again
  * later; without kitshn the server behaves as upstream.
  */
-import { type MachineCommandInput } from "@t3tools/contracts";
+import {
+  type MachineCommandInput,
+  ScopedSettingValues,
+  SettingScope,
+  TrimmedNonEmptyString,
+} from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { stableStringify } from "@t3tools/shared/relaySigning";
 import * as Context from "effect/Context";
@@ -32,6 +37,7 @@ import * as MachineHost from "../machineMap/MachineHost.ts";
 import { redactSecretsInText } from "../redactUrlSecrets.ts";
 import * as KitshnConnection from "./KitshnConnection.ts";
 import { APP_CARD_KIND } from "./kitshnGrantRules.ts";
+import { settingChangeProblem } from "./kitshnSettingRules.ts";
 
 /** The switch that keeps this server off kitshn. */
 const KITSHN_SWITCH_ENV = "T3CODE_KITSHN";
@@ -51,7 +57,7 @@ const MAX_OP_OUTPUT_LENGTH = 64 * 1024;
 // Time for the result line to reach the daemon before the process ends.
 const RESTART_FLUSH = Duration.millis(500);
 
-/** The kitshn ops of this server, each the machine map command of the same name (MachineHost). */
+/** The kitshn ops of this server that run a command of MachineHost. */
 const COMMANDS = [
   { op: "t3.restart_server", input: { _tag: "restartServer" } },
   { op: "t3.install_update", input: { _tag: "installUpdate", whenIdle: true } },
@@ -60,13 +66,42 @@ const COMMANDS = [
   { op: "t3.collect_diagnostics", input: { _tag: "collectDiagnostics" } },
 ] as const satisfies ReadonlyArray<{ readonly op: string; readonly input: MachineCommandInput }>;
 type KitshnCommand = (typeof COMMANDS)[number];
-export type KitshnCommandOp = KitshnCommand["op"];
-export const COMMAND_OPS: ReadonlyArray<KitshnCommandOp> = COMMANDS.map(({ op }) => op);
 
 /** The owner picks the release feed of this machine: `kitshn op t3.set_update_channel`. */
 const SET_UPDATE_CHANNEL_OP = "t3.set_update_channel";
 const UpdateChannelInput = Schema.Struct({ channel: ForkUpdateChannel });
 const decodeUpdateChannelInput = Schema.decodeUnknownOption(UpdateChannelInput);
+
+/** K-709: `kitshn op t3.set_setting` sets or clears one key of this machine's settings part. */
+const SET_SETTING_OP = "t3.set_setting";
+const SetSettingInput = Schema.Struct({
+  scope: SettingScope,
+  key: TrimmedNonEmptyString,
+  /** Omitted: the key goes from this machine's part. */
+  value: Schema.optionalKey(Schema.Unknown),
+});
+const decodeSetSettingInput = Schema.decodeUnknownOption(SetSettingInput);
+const SET_SETTING_USAGE =
+  'The input is {"cardId": "<T3 card>", "scope": "server" | "client", "key": "<top-level settings key>", "value"?: <value>}. No value clears the key.';
+
+const decodeSettingsPart = Schema.decodeUnknownOption(ScopedSettingValues);
+const EMPTY_SETTINGS_PART: ScopedSettingValues = { server: {}, client: {} };
+
+/** One part of the settings in a plugin state. A part that does not decode is empty. */
+export const settingsPart = (settings: unknown): ScopedSettingValues =>
+  Option.getOrElse(decodeSettingsPart(settings), () => EMPTY_SETTINGS_PART);
+
+/** The part with `key` of `scope` set to `value`, or without `key` when `value` is undefined. */
+const withSetting = (
+  part: ScopedSettingValues,
+  input: typeof SetSettingInput.Type,
+): ScopedSettingValues => {
+  const { [input.key]: _old, ...rest } = part[input.scope];
+  return {
+    ...part,
+    [input.scope]: input.value === undefined ? rest : { ...rest, [input.key]: input.value },
+  };
+};
 
 /**
  * What T3 keeps in its machine plugin state (`<placeId>/t3`). kitshn stores it and never reads it.
@@ -176,10 +211,6 @@ export class KitshnProvider extends Context.Service<
     readonly linkSocket: Effect.Effect<string | null>;
     /** The connection now, then each change. */
     readonly connection: Stream.Stream<KitshnConnectionStatus>;
-    /** Replaces this machine's part of the T3 settings in the machine plugin state. */
-    readonly setSettings: (
-      settings: unknown,
-    ) => Effect.Effect<void, KitshnConnection.KitshnRequestError>;
     /** Replaces the shared part of the T3 settings in the shared plugin state. */
     readonly setSharedSettings: (
       settings: unknown,
@@ -281,12 +312,14 @@ const make = Effect.gen(function* () {
   const commands: ReadonlyArray<KitshnCommand> = COMMANDS.filter((command) =>
     host.supportedCommands({ desktopConnected: false }).includes(command.input._tag),
   );
-  const ops = [...commands.map(({ op }) => op), SET_UPDATE_CHANNEL_OP].map((name) => ({
-    name,
-    mode: "call" as const,
-    // Like the v2 app card (K-719), the server commands need the owner's level.
-    level: "control" as const,
-  }));
+  const ops = [...commands.map(({ op }) => op), SET_UPDATE_CHANNEL_OP, SET_SETTING_OP].map(
+    (name) => ({
+      name,
+      mode: "call" as const,
+      // Like the v2 app card (K-719), the server commands need the owner's level.
+      level: "control" as const,
+    }),
+  );
 
   /**
    * Writes one plugin state with `update`, from the last pushed state. With no push yet, the
@@ -470,6 +503,28 @@ const make = Effect.gen(function* () {
         event.id,
         saved._tag === "Success"
           ? { ok: true, data: { channel: input.value.channel } }
+          : { ok: false, error: saved.failure.message },
+      );
+    }
+    if (event.op === SET_SETTING_OP) {
+      const input = decodeSetSettingInput(event.input);
+      if (Option.isNone(input)) {
+        return yield* live.answerOp(event.id, { ok: false, error: SET_SETTING_USAGE });
+      }
+      const { scope, key } = input.value;
+      const current = settingsPart((yield* SubscriptionRef.get(pluginState))?.value.settings);
+      const problem = settingChangeProblem(input.value, current[scope]);
+      if (problem !== null) {
+        return yield* live.answerOp(event.id, { ok: false, error: problem });
+      }
+      const saved = yield* writePluginState((current) => ({
+        ...current,
+        settings: withSetting(settingsPart(current.settings), input.value),
+      })).pipe(Effect.result);
+      return yield* live.answerOp(
+        event.id,
+        saved._tag === "Success"
+          ? { ok: true, data: { scope, key } }
           : { ok: false, error: saved.failure.message },
       );
     }
@@ -683,9 +738,6 @@ const make = Effect.gen(function* () {
     state: SubscriptionRef.changes(providerState),
     connection: SubscriptionRef.changes(connection),
     linkSocket: Ref.get(linkSocket),
-    setSettings: Effect.fn("KitshnProvider.setSettings")(function* (settings) {
-      yield* writePluginState((current) => ({ ...current, settings }));
-    }),
     setSharedSettings: Effect.fn("KitshnProvider.setSharedSettings")(function* (settings) {
       yield* writeState("shared", sharedState, EMPTY_SHARED_STATE, (current) => ({
         ...current,

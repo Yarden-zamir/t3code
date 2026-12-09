@@ -14,10 +14,9 @@ import {
   exchangeDeviceInvite,
   parseDeviceInvite,
   readDeviceMachines,
-  DEVICE_INVITES_NEED_KITSHN_3,
-  DEVICE_INVITES_SUPPORTED,
 } from "@t3tools/client-runtime/fork/deviceInvite";
 import type { CloudflareAccessServiceToken } from "@t3tools/client-runtime/connection";
+import { movedKitshnUrl } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
@@ -94,10 +93,13 @@ function useDeviceSteps() {
   const saveRequestHeaders = useAtomCommand(saveRequestHeadersAtom, { reportFailure: false });
   const removeEnvironment = useAtomCommand(environmentCatalog.remove, { reportFailure: false });
 
-  const tokenOf = async (origin: string) => {
+  /** The saved token of `origin`, or null when it has none. Throws when the headers do not read. */
+  const savedToken = async (origin: string) => {
     const current = await readRequestHeaders(origin);
-    return current._tag === "Success" ? cloudflareAccessServiceToken(current.value) : null;
+    if (current._tag === "Failure") throw new Error(`Could not read the headers of ${origin}.`);
+    return cloudflareAccessServiceToken(current.value);
   };
+  const tokenOf = (origin: string) => savedToken(origin).catch(() => null);
   const saveToken = async (origin: string, token: CloudflareAccessServiceToken | null) => {
     const current = await readRequestHeaders(origin);
     if (current._tag === "Failure") throw new Error(`Could not read the headers of ${origin}.`);
@@ -117,7 +119,29 @@ function useDeviceSteps() {
     pairFailures.set(origin, { count: (pairFailures.get(origin)?.count ?? 0) + 1, atMs: nowMs });
     throw error instanceof Error ? error : new Error(String(error));
   };
-  return { tokenOf, saveToken, pair, removeEnvironment };
+  return { savedToken, tokenOf, saveToken, pair, removeEnvironment };
+}
+
+/**
+ * K-1209: moves a client saved on the old `kit.<zone>` host, with its token, to `kitshn.<zone>`.
+ * A failed read or save throws before the old token goes, so the next sync tries again.
+ */
+async function movedClient(
+  client: typeof DeviceClient.Type,
+  steps: Pick<ReturnType<typeof useDeviceSteps>, "savedToken" | "saveToken">,
+): Promise<typeof DeviceClient.Type> {
+  const machinesUrl = movedKitshnUrl(client.machinesUrl);
+  const from = requestHeaderOrigin(client.machinesUrl);
+  const to = requestHeaderOrigin(machinesUrl);
+  if (machinesUrl === client.machinesUrl || from === null || to === null) return client;
+  const token = await steps.savedToken(from);
+  if (token !== null) {
+    await steps.saveToken(to, token);
+    await steps.saveToken(from, null);
+  }
+  const moved = { ...client, machinesUrl };
+  globalThis.localStorage.setItem(CLIENT_KEY, JSON.stringify(moved));
+  return moved;
 }
 
 /** The join of Settings > Machines; the `t3code://join-device` link runs the same. */
@@ -131,7 +155,6 @@ export function useJoinWithDeviceInvite() {
         message: "Paste a kitshn device invite link: https://<kitshn>/join/device#code=…",
       };
     }
-    if (!DEVICE_INVITES_SUPPORTED) return { joined: false, message: DEVICE_INVITES_NEED_KITSHN_3 };
     const managed = readManaged();
     const result = await enrollWithDeviceInvite(invite, {
       exchange: (next) => exchangeDeviceInvite(next, desktopDeviceName(), desktopTransport),
@@ -181,7 +204,6 @@ export function DeviceInviteSettingsRow() {
     <SettingsRow
       title="Join with a device invite"
       description={
-        (DEVICE_INVITES_SUPPORTED ? null : DEVICE_INVITES_NEED_KITSHN_3) ??
         message ??
         'Add this desktop app on the kitshn map with "Add device", then paste the invite link here. Each T3 machine that kitshn shares with it becomes an environment.'
       }
@@ -190,15 +212,11 @@ export function DeviceInviteSettingsRow() {
           <Input
             aria-label="kitshn device invite"
             value={text}
-            disabled={pending || !DEVICE_INVITES_SUPPORTED}
+            disabled={pending}
             onChange={(event) => setText(event.target.value)}
-            placeholder="https://kit…/join/device#code=…"
+            placeholder="https://kitshn…/join/device#code=…"
           />
-          <Button
-            size="sm"
-            disabled={pending || !DEVICE_INVITES_SUPPORTED || text.trim() === ""}
-            onClick={() => void join()}
-          >
+          <Button size="sm" disabled={pending || text.trim() === ""} onClick={() => void join()}>
             Join
           </Button>
         </div>
@@ -249,7 +267,8 @@ export function DesktopDeviceMachines() {
   };
 
   const syncList = async (nowMs: number) => {
-    const client = readClient();
+    const stored = readClient();
+    const client = stored === null ? null : await movedClient(stored, steps);
     const listOrigin = client === null ? null : requestHeaderOrigin(client.machinesUrl);
     // Until the server knows its kitshn id, its own card could look like another machine.
     if (client === null || listOrigin === null || ownMachineId === null) return;
