@@ -28,7 +28,7 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 - **[Thread mentions across machines](docs/fork/features.md#thread-mentions-across-machines):** the `@` menu lists the threads of linked machines, and agents read them there.
 - **[Settings and theme sync](docs/fork/features.md#settings-and-theme-sync):** the shared part of the settings, themes and keybindings syncs across machines through the shared kitshn plugin state, and each machine keeps its own part in its machine state.
 - **[Settings > Machines](docs/fork/features.md#settings--machines):** how to join, the kitshn settings of the environment, and the state of the kitshn connection.
-- **[Device invites](docs/fork/features.md#device-invites):** a phone or the desktop app joins kitshn with its own device token from a one-time link. Off until kitshn 3 lists T3 machines for a device.
+- **[Device invites](docs/fork/features.md#device-invites):** a phone or the desktop app joins kitshn with its own device token from a one-time link.
 - **[Machines panel](docs/fork/features.md#machines-panel):** the right panel of a thread lists the machines that the kitshn links reach.
 
 **Updates and releases**

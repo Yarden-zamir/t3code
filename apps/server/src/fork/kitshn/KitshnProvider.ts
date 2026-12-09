@@ -5,7 +5,6 @@
  * later; without kitshn the server behaves as upstream.
  */
 import {
-  isMachineLocalSetting,
   type MachineCommandInput,
   ScopedSettingValues,
   SettingScope,
@@ -38,6 +37,7 @@ import * as MachineHost from "../machineMap/MachineHost.ts";
 import { redactSecretsInText } from "../redactUrlSecrets.ts";
 import * as KitshnConnection from "./KitshnConnection.ts";
 import { APP_CARD_KIND } from "./kitshnGrantRules.ts";
+import { settingChangeProblem } from "./kitshnSettingRules.ts";
 
 /** The switch that keeps this server off kitshn. */
 const KITSHN_SWITCH_ENV = "T3CODE_KITSHN";
@@ -211,10 +211,6 @@ export class KitshnProvider extends Context.Service<
     readonly linkSocket: Effect.Effect<string | null>;
     /** The connection now, then each change. */
     readonly connection: Stream.Stream<KitshnConnectionStatus>;
-    /** Replaces this machine's part of the T3 settings in the machine plugin state. */
-    readonly setSettings: (
-      settings: unknown,
-    ) => Effect.Effect<void, KitshnConnection.KitshnRequestError>;
     /** Replaces the shared part of the T3 settings in the shared plugin state. */
     readonly setSharedSettings: (
       settings: unknown,
@@ -516,11 +512,10 @@ const make = Effect.gen(function* () {
         return yield* live.answerOp(event.id, { ok: false, error: SET_SETTING_USAGE });
       }
       const { scope, key } = input.value;
-      if (isMachineLocalSetting(scope, key)) {
-        return yield* live.answerOp(event.id, {
-          ok: false,
-          error: `${key} belongs to one machine and is not set through kitshn.`,
-        });
+      const current = settingsPart((yield* SubscriptionRef.get(pluginState))?.value.settings);
+      const problem = settingChangeProblem(input.value, current[scope]);
+      if (problem !== null) {
+        return yield* live.answerOp(event.id, { ok: false, error: problem });
       }
       const saved = yield* writePluginState((current) => ({
         ...current,
@@ -743,9 +738,6 @@ const make = Effect.gen(function* () {
     state: SubscriptionRef.changes(providerState),
     connection: SubscriptionRef.changes(connection),
     linkSocket: Ref.get(linkSocket),
-    setSettings: Effect.fn("KitshnProvider.setSettings")(function* (settings) {
-      yield* writePluginState((current) => ({ ...current, settings }));
-    }),
     setSharedSettings: Effect.fn("KitshnProvider.setSharedSettings")(function* (settings) {
       yield* writeState("shared", sharedState, EMPTY_SHARED_STATE, (current) => ({
         ...current,

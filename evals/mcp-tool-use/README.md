@@ -394,7 +394,16 @@ Passes per case, main's fork tool text → the shorter text with the kitshn gate
 | watch-issue-ends-turn              | 3/3 → 3/3  | 3/3 → 3/3 |
 | watch-issue-wake-no-rewatch        | 3/3 → 3/3  | 3/3 → 3/3 |
 
-The `machine_exec` tool is gone: kitshn runs commands on other machines. The kitshn instruction line, shown only while kitshn is registered, now names `kitshn run`. On 2026-12-09, `kitshn-run-right-machine`, `kitshn-run-refused-level` and `kitshn-run-waiting-ask` passed 3/3 on Sonnet 5.5 and 3/3 on Opus 5.5.
+The `machine_exec` tool is gone: kitshn runs commands on other machines. The kitshn instruction line, shown only while kitshn is registered, now names `kitshn run`. The line also names `kitshn ops`, and `t3_environment_preferences_update` names `kitshn op t3.set_setting` for any other setting. On 2026-12-09, 3 samples per cell:
+
+| Case                            | Sonnet 5.5 | Opus 5.5 |
+| ------------------------------- | ---------- | -------- |
+| kitshn-run-right-machine        | 3/3        | 3/3      |
+| kitshn-run-refused-level        | 6/6        | 5/6      |
+| kitshn-run-waiting-ask          | 3/3        | 3/3      |
+| kitshn-set-setting-this-machine | 3/3        | 2/3      |
+
+Without the sentence in `t3_environment_preferences_update`, `kitshn-set-setting-this-machine` passed 0/3 on Sonnet and 1/3 on Opus: agents looked for the setting in that tool. `kitshn-run-refused-level` ran twice. Its Opus failure took a `kitshn df` op that the shell simulator made up. The `kitshn-set-setting-this-machine` Opus failure found `t3.set_setting`, then read `settings.json` before it ran out of steps.
 
 On 2026-12-04 the kitshn gate took 7 names out of the deferred tool list of a thread without kitshn; it takes 2 now, `kitshn_publish` and `kitshn_address`. On Sonnet 5.5 the 7-name gate changed two upstream cases. Upstream's own text ran in the same runner on 2026-12-04.
 

@@ -1,7 +1,7 @@
 /**
  * Fork: agents publish files and folders of their workspace to kitshn 3 (K-1116, K-1123) and
  * change the address of a card (K-1120). Each step is a `kitshn op` that runs as the thread:
- * `card.create` in the Private room, `files.publish` with the bytes, `card.set_public` and
+ * `card.create` in the Private room, `files.publish` with the bytes, `wire.set` for `everyone` and
  * `card.set_data` (kitshn packages/edge/src/v3/plugins/files.ts).
  */
 import { type ThreadId, TrimmedNonEmptyString } from "@t3tools/contracts";
@@ -20,6 +20,8 @@ import * as KitshnCli from "./KitshnCli.ts";
 
 /** The room of a new card: the Private room of kitshn, which only the owner sees. */
 const PRIVATE_ROOM_ID = "private";
+/** kitshn's built-in Member for anyone, signed in or not: a `view` Wire makes a card public. */
+const EVERYONE_MEMBER_ID = "everyone";
 /**
  * Known limit: a folder publishes one `files.publish` call per file. Revisit when kitshn takes a
  * folder in one call.
@@ -257,7 +259,17 @@ const make = Effect.gen(function* () {
             ),
           )).cardId;
           if (input.public === true) {
-            yield* op(threadId, "card.set_public", { cardId, public: true });
+            yield* op(threadId, "wire.set", {
+              wireId: null,
+              targetKind: "card",
+              targetId: cardId,
+              who: EVERYONE_MEMBER_ID,
+              level: "view",
+              ops: null,
+              needsPasskey: false,
+              asks: null,
+              endsAt: null,
+            });
           }
         } else if (input.hostname !== undefined) {
           yield* op(threadId, "card.set_data", { cardId, data: { hostname: input.hostname } });

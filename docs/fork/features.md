@@ -182,8 +182,6 @@ Settings > Machines shows how to join this machine to kitshn, and the kitshn set
 
 ### Device invites
 
-🔴 **Needs kitshn 3 support:** device invites are off. The invite and machine list routes of kitshn (`/join/device`, `/device/machines`) still list only kitshn 2 `t3.app` cards, and a T3 server on kitshn 3 makes a `t3-app` card. The desktop row, the `t3code://join-device` link and the phone paste show "Device invites need kitshn 3 support", and neither the desktop app nor the phone reads the machine list. A phone does not pair again by itself, and Settings > Fork has no App token section. Revisit when kitshn 3 lists `t3-app` cards for a device. The text below describes the feature as it works on kitshn 2.
-
 A phone or a desktop app joins kitshn with its own device token (K-1601). On the kitshn map, "Add device" gives a one-time link `https://<kitshn>/join/device#code=…`. It works once and expires after 15 minutes.
 
 - **Phone:** scan the link in Add environment, or paste it in Address.
@@ -376,7 +374,7 @@ A thread can watch a linked issue, as it can watch a pull request. T3 wakes the 
 Agents publish a file or a folder of their workspace to kitshn with `kitshn_publish`, and give a card a new hostname with `kitshn_address`. Each step is a `kitshn op` that runs as the calling thread, with an attestation of that thread in the group `agents`, so kitshn applies the grants of that thread (kitshn `packages/edge/src/v3/plugins/files.ts`).
 
 - **Setting:** none in T3. Join the machine to kitshn 3, and give the thread (`<placeId>/t3:thread-<threadId>`) the level control on the Private room.
-- **Steps:** `card.create` makes a `file` card (one file) or a `site` card (a folder, or a `.html` file as its `index.html`) in the Private room. `card.set_public` follows when `public` is true. `files.publish` sends each file with `--body`. With `card`, the call replaces the bytes of that card, and `hostname` sets its new hostname with `card.set_data`.
+- **Steps:** `card.create` makes a `file` card (one file) or a `site` card (a folder, or a `.html` file as its `index.html`) in the Private room. When `public` is true, `wire.set` gives the built-in Member `everyone` the level view on the card. `files.publish` sends each file with `--body`. With `card`, the call replaces the bytes of that card, and `hostname` sets its new hostname with `card.set_data`.
 - **Who can:** a live full-access thread on this machine. An agent on another machine cannot.
 - `path` is relative to the worktree of the thread, or its project folder. The tool refuses a path outside that folder after links resolve, and a path in a dot folder or to a dot file. A folder skips its dot paths.
 - **Approval:** when kitshn makes an Ask, the step does not run, and no step after it runs. The tool returns `{outcome: "waiting", askId, card, message}`. After the approval, the agent calls the tool again, with `card` when a card exists.

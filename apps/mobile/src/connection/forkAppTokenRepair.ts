@@ -13,10 +13,7 @@ import {
   requestHeaderOrigin,
   routeHttpBaseUrl,
 } from "@t3tools/client-runtime/connection";
-import {
-  DEVICE_INVITES_SUPPORTED,
-  readDeviceMachines,
-} from "@t3tools/client-runtime/fork/deviceInvite";
+import { readDeviceMachines } from "@t3tools/client-runtime/fork/deviceInvite";
 import { deviceMachinesUrl, type EnvironmentId, movedKitshnUrl } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -104,6 +101,22 @@ const adoptKitshnToken = Effect.fn("mobile.appTokenRepair.adoptKitshnToken")(fun
   }
 });
 
+/**
+ * K-1209: drops the token rule of the old `kitshn` host `kit.<zone>` once its list moved to
+ * `kitshn.<zone>` and `adoptKitshnToken` saved the token there.
+ */
+const dropMovedKitshnHeaders = Effect.fn("mobile.appTokenRepair.dropMovedKitshnHeaders")(function* (
+  savedUrl: string,
+  machinesUrl: string,
+) {
+  const oldOrigin = requestHeaderOrigin(savedUrl);
+  if (savedUrl === machinesUrl || movedKitshnUrl(savedUrl) !== machinesUrl || oldOrigin === null) {
+    return;
+  }
+  const store = yield* RequestHeaderStore;
+  yield* store.set(oldOrigin, []).pipe(Effect.ignore);
+});
+
 /** The machine origin of each saved environment with a bearer route. */
 function bearerOrigin(entry: ConnectionCatalogEntry): string | null {
   for (const route of connectionRoutes(entry)) {
@@ -142,8 +155,6 @@ function disabledByRepair(): ReadonlySet<EnvironmentId> {
 
 export const layer = Layer.effectDiscard(
   Effect.gen(function* () {
-    // The repair reads the device machine list of kitshn, which needs kitshn 3 support.
-    if (!DEVICE_INVITES_SUPPORTED) return;
     const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
     const onboarding = yield* ConnectionOnboarding.ConnectionOnboarding;
     const syncRequests = yield* Queue.sliding<void>(1);
@@ -208,7 +219,10 @@ export const layer = Layer.effectDiscard(
       }
       const token = portal.token.clientId;
       tokenClientId = token;
-      if (portal.machines.length > 0) yield* adoptKitshnToken(portal);
+      if (portal.machines.length > 0) {
+        yield* adoptKitshnToken(portal);
+        if (saved !== null) yield* dropMovedKitshnHeaders(saved.machinesUrl, portal.machinesUrl);
+      }
       if (saved?.machinesUrl !== portal.machinesUrl || saved.clientId !== token) {
         saveMobilePreferencesInBackground({
           appTokenClient: { ...saved, machinesUrl: portal.machinesUrl, clientId: token },

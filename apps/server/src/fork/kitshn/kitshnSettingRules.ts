@@ -1,0 +1,50 @@
+/**
+ * Fork: the checks of `kitshn op t3.set_setting` (K-709). A value goes into the machine part only
+ * when this server and its clients would apply it, so a typo or a bad value fails at once instead
+ * of a warning at apply time.
+ */
+import {
+  ClientSettingsPatch,
+  isMachineLocalSetting,
+  KEYBINDINGS_SETTING_KEY,
+  type SettingScope,
+  ServerSettingsPatch,
+} from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
+
+import { keybindingsProblem } from "../machineMap/keybindingSync.ts";
+import { THEME_SETTING_KEYS, themeSettingProblem } from "../machineMap/themeSync.ts";
+
+const decodeServerPatch = Schema.decodeUnknownExit(ServerSettingsPatch);
+const isServerPatch = (patch: unknown) => decodeServerPatch(patch)._tag === "Success";
+const isClientPatch = Schema.is(ClientSettingsPatch);
+
+interface SettingChange {
+  readonly scope: SettingScope;
+  readonly key: string;
+  /** Undefined clears the key. */
+  readonly value?: unknown;
+}
+
+/** Why `change` cannot go into the machine part `part`, or null when it can. */
+export const settingChangeProblem = (
+  change: SettingChange,
+  part: Readonly<Record<string, unknown>>,
+): string | null => {
+  const { scope, key, value } = change;
+  if (isMachineLocalSetting(scope, key)) {
+    return `${key} belongs to one machine and is not set through kitshn.`;
+  }
+  // A clear needs no known key, so a value of a removed setting can still go.
+  if (value === undefined) {
+    return Object.hasOwn(part, key) ? null : `${key} is not set in the ${scope} part.`;
+  }
+  if (scope === "client") {
+    if (!Object.hasOwn(ClientSettingsPatch.fields, key)) return `${key} is not a client setting.`;
+    return isClientPatch({ [key]: value }) ? null : `${key} does not take this value.`;
+  }
+  if (key === KEYBINDINGS_SETTING_KEY) return keybindingsProblem(value);
+  if (THEME_SETTING_KEYS.has(key)) return themeSettingProblem(key, value);
+  if (!Object.hasOwn(ServerSettingsPatch.fields, key)) return `${key} is not a server setting.`;
+  return isServerPatch({ [key]: value }) ? null : `${key} does not take this value.`;
+};

@@ -98,6 +98,12 @@ const syncOnFor = (
   return typeof sync === "boolean" ? sync : syncOn(current);
 };
 
+/** Why a `keybindings` value cannot apply, or null. The apply path checks the same. */
+export const keybindingsProblem = (value: unknown): string | null =>
+  decodeSyncedKeybindings(value)._tag === "Failure"
+    ? "keybindings is a list of rules with key and command."
+    : null;
+
 /**
  * Writes the desired `keybindings` value into the file only when it differs from the previous
  * desired value, so a default rule from start stays and reports as the machine's value (MM-404).
