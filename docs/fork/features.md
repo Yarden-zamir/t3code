@@ -31,7 +31,7 @@ Upstream guest links ([Guest links](../user/guest-links.md)) need T3 Connect, an
 
 - **Setting:** the upstream beta `guestSharingEnabled` (off by default), Settings > Labs > Guest links. The tunnel address is `T3CODE_TUNNEL_PAIRING_URL`.
 - **Works on:** server. The guest uses any browser. The owner creates links from web, desktop and mobile, as upstream.
-- 🔴 **Needs kitshn 3 support:** on kitshn 2, a person with a kitshn grant on the `t3.thread` card of a shared thread opened it through Cloudflare Access without the guest link. On kitshn 3, the Access app of the T3 site lets in only the holders of a grant on the `t3-app` card, so this server makes no thread cards and only the guest link opens a shared thread. Revisit when kitshn 3 lets a grant on a second card pass the Access app of a site.
+- 🔴 **Needs kitshn 3 support:** on kitshn 2, a person with a kitshn grant on the `t3.thread` card of a shared thread opened it through Cloudflare Access without the guest link. On kitshn 3, the Access app of the T3 site lets in only the holders of a grant on the T3 card, so this server makes no thread cards and only the guest link opens a shared thread. Revisit when kitshn 3 lets a grant on a second card pass the Access app of a site.
 - **Limits:** the tunnel host must let guests reach the guest paths. See [Guest links through Cloudflare Access](operations.md#guest-links-through-cloudflare-access). When T3 Connect starts to serve the machine, links on the tunnel host stop working, because each guest request must match the current host. Revisit when upstream guest links accept a host other than T3 Connect.
 
 ### Trusted sibling environments
@@ -94,11 +94,11 @@ kitshn connects the T3 machines of the owner. Each T3 server is the plugin `t3` 
 - **Join:** on the machine, run `kitshn join <code> --server <address>`. "Add machine" on kitshn gives the code. Agents cannot join.
 - **Works on:** server, web, desktop and mobile.
 - **Reference:** agents use [fork-agents.md](../fork-agents.md).
-- 🔴 **Breaking:** T3 speaks only kitshn 3 (`plugins.sock`, protocol 3.0.0). A machine with a kitshn 2 daemon has no kitshn features. The kitshn 2 cards of T3 (`t3.app`, `t3.thread`, `t3.settings`) stay on kitshn after the update; the owner deletes them by hand.
+- 🔴 **Breaking:** T3 speaks only kitshn 3 (`plugins.sock`, protocol 3.0.0) with card capabilities, so an older kitshn 3 refuses its card. A machine with a kitshn 2 daemon has no kitshn features. The kitshn 2 cards of T3 (`t3.app`, `t3.thread`, `t3.settings`) stay on kitshn after the update; the owner deletes them by hand.
 
 ### Cards
 
-The server keeps one card on kitshn: `t3-app`, "T3 on <machine>", with its status and version. It creates the card as a bare plugin card: in the Private room of its machine, not public, with no grant needed. It keeps the card id in its kitshn plugin state, and makes a new card when the owner deletes it.
+The server keeps one card on kitshn, "T3 on <machine>". Its capability `external:t3` holds its status, version and address. It creates the card as a bare plugin card: in the Private room of its machine, not public, with no grant needed. It keeps the card id in its kitshn plugin state, and makes a new card when the owner deletes it.
 
 - **Ops:** `t3.restart_server`, `t3.install_update` (when idle), `t3.stop_all_agents`, `t3.pause_scheduled_tasks`, `t3.collect_diagnostics` and `t3.set_update_channel` (`{"cardId", "channel": "nightly" | "daily"}`, see [Fork releases](#fork-releases)). Each op needs the level control. Call one with `kitshn op <op> '{"cardId":"<place card>"}'`.
 - **Limits:** the card body refreshes every 15 seconds, and kitshn gets it again only when it changed.
@@ -106,14 +106,14 @@ The server keeps one card on kitshn: `t3-app`, "T3 on <machine>", with its statu
 
 ### T3 site
 
-The server exposes its `t3-app` card on `t3-<machine name>.<zone>` through the tunnel of kitshn. kitshn makes the DNS record and the Cloudflare Access app of the card. The site is the address for Access logins (see [Access from kitshn](#access-from-kitshn)), for the links of other machines, and for webhook URLs of scheduled tasks on a machine without T3 Connect.
+The server exposes its T3 card on `t3-<machine name>.<zone>` through the tunnel of kitshn. kitshn makes the DNS record and the Cloudflare Access app of the card. The site is the address for Access logins (see [Access from kitshn](#access-from-kitshn)), for the links of other machines, and for webhook URLs of scheduled tasks on a machine without T3 Connect.
 
 - **Limits:** two machines with the same name get the same hostname. kitshn keeps the first exposure and drops the other, and T3 does not hear of it. Revisit when kitshn names a hostname for a plugin card or reports the kept exposures.
 - **Limits:** the tunnel reaches `localhost:<port>` of the server. A server that listens only on another address is not reachable.
 
 ### MCP OAuth address
 
-An MCP client that signs in with OAuth, such as the Codex app on a phone, cannot do the Cloudflare Access login. With this setting on, kitshn also exposes the `t3-app` card on `t3-<machine name>-mcp.<zone>`, with the same port and the same card grants. The site hostname stays the address of the machine for other machines and for Access logins. Add the second address to the client as `https://t3-<machine name>-mcp.<zone>/mcp`.
+An MCP client that signs in with OAuth, such as the Codex app on a phone, cannot do the Cloudflare Access login. With this setting on, kitshn also exposes the T3 card on `t3-<machine name>-mcp.<zone>`, with the same port and the same card grants. The site hostname stays the address of the machine for other machines and for Access logins. Add the second address to the client as `https://t3-<machine name>-mcp.<zone>/mcp`.
 
 - **Setting:** `kitshnMcpOAuthAddress` (server setting, off by default, local to each machine). Settings > Machines > kitshn > "MCP OAuth address". Agents call `t3_environment_preferences_update` with `kitshnMcpOAuthAddress: true`. Off removes the second exposure.
 - **Setup:** kitshn puts an Access app in front of the second hostname too, and kitshn 3 has no bypass paths on an exposure. Set up the Cloudflare Access bypass for these paths of the second hostname yourself: `/mcp`, `/oauth/mcp/register`, `/oauth/mcp/token`, `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource/mcp`. Do not change the Access app that kitshn made, because kitshn overwrites it.
@@ -121,7 +121,7 @@ An MCP client that signs in with OAuth, such as the Codex app on a phone, cannot
 
 ### Access from kitshn
 
-The kitshn grants on the `t3-app` card decide who gets in through Cloudflare Access: people, device tokens and other machines. For each new visitor, the server asks the daemon `check` at control, then use, then view. The first allowed level is the visitor's. View gives `read`, use gives `standard` and control gives `admin`.
+The kitshn grants on the T3 card decide who gets in through Cloudflare Access: people, device tokens and other machines. For each new visitor, the server asks the daemon `check` at control, then use, then view. The first allowed level is the visitor's. View gives `read`, use gives `standard` and control gives `admin`.
 
 - A grant that drops ends the sessions that it no longer allows. A session whose Access token only expired stays; its next request brings a new token.
 - **Limits:** while the kitshn daemon is down, new visitors are refused. Open sessions keep working until their answer ends, at the latest 24 hours after kitshn's last answer, because `check` gives no end time.
@@ -137,11 +137,11 @@ Use the kitshn name of the machine as the server environment name.
 
 A kitshn link makes another machine a linked environment. Agents pass its `environmentId` to the T3 tools, for example `t3_thread_list`, `t3_thread_launch` or `delegate_task` with `target.environmentId`. `t3_environment_links` lists the linked machines. A delegated task runs on the other machine and wakes the parent thread when it ends.
 
-- **Setting:** on kitshn, the owner gives this machine a grant on the `t3-app` card of the other machine.
+- **Setting:** on kitshn, the owner gives this machine a grant on the T3 card of the other machine.
 - **Access:** the level of that grant gives the access of the link: view is read-only, use is auto and control is full access. Each call carries the limits of the calling thread. The other machine applies the narrower of those and its own grant.
 - **Manual links:** `t3 environment link` and `t3 environment unlink` refuse. Settings > Environments shows the kitshn links read-only.
 - **Limits:** a call goes through `link.sock` of the kitshn daemon: `/<cardId>/<path>` reaches the address of that card.
-- Only `t3-app` cards become links. A reached card of another kind, or a peer without a level, is not a link.
+- Only cards with `external:t3` become links. Another reached card, or a peer without a level, is not a link.
 
 ### Commands on other machines
 
@@ -176,7 +176,7 @@ kitshn keeps a shared plugin state for all machines and one plugin state for eac
 
 Settings > Machines shows how to join this machine to kitshn, and the kitshn settings of the selected environment. It also shows the kitshn connection: connected, connecting with the last error, or off with the reason, and the reached machines and link proxy. `kitshn state` and `kitshn status` give agents the kitshn side.
 
-- A notice shows when kitshn refused the `t3-app` card.
+- A notice shows when kitshn refused the T3 card.
 - `T3CODE_KITSHN=off` in the server environment keeps a server off kitshn. A dev server never registers. Only one T3 server of a machine registers; the daemon refuses a second one.
 - The desktop app has "Join with a device invite". It needs kitshn 3 support, see [Device invites](#device-invites).
 
@@ -187,7 +187,7 @@ A phone or a desktop app joins kitshn with its own device token (K-1601). On the
 - **Phone:** scan the link in Add environment, or paste it in Address.
 - **Desktop:** on the kitshn invite page, press "Open in T3 Code desktop (fork)" and confirm the kitshn host. Or paste the link in Settings > Machines > "Join with a device invite". The desktop app never uses the machine token of the kitshn daemon.
 - Cloudflare Access refuses the CORS preflight of the app's requests to these machines. The desktop main process answers the preflight itself, only for the app's own page and for origins with request headers. The real request still goes through Access with the token.
-- The app keeps only the `t3.app` cards that the token opens, and pairs with each machine. It reads the list at start, when it comes back to the foreground, and on Settings > Fork > App token > Refresh machines (phone). The desktop app also reads it at most every 5 minutes while its window is visible, never while it is hidden, adds each new machine as an environment, and removes an environment that it added when the list drops the machine.
+- The app keeps only the cards with `external:t3` that the token opens, and pairs with each machine. It reads the list at start, when it comes back to the foreground, and on Settings > Fork > App token > Refresh machines (phone). The desktop app also reads it at most every 5 minutes while its window is visible, never while it is hidden, adds each new machine as an environment, and removes an environment that it added when the list drops the machine.
 - A refused machine pairs again with a backoff, because Access can take some seconds to accept a new token. On the desktop app, the first pairing after a join runs at once. A retry runs only with a list read, and waits at least 5 minutes after a failure, at most 10. The app does not contact a machine that the list shows offline.
 - An empty or refused list disables or removes no saved machine. The machine shows the reason instead.
 - If kitshn is paused (423), Cloudflare refused the new token (502), or kitshn has no Cloudflare API token (503), the invite stays: try it again. A lost answer uses the invite up, so ask the owner for a new one.
@@ -374,7 +374,7 @@ A thread can watch a linked issue, as it can watch a pull request. T3 wakes the 
 Agents publish a file or a folder of their workspace to kitshn with `kitshn_publish`, and give a card a new hostname with `kitshn_address`. Each step is a `kitshn op` that runs as the calling thread, with an attestation of that thread in the group `agents`, so kitshn applies the grants of that thread (kitshn `packages/edge/src/v3/plugins/files.ts`).
 
 - **Setting:** none in T3. Join the machine to kitshn 3, and give the thread (`<placeId>/t3:thread-<threadId>`) the level control on the Private room.
-- **Steps:** `card.create` makes a `file` card (one file) or a `site` card (a folder, or a `.html` file as its `index.html`) in the Private room. When `public` is true, `wire.set` gives the built-in Member `everyone` the level view on the card. `files.publish` sends each file with `--body`. With `card`, the call replaces the bytes of that card, and `hostname` sets its new hostname with `card.set_data`.
+- **Steps:** `card.create` makes a card with a `file` workload (one file) or a `site` workload (a folder, or a `.html` file as its `index.html`) in the Private room. When `public` is true, `wire.set` gives the built-in Member `everyone` the level view on the card. `files.publish` sends each file with `--body`. With `card`, the call replaces the bytes of that card, and `hostname` sets its new hostname with `card.set_capability` in the workload config that `kitshn state` shows.
 - **Who can:** a live full-access thread on this machine. An agent on another machine cannot.
 - `path` is relative to the worktree of the thread, or its project folder. The tool refuses a path outside that folder after links resolve, and a path in a dot folder or to a dot file. A folder skips its dot paths.
 - **Approval:** when kitshn makes an Ask, the step does not run, and no step after it runs. The tool returns `{outcome: "waiting", askId, card, message}`. After the approval, the agent calls the tool again, with `card` when a card exists.
@@ -391,7 +391,7 @@ The server is the plugin `t3` of the kitshn 3 daemon (kitshn `docs/v3/architectu
 - **Socket:** newline-delimited JSON on `plugins.sock`: `~/Library/Application Support/kitshn/plugins.sock` on macOS, `${XDG_DATA_HOME:-~/.local/share}/kitshn/plugins.sock` on Linux, and the pipe `\\.\pipe\kitshn-plugins` on Windows. `KITSHN_PLUGINS_SOCKET` names another path. The socket has mode 0600, so the server runs as the OS user of the daemon. When the daemon runs as another OS user, set `KITSHN_PLUGINS_SOCKET_GROUP` on the daemon to a group of the T3 user: the daemon then makes a socket with mode 0660 at its own path. Set `KITSHN_PLUGINS_SOCKET` for T3 to that path. The connection error names these steps when T3 may not open the socket.
 - **Start:** join the machine with `kitshn join <code> --server <address>`. The server connects whenever the daemon runs.
 - **Register:** the server registers its ops and reads `linkSocket`, the peers, the machine id, the machine name and the zone from the answer. The daemon pushes `reach-changed`, `grants-changed`, `state` and `op`. Liveness is the socket only: a closed socket ends the connection, and the server connects again after 1, then 5, 10, 20 and 30 seconds.
-- **Card:** the server creates the `t3-app` card with a call-op without subject (`card.create`), and keeps it current with `card.set_data`. When kitshn answers `code: "not-found"`, the server creates the card again. The server exposes the card with `expose`, see [T3 site](#t3-site).
+- **Card:** the server creates its card with a call-op without subject (`card.create` with `external:t3`), and keeps it current with `card.set_capability` and, for the name, `card.set_data`. When kitshn answers `code: "not-found"`, the server creates the card again. The server exposes the card with `expose`, see [T3 site](#t3-site).
 - **State:** the machine state holds the card id, this machine's part of the settings and the update channel. The shared state (`scope: "shared"`) holds the shared part of the settings. A write carries the last revision (`expectedRev`), so two writes never overwrite each other.
 - **Access:** see [Access from kitshn](#access-from-kitshn). Failed session ends wait on disk (`kitshn-grants.json` in the server state dir) and run again, also after a restart.
 - **Agent shells:** each agent session gets `KITSHN_ATTEST_FILE`, the path of an owner-only file (mode 0600) with an attestation of its thread subject `thread-<threadId>` in the group `agents`. The attestation lives 1 hour, and the server writes a new one every 30 minutes. The `kitshn` CLI reads the file on each call and sends it with the machine token, so kitshn sees the leaf `<placeId>/t3:thread-<threadId>` in the Member set `<placeId>/t3:agents`. That leaf has only the grants that the owner gives it, never the grants of the machine. Agents call ops with `kitshn op`, and publish with `kitshn_publish`, see [Publish to kitshn](#publish-to-kitshn).

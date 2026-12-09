@@ -1,6 +1,6 @@
 /**
  * Fork: kitshn access for requests that carry an Access token. The daemon verifies the token and
- * answers from the grant table of this server's `t3-app` card (`check`); T3 never reads the token.
+ * answers from the grant table of this server's T3 card (`check`); T3 never reads the token.
  * Requests without a token keep T3's own auth, and without kitshn the server behaves as upstream.
  */
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- The cache key is a sync hash of the headers.
@@ -117,7 +117,7 @@ export class KitshnGrants extends Context.Service<
       request: HttpServerRequest.HttpServerRequest,
     ) => Effect.Effect<VisitorResult>;
     /**
-     * True when the session holds no scope above the `t3.app` level of the visitor. A grant
+     * True when the session holds no scope above the app level of the visitor. A grant
      * session that passes is tracked, so it ends when its visitor loses that level.
      */
     readonly allowsSession: (

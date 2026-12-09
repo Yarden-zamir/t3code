@@ -16,12 +16,12 @@ const CODE = "0123456789abcdef0123456789abcdef";
 const INVITE = { exchangeUrl: "https://kitshn.example.com/join/device", code: CODE };
 const TOKEN = { clientId: "pixel.access", clientSecret: "secret" };
 
-const machine = (id: string, kind: string) => ({
+const machine = (id: string, capability: string) => ({
   id,
   name: id.toUpperCase(),
   origin: `https://t3-${id}.example.com`,
   card: `${id}-card`,
-  kind,
+  capabilities: [capability],
   level: "use",
 });
 
@@ -29,7 +29,11 @@ const ENROLLED = Schema.decodeSync(ClientEnrollResponse)({
   clientId: "pixel.access",
   name: "Pixel",
   serviceToken: TOKEN,
-  machines: [machine("vps", "t3.app"), machine("vps", "t3.agents"), machine("nas", "site.compose")],
+  machines: [
+    machine("vps", "external:t3"),
+    machine("vps", "external:agents"),
+    machine("nas", "workload"),
+  ],
   machinesUrl: "https://kitshn.example.com/device/machines",
 });
 
@@ -137,11 +141,11 @@ describe("exchangeDeviceInvite answer", () => {
 });
 
 describe("readDeviceMachines", () => {
-  it("keeps only the T3 app cards, of kitshn 3 (t3-app) and of kitshn 2 (t3.app)", async () => {
+  it("keeps only the T3 cards", async () => {
     const list = await readDeviceMachines(
       ENROLLED.machinesUrl,
       TOKEN,
-      answering(json(200, { machines: [machine("mac", "t3-app"), ...ENROLLED.machines] })),
+      answering(json(200, { machines: [machine("mac", "external:t3"), ...ENROLLED.machines] })),
     );
     expect(list).toEqual({
       _tag: "machines",
@@ -161,7 +165,7 @@ describe("readDeviceMachines", () => {
 });
 
 describe("enrollWithDeviceInvite", () => {
-  it("saves the token at the list origin first, and pairs only t3.app machines", async () => {
+  it("saves the token at the list origin first, and pairs only T3 machines", async () => {
     const steps: Array<string> = [];
     const result = await enrollWithDeviceInvite(INVITE, {
       exchange: async () => ENROLLED,

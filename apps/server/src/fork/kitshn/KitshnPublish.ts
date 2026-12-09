@@ -1,8 +1,7 @@
 /**
- * Fork: agents publish files and folders of their workspace to kitshn 3 (K-1116, K-1123) and
- * change the address of a card (K-1120). Each step is a `kitshn op` that runs as the thread:
- * `card.create` in the Private room, `files.publish` with the bytes, `wire.set` for `everyone` and
- * `card.set_data` (kitshn packages/edge/src/v3/plugins/files.ts).
+ * Fork: agents publish workspace files and folders to kitshn 3 (K-1116, K-1123) and change the
+ * address of a card (K-1120). Each step is a `kitshn op` that runs as the thread (kitshn
+ * packages/edge/src/v3/plugins/files.ts).
  */
 import { type ThreadId, TrimmedNonEmptyString } from "@t3tools/contracts";
 import * as Context from "effect/Context";
@@ -96,6 +95,18 @@ const fail = (reason: KitshnPublishError["reason"], message: string) =>
 
 const CreatedCard = Schema.Struct({ cardId: TrimmedNonEmptyString });
 const decodeCreatedCard = Schema.decodeEffect(Schema.fromJsonString(CreatedCard));
+/** The cards of `kitshn state --json`, with the config of each capability. */
+const StateCards = Schema.Struct({
+  cards: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      capabilities: Schema.Record(Schema.String, Schema.Struct({ config: Schema.Unknown })),
+    }),
+  ),
+});
+const decodeStateCards = Schema.decodeEffect(Schema.fromJsonString(StateCards));
+const WorkloadConfig = Schema.Record(Schema.String, Schema.Unknown);
+const decodeWorkloadConfig = Schema.decodeUnknownEffect(WorkloadConfig);
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 
 /** kitshn made an Ask for a step, so that step and the steps after it did not run. */
@@ -127,19 +138,14 @@ const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
 
-  /** Runs `kitshn op <name> <input> [--body <file>]` as the thread, and gives its stdout. */
-  const op = Effect.fn("KitshnPublish.op")(function* (
+  /** Runs `kitshn <args>` as the thread, and gives its stdout. */
+  const run = Effect.fn("KitshnPublish.run")(function* (
     threadId: ThreadId,
     name: string,
-    input: unknown,
-    body?: string,
+    args: ReadonlyArray<string>,
   ) {
-    const json = yield* encodeJson(input).pipe(Effect.orDie);
     const output = yield* cli
-      .run(
-        ["op", name, json, ...(body === undefined ? [] : ["--body", body])],
-        KitshnCli.threadClaim(threadId),
-      )
+      .run(args, KitshnCli.threadClaim(threadId))
       .pipe(Effect.mapError((error) => fail("refused", error.message)));
     if (output.exitCode === KitshnCli.ASKED_EXIT_CODE) {
       return yield* new KitshnAsked({ askId: KitshnCli.askIdOf(output.stderr) ?? "unknown" });
@@ -151,6 +157,48 @@ const make = Effect.gen(function* () {
       );
     }
     return output.stdout;
+  });
+
+  /** Runs `kitshn op <name> <input> [--body <file>]` as the thread, and gives its stdout. */
+  const op = Effect.fn("KitshnPublish.op")(function* (
+    threadId: ThreadId,
+    name: string,
+    input: unknown,
+    body?: string,
+  ) {
+    const json = yield* encodeJson(input).pipe(Effect.orDie);
+    return yield* run(threadId, name, [
+      "op",
+      name,
+      json,
+      ...(body === undefined ? [] : ["--body", body]),
+    ]);
+  });
+
+  /**
+   * `card.set_capability` replaces the whole workload config and kitshn refuses another driver, so
+   * the new hostname goes into the config that the card holds now.
+   */
+  const setHostname = Effect.fn("KitshnPublish.setHostname")(function* (
+    threadId: ThreadId,
+    cardId: string,
+    hostname: string,
+  ) {
+    const stdout = yield* run(threadId, "state", ["state", "--json"]);
+    const state = yield* decodeStateCards(stdout).pipe(
+      Effect.mapError(() => fail("refused", "kitshn state answered with no card list.")),
+    );
+    const workload = state.cards.find((card) => card.id === cardId)?.capabilities["workload"];
+    const config = yield* decodeWorkloadConfig(workload?.config).pipe(
+      Effect.mapError(() =>
+        fail("not_found", `The card ${cardId} is no file or site card that this thread reaches.`),
+      ),
+    );
+    yield* op(threadId, "card.set_capability", {
+      cardId,
+      capability: "workload",
+      config: { ...config, hostname },
+    });
   });
 
   const waiting = (tool: string, askId: string, card: string | null) => ({
@@ -244,13 +292,15 @@ const make = Effect.gen(function* () {
       return yield* Effect.gen(function* () {
         if (cardId === null) {
           const created = yield* op(threadId, "card.create", {
-            kind: kind === "file" ? "file" : "site",
+            name: input.title ?? name,
             roomId: PRIVATE_ROOM_ID,
             placeId: null,
-            body: {
-              hostname: input.hostname ?? null,
-              title: input.title ?? name,
-              ...(kind === "file" ? { name } : {}),
+            capabilities: {
+              workload: {
+                driver: kind === "file" ? "file" : "site",
+                hostname: input.hostname ?? null,
+                ...(kind === "file" ? { name } : {}),
+              },
             },
           });
           cardId = (yield* decodeCreatedCard(created).pipe(
@@ -259,7 +309,7 @@ const make = Effect.gen(function* () {
             ),
           )).cardId;
         } else if (input.hostname !== undefined) {
-          yield* op(threadId, "card.set_data", { cardId, data: { hostname: input.hostname } });
+          yield* setHostname(threadId, cardId, input.hostname);
         }
         for (const upload of uploads) {
           yield* op(
@@ -303,10 +353,7 @@ const make = Effect.gen(function* () {
   // Revisit when kitshn redirects an old hostname.
   const address: KitshnPublish["Service"]["address"] = Effect.fn("KitshnPublish.address")(
     function* (threadId, input) {
-      return yield* op(threadId, "card.set_data", {
-        cardId: input.card,
-        data: { hostname: input.hostname },
-      }).pipe(
+      return yield* setHostname(threadId, input.card, input.hostname).pipe(
         Effect.as({ card: input.card, address: `https://${input.hostname}/` }),
         Effect.catchTags({
           KitshnAsked: (asked) =>
