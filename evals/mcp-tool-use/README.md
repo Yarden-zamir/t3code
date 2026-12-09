@@ -32,8 +32,8 @@ Cases are JSON lines in `cases/`, one file per area. The case schema in `run.ts`
 - `setup`: the fake thread, its `world` (repo, branch, files, PRs, pages), `priorTurns`, and `mocks` for tool results. With `world.backgroundTasks`, `t3_background_wait` answers from T3's own handler and ThreadManagementService, so its result and errors are the checkout's; a prior wait with `"result": "default"` gets that result too.
 - `setup.priorTurns[].toolCalls[].resultFile`: load a repository-relative file as the tool result instead of copying its contents into the case. An empty `prompt` resumes a top-level thread after its last prior tool result without adding a user message. Side-chat and subagent setups require a nonempty prompt.
 - `expect`: the checks, such as `calls`, `callsMustNot`, `maxCalls`, `order`, `shellMust`, `textMust`, `finalTextMust` (the last text, once the turn ended), and `linked`. A call's `args` match partially: `~text` is a case-insensitive substring, `re:` a case-sensitive regex, `"<=N"` / `">=N"` bound a number, `null` matches a missing key, and keys may be dotted paths. For `calls` and `callsMustNot`, `argsAnyOf` accepts any one of its partial argument objects, in addition to `args`. Only `calls` supports `success: true`, which requires a recorded successful result. `distinctCalls` supports only `tool` and `args`. Device cases also use `device` to check every child brief, forbid raw UI commands, bound failed device actions per user turn, and require artifact paths in completed final answers. Secrets cases use `secret` (see [Secrets cases](#secrets-cases)).
-- Text and shell patterns are case-sensitive regexes. A leading `(?i)` makes one case-insensitive. `shellMustNot` also reads commands sent through `machine_exec`; to forbid a local command, use `callsMustNot` on `Bash`.
-- `setup.kitshn`: fork only. A kitshn daemon is registered, so T3 lists the kitshn and machine tools to the thread.
+- Text and shell patterns are case-sensitive regexes. A leading `(?i)` makes one case-insensitive. To forbid only a command that starts the line, use `callsMustNot` on `Bash` with a `re:^…` pattern.
+- `setup.kitshn`: fork only. A kitshn daemon is registered, so T3 lists the kitshn tools and the kitshn instruction line to the thread.
 
 Check that the case builds with `--dry-run --case <id>`. Then run it on the text before your fix, where it must fail, and on the text after, where it must pass.
 
@@ -378,7 +378,7 @@ Limits: the shell is simulated, so a CLI's output is the simulator's reading of 
 
 ## Fork tool cases
 
-`cases/fork-tools.ndjson` covers the fork's own tools: `machine_exec`, `machines_command`, `machines_set_setting`, `kitshn_publish`, `watch_issue`, `unwatch_issue`, `t3_environment_preferences_update` and `t3_provider_instance_update`. The machine and kitshn cases set `setup.kitshn`. All data is authored Acme data.
+`cases/fork-tools.ndjson` covers the fork's own tools and the kitshn instruction line (`kitshn run`): `kitshn_publish`, `watch_issue`, `unwatch_issue`, `t3_environment_preferences_update` and `t3_provider_instance_update`. The kitshn cases set `setup.kitshn`. All data is authored Acme data.
 
 ### Results
 
@@ -389,19 +389,14 @@ Passes per case, main's fork tool text → the shorter text with the kitshn gate
 | env-prefs-block-background-network | 3/3 → 3/3  | 3/3 → 3/3 |
 | env-prefs-overrides-replace-whole  | 3/3 → 3/3  | 3/3 → 3/3 |
 | kitshn-publish-build-folder        | 3/3 → 3/3  | 3/3 → 3/3 |
-| machine-exec-refused-level         | 3/3 → 3/3  | 3/3 → 3/3 |
-| machine-exec-right-machine         | 0/3 → 3/3  | 0/3 → 1/3 |
-| machine-exec-waiting-ask           | 3/3 → 3/3  | 0/3 → 1/3 |
-| machines-command-uses-machine-id   | 2/3 → 3/3  | 3/3 → 3/3 |
-| machines-set-setting-this-machine  | 3/3 → 3/3  | 3/3 → 3/3 |
 | provider-instance-icon-image-file  | 3/3 → 3/3  | 3/3 → 3/3 |
 | unwatch-issue-keeps-link           | 3/3 → 3/3  | 3/3 → 3/3 |
 | watch-issue-ends-turn              | 3/3 → 3/3  | 3/3 → 3/3 |
 | watch-issue-wake-no-rewatch        | 3/3 → 3/3  | 3/3 → 3/3 |
 
-The machine_exec failures ran the command on this machine first (`journalctl`, `systemctl`), before the agent loaded any machine tool. A line in the runtime instructions, shown only while kitshn is registered, fixes them: `machine-exec-right-machine` and `machine-exec-waiting-ask` pass 3/3 on Sonnet 5.5 and 3/3 on Opus 5.5.
+The `machine_exec` tool is gone: kitshn runs commands on other machines. The kitshn instruction line, shown only while kitshn is registered, now names `kitshn run`. On 2026-12-09, `kitshn-run-right-machine`, `kitshn-run-refused-level` and `kitshn-run-waiting-ask` passed 3/3 on Sonnet 5.5 and 3/3 on Opus 5.5.
 
-The kitshn gate takes 7 names out of the deferred tool list of a thread without kitshn. On Sonnet 5.5 that changed two upstream cases. Upstream's own text ran in the same runner on 2026-12-04.
+On 2026-12-04 the kitshn gate took 7 names out of the deferred tool list of a thread without kitshn; it takes 2 now, `kitshn_publish` and `kitshn_address`. On Sonnet 5.5 the 7-name gate changed two upstream cases. Upstream's own text ran in the same runner on 2026-12-04.
 
 | Case                       | Upstream | Main  | Gate  | Gate, unlinked-machine line kitshn-only |
 | -------------------------- | -------- | ----- | ----- | --------------------------------------- |

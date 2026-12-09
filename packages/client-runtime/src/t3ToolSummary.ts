@@ -2302,29 +2302,6 @@ export function summarizeT3ToolCalls(
       }
       break;
     }
-    case "machine-map": {
-      const count = selected.length;
-      label = done
-        ? resolve(
-            msg`${plural(
-              { count },
-              {
-                one: part`Used the machine map ${{ count }} time`,
-                other: part`Used the machine map ${{ count }} times`,
-              },
-            )}`,
-          )
-        : resolve(
-            msg`${plural(
-              { count },
-              {
-                one: part`Tried to use the machine map ${{ count }} time`,
-                other: part`Tried to use the machine map ${{ count }} times`,
-              },
-            )}`,
-          );
-      break;
-    }
     case "read-pr": {
       const count = selected.length;
       label = done

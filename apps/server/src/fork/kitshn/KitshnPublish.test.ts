@@ -53,7 +53,7 @@ const setup = (options: { readonly askOn?: string } = {}) =>
               return {
                 exitCode: KitshnCli.ASKED_EXIT_CODE,
                 stdout: "",
-                stderr: "kitshn: approve it here: https://kit.example.com/ask/ask-7\n",
+                stderr: "kitshn: approve it here: https://kitshn.example.com/ask/ask-7\n",
               };
             }
             return {

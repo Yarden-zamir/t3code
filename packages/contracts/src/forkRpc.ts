@@ -131,7 +131,6 @@ const WsMachineMapShareSettingsRpc = Rpc.make(FORK_WS_METHODS.machineMapShareSet
   error: machineMapError,
 });
 
-/** Fork: MM-1701. `machines_read` through the portal connection, for the Machines panel. */
 /** MM-1907: the environments whose threads the agents of this server can read. */
 const WsMachineMapReadableEnvironmentsRpc = Rpc.make(
   FORK_WS_METHODS.machineMapReadableEnvironments,
@@ -281,7 +280,6 @@ export const FORK_RPC_READ_SCOPES = {
   [FORK_WS_METHODS.forkChangelogUpstreamPending]: AuthOrchestrationReadScope,
   // Fork: machine map state for this server's clients. Only the desktop gets the token.
   [FORK_WS_METHODS.machineMapSubscribe]: AuthOrchestrationReadScope,
-  // Fork: MM-1701. The same data that an agent with read access gets from `machines_read`.
   // Fork: MM-1907. Names the machines whose threads this server's agents can read.
   [FORK_WS_METHODS.machineMapReadableEnvironments]: AuthOrchestrationReadScope,
   // Fork: a subscription receives the thread titles of this server, which reading allows already.

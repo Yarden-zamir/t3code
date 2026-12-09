@@ -2,7 +2,7 @@
  * Fork: this server as a client of other machines through kitshn links (kitshn 3 Path A): a link to
  * B holds while the peer list of the daemon has B's card. Calls go through the daemon's link proxy
  * (`/<cardId>/<path>` on `link.sock`), which adds this machine's token. Upstream `PeerLinks` and
- * `PeerMcpClient` run over the links. Commands on B go through kitshn instead (`MachineExec`).
+ * `PeerMcpClient` run over the links. Commands on B go through kitshn instead (`kitshn run`).
  */
 import * as NodeModule from "node:module";
 

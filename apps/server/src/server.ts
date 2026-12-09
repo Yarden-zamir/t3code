@@ -257,8 +257,6 @@ import * as ForkChangelog from "./fork/ForkChangelog.ts";
 import * as ForkPreviewServerGroups from "./fork/PreviewServerGroups.ts";
 import * as ForkUpdates from "./fork/ForkUpdates.ts";
 import * as BackgroundNetwork from "./fork/BackgroundNetwork.ts";
-import * as MachineExec from "./fork/machineMap/MachineExec.ts";
-import * as MachineExecRoute from "./fork/machineMap/machineExecRoute.ts";
 import * as KitshnAttestFiles from "./fork/kitshn/KitshnAttestFiles.ts";
 import * as KitshnCli from "./fork/kitshn/KitshnCli.ts";
 import * as KitshnGrants from "./fork/kitshn/KitshnGrants.ts";
@@ -686,10 +684,9 @@ const layerServerEnvironment = ServerEnvironment.layer.pipe(
 const layerServerSelfUpdate = ServerSelfUpdate.layer.pipe(Layer.provide(layerDesktopAppUpdate));
 
 // Fork: kitshn is the only way this server joins other machines (K-704 to K-1610).
-const layerMachineMap = MachineExec.layer.pipe(
-  Layer.provideMerge(KitshnSettingsSync.layer),
+const layerMachineMap = KitshnSettingsSync.layer.pipe(
   Layer.provideMerge(MachinePeers.layer),
-  // The plugin socket connection; the machine tools send their kitshn requests over it.
+  // The plugin socket connection of this server's kitshn plugin.
   Layer.provideMerge(KitshnProvider.layer),
   Layer.provideMerge(KitshnCli.layer),
   Layer.provideMerge(MachineHost.layer),
@@ -1104,8 +1101,6 @@ const layerMakeRoutes = Layer.mergeAll(
     Layer.provide(McpOAuth.layerMcpClientAuthenticator),
     Layer.provide(ProjectionStoreV2.layer),
   ),
-  // Fork: machine map, the stream of `t3 machine exec` (MM-1919).
-  MachineExecRoute.layer.pipe(Layer.provide(McpOAuth.layerMcpClientAuthenticator)),
   // Fork: least-privilege browser extension HTTP routes.
   BrowserExtensionRoutes.layer,
   // Follows delegated tasks running in linked environments, including after a restart.

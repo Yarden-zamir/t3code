@@ -155,15 +155,6 @@ const REPLIES = {
   attest: Schema.Struct({ token: Schema.String, exp: Schema.Number, externalId: Schema.String }),
   "state-set": Schema.Unknown,
   "call-op": Schema.Unknown,
-  /** `answer` is null while the Ask waits; `state` is `pending`, `approved`, `denied` or `expired`. */
-  "ask-status": Schema.Struct({
-    id: Schema.String,
-    state: Schema.String,
-    answer: Schema.NullOr(
-      Schema.Struct({ by: Schema.String, duration: Schema.NullOr(Schema.String) }),
-    ),
-    expiresAt: Schema.Number,
-  }),
   expose: Schema.Unknown,
 } as const;
 
@@ -203,8 +194,6 @@ export type Request =
       readonly group?: typeof AGENTS_GROUP;
       readonly reason?: string;
     }
-  /** Reads an Ask that a `call-op` made, as `subject` when it is set. */
-  | { readonly type: "ask-status"; readonly askId: string; readonly subject?: string }
   /** The whole list of tunnel exposures of this plugin. */
   | { readonly type: "expose"; readonly exposures: ReadonlyArray<TunnelExposure> };
 export type ReplyOf<T extends Request["type"]> = (typeof REPLIES)[T]["Type"];

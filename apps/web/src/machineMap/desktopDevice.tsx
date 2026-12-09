@@ -18,6 +18,7 @@ import {
   DEVICE_INVITES_SUPPORTED,
 } from "@t3tools/client-runtime/fork/deviceInvite";
 import type { CloudflareAccessServiceToken } from "@t3tools/client-runtime/connection";
+import { movedKitshnUrl } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
@@ -118,6 +119,23 @@ function useDeviceSteps() {
     throw error instanceof Error ? error : new Error(String(error));
   };
   return { tokenOf, saveToken, pair, removeEnvironment };
+}
+
+/** K-1209: moves a client saved on the old `kit.<zone>` host, with its token, to `kitshn.<zone>`. */
+async function movedClient(
+  client: typeof DeviceClient.Type,
+  steps: Pick<ReturnType<typeof useDeviceSteps>, "tokenOf" | "saveToken">,
+): Promise<typeof DeviceClient.Type> {
+  const machinesUrl = movedKitshnUrl(client.machinesUrl);
+  const from = requestHeaderOrigin(client.machinesUrl);
+  const to = requestHeaderOrigin(machinesUrl);
+  if (machinesUrl === client.machinesUrl || from === null || to === null) return client;
+  const token = await steps.tokenOf(from);
+  if (token !== null) await steps.saveToken(to, token);
+  await steps.saveToken(from, null);
+  const moved = { ...client, machinesUrl };
+  globalThis.localStorage.setItem(CLIENT_KEY, JSON.stringify(moved));
+  return moved;
 }
 
 /** The join of Settings > Machines; the `t3code://join-device` link runs the same. */
@@ -249,7 +267,8 @@ export function DesktopDeviceMachines() {
   };
 
   const syncList = async (nowMs: number) => {
-    const client = readClient();
+    const stored = readClient();
+    const client = stored === null ? null : await movedClient(stored, steps);
     const listOrigin = client === null ? null : requestHeaderOrigin(client.machinesUrl);
     // Until the server knows its kitshn id, its own card could look like another machine.
     if (client === null || listOrigin === null || ownMachineId === null) return;

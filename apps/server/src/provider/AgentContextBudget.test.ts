@@ -59,12 +59,9 @@ import { AnalyticsService } from "../telemetry/AnalyticsService.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import { SourceControlRepositoryService } from "../sourceControl/SourceControlRepositoryService.ts";
 import { GitVcsDriver } from "../vcs/GitVcsDriver.ts";
-import { MachineExec } from "../fork/machineMap/MachineExec.ts";
 import { KitshnCli } from "../fork/kitshn/KitshnCli.ts";
 import { KitshnConnection } from "../fork/kitshn/KitshnConnection.ts";
 import { KitshnGrants } from "../fork/kitshn/KitshnGrants.ts";
-import { KitshnProvider } from "../fork/kitshn/KitshnProvider.ts";
-import { KitshnSettingsSync } from "../fork/kitshn/KitshnSettingsSync.ts";
 import { MachinePeers } from "../fork/machineMap/MachinePeers.ts";
 import { ProcessRunner } from "../processRunner.ts";
 import { VcsStatusBroadcaster } from "../vcs/VcsStatusBroadcaster.ts";
@@ -132,13 +129,10 @@ const toolHandlerServices = Layer.mergeAll(
   Layer.mock(ThreadManagementService)({}),
   Layer.mock(ThreadSearch)({}),
   Layer.mock(VcsStatusBroadcaster)({}),
-  // Fork: the machine map and linked environment tools.
-  Layer.mock(MachineExec)({}),
+  // Fork: the kitshn and linked environment tools.
   Layer.mock(KitshnCli)({}),
   Layer.mock(KitshnGrants)({ trustsPeerOrigin: () => false, peerOrigins: () => [] }),
-  Layer.mock(KitshnProvider)({}),
   Layer.mock(KitshnConnection)({}),
-  Layer.mock(KitshnSettingsSync)({}),
   Layer.mock(MachinePeers)({ machineOf: () => undefined }),
   Layer.mock(PeerForwarding)({}),
   Layer.mock(RemoteDelegation)({}),

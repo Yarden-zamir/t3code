@@ -218,16 +218,15 @@ export const MachineCommandInput = Schema.Union([
   }),
   Schema.TaggedStruct("setScheduledTaskEnabled", {
     taskId: TrimmedNonEmptyString.annotate({
-      description: "Task id from presence.<machineId>.status.tasks in machines_read.",
+      description: "Id of a scheduled task on the machine.",
     }),
     enabled: Schema.Boolean.annotate({ description: "False pauses the task. True resumes it." }),
   }).annotate({
-    description:
-      "Pause or resume one scheduled task on the machine. taskId comes from presence.<machineId>.status.tasks in machines_read.",
+    description: "Pause or resume one scheduled task on the machine.",
   }),
   Schema.TaggedStruct("runScheduledTask", {
     taskId: TrimmedNonEmptyString.annotate({
-      description: "Task id from presence.<machineId>.status.tasks in machines_read.",
+      description: "Id of a scheduled task on the machine.",
     }),
   }).annotate({
     description: "Run one scheduled task on the machine now, like its Run now button.",
@@ -247,11 +246,10 @@ export const MachineCommandInput = Schema.Union([
   }),
   Schema.TaggedStruct("revokeClient", {
     sessionId: TrimmedNonEmptyString.annotate({
-      description: "Client session id from presence.<machineId>.status.clients in machines_read.",
+      description: "Id of a client session on the machine.",
     }),
   }).annotate({
-    description:
-      "End one client session on the machine. sessionId comes from presence.<machineId>.status.clients in machines_read.",
+    description: "End one client session on the machine.",
   }),
   Schema.TaggedStruct("collectDiagnostics", {}).annotate({
     description:
@@ -382,15 +380,32 @@ export const DeviceMachine = Schema.Struct({
 });
 export type DeviceMachine = typeof DeviceMachine.Type;
 
-/** K-1601, K-1617: `GET https://kit.<zone>/device/machines` with the device's service token. */
+/** K-1601, K-1617: `GET https://kitshn.<zone>/device/machines` with the device's service token. */
 export const DeviceMachinesResponse = Schema.Struct({ machines: Schema.Array(DeviceMachine) });
 export type DeviceMachinesResponse = typeof DeviceMachinesResponse.Type;
 
+/** The kitshn admin host of the zone of `host` (`t3-<machine>.<zone>`), or null (K-1208). */
+export const kitshnHostOf = (host: string): string | null => {
+  const dot = host.indexOf(".");
+  return dot <= 0 ? null : `kitshn.${host.slice(dot + 1)}`;
+};
+
 /** The device machine list of the zone of `origin` (`https://t3-<machine>.<zone>`), or null. */
 export const deviceMachinesUrl = (origin: string): string | null => {
-  const host = URL.parse(origin)?.hostname ?? "";
-  const dot = host.indexOf(".");
-  return dot <= 0 ? null : `https://kit.${host.slice(dot + 1)}/device/machines`;
+  const host = kitshnHostOf(URL.parse(origin)?.hostname ?? "");
+  return host === null ? null : `https://${host}/device/machines`;
+};
+
+/**
+ * K-1209: a kitshn URL that a client saved on the old admin host `kit.<zone>`, on
+ * `kitshn.<zone>`. The old host stops with no redirect. Revisit: remove once no client holds a
+ * `kit.` URL.
+ */
+export const movedKitshnUrl = (url: string): string => {
+  const parsed = URL.parse(url);
+  if (parsed === null || !parsed.hostname.startsWith("kit.")) return url;
+  parsed.hostname = `kitshn.${parsed.hostname.slice("kit.".length)}`;
+  return parsed.href;
 };
 
 /** The kind of the card of a T3 server: `t3-app` on kitshn 3, `t3.app` on kitshn 2. */

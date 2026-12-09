@@ -17,7 +17,7 @@ import {
   DEVICE_INVITES_SUPPORTED,
   readDeviceMachines,
 } from "@t3tools/client-runtime/fork/deviceInvite";
-import { deviceMachinesUrl, type EnvironmentId } from "@t3tools/contracts";
+import { deviceMachinesUrl, type EnvironmentId, movedKitshnUrl } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -78,7 +78,8 @@ const readKitshn = Effect.fn("mobile.appTokenRepair.readKitshn")(function* (
   return yield* Effect.promise(() =>
     firstDeviceList(
       candidates,
-      (origin) => kitshnUrl ?? deviceMachinesUrl(origin),
+      // K-1209: a URL saved on the old host reads the new one; the sync then saves the new URL.
+      (origin) => (kitshnUrl === null ? deviceMachinesUrl(origin) : movedKitshnUrl(kitshnUrl)),
       (machinesUrl, token) => readDeviceMachines(machinesUrl, token, kitshnTransport),
     ),
   );
