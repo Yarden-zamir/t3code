@@ -120,7 +120,7 @@ describe("KitshnConnection.connectSession", () => {
         () => Effect.void,
       );
       const error = yield* session
-        .request({ type: "call-op", op: "card.set_data", input: { cardId: "c1", data: {} } })
+        .request({ type: "call-op", op: "card.set_data", input: { cardId: "c1", name: "T3" } })
         .pipe(Effect.asVoid, Effect.flip);
       expect(error).toMatchObject({ message: "No card c1.", code: "not-found" });
     }).pipe(Effect.scoped),

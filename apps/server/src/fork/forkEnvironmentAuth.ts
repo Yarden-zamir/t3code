@@ -35,7 +35,7 @@ export const withPeerOrigins = (
 });
 
 /**
- * A one-use pairing credential for a request whose kitshn visitor holds a level on the `t3-app`
+ * A one-use pairing credential for a request whose kitshn visitor holds a level on the T3
  * card, or undefined. Another machine gets the session `machine:<id>`; a person or device
  * `kitshn:<type>:<id>`. Without kitshn 3 there is no Access login.
  */
@@ -96,7 +96,7 @@ export const makeIssueCloudflareAccessPairingCredential = (input: {
 
 /**
  * MM-1307 on kitshn: the MCP client of another machine's session: its kitshn subject is that
- * machine, with the link access of its level on the `t3-app` card. Bearer tokens only.
+ * machine, with the link access of its level on the T3 card. Bearer tokens only.
  */
 export const kitshnMachineMcpClient = Effect.fn("kitshnMachineMcpClient")(function* (
   request: HttpServerRequest.HttpServerRequest,

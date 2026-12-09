@@ -375,7 +375,8 @@ export type ClientMachinesResponse = typeof ClientMachinesResponse.Type;
 export const DeviceMachine = Schema.Struct({
   ...ClientMachine.fields,
   card: Schema.String,
-  kind: Schema.String,
+  /** The sorted capability keys of the card, such as `external:t3`. */
+  capabilities: Schema.Array(Schema.String),
   level: Schema.String,
 });
 export type DeviceMachine = typeof DeviceMachine.Type;
@@ -408,16 +409,16 @@ export const movedKitshnUrl = (url: string): string => {
   return parsed.href;
 };
 
-/** The kind of the card of a T3 server: `t3-app` on kitshn 3, `t3.app` on kitshn 2. */
-const T3_APP_KINDS: ReadonlyArray<string> = ["t3-app", "t3.app"];
+/** The capability of the cards of the kitshn plugin `t3`, which makes one card per T3 server. */
+export const T3_CARD_CAPABILITY = "external:t3";
 
-/** The T3 servers of a device machine list: only the T3 app cards, of kitshn 3 and of kitshn 2. */
+/** The T3 servers of a device machine list, in the shape of the portal list. */
 export const t3AppMachines = (response: {
   readonly machines: ReadonlyArray<DeviceMachine>;
 }): ClientMachinesResponse => ({
   machines: response.machines
-    .filter((machine) => T3_APP_KINDS.includes(machine.kind))
-    .map(({ card: _card, kind: _kind, level: _level, ...machine }) => machine),
+    .filter((machine) => machine.capabilities.includes(T3_CARD_CAPABILITY))
+    .map(({ card: _card, capabilities: _capabilities, level: _level, ...machine }) => machine),
 });
 
 /**

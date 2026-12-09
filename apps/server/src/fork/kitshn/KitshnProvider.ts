@@ -1,13 +1,14 @@
 /**
  * Fork: the T3 server as the kitshn v3 plugin `t3`, the only way this server joins other machines.
  * The server connects to the plugin socket of the machine's kitshn daemon, registers its ops, and
- * keeps one `t3-app` card. A missing daemon or a refusal only logs, and the server tries again
- * later; without kitshn the server behaves as upstream.
+ * keeps one T3 card (`external:t3`). A missing daemon or a refusal only logs, and the server tries
+ * again later; without kitshn the server behaves as upstream.
  */
 import {
   type MachineCommandInput,
   ScopedSettingValues,
   SettingScope,
+  T3_CARD_CAPABILITY,
   TrimmedNonEmptyString,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -36,7 +37,6 @@ import * as ForkUpdates from "../ForkUpdates.ts";
 import * as MachineHost from "../machineMap/MachineHost.ts";
 import { redactSecretsInText } from "../redactUrlSecrets.ts";
 import * as KitshnConnection from "./KitshnConnection.ts";
-import { APP_CARD_KIND } from "./kitshnGrantRules.ts";
 import { settingChangeProblem } from "./kitshnSettingRules.ts";
 
 /** The switch that keeps this server off kitshn. */
@@ -48,8 +48,8 @@ const PLUGINS_SOCKET_ENV = "KITSHN_PLUGINS_SOCKET";
 const RETRY_AFTER_REGISTER = Duration.seconds(1);
 const RETRY_FIRST = Duration.seconds(5);
 const RETRY_CAP = Duration.seconds(30);
-// The card title follows the environment name; reading it this often is cheap, and kitshn gets a
-// `card.set_data` only when the body changed.
+// The card name follows the environment name; reading it this often is cheap, and kitshn gets the
+// card again only when it changed.
 const CARD_POLL = Duration.seconds(15);
 // kitshn waits 10 minutes for a machine op; the answer must reach it before that.
 const OP_LIMIT = Duration.minutes(9);
@@ -348,12 +348,11 @@ const make = Effect.gen(function* () {
   const writePluginState = (update: (current: PluginState) => PluginState) =>
     writeState("machine", pluginState, EMPTY_PLUGIN_STATE, update);
 
-  const appCardBody = Effect.gen(function* () {
+  const appCard = Effect.gen(function* () {
     const descriptor = yield* environment.getDescriptor;
     return {
-      title: `T3 on ${descriptor.label}`.slice(0, 80),
-      status: "running",
-      version: descriptor.serverVersion,
+      name: `T3 on ${descriptor.label}`.slice(0, 80),
+      config: { status: "running", version: descriptor.serverVersion },
     };
   });
 
@@ -362,10 +361,13 @@ const make = Effect.gen(function* () {
    * Known limit: kitshn can drop a refused exposure (a hostname of another card), and T3 does not
    * hear of it. Revisit when kitshn reports kept exposures to a plugin.
    */
-  const syncSite = (machine: Effect.Effect<KitshnConnection.Registered>) => {
+  const syncSite = () => {
     let sent = "";
-    return Effect.fn("KitshnProvider.syncSite")(function* (cardId: string) {
-      const registered = yield* machine;
+    return Effect.fn("KitshnProvider.syncSite")(function* (
+      cardId: string,
+      // The machine of the card config just sent, so the site never runs ahead of its address.
+      registered: KitshnConnection.Registered,
+    ) {
       // The port is 0 only before the server listens.
       if (registered.zone === null || config.port === 0) return;
       const named = { ...registered, zone: registered.zone };
@@ -394,36 +396,51 @@ const make = Effect.gen(function* () {
   };
 
   /**
-   * Keeps one `t3-app` card on this machine: it creates the card once and keeps its id in the
-   * plugin state, then sends its body again when it changed. The card is a bare plugin card: it
-   * stays in Private on this machine and is not public (kitshn `docs/v3/architecture.md` §1.4).
+   * Keeps one T3 card on this machine: it creates the card once and keeps its id in the plugin
+   * state, then sends its name and `external:t3` config again when they changed. The card is a
+   * bare plugin card: it stays in Private on this machine and is not public (kitshn
+   * `docs/v3/architecture.md` §1.4).
    */
   const syncAppCard = (machine: Effect.Effect<KitshnConnection.Registered>) => {
-    let sentBody = "";
-    const site = syncSite(machine);
+    let sentCard = "";
+    const site = syncSite();
     return Effect.gen(function* () {
       const registered = yield* machine;
-      // kitshn gives peers the `address` of the card body before any exposure hostname, so a second
-      // exposure never becomes the peer address.
+      // kitshn gives peers the `address` of the card config before any exposure hostname, so a
+      // second exposure never becomes the peer address.
       const address =
         registered.zone === null
           ? {}
           : { address: siteHostname({ ...registered, zone: registered.zone }) };
-      const body = { ...(yield* appCardBody), ...address };
+      const { name, config } = yield* appCard;
+      const card = { name, config: { ...config, ...address } };
       const known = (yield* SubscriptionRef.get(pluginState))?.value.appCardId ?? null;
       if (known !== null) {
-        if (stableStringify(body) === sentBody) return yield* site(known);
+        if (stableStringify(card) === sentCard) return yield* site(known, registered);
         const updated = yield* kitshn
-          .request({ type: "call-op", op: "card.set_data", input: { cardId: known, data: body } })
-          .pipe(Effect.result);
+          .request({
+            type: "call-op",
+            op: "card.set_capability",
+            input: { cardId: known, capability: T3_CARD_CAPABILITY, config: card.config },
+          })
+          .pipe(
+            Effect.andThen(
+              kitshn.request({
+                type: "call-op",
+                op: "card.set_data",
+                input: { cardId: known, name: card.name },
+              }),
+            ),
+            Effect.result,
+          );
         if (updated._tag === "Success") {
-          sentBody = stableStringify(body);
+          sentCard = stableStringify(card);
           yield* SubscriptionRef.update(providerState, (state) => ({
             ...state,
             appCardId: known,
             cardError: null,
           }));
-          return yield* site(known);
+          return yield* site(known, registered);
         }
         if (updated.failure.code !== "not-found") {
           return yield* SubscriptionRef.update(providerState, (state) => ({
@@ -439,10 +456,10 @@ const make = Effect.gen(function* () {
           type: "call-op",
           op: "card.create",
           input: {
-            kind: APP_CARD_KIND,
+            name: card.name,
             roomId: "private",
             placeId: registered.machineId,
-            body,
+            capabilities: { [T3_CARD_CAPABILITY]: card.config },
           },
         })
         .pipe(Effect.result);
@@ -473,13 +490,13 @@ const make = Effect.gen(function* () {
           cardError: `T3 could not keep its card id: ${saved.failure.message}`,
         }));
       }
-      sentBody = stableStringify(body);
+      sentCard = stableStringify(card);
       yield* SubscriptionRef.update(providerState, (state) => ({
         ...state,
         appCardId: cardId.value.cardId,
         cardError: null,
       }));
-      yield* site(cardId.value.cardId);
+      yield* site(cardId.value.cardId, registered);
     });
   };
 

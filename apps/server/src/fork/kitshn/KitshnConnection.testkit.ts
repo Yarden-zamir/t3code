@@ -17,7 +17,7 @@ const TEST_PEER: KitshnConnection.Peer = {
   cardId: "card-b",
   machineId: "place-b",
   address: "b.example.com",
-  kind: "t3-app",
+  capabilities: ["external:t3"],
   level: "control",
 };
 

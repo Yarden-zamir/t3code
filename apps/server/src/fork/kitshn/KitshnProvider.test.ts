@@ -147,12 +147,12 @@ describe("KitshnProvider", () => {
               ok(TEST_REGISTERED);
               return true;
             case "call-op":
-              if (line["op"] === "card.set_data") {
+              if (line["op"] === "card.set_capability") {
                 reply({
                   type: "reply",
                   id: line.id,
                   ok: false,
-                  error: "card.set_data: No card card-old.",
+                  error: "card.set_capability: No card card-old.",
                   code: "not-found",
                 });
               } else ok({ cardId: "card-new", changeId: "change-1" });
@@ -186,14 +186,14 @@ describe("KitshnProvider", () => {
           }),
         );
         const create = daemon.received.find((line) => line["op"] === "card.create");
-        // A bare plugin call: no subject, Private on this machine, not public. The body pins the
+        // A bare plugin call: no subject, Private on this machine, not public. The config pins the
         // site as the peer address, so a second exposure never becomes it.
         expect(create).toMatchObject({
           input: {
-            kind: "t3-app",
+            name: "T3 on studio",
             roomId: "private",
             placeId: TEST_MACHINE_ID,
-            body: { address: "t3-studio.example.com" },
+            capabilities: { "external:t3": { address: "t3-studio.example.com" } },
           },
         });
         expect(create).not.toHaveProperty("subject");
@@ -254,11 +254,14 @@ describe("KitshnProvider", () => {
         expect(yield* Deferred.await(exposed)).toMatchObject({
           exposures: [{ cardId: "card-1", hostname: "t3-studio.example.com" }],
         });
-        const bodies = daemon.received
-          .filter((line) => line["op"] === "card.set_data")
+        const configs = daemon.received
+          .filter((line) => line["op"] === "card.set_capability")
           .map((line) => line["input"]);
-        expect(bodies[0]).not.toHaveProperty("data.address");
-        expect(bodies.at(-1)).toMatchObject({ data: { address: "t3-studio.example.com" } });
+        expect(configs[0]).not.toHaveProperty("config.address");
+        expect(configs.at(-1)).toMatchObject({
+          capability: "external:t3",
+          config: { address: "t3-studio.example.com" },
+        });
         const site = yield* connection.siteOrigin.pipe(
           Stream.filter((origin) => origin !== null),
           Stream.runHead,
