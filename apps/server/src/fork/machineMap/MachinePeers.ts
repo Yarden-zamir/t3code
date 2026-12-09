@@ -43,7 +43,7 @@ import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 
 import type * as KitshnConnection from "../kitshn/KitshnConnection.ts";
 import * as KitshnGrants from "../kitshn/KitshnGrants.ts";
-import { APP_CARD_KIND, appLevelOf } from "../kitshn/kitshnGrantRules.ts";
+import { appLevelOf, isT3Card } from "../kitshn/kitshnGrantRules.ts";
 import * as KitshnProvider from "../kitshn/KitshnProvider.ts";
 import {
   CLI_LOCAL_USER_REFUSAL,
@@ -158,7 +158,7 @@ export const linkTargets = (
   peers: ReadonlyArray<KitshnConnection.Peer>,
 ): ReadonlyArray<LinkTarget> =>
   peers.flatMap((peer) =>
-    peer.kind !== APP_CARD_KIND || peer.level === undefined
+    !isT3Card(peer) || peer.level === undefined
       ? []
       : [
           {

@@ -20,7 +20,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 
 /** The plugin protocol that T3 speaks. The `register` answer names the daemon's. */
 export const KITSHN_PROTOCOL = "3.0.0";
-/** T3 is the plugin `t3` (kitshn allowlist); its card kinds are `t3` and `t3-<name>`. */
+/** T3 is the plugin `t3` (kitshn allowlist); its cards carry the capability `external:t3`. */
 const PLUGIN_NAME = "t3";
 
 export const LEVELS = ["view", "use", "control"] as const;
@@ -28,14 +28,14 @@ export type Level = (typeof LEVELS)[number];
 
 /**
  * Path A: a card on another machine that this machine reaches, and the address of its exposure.
- * kitshn sends `kind` and `level` optional on the wire; a peer without them is no T3 link.
+ * kitshn sends `capabilities` and `level` optional on the wire; a peer without them is no T3 link.
  */
 export const Peer = Schema.Struct({
   cardId: Schema.String,
   /** The id of the other machine's `place` card. */
   machineId: Schema.String,
   address: Schema.String,
-  kind: Schema.optionalKey(Schema.String),
+  capabilities: Schema.optionalKey(Schema.Array(Schema.String)),
   /** The highest level that this machine holds on the card with no Ask. */
   level: Schema.optionalKey(Schema.Literals(LEVELS)),
 });
@@ -394,7 +394,7 @@ export class KitshnConnection extends Context.Service<
     readonly request: <R extends Request>(
       input: R,
     ) => Effect.Effect<ReplyOf<R["type"]>, KitshnRequestError>;
-    /** The id of this server's `t3-app` card, for `check`; null before kitshn made it. */
+    /** The id of this server's T3 card, for `check`; null before kitshn made it. */
     readonly appCardId: Effect.Effect<string | null>;
     /**
      * The `https://` origin of the T3 site, which the app card's tunnel exposure serves, then each

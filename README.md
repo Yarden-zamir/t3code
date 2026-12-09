@@ -56,7 +56,7 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 - **[Agent issue edits and list filters](docs/fork/features.md#agent-issue-edits-and-list-filters):** agents edit issues and filter `list_issues` like the Issues page; Jira issues show type, priority, parent, sprint and components.
 - **[Issue watch](docs/fork/features.md#issue-watch):** a thread watches a linked issue and wakes on status, assignee, comment and child issue changes.
 - **[Publish to kitshn](docs/fork/features.md#publish-to-kitshn):** agents publish a file or folder of their workspace to kitshn as their thread, with no kitshn token.
-- **[kitshn provider](docs/fork/features.md#kitshn-provider):** the server keeps a `t3-app` card on kitshn with ops such as `t3.restart_server`, and agent shells act on kitshn as their thread.
+- **[kitshn provider](docs/fork/features.md#kitshn-provider):** the server keeps a T3 card (`external:t3`) on kitshn with ops such as `t3.restart_server`, and agent shells act on kitshn as their thread.
 - **[Scheduled task model](docs/fork/features.md#scheduled-task-model):** a scheduled task runs on any provider instance, or on the project default model.
 
 **Threads**

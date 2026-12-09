@@ -22,12 +22,13 @@ describe("sessionAllowed", () => {
 });
 
 describe("peerOriginsOf", () => {
-  it("makes an origin only from the bare host of a T3 app card", () => {
+  it("makes an origin only from the bare host of a T3 card", () => {
     expect(
       peerOriginsOf([
-        { address: "b.example.com", kind: "t3-app" },
-        { address: "c.example.com/path", kind: "t3-app" },
-        { address: "site.example.com", kind: "site" },
+        { address: "b.example.com", capabilities: ["actions", "external:t3"] },
+        { address: "c.example.com/path", capabilities: ["external:t3"] },
+        { address: "site.example.com", capabilities: ["workload"] },
+        { address: "d.example.com" },
       ]),
     ).toEqual(["https://b.example.com"]);
   });

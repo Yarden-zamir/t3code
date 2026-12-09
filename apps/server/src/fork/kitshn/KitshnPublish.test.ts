@@ -23,7 +23,8 @@ interface Run {
 
 /**
  * A workspace with a site folder, a dot folder, and a link to a file outside. The fake CLI answers
- * `card.create` with a card id, and makes an Ask for the op named in `askOn`.
+ * `card.create` with a card id, `state` with the file card `card-1`, and makes an Ask for the op
+ * named in `askOn`.
  */
 const setup = (options: { readonly askOn?: string } = {}) =>
   Effect.gen(function* () {
@@ -47,6 +48,12 @@ const setup = (options: { readonly askOn?: string } = {}) =>
       Layer.mock(KitshnCli.KitshnCli)({
         run: (args, claim) =>
           Effect.sync(() => {
+            if (args[0] === "state") {
+              runs.push({ op: "state", input: null, body: undefined, claim });
+              const workload = { version: 1, config: FILE_WORKLOAD, grantedBy: null };
+              const cards = [{ id: "card-1", capabilities: { workload } }];
+              return { exitCode: 0, stdout: JSON.stringify({ cards }), stderr: "" };
+            }
             const [, op = "", json = "{}", , body] = args;
             runs.push({ op, input: JSON.parse(json), body, claim });
             if (op === options.askOn) {
@@ -81,6 +88,7 @@ const setup = (options: { readonly askOn?: string } = {}) =>
   });
 
 const CLAIM = KitshnCli.threadClaim(threadId);
+const FILE_WORKLOAD = { driver: "file", hostname: null, name: "notes.txt" };
 
 it.layer(NodeServices.layer)("KitshnPublish", (it) => {
   it.effect("publishes a folder as a site card, one file per call, without dot paths", () =>
@@ -103,10 +111,10 @@ it.layer(NodeServices.layer)("KitshnPublish", (it) => {
       expect(runs[0]).toEqual({
         op: "card.create",
         input: {
-          kind: "site",
+          name: "site",
           roomId: "private",
           placeId: null,
-          body: { hostname: "notes.example.com", title: "site" },
+          capabilities: { workload: { driver: "site", hostname: "notes.example.com" } },
         },
         body: undefined,
         claim: CLAIM,
@@ -189,7 +197,7 @@ it.layer(NodeServices.layer)("KitshnPublish", (it) => {
     }),
   );
 
-  it.effect("sets a new hostname with card.set_data", () =>
+  it.effect("sets a new hostname in the workload config that the card holds", () =>
     Effect.gen(function* () {
       const { kitshn, runs } = yield* setup();
       const result = yield* kitshn.address(threadId, {
@@ -198,8 +206,20 @@ it.layer(NodeServices.layer)("KitshnPublish", (it) => {
       });
       expect(result).toEqual({ card: "card-1", address: "https://docs.example.com/" });
       expect(runs.map((run) => [run.op, run.input])).toEqual([
-        ["card.set_data", { cardId: "card-1", data: { hostname: "docs.example.com" } }],
+        ["state", null],
+        [
+          "card.set_capability",
+          {
+            cardId: "card-1",
+            capability: "workload",
+            config: { ...FILE_WORKLOAD, hostname: "docs.example.com" },
+          },
+        ],
       ]);
+      const missing = yield* Effect.flip(
+        kitshn.address(threadId, { card: "card-x", hostname: "docs.example.com" }),
+      );
+      expect(missing.reason).toBe("not_found");
     }),
   );
 });

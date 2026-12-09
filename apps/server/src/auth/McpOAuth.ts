@@ -623,7 +623,7 @@ export const layerMcpClientAuthenticator = Layer.effect(
     const environmentAuth = yield* EnvironmentAuth.EnvironmentAuth;
     const environment = yield* ServerEnvironment.ServerEnvironment;
     const environmentId = yield* environment.getEnvironmentId;
-    // Fork: kitshn provider (K-721). A session of another machine that reaches this `t3.app` card.
+    // Fork: kitshn provider (K-721). A session of another machine that reaches this T3 card.
     const kitshnGrants = yield* Effect.serviceOption(KitshnGrants.KitshnGrants);
     const machineClient = (
       request: HttpServerRequest.HttpServerRequest,

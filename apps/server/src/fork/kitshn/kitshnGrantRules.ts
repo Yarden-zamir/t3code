@@ -1,5 +1,5 @@
 /**
- * Fork: what a kitshn level on this server's `t3-app` card gives in T3. The daemon decides who
+ * Fork: what a kitshn level on this server's T3 card gives in T3. The daemon decides who
  * holds which level (`check`); these pure functions turn a level into T3 access.
  */
 import {
@@ -7,6 +7,7 @@ import {
   type AuthEnvironmentScope,
   AuthRelayWriteScope,
   MACHINE_LEVEL_SCOPES,
+  T3_CARD_CAPABILITY,
 } from "@t3tools/contracts";
 
 import type { Level } from "./KitshnConnection.ts";
@@ -17,9 +18,6 @@ const APP_LEVELS = { view: "read", use: "standard", control: "admin" } as const 
   string
 >;
 export type AppLevel = (typeof APP_LEVELS)[Level];
-
-/** The card kind of the card of each T3 server. A plugin creates only its own kinds (`t3`, `t3-<name>`). */
-export const APP_CARD_KIND = "t3-app";
 
 /** The key of the app card in `AccessVisitor.levels`. */
 export const APP_RESOURCE_ID = "app";
@@ -60,9 +58,13 @@ export const sessionAllowed = (
  * trusted like the explicit list while the link holds. Only a bare host becomes an origin.
  */
 export const peerOriginsOf = (
-  peers: ReadonlyArray<{ readonly address: string; readonly kind?: string }>,
+  peers: ReadonlyArray<{ readonly address: string; readonly capabilities?: ReadonlyArray<string> }>,
 ): ReadonlyArray<string> =>
-  peers.flatMap((peer) => (peer.kind === APP_CARD_KIND ? (hostOrigin(peer.address) ?? []) : []));
+  peers.flatMap((peer) => (isT3Card(peer) ? (hostOrigin(peer.address) ?? []) : []));
+
+/** A peer card of the plugin `t3`: the card of another T3 server. */
+export const isT3Card = (peer: { readonly capabilities?: ReadonlyArray<string> }) =>
+  peer.capabilities?.includes(T3_CARD_CAPABILITY) === true;
 
 const hostOrigin = (host: string): string | null => {
   const url = URL.parse(`https://${host}`);

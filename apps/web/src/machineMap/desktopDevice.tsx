@@ -1,7 +1,8 @@
 /**
  * Fork: the desktop app on kitshn with its own device token (K-1601, K-1617), never the machine
- * token of the daemon (K-711). A pasted device invite gives the token; each `t3.app` card of the
- * token's machine list becomes a saved environment, and goes again when the list drops it.
+ * token of the daemon (K-711). A pasted device invite gives the token; each T3 card
+ * (`external:t3`) of the token's machine list becomes a saved environment, and goes again when the
+ * list drops it.
  */
 import {
   cloudflareAccessServiceToken,
@@ -226,9 +227,10 @@ export function DeviceInviteSettingsRow() {
 }
 
 /**
- * K-1617: keeps one saved environment per `t3.app` card of the device's machine list. A refused
- * machine pairs again with a backoff, because Access can take seconds to accept a new token.
- * Each list read and pairing wakes kitshn, so they run only as `deviceSyncStep` and `pairsDue` allow.
+ * K-1617: keeps one saved environment per T3 card (`external:t3`) of the device's machine list.
+ * A refused machine pairs again with a backoff, because Access can take seconds to accept a new
+ * token. Each list read and pairing wakes kitshn, so they run only as `deviceSyncStep` and
+ * `pairsDue` allow.
  */
 export function DesktopDeviceMachines() {
   const primaryEnvironmentId = usePrimaryEnvironment()?.environmentId ?? null;
