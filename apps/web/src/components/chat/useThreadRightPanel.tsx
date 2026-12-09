@@ -265,6 +265,8 @@ export function useThreadRightPanel(input: {
     rightPanelMaximized,
     supportsPullRequests,
     pullRequestsSurfaceAvailable,
+    // A terminal thread runs no agent turns, so it never has subagents.
+    subagentsSurfaceAvailable: false,
     gitCwd: input.gitCwd,
     activeProjectCwd: activeProject?.workspaceRoot ?? null,
     onDiffPanelOpen,
