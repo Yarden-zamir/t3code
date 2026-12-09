@@ -100,38 +100,20 @@ it.layer(NodeServices.layer)("KitshnPublish", (it) => {
       });
       expect(runs.every((run) => run.claim.subject === CLAIM.subject)).toBe(true);
       expect(CLAIM.group).toBe("agents");
-      expect(runs.slice(0, 2)).toEqual([
-        {
-          op: "card.create",
-          input: {
-            kind: "site",
-            roomId: "private",
-            placeId: null,
-            body: { hostname: "notes.example.com", title: "site" },
-          },
-          body: undefined,
-          claim: CLAIM,
+      expect(runs[0]).toEqual({
+        op: "card.create",
+        input: {
+          kind: "site",
+          roomId: "private",
+          placeId: null,
+          body: { hostname: "notes.example.com", title: "site" },
         },
-        {
-          op: "wire.set",
-          input: {
-            wireId: null,
-            targetKind: "card",
-            targetId: "card-1",
-            who: "everyone",
-            level: "view",
-            ops: null,
-            needsPasskey: false,
-            asks: null,
-            endsAt: null,
-          },
-          body: undefined,
-          claim: CLAIM,
-        },
-      ]);
+        body: undefined,
+        claim: CLAIM,
+      });
       expect(
         runs
-          .slice(2)
+          .slice(1, 3)
           .map((run) => ({ input: run.input, body: run.body }))
           .toSorted((a, b) => String(a.body).localeCompare(String(b.body))),
       ).toEqual([
@@ -144,6 +126,22 @@ it.layer(NodeServices.layer)("KitshnPublish", (it) => {
           body: `${workspace}/site/index.html`,
         },
       ]);
+      expect(runs[3]).toEqual({
+        op: "wire.set",
+        input: {
+          wireId: null,
+          targetKind: "card",
+          targetId: "card-1",
+          who: "everyone",
+          level: "view",
+          ops: null,
+          needsPasskey: false,
+          asks: null,
+          endsAt: null,
+        },
+        body: undefined,
+        claim: CLAIM,
+      });
     }),
   );
 
@@ -155,6 +153,19 @@ it.layer(NodeServices.layer)("KitshnPublish", (it) => {
       expect(runs.map((run) => [run.op, run.input])).toEqual([
         ["files.publish", { cardId: "card-9", path: null, contentType: "text/plain" }],
       ]);
+    }),
+  );
+
+  it.effect("sends wire.set when retrying with card and public: true", () =>
+    Effect.gen(function* () {
+      const { kitshn, runs } = yield* setup();
+      const result = yield* kitshn.publish(threadId, {
+        path: "notes.txt",
+        card: "card-9",
+        public: true,
+      });
+      expect(result).toMatchObject({ card: "card-9", kind: "file", updated: true });
+      expect(runs.map((run) => run.op)).toEqual(["files.publish", "wire.set"]);
     }),
   );
 

@@ -258,19 +258,6 @@ const make = Effect.gen(function* () {
               fail("refused", "kitshn answered card.create without a card id."),
             ),
           )).cardId;
-          if (input.public === true) {
-            yield* op(threadId, "wire.set", {
-              wireId: null,
-              targetKind: "card",
-              targetId: cardId,
-              who: EVERYONE_MEMBER_ID,
-              level: "view",
-              ops: null,
-              needsPasskey: false,
-              asks: null,
-              endsAt: null,
-            });
-          }
         } else if (input.hostname !== undefined) {
           yield* op(threadId, "card.set_data", { cardId, data: { hostname: input.hostname } });
         }
@@ -281,6 +268,19 @@ const make = Effect.gen(function* () {
             { cardId, path: upload.sitePath, contentType: contentType(upload.file) },
             upload.file,
           );
+        }
+        if (input.public === true) {
+          yield* op(threadId, "wire.set", {
+            wireId: null,
+            targetKind: "card",
+            targetId: cardId,
+            who: EVERYONE_MEMBER_ID,
+            level: "view",
+            ops: null,
+            needsPasskey: false,
+            asks: null,
+            endsAt: null,
+          });
         }
         return {
           card: cardId,

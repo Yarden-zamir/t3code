@@ -12,6 +12,7 @@ import {
   RequestHeaderStore,
   requestHeaderOrigin,
   routeHttpBaseUrl,
+  withCloudflareAccessServiceToken,
 } from "@t3tools/client-runtime/connection";
 import { readDeviceMachines } from "@t3tools/client-runtime/fork/deviceInvite";
 import { deviceMachinesUrl, type EnvironmentId, movedKitshnUrl } from "@t3tools/contracts";
@@ -102,19 +103,31 @@ const adoptKitshnToken = Effect.fn("mobile.appTokenRepair.adoptKitshnToken")(fun
 });
 
 /**
- * K-1209: drops the token rule of the old `kitshn` host `kit.<zone>` once its list moved to
- * `kitshn.<zone>` and `adoptKitshnToken` saved the token there.
+ * K-1209: removes the service token from the old `kitshn` host `kit.<zone>` once its list moved to
+ * `kitshn.<zone>` and the token is verified saved on the new host.
  */
 const dropMovedKitshnHeaders = Effect.fn("mobile.appTokenRepair.dropMovedKitshnHeaders")(function* (
   savedUrl: string,
   machinesUrl: string,
+  clientId: string,
 ) {
   const oldOrigin = requestHeaderOrigin(savedUrl);
-  if (savedUrl === machinesUrl || movedKitshnUrl(savedUrl) !== machinesUrl || oldOrigin === null) {
+  const newOrigin = requestHeaderOrigin(machinesUrl);
+  if (
+    savedUrl === machinesUrl ||
+    movedKitshnUrl(savedUrl) !== machinesUrl ||
+    oldOrigin === null ||
+    newOrigin === null
+  ) {
     return;
   }
+  const rules = requestHeaderRules();
+  if (!appTokenOrigins(rules, clientId).has(newOrigin)) return;
+  const oldRule = rules.find((rule) => rule.origin === oldOrigin);
+  if (oldRule === undefined) return;
+  const nextHeaders = withCloudflareAccessServiceToken(oldRule.headers, null);
   const store = yield* RequestHeaderStore;
-  yield* store.set(oldOrigin, []).pipe(Effect.ignore);
+  yield* store.set(oldOrigin, nextHeaders).pipe(Effect.ignore);
 });
 
 /** The machine origin of each saved environment with a bearer route. */
@@ -221,7 +234,9 @@ export const layer = Layer.effectDiscard(
       tokenClientId = token;
       if (portal.machines.length > 0) {
         yield* adoptKitshnToken(portal);
-        if (saved !== null) yield* dropMovedKitshnHeaders(saved.machinesUrl, portal.machinesUrl);
+        if (saved !== null) {
+          yield* dropMovedKitshnHeaders(saved.machinesUrl, portal.machinesUrl, token);
+        }
       }
       if (saved?.machinesUrl !== portal.machinesUrl || saved.clientId !== token) {
         saveMobilePreferencesInBackground({

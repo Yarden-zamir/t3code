@@ -32,12 +32,12 @@ export const settingChangeProblem = (
   part: Readonly<Record<string, unknown>>,
 ): string | null => {
   const { scope, key, value } = change;
-  if (isMachineLocalSetting(scope, key)) {
-    return `${key} belongs to one machine and is not set through kitshn.`;
-  }
-  // A clear needs no known key, so a value of a removed setting can still go.
+  // A clear needs no known key, so a value of a removed or newly machine-local setting can still go.
   if (value === undefined) {
     return Object.hasOwn(part, key) ? null : `${key} is not set in the ${scope} part.`;
+  }
+  if (isMachineLocalSetting(scope, key)) {
+    return `${key} belongs to one machine and is not set through kitshn.`;
   }
   if (scope === "client") {
     if (!Object.hasOwn(ClientSettingsPatch.fields, key)) return `${key} is not a client setting.`;
