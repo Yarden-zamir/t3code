@@ -7,6 +7,7 @@ import {
   mapManagedRelayError,
   mapRemoteDpopEnvironmentError,
   mapRemoteEnvironmentError,
+  PAIRING_REVOKED_MESSAGE,
 } from "./errors.ts";
 import { ManagedRelayRequestFailedError } from "../relay/managedRelay.ts";
 
@@ -58,7 +59,8 @@ describe("mapRemoteEnvironmentError / mapRemoteDpopEnvironmentError", () => {
       _tag: "ConnectionBlockedError",
       reason: "authentication",
       failureCause: "session_expired",
-      detail: "The environment session has expired.",
+      // Fork: a direct session comes from a pairing link, so the fork asks for a new pairing.
+      detail: PAIRING_REVOKED_MESSAGE,
       hop: "server",
       via: "direct",
     });
