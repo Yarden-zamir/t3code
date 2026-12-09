@@ -1570,6 +1570,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
+  // The hook returns a new object each render; its drag callbacks are stable. The drag sensor
+  // reads them, so naming the object there would rebuild the sensor and every sortable row.
+  const { moveDrag: moveTabDrag, dropDrag: dropTabDrag, endDrag: endTabDrag } = sidebarTabs;
 
   const setThreadGroups = useSetThreadGroups();
   const logicalProjectKeys = new Map(
@@ -2073,7 +2076,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const finishThreadDrag = (started: boolean) => {
     dragSensorRef.current = null;
     contextDragKeyRef.current = null;
-    sidebarTabs.endDrag();
+    endTabDrag();
     const scroll = dragScrollRef.current;
     dragScrollRef.current = null;
     endThreadContextDrag();
@@ -2131,7 +2134,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // Fork: over a sidebar tab the list stops sorting and the ghost follows the pointer.
     // Search results cannot reorder, so their context preview starts inside the list.
     const contextDrag =
-      sidebarTabs.moveDrag(point) ||
+      moveTabDrag(point) ||
       searchResultsListRef.current !== null ||
       pointerOutsideThreadList(point);
     setDragState((current) =>
@@ -2160,7 +2163,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return true;
   };
   const dropThreadContextDrag = (point: { x: number; y: number }) => {
-    if (sidebarTabs.dropDrag(point, contextDragThreads().map(scopedThreadKey))) return true;
+    if (dropTabDrag(point, contextDragThreads().map(scopedThreadKey))) return true;
     if (!pointerOutsideThreadList(point)) return false;
     restoreDragScroll();
     dropThreadContext(point, contextDragThreads());
