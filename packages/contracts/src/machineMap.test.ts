@@ -228,6 +228,7 @@ const SHARED_ONLY_SETTINGS: Readonly<Record<SettingScope, ReadonlyArray<string>>
     "threadDetailsItems",
     "threadDetailsOrder",
     "threadDetailsUsageEnabled",
+    "threadPopoutWindowsEnabled",
     "timestampFormat",
     "toolCallVisibility",
     "tooltipShortcutLimit",

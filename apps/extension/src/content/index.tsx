@@ -1,6 +1,6 @@
 import "../ui/initI18n";
 import type { BrowserExtensionThreadCard, BrowserExtensionWatchRequest } from "@t3tools/contracts";
-import { PortalContainerContext } from "@t3web/components/ui/portalContainer";
+import { PortalContainerContext } from "@t3web/components/ui/portal-container";
 import { ChevronDownIcon, RefreshCwIcon, SettingsIcon, ZapIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { flushSync } from "react-dom";
@@ -242,7 +242,7 @@ function renderInMount(
   }
   renderedInputs.set(mount, allInputs);
   mount.root.render(
-    <PortalContainerContext value={overlayPortal}>
+    <PortalContainerContext value={overlayPortal ?? undefined}>
       <ThemeSurface appearance={state.appearance}>{node()}</ThemeSurface>
     </PortalContainerContext>,
   );
