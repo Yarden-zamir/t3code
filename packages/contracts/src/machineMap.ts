@@ -111,6 +111,8 @@ const MACHINE_LOCAL_SERVER_SETTINGS = [
   "usageLimitSources",
   "cloudSpeechCredentials",
   "mcpServers",
+  // Names servers of this machine's own mcpServers list.
+  "dismissedMcpSignIns",
   "textGenerators",
   // Paths on the file system of this machine.
   "worktreesDirectory",

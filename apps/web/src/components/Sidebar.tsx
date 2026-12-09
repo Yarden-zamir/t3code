@@ -88,6 +88,7 @@ import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/th
 
 import { ChevronDownIcon, PlusIcon } from "lucide-react";
 import {
+  memo,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -391,6 +392,41 @@ export const sidebarProviderEntriesAtom = Atom.make((get) => {
   }
   return !changed && previous !== null ? previous : next;
 }).pipe(Atom.withLabel("sidebar-provider-entries"));
+
+// Most sidebar renders, such as each environment's reconnect, leave a row's props unchanged.
+const MemoSortableThreadRow = memo(SortableThreadRow);
+
+// A new strategy changes SortableContext's value, which re-renders every row. React Compiler can't
+// memoize one built in the sidebar body from the derived drag order, but it memoizes one built here.
+function SidebarSortableContext({
+  children,
+  items,
+  enabled,
+  settledOrder,
+  settledExpanded,
+  settledVisibleCount,
+  routeThreadKey,
+  snoozedThreadCount,
+}: Required<
+  Omit<Parameters<typeof createSidebarSortingStrategy>[0], "cardHeight" | "slimHeight">
+> & {
+  children: ReactNode;
+}) {
+  const strategy = createSidebarSortingStrategy({
+    items,
+    enabled,
+    settledOrder,
+    settledExpanded,
+    settledVisibleCount,
+    routeThreadKey,
+    snoozedThreadCount,
+  });
+  return (
+    <SortableContext items={items.map(sidebarListItemId)} strategy={strategy}>
+      {children}
+    </SortableContext>
+  );
+}
 
 const EMPTY_PROVIDER_ENTRIES: ReadonlyMap<string, SidebarProviderEntry> = new Map();
 const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
@@ -1534,6 +1570,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
+  // The hook returns a new object each render; its drag callbacks are stable. The drag sensor
+  // reads them, so naming the object there would rebuild the sensor and every sortable row.
+  const { moveDrag: moveTabDrag, dropDrag: dropTabDrag, endDrag: endTabDrag } = sidebarTabs;
 
   const setThreadGroups = useSetThreadGroups();
   const logicalProjectKeys = new Map(
@@ -2037,7 +2076,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const finishThreadDrag = (started: boolean) => {
     dragSensorRef.current = null;
     contextDragKeyRef.current = null;
-    sidebarTabs.endDrag();
+    endTabDrag();
     const scroll = dragScrollRef.current;
     dragScrollRef.current = null;
     endThreadContextDrag();
@@ -2095,7 +2134,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // Fork: over a sidebar tab the list stops sorting and the ghost follows the pointer.
     // Search results cannot reorder, so their context preview starts inside the list.
     const contextDrag =
-      sidebarTabs.moveDrag(point) ||
+      moveTabDrag(point) ||
       searchResultsListRef.current !== null ||
       pointerOutsideThreadList(point);
     setDragState((current) =>
@@ -2124,7 +2163,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     return true;
   };
   const dropThreadContextDrag = (point: { x: number; y: number }) => {
-    if (sidebarTabs.dropDrag(point, contextDragThreads().map(scopedThreadKey))) return true;
+    if (dropTabDrag(point, contextDragThreads().map(scopedThreadKey))) return true;
     if (!pointerOutsideThreadList(point)) return false;
     restoreDragScroll();
     dropThreadContext(point, contextDragThreads());
@@ -2475,21 +2514,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     );
   };
 
-  const sortableIds = sidebarListItems.map(sidebarListItemId);
   // Keep non-drag orders constant to preserve sorting strategy and row identity during streaming.
   const draggedSettledOrder =
     dragState === null
       ? NO_DRAGGED_ORDER
       : resolveDraggedSettledOrder(dragState, threadByKey, settledThreads);
-  const sidebarSortingStrategy = createSidebarSortingStrategy({
-    items: sidebarListItems,
-    enabled: !isContextDrag,
-    settledOrder: draggedSettledOrder,
-    settledExpanded: settledShelfExpanded,
-    settledVisibleCount,
-    routeThreadKey: routeRowThreadKey,
-    snoozedThreadCount: snoozedThreads.length,
-  });
   const operableEnvironments = useEnvironmentsWithScope(
     connectedEnvironmentIds.map((environmentId) => ({ environmentId })),
     AuthOrchestrationOperateScope,
@@ -3925,7 +3954,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               onDragOver={handleThreadDragOver}
               onDragEnd={handleThreadDragEnd}
             >
-              <SortableContext items={sortableIds} strategy={sidebarSortingStrategy}>
+              <SidebarSortableContext
+                items={sidebarListItems}
+                enabled={!isContextDrag}
+                settledOrder={draggedSettledOrder}
+                settledExpanded={settledShelfExpanded}
+                settledVisibleCount={settledVisibleCount}
+                routeThreadKey={routeRowThreadKey}
+                snoozedThreadCount={snoozedThreads.length}
+              >
                 <ul
                   ref={attachTreeRef}
                   // Presentation flattens VoiceOver's list interaction boundary while preserving descendant
@@ -3967,7 +4004,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             ? "card"
                             : "slim";
                       return (
-                        <SortableThreadRow
+                        <MemoSortableThreadRow
                           key={threadKey}
                           sortableId={threadKey}
                           contextDrag={isContextDrag}
@@ -4412,7 +4449,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     </li>
                   ) : null}
                 </ul>
-              </SortableContext>
+              </SidebarSortableContext>
             </DndContext>
           ) : null}
         </SidebarGroup>
