@@ -29,7 +29,6 @@ import {
   resolveAntigravityCaBundle,
 } from "./antigravityAuthSupport.ts";
 import type { AntigravityInstallationError } from "./AntigravityInstallation.ts";
-import { resolveAntigravityUserHome } from "./Drivers/AntigravitySkills.ts";
 
 /** The first release with `agy usage`. */
 const ANTIGRAVITY_USAGE_MIN_VERSION = "1.5.22";
@@ -128,12 +127,9 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const platform = yield* HostProcess.Platform;
-  const caBundlePath = yield* resolveAntigravityCaBundle(platform, input.environment);
-  const userHome = resolveAntigravityUserHome(
-    platform,
+  const caBundlePath = yield* resolveAntigravityCaBundle(
+    yield* HostProcess.Platform,
     input.environment,
-    yield* HostProcess.HomeDirectory,
   );
   const tokenPath = path.join(input.profileDirectory, "antigravity-acp", "antigravity-oauth-token");
   const usageHome = path.join(input.profileDirectory, "usage-home");
@@ -150,6 +146,18 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     if (input.authMethod !== "oauth-personal" && input.authMethod !== "oauth-business") {
       return makeUnavailableUsageLimits({ checkedAt, reason: "unsupported" });
     }
+    const hasToken = yield* fs.exists(tokenPath);
+    if (!hasToken) {
+      yield* fs.remove(usageTokenPath, { force: true });
+      // Personal sign-ins only: for Gemini Enterprise, agy reports buckets that ignore the shared quota pool.
+      if (input.authMethod !== "oauth-personal") {
+        return makeUnavailableUsageLimits({
+          checkedAt,
+          reason: "unsupported",
+          message: SIGN_IN_MESSAGE,
+        });
+      }
+    }
     const executable = yield* input.executable;
     if (
       executable.version !== null &&
@@ -161,25 +169,19 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
         message: UPDATE_MESSAGE,
       });
     }
-    // Copy each time so the read follows the instance's current sign-in, not an older account.
     yield* fs.makeDirectory(path.dirname(usageTokenPath), { recursive: true, mode: 0o700 });
-    if (yield* fs.exists(tokenPath)) {
+    if (hasToken) {
+      // Copy each time so the read follows the instance's current sign-in, not an older account.
       yield* fs.copyFile(tokenPath, usageTokenPath);
       yield* fs.chmod(usageTokenPath, 0o600);
-    } else {
-      yield* fs.remove(usageTokenPath, { force: true });
     }
-    // `agy acp` keeps macOS Google sign-ins in the login keychain, which macOS finds under $HOME.
-    if (platform === "darwin") {
-      const keychains = path.join(usageHome, "Library", "Keychains");
-      const target = path.join(userHome, "Library", "Keychains");
-      if (Option.getOrUndefined(yield* Effect.option(fs.readLink(keychains))) !== target) {
-        yield* fs.remove(keychains, { force: true });
-        yield* fs.makeDirectory(path.dirname(keychains), { recursive: true, mode: 0o700 });
-        yield* fs.symlink(target, keychains);
-      }
-    }
-    const env = antigravityUsageEnvironment(input.environment, usageHome, caBundlePath);
+    // No token file means the CLI keeps the sign-in itself (the 1.5 CLI prefers an unlocked macOS
+    // Keychain), so it reads from the real home. A signed-out CLI answers "Please sign in".
+    const env = antigravityUsageEnvironment(
+      input.environment,
+      hasToken ? usageHome : undefined,
+      caBundlePath,
+    );
     const resolved = yield* resolveSpawnCommand(executable.executablePath, ["usage", "--json"], {
       env,
     });
