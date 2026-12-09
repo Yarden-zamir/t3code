@@ -113,7 +113,6 @@ import {
 } from "./toolkits/device/tools.ts";
 import * as HtmlHandlers from "./toolkits/html/handlers.ts";
 import * as KitshnHandlers from "./toolkits/kitshn/handlers.ts";
-import * as MachineMapHandlers from "./toolkits/machineMap/handlers.ts";
 import * as MessageHandlers from "./toolkits/message/handlers.ts";
 import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.ts";
 import { McpToolkits, type McpToolkitName } from "./toolkits/registry.ts";
@@ -343,7 +342,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   const pullRequests = yield* Effect.serviceOption(PullRequestService.PullRequestService);
   const projections = yield* Effect.serviceOption(ProjectionStore.ProjectionStoreV2);
   const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
-  // Fork: the kitshn and machine tools follow the live kitshn connection.
+  // Fork: the kitshn tools follow the live kitshn connection.
   const kitshnConnection = yield* Effect.serviceOption(KitshnConnection.KitshnConnection);
   // Auth runs once per request, so a response that streams on ends when the outside client's
   // session is revoked or expires. `events/stream` ends itself first with
@@ -474,7 +473,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   }) satisfies McpAuthMiddleware;
 }).pipe(Effect.withSpan("McpHttpServer.makeAuthMiddleware"));
 
-export const layerMcpAuthMiddleware = HttpRouter.middleware<{
+const layerMcpAuthMiddleware = HttpRouter.middleware<{
   provides: McpInvocationContext.McpInvocationContext;
 }>()(makeMcpAuthMiddleware).layer;
 
@@ -1690,9 +1689,7 @@ const toolkitRegistrations = {
   message: layerMessageToolkit,
   usageSources: registerUsageSource(toolkitRegistration),
   providerInstances: registerProviderInstanceUpdate(toolkitRegistration),
-  // Fork: machine map tools.
-  machineMap: toolkitRegistration(McpToolkits.machineMap, MachineMapHandlers.layer),
-  // Fork: kitshn publishing. KitshnCli comes from the machine map layer of the server.
+  // Fork: kitshn publishing. KitshnCli comes from the kitshn layer of the server.
   kitshn: toolkitRegistration(McpToolkits.kitshn, KitshnHandlers.layer).pipe(
     Layer.provide(KitshnPublish.layer),
   ),

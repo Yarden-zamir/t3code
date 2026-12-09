@@ -124,17 +124,17 @@ describe("deviceTokensNewestFirst", () => {
     const rules = [
       { origin: mac.origin, headers: token("portal.access") },
       { origin: vps.origin, headers: token("portal.access") },
-      { origin: "https://kit.example.com", headers: token("device.access") },
+      { origin: "https://kitshn.example.com", headers: token("device.access") },
       { origin: "https://other.example.com", headers: [] },
     ];
     expect(
-      deviceTokensNewestFirst(rules, "https://kit.example.com").map(
+      deviceTokensNewestFirst(rules, "https://kitshn.example.com").map(
         (entry) => entry.token.clientId,
       ),
     ).toEqual(["device.access", "portal.access"]);
     // Without a saved kitshn origin, the newest rule still comes first.
     expect(deviceTokensNewestFirst(rules, null).map((entry) => entry.origin)).toEqual([
-      "https://kit.example.com",
+      "https://kitshn.example.com",
       vps.origin,
     ]);
   });
@@ -147,9 +147,9 @@ describe("firstDeviceList", () => {
     const answer = await firstDeviceList(
       [
         { origin: mac.origin, token: portal },
-        { origin: "https://kit.example.com", token: device },
+        { origin: "https://kitshn.example.com", token: device },
       ],
-      () => "https://kit.example.com/device/machines",
+      () => "https://kitshn.example.com/device/machines",
       async (_url, token) => ({
         _tag: "machines",
         machines: token.clientId === device.clientId ? [vps] : [],

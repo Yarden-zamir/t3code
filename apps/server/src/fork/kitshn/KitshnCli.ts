@@ -24,7 +24,7 @@ import * as KitshnConnection from "./KitshnConnection.ts";
 
 /** The documented install path of kitshn. It goes before PATH, where KitSHn 1 can come first. */
 const KITSHN_HOME_PATH = [".local", "bin", "kitshn"] as const;
-const DEFAULT_RUN_TIMEOUT = Duration.seconds(150);
+const RUN_TIMEOUT = Duration.seconds(150);
 const VERSION_TIMEOUT = "30 seconds";
 // The server env can hold the credentials of an agent shell that started it; kitshn skips "".
 const NO_CREDENTIAL = {
@@ -57,9 +57,6 @@ export const threadClaim = (threadId: string): Claim => ({
   subject: `thread-${threadId}`,
   group: KitshnConnection.AGENTS_GROUP,
 });
-
-/** The owner in a shell (`t3 tool call` without a thread credential): no agent. */
-export const SHELL_CLAIM: Claim = { subject: "shell" };
 
 /** The last stderr line that is not empty. */
 export const lastLine = (stderr: string) =>
@@ -97,14 +94,6 @@ export interface KitshnCliOutput {
   readonly stderr: string;
 }
 
-export interface KitshnCliRunOptions {
-  readonly timeout?: Duration.Duration;
-  /** Each stdout chunk as it comes, for a stream op. */
-  readonly onStdout?: (chunk: Uint8Array) => void;
-  /** The stdin of kitshn, for `op --input -`. */
-  readonly stdin?: string;
-}
-
 export class KitshnCli extends Context.Service<
   KitshnCli,
   {
@@ -112,16 +101,7 @@ export class KitshnCli extends Context.Service<
     readonly run: (
       args: ReadonlyArray<string>,
       claim: Claim,
-      options?: KitshnCliRunOptions,
     ) => Effect.Effect<KitshnCliOutput, KitshnCliError | KitshnConnection.KitshnRequestError>;
-    /**
-     * K-602: `kitshn join <code> --server <server>` as the server user, which joins this machine
-     * and starts its daemon. Its output, or the reason that it failed.
-     */
-    readonly join: (input: {
-      readonly code: string;
-      readonly server: string;
-    }) => Effect.Effect<KitshnCliOutput, KitshnCliError>;
   }
 >()("t3/fork/kitshn/KitshnCli") {}
 
@@ -208,18 +188,14 @@ const make = Effect.gen(function* () {
     command: string,
     args: ReadonlyArray<string>,
     env: Readonly<Record<string, string>>,
-    options: KitshnCliRunOptions,
-  ) => {
-    const timeout = options.timeout ?? DEFAULT_RUN_TIMEOUT;
-    return runner
+  ) =>
+    runner
       .run({
         command,
         args: [...args],
         env,
-        timeout,
+        timeout: RUN_TIMEOUT,
         timeoutBehavior: "timedOutResult",
-        ...(options.onStdout === undefined ? {} : { onStdoutChunk: options.onStdout }),
-        ...(options.stdin === undefined ? {} : { stdin: options.stdin }),
       })
       .pipe(
         Effect.mapError((error) =>
@@ -228,7 +204,7 @@ const make = Effect.gen(function* () {
         Effect.flatMap((output) =>
           output.timedOut || output.code === null
             ? Effect.fail(
-                fail("timed_out", `kitshn did not finish in ${Duration.format(timeout)}.`),
+                fail("timed_out", `kitshn did not finish in ${Duration.format(RUN_TIMEOUT)}.`),
               )
             : Effect.succeed<KitshnCliOutput>({
                 exitCode: Number(output.code),
@@ -237,25 +213,15 @@ const make = Effect.gen(function* () {
               }),
         ),
       );
-  };
 
-  const run: KitshnCli["Service"]["run"] = Effect.fn("KitshnCli.run")(function* (
-    args,
-    claim,
-    options = {},
-  ) {
+  const run: KitshnCli["Service"]["run"] = Effect.fn("KitshnCli.run")(function* (args, claim) {
     const command = yield* binary;
-    const ttlMs = Duration.toMillis(options.timeout ?? DEFAULT_RUN_TIMEOUT) + 60_000;
+    const ttlMs = Duration.toMillis(RUN_TIMEOUT) + 60_000;
     const { token } = yield* kitshn.request({ type: "attest", ...claim, ttlMs });
-    return yield* spawn(command, args, { ...NO_CREDENTIAL, [KITSHN_ATTEST_ENV]: token }, options);
+    return yield* spawn(command, args, { ...NO_CREDENTIAL, [KITSHN_ATTEST_ENV]: token });
   });
 
-  const join: KitshnCli["Service"]["join"] = Effect.fn("KitshnCli.join")(function* (input) {
-    const command = yield* binary;
-    return yield* spawn(command, ["join", input.code, "--server", input.server], NO_CREDENTIAL, {});
-  });
-
-  return KitshnCli.of({ run, join });
+  return KitshnCli.of({ run });
 });
 
 export const layer = Layer.effect(KitshnCli, make);

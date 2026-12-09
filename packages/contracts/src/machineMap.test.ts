@@ -112,7 +112,7 @@ const SHARED_ONLY_SETTINGS: Readonly<Record<SettingScope, ReadonlyArray<string>>
     "mobileComposerCamera",
     "mobileMessagePins",
     "mobileNewThreadProject",
-    // A preference of the person; an agent sets it with `machines_set_setting`.
+    // A preference of the person; an agent sets it with `kitshn op t3.set_setting`.
     "mobileWarmRecentChats",
     "hiddenThreadTags",
     "hideTaggedThreads",

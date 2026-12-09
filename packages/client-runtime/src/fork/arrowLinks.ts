@@ -2,7 +2,7 @@
  * Fork: MM-1921 on kitshn (K-1609): links to other machines come only from the kitshn reach, so
  * Connections shows them read-only on web, desktop and mobile, with a link to the kitshn map.
  */
-import { ARROW_LINK_NO_EXPIRY, type PeerLinkSummary } from "@t3tools/contracts";
+import { ARROW_LINK_NO_EXPIRY, kitshnHostOf, type PeerLinkSummary } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
 import type { PeerLinkHealth } from "../state/peerLinks.ts";
@@ -22,8 +22,8 @@ export const ARROW_LINKS_EMPTY =
 /** The kitshn map of the zone of a T3 host (`https://t3-<machine>.<zone>`), or null. */
 export const kitshnMapUrl = (origin: string): string | null => {
   const host = URL.parse(origin)?.hostname ?? "";
-  const dot = host.indexOf(".");
-  return host.startsWith("t3-") && dot > 0 ? `https://kit.${host.slice(dot + 1)}` : null;
+  const kitshn = host.startsWith("t3-") ? kitshnHostOf(host) : null;
+  return kitshn === null ? null : `https://${kitshn}`;
 };
 
 const endFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });

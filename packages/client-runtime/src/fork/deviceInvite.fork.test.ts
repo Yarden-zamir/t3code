@@ -13,7 +13,7 @@ import {
 } from "./deviceInvite.ts";
 
 const CODE = "0123456789abcdef0123456789abcdef";
-const INVITE = { exchangeUrl: "https://kit.example.com/join/device", code: CODE };
+const INVITE = { exchangeUrl: "https://kitshn.example.com/join/device", code: CODE };
 const TOKEN = { clientId: "pixel.access", clientSecret: "secret" };
 
 const machine = (id: string, kind: string) => ({
@@ -30,10 +30,10 @@ const ENROLLED = Schema.decodeSync(ClientEnrollResponse)({
   name: "Pixel",
   serviceToken: TOKEN,
   machines: [machine("vps", "t3.app"), machine("vps", "t3.agents"), machine("nas", "site.compose")],
-  machinesUrl: "https://kit.example.com/device/machines",
+  machinesUrl: "https://kitshn.example.com/device/machines",
 });
 
-const json = (status: number, body: unknown, finalUrl = "https://kit.example.com/x") =>
+const json = (status: number, body: unknown, finalUrl = "https://kitshn.example.com/x") =>
   ({
     status,
     contentType: "application/json",
@@ -48,15 +48,17 @@ const answering =
 
 describe("parseDeviceInvite", () => {
   it("takes kitshn's device invite link with a 32 hex code", () => {
-    expect(parseDeviceInvite(` https://kit.example.com/join/device#code=${CODE} `)).toEqual(INVITE);
+    expect(parseDeviceInvite(` https://kitshn.example.com/join/device#code=${CODE} `)).toEqual(
+      INVITE,
+    );
   });
 
   it.each([
-    `http://kit.example.com/join/device#code=${CODE}`,
-    `https://kit.example.com/enroll/client#code=${CODE}`,
-    "https://kit.example.com/join/device#code=0123",
-    `https://kit.example.com/join/device#code=${CODE.toUpperCase()}`,
-    "https://kit.example.com/join/device",
+    `http://kitshn.example.com/join/device#code=${CODE}`,
+    `https://kitshn.example.com/enroll/client#code=${CODE}`,
+    "https://kitshn.example.com/join/device#code=0123",
+    `https://kitshn.example.com/join/device#code=${CODE.toUpperCase()}`,
+    "https://kitshn.example.com/join/device",
     "not a link",
   ])("refuses %s", (text) => {
     expect(parseDeviceInvite(text)).toBeNull();
@@ -64,7 +66,7 @@ describe("parseDeviceInvite", () => {
 });
 
 describe("readDeviceInviteAppLink", () => {
-  const invite = `https://kit.example.com/join/device#code=${CODE}`;
+  const invite = `https://kitshn.example.com/join/device#code=${CODE}`;
   // K-720: kitshn fills `{inviteUrl}` with the whole invite link, URL-encoded.
   const slot = encodeURIComponent(invite);
 
@@ -84,7 +86,7 @@ describe("readDeviceInviteAppLink", () => {
     `t3code://join-device?inviteUrl=${slot}#x`,
     `t3code://join-device?inviteUrl=${slot}&inviteUrl=${slot}`,
     `t3code://join-device?inviteUrl=${slot}&next=x`,
-    `t3code://join-device?inviteUrl=${encodeURIComponent(`http://kit.example.com/join/device#code=${CODE}`)}`,
+    `t3code://join-device?inviteUrl=${encodeURIComponent(`http://kitshn.example.com/join/device#code=${CODE}`)}`,
     "t3code://join-device",
   ])("refuses %s", (link) => {
     expect(readDeviceInviteAppLink(link)).toBeNull();
@@ -169,7 +171,7 @@ describe("enrollWithDeviceInvite", () => {
       pair: async (paired) => void steps.push(`pair ${paired.id}`),
     });
     expect(steps).toEqual([
-      "save https://kit.example.com",
+      "save https://kitshn.example.com",
       "client",
       "save https://t3-vps.example.com",
       "pair vps",

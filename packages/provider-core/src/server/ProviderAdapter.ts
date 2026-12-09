@@ -590,7 +590,7 @@ export interface ProviderAdapterV2EnsureThreadInput {
 
 export interface ProviderAdapterV2TurnInput {
   readonly agentFeedback?: AgentFeedbackMode;
-  /** Fork: a kitshn daemon is registered here, so the thread sees the machine tools. */
+  /** Fork: a kitshn daemon is registered here, so the thread sees the kitshn tools. */
   readonly kitshn?: boolean;
   readonly appThread: OrchestrationV2AppThread;
   readonly threadId: ThreadId;

@@ -20,7 +20,7 @@ If available, call link_issue for each issue you take on or file, even via CLI; 
 export function buildRuntimeInstructions(runtime: {
   readonly harness: string;
   readonly agentFeedback?: AgentFeedbackMode;
-  /** Fork: a kitshn daemon is registered here, so the thread sees the machine tools. */
+  /** Fork: a kitshn daemon is registered here, so the thread sees the kitshn tools. */
   readonly kitshn?: boolean;
   readonly model?: string | undefined;
   readonly modelName?: string | undefined;

@@ -12,11 +12,6 @@ import {
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
-/** Device invites are enabled now that kitshn v3 serves `/join/device` and `/device/machines`. */
-export const DEVICE_INVITES_SUPPORTED: boolean = true;
-export const DEVICE_INVITES_NEED_KITSHN_3 =
-  "Device invites need kitshn 3 support. kitshn 3 does not list T3 machines for a device yet.";
-
 const INVITE_PATH = "/join/device";
 const CODE_LENGTH = 32;
 const HEX = "0123456789abcdef";

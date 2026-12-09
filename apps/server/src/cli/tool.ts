@@ -214,7 +214,7 @@ const toolDescribeCommand = Command.make("describe", {
     "Print a tool's description and input JSON schema. Works without a running server.",
   ),
   Command.withExamples([
-    { command: "t3 tool describe machines_command", description: "Show the input of one tool." },
+    { command: "t3 tool describe t3_thread_send", description: "Show the input of one tool." },
   ]),
   Command.withHandler(({ name }) => findMcpTool(name).pipe(Effect.flatMap(printJson))),
 );
@@ -245,7 +245,7 @@ const toolCallCommand = Command.make("call", {
     {
       command: `t3 tool call t3_thread_list --input '{"environmentId":"<environmentId>"}'`,
       description:
-        "Call a tool on another machine of the machine map. t3_environment_links lists their environment ids.",
+        "Call a tool on another machine through its kitshn link. t3_environment_links lists their environment ids.",
     },
     {
       command: "t3 tool call t3_thread_read --thread <threadId>",
@@ -295,8 +295,8 @@ export const toolCommand = Command.make("tool").pipe(
   ),
   Command.withExamples([
     { command: "t3 tool list", description: "List the tools." },
-    { command: "t3 tool describe machines_read", description: "Show one tool." },
-    { command: "t3 tool call machines_read", description: "Call one tool." },
+    { command: "t3 tool describe t3_environment_read", description: "Show one tool." },
+    { command: "t3 tool call t3_environment_read", description: "Call one tool." },
   ]),
   Command.withSubcommands([toolListCommand, toolDescribeCommand, toolCallCommand]),
 );

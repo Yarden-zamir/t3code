@@ -93,9 +93,7 @@ export type T3McpToolSummaryAction =
   | "device"
   | "html-preview"
   | "html-render"
-  | "send-to-user"
-  // Fork: machine map tools.
-  | "machine-map";
+  | "send-to-user";
 
 export interface T3McpToolDefinition {
   readonly displayName: string;
@@ -477,11 +475,6 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   html_preview: tool(["Preview", "Previewing", "Previewed", "an HTML page"], "html-preview"),
   html_render: tool(["Render", "Rendering", "Rendered", "an HTML page"], "html-render"),
   send_to_user: tool(["Send", "Sending", "Sent", "a message"], "send-to-user"),
-  // Fork: machine tools on kitshn.
-  machines_read: tool(["Read", "Reading", "Read", "kitshn"], "machine-map"),
-  machines_set_setting: tool(["Set", "Setting", "Set", "a machine setting"], "machine-map"),
-  machines_command: tool(["Send", "Sending", "Sent", "a machine command"], "machine-map"),
-  machines_join: tool(["Join", "Joining", "Joined", "kitshn"], "machine-map"),
 };
 
 export const T3_MCP_TOOL_NAMES: ReadonlySet<string> = new Set(Object.keys(T3_MCP_TOOLS));

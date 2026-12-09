@@ -213,9 +213,7 @@ const T3_CLI_COMMANDS: ReadonlyArray<string> = [
   "t3 connect request cancel",
   "t3 connect status",
   "t3 connect unlink",
-  // Fork: the machine and tool commands.
-  "t3 machine",
-  "t3 machine exec",
+  // Fork: the native push and tool commands.
   "t3 native-push",
   "t3 native-push clear-key",
   "t3 native-push set-key",

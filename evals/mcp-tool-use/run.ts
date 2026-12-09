@@ -72,7 +72,6 @@ import { UsageSourceToolkit } from "../../apps/server/src/fork/usageSourceTool.t
 import { ProviderInstanceUpdateToolkit } from "../../apps/server/src/fork/providerInstanceUpdateTool.ts";
 import { hiddenWithoutKitshn as kitshnGate } from "../../apps/server/src/fork/machineMap/machineAccess.ts";
 import { KitshnToolkit } from "../../apps/server/src/mcp/toolkits/kitshn/tools.ts";
-import { MachineMapToolkit } from "../../apps/server/src/mcp/toolkits/machineMap/tools.ts";
 import { HtmlToolkit } from "../../apps/server/src/mcp/toolkits/html/tools.ts";
 import { IssuesToolkit } from "../../apps/server/src/mcp/toolkits/issues/tools.ts";
 import { MessageToolkit } from "../../apps/server/src/mcp/toolkits/message/tools.ts";
@@ -364,7 +363,7 @@ export const McpToolUseCase = Schema.Struct({
     linkedEnvironments: Schema.optional(Schema.Boolean),
     /** false: the project is on no forge T3 reads, so T3 hides its forge tools. */
     forge: Schema.optional(Schema.Boolean),
-    /** Fork: a kitshn daemon is registered here, so T3 lists its kitshn and machine tools. */
+    /** Fork: a kitshn daemon is registered here, so T3 lists its kitshn tools. */
     kitshn: Schema.optional(Schema.Boolean),
     /** delegate_task `role` for a delegated child. T3 builds the child's first message from it. */
     delegateRole: Schema.optional(OrchestratorMcpTaskRole),
@@ -561,7 +560,6 @@ const t3SourceTools: ReadonlyArray<Tool.Any> = [
   HtmlToolkit,
   MessageToolkit,
   ProviderInstanceUpdateToolkit,
-  MachineMapToolkit,
   KitshnToolkit,
 ].flatMap((toolkit): ReadonlyArray<Tool.Any> => Object.values(toolkit.tools));
 // McpHttpServer decodes arguments with each tool's JSON codec, which drops undeclared keys.
@@ -624,7 +622,7 @@ const hiddenWhileFeedbackOff = enabledWhen(McpInvocationContext.hiddenWhileFeedb
 const hiddenWithoutForge = enabledWhen(McpInvocationContext.hiddenWithoutForge);
 // No thread is offered these: only outside clients such as the `t3` CLI.
 const hiddenFromThreads = enabledWhen(McpInvocationContext.hiddenFromThreads);
-// Fork: T3 lists the kitshn and machine tools only while a kitshn daemon is registered.
+// Fork: T3 lists the kitshn tools only while a kitshn daemon is registered.
 const hiddenWithoutKitshn = enabledWhen(kitshnGate);
 /**
  * `tools` is T3 as shipped. `raw` takes away T3's PR, CI and issue tools and their instructions,
