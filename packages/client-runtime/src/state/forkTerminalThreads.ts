@@ -346,7 +346,11 @@ export function forkPartitionThreadList<
         queuedThreadKeys?.has(threadKey) !== true;
       const pinned = thread.pinnedAt != null;
       const working =
-        !settled && !pinned && input.workingShelfEnabled === true && isWorking(thread);
+        !settled &&
+        !pinned &&
+        input.workingShelfEnabled === true &&
+        !thread.group &&
+        isWorking(thread);
       return {
         thread,
         section: resolveThreadListSection({ snoozed: false, settled, pinned, working }),
