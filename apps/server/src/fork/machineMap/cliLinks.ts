@@ -19,7 +19,6 @@ const refused = (message: string) =>
 export const layer = Layer.succeed(
   PeerLinks.PeerLinks,
   PeerLinks.PeerLinks.of({
-    enabled: Effect.succeed(true),
     link: Effect.fn("PeerLinks.link")(function () {
       return refused(MANUAL_LINK_REFUSAL);
     }),

@@ -391,8 +391,6 @@ const make = Effect.gen(function* () {
     new PeerLinkError({ reason, message });
 
   const peerLinks = PeerLinks.PeerLinks.of({
-    // The peer list is the switch: a machine without peers has no links.
-    enabled: Effect.succeed(true),
     link: Effect.fn("MachinePeers.link")(function () {
       return manualRefused;
     }),
