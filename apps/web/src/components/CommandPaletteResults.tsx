@@ -304,6 +304,7 @@ function CommandPaletteResultRow(props: {
           name={props.item.pin.name}
           pinned={props.item.pin.pinned}
           onToggle={props.item.pin.toggle}
+          active={props.isActive}
         />
       ) : null}
       {props.item.timestamp ? (
