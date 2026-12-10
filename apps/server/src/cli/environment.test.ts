@@ -15,7 +15,6 @@ import * as TestConsole from "effect/testing/TestConsole";
 import { CliError, Command } from "effect/cli";
 
 import { cli } from "../binCli.ts";
-import * as ServerConfig from "../config.ts";
 import { descriptorOf, servePeer } from "../peer/PeerLinks.testkit.ts";
 import { MANUAL_LINK_REFUSAL } from "../fork/machineMap/machineAccess.ts";
 
@@ -44,9 +43,6 @@ it.effect("refuses each line of a file of environments without sending or printi
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-environment-cli-" });
-      const { settingsPath } = yield* ServerConfig.deriveServerPaths(baseDir, undefined);
-      yield* fs.makeDirectory(NodePath.dirname(settingsPath), { recursive: true });
-      yield* fs.writeFileString(settingsPath, JSON.stringify({ linkedEnvironmentsEnabled: true }));
 
       const one = yield* serveMachine(descriptorOf("environment-vm-1", "VM 1"));
       const two = yield* serveMachine(descriptorOf("environment-vm-2", "VM 2"));
