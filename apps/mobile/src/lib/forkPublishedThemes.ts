@@ -33,6 +33,7 @@ import {
 export interface PublishedMobileThemeFonts {
   readonly regular?: string;
   readonly medium?: string;
+  readonly semibold?: string;
   readonly bold?: string;
   readonly mono?: string;
 }
@@ -154,6 +155,8 @@ function publishedThemeFonts(theme: EnvironmentTheme): PublishedMobileThemeFonts
       ? {
           regular: sans.faces.regular.family,
           medium: sans.faces.medium.family,
+          // The bundled theme fonts carry no semibold face; bold stands in, as for DM Sans.
+          semibold: sans.faces.bold.family,
           bold: sans.faces.bold.family,
         }
       : {}),
@@ -313,6 +316,7 @@ export function publishedThemeStyleVariables(
   if (style.borderWidth !== undefined) variables["--theme-border-width"] = style.borderWidth;
   if (style.fonts?.regular) variables["--font-sans"] = style.fonts.regular;
   if (style.fonts?.medium) variables["--font-medium"] = style.fonts.medium;
+  if (style.fonts?.semibold) variables["--t3-font-semibold"] = style.fonts.semibold;
   if (style.fonts?.bold) variables["--font-bold"] = style.fonts.bold;
   return variables;
 }

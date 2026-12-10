@@ -379,6 +379,7 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       fontFamilies: {
         regular: themeStyle.fonts?.regular ?? MOBILE_FONT_FAMILIES[fontId].regular,
         medium: themeStyle.fonts?.medium ?? MOBILE_FONT_FAMILIES[fontId].medium,
+        semibold: themeStyle.fonts?.semibold ?? MOBILE_FONT_FAMILIES[fontId].semibold,
         bold: themeStyle.fonts?.bold ?? MOBILE_FONT_FAMILIES[fontId].bold,
       },
       setFontId,
