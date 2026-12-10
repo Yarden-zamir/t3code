@@ -522,6 +522,7 @@ it.effect("a dispatch that never returns does not stop other due tasks", () =>
       }),
       Layer.mock(ThreadManagementService.ThreadManagementService)({}),
       Layer.mock(SecretRequests.SecretRequests)({}),
+      ServerSettings.layerTest(),
     );
     yield* Effect.gen(function* () {
       const service = yield* ScheduledTaskService.ScheduledTaskService;
