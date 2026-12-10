@@ -43,7 +43,7 @@ const buttonVariants = cva(
         xl: "h-11 px-[calc(--spacing(4)-1px)] text-lg sm:h-10 sm:text-base [&_svg:not([class*='size-'])]:size-5 sm:[&_svg:not([class*='size-'])]:size-4.5",
         xs: "h-7 gap-1.5 px-[calc(--spacing(2)-1px)] text-sm sm:h-6 sm:text-xs [&_svg:not([class*='size-'])]:size-4 sm:[&_svg:not([class*='size-'])]:size-3.5",
         "xs-multiline":
-          "min-h-7 gap-1.5 px-[calc(--spacing(2)-1px)] py-[calc(--spacing(0.5)-1px)] text-left text-sm whitespace-normal sm:min-h-6 sm:text-xs",
+          "min-h-7 gap-1.5 px-[calc(--spacing(2)-1px)] py-[calc(--spacing(1)-1px)] text-sm whitespace-normal sm:min-h-6 sm:text-xs [&_svg:not([class*='size-'])]:size-4 sm:[&_svg:not([class*='size-'])]:size-3.5",
         "xs-pill":
           "h-6 gap-1 rounded-full px-[calc(--spacing(2)-1px)] text-sm before:rounded-full sm:h-5 sm:text-xs [&_svg:not([class*='size-'])]:size-4 sm:[&_svg:not([class*='size-'])]:size-3.5",
       },
@@ -96,8 +96,6 @@ function Button({ className, variant, size, render, ...props }: ButtonProps) {
 
   const defaultProps = {
     className: cn(buttonVariants({ className, size, variant })),
-    // Lets theme CSS target a variant without matching generated class names.
-    "data-button-variant": variant ?? "default",
     "data-slot": "button",
     type: typeValue,
   };

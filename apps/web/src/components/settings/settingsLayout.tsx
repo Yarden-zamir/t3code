@@ -344,6 +344,7 @@ export function SettingsRow({
   devicePreference = false,
   settingKeys = EMPTY_SETTING_KEYS,
   managedPaths = EMPTY_MANAGED_PATHS,
+  settingField,
   mixed: mixedOverride,
   copyActions = [],
   managed,
@@ -365,6 +366,8 @@ export function SettingsRow({
   settingKeys?: readonly (keyof ServerSettings)[];
   /** Dot paths inside a setting, such as `storageCleanup.logsAfterDays`, an administrator can lock. */
   managedPaths?: readonly string[];
+  /** The field of an object setting this row edits, shown in the value source popover. */
+  settingField?: string;
   mixed?: boolean;
   /** Why an administrator's policy turns this row's control off, from the contract's denial helpers. */
   managed?: string | undefined;
@@ -500,7 +503,7 @@ export function SettingsRow({
         const environmentSettings = environmentSettingsById.get(candidate.environmentId);
         return (
           environmentSettings !== undefined &&
-          isEnvironmentSettingCustomized(environmentSettings, key)
+          isEnvironmentSettingCustomized(environmentSettings, key, settingField)
         );
       }),
     );
@@ -529,6 +532,7 @@ export function SettingsRow({
         targets={context.targets}
         environments={context.connectedEnvironments}
         keys={settingKeys}
+        field={settingField}
         overridingProjects={overridingProjects}
         {...(canWriteSettings
           ? {
