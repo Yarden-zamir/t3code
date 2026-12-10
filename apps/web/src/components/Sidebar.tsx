@@ -966,6 +966,9 @@ function useSidebarLookups() {
       ),
     ),
   );
+  const projectGroupByScopeKey = new Map(
+    projectGroups.map((project) => [project.projectKey, project] as const),
+  );
   // Built from projects alone, not the sidebar's groups, which are rebuilt on every thread update
   // and would hand every row new arrays.
   const projectIconFallbacksByKey = new Map(
@@ -1001,6 +1004,7 @@ function useSidebarLookups() {
     providerEntriesByEnvironment,
     projectByKey,
     projectDisplayNameByKey,
+    projectGroupByScopeKey,
     projectIconFallbacksByKey,
   };
 }
@@ -1062,6 +1066,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     providerEntriesByEnvironment,
     projectByKey,
     projectDisplayNameByKey,
+    projectGroupByScopeKey,
     projectIconFallbacksByKey,
   } = useSidebarLookups();
   const delegatedUnderParent = useDelegatedUnderParent();
