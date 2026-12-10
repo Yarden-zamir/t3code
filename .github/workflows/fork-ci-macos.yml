@@ -1,0 +1,90 @@
+name: Fork CI macOS
+run-name: Fork CI macOS for PR #${{ inputs.pr }} at ${{ inputs.sha }}
+
+# Fork: a CI Mac runs scripts/fork-ci-macos.sh for each pull request of a trusted author (the
+# `macos` subscription of kitshn.recipe.ts). When no machine of the set CI Macs is online, kitshn
+# starts this workflow instead (github.dispatch), with the number and head commit of the pull
+# request. It runs the same script on a GitHub macOS runner and reports the same Check Run
+# "CI Macs (macOS)" on that commit. kitshn never dispatches it for an untrusted fork, because a
+# dispatched run shares the Actions cache of main. See docs/fork/operations.md "CI Macs".
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: The pull request number
+        required: true
+        type: string
+      sha:
+        description: The head commit of the pull request
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: fork-ci-macos-${{ inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: macOS checks
+    runs-on: macos-15
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Check the inputs
+        env:
+          PR: ${{ inputs.pr }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          [[ "$PR" =~ ^[0-9]+$ ]] || { echo "pr is no pull request number: $PR"; exit 1; }
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "sha is no commit: $SHA"; exit 1; }
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/setup-ci-deps
+      - uses: dtolnay/rust-toolchain@stable
+      # As Fork Release: the default Xcode of macos-15 is 16, and the Apple Speech helper needs 26.
+      - name: Select Xcode 26
+        run: |
+          set -euo pipefail
+          xcode="$(find /Applications -maxdepth 1 -name "Xcode_26*.app" | sort -V | tail -n 1)"
+          [[ -n "$xcode" ]] || { echo "The runner image has no Xcode 26." >&2; exit 1; }
+          sudo xcode-select -s "$xcode"
+      - run: bash scripts/fork-ci-macos.sh
+
+  # Holds the Checks token and runs none of the code of the pull request.
+  report:
+    name: Report
+    needs: [check]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      checks: write
+    steps:
+      - name: Report the Check Run "CI Macs (macOS)"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha }}
+          RESULT: ${{ needs.check.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          case "$RESULT" in
+            success) conclusion=success ;;
+            cancelled) conclusion=cancelled ;;
+            *) conclusion=failure ;;
+          esac
+          gh api "repos/$GITHUB_REPOSITORY/check-runs" \
+            -f name="CI Macs (macOS)" -f head_sha="$SHA" -f status=completed -f conclusion="$conclusion" \
+            -f details_url="$RUN_URL" \
+            -f "output[title]=$RESULT on a GitHub macOS runner (no CI Mac was online)" \
+            -f "output[summary]=No machine of the set CI Macs was online, so kitshn ran this check on GitHub Actions: $RUN_URL"
