@@ -200,7 +200,7 @@ function CommandRow({
     <Button
       size="xs-multiline"
       variant="ghost"
-      className="-mx-1 justify-between"
+      className="-mx-1 justify-between text-left"
       {...keybindingProps}
       onClick={() => (run ? run() : runKeybindingCommand(command))}
     >
