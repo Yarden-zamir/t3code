@@ -71,7 +71,7 @@ export function SidebarThreadHeader({
   );
 
   return (
-    <div className="flex items-center gap-1">
+    <div className="isolate flex items-center gap-1">
       {/* Fork: the search key works while the sidebar has focus, so the hint reads that context.
           The hint opens below the field, so it stays off while results show there. */}
       <Tooltip disabled={resultsVisible}>
@@ -231,7 +231,7 @@ export function SidebarHeaderIconButton({
           type="button"
           aria-label={label}
           {...rest}
-          className={cn("relative size-7 shrink-0", className)}
+          className={cn("relative size-7 shrink-0 not-pointer-fine:overflow-visible", className)}
         />
       }
       label={tooltip}
@@ -239,7 +239,7 @@ export function SidebarHeaderIconButton({
       {children}
       <span
         aria-hidden
-        className="pointer-events-none absolute left-1/2 top-1/2 size-[max(100%,3rem)] -translate-1/2 pointer-fine:hidden"
+        className="absolute left-1/2 top-1/2 -z-10 size-[max(100%,3rem)] -translate-1/2 pointer-fine:hidden"
       />
     </ShortcutSharedTrigger>
   );
