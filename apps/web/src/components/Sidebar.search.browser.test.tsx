@@ -161,7 +161,8 @@ it("widens the header icon buttons' touch targets without covering each other", 
   await using _touch = { [Symbol.asyncDispose]: () => touch(false) };
   const { app } = await openSearchApp();
   await using _app = app;
-  const projectsLocator = page.getByRole("combobox", { name: "Projects" });
+  // Fork: the filter menu button takes the Projects menu's place at the left of the header.
+  const projectsLocator = page.getByRole("button", { name: "Filter threads", exact: true });
   await expect.element(projectsLocator).toBeVisible();
   const projects = projectsLocator.element();
   const newThread = page.getByRole("button", { name: "New thread" }).element();
