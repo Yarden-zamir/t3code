@@ -159,15 +159,21 @@ const androidSdk = Effect.gen(function* () {
           "/usr/local/share/android-commandlinetools",
         ]),
   ];
+  // A stale ANDROID_HOME can name a partial SDK while a usable one sits elsewhere: prefer a
+  // complete SDK, then one with adb (enough for connected phones), then emulator alone.
+  let adbOnly: { root: string; adb: boolean; emulator: boolean } | undefined;
+  let emulatorOnly: typeof adbOnly;
   for (const root of candidates) {
     const sdk = yield* inspect(root);
-    if (sdk.adb || sdk.emulator) return sdk;
+    if (sdk.adb && sdk.emulator) return sdk;
+    if (sdk.adb) adbOnly ??= sdk;
+    else if (sdk.emulator) emulatorOnly ??= sdk;
   }
+  if (adbOnly) return adbOnly;
   // PATH entries can be slow to stat (network shares), so only consult them after the standard locations miss.
   const searchPath = environment.PATH ?? environment.Path ?? "";
   // Fork: an adb without an emulator next to it, such as the Homebrew `android-platform-tools`
   // cask, does not end the search. It is the answer only when no later entry has an emulator.
-  let adbOnly: Effect.Success<ReturnType<typeof inspect>> | null = null;
   for (const directory of searchPath.split(windows ? ";" : ":")) {
     if (!directory) continue;
     const adb = path.join(directory, adbBinary);
@@ -178,6 +184,7 @@ const androidSdk = Effect.gen(function* () {
     if (sdk.adb) adbOnly ??= sdk;
   }
   if (adbOnly) return adbOnly;
+  if (emulatorOnly) return emulatorOnly;
   // No real SDK anywhere: report what the configured root is missing.
   if (explicit[0]) return yield* inspect(explicit[0]);
   return { root: null, adb: false, emulator: false };
