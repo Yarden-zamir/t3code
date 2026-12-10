@@ -133,7 +133,7 @@ import {
 import {
   buildSidebarProjectPickerEntries,
   projectGroupsSpanEnvironments,
-  resolveSidebarProjectScopeKeys,
+  resolveSidebarProjectScope,
   getSidebarProjectSettingsKey,
   type SidebarProjectSnapshot,
 } from "../sidebarProjectGrouping";
@@ -1275,31 +1275,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Fork: a scope that the owner filter hides finds no group, so every visible project shows.
   // Hidden projects ("is_not") are no scope: `useSidebarFilters` drops them from the groups.
   const scopeGroups = pickableProjectGroups(projectGroups);
-  const archivedProjectKeys = new Set(
-    projectGroups.filter((project) => project.archived).map((project) => project.projectKey),
-  );
-  const chosenProjectScopeKeys =
+  const chosenScope =
     projectScopeOperator === "is"
-      ? resolveSidebarProjectScopeKeys({
+      ? resolveSidebarProjectScope({
           groups: visibleProjectGroups,
           keys: persistedProjectScopeKeys,
           settings: projectGroupingSettings,
           canClearMissingScope: allProjectSnapshotsReady && allProjectConfigsReady,
-        }).filter((key) => !archivedProjectKeys.has(key))
-      : [];
-  const chosenProjectGroups = visibleProjectGroups.filter((project) =>
-    chosenProjectScopeKeys.includes(project.projectKey),
-  );
-  const chosenScopeProjectKeys =
-    chosenProjectGroups.length === 0
-      ? null
-      : new Set(
-          chosenProjectGroups.flatMap((project) =>
-            project.memberProjectRefs.map(
-              (projectRef) => `${projectRef.environmentId}:${projectRef.projectId}`,
-            ),
-          ),
-        );
+        })
+      : null;
+  const chosenProjectScopeKeys = chosenScope?.projectScopeKeys ?? [];
+  const chosenProjectGroups = chosenScope?.projectGroups ?? [];
+  const chosenScopeProjectKeys = chosenScope?.scopedProjectKeys ?? null;
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const threads = useQuietThreadShells(isSearchingThreads);
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
