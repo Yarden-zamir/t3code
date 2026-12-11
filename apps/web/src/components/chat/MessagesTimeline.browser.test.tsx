@@ -410,7 +410,8 @@ describe("MessagesTimeline work rows", () => {
         if (!(this instanceof HTMLElement) || !this.hasAttribute("data-tool-group-scroll")) {
           return scrollHeight.get!.call(this) as number;
         }
-        const withAllowance = this.style.maxHeight.endsWith(" 48px)");
+        const withAllowance =
+          this.style.getPropertyValue("--work-group-overflow-allowance") === "48px";
         return this.clientHeight + (withAllowance ? 2 : 40);
       },
     });

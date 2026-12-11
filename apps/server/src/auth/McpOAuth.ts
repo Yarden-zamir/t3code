@@ -653,28 +653,28 @@ export const layerMcpClientAuthenticator = Layer.effect(
             Effect.catchIf(EnvironmentAuth.isServerAuthCredentialError, (error) =>
               machineClient(request, error),
             ),
-            Effect.flatMap(({ client, requestNamespace }) =>
-              Clock.currentTimeMillis.pipe(
-                Effect.map((issuedAt): McpInvocationContext.McpInvocationScope => ({
-                  environmentId,
-                  requestNamespace,
-                  thread: undefined,
-                  client: {
-                    sessionId: client.sessionId,
-                    label: client.label,
-                    access: client.access,
-                    linked: client.peerLink,
-                    // Fork: a kitshn machine session has no renewed link expiry.
-                    linkExpiresAt: "linkExpiresAt" in client ? client.linkExpiresAt : undefined,
-                    // Fork: thread links on the origin the client reached (`threadLinkFor`).
-                    ...(client.peerLink ? {} : { webOrigin: requestUrls(request).issuer }),
-                  },
-                  capabilities: new Set<McpInvocationContext.McpCapability>(
-                    MACHINE_MCP_CAPABILITIES,
-                  ),
-                  issuedAt,
-                })),
-              ),
+            Effect.zipWith(
+              Clock.currentTimeMillis,
+              (
+                { client, requestNamespace },
+                issuedAt,
+              ): McpInvocationContext.McpInvocationScope => ({
+                environmentId,
+                requestNamespace,
+                thread: undefined,
+                client: {
+                  sessionId: client.sessionId,
+                  label: client.label,
+                  access: client.access,
+                  linked: client.peerLink,
+                  // Fork: a kitshn machine session has no renewed link expiry.
+                  linkExpiresAt: "linkExpiresAt" in client ? client.linkExpiresAt : undefined,
+                  // Fork: thread links on the origin the client reached (`threadLinkFor`).
+                  ...(client.peerLink ? {} : { webOrigin: requestUrls(request).issuer }),
+                },
+                capabilities: new Set<McpInvocationContext.McpCapability>(MACHINE_MCP_CAPABILITIES),
+                issuedAt,
+              }),
             ),
             Effect.catch((error) =>
               (EnvironmentAuth.isServerAuthCredentialError(error)
