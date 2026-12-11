@@ -101,6 +101,7 @@ describe("resolveActiveReferenceCopyTarget", () => {
     });
   });
 
+  // Fork: thread references copy a Markdown t3-thread link, which opens the fork app.
   it("falls back to the thread reference when a browser tab is blank", () => {
     expect(
       resolveActiveReferenceCopyTarget({
@@ -110,7 +111,7 @@ describe("resolveActiveReferenceCopyTarget", () => {
       }),
     ).toMatchObject({
       kind: "thread",
-      value: "https://app.t3.codes/threads/env-1/thread-1",
+      value: "[Main thread](t3-thread://v2/env-1/thread-1)",
       paletteTitle: "Copy thread",
       successTitle: "Thread copied",
     });
@@ -281,7 +282,7 @@ describe("resolveActiveReferenceCopyTarget", () => {
       }),
     ).toMatchObject({
       kind: "thread",
-      value: "https://app.t3.codes/threads/env-1/side-1",
+      value: "[Side investigation](t3-thread://v2/env-1/side-1)",
       description: "Side investigation",
       successTitle: "Thread copied",
     });
@@ -301,7 +302,7 @@ describe("resolveActiveReferenceCopyTarget", () => {
       }),
     ).toMatchObject({
       kind: "thread",
-      value: "https://app.t3.codes/threads/env-2/remote-1",
+      value: "[Remote thread](t3-thread://v2/env-2/remote-1)",
       description: "Remote thread",
       successTitle: "Thread copied",
     });
@@ -315,7 +316,7 @@ describe("resolveActiveReferenceCopyTarget", () => {
       }),
     ).toMatchObject({
       kind: "thread",
-      value: "https://app.t3.codes/threads/env-1/thread-1",
+      value: "[Main thread](t3-thread://v2/env-1/thread-1)",
     });
 
     expect(
