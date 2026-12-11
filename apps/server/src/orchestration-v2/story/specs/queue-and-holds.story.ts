@@ -55,8 +55,10 @@ describe("Spec: Queue and Holds", () => {
         Thread.queue(t1, "agent-issue", { createdBy: "agent", creationSource: "server" }),
         Thread.queue(t1, "user-follow-up"),
       ),
-      Story.emit(Provider.turnFailed(t1, { message: "transient 502" })),
-      Story.runs(t1, ["failed", "queued:held", "queued:held"]),
+      // Fork: the next message releases a provider failure's hold at once, so a Stop holds instead.
+      Story.when(Thread.stop(t1)),
+      Story.turnInterrupts(t1),
+      Story.runs(t1, ["interrupted", "queued:held", "queued:held"]),
 
       // A new turn completing releases the held agent message while leaving the user's held.
       Story.when(Thread.send(t1, "tick", { createdBy: "agent", creationSource: "server" })),
@@ -64,7 +66,7 @@ describe("Spec: Queue and Holds", () => {
       Story.emit(Provider.turnCompleted(t1)),
       Story.turnStarts(t1, "agent-issue"),
       Story.emit(Provider.turnCompleted(t1)),
-      Story.runs(t1, ["failed", "queued:held", "completed", "completed"]),
+      Story.runs(t1, ["interrupted", "queued:held", "completed", "completed"]),
     );
   });
 

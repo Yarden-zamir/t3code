@@ -34,6 +34,7 @@ import * as ProjectStore from "./ProjectStore.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { pullRequestWakeMessagePrefix } from "./pullRequestWatch.ts";
 import * as PullRequestWatchReactor from "./PullRequestWatchReactor.ts";
 import * as RuntimeLayer from "./runtimeLayer.ts";
 import * as ProjectionReplay from "./testkit/ProjectionReplay.ts";
@@ -1186,7 +1187,8 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
           },
           stack: null,
         });
-        const wakeMessageId = MessageId.make(`${threadId}-wake`);
+        // Fork: a wake for one pull request names it in its message ID.
+        const wakeMessageId = MessageId.make(`${pullRequestWakeMessagePrefix(key)}${threadId}`);
         yield* orchestrator.dispatch({
           type: "thread.pull-request-watch.sync",
           commandId: CommandId.make(`${threadId}-wake`),
