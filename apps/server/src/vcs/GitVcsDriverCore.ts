@@ -4820,7 +4820,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
               maxOutputBytes: PREPARED_COMMIT_PATCH_MAX_OUTPUT_BYTES,
               appendTruncationMarker: true,
             },
-          );
+          ).pipe(Effect.map(collapseBinaryFormatPatches));
 
           return {
             stagedSummary,
@@ -5117,7 +5117,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
           // Staging can take a while, and another client may switch the checkout meanwhile.
           yield* requireExpectedBranch();
           const args = [...(selection ? ["-c", "core.abbrev=no"] : []), "commit", "-m", subject];
-          const trimmedBody = body.trim();
+          const trimmedBody = body.replace(/^(?:[ \t]*\n)+/, "").trimEnd();
           if (trimmedBody.length > 0) {
             args.push("-m", trimmedBody);
           }
@@ -5842,7 +5842,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
             maxOutputBytes: RANGE_DIFF_PATCH_MAX_OUTPUT_BYTES,
             appendTruncationMarker: true,
           },
-        ),
+        ).pipe(Effect.map(collapseBinaryFormatPatches)),
       ],
       { concurrency: "unbounded" },
     );
