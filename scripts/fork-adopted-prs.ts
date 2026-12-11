@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - plain Node script.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- plain Node script.
 // Fork: open pingdotgg/t3code pull requests that fork main merged before upstream merged them.
 // scripts/fork-adopted-upstream-prs.json lists them in stack order, each with the head that fork
 // main holds. See docs/fork/operations.md "Adopted upstream pull requests".

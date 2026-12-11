@@ -575,6 +575,20 @@ export default defineConfig({
         rules: { "effecttsgo/node-builtin-import": "off" },
       },
       {
+        // Fork: the browser extension is a plain Promise client like the web app, with no Effect platform layer.
+        files: ["apps/extension/**"],
+        rules: {
+          "effecttsgo/crypto-random-uuid": "off",
+          "effecttsgo/extends-native-error": "off",
+          "effecttsgo/global-console": "off",
+          "effecttsgo/global-date": "off",
+          "effecttsgo/global-fetch": "off",
+          "effecttsgo/global-random": "off",
+          "effecttsgo/global-timers": "off",
+          "effecttsgo/node-builtin-import": "off",
+        },
+      },
+      {
         // Ban vi.mock / vi.doMock / Layer.mock in all new tests and story helpers; ratchet down the legacy allowlist as suites migrate to Story / scenarios.
         files: [
           "**/*.{test,spec,story}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",

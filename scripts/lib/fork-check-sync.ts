@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - plain Node script.
+// oxlint-disable effecttsgo/node-builtin-import -- plain Node script.
 import * as NodeChildProcess from "node:child_process";
 
 export function hasUnmergedSync(repoRoot: string): boolean {

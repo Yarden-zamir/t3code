@@ -317,7 +317,7 @@ export type SyncTimingsRecorder = ReturnType<typeof makeSyncTimingsRecorder>;
 // times use Date, because Android stops performance.now() in deep sleep.
 export const syncTimings: SyncTimingsRecorder = makeSyncTimingsRecorder({
   now: () => performance.now(),
-  // @effect-diagnostics-next-line globalDate:off
+  // oxlint-disable-next-line effecttsgo/global-date -- wall-clock timestamps for timing logs.
   epochNow: () => Date.now(),
 });
 

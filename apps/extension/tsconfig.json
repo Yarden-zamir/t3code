@@ -13,22 +13,7 @@
       "@t3web/state/assets": ["./src/shims/webAssets.ts"],
       "@t3web/*": ["../web/src/*"],
       "~/*": ["../web/src/*"]
-    },
-    "plugins": [
-      {
-        "name": "@effect/language-service",
-        "diagnosticSeverity": {
-          "globalDate": "off",
-          "globalConsole": "off",
-          "globalRandom": "off",
-          "globalTimers": "off",
-          "globalFetch": "off",
-          "cryptoRandomUUID": "off",
-          "extendsNativeError": "off",
-          "nodeBuiltinImport": "off"
-        }
-      }
-    ]
+    }
   },
   "include": ["src", "vite.config.ts", "vite.content.config.ts"]
 }

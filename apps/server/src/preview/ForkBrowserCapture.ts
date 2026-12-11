@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Correlates native rendering leases across server restarts.
+// oxlint-disable effecttsgo/node-builtin-import -- Correlates native rendering leases across server restarts.
 import type {
   ForkBrowserCaptureCommand,
   ForkBrowserCaptureReport,

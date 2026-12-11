@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off - plain Node, so the daily release task runs it without `vp i`.
+// oxlint-disable effecttsgo/node-builtin-import -- plain Node, so the daily release task runs it without `vp i`.
 // Fork: collects the data of the daily release. See docs/fork/operations.md "Daily release".
 //
 //   node scripts/fork-daily-release-data.ts [--release <tag>] [--since <ref>] [--notes <plan.json>]

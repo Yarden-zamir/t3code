@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - plain Node script.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- plain Node script.
 // Fork: checks the relative links and anchors of the fork docs. Fork CI (Lint) and
 // `vp run fork:check` run it. See docs/fork/operations.md "Check a change before you push".
 //

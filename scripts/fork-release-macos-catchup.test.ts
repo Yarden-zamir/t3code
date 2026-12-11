@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - plain Node test that runs a bash script against a fake gh.
+// oxlint-disable effecttsgo/node-builtin-import -- plain Node test that runs a bash script against a fake gh.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - plain Node tests on temporary folders.
+// oxlint-disable effecttsgo/node-builtin-import -- plain Node tests on temporary folders.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

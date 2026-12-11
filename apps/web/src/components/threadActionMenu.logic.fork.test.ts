@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildThreadActionMenuItems, type ThreadActionMenuState } from "./threadActionMenu.logic";
+import {
+  buildSidebarThreadMenuItems,
+  buildThreadActionMenuItems,
+  type ThreadActionMenuState,
+} from "./threadActionMenu.logic";
 
 const state: ThreadActionMenuState = {
   canOperate: true,
   branch: null,
-  projectFilter: null,
   isPinned: false,
   isSettled: false,
   autoSettleEnabled: true,
@@ -26,10 +29,19 @@ const state: ThreadActionMenuState = {
   snoozePresets: [],
 };
 
-const archiveOf = (overrides: Partial<ThreadActionMenuState>) =>
-  buildThreadActionMenuItems({ ...state, ...overrides }).find((item) => item.id === "archive");
+const builders = [
+  ["thread header", buildThreadActionMenuItems],
+  [
+    "sidebar row",
+    (menuState: ThreadActionMenuState) =>
+      buildSidebarThreadMenuItems({ ...menuState, confirmsDelete: false }),
+  ],
+] as const;
 
-describe("buildThreadActionMenuItems (fork)", () => {
+describe.each(builders)("%s menu (fork)", (_name, build) => {
+  const archiveOf = (overrides: Partial<ThreadActionMenuState>) =>
+    build({ ...state, ...overrides }).find((item) => item.id === "archive");
+
   it("names the reason of a disabled Archive, because a native menu has no tooltip", () => {
     expect(archiveOf({})).toMatchObject({ disabled: false });
     const program = archiveOf({ forkArchiveBlock: "program" });
@@ -41,10 +53,14 @@ describe("buildThreadActionMenuItems (fork)", () => {
   });
 
   it("leaves out Mark unread where the thread has none", () => {
-    const ids = buildThreadActionMenuItems({
+    const ids = build({
       ...state,
       supports: { ...state.supports, markUnread: false },
     }).map((item) => item.id);
     expect(ids).not.toContain("mark-unread");
+  });
+
+  it("shows the thread keybinding on each bindable item", () => {
+    expect(build(state).find((item) => item.id === "pin")?.keybindingCommand).toBe("thread.pin");
   });
 });

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - isolated Git fixture.
+// oxlint-disable effecttsgo/node-builtin-import -- isolated Git fixture.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";

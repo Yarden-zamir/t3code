@@ -127,7 +127,7 @@ async function vapidHeader(endpoint: string, key: VapidKey, subject: string): Pr
   const part = (value: object) => toBase64Url(encoder.encode(JSON.stringify(value)));
   const claims = {
     aud: new URL(endpoint).origin,
-    // @effect-diagnostics-next-line globalDate:off -- plain Promise code, shared with the portal Worker.
+    // oxlint-disable-next-line effecttsgo/global-date -- plain Promise code, shared with the portal Worker.
     exp: Math.floor(Date.now() / 1000) + JWT_SECONDS,
     sub: subject,
   };
@@ -191,7 +191,7 @@ export async function sendPush(
   const plain = encoder.encode(JSON.stringify(message));
   // The record holds the message, its delimiter and the 16-byte tag.
   if (plain.length > RECORD_SIZE - 17) throw new Error("The push message is too long.");
-  // @effect-diagnostics-next-line globalFetch:off -- plain Promise code, shared with the portal Worker.
+  // oxlint-disable-next-line effecttsgo/global-fetch -- plain Promise code, shared with the portal Worker.
   const response = await fetch(target.endpoint, {
     method: "POST",
     headers: {

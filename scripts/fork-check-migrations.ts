@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - plain Node script.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- plain Node script.
 // Fork: fork main registers only the migration ids and names that upstream main has. A database
 // skips every migration id up to its highest recorded one, whatever the name, so a fork-only id
 // that upstream later gives to another migration stops every fork machine at startup.

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Node supplies glob matching for pnpm declarations; Effect Path has no glob matcher.
+// oxlint-disable effecttsgo/node-builtin-import -- Node supplies glob matching for pnpm declarations; Effect Path has no glob matcher.
 import * as NodePath from "node:path";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
