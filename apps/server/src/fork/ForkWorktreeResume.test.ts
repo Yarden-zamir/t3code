@@ -100,7 +100,7 @@ const fixture = Effect.gen(function* () {
       Layer.provide(
         Layer.mergeAll(
           Settings.layerTest({ restoreWorktreesOnResume: restore }),
-          IdAllocator.layer,
+          IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
           Layer.mock(Projects.ProjectService)({
             getById: () =>
               Effect.succeedSome({
@@ -564,7 +564,7 @@ it.effect("server start closes a restore row that a restart left running", () =>
                     return { committed: true, cancelledEffectCount: 0 } as never;
                   }),
               }),
-              IdAllocator.layer,
+              IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
               Layer.mock(EffectWorker.OrchestrationEffectWorkerV2)({
                 runRecoveryOnce: Effect.succeed(false),
               }),
@@ -583,5 +583,5 @@ it.effect("server start closes a restore row that a restart left running", () =>
       ),
       [[restoreId, "cancelled"]],
     );
-  }).pipe(Effect.provide(IdAllocator.layer)),
+  }).pipe(Effect.provide(IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)))),
 );

@@ -1,3 +1,5 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as Layer from "effect/Layer";
 import { assert, it } from "@effect/vitest";
 import {
   MessageId,
@@ -20,6 +22,8 @@ import * as Stream from "effect/Stream";
 import { TestClock } from "effect/testing";
 
 import { makeTerminalAdapter } from "./adapter.ts";
+
+const layerIds = IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom));
 import type { TerminalPort, TerminalPortEvent } from "./port.ts";
 import { BUSY_SHELL_MESSAGE, pastedCommand, TERMINAL_RUN_TIMEOUT_MS } from "./protocol.ts";
 
@@ -176,7 +180,7 @@ it.effect("a message waits while a program runs, then runs at the prompt", () =>
     const { terminal, answer } = yield* run.outcome;
     assert.equal(terminal?.status, "completed");
     assert.include(answer ?? "", "Exit code 0.");
-  }).pipe(Effect.scoped, Effect.provide(IdAllocator.layer)),
+  }).pipe(Effect.scoped, Effect.provide(layerIds)),
 );
 
 it.effect("a steer during the wait types into the program at once", () =>
@@ -189,7 +193,7 @@ it.effect("a steer during the wait types into the program at once", () =>
 
     yield* completeAtPrompt(fake, "ls");
     assert.equal((yield* run.outcome).terminal?.status, "completed");
-  }).pipe(Effect.scoped, Effect.provide(IdAllocator.layer)),
+  }).pipe(Effect.scoped, Effect.provide(layerIds)),
 );
 
 it.effect("a program that holds the shell for the whole run fails the run", () =>
@@ -203,7 +207,7 @@ it.effect("a program that holds the shell for the whole run fails the run", () =
     assert.equal(terminal?.status, "failed");
     assert.equal(terminal?.failure?.message, BUSY_SHELL_MESSAGE);
     assert.equal(yield* Queue.size(fake.writes), 0);
-  }).pipe(Effect.scoped, Effect.provide(IdAllocator.layer)),
+  }).pipe(Effect.scoped, Effect.provide(layerIds)),
 );
 
 it.effect("a message waits for the line editor after a program ends", () =>
@@ -218,5 +222,5 @@ it.effect("a message waits for the line editor after a program ends", () =>
     assert.equal(yield* Queue.take(fake.writes), pastedCommand("ls"));
     yield* fake.print("\u001b]133;C\u0007done\r\n\u001b]133;D;0\u0007", "prompt");
     assert.equal((yield* run.outcome).terminal?.status, "completed");
-  }).pipe(Effect.scoped, Effect.provide(IdAllocator.layer)),
+  }).pipe(Effect.scoped, Effect.provide(layerIds)),
 );

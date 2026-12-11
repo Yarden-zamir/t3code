@@ -171,7 +171,7 @@ function makeHarness(options: HarnessOptions = {}) {
       layerThreadManagement,
       layerDatabase,
       WorktreeSetupTracker.layer,
-    ),
+    ).pipe(Layer.provideMerge(NodeCrypto.layerSecureRandom)),
     createWorktree,
     generateBranchName,
     runSetup,
