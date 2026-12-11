@@ -2,6 +2,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { Button } from "./ui/button";
 import { PreviewCardPopup } from "./ui/preview-card";
 import { cn } from "~/lib/utils";
+import { textDirection } from "~/textDirection";
 
 // A hover card, not a tooltip: the pointer can move into it and use its rows.
 export function ThreadHoverCardPopup({
@@ -28,7 +29,10 @@ export function ThreadHoverCard({
 }) {
   return (
     <div className="flex min-w-0 max-w-80 flex-col gap-2 px-3 py-3">
-      <div className="min-w-0 truncate text-xs leading-tight font-medium text-foreground">
+      <div
+        className="min-w-0 truncate text-xs leading-tight font-medium text-foreground"
+        dir={textDirection(title)}
+      >
         {title}
       </div>
       <div className="grid gap-1.5 pl-0.5 text-xs text-muted-foreground">{children}</div>

@@ -59,3 +59,14 @@ it("keeps the card open while the pointer moves into it and opens a row on click
   );
   await expect.element(row).toBeVisible();
 });
+
+it("lays a right-to-left thread title out right to left", async () => {
+  const title = "إصلاح صفحة تسجيل الدخول في التطبيق";
+  await using screen = await render(
+    <ThreadHoverCard title={title}>
+      <div>details</div>
+    </ThreadHoverCard>,
+  );
+
+  await expect.element(screen.getByText(title)).toHaveAttribute("dir", "rtl");
+});
