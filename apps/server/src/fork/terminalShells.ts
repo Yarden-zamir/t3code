@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- one small synchronous read at server start.
+// oxlint-disable effecttsgo/node-builtin-import -- one small synchronous read at server start.
 /**
  * Fork: the shells of a terminal thread: the models of the `terminal` provider, which
  * `terminal.open` takes by name as `shell`. `terminalShells` detects them once per server process,

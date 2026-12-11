@@ -135,8 +135,9 @@ jobs:
       - name: Check i18n catalogs
         if: needs.changes.outputs.code == 'true'
         run: vp run i18n:check
+      # Since upstream moved the Effect rules into Oxlint, only effect-tsgo loads the effecttsgo plugin.
       - if: needs.changes.outputs.code == 'true'
-        run: vp check
+        run: vp exec effect-tsgo vp check
       - name: Check the changed files
         if: needs.changes.outputs.code != 'true'
         env:
@@ -151,7 +152,7 @@ jobs:
           done <<<"$FILES"
           # vp check fails when no file is lintable, so markdown gets only the format check.
           if ((${#existing[@]} > 0)); then vp fmt --check "${existing[@]}"; fi
-          if ((${#scripts[@]} > 0)); then vp check "${scripts[@]}"; fi
+          if ((${#scripts[@]} > 0)); then vp exec effect-tsgo vp check "${scripts[@]}"; fi
       # On both paths, because a code change can rename a file that a doc links to.
       - name: Check the links of the fork docs
         run: node scripts/fork-check-doc-links.ts

@@ -3,7 +3,7 @@
  * answers from the grant table of this server's T3 card (`check`); T3 never reads the token.
  * Requests without a token keep T3's own auth, and without kitshn the server behaves as upstream.
  */
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- The cache key is a sync hash of the headers.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The cache key is a sync hash of the headers.
 import * as NodeCrypto from "node:crypto";
 
 import { AuthSessionId, type AuthEnvironmentScope } from "@t3tools/contracts";

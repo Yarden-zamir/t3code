@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Opening with O_NOFOLLOW makes the permission check apply to the file read.
+// oxlint-disable effecttsgo/node-builtin-import -- Opening with O_NOFOLLOW makes the permission check apply to the file read.
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - runs before `vp i`, so only Node built-ins exist.
+// oxlint-disable effecttsgo/node-builtin-import -- runs before `vp i`, so only Node built-ins exist.
 /* oxlint-disable t3code/no-global-process-runtime -- Worktree setup runs before dependencies are installed. */
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";

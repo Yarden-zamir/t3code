@@ -309,7 +309,7 @@ export class ProjectSearchEntriesError extends Schema.TaggedError<ProjectSearchE
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
-  // @effect-diagnostics-next-line overriddenSchemaConstructor:off
+  // oxlint-disable-next-line effecttsgo/overridden-schema-constructor -- derives `message` from the other fields so callers do not pass it
   constructor(
     props: ProjectEntriesFailureContext & {
       readonly cwd: string;
@@ -340,7 +340,7 @@ export class ProjectSearchContentsError extends Schema.TaggedError<ProjectSearch
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
-  // @effect-diagnostics-next-line overriddenSchemaConstructor:off
+  // oxlint-disable-next-line effecttsgo/overridden-schema-constructor -- derives `message` from the other fields so callers do not pass it
   constructor(
     props: ProjectEntriesFailureContext & {
       readonly cwd: string;
@@ -369,7 +369,7 @@ export class ProjectListEntriesError extends Schema.TaggedError<ProjectListEntri
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
-  // @effect-diagnostics-next-line overriddenSchemaConstructor:off
+  // oxlint-disable-next-line effecttsgo/overridden-schema-constructor -- derives `message` from the other fields so callers do not pass it
   constructor(props: ProjectEntriesFailureContext & { readonly cwd: string }) {
     super({
       ...props,
@@ -446,7 +446,7 @@ export class ProjectReadFileError extends Schema.TaggedError<ProjectReadFileErro
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
-  // @effect-diagnostics-next-line overriddenSchemaConstructor:off
+  // oxlint-disable-next-line effecttsgo/overridden-schema-constructor -- derives `message` from the other fields so callers do not pass it
   constructor(props: ProjectFileFailureContext) {
     super({
       ...props,
@@ -511,7 +511,7 @@ export class ProjectWriteFileError extends Schema.TaggedError<ProjectWriteFileEr
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
-  // @effect-diagnostics-next-line overriddenSchemaConstructor:off
+  // oxlint-disable-next-line effecttsgo/overridden-schema-constructor -- derives `message` from the other fields so callers do not pass it
   constructor(props: ProjectFileFailureContext) {
     super({
       ...props,

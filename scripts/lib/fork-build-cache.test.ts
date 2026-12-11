@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off - exercises the dependency-free build tooling filesystem boundary.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-date -- exercises the dependency-free build tooling filesystem boundary.
 import * as NodeFS from "node:fs";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeOS from "node:os";

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - plain Node script.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- plain Node script.
 // Fork: the fork's Actions caches pass the 10 GB repository limit, and GitHub then evicts the
 // least recently used entries first, often the Gradle ones that Fork Android needs. Each main run
 // saves new entries under a new content hash, so the older entries of the same prefix are dead.

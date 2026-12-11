@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - plain Node script.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- plain Node script.
 // Fork: the quick Fork CI checks, on the files that changed since the merge base with origin/main.
 // Run it before every push. See docs/fork/operations.md "Check a change before you push".
 //

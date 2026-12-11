@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalFetch:off - plain Node script.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- plain Node script.
 // Fork: the portal lets go of the T3 host of one machine after kitshn took it over.
 // See docs/fork/operations.md#hand-a-t3-host-over-to-kitshn.
 //

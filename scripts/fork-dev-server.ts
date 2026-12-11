@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalDate:off globalTimers:off - plain Node script.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console, effecttsgo/global-date, effecttsgo/global-timers -- plain Node script.
 // Fork: starts and stops the worktree dev server (`vp run dev`) as one process group.
 // See docs/fork-agents.md.
 //

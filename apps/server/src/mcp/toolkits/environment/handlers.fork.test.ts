@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-// @effect-diagnostics nodeBuiltinImport:off -- The key-file path is tested with a real private file.
+// oxlint-disable effecttsgo/node-builtin-import -- The key-file path is tested with a real private file.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

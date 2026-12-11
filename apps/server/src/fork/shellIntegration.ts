@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- the shell name comes from a path string.
+// oxlint-disable effecttsgo/node-builtin-import -- the shell name comes from a path string.
 /**
  * Fork: the main terminal of a terminal thread starts its shell with a hook that prints OSC 133
  * marks (`shellMarks.ts`), so the server knows whether a program runs and how a command ended.

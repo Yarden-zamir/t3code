@@ -114,7 +114,7 @@ export async function fetchFcmAccessToken(
     ["sign"],
   );
   const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, encoder.encode(unsigned));
-  // @effect-diagnostics-next-line globalFetch:off -- plain Promise code, like webPush.ts.
+  // oxlint-disable-next-line effecttsgo/global-fetch -- plain Promise code, like webPush.ts.
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -157,7 +157,7 @@ export async function sendFcmData(input: {
   /** Seconds that FCM keeps the message for an offline phone. */
   readonly ttlSeconds: number;
 }): Promise<FcmSendResult> {
-  // @effect-diagnostics-next-line globalFetch:off -- plain Promise code, like webPush.ts.
+  // oxlint-disable-next-line effecttsgo/global-fetch -- plain Promise code, like webPush.ts.
   const response = await fetch(
     `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(input.account.project_id)}/messages:send`,
     {

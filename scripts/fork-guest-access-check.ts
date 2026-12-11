@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalFetch:off - plain Node script.
+// oxlint-disable effecttsgo/global-console, effecttsgo/global-fetch -- plain Node script.
 // Fork: checks the Cloudflare Access setup for guest links on a tunnel host.
 // See docs/fork/operations.md#guest-links-through-cloudflare-access.
 //

@@ -1,6 +1,6 @@
 /** Fork: a kitshn 3 daemon connection for tests: a fixed `register` answer and scripted requests. */
 // A real Unix socket stands in for the kitshn daemon.
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- the test kit runs a real local socket server.
 import * as NodeFS from "node:fs";
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
