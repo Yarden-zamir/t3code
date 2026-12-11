@@ -273,11 +273,26 @@ export class PullRequestWatchReactor extends Context.Service<
   }
 >()("t3/orchestration-v2/PullRequestWatchReactor") {}
 
+export class PullRequestWatchSource extends Context.Service<
+  PullRequestWatchSource,
+  Pick<
+    PullRequestService.PullRequestService["Service"],
+    | "detail"
+    | "activity"
+    | "threadComments"
+    | "watchFingerprint"
+    | "invalidate"
+    | "changes"
+    | "withSharedProjectReads"
+  >
+>()("t3/orchestration-v2/PullRequestWatchReactor/PullRequestWatchSource") {}
+
 /** @public */
-export const make = Effect.gen(function* () {
+export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource")(function* (
+  pullRequests: PullRequestWatchSource["Service"],
+) {
   const engine = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
-  const pullRequests = yield* PullRequestService.PullRequestService;
   const settings = yield* ServerSettings.ServerSettingsService;
   const random = yield* SecureRandom.SecureRandom;
   const bootedAt = yield* Clock.currentTimeMillis;
@@ -1078,5 +1093,11 @@ export const make = Effect.gen(function* () {
 
   return { start, sweep } satisfies PullRequestWatchReactor["Service"];
 });
+
+/** @public */
+export const makeFromSource = Effect.flatMap(PullRequestWatchSource, makeWithSource);
+
+/** @public */
+export const make = Effect.flatMap(PullRequestService.PullRequestService, makeWithSource);
 
 export const layer = Layer.effect(PullRequestWatchReactor, make);

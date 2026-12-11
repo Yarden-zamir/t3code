@@ -88,10 +88,17 @@ export class IssueWatchReactor extends Context.Service<
   }
 >()("t3/orchestration-v2/IssueWatchReactor") {}
 
+/** The tracker reads a sweep makes, so tests can provide them without the whole IssueService. */
+export class IssueWatchSource extends Context.Service<
+  IssueWatchSource,
+  Pick<IssueService.IssueService["Service"], "detail" | "changedWithin">
+>()("t3/orchestration-v2/IssueWatchReactor/IssueWatchSource") {}
+
 /** @public */
-export const make = Effect.gen(function* () {
+export const makeWithSource = Effect.fn("IssueWatchReactor.makeWithSource")(function* (
+  issues: IssueWatchSource["Service"],
+) {
   const engine = yield* Orchestrator.OrchestratorV2;
-  const issues = yield* IssueService.IssueService;
   const random = yield* SecureRandom.SecureRandom;
 
   /** Watches the last sweep read; a watch new to this process gets a read of its own. */
@@ -332,5 +339,11 @@ export const make = Effect.gen(function* () {
 
   return { start, sweep } satisfies IssueWatchReactor["Service"];
 });
+
+/** @public */
+export const makeFromSource = Effect.flatMap(IssueWatchSource, makeWithSource);
+
+/** @public */
+export const make = Effect.flatMap(IssueService.IssueService, makeWithSource);
 
 export const layer = Layer.effect(IssueWatchReactor, make);

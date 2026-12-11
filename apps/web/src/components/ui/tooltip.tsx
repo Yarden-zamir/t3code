@@ -122,7 +122,7 @@ function TooltipPositioner({
   return (
     <TooltipPrimitive.Positioner
       className={cn(
-        "z-[140] max-w-(--available-width) transition-[top,left,right,bottom,transform] data-instant:transition-none",
+        "z-[140] max-w-(--available-width) transition-[top,left,right,bottom,transform] data-instant:transition-none motion-reduce:transition-none",
         // A hoverable popup takes the pointer; Base UI keeps it open with a safe polygon.
         !hoverable && "pointer-events-none",
         // Defer repositioning until the popup's fade finishes when its trigger scrolls away.
