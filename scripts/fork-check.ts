@@ -18,14 +18,19 @@ import { hasUnmergedSync } from "./lib/fork-check-sync.ts";
 /** Fork CI checks that this command does not run. Keep in sync with .github/workflows/fork-ci.yml. */
 const NOT_COVERED = [
   "the full test suites of the Test, Test Web and Test Server jobs (only the tests below run)",
-  "typecheck of the packages that depend on a changed package",
   "the desktop build (Build job) and the Rust crates (Rust job)",
   "the i18n catalog check of the Lint job (`vp run i18n:check`)",
   "the .github/scripts tests and Fork Android and Fork Release",
 ];
 const SCRIPT_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
 const REPAIR_SKILL_SCRIPTS = ".agents/skills/fork-repair/scripts/";
-const BASE_TEST_SUFFIXES = [".test.ts", ".test.tsx", ".browser.test.ts", ".browser.test.tsx"];
+const BASE_TEST_SUFFIXES = [
+  ".test.ts",
+  ".test.tsx",
+  ".browser.test.ts",
+  ".browser.test.tsx",
+  ".story.ts",
+];
 /** Fork tests of an upstream file live next to it as `foo.fork.test.ts`, see docs/fork/operations.md. */
 const TEST_SUFFIXES = [
   ...BASE_TEST_SUFFIXES,
@@ -83,7 +88,7 @@ try {
 
 if (hasUnmergedSync(repoRoot)) {
   console.log(
-    "Fork CI checks sync branches. Locally, run `vp run typecheck` and the fork tests in docs/fork/operations.md (Fork merge).",
+    "Fork CI checks sync branches. Locally, run `vp run check` and the fork tests in docs/fork/operations.md (Fork merge).",
   );
   process.exit(0);
 }
@@ -226,41 +231,18 @@ function repairSkillStep(): Step {
 }
 
 function steps(): ReadonlyArray<Step> {
-  const scripts = changed.filter((file) => SCRIPT_EXTENSIONS.has(NodePath.extname(file)));
   const codeChanged = changed.some((file) => !isDocFile(file));
-  const typecheckPackages = [...new Set(changed.flatMap((file) => packageOf(file) ?? []))].filter(
-    (workspace) => workspace.scripts.typecheck !== undefined,
-  );
   return [
     changed.length === 0
-      ? { name: "format", skipped: "no changed files" }
+      ? { name: "check", skipped: "no changed files" }
       : {
-          name: "format",
-          detail: plural(changed.length, "file"),
-          command: ["vp", "fmt", "--check", "--no-error-on-unmatched-pattern", ...changed],
-        },
-    scripts.length === 0
-      ? { name: "lint", skipped: "no changed script files" }
-      : {
-          name: "lint",
-          detail: plural(scripts.length, "file"),
-          command: ["vp", "check", "--no-fmt", "--no-error-on-unmatched-pattern", ...scripts],
+          name: "check",
+          detail: "format, lint and types of the whole workspace",
+          command: ["vp", "run", "check"],
         },
     codeChanged
       ? { name: "knip", detail: "whole repository", command: ["vp", "run", "knip:check"] }
       : { name: "knip", skipped: "only docs or markdown changed, as in Fork CI" },
-    typecheckPackages.length === 0
-      ? { name: "typecheck", skipped: "no changed package" }
-      : {
-          name: "typecheck",
-          detail: typecheckPackages.map((workspace) => workspace.name).join(", "),
-          command: [
-            "vp",
-            "run",
-            ...typecheckPackages.flatMap((workspace) => ["--filter", workspace.name]),
-            "typecheck",
-          ],
-        },
     ...testSteps(),
     repairSkillStep(),
     {

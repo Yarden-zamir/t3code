@@ -6,6 +6,8 @@ import { remoteCacheUrl } from "./infra/task-cache/src/remoteCache.ts";
 import { cachedTestInclude, cachedTestTasks } from "./scripts/lib/cached-tests.ts";
 import { cliTestFiles } from "./scripts/lib/cli-test-files.ts";
 import legacyMockSoupAllowlist from "./oxlint-plugin-t3code/legacy-mock-soup-allowlist.json" with { type: "json" };
+// Fork: fork suites that mocked before the ban; move them to Story or real layers, then drop them here.
+import forkLegacyMockSoupAllowlist from "./oxlint-plugin-t3code/fork-legacy-mock-soup-allowlist.json" with { type: "json" };
 
 const TEST_EXCLUDE = [
   "**/.repos/**",
@@ -247,6 +249,8 @@ export default defineConfig({
       "apps/mobile/uniwind-types.d.ts",
       // These re-export nitrogen output, which exists only after a native prepare.
       "apps/mobile-nitro/Modules/**/*.nitro.ts",
+      // Fork: the kitshn CLI supplies the "kitshn" module when it deploys this recipe.
+      "kitshn.recipe.ts",
     ],
     plugins: ["eslint", "oxc", "react", "unicorn", "typescript"],
     jsPlugins: ["./oxlint-plugin-t3code/index.ts", "@shadcn/lint"],
@@ -362,7 +366,7 @@ export default defineConfig({
           "**/*.{test,spec,story}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
           "apps/server/src/orchestration-v2/story/**/*.{ts,tsx}",
         ],
-        excludeFiles: legacyMockSoupAllowlist,
+        excludeFiles: [...legacyMockSoupAllowlist, ...forkLegacyMockSoupAllowlist],
         rules: { "t3code/no-mock-soup-in-tests": "error" },
       },
       {

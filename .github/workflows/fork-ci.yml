@@ -179,7 +179,8 @@ jobs:
         with:
           save-pnpm-store: ${{ github.event_name != 'pull_request' }}
       - run: vp run --filter @t3tools/desktop ensure:electron
-      - run: vpr typecheck
+      # Format, lint and type errors of the whole workspace, with the Effect diagnostics.
+      - run: vpr check
 
   build:
     name: Build

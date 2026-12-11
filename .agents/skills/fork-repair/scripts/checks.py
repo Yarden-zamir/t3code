@@ -4,13 +4,12 @@
 # ///
 """Runs the repair checks one after another in the foreground, and reports each step.
 
-Steps: `vp i --frozen-lockfile`, `vp run typecheck`, the migration check against upstream/main, the adopted pull request
-check, `vp run i18n:check`, and on a fork-fix/ branch `vp run fork:check`. A fork-sync/ branch skips fork:check:
-on a merge with upstream it checks hundreds of files, and Fork CI checks the pull request.
-A fork-sync/ branch lints the files that differ from upstream/main instead, because a new
-upstream lint rule can fail on fork files that the merge did not touch. A fork-sync/ branch
-also lists the active workflows that are not fork workflows, and prints the command that
-disables each one.
+Steps: `vp i --frozen-lockfile`, `vp run check` (format, lint and type errors of the whole
+workspace), the migration check against upstream/main, the adopted pull request check,
+`vp run i18n:check`, and on a fork-fix/ branch `vp run fork:check`. A fork-sync/ branch skips
+fork:check: on a merge with upstream it checks hundreds of files, and Fork CI checks the pull
+request. A fork-sync/ branch runs knip instead, and lists the active workflows that are not
+fork workflows with the command that disables each one.
 """
 
 import argparse
@@ -21,7 +20,6 @@ import sys
 import common
 
 
-LINT_SUFFIXES = (".ts", ".tsx", ".js", ".mjs", ".cjs")
 FORK_REPO = "Yarden-zamir/t3code"
 WORKFLOW_DIR = ".github/workflows/"
 # Its pull_request runs get no secrets, and fork pull requests use its budget check.
@@ -61,20 +59,17 @@ def check_workflows() -> bool:
     return not active
 
 
-def lintable(paths: list[str]) -> list[str]:
-    return sorted({path for path in paths if path.endswith(LINT_SUFFIXES)})
-
-
 def lint_errors(log_text: str) -> list[str]:
-    """The error lines of a `vp lint` log; its hundreds of warnings would hide them."""
+    """The error lines of a `vp run check` log; its hundreds of warnings would hide them."""
     return [line for line in log_text.splitlines() if ": error" in line]
 
 
-def steps(vp: str, branch: str, fork_files: list[str]) -> list[tuple[str, list[str]]]:
+def steps(vp: str, branch: str) -> list[tuple[str, list[str]]]:
     result = [
         # A merge that changes pnpm-lock.yaml leaves the install of the worktree stale.
         ("install", [vp, "i", "--frozen-lockfile"]),
-        ("typecheck", [vp, "run", "typecheck"]),
+        # Fork CI's Typecheck job runs the same command.
+        ("check", [vp, "run", "check"]),
         ("migrations", ["node", "scripts/fork-check-migrations.ts", "upstream/main"]),
         ("adopted PRs", ["node", "scripts/fork-adopted-prs.ts", "check"]),
         # Merges edit the translation catalogs by hand, and Fork CI's lint job checks them.
@@ -82,10 +77,7 @@ def steps(vp: str, branch: str, fork_files: list[str]) -> list[tuple[str, list[s
     ]
     if branch.startswith("fork-fix/"):
         result.append(("fork:check", [vp, "run", "fork:check"]))
-    elif fork_files:
-        # Fork CI runs `vp check`, which checks the format of every file type before lint.
-        result.append(("format", [vp, "fmt", "--check"]))
-        result.append(("lint", [vp, "lint", *fork_files]))
+    else:
         # Fork CI's lint job also runs knip, which finds exports that a merge left unused.
         result.append(("knip", [vp, "run", "knip:check"]))
     return result
@@ -101,15 +93,13 @@ def main() -> None:
     branch = common.git("branch", "--show-current", cwd=root)
     logs = common.log_dir("checks")
     failed: list[str] = []
-    changed = common.git("diff", "--name-only", "--diff-filter=AM", "upstream/main", "HEAD", cwd=root)
-    fork_files = lintable(changed.splitlines())
-    for name, cmd in steps(common.vp(root), branch, fork_files):
+    for name, cmd in steps(common.vp(root), branch):
         log = logs / f"{name.replace(' ', '-').replace(':', '-')}.log"
         code = common.run_logged(cmd, log, root)
         print(f"{'pass' if code == 0 else f'fail (exit {code})':<16} {name:<12} {log}")
         if code != 0:
             failed.append(name)
-            errors = lint_errors(log.read_text()) if name == "lint" else []
+            errors = lint_errors(log.read_text()) if name == "check" else []
             print("\n".join(errors) if errors else common.tail(log, args.lines))
     if branch.startswith("fork-sync/") and not check_workflows():
         failed.append("workflows")
