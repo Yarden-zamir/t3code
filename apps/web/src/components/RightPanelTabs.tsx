@@ -1920,6 +1920,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                         }
                       />
                     }
+                    side="bottom"
                   >
                     <Plus className="size-3.5" />
                   </ShortcutTooltip>
