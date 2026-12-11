@@ -35,9 +35,10 @@ const SIDE_CHAT_PANE_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
   "rightPanel.close",
   "rightPanel.toggleMaximized",
 ]);
-/** A side chat's own commands, run from anywhere in its pane: its find, its queue, and promotion. */
+/** A side chat's own commands, run from anywhere in its pane: its find, copy, queue, and promotion. */
 const SIDE_CHAT_OWN_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
   "chat.find",
+  "thread.copyReference",
   "sideChat.openAsThread",
   "thread.steerQueuedMessage",
   "thread.editQueuedMessage",

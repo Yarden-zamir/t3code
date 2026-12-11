@@ -210,6 +210,7 @@ const make = Effect.gen(function* () {
     const encoded = yield* encodeSavedState({ clients: [...clients.values()] }).pipe(
       Effect.mapError(
         () =>
+          // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the extension shows only this message
           new BrowserExtensionError({
             code: "unavailable",
             message: "Failed to encode browser extension state.",
@@ -222,6 +223,7 @@ const make = Effect.gen(function* () {
       Effect.provideService(HostProcess.Platform, platform),
       Effect.mapError(
         () =>
+          // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the extension shows only this message
           new BrowserExtensionError({
             code: "unavailable",
             message: "Failed to persist browser extension state.",
@@ -271,6 +273,7 @@ const make = Effect.gen(function* () {
       settingsService.getSettings.pipe(
         Effect.mapError(
           () =>
+            // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the extension shows only this message
             new BrowserExtensionError({
               code: "unavailable",
               message: "Failed to read server settings.",
@@ -390,6 +393,7 @@ const make = Effect.gen(function* () {
       orchestrator.getShellSnapshot({ location: "active" }).pipe(
         Effect.mapError(
           () =>
+            // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the extension shows only this message
             new BrowserExtensionError({
               code: "unavailable",
               message: "Failed to read active thread metadata.",
@@ -400,6 +404,7 @@ const make = Effect.gen(function* () {
         ? orchestrator.getShellSnapshot({ location: "archive" }).pipe(
             Effect.mapError(
               () =>
+                // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the extension shows only this message
                 new BrowserExtensionError({
                   code: "unavailable",
                   message: "Failed to read archived thread metadata.",
@@ -410,6 +415,7 @@ const make = Effect.gen(function* () {
       projectStore.listShells().pipe(
         Effect.mapError(
           () =>
+            // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the extension shows only this message
             new BrowserExtensionError({
               code: "unavailable",
               message: "Failed to read projects.",
@@ -633,6 +639,7 @@ const make = Effect.gen(function* () {
     const thread = yield* orchestrator.getThreadShell(input.threadId).pipe(
       Effect.mapError(
         () =>
+          // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the extension shows only this message
           new BrowserExtensionError({
             code: "unavailable",
             message: "Failed to read thread.",
@@ -708,6 +715,7 @@ const make = Effect.gen(function* () {
       .pipe(
         Effect.mapError(
           () =>
+            // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the extension shows only this message
             new BrowserExtensionError({
               code: "unavailable",
               message: "Failed to update issue watch state.",
@@ -729,6 +737,7 @@ const make = Effect.gen(function* () {
     const activeSessions = yield* auth.listClientSessions(currentSessionId).pipe(
       Effect.mapError(
         () =>
+          // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the extension shows only this message
           new BrowserExtensionError({
             code: "unavailable",
             message: "Failed to list authorized client sessions.",

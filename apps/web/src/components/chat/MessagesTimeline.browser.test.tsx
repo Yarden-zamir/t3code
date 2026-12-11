@@ -410,7 +410,8 @@ describe("MessagesTimeline work rows", () => {
         if (!(this instanceof HTMLElement) || !this.hasAttribute("data-tool-group-scroll")) {
           return scrollHeight.get!.call(this) as number;
         }
-        const withAllowance = this.style.maxHeight.endsWith(" 48px)");
+        const withAllowance =
+          this.style.getPropertyValue("--work-group-overflow-allowance") === "48px";
         return this.clientHeight + (withAllowance ? 2 : 40);
       },
     });
@@ -555,6 +556,50 @@ describe("MessagesTimeline work rows", () => {
       }
     },
   );
+
+  it("keeps a subagent group's disclosure per thread when a fork shares its rows", async () => {
+    setup();
+    using _threadAtom = vi
+      .spyOn(environmentThreadDetails, "threadAtom")
+      .mockReturnValue(Atom.make({ projection: { subagents: [] } }) as never);
+    const subagent = (id: string) =>
+      ({
+        id,
+        kind: "event",
+        createdAt: CREATED_AT,
+        projectedItem: v2Item("subagent", {
+          id,
+          status: "running",
+          subagentId: id,
+          origin: "app_owned",
+          driver: "codex",
+          providerInstanceId: "codex",
+          childThreadId: `${id}-thread`,
+          prompt: `Inspect ${id}`,
+          result: null,
+        }),
+      }) as Entry;
+    const props = baseProps();
+    const parent = props.routeThreadKey;
+    const fork = `${parent}-fork`;
+    const timeline = (routeThreadKey: string) => (
+      <MessagesTimeline
+        {...props}
+        routeThreadKey={routeThreadKey}
+        timelineEntries={[subagent("child-a"), subagent("child-b")]}
+      />
+    );
+    await using screen = await renderElement(timeline(parent));
+    const group = screen.getByRole("button", { name: "2 subagents" });
+    await group.click();
+    await expect.element(group).toHaveAttribute("aria-expanded", "true");
+
+    await screen.rerender(timeline(fork));
+    await expect.element(group).toHaveAttribute("aria-expanded", "false");
+
+    await screen.rerender(timeline(parent));
+    await expect.element(group).toHaveAttribute("aria-expanded", "true");
+  });
 
   it("wraps fetched file reads and highlights more lines as they scroll into view", async () => {
     setup();
@@ -731,6 +776,37 @@ describe("MessagesTimeline work rows", () => {
       expect(details?.textContent).not.toMatch(/L\d+-\d+/);
     },
   );
+
+  it("toggles an answered feedback report from the keyboard", async () => {
+    setup();
+    using consoleError = vi.spyOn(console, "error");
+    await using screen = await renderTimeline(
+      deriveTimelineEntriesFromVisibleTurnItems({
+        visibleTurnItems: [
+          v2Item("feedback_request", {
+            feedbackStatus: "sent",
+            updatedAt: DateTime.makeUnsafe(CREATED_AT),
+            preview: {
+              kind: "bug",
+              subject: "Sample subject",
+              expected: "",
+              actual: "",
+              workaround: "",
+              trace: null,
+            },
+          }),
+        ],
+        optimisticMessages: [],
+      }),
+    );
+    const toggle = screen.getByRole("button", { name: /Feedback for the T3 team/ });
+    toggle.element().focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+    await userEvent.keyboard(" ");
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(consoleError).not.toHaveBeenCalled();
+  });
 });
 
 describe("MessagesTimeline messages", () => {

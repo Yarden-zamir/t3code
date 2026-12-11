@@ -23,6 +23,7 @@ import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 
 export class ToolCliError extends Schema.TaggedError<ToolCliError>()("ToolCliError", {
   detail: Schema.String,
+  cause: Schema.optional(Schema.Defect()),
 }) {
   override get message(): string {
     return this.detail;
@@ -98,10 +99,16 @@ const readArguments = Effect.fn("readToolArguments")(function* (flags: {
     onSome: (path) =>
       fs
         .readFileString(path)
-        .pipe(Effect.mapError(() => new ToolCliError({ detail: `Could not read ${path}.` }))),
+        .pipe(
+          Effect.mapError(
+            (cause) => new ToolCliError({ detail: `Could not read ${path}.`, cause }),
+          ),
+        ),
   });
   return yield* decodeArguments(text).pipe(
-    Effect.mapError(() => new ToolCliError({ detail: "Tool input must be a JSON object." })),
+    Effect.mapError(
+      (cause) => new ToolCliError({ detail: "Tool input must be a JSON object.", cause }),
+    ),
   );
 });
 

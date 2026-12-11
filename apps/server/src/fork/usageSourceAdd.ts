@@ -48,6 +48,7 @@ export const makeUsageSourceAdd = Effect.gen(function* () {
       });
     }
     const current = yield* settings.getSettings.pipe(
+      // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; clients show only this detail
       Effect.mapError(() => new UsageLimitSourceError({ detail: "Could not read hub settings." })),
     );
     const existing = Object.entries(current.usageLimitSources).find(
@@ -74,7 +75,10 @@ export const makeUsageSourceAdd = Effect.gen(function* () {
           },
         },
       })
-      .pipe(Effect.mapError(() => new UsageLimitSourceError({ detail: "Could not add the hub." })));
+      .pipe(
+        // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; clients show only this detail
+        Effect.mapError(() => new UsageLimitSourceError({ detail: "Could not add the hub." })),
+      );
     return { id };
   }, lock.withPermits(1));
 });

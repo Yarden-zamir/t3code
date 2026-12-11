@@ -205,6 +205,7 @@ export class KitshnRequestError extends Schema.TaggedError<KitshnRequestError>()
   {
     message: Schema.String,
     code: Schema.optional(Schema.String),
+    cause: Schema.optional(Schema.Defect()),
   },
 ) {}
 
@@ -354,8 +355,11 @@ export const connectSession = Effect.fn("KitshnConnection.connectSession")(funct
     Effect.flatMap((data) =>
       decodeRegistered(data).pipe(
         Effect.mapError(
-          () =>
-            new KitshnRequestError({ message: "kitshn answered register with an unknown shape." }),
+          (cause) =>
+            new KitshnRequestError({
+              message: "kitshn answered register with an unknown shape.",
+              cause,
+            }),
         ),
       ),
     ),
@@ -425,9 +429,10 @@ export const make = Effect.gen(function* () {
     const schema: Schema.Decoder<ReplyOf<R["type"]>> = REPLIES[input.type];
     return yield* Schema.decodeUnknownEffect(schema)(data).pipe(
       Effect.mapError(
-        () =>
+        (cause) =>
           new KitshnRequestError({
             message: `kitshn answered ${input.type} with an unknown shape.`,
+            cause,
           }),
       ),
     );

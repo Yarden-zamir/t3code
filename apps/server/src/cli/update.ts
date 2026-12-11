@@ -151,7 +151,8 @@ export const resolveNewestVersion = Effect.fn("cli.update.resolve_newest")(funct
     );
     const releases = yield* decodeReleaseIndex(body).pipe(
       Effect.mapError(
-        () => new CliUpdateError({ reason: "The t3 release index had an unexpected shape." }),
+        (cause) =>
+          new CliUpdateError({ reason: "The t3 release index had an unexpected shape.", cause }),
       ),
     );
     // Fork: skip a release that is still publishing, as "Update everything" does.
@@ -232,7 +233,8 @@ export const repointLauncher = Effect.fn("cli.update.repoint_launcher")(function
   const remember = (launcher: string) =>
     recordPinnedRuntimeLauncher({ baseDir: input.baseDir, launcher }).pipe(
       Effect.mapError(
-        () => new CliUpdateError({ reason: `Could not record the t3 launcher at ${launcher}.` }),
+        (cause) =>
+          new CliUpdateError({ reason: `Could not record the t3 launcher at ${launcher}.`, cause }),
       ),
     );
 
@@ -251,14 +253,15 @@ export const repointLauncher = Effect.fn("cli.update.repoint_launcher")(function
       const quoted = Option.isSome(current) ? generatedWindowsShimTarget(current.value) : undefined;
       if (quoted === undefined || !ownsTarget(quoted)) continue;
       yield* remember(shimPath);
-      yield* fs
-        .writeFileString(shimPath, `@echo off\r\n"${input.targetEntryPath}" %*`)
-        .pipe(
-          Effect.mapError(
-            () =>
-              new CliUpdateError({ reason: `Could not rewrite the t3 launcher at ${shimPath}.` }),
-          ),
-        );
+      yield* fs.writeFileString(shimPath, `@echo off\r\n"${input.targetEntryPath}" %*`).pipe(
+        Effect.mapError(
+          (cause) =>
+            new CliUpdateError({
+              reason: `Could not rewrite the t3 launcher at ${shimPath}.`,
+              cause,
+            }),
+        ),
+      );
       repointed.push(shimPath);
     }
     return Option.fromNullishOr(repointed[0]);
