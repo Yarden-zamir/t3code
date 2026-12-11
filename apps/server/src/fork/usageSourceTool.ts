@@ -80,6 +80,7 @@ const usageSourceAddHandler = McpToolAccess.writesEnvironment(
             .pipe(
               Effect.mapError(
                 () =>
+                  // oxlint-disable-next-line t3code/require-error-cause -- MCP wire failure with no cause field; the secret store error is not shown to the agent
                   new OrchestratorMcpFailure({
                     code: "invalid_request",
                     message: "The secretRef is unavailable or expired.",
