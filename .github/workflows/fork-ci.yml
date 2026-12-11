@@ -41,7 +41,7 @@ jobs:
       actions: read
       contents: read
     outputs:
-      code: ${{ steps.classify.outputs.typecheck }}
+      code: ${{ steps.classify.outputs.code }}
       files: ${{ steps.classify.outputs.files }}
       build: ${{ steps.classify.outputs.build }}
       test: ${{ steps.classify.outputs.test }}
@@ -70,7 +70,11 @@ jobs:
         run: |
           set -euo pipefail
           # Without a list of changed files, ci-changes.cjs runs every job.
-          everything() { echo "$1: every job runs."; node .github/scripts/ci-changes.cjs | tee -a "$GITHUB_OUTPUT"; exit 0; }
+          everything() {
+            echo "$1: every job runs."
+            { echo "code=true"; node .github/scripts/ci-changes.cjs; } | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          }
           head="$GITHUB_SHA"
           case "$GITHUB_EVENT_NAME" in
             push)
@@ -93,10 +97,15 @@ jobs:
           { echo "files<<EOF"; echo "$files"; echo "EOF"; } >>"$GITHUB_OUTPUT"
           # Fork: Markdown is docs anywhere. ci-changes.cjs treats only root *.md as docs.
           grep -v '\.md$' <<<"$files" >"$RUNNER_TEMP/changed-paths" || true
+          # Fork: any changed file that is not Markdown is code. ci-changes.cjs no longer
+          # prints a flag for it.
+          code=false
+          if [[ -s "$RUNNER_TEMP/changed-paths" ]]; then code=true; fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
           decision="$(node .github/scripts/ci-changes.cjs --paths "$RUNNER_TEMP/changed-paths")"
           # As upstream: a code push to main runs every job, the backstop for a
           # dependency the script misses. A docs-only push still skips them.
-          if [[ "$GITHUB_EVENT_NAME" == push ]] && grep -qx 'typecheck=true' <<<"$decision"; then
+          if [[ "$GITHUB_EVENT_NAME" == push && "$code" == true ]]; then
             decision="$(node .github/scripts/ci-changes.cjs --paths "$RUNNER_TEMP/changed-paths" --full)"
           fi
           tee -a "$GITHUB_OUTPUT" <<<"$decision"
