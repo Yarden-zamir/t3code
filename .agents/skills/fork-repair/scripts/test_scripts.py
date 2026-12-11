@@ -122,13 +122,12 @@ def test_lockfile_rebuild_finds_only_versions_that_no_side_locked():
     assert lockfile.new_integrities(rebuilt, upstream, fork) == {"sha512-a2"}
 
 
-def test_sync_branches_lint_fork_files_and_fix_branches_run_fork_check():
-    assert checks.lintable(["a.ts", "b.md", "c.tsx", "a.ts", "d.mjs"]) == ["a.ts", "c.tsx", "d.mjs"]
-    sync = [name for name, _ in checks.steps("vp", "fork-sync/x", ["a.ts"])]
-    fix = [name for name, _ in checks.steps("vp", "fork-fix/x", ["a.ts"])]
-    assert sync[-3:] == ["format", "lint", "knip"] and "fork:check" not in sync
-    assert fix[-1] == "fork:check" and "lint" not in fix and "format" not in fix
-    assert sync[0] == fix[0] == "install"
+def test_sync_branches_run_knip_and_fix_branches_run_fork_check():
+    sync = [name for name, _ in checks.steps("vp", "fork-sync/x")]
+    fix = [name for name, _ in checks.steps("vp", "fork-fix/x")]
+    assert sync[-1] == "knip" and "fork:check" not in sync
+    assert fix[-1] == "fork:check" and "knip" not in fix
+    assert sync[:2] == fix[:2] == ["install", "check"]
 
 
 def test_active_upstream_workflows_skips_fork_kept_disabled_and_dynamic_ones():

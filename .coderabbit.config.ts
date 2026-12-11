@@ -128,7 +128,7 @@ const DOC_RULES = [
 export default defineConfig((ctx) => ({
   reviews: {
     // Fork: quiet, fast reviews that also cover drafts. Bot reviews stay advisory, not a gate.
-    profile: "quiet",
+    profile: "quiet" as const,
     changed_files_summary: false,
     sequence_diagrams: false,
     estimate_code_review_effort: false,
@@ -148,7 +148,7 @@ export default defineConfig((ctx) => ({
       auto_pause_after_reviewed_commits: 0,
     },
     pre_merge_checks: {
-      docstrings: { mode: "off" },
+      docstrings: { mode: "off" as const },
       override_requested_reviewers_only: isGated(ctx),
     },
     path_filters: ["!.repos/**"],

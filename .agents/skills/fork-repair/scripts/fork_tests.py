@@ -18,7 +18,7 @@ from pathlib import Path
 
 import common
 
-TEST_SUFFIXES = (".test.ts", ".test.tsx")
+TEST_SUFFIXES = (".test.ts", ".test.tsx", ".story.ts")
 WEB = "apps/web/"
 OOM_EXIT_CODES = {137, -9}
 

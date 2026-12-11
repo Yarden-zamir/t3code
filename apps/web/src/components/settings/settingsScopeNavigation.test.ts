@@ -5,11 +5,12 @@ import {
   createRoute,
   createRouter,
   redirect,
+  type ParsedLocation,
 } from "@tanstack/react-router";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  lastSettingsPageRedirect,
+  redirectSettingsEntry,
   rememberSettingsPage,
   retainSettingsScope,
   validateSettingsRouteSearch,
@@ -33,10 +34,7 @@ function createSettingsRouter(initialEntry = "/settings/general") {
     path: "settings",
     validateSearch: validateSettingsRouteSearch,
     search: { middlewares: [retainSettingsScope] },
-    beforeLoad: ({ location, preload }) => {
-      if (location.pathname === "/settings") throw lastSettingsPageRedirect(settings);
-      if (!preload) rememberSettingsPage(location.pathname);
-    },
+    beforeLoad: (context): void => redirectSettingsEntry(context, settings),
   });
   const general = createRoute({ getParentRoute: () => settings, path: "general" });
   const projects = createRoute({ getParentRoute: () => settings, path: "projects" });
@@ -80,6 +78,18 @@ function createSettingsRouter(initialEntry = "/settings/general") {
 }
 
 describe("settings scope navigation", () => {
+  it.each([
+    ["/settings", "/settings/general"],
+    ["/settings/", "/settings/general"],
+    ["/settings/integrations/", "/settings/browser"],
+  ])("redirects %s to %s", (pathname, to) => {
+    const location = { pathname, hash: "" } as ParsedLocation;
+    const settings = createSettingsRouter().routesById["/settings"];
+    expect(() => redirectSettingsEntry({ location }, settings)).toThrow(
+      expect.objectContaining({ options: expect.objectContaining({ to }) }),
+    );
+  });
+
   it("clears a checkout when selecting all environments and all projects", async () => {
     const router = createSettingsRouter();
     await router.navigate({ to: "/settings/general", search: checkoutSearch, hash: "old-setting" });

@@ -14,7 +14,7 @@ The fork disables every upstream workflow, because they need upstream's runners 
 The T3 task "Fork merge" on the Mac, project "t3code fork", starts the merge agent every 2 hours. The agent merges `pingdotgg/t3code` main into fork main through a pull request. No workflow merges upstream. The agent rules are in [Merge agent](../fork-agents.md#merge-agent).
 
 - The agent works in a `fork-sync/` worktree from `worktree.py create sync` of the [fork-repair skill](../../.agents/skills/fork-repair/SKILL.md). It merges upstream main, then the new heads of the [adopted upstream pull requests](#adopted-upstream-pull-requests), and resolves each conflict itself.
-- It runs `checks.py` and `fork_tests.py` of the skill. `checks.py` runs typecheck, the migration check, the adopted pull request check and the i18n catalog check. Then it runs format, lint and knip on the files that differ from upstream, and lists the active upstream workflows.
+- It runs `checks.py` and `fork_tests.py` of the skill. `checks.py` runs `vp run check` (format, lint and type errors of the whole workspace), the migration check, the adopted pull request check and the i18n catalog check. Then it runs knip and lists the active upstream workflows.
 - The fork tests are the test files that the fork changed since `git merge-base upstream/main HEAD`. A diff against a newer upstream main also lists files that only upstream changed.
 - The apps/web fork tests run from `apps/web`, in its unit and browser projects. `fork_tests.py` installs Playwright Chromium for browser tests and server preview tests, and the Electron binary for desktop tests.
 - To run the tests by hand, use `vp test run <files>`. Run apps/web tests from `apps/web` with `vp test run --project unit --project browser <files>`. Do not run the changed-file checks over all upstream changes. Wait for Fork CI on the pull request instead.
@@ -146,6 +146,7 @@ Name the fork PRs that the plan builds on. Check fork merges first, then upstrea
 - If an upstream merge conflicts on a tooltip line with a `ShortcutHint` (the key chips in upstream tooltips), take the upstream line, then add one `ShortcutHint` back. If the same file conflicts again, keep the upstream tooltip text in that file.
 - A merge without conflicts can still break a fork feature. Each fork feature that changes upstream behavior needs a test of that behavior, so that the fork tests catch the break.
 - Put fork tests in a fork test file next to the upstream test file: `foo.fork.test.ts` next to `foo.test.ts`, `Foo.fork.browser.test.tsx` next to `Foo.browser.test.tsx`. Do not add tests to an upstream test file. Change an upstream test only when a fork change breaks it, and keep that change small. Upstream changes its test files often, so fork tests in them cause sync conflicts.
+- Server orchestration tests are Story tests: put a fork one in `apps/server/src/orchestration-v2/story/specs/<name>.fork.story.ts`. New tests use no mocks (`t3code/no-mock-soup-in-tests`). Fork suites that mocked before that rule are listed in `oxlint-plugin-t3code/fork-legacy-mock-soup-allowlist.json`; remove a file from that list when you move its suite off mocks.
 - Prefer automated setup over manual instructions when the permission cost is acceptable. Keep documentation for steps that code cannot do.
 - If setup lacks permission or an API refuses it, show the manual step, dashboard links and documentation links. Name the missing permission; never show the raw API error. Apply this rule to all fork automation.
 
@@ -195,11 +196,11 @@ vp run fork:check
 ```
 
 - It runs the quick Fork CI checks on the files that changed since the merge base with `origin/main`. Uncommitted and untracked files count.
-- On a branch with a merge whose second parent is not in `origin/main`, it prints one line and exits 0 without checks. This keeps sync repairs from checking every upstream change locally. Run `vp run typecheck` and the fork tests described in [Fork merge](#fork-merge), then wait for Fork CI on the pull request.
-- The steps are format and lint of the changed files, knip, typecheck of the changed packages, the tests of the changed files, the doc link check, the migration check, the check of the adopted upstream pull requests, and the Python tests of the fork-repair skill when its scripts changed. The migration check reads the local `upstream/main`, so run `git fetch upstream main` first. The tests are the changed test files, the tests next to changed source files, `forkSettingsRegistration.test.ts`, the React Compiler coverage test of a changed web or mobile app, and the import cycle test (`dependency-graph.test.ts`) of a changed mobile app.
+- On a branch with a merge whose second parent is not in `origin/main`, it prints one line and exits 0 without checks. This keeps sync repairs from checking every upstream change locally. Run `vp run check` and the fork tests described in [Fork merge](#fork-merge), then wait for Fork CI on the pull request.
+- The steps are `vp run check` (format, lint and type errors of the whole workspace), knip, the tests of the changed files, the doc link check, the migration check, the check of the adopted upstream pull requests, and the Python tests of the fork-repair skill when its scripts changed. The migration check reads the local `upstream/main`, so run `git fetch upstream main` first. The tests are the changed test files, the tests next to changed source files, `forkSettingsRegistration.test.ts`, the React Compiler coverage test of a changed web or mobile app, and the import cycle test (`dependency-graph.test.ts`) of a changed mobile app.
 - It prints one line per step: pass, fail or skipped with the reason. It exits with an error when a step fails.
 - Without Playwright Chromium, it skips the browser tests and prints the install command.
-- Fork CI still runs the full test suites, the typecheck of dependent packages, the desktop build and the Rust crates.
+- Fork CI still runs the full test suites, the desktop build and the Rust crates.
 - Keep `fork:check` fast. Time each proposed step before adding it; never add a slow step.
 - A few seconds is acceptable; tens of seconds is not. Weigh value against time without asking the owner.
 - Report the decision and measured time. Leave slow checks to CI.

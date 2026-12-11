@@ -1,9 +1,15 @@
-import { redirect, type AnyRoute, type SearchMiddleware } from "@tanstack/react-router";
+import {
+  redirect,
+  type AnyRoute,
+  type ParsedLocation,
+  type SearchMiddleware,
+} from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
 
 import { readLocalStorageValue, writeLocalStorageValue } from "../../hooks/useLocalStorage";
 
 import { validateSettingsScopeSearch, type SettingsScopeSearch } from "./settingsScope";
+import { movedSettingsPath } from "./settingsSearch";
 
 export function validateSettingsRouteSearch(raw: Record<string, unknown>) {
   const scope = validateSettingsScopeSearch(raw);
@@ -38,7 +44,7 @@ const LAST_SETTINGS_PAGE_KEY = "t3code:last-settings-page";
 const LastSettingsPage = Schema.NullOr(Schema.String);
 
 /** A bare `/settings` opens the last page this device showed, or General when that page is gone. */
-export function lastSettingsPageRedirect(settingsRoute: AnyRoute) {
+function lastSettingsPageRedirect(settingsRoute: AnyRoute) {
   const saved = readLocalStorageValue(LAST_SETTINGS_PAGE_KEY, null, LastSettingsPage);
   const pages: ReadonlyArray<AnyRoute> = settingsRoute.children ?? [];
   const to = saved !== null && pages.some((page) => page.fullPath === saved) ? saved : null;
@@ -47,4 +53,15 @@ export function lastSettingsPageRedirect(settingsRoute: AnyRoute) {
 
 export function rememberSettingsPage(pathname: string) {
   writeLocalStorageValue(LAST_SETTINGS_PAGE_KEY, pathname, null, LastSettingsPage);
+}
+
+export function redirectSettingsEntry(
+  { location, preload = false }: { location: ParsedLocation; preload?: boolean },
+  settingsRoute: AnyRoute,
+) {
+  const pathname = location.pathname.replace(/\/+$/, "");
+  if (pathname === "/settings") throw lastSettingsPageRedirect(settingsRoute);
+  const moved = movedSettingsPath(pathname, location.hash);
+  if (moved) throw redirect({ to: moved, search: true, hash: true, replace: true });
+  if (!preload) rememberSettingsPage(pathname);
 }
