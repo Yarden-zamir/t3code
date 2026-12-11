@@ -160,6 +160,7 @@ export interface DraftState {
   readonly useProjectDefaultModel: boolean;
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
+  readonly gateScript: string;
   readonly signatureEnabled: boolean;
   readonly signatureHeader: string;
   readonly signatureEncoding: "hex" | "base64";
@@ -365,6 +366,7 @@ export function taskToDraft(task: ScheduledTask): DraftState {
     useProjectDefaultModel: task.useProjectDefaultModel === true,
     runtimeMode: task.runtimeMode,
     interactionMode: task.interactionMode,
+    gateScript: task.gateScript ?? "",
     ...(schedule.type === "webhook" && schedule.signature !== null
       ? {
           signatureEnabled: true,
