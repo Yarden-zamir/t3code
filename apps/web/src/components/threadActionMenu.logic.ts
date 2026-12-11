@@ -48,11 +48,22 @@ export const THREAD_ACTION_KEYBINDINGS = {
   "thread.archive": ["archive"],
 } as const satisfies Partial<Record<KeybindingCommand, ReadonlyArray<ThreadActionMenuId>>>;
 
-const THREAD_ACTION_COMMAND_BY_ID = new Map<ThreadActionMenuId, KeybindingCommand>(
-  Object.entries(THREAD_ACTION_KEYBINDINGS).flatMap(([command, ids]) =>
+/** Thread actions whose keyboard shortcut runs the same action on the open thread. */
+export const THREAD_ACTION_SHORTCUTS: Partial<Record<ThreadActionMenuId, KeybindingCommand>> = {
+  settle: "thread.settle",
+  unsettle: "thread.settle",
+  pin: "thread.pin",
+  unpin: "thread.pin",
+  "regenerate-title": "thread.regenerateTitle",
+};
+
+// Fork: each item carries its command, so every thread menu shows the key and links to its bindings.
+const THREAD_ACTION_COMMAND_BY_ID = new Map<ThreadActionMenuId, KeybindingCommand>([
+  ...(Object.entries(THREAD_ACTION_SHORTCUTS) as Array<[ThreadActionMenuId, KeybindingCommand]>),
+  ...Object.entries(THREAD_ACTION_KEYBINDINGS).flatMap(([command, ids]) =>
     ids.map((id) => [id, command as keyof typeof THREAD_ACTION_KEYBINDINGS] as const),
   ),
-);
+]);
 
 function withThreadActionKeybinding(
   item: ContextMenuItem<ThreadActionMenuId>,
