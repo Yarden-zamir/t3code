@@ -22,6 +22,7 @@ const SHARED_ONLY_SETTINGS: Readonly<Record<SettingScope, ReadonlyArray<string>>
     "automaticGitFetchInterval",
     "backgroundActivity",
     "backgroundActivityProfile",
+    "backgroundCompactionEnabled",
     "branchNameInstructions",
     "branchNamePrefix",
     "branchNamingMode",
