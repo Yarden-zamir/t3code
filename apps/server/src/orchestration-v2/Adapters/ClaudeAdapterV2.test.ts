@@ -5257,6 +5257,11 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           assert.deepStrictEqual((yield* opened()).env, {
             PATH: "/usr/bin",
             CLAUDE_CODE_ENABLE_CFC: "1",
+            // Fork: the agent shell gets its thread credential (forkThreadCredential.ts).
+            T3_ACP_MCP_ENDPOINT: "http://127.0.0.1:43123/mcp",
+            T3_ACP_MCP_AUTHORIZATION: "Bearer secret-claude-token",
+            KITSHN_ATTEST: "",
+            KITSHN_ATTEST_FILE: "",
           });
           assert.deepStrictEqual(sharedEnvironment, { PATH: "/usr/bin" });
           assert.isUndefined((yield* opened({ browserAccess: false })).env?.CLAUDE_CODE_ENABLE_CFC);
