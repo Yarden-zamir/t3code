@@ -186,7 +186,7 @@ describe("ProjectSetupScriptRunner", () => {
       expect(sentinel).toBeDefined();
       // Fork: a line editor gets the command as a bracketed paste.
       expect(written).toBe(
-        ` \x1b[200~${[
+        `\x1b[200~ ${[
           "$env.LAST_EXIT_CODE = 0",
           "let __t3f = try { mktemp --tmpdir-path $env.T3CODE_WORKTREE_PATH --suffix .nu .t3-setup-XXXXXXXX } catch {|e| print -e $e.msg; null }",
           `if $__t3f == null { $env.LAST_EXIT_CODE = 1 } else { try { [$"rm --permanent ($__t3f | to nuon)" "${escaped}"] | str join (char newline) | save --force --raw $__t3f; ^$nu.current-exe --login --commands $"cd $env.T3CODE_WORKTREE_PATH; source ($__t3f | to nuon)" } catch {|e| if $e != null and $e.exit_code? == null { print -e $e.msg }; if $env.LAST_EXIT_CODE == 0 { $env.LAST_EXIT_CODE = 1 } } }`,
@@ -221,7 +221,7 @@ describe("ProjectSetupScriptRunner", () => {
       yield* emit({ ...event, type: "output", data: "\r\n% \x1b[?2004h" });
       // A paste skips line editor widgets, such as zsh-autopair pairing quotes and parentheses.
       const command = yield* Queue.take(writes);
-      expect(command.startsWith(" \x1b[200~")).toBe(true);
+      expect(command.startsWith("\x1b[200~ ")).toBe(true);
       expect(command.endsWith("\x1b[201~\r")).toBe(true);
       expect(command).toContain("vp i");
       expect(yield* Fiber.join(written)).toBe(true);
