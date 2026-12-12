@@ -98,6 +98,7 @@ import IconCrop from "@tabler/icons-react-native/IconCrop";
 import IconPaperclip from "@tabler/icons-react-native/IconPaperclip";
 import IconListCheck from "@tabler/icons-react-native/IconListCheck";
 import IconListNumbers from "@tabler/icons-react-native/IconListNumbers";
+import IconListTree from "@tabler/icons-react-native/IconListTree";
 import IconMenu2 from "@tabler/icons-react-native/IconMenu2";
 import IconMessageCircleQuestion from "@tabler/icons-react-native/IconMessageCircleQuestion";
 import IconMessage from "@tabler/icons-react-native/IconMessage";
@@ -258,6 +259,7 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   lock: IconLock,
   "lock.open": IconLockOpen,
   "list.number": IconListNumbers,
+  "list.bullet.indent": IconListTree,
   "line.3.horizontal": IconMenu2,
   "line.3.horizontal.decrease": IconFilter,
   "line.3.horizontal.decrease.circle": IconFilter,
