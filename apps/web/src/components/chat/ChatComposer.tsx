@@ -2437,6 +2437,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           state={speechInput.state}
           disabled={dictationDisabled || speechInput.busyElsewhere}
           onStart={() => void speechInput.start()}
+          onPrewarm={speechInput.prewarm}
           onStop={() => void speechInput.stop()}
           onCancel={() => speechInput.cancel()}
           onSkipPostProcessing={() => speechInput.skipPostProcessing()}
