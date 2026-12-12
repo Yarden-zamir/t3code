@@ -28,6 +28,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as BackgroundCompactionService from "./BackgroundCompactionService.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
 import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -190,6 +191,7 @@ function startWithMissingWorktree(
         Layer.mock(RuntimePolicy.RuntimePolicyV2)({}),
         Layer.mock(TurnItemPositionStore.TurnItemPositionStoreV2)({}),
         layerNoTaskFolders,
+        BackgroundCompactionService.layer,
       ),
     ),
   );

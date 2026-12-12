@@ -3,8 +3,12 @@ import type { IssueSavedView } from "../../persistence/mobile-preferences";
 export type IssueSavedViewScope = Omit<IssueSavedView, "id" | "name">;
 
 export function issueViewMatches(view: IssueSavedViewScope, scope: IssueSavedViewScope) {
-  const key = (value: IssueSavedViewScope) =>
-    JSON.stringify([
+  const key = (value: IssueSavedViewScope) => {
+    const project =
+      value.projectId !== undefined && value.projectEnvironmentId !== undefined
+        ? [value.projectEnvironmentId, value.projectId]
+        : null;
+    return JSON.stringify([
       value.query.trim(),
       value.state,
       value.involvement,
@@ -14,6 +18,8 @@ export function issueViewMatches(view: IssueSavedViewScope, scope: IssueSavedVie
       Object.entries(value.fields ?? {})
         .map(([field, values]) => [field, [...values].sort()] as const)
         .sort(([a], [b]) => a.localeCompare(b)),
+      project,
     ]);
+  };
   return key(view) === key(scope);
 }
