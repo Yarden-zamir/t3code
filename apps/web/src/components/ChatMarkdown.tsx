@@ -95,6 +95,8 @@ import { parseAssistantCitationHref } from "@t3tools/shared/assistantCitations";
 import { parseComposerContextHref } from "@t3tools/shared/composerContextReferences";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 import { parseThreadAddress } from "@t3tools/shared/threadAddress";
+import { parseWorkflowRunHref } from "@t3tools/shared/workflowRunLinks";
+import { Link } from "@tanstack/react-router";
 import { AssistantCitationEmbed } from "./chat/AssistantCitationChip";
 import {
   ForkThreadAddressChip,
@@ -1511,6 +1513,19 @@ const CHAT_MARKDOWN_COMPONENTS = {
         renderContextReference({ ...contextReference, label, leading, trailing })
       ) : (
         <span>{label}</span>
+      );
+    }
+    const workflowRun = href ? parseWorkflowRunHref(href) : null;
+    if (workflowRun) {
+      return (
+        <Link
+          to="/workflows"
+          search={{ env: workflowRun.environmentId, run: workflowRun.runId }}
+          className={props.className}
+          data-markdown-image-link={!hastHasText(node) || undefined}
+        >
+          <MarkdownLinkContext value>{children}</MarkdownLinkContext>
+        </Link>
       );
     }
     const normalizedHref = href ? normalizeMarkdownLinkHrefKey(href) : "";

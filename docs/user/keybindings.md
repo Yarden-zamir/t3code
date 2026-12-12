@@ -142,7 +142,7 @@ The last matching rule in `keybindings.json` wins, even across different command
 
 ## Commands with special behavior
 
-- `thread.stop` (`mod+.`, outside terminals): Interrupts the running turn.
+- `thread.stop` (`Escape`, or `mod+.` outside terminals): Interrupts the running turn. `Escape` works only when no dialog, menu, Find bar, or text input (except an empty composer) has focus.
 - `thread.popout` (desktop only) opens the thread in its own window or returns it to the main window. Enable **Settings → Labs → Thread pop-out windows** and assign a shortcut to use it.
 - `thread.regenerateTitle`: Regenerates the focused thread's title (unbound by default).
 - `thread.nextUnread`: Opens the next unread thread below the current one in the visible sidebar rows, then wraps to the top (unbound by default). It skips collapsed folders and other sidebar tabs.
