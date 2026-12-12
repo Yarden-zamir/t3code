@@ -29,6 +29,7 @@ import { m, type MessageResolver } from "~/i18n/messages";
 import { useOpenLink } from "~/browser/useOpenLink";
 import { cn } from "~/lib/utils";
 import { contextChipAccentWithHueOf } from "~/themePalette";
+import { textDirection } from "~/textDirection";
 
 import { Badge } from "../ui/badge";
 import { InlineButton } from "../ui/button";
@@ -71,7 +72,9 @@ export function PullRequestLabelChip({
           }
         : {})}
     >
-      <span className="truncate">{label.name}</span>
+      <span className="truncate" dir={textDirection(label.name)}>
+        {label.name}
+      </span>
       {label.description ? <span className="sr-only">: {label.description}</span> : null}
       {children}
     </Badge>

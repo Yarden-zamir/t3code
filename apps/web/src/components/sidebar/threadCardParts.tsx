@@ -15,6 +15,7 @@ import { useMessages, type Msg } from "gt-react";
 import type { ComponentType, CSSProperties, ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
+import { textDirection } from "~/textDirection";
 import { AppIcon } from "../AppIcon";
 import { formatRelativeTimeLabel, formatShortTimestamp } from "../../timestampFormat";
 import { runtimeModeConfig } from "../chat/runtimeModeConfig";
@@ -136,7 +137,14 @@ export function ThreadCardBranch(props: { branch: string; leading: ReactNode }) 
 }
 
 export function ThreadCardProjectLabel(props: { name: string; className?: string }) {
-  return <span className={cn(THREAD_CARD_PROJECT_LABEL_CLASS, props.className)}>{props.name}</span>;
+  return (
+    <span
+      className={cn(THREAD_CARD_PROJECT_LABEL_CLASS, props.className)}
+      dir={textDirection(props.name)}
+    >
+      {props.name}
+    </span>
+  );
 }
 
 /** What each card element shows for one thread; null leaves the element out. */
