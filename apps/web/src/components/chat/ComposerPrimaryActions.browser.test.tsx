@@ -4,7 +4,7 @@ import type { ClientSettings } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type { ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render } from "../../../test/render";
 
 vi.mock("~/hooks/useSettings", () => ({
@@ -256,9 +256,13 @@ it("sends this composer's draft from the send rows in its send button's tooltip"
     ["Send and go to next unread thread", "composer.sendAndNextUnread"],
   ] as const) {
     await userEvent.hover(screen.getByRole("button", { name: "Submit message" }));
-    await userEvent.click(screen.getByRole("button", { name: new RegExp(`^${name}`) }));
+    const action = page.getByRole("button", { name: new RegExp(`^${name}`) });
+    await userEvent.hover(action);
+    await expect.element(action).toBeVisible();
+    await userEvent.click(action);
     expect(props.onSubmitCommand).toHaveBeenLastCalledWith(command);
   }
+  expect(props.onSubmitCommand).toHaveBeenCalledTimes(2);
   expect(submitCommand).not.toHaveBeenCalled();
   expect(props.onSubmitMessage).not.toHaveBeenCalled();
 });

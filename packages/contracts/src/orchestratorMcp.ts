@@ -998,6 +998,11 @@ export type OrchestratorMcpListScheduledTasksInput =
   typeof OrchestratorMcpListScheduledTasksInput.Type;
 
 export const OrchestratorMcpListScheduledTasksResult = Schema.Struct({
+  coverage: Schema.Struct({
+    scope: Schema.Literals(["all", "project", "task"]),
+    projectIds: Schema.Array(ProjectId),
+    partial: Schema.Boolean,
+  }),
   tasks: Schema.Array(OrchestratorMcpScheduledTask),
 });
 export type OrchestratorMcpListScheduledTasksResult =
@@ -1202,6 +1207,7 @@ export class OrchestratorMcpFailure extends Schema.TaggedError<OrchestratorMcpFa
       "runtime_mode_escalation_denied",
       "interaction_mode_escalation_denied",
       "task_not_found",
+      "task_finished",
       "task_not_cancellable",
       "thread_not_found",
       "run_not_found",

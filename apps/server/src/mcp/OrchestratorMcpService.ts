@@ -2868,19 +2868,38 @@ const make = Effect.gen(function* () {
               failure("orchestration_error", `Could not list scheduled tasks: ${error.message}`),
             ),
           );
+        const selected = tasks.filter(
+          (task) =>
+            (projectId === undefined || task.projectId === projectId) &&
+            (input.scheduledTaskId === undefined || task.id === input.scheduledTaskId),
+        );
+        const inventoryScope =
+          input.scheduledTaskId !== undefined
+            ? "task"
+            : projectId !== undefined
+              ? "project"
+              : "all";
+        // Verify empty projects against the catalog. A supplied ID alone is not evidence of coverage.
+        const catalog =
+          inventoryScope === "all" || (projectId !== undefined && selected.length === 0)
+            ? yield* projects
+                .listShells(projectId === undefined ? undefined : { projectIds: [projectId] })
+                .pipe(Effect.orElseSucceed(() => undefined))
+            : [];
+        const covered = new Set(catalog?.map((project) => project.id));
+        for (const task of selected) covered.add(task.projectId);
         return {
-          tasks: tasks
-            .filter(
-              (task) =>
-                (projectId === undefined || task.projectId === projectId) &&
-                (input.scheduledTaskId === undefined || task.id === input.scheduledTaskId),
-            )
-            .map((task) => {
-              const summary = scheduledTaskSummary(task, false);
-              if (input.scheduledTaskId !== undefined) return summary;
-              const { prompt: _prompt, ...row } = summary;
-              return row;
-            }),
+          coverage: {
+            scope: inventoryScope,
+            projectIds: [...covered],
+            partial: catalog === undefined,
+          },
+          tasks: selected.map((task) => {
+            const summary = scheduledTaskSummary(task, false);
+            if (input.scheduledTaskId !== undefined) return summary;
+            const { prompt: _prompt, ...row } = summary;
+            return row;
+          }),
         };
       },
     ),

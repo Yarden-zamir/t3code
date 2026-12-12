@@ -1,6 +1,7 @@
 """Run: uv run --no-project --with pytest==9.1.1 pytest -q .agents/skills/fork-repair/scripts"""
 
 import datetime
+import sys
 
 import pytest
 
@@ -36,13 +37,30 @@ def test_make_chunks_runs_web_tests_separately_and_respects_the_size():
     files = [f"apps/server/{index}.test.ts" for index in range(5)] + ["apps/web/src/x.test.ts"]
     chunks = fork_tests.make_chunks(files, 2)
     assert [(chunk.group, len(chunk.files)) for chunk in chunks] == [("root", 2), ("root", 2), ("root", 1), ("web", 1)]
-    assert sum(len(chunk.files) for chunk in chunks) == len(files)
+    assert sorted(file for chunk in chunks for file in chunk.files) == sorted(files)
+
+
+def test_resume_past_last_chunk_fails(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(common, "repo_root", lambda: tmp_path)
+    monkeypatch.setattr(common, "log_dir", lambda name: tmp_path)
+    (tmp_path / "one.test.ts").touch()
+    manifest = tmp_path / "manifest"
+    manifest.write_text("one.test.ts\n")
+    monkeypatch.setattr(sys, "argv", ["fork_tests", "--files", str(manifest), "--from-chunk", "2", "--dry-run"])
+    with pytest.raises(SystemExit) as error:
+        fork_tests.main()
+    assert error.value.code == 2
+    assert "--from-chunk 2 exceeds the last chunk (1)" in capsys.readouterr().err
 
 
 def test_filter_prefixes_applies_only_then_exclude():
     files = ["apps/server/a.test.ts", "apps/web/b.test.ts", "packages/c.test.ts"]
     assert fork_tests.filter_prefixes(files, [], []) == files
-    assert fork_tests.filter_prefixes(files, [], ["apps/server/"]) == ["apps/web/b.test.ts", "packages/c.test.ts"]
+    for prefix in ("apps/server/", "apps/web/"):
+        selected = fork_tests.filter_prefixes(files, [prefix], [])
+        remaining = fork_tests.filter_prefixes(files, [], [prefix])
+        assert selected == [file for file in files if file.startswith(prefix)]
+        assert sorted(selected + remaining) == files
     assert fork_tests.filter_prefixes(files, ["apps/"], ["apps/server/"]) == ["apps/web/b.test.ts"]
 
 

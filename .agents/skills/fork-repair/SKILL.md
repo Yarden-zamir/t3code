@@ -47,7 +47,8 @@ options.
   `--exclude apps/server/` and leave those files to Fork CI. A foreground command also stops
   after 10 minutes. If a run takes longer, run `--only apps/web/` and `--exclude apps/web/`
   as two runs. If a run still stops, run it again with `--from-chunk <n>` at its first chunk
-  without a result.
+  without a result. Use the same filters and chunk size. The script rejects a resume point past
+  the last chunk, including any explicit resume with an empty selection.
 - `shared_files.py` and `checks.py` need `upstream/main`. Run
   `git fetch --no-tags upstream main` first.
 - The scripts call the existing `scripts/fork-*.ts` tools. They only run steps in order and

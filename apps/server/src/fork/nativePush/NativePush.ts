@@ -64,7 +64,7 @@ const truncate = (text: string, characters: number) => {
  * thread: a new one replaces the last. Text is cut so that the encrypted message stays within
  * the 4 KB data limit of FCM.
  */
-export function nativePushData(
+function nativePushData(
   notice: AttentionNotice,
   deviceId: string,
   nowMs: number,

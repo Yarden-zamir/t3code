@@ -409,6 +409,8 @@ A scheduled task runs on any provider instance, or on the project default model.
 
 The model applies to runs that launch a new thread. A run that posts into a bound thread uses the current model of that thread.
 
+`list_scheduled_tasks` reports the projects it checked in `coverage.projectIds`, including projects with no tasks. `coverage.scope` identifies the query as `all`, `project` or `task`. A thread defaults to its own project. If the project lookup fails, `coverage.partial` is true and the result still includes projects found in the task list.
+
 The webhook URL comes from T3 Connect. Without T3 Connect, a machine on kitshn uses its [T3 site](#t3-site): `https://<site>/api/hooks/<task>/<token>`. A caller of that URL needs a Cloudflare Access service token. `schedule_task` and `list_scheduled_tasks` then add `webhookNeeds: "Cloudflare Access service token"`, and Settings shows the same note.
 
 - **Works on:** web, desktop, mobile.

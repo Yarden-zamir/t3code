@@ -186,7 +186,11 @@ object AgentNotifications {
    * server that the phone registered with, so it needs no `user_hash`. It shows only the alert.
    */
   @Synchronized
-  fun receiveEncrypted(context: Context, data: Map<String, String>) {
+  fun receiveEncrypted(
+    context: Context,
+    data: Map<String, String>,
+    now: Long = System.currentTimeMillis(),
+  ) {
     val identity = context.getSharedPreferences(FORK_PUSH_STORE, Context.MODE_PRIVATE)
     val deviceId = identity.getString("deviceId", null) ?: return
     val key = identity.getString("key", null) ?: return
@@ -194,7 +198,7 @@ object AgentNotifications {
     val decrypted = decrypt(key, data["iv"] ?: return, data["ct"] ?: return) ?: return
     if (decrypted["device_id"] != deviceId) return
     val updatedAt = decrypted["updated_at"]?.toLongOrNull() ?: return
-    val fresh = System.currentTimeMillis() - updatedAt in -MAX_MESSAGE_AGE_MS..MAX_MESSAGE_AGE_MS
+    val fresh = now - updatedAt in -MAX_MESSAGE_AGE_MS..MAX_MESSAGE_AGE_MS
     if (fresh && NotificationManagerCompat.from(context).areNotificationsEnabled()) {
       channels(context)
       val prefs = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)

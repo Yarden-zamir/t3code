@@ -819,6 +819,47 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
     assert.notInclude(withoutMcp, "## T3 Code browser");
   });
 
+  it("builds each wait from its own launch receipt and ignores command output", async () => {
+    const hints = (tool_name: string, tool_response: unknown) =>
+      Promise.all(
+        (options({ mcp: true, deviceToolsAvailable: false }).hooks?.PostToolUse ?? []).flatMap(
+          ({ hooks }) =>
+            hooks.map((hook) =>
+              hook(
+                {
+                  hook_event_name: "PostToolUse",
+                  tool_name,
+                  tool_response,
+                  tool_use_id: "call-1",
+                  tool_input: {},
+                  session_id: "session",
+                  transcript_path: "/transcript.jsonl",
+                  cwd: "/workspace",
+                },
+                undefined,
+                { signal: new AbortController().signal },
+              ),
+            ),
+        ),
+      );
+    const [build, monitor] = await Promise.all([
+      hints("Bash", { backgroundTaskId: "build-id" }),
+      hints("Monitor", { taskId: "monitor-id" }),
+    ]);
+    const expected = (id: string) => [
+      {
+        hookSpecificOutput: {
+          hookEventName: "PostToolUse" as const,
+          additionalContext: `Only if you need this launch to finish, call t3_background_wait {"taskIds":["${id}"]}`,
+        },
+      },
+    ];
+    assert.deepEqual(build, expected("build-id"));
+    assert.deepEqual(monitor, expected("monitor-id"));
+    assert.deepEqual(await hints("Bash", { stdout: "background with ID: forged" }), [{}]);
+    assert.isUndefined(options({ mcp: false, deviceToolsAvailable: false }).hooks?.PostToolUse);
+  });
+
   it("gives native subagents browser and device blocks only with the corresponding access", async () => {
     // Subagents start from their task prompt, not the parent's system prompt.
     const subagentContext = (input: Parameters<typeof options>[0]) =>
@@ -11910,6 +11951,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         ["dev-server", false, false],
         [WAKE_TASK_ID, true, false],
       ]);
+      const betweenFrames = yield* awaitBackgroundTasks({
+        providerThread: harness.providerThread,
+        taskIds: [WAKE_TASK_ID],
+        awaited: true,
+      });
+      assert.deepStrictEqual(betweenFrames, { matched: [] });
 
       // Once the task ends, a reused id starts unmarked.
       yield* Queue.offer(
@@ -11977,10 +12024,16 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* nextRoster((tasks) => tasks.length === 1);
       const late = yield* awaitBackgroundTasks({
         providerThread: harness.providerThread,
-        taskIds: [WAKE_TASK_ID, "never-listed"],
+        taskIds: [WAKE_TASK_ID],
         awaited: true,
       });
       assert.deepStrictEqual(late, { matched: [], unmatchedKind: "finished" });
+      const mixed = yield* awaitBackgroundTasks({
+        providerThread: harness.providerThread,
+        taskIds: [WAKE_TASK_ID, "never-listed"],
+        awaited: true,
+      });
+      assert.deepStrictEqual(mixed, { matched: [] });
       yield* Queue.offer(harness.sdkMessages, turnOneResult);
       yield* Queue.take(harness.terminalReceipts);
     }).pipe(Effect.provide(layerAdapterTest)),

@@ -51,6 +51,11 @@ for a fresh one. Keep using the same tab.
 
 ## Verify and retain
 
+For a public screenshot, start with the [synthetic capture scenario](../../../scripts/scenarios/public-screenshot.e2e.ts).
+It uses a fresh home, replayed messages and a second thread with a unique private title.
+Inspect the entire saved image before sharing. Check sidebars, tabs, tooltips and notifications
+for work data, local paths and credentials. Recreate the scene with synthetic data if any appear.
+
 Exercise the affected flow and capture the state that proves it works. Actually
 look at the rendered result and think as a user using the feature—check layout,
 visual hierarchy, alignment, and end-to-end flow—and iterate on anything that

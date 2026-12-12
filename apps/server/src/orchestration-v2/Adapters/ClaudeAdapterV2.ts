@@ -2804,8 +2804,28 @@ const CLAUDE_BACKGROUND_WAIT_INSTRUCTIONS = `
 
 ### Background work you wait on
 
-To wait for a background command or Monitor, call \`t3_background_wait\` with \`taskIds: ["<id>"]\` before ending your turn. If only the user can end it (a sign-in), add \`needsUserAction: true\`. Do not mark work you leave running, or PRs.
+To wait for a command or Monitor, call \`t3_background_wait\` once with the exact taskIds from the launch. Add \`needsUserAction: true\` for sign-ins. Skip PRs and work you leave running.
 `;
+
+// Only SDK fields identify a launch. Stdout can contain unrelated or invented IDs.
+const backgroundWaitHint: HookCallback = async (input) => {
+  if (input.hook_event_name !== "PostToolUse") return {};
+  const result = input.tool_response;
+  if (result === null || typeof result !== "object") return {};
+  const id =
+    input.tool_name === "Bash" && "backgroundTaskId" in result
+      ? result.backgroundTaskId
+      : input.tool_name === "Monitor" && "taskId" in result
+        ? result.taskId
+        : undefined;
+  if (typeof id !== "string" || !id.trim()) return {};
+  return {
+    hookSpecificOutput: {
+      hookEventName: "PostToolUse",
+      additionalContext: `Only if you need this launch to finish, call t3_background_wait ${JSON.stringify({ taskIds: [id] })}`,
+    },
+  };
+};
 
 // Claude 5.1+ returns text written before a tool call as a progress update, which the API
 // returns only as a summary.
@@ -2960,6 +2980,7 @@ export function makeClaudeQueryOptions(input: {
         } as ClaudeSdkSettings);
   const browserInstructions =
     input.mcpServers !== undefined && input.browserToolsAvailable === true;
+  const hasT3Tools = input.mcpServers?.[CLAUDE_T3_MCP_SERVER] !== undefined;
   const deviceInstructions = input.mcpServers !== undefined && input.deviceToolsAvailable === true;
   const environment =
     input.claudeInChrome === true && browserInstructions && input.environment !== undefined
@@ -3025,7 +3046,7 @@ export function makeClaudeQueryOptions(input: {
           kitshn: input.mcpServers !== undefined && input.kitshn === true,
           runtimePolicy: { cwd: input.cwd, workspace: input.workspace },
         }) +
-          (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined
+          (!hasT3Tools
             ? ""
             : T3_CODE_ORCHESTRATION_INSTRUCTIONS +
               CLAUDE_BACKGROUND_WAIT_INSTRUCTIONS +
@@ -3037,9 +3058,12 @@ export function makeClaudeQueryOptions(input: {
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
-    ...(deviceInstructions || browserInstructions || input.onStop !== undefined
+    ...(hasT3Tools || deviceInstructions || browserInstructions || input.onStop !== undefined
       ? {
           hooks: {
+            ...(hasT3Tools
+              ? { PostToolUse: [{ matcher: "^(Bash|Monitor)$", hooks: [backgroundWaitHint] }] }
+              : {}),
             ...(deviceInstructions || browserInstructions
               ? {
                   SubagentStart: [
@@ -7384,7 +7408,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           new Map<string, OrchestrationV2PendingBackgroundTask>(),
         );
         // Outlives the roster entry, so an unmatched wait can tell a late call from a made-up id.
-        const listedBackgroundTaskIds = yield* Ref.make(new Set<string>());
+        const taskHistory = yield* Ref.make(new Map<string, "listed" | "finished">());
         // Roster entries carry only Claude's task id; the timeline item is keyed by the tool call.
         const toolUseIdsByTaskId = yield* Ref.make(new Map<string, string>());
         const claudeMonitors = yield* Ref.make<{
@@ -8370,11 +8394,12 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 return updated;
               }).pipe(
                 Effect.andThen(
-                  Ref.update(listedBackgroundTaskIds, (current) => {
-                    if (tasks.every((task) => current.has(task.taskId))) return current;
-                    const updated = new Set(current);
-                    for (const task of tasks) updated.add(task.taskId);
-                    for (const oldest of updated) {
+                  Ref.update(taskHistory, (current) => {
+                    if (tasks.every((task) => current.get(task.taskId) === "listed"))
+                      return current;
+                    const updated = new Map(current);
+                    for (const task of tasks) updated.set(task.taskId, "listed");
+                    for (const oldest of updated.keys()) {
                       if (updated.size <= LISTED_BACKGROUND_TASK_IDS_MAX) break;
                       updated.delete(oldest);
                     }
@@ -12404,6 +12429,12 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             rosterChanged = true;
           } else if (message.type === "system" && message.subtype === "task_notification") {
             yield* endClaudeMonitorTasks((taskId) => taskId === message.task_id);
+            // An empty roster can arrive before completion. Only the notification confirms it.
+            yield* Ref.update(taskHistory, (current) =>
+              current.has(message.task_id)
+                ? new Map(current).set(message.task_id, "finished")
+                : current,
+            );
             yield* Ref.update(toolUseIdsByTaskId, (current) => {
               if (!current.has(message.task_id)) return current;
               const updated = new Map(current);
@@ -17582,12 +17613,13 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               );
               const matched = [...new Set(taskIds)].filter((taskId) => roster.has(taskId));
               if (matched.length === 0) {
-                const listed = yield* Ref.get(listedBackgroundTaskIds);
-                if (taskIds.some((taskId) => listed.has(taskId))) {
+                const history = yield* Ref.get(taskHistory);
+                if (taskIds.length > 0 && taskIds.every((id) => history.get(id) === "finished")) {
                   return { matched, unmatchedKind: "finished" as const };
                 }
                 // A full history has dropped ids, so an absent one may still have been listed.
-                return listed.size < LISTED_BACKGROUND_TASK_IDS_MAX
+                return history.size < LISTED_BACKGROUND_TASK_IDS_MAX &&
+                  taskIds.every((id) => !history.has(id))
                   ? { matched, unmatchedKind: "never_listed" as const }
                   : { matched };
               }
