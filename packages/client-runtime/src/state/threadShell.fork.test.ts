@@ -4,14 +4,16 @@ import {
   TERMINAL_THREAD_INSTANCE_ID,
   ThreadId,
   type OrchestrationV2ShellSnapshot,
+  type OrchestrationV2ThreadFamily,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 
 import { PrimaryConnectionTarget } from "../connection/model.ts";
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
 import type { TerminalThreadStates } from "./forkTerminalThreads.ts";
+import type { EnvironmentShellState } from "./shell.ts";
 import { v2Now, v2ShellSnapshot, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 import { createEnvironmentThreadShellAtoms } from "./threadShell.ts";
 
@@ -25,6 +27,17 @@ function makeHarness(environmentIds: ReadonlyArray<EnvironmentId> = [environment
   const snapshotAtom = Atom.family((_environmentId: EnvironmentId) =>
     Atom.make<OrchestrationV2ShellSnapshot | null>(v2ShellSnapshot),
   );
+  const shellStateAtom = Atom.family((_environmentId: EnvironmentId) =>
+    Atom.make<Pick<EnvironmentShellState, "status" | "removedAt">>({
+      status: "live",
+      removedAt: new Map(),
+    }),
+  );
+  const familyAtom = Atom.family((_key: string) =>
+    Atom.make<AsyncResult.AsyncResult<OrchestrationV2ThreadFamily, unknown>>(AsyncResult.initial()),
+  );
+  const threadFamilyAtom = (familyEnvironmentId: EnvironmentId, threadId: ThreadId) =>
+    familyAtom(JSON.stringify([familyEnvironmentId, threadId]));
   const catalogValueAtom = Atom.make({
     isReady: true,
     entries: new Map(
@@ -48,10 +61,14 @@ function makeHarness(environmentIds: ReadonlyArray<EnvironmentId> = [environment
     snapshotAtom,
     catalogValueAtom,
     connectionPhaseAtom,
+    shellStateAtom,
+    threadFamilyAtom,
     threads: createEnvironmentThreadShellAtoms({
       catalogValueAtom,
       connectionPhaseAtom,
       snapshotAtom,
+      shellStateAtom,
+      threadFamilyAtom,
       hiddenThreadTagsAtom: () => Atom.make(null),
       threadGroupsEnabledAtom: () => Atom.make(true),
     }),
@@ -141,13 +158,22 @@ describe("v2 thread shell lists", () => {
 
 describe("terminal thread state on thread shells", () => {
   it("puts the main terminal state on terminal threads, and reads it only for them", () => {
-    const { registry, snapshotAtom, catalogValueAtom, connectionPhaseAtom } = makeHarness();
+    const {
+      registry,
+      snapshotAtom,
+      catalogValueAtom,
+      connectionPhaseAtom,
+      shellStateAtom,
+      threadFamilyAtom,
+    } = makeHarness();
     const reads: Array<EnvironmentId> = [];
     const states = Atom.make<TerminalThreadStates>(new Map());
     const threads = createEnvironmentThreadShellAtoms({
       catalogValueAtom,
       connectionPhaseAtom,
       snapshotAtom,
+      shellStateAtom,
+      threadFamilyAtom,
       hiddenThreadTagsAtom: () => Atom.make(null),
       threadGroupsEnabledAtom: () => Atom.make(true),
       terminalThreadStatesAtom: (id) => {
