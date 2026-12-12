@@ -7,8 +7,9 @@ import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../termina
 // Fork: "terminal-thread" is the main terminal of a terminal thread (`forkTerminalThreads.ts`).
 export type TerminalFocusOwner = "drawer" | "right-panel" | "terminal-thread";
 
-export function getTerminalFocusOwner(): TerminalFocusOwner | null {
-  const activeElement = document.activeElement;
+/** `doc` is the window to ask about: each thread pop-out has its own focus. */
+export function getTerminalFocusOwner(doc: Document = document): TerminalFocusOwner | null {
+  const activeElement = doc.activeElement;
   if (!(activeElement instanceof HTMLElement)) return null;
   if (!activeElement.isConnected) return null;
   const owner = activeElement.closest<HTMLElement>("[data-terminal-owner]")?.dataset.terminalOwner;
@@ -21,17 +22,23 @@ export function getTerminalFocusOwner(): TerminalFocusOwner | null {
  * of a terminal thread, a Cmd chord (macOS) is an app shortcut. The shell never receives Cmd, and
  * that terminal fills the screen, so the app would have no shortcuts left (palette, new thread).
  */
-export function isTerminalFocused(event?: { readonly metaKey: boolean }): boolean {
-  if (isTerminalThreadAppChord(event)) return false;
-  return getTerminalFocusOwner() !== null;
+export function isTerminalFocused(
+  event?: { readonly metaKey: boolean },
+  doc: Document = document,
+): boolean {
+  if (isTerminalThreadAppChord(event, doc)) return false;
+  return getTerminalFocusOwner(doc) !== null;
 }
 
 /**
  * Fork: a Cmd chord in the main terminal of a terminal thread, which the app handles. The input of
  * that terminal is then no editable field either, so `!editableFocus` shortcuts such as undo work.
  */
-export function isTerminalThreadAppChord(event?: { readonly metaKey: boolean }): boolean {
-  return event?.metaKey === true && getTerminalFocusOwner() === "terminal-thread";
+export function isTerminalThreadAppChord(
+  event?: { readonly metaKey: boolean },
+  doc: Document = document,
+): boolean {
+  return event?.metaKey === true && getTerminalFocusOwner(doc) === "terminal-thread";
 }
 
 /**
@@ -295,5 +302,5 @@ export function focusTerminalViewport(input: {
   if (!input.canOperate || !input.visible) return false;
   input.mount.focus({ preventScroll: true });
   input.surface?.focus();
-  return input.mount.contains(document.activeElement);
+  return input.mount.contains(input.mount.ownerDocument.activeElement);
 }

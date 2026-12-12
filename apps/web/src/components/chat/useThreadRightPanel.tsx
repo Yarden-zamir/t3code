@@ -336,7 +336,7 @@ export function useThreadRightPanel(input: {
   const requestClosePanelTerminal = (terminalId: string) => {
     if (!hasTerminalWriteAccess()) return;
     const label = activeTerminalLabelsById.get(terminalId) ?? getTerminalLabel(terminalId);
-    void confirmTerminalClose([label]).then((confirmed) => {
+    void confirmTerminalClose([label], window).then((confirmed) => {
       if (confirmed && hasTerminalWriteAccess()) {
         closePanelTerminal(terminalId);
       }
@@ -455,6 +455,7 @@ export function ThreadRightPanelView(props: {
       surface={panel.renderedRightPanelSurface}
       activeSurfaceId={panel.activeRightPanelSurface?.id ?? null}
       threadRef={threadRef}
+      serverThreadRef={threadRef}
       environmentId={threadRef.environmentId}
       visible={panel.rightPanelOpen}
       composerDraftTarget={props.composerDraftTarget}

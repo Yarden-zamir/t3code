@@ -238,7 +238,7 @@ export function ForkTerminalThreadScreen(props: { readonly threadRef: ScopedThre
   const toggleDiff = () => {
     if (!rightPanel.isGitRepo) return false;
     if (rightPanel.rightPanelOpen && rightPanel.activeRightPanelSurface?.kind === "diff") {
-      useRightPanelStore.getState().toggle(threadRef, "diff");
+      useRightPanelStore.getState().close(threadRef);
       return;
     }
     rightPanel.addDiffSurfaceStable();
@@ -837,9 +837,10 @@ function useTerminalThreadDrawer(threadRef: ScopedThreadRef) {
     const terminalId = uiState.activeTerminalId;
     const summary = drawerSessions.find((session) => session.target.terminalId === terminalId)
       ?.state.summary;
-    void confirmTerminalClose([
-      resolveTerminalSessionLabel(terminalId, summary ?? null, messages),
-    ]).then((confirmed) => {
+    void confirmTerminalClose(
+      [resolveTerminalSessionLabel(terminalId, summary ?? null, messages)],
+      window,
+    ).then((confirmed) => {
       if (!confirmed || !readEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope))
         return;
       terminalActions.closeTerminalSession(terminalId);

@@ -3,6 +3,7 @@ import type { KeybindingCommand, ResolvedKeybindingsConfig } from "@t3tools/cont
 import { resolveShortcutCommand, type ShortcutMatchContext } from "../keybindings";
 import { registerCommandRunner } from "./commandRunner";
 import { isEditableFocused } from "../lib/editableFocus";
+import { eventDocument } from "../lib/ownerWindow";
 import { isPreviewFocused } from "../lib/previewFocus";
 import { isTerminalFocused, isTerminalThreadAppChord } from "../lib/terminalFocus";
 import { isModelPickerOpen } from "../modelPickerVisibility";
@@ -51,12 +52,13 @@ const captureScopes: CommandScope[] = [];
 const observerScopes: CommandScope[] = [];
 
 function readFocusContext(event: KeyboardEvent): Partial<ShortcutMatchContext> {
+  const doc = eventDocument(event);
   return {
     // Fork: a Cmd chord in a terminal thread's main terminal goes to the app.
-    terminalFocus: isTerminalFocused(event),
-    previewFocus: isPreviewFocused(),
-    editableFocus: !isTerminalThreadAppChord(event) && isEditableFocused(event.target),
-    modelPickerOpen: isModelPickerOpen(),
+    terminalFocus: isTerminalFocused(event, doc),
+    previewFocus: isPreviewFocused(doc),
+    editableFocus: !isTerminalThreadAppChord(event, doc) && isEditableFocused(event.target),
+    modelPickerOpen: isModelPickerOpen(doc),
   };
 }
 
@@ -165,7 +167,8 @@ export function registerCommands(
 }
 
 function runScopeCommand(scope: CommandScope, command: KeybindingCommand): boolean {
-  const handler = scope.commands[command];
+  // A thread pop-out's scopes hear only that window's keys, as in `runMainWindowCommand`.
+  const handler = scope.options.view === undefined ? scope.commands[command] : undefined;
   if (handler === undefined) return false;
   const event = new KeyboardEvent("keydown", { cancelable: true });
   if (scope.options.when && !scope.options.when(event)) return false;
@@ -183,6 +186,20 @@ registerCommandRunner((command) => {
   }
   return false;
 });
+
+/**
+ * Runs this page's handler for an app-wide command whose key was pressed in a thread pop-out.
+ * The caller names the command, so a key never reaches a command of the main window's own thread.
+ */
+export function runMainWindowCommand(command: KeybindingCommand, event: KeyboardEvent): boolean {
+  for (let index = globalScopes.length - 1; index >= 0; index -= 1) {
+    const scope = globalScopes[index];
+    const handler = scope?.options.view === undefined ? scope?.commands[command] : undefined;
+    if (!handler || (scope?.options.when && !scope.options.when(event))) continue;
+    if (handler(event) !== false) return true;
+  }
+  return false;
+}
 
 type MenuActionHandler = () => void;
 const menuActionHandlers = new Map<string, MenuActionHandler[]>();

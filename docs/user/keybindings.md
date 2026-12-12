@@ -143,6 +143,7 @@ The last matching rule in `keybindings.json` wins, even across different command
 ## Commands with special behavior
 
 - `thread.stop` (`mod+.`, outside terminals): Interrupts the running turn.
+- `thread.popout` (desktop only) opens the thread in its own window or returns it to the main window. Enable **Settings → Labs → Thread pop-out windows** and assign a shortcut to use it.
 - `thread.regenerateTitle`: Regenerates the focused thread's title (unbound by default).
 - `thread.nextUnread`: Opens the next unread thread below the current one in the visible sidebar rows, then wraps to the top (unbound by default). It skips collapsed folders and other sidebar tabs.
 - `sideChat.openAsThread` (`mod+alt+o`, outside terminals): Opens the focused side chat, or the side chat tab in the right panel, as a full thread. See [Side chats](./thread-sidebar.md#side-chats).
