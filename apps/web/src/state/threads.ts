@@ -56,6 +56,8 @@ export const environmentThreadShells = createEnvironmentThreadShellAtoms({
     metadata: terminalEnvironment.metadata,
     sessionState: environmentSession.sessionStateAtom,
   }),
+  shellStateAtom: environmentShell.stateValueAtom,
+  threadFamilyAtom: threadFamilies.familyAtom,
   hiddenThreadTagsAtom: serverEnvironment.hiddenThreadTagsAtom,
   threadGroupsEnabledAtom: serverEnvironment.threadGroupsEnabledAtom,
 });
