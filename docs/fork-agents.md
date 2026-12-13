@@ -90,13 +90,13 @@ A terminal thread is a thread whose view is a live shell. See [Terminal threads]
 | Deploy a local build             | Run `scripts/fork-deploy-local.sh <ssh-host>` from the checkout. Use it only when the owner asks, because it restarts the server at once. See [Deploy a local build](fork/operations.md#deploy-a-local-build).                                                                                                |
 | Update a headless server         | A server that runs as the background service installs updates itself when `forkUpdateMode` is `automatic`. To update it now, `kitshn op t3.install_update` with the T3 card id of that machine. See [Updates](fork/features.md#updates).                                                                      |
 | Release a desktop app            | Merge to main. Each code push runs the workflow "Fork Release". It builds the Mac, Windows and Linux apps, the Linux server archives and `SHA256SUMS`. Then "Fork Android" adds the Android APK when the app changed.                                                                                         |
-| Take upstream changes            | Run the task "Fork merge" now with `run_scheduled_task_now` on the Mac, or wait for its run every 2 hours. See [Merge agent](#merge-agent). Never merge upstream by hand while a merge thread is active. Send your notes to that thread instead.                                                              |
+| Take upstream changes            | Run the task "Fork merge" now with `run_scheduled_task_now` on the Mac, or wait for its run every 6 hours. See [Merge agent](#merge-agent). Never merge upstream by hand while a merge thread is active. Send your notes to that thread instead.                                                              |
 | Build and install on the Mac     | Run `PATH="$PWD/node_modules/.bin:$PATH" ./scripts/fork-deploy-local.sh --mac --install` from `~/Github/t3code/main`. Use it only when the owner asks, because it replaces the running app.                                                                                                                   |
 | Turn on native push on a machine | Ask the owner for the FCM service account file. Run `t3 native-push set-key < service-account.json` on that machine, or `kitshn run <machine> -- t3 native-push set-key < service-account.json` from another one. Remove it with `t3 native-push clear-key`. See [Native push](fork/features.md#native-push). |
 
 ## Merge agent
 
-The T3 task "Fork merge" on the Mac, project "t3code fork", starts a run every 2 hours. All runs use one long-lived thread, and each run starts a fresh session. The task prompt points here, so this section is the contract of the merge agent. The workflow side is in [Fork merge](fork/operations.md#fork-merge).
+The T3 task "Fork merge" on the Mac, project "t3code fork", starts a run every 6 hours. All runs use one long-lived thread, and each run starts a fresh session. The task prompt points here, so this section is the contract of the merge agent. The workflow side is in [Fork merge](fork/operations.md#fork-merge).
 
 Start of a run:
 

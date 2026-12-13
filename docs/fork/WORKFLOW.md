@@ -4,7 +4,7 @@
 
 Keep the task and its open decisions in T3 or the owning issue. Give each domain one writer and a queue. Run separate work in parallel. Queue changes that touch the same files. Transfer ownership before another writer edits, integrates or removes a checkout.
 
-Use [fork-coordinate](../../.agents/skills/fork-coordinate/SKILL.md) for assignment, handback and independent review. Use [fork-pr-flow](../../.agents/skills/fork-pr-flow/SKILL.md) for checks, publication and release. Follow the [fork rules](../fork-agents.md#rules) and the user's delivery scope.
+The fork skills extend the shared `agent-coordination` and `pr-workflow` skills. Use [fork-coordinate](../../.agents/skills/fork-coordinate/SKILL.md) for assignment, handback and independent review. Use [fork-pr-flow](../../.agents/skills/fork-pr-flow/SKILL.md) for checks, publication and release. Follow the [fork rules](../fork-agents.md#rules) and the owner's delivery scope.
 
 ## Evidence
 
