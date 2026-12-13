@@ -7235,9 +7235,10 @@ describe("ClaudeAdapterV2 background tasks, wakes, ScheduleWakeup, Monitor, Stop
           "provider_thread.updated",
           (e) => e.providerThread.nativeThreadRef?.nativeId === "adopted-stop-session",
         );
+        // Fork: a finished task id comes back only through a fresh start, so this one is new.
         yield* h.claude.emit(
           F.bgTasksChanged(
-            [{ task_id: WAKE_TASK_ID, task_type: "local_bash", description: WAKE_TASK_ID }],
+            [{ task_id: "adopted-stop-task", task_type: "local_bash", description: "tests" }],
             { sessionId: "adopted-stop-session" },
           ),
         );

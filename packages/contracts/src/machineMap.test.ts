@@ -179,6 +179,7 @@ const SHARED_ONLY_SETTINGS: Readonly<Record<SettingScope, ReadonlyArray<string>>
     "inAppNotificationsEnabled",
     "installedAppEnabled",
     "keyboardFocusLevels",
+    "labsWarningAccepted",
     "language",
     "mathRenderingEnabled",
     "messagePins",
