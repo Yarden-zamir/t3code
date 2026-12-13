@@ -152,6 +152,14 @@ export const NO_ACCESS_MESSAGE =
 export const EMPTY_LIST_MESSAGE =
   "kitshn lists no machines for this phone yet. The saved machines stay as they are.";
 
+export function clearedByMachineList(error: string, canRepair: boolean): boolean {
+  return (
+    error === TOKEN_REFUSED_MESSAGE ||
+    error === EMPTY_LIST_MESSAGE ||
+    (canRepair && error !== REPAIRING_MESSAGE)
+  );
+}
+
 /**
  * K-1601: the saved service tokens to read kitshn's machine list with, newest first, each once.
  * A rule saved later is newer, and the token saved for kitshn's own origin comes first. So a

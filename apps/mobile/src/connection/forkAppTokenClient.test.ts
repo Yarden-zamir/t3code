@@ -9,6 +9,11 @@ import {
   appTokenOrigins,
   deviceTokensNewestFirst,
   deviceTokenWrites,
+  EMPTY_LIST_MESSAGE,
+  TOKEN_REFUSED_MESSAGE,
+  REPAIRING_MESSAGE,
+  NO_ACCESS_MESSAGE,
+  clearedByMachineList,
   firstDeviceList,
   isRefusedSession,
   planMachineSync,
@@ -22,6 +27,14 @@ const macEnvironment = EnvironmentId.make("environment-mac");
 const vpsEnvironment = EnvironmentId.make("environment-vps");
 
 describe("planMachineSync", () => {
+  it("clears stale list errors even for offline and disabled machines", () => {
+    expect(clearedByMachineList(TOKEN_REFUSED_MESSAGE, false)).toBe(true);
+    expect(clearedByMachineList(EMPTY_LIST_MESSAGE, false)).toBe(true);
+    expect(clearedByMachineList(NO_ACCESS_MESSAGE, false)).toBe(false);
+    expect(clearedByMachineList(NO_ACCESS_MESSAGE, true)).toBe(true);
+    expect(clearedByMachineList(REPAIRING_MESSAGE, true)).toBe(false);
+  });
+
   it("pairs a listed machine that no environment reaches, and disables an unlisted one", () => {
     const plan = planMachineSync({
       machines: [vps],

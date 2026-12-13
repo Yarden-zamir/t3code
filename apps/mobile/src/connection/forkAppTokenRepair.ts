@@ -49,6 +49,7 @@ import {
   deviceTokenWrites,
   firstDeviceList,
   type AppTokenEnvironment,
+  clearedByMachineList,
   EMPTY_LIST_MESSAGE,
   isRefusedSession,
   NO_ACCESS_MESSAGE,
@@ -263,15 +264,17 @@ export const layer = Layer.effectDiscard(
         disabledByRepair: disabled,
       });
       yield* SubscriptionRef.set(repairOrigins, plan.repairOrigins);
-      for (const environmentId of plan.repairOrigins.keys()) {
-        const error = appAtomRegistry.get(appTokenRepairErrorAtom(environmentId));
-        if (error !== null && error !== REPAIRING_MESSAGE) setError(environmentId, null);
-      }
       if (machines.length === 0) {
         for (const environment of savedEnvironments) {
           setError(environment.environmentId, EMPTY_LIST_MESSAGE);
         }
         return;
+      }
+      for (const { environmentId } of savedEnvironments) {
+        const error = appAtomRegistry.get(appTokenRepairErrorAtom(environmentId));
+        if (error !== null && clearedByMachineList(error, plan.repairOrigins.has(environmentId))) {
+          setError(environmentId, null);
+        }
       }
       for (const environmentId of plan.disable) {
         yield* registry.setEnabled(environmentId, false).pipe(Effect.ignore);
@@ -350,6 +353,7 @@ export const layer = Layer.effectDiscard(
             Effect.sync(() => {
               if (
                 isRefusedSession(state) &&
+                appAtomRegistry.get(appTokenEnvironmentIdsAtom).includes(environmentId) &&
                 !SubscriptionRef.getUnsafe(repairOrigins).has(environmentId)
               ) {
                 requestSync();
