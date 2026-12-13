@@ -263,7 +263,7 @@ const isAccessDenied = (error: Socket.SocketError): boolean =>
   error.reason.cause.code === "EACCES";
 
 const CUT_NOTE = "\n[cut at 64 KiB]";
-// MachineHost redacts the diagnostics at the source, which the machine map portal shares.
+// MachineHost redacts the diagnostics at the source.
 const opOutput = (outcome: MachineHost.CommandOutcome): KitshnConnection.OpResult => {
   const text = outcome.ok
     ? JSON.stringify(outcome.result ?? null, null, 2)
