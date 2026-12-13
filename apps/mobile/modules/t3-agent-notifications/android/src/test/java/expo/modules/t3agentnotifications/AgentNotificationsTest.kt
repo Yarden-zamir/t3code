@@ -7,6 +7,7 @@ import android.app.NotificationChannel
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
@@ -873,6 +874,37 @@ class ForkEncryptedPushTest : AgentNotificationsFixture() {
   }
 
   @Test
+  fun displaysTheServerMessageOnlyWithThePairedKey() {
+    val stream = requireNotNull(javaClass.getResourceAsStream("/native-push.json"))
+    val json = org.json.JSONObject(stream.bufferedReader().use { it.readText() })
+    val data = json.keys().asSequence().associateWith { json.getString(it) }
+    val identity = context.getSharedPreferences("t3-fork-native-push", Context.MODE_PRIVATE)
+    fun pair(keyByte: Byte) {
+      val bytes = ByteArray(32) { keyByte }
+      val key = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+      identity.edit().putString("deviceId", "phone").putString("key", key)
+        .putString("scheme", "t3code-preview").apply()
+    }
+
+    pair(8)
+    AgentNotifications.receiveEncrypted(context, data, now = 1_000L)
+    assertTrue(manager.activeNotifications.isEmpty())
+
+    pair(7)
+    AgentNotifications.receiveEncrypted(context, data, now = 1_000L)
+    val alert = manager.activeNotifications.single().notification
+    assertEquals("Input needed", alert.extras.getString(Notification.EXTRA_TITLE))
+    assertEquals(
+      "private-push-c046a736-6efe-4dc3-907d-ed14798332ea",
+      alert.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+    )
+    assertEquals(
+      "t3code-preview://threads/env%201/thread-1",
+      shadowOf(alert.contentIntent).savedIntent.dataString
+    )
+  }
+
+  @Test
   fun showsAnAlertThatDecryptsWithTheKeyOfThisPhone() {
     AgentNotifications.clearForkPush(context)
     assertEquals(null, AgentNotifications.forkPushIdentity(context, "t3code-preview", false))
@@ -888,8 +920,9 @@ class ForkEncryptedPushTest : AgentNotificationsFixture() {
     val alert = manager.activeNotifications.single().notification
     assertEquals("Input needed", alert.extras.getString(Notification.EXTRA_TITLE))
 
+    manager.cancelAll()
     AgentNotifications.clearForkPush(context)
     AgentNotifications.receiveEncrypted(context, encrypted(identity.getValue("key"), deviceId, "after"))
-    assertEquals(1, manager.activeNotifications.size)
+    assertTrue(manager.activeNotifications.isEmpty())
   }
 }

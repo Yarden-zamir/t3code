@@ -423,10 +423,23 @@ const shellSnapshot = (): OrchestrationV2ShellStreamItem => ({
     archivedThreads: [],
   },
 });
-const publishSnapshots = () => {
+export function publishFakeServerConfig(patch?: {
+  readonly keybindings?: ResolvedKeybindingsConfig;
+  readonly settings?: Partial<ServerConfig["settings"]>;
+}) {
+  if (patch) {
+    baseServerConfig = {
+      ...baseServerConfig,
+      keybindings: patch.keybindings ?? baseServerConfig.keybindings,
+      settings: { ...baseServerConfig.settings, ...patch.settings },
+    };
+  }
   for (const subscriber of configSubscribers) {
     Effect.runSync(Queue.offer(subscriber, configSnapshot()));
   }
+}
+const publishSnapshots = () => {
+  publishFakeServerConfig();
   if (shellSubscriber !== null) {
     sequence += 1;
     Effect.runSync(Queue.offerAll(shellSubscriber, [shellSnapshot(), { kind: "synchronized" }]));

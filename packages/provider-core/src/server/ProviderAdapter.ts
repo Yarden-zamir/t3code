@@ -957,7 +957,7 @@ export interface ProviderAdapterV2SessionRuntime {
   }) => Effect.Effect<
     {
       readonly matched: ReadonlyArray<string>;
-      /** For analytics when nothing matched: whether this session ever listed one of the ids. */
+      /** When nothing matched, omit for mixed or uncertain outcomes. */
       readonly unmatchedKind?: "finished" | "never_listed";
     },
     ProviderAdapterV2Error

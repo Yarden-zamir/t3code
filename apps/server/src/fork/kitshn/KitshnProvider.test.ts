@@ -1,6 +1,7 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, ServerSettings as ServerSettingsSchema } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -8,10 +9,14 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
+import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../../config.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
+import * as EnvironmentTheme from "../../environmentTheme.ts";
+import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import * as ForkUpdates from "../ForkUpdates.ts";
@@ -23,7 +28,9 @@ import {
   TEST_MACHINE_ID,
   TEST_REGISTERED,
 } from "./KitshnConnection.testkit.ts";
+import * as KitshnGrants from "./KitshnGrants.ts";
 import * as KitshnProvider from "./KitshnProvider.ts";
+import * as KitshnSettingsSync from "./KitshnSettingsSync.ts";
 
 const layerTest = ServerConfig.layerTest(process.cwd(), { prefix: "kitshn-provider-" }).pipe(
   Layer.provideMerge(NodeServices.layer),
@@ -87,6 +94,74 @@ const buildProvider = Effect.fn(function* (options: {
   );
   return { provider: Context.get(context, KitshnProvider.KitshnProvider), settings, connection };
 });
+
+const decodeSavedSettings = Schema.decodeEffect(Schema.fromJsonString(ServerSettingsSchema));
+
+const reloadMachine = Effect.fn("test.reloadMachine")(
+  function* (machineId: string, stored: ReadonlyMap<string, unknown>) {
+    const daemon = yield* fakeDaemon((line, reply) => {
+      if (line.type !== "register") return false;
+      reply({ type: "state", scope: "shared", rev: "1", blob: stored.get("shared") });
+      reply({ type: "state", scope: "machine", rev: "2", blob: stored.get(machineId) });
+      reply({ type: "reply", id: line.id, ok: true, data: { ...TEST_REGISTERED, machineId } });
+      return true;
+    });
+    const { provider } = yield* buildProvider({
+      socket: daemon.path,
+      blockBackgroundNetwork: false,
+    });
+    yield* Effect.forkScoped(provider.run);
+    yield* provider.connection.pipe(
+      Stream.filter((status) => status.status === "registered"),
+      Stream.runHead,
+    );
+
+    const sync = Context.get(
+      yield* Layer.build(
+        KitshnSettingsSync.layer.pipe(
+          Layer.provide(Layer.succeed(KitshnProvider.KitshnProvider, provider)),
+          Layer.provide(
+            Layer.mock(KitshnGrants.KitshnGrants)({
+              active: Effect.succeed(true),
+              machine: Effect.succeed({ id: machineId, name: machineId }),
+              trustsPeerOrigin: () => false,
+              peerOrigins: () => [],
+            }),
+          ),
+          Layer.provide(
+            Layer.mock(EnvironmentTheme.EnvironmentThemeService)({ current: Effect.succeed([]) }),
+          ),
+        ),
+      ),
+      KitshnSettingsSync.KitshnSettingsSync,
+    );
+    const settings = yield* ServerSettings.ServerSettingsService;
+    const changes = yield* settings.subscribeChanges;
+    yield* Effect.forkScoped(sync.run);
+    const applied = Option.getOrThrow(yield* Stream.runHead(changes));
+    const fs = yield* FileSystem.FileSystem;
+    const config = yield* ServerConfig.ServerConfig;
+    const file = yield* fs.readFileString(config.settingsPath);
+    const saved = yield* decodeSavedSettings(file);
+    const state = Option.getOrThrow(yield* Stream.runHead(sync.clientState));
+    expect(state.machine?.id).toBe(machineId);
+    expect(state.joined).toBe(true);
+    expect(saved.terminalThreads).toBe(true);
+    expect(applied.recoverInterruptedTurns).toBe(saved.recoverInterruptedTurns);
+    return { persisted: saved.recoverInterruptedTurns, client: state.settings.client };
+  },
+  Effect.scoped,
+  Effect.provide(
+    ServerSettings.layer.pipe(
+      Layer.provide(ServerSecretStore.layer),
+      Layer.provide(ManagedPolicy.layerTest()),
+      Layer.provide(SqlitePersistence.layerMemory),
+      Layer.provideMerge(layerTest),
+      Layer.provide(NodeCrypto.layer),
+    ),
+    { local: true },
+  ),
+);
 
 describe("KitshnProvider", () => {
   it.live(
@@ -270,7 +345,7 @@ describe("KitshnProvider", () => {
       }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
-  it.live("t3.set_setting sets and clears keys of the machine part, and refuses bad changes", () =>
+  it.live("t3.set_setting persists overrides on one machine and refuses bad changes", () =>
     Effect.gen(function* () {
       const card = { cardId: "card-1" };
       const ops = {
@@ -284,7 +359,19 @@ describe("KitshnProvider", () => {
         badScope: { ...card, scope: "desk", key: "recoverInterruptedTurns", value: true },
         clearUnset: { ...card, scope: "client", key: "inAppNotificationsEnabled2" },
       };
-      const writes: Array<FakeDaemonLine> = [];
+      const otherMachine = "place-other";
+      const stored = new Map<string, unknown>([
+        [
+          "shared",
+          {
+            settings: {
+              server: { terminalThreads: true, recoverInterruptedTurns: false },
+              client: { chatWidth: "wide", inAppNotificationsEnabled: true },
+            },
+          },
+        ],
+        [otherMachine, { appCardId: "card-2", settings: null, updateChannel: "nightly" }],
+      ]);
       const answers: Array<FakeDaemonLine> = [];
       const results = yield* Deferred.make<ReadonlyArray<FakeDaemonLine>>();
       const caller = { leafId: "leaf-1", verifier: "place", externalId: "place-self/t3:thread-1" };
@@ -311,7 +398,7 @@ describe("KitshnProvider", () => {
             });
             return true;
           case "state-set":
-            writes.push(line);
+            stored.set(line["scope"] === "machine" ? TEST_MACHINE_ID : "shared", line["blob"]);
             reply({ type: "reply", id: line.id, ok: true, data: { rev: "2" } });
             return true;
           case "result":
@@ -343,13 +430,21 @@ describe("KitshnProvider", () => {
         badScope: false,
         clearUnset: false,
       });
-      expect(writes.at(-1)?.["blob"]).toEqual({
+      expect(stored.get(TEST_MACHINE_ID)).toEqual({
         appCardId: "card-1",
         settings: {
           server: { a: 1, recoverInterruptedTurns: true },
           client: { inAppNotificationsEnabled: false },
         },
         updateChannel: "nightly",
+      });
+      expect(yield* reloadMachine(TEST_MACHINE_ID, stored)).toEqual({
+        persisted: true,
+        client: { chatWidth: "wide", inAppNotificationsEnabled: false },
+      });
+      expect(yield* reloadMachine(otherMachine, stored)).toEqual({
+        persisted: false,
+        client: { chatWidth: "wide", inAppNotificationsEnabled: true },
       });
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
