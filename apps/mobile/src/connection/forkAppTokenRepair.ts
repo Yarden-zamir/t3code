@@ -49,12 +49,14 @@ import {
   deviceTokenWrites,
   firstDeviceList,
   type AppTokenEnvironment,
+  clearedByMachineList,
   EMPTY_LIST_MESSAGE,
   isRefusedSession,
   NO_ACCESS_MESSAGE,
   REPAIRING_MESSAGE,
   planMachineSync,
   repairDelayMs,
+  sessionRepairRequests,
   TOKEN_REFUSED_MESSAGE,
 } from "./forkAppTokenClient";
 import { requestHeaderRules } from "./requestHeaders";
@@ -181,7 +183,9 @@ export const layer = Layer.effectDiscard(
           requestSyncFromApp = null;
         }),
     );
-    // The client id of the app token, once kitshn answered with it.
+    const repairOrigins = yield* SubscriptionRef.make<ReadonlyMap<EnvironmentId, string>>(
+      new Map(),
+    );
     let tokenClientId: string | null = null;
 
     const pair = (origin: string, expectedEnvironmentId?: EnvironmentId) =>
@@ -216,6 +220,7 @@ export const layer = Layer.effectDiscard(
       const portal = yield* readKitshn(saved?.machinesUrl ?? null);
       if (portal._tag === "none") return;
       if (portal._tag === "refused") {
+        yield* SubscriptionRef.set(repairOrigins, new Map());
         // Access refused the token on every origin that holds one, so each of them is affected.
         const tokenOrigins = new Set(
           requestHeaderRules()
@@ -253,17 +258,24 @@ export const layer = Layer.effectDiscard(
         appTokenEnvironmentIdsAtom,
         savedEnvironments.map((environment) => environment.environmentId),
       );
+      const plan = planMachineSync({
+        machines,
+        saved: savedEnvironments,
+        disabledByRepair: disabled,
+      });
+      yield* SubscriptionRef.set(repairOrigins, plan.repairOrigins);
       if (machines.length === 0) {
         for (const environment of savedEnvironments) {
           setError(environment.environmentId, EMPTY_LIST_MESSAGE);
         }
         return;
       }
-      const plan = planMachineSync({
-        machines,
-        saved: savedEnvironments,
-        disabledByRepair: disabled,
-      });
+      for (const { environmentId } of savedEnvironments) {
+        const error = appAtomRegistry.get(appTokenRepairErrorAtom(environmentId));
+        if (error !== null && clearedByMachineList(error, plan.repairOrigins.has(environmentId))) {
+          setError(environmentId, null);
+        }
+      }
       for (const environmentId of plan.disable) {
         yield* registry.setEnabled(environmentId, false).pipe(Effect.ignore);
         setError(environmentId, NO_ACCESS_MESSAGE);
@@ -308,11 +320,11 @@ export const layer = Layer.effectDiscard(
         // The environment left, or connected again in the meantime.
         if (entry === undefined || !entry.enabled) return;
         if (Option.isNone(state) || !isRefusedSession(state.value)) return;
-        if (tokenClientId === null) yield* sync;
         const origin = bearerOrigin(entry);
         if (
           tokenClientId === null ||
           origin === null ||
+          (yield* SubscriptionRef.get(repairOrigins)).get(environmentId) !== origin ||
           !appTokenOrigins(requestHeaderRules(), tokenClientId).has(origin)
         ) {
           return;
@@ -328,14 +340,29 @@ export const layer = Layer.effectDiscard(
           return;
         }
         // The machine refused the pairing: read the portal for why (token gone, or no arrow).
-        yield* sync;
+        requestSync();
       }
     });
 
     const watched = new Map<EnvironmentId, Fiber.Fiber<void, unknown>>();
     const watch = (environmentId: EnvironmentId) =>
-      registry.stateChanges(environmentId).pipe(
-        Stream.filter(isRefusedSession),
+      sessionRepairRequests(
+        environmentId,
+        registry.stateChanges(environmentId).pipe(
+          Stream.tap((state) =>
+            Effect.sync(() => {
+              if (
+                isRefusedSession(state) &&
+                appAtomRegistry.get(appTokenEnvironmentIdsAtom).includes(environmentId) &&
+                !SubscriptionRef.getUnsafe(repairOrigins).has(environmentId)
+              ) {
+                requestSync();
+              }
+            }),
+          ),
+        ),
+        SubscriptionRef.changes(repairOrigins),
+      ).pipe(
         // A repair runs at most once at a time per environment; blocked states during it wait.
         Stream.runForEach(() => repair(environmentId)),
         Effect.ignore,
