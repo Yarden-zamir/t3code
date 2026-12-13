@@ -112,7 +112,7 @@ Most code changes do not need an internal documentation change. Agents can read 
 - Do not commit implementation plans, research notes, or agent scratch files (keep temporary material outside the worktree).
 - Track active maintainer work in its GitHub issue or project item; external proposals belong in Ideas discussions. A merged PR is the implementation record.
 
-Fork (Yarden-zamir/t3code): fork tools, machine map, deploys and updates for agents: `docs/fork-agents.md`.
+For Yarden-zamir/t3code, follow the [fork workflow](docs/fork/WORKFLOW.md) for coordination, review and delivery. See [fork tools and rules](docs/fork-agents.md) for machine access and updates.
 
 ## Where code lives
 
