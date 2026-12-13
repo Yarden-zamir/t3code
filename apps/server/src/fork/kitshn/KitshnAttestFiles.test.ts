@@ -3,12 +3,14 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerConfig from "../../config.ts";
+import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as KitshnAttestFiles from "./KitshnAttestFiles.ts";
 import type * as KitshnConnection from "./KitshnConnection.ts";
-import { layerKitshnConnection } from "./KitshnConnection.testkit.ts";
+import { layerKitshnConnection, setThreadTitle } from "./KitshnConnection.testkit.ts";
 
 /** A daemon that signs `token-<n>` for the n-th `attest`, and records each request. */
 const harness = () => {
@@ -20,6 +22,7 @@ const harness = () => {
   });
   const layer = KitshnAttestFiles.layer.pipe(
     Layer.provide(connection),
+    Layer.provideMerge(SqlitePersistence.layerMemory),
     Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "kitshn-attest-" })),
     Layer.provideMerge(NodeServices.layer),
   );
@@ -29,11 +32,82 @@ const harness = () => {
 const session = { threadId: "thread-1", providerSessionId: "session-1" };
 
 describe("KitshnAttestFiles", () => {
+  it.effect(
+    "keeps the subject without exposing a prompt, placeholder, deleted title or lookup error",
+    () => {
+      const { attests, layer } = harness();
+      return Effect.gen(function* () {
+        const files = yield* KitshnAttestFiles.KitshnAttestFiles;
+        const sql = yield* SqlClient.SqlClient;
+        const checkUnnamed = Effect.fn("test.checkUnnamed")(function* () {
+          expect(yield* files.issue(session)).toBeDefined();
+          expect(attests.at(-1)).toEqual({
+            type: "attest",
+            subject: "thread-thread-1",
+            group: "agents",
+            ttlMs: 3_600_000,
+          });
+        });
+        yield* checkUnnamed();
+        for (const [title, metadata] of [
+          ["Private first line", {}],
+          ["Private seed", { titleRegeneration: { requestId: "initial" } }],
+          [
+            "Private task",
+            {
+              titleRenamed: false,
+              lineage: { parentThreadId: "parent" },
+              forkedFrom: { nodeId: "task" },
+            },
+          ],
+          ["thread-1", { titleRenamed: true }],
+          ["New thread", { titleRenamed: true }],
+          ["\u0001\u007f\u009f", { titleRenamed: true }],
+        ] as const) {
+          yield* setThreadTitle(title, metadata);
+          yield* checkUnnamed();
+        }
+        yield* setThreadTitle("Deleted", { titleRenamed: true });
+        yield* sql`UPDATE orchestration_v2_projection_threads SET deleted_at = 'now'`;
+        yield* checkUnnamed();
+        yield* sql`UPDATE orchestration_v2_projection_threads SET deleted_at = NULL, payload_json = '{'`;
+        yield* checkUnnamed();
+      }).pipe(Effect.provide(layer));
+    },
+  );
+
+  it.effect("uses the explicit task name only for the matching child", () => {
+    const { attests, layer } = harness();
+    return Effect.gen(function* () {
+      const files = yield* KitshnAttestFiles.KitshnAttestFiles;
+      const sql = yield* SqlClient.SqlClient;
+      const metadata = {
+        titleRenamed: false,
+        lineage: { parentThreadId: "parent" },
+        forkedFrom: { nodeId: "task" },
+      };
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_subagents
+          (subagent_id, thread_id, parent_node_id, provider, child_thread_id, origin, status, updated_at, payload_json)
+        VALUES ('task', 'parent', 'node', 'codex', 'thread-1', 'app_owned', 'running', 'now',
+          '{"title":"Inspect cargo","prompt":"Private task instructions"}')
+      `;
+      yield* setThreadTitle("Inspect cargo", metadata);
+      yield* files.issue(session);
+      expect(attests[0]).toMatchObject({ labels: { displayName: "Inspect cargo" } });
+      yield* sql`UPDATE orchestration_v2_projection_subagents SET child_thread_id = 'other'`;
+      yield* files.issue(session);
+      expect(attests[1]).toBeDefined();
+      expect(attests[1]).not.toHaveProperty("labels");
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect("writes an owner-only file of the agent's token, renews it, and removes it", () => {
     const { attests, layer } = harness();
     return Effect.gen(function* () {
       const files = yield* KitshnAttestFiles.KitshnAttestFiles;
       const fs = yield* FileSystem.FileSystem;
+      yield* setThreadTitle("  First\nname\u0085here  ", { titleRenamed: true });
       const file = yield* files.issue(session);
       if (file === undefined) return expect.unreachable("no file");
       expect(yield* fs.readFileString(file)).toBe("token-1");
@@ -42,13 +116,16 @@ describe("KitshnAttestFiles", () => {
         type: "attest",
         subject: "thread-thread-1",
         group: "agents",
+        labels: { displayName: "First name here" },
       });
 
+      yield* setThreadTitle("x".repeat(255) + "🚀", { titleRenamed: true });
       yield* TestClock.adjust("30 minutes");
       // The renewal that the clock woke takes the file lock first; `forget` waits for it.
       yield* Effect.yieldNow;
       yield* files.forget(() => false);
       expect(yield* fs.readFileString(file)).toBe("token-2");
+      expect(attests[1]).toEqual({ ...attests[0], labels: { displayName: "x".repeat(255) } });
 
       yield* files.forget((entry) => entry.threadId === "thread-1");
       expect(yield* fs.exists(file)).toBe(false);

@@ -14,8 +14,7 @@ import * as Path from "effect/Path";
 import * as Semaphore from "effect/Semaphore";
 
 import * as ServerConfig from "../../config.ts";
-import { threadClaim } from "./KitshnCli.ts";
-import * as KitshnConnection from "./KitshnConnection.ts";
+import { makeAttestThread } from "./attestThread.ts";
 
 /** kitshn signs for 24 hours at most; a short token that T3 renews leaks less. */
 const ATTEST_TTL = Duration.hours(1);
@@ -43,7 +42,7 @@ const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const kitshn = yield* KitshnConnection.KitshnConnection;
+  const attestThread = yield* makeAttestThread;
   const dir = path.join(config.stateDir, "kitshn-attest");
   // The files of an earlier run name sessions that no longer exist.
   // Without the folder, each `issue` answers undefined: agents get no kitshn identity.
@@ -60,20 +59,12 @@ const make = Effect.gen(function* () {
 
   /** A new token in the file; new files are owner-only (`writeFileStringAtomically`). */
   const write = (session: AgentSession, file: string) =>
-    kitshn
-      .request({
-        type: "attest",
-        ...threadClaim(session.threadId),
-        ttlMs: Duration.toMillis(ATTEST_TTL),
-      })
-      .pipe(
-        Effect.timeout(ATTEST_WAIT),
-        Effect.flatMap(({ token }) =>
-          writeFileStringAtomically({ filePath: file, contents: token }),
-        ),
-        Effect.provideService(FileSystem.FileSystem, fileSystem),
-        Effect.provideService(Path.Path, path),
-      );
+    attestThread(session.threadId, Duration.toMillis(ATTEST_TTL)).pipe(
+      Effect.timeout(ATTEST_WAIT),
+      Effect.flatMap(({ token }) => writeFileStringAtomically({ filePath: file, contents: token })),
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    );
 
   // `suspend`: each round reads the sessions of that moment.
   const renewAll = files.withPermit(

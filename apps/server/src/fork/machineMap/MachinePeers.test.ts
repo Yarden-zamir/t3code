@@ -56,10 +56,12 @@ const peer = (machineId: string, level: "view" | "use" | "control" = "control") 
 });
 
 describe("linkTargets", () => {
-  it("links each T3 card with the access of its level, named by its address", () => {
-    expect(linkTargets([peer("vps"), peer("nas", "view")])).toEqual([
+  it("links each T3 card with the access of its level, preferring its name to its address", () => {
+    expect(
+      linkTargets([{ ...peer("vps"), machineName: "  Cargo\nserver  " }, peer("nas", "view")]),
+    ).toEqual([
       {
-        machine: { id: "vps", name: "t3-vps.example.com" },
+        machine: { id: "vps", name: "Cargo server" },
         origin: "http://link/card-vps",
         access: "full-access",
       },

@@ -41,6 +41,7 @@ import * as McpInvocationContext from "../../mcp/McpInvocationContext.ts";
 import * as PeerLinks from "../../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 
+import { displayName, machineLabel } from "../kitshn/displayName.ts";
 import type * as KitshnConnection from "../kitshn/KitshnConnection.ts";
 import * as KitshnGrants from "../kitshn/KitshnGrants.ts";
 import { appLevelOf, isT3Card } from "../kitshn/kitshnGrantRules.ts";
@@ -152,7 +153,7 @@ export interface LinkTarget {
 
 /**
  * One link per T3 app card in reach, with the link access of this machine's level on it (MM-302).
- * The address names the machine until its descriptor answers.
+ * The address stands in when the daemon has no machine name.
  */
 export const linkTargets = (
   peers: ReadonlyArray<KitshnConnection.Peer>,
@@ -162,7 +163,10 @@ export const linkTargets = (
       ? []
       : [
           {
-            machine: { id: MachineId.make(peer.machineId), name: peer.address },
+            machine: {
+              id: MachineId.make(peer.machineId),
+              name: displayName(peer.machineName, peer.machineId) ?? peer.address,
+            },
             origin: `http://link/${encodeURIComponent(peer.cardId)}`,
             access: MACHINE_LEVEL_LINK_ACCESS[appLevelOf(peer.level)],
           },
@@ -260,7 +264,7 @@ const make = Effect.gen(function* () {
       ),
     );
 
-  const selfName = grants.machine.pipe(Effect.map((machine) => machine?.name ?? "machine"));
+  const selfLabel = grants.machine.pipe(Effect.map((machine) => machineLabel(machine?.name)));
 
   const pair = Effect.fn("MachinePeers.pair")(function* (target: LinkTarget) {
     const credential = yield* HttpClientRequest.post(
@@ -277,7 +281,7 @@ const make = Effect.gen(function* () {
         subject_token: credential.credential,
         subject_token_type: AuthEnvironmentBootstrapTokenType,
         requested_token_type: AuthAccessTokenType,
-        client_label: `machine ${yield* selfName}`,
+        client_label: yield* selfLabel,
         client_device_type: "bot",
       }),
       viaProxy,

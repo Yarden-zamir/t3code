@@ -8671,7 +8671,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const now = yield* DateTime.now;
       const thread: OrchestrationV2AppThread = {
         ...projection.thread,
-        title: command.titleSeed ?? projection.thread.title,
+        // A new prompt seed must not inherit the previous title’s provenance.
+        ...(command.titleSeed === undefined
+          ? {}
+          : { title: command.titleSeed, titleRenamed: undefined }),
         titleRegeneration: { requestId: command.commandId, startedAt: now },
         updatedAt: now,
       };

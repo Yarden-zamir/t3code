@@ -18,7 +18,7 @@ interface Run {
   readonly op: string;
   readonly input: unknown;
   readonly body: string | undefined;
-  readonly claim: KitshnCli.Claim;
+  readonly threadId: ThreadId;
 }
 
 /**
@@ -46,16 +46,16 @@ const setup = (options: { readonly askOn?: string } = {}) =>
     const runs: Array<Run> = [];
     const dependencies = Layer.mergeAll(
       Layer.mock(KitshnCli.KitshnCli)({
-        run: (args, claim) =>
+        run: (args, caller) =>
           Effect.sync(() => {
             if (args[0] === "state") {
-              runs.push({ op: "state", input: null, body: undefined, claim });
+              runs.push({ op: "state", input: null, body: undefined, threadId: caller });
               const workload = { version: 1, config: FILE_WORKLOAD, grantedBy: null };
               const cards = [{ id: "card-1", capabilities: { workload } }];
               return { exitCode: 0, stdout: JSON.stringify({ cards }), stderr: "" };
             }
             const [, op = "", json = "{}", , body] = args;
-            runs.push({ op, input: JSON.parse(json), body, claim });
+            runs.push({ op, input: JSON.parse(json), body, threadId: caller });
             if (op === options.askOn) {
               return {
                 exitCode: KitshnCli.ASKED_EXIT_CODE,
@@ -87,7 +87,6 @@ const setup = (options: { readonly askOn?: string } = {}) =>
     return { kitshn, runs, workspace };
   });
 
-const CLAIM = KitshnCli.threadClaim(threadId);
 const FILE_WORKLOAD = { driver: "file", hostname: null, name: "notes.txt" };
 
 it.layer(NodeServices.layer)("KitshnPublish", (it) => {
@@ -106,8 +105,7 @@ it.layer(NodeServices.layer)("KitshnPublish", (it) => {
         updated: false,
         files: 2,
       });
-      expect(runs.every((run) => run.claim.subject === CLAIM.subject)).toBe(true);
-      expect(CLAIM.group).toBe("agents");
+      expect(runs.every((run) => run.threadId === threadId)).toBe(true);
       expect(runs[0]).toEqual({
         op: "card.create",
         input: {
@@ -117,7 +115,7 @@ it.layer(NodeServices.layer)("KitshnPublish", (it) => {
           capabilities: { workload: { driver: "site", hostname: "notes.example.com" } },
         },
         body: undefined,
-        claim: CLAIM,
+        threadId,
       });
       expect(
         runs
@@ -148,7 +146,7 @@ it.layer(NodeServices.layer)("KitshnPublish", (it) => {
           endsAt: null,
         },
         body: undefined,
-        claim: CLAIM,
+        threadId,
       });
     }),
   );

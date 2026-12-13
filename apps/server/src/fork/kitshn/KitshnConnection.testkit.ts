@@ -8,6 +8,8 @@ import * as NodePath from "node:path";
 
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import * as KitshnConnection from "./KitshnConnection.ts";
 
@@ -135,3 +137,18 @@ export const layerKitshnConnection = (
       return connection;
     }),
   );
+
+const encodeMetadata = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+
+export const setThreadTitle = Effect.fn("test.setThreadTitle")(function* (
+  title: string,
+  metadata: object,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    INSERT INTO orchestration_v2_projection_threads
+      (thread_id, project_id, title, default_provider, runtime_mode, interaction_mode, created_at, updated_at, payload_json)
+    VALUES ('thread-1', 'project', ${title}, 'codex', 'full-access', 'default', 'now', 'now', ${encodeMetadata(metadata)})
+    ON CONFLICT(thread_id) DO UPDATE SET title = excluded.title, payload_json = excluded.payload_json
+  `;
+});

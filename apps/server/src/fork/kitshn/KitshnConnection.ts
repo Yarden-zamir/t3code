@@ -34,6 +34,7 @@ export const Peer = Schema.Struct({
   cardId: Schema.String,
   /** The id of the other machine's `place` card. */
   machineId: Schema.String,
+  machineName: Schema.optionalKey(Schema.String),
   address: Schema.String,
   capabilities: Schema.optionalKey(Schema.Array(Schema.String)),
   /** The highest level that this machine holds on the card with no Ask. */
@@ -138,6 +139,7 @@ export type Registered = typeof Registered.Type;
 const Visitor = Schema.Struct({
   verifier: Schema.Literals(["person", "token", "place"]),
   externalId: Schema.String,
+  displayName: Schema.optionalKey(Schema.String),
   passkey: Schema.Boolean,
 });
 export type Visitor = typeof Visitor.Type;
@@ -171,6 +173,7 @@ export type Request =
   | {
       readonly type: "attest";
       readonly subject: string;
+      readonly labels?: { readonly displayName: string };
       /** The first call of a new subject puts it in the Member set `<placeId>/t3:<group>`. */
       readonly group?: typeof AGENTS_GROUP;
       readonly ttlMs?: number;

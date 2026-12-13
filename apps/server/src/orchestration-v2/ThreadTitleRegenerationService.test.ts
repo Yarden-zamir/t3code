@@ -505,6 +505,10 @@ describe("ThreadTitleRegenerationService", () => {
             yield* armRegeneration({ command: requestId, threadId: forkThreadId });
           }
 
+          if (followUp) {
+            const seeded = yield* threads.getThreadRecords(forkThreadId, []);
+            assert.isUndefined(seeded.thread.titleRenamed);
+          }
           yield* titleRegeneration.execute({
             threadId: forkThreadId,
             requestId,
@@ -520,6 +524,7 @@ describe("ThreadTitleRegenerationService", () => {
           assert.notInclude(call?.forkSource?.history, "Rolled back attempt");
           const fork = yield* threads.getThreadRecords(forkThreadId, []);
           assert.equal(fork.thread.title, "Generated title");
+          assert.isFalse(fork.thread.titleRenamed);
         }).pipe(Effect.provide(harness.layer));
       }),
   );
