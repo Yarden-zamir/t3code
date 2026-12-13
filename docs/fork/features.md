@@ -126,6 +126,8 @@ The kitshn grants on the T3 card decide who gets in through Cloudflare Access: p
 - A grant that drops ends the sessions that it no longer allows. A session whose Access token only expired stays; its next request brings a new token.
 - **Limits:** while the kitshn daemon is down, new visitors are refused. Open sessions keep working until their answer ends, at the latest 24 hours after kitshn's last answer, because `check` gives no end time.
 
+Sessions use the visitor name from kitshn when available. Linked machines use the machine name, or the address if kitshn has no name. The IDs still determine which machine to reach and which grants apply.
+
 ### Environment name from kitshn
 
 Use the kitshn name of the machine as the server environment name.
@@ -146,6 +148,8 @@ A kitshn link makes another machine a linked environment. Agents pass its `envir
 ### Commands on other machines
 
 kitshn runs commands on other machines, not T3. An agent runs `kitshn run <machine> -- <command>` in its shell; the shell holds `KITSHN_ATTEST_FILE`, so the run acts as the agent's thread. T3 on that machine is not needed, so this also works to repair it. `kitshn state` lists the machines, and `kitshn run --help` lists the flags.
+
+Anyone who can see a thread’s kitshn Member can see its name. T3 sends a chosen or generated title when it can verify the source. A new command through T3 or the next shell renewal picks up a rename. T3 includes the time the title changed so a delayed request cannot undo a rename. Older verified titles without a timestamp can only name an unnamed Member. Renewals run every 30 minutes. If T3 has only a prompt or an inherited title, it leaves the name to kitshn. Grants stay with the thread ID.
 
 - **Setting:** on kitshn, the owner gives the thread (`<placeId>/t3:thread-<threadId>`) the level control on the other machine. An agent's thread holds no grants of the machine. Each thread is in the Member set `<placeId>/t3:agents`, so one grant to that set reaches all agents of the machine.
 - **Approval:** when kitshn makes an Ask, `kitshn run` prints the `/ask/<id>` link and exits with code 3. The agent tells the user and runs the same command again after the approval.
@@ -187,7 +191,7 @@ A phone or a desktop app joins kitshn with its own device token (K-1601). On the
 - **Phone:** scan the link in Add environment, or paste it in Address.
 - **Desktop:** on the kitshn invite page, press "Open in T3 Code desktop (fork)" and confirm the kitshn host. Or paste the link in Settings > Machines > "Join with a device invite". The desktop app never uses the machine token of the kitshn daemon.
 - Cloudflare Access refuses the CORS preflight of the app's requests to these machines. The desktop main process answers the preflight itself, only for the app's own page and for origins with request headers. The real request still goes through Access with the token.
-- The app keeps only the cards with `external:t3` that the token opens, and pairs with each machine. It reads the list at start, when it comes back to the foreground, and on Settings > Fork > App token > Refresh machines (phone). The desktop app also reads it at most every 5 minutes while its window is visible, never while it is hidden, adds each new machine as an environment, and removes an environment that it added when the list drops the machine.
+- The app keeps only the cards with `external:t3` that the token opens, and pairs with each machine. It reads the list at start, when it comes back to the foreground, and on Settings > Fork settings > App token > Refresh machines (phone). An enrolled phone can refresh even when all servers are disconnected. When the list returns, the phone retries a refused session for a listed, enabled machine. The desktop app also reads it at most every 5 minutes while its window is visible, never while it is hidden, adds each new machine as an environment, and removes an environment that it added when the list drops the machine.
 - A refused machine pairs again with a backoff, because Access can take some seconds to accept a new token. On the desktop app, the first pairing after a join runs at once. A retry runs only with a list read, and waits at least 5 minutes after a failure, at most 10. The app does not contact a machine that the list shows offline.
 - An empty or refused list disables or removes no saved machine. The machine shows the reason instead.
 - If kitshn is paused (423), Cloudflare refused the new token (502), or kitshn has no Cloudflare API token (503), the invite stays: try it again. A lost answer uses the invite up, so ask the owner for a new one.

@@ -74,6 +74,7 @@ export function makeSubagentChildThread(input: {
     title: input.title,
     titleRegeneration: null,
     titleRenamed: false,
+    titleChangedAt: undefined,
     linkedPullRequest: null,
     pullRequests: [],
     historyOrigin: undefined,

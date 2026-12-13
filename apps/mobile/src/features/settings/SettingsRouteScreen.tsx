@@ -33,6 +33,7 @@ import type { SettingsPageTarget } from "./components/settings-page-targets";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import { filterSettingsSections } from "./settings-search";
+import { useAppTokenClient } from "./forkAppTokenSettings";
 import { forkMobileMessagePins } from "./SettingsForkPinsRouteScreen";
 import { useServerConfigs } from "../../state/entities";
 import { usePaneRole } from "../../components/ui/Pane";
@@ -243,6 +244,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
   const gt = useGT();
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
   const noServerTargets = selectedTargets.length === 0;
+  const appTokenClient = useAppTokenClient();
   const pinCount = forkMobileMessagePins(useServerConfigs()).length;
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
   const scopedProjectMembers =
@@ -314,7 +316,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
           icon: "arrow.branch",
           label: gt`Fork settings`,
           target: "SettingsFork",
-          disabled: noServerTargets,
+          disabled: noServerTargets && appTokenClient === undefined,
         },
         {
           id: "SettingsAssistant",

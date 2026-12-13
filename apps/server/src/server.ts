@@ -1590,7 +1590,12 @@ const layerMakeServer = Layer.unwrap(
         McpSessionRegistry.layer.pipe(
           Layer.provide(layerServerEnvironment),
           // Fork: agents get a file of a kitshn attestation of their thread in KITSHN_ATTEST_FILE.
-          Layer.provide(KitshnAttestFiles.layer.pipe(Layer.provide(layerKitshnGrants))),
+          Layer.provide(
+            KitshnAttestFiles.layer.pipe(
+              Layer.provide(layerKitshnGrants),
+              Layer.provide(layerPersistence),
+            ),
+          ),
           Layer.provide(ServerSecretStore.layer),
         ),
       ),

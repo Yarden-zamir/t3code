@@ -1,6 +1,6 @@
 /**
- * Fork: the decisions of the app token repair (forkAppTokenRepair.ts), kept free of effects so
- * that tests can cover them. An app token client is a phone that a portal invite enrolled
+ * Fork: the decisions of the app token repair (forkAppTokenRepair.ts).
+ * An app token client is a phone that a portal invite enrolled
  * (MM-913); it reaches each machine with its own Cloudflare Access service token.
  */
 import {
@@ -11,17 +11,39 @@ import {
 } from "@t3tools/client-runtime/connection";
 import type { DeviceMachineList } from "@t3tools/client-runtime/fork/deviceInvite";
 import type { ClientMachine, EnvironmentId } from "@t3tools/contracts";
+import * as Stream from "effect/Stream";
 
 /**
  * A session that the machine refused: the level of the client changed, its arrow expired, the
  * pause ended, `clientAccess` changed, or the 7-day sweep ended an idle session (MM-912, MM-921,
  * MM-1305). Only a new pairing helps. The pause itself is not a refusal: it keeps the session.
  */
-export function isRefusedSession(state: {
+interface SessionState {
   readonly phase: string;
   readonly lastFailure?: { readonly reason: string } | null;
-}): boolean {
+}
+
+export function isRefusedSession(state: SessionState): boolean {
   return state.phase === "blocked" && state.lastFailure?.reason === "authentication";
+}
+
+/** Discovery can finish after the last refusal. Only a change for this machine wakes its watcher. */
+export function sessionRepairRequests<E>(
+  environmentId: EnvironmentId,
+  states: Stream.Stream<SessionState, E>,
+  origins: Stream.Stream<ReadonlyMap<EnvironmentId, string>>,
+) {
+  return states.pipe(
+    Stream.zipLatest(
+      origins.pipe(
+        Stream.map((map) => map.get(environmentId)),
+        Stream.changes,
+      ),
+    ),
+    Stream.filter(([state]) => isRefusedSession(state)),
+    Stream.map(([, origin]) => origin),
+    Stream.filter((origin) => origin !== undefined),
+  );
 }
 
 /** The pause before the next repair of one environment, like the sibling backoff of MM-922. */
@@ -68,6 +90,8 @@ export interface AppTokenEnvironment {
 }
 
 export interface MachineSyncPlan {
+  /** Saved machines available to pair again if T3 refuses their session. */
+  readonly repairOrigins: ReadonlyMap<EnvironmentId, string>;
   /** Machines that the portal lists and that no saved environment reaches: pair with them. */
   readonly pair: ReadonlyArray<ClientMachine>;
   /** Environments of machines that kitshn no longer lists for this phone. */
@@ -87,10 +111,20 @@ export function planMachineSync(input: {
   readonly disabledByRepair: ReadonlySet<EnvironmentId>;
 }): MachineSyncPlan {
   const listed = new Set(input.machines.map((machine) => machine.origin));
+  const repairOrigins = new Map<EnvironmentId, string>();
   // An empty list says nothing about access, for example before cards have addresses.
-  if (listed.size === 0) return { pair: [], disable: [], enable: [] };
+  if (listed.size === 0) return { pair: [], disable: [], enable: [], repairOrigins };
+  const available = new Set(
+    input.machines.filter((machine) => machine.online !== false).map((machine) => machine.origin),
+  );
+  for (const { environmentId, origin, enabled } of input.saved) {
+    if (available.has(origin) && (enabled || input.disabledByRepair.has(environmentId))) {
+      repairOrigins.set(environmentId, origin);
+    }
+  }
   const savedOrigins = new Set(input.saved.map((environment) => environment.origin));
   return {
+    repairOrigins,
     pair: input.machines.filter((machine) => !savedOrigins.has(machine.origin)),
     disable: input.saved
       .filter((environment) => environment.enabled && !listed.has(environment.origin))
@@ -117,6 +151,14 @@ export const NO_ACCESS_MESSAGE =
 
 export const EMPTY_LIST_MESSAGE =
   "kitshn lists no machines for this phone yet. The saved machines stay as they are.";
+
+export function clearedByMachineList(error: string, canRepair: boolean): boolean {
+  return (
+    error === TOKEN_REFUSED_MESSAGE ||
+    error === EMPTY_LIST_MESSAGE ||
+    (canRepair && error !== REPAIRING_MESSAGE)
+  );
+}
 
 /**
  * K-1601: the saved service tokens to read kitshn's machine list with, newest first, each once.

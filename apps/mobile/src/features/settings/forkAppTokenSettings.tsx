@@ -3,6 +3,7 @@
  * machine list from the portal now (MM-914), so a machine that gained access pairs at once.
  */
 import { useAtomValue } from "@effect/atom-react";
+import { useGT } from "gt-react-native";
 import { AsyncResult } from "effect/reactivity";
 
 import { ListActionRow } from "../../components/ui/ListActionRow";
@@ -10,19 +11,24 @@ import { requestAppTokenSync } from "../../connection/forkAppTokenRepair";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { SettingsSection } from "./components/SettingsSection";
 
-export function AppTokenSettingsSection() {
+export function useAppTokenClient() {
   const preferences = useAtomValue(mobilePreferencesAtom);
-  const client = AsyncResult.isSuccess(preferences) ? preferences.value.appTokenClient : undefined;
+  return AsyncResult.isSuccess(preferences) ? preferences.value.appTokenClient : undefined;
+}
+
+export function AppTokenSettingsSection() {
+  const gt = useGT();
+  const client = useAppTokenClient();
   // "Refresh machines" reads the device machine list of kitshn, which needs kitshn 3 support.
   if (client === undefined) return null;
   return (
     <SettingsSection
-      title="App token"
-      footer="This phone pairs again by itself when a machine ends its session, and reads its machines from kitshn when it opens."
+      title={gt`App token`}
+      footer={gt`This phone checks kitshn when the app opens. If a machine ends its session, the phone pairs again automatically.`}
     >
       <ListActionRow
         icon="arrow.uturn.backward"
-        label="Refresh machines"
+        label={gt`Refresh machines`}
         detail={new URL(client.machinesUrl).host}
         onPress={requestAppTokenSync}
       />

@@ -145,7 +145,7 @@ const make = Effect.gen(function* () {
     args: ReadonlyArray<string>,
   ) {
     const output = yield* cli
-      .run(args, KitshnCli.threadClaim(threadId))
+      .run(args, threadId)
       .pipe(Effect.mapError((error) => fail("refused", error.message)));
     if (output.exitCode === KitshnCli.ASKED_EXIT_CODE) {
       return yield* new KitshnAsked({ askId: KitshnCli.askIdOf(output.stderr) ?? "unknown" });

@@ -1,3 +1,4 @@
+import { useGT } from "gt-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -19,12 +20,16 @@ import { SettingsSection } from "./components/SettingsSection";
  * Threads also shows the ones of its topic.
  */
 export function SettingsForkRouteScreen() {
+  const gt = useGT();
   const insets = useSafeAreaInsets();
   const settings = useForkMobileSettings();
   const environmentMenu = useSettingsEnvironmentMenu();
 
   return (
-    <SettingsScreen title="Fork" menus={[environmentMenu]}>
+    <SettingsScreen
+      title={gt({ context: "settings page for the fork of T3 Code" })`Fork`}
+      menus={[environmentMenu]}
+    >
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
@@ -34,19 +39,19 @@ export function SettingsForkRouteScreen() {
       >
         {settings.targets.length === 0 ? (
           <Text className="px-2 text-base text-foreground-muted">
-            Use the filter above to select a connected environment.
+            {gt`Select a connected environment to change server settings.`}
           </Text>
         ) : (
           <>
-            <SettingsSection title="Web app and look">
+            <SettingsSection title={gt`Web app and look`}>
               <ForkMobileSwitchRows settings={settings} />
             </SettingsSection>
             <ForkMobileBackgroundNetworkSection settings={settings} />
             <SidebarTabSettingsSection />
-            <AppTokenSettingsSection />
-            <ForkMobileNewThreadSection settings={settings} />
           </>
         )}
+        <AppTokenSettingsSection />
+        {settings.targets.length > 0 ? <ForkMobileNewThreadSection settings={settings} /> : null}
       </ScrollView>
     </SettingsScreen>
   );

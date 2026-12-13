@@ -309,7 +309,12 @@ describe("KitshnGrants", () => {
     Effect.gen(function* () {
       const test = yield* harness;
       const place = (id: string, level: KitshnConnection.Level): Holder => ({
-        visitor: { verifier: "place", externalId: id, passkey: false },
+        visitor: {
+          verifier: "place",
+          externalId: id,
+          passkey: false,
+          ...(id === "vps" ? { displayName: "Cargo server" } : {}),
+        },
         level,
       });
       yield* Ref.set(
@@ -329,16 +334,21 @@ describe("KitshnGrants", () => {
       const client = yield* kitshnMachineMcpClient(tunnelRequest("vps-token"), session("vps")).pipe(
         Effect.provideService(KitshnGrants.KitshnGrants, grants),
       );
-      expect(client).toMatchObject({ machineId: "vps", peerLink: true });
+      expect(client).toMatchObject({
+        machineId: "vps",
+        peerLink: true,
+        label: "machine Cargo server",
+      });
       // The token of one machine never opens the session of another.
       expect(
         yield* kitshnMachineMcpClient(tunnelRequest("vps-token"), session("pi")).pipe(
           Effect.provideService(KitshnGrants.KitshnGrants, grants),
         ),
       ).toBeUndefined();
-      yield* kitshnMachineMcpClient(tunnelRequest("pi-token"), session("pi")).pipe(
+      const unnamed = yield* kitshnMachineMcpClient(tunnelRequest("pi-token"), session("pi")).pipe(
         Effect.provideService(KitshnGrants.KitshnGrants, grants),
       );
+      expect(unnamed).toMatchObject({ machineId: "pi", label: "Linked machine" });
       expect(yield* grants.machineMayExec("vps")).toBe(true);
       expect(yield* grants.machineMayExec("pi")).toBe(false);
     }).pipe(isolated),

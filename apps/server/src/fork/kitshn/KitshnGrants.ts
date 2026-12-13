@@ -27,6 +27,7 @@ import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as SessionStore from "../../auth/SessionStore.ts";
 import * as ServerConfig from "../../config.ts";
 import { isMachineSubject } from "../machineMap/machineAccess.ts";
+import { displayName } from "./displayName.ts";
 import * as KitshnConnection from "./KitshnConnection.ts";
 import { APP_RESOURCE_ID, appLevelOf, peerOriginsOf, sessionAllowed } from "./kitshnGrantRules.ts";
 
@@ -75,7 +76,7 @@ export interface AccessVisitor {
   readonly subject: {
     readonly type: "person" | "device" | "machine";
     readonly id: string;
-    readonly name: string;
+    readonly name: string | null;
   };
   /** The T3 level on the app card, by `APP_RESOURCE_ID`; empty when the visitor holds none. */
   readonly levels: Readonly<Record<string, string>>;
@@ -280,7 +281,11 @@ const make = Effect.gen(function* () {
         subject: {
           type: SUBJECT_TYPES[visitor.verifier],
           id: visitor.externalId,
-          name: visitor.externalId,
+          name:
+            displayName(visitor.displayName, visitor.externalId) ??
+            (visitor.verifier === "person" && visitor.externalId.includes("@")
+              ? visitor.externalId
+              : null),
         },
         levels: granted === null ? {} : { [APP_RESOURCE_ID]: appLevelOf(granted) },
         exec: visitor.verifier === "place" && granted === "control",
@@ -475,7 +480,9 @@ const make = Effect.gen(function* () {
           entry.visitor.exec,
       );
     }),
-    machine: Effect.sync(() => machine),
+    machine: Effect.sync(
+      () => machine && { id: machine.id, name: displayName(machine.name, machine.id) ?? null },
+    ),
     trustsPeerOrigin: (origin) => peerOrigins.has(origin),
     peerOrigins: () => [...peerOrigins].toSorted(),
   });

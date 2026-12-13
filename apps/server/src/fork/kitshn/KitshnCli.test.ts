@@ -1,5 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
+import { ThreadId } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -8,14 +9,14 @@ import * as Path from "effect/Path";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ProcessRunner from "../../processRunner.ts";
+import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as KitshnCli from "./KitshnCli.ts";
 import type * as KitshnConnection from "./KitshnConnection.ts";
-import { layerKitshnConnection } from "./KitshnConnection.testkit.ts";
+import { layerKitshnConnection, setThreadTitle } from "./KitshnConnection.testkit.ts";
 
 // kitshn may add fields; a source run prints version "dev".
 const KITSHN_3 =
   '{"product":"kitshn","generation":3,"version":"dev","protocol":"3.0.0","added":true}';
-const CLAIM = KitshnCli.threadClaim("thread-1");
 
 /**
  * Fake `kitshn` files: each answers `version --json` with its own text, and the fake runner records
@@ -105,15 +106,20 @@ const setup = (binaries: {
           LOCALAPPDATA: path.join(base, "local"),
         }),
       );
-    const run = host(cli.run(["op", "files.publish", "{}"], CLAIM));
+    const run = host(cli.run(["op", "files.publish", "{}"], ThreadId.make("thread-1")));
     return { run, runs, attested, homeBinary, pathBinaries, cli, host };
   });
 
-it.layer(NodeServices.layer)("KitshnCli", (it) => {
+it.layer(Layer.merge(NodeServices.layer, SqlitePersistence.layerMemory))("KitshnCli", (it) => {
   it.effect("runs the first kitshn 3 on PATH as the attested thread", () =>
     Effect.gen(function* () {
       // KitSHn 1 has no `version --json`, so it exits non-zero; it comes first on PATH.
       const { run, runs, attested, pathBinaries } = yield* setup({ path: ["", KITSHN_3] });
+      yield* setThreadTitle("Plan cargo routes", {
+        titleRenamed: false,
+        titleChangedAt: "2026-01-01T00:00:00.123Z",
+        lineage: { parentThreadId: null },
+      });
       expect(yield* run).toEqual({ exitCode: 0, stdout: '{"card":"c1"}', stderr: "" });
       yield* run;
       // The version check runs once per binary and mtime.
@@ -127,6 +133,7 @@ it.layer(NodeServices.layer)("KitshnCli", (it) => {
         type: "attest",
         subject: "thread-thread-1",
         group: "agents",
+        labels: { displayName: "Plan cargo routes", displayNameAt: "1767225600123" },
       });
       // The runner merges `env` over the server env, so a credential there never reaches the probe
       // and the real run gets exactly the attestation of this thread.
