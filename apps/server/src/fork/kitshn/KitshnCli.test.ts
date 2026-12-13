@@ -117,6 +117,7 @@ it.layer(Layer.merge(NodeServices.layer, SqlitePersistence.layerMemory))("Kitshn
       const { run, runs, attested, pathBinaries } = yield* setup({ path: ["", KITSHN_3] });
       yield* setThreadTitle("Plan cargo routes", {
         titleRenamed: false,
+        titleChangedAt: "2026-01-01T00:00:00.123Z",
         lineage: { parentThreadId: null },
       });
       expect(yield* run).toEqual({ exitCode: 0, stdout: '{"card":"c1"}', stderr: "" });
@@ -132,7 +133,7 @@ it.layer(Layer.merge(NodeServices.layer, SqlitePersistence.layerMemory))("Kitshn
         type: "attest",
         subject: "thread-thread-1",
         group: "agents",
-        labels: { displayName: "Plan cargo routes" },
+        labels: { displayName: "Plan cargo routes", displayNameAt: "1767225600123" },
       });
       // The runner merges `env` over the server env, so a credential there never reaches the probe
       // and the real run gets exactly the attestation of this thread.

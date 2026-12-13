@@ -508,6 +508,7 @@ describe("ThreadTitleRegenerationService", () => {
           if (followUp) {
             const seeded = yield* threads.getThreadRecords(forkThreadId, []);
             assert.isUndefined(seeded.thread.titleRenamed);
+            assert.isUndefined(seeded.thread.titleChangedAt);
           }
           yield* titleRegeneration.execute({
             threadId: forkThreadId,
@@ -525,6 +526,7 @@ describe("ThreadTitleRegenerationService", () => {
           const fork = yield* threads.getThreadRecords(forkThreadId, []);
           assert.equal(fork.thread.title, "Generated title");
           assert.isFalse(fork.thread.titleRenamed);
+          assert.isDefined(fork.thread.titleChangedAt);
         }).pipe(Effect.provide(harness.layer));
       }),
   );

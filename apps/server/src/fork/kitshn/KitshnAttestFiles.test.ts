@@ -51,6 +51,7 @@ describe("KitshnAttestFiles", () => {
         yield* checkUnnamed();
         for (const [title, metadata] of [
           ["Private first line", {}],
+          ["Ambiguous legacy seed", { titleRenamed: false, lineage: { parentThreadId: null } }],
           ["Private seed", { titleRegeneration: { requestId: "initial" } }],
           [
             "Private task",
@@ -119,13 +120,19 @@ describe("KitshnAttestFiles", () => {
         labels: { displayName: "First name here" },
       });
 
-      yield* setThreadTitle("x".repeat(255) + "🚀", { titleRenamed: true });
+      yield* setThreadTitle("x".repeat(255) + "🚀", {
+        titleRenamed: true,
+        titleChangedAt: "2026-01-01T00:00:01.000Z",
+      });
       yield* TestClock.adjust("30 minutes");
       // The renewal that the clock woke takes the file lock first; `forget` waits for it.
       yield* Effect.yieldNow;
       yield* files.forget(() => false);
       expect(yield* fs.readFileString(file)).toBe("token-2");
-      expect(attests[1]).toEqual({ ...attests[0], labels: { displayName: "x".repeat(255) } });
+      expect(attests[1]).toEqual({
+        ...attests[0],
+        labels: { displayName: "x".repeat(255), displayNameAt: "1767225601000" },
+      });
 
       yield* files.forget((entry) => entry.threadId === "thread-1");
       expect(yield* fs.exists(file)).toBe(false);

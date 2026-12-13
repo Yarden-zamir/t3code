@@ -173,7 +173,7 @@ export type Request =
   | {
       readonly type: "attest";
       readonly subject: string;
-      readonly labels?: { readonly displayName: string };
+      readonly labels?: { readonly displayName: string; readonly displayNameAt?: string };
       /** The first call of a new subject puts it in the Member set `<placeId>/t3:<group>`. */
       readonly group?: typeof AGENTS_GROUP;
       readonly ttlMs?: number;

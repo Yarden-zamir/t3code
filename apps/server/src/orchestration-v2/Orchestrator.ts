@@ -4531,7 +4531,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       id: command.threadId,
       projectId: command.projectId,
       title: command.title,
-      ...(command.titleRenamed === true ? { titleRenamed: true } : {}),
+      ...(command.titleRenamed === true
+        ? { titleRenamed: true, titleChangedAt: DateTime.formatIso(now) }
+        : {}),
       providerInstanceId: command.modelSelection.instanceId,
       modelSelection: command.modelSelection,
       runtimeMode: command.runtimeMode,
@@ -5962,7 +5964,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                   };
           return {
             ...thread,
-            ...(command.title === undefined ? {} : { title: command.title, titleRenamed: true }),
+            ...(command.title === undefined
+              ? {}
+              : {
+                  title: command.title,
+                  titleRenamed: true,
+                  titleChangedAt: DateTime.formatIso(now),
+                }),
             ...(command.limitRecovery === undefined ? {} : { limitRecovery }),
             ...(command.limitRecovery !== undefined &&
             limitRecovery?.snooze === true &&
@@ -6408,7 +6416,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 ...thread,
                 ...(command.title === undefined
                   ? {}
-                  : { title: command.title, titleRenamed: false }),
+                  : {
+                      title: command.title,
+                      titleRenamed: false,
+                      titleChangedAt: DateTime.formatIso(now),
+                    }),
                 ...(command.outcome === undefined
                   ? {}
                   : {
@@ -8674,7 +8686,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         // A new prompt seed must not inherit the previous title’s provenance.
         ...(command.titleSeed === undefined
           ? {}
-          : { title: command.titleSeed, titleRenamed: undefined }),
+          : { title: command.titleSeed, titleRenamed: undefined, titleChangedAt: undefined }),
         titleRegeneration: { requestId: command.commandId, startedAt: now },
         updatedAt: now,
       };
@@ -11307,6 +11319,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }),
         runtimeMode: command.runtimeMode,
         interactionMode: command.interactionMode,
+        ...(command.title?.trim() ? { titleChangedAt: DateTime.formatIso(now) } : {}),
         ...(command.workspaceStrategy === undefined ? {} : { branch: null, worktreePath: null }),
       };
       const task: OrchestrationV2Subagent = {

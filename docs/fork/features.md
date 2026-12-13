@@ -149,7 +149,7 @@ A kitshn link makes another machine a linked environment. Agents pass its `envir
 
 kitshn runs commands on other machines, not T3. An agent runs `kitshn run <machine> -- <command>` in its shell; the shell holds `KITSHN_ATTEST_FILE`, so the run acts as the agent's thread. T3 on that machine is not needed, so this also works to repair it. `kitshn state` lists the machines, and `kitshn run --help` lists the flags.
 
-Anyone who can see a thread’s kitshn Member can see its name. T3 sends a chosen or generated title when it can verify the source. A new command through T3 or the next shell renewal picks up a rename. Renewals run every 30 minutes. If T3 has only a prompt or an inherited title, it leaves the name to kitshn. Grants stay with the thread ID.
+Anyone who can see a thread’s kitshn Member can see its name. T3 sends a chosen or generated title when it can verify the source. A new command through T3 or the next shell renewal picks up a rename. T3 includes the time the title changed so a delayed request cannot undo a rename. Older verified titles without a timestamp can only name an unnamed Member. Renewals run every 30 minutes. If T3 has only a prompt or an inherited title, it leaves the name to kitshn. Grants stay with the thread ID.
 
 - **Setting:** on kitshn, the owner gives the thread (`<placeId>/t3:thread-<threadId>`) the level control on the other machine. An agent's thread holds no grants of the machine. Each thread is in the Member set `<placeId>/t3:agents`, so one grant to that set reaches all agents of the machine.
 - **Approval:** when kitshn makes an Ask, `kitshn run` prints the `/ask/<id>` link and exits with code 3. The agent tells the user and runs the same command again after the approval.

@@ -10,15 +10,11 @@ export const makeAttestThread = Effect.gen(function* () {
 
   // Only a chosen or generated title is public. A seed, inherited fork name or unnamed task can contain a prompt.
   const readName = Effect.fn("Kitshn.readThreadName")(function* (threadId: string) {
-    const [row] = yield* sql<{ readonly title: string }>`
-      SELECT t.title FROM orchestration_v2_projection_threads t
+    const [row] = yield* sql<{ readonly title: string; readonly changedAt: string | null }>`
+      SELECT t.title, json_extract(t.payload_json, '$.titleChangedAt') AS changedAt FROM orchestration_v2_projection_threads t
       WHERE t.thread_id = ${threadId} AND t.deleted_at IS NULL AND (
         json_type(t.payload_json, '$.titleRenamed') = 'true'
-        OR (
-          json_type(t.payload_json, '$.titleRenamed') = 'false'
-          AND json_type(t.payload_json, '$.lineage.parentThreadId') = 'null'
-          AND json_extract(t.payload_json, '$.titleRegeneration') IS NULL
-        )
+        OR json_type(t.payload_json, '$.titleChangedAt') = 'text'
         OR EXISTS (
           SELECT 1 FROM orchestration_v2_projection_subagents s
           WHERE s.subagent_id = json_extract(t.payload_json, '$.forkedFrom.nodeId')
@@ -28,20 +24,27 @@ export const makeAttestThread = Effect.gen(function* () {
       )
     `;
     const name = displayName(row?.title, threadId);
-    return name === "New thread" ||
+    if (
+      !name ||
+      name === "New thread" ||
       name === `thread-${threadId}` ||
       name === `t3:thread-${threadId}`
-      ? undefined
-      : name;
+    )
+      return undefined;
+    if (!row?.changedAt) return { displayName: name };
+    const timestamp = Date.parse(row.changedAt);
+    return Number.isFinite(timestamp)
+      ? { displayName: name, displayNameAt: String(timestamp) }
+      : undefined;
   });
 
   return Effect.fn("Kitshn.attestThread")(function* (threadId: string, ttlMs: number) {
-    const name = yield* readName(threadId).pipe(Effect.orElseSucceed(() => undefined));
+    const labels = yield* readName(threadId).pipe(Effect.orElseSucceed(() => undefined));
     return yield* kitshn.request({
       type: "attest",
       subject: `thread-${threadId}`,
       group: KitshnConnection.AGENTS_GROUP,
-      ...(name ? { labels: { displayName: name } } : {}),
+      ...(labels ? { labels } : {}),
       ttlMs,
     });
   });
