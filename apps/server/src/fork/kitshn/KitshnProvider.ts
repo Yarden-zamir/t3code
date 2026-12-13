@@ -13,6 +13,7 @@ import {
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { stableStringify } from "@t3tools/shared/relaySigning";
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -63,6 +64,8 @@ const COMMANDS = [
   { op: "t3.install_update", input: { _tag: "installUpdate", whenIdle: true } },
   { op: "t3.stop_all_agents", input: { _tag: "stopAllAgents" } },
   { op: "t3.pause_scheduled_tasks", input: { _tag: "pauseScheduledTasks" } },
+  // Turns on only the tasks that the pause turned off.
+  { op: "t3.resume_scheduled_tasks", input: { _tag: "resumeScheduledTasks" } },
   { op: "t3.collect_diagnostics", input: { _tag: "collectDiagnostics" } },
 ] as const satisfies ReadonlyArray<{ readonly op: string; readonly input: MachineCommandInput }>;
 type KitshnCommand = (typeof COMMANDS)[number];
@@ -403,7 +406,7 @@ const make = Effect.gen(function* () {
    */
   const syncAppCard = (machine: Effect.Effect<KitshnConnection.Registered>) => {
     let sentCard = "";
-    const site = syncSite();
+    let site = syncSite();
     return Effect.gen(function* () {
       const registered = yield* machine;
       // kitshn gives peers the `address` of the card config before any exposure hostname, so a
@@ -497,7 +500,24 @@ const make = Effect.gen(function* () {
         cardError: null,
       }));
       yield* site(cardId.value.cardId, registered);
-    });
+    }).pipe(
+      // A bug in one sync must not end the card updates of this connection: the next sync sends
+      // the card and the site again, and a sent card clears the error.
+      Effect.catchCause((cause) => {
+        if (Cause.hasInterrupts(cause)) return Effect.failCause(cause);
+        sentCard = "";
+        site = syncSite();
+        const error = Cause.squash(cause);
+        return SubscriptionRef.update(providerState, (state) => ({
+          ...state,
+          cardError: `T3 could not update its card: ${error instanceof Error ? error.message : String(error)}`,
+        })).pipe(
+          Effect.andThen(
+            Effect.logWarning("kitshn provider: the card sync failed.", { cause: String(cause) }),
+          ),
+        );
+      }),
+    );
   };
 
   const handleOp = Effect.fn("KitshnProvider.handleOp")(function* (
