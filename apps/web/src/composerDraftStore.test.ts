@@ -1039,6 +1039,7 @@ function modelReconciliationHarness(
     (pick): ReadonlySet<ThreadId> => new Set(pick ? [threadId] : []),
   );
   const shells = createEnvironmentThreadShellAtoms({
+    terminalThreadStatesAtom: () => Atom.make(new Map()),
     catalogValueAtom,
     connectionPhaseAtom: () => Atom.make("connected" as const),
     snapshotAtom: () => visibleSnapshotAtom,

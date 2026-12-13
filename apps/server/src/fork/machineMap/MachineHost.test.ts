@@ -11,7 +11,9 @@ import {
 } from "@t3tools/contracts";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 
@@ -91,6 +93,8 @@ const makeLayer = (input: {
   readonly interrupted: Ref.Ref<ReadonlyArray<string>>;
   readonly enabledTasks: Ref.Ref<ReadonlySet<string>>;
   readonly revoked: Ref.Ref<ReadonlyArray<string>>;
+  /** Runs before each change of a task; it can hold the change back. */
+  readonly beforeSetEnabled?: (id: string, enabled: boolean) => Effect.Effect<void>;
 }) =>
   MachineHost.layer.pipe(
     // An empty environment: CI runners run under systemd, and INVOCATION_ID would mark the host supervised.
@@ -142,12 +146,17 @@ const makeLayer = (input: {
               })),
             ),
           setEnabled: (request) =>
-            Ref.update(input.enabledTasks, (enabled) => {
-              const next = new Set(enabled);
-              if (request.enabled) next.add(request.id);
-              else next.delete(request.id);
-              return next;
-            }).pipe(Effect.as({ task: { id: request.id } as never })),
+            (input.beforeSetEnabled?.(request.id, request.enabled) ?? Effect.void).pipe(
+              Effect.andThen(
+                Ref.update(input.enabledTasks, (enabled) => {
+                  const next = new Set(enabled);
+                  if (request.enabled) next.add(request.id);
+                  else next.delete(request.id);
+                  return next;
+                }),
+              ),
+              Effect.as({ task: { id: request.id } as never }),
+            ),
         }),
         ServerSettings.layerTest(),
         Layer.mock(HostResources.HostResources)({
@@ -233,6 +242,30 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("MachineHost", (i
         // task:b was off before the pause, so it stays off.
         expect(yield* Ref.get(enabledTasks)).toEqual(new Set(["task:a"]));
       }).pipe(Effect.provide(makeLayer({ interrupted, enabledTasks, revoked })));
+    }),
+  );
+
+  it.effect("resume turns on the tasks of a pause that was cut short", () =>
+    Effect.gen(function* () {
+      const interrupted = yield* Ref.make<ReadonlyArray<string>>([]);
+      const enabledTasks = yield* Ref.make<ReadonlySet<string>>(new Set(["task:a", "task:b"]));
+      const revoked = yield* Ref.make<ReadonlyArray<string>>([]);
+      const holding = yield* Deferred.make<void>();
+      // The pause turns off task:a, then hangs on task:b until it is interrupted.
+      const beforeSetEnabled = (id: string, enabled: boolean) =>
+        id === "task:b" && !enabled
+          ? Deferred.succeed(holding, undefined).pipe(Effect.andThen(Effect.never))
+          : Effect.void;
+      yield* Effect.gen(function* () {
+        const host = yield* MachineHost.MachineHost;
+        const pause = yield* Effect.forkChild(run(host, { _tag: "pauseScheduledTasks" }));
+        yield* Deferred.await(holding);
+        yield* Fiber.interrupt(pause);
+        expect(yield* Ref.get(enabledTasks)).toEqual(new Set(["task:b"]));
+        const resumed = yield* run(host, { _tag: "resumeScheduledTasks" });
+        expect(resumed).toMatchObject({ ok: true, result: { failed: 0 } });
+        expect(yield* Ref.get(enabledTasks)).toEqual(new Set(["task:a", "task:b"]));
+      }).pipe(Effect.provide(makeLayer({ interrupted, enabledTasks, revoked, beforeSetEnabled })));
     }),
   );
 

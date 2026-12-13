@@ -40,7 +40,9 @@ import { randomUUID } from "../platform/native.ts";
 import { environmentCatalog, environmentPresentations, environmentShell } from "./environments.ts";
 import { readPreferences } from "./preferences.ts";
 import { appAtomRegistry } from "./registry.ts";
-import { serverEnvironment } from "./server.ts";
+import { environmentSession, serverEnvironment } from "./server.ts";
+import { terminalEnvironment } from "./terminal.ts";
+import { createTerminalThreadStatesAtom } from "@t3tools/client-runtime/state/fork-terminal-threads";
 
 export const environmentThreads = createEnvironmentThreadStateAtoms(connectionAtomRuntime);
 
@@ -85,8 +87,14 @@ export const threadEnvironment = createThreadEnvironmentAtoms(
 // The trial has no thread-tag filter setting, so no tag hides a thread.
 const NO_HIDDEN_TAGS = Atom.make<ReadonlyArray<string> | null>(null);
 
+const terminalThreadStatesAtom = createTerminalThreadStatesAtom({
+  metadata: terminalEnvironment.metadata,
+  sessionState: environmentSession.sessionStateAtom,
+});
+
 /** Threads across every connected environment, with run and request state for list rows. */
 export const environmentThreadShells = createEnvironmentThreadShellAtoms({
+  terminalThreadStatesAtom,
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   connectionPhaseAtom: environmentPresentations.connectionPhaseAtom,
   snapshotAtom: threadEnvironment.snapshotAtom,
@@ -203,6 +211,7 @@ export function useSidebarRowThreadKey(openThreadKey: string | null): string | n
 
 /** The threads that lists arrange; see `steadyShellsHoldingAtom`. Search reads the live rows. */
 export const steadyNavigationThreadShellsAtom = createEnvironmentThreadShellAtoms({
+  terminalThreadStatesAtom,
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   connectionPhaseAtom: environmentPresentations.connectionPhaseAtom,
   snapshotAtom: steadyShells.snapshotAtom,

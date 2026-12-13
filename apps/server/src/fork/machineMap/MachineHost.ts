@@ -23,6 +23,7 @@ import * as Option from "effect/Option";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 
 import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
 import * as ServiceLauncherClient from "../../cloud/serviceLauncherClient.ts";
@@ -213,20 +214,28 @@ const make = Effect.gen(function* () {
     });
   });
 
+  // One pause or resume at a time, so neither loses the other's write of the paused task ids.
+  const pauseLock = yield* Semaphore.make(1);
+
   const pauseScheduledTasks = Effect.gen(function* () {
     const { tasks } = yield* scheduledTasks.list();
-    const enabled = tasks.filter((task) => task.enabled);
-    const paused: Array<string> = [];
-    for (const task of enabled) {
-      const result = yield* scheduledTasks
-        .setEnabled({ id: task.id, enabled: false })
-        .pipe(Effect.result);
-      if (result._tag === "Success") paused.push(task.id);
+    const enabled = tasks.filter((task) => task.enabled).map((task) => task.id);
+    const before = yield* readPausedTaskIds;
+    // Saved before any task goes off, so a pause cut short (kitshn's limit, a shutdown) still lets
+    // resume find every task it turned off. Resuming a task that stayed on changes nothing.
+    yield* writePausedTaskIds([...new Set([...before, ...enabled])]);
+    const failed = new Set<string>();
+    for (const id of enabled) {
+      const result = yield* scheduledTasks.setEnabled({ id, enabled: false }).pipe(Effect.result);
+      if (result._tag === "Failure") failed.add(id);
     }
-    // Remember every task this machine turned off, so resume turns on only those.
-    yield* writePausedTaskIds([...new Set([...(yield* readPausedTaskIds), ...paused])]);
-    return succeed({ paused: paused.length, failed: enabled.length - paused.length });
-  });
+    if (failed.size > 0) {
+      yield* writePausedTaskIds([
+        ...new Set([...before, ...enabled.filter((id) => !failed.has(id))]),
+      ]);
+    }
+    return succeed({ paused: enabled.length - failed.size, failed: failed.size });
+  }).pipe(pauseLock.withPermit);
 
   const resumeScheduledTasks = Effect.gen(function* () {
     const pausedTaskIds = yield* readPausedTaskIds;
@@ -242,7 +251,7 @@ const make = Effect.gen(function* () {
     }
     yield* writePausedTaskIds(failed);
     return succeed({ resumed: toResume.length - failed.length, failed: failed.length });
-  });
+  }).pipe(pauseLock.withPermit);
 
   const startThread = Effect.fn("MachineHost.startThread")(function* (
     commandId: string,

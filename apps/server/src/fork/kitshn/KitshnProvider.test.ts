@@ -76,7 +76,7 @@ const buildProvider = Effect.fn(function* (options: {
           Layer.succeed(ServerConfig.ServerConfig, { ...config, devUrl: undefined, port: 4321 }),
           Layer.mock(ForkUpdates.ForkUpdates)({ available: false }),
           Layer.mock(MachineHost.MachineHost)({
-            supportedCommands: () => [],
+            supportedCommands: () => ["pauseScheduledTasks", "resumeScheduledTasks"],
             isDesktopCommand: () => false,
             supervised: true,
           }),
@@ -194,6 +194,13 @@ describe("KitshnProvider", () => {
           .pipe(Effect.orDie);
         yield* Deferred.await(registered);
         expect(daemon.received[0]).toMatchObject({ type: "register", plugin: "t3" });
+        // Each pause has its way back, at the same level.
+        expect(daemon.received[0]?.["ops"]).toEqual(
+          expect.arrayContaining([
+            { name: "t3.pause_scheduled_tasks", mode: "call", level: "control" },
+            { name: "t3.resume_scheduled_tasks", mode: "call", level: "control" },
+          ]),
+        );
       }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
@@ -343,6 +350,61 @@ describe("KitshnProvider", () => {
         );
         expect(Option.getOrNull(site)).toBe("https://t3-studio.example.com");
       }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.live("keeps the card up to date after a sync fails, and clears its error", () =>
+    Effect.gen(function* () {
+      let broken = false;
+      const updated = yield* Deferred.make<void>();
+      const daemon = yield* fakeDaemon((line, reply) => {
+        const ok = (data: unknown) => reply({ type: "reply", id: line.id, ok: true, data });
+        switch (line.type) {
+          case "register":
+            reply({
+              type: "state",
+              blob: { appCardId: "card-1", settings: null, updateChannel: "nightly" },
+              rev: "1",
+              scope: "machine",
+            });
+            // The first card sync after the registration hits a bug.
+            broken = true;
+            ok(TEST_REGISTERED);
+            return true;
+          case "call-op":
+            ok(null);
+            if (line["op"] === "card.set_data") Deferred.doneUnsafe(updated, Effect.void);
+            return true;
+          case "expose":
+            ok(null);
+            return true;
+          default:
+            return false;
+        }
+      });
+      const { provider } = yield* buildProvider({
+        socket: daemon.path,
+        blockBackgroundNetwork: false,
+        descriptor: Effect.suspend(() =>
+          broken ? Effect.die(new Error("descriptor bug")) : Effect.succeed(DESCRIPTOR),
+        ),
+      });
+      const stateWhere = (matches: (state: KitshnProvider.KitshnProviderState) => boolean) =>
+        provider.state.pipe(Stream.filter(matches), Stream.runHead, Effect.map(Option.getOrThrow));
+      yield* Effect.forkScoped(provider.run);
+
+      const failed = yield* stateWhere((state) => state.cardError !== null);
+      expect(failed.cardError).toBe("T3 could not update its card: descriptor bug");
+
+      // The same connection syncs again: a machine change starts the next sync early.
+      broken = false;
+      const socket = yield* Effect.promise(() => daemon.socket);
+      socket.write(
+        `${JSON.stringify({ type: "machine-changed", machineName: "Studio", zone: "example.com" })}\n`,
+      );
+      yield* Deferred.await(updated);
+      const recovered = yield* stateWhere((state) => state.cardError === null);
+      expect(recovered.appCardId).toBe("card-1");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
   it.live("t3.set_setting persists overrides on one machine and refuses bad changes", () =>

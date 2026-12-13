@@ -3353,6 +3353,21 @@ describe("ClaudeAdapterV2 background compaction", () => {
         ]) {
           assert.notProperty(compactionQuery?.options ?? {}, key);
         }
+        // The copy's /compact reads the source's prompt cache only when the request prefix matches.
+        for (const key of [
+          "systemPrompt",
+          "tools",
+          "mcpServers",
+          "settings",
+          "thinking",
+          "effort",
+          "env",
+          "extraArgs",
+          "additionalDirectories",
+          "cwd",
+        ] as const) {
+          assert.deepEqual(compactionQuery?.options[key], openedQueries[0]?.options[key], key);
+        }
         assert.deepEqual(
           compactionPrompts.map((message) => message.message.content),
           ["/compact"],
@@ -9744,6 +9759,56 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         [117_000, 117_000, 117_000, 117_000],
       );
     }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect.each([
+    { fiveMinute: 300, oneHour: 0, ttlMs: 5 * 60_000 },
+    { fiveMinute: 0, oneHour: 300, ttlMs: 60 * 60_000 },
+    { fiveMinute: 300, oneHour: 300, ttlMs: 5 * 60_000 },
+  ] as const)(
+    "counts the prompt cache down to its earliest expiry (5m $fiveMinute, 1h $oneHour)",
+    ({ fiveMinute, oneHour, ttlMs }) =>
+      Effect.gen(function* () {
+        const harness = yield* makeWakeHarnessWithOptions();
+        const requestedAt = yield* DateTime.now;
+        yield* harness.runtime.startTurn(
+          makeClaudeTestTurnInput({
+            threadId: harness.threadId,
+            providerThread: harness.providerThread,
+            now: requestedAt,
+            attemptId: RunAttemptId.make("attempt-prompt-cache-expiry"),
+            text: "Continue.",
+            attachments: [],
+          }),
+        );
+        const usage = {
+          ...zeroUsage,
+          input_tokens: 10,
+          cache_creation_input_tokens: fiveMinute + oneHour,
+          cache_creation: {
+            ephemeral_5m_input_tokens: fiveMinute,
+            ephemeral_1h_input_tokens: oneHour,
+          },
+        };
+        for (const frame of [
+          usageStreamFrame({ type: "message_start", message: { id: "msg_cache", usage } }),
+          makeResultFrame({ uuid: "00000000-0000-4000-8000-000000000685", result: "Done." }),
+        ])
+          yield* Queue.offer(harness.sdkMessages, frame);
+        assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "completed");
+        const tokenUsage = harness.events.find(
+          (event) => event.type === "provider_turn.updated" && event.providerTurn.tokenUsage,
+        );
+        assert.deepInclude(
+          tokenUsage?.type === "provider_turn.updated" ? tokenUsage.providerTurn.tokenUsage : {},
+          {
+            promptCacheTtlMs: ttlMs,
+            promptCacheExpiresAt: DateTime.formatIso(
+              DateTime.add(requestedAt, { milliseconds: ttlMs }),
+            ),
+          },
+        );
+      }).pipe(Effect.provide(layerAdapterTest)),
   );
 
   it.effect.each([
