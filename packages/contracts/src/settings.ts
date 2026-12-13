@@ -665,6 +665,7 @@ export const ClientSettingsSchema = Schema.Struct({
   mathRenderingEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
 });
 export type ClientSettings = typeof ClientSettingsSchema.Type;
+export type ClientSettingsPatch = Partial<ClientSettings>;
 
 export const DEFAULT_CLIENT_SETTINGS: ClientSettings = Schema.decodeSync(ClientSettingsSchema)({});
 
@@ -2022,7 +2023,7 @@ const DEFAULT_ENABLED_DEFAULT_INSTANCES: ReadonlySet<ProviderInstanceId> = new S
   TERMINAL_THREAD_INSTANCE_ID,
 ]);
 
-export const isUnconfiguredDefaultInstanceEnabled = (instanceId: ProviderInstanceId): boolean =>
+const isUnconfiguredDefaultInstanceEnabled = (instanceId: ProviderInstanceId): boolean =>
   DEFAULT_ENABLED_DEFAULT_INSTANCES.has(instanceId);
 
 const defaultEnabledForDriver = (driver: ProviderDriverKind): boolean =>
@@ -2518,6 +2519,7 @@ export function requiredScopesForProjectMutation(
   ];
 }
 
+// Fork: kitshn and machine-map setting writes validate keys and values against this schema.
 export const ClientSettingsPatch = Schema.Struct({
   notificationMode: Schema.optionalKey(NotificationMode),
   inAppNotificationsEnabled: Schema.optionalKey(Schema.Boolean),
@@ -2618,4 +2620,3 @@ export const ClientSettingsPatch = Schema.Struct({
   ...ForkClientSettingsPatchFields,
   mathRenderingEnabled: Schema.optionalKey(Schema.Boolean),
 });
-export type ClientSettingsPatch = typeof ClientSettingsPatch.Type;
