@@ -1,12 +1,10 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-/** Fork: machine map. The command executor (MM-501) and the status (MM-1002). */
+/** Fork: the commands that the kitshn ops run on this machine (MM-501). */
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import {
   EnvironmentId,
-  type MachineCommand,
   type MachineCommandInput,
-  MachineId,
   type OrchestrationV2ThreadShellSnapshot,
   ScheduledTaskId,
   ThreadId,
@@ -16,7 +14,6 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
-import * as TestClock from "effect/testing/TestClock";
 
 import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
@@ -59,20 +56,8 @@ const snapshot: OrchestrationV2ThreadShellSnapshot = {
   archivedThreads: [],
 } as never;
 
-const command = (input: MachineCommandInput, expiresAt = "2999-01-01T00:00:00.000Z") =>
-  ({
-    id: `command:${input._tag}`,
-    machineId: MachineId.make("mac"),
-    input,
-    delivery: "online",
-    actor: { _tag: "portal", reason: "test" },
-    status: "delivered",
-    createdAt: "2026-10-13T08:00:00.000Z",
-    updatedAt: "2026-10-13T08:00:00.000Z",
-    expiresAt,
-    result: null,
-    error: null,
-  }) satisfies MachineCommand;
+const run = (host: MachineHost.MachineHost["Service"], input: MachineCommandInput) =>
+  host.runInput(`command:${input._tag}`, input);
 
 // Each line holds a secret whose value contains "SECRET", which no diagnostics output may show.
 const SECRET_LINES = [
@@ -226,7 +211,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("MachineHost", (i
       const revoked = yield* Ref.make<ReadonlyArray<string>>([]);
       const outcome = yield* Effect.gen(function* () {
         const host = yield* MachineHost.MachineHost;
-        return yield* host.run(command({ _tag: "stopAllAgents" }));
+        return yield* run(host, { _tag: "stopAllAgents" });
       }).pipe(Effect.provide(makeLayer({ interrupted, enabledTasks, revoked })));
       expect(outcome).toMatchObject({ ok: true, result: { interrupted: 1, failed: 0 } });
       expect(yield* Ref.get(interrupted)).toEqual([running]);
@@ -240,10 +225,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("MachineHost", (i
       const revoked = yield* Ref.make<ReadonlyArray<string>>([]);
       yield* Effect.gen(function* () {
         const host = yield* MachineHost.MachineHost;
-        const paused = yield* host.run(command({ _tag: "pauseScheduledTasks" }));
+        const paused = yield* run(host, { _tag: "pauseScheduledTasks" });
         expect(paused).toMatchObject({ ok: true, result: { paused: 1 } });
         expect(yield* Ref.get(enabledTasks)).toEqual(new Set());
-        const resumed = yield* host.run(command({ _tag: "resumeScheduledTasks" }));
+        const resumed = yield* run(host, { _tag: "resumeScheduledTasks" });
         expect(resumed).toMatchObject({ ok: true, result: { resumed: 1 } });
         // task:b was off before the pause, so it stays off.
         expect(yield* Ref.get(enabledTasks)).toEqual(new Set(["task:a"]));
@@ -258,24 +243,16 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("MachineHost", (i
       const revoked = yield* Ref.make<ReadonlyArray<string>>([]);
       yield* Effect.gen(function* () {
         const host = yield* MachineHost.MachineHost;
-        expect(
-          yield* host.run(command({ _tag: "revokeClient", sessionId: "session:1" })),
-        ).toMatchObject({ ok: true, result: { revoked: true } });
+        expect(yield* run(host, { _tag: "revokeClient", sessionId: "session:1" })).toMatchObject({
+          ok: true,
+          result: { revoked: true },
+        });
         expect(yield* Ref.get(revoked)).toEqual(["session:1"]);
         // A foreground server has no supervisor, so it does not stop itself.
-        expect(yield* host.run(command({ _tag: "restartServer" }))).toMatchObject({ ok: false });
+        expect(yield* run(host, { _tag: "restartServer" })).toMatchObject({ ok: false });
         expect(
-          yield* host.run(
-            command({ _tag: "startThread", projectId: "missing", title: "t", message: "m" }),
-          ),
+          yield* run(host, { _tag: "startThread", projectId: "missing", title: "t", message: "m" }),
         ).toMatchObject({ ok: false, error: "No project missing on this machine." });
-        yield* TestClock.setTime(Date.parse("2026-10-13T12:00:00.000Z"));
-        expect(
-          yield* host.run(command({ _tag: "stopAllAgents" }, "2026-10-13T11:00:00.000Z")),
-        ).toMatchObject({
-          ok: false,
-          error: "The command expired before it reached this machine.",
-        });
         expect(host.supportedCommands({ desktopConnected: false })).not.toContain("restartServer");
         expect(host.supportedCommands({ desktopConnected: true })).toContain("installUpdate");
       }).pipe(Effect.provide(makeLayer({ interrupted, enabledTasks, revoked })));
@@ -289,7 +266,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("MachineHost", (i
       const revoked = yield* Ref.make<ReadonlyArray<string>>([]);
       const outcome = yield* Effect.gen(function* () {
         const host = yield* MachineHost.MachineHost;
-        return yield* host.run(command({ _tag: "collectDiagnostics" }));
+        return yield* run(host, { _tag: "collectDiagnostics" });
       }).pipe(Effect.provide(makeLayer({ interrupted, enabledTasks, revoked })));
       expect(outcome.ok).toBe(true);
       const result = outcome.result as {
@@ -304,37 +281,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("MachineHost", (i
       ).recentErrors.map((entry) => entry.message);
       expect(messages).toHaveLength(ERROR_TEXTS.length);
       expect(messages).toEqual(expect.arrayContaining(READABLE_LINES));
-    }),
-  );
-
-  it.effect("reports running and waiting threads, tasks, load and the release build", () =>
-    Effect.gen(function* () {
-      const interrupted = yield* Ref.make<ReadonlyArray<string>>([]);
-      const enabledTasks = yield* Ref.make<ReadonlySet<string>>(new Set(["task:b"]));
-      const revoked = yield* Ref.make<ReadonlyArray<string>>([]);
-      const status = yield* Effect.gen(function* () {
-        const host = yield* MachineHost.MachineHost;
-        return yield* host.status({
-          desktopConnected: false,
-          updateWaiting: "1.2.4",
-          desktopBuild: null,
-        });
-      }).pipe(Effect.provide(makeLayer({ interrupted, enabledTasks, revoked })));
-      expect(status).toMatchObject({
-        t3Version: "1.2.3",
-        build: "release",
-        runningTurns: 1,
-        waitingThreads: 1,
-        scheduledTasks: 1,
-        updateWaiting: "1.2.4",
-        cpuPercent: 25,
-        memoryPercent: 40,
-      });
-      // MM-1601: every task, with its schedule in words.
-      expect(status.tasks).toEqual([
-        expect.objectContaining({ id: "task:a", enabled: false, schedule: "Every 1 h" }),
-        expect.objectContaining({ id: "task:b", enabled: true, schedule: "Every 1 h" }),
-      ]);
     }),
   );
 });

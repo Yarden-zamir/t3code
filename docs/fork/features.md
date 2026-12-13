@@ -155,7 +155,7 @@ kitshn runs commands on other machines, not T3. An agent runs `kitshn run <machi
 
 The `@` menu lists the threads of this machine and of the machines that its kitshn links reach. Each thread of another machine names its machine. The agent reads an attached thread of another machine through the link, on the T3 server of that machine.
 
-- **Setting:** a kitshn link to the machine of the thread, see [Work on other machines](#work-on-other-machines). Upstream's Labs setting `linkedEnvironmentsEnabled` must be on for both machines.
+- **Setting:** a kitshn link to the machine of the thread, see [Work on other machines](#work-on-other-machines).
 - **Works on:** web, desktop and mobile. The client lists the threads of a machine only when it also connects to that machine.
 - A send stops when the target machine cannot read an attached thread. Remove the thread, or switch to a machine that can read it.
 - **Limits:** a machine asks each linked machine once for its environment id. An offline machine is not listed until it answers.

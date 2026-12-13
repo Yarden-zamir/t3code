@@ -112,7 +112,7 @@ The merge:
 - Use the [fork-repair skill](../.agents/skills/fork-repair/SKILL.md) in this order: `shared_files.py`, `lockfile.py`, `route_tree.py`, `i18n.py`, then `node scripts/fork-adopted-prs.ts sync`, `checks.py` and `fork_tests.py`.
 - Run `fork_tests.py` in chunks that each take less than 10 minutes.
 - Fix the fork tests that upstream API changes broke.
-- Update `apps/server/src/provider/agentContextBudget.json` as the skill says.
+- Keep upstream's `apps/server/src/provider/agentContextBudget.json` as the merge brings it. Update `agentContextBudget.fork.json` beside it as the skill says.
 
 The pull request:
 
@@ -121,7 +121,7 @@ The pull request:
 - Infrastructure failures only (a GitHub 504 on a release download, curl exit 22 on that download): rerun the failed jobs, at most three times. When only those jobs still fail and every code job is green on the head, merge, and name the skipped jobs and the reason in one line of the pull request body.
   - A codesign failure with "A timestamp was expected but was not found" is Apple's timestamp service, not our code. Rerun the failed job, at most three times, then escalate.
   - A `TestTimeoutError` in a browser test counts as infrastructure when the shard ran at least 2x slower than its usual time and every step of the failing test was slow. Rerun the job once, then treat a repeat as code.
-- The label `agent-context-increase`: when only upstream text grew (the fork share over upstream at the merge base did not grow), add it yourself and write the three deltas and "upstream text only" in the pull request body. When the check already ran red, remove and add the label again for a fresh run. When fork text grew, escalate.
+- The label `agent-context-increase`: the check compares upstream and fork growth separately. When `agentContextBudget.fork.json` did not grow, add the label yourself and write the three deltas and "upstream text only" in the pull request body. When the check already ran red, remove and add the label again for a fresh run. When `agentContextBudget.fork.json` grew, escalate.
 - Merge when Fork CI is green on the head and `origin/main` is an ancestor of the head. Run `gh pr ready`, then `gh pr merge --merge --admin --match-head-commit <head>`.
 - After the merge, disable each active workflow that is not a `fork-*` workflow or `agent-context-budget.yml`. `checks.py` prints the commands. Remove the worktree with `worktree.py remove`, unwatch the pull request, and send one line to the orchestrator thread that the task prompt names.
 - After the merge, watch the Fork Release run on main once. On a download 504 or the codesign timestamp error above, rerun its failed jobs. On a code failure, run `worktree.py create fix <topic>`, fix it, open a draft pull request, link it and watch it. It is yours until it merges. Its body says "Review: none, merge agent rule", because the merge agent starts no second agent; the orchestrator arranges the review.

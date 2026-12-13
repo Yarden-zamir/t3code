@@ -6,20 +6,13 @@ import {
   AuthSessionId,
   CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
-  type MachineClientSession,
-  type MachineCommand,
   type MachineCommandInput,
   type MachineCommandKind,
-  type MachineScheduledTask,
-  type MachineStatus,
-  type OrchestrationV2ThreadShell,
   ProjectId,
   ScheduledTaskId,
-  type ScheduledTask,
 } from "@t3tools/contracts";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
-import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -30,7 +23,6 @@ import * as Option from "effect/Option";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import * as Ref from "effect/Ref";
 
 import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
 import * as ServiceLauncherClient from "../../cloud/serviceLauncherClient.ts";
@@ -50,7 +42,7 @@ import * as ServerSettings from "../../serverSettings.ts";
 import * as ForkUpdates from "../ForkUpdates.ts";
 import { programName, redactSecretsInText } from "../redactUrlSecrets.ts";
 
-/** What a command reports to the portal (`commandResult`). */
+/** What a command reports to its kitshn op. */
 export interface CommandOutcome {
   readonly ok: boolean;
   readonly result: unknown;
@@ -80,55 +72,6 @@ const PausedTaskIds = Schema.fromJsonString(Schema.Array(Schema.String));
 const decodePausedTaskIds = Schema.decodeUnknownEffect(PausedTaskIds);
 const encodePausedTaskIds = Schema.encodeEffect(PausedTaskIds);
 
-const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-/** MM-1601: the schedule of a task in words, for the portal. */
-function scheduleText(schedule: ScheduledTask["schedule"]): string {
-  switch (schedule.type) {
-    case "interval": {
-      const minutes = Math.round(schedule.everyMs / 60_000);
-      if (minutes % 1440 === 0) return `Every ${minutes / 1440} d`;
-      if (minutes % 60 === 0) return `Every ${minutes / 60} h`;
-      return `Every ${minutes} min`;
-    }
-    case "fixed_time": {
-      const days = schedule.weekdays;
-      const when =
-        !days || days.length === 0 || days.length === 7
-          ? "Every day"
-          : days.map((day) => WEEKDAY[day] ?? String(day)).join(", ");
-      return `${when} at ${schedule.timeOfDay}`;
-    }
-    case "once":
-      return `Once at ${schedule.runAt}`;
-    case "webhook":
-      return "On webhook";
-  }
-}
-
-const portalTask = (task: ScheduledTask): MachineScheduledTask => ({
-  id: task.id,
-  title: task.title,
-  enabled: task.enabled,
-  schedule: scheduleText(task.schedule),
-  nextRunAt: task.nextRunAt,
-  lastRunAt: task.lastRunAt,
-  lastRunStatus: task.lastRunStatus,
-  lastRunError: task.lastRunError,
-});
-
-/** Host load changes every second; the status reads it at most once a minute. */
-const RESOURCE_SAMPLE_MAX_AGE = Duration.minutes(1);
-
-export interface StatusInput {
-  /** A local desktop app listens to the client stream. */
-  readonly desktopConnected: boolean;
-  /** From the desktop app (MM-1002). */
-  readonly updateWaiting: string | null;
-  /** From the desktop app. It replaces the build of the server. */
-  readonly desktopBuild: string | null;
-}
-
 /**
  * MM-1002: `dev <7-character commit>` for a server that runs from a git checkout, for example
  * `vp run dev`, or `release` for a packaged release.
@@ -136,11 +79,6 @@ export interface StatusInput {
 export function buildLabel(commit: string | null): string {
   return commit === null ? "release" : `dev ${commit.slice(0, 7)}`;
 }
-
-/** Waits for a person: an approval, an answer, or a proposed plan. Same rule as agent awareness. */
-const waitsForOwner = (thread: OrchestrationV2ThreadShell) =>
-  thread.hasActionableProposedPlan ||
-  (thread.pendingRuntimeRequest !== null && thread.pendingRuntimeRequest.kind !== "auth_refresh");
 
 const percent = (fraction: number) => Math.round(fraction * 1000) / 10;
 
@@ -159,12 +97,9 @@ export class MachineHost extends Context.Service<
     readonly supportedCommands: (input: {
       readonly desktopConnected: boolean;
     }) => ReadonlyArray<MachineCommandKind>;
-    readonly status: (input: StatusInput) => Effect.Effect<MachineStatus>;
-    /** MM-501: runs one server command. Never fails; the outcome carries the error. */
-    readonly run: (command: MachineCommand) => Effect.Effect<CommandOutcome>;
     /**
-     * Runs one server command input without a portal command, as the kitshn provider does.
-     * `commandId` makes the ids of the orchestration commands that it starts. Never fails.
+     * MM-501: runs one server command for a kitshn op. `commandId` makes the ids of the
+     * orchestration commands that it starts. Never fails; the outcome carries the error.
      */
     readonly runInput: (
       commandId: string,
@@ -213,7 +148,6 @@ const make = Effect.gen(function* () {
     );
   const forkUpdates = yield* ForkUpdates.ForkUpdates;
 
-  const startedAtMs = yield* Clock.currentTimeMillis;
   const descriptor = yield* environment.getDescriptor;
   // systemd sets INVOCATION_ID for every unit it runs, so a plain systemd service restarts too.
   const underSystemd = Option.isSome(
@@ -222,11 +156,9 @@ const make = Effect.gen(function* () {
   // Desktop: the backend manager restarts an exit it did not ask for. `t3 service`: the launcher
   // exits, and systemd or launchd starts it again. A foreground `t3` has nobody to restart it.
   const supervised = config.mode === "desktop" || launcher.managed || underSystemd;
-  const hostname =
-    config.tunnelPairingUrl === undefined ? null : new URL(config.tunnelPairingUrl).hostname;
 
   // A server that runs from a git checkout (`vp run dev`) reports its commit.
-  // It runs once, at the first status, so a server with the map off never spawns git.
+  // It runs once, at the first diagnostics, so most servers never spawn git.
   const defaultBuild = yield* path.fromFileUrl(new URL(import.meta.url)).pipe(
     Effect.flatMap((modulePath) =>
       processRunner
@@ -246,30 +178,6 @@ const make = Effect.gen(function* () {
     Effect.cached,
   );
 
-  const resourceSample = yield* Ref.make<{
-    readonly atMs: number;
-    readonly cpu: number | null;
-    readonly memory: number | null;
-  } | null>(null);
-  const readResources = Effect.gen(function* () {
-    const nowMs = yield* Clock.currentTimeMillis;
-    const cached = yield* Ref.get(resourceSample);
-    if (cached !== null && nowMs - cached.atMs < Duration.toMillis(RESOURCE_SAMPLE_MAX_AGE)) {
-      return cached;
-    }
-    const snapshot = yield* hostResources.read;
-    const sample = {
-      atMs: nowMs,
-      cpu: snapshot.cpuUtilization === null ? null : percent(snapshot.cpuUtilization),
-      memory:
-        snapshot.totalMemoryBytes > 0
-          ? percent(1 - snapshot.availableMemoryBytes / snapshot.totalMemoryBytes)
-          : null,
-    };
-    yield* Ref.set(resourceSample, sample);
-    return sample;
-  });
-
   const isDesktopCommand: MachineHost["Service"]["isDesktopCommand"] = (kind) =>
     DESKTOP_COMMAND_KINDS.has(kind) && !(kind === "installUpdate" && forkUpdates.available);
 
@@ -279,61 +187,6 @@ const make = Effect.gen(function* () {
     ...(forkUpdates.available ? (["installUpdate"] as const) : []),
     ...(input.desktopConnected ? [...DESKTOP_COMMAND_KINDS].filter(isDesktopCommand) : []),
   ];
-
-  const clientSessions = auth.listSessions().pipe(
-    Effect.map((sessions) =>
-      sessions.map((session): MachineClientSession => ({
-        sessionId: session.sessionId,
-        label: session.client.label ?? null,
-        subject: session.subject,
-        deviceType: session.client.deviceType,
-        os: session.client.os ?? null,
-        browser: session.client.browser ?? null,
-        connected: session.connected,
-        lastSeenAt:
-          session.lastConnectedAt === null ? null : DateTime.formatIso(session.lastConnectedAt),
-      })),
-    ),
-    Effect.orElseSucceed((): ReadonlyArray<MachineClientSession> => []),
-  );
-
-  const status: MachineHost["Service"]["status"] = Effect.fn("MachineHost.status")(
-    function* (input) {
-      const [shell, tasks, clients, resources, nowMs, build] = yield* Effect.all([
-        threads.getShellSnapshot().pipe(Effect.option),
-        scheduledTasks.list().pipe(Effect.option),
-        clientSessions,
-        readResources,
-        Clock.currentTimeMillis,
-        defaultBuild,
-      ]);
-      const activeThreads = Option.match(shell, {
-        onNone: () => [],
-        onSome: (snapshot) => snapshot.threads,
-      });
-      return {
-        t3Version: descriptor.serverVersion,
-        build: input.desktopBuild ?? build,
-        hostname,
-        uptimeSeconds: Math.floor((nowMs - startedAtMs) / 1000),
-        runningTurns: activeThreads.filter((thread) => thread.activeRunId !== null).length,
-        waitingThreads: activeThreads.filter(waitsForOwner).length,
-        scheduledTasks: Option.match(tasks, {
-          onNone: () => 0,
-          onSome: (result) => result.tasks.filter((task) => task.enabled).length,
-        }),
-        updateWaiting: input.updateWaiting,
-        cpuPercent: resources.cpu,
-        memoryPercent: resources.memory,
-        commands: supportedCommands(input),
-        clients,
-        tasks: Option.match(tasks, {
-          onNone: () => [],
-          onSome: (result) => result.tasks.map(portalTask),
-        }),
-      } satisfies MachineStatus;
-    },
-  );
 
   const succeed = (result: unknown): CommandOutcome => ({ ok: true, result, error: null });
   const fail = (error: string): CommandOutcome => ({ ok: false, result: null, error });
@@ -393,7 +246,7 @@ const make = Effect.gen(function* () {
 
   const startThread = Effect.fn("MachineHost.startThread")(function* (
     commandId: string,
-    input: Extract<MachineCommand["input"], { readonly _tag: "startThread" }>,
+    input: Extract<MachineCommandInput, { readonly _tag: "startThread" }>,
   ) {
     const projectId = ProjectId.make(input.projectId);
     const project = yield* projects.getById(projectId);
@@ -429,7 +282,7 @@ const make = Effect.gen(function* () {
     const names = new Map(
       (yield* telemetry.latest).processes.map((entry) => [entry.identity.pid, entry.name]),
     );
-    // The portal and the kitshn provider both send this out, so nothing secret goes in.
+    // The kitshn provider sends this out, so nothing secret goes in.
     return succeed({
       versions: {
         t3: descriptor.serverVersion,
@@ -470,13 +323,6 @@ const make = Effect.gen(function* () {
   const runInput: MachineHost["Service"]["runInput"] = Effect.fnUntraced(
     function* (commandId, input) {
       switch (input._tag) {
-        // The portal's arrow test; kitshn links have no test command (K-1620 is not built).
-        case "testArrow":
-          return {
-            ok: false,
-            result: null,
-            error: "testArrow is replaced by kitshn links.",
-          } satisfies CommandOutcome;
         case "restartServer":
           return supervised
             ? { ...succeed({ restarting: true }), restartAfterReply: true as const }
@@ -518,14 +364,6 @@ const make = Effect.gen(function* () {
       ),
   );
 
-  const run: MachineHost["Service"]["run"] = Effect.fnUntraced(function* (command) {
-    const nowMs = yield* Clock.currentTimeMillis;
-    if (Date.parse(command.expiresAt) <= nowMs) {
-      return fail("The command expired before it reached this machine.");
-    }
-    return yield* runInput(command.id, command.input);
-  });
-
   const restartProcess = Effect.sync(() => {
     // SIGTERM runs the normal shutdown: provider sessions stop and finalizers run.
     process.kill(process.pid, "SIGTERM");
@@ -534,8 +372,6 @@ const make = Effect.gen(function* () {
   return MachineHost.of({
     isDesktopCommand,
     supportedCommands,
-    status,
-    run,
     runInput,
     restartProcess,
     supervised,
