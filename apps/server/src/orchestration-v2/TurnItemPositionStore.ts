@@ -16,8 +16,6 @@ export class TurnItemPositionStoreError extends Schema.TaggedError<TurnItemPosit
 
 const isTurnItemPositionStoreError = Schema.is(TurnItemPositionStoreError);
 
-const POSITIONS_PER_RUN = 1_000_000;
-
 export interface TurnItemPositionStoreV2Shape {
   readonly allocate: (input: {
     readonly threadId: ThreadId;
@@ -42,127 +40,85 @@ export class TurnItemPositionStoreV2 extends Context.Service<
   TurnItemPositionStoreV2Shape
 >()("t3/orchestration-v2/TurnItemPositionStore/TurnItemPositionStoreV2") {}
 
+// Standalone allocations and complete provider mutations use the same SQL.
+// Keep the range lookup inside SQLite so no writer waits on Node to choose an ordinal.
+export function preparePosition(
+  sql: SqlClient.SqlClient,
+  {
+    threadId,
+    turnItemId,
+    runId,
+    runOrdinal,
+    placement,
+    keepExisting,
+    moveToEnd,
+  }: Parameters<TurnItemPositionStoreV2Shape["allocate"]>[0],
+) {
+  const run =
+    runOrdinal !== undefined
+      ? sql`${runOrdinal}`
+      : sql`(SELECT ordinal FROM orchestration_v2_projection_runs
+    WHERE thread_id = ${threadId} AND run_id = ${runId})`;
+  // Fork: a run's items go in the bucket of its ordinal; a queued run that starts after a later
+  // run, such as a restart continuation, goes in the newest bucket, and a run that already shows
+  // items keeps their bucket. Limit: a late item of the earlier run, such as a checkpoint, then
+  // shows below the moved run's first items. Revisit if users see a late item under the next turn.
+  const bucket =
+    runId === null
+      ? run
+      : sql`(SELECT CASE
+          WHEN r IS NULL THEN NULL
+          WHEN newest <= r THEN r
+          WHEN shown IS NULL THEN newest
+          ELSE shown / 1000000
+        END FROM (SELECT ${run} AS r,
+          (SELECT COALESCE(MAX(ordinal),0) / 1000000 FROM orchestration_v2_turn_item_positions
+            WHERE thread_id = ${threadId}) AS newest,
+          (SELECT MAX(ordinal) FROM orchestration_v2_projection_turn_items
+            WHERE thread_id = ${threadId} AND run_id = ${runId}) AS shown))`;
+  const bounds = sql`WITH bounds AS (SELECT ${bucket} * 1000000 AS base)`;
+  const position = sql<{
+    readonly ordinal: number;
+  }>`SELECT ordinal FROM orchestration_v2_turn_item_positions
+    WHERE thread_id = ${threadId} AND turn_item_id = ${turnItemId}`;
+  const lo = sql`(SELECT COALESCE(base,0) FROM bounds)`;
+  const range = sql`thread_id = ${threadId} AND ordinal BETWEEN ${lo} AND ${lo}+999999`;
+  const last = sql`(SELECT MAX(ordinal) FROM orchestration_v2_turn_item_positions WHERE ${range})`;
+  const next = sql`COALESCE(${last},${lo})+1`;
+  const allocate =
+    placement === "run_start"
+      ? sql`CASE WHEN EXISTS(SELECT 1 FROM orchestration_v2_turn_item_positions WHERE thread_id = ${threadId} AND ordinal = ${lo}) THEN ${next} ELSE ${lo} END`
+      : next;
+  const writes = [];
+  if (moveToEnd || (!keepExisting && (runId !== null || runOrdinal !== undefined))) {
+    // A steer that missed its turn moves into the next run's range.
+    writes.push(sql`${bounds} UPDATE orchestration_v2_turn_item_positions
+      SET ordinal = (${allocate})
+      WHERE thread_id = ${threadId} AND turn_item_id = ${turnItemId} AND ${
+        moveToEnd
+          ? sql`ordinal IS NOT ${last}`
+          : sql`ordinal NOT BETWEEN (SELECT base FROM bounds) AND (SELECT base+999999 FROM bounds)`
+      }`);
+  }
+  writes.push(sql`${bounds} INSERT INTO orchestration_v2_turn_item_positions(thread_id,turn_item_id,ordinal)
+    SELECT ${threadId},${turnItemId},(${allocate}) WHERE NOT EXISTS (${position})`);
+  return { writes, position, ordinal: sql`(${position})` };
+}
+
 export const layer: Layer.Layer<TurnItemPositionStoreV2, never, SqlClient.SqlClient> = Layer.effect(
   TurnItemPositionStoreV2,
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
 
-    /**
-     * A run's items go in the bucket of its ordinal; a queued run that starts after a later run,
-     * such as a restart continuation, goes in the newest bucket. Limit: a late item of the earlier
-     * run, such as a checkpoint, then shows below the moved run's first items. An own bucket needs
-     * a stored bucket per run. Revisit if users see a late item of a turn under the next turn.
-     */
-    const runBucket =
-      /* It runs inside `allocate`, per orchestration event; the enclosing operation owns the span. */
-      Effect.fnUntraced(function* (input: {
-        readonly threadId: ThreadId;
-        readonly runId: RunId;
-        readonly runOrdinal: number;
-      }) {
-        const newest = yield* sql<{ readonly ordinal: number | null }>`
-          SELECT MAX(ordinal) AS ordinal
-          FROM orchestration_v2_turn_item_positions
-          WHERE thread_id = ${input.threadId}
-        `;
-        const newestBucket = Math.floor((newest[0]?.ordinal ?? 0) / POSITIONS_PER_RUN);
-        if (newestBucket <= input.runOrdinal) return input.runOrdinal;
-        // A run that already shows items keeps their bucket for its late items.
-        const shown = yield* sql<{ readonly ordinal: number | null }>`
-          SELECT MAX(ordinal) AS ordinal
-          FROM orchestration_v2_projection_turn_items
-          WHERE thread_id = ${input.threadId} AND run_id = ${input.runId}
-        `;
-        const shownOrdinal = shown[0]?.ordinal ?? null;
-        return shownOrdinal === null ? newestBucket : Math.floor(shownOrdinal / POSITIONS_PER_RUN);
-      });
-
     const allocate: TurnItemPositionStoreV2Shape["allocate"] =
       /* This helper runs for individual orchestration events; the enclosing operation owns the span. */
       Effect.fnUntraced(
-        function* ({
-          threadId,
-          turnItemId,
-          runId,
-          runOrdinal: suppliedRunOrdinal,
-          placement = "append",
-          keepExisting = false,
-          moveToEnd = false,
-        }) {
-          const existing = yield* sql<{ readonly ordinal: number }>`
-          SELECT ordinal
-          FROM orchestration_v2_turn_item_positions
-          WHERE thread_id = ${threadId} AND turn_item_id = ${turnItemId}
-          LIMIT 1
-        `;
-          const runRows =
-            runId === null || suppliedRunOrdinal !== undefined
-              ? []
-              : yield* sql<{ readonly ordinal: number }>`
-                SELECT ordinal
-                FROM orchestration_v2_projection_runs
-                WHERE thread_id = ${threadId} AND run_id = ${runId}
-                LIMIT 1
-              `;
-          const runOrdinal = suppliedRunOrdinal ?? runRows[0]?.ordinal ?? null;
-          const current = existing[0]?.ordinal;
-          if (
-            current !== undefined &&
-            !moveToEnd &&
-            (keepExisting || runId === null || runOrdinal === null)
-          ) {
-            return current;
-          }
-          const bucket =
-            runId === null || runOrdinal === null
-              ? 0
-              : yield* runBucket({ threadId, runId, runOrdinal });
-          const lowerBound = bucket * POSITIONS_PER_RUN;
-          const upperBound = lowerBound + POSITIONS_PER_RUN - 1;
-          const nextPosition =
-            placement === "run_start"
-              ? sql`CASE WHEN COALESCE(MIN(ordinal), ${upperBound}) > ${lowerBound} THEN ${lowerBound} ELSE MAX(ordinal) + 1 END`
-              : sql`COALESCE(MAX(ordinal), ${lowerBound}) + 1`;
-          if (current !== undefined) {
-            // A steer that missed its turn starts the next run; it moves into that run's range.
-            if (!moveToEnd && current >= lowerBound && current <= upperBound) {
-              return current;
-            }
-            yield* sql`
-            UPDATE orchestration_v2_turn_item_positions
-            SET ordinal = (
-              SELECT CASE
-                WHEN MAX(ordinal) = ${current} THEN ${current}
-                ELSE ${nextPosition}
-              END
-              FROM orchestration_v2_turn_item_positions
-              WHERE thread_id = ${threadId}
-                AND ordinal >= ${lowerBound}
-                AND ordinal <= ${upperBound}
-            )
-            WHERE thread_id = ${threadId} AND turn_item_id = ${turnItemId}
-          `;
-          } else {
-            yield* sql`
-            INSERT INTO orchestration_v2_turn_item_positions (thread_id, turn_item_id, ordinal)
-            SELECT
-              ${threadId},
-              ${turnItemId},
-              ${nextPosition}
-            FROM orchestration_v2_turn_item_positions
-            WHERE thread_id = ${threadId}
-              AND ordinal >= ${lowerBound}
-              AND ordinal <= ${upperBound}
-            ON CONFLICT(thread_id, turn_item_id) DO NOTHING
-          `;
-          }
-          const rows = yield* sql<{ readonly ordinal: number }>`
-          SELECT ordinal
-          FROM orchestration_v2_turn_item_positions
-          WHERE thread_id = ${threadId} AND turn_item_id = ${turnItemId}
-          LIMIT 1
-        `;
-          const ordinal = rows[0]?.ordinal;
+        function* (input) {
+          const { threadId, turnItemId } = input;
+          const { writes, position } = preparePosition(sql, input);
+          const results = yield* sql.batch([...writes, position] as const);
+          const ordinal = (results.at(-1)?.[0] as { readonly ordinal: number } | undefined)
+            ?.ordinal;
           if (ordinal === undefined) {
             return yield* new TurnItemPositionStoreError({
               threadId,
