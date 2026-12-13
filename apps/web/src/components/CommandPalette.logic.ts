@@ -456,6 +456,7 @@ export type BuildThreadActionItemsThread = Pick<
   | "environmentId"
   | "id"
   | "lineage"
+  | "latestUserMessageAt"
   | "modelSelection"
   | "projectId"
   | "runtime"
@@ -469,7 +470,6 @@ export type BuildThreadActionItemsThread = Pick<
       | "linkedPullRequest"
       | "branchPullRequest"
       | "opens"
-      | "latestUserMessageAt"
       | "latestUserAuthoredMessageAt"
       | "delegatedFrom"
       | "handoff"
@@ -529,12 +529,9 @@ export function buildThreadActionItems<TThread extends BuildThreadActionItemsThr
         value: `thread:${thread.environmentId}:${thread.id}`,
         threadRef: { environmentId: thread.environmentId, threadId: thread.id },
         searchTerms: [thread.title],
+        // The shell itself keys the subject cache, so a copy would rebuild it every time.
         threadSearch: threadSearchSubject(
-          {
-            ...thread,
-            latestUserMessageAt: thread.latestUserMessageAt ?? null,
-            opens: thread.opens ?? null,
-          },
+          thread,
           searchableProjectTitle,
           input.environmentLabelOf?.(thread),
         ),

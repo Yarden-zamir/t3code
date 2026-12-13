@@ -32,6 +32,7 @@ export function ThreadHeader(props: {
   readonly subtitle: string;
   readonly subtitleAccent?: boolean;
   readonly gitControls: ThreadGitControlsProps;
+  readonly activityMenu?: AppBarMenu | null;
   readonly onReturnToThread?: () => void;
   readonly draft?: boolean;
   readonly hasThreadCwd: boolean;
@@ -82,13 +83,17 @@ export function ThreadHeader(props: {
       },
     });
   }
-  const threadMenu = useThreadInfoMenu(
+  const threadMenu =
+    gitMenu && props.activityMenu
+      ? { ...gitMenu, items: [...props.activityMenu.items, ...gitMenu.items] }
+      : (gitMenu ?? props.activityMenu);
+  const infoMenu = useThreadInfoMenu(
     environmentId,
     ThreadId.make(String(props.gitControls.threadId)),
     props.draft !== true,
   );
-  const menus = [gitMenu, terminalMenu, threadMenu].filter(
-    (menu): menu is AppBarMenu => menu !== null,
+  const menus = [threadMenu, terminalMenu, infoMenu].filter(
+    (menu): menu is AppBarMenu => menu != null,
   );
 
   return (

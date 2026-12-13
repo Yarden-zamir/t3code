@@ -1,9 +1,4 @@
 {
-  "7d5dd39dc7127aa3": "Application web et apparence",
-  "7d1d78dc55682d4c": "Sélectionnez un environnement connecté pour modifier les paramètres du serveur.",
-  "59ab29a4c7c5f506": "Jeton de l’application",
-  "b319fae46891d284": "Ce téléphone consulte kitshn à l’ouverture de l’application. Si une machine met fin à la session, le téléphone se jumelle à nouveau automatiquement.",
-  "f4790401bbb22f4b": "Actualiser les machines",
   "20bcb51b72f81d18": "Charger quand même",
   "ff043b6f11a3c75e": "Ce fichier est trop volumineux pour être prévisualisé.",
   "1cddd78588e82fc5": "Discussions",
@@ -3221,7 +3216,7 @@
     " dans les Réglages pour utiliser la saisie vocale."
   ],
   "71ed2e273170fb9a": "Autoriser l’accès au microphone",
-  "caba0d2991f8a230": "Avancé",
+  "caba0d2991f8a230": "Advanced",
   "9915f362476c5c3d": ["Prêt sur ", ["environment"]],
   "44393bcb4395f090": ["Recommandé pour ", ["language"], " · ", ["size"]],
   "245c4473a9c5c88f": "Modèles",
@@ -3324,6 +3319,27 @@
   "fafccd7fbcb05edd": ["Télécharger ", ["size"], " et l’utiliser pour la transcription ?"],
   "44efb3045fac788d": "Annuler le téléchargement",
   "ebaeeffa8f5c215f": "Utiliser ce modèle",
+  "bb69bfede12c1c8b": "Supprimer",
+  "52326d7a70b668ee": ["Supprimer ", ["model"], " ?"],
+  "601c3677eaed3bf5": [
+    "Le modèle sera retiré de ",
+    ["environment"],
+    ". S’il est lié, le fichier d’origine restera sur le disque."
+  ],
+  "2d3af88fb4399ee0": [
+    ["environment"],
+    " cessera d’utiliser ",
+    ["path"],
+    ". Le fichier restera sur le disque."
+  ],
+  "17fa7b92208c0ff6": [
+    "La suppression libérera ",
+    ["size"],
+    " sur ",
+    ["environment"],
+    ". Il faudra télécharger à nouveau le modèle pour le réutiliser."
+  ],
+  "3a77f85dc1edd82f": ["Supprimer ", ["model"]],
   "1fb72ef67210fc7b": "Saisissez un nom pour ce compte.",
   "a51bc05af73b61af": [
     "Saisissez le dossier de configuration ",
@@ -3978,6 +3994,7 @@
   "a6fa2e924e9b2ab2": "Reprendre à la réinitialisation",
   "f10b3c4292c41962": "Réveiller maintenant",
   "ed41217140d59b44": "Reporter jusqu’à la réinitialisation",
+  "d168aa43f84324d6": "Vérifier le projet et la branche de base",
   "246f4ced8ab2303e": "Récupérer la branche de base",
   "3086508951da85a5": "Extraire les fichiers",
   "fcf990eb937638a9": "Initialiser les sous-modules",
@@ -4133,6 +4150,7 @@
   "5012753505e77a68": "Entrée",
   "28b61d66af6934a2": "Lecture du cache",
   "8a51da6d48b38844": "Écriture du cache",
+  "df402692553d8fd4": "Autre sortie",
   "06a7fffc198abffc": "Autre",
   "3c3cbf29e6cffcaa": "Par vitesse",
   "482bf515e244b65c": [["cost"], " de supplément"],
@@ -10628,6 +10646,7 @@
   "1650e6f8bef29cb7": ["Copier ", ["count"], " URL d’images"],
   "0ace4a65809cf492": "Copier la référence du modèle",
   "9b718218125680d9": "Partager la référence du modèle",
+  "9fe5d463353fda2c": "Copier la réflexion",
   "a4551afb9f8ca5db": "Citer",
   "121f65863c7ba81c": "Copier",
   "7e1af7e45a4afe12": "Copier le code",
@@ -12811,8 +12830,6 @@
   "d775066d1e25943a": "Impossible de restaurer le brouillon",
   "d034ec1ac1e1d7ae": "Masqué",
   "d4c37d2d4ca7393d": "Indisponible",
-  "ec8d146a2c411dc1": ["Afficher le modèle : ", ["provider"], ", ", ["model"]],
-  "b574088365d63a31": ["Masquer le modèle : ", ["provider"], ", ", ["model"]],
   "228a4d50a9bcd113": ["Retirer des favoris : ", ["provider"], ", ", ["model"]],
   "aa1e4aeb8bc13a5c": ["Ajouter aux favoris : ", ["provider"], ", ", ["model"]],
   "fefa1d0b02f85541": [
@@ -12829,21 +12846,10 @@
   ],
   "de533f3b7a625f7b": "Modèle indisponible",
   "a7a253c5faa4cd0d": "Configurez ce fournisseur sur le web ou le bureau, ou sélectionnez un autre modèle.",
-  "eb063890f20c2cbb": "Catalogue",
-  "a146ee1d9ef69ff7": "Gérer les modèles masqués",
   "645c4ef157beeaf7": "Impossible d’actualiser les modèles",
   "8f650c2c0ab967fd": "Raisonnement contrôlé par le prompt",
   "0492d000917ad57f": "Votre prompt contient « ultrathink ». Retirez-le pour modifier cette option.",
   "cd31d4062208981f": "Tous les fournisseurs",
-  "fd0e3dabf28f6c06": "Paramètres du fil",
-  "92482884b20a2264": "Annuler les paramètres du fil",
-  "686ff5c5493e3e5b": "Filtres de modèles",
-  "056a7d2d40da10d3": "Favoris uniquement",
-  "c1899370994a56c8": "Fournisseur",
-  "3810eda57e4cf9bb": "Afficher les anciens modèles",
-  "6981a79a41fb2188": "Enregistrer",
-  "58ca2fa0558f5710": "Terminé",
-  "44e006e05711cd76": "Option",
   "7e1628e78b2e4870": "Options",
   "33b3a991b631fde5": ["Ouvrir la discussion annexe ", ["title"]],
   "fb66d39aaa1fec32": ["Ouvrir la discussion annexe ", ["title"], ", approbation requise"],
@@ -13601,9 +13607,17 @@
   "2cec26b48868bb17": "Créer",
   "24f4b84c739c460f": ["Dégrouper ", ["name"], " ?"],
   "3399ff8d8652ca56": "Les fils restent dans leurs listes actuelles.",
-  "4ae50f4e814f3569": "Garde ensemble dans la liste des fils les fils liés d'une machine, avec des fils d'autres projets et machines. Ses agents peuvent lire et modifier les groupes. Activez-le pour chaque machine. Appuyez longuement sur un fil pour l'ajouter à un groupe, ou sur l'en-tête d'un groupe pour le renommer ou le dégrouper.",
+  "9f93cd2411723c4a": "Appuyez longuement sur un fil. Choisissez « Plus » → « Ajouter au groupe » ou, s’il est déjà groupé, « Plus » → « Groupe ». Les forks et les fils lancés par l’agent rejoignent automatiquement le groupe. Les sous-agents restent à part.",
+  "3842b7c563d94e76": "Appuyez longuement sur un fil. Dans « Plus » puis « Organiser » si présent, choisissez « Ajouter au groupe » ou « Déplacer vers le groupe ». Les forks et les fils lancés par l’agent rejoignent automatiquement le groupe. Les sous-agents restent à part.",
   "47cd1f3aafc890ef": [
-    ["count", "plural", { "one": [["shown"], " fil"], "other": [["shown"], " fils"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["shown"], " fil"],
+        "other": [["shown"], " fils"]
+      }
+    ]
   ],
   "079c938b15263152": [
     [
@@ -13619,7 +13633,7 @@
   "5de57696f3ecc2e5": "Masque les fils du groupe.",
   "1055bdbfa8f7525f": "Les fils d'un groupe s'affichent ensemble, y compris entre projets et machines.",
   "1d712cbfb1c36bc6": "Nom du groupe",
-  "af6b4f3907152a1f": "Garde ensemble dans la liste des fils les fils liés d'une machine, avec des fils d'autres projets et machines. Ses agents peuvent lire et modifier les groupes. Activez-le pour chaque machine. Créez et modifiez les groupes sur le Web ou sur ordinateur.",
+  "45fa5f7cada5d246": "Dans la barre latérale sur le web ou sur ordinateur, choisissez « Ajouter à un groupe… » ou « Déplacer vers un groupe… » (sous « Organiser » si présent). Les forks et les fils lancés par l’agent rejoignent automatiquement le groupe. Les sous-agents restent à part.",
   "2f50aa20dc2b1bf0": "Groupes de fils",
   "d8869422c5aa73ba": "barre latérale classique",
   "389e6062b31e2e28": "regrouper par projet",
@@ -14015,139 +14029,6 @@
   "3b4425712658dc07": "Autorisez T3 Code à ajouter des photos dans Réglages.",
   "9cbfb8fc9be6b579": ["Suivi des demandes de fusion ", ["references"]],
   "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement.",
-  "d94d200a5ffd6ed9": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["", ["count"], " issue modifiée"],
-        "many": ["", ["count"], " issues modifiées"],
-        "other": ["", ["count"], " issues modifiées"]
-      }
-    ]
-  ],
-  "63affd95b5217603": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentative de modifier ", ["count"], " issue"],
-        "many": ["Tentative de modifier ", ["count"], " issues"],
-        "other": ["Tentative de modifier ", ["count"], " issues"]
-      }
-    ]
-  ],
-  "a6121a4af917d0da": "Usage telemetry",
-  "5481dfbf3140d4c7": "Automatic update checks of T3 Code",
-  "020824888e851b6b": "Provider update checks and model and price lists",
-  "a467a086c942bed5": "T3 Connect tunnel and sign-in at start",
-  "e719ae0a5d4ec534": "kitshn registration at start",
-  "424a026ad13b3f05": ["Blocked. Set by your organization's policy (", ["organization"], ")."],
-  "71c064a6d0dcbd22": "Blocked, set here",
-  "80e83aebd3fa18a2": "Blocked, follows the switch above",
-  "08e8703522ee8501": "Allowed, set here",
-  "71c32bed9ecb9557": "Allowed, follows the switch above",
-  "a9231646633da9d7": "Browser extension read",
-  "17c2f8595ae3f8ca": "Read related thread cards, live status, themes, and this extension’s settings. Cannot read messages, diffs, or files.",
-  "c823ed46238000a2": "Browser extension watch",
-  "ae8bd180b3db7b48": "Watch or unwatch pull requests and issues already linked to a thread.",
-  "a9056caa1343ab2e": "Browser extension settings",
-  "678b68055c99614d": "Sync this browser extension’s own preferences with T3 Code.",
-  "1476819625214a28": "Fork",
-  "d69a57a70661adbb": "Pinned messages",
-  "9e7efc7aa9e65225": "Assistant",
-  "8236d93800306420": "Project",
-  "6e174d520d508c89": "Tab",
-  "db4804c2122ac711": "Pair again",
-  "4f0c11df3e3856f6": ["No threads in ", ["tab"]],
-  "b7e11a22f41c73f4": "this tab",
-  "41698ad88ece3a2f": "Choose another tab or create a new task.",
-  "b8128300ea05380d": "Rechercher des filtres",
-  "cb9474cee463c82c": "Impossible de charger les filtres",
-  "d42fb27f884dd58a": "Aucun filtre correspondant",
-  "a1d12a9394c84fec": "Ces trackers n’ont pas d’autres filtres",
-  "17f7ec2d221ae7ce": "Plus de filtres…",
-  "1458a879d3041788": ["Plus de filtres (", ["count"], ")…"],
-  "a4411ec566ed5856": ["Plus de filtres ", ["count"]],
-  "c15eee2c5a280666": "Filtrer par champs du tracker",
-  "d90a7666137fbfd8": "Open check details",
-  "f509bc13bde0aa73": "Copy name",
-  "85070393668c6a27": "This app build has no push service. Install a newer build.",
-  "06137f24e850b333": "No connected environment accepted this device. Notifications start when an environment connects.",
-  "6fc9884db98c17aa": "Test sent",
-  "3c3f9ad3e9ebd711": [
-    "Sent a test notification from ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " environment"],
-        "other": [["count"], " environments"]
-      }
-    ],
-    "."
-  ],
-  "dd34523bd7749fdc": "Test failed",
-  "182b3c77dc557d2a": [
-    "The environments answered: ",
-    ["answers"],
-    ". An environment needs its FCM key (t3 native-push set-key) for no-key."
-  ],
-  "192bb51838a88629": "No connected environment. Connect an environment and try again.",
-  "d8f6982757eed755": "Each connected environment notifies this phone when a thread needs you, completes or fails.",
-  "a37f38535c1cb889": "Send a test notification",
-  "5c7d479b85bed192": "Fork",
-  "3b5d69d885ed1b6a": "Fork settings",
-  "43518140d4244d0d": "Use project default model",
-  "ae4ea6adee0a9045": "Project default",
-  "02ff3b253eb2c705": "Project default model",
-  "ab0e5a9768917ec5": "Fold working threads into a Working section, and threads that wait on other threads or background work into a Waiting section. They return to the top of the list when they need you. While this is on, active threads are ordered by time and cannot be moved.",
-  "de60ad56a60268bf": "Background network",
-  "f4b4684271138e10": "Block background network contact",
-  "a3859a8486341898": "The server makes no network contact that you did not start: no telemetry, automatic update checks, T3 Connect or kitshn registration at start.",
-  "64425402ce119ee6": "Hide advanced",
-  "caba0d2991f8a230": "Advanced",
-  "1e744044a1e16be3": "One switch per kind of contact.",
-  "358fad94221b7d4b": [["status"], " The desktop app applies a change to sign-in after a restart."],
-  "b41d12c658aa13ac": "sync timings",
-  "61a3fa1d05dfaafc": "slow sync",
-  "1b53b8e2eca0c8d7": [
-    "\"",
-    ["title"],
-    "\" is on another machine, and this machine has no arrow with agent tools to it in the machine map. Switch back to its machine or remove it from the draft."
-  ],
-  "c3062e1df7a6180f": [
-    "\"",
-    ["title"],
-    "\" is on ",
-    ["owner"],
-    ", and this machine has no arrow with agent tools to it in the machine map. Switch back to ",
-    ["owner"],
-    " or remove it from the draft."
-  ],
-  "ff1a46f5c6da9532": "A usage limit holds this queue until the thread continues.",
-  "3c56a8b784fefd85": "Save or cancel the queued message edit first.",
-  "c057295727f318ca": [["action"], ", queued message ", ["number"]],
-  "3a1bdc75ce00679c": "Impossible d’ouvrir la discussion annexe comme fil",
-  "cd391f1c19253956": "Ouvrir comme fil",
-  "6d7d0a1993b0ad31": "La déplace dans la liste des fils. Cette action est irréversible.",
-  "0668127573310264": "Waiting",
-  "f060f97f8a45de7d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " waiting thread"],
-        "other": [["count"], " waiting threads"]
-      }
-    ]
-  ],
-  "4d08aaf8bd897ff4": "Collapses the waiting threads.",
-  "d5b7c7300bde3c23": "Expands the waiting threads.",
-  "15713351a8c25743": "Hide threads",
-  "e0843c4aaaf429aa": "Show threads",
-  "5a880d5a7ba95979": "Skip compaction and send",
-  "923d61d9797ed893": "Copy usage",
   "a00650204a67f954": "Seule une adresse trouvée par T3 Connect peut être associée directement.",
   "3706b4712aa54731": "Connectez-vous à cet environnement avant de l’associer directement.",
   "19ec7f443ee94399": "Mettez à jour T3 Code sur cet environnement pour l’associer directement.",
@@ -14317,6 +14198,162 @@
   "c868b348e6b2f4b0": "Retirer de la file d’attente",
   "a8edc9a3b31cf829": "Retirer de la file d’attente ?",
   "eaf3beb8101eccd9": "Aucune sélection",
+  "dea49c81fa97b424": "Les fonctionnalités Labs ne sont pas stables",
+  "1e238b283c385d38": "N’activez que ce que vous voulez essayer. Vous pourrez les désactiver ici plus tard.",
+  "2d4a87c5a5983b82": "J’ai compris",
+  "73620f3c287e81a6": "Encore en développement",
+  "0c4be7438a3bdded": "Ces fonctionnalités peuvent changer ou disparaître à chaque mise à jour.",
+  "7d2f836f6eff012a": "Des choses peuvent casser",
+  "a5c40a364c408a84": "Certaines agissent sur vos fils et vos machines : attendez-vous à quelques imperfections.",
+  "d0a912f64f4ba86f": "Vous gardez la main",
+  "a6a0b3a2fd82fcfe": "Balayage complet",
+  "53e02d9eaab60f5a": "Deuxième bouton",
+  "d3ce7a072d357cf3": "Actions de balayage",
+  "86542df2932ed704": "Un balayage complet active le premier bouton. Reporter ouvre le sélecteur d’heure.",
+  "a244ed9424fae977": "Réinitialiser les actions de balayage",
+  "2e7e31ce49484ffa": [
+    "Ouvre le fil. Balayez vers la gauche pour afficher les actions ",
+    ["actions"],
+    "."
+  ],
+  "21b356f469c39669": "Non lu",
+  "7d5dd39dc7127aa3": "Application web et apparence",
+  "7d1d78dc55682d4c": "Sélectionnez un environnement connecté pour modifier les paramètres du serveur.",
+  "59ab29a4c7c5f506": "Jeton de l’application",
+  "b319fae46891d284": "Ce téléphone consulte kitshn à l’ouverture de l’application. Si une machine met fin à la session, le téléphone se jumelle à nouveau automatiquement.",
+  "f4790401bbb22f4b": "Actualiser les machines",
+  "d94d200a5ffd6ed9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["", ["count"], " issue modifiée"],
+        "many": ["", ["count"], " issues modifiées"],
+        "other": ["", ["count"], " issues modifiées"]
+      }
+    ]
+  ],
+  "63affd95b5217603": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentative de modifier ", ["count"], " issue"],
+        "many": ["Tentative de modifier ", ["count"], " issues"],
+        "other": ["Tentative de modifier ", ["count"], " issues"]
+      }
+    ]
+  ],
+  "a6121a4af917d0da": "Usage telemetry",
+  "5481dfbf3140d4c7": "Automatic update checks of T3 Code",
+  "020824888e851b6b": "Provider update checks and model and price lists",
+  "a467a086c942bed5": "T3 Connect tunnel and sign-in at start",
+  "e719ae0a5d4ec534": "kitshn registration at start",
+  "424a026ad13b3f05": ["Blocked. Set by your organization's policy (", ["organization"], ")."],
+  "71c064a6d0dcbd22": "Blocked, set here",
+  "80e83aebd3fa18a2": "Blocked, follows the switch above",
+  "08e8703522ee8501": "Allowed, set here",
+  "71c32bed9ecb9557": "Allowed, follows the switch above",
+  "a9231646633da9d7": "Browser extension read",
+  "17c2f8595ae3f8ca": "Read related thread cards, live status, themes, and this extension’s settings. Cannot read messages, diffs, or files.",
+  "c823ed46238000a2": "Browser extension watch",
+  "ae8bd180b3db7b48": "Watch or unwatch pull requests and issues already linked to a thread.",
+  "a9056caa1343ab2e": "Browser extension settings",
+  "678b68055c99614d": "Sync this browser extension’s own preferences with T3 Code.",
+  "1476819625214a28": "Fork",
+  "d69a57a70661adbb": "Pinned messages",
+  "9e7efc7aa9e65225": "Assistant",
+  "8236d93800306420": "Project",
+  "6e174d520d508c89": "Tab",
+  "db4804c2122ac711": "Pair again",
+  "4f0c11df3e3856f6": ["No threads in ", ["tab"]],
+  "b7e11a22f41c73f4": "this tab",
+  "41698ad88ece3a2f": "Choose another tab or create a new task.",
+  "b8128300ea05380d": "Rechercher des filtres",
+  "cb9474cee463c82c": "Impossible de charger les filtres",
+  "d42fb27f884dd58a": "Aucun filtre correspondant",
+  "a1d12a9394c84fec": "Ces trackers n’ont pas d’autres filtres",
+  "17f7ec2d221ae7ce": "Plus de filtres…",
+  "1458a879d3041788": ["Plus de filtres (", ["count"], ")…"],
+  "a4411ec566ed5856": ["Plus de filtres ", ["count"]],
+  "c15eee2c5a280666": "Filtrer par champs du tracker",
+  "d90a7666137fbfd8": "Open check details",
+  "f509bc13bde0aa73": "Copy name",
+  "85070393668c6a27": "This app build has no push service. Install a newer build.",
+  "06137f24e850b333": "No connected environment accepted this device. Notifications start when an environment connects.",
+  "6fc9884db98c17aa": "Test sent",
+  "3c3f9ad3e9ebd711": [
+    "Sent a test notification from ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " environment"],
+        "other": [["count"], " environments"]
+      }
+    ],
+    "."
+  ],
+  "dd34523bd7749fdc": "Test failed",
+  "182b3c77dc557d2a": [
+    "The environments answered: ",
+    ["answers"],
+    ". An environment needs its FCM key (t3 native-push set-key) for no-key."
+  ],
+  "192bb51838a88629": "No connected environment. Connect an environment and try again.",
+  "d8f6982757eed755": "Each connected environment notifies this phone when a thread needs you, completes or fails.",
+  "a37f38535c1cb889": "Send a test notification",
+  "5c7d479b85bed192": "Fork",
+  "3b5d69d885ed1b6a": "Fork settings",
+  "43518140d4244d0d": "Use project default model",
+  "ae4ea6adee0a9045": "Project default",
+  "02ff3b253eb2c705": "Project default model",
+  "ab0e5a9768917ec5": "Fold working threads into a Working section, and threads that wait on other threads or background work into a Waiting section. They return to the top of the list when they need you. While this is on, active threads are ordered by time and cannot be moved.",
+  "de60ad56a60268bf": "Background network",
+  "f4b4684271138e10": "Block background network contact",
+  "a3859a8486341898": "The server makes no network contact that you did not start: no telemetry, automatic update checks, T3 Connect or kitshn registration at start.",
+  "64425402ce119ee6": "Hide advanced",
+  "1e744044a1e16be3": "One switch per kind of contact.",
+  "358fad94221b7d4b": [["status"], " The desktop app applies a change to sign-in after a restart."],
+  "b41d12c658aa13ac": "sync timings",
+  "61a3fa1d05dfaafc": "slow sync",
+  "1b53b8e2eca0c8d7": [
+    "\"",
+    ["title"],
+    "\" is on another machine, and this machine has no arrow with agent tools to it in the machine map. Switch back to its machine or remove it from the draft."
+  ],
+  "c3062e1df7a6180f": [
+    "\"",
+    ["title"],
+    "\" is on ",
+    ["owner"],
+    ", and this machine has no arrow with agent tools to it in the machine map. Switch back to ",
+    ["owner"],
+    " or remove it from the draft."
+  ],
+  "ff1a46f5c6da9532": "A usage limit holds this queue until the thread continues.",
+  "3c56a8b784fefd85": "Save or cancel the queued message edit first.",
+  "c057295727f318ca": [["action"], ", queued message ", ["number"]],
+  "3a1bdc75ce00679c": "Impossible d’ouvrir la discussion annexe comme fil",
+  "cd391f1c19253956": "Ouvrir comme fil",
+  "6d7d0a1993b0ad31": "La déplace dans la liste des fils. Cette action est irréversible.",
+  "0668127573310264": "Waiting",
+  "f060f97f8a45de7d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " waiting thread"],
+        "other": [["count"], " waiting threads"]
+      }
+    ]
+  ],
+  "4d08aaf8bd897ff4": "Collapses the waiting threads.",
+  "d5b7c7300bde3c23": "Expands the waiting threads.",
+  "15713351a8c25743": "Hide threads",
+  "e0843c4aaaf429aa": "Show threads",
+  "5a880d5a7ba95979": "Skip compaction and send",
+  "923d61d9797ed893": "Copy usage",
   "46112fd002da2ab2": "Utilisation du fil",
   "6a45330f2a6c50c2": [["linked"], " liés"],
   "3f5d7afa6ff8d3c6": [["linked"], " liés · ", ["watching"], " suivis"],

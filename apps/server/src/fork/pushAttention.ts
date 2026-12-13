@@ -22,6 +22,7 @@ import * as Stream from "effect/Stream";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
+import { makeForegroundWorkTracker } from "../orchestration-v2/foregroundWork.ts";
 import { shouldPublishAgentAwarenessEvent } from "../relay/AgentAwarenessRelay.ts";
 import { forkParked } from "../serverActivation.ts";
 
@@ -197,9 +198,12 @@ export const makeAttentionWatcher = Effect.fn("PushAttention.makeAttentionWatche
       function* () {
         const worker = yield* makeDrainableWorker(observeThread);
         const terminalWorker = yield* makeDrainableWorker(notifyTerminalAttention);
+        const isForegroundItem = makeForegroundWorkTracker();
         yield* forkParked(
           Stream.runForEach(threads.streamDomainEvents, (event) =>
-            shouldPublishAgentAwarenessEvent(event) ? worker.enqueue(event.threadId) : Effect.void,
+            shouldPublishAgentAwarenessEvent(event, isForegroundItem(event))
+              ? worker.enqueue(event.threadId)
+              : Effect.void,
           ),
         );
         let seenAttentions: ReadonlyMap<string, string> = new Map();
