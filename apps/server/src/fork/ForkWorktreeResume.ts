@@ -92,7 +92,7 @@ const make = Effect.gen(function* () {
         ongoing?.phase === "running" &&
         ongoing.stages.some((stage) => stage.id === "setup-script" && stage.status === "running")
       ) {
-        const finished = yield* tracker.stream(thread.id).pipe(
+        const finished = yield* tracker.stream({ threadId: thread.id }).pipe(
           Stream.filter((snapshot) => snapshot?.phase !== "running"),
           Stream.runHead,
         );

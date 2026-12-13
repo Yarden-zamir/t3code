@@ -1,9 +1,4 @@
 {
-  "7d5dd39dc7127aa3": "ウェブアプリと外観",
-  "7d1d78dc55682d4c": "サーバー設定を変更するには、接続済みの環境を選択してください。",
-  "59ab29a4c7c5f506": "アプリトークン",
-  "b319fae46891d284": "アプリを開くと、このスマートフォンが kitshn に問い合わせます。マシンがセッションを終了すると、自動で再ペアリングします。",
-  "f4790401bbb22f4b": "マシン一覧を更新",
   "20bcb51b72f81d18": "そのまま読み込む",
   "ff043b6f11a3c75e": "このファイルは大きすぎてプレビューできません。",
   "1cddd78588e82fc5": "チャット",
@@ -3090,7 +3085,7 @@
     " のマイクへのアクセスをオンにしてください。"
   ],
   "71ed2e273170fb9a": "マイクへのアクセスを許可",
-  "caba0d2991f8a230": "詳細設定",
+  "caba0d2991f8a230": "Advanced",
   "9915f362476c5c3d": [["environment"], " で準備完了"],
   "44393bcb4395f090": [["language"], " におすすめ · ", ["size"]],
   "245c4473a9c5c88f": "モデル",
@@ -3189,6 +3184,25 @@
   "fafccd7fbcb05edd": [["size"], " をダウンロードして文字起こしに使用しますか？"],
   "44efb3045fac788d": "ダウンロードをキャンセル",
   "ebaeeffa8f5c215f": "このモデルを使用",
+  "bb69bfede12c1c8b": "削除",
+  "52326d7a70b668ee": [["model"], " を削除しますか？"],
+  "601c3677eaed3bf5": [
+    ["environment"],
+    " からモデルを削除します。リンクされたモデルの場合、元のファイルはディスクに残ります。"
+  ],
+  "2d3af88fb4399ee0": [
+    ["environment"],
+    " で ",
+    ["path"],
+    " の使用を停止します。ファイルはディスクに残ります。"
+  ],
+  "17fa7b92208c0ff6": [
+    ["environment"],
+    " で ",
+    ["size"],
+    " の空き容量が増えます。再び使用するにはモデルを再ダウンロードする必要があります。"
+  ],
+  "3a77f85dc1edd82f": [["model"], " を削除"],
   "1fb72ef67210fc7b": "このアカウントの名前を入力してください。",
   "a51bc05af73b61af": [
     "このアカウントがサインインしている ",
@@ -3831,6 +3845,7 @@
   "a6fa2e924e9b2ab2": "リセット時に再開",
   "f10b3c4292c41962": "今すぐ再開",
   "ed41217140d59b44": "リセットまでスヌーズ",
+  "d168aa43f84324d6": "プロジェクトとベースブランチを確認",
   "246f4ced8ab2303e": "ベースブランチをフェッチ",
   "3086508951da85a5": "ファイルをチェックアウト",
   "fcf990eb937638a9": "サブモジュールを初期化",
@@ -10095,6 +10110,7 @@
   "1650e6f8bef29cb7": [["count"], "件の画像URLをコピー"],
   "0ace4a65809cf492": "モデルの参照をコピー",
   "9b718218125680d9": "モデルの参照を共有",
+  "9fe5d463353fda2c": "思考をコピー",
   "a4551afb9f8ca5db": "引用",
   "121f65863c7ba81c": "コピー",
   "7e1af7e45a4afe12": "コードをコピー",
@@ -12101,8 +12117,6 @@
   "d775066d1e25943a": "下書きを復元できませんでした",
   "d034ec1ac1e1d7ae": "非表示",
   "d4c37d2d4ca7393d": "利用不可",
-  "ec8d146a2c411dc1": ["モデルを表示: ", ["provider"], "、", ["model"]],
-  "b574088365d63a31": ["モデルを非表示: ", ["provider"], "、", ["model"]],
   "228a4d50a9bcd113": ["お気に入りから削除: ", ["provider"], "、", ["model"]],
   "aa1e4aeb8bc13a5c": ["お気に入りに追加: ", ["provider"], "、", ["model"]],
   "fefa1d0b02f85541": [
@@ -12118,21 +12132,10 @@
   ],
   "de533f3b7a625f7b": "モデルを利用できません",
   "a7a253c5faa4cd0d": "Web またはデスクトップでこのプロバイダーをセットアップするか、別のモデルを選択してください。",
-  "eb063890f20c2cbb": "カタログ",
-  "a146ee1d9ef69ff7": "非表示のモデルを管理",
   "645c4ef157beeaf7": "モデルを更新できませんでした",
   "8f650c2c0ab967fd": "推論はプロンプトで制御",
   "0492d000917ad57f": "プロンプトのテキストに \"ultrathink\" が含まれています。このオプションを変更するには削除してください。",
   "cd31d4062208981f": "すべてのプロバイダー",
-  "fd0e3dabf28f6c06": "スレッドの設定",
-  "92482884b20a2264": "スレッドの設定をキャンセル",
-  "686ff5c5493e3e5b": "モデルのフィルター",
-  "056a7d2d40da10d3": "お気に入りのみ",
-  "c1899370994a56c8": "プロバイダー",
-  "3810eda57e4cf9bb": "旧版のモデルを表示",
-  "6981a79a41fb2188": "保存",
-  "58ca2fa0558f5710": "完了",
-  "44e006e05711cd76": "オプション",
   "7e1628e78b2e4870": "オプション",
   "33b3a991b631fde5": ["サイドチャット ", ["title"], " を開く"],
   "fb66d39aaa1fec32": ["サイドチャット ", ["title"], " を開く、承認が必要"],
@@ -12830,16 +12833,36 @@
   "e94e473de6830d10": "グループ",
   "a65290b28738cfdc": "グループを更新できませんでした",
   "fd27cb192580730f": [
-    ["count", "plural", { "other": [["count"], " 件のスレッドを更新できませんでした"] }]
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 件のスレッドを更新できませんでした"]
+      }
+    ]
   ],
   "c2cb29128044e0d2": "新しいグループ",
   "2cec26b48868bb17": "作成",
   "24f4b84c739c460f": [["name"], " のグループを解除しますか？"],
   "3399ff8d8652ca56": "スレッドは現在の一覧に残ります。",
   "4ae50f4e814f3569": "マシンの関連するスレッドを、ほかのプロジェクトやマシンのスレッドと一緒にスレッド一覧でまとめます。そのマシンのエージェントはグループを読み取り、変更できます。マシンごとにオンにしてください。スレッドを長押しするとグループに追加でき、グループの見出しを長押しすると名前の変更やグループの解除ができます。",
-  "47cd1f3aafc890ef": [["count", "plural", { "other": ["スレッド ", ["shown"], " 件"] }]],
+  "47cd1f3aafc890ef": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["スレッド ", ["shown"], " 件"]
+      }
+    ]
+  ],
   "079c938b15263152": [
-    ["count", "plural", { "other": ["プルリクエストのあるスレッド ", ["shown"], " 件"] }]
+    [
+      "count",
+      "plural",
+      {
+        "other": ["プルリクエストのあるスレッド ", ["shown"], " 件"]
+      }
+    ]
   ],
   "3e9a8eef15d24479": "グループのスレッドを表示します。",
   "5de57696f3ecc2e5": "グループのスレッドを隠します。",
@@ -13209,135 +13232,6 @@
   "3b4425712658dc07": "設定で T3 Code に写真の追加を許可してください。",
   "9cbfb8fc9be6b579": ["プルリクエスト ", ["references"], " を監視中"],
   "8aa9ad39cfb09049": "リレーがこの環境からのエージェントアクティビティの更新を制限しています。",
-  "d94d200a5ffd6ed9": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["Issue を ", ["count"], " 件編集しました"]
-      }
-    ]
-  ],
-  "63affd95b5217603": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["Issue を ", ["count"], " 件編集しようとしました"]
-      }
-    ]
-  ],
-  "a6121a4af917d0da": "Usage telemetry",
-  "5481dfbf3140d4c7": "Automatic update checks of T3 Code",
-  "020824888e851b6b": "Provider update checks and model and price lists",
-  "a467a086c942bed5": "T3 Connect tunnel and sign-in at start",
-  "e719ae0a5d4ec534": "kitshn registration at start",
-  "424a026ad13b3f05": ["Blocked. Set by your organization's policy (", ["organization"], ")."],
-  "71c064a6d0dcbd22": "Blocked, set here",
-  "80e83aebd3fa18a2": "Blocked, follows the switch above",
-  "08e8703522ee8501": "Allowed, set here",
-  "71c32bed9ecb9557": "Allowed, follows the switch above",
-  "a9231646633da9d7": "Browser extension read",
-  "17c2f8595ae3f8ca": "Read related thread cards, live status, themes, and this extension’s settings. Cannot read messages, diffs, or files.",
-  "c823ed46238000a2": "Browser extension watch",
-  "ae8bd180b3db7b48": "Watch or unwatch pull requests and issues already linked to a thread.",
-  "a9056caa1343ab2e": "Browser extension settings",
-  "678b68055c99614d": "Sync this browser extension’s own preferences with T3 Code.",
-  "1476819625214a28": "Fork",
-  "d69a57a70661adbb": "Pinned messages",
-  "9e7efc7aa9e65225": "Assistant",
-  "8236d93800306420": "Project",
-  "6e174d520d508c89": "Tab",
-  "db4804c2122ac711": "Pair again",
-  "4f0c11df3e3856f6": ["No threads in ", ["tab"]],
-  "b7e11a22f41c73f4": "this tab",
-  "41698ad88ece3a2f": "Choose another tab or create a new task.",
-  "b8128300ea05380d": "フィルターを検索",
-  "cb9474cee463c82c": "フィルターを読み込めませんでした",
-  "d42fb27f884dd58a": "一致するフィルターはありません",
-  "a1d12a9394c84fec": "これらのトラッカーには他のフィルターはありません",
-  "17f7ec2d221ae7ce": "その他のフィルター…",
-  "1458a879d3041788": ["その他のフィルター (", ["count"], ")…"],
-  "a4411ec566ed5856": ["その他のフィルター ", ["count"]],
-  "c15eee2c5a280666": "トラッカーのフィールドで絞り込む",
-  "d90a7666137fbfd8": "Open check details",
-  "f509bc13bde0aa73": "Copy name",
-  "85070393668c6a27": "This app build has no push service. Install a newer build.",
-  "06137f24e850b333": "No connected environment accepted this device. Notifications start when an environment connects.",
-  "6fc9884db98c17aa": "Test sent",
-  "3c3f9ad3e9ebd711": [
-    "Sent a test notification from ",
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " environment"],
-        "other": [["count"], " environments"]
-      }
-    ],
-    "."
-  ],
-  "dd34523bd7749fdc": "Test failed",
-  "182b3c77dc557d2a": [
-    "The environments answered: ",
-    ["answers"],
-    ". An environment needs its FCM key (t3 native-push set-key) for no-key."
-  ],
-  "192bb51838a88629": "No connected environment. Connect an environment and try again.",
-  "d8f6982757eed755": "Each connected environment notifies this phone when a thread needs you, completes or fails.",
-  "a37f38535c1cb889": "Send a test notification",
-  "5c7d479b85bed192": "Fork",
-  "3b5d69d885ed1b6a": "Fork settings",
-  "43518140d4244d0d": "Use project default model",
-  "ae4ea6adee0a9045": "Project default",
-  "02ff3b253eb2c705": "Project default model",
-  "ab0e5a9768917ec5": "Fold working threads into a Working section, and threads that wait on other threads or background work into a Waiting section. They return to the top of the list when they need you. While this is on, active threads are ordered by time and cannot be moved.",
-  "de60ad56a60268bf": "Background network",
-  "f4b4684271138e10": "Block background network contact",
-  "a3859a8486341898": "The server makes no network contact that you did not start: no telemetry, automatic update checks, T3 Connect or kitshn registration at start.",
-  "64425402ce119ee6": "Hide advanced",
-  "caba0d2991f8a230": "Advanced",
-  "1e744044a1e16be3": "One switch per kind of contact.",
-  "358fad94221b7d4b": [["status"], " The desktop app applies a change to sign-in after a restart."],
-  "b41d12c658aa13ac": "sync timings",
-  "61a3fa1d05dfaafc": "slow sync",
-  "1b53b8e2eca0c8d7": [
-    "\"",
-    ["title"],
-    "\" is on another machine, and this machine has no arrow with agent tools to it in the machine map. Switch back to its machine or remove it from the draft."
-  ],
-  "c3062e1df7a6180f": [
-    "\"",
-    ["title"],
-    "\" is on ",
-    ["owner"],
-    ", and this machine has no arrow with agent tools to it in the machine map. Switch back to ",
-    ["owner"],
-    " or remove it from the draft."
-  ],
-  "ff1a46f5c6da9532": "A usage limit holds this queue until the thread continues.",
-  "3c56a8b784fefd85": "Save or cancel the queued message edit first.",
-  "c057295727f318ca": [["action"], ", queued message ", ["number"]],
-  "3a1bdc75ce00679c": "サイドチャットをスレッドとして開けませんでした",
-  "cd391f1c19253956": "スレッドとして開く",
-  "6d7d0a1993b0ad31": "スレッド一覧に移動します。この操作は元に戻せません。",
-  "0668127573310264": "Waiting",
-  "f060f97f8a45de7d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " waiting thread"],
-        "other": [["count"], " waiting threads"]
-      }
-    ]
-  ],
-  "4d08aaf8bd897ff4": "Collapses the waiting threads.",
-  "d5b7c7300bde3c23": "Expands the waiting threads.",
-  "15713351a8c25743": "Hide threads",
-  "e0843c4aaaf429aa": "Show threads",
-  "5a880d5a7ba95979": "Skip compaction and send",
-  "923d61d9797ed893": "Copy usage",
   "a00650204a67f954": "直接ペアリングできるのは T3 Connect が見つけたアドレスだけです。",
   "3706b4712aa54731": "直接ペアリングする前に、この環境に接続してください。",
   "19ec7f443ee94399": "直接ペアリングするには、この環境の T3 Code を更新してください。",
@@ -13501,6 +13395,154 @@
   "c868b348e6b2f4b0": "キューから削除",
   "a8edc9a3b31cf829": "キューから削除？",
   "eaf3beb8101eccd9": "選択なし",
+  "dea49c81fa97b424": "Labs の機能は安定していません",
+  "1e238b283c385d38": "試したい機能だけをオンにしてください。後からここでいつでもオフにできます。",
+  "2d4a87c5a5983b82": "理解しました",
+  "73620f3c287e81a6": "開発中の機能です",
+  "0c4be7438a3bdded": "アップデートのたびに変更されたり、削除されたりすることがあります。",
+  "7d2f836f6eff012a": "不具合が起きることがあります",
+  "a5c40a364c408a84": "スレッドやマシンに影響するものもあるため、粗削りな部分があることを想定してください。",
+  "d0a912f64f4ba86f": "いつでも自分で選べます",
+  "a6a0b3a2fd82fcfe": "フルスワイプ",
+  "53e02d9eaab60f5a": "2 番目のボタン",
+  "d3ce7a072d357cf3": "スワイプ操作",
+  "86542df2932ed704": "最後までスワイプすると最初のボタンの操作を実行します。スヌーズでは時刻を選択します。",
+  "a244ed9424fae977": "スワイプ操作をリセット",
+  "2e7e31ce49484ffa": ["スレッドを開きます。左にスワイプすると、", ["actions"], "が表示されます。"],
+  "21b356f469c39669": "未読",
+  "7d5dd39dc7127aa3": "ウェブアプリと外観",
+  "7d1d78dc55682d4c": "サーバー設定を変更するには、接続済みの環境を選択してください。",
+  "59ab29a4c7c5f506": "アプリトークン",
+  "b319fae46891d284": "アプリを開くと、このスマートフォンが kitshn に問い合わせます。マシンがセッションを終了すると、自動で再ペアリングします。",
+  "f4790401bbb22f4b": "マシン一覧を更新",
+  "d94d200a5ffd6ed9": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["Issue を ", ["count"], " 件編集しました"]
+      }
+    ]
+  ],
+  "63affd95b5217603": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["Issue を ", ["count"], " 件編集しようとしました"]
+      }
+    ]
+  ],
+  "a6121a4af917d0da": "Usage telemetry",
+  "5481dfbf3140d4c7": "Automatic update checks of T3 Code",
+  "020824888e851b6b": "Provider update checks and model and price lists",
+  "a467a086c942bed5": "T3 Connect tunnel and sign-in at start",
+  "e719ae0a5d4ec534": "kitshn registration at start",
+  "424a026ad13b3f05": ["Blocked. Set by your organization's policy (", ["organization"], ")."],
+  "71c064a6d0dcbd22": "Blocked, set here",
+  "80e83aebd3fa18a2": "Blocked, follows the switch above",
+  "08e8703522ee8501": "Allowed, set here",
+  "71c32bed9ecb9557": "Allowed, follows the switch above",
+  "a9231646633da9d7": "Browser extension read",
+  "17c2f8595ae3f8ca": "Read related thread cards, live status, themes, and this extension’s settings. Cannot read messages, diffs, or files.",
+  "c823ed46238000a2": "Browser extension watch",
+  "ae8bd180b3db7b48": "Watch or unwatch pull requests and issues already linked to a thread.",
+  "a9056caa1343ab2e": "Browser extension settings",
+  "678b68055c99614d": "Sync this browser extension’s own preferences with T3 Code.",
+  "1476819625214a28": "Fork",
+  "d69a57a70661adbb": "Pinned messages",
+  "9e7efc7aa9e65225": "Assistant",
+  "8236d93800306420": "Project",
+  "6e174d520d508c89": "Tab",
+  "db4804c2122ac711": "Pair again",
+  "4f0c11df3e3856f6": ["No threads in ", ["tab"]],
+  "b7e11a22f41c73f4": "this tab",
+  "41698ad88ece3a2f": "Choose another tab or create a new task.",
+  "b8128300ea05380d": "フィルターを検索",
+  "cb9474cee463c82c": "フィルターを読み込めませんでした",
+  "d42fb27f884dd58a": "一致するフィルターはありません",
+  "a1d12a9394c84fec": "これらのトラッカーには他のフィルターはありません",
+  "17f7ec2d221ae7ce": "その他のフィルター…",
+  "1458a879d3041788": ["その他のフィルター (", ["count"], ")…"],
+  "a4411ec566ed5856": ["その他のフィルター ", ["count"]],
+  "c15eee2c5a280666": "トラッカーのフィールドで絞り込む",
+  "d90a7666137fbfd8": "Open check details",
+  "f509bc13bde0aa73": "Copy name",
+  "85070393668c6a27": "This app build has no push service. Install a newer build.",
+  "06137f24e850b333": "No connected environment accepted this device. Notifications start when an environment connects.",
+  "6fc9884db98c17aa": "Test sent",
+  "3c3f9ad3e9ebd711": [
+    "Sent a test notification from ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " environment"],
+        "other": [["count"], " environments"]
+      }
+    ],
+    "."
+  ],
+  "dd34523bd7749fdc": "Test failed",
+  "182b3c77dc557d2a": [
+    "The environments answered: ",
+    ["answers"],
+    ". An environment needs its FCM key (t3 native-push set-key) for no-key."
+  ],
+  "192bb51838a88629": "No connected environment. Connect an environment and try again.",
+  "d8f6982757eed755": "Each connected environment notifies this phone when a thread needs you, completes or fails.",
+  "a37f38535c1cb889": "Send a test notification",
+  "5c7d479b85bed192": "Fork",
+  "3b5d69d885ed1b6a": "Fork settings",
+  "43518140d4244d0d": "Use project default model",
+  "ae4ea6adee0a9045": "Project default",
+  "02ff3b253eb2c705": "Project default model",
+  "ab0e5a9768917ec5": "Fold working threads into a Working section, and threads that wait on other threads or background work into a Waiting section. They return to the top of the list when they need you. While this is on, active threads are ordered by time and cannot be moved.",
+  "de60ad56a60268bf": "Background network",
+  "f4b4684271138e10": "Block background network contact",
+  "a3859a8486341898": "The server makes no network contact that you did not start: no telemetry, automatic update checks, T3 Connect or kitshn registration at start.",
+  "64425402ce119ee6": "Hide advanced",
+  "1e744044a1e16be3": "One switch per kind of contact.",
+  "358fad94221b7d4b": [["status"], " The desktop app applies a change to sign-in after a restart."],
+  "b41d12c658aa13ac": "sync timings",
+  "61a3fa1d05dfaafc": "slow sync",
+  "1b53b8e2eca0c8d7": [
+    "\"",
+    ["title"],
+    "\" is on another machine, and this machine has no arrow with agent tools to it in the machine map. Switch back to its machine or remove it from the draft."
+  ],
+  "c3062e1df7a6180f": [
+    "\"",
+    ["title"],
+    "\" is on ",
+    ["owner"],
+    ", and this machine has no arrow with agent tools to it in the machine map. Switch back to ",
+    ["owner"],
+    " or remove it from the draft."
+  ],
+  "ff1a46f5c6da9532": "A usage limit holds this queue until the thread continues.",
+  "3c56a8b784fefd85": "Save or cancel the queued message edit first.",
+  "c057295727f318ca": [["action"], ", queued message ", ["number"]],
+  "3a1bdc75ce00679c": "サイドチャットをスレッドとして開けませんでした",
+  "cd391f1c19253956": "スレッドとして開く",
+  "6d7d0a1993b0ad31": "スレッド一覧に移動します。この操作は元に戻せません。",
+  "0668127573310264": "Waiting",
+  "f060f97f8a45de7d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " waiting thread"],
+        "other": [["count"], " waiting threads"]
+      }
+    ]
+  ],
+  "4d08aaf8bd897ff4": "Collapses the waiting threads.",
+  "d5b7c7300bde3c23": "Expands the waiting threads.",
+  "15713351a8c25743": "Hide threads",
+  "e0843c4aaaf429aa": "Show threads",
+  "5a880d5a7ba95979": "Skip compaction and send",
+  "923d61d9797ed893": "Copy usage",
   "46112fd002da2ab2": "スレッドの使用量",
   "6a45330f2a6c50c2": [["linked"], " 件リンク済み"],
   "3f5d7afa6ff8d3c6": [["linked"], " 件リンク済み · ", ["watching"], " 件ウォッチ中"],

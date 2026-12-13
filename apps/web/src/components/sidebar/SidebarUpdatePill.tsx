@@ -492,7 +492,8 @@ function SidebarUpdateControl() {
         <SidebarMenuItem
           {...objectMenuProps()}
           {...objectMenuActionsProps}
-          className="@container/sidebar-update ml-auto flex min-w-8 flex-1"
+          data-sidebar-update=""
+          className="@container/sidebar-update ms-auto flex min-w-8 flex-1"
         >
           <SidebarUpdateCapsule
             run={run}
@@ -575,7 +576,8 @@ function SidebarUpdateControl() {
         <SidebarMenuItem
           {...objectMenuProps()}
           {...objectMenuActionsProps}
-          className="ml-auto shrink-0"
+          data-sidebar-update=""
+          className="ms-auto shrink-0"
         >
           <Popover
             handle={releaseNotesPopoverHandle}

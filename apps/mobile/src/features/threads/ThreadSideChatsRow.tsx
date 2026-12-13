@@ -1,19 +1,18 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { resolveThreadRequest } from "@t3tools/client-runtime/state/thread-status";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { T, useGT } from "gt-react-native";
-import { Platform, Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import * as Dialog from "../../components/ui/Dialog";
 import { Menu } from "../../components/ui/Menu";
 import { cn } from "../../lib/cn";
-import { useSideChats } from "../../state/entities";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useThreadListActions } from "../home/useThreadListActions";
@@ -24,10 +23,10 @@ import { useOpenLinkedThread } from "./useOpenLinkedThread";
  * answered from the phone; a long press opens one as a full thread or deletes it.
  */
 export function ThreadSideChatsRow(props: {
-  readonly environmentId: EnvironmentId;
-  readonly threadId: ThreadId;
+  readonly sideChats: ReadonlyArray<EnvironmentThreadShell>;
+  readonly onClose?: () => void;
 }) {
-  const sideChats = useSideChats({ environmentId: props.environmentId, threadId: props.threadId });
+  const { sideChats } = props;
   const openLinkedThread = useOpenLinkedThread();
   const { confirmDeleteThread } = useThreadListActions();
   const promote = useAtomCommand(threadEnvironment.promoteSideChat, { reportFailure: false });
@@ -35,11 +34,12 @@ export function ThreadSideChatsRow(props: {
   // One-way: the side chat becomes a listed thread that stays when its parent goes.
   const openAsThread = async (sideChat: EnvironmentThreadShell) => {
     const result = await promote({
-      environmentId: props.environmentId,
+      environmentId: sideChat.environmentId,
       input: { threadId: sideChat.id },
     });
     if (result._tag === "Success") {
-      openLinkedThread({ environmentId: props.environmentId, threadId: sideChat.id });
+      props.onClose?.();
+      openLinkedThread({ environmentId: sideChat.environmentId, threadId: sideChat.id });
     } else if (!isAtomCommandInterrupted(result)) {
       Dialog.alert(
         gt`Could not open the side chat as a thread`,
@@ -51,10 +51,20 @@ export function ThreadSideChatsRow(props: {
   return (
     <View
       className={cn(
-        "flex-row items-center gap-2 py-2 pl-4",
-        Platform.OS === "android" ? "bg-thread-canvas" : "bg-screen",
+        "flex-row items-center gap-2 bg-thread-canvas",
+        props.onClose ? "pl-1" : "py-2 pl-4",
       )}
     >
+      {props.onClose ? (
+        <Pressable
+          accessibilityLabel={gt`Close`}
+          accessibilityRole="button"
+          className="size-10 items-center justify-center active:opacity-70"
+          onPress={props.onClose}
+        >
+          <SymbolView name="xmark" size={12} tintColorClassName="accent-foreground-muted" />
+        </Pressable>
+      ) : null}
       <SymbolView
         name="bubble.left.and.bubble.right"
         size={12}
@@ -66,12 +76,7 @@ export function ThreadSideChatsRow(props: {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-1">
         <View className="flex-row gap-1 pr-4">
           {sideChats.map((sideChat) => {
-            const needs =
-              sideChat.hasPendingApprovals || sideChat.pendingSubagentRequest === "approval"
-                ? "approval"
-                : sideChat.hasPendingUserInput || sideChat.pendingSubagentRequest
-                  ? "input"
-                  : null;
+            const needs = resolveThreadRequest(sideChat);
             return (
               <Menu
                 key={sideChat.id}
@@ -118,9 +123,13 @@ export function ThreadSideChatsRow(props: {
                     if (event.nativeEvent.actionName === "open-as-thread")
                       void openAsThread(sideChat);
                   }}
-                  onPress={() =>
-                    openLinkedThread({ environmentId: props.environmentId, threadId: sideChat.id })
-                  }
+                  onPress={() => {
+                    props.onClose?.();
+                    openLinkedThread({
+                      environmentId: sideChat.environmentId,
+                      threadId: sideChat.id,
+                    });
+                  }}
                 >
                   {needs === null ? null : (
                     <View

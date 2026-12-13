@@ -126,71 +126,64 @@ it.effect("keeps a merged thread unsettled while its background command runs", (
       const activation = yield* Deferred.make<void>();
       const candidateReads = yield* Queue.unbounded<void>();
       const commands = yield* Ref.make<ReadonlyArray<AutoSettleCommand>>([]);
-      const layer = Layer.effect(
-        ThreadSettlementService.ThreadSettlementServiceV2,
-        ThreadSettlementService.make,
-      ).pipe(
-        Layer.provide(
-          Layer.mergeAll(
-            PendingSettleScripts.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
-            Layer.mock(ProjectStore.ProjectStoreV2)({
-              listShells: () =>
-                Effect.succeed([
-                  {
-                    id: PROJECT_ID,
-                    title: "Project",
-                    workspaceRoot: "/workspace/project",
-                    defaultModelSelection: null,
-                    scripts: [],
-                    createdAt: "2026-08-01T00:00:00.000Z",
-                    updatedAt: NOW,
-                  },
-                ]),
-            }),
-            Layer.mock(ProjectionStore.ProjectionStoreV2)({
-              getSettlementCandidates: () =>
-                Queue.offer(candidateReads, undefined).pipe(Effect.as([waiting, idle])),
-            }),
-            Layer.mock(Orchestrator.OrchestratorV2)({
-              streamDomainEvents: Stream.never as Stream.Stream<OrchestrationV2DomainEvent>,
-              dispatch: (command) =>
-                command.type === "thread.auto-settle"
-                  ? Ref.update(commands, (recorded) => [...recorded, command]).pipe(
-                      Effect.as({ sequence: 1, storedEvents: [] }),
-                    )
-                  : Effect.die(new Error(`Unexpected command: ${command.type}`)),
-            }),
-            Layer.mock(TerminalManager.TerminalManager)({
-              hasActiveSubprocess: () => Effect.succeed(false),
-            }),
-            Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({}),
-            Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
-              resolve: () => Effect.succeed(null),
-            }),
-            Layer.mock(GitManager.GitManager)({
-              branchPullRequest: () => Effect.succeed(null),
-              invalidateStatus: () => Effect.void,
-            }),
-            Layer.mock(PullRequestService.PullRequestService)({
-              subscribeMerges: Effect.succeed(Stream.never),
-            }),
-            ServerSettings.layerTest({
-              sidebarAutoSettleAfterDays: null,
-              autoSettleWaitsForBackgroundCommands: true,
-            }),
-            Layer.succeed(ServerActivation.ServerActivation, Deferred.await(activation)),
-            Layer.succeed(
-              SecureRandom.SecureRandom,
-              SecureRandom.make((size) => new Uint8Array(size).fill(1)),
-            ),
-            FileSystem.layerNoop({}),
-            Path.layer,
-          ),
+      const layer = Layer.mergeAll(
+        PendingSettleScripts.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
+        Layer.mock(ProjectStore.ProjectStoreV2)({
+          listShells: () =>
+            Effect.succeed([
+              {
+                id: PROJECT_ID,
+                title: "Project",
+                workspaceRoot: "/workspace/project",
+                defaultModelSelection: null,
+                scripts: [],
+                createdAt: "2026-08-01T00:00:00.000Z",
+                updatedAt: NOW,
+              },
+            ]),
+        }),
+        Layer.mock(ProjectionStore.ProjectionStoreV2)({
+          getSettlementCandidates: () =>
+            Queue.offer(candidateReads, undefined).pipe(Effect.as([waiting, idle])),
+        }),
+        Layer.mock(Orchestrator.OrchestratorV2)({
+          streamDomainEvents: Stream.never as Stream.Stream<OrchestrationV2DomainEvent>,
+          dispatch: (command) =>
+            command.type === "thread.auto-settle"
+              ? Ref.update(commands, (recorded) => [...recorded, command]).pipe(
+                  Effect.as({ sequence: 1, storedEvents: [] }),
+                )
+              : Effect.die(new Error(`Unexpected command: ${command.type}`)),
+        }),
+        Layer.mock(TerminalManager.TerminalManager)({
+          hasActiveSubprocess: () => Effect.succeed(false),
+        }),
+        Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({}),
+        Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
+          resolve: () => Effect.succeed(null),
+        }),
+        Layer.mock(GitManager.GitManager)({
+          branchPullRequest: () => Effect.succeed(null),
+          invalidateStatus: () => Effect.void,
+        }),
+        Layer.mock(PullRequestService.PullRequestService)({
+          subscribeMerges: Effect.succeed(Stream.never),
+        }),
+        ServerSettings.layerTest({
+          sidebarAutoSettleAfterDays: null,
+          autoSettleWaitsForBackgroundCommands: true,
+        }),
+        Layer.succeed(ServerActivation.ServerActivation, Deferred.await(activation)),
+        Layer.succeed(
+          SecureRandom.SecureRandom,
+          SecureRandom.make((size) => new Uint8Array(size).fill(1)),
         ),
+        FileSystem.layerNoop({}),
+        Path.layer,
       );
 
       yield* Effect.gen(function* () {
-        const service = yield* ThreadSettlementService.ThreadSettlementServiceV2;
+        const service = yield* ThreadSettlementService.make;
         yield* service.start();
         yield* Deferred.succeed(activation, undefined);
         yield* Queue.take(candidateReads);
@@ -240,44 +233,37 @@ it.effect("keeps the shell of a terminal thread open when it settles", () =>
         yield* Queue.unbounded<
           Parameters<TerminalManager.TerminalManager["Service"]["closeOnSettle"]>[0]
         >();
-      const layer = Layer.effect(
-        ThreadSettlementService.ThreadSettlementServiceV2,
-        ThreadSettlementService.make,
-      ).pipe(
-        Layer.provide(
-          Layer.mergeAll(
-            PendingSettleScripts.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
-            Layer.mock(ProjectStore.ProjectStoreV2)({ listShells: () => Effect.succeed([]) }),
-            Layer.mock(ProjectionStore.ProjectionStoreV2)({
-              getSettlementCandidates: () => Effect.succeed([]),
-              getThread: () => Effect.succeed(thread),
-            }),
-            Layer.mock(Orchestrator.OrchestratorV2)({ streamDomainEvents: Stream.make(settled) }),
-            Layer.mock(TerminalManager.TerminalManager)({
-              closeOnSettle: (input) => Queue.offer(closedIdle, input),
-            }),
-            Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({}),
-            Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
-              resolve: () => Effect.succeed(null),
-            }),
-            Layer.mock(GitManager.GitManager)({}),
-            Layer.mock(PullRequestService.PullRequestService)({
-              subscribeMerges: Effect.succeed(Stream.never),
-            }),
-            ServerSettings.layerTest({ sidebarAutoSettleAfterDays: null }),
-            Layer.succeed(ServerActivation.ServerActivation, Deferred.await(activation)),
-            Layer.succeed(
-              SecureRandom.SecureRandom,
-              SecureRandom.make((size) => new Uint8Array(size).fill(1)),
-            ),
-            FileSystem.layerNoop({}),
-            Path.layer,
-          ),
+      const layer = Layer.mergeAll(
+        PendingSettleScripts.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
+        Layer.mock(ProjectStore.ProjectStoreV2)({ listShells: () => Effect.succeed([]) }),
+        Layer.mock(ProjectionStore.ProjectionStoreV2)({
+          getSettlementCandidates: () => Effect.succeed([]),
+          getThread: () => Effect.succeed(thread),
+        }),
+        Layer.mock(Orchestrator.OrchestratorV2)({ streamDomainEvents: Stream.make(settled) }),
+        Layer.mock(TerminalManager.TerminalManager)({
+          closeOnSettle: (input) => Queue.offer(closedIdle, input),
+        }),
+        Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({}),
+        Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
+          resolve: () => Effect.succeed(null),
+        }),
+        Layer.mock(GitManager.GitManager)({}),
+        Layer.mock(PullRequestService.PullRequestService)({
+          subscribeMerges: Effect.succeed(Stream.never),
+        }),
+        ServerSettings.layerTest({ sidebarAutoSettleAfterDays: null }),
+        Layer.succeed(ServerActivation.ServerActivation, Deferred.await(activation)),
+        Layer.succeed(
+          SecureRandom.SecureRandom,
+          SecureRandom.make((size) => new Uint8Array(size).fill(1)),
         ),
+        FileSystem.layerNoop({}),
+        Path.layer,
       );
 
       yield* Effect.gen(function* () {
-        const service = yield* ThreadSettlementService.ThreadSettlementServiceV2;
+        const service = yield* ThreadSettlementService.make;
         yield* service.start();
         yield* Deferred.succeed(activation, undefined);
         expect(yield* Queue.take(closedIdle)).toEqual({
