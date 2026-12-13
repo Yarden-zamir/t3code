@@ -252,7 +252,7 @@ A timeline of fork releases and their commits, the upstream commits that fork ma
 - **Works on:** web and desktop (the Settings row). The update popover is on desktop only.
 - **Open it:** from the Fork changelog row in Settings, or from "Open changelog" in the update popover. With the setting on, the update popover shows the changelog of every release between the installed version and the offered one.
 - **Releases tab:** commits, newest first, with a divider for each release, its time and an "Installed" mark. A fork icon marks a fork commit, and a down-arrow icon marks an upstream commit. A `#123` in a commit subject links to the pull request of its repository. Merge commits do not show.
-- **Upstream tab:** the upstream main commits that fork main does not have yet. Above them, the open pull request "chore(sync): merge pingdotgg/t3code main" of the merge agent, with its Fork CI state. Without one, the tab says that the merge agent runs every 2 hours.
+- **Upstream tab:** the upstream main commits that fork main does not have yet. Above them, the open pull request "chore(sync): merge pingdotgg/t3code main" of the merge agent, with its Fork CI state. Without one, the tab says that the merge agent runs every 6 hours.
 - **Ask agent:** opens a thread in the fork project of the same machine, with a changelog chip and a prompt to read and send. The fork project is the first project whose repository is `Yarden-zamir/t3code`, as the only remote or as `origin` beside an `upstream` remote. Without one, the menu shows an error.
 - **Limits:**
   - The server reads GitHub with the GitHub credential of its machine (settings, `GH_TOKEN` or `gh auth login`). Without a credential, the changelog shows the GitHub error.

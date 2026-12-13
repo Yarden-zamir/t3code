@@ -1,6 +1,6 @@
 # Yarden-zamir fork of T3 Code
 
-This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code). The upstream README starts below the line. Each fork behavior is a setting that starts on when it only adds something, and off when it changes behavior, installs or restarts anything, changes access or needs setup. Settings > Fork shows every fork setting, in the groups of this list, and a fork badge marks each fork row in the other Settings pages. Each line links to its section in [docs/fork/features.md](docs/fork/features.md). Maintainer procedures: [docs/fork/operations.md](docs/fork/operations.md).
+This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code). The upstream README starts below the line. Each fork behavior is a setting that starts on when it only adds something, and off when it changes behavior, installs or restarts anything, changes access or needs setup. Settings > Fork shows every fork setting, in the groups of this list, and a fork badge marks each fork row in the other Settings pages. Each line links to its section in [docs/fork/features.md](docs/fork/features.md). Maintainers use the [delivery workflow](docs/fork/WORKFLOW.md) and [operations guide](docs/fork/operations.md).
 
 ## Fork features
 
@@ -40,7 +40,7 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 - **[Changelog](docs/fork/features.md#changelog):** a timeline of fork releases, upstream commits and the open pull request of the merge agent.
 - **[Local deploy](docs/fork/operations.md#deploy-a-local-build):** `scripts/fork-deploy-local.sh` deploys this checkout to a headless Linux server or to the Mac app.
 - **[Central build caches](docs/fork/features.md#central-build-caches):** opt-in Vite caches and Android app outputs outside checkouts, with central-only pruning.
-- **[Fork merge](docs/fork/operations.md#fork-merge):** every 2 hours, a T3 task on the Mac starts an agent that merges upstream main into fork main through a pull request and resolves the conflicts.
+- **[Fork merge](docs/fork/operations.md#fork-merge):** every 6 hours, a T3 task on the Mac starts an agent that merges upstream main into fork main through a pull request and resolves the conflicts.
 - **[Fork CI](docs/fork/operations.md#fork-ci):** runs on each push and pull request to main; branch protection requires "Fork CI result".
 - **[Repair agent](docs/fork/operations.md#repair-agent):** a failed Fork Release or Fork CI run on main calls an agent on the VPS, which repairs it with the scripts of the [fork-repair skill](.agents/skills/fork-repair/SKILL.md).
 

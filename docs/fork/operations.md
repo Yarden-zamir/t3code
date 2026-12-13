@@ -11,7 +11,7 @@ The fork disables every upstream workflow, because they need upstream's runners 
 
 ### Fork merge
 
-The T3 task "Fork merge" on the Mac, project "t3code fork", starts the merge agent every 2 hours. The agent merges `pingdotgg/t3code` main into fork main through a pull request. No workflow merges upstream. The agent rules are in [Merge agent](../fork-agents.md#merge-agent).
+The T3 task "Fork merge" on the Mac, project "t3code fork", starts the merge agent every 6 hours. The agent merges `pingdotgg/t3code` main into fork main through a pull request. No workflow merges upstream. The agent rules are in [Merge agent](../fork-agents.md#merge-agent).
 
 - The agent works in a `fork-sync/` worktree from `worktree.py create sync` of the [fork-repair skill](../../.agents/skills/fork-repair/SKILL.md). It merges upstream main, then the new heads of the [adopted upstream pull requests](#adopted-upstream-pull-requests), and resolves each conflict itself.
 - It runs `checks.py` and `fork_tests.py` of the skill. `checks.py` runs `vp run check` (format, lint and type errors of the whole workspace), the migration check, the adopted pull request check and the i18n catalog check. Then it runs knip and lists the active upstream workflows.
