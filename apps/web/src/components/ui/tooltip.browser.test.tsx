@@ -67,23 +67,29 @@ it.each([
       </TooltipScrollDismissArea>,
     );
     const trigger = screen.getByRole("button", { name: "Timeline action" });
+    const description = page.getByText("Description");
     if (c.focus === "mouse") {
       // A press closes the tooltip; hovering again reopens it with mouse focus kept.
       await userEvent.click(trigger);
       await userEvent.unhover(trigger);
     } else {
       await userEvent.keyboard("{Tab}");
+      await expect.element(description).toBeVisible();
     }
     await userEvent.hover(trigger);
     await expect.element(trigger).toHaveFocus();
-    await expect.element(page.getByText("Description")).toBeVisible();
+    await expect.element(description).toBeVisible();
 
     // One pixel keeps the pointer over the trigger, so only the scroll can close it.
     screen.getByTestId("timeline").element().scrollTop = 1;
     await vi.waitFor(() => expect(onScroll).toHaveBeenCalledOnce());
 
-    if (c.keptOpen) await expect.element(page.getByText("Description")).toBeVisible();
-    else await expect.element(page.getByText("Description")).not.toBeInTheDocument();
+    if (c.keptOpen) {
+      await expect.element(description).toBeVisible();
+      await userEvent.keyboard("{Escape}");
+    }
+    await expect.element(description).not.toBeInTheDocument();
+    await expect.element(trigger).toHaveFocus();
   },
 );
 

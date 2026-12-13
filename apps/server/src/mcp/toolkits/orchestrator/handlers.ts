@@ -80,7 +80,7 @@ const handlers = {
     Effect.gen(function* () {
       const { scope, threads } = yield* readCaller();
       const caller = yield* McpInvocationContext.requireThreadScope(scope, "t3_background_wait");
-      return yield* threads
+      const result = yield* threads
         .awaitBackgroundTasks({
           threadId: caller.thread.threadId,
           taskIds: input.taskIds,
@@ -92,13 +92,15 @@ const handlers = {
             const failure = new OrchestratorMcpFailure({
               code:
                 cause.reason === "unmatched"
-                  ? "task_not_found"
+                  ? cause.unmatchedKind === "finished"
+                    ? "task_finished"
+                    : "task_not_found"
                   : cause.reason === "unsupported" || cause.reason === "user_action_unsupported"
                     ? "invalid_request"
                     : "orchestration_error",
               message: cause.message,
             });
-            // The agent reads one failure; analytics also learns whether the id was ever a task.
+            // Keep the existing analytics codes across the change to the agent-facing error.
             return cause.unmatchedKind === undefined
               ? failure
               : Object.defineProperty(failure, ToolFailures.FailureCode, {
@@ -106,6 +108,11 @@ const handlers = {
                 });
           }),
         );
+      if (input.waiting === false || result.unmatched.length > 0) return result;
+      return {
+        ...result,
+        next: "Wait registered. Do not repeat this call or poll. End your turn when other work is done. T3 wakes you.",
+      };
     }),
   ),
   schedule_task: McpToolAccess.either(

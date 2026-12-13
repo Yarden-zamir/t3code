@@ -98,13 +98,13 @@ def main() -> None:
         "--exclude", action="append", default=[], metavar="PREFIX", help="skip files under this path prefix (repeatable)"
     )
     parser.add_argument(
-        "--from-chunk", type=int, default=1, metavar="N", help="start at chunk N, after a run that stopped"
+        "--from-chunk", type=int, metavar="N", help="start at chunk N, after a run that stopped"
     )
     parser.add_argument("--dry-run", action="store_true", help="print the files and chunks only")
     args = parser.parse_args()
     if args.chunk < 1:
         common.fail("--chunk must be at least 1")
-    if args.from_chunk < 1:
+    if args.from_chunk is not None and args.from_chunk < 1:
         common.fail("--from-chunk must be at least 1")
 
     root = common.repo_root()
@@ -125,6 +125,9 @@ def main() -> None:
         common.fail(f"test files not found: {', '.join(missing)}")
 
     chunks = make_chunks(files, args.chunk)
+    if args.from_chunk is not None and args.from_chunk > len(chunks):
+        common.fail(f"--from-chunk {args.from_chunk} exceeds the last chunk ({len(chunks)})")
+    start = args.from_chunk or 1
     print(f"{len(files)} fork test files ({source}), {len(chunks)} chunks of at most {args.chunk}.")
     if not files:
         return
@@ -150,7 +153,7 @@ def main() -> None:
         return code
 
     for index, chunk in enumerate(chunks, 1):
-        if index < args.from_chunk:
+        if index < start:
             continue
         code = run(chunk, str(index))
         if code == 0:
@@ -165,8 +168,8 @@ def main() -> None:
 
     if not failed:
         scope = (
-            f"Chunks {args.from_chunk} to {len(chunks)}"
-            if args.from_chunk > 1
+            f"Chunks {start} to {len(chunks)}"
+            if start > 1
             else f"All {len(files)} fork test files"
         )
         print(f"{scope} passed. Logs: {logs}")

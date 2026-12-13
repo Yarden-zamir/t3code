@@ -1,6 +1,7 @@
 import {
   applyTerminalAttachStreamEvent,
   EMPTY_TERMINAL_SESSION_STATE,
+  type KnownTerminalSessionTarget,
 } from "@t3tools/client-runtime/state/terminal";
 import {
   EnvironmentId,
@@ -14,22 +15,31 @@ import {
 import { Cause } from "effect";
 import { compileResolvedKeybindingsConfig, DEFAULT_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { Atom, AsyncResult } from "effect/reactivity";
-import type { GhosttyTerminalSurfaceOptions } from "~/terminal/ghostty/surface";
+import type {
+  GhosttyTerminalSurface,
+  GhosttyTerminalSurfaceOptions,
+} from "~/terminal/ghostty/surface";
 import { AppAtomRegistryProvider, appAtomRegistry } from "../rpc/atomRegistry";
 import { useRightPanelStore } from "../rightPanelStore";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { extractTerminalLinks } from "../terminal-links";
 import { expect, it, vi } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render } from "../../test/render";
+import "~/index.css";
+import { PersistentThreadTerminalDrawer } from "./PersistentThreadTerminals";
 import ThreadTerminalDrawer from "./ThreadTerminalDrawer";
+
+type TestTerminal = ScopedThreadRef & { readonly terminalId?: string };
 
 const fixture = vi.hoisted(() => ({
   statusByThreadId: new Map<string, "starting" | "running" | "exited">(),
   supportsConditionalWrites: true,
+  realSurfaces: null as Array<Promise<GhosttyTerminalSurface>> | null,
   pendingSurfaces: [] as Array<() => void>,
   typeIntoSurface: null as ((data: string) => void) | null,
   pressKey: null as ((event: KeyboardEvent) => boolean) | null,
-  writes: [] as Array<{ threadId: string; data: string; expectedPid?: number }>,
+  writes: [] as Array<KnownTerminalSessionTarget & { data: string; expectedPid?: number }>,
   writeFramings: [] as Array<{
     plainWrite?: "start" | "continue" | "end" | "abort";
     bracketedPaste?: "start" | "continue" | "end" | "abort";
@@ -50,9 +60,9 @@ const fixture = vi.hoisted(() => ({
     _generation?: number,
     _error?: string | null,
   ) => {},
-  setPendingSession: (_thread: ScopedThreadRef) => {},
+  setPendingSession: (_thread: TestTerminal) => {},
   sessionEvent: (
-    _thread: ScopedThreadRef,
+    _thread: TestTerminal,
     _type: "snapshot" | "restarted" | "closed" | "output",
     _pid = 123,
     _options?: {
@@ -106,10 +116,17 @@ const createFakeSurface = (): object =>
         key === "then" ? undefined : key in target ? Reflect.get(target, key) : () => undefined,
     },
   );
-vi.mock("~/terminal/ghostty/surface", () => ({
+vi.mock("~/terminal/ghostty/surface", (importOriginal) => ({
   GhosttyTerminalSurface: {
-    create: (mount: HTMLElement, options: GhosttyTerminalSurfaceOptions) =>
-      new Promise((resolve) => {
+    create: (mount: HTMLElement, options: GhosttyTerminalSurfaceOptions) => {
+      if (fixture.realSurfaces) {
+        const surface = importOriginal<typeof import("~/terminal/ghostty/surface")>().then(
+          ({ GhosttyTerminalSurface }) => GhosttyTerminalSurface.create(mount, options),
+        );
+        fixture.realSurfaces.push(surface);
+        return surface;
+      }
+      return new Promise((resolve) => {
         fixture.surfaceOptions.push(options);
         fixture.surfaceMounts.push(mount);
         fixture.pendingSurfaces.push(() => {
@@ -117,15 +134,16 @@ vi.mock("~/terminal/ghostty/surface", () => ({
           fixture.pressKey = options.beforeKey ?? null;
           resolve(createFakeSurface());
         });
-      }),
+      });
+    },
   },
 }));
 vi.mock("../state/terminalSessions", async () => {
   const Atom = await import("effect/reactivity/Atom");
   // A strong map, not Atom.family: a family holds weakly, so a GC could hand setSession a new atom.
-  const summary = (threadId: ThreadId, pid: number) => ({
+  const summary = (threadId: ThreadId, pid: number, terminalId = "term-1") => ({
     threadId,
-    terminalId: "term-1",
+    terminalId,
     cwd: "/repo",
     worktreePath: null,
     status: "running" as const,
@@ -136,20 +154,23 @@ vi.mock("../state/terminalSessions", async () => {
     label: "Terminal 1",
     updatedAt: "2026-11-15T00:00:00.000Z",
   });
-  const makeSession = (threadId: ThreadId) =>
+  const makeSession = (threadId: ThreadId, terminalId: string) =>
     Atom.make<typeof EMPTY_TERMINAL_SESSION_STATE>({
       ...EMPTY_TERMINAL_SESSION_STATE,
-      summary: summary(threadId, 123),
+      summary: summary(threadId, 123, terminalId),
       pid: 123,
       supportsConditionalWrites: fixture.supportsConditionalWrites,
       status: fixture.statusByThreadId.get(threadId) ?? "closed",
       version: 1,
     }).pipe(Atom.keepAlive);
   let sessions = new Map<string, ReturnType<typeof makeSession>>();
-  let pendingSnapshots = new Map<string, typeof EMPTY_TERMINAL_SESSION_STATE>();
-  const session = (environmentId: EnvironmentId, threadId: ThreadId) => {
-    const key = JSON.stringify([environmentId, threadId]);
-    const atom = sessions.get(key) ?? makeSession(threadId);
+  let pendingSnapshots = new Map<
+    ReturnType<typeof makeSession>,
+    typeof EMPTY_TERMINAL_SESSION_STATE
+  >();
+  const session = ({ environmentId, threadId, terminalId = "term-1" }: TestTerminal) => {
+    const key = JSON.stringify([environmentId, threadId, terminalId]);
+    const atom = sessions.get(key) ?? makeSession(threadId, terminalId);
     sessions.set(key, atom);
     return atom;
   };
@@ -169,7 +190,7 @@ vi.mock("../state/terminalSessions", async () => {
       AsyncResult.waiting(AsyncResult.success([summary(thread.threadId, pid)])),
     );
   fixture.setSession = (thread, status, version, generation, error = null) => {
-    appAtomRegistry.set(session(thread.environmentId, thread.threadId), {
+    appAtomRegistry.set(session(thread), {
       ...EMPTY_TERMINAL_SESSION_STATE,
       status,
       version,
@@ -180,10 +201,9 @@ vi.mock("../state/terminalSessions", async () => {
     });
   };
   fixture.setPendingSession = (thread) => {
-    const key = JSON.stringify([thread.environmentId, thread.threadId]);
-    const atom = session(thread.environmentId, thread.threadId);
+    const atom = session(thread);
     const current = appAtomRegistry.get(atom);
-    if (current.version > 0) pendingSnapshots.set(key, current);
+    if (current.version > 0) pendingSnapshots.set(atom, current);
     appAtomRegistry.set(atom, {
       ...EMPTY_TERMINAL_SESSION_STATE,
       status: "running",
@@ -192,15 +212,15 @@ vi.mock("../state/terminalSessions", async () => {
   };
   // oxlint-disable-next-line typescript/no-useless-default-assignment -- the fixture's declared sessionEvent signature makes pid optional, so the implementation keeps the same default
   fixture.sessionEvent = (thread, type, pid = 123, options = {}) => {
-    const key = JSON.stringify([thread.environmentId, thread.threadId]);
-    const atom = session(thread.environmentId, thread.threadId);
-    const current = pendingSnapshots.get(key) ?? appAtomRegistry.get(atom);
-    pendingSnapshots.delete(key);
+    const atom = session(thread);
+    const terminalId = thread.terminalId ?? "term-1";
+    const current = pendingSnapshots.get(atom) ?? appAtomRegistry.get(atom);
+    pendingSnapshots.delete(atom);
     appAtomRegistry.set(atom, {
       ...current,
       ...applyTerminalAttachStreamEvent(current, {
         threadId: thread.threadId,
-        terminalId: "term-1",
+        terminalId,
         ...(type === "closed"
           ? { type }
           : type === "output"
@@ -213,7 +233,7 @@ vi.mock("../state/terminalSessions", async () => {
                 type,
                 snapshot: {
                   threadId: thread.threadId,
-                  terminalId: "term-1",
+                  terminalId,
                   cwd: "/repo",
                   worktreePath: null,
                   status: "running",
@@ -240,10 +260,23 @@ vi.mock("../state/terminalSessions", async () => {
     });
   };
   return {
-    attachedTerminalSessionAtom: (environmentId: EnvironmentId, terminal: { threadId: ThreadId }) =>
-      session(environmentId, terminal.threadId),
+    useKnownTerminalSessions: () => [],
+    useTerminalDrawerSessions: () => null,
+    attachedTerminalSessionAtom: (
+      environmentId: EnvironmentId,
+      terminal: { threadId: ThreadId; terminalId: string },
+    ) => session({ environmentId, ...terminal }),
   };
 });
+vi.mock("../state/entities", () => ({
+  useQuietThreadShell: () => null,
+  useProject: () => ({ workspaceRoot: "/repo" }),
+}));
+vi.mock("../composerDraftStore", () => ({ useComposerDraftStore: () => null }));
+vi.mock("./ChatView.logic", () => ({ resolveTerminalWorktreePath: () => null }));
+vi.mock("./terminal/useForkMoveTerminalToThread", () => ({
+  useForkMoveTerminalToThread: () => undefined,
+}));
 vi.mock("../state/session", () => ({
   useEnvironmentScope: () => true,
   readEnvironmentScope: () => true,
@@ -252,8 +285,10 @@ vi.mock("../state/use-atom-command", () => ({
   useAtomCommand:
     (command: object) =>
     async (args: {
+      environmentId: EnvironmentId;
       input: {
-        threadId: string;
+        threadId: ThreadId;
+        terminalId: string;
         data?: string;
         expectedPid?: number;
         plainWrite?: "start" | "continue" | "end" | "abort";
@@ -264,7 +299,9 @@ vi.mock("../state/use-atom-command", () => ({
       if (args.input.data !== undefined) {
         const { threadId, data, expectedPid, plainWrite, bracketedPaste } = args.input;
         fixture.writes.push({
+          environmentId: args.environmentId,
           threadId,
+          terminalId: args.input.terminalId,
           data,
           ...(expectedPid === undefined ? {} : { expectedPid }),
         });
@@ -391,6 +428,7 @@ function setup(originalStatus: "starting" | "running" | "exited" = "exited") {
     [original.threadId, originalStatus],
     [other.threadId, "running"],
   ]);
+  fixture.realSurfaces = null;
   fixture.pendingSurfaces = [];
   fixture.typeIntoSurface = null;
   fixture.pressKey = null;
@@ -410,6 +448,90 @@ function setup(originalStatus: "starting" | "running" | "exited" = "exited") {
   useTerminalUiStateStore.setState(useTerminalUiStateStore.getInitialState());
   return { original, other };
 }
+
+it("routes input to the focused split through output, reconnect and close", async () => {
+  const { other: threadRef } = setup();
+  const first = { ...threadRef, terminalId: "term-1" };
+  const second = { ...threadRef, terminalId: "term-2" };
+  const store = useTerminalUiStateStore.getState();
+  store.newTerminal(threadRef, first.terminalId);
+  store.splitTerminal(threadRef, second.terminalId);
+  fixture.sessionEvent(first, "snapshot", 123, {
+    history: "ready",
+    sessionGeneration: "gen-1",
+    sequence: 1,
+    cols: 40,
+    rows: 4,
+  });
+  fixture.sessionEvent(second, "snapshot", 456, { history: "build" });
+
+  const surfaces: Array<Promise<GhosttyTerminalSurface>> = [];
+  fixture.realSurfaces = surfaces;
+  await using screen = await render(
+    <PersistentThreadTerminalDrawer
+      threadRef={threadRef}
+      threadId={threadRef.threadId}
+      active
+      composerHeight={0}
+      launchContext={null}
+      splitShortcutLabel={undefined}
+      splitVerticalShortcutLabel={undefined}
+      newShortcutLabel={undefined}
+      closeShortcutLabel={undefined}
+      keybindings={[]}
+    />,
+  );
+  await vi.waitFor(() => expect(surfaces).toHaveLength(2));
+  const [left, right] = await act(() => Promise.all([surfaces[0]!, surfaces[1]!]));
+  await screen.getByRole("button", { name: "Terminal 1", exact: true }).click();
+  expect(document.activeElement).toBe(left.input);
+  await userEvent.keyboard("a");
+  left.selectAll();
+  expect(left.getSelection().trim()).toBe("ready");
+
+  await act(() => {
+    fixture.setPendingSession(first);
+    fixture.sessionEvent(second, "output", 456, { data: " log" });
+  });
+  expect(left.getSelection().trim()).toBe("ready");
+  expect(document.activeElement).toBe(left.input);
+  await userEvent.keyboard("b");
+  expect(fixture.writes).toEqual([{ ...first, data: "a" }]);
+
+  await act(() => {
+    fixture.sessionEvent(first, "snapshot", 123, {
+      history: "\rbusy!",
+      incremental: true,
+      sessionGeneration: "gen-1",
+      sequence: 2,
+    });
+  });
+  expect(document.activeElement).toBe(left.input);
+  expect(left.hasSelection()).toBe(false);
+  expect(left.findMatches("busy!")).toHaveLength(1);
+  await userEvent.keyboard("c");
+
+  {
+    using _timers = fakeTimers();
+    await act(() => {
+      fixture.sessionEvent(first, "closed");
+      fixture.sessionEvent(second, "output", 456, { data: " done" });
+    });
+    await act(() => {
+      vi.advanceTimersByTime(0);
+    });
+  }
+  expect(left.input.isConnected).toBe(false);
+  expect(document.activeElement).toBe(right.input);
+  right.selectAll();
+  expect(right.getSelection().trim()).toBe("build log done");
+  await userEvent.keyboard("d");
+  expect(fixture.writes).toEqual([
+    { ...first, data: "a" },
+    { ...first, data: "c" },
+    { ...second, data: "d" },
+  ]);
+});
 
 it("closes an exited terminal on its own thread after navigating to one reusing its ID", async () => {
   const { original, other } = setup();
