@@ -356,6 +356,7 @@ export function buildReviewSubmission(input: {
 }
 
 export interface GitHubPullRequestListItem {
+  readonly nodeId?: string;
   readonly stack?: PullRequestStackMembership;
   readonly number: number;
   readonly title: string;
@@ -499,7 +500,7 @@ function toState(raw: {
   return "open";
 }
 
-function toMergeability(value: string | null | undefined): PullRequestMergeability {
+export function toMergeability(value: string | null | undefined): PullRequestMergeability {
   switch (value?.trim().toUpperCase()) {
     case "MERGEABLE":
       return "mergeable";
@@ -967,6 +968,7 @@ function toRow(
   );
   return {
     item: {
+      nodeId: node.id,
       ...toListItem({
         ...node,
         latestReviews: nodesOf(node.latestReviews),
