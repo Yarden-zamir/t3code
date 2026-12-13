@@ -3301,8 +3301,8 @@ type ClaudeHttpMcpServer = Extract<
 >;
 
 /**
- * The CLI reads a pre-registered OAuth client from `oauth` (`claude mcp add --client-id` writes
- * the same shape), though the SDK's config type does not list it yet.
+ * The CLI reads `oauth` as `claude mcp add --client-id` and `--callback-port` write it, though the
+ * SDK's config type does not list it yet. Without a client ID it registers a client itself.
  */
 function claudeHttpMcpServer(transport: Extract<ResolvedMcpServer["transport"], { type: "http" }>) {
   const { oauth } = transport;
@@ -3314,7 +3314,7 @@ function claudeHttpMcpServer(transport: Extract<ResolvedMcpServer["transport"], 
       ? {}
       : {
           oauth: {
-            clientId: oauth.clientId,
+            ...(oauth.clientId === undefined ? {} : { clientId: oauth.clientId }),
             ...(oauth.callbackPort === undefined ? {} : { callbackPort: oauth.callbackPort }),
             ...(oauth.scopes === undefined ? {} : { scopes: oauth.scopes }),
             ...(oauth.clientSecret?.value ? { clientSecret: oauth.clientSecret.value } : {}),

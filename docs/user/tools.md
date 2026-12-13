@@ -11,7 +11,10 @@ Agent sessions get the change when they next start.
 Antigravity and fx load from their own config files on that environment. **Add** copies one
 into T3 Code's list, so every agent gets it. `${NAME}` references come along; keys and other values
 written into the agent's config don't, so the form asks for them again. T3 Code never changes those
-files. A server that signs in with OAuth needs signing in again in T3 Code.
+files. A server's `oauth` settings (client ID, redirect port, scopes) come along too, but not a
+client secret written into the file, and Claude Code keeps its own secrets out of the file. A server
+that signs in with OAuth needs signing in again in T3 Code. When agents name the same server with
+different settings, each version is listed so you can pick one.
 
 If the file isn't valid JSON or holds a value T3 Code can't read, T3 Code runs on default settings
 until the file is fixed. The server log says what it couldn't read.
@@ -67,8 +70,10 @@ agent like any other key:
 ```
 
 Some clients only accept one fixed sign-in redirect, `http://localhost:<port>/callback`. Set that
-port as `callbackPort` under `oauth`, or as **Redirect port** in Settings → Tools. Slack, which uses
-the client ID of Claude's Slack plugin, needs `"callbackPort": 3118`:
+port as `callbackPort` under `oauth`, or as **Redirect port** in Settings → Tools. It also works
+without a `clientId`, for a server that lets T3 Code register its own client but only with that
+redirect: `"oauth": { "callbackPort": 3118 }`. Slack, which uses the client ID of Claude's Slack
+plugin, needs `"callbackPort": 3118`:
 
 ```json
 {
@@ -90,7 +95,7 @@ from the address bar and paste it into T3 Code to finish signing in.
 
 With **Settings → Labs → MCP gateway** on, T3 Code signs in to such servers itself, and every agent
 that gets your servers reaches them through T3 Code, which keeps the sign-in out of the agent's
-config. With it off, only Claude and Codex use `oauth`, only Claude uses `callbackPort` and `scopes`, and other
+config. With it off, only Claude and Codex use `clientId`, only Claude uses `callbackPort` and `scopes`, and other
 agents connect without it.
 
 Set `"enabled": false` on a server to switch it off without removing it. The names `t3-code` and

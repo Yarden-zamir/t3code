@@ -212,7 +212,7 @@ const grantMatches = (
 ) => {
   const configured = configuredOAuth(server);
   if (!tokenEndpointTrusted(server, grant.issuer, grant.tokenEndpoint)) return false;
-  if (grant.configuredClient !== true) return configured === undefined;
+  if (grant.configuredClient !== true) return configured?.clientId === undefined;
   return configured?.clientId === grant.clientId && configuredIssuerAllowed(server, grant.issuer);
 };
 

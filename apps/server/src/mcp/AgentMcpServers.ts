@@ -6,6 +6,7 @@ import {
   ProviderDriverKind,
   type AgentMcpServer,
   type AgentMcpServerSource,
+  McpOAuthCallbackPort,
   McpServerTransport,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -73,9 +74,46 @@ const JSON_ENTRY_KEYS = new Set([
   "serverUrl",
   "httpUrl",
   "headers",
+  "oauth",
   "disabled",
   "enabled",
 ]);
+
+const isCallbackPort = Schema.is(McpOAuthCallbackPort);
+
+/**
+ * Claude Code's `oauth`, as `claude mcp add --client-id --callback-port` writes it. A secret,
+ * issuer or token endpoint comes along only with the client it belongs to, and a written secret
+ * stays behind like other written values. Every setting left out is named.
+ */
+function oauthOf(oauth: unknown, dropped: Array<string>) {
+  if (!isRecord(oauth)) {
+    if (oauth !== undefined) dropped.push("oauth");
+    return undefined;
+  }
+  const text = (key: string) => stringOf(oauth[key])?.trim() || undefined;
+  const clientId = text("clientId");
+  const secret = text("clientSecret");
+  const kept = Object.fromEntries(
+    Object.entries({
+      ...(clientId === undefined
+        ? {}
+        : {
+            clientId,
+            issuer: text("issuer"),
+            tokenEndpoint: text("tokenEndpoint"),
+            clientSecret:
+              secret !== undefined && REFERENCE.test(secret)
+                ? { value: secret, sensitive: false }
+                : undefined,
+          }),
+      callbackPort: isCallbackPort(oauth.callbackPort) ? oauth.callbackPort : undefined,
+      scopes: text("scopes"),
+    }).filter(([, value]) => value !== undefined),
+  );
+  dropped.push(...Object.keys(oauth).flatMap((key) => (key in kept ? [] : [`oauth.${key}`])));
+  return Object.keys(kept).length === 0 ? undefined : kept;
+}
 
 function jsonEntry(name: string, entry: unknown, project?: string): FoundMcpServer | undefined {
   if (!isRecord(entry)) return undefined;
@@ -93,6 +131,7 @@ function jsonEntry(name: string, entry: unknown, project?: string): FoundMcpServ
     const args = Array.isArray(entry.args)
       ? entry.args.filter((arg) => typeof arg === "string")
       : [];
+    if (entry.oauth !== undefined) dropped.push("oauth");
     return found(
       name,
       { type: "stdio", command, args, env: variables(entry.env, valuesToEnter) },
@@ -103,7 +142,12 @@ function jsonEntry(name: string, entry: unknown, project?: string): FoundMcpServ
   if (url === undefined) return undefined;
   if (entry.type === "sse") return found(name, undefined, { ...common, unsupported: "sse" });
   const headers = variables(entry.headers, valuesToEnter, (header) => `${header} header`);
-  return found(name, { type: "http", url, headers }, common);
+  const oauth = oauthOf(entry.oauth, dropped);
+  return found(
+    name,
+    { type: "http", url, headers, ...(oauth === undefined ? {} : { oauth }) },
+    common,
+  );
 }
 
 function jsonServers(servers: unknown, project?: string): ReadonlyArray<FoundMcpServer> {
@@ -262,11 +306,24 @@ function sameServerKey({ name, transport, unsupported }: Omit<FoundMcpServer, "d
   const values = transport.type === "stdio" ? transport.env : transport.headers;
   // Length-prefixed, so arguments that join to the same command line stay apart.
   const exact = (text: string) => `${text.length}:${text}`;
+  const oauth = transport.type === "http" ? transport.oauth : undefined;
   return [
     name,
     transport.type,
     ...(transport.type === "stdio" ? [transport.command, ...transport.args] : [transport.url]),
     ...values.flatMap(({ name: key, value }) => [key, value]),
+    // Sign-in settings that differ make two servers to choose between, not one.
+    ...(oauth === undefined
+      ? []
+      : [
+          "oauth",
+          oauth.clientId ?? "",
+          oauth.issuer ?? "",
+          oauth.tokenEndpoint ?? "",
+          String(oauth.callbackPort ?? ""),
+          oauth.scopes ?? "",
+          oauth.clientSecret?.value ?? "",
+        ]),
   ]
     .map(exact)
     .join("");

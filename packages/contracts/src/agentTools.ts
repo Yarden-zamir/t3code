@@ -70,11 +70,13 @@ export const McpOAuthCallbackPort = Schema.Int.check(
 );
 
 /**
- * A client the user registered with the server's OAuth provider, for servers such as Google's
- * that don't let a client register itself. Its secret is kept like a variable's value.
+ * How T3 signs in to an HTTP server. `clientId` is a client the user registered with the server's
+ * OAuth provider, for servers such as Google's that don't let a client register itself; without
+ * it T3 registers one itself, still with the fixed redirect and scopes set here. Its secret is
+ * kept like a variable's value.
  */
 export const McpServerOAuth = Schema.Struct({
-  clientId: TrimmedNonEmptyString,
+  clientId: Schema.optionalKey(TrimmedNonEmptyString),
   /**
    * The authorization server this client belongs to. Without it, a client with a secret signs in
    * only at the MCP server's own origin, so a discovery document can't send the secret elsewhere.
@@ -104,7 +106,18 @@ export const McpServerOAuth = Schema.Struct({
       storedAs: Schema.optionalKey(Schema.Struct({ server: TrimmedNonEmptyString })),
     }),
   ),
-});
+}).check(
+  // A secret, issuer or token endpoint belongs to a registered client; a self-registered one
+  // gets its secret from the issuer it signed in at.
+  Schema.makeFilter(
+    (oauth) =>
+      oauth.clientId !== undefined ||
+      (oauth.clientSecret === undefined &&
+        oauth.issuer === undefined &&
+        oauth.tokenEndpoint === undefined),
+    { expected: "a clientId with clientSecret, issuer or tokenEndpoint" },
+  ),
+);
 export type McpServerOAuth = typeof McpServerOAuth.Type;
 
 export const McpHttpTransport = Schema.Struct({
