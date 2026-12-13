@@ -40,6 +40,7 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 - **[Changelog](docs/fork/features.md#changelog):** a timeline of fork releases, upstream commits and the open pull request of the merge agent.
 - **[Local deploy](docs/fork/operations.md#deploy-a-local-build):** `scripts/fork-deploy-local.sh` deploys this checkout to a headless Linux server or to the Mac app.
 - **[Central build caches](docs/fork/features.md#central-build-caches):** opt-in Vite caches and Android app outputs outside checkouts, with central-only pruning.
+- **[Machine checks in t3 doctor](docs/fork/features.md#machine-checks-in-t3-doctor):** `t3 doctor` names conflicting `service.env` keys, missing provider executables, broken scheduled task dependencies and wrong file owners, with a fix for each.
 - **[Fork merge](docs/fork/operations.md#fork-merge):** every 6 hours, a T3 task on the Mac starts an agent that merges upstream main into fork main through a pull request and resolves the conflicts.
 - **[Fork CI](docs/fork/operations.md#fork-ci):** runs on each push and pull request to main; branch protection requires "Fork CI result".
 - **[Repair agent](docs/fork/operations.md#repair-agent):** a failed Fork Release or Fork CI run on main calls an agent on the VPS, which repairs it with the scripts of the [fork-repair skill](.agents/skills/fork-repair/SKILL.md).

@@ -332,7 +332,7 @@ async function pathExists(target: string): Promise<boolean> {
   }
 }
 
-const MANAGED_SERVICE_ENV_NAMES = new Set([
+export const MANAGED_SERVICE_ENV_NAMES: ReadonlySet<string> = new Set([
   "PATH",
   "T3CODE_HOME",
   "T3_BOOT_SERVICE_UNIT",

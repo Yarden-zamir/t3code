@@ -271,6 +271,15 @@ Local builds can keep their disposable Vite caches and Android app outputs outsi
 - **Works on:** local web, server, desktop and marketing Vite tools, shared-client tests, and Android prebuilds. Each canonical checkout path has its own SHA-256 key. APKs remain at `apps/mobile/android/app/build/outputs/apk` through a link.
 - **Limits:** existing local outputs are not moved or deleted. Enable before a clean Android prebuild. Root Android outputs, dependency codegen and `.cxx` stay in place. Disabling the variable does not remove an existing link; the next clean prebuild restores the normal layout. `node scripts/fork-build-cache-prune.ts --dry-run` previews central-only cleanup, with 14 days as the default age. See [operations](operations.md#central-build-caches).
 
+### Machine checks in t3 doctor
+
+`t3 doctor` lists setup problems of the machine before its database report, each with a fix. It only reads; `--fix` does not change them.
+
+- **Setting:** none. The checks only print, so they always run.
+- **Works on:** the `t3` CLI on macOS, Linux and Windows. Windows skips the file owner and mode checks.
+- **Checks:** `service.env` keys that repeat, that the service ignores, or that conflict (`T3CODE_HOST` with `T3CODE_LAN`), and its mode; the `binaryPath` or `commandPath` of each enabled provider instance; enabled scheduled tasks whose project, folder, thread or provider instance is gone or off; root, and T3 files of another user or without write access. User docs: [Check the machine setup](../user/background-service.md#check-the-machine-setup).
+- **Limits:** the check uses the shell environment, the instance’s overrides and T3’s CLI install folders. The service may have a different `PATH`. A task that follows the project default model gets no provider check. Gate scripts are not checked. It reads no remote machine and no kitshn state. Revisit when the service `PATH` is readable from the CLI.
+
 ### Maintainer tools
 
 These README lines are maintainer procedures:
