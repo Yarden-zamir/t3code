@@ -71,6 +71,7 @@ import { DocumentText } from "./DocumentText.ts";
 import { EnvironmentThemeService } from "../environmentTheme.ts";
 import { ProviderRegistry } from "./ProviderRegistry.ts";
 import budget from "./agentContextBudget.json" with { type: "json" };
+import forkBudget from "./agentContextBudget.fork.json" with { type: "json" };
 
 // Registration only stores tool definitions, so the handlers' services are never called.
 const toolHandlerServices = Layer.mergeAll(
@@ -217,9 +218,15 @@ it.effect("agent context matches the committed budget", () =>
       ),
     };
 
+    // Fork: agentContextBudget.json stays upstream's, so upstream merges take it without a
+    // conflict. agentContextBudget.fork.json holds what the fork adds to each value.
+    const upstream: Record<string, number> = budget;
+    const forkShare = Object.fromEntries(
+      Object.entries(measured).map(([key, bytes]) => [key, bytes - (upstream[key] ?? 0)]),
+    );
     expect(
-      measured,
-      "Set agentContextBudget.json to the measured values. Before you cut text to fit, run the evals that cover it (evals/README.md).",
-    ).toEqual(budget);
+      forkShare,
+      "Set agentContextBudget.fork.json to these values: the measured context minus upstream's agentContextBudget.json. Never edit agentContextBudget.json. Before you cut text to fit, run the evals that cover it (evals/README.md).",
+    ).toEqual(forkBudget);
   }).pipe(Effect.provide(layerAdvertisedTools)),
 );

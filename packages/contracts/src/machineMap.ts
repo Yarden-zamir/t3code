@@ -16,12 +16,8 @@ import {
   AuthStandardClientScopes,
   AuthTerminalReadScope,
 } from "./auth.ts";
-import { NonNegativeInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { TrimmedNonEmptyString } from "./baseSchemas.ts";
 import type { ClientSettings, ServerSettings } from "./settings.ts";
-
-/** An ISO 8601 time, for example `2026-10-13T08:00:00.000Z`. */
-export const MapTime = TrimmedNonEmptyString;
-export type MapTime = typeof MapTime.Type;
 
 export const MachineId = TrimmedNonEmptyString.pipe(Schema.brand("MachineId"));
 export type MachineId = typeof MachineId.Type;
@@ -184,19 +180,7 @@ export const withoutMachineLocalSettings = (
 ): SettingValues =>
   Object.fromEntries(Object.entries(values).filter(([key]) => !isMachineLocalSetting(scope, key)));
 
-/** Who made a change or sent a command (MM-702). */
-export const MapActor = Schema.Union([
-  Schema.TaggedStruct("owner", { email: TrimmedNonEmptyString, device: Schema.String }),
-  Schema.TaggedStruct("agent", {
-    machineId: MachineId,
-    threadId: Schema.NullOr(Schema.String),
-    threadTitle: Schema.NullOr(Schema.String),
-  }),
-  Schema.TaggedStruct("portal", { reason: TrimmedNonEmptyString }),
-]);
-export type MapActor = typeof MapActor.Type;
-
-/** MM-501. `rotateToken` is not here: the portal sends it as its own message. */
+/** MM-501: a command that this machine runs for a kitshn op. */
 export const MachineCommandInput = Schema.Union([
   Schema.TaggedStruct("restartServer", {}).annotate({
     description: "Restart the T3 server. Its supervisor starts it again. Running agent turns stop.",
@@ -257,107 +241,9 @@ export const MachineCommandInput = Schema.Union([
     description:
       "Collect versions, recent errors, processes and resource use. The bundle is the command result.",
   }),
-  Schema.TaggedStruct("testArrow", {
-    to: MachineId.annotate({ description: "Target machine id of the arrow to test." }),
-  }).annotate({
-    description:
-      "Connect from the machine to the machine id `to` and report reachability, round trip time and scopes.",
-  }),
 ]);
 export type MachineCommandInput = typeof MachineCommandInput.Type;
 export type MachineCommandKind = MachineCommandInput["_tag"];
-
-export const MachineCommandKindSchema = Schema.Literals([
-  "restartServer",
-  "installUpdate",
-  "stopAllAgents",
-  "pauseScheduledTasks",
-  "resumeScheduledTasks",
-  "setScheduledTaskEnabled",
-  "runScheduledTask",
-  "reloadWindows",
-  "startThread",
-  "revokeClient",
-  "collectDiagnostics",
-  "testArrow",
-]);
-
-/** MM-605. */
-export const CommandDelivery = Schema.Literals(["online", "idle"]);
-export type CommandDelivery = typeof CommandDelivery.Type;
-
-export const CommandStatus = Schema.Literals([
-  "queued",
-  "delivered",
-  "succeeded",
-  "failed",
-  "expired",
-  "cancelled",
-]);
-export type CommandStatus = typeof CommandStatus.Type;
-
-export const MachineCommand = Schema.Struct({
-  id: TrimmedNonEmptyString,
-  machineId: MachineId,
-  input: MachineCommandInput,
-  delivery: CommandDelivery,
-  actor: MapActor,
-  status: CommandStatus,
-  createdAt: MapTime,
-  updatedAt: MapTime,
-  expiresAt: MapTime,
-  /** Command output for the portal, for example the diagnostics bundle or a test result. */
-  result: Schema.NullOr(Schema.Unknown),
-  error: Schema.NullOr(Schema.String),
-});
-export type MachineCommand = typeof MachineCommand.Type;
-
-export const MachineClientSession = Schema.Struct({
-  sessionId: TrimmedNonEmptyString,
-  label: Schema.NullOr(Schema.String),
-  subject: Schema.String,
-  deviceType: Schema.NullOr(Schema.String),
-  os: Schema.NullOr(Schema.String),
-  browser: Schema.NullOr(Schema.String),
-  connected: Schema.Boolean,
-  lastSeenAt: Schema.NullOr(MapTime),
-});
-export type MachineClientSession = typeof MachineClientSession.Type;
-
-/** MM-1601: one scheduled task as the portal shows it. */
-export const MachineScheduledTask = Schema.Struct({
-  id: TrimmedNonEmptyString,
-  title: Schema.String,
-  enabled: Schema.Boolean,
-  /** The schedule in words, for example "Every 1 hour" or "Weekdays at 09:00". */
-  schedule: Schema.String,
-  nextRunAt: Schema.NullOr(MapTime),
-  lastRunAt: Schema.NullOr(MapTime),
-  lastRunStatus: Schema.NullOr(Schema.String),
-  lastRunError: Schema.NullOr(Schema.String),
-});
-export type MachineScheduledTask = typeof MachineScheduledTask.Type;
-
-/** MM-1002. */
-export const MachineStatus = Schema.Struct({
-  t3Version: Schema.String,
-  /** `<kind> <commit>`: `live`, `deploy` or `dev` with a 7-character commit, or `release`. */
-  build: Schema.String,
-  hostname: Schema.NullOr(TrimmedNonEmptyString),
-  uptimeSeconds: Schema.Number,
-  runningTurns: NonNegativeInt,
-  waitingThreads: NonNegativeInt,
-  scheduledTasks: NonNegativeInt,
-  /** The version of a waiting update, or null. */
-  updateWaiting: Schema.NullOr(Schema.String),
-  cpuPercent: Schema.NullOr(Schema.Number),
-  memoryPercent: Schema.NullOr(Schema.Number),
-  commands: Schema.Array(MachineCommandKindSchema),
-  clients: Schema.Array(MachineClientSession),
-  /** MM-1601: absent on machines that do not report their tasks yet. */
-  tasks: Schema.optionalKey(Schema.Array(MachineScheduledTask)),
-});
-export type MachineStatus = typeof MachineStatus.Type;
 
 /** MM-914: a machine that a client can reach, with the origin of its T3 server. */
 export const ClientMachine = Schema.Struct({

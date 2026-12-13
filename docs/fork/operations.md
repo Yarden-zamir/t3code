@@ -7,7 +7,7 @@ User-facing fork features are in [features.md](features.md). Agents that operate
 
 Fork main only moves forward. Nothing rebases or force-pushes it. To see all fork changes, run `git diff upstream/main...main`.
 
-The fork disables every upstream workflow, because they need upstream's runners and secrets. Fork workflow files start with `fork-`. One exception stays on: `agent-context-budget.yml` runs on `pull_request`, so it gets no secrets and a read-only token, and fork PRs use its budget check.
+The fork disables every upstream workflow, because they need upstream's runners and secrets. Fork workflow files start with `fork-`. One exception stays on: `agent-context-budget.yml` runs on `pull_request`, so it gets no secrets and a read-only token, and fork PRs use its budget check. It checks growth in upstream's `agentContextBudget.json` and the fork's `agentContextBudget.fork.json` separately. The test checks their sum against the measured context.
 
 ### Fork merge
 
@@ -58,7 +58,7 @@ The fork rules for upstream's linked environments:
 
 - The fork does not use upstream's manual links. `MachinePeers` gives `PeerLinks` and `PeerMcpClient` the kitshn links, and its `link` and `unlink` refuse.
 - The fork hooks in upstream files: `MachinePeers.layer` in the runtime core of `server.ts`, and the refusal layer in `cli/environment.ts`.
-- Upstream's Labs setting `linkedEnvironmentsEnabled` gates links on each machine, also the kitshn links. Set it on the owner's machines through the shared `t3.settings` on kitshn.
+- Links are always on. Only a managed policy with `linkedEnvironments: false` turns them off on a machine, the kitshn links too.
 
 ### Fork Release
 

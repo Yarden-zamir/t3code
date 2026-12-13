@@ -66,11 +66,12 @@ options.
   - the commits that changed in the range diff: apply them, for example with
     `git diff <old head> <new head> -- <files> > <patch>` and `git apply --3way --index <patch>`.
 
-- `apps/server/src/provider/agentContextBudget.json` holds the fork's measured agent context,
-  which the fork tools and instructions make larger than upstream's. When upstream changes it
-  or the fork changes tool text, run
+- `apps/server/src/provider/agentContextBudget.json` is upstream's budget, and the fork never
+  edits it, so a merge takes upstream's version without a conflict.
+  `agentContextBudget.fork.json` beside it holds what the fork tools and instructions add to each
+  value. When the merge or a fork change moves the measured context, run
   `env -u T3_SERVICE_LAUNCHER_CONTEXT vp test run src/provider/AgentContextBudget.test.ts` in
-  `apps/server` and write its "Received" values to the file.
+  `apps/server` and write its "Received" values to `agentContextBudget.fork.json`.
 
 ## Keep this skill current
 

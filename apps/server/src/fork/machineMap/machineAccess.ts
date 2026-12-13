@@ -80,9 +80,6 @@ export const hiddenWithoutKitshn = (): boolean => {
   return scope?.thread === undefined || scope.kitshn !== false;
 };
 
-/** `McpSchema.EnabledWhen` of `t3_environment_link` and `t3_environment_unlink`: links come from kitshn. */
-export const manualLinkToolsEnabled = (): boolean => false;
-
 /** MM-1921: the answer to a manual link or unlink, from the CLI, Connections or an agent. */
 export const MANUAL_LINK_REFUSAL =
   "Links to other machines come from kitshn. The owner shares a machine's T3 app card with this machine on the kitshn map.";

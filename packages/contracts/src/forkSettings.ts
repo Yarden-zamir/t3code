@@ -185,15 +185,6 @@ export type AgentSessionImportMaxMessages = typeof AgentSessionImportMaxMessages
 export const DEFAULT_AGENT_SESSION_IMPORT_MAX_MESSAGES: AgentSessionImportMaxMessages = 200;
 
 /**
- * Fork: client access of the machine map (MM-916). `off`: an Access owner gets owner access.
- * `observe`: an approved client key gets its client's arrow, at most `standard`; other keys keep
- * owner access and wait for approval. `enforce` (MM-918): only approved client keys get in, with
- * the full level of their arrow.
- */
-export const ClientAccessMode = Schema.Literals(["off", "observe", "enforce"]);
-export type ClientAccessMode = typeof ClientAccessMode.Type;
-
-/**
  * Fork: which pull request remarks wake an agent that watches the pull request. With no roles
  * and no logins, a remark wakes the agent unless the server's own account wrote it.
  */

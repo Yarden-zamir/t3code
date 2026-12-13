@@ -2,8 +2,6 @@ import { McpSchema, Tool, Toolkit } from "effect/ai";
 
 import { ProviderInstanceUpdateToolkit } from "../../fork/providerInstanceUpdateTool.ts";
 import { UsageSourceToolkit } from "../../fork/usageSourceTool.ts";
-import { manualLinkToolsEnabled } from "../../fork/machineMap/machineAccess.ts";
-import * as McpInvocationContext from "../McpInvocationContext.ts";
 
 import { AttachmentToolkit } from "./attachment/tools.ts";
 import { DeviceToolkit } from "./device/tools.ts";
@@ -25,17 +23,11 @@ import { WorktreeToolkit } from "./worktree/tools.ts";
 
 const FORK_HIDDEN_LINK_TOOLS = new Set(["t3_environment_link", "t3_environment_unlink"]);
 
-/**
- * Fork: links are machine map arrows, so the manual link tools stay hidden. Upstream's
- * Linked environments gate still applies to them, so they hide with both conditions.
- */
+/** Fork: links come from kitshn and manual links are refused, so these tools stay hidden. */
 const ForkOrchestratorToolkit = Toolkit.make(
   ...Object.values(OrchestratorToolkit.tools).map((tool) =>
     FORK_HIDDEN_LINK_TOOLS.has(tool.name)
-      ? tool.annotate(
-          McpSchema.EnabledWhen,
-          () => manualLinkToolsEnabled() && McpInvocationContext.hiddenWhileLinksOff(),
-        )
+      ? tool.annotate(McpSchema.EnabledWhen, () => false)
       : tool,
   ),
   // Same tools by name and type; only the EnabledWhen annotation of the two link tools differs.
