@@ -251,6 +251,7 @@ export function NewTaskDraftScreen(props: {
   };
   const deleteProject = useAtomCommand(projectEnvironment.delete, { reportFailure: false });
   const openScratch = useAtomCommand(projectEnvironment.openScratch, { reportFailure: false });
+  const clearingProject = useRef(false);
   const [isClearingProject, setIsClearingProject] = useState(false);
   const removeClonedProject = async () => {
     if (!selectedProject) return;
@@ -779,10 +780,12 @@ export function NewTaskDraftScreen(props: {
     !isClearingProject &&
     availableScratchWorkspaceRoot(connectionState, selectedEnvironmentServerConfig) !== null;
   const clearProject = async () => {
-    if (!canClearProject || !selectedProject) return;
+    if (!canClearProject || !selectedProject || clearingProject.current) return;
+    clearingProject.current = true;
     const projectKey = flow.getSelectedProjectKey();
     setIsClearingProject(true);
     const result = await openScratch({ environmentId: selectedProject.environmentId, input: {} });
+    clearingProject.current = false;
     setIsClearingProject(false);
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
@@ -892,9 +895,8 @@ export function NewTaskDraftScreen(props: {
               accessibilityRole="button"
               accessibilityState={{ disabled: !canClearProject, busy: isClearingProject }}
               disabled={!canClearProject}
-              hitSlop={10}
               onPress={() => void clearProject()}
-              className="ms-1.5 active:opacity-60"
+              className="size-[44px] items-center justify-center active:opacity-60 android:size-[48px]"
               style={{ opacity: canClearProject ? 1 : 0.4 }}
               testID="new-task-clear-project"
             >

@@ -31,6 +31,7 @@ import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { useRemoteEnvironmentRuntime } from "../../state/use-remote-environment-registry";
 import { issueStatus } from "../issues/issuePresentation";
 import {
   linkedIssueOpenTarget,
@@ -53,6 +54,7 @@ export function ThreadIssuesSheet({ route }: StaticScreenProps<ThreadIssuesTarge
   const capabilities = useAtomValue(serverEnvironment.configValueAtom(environmentId))?.environment
     .capabilities;
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const connected = useRemoteEnvironmentRuntime(environmentId)?.connectionState === "connected";
   const watch = useAtomCommand(threadEnvironment.watchIssue, { reportFailure: false });
   const links = thread?.issues ?? [];
   const watchingCount = links.filter((link) => link.watch !== undefined).length;
@@ -109,7 +111,7 @@ export function ThreadIssuesSheet({ route }: StaticScreenProps<ThreadIssuesTarge
               link={link}
               readMode={linkedIssueReadMode(capabilities, link)}
               separator={index < links.length - 1}
-              canWatch={canOperate}
+              canWatch={canOperate && connected}
               onOpen={open}
               onSetWatching={setWatching}
             />
@@ -211,9 +213,11 @@ function LinkedIssueRow(props: {
         }
         accessibilityState={{ disabled: !props.canWatch, selected: watching }}
         disabled={!props.canWatch}
-        hitSlop={8}
         onPress={() => void props.onSetWatching(link, !watching)}
-        className={cn("px-4 py-3 active:opacity-60", !props.canWatch && "opacity-40")}
+        className={cn(
+          "size-[44px] items-center justify-center active:opacity-60 android:size-[48px]",
+          !props.canWatch && "opacity-40",
+        )}
       >
         <SymbolView
           name={watching ? "eye" : "eye.slash"}
