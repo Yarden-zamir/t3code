@@ -2,6 +2,8 @@
 
 This guide maps owner tasks to the fork tools. It is for agents that operate the T3 machines of the owner through kitshn, and the fork deploys and updates. [fork/features.md](fork/features.md) explains each feature, and [fork/operations.md](fork/operations.md) holds the maintainer procedures. kitshn's SPEC.md holds the K-xxx requirements; MM-xxx numbers name older machine map rules that still hold.
 
+Use the [delivery workflow](fork/WORKFLOW.md) for ownership, review and release.
+
 ## Rules
 
 - Before a plan or status report, list recent merged fork PRs for that area. See [Change the fork](fork/operations.md#change-the-fork).

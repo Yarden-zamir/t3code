@@ -33,6 +33,10 @@ For UI changes, include clear before/after screenshots. Include a short recordin
 when motion, timing, transitions, or interaction details are needed to demonstrate
 the change. Upload evidence to GitHub and embed or link it here. Never commit PR-only assets. -->
 
+### Decisions
+
+<!-- Explain material choices and their reasons. Omit this section if none apply. -->
+
 ## Review
 
 <!-- Fork: say how the change was reviewed, for example the review-loop skill
