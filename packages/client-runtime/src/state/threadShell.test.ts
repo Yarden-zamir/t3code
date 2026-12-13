@@ -75,6 +75,7 @@ function makeHarness(environmentIds: ReadonlyArray<EnvironmentId> = [environment
     threadFamilyAtom,
     threadGroupsEnabledAtom,
     threads: createEnvironmentThreadShellAtoms({
+      terminalThreadStatesAtom: () => Atom.make(new Map()),
       catalogValueAtom,
       snapshotAtom,
       connectionPhaseAtom,

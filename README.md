@@ -18,7 +18,7 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 **kitshn** (each line needs kitshn 3 on the machine, joined to kitshn)
 
 - **[kitshn](docs/fork/features.md#kitshn):** the T3 server is the plugin `t3` of the kitshn 3 daemon. The owner gives access between machines on kitshn.
-- **[Cards](docs/fork/features.md#cards):** the T3 card shows the version and runs the T3 ops: restart, install an update, stop all agents, pause scheduled tasks, collect diagnostics and the update channel.
+- **[Cards](docs/fork/features.md#cards):** the T3 card shows the version and runs the T3 ops: restart, install an update, stop all agents, pause and resume scheduled tasks, collect diagnostics and the update channel.
 - **[T3 site](docs/fork/features.md#t3-site):** kitshn exposes the T3 card on `t3-<machine>.<zone>`, the address for Access logins, other machines and webhook URLs.
 - **[MCP OAuth address](docs/fork/features.md#mcp-oauth-address):** an optional second kitshn hostname for MCP clients that sign in with OAuth, such as a phone app.
 - **[Access from kitshn](docs/fork/features.md#access-from-kitshn):** kitshn grants decide who gets in, with saved grants for 24 hours while kitshn is out of reach.

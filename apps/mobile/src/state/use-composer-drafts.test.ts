@@ -302,6 +302,7 @@ function modelReconciliationHarness(
   });
   const noPendingThreadIdsAtom = Atom.make((): ReadonlySet<ThreadId> => new Set());
   const shells = createEnvironmentThreadShellAtoms({
+    terminalThreadStatesAtom: () => Atom.make(new Map()),
     catalogValueAtom,
     connectionPhaseAtom: () => Atom.make("connected" as const),
     snapshotAtom: () => snapshotAtom,
