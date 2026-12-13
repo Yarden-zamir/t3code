@@ -40,6 +40,7 @@ import { Hint } from "../ui/Hint";
 import { ThemeSurface } from "../ui/ShadowThemeHost";
 import { StatusBadge } from "../ui/StatusBadge";
 import extensionCssText from "../ui/styles.css?inline";
+import { attachClosedShadow } from "./closedShadow";
 
 type Cards = ReadonlyArray<BrowserExtensionThreadCard>;
 
@@ -154,11 +155,9 @@ function isolateHostEvents(host: HTMLElement): void {
   }
 }
 
-// Open shadow roots: Base UI decides "inside or outside" a popup from event.composedPath(),
-// which a closed root hides from document listeners.
-function attachStyledShadow(host: HTMLElement): HTMLDivElement {
-  const shadow = host.attachShadow({ mode: "open" });
-  shadow.adoptedStyleSheets = [sharedStyleSheet()];
+function attachStyledShadow(host: HTMLElement, ...extraSheets: CSSStyleSheet[]): HTMLDivElement {
+  const shadow = attachClosedShadow(host);
+  shadow.adoptedStyleSheets = [sharedStyleSheet(), ...extraSheets];
   const container = document.createElement("div");
   shadow.appendChild(container);
   return container;
@@ -182,11 +181,9 @@ function renderOverlay(state: ExtensionPublicState | null): void {
     });
     isolateHostEvents(host);
     document.documentElement.appendChild(host);
-    const container = attachStyledShadow(host);
     const passThrough = new CSSStyleSheet();
     passThrough.replaceSync("[data-t3-overlay-portal] * { pointer-events: auto; }");
-    host.shadowRoot?.adoptedStyleSheets.push(passThrough);
-    overlayRoot = createRoot(container);
+    overlayRoot = createRoot(attachStyledShadow(host, passThrough));
   }
   const root = overlayRoot;
   flushSync(() =>
