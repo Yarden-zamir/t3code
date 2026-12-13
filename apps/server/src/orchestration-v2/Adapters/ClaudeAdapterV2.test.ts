@@ -11958,15 +11958,24 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       });
       assert.deepStrictEqual(betweenFrames, { matched: [] });
 
-      // Once the task ends, a reused id starts unmarked.
+      // A stale roster cannot bring a completed task back.
       yield* Queue.offer(
         harness.sdkMessages,
         claudeSdkFrame({ ...wakeNotification, uuid: "00000000-0000-4000-8000-000000000303" }),
       );
-      yield* Queue.offer(
-        harness.sdkMessages,
+      yield* harness.offerAndWait(
         roster(["dev-server", WAKE_TASK_ID], "00000000-0000-4000-8000-000000000304"),
       );
+      assert.deepStrictEqual(
+        yield* awaitBackgroundTasks({
+          providerThread: harness.providerThread,
+          taskIds: [WAKE_TASK_ID],
+          awaited: true,
+        }),
+        { matched: [], unmatchedKind: "finished" },
+      );
+      // Only a fresh start can reuse the id.
+      yield* harness.offerAndWait(wakeTaskStarted);
       assert.deepStrictEqual(marks(yield* nextRoster((tasks) => tasks.length === 2)), [
         ["dev-server", false, false],
         [WAKE_TASK_ID, false, false],

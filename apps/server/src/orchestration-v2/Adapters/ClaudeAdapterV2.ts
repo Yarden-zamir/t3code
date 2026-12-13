@@ -12379,9 +12379,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 toolUseIds.set(taskId, task.nativeItemId);
               }
             }
+            // A delayed list can still include a completed task. Only task_started can reuse its id.
+            const history = yield* Ref.get(taskHistory);
             for (const entry of roster) {
               const task = parseClaudeBackgroundTaskEntry(entry, monitorTasks, toolUseIds);
-              if (task !== null) {
+              if (task !== null && history.get(task.taskId) !== "finished") {
                 // A foreground command Claude moved to the background first appears here.
                 nextTasks.push({
                   ...backgroundTaskLaunch(input.activeContext, task.nativeItemId),
@@ -12408,6 +12410,12 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               });
             }
             if (message.is_backgrounded === false) {
+              yield* Ref.update(taskHistory, (current) => {
+                if (current.get(message.task_id) !== "finished") return current;
+                const next = new Map(current);
+                next.delete(message.task_id);
+                return next;
+              });
               return false;
             }
             yield* upsertPendingBackgroundTask(input.nativeThreadId, {
