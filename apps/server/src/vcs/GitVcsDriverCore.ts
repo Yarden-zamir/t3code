@@ -9102,7 +9102,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
           "GitVcsDriver.createWorktree.createBranch",
           { cwd: input.cwd, branch: newRefName, startPoint: input.refName },
           "git branch failed",
-        )
+        ).pipe(Effect.andThen(progress?.onBranchCreated?.() ?? Effect.void), Effect.uninterruptible)
       : Effect.void;
     // The cache clones a full checkout, so a sparse worktree uses Git's own checkout.
     const fastCheckout =
