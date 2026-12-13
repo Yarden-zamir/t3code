@@ -226,7 +226,11 @@ export const doctorCommand = Command.make("doctor", {
         Effect.provide(ManagedPolicy.layer.pipe(Layer.provideMerge(ServerConfig.layer(config)))),
       );
       // Fork: read-only checks of service.env, providers, scheduled tasks and file owners.
-      yield* reportMachineChecks(config);
+      yield* reportMachineChecks(config).pipe(
+        Effect.catch(() =>
+          Console.log("Some machine checks could not run. Continuing with the database report."),
+        ),
+      );
       yield* runDoctor(config, { fix: flags.fix, dryRun: flags.dryRun }).pipe(
         Effect.provide(Layer.merge(DatabaseMaintenance.layer, CliService.layer(config))),
       );

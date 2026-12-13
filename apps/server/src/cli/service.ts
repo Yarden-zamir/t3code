@@ -37,17 +37,8 @@ export type ServiceReconcileResult =
 
 const SERVICE_ENV_KEY = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/u;
 
-/**
- * Sets or removes (`undefined`) entries in `service.env` text and keeps every
- * other line, including comments, as the user wrote it.
- */
-export const upsertServiceEnv = (
-  contents: string,
-  entries: Readonly<Record<string, string | undefined>>,
-): string => {
-  const written = new Set<string>();
+export function* serviceEnvEntries(contents: string) {
   const source = contents.split("\n");
-  const lines: string[] = [];
   for (let index = 0, offset = 0; index < source.length;) {
     const line = source[index]!;
     const match = SERVICE_ENV_KEY.exec(line);
@@ -68,6 +59,21 @@ export const upsertServiceEnv = (
     offset += span.reduce((length, part) => length + part.length + 1, 0);
     index = end;
     const key = match?.[1];
+    yield { key, span };
+  }
+}
+
+/**
+ * Sets or removes (`undefined`) entries in `service.env` text and keeps every
+ * other line, including comments, as the user wrote it.
+ */
+export const upsertServiceEnv = (
+  contents: string,
+  entries: Readonly<Record<string, string | undefined>>,
+): string => {
+  const written = new Set<string>();
+  const lines: string[] = [];
+  for (const { key, span } of serviceEnvEntries(contents)) {
     if (key === undefined || !Object.hasOwn(entries, key)) {
       lines.push(span.join("\n"));
       continue;

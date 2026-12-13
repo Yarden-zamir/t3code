@@ -1,4 +1,9 @@
-import * as NodeUtil from "node:util";
+import {
+  mergeProviderInstanceEnvironment,
+  withVendorCliInstallPath,
+} from "@t3tools/provider-core/server/instanceEnvironment";
+import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
+import { serviceEnvEntries } from "./service.ts";
 
 import {
   ProjectId,
@@ -32,12 +37,8 @@ export interface MachineFinding {
 /** Never names a value: service.env can hold secrets. */
 export const serviceEnvFindings = (contents: string, path: string): Array<MachineFinding> => {
   const counts = new Map<string, number>();
-  // Line by line, so a key set twice counts twice. A quoted value that spans lines and holds
-  // `NAME=` on a later line counts as an extra key; no real service.env does that yet.
-  for (const line of contents.split("\n")) {
-    for (const key of Object.keys(NodeUtil.parseEnv(line))) {
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
+  for (const { key } of serviceEnvEntries(contents)) {
+    if (key !== undefined) counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   const findings: Array<MachineFinding> = [];
   for (const [key, count] of counts) {
@@ -57,7 +58,7 @@ export const serviceEnvFindings = (contents: string, path: string): Array<Machin
   if (counts.has("T3CODE_HOST") && counts.has("T3CODE_LAN")) {
     findings.push({
       problem: `${path} sets both T3CODE_HOST and T3CODE_LAN; T3CODE_HOST wins.`,
-      fix: "Remove one of them, or run `t3 up --lan` or `t3 up --no-lan`.",
+      fix: "Remove T3CODE_HOST to use the network choice from t3 up.",
     });
   }
   return findings;
@@ -73,6 +74,7 @@ const configString = (config: unknown, key: string): string | undefined => {
 export const providerExecutableFindings = Effect.fn("forkDoctor.providerExecutableFindings")(
   function* (settings: Pick<ServerSettings, "providerInstances">) {
     const environment = yield* HostProcess.Environment;
+    const home = yield* HostProcess.HomeDirectory;
     const findings: Array<MachineFinding> = [];
     const missing = new Set<string>();
     const names = new Map<string, Array<string>>();
@@ -81,13 +83,14 @@ export const providerExecutableFindings = Effect.fn("forkDoctor.providerExecutab
       if (instance.displayName !== undefined) {
         names.set(instance.displayName, [...(names.get(instance.displayName) ?? []), instanceId]);
       }
-      // The instance's own PATH, when it sets one, is the PATH its executable is found on.
-      const ownPath = instance.environment?.find((entry) => entry.name === "PATH")?.value;
-      const env = typeof ownPath === "string" ? { ...environment, PATH: ownPath } : environment;
+      const env = yield* withVendorCliInstallPath(
+        yield* mergeProviderInstanceEnvironment(instance.environment, environment),
+        environment,
+      );
       for (const key of ["binaryPath", "commandPath"]) {
         const command = configString(instance.config, key);
         if (command === undefined) continue;
-        if ((yield* resolveCommandPath(command, { env })) !== null) continue;
+        if ((yield* resolveCommandPath(expandHomePath(command, home), { env })) !== null) continue;
         missing.add(instanceId);
         findings.push({
           problem: `Provider "${instanceId}": executable ${command} is missing, not executable, or not on PATH.`,
@@ -173,7 +176,15 @@ export const scheduledTaskFindings = Effect.fn("forkDoctor.scheduledTaskFindings
   missingExecutables: ReadonlySet<string>,
 ) {
   const fs = yield* FileSystem.FileSystem;
-  if (!(yield* fs.exists(dbPath))) return [];
+  const exists = yield* fs.exists(dbPath).pipe(Effect.option);
+  if (Option.isNone(exists))
+    return [
+      {
+        problem: "Could not check the scheduled task database.",
+        fix: "Check the database path and access to its parent folder.",
+      },
+    ];
+  if (!exists.value) return [];
   const rows = yield* readEnabledTasks.pipe(
     Effect.provide(NodeSqliteClient.layer({ filename: dbPath, readonly: true })),
     Effect.result,
@@ -183,7 +194,7 @@ export const scheduledTaskFindings = Effect.fn("forkDoctor.scheduledTaskFindings
     return [
       {
         problem: "Could not read the scheduled tasks from the database.",
-        fix: "Check that this user can read the database file.",
+        fix: "Check database access, locks and the installed T3 version.",
       },
     ];
   }
@@ -194,11 +205,19 @@ export const scheduledTaskFindings = Effect.fn("forkDoctor.scheduledTaskFindings
       findings.push({ problem: `${task}: its project was deleted.`, fix });
       continue;
     }
-    if (row.workspaceRoot !== null && !(yield* fs.exists(row.workspaceRoot))) {
-      findings.push({
-        problem: `${task}: its project folder ${row.workspaceRoot} is missing.`,
-        fix: "Restore the folder, or move the task to another project.",
-      });
+    if (row.workspaceRoot !== null) {
+      const present = yield* fs.exists(row.workspaceRoot).pipe(Effect.option);
+      if (Option.isNone(present)) {
+        findings.push({
+          problem: `${task}: could not check its project folder.`,
+          fix: "Check folder access for the service user.",
+        });
+      } else if (!present.value) {
+        findings.push({
+          problem: `${task}: its project folder ${row.workspaceRoot} is missing.`,
+          fix: "Restore the folder, or move the task to another project.",
+        });
+      }
     }
     if (row.threadId !== null && (!row.threadFound || row.threadDeletedAt !== null)) {
       findings.push({ problem: `${task}: its thread was deleted.`, fix });

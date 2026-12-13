@@ -37,7 +37,9 @@ it("service.env: names repeated, ignored and conflicting keys, never their value
       "PATH=/secret/bin",
       "T3CODE_HOST=0.0.0.0",
       "T3CODE_LAN=true",
-      "API_TOKEN=hunter2",
+      'API_TOKEN="hunter2',
+      "PRIVATE_KEY_LINE=left",
+      'PRIVATE_KEY_LINE=right"',
     ].join("\n"),
     "/home/u/.t3/service.env",
   );
@@ -49,6 +51,7 @@ it("service.env: names repeated, ignored and conflicting keys, never their value
       "/home/u/.t3/service.env sets both T3CODE_HOST and T3CODE_LAN; T3CODE_HOST wins.",
     ],
   );
+  assert.include(findings.at(-1)?.fix ?? "", "Remove T3CODE_HOST");
   const text = JSON.stringify(findings);
   for (const value of ["4000", "/secret/bin", "0.0.0.0", "hunter2"]) {
     assert.notInclude(text, value);
@@ -74,7 +77,7 @@ it.layer(NodeServices.layer)("fork doctor", (it) => {
             config: { binaryPath: missing },
           },
           claudeHome: { driver: "claudeAgent", displayName: "Claude" },
-          codex: { driver: "codex", config: { binaryPath: present } },
+          codex: { driver: "codex", config: { binaryPath: "~/codex" } },
           onPath: { driver: "codex", config: { binaryPath: "codex" } },
           replay: { driver: "acpRegistry", enabled: true, config: { commandPath: missing } },
           off: { driver: "codex", enabled: false, config: { binaryPath: missing } },
@@ -82,6 +85,7 @@ it.layer(NodeServices.layer)("fork doctor", (it) => {
       });
       const result = yield* providerExecutableFindings(settings).pipe(
         Effect.provideService(HostProcess.Environment, { PATH: dir }),
+        Effect.provideService(HostProcess.HomeDirectory, dir),
       );
       assert.deepEqual(
         result.findings.map((finding) => finding.problem),
@@ -125,6 +129,12 @@ it.layer(NodeServices.layer)("fork doctor", (it) => {
         providerInstances: { claudeWork: { driver: "claudeAgent" } },
       });
 
+      const inaccessible = yield* scheduledTaskFindings(
+        path.join(dbPath, "child"),
+        settings,
+        new Set(),
+      );
+      assert.include(inaccessible[0]?.problem ?? "", "Could not check");
       const findings = yield* scheduledTaskFindings(dbPath, settings, new Set(["claudeWork"]));
 
       assert.deepEqual(

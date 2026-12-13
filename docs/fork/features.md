@@ -274,7 +274,7 @@ Local builds can keep their disposable Vite caches and Android app outputs outsi
 - **Setting:** none. The checks only print, so they always run.
 - **Works on:** the `t3` CLI on macOS, Linux and Windows. Windows skips the file owner and mode checks.
 - **Checks:** `service.env` keys that repeat, that the service ignores, or that conflict (`T3CODE_HOST` with `T3CODE_LAN`), and its mode; the `binaryPath` or `commandPath` of each enabled provider instance; enabled scheduled tasks whose project, folder, thread or provider instance is gone or off; root, and T3 files of another user or without write access. User docs: [Check the machine setup](../user/background-service.md#check-the-machine-setup).
-- **Limits:** a bare executable name resolves on the `PATH` of the shell, not of the service. A task that follows the project default model gets no provider check. Gate scripts are not checked. It reads no remote machine and no kitshn state. Revisit when the service `PATH` is readable from the CLI.
+- **Limits:** the check uses the shell environment, the instance’s overrides and T3’s CLI install folders. The service may have a different `PATH`. A task that follows the project default model gets no provider check. Gate scripts are not checked. It reads no remote machine and no kitshn state. Revisit when the service `PATH` is readable from the CLI.
 
 ### Maintainer tools
 
