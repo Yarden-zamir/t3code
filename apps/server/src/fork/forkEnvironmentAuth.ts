@@ -16,6 +16,7 @@ import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 
 import type { ServerAuthInternalError } from "../auth/EnvironmentAuth.ts";
 import type { ManagedPolicyRefusedError } from "../policy/managedLimits.ts";
+import { machineLabel } from "./kitshn/displayName.ts";
 import { appLevel, appLevelScopes } from "./kitshn/kitshnGrantRules.ts";
 import {
   type AccessVisitor,
@@ -68,11 +69,11 @@ export const makeIssueCloudflareAccessPairingCredential = (input: {
       ...(subject.type === "machine"
         ? {
             subject: machineSessionSubject(MachineId.make(subject.id)),
-            label: `machine ${subject.name}`,
+            label: machineLabel(subject.name),
           }
         : {
             subject: `${KITSHN_SESSION_SUBJECT_PREFIX}${subject.type}:${subject.id}`,
-            label: `kitshn ${subject.name}`,
+            label: `kitshn ${subject.name ?? (subject.type === "device" ? "device" : "member")}`,
           }),
       ttl: Duration.minutes(2),
     }).pipe(
@@ -116,7 +117,7 @@ export const kitshnMachineMcpClient = Effect.fn("kitshnMachineMcpClient")(functi
   if (app === null) return undefined;
   return {
     sessionId: machineSessionSubject(machineId),
-    label: `machine ${result.visitor.subject.name}`,
+    label: machineLabel(result.visitor.subject.name),
     access: session.scopes.includes(AuthOrchestrationOperateScope)
       ? MACHINE_LEVEL_LINK_ACCESS[app]
       : ("read-only" as const),

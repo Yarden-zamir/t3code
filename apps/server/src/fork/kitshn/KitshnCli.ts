@@ -4,6 +4,7 @@
  * calls kitshn as that subject and never as the whole machine (kitshn
  * packages/daemon/src/v3/machine-cli.ts).
  */
+import type { ThreadId } from "@t3tools/contracts";
 import {
   KITSHN_ATTEST_ENV,
   KITSHN_ATTEST_FILE_ENV,
@@ -20,7 +21,8 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import * as ProcessRunner from "../../processRunner.ts";
-import * as KitshnConnection from "./KitshnConnection.ts";
+import { makeAttestThread } from "./attestThread.ts";
+import type * as KitshnConnection from "./KitshnConnection.ts";
 
 /** The documented install path of kitshn. It goes before PATH, where KitSHn 1 can come first. */
 const KITSHN_HOME_PATH = [".local", "bin", "kitshn"] as const;
@@ -44,19 +46,6 @@ const Kitshn3Version = Schema.Struct({
   protocol: Schema.String,
 });
 const decodeKitshn3Version = Schema.decodeUnknownOption(Schema.fromJsonString(Kitshn3Version));
-
-/** Who a kitshn call acts as: an attested subject, and the Member set that its first call joins. */
-export interface Claim {
-  /** No `/` and no whitespace (kitshn core/attest.ts). */
-  readonly subject: string;
-  readonly group?: typeof KitshnConnection.AGENTS_GROUP;
-}
-
-/** An agent thread: kitshn puts its leaf in the Member set `<placeId>/t3:agents`. */
-export const threadClaim = (threadId: string): Claim => ({
-  subject: `thread-${threadId}`,
-  group: KitshnConnection.AGENTS_GROUP,
-});
 
 /** The last stderr line that is not empty. */
 export const lastLine = (stderr: string) =>
@@ -97,10 +86,10 @@ export interface KitshnCliOutput {
 export class KitshnCli extends Context.Service<
   KitshnCli,
   {
-    /** Runs `kitshn <args>` as the attested subject of `claim`. A timeout fails. */
+    /** Runs `kitshn <args>` as the attested thread. A timeout fails. */
     readonly run: (
       args: ReadonlyArray<string>,
-      claim: Claim,
+      threadId: ThreadId,
     ) => Effect.Effect<KitshnCliOutput, KitshnCliError | KitshnConnection.KitshnRequestError>;
   }
 >()("t3/fork/kitshn/KitshnCli") {}
@@ -112,7 +101,7 @@ const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const runner = yield* ProcessRunner.ProcessRunner;
-  const kitshn = yield* KitshnConnection.KitshnConnection;
+  const attestThread = yield* makeAttestThread;
   /** Per path and mtime, so an update or a new install is checked again. */
   const checked = new Map<string, boolean>();
 
@@ -214,10 +203,10 @@ const make = Effect.gen(function* () {
         ),
       );
 
-  const run: KitshnCli["Service"]["run"] = Effect.fn("KitshnCli.run")(function* (args, claim) {
+  const run: KitshnCli["Service"]["run"] = Effect.fn("KitshnCli.run")(function* (args, threadId) {
     const command = yield* binary;
     const ttlMs = Duration.toMillis(RUN_TIMEOUT) + 60_000;
-    const { token } = yield* kitshn.request({ type: "attest", ...claim, ttlMs });
+    const { token } = yield* attestThread(threadId, ttlMs);
     return yield* spawn(command, args, { ...NO_CREDENTIAL, [KITSHN_ATTEST_ENV]: token });
   });
 
