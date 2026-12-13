@@ -2903,6 +2903,15 @@ describe("CodexAdapterV2 post-settle continuation", () => {
                 },
               },
             },
+            {
+              name: "slack",
+              transport: {
+                type: "http",
+                url: "https://mcp.slack.com/mcp",
+                headers: [],
+                oauth: { callbackPort: 3118 },
+              },
+            },
           ],
           disabledSkills: ["grill-me"],
           fingerprint: "a",
@@ -2963,6 +2972,11 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         url: "https://gmailmcp.googleapis.com/mcp/v1",
         http_headers: {},
         oauth: { client_id: "client-id", client_secret: "client-secret" },
+      });
+      // A fixed redirect alone registers no client with Codex.
+      assert.deepEqual(config["mcp_servers.slack"], {
+        url: "https://mcp.slack.com/mcp",
+        http_headers: {},
       });
       assert.isUndefined(config.mcp_servers);
       assert.deepEqual(config.skills, { config: [{ name: "grill-me", enabled: false }] });

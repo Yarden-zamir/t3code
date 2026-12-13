@@ -62,8 +62,24 @@ describe("MCP server form", () => {
     expect(
       draftProblem({ ...cleared, oauth: { ...cleared.oauth, callbackPort: "80" } }, new Set()),
     ).toMatchObject({ field: "callbackPort", reason: "invalid" });
+    // Automatic registration keeps the redirect port and scopes, but not the client.
+    const automatic = configOf({ ...cleared, oauth: { ...cleared.oauth, manual: false } });
+    expect(automatic.transport).toMatchObject({
+      oauth: { callbackPort: 3118, scopes: "gmail.readonly" },
+    });
+    expect(draftOf("gmail", automatic.transport).oauth.manual).toBe(false);
+    expect(configOf(draftOf("gmail", automatic.transport), automatic)).toEqual(automatic);
     expect(
-      configOf({ ...cleared, oauth: { ...cleared.oauth, manual: false } }).transport,
+      draftProblem(
+        { ...cleared, oauth: { ...cleared.oauth, manual: false, callbackPort: "80" } },
+        new Set(),
+      ),
+    ).toMatchObject({ field: "callbackPort", reason: "invalid" });
+    expect(
+      configOf({
+        ...cleared,
+        oauth: { ...cleared.oauth, manual: false, callbackPort: "", scopes: "" },
+      }).transport,
     ).not.toHaveProperty("oauth");
   });
 

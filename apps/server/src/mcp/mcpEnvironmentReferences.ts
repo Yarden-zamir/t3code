@@ -15,7 +15,10 @@ const serverValues = (server: ResolvedMcpServer): ReadonlyArray<string> =>
         ...server.transport.headers.map((v) => v.value),
         ...(server.transport.oauth === undefined
           ? []
-          : [server.transport.oauth.clientId, server.transport.oauth.clientSecret?.value ?? ""]),
+          : [
+              server.transport.oauth.clientId ?? "",
+              server.transport.oauth.clientSecret?.value ?? "",
+            ]),
       ];
 
 /** The environment variables the servers name, each once. */
@@ -68,7 +71,9 @@ export function expandEnvironmentReferences(
               : {
                   oauth: {
                     ...server.transport.oauth,
-                    clientId: expand(server.transport.oauth.clientId),
+                    ...(server.transport.oauth.clientId === undefined
+                      ? {}
+                      : { clientId: expand(server.transport.oauth.clientId) }),
                     ...(server.transport.oauth.clientSecret === undefined
                       ? {}
                       : {

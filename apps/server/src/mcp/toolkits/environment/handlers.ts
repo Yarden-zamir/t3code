@@ -154,6 +154,16 @@ const mcpServerConfig = Effect.fn("EnvironmentToolkit.mcpServerConfig")(function
   if (server.command !== undefined && server.oauth !== undefined) {
     return yield* invalid("`oauth` goes with `url`.");
   }
+  const { oauth: requested } = server;
+  if (
+    requested !== undefined &&
+    requested.clientId === undefined &&
+    (requested.clientSecret !== undefined ||
+      requested.issuer !== undefined ||
+      requested.tokenEndpoint !== undefined)
+  ) {
+    return yield* invalid("`oauth.clientSecret`, `issuer` and `tokenEndpoint` go with `clientId`.");
+  }
   const entries = Object.entries(
     (server.command === undefined ? server.headers : server.env) ?? {},
   );

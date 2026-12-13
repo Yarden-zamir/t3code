@@ -393,35 +393,35 @@ function McpServerForm({
                       }
                     />
                   </Field>
-                  <Field
-                    label={<T>Redirect port, if the client was registered with one</T>}
-                    problem={problem?.field === "callbackPort" ? problem : undefined}
-                  >
-                    <Input
-                      value={draft.oauth.callbackPort}
-                      inputMode="numeric"
-                      autoComplete="off"
-                      spellCheck={false}
-                      placeholder={gt`T3 Code picks one`}
-                      aria-invalid={problem?.field === "callbackPort"}
-                      onChange={(event) =>
-                        update({ oauth: { ...draft.oauth, callbackPort: event.target.value } })
-                      }
-                    />
-                  </Field>
-                  <Field label={<T>Scopes, if the client may ask only for some</T>}>
-                    <Input
-                      value={draft.oauth.scopes}
-                      autoComplete="off"
-                      spellCheck={false}
-                      placeholder={gt`The ones the server asks for`}
-                      onChange={(event) =>
-                        update({ oauth: { ...draft.oauth, scopes: event.target.value } })
-                      }
-                    />
-                  </Field>
                 </>
               ) : null}
+              <Field
+                label={<T>Redirect port, if sign-in accepts only one</T>}
+                problem={problem?.field === "callbackPort" ? problem : undefined}
+              >
+                <Input
+                  value={draft.oauth.callbackPort}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder={gt`T3 Code picks one`}
+                  aria-invalid={problem?.field === "callbackPort"}
+                  onChange={(event) =>
+                    update({ oauth: { ...draft.oauth, callbackPort: event.target.value } })
+                  }
+                />
+              </Field>
+              <Field label={<T>Scopes, if the client may ask only for some</T>}>
+                <Input
+                  value={draft.oauth.scopes}
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder={gt`The ones the server asks for`}
+                  onChange={(event) =>
+                    update({ oauth: { ...draft.oauth, scopes: event.target.value } })
+                  }
+                />
+              </Field>
             </div>
           ) : null}
           {mode.kind === "import" && mode.server.dropped.length > 0 ? (

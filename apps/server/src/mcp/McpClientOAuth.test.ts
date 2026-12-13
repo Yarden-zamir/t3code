@@ -229,23 +229,29 @@ it.effect("signs a server in, hands sessions its token and refreshes it before i
 
 it.effect("a configured callback port fixes the redirect to Claude Code's form", () =>
   Effect.gen(function* () {
-    const mock = yield* oauthServer();
     const oauth = yield* McpClientOAuth.McpClientOAuth;
-    const server: ResolvedMcpServer = {
-      name: "chat",
-      transport: {
-        type: "http",
-        url: mock.url,
-        headers: [],
-        oauth: { clientId: "approved-app", callbackPort: 3118 },
-      },
-    };
-    const { authorizationUrl } = yield* oauth.start(server);
-    const callback = approve(authorizationUrl);
-    assert.strictEqual(`${callback.origin}${callback.pathname}`, "http://localhost:3118/callback");
-    // An address bar that hides `http://` must not turn `localhost:` into a scheme.
-    yield* oauth.complete(server, callback.toString().replace("http://", ""));
-    assert.strictEqual(yield* oauth.status(server), "signedIn");
+    // Without a client ID, T3 registers its own client for that fixed redirect.
+    for (const [name, configured, clientId] of [
+      ["chat", { clientId: "approved-app", callbackPort: 3118 }, "approved-app"],
+      ["self-registered", { callbackPort: 3118 }, "registered"],
+    ] as const) {
+      const mock = yield* oauthServer();
+      const server: ResolvedMcpServer = {
+        name,
+        transport: { type: "http", url: mock.url, headers: [], oauth: configured },
+      };
+      const { authorizationUrl } = yield* oauth.start(server);
+      assert.strictEqual(new URL(authorizationUrl).searchParams.get("client_id"), clientId, name);
+      const callback = approve(authorizationUrl);
+      assert.strictEqual(
+        `${callback.origin}${callback.pathname}`,
+        "http://localhost:3118/callback",
+        name,
+      );
+      // An address bar that hides `http://` must not turn `localhost:` into a scheme.
+      yield* oauth.complete(server, callback.toString().replace("http://", ""));
+      assert.strictEqual(yield* oauth.status(server), "signedIn", name);
+    }
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 

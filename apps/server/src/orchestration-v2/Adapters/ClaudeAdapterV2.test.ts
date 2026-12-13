@@ -608,6 +608,15 @@ describe("ClaudeAdapterV2 MCP query overrides", () => {
               },
             },
           },
+          {
+            name: "slack",
+            transport: {
+              type: "http",
+              url: "https://mcp.slack.com/mcp",
+              headers: [],
+              oauth: { callbackPort: 3118 },
+            },
+          },
         ],
         disabledSkills: ["grill-me"],
         disabledAgentMcpServers: ["figma"],
@@ -625,8 +634,13 @@ describe("ClaudeAdapterV2 MCP query overrides", () => {
       mcpSession,
       readOnlySandbox: false,
     });
-    // A client the user registered with Google, which offers no self-registration. The SDK's
-    // config type has no `oauth` yet, so the expected server is not checked against it.
+    // The SDK type omits the CLI’s oauth fields for both automatic and manual registration.
+    const slack = {
+      type: "http" as const,
+      url: "https://mcp.slack.com/mcp",
+      headers: {},
+      oauth: { callbackPort: 3118 },
+    };
     const gmail = {
       type: "http" as const,
       url: "https://gmailmcp.googleapis.com/mcp/v1",
@@ -649,6 +663,7 @@ describe("ClaudeAdapterV2 MCP query overrides", () => {
           env: { SUPABASE_ACCESS_TOKEN: "token" },
         },
         gmail,
+        slack,
         ...T3_MCP_SERVERS,
       },
       sdkSettings: {

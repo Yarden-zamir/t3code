@@ -1994,7 +1994,8 @@ function codexUserMcpServers(
         : {
             url: server.transport.url,
             http_headers: mcpServerVariableRecord(server.transport.headers),
-            ...(server.transport.oauth === undefined
+            // Without a registered client, Codex signs in with its own redirect and scopes.
+            ...(server.transport.oauth?.clientId === undefined
               ? {}
               : {
                   oauth: {

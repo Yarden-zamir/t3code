@@ -27,7 +27,7 @@ export interface McpServerDraft {
   readonly savedArgs?: ReadonlyArray<string>;
   readonly url: string;
   readonly variables: ReadonlyArray<McpVariableDraft>;
-  /** A client registered with the server's sign-in, for servers that don't register one. */
+  /** How T3 signs in: a fixed redirect and scopes, and a client for servers that need one. */
   readonly oauth: McpOAuthDraft;
 }
 
@@ -81,7 +81,7 @@ function oauthDraftOf(
   oauth: Extract<McpServerTransport, { type: "http" }>["oauth"] | undefined,
 ): McpOAuthDraft {
   return {
-    manual: oauth !== undefined,
+    manual: oauth?.clientId !== undefined,
     clientId: oauth?.clientId ?? "",
     clientSecret:
       oauth?.clientSecret?.valueRedacted === true ? "" : (oauth?.clientSecret?.value ?? ""),
@@ -151,10 +151,10 @@ export function draftProblem(
           return { field, reason: "invalid" };
         }
       }
-      const port = oauth.callbackPort.trim();
-      if (port.length > 0 && !isCallbackPort(Number(port))) {
-        return { field: "callbackPort", reason: "invalid" };
-      }
+    }
+    const port = oauth.callbackPort.trim();
+    if (port.length > 0 && !isCallbackPort(Number(port))) {
+      return { field: "callbackPort", reason: "invalid" };
     }
   }
   const seen = new Set<string>();
@@ -189,28 +189,37 @@ function variableOf(serverName: string, variable: McpVariableDraft): McpServerVa
   };
 }
 
-/** The registered client, or none: T3 then registers one itself when the server allows it. */
+/**
+ * The sign-in settings, or none. Without a registered client, T3 registers one itself when the
+ * server allows it, still with the redirect port and scopes set here.
+ */
 function oauthOf(oauth: McpOAuthDraft): Extract<McpServerTransport, { type: "http" }>["oauth"] {
   const clientId = oauth.clientId.trim();
-  if (!oauth.manual || clientId.length === 0) return undefined;
   const clientSecret =
     oauth.clientSecret.length > 0
       ? { value: oauth.clientSecret, sensitive: true }
       : oauth.secretSaved
         ? { value: "", sensitive: true, valueRedacted: true }
         : undefined;
-  return {
-    clientId,
-    ...(oauth.issuer.trim().length === 0 ? {} : { issuer: oauth.issuer.trim() }),
-    ...(oauth.tokenEndpoint.trim().length === 0
+  const client =
+    !oauth.manual || clientId.length === 0
       ? {}
-      : { tokenEndpoint: oauth.tokenEndpoint.trim() }),
+      : {
+          clientId,
+          ...(oauth.issuer.trim().length === 0 ? {} : { issuer: oauth.issuer.trim() }),
+          ...(oauth.tokenEndpoint.trim().length === 0
+            ? {}
+            : { tokenEndpoint: oauth.tokenEndpoint.trim() }),
+          ...(clientSecret === undefined ? {} : { clientSecret }),
+        };
+  const settings = {
+    ...client,
     ...(oauth.callbackPort.trim().length === 0
       ? {}
       : { callbackPort: Number(oauth.callbackPort.trim()) }),
     ...(oauth.scopes.trim().length === 0 ? {} : { scopes: oauth.scopes.trim() }),
-    ...(clientSecret === undefined ? {} : { clientSecret }),
   };
+  return Object.keys(settings).length === 0 ? undefined : settings;
 }
 
 /** The config to save. `previous` is the server being edited: its on/off switch carries over. */

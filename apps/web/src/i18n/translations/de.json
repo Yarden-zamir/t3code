@@ -23747,7 +23747,7 @@
   ],
   "3b1747f6fd711b6e": "T3 Code wählt einen",
   "ab6551300c0dd1ce": "Die, nach denen der Server fragt",
-  "d034f4ad47f671e1": "Redirect-Port, falls der Client mit einem registriert wurde",
+  "585258b69017d56a": "Redirect-Port, falls die Anmeldung nur einen akzeptiert",
   "4b267fa1cc48d105": "Scopes, falls der Client nur einige anfragen darf",
   "5c1dad9cb7610dcb": "Gib einen Port von 1024 bis 65535 ein.",
   "24238991275ec2ae": "Choose an SVG, PNG or WebP file.",
