@@ -452,6 +452,22 @@ export function CommandPalette(props: {
           run: () => runCommand(command),
         })),
       );
+      actions.push({
+        key: "threadUsage",
+        kind: "action",
+        title: gt`Thread usage`,
+        searchTerms: ["usage", "limits", "context", "tokens", "prompt cache"],
+        run: () => navigation.navigate("ThreadUsage", activeThreadRef),
+      });
+      if ((activeThread?.issues?.length ?? 0) > 0) {
+        actions.push({
+          key: "threadIssues",
+          kind: "action",
+          title: gt`Linked issues`,
+          searchTerms: ["issues", "watch", "tickets", "jira", "linear"],
+          run: () => navigation.navigate("ThreadIssues", activeThreadRef),
+        });
+      }
       if (canShareWithGuest) {
         actions.push({
           key: "shareWithGuest",

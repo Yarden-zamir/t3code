@@ -1659,8 +1659,11 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       );
       return;
     }
-    onSelectThread(thread);
-  }, [firstIssue, issueCount, navigation, onSelectThread, thread]);
+    navigation.navigate("ThreadIssues", {
+      environmentId: thread.environmentId,
+      threadId: thread.id,
+    });
+  }, [firstIssue, issueCount, navigation, thread]);
   const handleRegenerateTitle = useCallback(
     () => onRegenerateThreadTitle(thread),
     [onRegenerateThreadTitle, thread],

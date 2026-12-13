@@ -69,6 +69,8 @@ import { GitCommitSheet } from "./features/threads/git/GitCommitSheet";
 import { GitConfirmSheet } from "./features/threads/git/GitConfirmSheet";
 import { GitOverviewSheet } from "./features/threads/git/GitOverviewSheet";
 import { ThreadPullRequestsSheet } from "./features/threads/ThreadPullRequestsSheet";
+import { ThreadIssuesSheet } from "./features/threads/ThreadIssuesSheet";
+import { ThreadUsageSheet } from "./features/threads/ThreadUsageSheet";
 import { ThreadAgentsSheet } from "./features/threads/ThreadAgentsSheet";
 import { LinkedThreadSheet } from "./features/threads/LinkedThreadSheet";
 import { ThreadGuestShareSheet } from "./features/threads/ThreadGuestShareSheet";
@@ -913,6 +915,16 @@ const RootStackConfig = createWorkspaceStackNavigator({
       screen: ThreadPullRequestsSheet,
       linking: `${THREAD_LINKING_PREFIX}/pull-requests`,
       options: sheetRoute({ detent: 0.55 }),
+    }),
+    ThreadIssues: createNativeStackScreen({
+      screen: ThreadIssuesSheet,
+      linking: `${THREAD_LINKING_PREFIX}/issues`,
+      options: sheetRoute({ detent: 0.55 }),
+    }),
+    ThreadUsage: createNativeStackScreen({
+      screen: ThreadUsageSheet,
+      linking: `${THREAD_LINKING_PREFIX}/usage`,
+      options: sheetRoute({ detent: 0.62, androidMaxDetent: 0.9 }),
     }),
     GitCommit: createNativeStackScreen({
       screen: GitCommitSheet,
