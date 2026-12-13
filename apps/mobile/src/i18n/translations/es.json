@@ -1,4 +1,9 @@
 {
+  "7d5dd39dc7127aa3": "Aplicación web y apariencia",
+  "7d1d78dc55682d4c": "Selecciona un entorno conectado para cambiar la configuración del servidor.",
+  "59ab29a4c7c5f506": "Token de la aplicación",
+  "b319fae46891d284": "Este teléfono consulta kitshn al abrir la aplicación. Si una máquina cierra la sesión, el teléfono se vuelve a vincular automáticamente.",
+  "f4790401bbb22f4b": "Actualizar máquinas",
   "20bcb51b72f81d18": "Cargar de todos modos",
   "ff043b6f11a3c75e": "Este archivo es demasiado grande para la vista previa.",
   "1cddd78588e82fc5": "Chats",
