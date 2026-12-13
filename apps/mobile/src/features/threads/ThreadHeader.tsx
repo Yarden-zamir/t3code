@@ -1,12 +1,15 @@
 import { useGT, useMessages } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
-import { AuthOrchestrationOperateScope, EnvironmentId } from "@t3tools/contracts";
+import { useNavigation } from "@react-navigation/native";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { AuthOrchestrationOperateScope, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { serverEnvironment } from "../../state/server";
 import { shellEnvironment } from "../../state/shell";
+import { environmentThreadShells } from "../../state/threads";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 
@@ -79,7 +82,14 @@ export function ThreadHeader(props: {
       },
     });
   }
-  const menus = [gitMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
+  const threadMenu = useThreadInfoMenu(
+    environmentId,
+    ThreadId.make(String(props.gitControls.threadId)),
+    props.draft !== true,
+  );
+  const menus = [gitMenu, terminalMenu, threadMenu].filter(
+    (menu): menu is AppBarMenu => menu !== null,
+  );
 
   return (
     <AppBar
@@ -101,4 +111,47 @@ export function ThreadHeader(props: {
       hideBottomBorder
     />
   );
+}
+
+/** The thread's usage and its linked issues; a draft has neither yet. */
+function useThreadInfoMenu(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  enabled: boolean,
+): AppBarMenu | null {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const thread = useAtomValue(
+    environmentThreadShells.threadShellAtom(scopeThreadRef(environmentId, threadId)),
+  );
+  if (!enabled || thread === null) return null;
+  const params = { environmentId, threadId };
+  const issueCount = thread.issues?.length ?? 0;
+  const watchingCount = thread.issues?.filter((issue) => issue.watch !== undefined).length ?? 0;
+  return {
+    title: gt`Thread`,
+    icon: "info.circle",
+    items: [
+      {
+        id: "thread-usage",
+        title: gt`Usage`,
+        icon: "chart.bar.xaxis",
+        onPress: () => navigation.navigate("ThreadUsage", params),
+      },
+      ...(issueCount === 0
+        ? []
+        : [
+            {
+              id: "thread-issues",
+              title: gt`Linked issues`,
+              subtitle:
+                watchingCount === 0
+                  ? gt`${{ linked: issueCount }} linked`
+                  : gt`${{ linked: issueCount }} linked · ${{ watching: watchingCount }} watching`,
+              icon: "circle.inset.filled",
+              onPress: () => navigation.navigate("ThreadIssues", params),
+            },
+          ]),
+    ],
+  };
 }

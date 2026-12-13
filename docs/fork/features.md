@@ -363,14 +363,14 @@ An agent edits an issue's title, body, labels or assignees with `update_issue`, 
 
 ### Issue watch
 
-A thread can watch a linked issue, as it can watch a pull request. T3 wakes the thread with one message per sweep that lists the changes: status, assignees, close or reopen, new comments, and new child issues. The watch ends with that message when the issue closes, and after 8 failed reads in a row. `watch_issue` links the issue if needed and starts the watch. `unwatch_issue` stops it. `list_thread_issues` shows `watching`. In the web thread details and linked items panel, the eye button on an issue row starts or stops the watch.
+A thread can watch a linked issue, as it can watch a pull request. T3 wakes the thread with one message per sweep that lists the changes: status, assignees, close or reopen, new comments, and new child issues. The watch ends with that message when the issue closes, and after 8 failed reads in a row. `watch_issue` links the issue if needed and starts the watch. `unwatch_issue` stops it. `list_thread_issues` shows `watching`. In the web thread details and linked items panel, and in the mobile **Linked issues** sheet, the eye button on an issue row starts or stops the watch.
 
 - The sweep runs every 2 minutes. Jira answers one JQL search per project and site for the issues that changed; T3 reads only those. A tracker without such a search has each watched issue read at most every 10 minutes.
 - Child issues: Jira subtasks and an epic's issues, and GitHub sub-issues on github.com. GitHub Enterprise Server, GitLab, Linear and the other trackers report no children.
 - An edit that the thread's own agent makes with `set_issue_state`, `update_issue` or `comment_on_issue` does not wake it. A close by the agent ends the watch without a message.
 - A watch pauses while its thread is archived, settled, moved or a subagent, and resumes with the news when the thread is active again.
 - **Setting:** no toggle.
-- **Works on:** server, agent tools, web. Mobile shows "watching" in the thread card's issue label only, because it has no linked issue list.
+- **Works on:** server, agent tools, web and mobile. On mobile, **Linked issues** opens from the info menu of the thread bar, from the command palette, and from the issue badge of a thread row with more than one issue; a badge with one issue opens that issue. A device without permission to operate threads sees the watch state with the eye button disabled.
 - **Limits:** an edit through the tracker's own site or CLI by the agent's account still wakes the thread. Another person's change in the moment between an agent edit and its re-read is absorbed without a wake. While a wake waits in a busy thread's queue, T3 rereads the watched issues each sweep; revisit if busy threads strain a tracker quota.
 
 ### Publish to kitshn
@@ -575,8 +575,8 @@ The composer submit menu has **Send and go to next unread thread**. It sends, th
 An x next to the project name in "What should we build in <project>?" starts a draft without a project. It does the same as "or start without a project" below it, with the same `chat.newWithoutProject` key.
 
 - **Setting:** none.
-- **Works on:** web, desktop. The x shows on hover or keyboard focus, and always on touch screens.
-- **Limits:** the mobile draft has no such control; start without a project from the mobile project picker.
+- **Works on:** web, desktop and mobile. On web the x shows on hover or keyboard focus, and always on touch screens. On mobile it always shows after the heading, when the environment offers threads without a project. It is disabled while the environment is offline or the device may not operate threads.
+- **Limits:** on mobile, a draft for a shared item bound to a project has no x, as the project picker offers no "No project" for it. A screen too short for the heading has no x either; use the project picker.
 
 ### New thread on mobile
 
@@ -636,7 +636,8 @@ A project can set its own idle compaction mode for a Claude provider instance. T
 The thread details card can show a **Cache** row for Claude threads: the prompt cache expiry of the latest turn, with a countdown that updates once per minute, the mode in force and where it is set, and the time of a waiting idle compaction (expiry minus `IDLE_COMPACTION_LEAD_MS` in `packages/shared/src/claudeCompaction.ts`). Its tooltip has **Compact now** and **Change for this project…**, which opens the project's select.
 
 - **Setting:** server setting `projectSettingsOverrides.<project>.providerInstances.<instance>.idleCompaction` (absent by default). Settings > Providers with a project selected > the Claude provider > This project > "Compact idle threads in this project". The row: client setting `threadDetailsItems.promptCache`, Settings > Appearance > Thread details > "Prompt cache"; until set, it follows the Context window item.
-- **Works on:** web and desktop. Server for the timer and the resume prompt. Mobile has no project provider overrides and no Usage or Context section, so it shows neither.
+- **Works on:** web and desktop. Server for the timer and the resume prompt. Mobile shows the cache state in the thread's **Usage** sheet (info menu of the thread bar, or the command palette), next to the agent's limits and the context window, with the same once-per-minute countdown, mode, source and compaction time.
+- **Limits:** mobile has no project provider overrides, so its sheet has no **Change for this project…**, and no **Compact now**; type `/compact` in the composer instead. Revisit when mobile gets project provider settings.
 - **Agents:** `t3_project_update` takes `providerInstances`, a map of instance id to `{ enabled, idleCompaction }`; null removes a field. `t3_project_read` returns the project's `providerInstances`.
 - **Sync:** none. `projectSettingsOverrides` is machine-local (MM-406), because project ids belong to one environment.
 - **Limits:** the row's compaction time skips settled, snoozed and side-chat threads and pending work only on the server, so it can show a time for a thread that the server then skips. Revisit if users report a time that never ran.

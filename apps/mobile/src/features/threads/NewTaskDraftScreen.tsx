@@ -20,7 +20,12 @@ import { useAtomValue } from "@effect/atom-react";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
-import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { availableScratchWorkspaceRoot } from "@t3tools/client-runtime/operations/projects";
+import {
+  isAtomCommandInterrupted,
+  settlePromise,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import {
   CommonActions,
   StackActions,
@@ -245,6 +250,8 @@ export function NewTaskDraftScreen(props: {
     }
   };
   const deleteProject = useAtomCommand(projectEnvironment.delete, { reportFailure: false });
+  const openScratch = useAtomCommand(projectEnvironment.openScratch, { reportFailure: false });
+  const [isClearingProject, setIsClearingProject] = useState(false);
   const removeClonedProject = async () => {
     if (!selectedProject) return;
     const removed = selectedProject;
@@ -760,6 +767,37 @@ export function NewTaskDraftScreen(props: {
             ? gt`Choose a base branch before creating a worktree.`
             : null
       : gt`Wait for shared content to finish importing.`;
+  // As in the project picker: a share bound for one project keeps its project.
+  const offersNoProject =
+    !flow.isScratchDraft &&
+    !incomingShare?.destination &&
+    (selectedEnvironmentServerConfig?.scratchWorkspaceRoot ?? null) !== null;
+  const canClearProject =
+    offersNoProject &&
+    canOperate &&
+    !isComposerInteractionLocked &&
+    !isClearingProject &&
+    availableScratchWorkspaceRoot(connectionState, selectedEnvironmentServerConfig) !== null;
+  const clearProject = async () => {
+    if (!canClearProject || !selectedProject) return;
+    const projectKey = flow.getSelectedProjectKey();
+    setIsClearingProject(true);
+    const result = await openScratch({ environmentId: selectedProject.environmentId, input: {} });
+    setIsClearingProject(false);
+    if (result._tag === "Failure") {
+      if (!isAtomCommandInterrupted(result)) {
+        Dialog.alert(
+          gt`Could not start without a project`,
+          errorDisplayMessage(squashAtomCommandFailure(result), m) ??
+            gt`The folder for threads without a project could not be created.`,
+        );
+      }
+      return;
+    }
+    // A project picked while this waited stands.
+    if (flow.getSelectedProjectKey() !== projectKey) return;
+    setProject(result.value);
+  };
   const chooseProject = () => {
     if (isComposerInteractionLocked) {
       return;
@@ -848,6 +886,25 @@ export function NewTaskDraftScreen(props: {
           <Text className="text-2xl font-t3-medium tracking-tight text-foreground">
             {headingAfter}
           </Text>
+          {offersNoProject ? (
+            <Pressable
+              accessibilityLabel={gt`Start without a project`}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !canClearProject, busy: isClearingProject }}
+              disabled={!canClearProject}
+              hitSlop={10}
+              onPress={() => void clearProject()}
+              className="ms-1.5 active:opacity-60"
+              style={{ opacity: canClearProject ? 1 : 0.4 }}
+              testID="new-task-clear-project"
+            >
+              <SymbolView
+                name="xmark.circle.fill"
+                size={20}
+                tintColorClassName="accent-icon-subtle"
+              />
+            </Pressable>
+          ) : null}
         </View>
       </View>
 

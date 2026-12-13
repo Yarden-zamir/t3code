@@ -35,7 +35,7 @@ Add a second Claude instance in **Settings → Providers** (or **Add Claude acco
   - **Before the cache expires (beta)**: Automatically sends `/compact` shortly before the cache expires while history is still cached (falls back to **When you return** if missed).
   - **Never**: Disables idle compaction prompts.
   - **Scheduled tasks**: A task that continues the same thread sends `/compact` right after its run when its next run comes after the cache expires. **Never** turns this off.
-- **Prompt cache details**: On web and desktop, turn on **Prompt cache** in **Settings → Appearance → Thread details**. Hover the **Cache** row to see when the prompt cache expires, which mode applies and where it is set, and when an idle compaction runs. The row also has **Compact now** and **Change for this project…**.
+- **Prompt cache details**: On web and desktop, turn on **Prompt cache** in **Settings → Appearance → Thread details**. Hover the **Cache** row to see when the prompt cache expires, which mode applies and where it is set, and when an idle compaction runs. The row also has **Compact now** and **Change for this project…**. On mobile, open **Usage** from the thread's info menu to see the same cache state.
 
 ## Steering, usage limits, and tasks
 
