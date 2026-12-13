@@ -14,6 +14,7 @@ import * as ServerOwnership from "../serverOwnership.ts";
 import { isProcessAlive, readPersistedServerRuntimeState } from "../serverRuntimeState.ts";
 import { readServerSettingsFileFailure } from "../serverSettings.ts";
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
+import { reportMachineChecks } from "./forkDoctor.ts";
 import * as CliService from "./service.ts";
 
 const formatBytes = DatabaseMaintenance.formatDatabaseBytes;
@@ -224,6 +225,8 @@ export const doctorCommand = Command.make("doctor", {
       yield* reportSettingsFile().pipe(
         Effect.provide(ManagedPolicy.layer.pipe(Layer.provideMerge(ServerConfig.layer(config)))),
       );
+      // Fork: read-only checks of service.env, providers, scheduled tasks and file owners.
+      yield* reportMachineChecks(config);
       yield* runDoctor(config, { fix: flags.fix, dryRun: flags.dryRun }).pipe(
         Effect.provide(Layer.merge(DatabaseMaintenance.layer, CliService.layer(config))),
       );

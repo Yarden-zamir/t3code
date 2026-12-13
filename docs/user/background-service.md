@@ -86,6 +86,17 @@ Run `t3 service status` on the host to see the log path and health checks:
 
 For T3 Connect issues, see [T3 Connect troubleshooting](./t3-connect-troubleshooting.md).
 
+## Check the machine setup
+
+`t3 doctor` first lists setup problems, each with its fix, and changes nothing for them:
+
+- `service.env`: a key set more than once, a key the service ignores (`PATH`, `T3CODE_HOME`, `T3_BOOT_SERVICE_UNIT`, `T3_SERVICE_LAUNCHER_CONTEXT`), both `T3CODE_HOST` and `T3CODE_LAN`, and a file other users can read. It never prints the values.
+- Providers: an enabled provider whose executable path is missing or not executable, and providers that share one name.
+- Scheduled tasks: an enabled task whose project, project folder, thread or provider is gone or off.
+- Files: running as root, and T3 files that another user owns or that you cannot write, for example after a `sudo t3` command.
+
+`t3 doctor` looks up a bare executable name on the `PATH` of your shell. The background service can have another `PATH`.
+
 ## Reclaim database space
 
 T3 Code automatically prunes old internal history while keeping conversations. Older databases that still hold freed space show a **Reclaim** button in **Settings → Maintenance** when at least 1 GiB is reclaimable (pauses the server/agents during repair).
