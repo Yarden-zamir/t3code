@@ -22,7 +22,7 @@ import {
   useAnyEnvironmentHiding,
   useEnvironmentThreadRefs,
   useServerConfigs,
-  useThreadShell,
+  useQuietThreadShell,
 } from "~/state/entities";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { environmentThreadShells } from "~/state/threads";
@@ -71,7 +71,7 @@ function EnabledPullRequestThreadLinks({
   const term = changeRequestTermKind(
     (parsedUrl?.definition ?? sourceControlClients.get(undefined)).changeRequest,
   );
-  const thread = useThreadShell(threadRef?.environmentId === environmentId ? threadRef : null);
+  const thread = useQuietThreadShell(threadRef?.environmentId === environmentId ? threadRef : null);
   const currentThreadRef = thread === null ? null : threadRef;
   const linking = usePullRequestLinking(environmentId);
   const navigate = useNavigate();

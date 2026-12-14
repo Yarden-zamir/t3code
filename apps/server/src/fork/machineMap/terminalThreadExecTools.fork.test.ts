@@ -50,6 +50,7 @@ const terminalTask: ScheduledTask = {
   schedule: { type: "interval", everyMs: 3_600_000 },
   projectId: ProjectId.make("project:mcp-test"),
   threadId: terminalThreadId,
+  sendMode: "queue",
   workspaceStrategy: { type: "root" },
   modelSelection: TERMINAL_THREAD_MODEL_SELECTION,
   runtimeMode: "full-access",
