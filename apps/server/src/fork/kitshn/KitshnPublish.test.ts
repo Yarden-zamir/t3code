@@ -26,7 +26,7 @@ interface Run {
  * `card.create` with a card id, `state` with the file card `card-1`, and makes an Ask for the op
  * named in `askOn`.
  */
-const setup = (options: { readonly askOn?: string } = {}) =>
+const setup = (options: { readonly askOn?: string; readonly address?: string } = {}) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -65,7 +65,12 @@ const setup = (options: { readonly askOn?: string } = {}) =>
             }
             return {
               exitCode: 0,
-              stdout: op === "card.create" ? '{"cardId":"card-1","changeId":"ch-1"}\n' : "{}\n",
+              stdout:
+                op === "card.create"
+                  ? '{"cardId":"card-1","changeId":"ch-1"}\n'
+                  : op === "files.publish"
+                    ? JSON.stringify({ key: "files/card-9/notes.txt.1", address: options.address })
+                    : "{}\n",
               stderr: "",
             };
           }),
@@ -87,7 +92,7 @@ const setup = (options: { readonly askOn?: string } = {}) =>
     return { kitshn, runs, workspace };
   });
 
-const FILE_WORKLOAD = { driver: "file", hostname: null, name: "notes.txt" };
+const FILE_WORKLOAD = { driver: "site", hostname: null, file: "notes.txt" };
 
 it.layer(NodeServices.layer)("KitshnPublish", (it) => {
   it.effect("publishes a folder as a site card, one file per call, without dot paths", () =>
@@ -151,11 +156,29 @@ it.layer(NodeServices.layer)("KitshnPublish", (it) => {
     }),
   );
 
-  it.effect("replaces the bytes of an earlier file card", () =>
+  it.effect("creates a public file as a single-file site before upload and sharing", () =>
     Effect.gen(function* () {
       const { kitshn, runs } = yield* setup();
+      const result = yield* kitshn.publish(threadId, {
+        path: "notes.txt",
+        hostname: "notes.example.com",
+        public: true,
+      });
+      expect(runs.map((run) => run.op)).toEqual(["card.create", "files.publish", "wire.set"]);
+      expect(runs[0]?.input).toMatchObject({
+        capabilities: { workload: { ...FILE_WORKLOAD, hostname: "notes.example.com" } },
+      });
+      expect(runs[1]?.input).toMatchObject({ cardId: "card-1", path: null });
+      expect(result).toMatchObject({ address: "https://notes.example.com/notes.txt" });
+    }),
+  );
+
+  it.effect("replaces the bytes of an earlier file card", () =>
+    Effect.gen(function* () {
+      const address = "https://files.example.com/friendly/notes.txt";
+      const { kitshn, runs } = yield* setup({ address });
       const result = yield* kitshn.publish(threadId, { path: "notes.txt", card: "card-9" });
-      expect(result).toMatchObject({ card: "card-9", kind: "file", address: null, updated: true });
+      expect(result).toMatchObject({ card: "card-9", kind: "file", address, updated: true });
       expect(runs.map((run) => [run.op, run.input])).toEqual([
         ["files.publish", { cardId: "card-9", path: null, contentType: "text/plain" }],
       ]);

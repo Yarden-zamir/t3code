@@ -17,7 +17,7 @@ import * as ThreadManagementService from "../../orchestration-v2/ThreadManagemen
 import * as ProjectService from "../../project/ProjectService.ts";
 import * as KitshnCli from "./KitshnCli.ts";
 
-/** The room of a new card: the Private room of kitshn, which only the owner sees. */
+/** New cards inherit the Wires of the Private room. */
 const PRIVATE_ROOM_ID = "private";
 /** kitshn's built-in Member for anyone, signed in or not: a `view` Wire makes a card public. */
 const EVERYONE_MEMBER_ID = "everyone";
@@ -93,6 +93,9 @@ export class KitshnPublishError extends Schema.TaggedError<KitshnPublishError>()
 const fail = (reason: KitshnPublishError["reason"], message: string) =>
   new KitshnPublishError({ reason, message });
 
+const decodePublishedFile = Schema.decodeEffect(
+  Schema.fromJsonString(Schema.Struct({ address: Schema.optional(TrimmedNonEmptyString) })),
+);
 const CreatedCard = Schema.Struct({ cardId: TrimmedNonEmptyString });
 const decodeCreatedCard = Schema.decodeEffect(Schema.fromJsonString(CreatedCard));
 /** The cards of `kitshn state --json`, with the config of each capability. */
@@ -297,9 +300,9 @@ const make = Effect.gen(function* () {
             placeId: null,
             capabilities: {
               workload: {
-                driver: kind === "file" ? "file" : "site",
+                driver: "site",
                 hostname: input.hostname ?? null,
-                ...(kind === "file" ? { name } : {}),
+                ...(kind === "file" ? { file: name } : {}),
               },
             },
           });
@@ -311,13 +314,20 @@ const make = Effect.gen(function* () {
         } else if (input.hostname !== undefined) {
           yield* setHostname(threadId, cardId, input.hostname);
         }
+        let address = addressOf(input.hostname ?? null, kind === "file" ? name : null);
         for (const upload of uploads) {
-          yield* op(
+          const published = yield* op(
             threadId,
             "files.publish",
             { cardId, path: upload.sitePath, contentType: contentType(upload.file) },
             upload.file,
           );
+          if (kind === "file") {
+            const file = yield* decodePublishedFile(published).pipe(
+              Effect.mapError(() => fail("refused", "Unexpected files.publish response.")),
+            );
+            address = file.address ?? address;
+          }
         }
         if (input.public === true) {
           yield* op(threadId, "wire.set", {
@@ -335,9 +345,7 @@ const make = Effect.gen(function* () {
         return {
           card: cardId,
           kind,
-          // Known limit: an update without `hostname` does not read the card, so its address is
-          // unknown. Revisit when kitshn answers files.publish with the card address.
-          address: addressOf(input.hostname ?? null, kind === "file" ? name : null),
+          address,
           updated: input.card !== undefined,
           files: uploads.length,
         };
