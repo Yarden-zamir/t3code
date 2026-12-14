@@ -140,9 +140,10 @@ const MACHINE_LOCAL_SERVER_SETTINGS = [
   // The icon and the name that tell this machine apart from the others.
   "environmentIcon",
   "environmentName",
-  // The time of the last local theme or appearance change (MM-408).
+  // The time of the last local theme, appearance or sidebar row layout change (MM-408).
   "defaultThemeSetAt",
   "defaultAppearanceSetAt",
+  "defaultSidebarRowLayoutSetAt",
   // One-time migration flags of this machine's own settings file, not preferences.
   "projectSettingsFolded",
   "providerDisplayNamesMigrated",

@@ -1,6 +1,6 @@
 /**
  * Fork: a user-built thread card (the `threadCardLayouts` setting, mobile
- * part). `ThreadListV2Row` renders the upstream card and swaps in this one
+ * part). `ThreadListRow` renders the upstream card and swaps in this one
  * when a layout is set, so the upstream card markup stays as upstream has it.
  * Each element keeps the look the built-in card gives it.
  */
@@ -35,14 +35,11 @@ import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
 import { QueuedMessageIcon } from "./queued-message-icon";
 import { ThreadHostPressureIcon, type ThreadHostPressureNote } from "./ThreadHostPressureIcon";
 import type { ThreadRowProviderInstance } from "./thread-provider-instance";
-import {
-  getThreadListV2RowAppearance,
-  selectedThreadRowColors,
-} from "./thread-list-v2-row-appearance";
+import { getThreadListRowAppearance, selectedThreadRowColors } from "./thread-list-row-appearance";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { ThreadSearchMatchExcerpt } from "./thread-search-match";
 import { RUNTIME_MODE_DETAILS } from "./thread-settings-options";
-import type { ThreadListV2Status } from "./threadListV2";
+import type { ThreadListStatus } from "./threadList";
 
 const PLAN_LABELS = { mode: "Plan mode", ready: "Plan ready" } as const;
 
@@ -60,7 +57,7 @@ export function ForkThreadCardLayout(props: {
     readonly searchQuery?: string;
   };
   /** Values the row already computed for its built-in card. */
-  readonly status: ThreadListV2Status;
+  readonly status: ThreadListStatus;
   readonly statusLabel:
     | {
         readonly label: string | null;
@@ -77,7 +74,7 @@ export function ForkThreadCardLayout(props: {
   readonly isUnread: boolean;
   readonly pinnedRow: boolean;
   readonly sidebarPane: boolean;
-  readonly rowAppearance: ReturnType<typeof getThreadListV2RowAppearance>;
+  readonly rowAppearance: ReturnType<typeof getThreadListRowAppearance>;
   readonly pr: ThreadPrPresentation | null;
   readonly hostPressure: ThreadHostPressureNote | null;
   readonly providerInstance: ThreadRowProviderInstance | null;

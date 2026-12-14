@@ -870,7 +870,7 @@ const RootStackConfig = createWorkspaceStackNavigator({
     }),
     ThreadBackgroundWork: createNativeStackScreen({
       screen: ThreadBackgroundWorkSheet,
-      options: sheetRoute({ detent: 0.5, androidMaxDetent: 0.9 }),
+      options: sheetRoute({ detent: 0.82, androidMaxDetent: 0.95 }),
     }),
     // Fork: the shell and the folder of a new terminal thread (`ForkNewTerminalThreadControl`).
     // On Android a form sheet clips the end of a long list and its scroll view never scrolls, so

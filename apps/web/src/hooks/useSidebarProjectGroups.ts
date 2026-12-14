@@ -1,6 +1,6 @@
 import { useMessages } from "gt-react";
 
-import { orderItemsByPreferredIds, sortSidebarV2ProjectGroups } from "../components/Sidebar.logic";
+import { orderItemsByPreferredIds, sortSidebarProjectGroups } from "../components/Sidebar.logic";
 import {
   getProjectOrderKey,
   selectProjectGroupingSettings,
@@ -53,7 +53,7 @@ export function useSidebarProjectGroupSnapshots() {
     },
     resolve,
   );
-  const projectGroups = sortSidebarV2ProjectGroups(
+  const projectGroups = sortSidebarProjectGroups(
     unsortedGroups,
     threads,
     sortOrder,

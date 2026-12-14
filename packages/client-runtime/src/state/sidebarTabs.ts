@@ -55,7 +55,7 @@ export type SidebarTabThreadStatus =
 
 /**
  * The status that rules compare. It must stay equal to the list status of each client (web
- * `resolveSidebarThreadStatus`, mobile `resolveThreadListV2Status`), because a rule value saved
+ * `resolveSidebarThreadStatus`, mobile `resolveThreadListStatus`), because a rule value saved
  * on one client must match the same threads on the other.
  */
 function sidebarTabThreadStatus(
@@ -421,7 +421,7 @@ export const SIDEBAR_TAB_ATTENTION_STATUSES: ReadonlySet<SidebarTabStatusKind> =
   "limited",
 ]);
 
-/** The tab status of one thread. It mirrors web `resolveSidebarV2TopStatus`. */
+/** The tab status of one thread. It mirrors web `resolveSidebarThreadStatus`. */
 function sidebarTabTopStatus(state: {
   readonly status: SidebarTabThreadStatus;
   readonly isUnread: boolean;

@@ -1,10 +1,10 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { ProjectIconOverride } from "@t3tools/contracts";
 import {
   getProjectFaviconResourceKey,
   isProjectFaviconFallbackUrl,
 } from "@t3tools/shared/projectFavicon";
-import { FolderCodeIcon } from "lucide-react";
+import type { ProjectIconOverride, ThreadGroup } from "@t3tools/contracts";
+import { FolderCodeIcon, ListTreeIcon } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import { createElement, lazy, Suspense, useState } from "react";
 import { useAtomValue } from "@effect/atom-react";
@@ -51,15 +51,15 @@ interface ProjectFaviconProps {
 }
 
 function renderExplicitProjectIcon(
-  project: ProjectFaviconProject,
+  icon: ProjectIconOverride | null | undefined,
   className?: string,
 ): ReactNode | null {
-  if (!project.projectIcon) return null;
-  return <ProjectIconView icon={project.projectIcon} className={className} />;
+  if (!icon) return null;
+  return <ProjectIconView icon={icon} className={className} />;
 }
 
 export function ProjectFavicon(input: ProjectFaviconProps) {
-  const explicit = renderExplicitProjectIcon(input.project, input.className);
+  const explicit = renderExplicitProjectIcon(input.project.projectIcon, input.className);
   if (explicit !== null) return explicit;
   if (input.defer) return <DeferredAutomaticProjectFavicon {...input} />;
   return <AutomaticProjectFavicon {...input} />;
@@ -101,7 +101,7 @@ function previewProjectIcon(input: ProjectFaviconProps): ReactNode {
     ? [input.project, ...input.fallbackProjects]
     : [input.project];
   for (const candidate of candidates) {
-    const explicit = renderExplicitProjectIcon(candidate, input.className);
+    const explicit = renderExplicitProjectIcon(candidate.projectIcon, input.className);
     if (explicit !== null) return explicit;
     const cached = projectFaviconCache.peek({
       environmentId: candidate.environmentId,
@@ -321,5 +321,17 @@ function ProjectFaviconImage({
         />
       ) : null}
     </>
+  );
+}
+
+export function ProjectIconGlyph(props: { icon: ProjectIconOverride; className: string }) {
+  return renderExplicitProjectIcon(props.icon, props.className);
+}
+
+export function ThreadGroupIcon(props: { icon: ThreadGroup["icon"]; className: string }) {
+  return props.icon ? (
+    <ProjectIconGlyph icon={props.icon} className={props.className} />
+  ) : (
+    <ListTreeIcon className={props.className} />
   );
 }
