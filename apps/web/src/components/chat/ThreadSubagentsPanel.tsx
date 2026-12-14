@@ -76,6 +76,7 @@ import { ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { useOpenThreadFamily } from "../ThreadRouteView";
 import { Button } from "../ui/button";
 import { MiddleTruncate } from "../ui/middle-truncate";
+import { PreviewCardRow } from "../ui/preview-card";
 import { ScrollArea } from "../ui/scroll-area";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
@@ -232,7 +233,8 @@ function SubagentRowLayout(props: {
   readonly trailing?: ReactNode;
   readonly meta?: ReactNode;
   readonly updatedAt?: string | null;
-  readonly tooltip?: ReactNode;
+  readonly preview?: ReactNode;
+  readonly tooltip?: string;
   readonly triggerProps?: Record<string, unknown> | null;
   readonly endAccessory?: ReactNode;
   readonly actions?: ReactNode;
@@ -277,6 +279,13 @@ function SubagentRowLayout(props: {
       </span>
     </>
   );
+  const render = props.triggerProps ? (
+    <button type="button" {...props.triggerProps} className={TRIGGER_CLASS}>
+      {body}
+    </button>
+  ) : (
+    <div className="flex min-w-0 flex-1 items-center gap-2.5 text-left">{body}</div>
+  );
   return (
     <div
       data-subagent-panel-row={props.rowId}
@@ -292,28 +301,22 @@ function SubagentRowLayout(props: {
           style={{ left: `${1.25 + (clampedDepth - 1) * 1.25}rem` }}
         />
       ) : null}
-      {props.tooltip ? (
+      {props.preview ? (
+        <PreviewCardRow
+          delay={300}
+          render={render}
+          popup={<ThreadHoverCardPopup side="left">{props.preview}</ThreadHoverCardPopup>}
+        />
+      ) : props.tooltip ? (
         <Tooltip>
-          <TooltipTrigger
-            delay={300}
-            render={
-              props.triggerProps ? (
-                <button type="button" {...props.triggerProps} className={TRIGGER_CLASS} />
-              ) : (
-                <div className="flex min-w-0 flex-1 items-center gap-2.5 text-left" />
-              )
-            }
-          >
-            {body}
-          </TooltipTrigger>
-          {props.tooltip}
+          <TooltipTrigger delay={300} render={render} />
+          <TooltipPopup side="left">
+            <span className="block font-medium">{props.title}</span>
+            <span className="block text-muted-foreground">{props.tooltip}</span>
+          </TooltipPopup>
         </Tooltip>
-      ) : props.triggerProps ? (
-        <button type="button" {...props.triggerProps} className={TRIGGER_CLASS}>
-          {body}
-        </button>
       ) : (
-        <div className="flex min-w-0 flex-1 items-center gap-2.5 text-left">{body}</div>
+        render
       )}
       {props.endAccessory}
       {props.actions ? (
@@ -413,14 +416,9 @@ function RemoteSubagentRow(props: {
         updatedAt={!row.active && row.updatedAt ? DateTime.formatIso(row.updatedAt) : null}
         triggerProps={opener ? trigger(opener.open, { panel: opener.mode === "linked" }) : null}
         tooltip={
-          <TooltipPopup side="left">
-            <span className="block font-medium">{title}</span>
-            <span className="block text-muted-foreground">
-              {opener?.mode === "linked"
-                ? gt`Read the thread on ${{ label: remoteChild.label }}`
-                : gt`Open on ${{ label: remoteChild.label }}`}
-            </span>
-          </TooltipPopup>
+          opener?.mode === "linked"
+            ? gt`Read the thread on ${{ label: remoteChild.label }}`
+            : gt`Open on ${{ label: remoteChild.label }}`
         }
       />
     </li>
@@ -574,24 +572,22 @@ function SubagentRowItem(props: {
                   ) : null
                 }
                 triggerProps={openTrigger(memberThreadId)}
-                tooltip={
+                preview={
                   providerInstanceId ? (
-                    <ThreadHoverCardPopup side="left">
-                      <SubagentTooltipContent
-                        title={member.title}
-                        model={member.model}
-                        providerInstanceId={providerInstanceId}
-                        origin="provider_native"
-                        modelSelection={workflowMemberModelSelection(member, providerInstanceId)}
-                        provider={provider}
-                        providers={ctx.providers}
-                        driver={driver}
-                        elapsed={<WorkflowMemberElapsed member={member} />}
-                        status={member.status}
-                        result={member.result ?? member.error}
-                        progress={member.progress}
-                      />
-                    </ThreadHoverCardPopup>
+                    <SubagentTooltipContent
+                      title={member.title}
+                      model={member.model}
+                      providerInstanceId={providerInstanceId}
+                      origin="provider_native"
+                      modelSelection={workflowMemberModelSelection(member, providerInstanceId)}
+                      provider={provider}
+                      providers={ctx.providers}
+                      driver={driver}
+                      elapsed={<WorkflowMemberElapsed member={member} />}
+                      status={member.status}
+                      result={member.result ?? member.error}
+                      progress={member.progress}
+                    />
                   ) : null
                 }
               />
@@ -680,37 +676,29 @@ function SubagentRowItem(props: {
         }
         updatedAt={!active && row.updatedAt ? DateTime.formatIso(row.updatedAt) : null}
         triggerProps={openTrigger(childThreadId)}
-        tooltip={
+        preview={
           subagent && providerInstanceId ? (
-            <ThreadHoverCardPopup side="left">
-              <SubagentTooltipContent
-                title={title}
-                model={subagent.model ?? null}
-                providerInstanceId={providerInstanceId}
-                origin={subagent.origin}
-                modelSelection={childSelection}
-                provider={provider}
-                providers={ctx.providers}
-                driver={driver}
-                elapsed={hasElapsed ? <AgentElapsed agent={timing} /> : null}
-                status={shownStatus}
-                result={subagent.result}
-                progress={subagent.progress}
-                parentThread={ctx.currentThread ?? undefined}
-                childThread={childShell ?? undefined}
-                parentProject={ctx.currentProject}
-                childProject={childProject}
-              />
-            </ThreadHoverCardPopup>
-          ) : (
-            <TooltipPopup side="left">
-              <span className="block font-medium">{title}</span>
-              <span className="block text-muted-foreground">
-                {attention ?? threadRelationshipStatusLabel(shownStatus, m)}
-              </span>
-            </TooltipPopup>
-          )
+            <SubagentTooltipContent
+              title={title}
+              model={subagent.model ?? null}
+              providerInstanceId={providerInstanceId}
+              origin={subagent.origin}
+              modelSelection={childSelection}
+              provider={provider}
+              providers={ctx.providers}
+              driver={driver}
+              elapsed={hasElapsed ? <AgentElapsed agent={timing} /> : null}
+              status={shownStatus}
+              result={subagent.result}
+              progress={subagent.progress}
+              parentThread={ctx.currentThread ?? undefined}
+              childThread={childShell ?? undefined}
+              parentProject={ctx.currentProject}
+              childProject={childProject}
+            />
+          ) : null
         }
+        tooltip={attention ?? threadRelationshipStatusLabel(shownStatus, m)}
         endAccessory={
           workflowGroup !== null ? (
             <Button
