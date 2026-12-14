@@ -102,7 +102,7 @@ export interface ThreadCardStatus {
   readonly tone: ThreadStatusTone;
 }
 
-/** The status label inside the `data-sidebar-status` element, for every status but Woke. */
+/** The status label inside the `data-sidebar-status` element. */
 export function ThreadCardStatusBadge(props: {
   status: ThreadCardStatus;
   trailing?: ReactNode;
@@ -112,8 +112,9 @@ export function ThreadCardStatusBadge(props: {
   const { status } = props;
   return (
     <span className={cn("inline-flex items-center gap-1 font-medium", status.className)}>
-      {status.icon === null || status.icon === "woke" ? null : (
-        <AppIcon slot={`status.${status.icon}`} />
+      {status.icon === null ? null : (
+        // Icons center on the line box; Inter's caps sit half a pixel above its middle.
+        <AppIcon slot={`status.${status.icon}`} className="size-3.5 -translate-y-[0.5px]" />
       )}
       {/* Not a live region: a collapsed sidebar is inert, so
           BackgroundThreadAnnouncer and the open thread's timeline speak status changes. */}
