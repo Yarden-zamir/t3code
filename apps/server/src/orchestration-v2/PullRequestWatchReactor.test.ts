@@ -1200,7 +1200,8 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
         });
       const runOf = (name: string) =>
         Effect.map(orchestrator.getThreadProjection(threadId), ({ runs }) =>
-          runs.find((run) => run.userMessageId === `${threadId}-${name}`),
+          // Fork: wakes carry their pull request's prefix before the name.
+          runs.find((run) => run.userMessageId?.endsWith(`${threadId}-${name}`)),
         );
       const end = Effect.fnUntraced(function* (name: string) {
         const run = (yield* runOf(name))!;
@@ -1236,7 +1237,9 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
             ? {}
             : {
                 wake: {
-                  messageId: MessageId.make(`${threadId}-${wake}`),
+                  messageId: MessageId.make(
+                    `${pullRequestWakeMessagePrefix(key)}${threadId}-${wake}`,
+                  ),
                   text: "Checks failed",
                   notification: {
                     source: { kind: "monitor" as const },
