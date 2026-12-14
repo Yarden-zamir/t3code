@@ -397,7 +397,7 @@ Agents publish a file or a folder of their workspace to kitshn with `kitshn_publ
   - For a new public download, pass a full `hostname`. With no hostname a new card has no web address. kitshn 3 gives the plugin no zone, so T3 makes no address by itself. Revisit when the plugin socket names the zone.
   - A folder sends one `files.publish` call for each file, at most 500 files. Revisit when kitshn takes a folder in one call.
   - The old hostname stops answering at once after `kitshn_address`. Revisit when kitshn redirects an old hostname.
-  - An update without `hostname` returns `address: null`, because the tool does not read the card.
+  - Without `hostname`, page and folder updates return `address: null`. File updates do too when kitshn omits the address.
 
 ### kitshn provider
 
