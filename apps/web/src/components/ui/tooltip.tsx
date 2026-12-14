@@ -161,7 +161,6 @@ function TooltipPopup({
   side = "top",
   variant = "default",
   anchor,
-  collisionAvoidance,
   hoverable = true,
   instantPosition = false,
   children,
@@ -173,7 +172,6 @@ function TooltipPopup({
   sideOffset?: TooltipPrimitive.Positioner.Props["sideOffset"];
   variant?: TooltipVariant;
   anchor?: TooltipPrimitive.Positioner.Props["anchor"];
-  collisionAvoidance?: TooltipPrimitive.Positioner.Props["collisionAvoidance"];
   /** False for a popup opened from code, not by hover, so it never catches clicks meant for content below. */
   hoverable?: boolean;
   /** Move to a new anchor at once rather than sliding from the previous one. */
@@ -185,7 +183,6 @@ function TooltipPopup({
         align={align}
         collisionAvoidance={collisionAvoidance}
         anchor={anchor}
-        collisionAvoidance={collisionAvoidance}
         hoverable={hoverable}
         side={side}
         sideOffset={sideOffset}
