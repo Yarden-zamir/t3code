@@ -171,6 +171,7 @@ const boundTask: ScheduledTask = {
   schedule: { type: "interval", everyMs: 3_600_000 },
   projectId: ProjectId.make("project:mcp-terminal"),
   threadId: terminalThreadId,
+  sendMode: "queue",
   workspaceStrategy: { type: "root" },
   // An agent model: a bound run still runs in the terminal thread, with no model of its own.
   modelSelection,

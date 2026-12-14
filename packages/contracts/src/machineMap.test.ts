@@ -184,6 +184,7 @@ const SHARED_ONLY_SETTINGS: Readonly<Record<SettingScope, ReadonlyArray<string>>
     "mathRenderingEnabled",
     "messagePins",
     "notificationMode",
+    "openThreadsAtLastUserMessage",
     "panelAnimationDurationMs",
     "persistComposerContextStrip",
     "proactivePanelsEnabled",

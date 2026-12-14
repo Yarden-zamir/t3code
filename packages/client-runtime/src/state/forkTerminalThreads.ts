@@ -20,6 +20,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 
 import type { EnvironmentThreadShell } from "./models.ts";
+import type { ThreadListStatus } from "./threadStatus.ts";
 import { isThreadWorking, sortWorkingThreadsBySend } from "./threadInbox.ts";
 import {
   partitionThreadList,
@@ -202,19 +203,7 @@ export function terminalThreadStatusLabel(
   return (attention.exitCode ?? 0) === 0 ? "Completed" : "Error";
 }
 
-type RowStatus =
-  | "connecting"
-  | "reconnecting"
-  | "offline"
-  | "approval"
-  | "input"
-  | "preparing"
-  | "working"
-  | "waiting"
-  | "failed"
-  | "limited"
-  | "request"
-  | "ready";
+type RowStatus = ThreadListStatus;
 
 /**
  * A terminal thread row's status. A bell shows Input, also over a working message run. Otherwise

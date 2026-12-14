@@ -55,6 +55,7 @@ import {
   ZapIcon,
   type LucideIcon,
 } from "lucide-react";
+import { UserExclamationIcon } from "./UserExclamationIcon";
 import { createElement, useSyncExternalStore, type ComponentType, type SVGProps } from "react";
 
 import { cn } from "~/lib/utils";
@@ -121,6 +122,7 @@ const STATIC_SLOT_ICONS = {
   "status.waiting": CircleDotDashedIcon,
   "status.approval": ShieldQuestionIcon,
   "status.input": MessageCircleQuestionIcon,
+  "status.action": UserExclamationIcon,
   "status.failed": CircleAlertIcon,
   "status.limited": CircleAlertIcon,
   "status.woke": AlarmClockIcon,

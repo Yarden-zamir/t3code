@@ -53,6 +53,7 @@ type ThreadCardStatusIcon =
   | "working"
   | "waiting"
   | "input"
+  | "action"
   | "approval"
   | "failed"
   | "done"

@@ -144,6 +144,7 @@ const handlers = {
         freshSession,
         bindToCurrentThread,
         modelSelection,
+        sendMode,
       }) =>
         Effect.gen(function* () {
           if (scheduledTaskId === undefined) return yield* Effect.die("unreachable");
@@ -158,6 +159,7 @@ const handlers = {
             freshSession,
             bindToCurrentThread,
             modelSelection,
+            sendMode,
           });
         }),
     ),
