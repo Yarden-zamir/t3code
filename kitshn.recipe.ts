@@ -1,6 +1,6 @@
-import { execFileSync, spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { cfApp, defineApp, subscribe } from "kitshn";
+import { cfApp, defineApp, subscribe, term } from "kitshn";
 
 // Enable only after the setup and isolation checks in docs/fork/operations.md.
 const ENABLE_CI_MACS = false;
@@ -8,31 +8,41 @@ const REPO_CARD = "app-t3code-1413269743-prod";
 
 const macos = subscribe({
   on: "github.pr_synced",
-  where: { subject: REPO_CARD, match: { fork: false, trusted: true } },
+  where: { subject: REPO_CARD, match: { fork: false, trusted: true, baseRef: "main" } },
   runOn: "CI Macs",
   concurrency: { mode: "cancel-previous", key: "pr" },
   timeout: "1h",
+  onLost: "retry-elsewhere",
   run: async (event, ctx) => {
     const { headSha } = event.data;
-    // The daemon owns the process group and stops it when the lease ends.
-    const child = spawn("bash", ["scripts/fork-ci-macos-checkout.sh", headSha], {
-      env: { PATH: process.env.PATH, HOME: process.env.HOME, CI: "1" },
-      stdio: "ignore",
-    });
-    const [code] = await once(child, "close");
-    if ((await ctx.heartbeat()) !== "ok") return;
+    // A failed report retries from the saved outcome, even if the first Mac is gone.
+    let conclusion = ctx.checkpoint;
+    if (conclusion !== "success" && conclusion !== "failure") {
+      const { PATH, HOME, TMPDIR, USER, LOGNAME } = process.env;
+      const child = spawn("bash", ["scripts/fork-ci-macos-checkout.sh", headSha], {
+        env: { PATH, HOME, TMPDIR, USER, LOGNAME, CI: "1" },
+        stdio: "ignore",
+      });
+      const [code] = await once(child, "close");
+      conclusion = code === 0 ? "success" : "failure";
+    }
+    if ((await ctx.heartbeat(conclusion)) !== "ok") return;
 
-    // Publish only a final result. A report error asks kitshn to retry the delivery.
-    execFileSync(process.execPath, ["op", "--as-machine", "github.set_check_run", "--input", "-"], {
+    const cli = process.execPath.endsWith("/bun") ? "kitshn" : process.execPath;
+    const result = spawnSync(cli, ["op", "--as-machine", "github.set_check_run", "--input", "-"], {
       input: JSON.stringify({
         cardId: event.subject,
         name: "CI Macs (macOS)",
         headSha,
         status: "completed",
-        conclusion: code === 0 ? "success" : "failure",
+        conclusion,
       }),
       stdio: ["pipe", "ignore", "ignore"],
     });
+    if (result.status === 2 || result.status === 3) {
+      return term("Check the installed Kitshn CLI and the machine grant for github.set_check_run.");
+    }
+    if (result.status !== 0) throw new Error("Mac check report failed");
   },
   fallback: {
     when: "all-offline",

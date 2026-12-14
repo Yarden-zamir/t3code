@@ -25,6 +25,7 @@ jobs:
       pull-requests: read
     steps:
       - &validate
+        id: current
         name: Verify the current head of an open pull request in this repository
         env:
           GH_TOKEN: ${{ github.token }}
@@ -34,10 +35,15 @@ jobs:
         run: |
           [[ "$PR" =~ ^[1-9][0-9]*$ ]] || exit 1
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
-          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" |
+          info=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")
+          if ! printf '%s\n' "$info" |
             jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$SHA" '
-              .state == "open" and .head.sha == $sha and
-              .head.repo.full_name == $repo and .head.repo.id == .base.repo.id'
+              .state == "open" and .base.ref == "main" and .head.sha == $sha and
+              .head.repo.full_name == $repo and .head.repo.id == .base.repo.id' >/dev/null; then
+            [[ "$GITHUB_JOB" == "report" ]] && exit 0
+            exit 1
+          fi
+          echo "current=true" >> "$GITHUB_OUTPUT"
 
   check:
     needs: validate
@@ -80,7 +86,8 @@ jobs:
       checks: write
     steps:
       - *validate
-      - name: Report only the outcome of the macOS check
+      - if: steps.current.outputs.current == 'true'
+        name: Report only the outcome of the macOS check
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ inputs.sha }}
