@@ -255,6 +255,7 @@ export interface FakeThread {
   readonly delegatedFrom?: OrchestrationV2ThreadShell["delegatedFrom"];
   readonly runs: ReadonlyArray<OrchestrationV2Run>;
   readonly items: ReadonlyArray<OrchestrationV2TurnItem>;
+  readonly subagents?: OrchestrationV2ThreadProjection["subagents"];
   readonly runtimeRequests?: OrchestrationV2ThreadProjection["runtimeRequests"];
 }
 
@@ -375,7 +376,7 @@ function projectionOf(thread: FakeThread): OrchestrationV2ThreadProjection {
     runs: [...thread.runs],
     attempts: [],
     nodes: [],
-    subagents: [],
+    subagents: thread.subagents ?? [],
     providerSessions: [],
     providerThreads: [...(thread.providerThreads ?? [])],
     providerTurns: [],

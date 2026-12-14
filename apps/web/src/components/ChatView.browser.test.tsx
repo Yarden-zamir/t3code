@@ -36,6 +36,8 @@ import {
   type FakeDriver,
 } from "../../test/fakeEnvironment";
 import { act, render, stubGlobal } from "../../test/render";
+// Run the fork regression with this suite's in-process connection.
+import "./ChatView.fork.browser";
 
 const PNG = Uint8Array.from(
   atob(
