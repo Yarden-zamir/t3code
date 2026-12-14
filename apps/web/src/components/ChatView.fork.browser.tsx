@@ -18,7 +18,9 @@ import {
 import { act, render } from "../../test/render";
 
 it("restores Subagents when switching threads and shows each row's hover details", async () => {
-  using stack = new DisposableStack();
+  await using stack = new AsyncDisposableStack();
+  const { innerWidth, innerHeight } = window;
+  stack.defer(() => page.viewport(innerWidth, innerHeight));
   const style = document.createElement("style");
   style.textContent = appCss;
   document.head.append(style);
