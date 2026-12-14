@@ -100,16 +100,33 @@ Each day at 09:00 Israel time, the VPS task "Fork daily release" promotes a nigh
 
 ### Fork CI
 
-`.github/workflows/fork-ci.yml` runs the `ci.yml` commands on GitHub-hosted runners, for each push to main and each pull request to main. `ci.yml` needs upstream's Blacksmith runners, so it is disabled.
+`.github/workflows/fork-ci.yml` runs the `ci.yml` commands on GitHub-hosted runners, for each push to main, pull request to main and merge group. `ci.yml` needs upstream's Blacksmith runners, so it is disabled.
 
 - A newer push to main or to a pull request cancels the Fork CI run of the older push.
 - The job "Fork CI result" fails when any Fork CI job fails or is cancelled. Branch protection requires this one check.
-- Fork CI compares a push with the commit of the last green push run, and a pull request with its base. Upstream's `.github/scripts/ci-changes.cjs` maps the changed files to packages and their dependents. A pull request runs only the jobs that those packages need. When only `docs/` or Markdown files changed, only the Lint job runs, on the changed files. A code push to main and a manual run run every job.
-- Each job installs through upstream's `.github/actions/setup-ci-deps`. A cache hit makes no request to npm.
+- Fork CI compares a push with the commit of the last green push run, and a pull request with its base. Upstream's `.github/scripts/ci-changes.cjs` maps the changed files to packages and their dependents. A pull request runs only the jobs that those packages need. When only `docs/` or Markdown files changed, only the Lint job runs, on the changed files. Code pushes to main, merge groups and manual runs trigger every job.
+- Each job installs through upstream's `.github/actions/setup-ci-deps`. Only pushes and manual runs on main use the shared Actions caches for Vite+, pnpm and Chromium.
 - The Lint job also runs `scripts/fork-check-doc-links.ts`. It fails on a relative link or an anchor that does not resolve in `README.md`, `docs/fork*` or `docs/fork/`.
 - The Lint job also fetches upstream main and runs `scripts/fork-check-migrations.ts`. See [Migrations](#migrations).
 - The Lint job also fetches the commits of HEAD without their files and runs `node scripts/fork-adopted-prs.ts check`. See [Adopted upstream pull requests](#adopted-upstream-pull-requests).
 - Fork runs skip the upstream tests in `apps/server/src/fork/excludedUpstreamTests.ts` and `apps/web/src/forkExcludedUpstreamTests.ts`, each with its reason. The web list holds browser tests that the smaller runner of Fork CI cannot run in time.
+
+### Optional CI Macs
+
+Keep **Fork CI result** as the required check. The extra **CI Macs (macOS)** check tests the desktop app, verifies its preload bundle and builds an unsigned arm64 disk image. It publishes no artifacts. Fork Release still signs and publishes the release.
+
+The [recipe](../../kitshn.recipe.ts) accepts trusted pull requests from this repository only. The daemon loads the deployed recipe. The [checkout script](../../scripts/fork-ci-macos-checkout.sh) verifies that a branch or tag in the local mirror contains the event SHA. It checks out that exact revision separately. A missing revision fails the check. A newer push cancels the previous delivery for that pull request.
+
+If every eligible Mac is offline, Kitshn dispatches the [GitHub fallback](fork-ci-macos.yml). It verifies the open pull request and current head before the build and again before the report. Both paths run [the same checks](../../scripts/fork-ci-macos.sh). GitHub cancels older fallback builds for the same pull request. A later Mac delivery cannot stop an already dispatched GitHub job.
+
+**Enable the check**
+
+1. Use disposable Apple silicon workers without personal credentials or release certificates. Trusted code runs as the daemon account and can use its machine access. Install Git, Bash, Vite+, the Node version in [package.json](../../package.json), Rust and Xcode 26 or later on the daemon PATH.
+2. Verify the linked repository card ID in the recipe and review its author policy. Configure the [GitHub App and webhook](https://github.com/Yarden-zamir/kitshn/blob/main/docs/user/events.md#github-events). Give the deployer event access, `github.mint_token`, `github.dispatch` and `exec.run` on the eligible members of the `CI Macs` set. Each Mac needs `github.set_check_run` on the repository card.
+3. In an isolated installation, test a passing revision, a failure, a newer push and an all-offline dispatch. Check that the result names the event SHA. The Mac sends only the outcome. A failed report can trigger a retry. Inspect the card's Events panel for delivery errors.
+4. Copy `docs/fork/fork-ci-macos.yml` to `.github/workflows/fork-ci-macos.yml` on the default branch. Verify that GitHub enables the workflow. Then set `ENABLE_CI_MACS` to `true` and deploy the recipe through [the existing workflow](../../.github/workflows/fork-kitshn.yml).
+
+**Roll back** by deploying the recipe with `ENABLE_CI_MACS` set to `false`. After outstanding dispatches finish, remove the copied workflow. Keep the APK mirror and Fork CI active.
 
 ### Repair agent
 

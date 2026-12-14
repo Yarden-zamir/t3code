@@ -17,6 +17,8 @@ on:
   pull_request:
     branches:
       - main
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
     inputs:
       notify_agent:
@@ -53,6 +55,7 @@ jobs:
       # Only the files ci-changes.cjs reads to build the package graph.
       - uses: actions/checkout@v6
         with:
+          persist-credentials: false
           sparse-checkout: |
             /pnpm-workspace.yaml
             /.github/scripts/ci-changes.cjs
@@ -86,7 +89,7 @@ jobs:
               base="$PR_BASE_SHA"
               head="$PR_HEAD_SHA"
               ;;
-            *) everything "Manual run" ;;
+            *) everything "$GITHUB_EVENT_NAME" ;;
           esac
           # The compare API lists at most 300 files. A longer list runs every job.
           # A rename lists the old path too: moving a file out of a package changes that package.
@@ -118,15 +121,15 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          persist-credentials: false
           sparse-checkout: |
             /*
             !/.repos/
           sparse-checkout-cone-mode: false
-      # A pull request saves its store (1.28 GB) where main cannot read it, and the
-      # 10 GB Actions cache then evicts the Gradle cache of Fork Android. Only main saves.
+      # Only trusted builds on main share caches with the release jobs.
       - uses: ./.github/actions/setup-ci-deps
         with:
-          save-pnpm-store: ${{ github.event_name != 'pull_request' }}
+          cache: &cache ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
       - if: needs.changes.outputs.code == 'true'
         run: vp run --filter @t3tools/desktop ensure:electron
       - if: needs.changes.outputs.code == 'true'
@@ -181,13 +184,14 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          persist-credentials: false
           sparse-checkout: |
             /*
             !/.repos/
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup-ci-deps
         with:
-          save-pnpm-store: ${{ github.event_name != 'pull_request' }}
+          cache: *cache
       - run: vp run --filter @t3tools/desktop ensure:electron
       # Format, lint and type errors of the whole workspace, with the Effect diagnostics.
       - run: vpr check
@@ -201,6 +205,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          persist-credentials: false
           sparse-checkout: |
             /*
             !/.repos/
@@ -208,7 +213,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev pkg-config
       - uses: ./.github/actions/setup-ci-deps
         with:
-          save-pnpm-store: ${{ github.event_name != 'pull_request' }}
+          cache: *cache
       - run: vp run --filter @t3tools/desktop ensure:electron
       - run: vp run build:desktop
       - run: node apps/desktop/scripts/verify-preload-bundle.mjs
@@ -227,6 +232,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          persist-credentials: false
           sparse-checkout: |
             /*
             !/.repos/
@@ -234,7 +240,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential libsecret-1-dev pkg-config
       - uses: ./.github/actions/setup-ci-deps
         with:
-          save-pnpm-store: ${{ github.event_name != 'pull_request' }}
+          cache: *cache
       - run: vp run --filter @t3tools/desktop ensure:electron
       - if: matrix.group == 'packages'
         run: python3 -B .github/scripts/stage-preview-bundle.test.py
@@ -281,16 +287,18 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          persist-credentials: false
           sparse-checkout: |
             /*
             !/.repos/
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup-ci-deps
         with:
-          save-pnpm-store: ${{ github.event_name != 'pull_request' }}
+          cache: *cache
       # The browser project runs React tests in headless Chromium.
       - uses: ./.github/actions/fork-setup-chromium
         with:
+          cache: *cache
           playwright-package: apps/web/node_modules/playwright
       - run: vp run --filter @t3tools/web test --shard ${{ matrix.shard }}/${{ strategy.job-total }}
 
@@ -307,15 +315,17 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          persist-credentials: false
           sparse-checkout: |
             /*
             !/.repos/
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup-ci-deps
         with:
-          save-pnpm-store: ${{ github.event_name != 'pull_request' }}
+          cache: *cache
       - uses: ./.github/actions/fork-setup-chromium
         with:
+          cache: *cache
           playwright-package: apps/server/node_modules/playwright-core
       - run: vp run --filter t3 test --shard ${{ matrix.shard }}/${{ strategy.job-total }}
 
@@ -328,6 +338,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          persist-credentials: false
           sparse-checkout: |
             /*
             !/.repos/
@@ -365,7 +376,10 @@ jobs:
   notify_agent:
     name: Notify repair agent
     needs: [changes, lint, typecheck, build, test, test_web, test_server, rust]
-    if: failure() && github.event_name != 'pull_request' && github.event.inputs.notify_agent != 'false'
+    if: >-
+      failure() && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.event.inputs.notify_agent != 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:

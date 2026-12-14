@@ -1,0 +1,96 @@
+name: Fork CI macOS
+run-name: Fork CI macOS for PR ${{ inputs.pr }} at ${{ inputs.sha }}
+
+# Activation and rollback are in docs/fork/operations.md.
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+        type: string
+      sha:
+        description: Pull request head SHA
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  validate:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    steps:
+      - &validate
+        name: Verify the current head of an open pull request in this repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+          SHA: ${{ inputs.sha }}
+        shell: bash
+        run: |
+          [[ "$PR" =~ ^[1-9][0-9]*$ ]] || exit 1
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" |
+            jq -e --arg repo "$GITHUB_REPOSITORY" --arg sha "$SHA" '
+              .state == "open" and .head.sha == $sha and
+              .head.repo.full_name == $repo and .head.repo.id == .base.repo.id'
+
+  check:
+    needs: validate
+    runs-on: macos-15
+    timeout-minutes: 60
+    concurrency:
+      group: fork-ci-macos-${{ inputs.pr }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - name: Select Xcode 26
+        run: |
+          xcode="$(find /Applications -maxdepth 1 -name "Xcode_26*.app" | sort -V | tail -n 1)"
+          test -n "$xcode"
+          sudo xcode-select -s "$xcode"
+      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+        with:
+          node-version-file: package.json
+          cache: false
+          run-install: false
+      - uses: dtolnay/rust-toolchain@stable
+      - run: bash scripts/fork-ci-macos.sh
+
+  report:
+    needs: [validate, check]
+    if: always() && needs.validate.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+      checks: write
+    steps:
+      - *validate
+      - name: Report only the outcome of the macOS check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha }}
+          RESULT: ${{ needs.check.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          case "$RESULT" in
+            success|cancelled) conclusion="$RESULT" ;;
+            *) conclusion=failure ;;
+          esac
+          gh api "repos/$GITHUB_REPOSITORY/check-runs" \
+            -f name="CI Macs (macOS)" -f head_sha="$SHA" -f status=completed \
+            -f conclusion="$conclusion" -f details_url="$RUN_URL"
