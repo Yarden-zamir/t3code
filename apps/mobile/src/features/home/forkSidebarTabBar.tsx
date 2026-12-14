@@ -49,10 +49,10 @@ import {
   sidebarTabsAtom,
 } from "../../state/forkSidebarTabs";
 import { selectedSidebarTabIdAtom, selectSidebarTab } from "../../state/forkSidebarTabSelection";
-import { threadHasUnseenCompletion } from "../threads/threadListV2";
+import { threadHasUnseenCompletion } from "../threads/threadList";
 import { SidebarTabIcon } from "./forkTabIcons";
 
-/** The icon and colour of the thread row status (`STATUS_LABEL_BY_STATUS` in thread-list-v2-items). */
+/** The icon and colour of the thread row status (`STATUS_LABEL_BY_STATUS` in thread-list-items). */
 const TAB_STATUS: Record<
   SidebarTabStatusKind,
   { readonly icon: AppSymbolName; readonly tint: string }

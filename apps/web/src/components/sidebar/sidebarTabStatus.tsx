@@ -7,7 +7,7 @@
 import type { AppIconSlot } from "../AppIcon";
 
 /** The row statuses that a tab can show, one `status.<kind>` icon slot each. */
-type SidebarV2TopStatusKind =
+type SidebarTopStatusKind =
   | "approval"
   | "done"
   | "failed"
@@ -19,14 +19,14 @@ type SidebarV2TopStatusKind =
   | "working";
 
 export interface SidebarTabStatus {
-  readonly kind: SidebarV2TopStatusKind;
+  readonly kind: SidebarTopStatusKind;
   readonly label: string;
   readonly className: string;
   /** Every status has an icon on a tab. */
   readonly slot: AppIconSlot;
 }
 
-const TAB_STATUS: Record<SidebarV2TopStatusKind, Omit<SidebarTabStatus, "kind" | "slot">> = {
+const TAB_STATUS: Record<SidebarTopStatusKind, Omit<SidebarTabStatus, "kind" | "slot">> = {
   working: { label: "Working", className: "text-info-foreground" },
   waiting: { label: "Waiting", className: "text-muted-foreground" },
   approval: { label: "Approval", className: "text-warning-foreground" },
@@ -38,7 +38,7 @@ const TAB_STATUS: Record<SidebarV2TopStatusKind, Omit<SidebarTabStatus, "kind" |
   done: { label: "Done", className: "text-success-foreground" },
 };
 
-export const sidebarTabStatus = (kind: SidebarV2TopStatusKind): SidebarTabStatus => ({
+export const sidebarTabStatus = (kind: SidebarTopStatusKind): SidebarTabStatus => ({
   kind,
   ...TAB_STATUS[kind],
   slot: `status.${kind}`,
