@@ -34,7 +34,7 @@ const TAB_STATUS: Record<SidebarV2TopStatusKind, Omit<SidebarTabStatus, "kind" |
   request: { label: "Request", className: "text-guest-foreground" },
   limited: { label: "Limited", className: "text-warning-foreground" },
   failed: { label: "Failed", className: "text-error-foreground" },
-  woke: { label: "Woke", className: "text-warning-foreground" },
+  woke: { label: "Woke", className: "text-info-foreground" },
   done: { label: "Done", className: "text-success-foreground" },
 };
 

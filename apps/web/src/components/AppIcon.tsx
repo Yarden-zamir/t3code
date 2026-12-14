@@ -5,7 +5,6 @@
  */
 import DOMPurify from "dompurify";
 import {
-  AlarmClockIcon,
   ArchiveIcon,
   BellIcon,
   BookIcon,
@@ -16,8 +15,6 @@ import {
   BugIcon,
   CalendarIcon,
   ChevronDownIcon,
-  CircleAlertIcon,
-  CircleCheckIcon,
   CircleDashedIcon,
   CircleDotDashedIcon,
   ClockIcon,
@@ -36,13 +33,11 @@ import {
   InboxIcon,
   LayersIcon,
   ListFilterIcon,
-  MessageCircleQuestionIcon,
   PlusIcon,
   RocketIcon,
   SearchIcon,
   ServerIcon,
   ShieldIcon,
-  ShieldQuestionIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
   SquarePenIcon,
@@ -50,12 +45,19 @@ import {
   TagIcon,
   TerminalIcon,
   UnplugIcon,
-  UserRoundIcon,
   WrenchIcon,
   ZapIcon,
   type LucideIcon,
 } from "lucide-react";
-import { UserExclamationIcon } from "./UserExclamationIcon";
+import {
+  AlarmClockFilledIcon,
+  CircleAlertFilledIcon,
+  CircleCheckFilledIcon,
+  CircleHelpFilledIcon,
+  ShieldAlertFilledIcon,
+  UserAlertFilledIcon,
+  UserFilledIcon,
+} from "./Icons";
 import { createElement, useSyncExternalStore, type ComponentType, type SVGProps } from "react";
 
 import { cn } from "~/lib/utils";
@@ -120,14 +122,14 @@ const STATIC_SLOT_ICONS = {
   "status.connection": UnplugIcon,
   "status.working": CircleDashedIcon,
   "status.waiting": CircleDotDashedIcon,
-  "status.approval": ShieldQuestionIcon,
-  "status.input": MessageCircleQuestionIcon,
-  "status.action": UserExclamationIcon,
-  "status.failed": CircleAlertIcon,
-  "status.limited": CircleAlertIcon,
-  "status.woke": AlarmClockIcon,
-  "status.done": CircleCheckIcon,
-  "status.request": UserRoundIcon,
+  "status.approval": ShieldAlertFilledIcon,
+  "status.input": CircleHelpFilledIcon,
+  "status.action": UserAlertFilledIcon,
+  "status.failed": CircleAlertFilledIcon,
+  "status.limited": CircleAlertFilledIcon,
+  "status.woke": AlarmClockFilledIcon,
+  "status.done": CircleCheckFilledIcon,
+  "status.request": UserFilledIcon,
   "tabs.more": ChevronDownIcon,
   "tabs.new": PlusIcon,
   "tabs.edit": SlidersHorizontalIcon,
@@ -135,7 +137,7 @@ const STATIC_SLOT_ICONS = {
   "sidebar.filter": ListFilterIcon,
   "sidebar.add-project": FolderPlusIcon,
   "sidebar.new-thread": SquarePenIcon,
-} as const satisfies Record<string, LucideIcon>;
+} as const satisfies Record<string, ComponentType<SVGProps<SVGSVGElement>>>;
 
 /** Every slot a theme icon pack can replace: `tab.<id>` and the static slots. */
 export type AppIconSlot = `tab.${TabIconId}` | keyof typeof STATIC_SLOT_ICONS;
