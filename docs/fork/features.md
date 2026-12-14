@@ -388,15 +388,16 @@ A thread can watch a linked issue, as it can watch a pull request. T3 wakes the 
 Agents publish a file or a folder of their workspace to kitshn with `kitshn_publish`, and give a card a new hostname with `kitshn_address`. Each step is a `kitshn op` that runs as the calling thread, with an attestation of that thread in the group `agents`, so kitshn applies the grants of that thread (kitshn `packages/edge/src/v3/plugins/files.ts`).
 
 - **Setting:** none in T3. Join the machine to kitshn 3, and give the thread (`<placeId>/t3:thread-<threadId>`) the level control on the Private room.
-- **Steps:** `card.create` makes a card with a `file` workload (one file) or a `site` workload (a folder, or a `.html` file as its `index.html`) in the Private room. When `public` is true, `wire.set` gives the built-in Member `everyone` the level view on the card. `files.publish` sends each file with `--body`. With `card`, the call replaces the bytes of that card, and `hostname` sets its new hostname with `card.set_capability` in the workload config that `kitshn state` shows.
+- A new card uses the `site` workload in the Private room. A single file sets `file` to its name. A folder keeps relative paths. An HTML page becomes `index.html`.
+- `files.publish` uploads each file before `public: true` grants Everyone view access through `wire.set`. To replace a file at the same address, pass `card` and omit `hostname`. The tool returns the existing address when kitshn supplies it, including migrated file links.
 - **Who can:** a live full-access thread on this machine. An agent on another machine cannot.
 - `path` is relative to the worktree of the thread, or its project folder. The tool refuses a path outside that folder after links resolve, and a path in a dot folder or to a dot file. A folder skips its dot paths.
 - **Approval:** when kitshn makes an Ask, the step does not run, and no step after it runs. The tool returns `{outcome: "waiting", askId, card, message}`. After the approval, the agent calls the tool again, with `card` when a card exists.
 - **Limits:**
-  - Without `hostname`, a card has no web address. kitshn 3 gives the plugin no zone, so T3 makes no address by itself. Revisit when the plugin socket names the zone.
+  - For a new public download, pass a full `hostname`. With no hostname a new card has no web address. kitshn 3 gives the plugin no zone, so T3 makes no address by itself. Revisit when the plugin socket names the zone.
   - A folder sends one `files.publish` call for each file, at most 500 files. Revisit when kitshn takes a folder in one call.
   - The old hostname stops answering at once after `kitshn_address`. Revisit when kitshn redirects an old hostname.
-  - An update without `hostname` returns `address: null`, because the tool does not read the card.
+  - Without `hostname`, page and folder updates return `address: null`. File updates do too when kitshn omits the address.
 
 ### kitshn provider
 
