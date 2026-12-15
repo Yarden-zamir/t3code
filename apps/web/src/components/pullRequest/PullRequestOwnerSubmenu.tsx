@@ -4,6 +4,7 @@
  * little. If upstream T3 Code ships an owner or organization filter, drop this fork version and
  * use theirs.
  */
+import { useAtomValue } from "@effect/atom-react";
 import { Building2Icon, EyeIcon, EyeOffIcon, LayersIcon } from "lucide-react";
 
 import { filterMenuSummary, type FilterOperator } from "../filters/FilterChip";
@@ -19,7 +20,7 @@ import {
   MenuSubTrigger,
 } from "../ui/menu";
 
-import { useThreadShells } from "../../state/entities";
+import { environmentThreadShells } from "../../state/threads";
 import { MAX_PULL_REQUEST_LIST_OWNERS } from "./pullRequestListPreferences";
 import { pullRequestProjectOwners } from "./pullRequestOwnerFilter.logic";
 
@@ -43,7 +44,7 @@ export function PullRequestOwnerSubmenu({
 }: PullRequestOwnerSubmenuProps) {
   // Read here, not on the page: the submenu renders only while the Filters menu is open, so
   // thread updates do not re-render the whole page.
-  const threads = useThreadShells();
+  const threads = useAtomValue(environmentThreadShells.threadShellsAtom);
   const options = pullRequestProjectOwners(projects, threads);
   // A selected owner with no project here stays in the list, so that the reader can clear it.
   const visible = [...selected.filter((owner) => !options.includes(owner)), ...options];
