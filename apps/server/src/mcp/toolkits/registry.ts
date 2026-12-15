@@ -7,6 +7,7 @@ import { AttachmentToolkit } from "./attachment/tools.ts";
 import { DeviceToolkit } from "./device/tools.ts";
 import { EnvironmentToolkit } from "./environment/tools.ts";
 import { FeedbackToolkit } from "./feedback/tools.ts";
+import { HomeWidgetToolkit } from "./homeWidgets/tools.ts";
 import { HtmlToolkit } from "./html/tools.ts";
 import { IssuesToolkit } from "./issues/tools.ts";
 import { KitshnToolkit } from "./kitshn/tools.ts";
@@ -50,6 +51,8 @@ export const McpToolkits = {
   feedback: FeedbackToolkit,
   environment: EnvironmentToolkit,
   theme: ThemeToolkit,
+  // Served only when the homeWidgets feature flag is on (McpHttpServer).
+  homeWidgets: HomeWidgetToolkit,
   previewControls: PreviewControlsToolkit,
   device: DeviceToolkit,
   pullRequests: PullRequestsToolkit,
