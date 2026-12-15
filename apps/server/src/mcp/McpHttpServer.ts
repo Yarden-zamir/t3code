@@ -10,6 +10,7 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import * as Ref from "effect/Ref";
@@ -86,6 +87,7 @@ import * as FeedbackHandlers from "./toolkits/feedback/handlers.ts";
 import * as Feedback from "../feedback/FeedbackService.ts";
 import * as EnvironmentHandlers from "./toolkits/environment/handlers.ts";
 import * as ThemeHandlers from "./toolkits/theme/handlers.ts";
+import * as HomeWidgetHandlers from "./toolkits/homeWidgets/handlers.ts";
 import * as ProjectHandlers from "./toolkits/project/handlers.ts";
 import * as AttachmentHandlers from "./toolkits/attachment/handlers.ts";
 import * as WorkflowHandlers from "./toolkits/workflow/handlers.ts";
@@ -1654,6 +1656,15 @@ const layerThemeToolkit = servedToolkitRegistration(McpToolkits.theme, ThemeHand
   Layer.provide(ThreadCommandExecutor.layer),
 );
 
+// Only the unreleased Nitro app can place these widgets, so agents see the tools behind a flag.
+const layerHomeWidgetToolkit = Layer.unwrap(
+  Effect.map(Effect.serviceOption(FeatureFlags.FeatureFlags), (flags) =>
+    Option.exists(flags, ({ homeWidgets }) => homeWidgets)
+      ? servedToolkitRegistration(McpToolkits.homeWidgets, HomeWidgetHandlers.layer)
+      : Layer.empty,
+  ),
+);
+
 export const layerProjectRegistration = servedToolkitRegistration(
   McpToolkits.project,
   ProjectHandlers.layer,
@@ -1741,6 +1752,7 @@ const toolkitRegistrations = {
   feedback: layerFeedbackToolkit,
   environment: layerEnvironmentToolkit,
   theme: layerThemeToolkit,
+  homeWidgets: layerHomeWidgetToolkit,
   previewControls: layerPreviewControlsRegistration,
   device: layerDeviceToolkit,
   pullRequests: layerPullRequestsToolkit,
