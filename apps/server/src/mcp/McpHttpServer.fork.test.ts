@@ -33,6 +33,7 @@ it.effect(
     Effect.scoped(
       Effect.gen(function* () {
         const clientToken = "client-payload.client-signature";
+        let forbidden = false;
         let clientScope: McpInvocationContext.McpInvocationScope = {
           environmentId,
           requestNamespace: "client:linked",
@@ -83,7 +84,9 @@ it.effect(
               authenticate: (request) =>
                 Effect.succeed(
                   request.headers.authorization === `Bearer ${clientToken}`
-                    ? clientScope
+                    ? forbidden
+                      ? ("forbidden" as const)
+                      : clientScope
                     : undefined,
                 ),
             }),
@@ -216,6 +219,8 @@ it.effect(
         expect((yield* stateless("notifications/roots/list_changed")).status).toBe(202);
         expect((yield* stateless("notifications/roots/list_changed", 2)).status).toBe(403);
         expect((yield* stateless("resources/list", 3)).status).toBe(403);
+        forbidden = true;
+        expect((yield* stateless("server/discover", 4)).status).toBe(403);
       }),
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

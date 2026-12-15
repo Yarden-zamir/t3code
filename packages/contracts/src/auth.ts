@@ -715,6 +715,16 @@ export const AuthMcpTokenResult = Schema.Struct({
 });
 export type AuthMcpTokenResult = typeof AuthMcpTokenResult.Type;
 
+export class AuthMcpTokenUnavailable extends Schema.Error<AuthMcpTokenUnavailable>(
+  "AuthMcpTokenUnavailable",
+)(
+  {
+    error: Schema.Literal("temporarily_unavailable"),
+    error_description: Schema.String,
+  },
+  { httpApiStatus: 503 },
+) {}
+
 export class AuthMcpTokenError extends Schema.Error<AuthMcpTokenError>("AuthMcpTokenError")(
   {
     error: Schema.Literals([

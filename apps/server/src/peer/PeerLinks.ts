@@ -2,6 +2,7 @@ import {
   AuthMcpClientAccess,
   AuthMcpRegistrationError,
   AuthMcpTokenError,
+  AuthMcpTokenUnavailable,
   EnvironmentHttpApi,
   EnvironmentId,
   type ExecutionEnvironmentCapabilities,
@@ -430,6 +431,11 @@ const make = Effect.gen(function* () {
           },
         })
         .pipe(
+          Effect.catchIf(Schema.is(AuthMcpTokenUnavailable), (error) =>
+            Effect.fail(
+              new PeerLinkError({ reason: "unreachable", message: error.error_description }),
+            ),
+          ),
           Effect.catchIf(Schema.is(AuthMcpTokenError), (error) =>
             Effect.fail(
               new PeerLinkError({

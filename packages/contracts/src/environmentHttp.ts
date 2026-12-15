@@ -38,6 +38,7 @@ import {
   AuthMcpRegisteredClient,
   AuthMcpRegistrationError,
   AuthMcpTokenError,
+  AuthMcpTokenUnavailable,
   AuthMcpRevokeRequest,
   AuthMcpTokenRequest,
   AuthMcpTokenResult,
@@ -772,7 +773,7 @@ class EnvironmentMcpOAuthHttpApi extends HttpApiGroup.make("mcpOAuth")
     HttpApiEndpoint.post("token", "/oauth/mcp/token", {
       payload: AuthMcpTokenRequest,
       success: AuthMcpTokenResult,
-      error: AuthMcpTokenError,
+      error: [AuthMcpTokenError, AuthMcpTokenUnavailable],
     }),
   )
   .add(

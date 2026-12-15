@@ -1136,16 +1136,32 @@ it.effect(
             expect((yield* apps.authenticate(first.access_token, ORIGIN))?.access).toBe(
               "read-only",
             );
-            expect((yield* token(renew)).status).toBe(400);
+            expect((yield* token(renew)).status).toBe(503);
             expect(yield* caller!.delegation.current).toBe(false);
             paused = false;
+            yield* connection.publish({ type: "exposures-changed", accepted: [] });
+            expect((yield* token(renew)).status).toBe(503);
+            expect(yield* apps.handles(ORIGIN)).toBe(true);
+            expect(yield* apps.handles("https://independent.example")).toBe(false);
+            yield* connection.setSiteOrigin(null);
+            expect(yield* apps.handles(ORIGIN)).toBe(true);
+            expect(yield* apps.enabled(ORIGIN)).toBe(false);
+            yield* connection.setSiteOrigin("https://site.example");
+            expect(yield* apps.handles(ORIGIN)).toBe(false);
+            yield* connection.setSiteOrigin("https://site.example", ORIGIN);
+            yield* connection.publish({
+              type: "exposures-changed",
+              accepted: [{ cardId, hostname: new URL(ORIGIN).hostname }],
+            });
             leased = false;
             expect(yield* apps.authenticate(first.access_token, ORIGIN)).toBeUndefined();
             expect((yield* token(renew)).status).toBe(400);
             leased = true;
             const second = yield* json<Tokens>(yield* token(renew));
             expect(second.refresh_token).not.toBe(first.refresh_token);
-            expect((yield* token(renew)).status).toBe(400);
+            expect(
+              (yield* token({ ...renew, refresh_token: first.refresh_token + "x" })).status,
+            ).toBe(400);
             expect(yield* apps.authenticate(first.access_token, ORIGIN)).toBeUndefined();
             expect((yield* apps.authenticate(second.access_token, ORIGIN))?.access).toBe("auto");
             expect(clientOps).toEqual([
@@ -1362,8 +1378,21 @@ it.effect(
       yield* TestClock.adjust("2 days");
       const beyondInitial = yield* renew(renewed.refresh_token);
       expect(beyondInitial.expires_in).toBe(900);
-      yield* TestClock.adjust("31 days");
+      // Reuse after multiple rotations and restarts retires the whole connection.
+      expect(yield* Effect.flip(renew(issued.refresh_token))).toMatchObject({
+        error: "invalid_grant",
+      });
+      expect(withdrawals.has(connectionId)).toBe(true);
+      expect(
+        yield* restart((apps) => apps.authenticate(beyondInitial.access_token, issuer)),
+      ).toBeUndefined();
       expect(yield* Effect.flip(renew(beyondInitial.refresh_token))).toMatchObject({
+        error: "invalid_grant",
+      });
+      const idle = yield* resume(yield* begin);
+      const expiring = yield* exchangeCode(new URL(idle.url!).searchParams.get("code")!);
+      yield* TestClock.adjust("31 days");
+      expect(yield* Effect.flip(renew(expiring.refresh_token))).toMatchObject({
         error: "invalid_grant",
       });
     }).pipe(

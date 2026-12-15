@@ -428,7 +428,8 @@ export class KitshnConnection extends Context.Service<
     readonly attach: (live: LiveConnection | null) => Effect.Effect<void>;
     /** `KitshnProvider` only. */
     readonly setAppCardId: (cardId: string | null) => Effect.Effect<void>;
-    /** `KitshnProvider` only. */
+    /** Use Kitshn approval even while a configured tunnel is reconnecting. */
+    readonly ownsOrigin: (origin: string) => Effect.Effect<boolean>;
     readonly acceptedOrigins: Effect.Effect<ReadonlyArray<string>>;
     readonly mcpOrigin: Effect.Effect<string | null>;
     readonly setSiteOrigin: (origin: string | null, mcp?: string) => Effect.Effect<void>;
@@ -443,6 +444,7 @@ export const make = Effect.gen(function* () {
   let appCardId: string | null = null;
   let accepted: typeof Accepted.Type = [];
   let mcpOrigin: string | null = null;
+  let requestedOrigins: readonly string[] = [];
   const siteOrigin = yield* SubscriptionRef.make<string | null>(null);
 
   const request = Effect.fn("KitshnConnection.request")(function* <R extends Request>(input: R) {
@@ -470,6 +472,9 @@ export const make = Effect.gen(function* () {
     appCardId: Effect.sync(() => appCardId),
     siteOrigin: SubscriptionRef.changes(siteOrigin),
     mcpOrigin: Effect.sync(() => mcpOrigin),
+    ownsOrigin: Effect.fn("KitshnConnection.ownsOrigin")((origin: string) =>
+      Effect.sync(() => requestedOrigins.includes(origin)),
+    ),
     acceptedOrigins: Effect.gen(function* () {
       const site = yield* SubscriptionRef.get(siteOrigin);
       return accepted
@@ -481,6 +486,9 @@ export const make = Effect.gen(function* () {
       origin: string | null,
       mcp?: string,
     ) {
+      // A disconnect clears accepted origins. Keep the last routing decision until
+      // the provider reports its new configuration, including explicit MCP removal.
+      if (origin !== null) requestedOrigins = mcp ? [origin, mcp] : [origin];
       mcpOrigin = mcp ?? null;
       yield* SubscriptionRef.set(siteOrigin, origin);
     }),

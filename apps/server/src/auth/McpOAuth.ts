@@ -7,6 +7,7 @@ import {
   type AuthMcpProtectedResourceMetadata,
   AuthMcpRegistrationError,
   AuthMcpTokenError,
+  type AuthMcpTokenUnavailable,
   type AuthMcpTokenRequest,
   type AuthMcpTokenResult,
   type AuthMcpClientAccess,
@@ -238,7 +239,7 @@ export class McpOAuth extends Context.Service<
       readonly request: HttpServerRequest.HttpServerRequest;
       readonly urls: McpOAuthUrls;
       readonly token: AuthMcpTokenRequest;
-    }) => Effect.Effect<AuthMcpTokenResult, AuthMcpTokenError>;
+    }) => Effect.Effect<AuthMcpTokenResult, AuthMcpTokenError | AuthMcpTokenUnavailable>;
   }
 >()("t3/auth/McpOAuth") {}
 
@@ -539,7 +540,9 @@ const make = Effect.gen(function* () {
         new AuthMcpTokenError({ error, error_description: description });
       if (
         kitshnMcp &&
-        ((token.grant_type === "refresh_token" && (yield* kitshnMcp.enabled(urls.issuer))) ||
+        ((token.grant_type === "refresh_token" &&
+          token.refresh_token &&
+          Redacted.value(token.refresh_token).startsWith(KitshnMcp.REFRESH_PREFIX)) ||
           (token.grant_type === "authorization_code" &&
             token.code &&
             Redacted.value(token.code).startsWith(KitshnMcp.CODE_PREFIX)))
@@ -693,7 +696,7 @@ export const layerMcpClientAuthenticator = Layer.effect(
           assertion,
           access: client.access,
         });
-        if (!granted) return yield* invalid;
+        if (!granted) return yield* Effect.fail("forbidden" as const);
         const delegated = {
           ...client,
           sessionId: client.sessionId + ":" + identity.value.connectionId,
@@ -738,10 +741,12 @@ export const layerMcpClientAuthenticator = Layer.effect(
               }),
             ),
             Effect.catch((error) =>
-              (EnvironmentAuth.isServerAuthCredentialError(error)
-                ? Effect.void
-                : Effect.logWarning("MCP client authentication failed.", { cause: error })
-              ).pipe(Effect.as(undefined)),
+              error === "forbidden"
+                ? Effect.succeed("forbidden" as const)
+                : (EnvironmentAuth.isServerAuthCredentialError(error)
+                    ? Effect.void
+                    : Effect.logWarning("MCP client authentication failed.", { cause: error })
+                  ).pipe(Effect.as(undefined)),
             ),
           );
         },

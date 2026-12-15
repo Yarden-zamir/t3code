@@ -596,50 +596,52 @@ const make = Effect.gen(function* () {
         new HttpClientError.HttpClientError({
           reason: new HttpClientError.TransportError({ request, description }),
         });
-      if (app) {
-        // An older server rejects the envelope as a bad bearer. It cannot run as the bare machine.
-        const { targets } = yield* current;
-        const target = targets.find((t) => request.url === t.origin + "/mcp");
-        const grant = target && targetGrant(app, target);
-        const session = target && sessions.get(target.machine.id);
+      const target = app
+        ? (yield* current).targets.find((t) => request.url === t.origin + "/mcp")
+        : lastLinks.find((link) => request.url.startsWith(link.target.origin + "/"))?.target;
+      if (!target) {
+        if (app) return yield* refused("This app no longer has a link to that machine.");
+        return yield* viaProxy(request);
+      }
+      const send = Effect.fn("MachinePeers.send")(function* (session: PeerSession | undefined) {
+        if (!app)
+          return yield* viaProxy(
+            session === undefined
+              ? request
+              : HttpClientRequest.setHeader(
+                  request,
+                  "authorization",
+                  "Bearer " + session.accessToken,
+                ),
+          );
+        // Recheck both grants on retry. An app must never use the bare machine session.
+        const grant = targetGrant(app, target);
         if (!grant || !session || !(yield* app.current))
           return yield* refused("This app no longer has a link to that machine.");
         const identity = base64UrlEncode(
           encodeForwarded({ ...app.identity, placeId: grant.placeId, cardId: grant.cardId }),
         );
-        const response = yield* viaProxy(
+        return yield* viaProxy(
           HttpClientRequest.setHeader(
             request,
             "authorization",
             "Bearer " + FORWARD_PREFIX + identity + "." + session.accessToken,
           ),
         );
-        if (response.status === 401) sessions.delete(grant.placeId);
-        return response;
-      }
-      const link = lastLinks.find((candidate) =>
-        request.url.startsWith(`${candidate.target.origin}/`),
-      );
-      if (link === undefined) return yield* viaProxy(request);
-      const { target } = link;
-      const send = (session: PeerSession | undefined) =>
-        viaProxy(
-          session === undefined
-            ? request
-            : HttpClientRequest.setHeader(
-                request,
-                "authorization",
-                `Bearer ${session.accessToken}`,
-              ),
-        );
-      const response = yield* send(sessions.get(target.machine.id));
+      });
+      const session = sessions.get(target.machine.id);
+      const response = yield* send(session);
       if (response.status !== 401) return response;
-      sessions.delete(target.machine.id);
-      const renewed = yield* pair(target).pipe(
-        Effect.mapError((cause) =>
-          refused(`${target.machine.name} refused to pair again: ${describeFailure(cause)}`),
-        ),
-      );
+      if (app && !(yield* app.current))
+        return yield* refused("This app no longer has a link to that machine.");
+      if (sessions.get(target.machine.id) === session) sessions.delete(target.machine.id);
+      const renewed =
+        sessions.get(target.machine.id) ??
+        (yield* pair(target).pipe(
+          Effect.mapError((cause) =>
+            refused(`${target.machine.name} refused to pair again: ${describeFailure(cause)}`),
+          ),
+        ));
       const again = yield* send(renewed);
       return again.status === 401
         ? yield* refused(`${target.machine.name} refused this machine after it paired again`)

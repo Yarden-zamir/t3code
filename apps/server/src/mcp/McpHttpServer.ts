@@ -164,7 +164,7 @@ export class McpClientAuthenticator extends Context.Service<
   {
     readonly authenticate: (
       request: HttpServerRequest.HttpServerRequest,
-    ) => Effect.Effect<McpInvocationContext.McpInvocationScope | undefined>;
+    ) => Effect.Effect<McpInvocationContext.McpInvocationScope | "forbidden" | undefined>;
   }
 >()("t3/mcp/McpHttpServer/McpClientAuthenticator") {}
 
@@ -355,6 +355,8 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
         response,
         HttpBody.stream(
           body.stream.pipe(
+            // A push can lag revocation. Check at delivery too, including session expiry
+            // and token rotation, which need no daemon event.
             Stream.takeWhileEffect(() => app.current),
             Stream.interruptWhen(app.awaitLoss),
           ),
@@ -404,6 +406,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       (Option.isSome(clients) && token.length > 0
         ? yield* clients.value.authenticate(request)
         : undefined);
+    if (invocation === "forbidden") return HttpServerResponse.empty({ status: 403 });
     if (!invocation) {
       yield* Effect.logWarning("rejected MCP request with an unusable credential", {
         reason:

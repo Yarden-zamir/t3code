@@ -248,6 +248,8 @@ it.live("probes only selected cards and never sends a bare machine token for an 
     const touched = new Set<string>();
     const authorization: string[] = [];
     let compatible = true;
+    let pairings = 0;
+    let rejection = 401;
     const server = NodeHttp.createServer((req, res) => {
       const url = req.url!;
       touched.add(url.split("/")[1]!);
@@ -268,7 +270,7 @@ it.live("probes only selected cards and never sends a bare machine token for an 
       if (url.endsWith("/oauth/token"))
         return res.end(
           JSON.stringify({
-            access_token: "machine.token",
+            access_token: "machine.token" + ++pairings,
             issued_token_type: AuthAccessTokenType,
             token_type: "Bearer",
             expires_in: 300,
@@ -276,6 +278,11 @@ it.live("probes only selected cards and never sends a bare machine token for an 
           }),
         );
       authorization.push(req.headers.authorization ?? "");
+      if (rejection) {
+        res.statusCode = rejection;
+        rejection = 0;
+        return res.end("{}");
+      }
       res.setHeader("mcp-session-id", "test-session");
       return res.end(
         JSON.stringify({
@@ -357,22 +364,31 @@ it.live("probes only selected cards and never sends a bare machine token for an 
       expect(yield* links.list).toEqual([]);
       compatible = true;
       expect(yield* links.list).toMatchObject([{ environmentId: "env-work", access: "read-only" }]);
-      const result = yield* client.call({
+      const call = client.call({
         environmentId: EnvironmentId.make("env-work"),
         tool: "t3_thread_list",
         arguments: {},
         limits: { runtimeMode: "approval-required", interactionMode: "default" },
         success: Schema.Struct({ ok: Schema.Boolean }),
       });
-      expect(result).toEqual({ ok: true });
+      expect(yield* call).toEqual({ ok: true });
       expect([...touched]).toEqual(["card-work"]);
-      expect(authorization).toHaveLength(3);
-      for (const header of authorization) {
+      expect(pairings).toBe(2);
+      expect(authorization).toHaveLength(4);
+      for (const [index, header] of authorization.entries()) {
         expect(header.startsWith("Bearer " + FORWARD_PREFIX)).toBe(true);
-        expect(header.endsWith(".machine.token")).toBe(true);
-        const encoded = header.slice(("Bearer " + FORWARD_PREFIX).length, -".machine.token".length);
+        expect(header.endsWith(index === 0 ? ".machine.token1" : ".machine.token2")).toBe(true);
+        const encoded = header.slice(
+          ("Bearer " + FORWARD_PREFIX).length,
+          -".machine.token1".length,
+        );
         expect(decodeForwarded(base64UrlDecodeUtf8(encoded))).toMatchObject({ value: destination });
       }
+      rejection = 403;
+      expect(yield* Effect.flip(call)).toBeDefined();
+      expect(pairings).toBe(2);
+      expect(yield* call).toEqual({ ok: true });
+      expect(pairings).toBe(2);
       live = false;
       expect(yield* links.list).toEqual([]);
       expect(yield* Effect.flip(links.resolve(EnvironmentId.make("env-work")))).toMatchObject({

@@ -169,7 +169,7 @@ export const layer = HttpApiBuilder.group(
             if (
               apps &&
               !authorization.success.client.peerLink &&
-              (yield* apps.handles(request, urls.issuer))
+              (yield* apps.handles(urls.issuer))
             ) {
               return yield* apps
                 .start(request, authorization.success, oauth.runtimeModeCeiling?.maxRuntimeMode)

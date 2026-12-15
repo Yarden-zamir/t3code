@@ -1,5 +1,6 @@
 import {
   AuthMcpTokenError,
+  AuthMcpTokenUnavailable,
   AuthSessionId,
   mcpClientScopes,
   type AuthMcpTokenRequest,
@@ -24,6 +25,7 @@ import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 
 import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
 import type { AuthorizationRequest, McpOAuthUrls } from "../../auth/McpOAuth.ts";
+import * as PayloadSigner from "../../auth/PayloadSigner.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as SessionStore from "../../auth/SessionStore.ts";
 import {
@@ -114,6 +116,14 @@ const unavailable = () =>
   problem(
     "Kitshn could not verify this connection. Check the T3 Card and update the daemon, then try again.",
   );
+const invalidCredential = Schema.is(
+  Schema.Union([AuthMcpTokenError, EnvironmentAuth.ServerAuthInvalidCredentialError]),
+);
+const retryLater = () =>
+  new AuthMcpTokenUnavailable({
+    error: "temporarily_unavailable",
+    error_description: "Kitshn access is paused or unavailable. Retry this request later.",
+  });
 const invalidGrant = () =>
   new AuthMcpTokenError({
     error: "invalid_grant",
@@ -133,6 +143,14 @@ const make = Effect.gen(function* () {
   const auth = yield* EnvironmentAuth.EnvironmentAuth;
   const random = yield* SecureRandom.SecureRandom;
   const digest = yield* Digest.Digest;
+  const signer = yield* PayloadSigner.make("kitshn-mcp-refresh");
+  // Signed family membership lets us detect reuse without keeping every old digest.
+  const refreshFamily = Effect.fn("KitshnMcp.refreshFamily")(function* (raw: string) {
+    const [prefix, id, nonce, signature, extra] = raw.split(".");
+    if (prefix + "." !== REFRESH_PREFIX || !id || !nonce || !signature || extra !== undefined)
+      return;
+    if (yield* signer.verify(id + "." + nonce, signature)) return id;
+  });
   const lock = yield* Semaphore.make(1);
   const secret = random.randomBytes(32).pipe(Effect.map(base64UrlEncode));
   const hash = (text: string) =>
@@ -173,12 +191,7 @@ const make = Effect.gen(function* () {
     kitshn.acceptedOrigins.pipe(Effect.map((origins) => origins.includes(origin)));
   // A standalone T3 can also sit behind Access. With Kitshn attached, refuse
   // an unconfirmed tunnel instead of offering the standalone approval there.
-  const handles = Effect.fn("KitshnMcp.handles")(function* (request: Request, issuer: string) {
-    return (
-      (yield* enabled(issuer)) ||
-      (Boolean(request.headers["cf-access-jwt-assertion"]) && (yield* kitshn.current) !== null)
-    );
-  });
+  const handles = kitshn.ownsOrigin;
   const person = Effect.fn("KitshnMcp.person")(function* (request: Request, issuer: string) {
     const cardId = yield* kitshn.appCardId;
     const entryPlaceId = (yield* kitshn.current)?.registered.machineId;
@@ -359,122 +372,153 @@ const make = Effect.gen(function* () {
     },
     Effect.orElseSucceed(() => undefined),
   );
-  const exchange = Effect.fn("KitshnMcp.exchange")(function* (
-    request: Request,
-    urls: McpOAuthUrls,
-    token: AuthMcpTokenRequest,
-    pkce: (verifier: string, challenge: string) => Effect.Effect<boolean>,
-  ) {
-    const refresh = token.grant_type === "refresh_token";
-    const value = refresh ? token.refresh_token : token.code;
-    if (!value) return yield* invalidGrant();
-    const raw = Redacted.value(value);
-    const hashed = yield* hash(raw);
-    const row = (yield* read).find((r): r is Active | typeof Code.Type =>
-      refresh
-        ? r._tag === "active" && r.refresh === hashed
-        : r._tag === "code" && timingSafeEqualBase64Url(r.code, hashed),
-    );
-    if (!row || row.expires <= (yield* Clock.currentTimeMillis) || !(yield* enabled(row.issuer)))
-      return yield* invalidGrant();
-    if (
-      row.issuer !== urls.issuer ||
-      row.clientId !== token.client_id ||
-      !sameResource(urls, token.resource) ||
-      (row._tag === "code" &&
-        (row.redirectUri !== token.redirect_uri ||
-          !token.code_verifier ||
-          !(yield* pkce(Redacted.value(token.code_verifier), row.challenge))))
+  const exchange = Effect.fn("KitshnMcp.exchange")(
+    function* (
+      request: Request,
+      urls: McpOAuthUrls,
+      token: AuthMcpTokenRequest,
+      pkce: (verifier: string, challenge: string) => Effect.Effect<boolean>,
     ) {
-      if (row._tag === "code") yield* withdraw(row);
-      return yield* invalidGrant();
-    }
-    if (row._tag === "active" && !(yield* sessions.isActive(row.sessionId)))
-      return yield* invalidGrant();
-    const granted = yield* delegation(kitshn, row, {
-      cardId: row.cardId,
-      endsAt: row.endsAt,
-      cardIds: row.cardIds,
-      valid: Effect.succeed(true),
-    });
-    const now = yield* Clock.currentTimeMillis;
-    if (!granted || granted.paused || now >= row.expires) return yield* invalidGrant();
-    const issued =
-      row._tag === "active"
-        ? undefined
-        : yield* auth.issueMcpClientSession({
-            label: row.clientName,
-            access: granted.access,
-            peerLink: false,
-            client: deriveAuthClientMetadata({ request }),
-            approvedAtRevocationCount: row.revocations,
-          });
-    const sessionId = row._tag === "active" ? row.sessionId : issued!.sessionId;
-    // Only a successful refresh of a live grant can renew this app session.
-    // Keep the same revocable session id and never move the original Wire deadline.
-    let expires = Math.min(row.endsAt, issued?.expiresAt.epochMilliseconds ?? row.expires);
-    if (row._tag === "active" && row.expires < row.endsAt) {
-      const deadline = Math.min(
-        row.endsAt,
-        now + Duration.toMillis(EnvironmentAuth.MCP_CLIENT_SESSION_TTL),
+      const refresh = token.grant_type === "refresh_token";
+      const value = refresh ? token.refresh_token : token.code;
+      if (!value) return yield* invalidGrant();
+      const raw = Redacted.value(value);
+      const hashed = yield* hash(raw);
+      const family = refresh ? yield* refreshFamily(raw) : undefined;
+      if (refresh && !family) return yield* invalidGrant();
+      const row = (yield* read).find((r): r is Active | typeof Code.Type =>
+        refresh
+          ? r._tag === "active" && r.connectionId === family
+          : r._tag === "code" && timingSafeEqualBase64Url(r.code, hashed),
       );
-      const extended = yield* sessions.extend(
+      if (!row || row.expires <= (yield* Clock.currentTimeMillis)) return yield* invalidGrant();
+      if (
+        row.issuer !== urls.issuer ||
+        row.clientId !== token.client_id ||
+        !sameResource(urls, token.resource) ||
+        (row._tag === "code" &&
+          (row.redirectUri !== token.redirect_uri ||
+            !token.code_verifier ||
+            !(yield* pkce(Redacted.value(token.code_verifier), row.challenge))))
+      ) {
+        if (row._tag === "code") yield* withdraw(row);
+        return yield* invalidGrant();
+      }
+      if (row._tag === "active" && !timingSafeEqualBase64Url(row.refresh, hashed)) {
+        yield* revoke(raw);
+        return yield* invalidGrant();
+      }
+      if (!(yield* enabled(row.issuer))) return yield* retryLater();
+      if (row._tag === "active" && !(yield* sessions.isActive(row.sessionId)))
+        return yield* invalidGrant();
+      const granted = yield* delegation(kitshn, row, {
+        cardId: row.cardId,
+        endsAt: row.endsAt,
+        cardIds: row.cardIds,
+        valid: Effect.succeed(true),
+      });
+      const now = yield* Clock.currentTimeMillis;
+      if (now >= row.expires) return yield* invalidGrant();
+      if (!granted || granted.paused) {
+        const table = yield* snapshot(kitshn);
+        if (!table || table.paused || table.grants.some((g) => g.connectionId === row.connectionId))
+          return yield* retryLater();
+        return yield* invalidGrant();
+      }
+      const payload = row.connectionId + "." + (yield* secret);
+      const refresh_token = REFRESH_PREFIX + payload + "." + (yield* signer.sign(payload));
+      const issued =
+        row._tag === "active"
+          ? undefined
+          : yield* auth.issueMcpClientSession({
+              label: row.clientName,
+              access: granted.access,
+              peerLink: false,
+              client: deriveAuthClientMetadata({ request }),
+              approvedAtRevocationCount: row.revocations,
+            });
+      const sessionId = row._tag === "active" ? row.sessionId : issued!.sessionId;
+      // Only a successful refresh of a live grant can renew this app session.
+      // Keep the same revocable session id and never move the original Wire deadline.
+      let expires = Math.min(row.endsAt, issued?.expiresAt.epochMilliseconds ?? row.expires);
+      if (row._tag === "active" && row.expires < row.endsAt) {
+        const deadline = Math.min(
+          row.endsAt,
+          now + Duration.toMillis(EnvironmentAuth.MCP_CLIENT_SESSION_TTL),
+        );
+        const extended = yield* sessions.extend(
+          sessionId,
+          DateTime.makeUnsafe(deadline),
+          Duration.days(1),
+        );
+        if (Option.isNone(extended)) return yield* invalidGrant();
+        expires = Math.min(row.endsAt, extended.value.epochMilliseconds);
+      }
+      const accessExpires = Math.min(expires, now + ACCESS_TTL);
+      const access_token = ACCESS_PREFIX + (yield* secret);
+      const {
+        entryPlaceId,
+        cardId,
+        connectionId,
+        initiatorId,
+        issuer,
+        clientId,
+        clientName,
+        memberId,
+        op,
+        cardIds,
+        endsAt,
+        manage,
+      } = row;
+      yield* update(row, {
+        _tag: "active",
+        entryPlaceId,
+        cardId,
+        connectionId,
+        initiatorId,
+        issuer,
+        clientId,
+        clientName,
+        memberId,
+        op,
+        cardIds,
+        endsAt,
+        manage,
+        expires,
         sessionId,
-        DateTime.makeUnsafe(deadline),
-        Duration.days(1),
+        accessExpires,
+        access: yield* hash(access_token),
+        refresh: yield* hash(refresh_token),
+      }).pipe(
+        Effect.onError(() =>
+          issued ? auth.revokeSession(issued.sessionId).pipe(Effect.ignore) : Effect.void,
+        ),
+        Effect.catch((error) =>
+          Effect.gen(function* () {
+            // A concurrent redemption can win the compare-and-swap after our first read.
+            if (
+              refresh &&
+              (yield* read).some(
+                (r) => r._tag === "active" && r.connectionId === family && r.refresh !== hashed,
+              )
+            ) {
+              yield* revoke(raw);
+              return yield* invalidGrant();
+            }
+            return yield* error;
+          }),
+        ),
       );
-      if (Option.isNone(extended)) return yield* invalidGrant();
-      expires = Math.min(row.endsAt, extended.value.epochMilliseconds);
-    }
-    const accessExpires = Math.min(expires, now + ACCESS_TTL);
-    const access_token = ACCESS_PREFIX + (yield* secret);
-    const refresh_token = REFRESH_PREFIX + (yield* secret);
-    const {
-      entryPlaceId,
-      cardId,
-      connectionId,
-      initiatorId,
-      issuer,
-      clientId,
-      clientName,
-      memberId,
-      op,
-      cardIds,
-      endsAt,
-      manage,
-    } = row;
-    yield* update(row, {
-      _tag: "active",
-      entryPlaceId,
-      cardId,
-      connectionId,
-      initiatorId,
-      issuer,
-      clientId,
-      clientName,
-      memberId,
-      op,
-      cardIds,
-      endsAt,
-      manage,
-      expires,
-      sessionId,
-      accessExpires,
-      access: yield* hash(access_token),
-      refresh: yield* hash(refresh_token),
-    }).pipe(
-      Effect.onError(() =>
-        issued ? auth.revokeSession(issued.sessionId).pipe(Effect.ignore) : Effect.void,
-      ),
-    );
-    return {
-      access_token,
-      refresh_token,
-      expires_in: Math.floor((accessExpires - now) / 1000),
-      token_type: "Bearer" as const,
-      scope: encodeOAuthScope(mcpClientScopes(granted.access)),
-    };
-  }, Effect.mapError(invalidGrant));
+      return {
+        access_token,
+        refresh_token,
+        expires_in: Math.floor((accessExpires - now) / 1000),
+        token_type: "Bearer" as const,
+        scope: encodeOAuthScope(mcpClientScopes(granted.access)),
+      };
+    },
+    Effect.mapError((error) => (invalidCredential(error) ? invalidGrant() : retryLater())),
+  );
   const disconnect = Effect.fn("KitshnMcp.disconnect")(function* (row: typeof Disconnect.Type) {
     if (row.sessionId !== null) yield* auth.revokeSession(row.sessionId);
     yield* kitshn.request({ type: "call-op", op: "client.disconnect", input: idOf(row) }).pipe(
@@ -497,11 +541,13 @@ const make = Effect.gen(function* () {
   });
   const revoke = Effect.fn("KitshnMcp.revoke")(function* (token: string) {
     const key = yield* hash(token);
+    const family = yield* refreshFamily(token).pipe(Effect.mapError(unavailable));
     const pending = yield* lock.withPermit(
       Effect.gen(function* () {
         const values = yield* read;
         const row = values.find(
-          (r): r is Active => r._tag === "active" && (r.access === key || r.refresh === key),
+          (r): r is Active =>
+            r._tag === "active" && (r.access === key || r.connectionId === family),
         );
         if (!row) return;
         const next = withdrawal(row);
