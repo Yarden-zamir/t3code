@@ -583,7 +583,7 @@ export const AuthMcpAuthorizationServerMetadata = Schema.Struct({
   // Older environments do not serve one.
   revocation_endpoint: Schema.optionalKey(Schema.String),
   response_types_supported: Schema.Array(Schema.Literal("code")),
-  grant_types_supported: Schema.Array(Schema.Literal("authorization_code")),
+  grant_types_supported: Schema.Array(Schema.Literals(["authorization_code", "refresh_token"])),
   code_challenge_methods_supported: Schema.Array(Schema.Literal("S256")),
   token_endpoint_auth_methods_supported: Schema.Array(Schema.Literal("none")),
   scopes_supported: Schema.Array(AuthEnvironmentScope),
@@ -610,7 +610,7 @@ export const AuthMcpRegisteredClient = Schema.Struct({
   client_id: Schema.String,
   client_name: Schema.String,
   redirect_uris: Schema.Array(Schema.String),
-  grant_types: Schema.Array(Schema.Literal("authorization_code")),
+  grant_types: Schema.Array(Schema.Literals(["authorization_code", "refresh_token"])),
   response_types: Schema.Array(Schema.Literal("code")),
   token_endpoint_auth_method: Schema.Literal("none"),
 }).pipe(HttpApiSchema.status(201));
@@ -689,6 +689,7 @@ export class AuthMcpApprovalError extends Schema.TaggedError<AuthMcpApprovalErro
 ) {}
 
 export const AuthMcpTokenRequest = Schema.Struct({
+  refresh_token: Schema.optionalKey(Schema.RedactedFromValue(Schema.String)),
   grant_type: Schema.optionalKey(Schema.String),
   code: Schema.optionalKey(Schema.RedactedFromValue(Schema.String)),
   redirect_uri: Schema.optionalKey(Schema.String),
@@ -706,6 +707,7 @@ export const AuthMcpRevokeRequest = Schema.Struct({
 export type AuthMcpRevokeRequest = typeof AuthMcpRevokeRequest.Type;
 
 export const AuthMcpTokenResult = Schema.Struct({
+  refresh_token: Schema.optionalKey(Schema.String),
   access_token: Schema.String,
   token_type: Schema.Literal("Bearer"),
   expires_in: Schema.Number,

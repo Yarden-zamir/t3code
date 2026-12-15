@@ -36,6 +36,7 @@ import {
   THEME_SETTING_KEYS,
   withSharedThemes,
 } from "../machineMap/themeSync.ts";
+import * as KitshnConnection from "./KitshnConnection.ts";
 import * as KitshnGrants from "./KitshnGrants.ts";
 import * as KitshnProvider from "./KitshnProvider.ts";
 
@@ -93,6 +94,14 @@ export class KitshnSettingsSync extends Context.Service<
 
 const make = Effect.gen(function* () {
   const provider = yield* KitshnProvider.KitshnProvider;
+  const plugin = Option.getOrUndefined(
+    yield* Effect.serviceOption(KitshnConnection.KitshnConnection),
+  );
+  const acceptedMcp = Effect.gen(function* () {
+    if (!plugin) return;
+    const origin = yield* plugin.mcpOrigin;
+    return origin && (yield* plugin.acceptedOrigins).includes(origin) ? origin : undefined;
+  });
   const grants = yield* KitshnGrants.KitshnGrants;
   const settings = yield* ServerSettings.ServerSettingsService;
   const config = yield* ServerConfig.ServerConfig;
@@ -205,8 +214,8 @@ const make = Effect.gen(function* () {
     Stream.tick(CLIENT_STATE_REFRESH),
   ).pipe(
     Stream.mapEffect(([state, connection]) =>
-      Effect.all([grants.active, grants.machine, provider.linkSocket]).pipe(
-        Effect.map(([joined, machine, linkSocket]): MachineMapClientState => ({
+      Effect.all([grants.active, grants.machine, provider.linkSocket, acceptedMcp]).pipe(
+        Effect.map(([joined, machine, linkSocket, mcpOrigin]): MachineMapClientState => ({
           joined,
           machine,
           settings: effectiveSettings(state),
@@ -216,6 +225,7 @@ const make = Effect.gen(function* () {
             reachedMachines: new Set(state.peers.map((peer) => peer.machineId)).size,
             linkProxy: linkSocket !== null,
             cardError: state.cardError,
+            ...(mcpOrigin ? { mcpOrigin } : {}),
           },
         })),
       ),

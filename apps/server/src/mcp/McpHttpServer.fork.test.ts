@@ -33,7 +33,7 @@ it.effect(
     Effect.scoped(
       Effect.gen(function* () {
         const clientToken = "client-payload.client-signature";
-        const clientScope: McpInvocationContext.McpInvocationScope = {
+        let clientScope: McpInvocationContext.McpInvocationScope = {
           environmentId,
           requestNamespace: "client:linked",
           thread: undefined,
@@ -168,6 +168,26 @@ it.effect(
         expect(yield* start("auto")).toBe(400);
         expect(yield* start("auto/default/extra")).toBe(400);
         expect(yield* start("root/default")).toBe(400);
+        clientScope = {
+          ...clientScope,
+          client: {
+            ...clientScope.client!,
+            delegation: {
+              identity: {
+                connectionId: "app",
+                entryPlaceId: "vps",
+                memberId: "member",
+                op: "t3.mcp.auto",
+              },
+              local: false,
+              access: "auto",
+              targets: [],
+              current: Effect.succeed(true),
+              awaitLoss: Effect.never,
+            },
+          },
+        };
+        expect(yield* start(undefined)).toBe("capability_denied");
       }),
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

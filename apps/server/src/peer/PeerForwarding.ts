@@ -178,7 +178,9 @@ const make = Effect.gen(function* () {
       params,
     ).pipe(Effect.mapError(unavailable))) as Record<string, unknown>;
     const { environmentId: _target, ...args } = encoded;
-    yield* assertWithinLinkAccess(environmentId, args.runtimeMode);
+    yield* assertWithinLinkAccess(environmentId, args.runtimeMode).pipe(
+      Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+    );
     // A pending upload lives here, so it cannot go with the call.
     if (Array.isArray(args.attachments) && args.attachments.length > 0) {
       return yield* new OrchestratorMcpFailure({
@@ -198,14 +200,16 @@ const make = Effect.gen(function* () {
             threadId: caller.id,
             title: caller.title,
           };
-    return yield* peers.call({
-      environmentId,
-      tool: toolName,
-      arguments: args,
-      limits,
-      ...(sender === undefined ? {} : { sender }),
-      success: success as Schema.Decoder<A>,
-    });
+    return yield* peers
+      .call({
+        environmentId,
+        tool: toolName,
+        arguments: args,
+        limits,
+        ...(sender === undefined ? {} : { sender }),
+        success: success as Schema.Decoder<A>,
+      })
+      .pipe(Effect.provideService(McpInvocationContext.McpInvocationContext, scope));
   });
 
   const readThread: PeerForwarding["Service"]["readThread"] = (scope, environmentId, input) =>
@@ -297,7 +301,10 @@ const make = Effect.gen(function* () {
     function* (scope) {
       yield* forwardingCaller(scope);
       yield* requireEnabled;
-      const listed = yield* links.list.pipe(Effect.mapError(linkStorageFailure));
+      const listed = yield* links.list.pipe(
+        Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+        Effect.mapError(linkStorageFailure),
+      );
       return {
         environmentId: scope.environmentId,
         links: listed.map((link) => ({
@@ -308,7 +315,9 @@ const make = Effect.gen(function* () {
           expiresAt: DateTime.formatIso(link.expiresAt),
           lastError: link.lastError,
         })),
-        notListed: NOT_LISTED,
+        notListed: scope.client?.delegation
+          ? "Only approved, reachable machines appear here."
+          : NOT_LISTED,
       };
     },
   );

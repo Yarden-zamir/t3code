@@ -265,6 +265,7 @@ import * as ForkUpdates from "./fork/ForkUpdates.ts";
 import * as BackgroundNetwork from "./fork/BackgroundNetwork.ts";
 import * as KitshnAttestFiles from "./fork/kitshn/KitshnAttestFiles.ts";
 import * as KitshnCli from "./fork/kitshn/KitshnCli.ts";
+import * as KitshnMcp from "./fork/kitshn/KitshnMcp.ts";
 import * as KitshnGrants from "./fork/kitshn/KitshnGrants.ts";
 import * as KitshnConnection from "./fork/kitshn/KitshnConnection.ts";
 import * as KitshnProvider from "./fork/kitshn/KitshnProvider.ts";
@@ -1190,7 +1191,12 @@ const layerMakeRoutes = Layer.mergeAll(
   // Fork: `MachinePeers.layer` in the runtime core provides the links, from the kitshn reach,
   // and `MachineCallHistory` reports each forwarded call to the kitshn audit (MM-1922, K-1610).
   Layer.provide(
-    Layer.mergeAll(MachineCallHistory.layer, PeerThreadRelay.layer, PeerClientPairing.layer),
+    Layer.mergeAll(
+      KitshnMcp.layer,
+      MachineCallHistory.layer,
+      PeerThreadRelay.layer,
+      PeerClientPairing.layer,
+    ),
   ),
   // Grouped because `.pipe` is only typed up to 20 steps.
   Layer.provide(

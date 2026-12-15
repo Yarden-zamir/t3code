@@ -41,6 +41,13 @@ import * as McpInvocationContext from "../../mcp/McpInvocationContext.ts";
 import * as PeerLinks from "../../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 
+import { base64UrlEncode } from "../../auth/utils.ts";
+import {
+  cap,
+  encodeForwarded,
+  FORWARD_PREFIX,
+  type Delegation,
+} from "../kitshn/KitshnMcpGrants.ts";
 import { displayName, machineLabel } from "../kitshn/displayName.ts";
 import type * as KitshnConnection from "../kitshn/KitshnConnection.ts";
 import * as KitshnGrants from "../kitshn/KitshnGrants.ts";
@@ -79,6 +86,7 @@ export const socketClient = (socketPath: string) =>
       try: () =>
         Undici.fetch(url, {
           method: request.method,
+          redirect: "error",
           headers: request.headers,
           ...(request.body._tag === "Uint8Array" || request.body._tag === "Raw"
             ? { body: request.body.body as NonNullable<UndiciModule.RequestInit["body"]> }
@@ -150,6 +158,16 @@ export interface LinkTarget {
   readonly origin: string;
   readonly access: AuthMcpClientAccess;
 }
+
+const targetGrant = (app: Delegation, target: LinkTarget) =>
+  app.targets.find(
+    (g) =>
+      g.placeId === target.machine.id &&
+      target.origin === "http://link/" + encodeURIComponent(g.cardId),
+  );
+const currentApp = Effect.serviceOption(McpInvocationContext.McpInvocationContext).pipe(
+  Effect.map((scope) => Option.getOrUndefined(scope)?.client?.delegation),
+);
 
 /**
  * One link per T3 app card in reach, with the link access of this machine's level on it (MM-302).
@@ -317,7 +335,16 @@ const make = Effect.gen(function* () {
 
   /** The links now. `refresh` asks each machine for its environment id again. */
   const looks = Effect.fn("MachinePeers.looks")(function* (refresh: boolean) {
-    const { targets } = yield* current;
+    const { targets: all } = yield* current;
+    const app = yield* currentApp;
+    const targets =
+      app === undefined
+        ? all
+        : (yield* app.current)
+          ? all
+              .filter((t) => targetGrant(app, t) !== undefined)
+              .map((t) => ({ ...t, access: cap(t.access, app.access) }))
+          : [];
     const looked = yield* Effect.forEach(
       targets,
       (target) => {
@@ -341,7 +368,13 @@ const make = Effect.gen(function* () {
       },
       { concurrency: "unbounded" },
     );
-    const links = looked.flatMap(({ link }) => (link === undefined ? [] : [link]));
+    const links = looked.flatMap(({ link }) =>
+      link === undefined ||
+      (app &&
+        (!link.answered || !link.holdsLimits || link.capabilities.kitshnMcpDelegation !== true))
+        ? []
+        : [link],
+    );
     // A link that came back: the error of its absence is stale.
     for (const link of links) {
       const outcome = outcomes.get(link.environmentId);
@@ -353,10 +386,12 @@ const make = Effect.gen(function* () {
         outcomes.set(link.environmentId, { ...outcome, lastError: null });
       }
     }
-    lastLinks = links;
+    if (!app) lastLinks = links;
     return {
       links,
-      unanswered: looked.flatMap(({ target, link }) => (link === undefined ? [target] : [])),
+      unanswered: app
+        ? []
+        : looked.flatMap(({ target, link }) => (link === undefined ? [target] : [])),
     };
   });
 
@@ -477,6 +512,11 @@ const make = Effect.gen(function* () {
       }
       const looked = yield* findLink(environmentId);
       if (looked.found === undefined) {
+        if (yield* currentApp)
+          return yield* linkError(
+            "unknown_link",
+            "This app has no available link to that machine.",
+          );
         const machine = machineOfEnvironment.get(environmentId);
         const linked =
           machine !== undefined &&
@@ -497,7 +537,10 @@ const make = Effect.gen(function* () {
           `${target.machine.name} does not answer as ${environmentId} now.`,
         );
       }
-      if (!now.value.holdsLimits) {
+      if (
+        !now.value.holdsLimits ||
+        ((yield* currentApp) && now.value.capabilities.kitshnMcpDelegation !== true)
+      ) {
         return yield* linkError(
           "incompatible",
           `${target.machine.name} runs a T3 Code version that cannot keep the limits of an agent from another machine. Update it.`,
@@ -548,6 +591,32 @@ const make = Effect.gen(function* () {
    */
   const linkHttpClient = HttpClient.make((request) =>
     Effect.gen(function* () {
+      const app = yield* currentApp;
+      const refused = (description: string) =>
+        new HttpClientError.HttpClientError({
+          reason: new HttpClientError.TransportError({ request, description }),
+        });
+      if (app) {
+        // An older server rejects the envelope as a bad bearer. It cannot run as the bare machine.
+        const { targets } = yield* current;
+        const target = targets.find((t) => request.url === t.origin + "/mcp");
+        const grant = target && targetGrant(app, target);
+        const session = target && sessions.get(target.machine.id);
+        if (!grant || !session || !(yield* app.current))
+          return yield* refused("This app no longer has a link to that machine.");
+        const identity = base64UrlEncode(
+          encodeForwarded({ ...app.identity, placeId: grant.placeId, cardId: grant.cardId }),
+        );
+        const response = yield* viaProxy(
+          HttpClientRequest.setHeader(
+            request,
+            "authorization",
+            "Bearer " + FORWARD_PREFIX + identity + "." + session.accessToken,
+          ),
+        );
+        if (response.status === 401) sessions.delete(grant.placeId);
+        return response;
+      }
       const link = lastLinks.find((candidate) =>
         request.url.startsWith(`${candidate.target.origin}/`),
       );
@@ -566,10 +635,6 @@ const make = Effect.gen(function* () {
       const response = yield* send(sessions.get(target.machine.id));
       if (response.status !== 401) return response;
       sessions.delete(target.machine.id);
-      const refused = (description: string) =>
-        new HttpClientError.HttpClientError({
-          reason: new HttpClientError.TransportError({ request, description }),
-        });
       const renewed = yield* pair(target).pipe(
         Effect.mapError((cause) =>
           refused(`${target.machine.name} refused to pair again: ${describeFailure(cause)}`),

@@ -40,6 +40,10 @@ import * as PayloadSigner from "./PayloadSigner.ts";
 import * as EnvironmentAuth from "./EnvironmentAuth.ts";
 import * as ServerSecretStore from "./ServerSecretStore.ts";
 import { kitshnMachineMcpClient } from "../fork/forkEnvironmentAuth.ts";
+import * as KitshnMcp from "../fork/kitshn/KitshnMcp.ts";
+import * as KitshnConnection from "../fork/kitshn/KitshnConnection.ts";
+import { FORWARD_PREFIX, decodeForwarded, delegation } from "../fork/kitshn/KitshnMcpGrants.ts";
+import * as Headers from "effect/http/Headers";
 import * as KitshnGrants from "../fork/kitshn/KitshnGrants.ts";
 import {
   machineRequestNamespace,
@@ -97,14 +101,18 @@ export const protectedResourceMetadata = (
 
 export const authorizationServerMetadata = (
   urls: McpOAuthUrls,
+  renewable = false,
 ): AuthMcpAuthorizationServerMetadata => ({
   issuer: urls.issuer,
   authorization_endpoint: `${urls.issuer}/oauth/mcp/authorize`,
   token_endpoint: `${urls.issuer}/oauth/mcp/token`,
   registration_endpoint: `${urls.issuer}/oauth/mcp/register`,
-  revocation_endpoint: `${urls.issuer}/oauth/mcp/revoke`,
+  // Kitshn keeps this path behind interactive Access. The app cannot reach it directly.
+  ...(renewable ? {} : { revocation_endpoint: `${urls.issuer}/oauth/mcp/revoke` }),
   response_types_supported: ["code"],
-  grant_types_supported: ["authorization_code"],
+  grant_types_supported: renewable
+    ? ["authorization_code", "refresh_token"]
+    : ["authorization_code"],
   code_challenge_methods_supported: ["S256"],
   token_endpoint_auth_methods_supported: ["none"],
   scopes_supported: MCP_OAUTH_SCOPES,
@@ -268,6 +276,7 @@ export const redirectForError = (error: McpOAuthRedirectError, issuer: string) =
   });
 
 const make = Effect.gen(function* () {
+  const kitshnMcp = Option.getOrUndefined(yield* Effect.serviceOption(KitshnMcp.KitshnMcp));
   const environmentAuth = yield* EnvironmentAuth.EnvironmentAuth;
   const secretStore = yield* ServerSecretStore.ServerSecretStore;
   const random = yield* SecureRandom.SecureRandom;
@@ -540,6 +549,17 @@ const make = Effect.gen(function* () {
     function* ({ request, urls, token }) {
       const fail = (error: AuthMcpTokenError["error"], description: string) =>
         new AuthMcpTokenError({ error, error_description: description });
+      if (
+        kitshnMcp &&
+        ((token.grant_type === "refresh_token" && (yield* kitshnMcp.enabled(urls.issuer))) ||
+          (token.grant_type === "authorization_code" &&
+            token.code &&
+            Redacted.value(token.code).startsWith(KitshnMcp.CODE_PREFIX)))
+      ) {
+        if (!sameResource(urls, token.resource))
+          return yield* fail("invalid_grant", "This token belongs to another resource.");
+        return yield* kitshnMcp.exchange(request, urls, token, pkceVerifies);
+      }
       if (token.grant_type !== "authorization_code") {
         return yield* fail("unsupported_grant_type", "Only authorization_code is supported.");
       }
@@ -630,6 +650,10 @@ export const layerMcpClientAuthenticator = Layer.effect(
     const environmentId = yield* environment.getEnvironmentId;
     // Fork: kitshn provider (K-721). A session of another machine that reaches this T3 card.
     const kitshnGrants = yield* Effect.serviceOption(KitshnGrants.KitshnGrants);
+    const apps = Option.getOrUndefined(yield* Effect.serviceOption(KitshnMcp.KitshnMcp));
+    const connection = Option.getOrUndefined(
+      yield* Effect.serviceOption(KitshnConnection.KitshnConnection),
+    );
     const machineClient = (
       request: HttpServerRequest.HttpServerRequest,
       error: EnvironmentAuth.ServerAuthCredentialError,
@@ -645,14 +669,64 @@ export const layerMcpClientAuthenticator = Layer.effect(
                 : Effect.succeed({ client, requestNamespace: machineRequestNamespace(client) }),
             ),
           );
+    const authenticate = Effect.fn("McpOAuth.authenticate")(function* (
+      request: HttpServerRequest.HttpServerRequest,
+    ) {
+      const token = EnvironmentAuth.parseBearerToken(request) ?? "";
+      const invalid = new EnvironmentAuth.ServerAuthInvalidCredentialError({
+        diagnostic: "This app connection is unavailable.",
+      });
+      if (token.startsWith(KitshnMcp.ACCESS_PREFIX)) {
+        const client = yield* (
+          apps?.authenticate(token, requestUrls(request).issuer) ?? Effect.undefined
+        );
+        if (!client) return yield* invalid;
+        return { client, requestNamespace: "client:" + client.sessionId };
+      }
+      if (token.startsWith(FORWARD_PREFIX)) {
+        const assertion = request.headers["cf-access-jwt-assertion"];
+        if (!connection || !assertion) return yield* invalid;
+        const separator = token.indexOf(".", FORWARD_PREFIX.length);
+        if (separator < 0) return yield* invalid;
+        const identity = Option.flatMap(
+          Option.liftThrowable(base64UrlDecodeUtf8)(token.slice(FORWARD_PREFIX.length, separator)),
+          decodeForwarded,
+        );
+        if (Option.isNone(identity)) return yield* invalid;
+        const machineRequest = request.modify({
+          headers: Headers.set(
+            request.headers,
+            "authorization",
+            "Bearer " + token.slice(separator + 1),
+          ),
+        });
+        const { client } = yield* machineClient(machineRequest, invalid);
+        const granted = yield* delegation(connection, identity.value, {
+          destination: identity.value,
+          machineId: client.machineId,
+          assertion,
+          access: client.access,
+        });
+        if (!granted) return yield* invalid;
+        const delegated = {
+          ...client,
+          sessionId: client.sessionId + ":" + identity.value.connectionId,
+          access: granted.access,
+          delegation: granted,
+        };
+        return { client: delegated, requestNamespace: machineRequestNamespace(delegated) };
+      }
+      return yield* environmentAuth.authenticateMcpClient(request).pipe(
+        Effect.map((client) => ({ client, requestNamespace: `client:${client.sessionId}` })),
+        Effect.catchIf(EnvironmentAuth.isServerAuthCredentialError, (error) =>
+          machineClient(request, error),
+        ),
+      );
+    });
     return McpHttpServer.McpClientAuthenticator.of({
       authenticate: Effect.fn("McpHttpServer.McpClientAuthenticator.authenticate")(
         function (request) {
-          return environmentAuth.authenticateMcpClient(request).pipe(
-            Effect.map((client) => ({ client, requestNamespace: `client:${client.sessionId}` })),
-            Effect.catchIf(EnvironmentAuth.isServerAuthCredentialError, (error) =>
-              machineClient(request, error),
-            ),
+          return authenticate(request).pipe(
             Effect.zipWith(
               Clock.currentTimeMillis,
               (
@@ -667,6 +741,7 @@ export const layerMcpClientAuthenticator = Layer.effect(
                   label: client.label,
                   access: client.access,
                   linked: client.peerLink,
+                  ...("delegation" in client ? { delegation: client.delegation } : {}),
                   // Fork: a kitshn machine session has no renewed link expiry.
                   linkExpiresAt: "linkExpiresAt" in client ? client.linkExpiresAt : undefined,
                   // Fork: thread links on the origin the client reached (`threadLinkFor`).

@@ -7,6 +7,7 @@ import {
   EnvironmentHttpApi,
   mcpClientScopes,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
@@ -23,7 +24,8 @@ import { agentApprovalAppUrlConfig } from "../cloud/publicConfig.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as EnvironmentAuth from "./EnvironmentAuth.ts";
 import * as McpOAuth from "./McpOAuth.ts";
-import { renderErrorPage } from "./mcpOAuthHtml.ts";
+import * as KitshnMcp from "../fork/kitshn/KitshnMcp.ts";
+import { renderApps, renderPending, renderErrorPage } from "./mcpOAuthHtml.ts";
 
 const APPROVAL_PAGE_PATH = "/connect-agent";
 const HOSTED_APPROVAL_PATH = "/approve-agent";
@@ -44,6 +46,14 @@ const noStore = HttpEffect.appendPreResponseHandler((_request, response) =>
   ),
 );
 
+const page = (html: string, status = 200) =>
+  HttpServerResponse.text(html, {
+    status,
+    contentType: "text/html; charset=utf-8",
+    headers: PAGE_HEADERS,
+  });
+const failed = (error: { message: string }) =>
+  Effect.succeed(page(renderErrorPage(error.message), 400));
 const requestUrls = Effect.map(HttpServerRequest.HttpServerRequest, McpOAuth.requestUrls);
 const decodeAuthorizationRequest = Schema.decodeEffect(AuthMcpAuthorizationRequest);
 // Decoded by the handler so malformed metadata gets the RFC 7591 error, not HttpApi's empty 400.
@@ -76,6 +86,9 @@ export const layer = HttpApiBuilder.group(
   EnvironmentHttpApi,
   "mcpOAuth",
   Effect.fnUntraced(function* (handlers) {
+    const apps = Option.getOrUndefined(yield* Effect.serviceOption(KitshnMcp.KitshnMcp));
+    const renewable = (urls: McpOAuth.McpOAuthUrls) =>
+      apps?.enabled(urls.issuer) ?? Effect.succeed(false);
     const oauth = yield* McpOAuth.McpOAuth;
     const environmentAuth = yield* EnvironmentAuth.EnvironmentAuth;
     const cloudLink = yield* CloudLink.CloudLink;
@@ -107,7 +120,13 @@ export const layer = HttpApiBuilder.group(
       .handle("protectedResource", protectedResource)
       .handle("mcpProtectedResource", protectedResource)
       .handle("authorizationServer", () =>
-        requestUrls.pipe(Effect.map(McpOAuth.authorizationServerMetadata)),
+        requestUrls.pipe(
+          Effect.flatMap((urls) =>
+            renewable(urls).pipe(
+              Effect.map((enabled) => McpOAuth.authorizationServerMetadata(urls, enabled)),
+            ),
+          ),
+        ),
       )
       .handleRaw("register", ({ request }) =>
         request.text.pipe(
@@ -121,11 +140,14 @@ export const layer = HttpApiBuilder.group(
               }),
           ),
           Effect.flatMap(oauth.register),
-          Effect.map((client) => ({
+          Effect.zipWith(requestUrls.pipe(Effect.flatMap(renewable)), (client, enabled) => ({
             client_id: client.clientId,
             client_name: client.name,
             redirect_uris: client.redirectUris,
-            grant_types: ["authorization_code" as const],
+            grant_types:
+              enabled && !client.peerLink
+                ? ["authorization_code" as const, "refresh_token" as const]
+                : ["authorization_code" as const],
             response_types: ["code" as const],
             token_endpoint_auth_method: "none" as const,
           })),
@@ -144,6 +166,31 @@ export const layer = HttpApiBuilder.group(
             .pipe(Effect.result);
           const headers = { "cache-control": "no-store", "referrer-policy": "no-referrer" };
           if (Result.isSuccess(authorization)) {
+            if (
+              apps &&
+              !authorization.success.client.peerLink &&
+              (yield* apps.handles(request, urls.issuer))
+            ) {
+              return yield* apps
+                .start(request, authorization.success, oauth.runtimeModeCeiling?.maxRuntimeMode)
+                .pipe(
+                  Effect.map((result) =>
+                    HttpServerResponse.setCookieUnsafe(
+                      HttpServerResponse.redirect(result.url, { headers }),
+                      result.cookieName,
+                      result.cookie,
+                      {
+                        path: "/",
+                        httpOnly: true,
+                        secure: true,
+                        sameSite: "lax",
+                        expires: DateTime.toDate(DateTime.makeUnsafe(result.expires)),
+                      },
+                    ),
+                  ),
+                  Effect.catch(failed),
+                );
+            }
             // A link needs a plain pairing code, so it stays on this environment's own page.
             const hosted = authorization.success.client.peerLink
               ? Option.none()
@@ -163,6 +210,41 @@ export const layer = HttpApiBuilder.group(
             : HttpServerResponse.redirect(McpOAuth.redirectForError(error, urls.issuer), {
                 headers,
               });
+        }),
+      )
+      .handleRaw("kitshnContinue", ({ request }) =>
+        Effect.gen(function* () {
+          const { issuer } = yield* requestUrls;
+          const url = new URL(request.url, issuer);
+          const id = url.searchParams.get("connectionId");
+          const attempt = Number(url.searchParams.get("retry") ?? "0");
+          if (!apps || !id) return page(renderErrorPage("Missing app connection."), 400);
+          return yield* apps.resume(request, issuer, id).pipe(
+            Effect.map((result) => {
+              if (result.url !== undefined)
+                return HttpServerResponse.redirect(result.url, { headers: PAGE_HEADERS });
+              if (result.waiting === undefined) return page(renderPending(result.pending));
+              const retry = Number.isInteger(attempt) && attempt >= 0 && attempt < 5;
+              const response = page(renderPending(result.waiting, true, retry));
+              if (!retry) return response;
+              const next = new URLSearchParams({ connectionId: id, retry: String(attempt + 1) });
+              return HttpServerResponse.setHeader(
+                response,
+                "refresh",
+                "2; url=/oauth/mcp/kitshn-continue?" + next,
+              );
+            }),
+            Effect.catch(failed),
+          );
+        }),
+      )
+      .handleRaw("kitshnApps", ({ request }) =>
+        Effect.gen(function* () {
+          if (!apps) return page(renderErrorPage("Kitshn is unavailable."), 400);
+          return yield* apps.apps(request, (yield* requestUrls).issuer).pipe(
+            Effect.map((result) => page(renderApps(result))),
+            Effect.catch(failed),
+          );
         }),
       )
       .handle("approval", ({ payload, request }) =>
@@ -214,9 +296,14 @@ export const layer = HttpApiBuilder.group(
           yield* noStore;
           // RFC 7009 §2.2: an unknown or already revoked token gets the same 200 as a revoked one.
           if (payload.token === undefined) return;
-          yield* environmentAuth
-            .revokeMcpClientToken(Redacted.value(payload.token))
-            .pipe(Effect.orDie);
+          const token = Redacted.value(payload.token);
+          if (
+            apps &&
+            (token.startsWith(KitshnMcp.ACCESS_PREFIX) ||
+              token.startsWith(KitshnMcp.REFRESH_PREFIX))
+          )
+            return yield* apps.revoke(token).pipe(Effect.orDie);
+          yield* environmentAuth.revokeMcpClientToken(token).pipe(Effect.orDie);
         }),
       );
   }),

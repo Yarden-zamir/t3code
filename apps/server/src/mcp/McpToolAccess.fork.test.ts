@@ -256,3 +256,45 @@ it.effect("refuses a linked environment to a tool that acts as its calling threa
     expect(Exit.isFailure(built) && Cause.hasDies(built.cause)).toBe(true);
   }),
 );
+
+it.effect("routes without local access and refuses a second hop even on full-access links", () =>
+  Effect.gen(function* () {
+    let valid = true;
+    const scope = (local: boolean, linked: boolean): McpInvocationContext.McpInvocationScope => ({
+      ...fullAccessClient,
+      client: {
+        ...fullAccessClient.client!,
+        linked,
+        delegation: {
+          identity: {
+            connectionId: "app",
+            entryPlaceId: "vps",
+            memberId: "member",
+            op: "t3.mcp.full_access",
+          },
+          local,
+          access: "full-access",
+          targets: [],
+          current: Effect.sync(() => valid),
+          awaitLoss: Effect.never,
+        },
+      },
+    });
+    expect(yield* call("reads", scope(false, false))).toBe("capability_denied");
+    expect(yield* call("reads", scope(false, false), { environmentId: here })).toBe(
+      "capability_denied",
+    );
+    expect(yield* call("reads", scope(false, false), { environmentId: box })).toBe(
+      "reads in environment-box",
+    );
+    expect(yield* call("reads", scope(true, true), { environmentId: box })).toBe(
+      "capability_denied",
+    );
+    expect(yield* call("reads", scope(true, true))).toBe("here");
+    valid = false;
+    expect(yield* call("starts_threads", scope(true, false))).toBe("capability_denied");
+    expect(yield* call("reads", scope(false, false), { environmentId: box })).toBe(
+      "capability_denied",
+    );
+  }).pipe(Effect.provide(linkedProbeServer)),
+);

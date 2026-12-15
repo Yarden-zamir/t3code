@@ -361,8 +361,7 @@ const make = Effect.gen(function* () {
 
   /**
    * The T3 site, plus the `kitshnMcpOAuthAddress` hostname when on. `expose` sends the whole list.
-   * Known limit: kitshn can drop a refused exposure (a hostname of another card), and T3 does not
-   * hear of it. Revisit when kitshn reports kept exposures to a plugin.
+   * Only the later exposures-changed push confirms which hostnames Kitshn accepted.
    */
   const syncSite = () => {
     let sent = "";
@@ -394,7 +393,10 @@ const make = Effect.gen(function* () {
         return yield* Effect.logInfo(`kitshn provider: no T3 site yet: ${exposed.failure.message}`);
       }
       sent = stableStringify(exposures);
-      yield* kitshn.setSiteOrigin(`https://${hostname}`);
+      yield* kitshn.setSiteOrigin(
+        `https://${hostname}`,
+        exposures[1] && `https://${exposures[1].hostname}`,
+      );
     });
   };
 

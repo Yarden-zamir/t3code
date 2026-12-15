@@ -23,6 +23,8 @@ export const MachineMapClientState = Schema.Struct({
     /** Why it is off, or why the last connection ended. */
     detail: Schema.NullOr(Schema.String),
     reachedMachines: NonNegativeInt,
+    /** The accepted OAuth tunnel of this T3 Card. */
+    mcpOrigin: Schema.optionalKey(Schema.String),
     /** K-1609: the daemon named a link proxy for this connection. */
     linkProxy: Schema.Boolean,
     /** Why kitshn refused the app card of this machine, or null. */

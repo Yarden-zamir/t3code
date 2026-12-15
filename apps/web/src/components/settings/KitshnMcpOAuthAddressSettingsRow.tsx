@@ -1,6 +1,9 @@
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 
+import { useMachineMapState } from "../../state/machineMap";
+import { Button } from "../ui/button";
+import { useSettingsScope } from "./SettingsScopeContext";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { SettingResetButton, SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
@@ -16,6 +19,14 @@ export function KitshnMcpOAuthAddressSettingsRow() {
   const gt = useGT();
   const searchableSetting = useSearchableSetting();
   const settings = useScopedSettings();
+  const { environment } = useSettingsScope();
+  const { state } = useMachineMapState(environment?.environmentId ?? null);
+  const origin = state?.connection.mcpOrigin;
+  const url = origin && URL.parse(origin);
+  const endpoint =
+    settings.kitshnMcpOAuthAddress && url && url.protocol === "https:" && url.origin === origin
+      ? url.origin + "/mcp"
+      : null;
   const updateSettings = useUpdateScopedSettings();
   const mixed = useScopedSettingsMixed([...SETTING_KEYS]);
   return (
@@ -23,7 +34,26 @@ export function KitshnMcpOAuthAddressSettingsRow() {
       {...searchableSetting("kitshn-mcp-oauth-address")}
       serverScoped
       settingKeys={[...SETTING_KEYS]}
-      description={gt`kitshn also exposes this machine on a second hostname that ends in -mcp, for MCP clients that sign in with OAuth. Set up the Cloudflare Access bypass for its MCP paths yourself.`}
+      description={
+        endpoint ??
+        gt`Give MCP apps an OAuth address. Choose machines, access and duration in Kitshn.`
+      }
+      copyActions={endpoint ? [{ label: gt`Copy MCP URL`, value: endpoint }] : []}
+      status={
+        endpoint ? (
+          <Button
+            size="xs"
+            variant="outline"
+            render={
+              <a
+                href={new URL("/oauth/mcp/apps", endpoint).href}
+                target="_blank"
+                rel="noreferrer"
+              />
+            }
+          >{gt`Set up or manage apps`}</Button>
+        ) : null
+      }
       resetAction={
         mixed ||
         settings.kitshnMcpOAuthAddress !== DEFAULT_SERVER_SETTINGS.kitshnMcpOAuthAddress ? (

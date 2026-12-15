@@ -23939,7 +23939,8 @@
   "b32c61a3a97e2735": "Show all actions",
   "c16c2b7e159475b5": "This condition needs keyboard focus levels, which are off.",
   "32a19fed76fd66c1": "You cannot change keybindings here.",
-  "6ac983a3b8352dbe": "kitshn also exposes this machine on a second hostname that ends in -mcp, for MCP clients that sign in with OAuth. Set up the Cloudflare Access bypass for its MCP paths yourself.",
+  "40ebf8b58763af89": "Donnez une adresse OAuth aux applications MCP. Choisissez les machines, les droits et la durée dans Kitshn.",
+  "5cca6d87cbcf034e": "Configurer ou gérer les applications",
   "bc71baaa5ad620aa": "Reset MCP OAuth address to default",
   "f5e28c8c13ee5ff0": "Expose an MCP OAuth address",
   "d0841c5b286626df": [

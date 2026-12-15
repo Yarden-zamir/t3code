@@ -526,7 +526,7 @@ export const ForkServerSettingsFields = {
   ),
   /**
    * Fork: kitshn also exposes this server at `t3-<machine>-mcp.<zone>`, for MCP OAuth clients that
-   * cannot do the Cloudflare Access login. The owner opens its MCP paths with an Access bypass.
+   * use OAuth. The owner configures the protocol paths. The browser opens Kitshn for consent.
    */
   kitshnMcpOAuthAddress: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /**

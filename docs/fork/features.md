@@ -109,15 +109,17 @@ The server keeps one card on kitshn, "T3 on <machine>". Its capability `external
 
 The server exposes its T3 card on `t3-<machine name>.<zone>` through the tunnel of kitshn. kitshn makes the DNS record and the Cloudflare Access app of the card. The site is the address for Access logins (see [Access from kitshn](#access-from-kitshn)), for the links of other machines, and for webhook URLs of scheduled tasks on a machine without T3 Connect.
 
-- **Limits:** two machines with the same name get the same hostname. kitshn keeps the first exposure and drops the other, and T3 does not hear of it. Revisit when kitshn names a hostname for a plugin card or reports the kept exposures.
+- **Limits:** two machines with the same name get the same hostname. Kitshn keeps the first exposure. T3 only offers a confirmed OAuth address.
 - **Limits:** the tunnel reaches `localhost:<port>` of the server. A server that listens only on another address is not reachable.
 
 ### MCP OAuth address
 
-An MCP client that signs in with OAuth, such as the Codex app on a phone, cannot do the Cloudflare Access login. With this setting on, kitshn also exposes the T3 card on `t3-<machine name>-mcp.<zone>`, with the same port and the same card grants. The site hostname stays the address of the machine for other machines and for Access logins. Add the second address to the client as `https://t3-<machine name>-mcp.<zone>/mcp`.
+Use the [phone setup](../user/outside-agents.md#connect-through-kitshn-on-a-phone) for any MCP app with OAuth, dynamic registration and S256 PKCE. Kitshn exposes a second address, `https://t3-<machine name>-mcp.<zone>/mcp`. The browser signs in through Access. Kitshn binds one decision to the verified person, the app and the selected machines. The primary address still serves Access logins and other machines.
 
 - **Setting:** `kitshnMcpOAuthAddress` (server setting, off by default, local to each machine). Settings > Machines > kitshn > "MCP OAuth address". Agents call `t3_environment_preferences_update` with `kitshnMcpOAuthAddress: true`. Off removes the second exposure.
-- **Setup:** kitshn puts an Access app in front of the second hostname too, and kitshn 3 has no bypass paths on an exposure. Set up the Cloudflare Access bypass for these paths of the second hostname yourself: `/mcp`, `/oauth/mcp/register`, `/oauth/mcp/token`, `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource/mcp`. Do not change the Access app that kitshn made, because kitshn overwrites it.
+- **Setup** requires one separate, owner-managed Cloudflare Access path application. On the second hostname, configure Bypass for everyone for exactly `/mcp`, `/oauth/mcp/register`, `/oauth/mcp/token`, `/.well-known/oauth-authorization-server` and `/.well-known/oauth-protected-resource/mcp`. Keep the browser authorization, return and management pages behind Access. Leave the Kitshn-managed application intact.
+- **Revoke access** through the Kitshn connection page. The tunnel requires Access for `/oauth/mcp/revoke` too, so an external client cannot always reach that endpoint. T3 also ends the connection when you revoke its session in **Sharing & access**.
+- **Compatibility** requires a daemon with leased client grants and a T3 server with delegation support on each destination. Existing OAuth sessions keep their original permissions. Older daemons cannot approve delegated connections.
 - **Limits:** a change of the setting reaches kitshn on the next card refresh, within 15 seconds.
 
 ### Access from kitshn
