@@ -3,6 +3,8 @@
   "apps/mobile/src/features/connection/forkClientInvite.test.ts",
   "apps/mobile/src/lib/forkPublishedThemes.test.ts",
   "apps/mobile/src/state/forkSidebarTabSelection.fork.test.ts",
+  "apps/server/src/auth/CloudflareAccessHttp.test.ts",
+  "apps/server/src/fork/ForkChangelog.test.ts",
   "apps/server/src/fork/ForkProcessCwds.test.ts",
   "apps/server/src/fork/ForkUpdates.fork.test.ts",
   "apps/server/src/fork/ForkWorktreeResume.test.ts",
@@ -17,6 +19,7 @@
   "apps/server/src/fork/nativePush/NativePush.test.ts",
   "apps/server/src/fork/providerInstanceUpdateTool.test.ts",
   "apps/server/src/guest/GuestShareService.fork.test.ts",
+  "apps/server/src/mcp/McpGateway.test.ts",
   "apps/server/src/mcp/McpHttpServer.fork.test.ts",
   "apps/server/src/mcp/McpToolAccess.fork.test.ts",
   "apps/server/src/mcp/OrchestratorMcpService.activity.fork.test.ts",
@@ -31,8 +34,10 @@
   "apps/server/src/orchestration-v2/ThreadManagementService.fork.test.ts",
   "apps/server/src/orchestration-v2/ThreadSettlementService.fork.test.ts",
   "apps/server/src/project/AgentSessionScanner.fork.test.ts",
+  "apps/server/src/provider/AgentContextBudget.test.ts",
   "apps/server/src/scheduledTasks/ScheduledTaskService.schedule.fork.test.ts",
   "apps/server/src/usage/UsageLimitSources.fork.test.ts",
+  "apps/server/src/usage/UsageLimitSources.test.ts",
   "apps/web/src/authBootstrap.test.ts",
   "apps/web/src/components/chat/ForkCopyMessageLink.browser.test.tsx",
   "apps/web/src/components/chat/QueuedRunsControl.fork.browser.test.tsx",
@@ -42,5 +47,7 @@
   "apps/web/src/components/sidebar/SidebarChrome.browser.test.tsx",
   "apps/web/src/themeStyle.browser.test.ts",
   "apps/web/src/threadNotifications.test.ts",
-  "packages/client-runtime/src/state/commandPermissions.fork.test.ts"
+  "packages/client-runtime/src/connection/resolver.fork.test.ts",
+  "packages/client-runtime/src/state/commandPermissions.fork.test.ts",
+  "packages/client-runtime/src/state/threads-warmup.fork.test.ts"
 ]
