@@ -8,9 +8,8 @@ import { render } from "../../../test/render";
 
 const state = vi.hoisted(() => ({ respond: vi.fn(), approvalsAtom: null as unknown }));
 
-// Fork: fork modules on this import path read other exports of the session module.
-vi.mock("../../state/session", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../state/session")>()),
+vi.mock("../../state/session", async (original) => ({
+  ...(await original<typeof import("../../state/session")>()),
   useEnvironmentScope: () => true,
 }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => state.respond }));

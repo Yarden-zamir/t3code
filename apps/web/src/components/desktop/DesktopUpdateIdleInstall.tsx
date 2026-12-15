@@ -155,7 +155,13 @@ function ArmedInstallWatcher({ armedAt }: { readonly armedAt: number }) {
     if (count > 0 || !ready || appAtomRegistry.get(idleInstallAtom).arm === null) return;
     setIdleInstallState({ promptOpen: false, arm: null });
     const bridge = window.desktopBridge;
-    if (!bridge || !state || resolveDesktopUpdateButtonAction(state) !== "install") {
+    const version = state?.downloadedVersion ?? null;
+    if (
+      !bridge ||
+      !state ||
+      version === null ||
+      resolveDesktopUpdateButtonAction(state) !== "install"
+    ) {
       toastManager.add(
         stackedThreadToast({
           type: "warning",
@@ -165,7 +171,7 @@ function ArmedInstallWatcher({ armedAt }: { readonly armedAt: number }) {
       );
       return;
     }
-    void installLocalUpdate(bridge);
+    void installLocalUpdate(bridge, version);
   }, [count, ready, state]);
 
   return null;
@@ -178,7 +184,10 @@ function IdleInstallPromptContent({ armed }: { readonly armed: boolean }) {
   const installNow = () => {
     setIdleInstallState({ promptOpen: false, arm: null });
     const bridge = window.desktopBridge;
-    if (bridge) void installLocalUpdate(bridge);
+    if (!bridge) return;
+    void bridge.getUpdateState().then(({ downloadedVersion }) => {
+      if (downloadedVersion !== null) return installLocalUpdate(bridge, downloadedVersion);
+    });
   };
 
   return (

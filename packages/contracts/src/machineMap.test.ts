@@ -19,6 +19,7 @@ const SHARED_ONLY_SETTINGS: Readonly<Record<SettingScope, ReadonlyArray<string>>
     "agentSessionImportWindowDays",
     "autoResumeLimitedThreads",
     "autoSettleWaitsForBackgroundCommands",
+    "autoUpdateProviders",
     "automaticGitFetchInterval",
     "backgroundActivity",
     "backgroundActivityProfile",

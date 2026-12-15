@@ -343,7 +343,9 @@ function toDesktopSettingsDocument(
   if (settings.trustedBrowserOrigins !== defaults.trustedBrowserOrigins) {
     document.trustedBrowserOrigins = settings.trustedBrowserOrigins;
   }
-  if (settings.updateChannel !== defaults.updateChannel) {
+  // A chosen channel is kept even when it matches this build's default: a build on
+  // the other channel reads the same file and would otherwise fall back to its own.
+  if (settings.updateChannelConfiguredByUser || settings.updateChannel !== defaults.updateChannel) {
     document.updateChannel = settings.updateChannel;
   }
   if (settings.updateChannelConfiguredByUser !== defaults.updateChannelConfiguredByUser) {

@@ -12,7 +12,6 @@ export {
   openIdleInstallPromptIfWorkRuns,
   useIdleInstallArmed,
 } from "../desktop/DesktopUpdateIdleInstall";
-export { prepareNewestUpdateInstall } from "../desktop/DesktopUpdateNewerCheck";
 
 export { SHOWS_DESKTOP_UPDATE_TRACK } from "./forkSettingsSearch";
 
