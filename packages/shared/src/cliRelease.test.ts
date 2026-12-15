@@ -25,6 +25,16 @@ describe("cliRelease", () => {
     expect(cliArchiveTarCommand("win32", {})).toBe("C:\\Windows\\System32\\tar.exe");
   });
 
+  it("compares build numbers even when the release list is out of order", () => {
+    const releases = [
+      { tag_name: "v1.2.4-nightly.20260912.9" },
+      { tag_name: "v1.2.4-nightly.20260912.11", draft: true },
+      { tag_name: "v1.2.4-nightly.20260912.10" },
+      { tag_name: "v1.2.4-nightly.20260911.99" },
+    ];
+    expect(newestCliReleaseVersion(releases, "nightly")).toBe("1.2.4-nightly.20260912.10");
+  });
+
   it("picks the newest non-draft release on the requested channel", () => {
     const releases = [
       { tag_name: "v1.2.4-preview.20260912.9", draft: true },
