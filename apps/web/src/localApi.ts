@@ -4,14 +4,13 @@ import type {
   ContextMenuSource,
   LocalApi,
 } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import { getMessages, msg } from "gt-react";
 
 import { isWebUrl } from "./browser/webUrl";
 import { requestConfirmDialog } from "./confirmDialog";
 import { dismissContextMenu, showContextMenuFallback } from "./contextMenuFallback";
 import { dismissForkContextMenu, requestForkContextMenu } from "./forkContextMenu";
 import { readBrowserClientSettings, writeBrowserClientSettings } from "./clientPersistenceStorage";
-import { m } from "./i18n/messages";
 
 let cachedApi: LocalApi | undefined;
 
@@ -28,6 +27,7 @@ export function createLocalApi(): LocalApi {
     },
     shell: {
       openExternal: async (url) => {
+        const m = await getMessages();
         if (window.desktopBridge) {
           const opened = await window.desktopBridge.openExternal(url);
           if (!opened) {
@@ -49,6 +49,7 @@ export function createLocalApi(): LocalApi {
         link.click();
       },
       openSystemSettings: async (pane) => {
+        const m = await getMessages();
         if (!window.desktopBridge) {
           throw new Error(m(msg("Unable to open System Settings.")));
         }
@@ -67,7 +68,7 @@ export function createLocalApi(): LocalApi {
         // Fork: the app menu, or a plain web menu before its host mounts or on an error screen.
         return (
           requestForkContextMenu(items, position) ??
-          showContextMenuFallback(items, position, source)
+          getMessages().then((m) => showContextMenuFallback(items, position, source, m))
         );
       },
       // Unlike native menus, web menus need dismissal when underlying state disappears.

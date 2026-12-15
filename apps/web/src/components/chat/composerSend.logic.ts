@@ -1,6 +1,6 @@
 import type { EnvironmentId, ThreadContextRecord } from "@t3tools/contracts";
-import { msg } from "gt-react";
-import { m, type MessageResolver } from "../../i18n/messages";
+import { mSource, msg } from "gt-react";
+import type { MessageResolver } from "../../i18n/messages";
 import { collectInlineContextIds } from "../../lib/composerContextReferences";
 import type { ComposerThreadDraftState } from "../../composerDraftStore";
 
@@ -37,26 +37,35 @@ export function referencedThreadContexts(draft: {
   return draft.threadContexts.filter((record) => referenced.has(record.contextId));
 }
 
+interface ThreadReaders {
+  readonly threadContexts: ReadonlyArray<ThreadContextRecord>;
+  readonly candidateEnvironmentIds: ReadonlyArray<EnvironmentId>;
+  /**
+   * Fork: MM-1906. The environments a candidate reads: itself and the machines it reads through
+   * a kitshn link.
+   */
+  readonly readableEnvironmentIds: (environmentId: EnvironmentId) => ReadonlyArray<EnvironmentId>;
+}
+
 /**
- * Fork: MM-1906. A machine reads an attached thread when the thread is on that machine or on a
- * machine that it reads through a kitshn link. `readableEnvironmentIds` holds both.
+ * The candidates whose agent can read every attached thread. A machine holding all of them
+ * comes first; only without one does a machine count through its links.
  */
-export function canReadThreadContexts(
-  threadContexts: ReadonlyArray<ThreadContextRecord>,
-  readableEnvironmentIds: ReadonlyArray<EnvironmentId>,
-): boolean {
-  return threadContexts.every((record) => readableEnvironmentIds.includes(record.environmentId));
+export function environmentsReadingEveryThread(input: ThreadReaders): EnvironmentId[] {
+  const owners = input.candidateEnvironmentIds.filter((environmentId) =>
+    input.threadContexts.every((record) => record.environmentId === environmentId),
+  );
+  if (owners.length > 0) return owners;
+  return input.candidateEnvironmentIds.filter((environmentId) => {
+    const readable = input.readableEnvironmentIds(environmentId);
+    return input.threadContexts.every((record) => readable.includes(record.environmentId));
+  });
 }
 
 /** Why a send waits for the user to pick a machine when no machine was chosen automatically. */
 export function loadBalancingSendWarning(
-  input: {
-    readonly pending: boolean;
-    readonly threadContexts: ReadonlyArray<ThreadContextRecord>;
-    /** The readable environment ids of each candidate machine. */
-    readonly candidateReadableEnvironmentIds: ReadonlyArray<ReadonlyArray<EnvironmentId>>;
-  },
-  resolve: MessageResolver = m,
+  input: ThreadReaders & { readonly pending: boolean },
+  resolve: MessageResolver = mSource,
 ) {
   if (input.pending) {
     return {
@@ -67,10 +76,7 @@ export function loadBalancingSendWarning(
     };
   }
   const noMachineReadsEveryThread =
-    input.threadContexts.length > 0 &&
-    !input.candidateReadableEnvironmentIds.some((readable) =>
-      canReadThreadContexts(input.threadContexts, readable),
-    );
+    input.threadContexts.length > 0 && environmentsReadingEveryThread(input).length === 0;
   return {
     title: resolve(msg("Choose a machine to continue")),
     description: noMachineReadsEveryThread
@@ -118,7 +124,7 @@ export function approvalRedirectNotice(
     readonly approvalResponding: boolean;
     readonly approvalArrived: boolean;
   },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string | null {
   if (input.draftChanged) {
     return input.declined
