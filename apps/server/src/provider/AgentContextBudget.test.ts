@@ -25,6 +25,7 @@ import * as ServerConfig from "../config.ts";
 import * as DeviceService from "../device/DeviceService.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as EnvironmentThemeService from "../environmentTheme.ts";
+import * as KitshnCli from "../fork/kitshn/KitshnCli.ts";
 import * as GitManager from "../git/GitManager.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as IssueService from "../issue/IssueService.ts";
@@ -86,6 +87,7 @@ import * as SourceControlRepositoryService from "../sourceControl/SourceControlR
 import * as AnalyticsService from "../telemetry/AnalyticsService.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
+import * as UsageLimitSources from "../usage/UsageLimitSources.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
@@ -104,6 +106,7 @@ import * as ProviderInstallationGate from "./ProviderInstallationGate.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "./ProviderRegistry.ts";
 import budget from "./agentContextBudget.json" with { type: "json" };
+import forkBudget from "./agentContextBudget.fork.json" with { type: "json" };
 
 const layerOfflineHttpClient = Layer.succeed(
   HttpClient.HttpClient,
@@ -177,6 +180,18 @@ const layerRoot = Layer.mergeAll(
   NativeTelemetryClient.layerTest(),
   layerCloudManagedEndpointRuntime,
   Layer.succeed(WorkflowForge.WorkflowForge, WorkflowForge.unavailable),
+  // Fork: registration only stores tool definitions, so these services are never called.
+  Layer.succeed(KitshnCli.KitshnCli, KitshnCli.KitshnCli.of({ run: () => Effect.die("unused") })),
+  Layer.succeed(
+    UsageLimitSources.UsageLimitSources,
+    UsageLimitSources.UsageLimitSources.of({
+      current: Effect.succeed([]),
+      streamChanges: Stream.empty,
+      refresh: Effect.void,
+      consumeResetCredit: () => Effect.die("unused"),
+      add: () => Effect.die("unused"),
+    }),
+  ),
 );
 
 const layerBase = Layer.mergeAll(
@@ -318,6 +333,8 @@ const claudeSystemAppend = () => {
     resume: false,
     cwd: null,
     mcpServers: { "t3-code": { type: "http", url: "http://127.0.0.1/mcp" } },
+    // Fork: the worst case, as for the tool list: a kitshn daemon is registered.
+    kitshn: true,
   });
   return typeof systemPrompt === "object" && "append" in systemPrompt ? systemPrompt.append : "";
 };
@@ -325,7 +342,7 @@ const claudeSystemAppend = () => {
 const codexAdditionalContext = () =>
   Object.values(
     buildCodexAdditionalContext(
-      { model: "gpt-6.1-sol", modelName: "GPT-6.1 Sol", reasoningEffort: "high" },
+      { model: "gpt-6.1-sol", modelName: "GPT-6.1 Sol", reasoningEffort: "high", kitshn: true },
       { browser: true, device: true },
     ),
   )
@@ -379,10 +396,16 @@ it.layer(layerAdvertisedTools)("AgentContextBudget", (it) => {
         ),
       };
 
+      // Fork: agentContextBudget.json stays upstream's, so upstream merges take it without a
+      // conflict. agentContextBudget.fork.json holds what the fork adds to each value.
+      const upstream: Record<string, number> = budget;
+      const forkShare = Object.fromEntries(
+        Object.entries(measured).map(([key, bytes]) => [key, bytes - (upstream[key] ?? 0)]),
+      );
       expect(
-        measured,
-        "Set agentContextBudget.json to the measured values. Before you cut text to fit, run the evals that cover it (evals/README.md).",
-      ).toEqual(budget);
+        forkShare,
+        "Set agentContextBudget.fork.json to these values: the measured context minus upstream's agentContextBudget.json. Never edit agentContextBudget.json. Before you cut text to fit, run the evals that cover it (evals/README.md).",
+      ).toEqual(forkBudget);
     }),
   );
 });

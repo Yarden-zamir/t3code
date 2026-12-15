@@ -46,11 +46,13 @@ const resources = vi.hoisted(() => ({
   refreshSelection: vi.fn<(ids: readonly EnvironmentId[]) => Promise<EnvironmentId | null>>(),
   links: new Map<EnvironmentId, ReadonlyMap<EnvironmentId, string>>(),
 }));
-// The machines each environment links to, as the composer's send guard reads them.
-vi.mock(import("../../state/peerLinks"), async (original) => ({
+// Fork: MM-1906. The machines each environment reads through its links, from the machine map.
+vi.mock(import("../../state/machineMap"), async (original) => ({
   ...(await original()),
-  useLinkedEnvironments: (environmentId: EnvironmentId | null) =>
-    (environmentId && resources.links.get(environmentId)) || new Map(),
+  useReadableEnvironmentIdsByEnvironment: (environmentIds: ReadonlyArray<EnvironmentId>) =>
+    new Map(
+      environmentIds.map((id) => [id, [id, ...(resources.links.get(id)?.keys() ?? [])]] as const),
+    ),
 }));
 vi.mock("../../hooks/useLoadBalancedEnvironment", () => ({
   useLoadBalancedEnvironment: (

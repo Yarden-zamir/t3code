@@ -1851,6 +1851,7 @@ function ThreadAutomationMessageRow(props: {
   readonly onCancelPendingWorkRowCopy: () => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const navigation = useNavigation();
   const tasks = useEnvironmentQuery(
     props.scheduledTaskId

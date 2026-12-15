@@ -71,6 +71,12 @@ const makeHarness = Effect.fn(function* (options: {
   const terminals = Layer.succeed(
     TerminalManager.TerminalManager,
     TerminalManager.TerminalManager.of({
+      // Fork: terminal thread members this runner never calls.
+      forkRetainAttach: () => Effect.die("unused"),
+      forkSavedOutputStream: () => Effect.die("unused"),
+      forkPrintNotice: () => Effect.die("unused"),
+      forkUnattachedThreadScreens: Effect.die("unused"),
+      forkMoveSession: () => Effect.die("unused"),
       open: () =>
         (options.opening
           ? Deferred.succeed(options.opening, undefined).pipe(Effect.andThen(Effect.never))

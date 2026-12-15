@@ -356,6 +356,7 @@ export function makeWireBenchmarkServicesLayer(input: WireBenchmarkServicesInput
     Layer.succeed(
       UsageLimitSources.UsageLimitSources,
       UsageLimitSources.UsageLimitSources.of({
+        add: Effect.fn("wireBench.UsageLimitSources.add")(() => Effect.die("unused")), // Fork: adding a usage source.
         current: Effect.succeed([]),
         streamChanges: Stream.make([]),
         refresh: Effect.void,

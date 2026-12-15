@@ -203,7 +203,7 @@ function useThreadActionExecutor(
       }
       // Fork: archive ends the program that runs in a terminal thread, as on web.
       if (action === "archive" && thread.terminal?.running === true) {
-        Dialog.alert(actionFailureTitle(action), TERMINAL_PROGRAM_ARCHIVE_BLOCK_MESSAGE);
+        Dialog.alert(actionFailureTitle(m, action), TERMINAL_PROGRAM_ARCHIVE_BLOCK_MESSAGE);
         return false;
       }
       if (action === "unsettle") ThreadUndo.invalidate("settle", key);

@@ -502,6 +502,7 @@ it.effect("the reset fallback refreshes its hub, and a stalled hub cannot hold t
             Layer.succeed(
               UsageLimitSources.UsageLimitSources,
               UsageLimitSources.UsageLimitSources.of({
+                add: () => Effect.die("unused"), // Fork: adding a usage source.
                 current: Effect.sync(() => current),
                 refresh: Effect.suspend(() => refresh),
                 streamChanges: Stream.empty,

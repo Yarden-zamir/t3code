@@ -95,6 +95,7 @@ export function EnvironmentRow({
   readonly className?: string;
   readonly children?: ReactNode;
 }) {
+  const m = useMessages();
   return (
     <div
       {...objectMenuProps([{ label: m(msg("Copy name")), value: label }])}

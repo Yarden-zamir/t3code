@@ -39,6 +39,8 @@ import {
   RELAY_URL_SECRET,
 } from "../cloud/config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as AgentAwarenessRelay from "./AgentAwarenessRelay.ts";
 
 const THREAD_ID = ThreadId.make("relay-thread");
@@ -285,7 +287,10 @@ const makeTestRelay = Effect.fnUntraced(function* (
       ),
     ),
     Effect.provideService(FetchHttpClient.Fetch, fetch),
-    Effect.provide(layerPlatform),
+    // Fork: the relay reads fork server settings and managed policy.
+    Effect.provide(
+      Layer.mergeAll(layerPlatform, ServerSettings.layerTest(), ManagedPolicy.layerTest()),
+    ),
   );
   return {
     relay,

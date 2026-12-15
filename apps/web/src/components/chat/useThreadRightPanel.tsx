@@ -1,4 +1,5 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { msg, useMessages } from "gt-react";
 import {
   AuthPreviewOperateScope,
   AuthTerminalOperateScope,
@@ -447,6 +448,7 @@ export function ThreadRightPanelView(props: {
   >;
   readonly files: Pick<RightPanelFileProps, "projectName" | "workspaceRoot" | "availableEditors">;
 }) {
+  const m = useMessages();
   const { panel, keybindings, getShortcutContext } = props;
   const threadRef = panel.threadRef;
   if (!panel.rightPanelPresent || threadRef === null) return null;
@@ -520,7 +522,14 @@ export function ThreadRightPanelView(props: {
     onCloseSurface: panel.closeRightPanelSurfaceStable,
     onCloseSelectedSurfaces: panel.closeSelectedRightPanelSurfaces,
     onRenameDevice: (surfaceId: string, title: string) => {
-      useRightPanelStore.getState().renameDevice(threadRef, surfaceId, title);
+      useRightPanelStore
+        .getState()
+        .renameDevice(
+          threadRef,
+          surfaceId,
+          title,
+          m(msg({ context: "a simulator or emulator" })`Device`),
+        );
     },
     onCloseOtherSurfaces: panel.closeOtherRightPanelSurfacesStable,
     onCloseSurfacesToRight: panel.closeRightPanelSurfacesToRightStable,

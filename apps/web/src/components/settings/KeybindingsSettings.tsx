@@ -1215,7 +1215,7 @@ const KeybindingSettingsRow = memo(function KeybindingSettingsRow(props: Keybind
             row={row}
             editor={editor}
             variables={variables}
-            inactive={!focusLevels && needsFocusLevels(row.binding.whenAst)}
+            inactive={!focusLevels && row.binding !== null && needsFocusLevels(row.binding.whenAst)}
           />
         )
       }

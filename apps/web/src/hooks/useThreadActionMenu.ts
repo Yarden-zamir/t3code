@@ -397,7 +397,7 @@ export function useThreadActionMenu(input: {
           return;
         case "archive": {
           // A program can start between the menu and the click.
-          if (refuseBlockedArchive(thread)) return;
+          if (refuseBlockedArchive(thread, m)) return;
           if (confirmThreadArchive) {
             const confirmed = await settlePromise(() =>
               api.dialogs.confirm(m(msg`Archive thread "${{ title: thread.title }}"?`)),

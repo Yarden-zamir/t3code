@@ -15,7 +15,8 @@ describe("loadBalancingSendWarning", () => {
       loadBalancingSendWarning({
         pending: false,
         threadContexts: [localThread, remoteThread],
-        candidateReadableEnvironmentIds: [[remote], [local, remote]],
+        candidateEnvironmentIds: [remote, local],
+        readableEnvironmentIds: (id) => (id === local ? [local, remote] : [id]),
       }).description,
     ).toMatch(/No eligible machine has available resources/);
   });

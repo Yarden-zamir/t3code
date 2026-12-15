@@ -81,6 +81,7 @@ const pullRequestDetail: PullRequestDetail = {
 const issueServiceLayer = Layer.succeed(
   IssueService.IssueService,
   IssueService.IssueService.of({
+    changedWithin: unexpected("IssueService.changedWithin"), // Fork: issue watches.
     list: unexpected("IssueService.list"),
     summaries: unexpected("IssueService.summaries"),
     detail: unexpected("IssueService.detail"),

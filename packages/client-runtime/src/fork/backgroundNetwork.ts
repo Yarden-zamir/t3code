@@ -1,5 +1,5 @@
 import type { BackgroundNetworkContact } from "@t3tools/contracts";
-import { mFallback, msg } from "gt-i18n";
+import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 /** Fork: what each kind of "Block background network contact" covers, for web and mobile. */
@@ -18,7 +18,7 @@ export function backgroundNetworkKindStatus(
     readonly blocked: boolean;
     readonly differs: boolean;
   },
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string {
   if (state.policyOrganization !== undefined) {
     return resolve(

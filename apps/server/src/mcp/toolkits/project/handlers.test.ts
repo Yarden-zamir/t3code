@@ -53,7 +53,7 @@ const clientLaunchHarness = (input: {
   readonly launched: Array<ThreadLaunch.ThreadLaunchInput>;
   readonly workspaceRoot?: string;
   readonly checkWorktreeBase?: ThreadLaunch.ThreadLaunchService["Service"]["checkWorktreeBase"];
-  readonly hostedAppUrl?: string;
+  readonly webOrigin?: string;
   /** The orchestrator refuses the new thread's mode, as under a managed ceiling. */
   readonly refusedByCeiling?: true;
   /** A thread making the call, instead of a client. */
@@ -263,7 +263,7 @@ const clientLaunchHarness = (input: {
               label: "Claude Code",
               access: input.runtimeModeCeiling,
               ...(input.linked ? { linked: true } : {}),
-              hostedAppUrl: input.hostedAppUrl,
+              webOrigin: input.webOrigin,
             }
           : undefined,
       issuedAt: 0,
@@ -305,11 +305,11 @@ it.effect(
           readonly runtimeMode?: RuntimeMode;
           readonly targeted?: false;
           readonly overrideModel?: ModelSelection;
-          readonly hostedAppUrl?: string;
+          readonly webOrigin?: string;
           readonly refusedByCeiling?: true;
         },
       ) {
-        const { targeted, overrideModel, hostedAppUrl, refusedByCeiling, ...input } = params;
+        const { targeted, overrideModel, webOrigin, refusedByCeiling, ...input } = params;
         const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
         return yield* Effect.scoped(
           Effect.gen(function* () {
@@ -318,7 +318,7 @@ it.effect(
               defaultRuntimeMode,
               launched,
               ...(overrideModel === undefined ? {} : { overrideModel }),
-              ...(hostedAppUrl === undefined ? {} : { hostedAppUrl }),
+              ...(webOrigin === undefined ? {} : { webOrigin }),
               ...(refusedByCeiling === undefined ? {} : { refusedByCeiling }),
             });
             const result = yield* call(
@@ -378,11 +378,12 @@ it.effect(
 
       const aboveCeiling = yield* launchWith("auto-accept-edits", "full-access", {
         title: "Fix",
-        hostedAppUrl: "https://t3.example.com",
+        // Fork: an outside client gets the thread address on the origin it reached.
+        webOrigin: "https://box.example.ts.net",
       });
       expect(aboveCeiling.launched[0]?.runtimeMode).toBe("auto-accept-edits");
       expect(aboveCeiling.result).toMatchObject({
-        link: `https://t3.example.com/threads/environment/${encodeURIComponent(aboveCeiling.launched[0]?.threadId ?? "")}`,
+        link: `https://box.example.ts.net/environment/${encodeURIComponent(aboveCeiling.launched[0]?.threadId ?? "")}`,
       });
 
       const requested = yield* launchWith("full-access", "approval-required", {

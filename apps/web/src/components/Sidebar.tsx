@@ -3434,7 +3434,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const configLoaded = serverConfigs.has(thread.environmentId);
         const isRegeneratingTitle = thread.titleRegeneration != null;
         const forkMenuState = readForkThreadMenuState(thread);
-        if (keyPreset?.[0] === "archive" && refuseBlockedArchive(thread)) return;
+        if (keyPreset?.[0] === "archive" && refuseBlockedArchive(thread, messages)) return;
         const isSettled = settledThreadKeysRef.current.has(threadKey);
         const isSnoozed = snoozedThreadKeysRef.current.has(threadKey);
         const isPinned = thread.pinnedAt != null;
@@ -3619,7 +3619,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           case "archive": {
             // A program can start between the menu and the click.
-            if (refuseBlockedArchive(thread)) return;
+            if (refuseBlockedArchive(thread, messages)) return;
             if (confirmThreadArchive) {
               const confirmed = await settlePromise(() =>
                 api.dialogs.confirm(gt`Archive thread "${{ title: thread.title }}"?`),

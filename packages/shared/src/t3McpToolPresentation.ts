@@ -195,6 +195,12 @@ const T3_MCP_TOOL_DEFINITIONS = {
   // Fork: project summaries stand in until these get their own translated summary actions.
   list_issue_trackers: tool(["List", "Listing", "Listed", "issue trackers"], "project-list"),
   bind_issue_tracker: tool(["Bind", "Binding", "Bound", "an issue tracker"], "project-update"),
+  // Fork: issue edit summaries stand in until watches get their own translated summary actions.
+  watch_issue: tool(["Watch", "Watching", "Watching", "an issue"], "update-issue"),
+  unwatch_issue: tool(
+    ["Stop watching", "Unwatching", "Stopped watching", "an issue"],
+    "update-issue",
+  ),
   pull_request_read: tool(["Read", "Reading", "Read", "a pull request"], "read-pr", "pull-request"),
   pull_request_list: tool(
     ["List", "Listing", "Listed", "pull requests"],

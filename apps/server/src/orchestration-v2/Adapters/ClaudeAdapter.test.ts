@@ -926,9 +926,9 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
 
   it("builds each wait from its own launch receipt and ignores command output", async () => {
     const postToolUse = (mcp: boolean) =>
-      ClaudeAdapterV2.makeClaudeQueryOptions({
+      ClaudeAdapter.makeClaudeQueryOptions({
         modelSelection: {
-          instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
+          instanceId: ClaudeAdapter.CLAUDE_DEFAULT_INSTANCE_ID,
           model: "claude-opus-5-5",
         },
         nativeThreadId: "native-thread-claude-waits",

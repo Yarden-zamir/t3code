@@ -36,6 +36,7 @@ import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as Broker from "../mcp/PreviewAutomationBroker.ts";
 import * as DesktopChannel from "./DesktopBrowserChannel.ts";
+import { makeForkBrowserCapture } from "./ForkBrowserCapture.ts";
 import * as Manager from "./Manager.ts";
 import * as PreviewAgentActivity from "./PreviewAgentActivity.ts";
 import * as ServerBrowser from "./ServerBrowser.ts";
@@ -412,6 +413,13 @@ const asSession = (providerSessionId: string) => ({
   ...scope,
   thread: { ...testThread, providerSessionId },
 });
+// Fork: the desktop acknowledges each capture lease once its native surface is placed.
+const desktopCapture: ReturnType<typeof makeForkBrowserCapture> = makeForkBrowserCapture(
+  (command) =>
+    Effect.sync(() => {
+      if (command.active) desktopCapture.report({ ...command, type: "captureReady" });
+    }),
+);
 const dependencies = Layer.mergeAll(
   Broker.layer,
   Manager.layer,
@@ -424,6 +432,8 @@ const dependencies = Layer.mergeAll(
     installed: Effect.die("mock Chromium does not need an executable"),
   }),
   Layer.succeed(DesktopChannel.DesktopBrowserChannel, {
+    capture: desktopCapture,
+    presentationChanged: Stream.empty,
     available: true,
     awaitAttached: (key) => Effect.sync(() => desktopRenders(key.tabId)),
     detached: Stream.callback<{ threadId: string; tabId: string }>((queue) =>
@@ -550,6 +560,38 @@ beforeEach(() => {
   releasedDesktopTabs.length = 0;
   desktopConnections.length = 0;
 });
+
+it.live("reports a presented native tab without a streamed viewer", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      desktopRendersNext = true;
+      const { broker, tabId } = yield* ready;
+      const channel = yield* DesktopChannel.DesktopBrowserChannel;
+      const key = { threadId: scope.thread.threadId, tabId };
+      try {
+        channel.capture.report({ type: "presentation", ...key, visible: true });
+        const status = yield* broker.invoke<PreviewAutomationStatus>({
+          scope,
+          tabId,
+          operation: "status",
+          input: {},
+        });
+        expect(status.visible).toBe(true);
+        expect(status.tabs).toContainEqual(expect.objectContaining({ tabId, visible: true }));
+        channel.capture.report({ type: "presentation", ...key, visible: false });
+        const hidden = yield* broker.invoke<PreviewAutomationStatus>({
+          scope,
+          tabId,
+          operation: "status",
+          input: {},
+        });
+        expect(hidden.visible).toBe(false);
+      } finally {
+        channel.capture.detach(key);
+      }
+    }),
+  ).pipe(Effect.provide(layer)),
+);
 
 it.effect("preview_open reports its navigation timeout instead of the request budget", () =>
   Effect.scoped(

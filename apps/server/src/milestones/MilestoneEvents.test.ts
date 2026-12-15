@@ -190,6 +190,7 @@ const serve = Effect.gen(function* () {
         Layer.succeed(
           McpSessionRegistry.McpSessionRegistry,
           McpSessionRegistry.McpSessionRegistry.of({
+            inspect: () => Effect.undefined, // Fork: token inspection.
             issue: ({ threadId, providerInstanceId }) =>
               Effect.succeed({
                 config: {

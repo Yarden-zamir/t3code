@@ -394,6 +394,7 @@ const layerStartupDependencies = (options: {
     Layer.succeed(
       ThreadLaunch.ThreadLaunchService,
       ThreadLaunch.ThreadLaunchService.of({
+        prepareDraftWorktree: () => Effect.die("unused"), // Fork: draft worktrees.
         launch:
           options.launchThread ??
           ((input) =>

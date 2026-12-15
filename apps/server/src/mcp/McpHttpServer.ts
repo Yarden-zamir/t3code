@@ -1582,10 +1582,19 @@ export const layerOrchestratorToolkit = servedToolkitRegistration(
   OrchestratorHandlers.layer,
 ).pipe(Layer.provide(OrchestratorMcpService.layer), Layer.provide(ThreadMetadataMcpService.layer));
 
-export const layerThreadToolkit = servedToolkitRegistration(McpToolkits.thread, ThreadHandlers.layer);
-const layerWorkflowToolkit = servedToolkitRegistration(McpToolkits.workflow, WorkflowHandlers.layer);
+export const layerThreadToolkit = servedToolkitRegistration(
+  McpToolkits.thread,
+  ThreadHandlers.layer,
+);
+const layerWorkflowToolkit = servedToolkitRegistration(
+  McpToolkits.workflow,
+  WorkflowHandlers.layer,
+);
 
-export const layerMessageToolkit = servedToolkitRegistration(McpToolkits.message, MessageHandlers.layer);
+export const layerMessageToolkit = servedToolkitRegistration(
+  McpToolkits.message,
+  MessageHandlers.layer,
+);
 
 const layerWorktreeToolkitRegistration = servedToolkitRegistration(
   McpToolkits.worktree,
@@ -1612,7 +1621,10 @@ export const layerProjectRegistration = servedToolkitRegistration(
 );
 
 // Reports may name any tool this server advertises, read when a report arrives.
-const layerFeedbackToolkit = servedToolkitRegistration(McpToolkits.feedback, FeedbackHandlers.layer).pipe(
+const layerFeedbackToolkit = servedToolkitRegistration(
+  McpToolkits.feedback,
+  FeedbackHandlers.layer,
+).pipe(
   Layer.provide(
     Layer.unwrap(
       Effect.map(McpServer.McpServer, (server) =>

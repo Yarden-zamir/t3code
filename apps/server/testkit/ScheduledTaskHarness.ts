@@ -373,6 +373,8 @@ function makeScheduledTaskDepsLayer(options: ScheduledTaskDepsOptions = {}) {
   ).pipe(
     Layer.provideMerge(layerOrchestrator),
     Layer.provideMerge(layerManagedPolicy),
+    // Fork: scheduled tasks read fork server settings.
+    Layer.provideMerge(layerServerSettings),
     Layer.provideMerge(NodeCrypto.layer),
   );
 

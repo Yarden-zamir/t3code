@@ -102,7 +102,7 @@ export class ThreadArchiveBlockedError extends Schema.TaggedError<ThreadArchiveB
  * for confirmation: a key or the command palette picks Archive without a menu that shows it
  * disabled, so they must not do nothing.
  */
-export function refuseBlockedArchive(thread: EnvironmentThreadShell): boolean {
+export function refuseBlockedArchive(thread: EnvironmentThreadShell, m: M): boolean {
   const block = readForkThreadMenuState(thread).archiveBlock;
   if (block === null) return false;
   toastManager.add({

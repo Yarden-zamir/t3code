@@ -118,7 +118,7 @@ const layerDependencies = Layer.mergeAll(
     ProviderAdapterRegistry.ProviderAdapterRegistryV2.of({
       list: () => Effect.succeed([terminalInstanceId]),
       get: (instanceId) =>
-        Effect.succeed({ instanceId } as unknown as ProviderAdapter.ProviderAdapterV2["Service"]),
+        Effect.succeed({ instanceId } as unknown as ProviderAdapter.ProviderAdapter["Service"]),
     }),
   ),
   // Delegation reads the parent's folder to scan its workspace models.

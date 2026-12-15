@@ -5,7 +5,7 @@ import {
   serializeAssistantCitation,
 } from "@t3tools/shared/assistantCitations";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { msg, useGT } from "gt-react";
+import { useGT } from "gt-react";
 import { PencilIcon, QuoteIcon } from "lucide-react";
 import {
   useEffect,
@@ -23,7 +23,6 @@ import {
   assistantCitationRoute,
   openAssistantCitation,
 } from "../../lib/assistantCitationNavigation";
-import { m } from "~/i18n/messages";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { cn } from "~/lib/utils";
 import { useQuietThreadShell } from "~/state/entities";
@@ -61,10 +60,10 @@ function useCitationSource(citation: AssistantCitation) {
 }
 
 // Fork: right-click menu entry on the quote card and the composer chip.
-const copyQuoteMenuItem = (citation: AssistantCitation) => ({
-  label: m(msg("Copy quote")),
+const copyQuoteMenuItem = (citation: AssistantCitation, label: string) => ({
+  label,
   icon: "copy",
-  run: () => copyFromObjectMenu(citation.text, m(msg("Copy quote"))),
+  run: () => copyFromObjectMenu(citation.text, label),
 });
 
 const flat = (text: string) => text.replace(/\s+/g, " ");
@@ -123,7 +122,7 @@ function ResponseCard({
         onContextMenu={(event) =>
           showObjectMenu(event, [
             { label: gt`Go to source`, run: goToSource },
-            copyQuoteMenuItem(citation),
+            copyQuoteMenuItem(citation, gt`Copy quote`),
           ])
         }
         // The message's markdown styles colour and underline links; a card is neither.
@@ -327,7 +326,7 @@ export function AssistantCitationChip({
                 run: () => commentTriggerRef.current?.click(),
               }
             : null,
-          copyQuoteMenuItem(citation),
+          copyQuoteMenuItem(citation, gt`Copy quote`),
         ])
       }
       data-assistant-citation-chip="true"

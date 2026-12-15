@@ -146,7 +146,7 @@ export interface TerminalAdapterOptions {
   /** Fails with a message when the server setting `terminalThreads` is off. */
   readonly ensureEnabled: Effect.Effect<void, string>;
   readonly workspaceRootOf: (
-    projectId: ProviderAdapter.ProviderAdapterV2TurnInput["appThread"]["projectId"],
+    projectId: ProviderAdapter.ProviderAdapterTurnInput["appThread"]["projectId"],
   ) => Effect.Effect<string | null>;
 }
 
@@ -202,7 +202,7 @@ export function makeTerminalAdapter(options: TerminalAdapterOptions) {
   const { idAllocator, port } = options;
   const terminalId = DEFAULT_TERMINAL_ID;
 
-  return ProviderAdapter.ProviderAdapterV2.of({
+  return ProviderAdapter.ProviderAdapter.of({
     instanceId: options.instanceId,
     driver: TERMINAL_DRIVER,
     getCapabilities: Effect.fn("TerminalProvider.getCapabilities")(function () {
@@ -223,9 +223,9 @@ export function makeTerminalAdapter(options: TerminalAdapterOptions) {
         ),
       );
       const scope = yield* Effect.scope;
-      const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event, Cause.Done>();
+      const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent, Cause.Done>();
       yield* Effect.addFinalizer(() => Queue.end(events));
-      const emit = (event: ProviderAdapter.ProviderAdapterV2Event) =>
+      const emit = (event: ProviderAdapter.ProviderAdapterEvent) =>
         Queue.offer(events, event).pipe(Effect.asVoid);
       // The turn that runs now. A second turn cannot start before this one ends, because the
       // run queue serializes the runs of a thread.
@@ -252,7 +252,7 @@ export function makeTerminalAdapter(options: TerminalAdapterOptions) {
       // A failure fails the run, so a caller such as a schedule sees it.
       const runMessage = Effect.fn("TerminalProvider.runMessage")(
         function* (
-          turn: ProviderAdapter.ProviderAdapterV2TurnInput,
+          turn: ProviderAdapter.ProviderAdapterTurnInput,
           typed: Deferred.Deferred<boolean>,
         ) {
           // The message runs as a command of the user, so it needs the mode that asks for
@@ -398,7 +398,7 @@ export function makeTerminalAdapter(options: TerminalAdapterOptions) {
       });
 
       const runTurn = Effect.fn("TerminalProvider.runTurn")(function* (
-        turn: ProviderAdapter.ProviderAdapterV2TurnInput,
+        turn: ProviderAdapter.ProviderAdapterTurnInput,
         providerTurnId: OrchestrationV2ProviderTurn["id"],
         startedAt: DateTime.Utc,
         interrupted: Deferred.Deferred<void>,
@@ -570,7 +570,7 @@ export function makeTerminalAdapter(options: TerminalAdapterOptions) {
       });
 
       const startTurn = Effect.fn("TerminalProvider.startTurn")(
-        function* (turn: ProviderAdapter.ProviderAdapterV2TurnInput) {
+        function* (turn: ProviderAdapter.ProviderAdapterTurnInput) {
           yield* options.ensureEnabled;
           const startedAt = yield* DateTime.now;
           const providerTurnId = idAllocator.derive.providerTurn({
@@ -678,7 +678,7 @@ export function makeTerminalAdapter(options: TerminalAdapterOptions) {
         readThreadSnapshot: () => unsupported("A terminal thread has no provider snapshot."),
         rollbackThread: () => unsupported("A terminal thread cannot roll back."),
         forkThread: () => unsupported("A terminal thread cannot fork."),
-      } satisfies ProviderAdapter.ProviderAdapterV2SessionRuntime;
+      } satisfies ProviderAdapter.ProviderAdapterSessionRuntime;
     }),
   });
 }

@@ -435,7 +435,7 @@ export function startThreadNotifications(
         void getMessages().then((m) => {
           if (watched.get(environmentId) !== entry) return;
           const current = entry.previous.get(threadId);
-          if (current && visitedAtMs(current.thread) <= visitedAtMs(state.thread)) {
+          if (current && threadVisitedAtMs(current.thread) <= threadVisitedAtMs(state.thread)) {
             present(environmentId, state, kind, m);
           }
         });

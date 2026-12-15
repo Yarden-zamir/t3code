@@ -2774,7 +2774,7 @@ export const layerServerConfigWsRpc = (options: {
                       workspaceSnapshotsOnDemand,
                       deferOpenDiscovery: false,
                     }),
-                    config.environment.label,
+                    serverConfig.environment.label,
                   ),
                 ),
               );
