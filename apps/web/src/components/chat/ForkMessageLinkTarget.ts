@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { mSource } from "gt-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { LegendListRef } from "@legendapp/list/react";
 import type {
@@ -210,7 +211,9 @@ export function useForkMessageLinkTarget({
       (candidate: TimelineEntry) =>
         candidate.kind === "message" && isLinkedMessage(messageId, candidate.message.id),
     );
-    const runId = entry ? timelineTurnFoldRunIdsByEntryId(foldInput).get(entry.id) : undefined;
+    const runId = entry
+      ? timelineTurnFoldRunIdsByEntryId(foldInput, mSource).get(entry.id)
+      : undefined;
     const attemptId = entry?.attempt?.status === "superseded" ? entry.attempt.id : undefined;
     const hasMoreHistory = historyControls?.hasMoreHistory === true;
     const cursor = foldInput.timelineEntries[0]?.id ?? "first";

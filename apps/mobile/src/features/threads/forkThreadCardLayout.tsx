@@ -22,13 +22,13 @@ import type {
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { Fragment, type ReactNode } from "react";
 import { View } from "react-native";
+import { useMessages } from "gt-react-native";
 
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
 import { ProviderInstanceIcon } from "../../components/ProviderIcon";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-import { m } from "../../i18n/messages";
 import { cn } from "../../lib/cn";
 import { relativeTime } from "../../lib/time";
 import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
@@ -80,6 +80,7 @@ export function ForkThreadCardLayout(props: {
   readonly providerInstance: ThreadRowProviderInstance | null;
   readonly providerIconUrl: string | undefined;
 }) {
+  const m = useMessages();
   const {
     row,
     status,

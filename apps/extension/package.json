@@ -18,7 +18,7 @@
     "class-variance-authority": "^0.7.1",
     "dompurify": "^3.4.17",
     "effect": "catalog:",
-    "gt-react": "12.0.0-samsara.15",
+    "gt-react": "12.0.0-samsara.21",
     "lucide-react": "^0.564.0",
     "react": "catalog:",
     "react-dom": "catalog:",

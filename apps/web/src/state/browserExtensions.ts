@@ -8,6 +8,7 @@ import {
   WS_METHODS,
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
+import { useMessages } from "gt-react";
 import * as Cause from "effect/Cause";
 import { AsyncResult, Atom } from "effect/reactivity";
 
@@ -62,11 +63,14 @@ export function useAttachedBrowserExtensions(
       ? EMPTY_ATTACHED_ATOM
       : attachedBrowserExtensionsAtom({ environmentId, input: {} });
   const result = useAtomValue(atom);
+  const m = useMessages();
   const unsupported = result._tag === "Failure" && isUnknownRpcTagCause(result.cause);
   return {
     clients: AsyncResult.getOrElse(result, () => []),
     error:
-      result._tag === "Failure" && !unsupported ? formatEnvironmentQueryError(result.cause) : null,
+      result._tag === "Failure" && !unsupported
+        ? formatEnvironmentQueryError(result.cause, m)
+        : null,
     unsupported,
   };
 }

@@ -534,11 +534,11 @@ export interface MergedIssueList {
   /** One answer per environment that has one, in target order. */
   readonly answers: ReadonlyArray<readonly [EnvironmentId, IssueListResult]>;
   /** The first environment that failed outright; the others may still have answered. */
-  readonly error: string | null;
+  readonly failure: Cause.Cause<unknown> | null;
   readonly isPending: boolean;
 }
 
-const NO_ISSUE_LISTS: MergedIssueList = { answers: [], error: null, isPending: false };
+const NO_ISSUE_LISTS: MergedIssueList = { answers: [], failure: null, isPending: false };
 
 function refreshFailed<Target, A, E>(
   registry: AtomRegistry.AtomRegistry,
@@ -558,36 +558,33 @@ function refreshFailed<Target, A, E>(
  * environment that fails contributes nothing rather than blanking the list. Retry reloads only
  * the environments that failed, so a read still in flight elsewhere is not restarted.
  */
-export function createMergedIssueListAtoms<E>(
-  {
-    list,
-    refreshList,
-  }: {
-    readonly list: (
-      target: IssueListTarget,
-    ) => Atom.Atom<AsyncResult.AsyncResult<IssueListResult, E>>;
-    readonly refreshList: (
-      registry: AtomRegistry.AtomRegistry,
-      target: IssueListTarget,
-      mode: IssueListRefreshMode,
-    ) => void;
-  },
-  formatError: (cause: Cause.Cause<E>) => string,
-) {
+export function createMergedIssueListAtoms<E>({
+  list,
+  refreshList,
+}: {
+  readonly list: (
+    target: IssueListTarget,
+  ) => Atom.Atom<AsyncResult.AsyncResult<IssueListResult, E>>;
+  readonly refreshList: (
+    registry: AtomRegistry.AtomRegistry,
+    target: IssueListTarget,
+    mode: IssueListRefreshMode,
+  ) => void;
+}) {
   const empty = Atom.make(NO_ISSUE_LISTS).pipe(Atom.withLabel("issues:merged-list:empty"));
   const family = Atom.family((key: string) =>
     Atom.make((get): MergedIssueList => {
       const answers: Array<readonly [EnvironmentId, IssueListResult]> = [];
-      let error: string | null = null;
+      let failure: Cause.Cause<unknown> | null = null;
       let isPending = false;
       for (const target of JSON.parse(key) as ReadonlyArray<IssueListTarget>) {
         const result = get(list(target));
         isPending ||= result.waiting;
-        if (result._tag === "Failure" && error === null) error = formatError(result.cause);
+        if (result._tag === "Failure" && failure === null) failure = result.cause;
         const value = Option.getOrNull(AsyncResult.value(result));
         if (value !== null) answers.push([target.environmentId, value]);
       }
-      return { answers, error, isPending };
+      return { answers, failure, isPending };
     }).pipe(Atom.withLabel(`issues:merged-list:${key}`)),
   );
   const refresh = (
@@ -636,7 +633,7 @@ export interface MergedIssueCandidates {
   readonly assignees: ReadonlyArray<IssueAssigneeCandidate>;
   /** Tracker filter fields by id, each value named once. */
   readonly filters: ReadonlyArray<IssueFilterField>;
-  readonly error: string | null;
+  readonly failure: Cause.Cause<unknown> | null;
   readonly isPending: boolean;
   readonly truncated: boolean;
   /** The scopes whose tracker can search people past the listed ones, such as by email. */
@@ -681,7 +678,7 @@ const NO_ISSUE_CANDIDATES: MergedIssueCandidates = {
   labels: [],
   assignees: [],
   filters: [],
-  error: null,
+  failure: null,
   isPending: false,
   truncated: false,
   assigneeSearch: [],
@@ -695,7 +692,6 @@ export function createMergedIssueCandidatesAtoms<E>(
   candidates: (
     target: IssueCandidatesTarget,
   ) => Atom.Atom<AsyncResult.AsyncResult<IssueCandidates, E>>,
-  formatError: (cause: Cause.Cause<E>) => string,
 ) {
   const empty = Atom.make(NO_ISSUE_CANDIDATES).pipe(Atom.withLabel("issues:candidates:empty"));
   const family = Atom.family((key: string) =>
@@ -703,14 +699,14 @@ export function createMergedIssueCandidatesAtoms<E>(
       const labels = new Map<string, IssueLabelCandidate>();
       const assignees = new Map<string, IssueAssigneeCandidate>();
       const filters = new Map<string, { name: string; values: Map<string, string> }>();
-      let error: string | null = null;
+      let failure: Cause.Cause<unknown> | null = null;
       let isPending = false;
       let truncated = false;
       const assigneeSearch: Array<IssueCandidatesTarget> = [];
       for (const target of JSON.parse(key) as ReadonlyArray<IssueCandidatesTarget>) {
         const result = get(candidates(target));
         isPending ||= result.waiting;
-        if (result._tag === "Failure" && error === null) error = formatError(result.cause);
+        if (result._tag === "Failure" && failure === null) failure = result.cause;
         const value = Option.getOrNull(AsyncResult.value(result));
         if (value === null) continue;
         truncated ||= value.truncated;
@@ -735,7 +731,7 @@ export function createMergedIssueCandidatesAtoms<E>(
           name: field.name,
           values: [...field.values].map(([valueId, name]) => ({ id: valueId, name })),
         })),
-        error,
+        failure,
         isPending,
         truncated,
         assigneeSearch,

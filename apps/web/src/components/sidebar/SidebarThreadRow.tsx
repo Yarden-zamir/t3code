@@ -76,7 +76,7 @@ import {
 } from "react";
 import { msg, T, useGT, useMessages, Var, plural, part, n } from "gt-react";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 
 import { useRightPanelStore } from "../../rightPanelStore";
 import { useOpenPrLink } from "../../lib/openPullRequestLink";
@@ -328,7 +328,7 @@ function HoverCardRow(props: {
   );
 }
 
-function copyBranchName(branch: string) {
+function copyBranchName(branch: string, m: MessageResolver) {
   writeTextToClipboard(branch, namedClipboardTarget("branch name")).then(
     () =>
       toastManager.add({ type: "success", title: m(msg("Branch copied")), description: branch }),
@@ -445,7 +445,10 @@ function SidebarThreadTooltip({
           </HoverCardRow>
         ) : null}
         {thread.branch ? (
-          <HoverCardRow label={gt`Copy branch name`} onClick={() => copyBranchName(thread.branch!)}>
+          <HoverCardRow
+            label={gt`Copy branch name`}
+            onClick={() => copyBranchName(thread.branch!, m)}
+          >
             <GitBranchIcon className="size-3 shrink-0 stroke-muted-foreground" />
             <MiddleTruncate value={thread.branch} className="flex" />
           </HoverCardRow>
@@ -605,7 +608,13 @@ function SnoozeMenuButton(props: {
             key={preset.id}
             onClick={(event) => {
               event.stopPropagation();
-              const picked = pickSnoozePreset(presets, preset.id, timestampFormat, environmentId);
+              const picked = pickSnoozePreset(
+                presets,
+                preset.id,
+                timestampFormat,
+                environmentId,
+                messages,
+              );
               if (picked) onSnooze(picked);
             }}
           >

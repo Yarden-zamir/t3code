@@ -14,7 +14,7 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import { ClaudeProviderCapabilitiesV2 } from "./Adapters/ClaudeAdapterV2.ts";
+import { ClaudeProviderCapabilities } from "./Adapters/ClaudeAdapter.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import { forkSourceTurns, resolveForkSourcePoint } from "./forkNativeSource.ts";
 
@@ -74,7 +74,7 @@ const registry = ProviderAdapterRegistry.ProviderAdapterRegistryV2.of({
     Effect.succeed({
       driver,
       instanceId,
-      getCapabilities: () => Effect.succeed(ClaudeProviderCapabilitiesV2),
+      getCapabilities: () => Effect.succeed(ClaudeProviderCapabilities),
       planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
       openSession: () => Effect.die("fork planning must not open a provider session"),
     }),

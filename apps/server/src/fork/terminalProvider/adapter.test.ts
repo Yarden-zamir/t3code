@@ -33,7 +33,7 @@ const PASTE_ON = "\u001b[?2004h";
 const threadId = ThreadId.make("thread:terminal-adapter");
 const runId = RunId.make("run:terminal-adapter");
 const attemptId = RunAttemptId.make("attempt:terminal-adapter");
-const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+const runtimePolicy = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
   runtimeMode: "full-access",
   interactionMode: "default",
   cwd: "/repo",
