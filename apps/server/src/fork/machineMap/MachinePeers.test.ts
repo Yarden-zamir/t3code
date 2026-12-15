@@ -5,13 +5,14 @@ import * as NodeHttp from "node:http";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import { EnvironmentId, MachineId, PeerLinkError } from "@t3tools/contracts";
+import { AuthAccessTokenType, EnvironmentId, MachineId, PeerLinkError } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -20,9 +21,15 @@ import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as PeerLinks from "../../peer/PeerLinks.ts";
 import { descriptorOf } from "../../peer/PeerLinks.testkit.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
+import * as KitshnProvider from "../kitshn/KitshnProvider.ts";
+import * as KitshnGrants from "../kitshn/KitshnGrants.ts";
+import { FORWARD_PREFIX, decodeForwarded } from "../kitshn/KitshnMcpGrants.ts";
+import { base64UrlDecodeUtf8 } from "../../auth/utils.ts";
+import * as McpInvocationContext from "../../mcp/McpInvocationContext.ts";
 import { machineOfRequestNamespace, machineRequestNamespace } from "./machineAccess.ts";
 import {
   KitshnAuditName,
+  layer,
   linkTargets,
   peerMcpClientLayer,
   socketClient,
@@ -233,3 +240,160 @@ describe("peerMcpClientLayer", () => {
     ),
   );
 });
+
+it.live("probes only selected cards and never sends a bare machine token for an app", () =>
+  Effect.gen(function* () {
+    const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-app-link-"));
+    const path = NodePath.join(folder, "link.sock");
+    const touched = new Set<string>();
+    const authorization: string[] = [];
+    let compatible = true;
+    let pairings = 0;
+    let rejection = 401;
+    const server = NodeHttp.createServer((req, res) => {
+      const url = req.url!;
+      touched.add(url.split("/")[1]!);
+      req.resume();
+      res.setHeader("Content-Type", "application/json");
+      if (url.endsWith("/environment"))
+        return res.end(
+          JSON.stringify(descriptorOf("env-work", "Work", { kitshnMcpDelegation: compatible })),
+        );
+      if (url.endsWith("/pairing-credential"))
+        return res.end(
+          JSON.stringify({
+            id: "pair",
+            credential: "temporary",
+            expiresAt: "2030-01-01T00:00:00.000Z",
+          }),
+        );
+      if (url.endsWith("/oauth/token"))
+        return res.end(
+          JSON.stringify({
+            access_token: "machine.token" + ++pairings,
+            issued_token_type: AuthAccessTokenType,
+            token_type: "Bearer",
+            expires_in: 300,
+            scope: "orchestration:read",
+          }),
+        );
+      authorization.push(req.headers.authorization ?? "");
+      if (rejection) {
+        res.statusCode = rejection;
+        rejection = 0;
+        return res.end("{}");
+      }
+      res.setHeader("mcp-session-id", "test-session");
+      return res.end(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          result: { content: [{ type: "text", text: '{"ok":true}' }] },
+        }),
+      );
+    });
+    yield* Effect.acquireRelease(
+      Effect.callback<void>((resume) => {
+        server.listen(path, () => resume(Effect.void));
+      }),
+      () =>
+        Effect.sync(() => {
+          server.close();
+          NodeFS.rmSync(folder, { recursive: true, force: true });
+        }),
+    );
+    const services = yield* Layer.build(
+      layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            Layer.mock(KitshnProvider.KitshnProvider)({
+              state: Stream.make({
+                machineId: "vps",
+                appCardId: "card-vps",
+                cardError: null,
+                settings: null,
+                sharedSettings: null,
+                peers: [peer("work"), peer("hidden")],
+              }),
+              linkSocket: Effect.succeed(path),
+            }),
+            Layer.mock(KitshnGrants.KitshnGrants)({
+              machine: Effect.succeed({ id: "vps", name: "VPS" }),
+              trustsPeerOrigin: () => false,
+              peerOrigins: () => [],
+            }),
+            Layer.mock(ServerEnvironment.ServerEnvironment)({
+              getDescriptor: Effect.succeed(descriptorOf("vps", "VPS")),
+            }),
+          ),
+        ),
+      ),
+    );
+    const links = Context.get(services, PeerLinks.PeerLinks);
+    const client = Context.get(services, PeerMcpClient.PeerMcpClient);
+    const identity = {
+      entryPlaceId: "vps",
+      memberId: "member",
+      connectionId: "app",
+      op: "t3.mcp.read_only",
+    };
+    const destination = { ...identity, cardId: "card-work", placeId: "work" };
+    let live = true;
+    const app: McpInvocationContext.McpInvocationScope = {
+      environmentId: EnvironmentId.make("vps"),
+      requestNamespace: "client:app",
+      issuedAt: 0,
+      thread: undefined,
+      capabilities: new Set(["orchestration"]),
+      client: {
+        label: "app",
+        sessionId: "session",
+        access: "read-only",
+        delegation: {
+          identity,
+          local: false,
+          access: "read-only",
+          targets: [{ ...destination, level: "view", endsAt: null }],
+          current: Effect.sync(() => live),
+          awaitLoss: Effect.never,
+        },
+      },
+    };
+    yield* Effect.gen(function* () {
+      compatible = false;
+      expect(yield* links.list).toEqual([]);
+      compatible = true;
+      expect(yield* links.list).toMatchObject([{ environmentId: "env-work", access: "read-only" }]);
+      const call = client.call({
+        environmentId: EnvironmentId.make("env-work"),
+        tool: "t3_thread_list",
+        arguments: {},
+        limits: { runtimeMode: "approval-required", interactionMode: "default" },
+        success: Schema.Struct({ ok: Schema.Boolean }),
+      });
+      expect(yield* call).toEqual({ ok: true });
+      expect([...touched]).toEqual(["card-work"]);
+      expect(pairings).toBe(2);
+      expect(authorization).toHaveLength(4);
+      for (const [index, header] of authorization.entries()) {
+        expect(header.startsWith("Bearer " + FORWARD_PREFIX)).toBe(true);
+        expect(header.endsWith(index === 0 ? ".machine.token1" : ".machine.token2")).toBe(true);
+        const encoded = header.slice(
+          ("Bearer " + FORWARD_PREFIX).length,
+          -".machine.token1".length,
+        );
+        expect(decodeForwarded(base64UrlDecodeUtf8(encoded))).toMatchObject({ value: destination });
+      }
+      rejection = 403;
+      expect(yield* Effect.flip(call)).toBeDefined();
+      expect(pairings).toBe(2);
+      expect(yield* call).toEqual({ ok: true });
+      expect(pairings).toBe(2);
+      live = false;
+      expect(yield* links.list).toEqual([]);
+      expect(yield* Effect.flip(links.resolve(EnvironmentId.make("env-work")))).toMatchObject({
+        reason: "unknown_link",
+      });
+    }).pipe(Effect.provideService(McpInvocationContext.McpInvocationContext, app));
+  }).pipe(Effect.scoped),
+);

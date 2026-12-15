@@ -75,8 +75,10 @@ const ReplyError = Schema.Struct({
   code: Schema.optionalKey(Schema.String),
 });
 
-/** The messages from the daemon that are no reply: the pushes. */
+const Accepted = Schema.Array(Schema.Struct({ cardId: Schema.String, hostname: Schema.String }));
+/** The pushes from the daemon. */
 export const DaemonEvent = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("exposures-changed"), accepted: Accepted }),
   Schema.Struct({ type: Schema.Literal("reach-changed"), peers: Schema.Array(Peer) }),
   Schema.Struct({
     type: Schema.Literal("op"),
@@ -137,6 +139,7 @@ export const Registered = Schema.Struct({
 export type Registered = typeof Registered.Type;
 
 const Visitor = Schema.Struct({
+  leafId: Schema.optionalKey(Schema.String),
   verifier: Schema.Literals(["person", "token", "place"]),
   externalId: Schema.String,
   displayName: Schema.optionalKey(Schema.String),
@@ -144,8 +147,20 @@ const Visitor = Schema.Struct({
 });
 export type Visitor = typeof Visitor.Type;
 
-/** The answers of the requests that wait for a reply, by request type. */
+export const ClientGrant = Schema.Struct({
+  memberId: Schema.NonEmptyString,
+  entryPlaceId: Schema.NonEmptyString,
+  connectionId: Schema.NonEmptyString,
+  cardId: Schema.NonEmptyString,
+  placeId: Schema.NonEmptyString,
+  level: Schema.Literals(LEVELS),
+  op: Schema.NonEmptyString,
+  endsAt: Schema.NullOr(Schema.Int),
+});
+export type ClientGrant = typeof ClientGrant.Type;
+
 const REPLIES = {
+  "client-grants": Schema.Struct({ paused: Schema.Boolean, grants: Schema.Array(ClientGrant) }),
   check: Schema.Struct({
     allowed: Schema.Boolean,
     visitor: Schema.NullOr(Visitor),
@@ -163,6 +178,7 @@ export const AGENTS_GROUP = "agents";
 
 /** The requests that T3 sends, without their `id`. */
 export type Request =
+  | { readonly type: "client-grants"; readonly cardId: string }
   | {
       readonly type: "check";
       readonly cardId: string;
@@ -412,8 +428,11 @@ export class KitshnConnection extends Context.Service<
     readonly attach: (live: LiveConnection | null) => Effect.Effect<void>;
     /** `KitshnProvider` only. */
     readonly setAppCardId: (cardId: string | null) => Effect.Effect<void>;
-    /** `KitshnProvider` only. */
-    readonly setSiteOrigin: (origin: string | null) => Effect.Effect<void>;
+    /** Use Kitshn approval even while a configured tunnel is reconnecting. */
+    readonly ownsOrigin: (origin: string) => Effect.Effect<boolean>;
+    readonly acceptedOrigins: Effect.Effect<ReadonlyArray<string>>;
+    readonly mcpOrigin: Effect.Effect<string | null>;
+    readonly setSiteOrigin: (origin: string | null, mcp?: string) => Effect.Effect<void>;
     readonly publish: (event: DaemonEvent) => Effect.Effect<void>;
   }
 >()("t3/fork/kitshn/KitshnConnection") {}
@@ -423,6 +442,9 @@ export const make = Effect.gen(function* () {
   const events = yield* PubSub.unbounded<DaemonEvent>();
   let grantsEpoch = 0;
   let appCardId: string | null = null;
+  let accepted: typeof Accepted.Type = [];
+  let mcpOrigin: string | null = null;
+  let requestedOrigins: readonly string[] = [];
   const siteOrigin = yield* SubscriptionRef.make<string | null>(null);
 
   const request = Effect.fn("KitshnConnection.request")(function* <R extends Request>(input: R) {
@@ -449,9 +471,27 @@ export const make = Effect.gen(function* () {
     request,
     appCardId: Effect.sync(() => appCardId),
     siteOrigin: SubscriptionRef.changes(siteOrigin),
-    setSiteOrigin: Effect.fn("KitshnConnection.setSiteOrigin")((origin: string | null) =>
-      SubscriptionRef.set(siteOrigin, origin),
+    mcpOrigin: Effect.sync(() => mcpOrigin),
+    ownsOrigin: Effect.fn("KitshnConnection.ownsOrigin")((origin: string) =>
+      Effect.sync(() => requestedOrigins.includes(origin)),
     ),
+    acceptedOrigins: Effect.gen(function* () {
+      const site = yield* SubscriptionRef.get(siteOrigin);
+      return accepted
+        .filter((item) => item.cardId === appCardId)
+        .map((item) => "https://" + item.hostname)
+        .filter((origin) => origin === site || origin === mcpOrigin);
+    }),
+    setSiteOrigin: Effect.fn("KitshnConnection.setSiteOrigin")(function* (
+      origin: string | null,
+      mcp?: string,
+    ) {
+      // A disconnect clears accepted origins. Keep the last routing decision until
+      // the provider reports its new configuration, including explicit MCP removal.
+      if (origin !== null) requestedOrigins = mcp ? [origin, mcp] : [origin];
+      mcpOrigin = mcp ?? null;
+      yield* SubscriptionRef.set(siteOrigin, origin);
+    }),
     setAppCardId: Effect.fn("KitshnConnection.setAppCardId")((cardId: string | null) =>
       Effect.sync(() => {
         // A new card has no answers yet, so the cached ones are old.
@@ -461,11 +501,13 @@ export const make = Effect.gen(function* () {
     ),
     attach: Effect.fn("KitshnConnection.attach")(function* (next) {
       grantsEpoch++;
+      if (next === null) accepted = [];
       yield* SubscriptionRef.set(live, next);
     }),
     publish: Effect.fnUntraced(function* (event) {
       // Untraced: one span per daemon event would be noise.
       if (event.type === "grants-changed") grantsEpoch++;
+      if (event.type === "exposures-changed") accepted = event.accepted;
       yield* PubSub.publish(events, event);
     }),
   });

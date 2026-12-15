@@ -91,7 +91,7 @@ export interface IssuedBearerSession {
 
 // MCP client tokens are restricted to /mcp; HTTP API and WebSocket RPC would bypass their access cap.
 const MCP_CLIENT_SUBJECT = "mcp-client";
-const MCP_CLIENT_SESSION_TTL = Duration.days(30);
+export const MCP_CLIENT_SESSION_TTL = Duration.days(30);
 // A peer link's session moves back out to its full lifetime when a call finds it this far
 // short, so a used link never expires and a busy one writes at most once per step.
 const PEER_LINK_RENEWAL_STEP = Duration.days(1);
@@ -1044,7 +1044,17 @@ export const make = Effect.gen(function* () {
 
   // Counts "revoke all others" runs. An exchange or sign-in approval that began before a run
   // issues its session here, under the lock the run holds, so it cannot leave a session behind.
-  const otherSessionRevocations = yield* Ref.make(0);
+  // Kitshn browser approvals can survive a restart. Persist the same issuance fence.
+  const generationKey = "other-session-revocations";
+  const saved = yield* secretStore.get(generationKey).pipe(Effect.orDie);
+  const generation = Option.isNone(saved) ? 0 : Number(new TextDecoder().decode(saved.value));
+  if (
+    !Number.isSafeInteger(generation) ||
+    generation < 0 ||
+    (Option.isSome(saved) && generation === 0)
+  )
+    return yield* Effect.die(new Error("Invalid session revocation generation."));
+  const otherSessionRevocations = yield* Ref.make(generation);
   const issueUnlessOthersRevokedSince = <A, E>(since: number, issue: Effect.Effect<A, E>) =>
     Ref.get(otherSessionRevocations).pipe(
       Effect.flatMap((count): Effect.Effect<A, E | ServerAuthInvalidCredentialError> =>
@@ -1634,16 +1644,18 @@ export const make = Effect.gen(function* () {
         .proofKeyThumbprintOf(currentSessionId)
         .pipe(Effect.mapError((cause) => new ServerAuthOtherSessionsRevocationError({ cause })));
       return yield* Effect.gen(function* () {
-        yield* bootstrapCredentials
-          .revokeConnectDevicesExcept(Option.getOrNull(currentProofKey))
-          .pipe(Effect.mapError((cause) => new ServerAuthConnectDevicesError({ cause })));
-        return yield* revokeOtherSessionsExcept(currentSessionId);
-      }).pipe(
-        // Counted last, after unspent links and session rows are gone, so whatever reads the
-        // new count can no longer use either.
-        Effect.ensuring(Ref.update(otherSessionRevocations, (count) => count + 1)),
-        connectTrustLock.withPermits(1),
-      );
+        // Record the fence before any revocation. Publish it to readers only after cleanup.
+        const next = (yield* Ref.get(otherSessionRevocations)) + 1;
+        yield* secretStore
+          .set(generationKey, new TextEncoder().encode(String(next)))
+          .pipe(Effect.mapError((cause) => new ServerAuthOtherSessionsRevocationError({ cause })));
+        return yield* Effect.gen(function* () {
+          yield* bootstrapCredentials
+            .revokeConnectDevicesExcept(Option.getOrNull(currentProofKey))
+            .pipe(Effect.mapError((cause) => new ServerAuthConnectDevicesError({ cause })));
+          return yield* revokeOtherSessionsExcept(currentSessionId);
+        }).pipe(Effect.ensuring(Ref.set(otherSessionRevocations, next)));
+      }).pipe(Effect.uninterruptible, connectTrustLock.withPermits(1));
     });
 
   const issueStartupPairingUrl: EnvironmentAuth["Service"]["issueStartupPairingUrl"] = (baseUrl) =>

@@ -12,6 +12,7 @@ import {
   type RuntimeMode,
   type ThreadId,
 } from "@t3tools/contracts";
+import type { Delegation } from "../fork/kitshn/KitshnMcpGrants.ts";
 import * as Context from "effect/Context";
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -40,6 +41,7 @@ export interface McpThreadCaller {
 }
 
 export interface McpClientCaller {
+  readonly delegation?: Delegation;
   readonly sessionId: string;
   readonly label: string;
   readonly access: AuthMcpClientAccess;

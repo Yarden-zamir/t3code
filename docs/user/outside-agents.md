@@ -2,7 +2,21 @@
 
 Connect external agents (Claude Code or Codex in your terminal, ChatGPT, or any OAuth-capable MCP client) to your T3 Code environment over MCP to read projects/threads, launch and message threads, and monitor events.
 
-## Quick setup
+## Connect through Kitshn on a phone
+
+1. On the entry machine, open **Settings → Machines → kitshn**. Turn on **MCP OAuth address**.
+2. Ask the Kitshn owner to check the [OAuth paths](../fork/features.md#mcp-oauth-address) for this host.
+3. Open **Set up or manage apps**. Copy the server URL into the external app. Choose OAuth. Leave the client ID and secret blank.
+4. Sign in as a person with access to the entry Card. Check the app name and the domain that receives the result.
+5. Select the T3 Cards, mode and duration in Kitshn. Confirm once or ask the owner. Keep the same browser open for the return to your app.
+
+Select the entry Card only if you want the app to see its threads. For other machines, the entry also needs a direct Kitshn link. Ask the app to list available machines and specify the destination for each call.
+
+If you close the browser, reopen the Kitshn request in that browser within ten minutes. After that, check the grants in Kitshn before you reconnect. **Approved** means Kitshn saved the grants. The app must still finish OAuth.
+
+To remove a machine or disconnect an app, open **Set up or manage apps** and select **Review or disconnect in Kitshn**. Each connection has its own grants. T3 rotates the access token every 15 minutes when the app refreshes. An active connection can renew within the grant. A connection without a refresh for 30 days expires. Pause permits local reads only. Lockdown stops access. Existing work can continue. Use a direct connection for webhook subscriptions.
+
+## Quick setup without Kitshn
 
 Open the command palette (`Cmd/Ctrl+K`) and run **Use T3 Code in another app (MCP)** (or open **Settings → Sharing & access**), pick your app, and follow the prompts.
 
@@ -26,11 +40,11 @@ Open the command palette (`Cmd/Ctrl+K`) and run **Use T3 Code in another app (MC
 
 ## Approve access and permissions
 
-The first time an outside agent connects, approve its sign-in page (via your T3 Connect account, an already-authorized browser, or a one-time pairing code from **Settings → Sharing & access** / `t3 auth pairing create`).
+Without Kitshn, the first time an outside agent connects, approve its sign-in page (via your T3 Connect account, an already-authorized browser, or a one-time pairing code from **Settings → Sharing & access** / `t3 auth pairing create`).
 
 - **Read only**: Inspect projects, threads, providers, and models.
 - **Supervised → Full access**: Also launch, message, and stop threads up to the granted permission mode. Managing [workflow runs](./workflows.md) or using approval-skipping agent modes requires **Full access** (or your policy's maximum mode).
-- Sign-ins last **30 days**; revoke anytime in **Settings → Sharing & access**.
+- Sign-ins last up to **30 days**. Revoke access anytime in **Settings → Sharing & access**.
 
 ## Available tools and limits
 

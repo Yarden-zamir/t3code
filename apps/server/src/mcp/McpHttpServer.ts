@@ -164,7 +164,7 @@ export class McpClientAuthenticator extends Context.Service<
   {
     readonly authenticate: (
       request: HttpServerRequest.HttpServerRequest,
-    ) => Effect.Effect<McpInvocationContext.McpInvocationScope | undefined>;
+    ) => Effect.Effect<McpInvocationContext.McpInvocationScope | "forbidden" | undefined>;
   }
 >()("t3/mcp/McpHttpServer/McpClientAuthenticator") {}
 
@@ -349,6 +349,22 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     client: McpInvocationContext.McpClientCaller | undefined,
   ) => {
     const body = response.body;
+    const app = client?.delegation;
+    if (app && body._tag === "Stream") {
+      return HttpServerResponse.setBody(
+        response,
+        HttpBody.stream(
+          body.stream.pipe(
+            // A push can lag revocation. Check at delivery too, including session expiry
+            // and token rotation, which need no daemon event.
+            Stream.takeWhileEffect(() => app.current),
+            Stream.interruptWhen(app.awaitLoss),
+          ),
+          body.contentType,
+          body.contentLength,
+        ),
+      );
+    }
     if (client === undefined || Option.isNone(sessions) || body._tag !== "Stream") return response;
     if (request.headers["mcp-method"] === "events/stream") return response;
     const invalidated = sessions.value
@@ -390,6 +406,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       (Option.isSome(clients) && token.length > 0
         ? yield* clients.value.authenticate(request)
         : undefined);
+    if (invocation === "forbidden") return HttpServerResponse.empty({ status: 403 });
     if (!invocation) {
       yield* Effect.logWarning("rejected MCP request with an unusable credential", {
         reason:
@@ -453,6 +470,28 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     const admitted = yield* authenticateRequest(request);
     if (HttpServerResponse.isHttpServerResponse(admitted)) return admitted;
     if (yield* isUndefinedNotification(request)) return HttpServerResponse.empty({ status: 202 });
+    if (
+      admitted.client?.delegation &&
+      !admitted.client.delegation.local &&
+      request.method === "POST"
+    ) {
+      const body = yield* request.json.pipe(Effect.orElseSucceed(() => undefined));
+      if (
+        !Predicate.hasProperty(body, "method") ||
+        typeof body.method !== "string" ||
+        ![
+          "initialize",
+          "server/discover",
+          "ping",
+          "tools/list",
+          "tools/call",
+          "notifications/initialized",
+          "notifications/cancelled",
+        ].includes(body.method)
+      ) {
+        return HttpServerResponse.empty({ status: 403 });
+      }
+    }
     const linkExpiresAt = admitted.client?.linkExpiresAt;
     return yield* httpEffect.pipe(
       Effect.provideService(McpInvocationContext.McpInvocationContext, admitted),
@@ -1929,13 +1968,13 @@ export const layerToolSearch = Layer.mergeAll(
 
 /**
  * A webhook subscription belongs to the outside client's session. Its id is the same for the
- * session's whole life, and a client signs in again rather than refreshing a token, so a new
+ * session's whole life. Delegated apps cannot subscribe to webhook delivery. A new
  * sign-in is a new principal whose subscriptions the old session's end does not touch.
  */
 const webhookPrincipal = Effect.serviceOption(McpInvocationContext.McpInvocationContext).pipe(
   Effect.flatMap((scope) => {
     const client = Option.getOrUndefined(scope)?.client;
-    return client === undefined
+    return client === undefined || client.delegation !== undefined
       ? Effect.fail(
           new McpSchema.Forbidden({
             message: "Webhook delivery needs an outside client's sign-in",

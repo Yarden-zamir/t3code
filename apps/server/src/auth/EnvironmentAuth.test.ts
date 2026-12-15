@@ -78,6 +78,41 @@ const requestMetadata = {
 it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
   "EnvironmentAuth.layer",
   (it) => {
+    it.effect("keeps the revocation count across restarts for pending app approvals", () =>
+      Effect.gen(function* () {
+        const fresh = EnvironmentAuth.EnvironmentAuth.pipe(Effect.provide(EnvironmentAuth.layer));
+        const before = yield* fresh;
+        const owner = yield* before.issueSession();
+        const stale = yield* before.otherSessionRevocationCount;
+        yield* before.revokeOtherClientSessions(owner.sessionId);
+        const current = yield* before.otherSessionRevocationCount;
+        const after = yield* fresh;
+        expect(after).not.toBe(before);
+        expect(yield* after.otherSessionRevocationCount).toBe(current);
+        const issue = (approvedAtRevocationCount: number) =>
+          after.issueMcpClientSession({
+            label: "Orbit",
+            access: "read-only",
+            peerLink: false,
+            client: requestMetadata,
+            approvedAtRevocationCount,
+          });
+        expect(yield* Effect.flip(issue(stale))).toMatchObject({
+          _tag: "ServerAuthInvalidCredentialError",
+        });
+        expect((yield* issue(current)).sessionId).toBeTruthy();
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            ManagedPolicy.layerTest(),
+            SqlitePersistence.layerMemory,
+            ServerSecretStore.layer,
+            ServerEnvironment.layerIdentity,
+          ).pipe(Layer.provideMerge(layerServerConfig())),
+        ),
+      ),
+    );
+
     it.effect("exchanges the reusable dev token for a local scoped OAuth session", () =>
       Effect.gen(function* () {
         const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;

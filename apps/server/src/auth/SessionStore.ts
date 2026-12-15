@@ -461,6 +461,9 @@ export class SessionStore extends Context.Service<
     readonly verifyWebSocketToken: (
       token: string,
     ) => Effect.Effect<VerifiedWebSocketTicket, SessionCredentialError>;
+    readonly isActive: (
+      sessionId: AuthSessionId,
+    ) => Effect.Effect<boolean, SessionCredentialVerificationError>;
     readonly listActive: () => Effect.Effect<
       ReadonlyArray<AuthClientSession>,
       SessionCredentialInternalError
@@ -1370,6 +1373,12 @@ const make = Effect.gen(function* () {
   });
 
   return SessionStore.of({
+    isActive: Effect.fn("SessionStore.isActive")((sessionId) =>
+      loadActiveSession(sessionId).pipe(
+        Effect.map(Option.isSome),
+        Effect.mapError((cause) => new SessionCredentialVerificationError({ sessionId, cause })),
+      ),
+    ),
     cookieName,
     legacyCookieName,
     issue: forkSessions.issue,

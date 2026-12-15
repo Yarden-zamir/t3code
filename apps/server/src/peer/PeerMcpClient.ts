@@ -274,7 +274,11 @@ const make = Effect.gen(function* () {
           `${PeerLinks.LINK_CLIENT_NAME_PREFIX}${(yield* environment.getDescriptor).label}`.toWellFormed(),
         ),
       };
-      const sessionKey = `${input.environmentId} ${resolved.url}`;
+      const invocation = Option.getOrUndefined(
+        yield* Effect.serviceOption(McpInvocationContext.McpInvocationContext),
+      );
+      const app = invocation?.client?.delegation;
+      const sessionKey = `${input.environmentId} ${resolved.url} ${app?.identity.connectionId ?? ""}`;
       const callOnce = (sessionId: string) =>
         post(
           resolved.url,

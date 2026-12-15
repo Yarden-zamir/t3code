@@ -517,12 +517,37 @@ const routed = Effect.fn("McpToolAccess.routed")(function* <Tools extends Record
         return forwarded === undefined ? result : yield* forwarded(params, target, result);
       });
   }
-  // The MCP result of a declared failure is its message, so its code is noted here for analytics.
+  // Check local calls before the handler reads anything, including tools without a target.
   for (const [name, handle] of Object.entries(handlers)) {
+    const tool = toolkit.tools[name];
+    const routes = tool !== undefined && takesLinkedEnvironment(tool);
     handlers[name] = (params: unknown) =>
-      (handle as (params: unknown) => Effect.Effect<unknown, Tool.Failure<Tools[keyof Tools]>>)(
-        params,
-      ).pipe(
+      Effect.gen(function* () {
+        const scope = Option.getOrUndefined(
+          yield* Effect.serviceOption(McpInvocationContext.McpInvocationContext),
+        );
+        const app = scope?.client?.delegation;
+        if (app) {
+          const remote =
+            routes &&
+            Predicate.hasProperty(params, "environmentId") &&
+            typeof params.environmentId === "string" &&
+            params.environmentId !== scope?.environmentId;
+          if (
+            (!app.local && !remote && name !== "t3_environment_links") ||
+            (scope?.client?.linked && (remote || name === "t3_environment_links")) ||
+            !(yield* app.current)
+          ) {
+            return yield* new OrchestratorMcpFailure({
+              code: "capability_denied",
+              message: "Choose a machine that this app can reach in Kitshn.",
+            });
+          }
+        }
+        return yield* (
+          handle as (input: unknown) => Effect.Effect<unknown, Tool.Failure<Tools[keyof Tools]>>
+        )(params);
+      }).pipe(
         Effect.tapError(
           Effect.fnUntraced(function* (error) {
             const failure = yield* ToolFailures.ToolCallFailure;

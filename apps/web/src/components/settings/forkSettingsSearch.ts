@@ -404,7 +404,9 @@ export const MACHINE_MAP_ITEMS = [
     id: "kitshn-mcp-oauth-address",
     title: "MCP OAuth address",
     to: "/settings/machines",
-    searchTerms: ["kitshn mcp oauth address hostname codex phone access bypass external client"],
+    searchTerms: [
+      "kitshn mcp oauth address hostname phone external client connected apps setup disconnect",
+    ],
     environmentOnly: true,
   },
   {
