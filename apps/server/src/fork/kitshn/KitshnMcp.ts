@@ -29,6 +29,7 @@ import * as SessionStore from "../../auth/SessionStore.ts";
 import {
   base64UrlEncode,
   deriveAuthClientMetadata,
+  sameResource,
   timingSafeEqualBase64Url,
 } from "../../auth/utils.ts";
 import * as KitshnConnection from "./KitshnConnection.ts";
@@ -142,18 +143,26 @@ const make = Effect.gen(function* () {
     const data = yield* secrets.get(STORE);
     return Option.isNone(data) ? [] : yield* decode(new TextDecoder().decode(data.value));
   }).pipe(Effect.mapError(unavailable));
+  // The caller holds the store lock across lookup and replacement.
+  const replace = Effect.fn("KitshnMcp.replace")(function* (
+    values: readonly RecordOfApp[],
+    id: string,
+    next?: RecordOfApp,
+  ) {
+    const kept = values.filter((row) => row.connectionId !== id);
+    if (next) kept.push(next);
+    const encoded = yield* encode(kept);
+    yield* secrets.set(STORE, new TextEncoder().encode(encoded));
+  });
   const update = (previous: RecordOfApp | undefined, next?: RecordOfApp) =>
     lock.withPermit(
       Effect.gen(function* () {
         const values = yield* read;
-        const id = previous?.connectionId ?? next?.connectionId;
+        const id = previous?.connectionId ?? next!.connectionId;
         const found = values.find((row) => row.connectionId === id);
         if (stableStringify(found ?? null) !== stableStringify(previous ?? null))
           return yield* problem("This request already changed. Return to the app.");
-        const kept = values.filter((row) => row.connectionId !== id);
-        if (next) kept.push(next);
-        const encoded = yield* encode(kept);
-        yield* secrets.set(STORE, new TextEncoder().encode(encoded));
+        yield* replace(values, id, next);
       }).pipe(Effect.mapError(unavailable), Effect.uninterruptible),
     );
   const call = (op: string, input: unknown) =>
@@ -291,12 +300,13 @@ const make = Effect.gen(function* () {
         { cardId: row.cardId, cardIds, endsAt, valid: Effect.succeed(true) },
       );
       if (!grant || grant.paused) return { waiting: yield* safeUrl(result.url) } as const;
-      const code = row._tag === "code" ? row.code : CODE_PREFIX + (yield* secret);
+      // A repeat redirect in this browser reproduces the same code without storing it.
+      const code = CODE_PREFIX + (yield* hash(CODE_PREFIX + connectionId + "." + cookie));
       if (row._tag === "pending")
         yield* update(row, {
           ...row,
           _tag: "code",
-          code,
+          code: yield* hash(code),
           memberId,
           op,
           cardIds,
@@ -357,27 +367,28 @@ const make = Effect.gen(function* () {
   ) {
     const refresh = token.grant_type === "refresh_token";
     const value = refresh ? token.refresh_token : token.code;
-    if (!value || !token.client_id) return yield* invalidGrant();
+    if (!value) return yield* invalidGrant();
     const raw = Redacted.value(value);
     const hashed = yield* hash(raw);
     const row = (yield* read).find((r): r is Active | typeof Code.Type =>
-      refresh ? r._tag === "active" && r.refresh === hashed : r._tag === "code" && r.code === raw,
+      refresh
+        ? r._tag === "active" && r.refresh === hashed
+        : r._tag === "code" && timingSafeEqualBase64Url(r.code, hashed),
     );
+    if (!row || row.expires <= (yield* Clock.currentTimeMillis) || !(yield* enabled(row.issuer)))
+      return yield* invalidGrant();
     if (
-      !row ||
-      row.expires <= (yield* Clock.currentTimeMillis) ||
       row.issuer !== urls.issuer ||
       row.clientId !== token.client_id ||
-      !(yield* enabled(row.issuer))
-    )
+      !sameResource(urls, token.resource) ||
+      (row._tag === "code" &&
+        (row.redirectUri !== token.redirect_uri ||
+          !token.code_verifier ||
+          !(yield* pkce(Redacted.value(token.code_verifier), row.challenge))))
+    ) {
+      if (row._tag === "code") yield* withdraw(row);
       return yield* invalidGrant();
-    if (
-      row._tag === "code" &&
-      (row.redirectUri !== token.redirect_uri ||
-        !token.code_verifier ||
-        !(yield* pkce(Redacted.value(token.code_verifier), row.challenge)))
-    )
-      return yield* invalidGrant();
+    }
     if (row._tag === "active" && !(yield* sessions.isActive(row.sessionId)))
       return yield* invalidGrant();
     const granted = yield* delegation(kitshn, row, {
@@ -476,23 +487,34 @@ const make = Effect.gen(function* () {
     );
     yield* update(row);
   });
+  const withdrawal = (
+    row: Exclude<RecordOfApp, typeof Disconnect.Type>,
+  ): typeof Disconnect.Type => ({
+    _tag: "disconnect",
+    ...idOf(row),
+    entryPlaceId: row.entryPlaceId,
+    sessionId: row._tag === "active" ? row.sessionId : null,
+  });
   const revoke = Effect.fn("KitshnMcp.revoke")(function* (token: string) {
     const key = yield* hash(token);
-    const row = (yield* read).find(
-      (r): r is Active => r._tag === "active" && (r.access === key || r.refresh === key),
+    const pending = yield* lock.withPermit(
+      Effect.gen(function* () {
+        const values = yield* read;
+        const row = values.find(
+          (r): r is Active => r._tag === "active" && (r.access === key || r.refresh === key),
+        );
+        if (!row) return;
+        const next = withdrawal(row);
+        yield* replace(values, row.connectionId, next);
+        return next;
+      }).pipe(Effect.mapError(unavailable), Effect.uninterruptible),
     );
-    if (!row) return;
-    yield* withdraw(row);
+    if (pending) yield* disconnect(pending).pipe(Effect.ignore);
   });
   const withdraw = Effect.fn("KitshnMcp.withdraw")(function* (
     row: Active | typeof Code.Type | typeof Pending.Type,
   ) {
-    const next = {
-      _tag: "disconnect" as const,
-      ...idOf(row),
-      entryPlaceId: row.entryPlaceId,
-      sessionId: row._tag === "active" ? row.sessionId : null,
-    };
+    const next = withdrawal(row);
     yield* update(row, next);
     yield* disconnect(next).pipe(Effect.ignore);
   });

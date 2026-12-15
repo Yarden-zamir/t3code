@@ -1112,8 +1112,6 @@ it.effect(
             };
             const token = (input: Record<string, string>) =>
               handler(at("/oauth/mcp/token", form(input)));
-            expect((yield* token({ ...exchange, redirect_uri: REDIRECT })).status).toBe(400);
-            expect((yield* token({ ...exchange, code_verifier: "a".repeat(43) })).status).toBe(400);
             leased = false;
             expect((yield* token(exchange)).status).toBe(400);
             leased = true;
@@ -1162,9 +1160,28 @@ it.effect(
             expect(yield* Effect.promise(() => managed.text())).toContain(
               "https://kitshn.example/manage",
             );
-            yield* handler(at("/oauth/mcp/revoke", form({ token: second.refresh_token })));
-            expect(clientOps.at(-1)).toBe("client.disconnect");
+            // Both tokens refer to the same session. Only one withdrawal can win.
+            const revoked = yield* Effect.forEach(
+              [second.refresh_token, second.access_token],
+              (token) => handler(at("/oauth/mcp/revoke", form({ token }))),
+              { concurrency: "unbounded" },
+            );
+            expect(revoked.map((response) => response.status)).toEqual([200, 200]);
+            expect(clientOps.filter((op) => op === "client.disconnect")).toHaveLength(1);
             expect(yield* apps.authenticate(second.access_token, ORIGIN)).toBeUndefined();
+            for (const mismatch of [
+              { redirect_uri: REDIRECT },
+              { code_verifier: "a".repeat(43) },
+              { resource: "https://other.example/mcp" },
+              { client_id: "different" },
+            ]) {
+              const retry = yield* start();
+              const result = yield* resume(retry.headers.get("set-cookie")!.split(";")[0]);
+              const code = new URL(result.headers.get("location")!).searchParams.get("code")!;
+              expect((yield* token({ ...exchange, code, ...mismatch })).status).toBe(400);
+              expect(clientOps.at(-1)).toBe("client.disconnect");
+              expect((yield* token({ ...exchange, code })).status).toBe(400);
+            }
             const denied = yield* start();
             state = "denied";
             const deniedResult = yield* resume(denied.headers.get("set-cookie")!.split(";")[0]);

@@ -466,6 +466,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     if (request.headers.origin !== undefined) return HttpServerResponse.empty({ status: 403 });
     const admitted = yield* authenticateRequest(request);
     if (HttpServerResponse.isHttpServerResponse(admitted)) return admitted;
+    if (yield* isUndefinedNotification(request)) return HttpServerResponse.empty({ status: 202 });
     if (
       admitted.client?.delegation &&
       !admitted.client.delegation.local &&
@@ -477,6 +478,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
         typeof body.method !== "string" ||
         ![
           "initialize",
+          "server/discover",
           "ping",
           "tools/list",
           "tools/call",
@@ -487,7 +489,6 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
         return HttpServerResponse.empty({ status: 403 });
       }
     }
-    if (yield* isUndefinedNotification(request)) return HttpServerResponse.empty({ status: 202 });
     const linkExpiresAt = admitted.client?.linkExpiresAt;
     return yield* httpEffect.pipe(
       Effect.provideService(McpInvocationContext.McpInvocationContext, admitted),

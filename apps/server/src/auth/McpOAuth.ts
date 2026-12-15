@@ -54,6 +54,7 @@ import {
   base64UrlEncode,
   deriveAuthClientMetadata,
   timingSafeEqualBase64Url,
+  sameResource,
 } from "./utils.ts";
 import { requestUrl } from "../requestUrl.ts";
 
@@ -144,19 +145,6 @@ export const redirectMatches = (registered: string, presented: string): boolean 
     left.pathname === right.pathname &&
     left.search === right.search
   );
-};
-
-const sameResource = (urls: McpOAuthUrls, presented: string | undefined): boolean => {
-  if (presented === undefined) return true;
-  // URL.hash and URL.search miss empty fragments/queries; RFC 8707 §2 forbids fragments and our resource URI has no query or userinfo.
-  if (presented.includes("#") || presented.includes("?")) return false;
-  try {
-    const url = new URL(presented);
-    if (url.search !== "" || url.username !== "" || url.password !== "") return false;
-    return `${url.origin}${url.pathname.replace(/\/+$/u, "")}` === urls.resource;
-  } catch {
-    return false;
-  }
 };
 
 const ClientIdPayload = Schema.Struct({
@@ -556,8 +544,6 @@ const make = Effect.gen(function* () {
             token.code &&
             Redacted.value(token.code).startsWith(KitshnMcp.CODE_PREFIX)))
       ) {
-        if (!sameResource(urls, token.resource))
-          return yield* fail("invalid_grant", "This token belongs to another resource.");
         return yield* kitshnMcp.exchange(request, urls, token, pkceVerifies);
       }
       if (token.grant_type !== "authorization_code") {

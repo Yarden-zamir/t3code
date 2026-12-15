@@ -17,6 +17,22 @@ import * as Mac from "effect/crypto/Mac";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Result from "effect/Result";
 
+export const sameResource = (
+  urls: { readonly resource: string },
+  presented: string | undefined,
+): boolean => {
+  if (presented === undefined) return true;
+  // URL.hash and URL.search miss empty fragments/queries; RFC 8707 §2 forbids fragments and our resource URI has no query or userinfo.
+  if (presented.includes("#") || presented.includes("?")) return false;
+  try {
+    const url = new URL(presented);
+    if (url.search !== "" || url.username !== "" || url.password !== "") return false;
+    return `${url.origin}${url.pathname.replace(/\/+$/u, "")}` === urls.resource;
+  } catch {
+    return false;
+  }
+};
+
 const SESSION_COOKIE_NAME = "t3_session";
 
 /** Cookies span ports; use separate names for servers sharing a hostname. */
