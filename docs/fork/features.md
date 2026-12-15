@@ -243,7 +243,7 @@ One update policy for the desktop app and the server. Only the last step differs
 - **Start an update by hand:**
   - Desktop: the update button. While agents, background shells or terminal programs run, it offers "Install when idle" next to "Install now".
   - Server: `t3 update` on the machine. It installs at once and does not wait for idle.
-  - Agents and other machines: the kitshn op `t3.install_update` of the T3 card (`kitshn op t3.install_update '{"cardId":"<T3 card>"}'`). It waits for idle with either setting.
+  - For a managed server, the kitshn op `t3.install_update` of the T3 card (`kitshn op t3.install_update '{"cardId":"<T3 card>"}'`). It waits for idle with either setting.
 - **Install:** one command per OS family, see [Install the fork](operations.md#install-the-fork).
 - **Works on:** desktop (macOS, Windows, Linux) and the server of `t3 service install` on Linux. The fork publishes server archives only for Linux.
 - **Limits:**

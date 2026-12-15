@@ -10,14 +10,15 @@ const release = (version: string, prerelease: boolean) => ({
   assets: [{ name: "SHA256SUMS" }],
 });
 
-// Newest first, as the release index lists them.
+// GitHub can list a promoted daily before newer nightlies.
 const index = HttpClient.make((request) =>
   Effect.succeed(
     HttpClientResponse.fromWeb(
       request,
       Response.json([
-        release("1.0.0-nightly.20261029.3", true),
         release("1.0.0-nightly.20261029.2", false),
+        { ...release("1.0.0-nightly.20261029.4", true), assets: [] },
+        release("1.0.0-nightly.20261029.3", true),
         release("1.0.0-nightly.20261029.1", true),
       ]),
     ),

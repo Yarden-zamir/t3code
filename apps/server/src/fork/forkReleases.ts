@@ -43,7 +43,7 @@ export class ForkReleaseLookupError extends Schema.TaggedError<ForkReleaseLookup
 }
 
 /**
- * The installable releases of the newest index page, newest first. A release
+ * The installable releases on the first index page, in GitHub response order. A release
  * builds on each push, so the page holds the last 100 pushes. An older version
  * is not listed; revisit this if a server must install a version that old.
  */
