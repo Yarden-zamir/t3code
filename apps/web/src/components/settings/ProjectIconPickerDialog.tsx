@@ -1,4 +1,5 @@
 import { deriveProjectIdentity } from "../../projectIdentity";
+import { textDirection } from "~/textDirection";
 import {
   PROVIDER_INSTANCE_IMAGE_ICON_MAX_BYTES,
   PROVIDER_INSTANCE_IMAGE_ICON_MIME_TYPES,
@@ -648,7 +649,9 @@ function ProjectIconPickerBody({
                 )}
               </span>
               <div className="min-w-0">
-                <div className="truncate text-sm font-medium">{projectName}</div>
+                <div className="truncate text-sm font-medium" dir={textDirection(projectName)}>
+                  {projectName}
+                </div>
                 <div className="truncate text-xs text-muted-foreground">
                   {showImage
                     ? gt`Image`

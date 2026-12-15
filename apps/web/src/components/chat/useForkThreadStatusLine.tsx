@@ -14,7 +14,7 @@ import { useEffect, useState } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { useAcknowledgeThreadWoke } from "../../hooks/useThreadActions";
+import { useMarkThreadVisited } from "../../hooks/useThreadActions";
 import { readEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
@@ -69,7 +69,7 @@ export function useForkThreadStatusLine(input: {
   }, [thread?.snoozedUntil, snoozed, snoozeClock]);
   const wokeAt =
     thread !== null && input.supportsSnooze ? forkThreadWokeAt(thread, { now: snoozeClock }) : null;
-  const acknowledgeThreadWoke = useAcknowledgeThreadWoke();
+  const acknowledgeThreadWoke = useMarkThreadVisited();
   const acknowledgeWoke = () => {
     if (threadRef === null || wokeAt === null) return;
     acknowledgeThreadWoke(threadRef, wokeAt);
