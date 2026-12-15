@@ -984,6 +984,7 @@ it.effect(
       const cardId = "entry";
       const entryPlaceId = TEST_REGISTERED.machineId;
       const memberId = "client-member";
+      let grantedMember = memberId;
       yield* connection.attach({
         registered: TEST_REGISTERED,
         answerOp: () => Effect.void,
@@ -996,7 +997,14 @@ it.effect(
                 visitor: { verifier: "person", externalId: "address", leafId, passkey: false },
                 reason: null,
               };
-            const grant = { entryPlaceId, memberId, connectionId, op, level: "use", endsAt: null };
+            const grant = {
+              entryPlaceId,
+              memberId: grantedMember,
+              connectionId,
+              op,
+              level: "use",
+              endsAt: null,
+            };
             if (input.type === "client-grants")
               return {
                 paused,
@@ -1116,7 +1124,13 @@ it.effect(
             expect((yield* token(exchange)).status).toBe(400);
             leased = true;
             type Tokens = { access_token: string; refresh_token: string; expires_in: number };
-            const first = yield* json<Tokens>(yield* token(exchange));
+            const attempts = yield* Effect.forEach([exchange, exchange], token, {
+              concurrency: "unbounded",
+            });
+            expect(attempts.map((response) => response.status).toSorted((a, b) => a - b)).toEqual([
+              200, 400,
+            ]);
+            const first = yield* json<Tokens>(attempts.find((response) => response.ok)!);
             expect(first.expires_in).toBe(900);
             expect((yield* token(exchange)).status).toBe(400);
             expect((yield* resume()).status).toBe(400);
@@ -1131,6 +1145,14 @@ it.effect(
               client_id: clientId,
               refresh_token: first.refresh_token,
             };
+            for (const malformed of [
+              { grant_type: "refresh_token" },
+              { ...renew, refresh_token: "bad" },
+            ]) {
+              expect(yield* json<unknown>(yield* token(malformed))).toMatchObject({
+                error: "invalid_grant",
+              });
+            }
             local = true;
             paused = true;
             expect((yield* apps.authenticate(first.access_token, ORIGIN))?.access).toBe(
@@ -1153,6 +1175,9 @@ it.effect(
               type: "exposures-changed",
               accepted: [{ cardId, hostname: new URL(ORIGIN).hostname }],
             });
+            grantedMember = "other-member";
+            expect((yield* token(renew)).status).toBe(400);
+            grantedMember = memberId;
             leased = false;
             expect(yield* apps.authenticate(first.access_token, ORIGIN)).toBeUndefined();
             expect((yield* token(renew)).status).toBe(400);

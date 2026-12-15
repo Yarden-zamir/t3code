@@ -541,8 +541,9 @@ const make = Effect.gen(function* () {
       if (
         kitshnMcp &&
         ((token.grant_type === "refresh_token" &&
-          token.refresh_token &&
-          Redacted.value(token.refresh_token).startsWith(KitshnMcp.REFRESH_PREFIX)) ||
+          ((token.refresh_token &&
+            Redacted.value(token.refresh_token).startsWith(KitshnMcp.REFRESH_PREFIX)) ||
+            (yield* kitshnMcp.enabled(urls.issuer)))) ||
           (token.grant_type === "authorization_code" &&
             token.code &&
             Redacted.value(token.code).startsWith(KitshnMcp.CODE_PREFIX)))

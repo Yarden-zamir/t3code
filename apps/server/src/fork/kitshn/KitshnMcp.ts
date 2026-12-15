@@ -97,6 +97,24 @@ const Records = Schema.fromJsonString(
 );
 type RecordOfApp = (typeof Records.Type)[number];
 type Active = typeof Active.Type;
+const hasGrant = (
+  table: NonNullable<Effect.Success<ReturnType<typeof snapshot>>>,
+  row: Active | typeof Code.Type,
+  now: number,
+) =>
+  table.cardId === row.cardId &&
+  table.placeId === row.entryPlaceId &&
+  row.endsAt > now &&
+  table.grants.some(
+    (g) =>
+      g.connectionId === row.connectionId &&
+      g.entryPlaceId === row.entryPlaceId &&
+      g.memberId === row.memberId &&
+      g.op === row.op &&
+      modes.some((mode) => mode.op === g.op && mode.level === g.level) &&
+      row.cardIds.includes(g.cardId) &&
+      (g.endsAt === null || g.endsAt > now),
+  );
 const decode = Schema.decodeUnknownEffect(Records);
 const encode = Schema.encodeEffect(Records);
 const decodeUrl = Schema.decodeUnknownEffect(Schema.Struct({ url: Schema.String }));
@@ -116,6 +134,8 @@ const unavailable = () =>
   problem(
     "Kitshn could not verify this connection. Check the T3 Card and update the daemon, then try again.",
   );
+const isKitshnError = Schema.is(KitshnConnection.KitshnRequestError);
+const changed = (error: unknown) => isKitshnError(error) && error.code === "connection-changed";
 const invalidCredential = Schema.is(
   Schema.Union([AuthMcpTokenError, EnvironmentAuth.ServerAuthInvalidCredentialError]),
 );
@@ -179,9 +199,12 @@ const make = Effect.gen(function* () {
         const id = previous?.connectionId ?? next!.connectionId;
         const found = values.find((row) => row.connectionId === id);
         if (stableStringify(found ?? null) !== stableStringify(previous ?? null))
-          return yield* problem("This request already changed. Return to the app.");
-        yield* replace(values, id, next);
-      }).pipe(Effect.mapError(unavailable), Effect.uninterruptible),
+          return yield* new KitshnConnection.KitshnRequestError({
+            code: "connection-changed",
+            message: "This request already changed. Return to the app.",
+          });
+        yield* replace(values, id, next).pipe(Effect.mapError(unavailable));
+      }).pipe(Effect.uninterruptible),
     );
   const call = (op: string, input: unknown) =>
     kitshn
@@ -421,8 +444,7 @@ const make = Effect.gen(function* () {
       if (now >= row.expires) return yield* invalidGrant();
       if (!granted || granted.paused) {
         const table = yield* snapshot(kitshn);
-        if (!table || table.paused || table.grants.some((g) => g.connectionId === row.connectionId))
-          return yield* retryLater();
+        if (!table || table.paused || hasGrant(table, row, now)) return yield* retryLater();
         return yield* invalidGrant();
       }
       const payload = row.connectionId + "." + (yield* secret);
@@ -493,21 +515,9 @@ const make = Effect.gen(function* () {
         Effect.onError(() =>
           issued ? auth.revokeSession(issued.sessionId).pipe(Effect.ignore) : Effect.void,
         ),
-        Effect.catch((error) =>
-          Effect.gen(function* () {
-            // A concurrent redemption can win the compare-and-swap after our first read.
-            if (
-              refresh &&
-              (yield* read).some(
-                (r) => r._tag === "active" && r.connectionId === family && r.refresh !== hashed,
-              )
-            ) {
-              yield* revoke(raw);
-              return yield* invalidGrant();
-            }
-            return yield* error;
-          }),
-        ),
+        // Only another redemption can leave this family active after a conflict.
+        // Withdrawal and cleanup already retired it, so revoke is then a no-op.
+        Effect.tapError((error) => (refresh && changed(error) ? revoke(raw) : Effect.void)),
       );
       return {
         access_token,
@@ -517,7 +527,9 @@ const make = Effect.gen(function* () {
         scope: encodeOAuthScope(mcpClientScopes(granted.access)),
       };
     },
-    Effect.mapError((error) => (invalidCredential(error) ? invalidGrant() : retryLater())),
+    Effect.mapError((error) =>
+      changed(error) || invalidCredential(error) ? invalidGrant() : retryLater(),
+    ),
   );
   const disconnect = Effect.fn("KitshnMcp.disconnect")(function* (row: typeof Disconnect.Type) {
     if (row.sessionId !== null) yield* auth.revokeSession(row.sessionId);
@@ -602,17 +614,7 @@ const make = Effect.gen(function* () {
     return {
       endpoint: origin && origins.includes(origin) ? origin + "/mcp" : null,
       clients: clients
-        .filter((r) =>
-          table.grants.some(
-            (g) =>
-              g.connectionId === r.connectionId &&
-              g.entryPlaceId === r.entryPlaceId &&
-              g.memberId === r.memberId &&
-              g.op === r.op &&
-              r.cardIds.includes(g.cardId) &&
-              (g.endsAt === null || g.endsAt > now),
-          ),
-        )
+        .filter((r) => hasGrant(table, r, now))
         .map((r) => ({
           name: r.clientName,
           url: r.manage,
