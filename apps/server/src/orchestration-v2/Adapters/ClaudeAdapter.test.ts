@@ -3365,7 +3365,6 @@ describe("ClaudeAdapter attachments, native fork & background compaction", () =>
           "systemPrompt",
           "tools",
           "mcpServers",
-          "settings",
           "thinking",
           "effort",
           "env",
@@ -3375,6 +3374,11 @@ describe("ClaudeAdapter attachments, native fork & background compaction", () =>
         ] as const) {
           assert.deepEqual(compactionQuery?.options[key], mainQuery?.options[key], key);
         }
+        // Only the CLI's own precompute flag differs; the CLI does not send it to the API.
+        assert.deepEqual(compactionQuery?.options.settings, {
+          ...(mainQuery?.options.settings as object),
+          precomputeCompactionEnabled: false,
+        });
         assert.equal(h.claude.offers()[2]?.message.content, "/compact");
         // Applying waits for the turn boundary.
         yield* h.startTurn("Finish the steps");
