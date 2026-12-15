@@ -48,7 +48,7 @@ import { terminalEnvironment } from "./terminal.ts";
 import { createTerminalThreadStatesAtom } from "@t3tools/client-runtime/state/fork-terminal-threads";
 
 export const environmentThreads = createEnvironmentThreadStateAtoms(connectionAtomRuntime);
-const olderSettledThreads = createOlderSettledThreadAtoms(
+export const olderSettledThreads = createOlderSettledThreadAtoms(
   connectionAtomRuntime,
   environmentShell.stateAtom,
 );
