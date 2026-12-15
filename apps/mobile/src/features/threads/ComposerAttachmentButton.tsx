@@ -31,7 +31,7 @@ export function ComposerAttachmentButton(props: {
   const { scale } = useAndroidControlSizing();
   // Fork: "Take Photo" only while `mobileComposerCamera` is on (forkComposerCamera.ts).
   const cameraEnabled = useComposerCameraEnabled();
-  const { camera, takePhoto } = useComposerCamera();
+  const { camera, captureMedia } = useComposerCamera();
   const supportsFiles = props.supportsFiles === true && props.onPickFiles !== undefined;
   const label = props.children ? gt`Add image` : gt`Add attachment`;
   const button = props.children ?? (
@@ -69,10 +69,17 @@ export function ComposerAttachmentButton(props: {
           accessible
           accessibilityLabel={label}
           accessibilityRole="button"
-          actions={actions.map((action) => ({ ...action, title: m(action.title) }))}
+          actions={actions.map((action) => ({
+            ...action,
+            title: m(
+              action.id === "camera" && props.supportsFiles
+                ? msg("Take Photo or Video")
+                : action.title,
+            ),
+          }))}
           onPressAction={({ nativeEvent }) => {
             if (nativeEvent.event === "camera") {
-              void props.onPickMedia({ takePhoto });
+              void props.onPickMedia({ captureMedia });
             } else if (nativeEvent.event === "photos") {
               void props.onPickMedia("library");
             } else if (nativeEvent.event === "files") {
