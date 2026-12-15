@@ -95,6 +95,9 @@ const withService = <A, E>(
     readonly sql?: SqlClient.SqlClient;
     readonly workers?: Map<string, Effect.Effect<void>>;
     readonly policy?: ManagedPolicyDocument;
+    /** Fork: the relay and kitshn site origins that webhook URLs are built from. */
+    readonly relayHookBaseUrl?: string;
+    readonly kitshnSiteOrigin?: string;
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -152,7 +155,23 @@ const withService = <A, E>(
       const service = yield* ScheduledTaskService.ScheduledTaskService;
       const sql = yield* SqlClient.SqlClient;
       return yield* body({ service, launches, sql, secretsByRef });
-    }).pipe(Effect.provide(Layer.fresh(serviceLayer)));
+    }).pipe(
+      Effect.provide(
+        Layer.fresh(
+          serviceLayer.pipe(
+            Layer.provide(
+              Layer.succeed(
+                ScheduledTaskService.ScheduledTaskWebhookOrigin,
+                Effect.succeed({
+                  relayHookBaseUrl: options.relayHookBaseUrl ?? null,
+                  kitshnSiteOrigin: options.kitshnSiteOrigin ?? null,
+                }),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   });
 
 it.effect("dispatches exactly the rendered prompt and logs the delivery", () =>
@@ -194,6 +213,43 @@ it.effect("dispatches exactly the rendered prompt and logs the delivery", () =>
       assert.isDefined(next);
       assert.notEqual(next, frame);
     }),
+  ),
+);
+
+it.effect("gives webhook tasks the relay URL first, else the kitshn site URL", () =>
+  Effect.forEach(
+    [true, false],
+    (relay) =>
+      withService(
+        ({ service }) =>
+          Effect.gen(function* () {
+            const { task } = yield* service.upsert(yield* webhookTaskInput());
+            const path = task.webhook!.path;
+            const token = path.split("/").at(-1);
+            assert.deepEqual(
+              task.webhook,
+              relay
+                ? {
+                    path,
+                    url: `https://relay.example.com/v1/hooks/0123456789abcdef/scheduled-task%3Ahook/${token}`,
+                    hasSecret: false,
+                  }
+                : {
+                    path,
+                    url: `https://t3-mac.example.com${path}`,
+                    urlNeedsAccessToken: true,
+                    hasSecret: false,
+                  },
+            );
+          }),
+        {
+          kitshnSiteOrigin: "https://t3-mac.example.com",
+          ...(relay
+            ? { relayHookBaseUrl: "https://relay.example.com/v1/hooks/0123456789abcdef" }
+            : {}),
+        },
+      ),
+    { discard: true },
   ),
 );
 

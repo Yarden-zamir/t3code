@@ -3581,6 +3581,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
 
   describe("scheduled tasks at modes above the caller's", () => {
     const projectId = ProjectId.make("project:scheduled");
+    const emptyProjectId = ProjectId.make("project:no-tasks");
     const boundThreadId = ThreadId.make("thread:scheduled-bound");
     const task = (overrides: Partial<ScheduledTask>): ScheduledTask => ({
       id: ScheduledTaskId.make("scheduled-task:webhook"),
@@ -3630,6 +3631,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
       saved: ScheduledTask = tasks[0]!,
       /** Stores each keyed create under the id its key derives, as the real service does. */
       created?: Ref.Ref<ReadonlyArray<ScheduledTask>>,
+      listShells?: ProjectService.ProjectService["Service"]["listShells"],
     ) =>
       layerOrchestratorMcp({
         wrapGit: (real) =>
@@ -3648,6 +3650,25 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
         wrapProjects: (real) =>
           ProjectService.ProjectService.of({
             ...real,
+            // Fork: the inventory coverage reads the project catalog.
+            listShells:
+              listShells ??
+              ((options) =>
+                Effect.succeed(
+                  options?.projectIds && !options.projectIds.includes(emptyProjectId)
+                    ? []
+                    : [
+                        {
+                          id: emptyProjectId,
+                          title: "Empty",
+                          workspaceRoot: "/repo/empty",
+                          defaultModelSelection: null,
+                          scripts: [],
+                          createdAt: saved.createdAt,
+                          updatedAt: saved.updatedAt,
+                        },
+                      ],
+                )),
             getById: (id) =>
               Effect.succeedSome(
                 makeProject({
@@ -3704,6 +3725,28 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
           Effect.provide(service([named], null)),
         );
         const listed = yield* mcp.listScheduledTasks(supervisedClient, { projectId });
+        assert.deepEqual(listed.coverage, {
+          scope: "project",
+          projectIds: [projectId],
+          partial: false,
+        });
+        const empty = yield* mcp.listScheduledTasks(supervisedClient, {
+          projectId: emptyProjectId,
+        });
+        assert.deepEqual(empty, {
+          tasks: [],
+          coverage: { scope: "project", projectIds: [emptyProjectId], partial: false },
+        });
+        const missing = yield* mcp.listScheduledTasks(supervisedClient, {
+          projectId: ProjectId.make("project:missing"),
+        });
+        assert.deepEqual(missing.coverage, { scope: "project", projectIds: [], partial: false });
+        const all = yield* mcp.listScheduledTasks(supervisedClient, {});
+        assert.deepEqual(all.coverage, {
+          scope: "all",
+          projectIds: [emptyProjectId, projectId],
+          partial: false,
+        });
         assert.deepEqual(
           listed.tasks.map((summary) => [summary.scheduledTaskId, summary.prompt]),
           [[named.id, undefined]],
@@ -3713,6 +3756,35 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
           scheduledTaskId: named.id,
         });
         assert.equal(one.tasks[0]?.prompt, named.prompt);
+        assert.deepEqual(one.coverage, { scope: "task", projectIds: [projectId], partial: false });
+        const byId = yield* mcp.listScheduledTasks(supervisedClient, { scheduledTaskId: named.id });
+        assert.deepEqual(byId.coverage, { scope: "task", projectIds: [projectId], partial: false });
+      }),
+    );
+
+    it.effect("keeps a partial inventory when the project catalog is unavailable", () =>
+      Effect.gen(function* () {
+        const named = task({});
+        const unavailable = () =>
+          Effect.fail(
+            new ProjectService.ProjectOperationError({
+              operation: "list-projects",
+              cause: "offline",
+            }),
+          );
+        const inventory = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+          Effect.flatMap((mcp) => mcp.listScheduledTasks(supervisedClient, {})),
+          Effect.provide(service([named], null, undefined, named, undefined, unavailable)),
+        );
+        assert.deepEqual(inventory.coverage, {
+          scope: "all",
+          projectIds: [projectId],
+          partial: true,
+        });
+        assert.deepEqual(
+          inventory.tasks.map((row) => row.scheduledTaskId),
+          [named.id],
+        );
       }),
     );
 
@@ -3734,6 +3806,29 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
           Effect.provide(service([hook], null)),
         );
         assert.equal(created.webhookUrl, "https://t3.example/hooks/secret");
+        assert.equal(created.webhookNeeds, undefined);
+        const site = task({
+          webhook: {
+            path: "/api/hooks/scheduled-task/secret",
+            url: "https://t3-mac.example/api/hooks/scheduled-task/secret",
+            urlNeedsAccessToken: true,
+            hasSecret: false,
+          },
+        });
+        const createdOnSite = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
+          Effect.flatMap((mcp) =>
+            mcp.scheduleTask(supervisedClient, {
+              projectId,
+              prompt: site.prompt,
+              schedule: { type: "webhook" },
+            }),
+          ),
+          Effect.provide(service([site], null)),
+        );
+        assert.deepEqual(
+          [createdOnSite.webhookUrl, createdOnSite.webhookNeeds],
+          [site.webhook?.url, "Cloudflare Access service token"],
+        );
         const converted = yield* OrchestratorMcpService.OrchestratorMcpService.pipe(
           Effect.flatMap((mcp) =>
             mcp.updateScheduledTask(supervisedClient, {

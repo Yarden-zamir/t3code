@@ -1,13 +1,16 @@
 import { expect, it } from "@effect/vitest";
 import {
+  AuthOrchestrationOperateScope,
   ChatImageAttachment,
   CommandId,
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   EventId,
   GitRefName,
+  mcpClientScopes,
   MessageId,
   NodeId,
+  ORCHESTRATION_V2_WS_METHODS,
   OrchestratorMcpThreadReadResult,
   ProjectId,
   ProviderDriverKind,
@@ -16,7 +19,9 @@ import {
   ScheduledTaskId,
   ThreadId,
   TurnItemId,
+  WsRpcGroup,
   type OrchestrationV2DomainEvent,
+  type OrchestrationV2ServerCommand,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ThreadShell,
   type ScheduledTask,
@@ -26,12 +31,14 @@ import { htmlRenderFromToolItem } from "@t3tools/shared/toolOutput";
 import * as Effect from "effect/Effect";
 import { FetchHttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
+import * as RpcTest from "effect/rpc/RpcTest";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { McpSchema, McpServer } from "effect/ai";
 
 import * as McpToolkitSupport from "../../../testkit/McpToolkitSupport.ts";
 import * as AssetSigner from "../../assets/AssetSigner.ts";
+import * as RpcAuthorization from "../../auth/RpcAuthorization.ts";
 import * as EventSink from "../../orchestration-v2/EventSink.ts";
 import {
   OrchestratorCommandRejectedError,
@@ -568,6 +575,71 @@ it.effect("resolves reused attachment references from stored metadata", () =>
   }),
 );
 
+// Fork: an MCP client grant and the same user grant decide a snooze alike.
+it.effect.each(["auto", "read-only"] as const)(
+  "a user and an MCP client with the same %s grant get the same snooze decision",
+  (access) => {
+    const method = ORCHESTRATION_V2_WS_METHODS.dispatchCommand;
+    const group = WsRpcGroup.omit(
+      ...[...WsRpcGroup.requests.keys()].filter(
+        (tag): tag is Exclude<keyof typeof RpcAuthorization.RPC_REQUIRED_SCOPES, typeof method> =>
+          tag !== method,
+      ),
+    );
+    const target = McpToolAccessTestkit.liveThreadShell(threadId, { runtimeMode: "auto" });
+    const commands: OrchestrationV2ServerCommand[] = [];
+    const dispatch = (command: OrchestrationV2ServerCommand) =>
+      Effect.sync(() => {
+        commands.push(command);
+        return { sequence: commands.length, storedEvents: [] };
+      });
+
+    return Effect.gen(function* () {
+      const rpc = yield* RpcTest.makeClient(group).pipe(
+        Effect.provide(
+          Layer.merge(
+            group.toLayerHandler(method, dispatch),
+            RpcAuthorization.layer(mcpClientScopes(access)),
+          ),
+        ),
+      );
+      const params = { threadId, snoozedUntil: "2030-01-02T03:04:05.000Z" };
+      const user = yield* rpc[method]({
+        type: "thread.snooze",
+        commandId: CommandId.make("user-snooze"),
+        ...params,
+      }).pipe(Effect.result);
+      const server = yield* McpServer.McpServer;
+      const agent = yield* server
+        .callTool({ name: "t3_thread_organize", arguments: { action: "snooze", ...params } })
+        .pipe(
+          Effect.provideService(McpInvocationContext.McpInvocationContext, clientScope(access)),
+          Effect.provideService(McpSchema.McpServerClient, client),
+        );
+      if (access === "read-only") {
+        expect(user).toMatchObject({
+          _tag: "Failure",
+          failure: {
+            _tag: "EnvironmentAuthorizationError",
+            requiredPermission: AuthOrchestrationOperateScope,
+          },
+        });
+        expect(declaredFailure(agent)).toMatchObject({ code: "capability_denied" });
+        expect(commands).toEqual([]);
+      } else {
+        expect(user).toMatchObject({ _tag: "Success", success: { sequence: 1 } });
+        expect(agent.structuredContent).toEqual({ sequence: 2 });
+        const expected = { type: "thread.snooze", commandId: expect.any(String), ...params };
+        expect(commands).toEqual([expected, expected]);
+      }
+    }).pipe(
+      Effect.provide(
+        layerThreadServer({ seedThreads: [target], wrapThreads: () => ({ dispatch }) }),
+      ),
+    );
+  },
+);
+
 it.effect(
   "a client caller targets any thread within its ceiling and cannot act as a thread",
   () => {
@@ -925,12 +997,12 @@ it.effect.each([
 );
 
 it.effect(
-  "t3_background_wait marks work from a turn Claude started before T3 started its run and reports unmatched tasks as task_not_found",
+  "t3_background_wait marks work Claude started early and distinguishes finished from unknown tasks",
   () =>
     Effect.gen(function* () {
       const server = yield* McpServer.McpServer;
-      const callWait = (taskIds: ReadonlyArray<string>) =>
-        server.callTool({ name: "t3_background_wait", arguments: { taskIds } }).pipe(
+      const callWait = (taskIds: ReadonlyArray<string>, waiting = true) =>
+        server.callTool({ name: "t3_background_wait", arguments: { taskIds, waiting } }).pipe(
           Effect.provideService(McpInvocationContext.McpInvocationContext, {
             ...scope,
             capabilities: new Set<McpInvocationContext.McpCapability>([
@@ -941,7 +1013,13 @@ it.effect(
           Effect.provideService(McpSchema.McpServerClient, client),
         );
       const result = yield* callWait(["checks"]);
-      expect(result.structuredContent).toEqual({ matched: ["checks"], unmatched: [] });
+      expect(result.structuredContent).toEqual({
+        matched: ["checks"],
+        unmatched: [],
+        next: "Wait registered. Do not repeat this call or poll. End your turn when other work is done. T3 wakes you.",
+      });
+      const cleared = yield* callWait(["checks"], false);
+      expect(cleared.structuredContent).toEqual({ matched: ["checks"], unmatched: [] });
       const analytics: { code?: string } = {};
       const missing = yield* callWait(["missing"]).pipe(
         Effect.provideService(ToolFailures.ToolCallFailure, analytics),
@@ -951,8 +1029,7 @@ it.effect(
       const finished = yield* callWait(["finished"]).pipe(
         Effect.provideService(ToolFailures.ToolCallFailure, analytics),
       );
-      // The agent reads the same failure either way; only analytics tells the two apart.
-      expect(declaredFailure(finished)).toEqual(declaredFailure(missing));
+      expect(declaredFailure(finished)).toMatchObject({ code: "task_finished" });
       expect(analytics.code).toBe("task_not_found_finished");
     }).pipe(
       Effect.provide(
