@@ -130,6 +130,7 @@ const MACHINE_LOCAL_SERVER_SETTINGS = [
   "projectScriptOverrides",
   "speechProjectCustomWords",
   "pinnedProjectScriptIds",
+  "codexMcpToolApprovals",
   // Keyed by thread id. A thread id is local to one environment.
   "pinnedMessages",
   "projectAutoPullOverrides",
