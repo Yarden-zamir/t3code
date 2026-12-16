@@ -260,8 +260,9 @@ function makeSubcommandEntries(
     },
     {
       name: "update",
+      // Fork: the fork's update command installs fork releases (cli/update.ts).
       description:
-        "Download a newer t3 and switch this machine to it, including the background service when one is installed.",
+        "Install the newest fork release now: verify its checksum, point the t3 launcher at it and switch the background service when one is installed. With the server setting forkUpdateMode set to automatic, the service does the same when the machine is idle.",
       load: () => import("./cli/update.ts").then((m) => m.updateCommand),
     },
     {
