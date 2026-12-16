@@ -272,7 +272,7 @@ vi.mock("../state/entities", () => ({
   useThreadWorkspace: () => null,
   useProject: () => ({ workspaceRoot: "/repo" }),
 }));
-vi.mock("../hooks/useForkTerminalThreads", () => ({ useTerminalThreadShell: () => null }));
+vi.mock("../hooks/useForkTerminalThreadShell", () => ({ useTerminalThreadShell: () => null }));
 vi.mock("../composerDraftStore", () => ({ useComposerDraftStore: () => null }));
 vi.mock("./ChatView.logic", () => ({ resolveTerminalWorktreePath: () => null }));
 vi.mock("./terminal/useForkMoveTerminalToThread", () => ({

@@ -13,7 +13,7 @@ import { useMessages } from "gt-react";
 import { lazy, memo, Suspense, useEffect } from "react";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useDraftTerminalShell } from "../forkDraftTerminalStore";
-import { useTerminalThreadShell } from "../hooks/useForkTerminalThreads";
+import { useTerminalThreadShell } from "../hooks/useForkTerminalThreadShell";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { preloadChunk, trackRequiredChunkLoad } from "../lib/chunkReloadGuard";
 import type { TerminalContextSelection } from "../lib/terminalContext";
