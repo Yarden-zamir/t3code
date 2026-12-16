@@ -2,7 +2,7 @@ import "~/index.css";
 
 import type { ClientSettings } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
-import type { ComponentProps } from "react";
+import { createRef, type ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render } from "../../../test/render";
@@ -18,7 +18,11 @@ vi.mock("../SidebarStageBackdrop", () => ({
 }));
 
 import type { ChatComposerHandle } from "./ChatComposer";
-import { CollapsedComposerStopAction, ComposerPrimaryActions } from "./ComposerPrimaryActions";
+import {
+  CollapsedComposerStopAction,
+  ComposerPrimaryActions,
+  type ComposerStopHandle,
+} from "./ComposerPrimaryActions";
 import { useChatShortcuts } from "./useChatShortcuts";
 
 function setup() {
@@ -112,6 +116,29 @@ it.each(["resume", "draft", "question"] as const)(
     expect(screen.getByRole("button", { name: "Stop generation" }).element()).toBeEnabled();
   },
 );
+
+it("shows a shortcut stop as Stopping without guarding the action that replaces Stop", async () => {
+  const props = setup();
+  const stopRef = createRef<ComposerStopHandle>();
+  await using screen = await render(<ComposerPrimaryActions {...props} stopRef={stopRef} />);
+  await act(() => stopRef.current?.requestStop());
+  await act(() => stopRef.current?.requestStop());
+  expect(screen.getByRole("button", { name: "Stopping", exact: true }).element()).toBeDisabled();
+  expect(props.onInterrupt).toHaveBeenCalledTimes(1);
+  await screen.rerender(
+    <ComposerPrimaryActions
+      {...props}
+      stopRef={stopRef}
+      isRunning={false}
+      canInterrupt={false}
+      canResume
+    />,
+  );
+  await act(() =>
+    (screen.getByRole("button", { name: "Resume thread" }).element() as HTMLButtonElement).click(),
+  );
+  expect(props.onResume).toHaveBeenCalledTimes(1);
+});
 
 it("allows retry after ten seconds and protects a late stop", async () => {
   const props = setup();

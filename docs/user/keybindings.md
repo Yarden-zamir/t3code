@@ -149,6 +149,7 @@ The last matching rule in `keybindings.json` wins, even across different command
 - `sideChat.openAsThread` (`mod+alt+o`, outside terminals): Opens the focused side chat, or the side chat tab in the right panel, as a full thread. See [Side chats](./thread-sidebar.md#side-chats).
 - `chat.compactContext` (`mod+alt+shift+c`): Runs **Compact context** on the open thread. `composer.toggleCompactBeforeSend` (`mod+alt+shift+k`) flips the composer's **Compact** or **Keep** toggle while it shows.
 - `settings.find` (`mod+f` on a Settings page): Hides the Settings rows that do not match. It works only while **Settings → Keybindings → Find in settings** is on; otherwise `mod+f` searches all settings.
+- `thread.previousTurn` / `thread.nextTurn` (unbound by default): Jumps to the previous or next prompt in the open thread, like the minimap arrows.
 - `thread.toggleRead` (unbound by default): Marks the focused thread's latest result read or unread.
 - `chat.citeSelection`: Cites the text selected in an assistant message, like clicking **Cite** (unbound by default).
 - `thread.undo` (`mod+z`): Undoes recent sidebar actions (unpin, settle, snooze, archive, discard draft) within 5 seconds, including consecutive actions of the same kind.

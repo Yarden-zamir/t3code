@@ -13,10 +13,11 @@ const DESKTOP_KEYS = "isDesktop && !terminalFocus";
  * sidebar.
  */
 export const FORK_DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
+  // An empty composer leaves Escape to `thread.stop` while a turn runs.
   {
     key: "escape",
     command: "focus.up",
-    when: "composerFocus || ((timelineFocus || rightPanelFocus) && !editableFocus)",
+    when: "(composerFocus && !(turnRunning && composerEmpty)) || ((timelineFocus || rightPanelFocus) && !editableFocus)",
   },
   { key: "mod+alt+arrowleft", command: "focus.left", when: DESKTOP_KEYS },
   { key: "mod+alt+arrowright", command: "focus.right", when: DESKTOP_KEYS },

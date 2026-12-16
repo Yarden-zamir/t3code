@@ -14238,6 +14238,8 @@
     ["title"],
     "”."
   ],
+  "1d39176684bf17b3": "Det gick inte att infoga färdighetens instruktioner. Välj en fullständig, läsbar lokal färdighetsfil.",
+  "184a922d82984a2b": "Färdighetens instruktioner skulle göra meddelandet för långt att skicka. Korta ner utkastet eller välj en kortare färdighet.",
   "7d5dd39dc7127aa3": "Webbapp och utseende",
   "7d1d78dc55682d4c": "Välj en ansluten miljö för att ändra serverinställningarna.",
   "59ab29a4c7c5f506": "Apptoken",
