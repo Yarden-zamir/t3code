@@ -73,6 +73,7 @@ export function ComposerModelControl(props: {
             displayName={badge.displayName}
             accentColor={badge.accentColor}
             customIcon={badge.customIcon}
+            badgeText={badge.initials}
             showBadge
             surfaceColor={props.surfaceColor}
             size={size}

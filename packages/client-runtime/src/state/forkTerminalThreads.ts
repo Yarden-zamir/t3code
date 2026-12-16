@@ -325,14 +325,11 @@ export function forkPartitionThreadList<
       const overridden = input.overrideThread?.(thread, threadKey) ?? null;
       if (overridden !== null) return overridden;
       const options = { now: input.now };
-      const supportsSnooze = input.snoozeEnvironmentIds?.has(thread.environmentId) ?? true;
-      if (!supportsSnooze || !effectiveSnoozed(thread, options)) return null;
+      if (!effectiveSnoozed(thread, options)) return null;
       if (forkEffectiveSnoozed(thread, options)) return null;
       // Its terminal woke it: list it where it would be without the snooze.
       const settled =
-        (input.settlementEnvironmentIds?.has(thread.environmentId) ?? true) &&
-        thread.settledOverride === "settled" &&
-        queuedThreadKeys?.has(threadKey) !== true;
+        thread.settledOverride === "settled" && queuedThreadKeys?.has(threadKey) !== true;
       const pinned = thread.pinnedAt != null;
       const working =
         !settled &&

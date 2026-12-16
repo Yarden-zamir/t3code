@@ -13,17 +13,6 @@ import { firstMobileThreadCardLayout } from "./thread-card-layout";
 
 export const serverEnvironment = createServerEnvironmentAtoms(connectionAtomRuntime, {
   initialConfigValueAtom: environmentSession.initialConfigValueAtom,
-  omitKeybindings: true,
-  sparseSettings: true,
-  usageLimitSources: true,
-  hostPressure: true,
-  usageLimitsCommand: true,
-  // Fork: published themes for `mobilePublishedThemes` (state/forkPublishedThemes.ts).
-  environmentThemes: true,
-  providerCatalogsOnDemand: true,
-  providerCatalogDigests: true,
-  providerStatusDeltas: true,
-  modelCapabilityProfiles: true,
   omitRefreshedProviders: true,
 });
 export const describeOutdatedServer = createOutdatedServerDescriptionCommand(connectionAtomRuntime);
