@@ -36,6 +36,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
   isSelected: boolean;
   /** Marks this instance apart from another of the same provider. */
   showInstanceBadge: boolean;
+  providerBadgeText?: string | undefined;
   showNewBadge?: boolean;
   unavailable?: boolean;
   /** The key of `modelPicker.jump.N` for this row; the row runs that command. */
@@ -73,6 +74,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
         acpRegistryIconUrl={props.acpRegistryIconUrl}
         customIcon={props.customIcon}
         showBadge={props.showInstanceBadge}
+        badgeText={props.providerBadgeText}
         className="h-4"
         size="compact"
         iconClassName="size-4"

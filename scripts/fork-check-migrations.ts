@@ -29,11 +29,31 @@ export function parseMigrationRegistry(source: string): ReadonlyArray<MigrationE
   if (start === -1 || end === -1) {
     throw new Error(`No "${LIST_START}" ... "${LIST_END}" list in ${REGISTRY_PATH}.`);
   }
-  return lines.slice(start + 1, end).flatMap((raw) => {
+  // An entry is `[67, "WebhookDedupe", <loader>],` on one line, or wrapped from `[` to `],`.
+  const entries: Array<string> = [];
+  let open: Array<string> | null = null;
+  for (const raw of lines.slice(start + 1, end)) {
     const line = raw.trim();
-    if (line === "" || line.startsWith("//")) return [];
-    // An entry is one line: `[67, "WebhookDedupe", Migration0067],`.
-    const parts = line.startsWith("[") && line.endsWith("],") ? line.slice(1, -2).split(",") : [];
+    if (line === "" || line.startsWith("//")) continue;
+    if (open === null && line === "[") {
+      open = [];
+    } else if (open !== null && line === "],") {
+      entries.push(`[${open.join(" ")}],`);
+      open = null;
+    } else if (open !== null) {
+      open.push(line);
+    } else {
+      entries.push(line);
+    }
+  }
+  if (open !== null) {
+    throw new Error(
+      `Cannot read the unterminated migration entry "[${open.join(" ")}" in ${REGISTRY_PATH}.`,
+    );
+  }
+  return entries.map((line) => {
+    const inner = line.startsWith("[") && line.endsWith("],") ? line.slice(1, -2).trim() : "";
+    const parts = (inner.endsWith(",") ? inner.slice(0, -1) : inner).split(",");
     const [idText = "", quotedName = ""] = parts.map((part) => part.trim());
     const id = Number(idText);
     if (
@@ -46,7 +66,7 @@ export function parseMigrationRegistry(source: string): ReadonlyArray<MigrationE
     ) {
       throw new Error(`Cannot read the migration entry "${line}" in ${REGISTRY_PATH}.`);
     }
-    return [{ id, name: quotedName.slice(1, -1) }];
+    return { id, name: quotedName.slice(1, -1) };
   });
 }
 

@@ -1,6 +1,7 @@
 import {
   normalizeProviderAccentColor,
   resolveProviderInstanceDisplayName,
+  resolveProviderInstanceInitials,
   shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 import { msg, type M, mSource } from "gt-react-native";
@@ -47,6 +48,7 @@ export type ModelOption = {
     readonly accentColor?: string;
     readonly customIcon?: ServerProvider["customIcon"];
     readonly showBadge: boolean;
+    readonly initials: string;
   };
   readonly isDefault: boolean;
   readonly isLegacy: boolean;
@@ -417,6 +419,8 @@ function computeModelOptions(
         : undefined;
   };
   const badgeEntries = (config?.providers ?? []).map((provider) => ({
+    instanceId: provider.instanceId,
+    displayName: resolveProviderInstanceDisplayName(provider),
     driverKind: provider.driver,
     enabled: provider.enabled,
     acpRegistryAgentId: registryAgentId(provider.instanceId),
@@ -429,23 +433,23 @@ function computeModelOptions(
     const accentColor = normalizeProviderAccentColor(
       snapshot?.accentColor ?? instance?.accentColor,
     );
-    return {
+    const entry = {
+      instanceId,
       displayName: resolveProviderInstanceDisplayName({
         instanceId,
         driver,
         displayName: snapshot?.displayName ?? instance?.displayName,
       }),
+      driverKind: driver,
+      acpRegistryAgentId: registryAgentId(instanceId),
+      enabled: snapshot?.enabled ?? instance?.enabled ?? false,
+    };
+    return {
+      displayName: entry.displayName,
       ...(accentColor ? { accentColor } : {}),
+      showBadge: shouldShowInstanceBadge({ ...entry, accentColor }, badgeEntries),
+      initials: resolveProviderInstanceInitials(entry, badgeEntries),
       customIcon: snapshot?.customIcon ?? instance?.customIcon,
-      showBadge: shouldShowInstanceBadge(
-        {
-          driverKind: driver,
-          accentColor,
-          acpRegistryAgentId: registryAgentId(instanceId),
-          enabled: snapshot?.enabled ?? instance?.enabled ?? false,
-        },
-        badgeEntries,
-      ),
     };
   };
 

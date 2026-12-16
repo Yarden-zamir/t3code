@@ -475,6 +475,8 @@ it("routes input to the focused split through output, reconnect and close", asyn
       active
       composerHeight={0}
       launchContext={null}
+      onTerminalOpenChange={() => {}}
+      toggleShortcutLabel={undefined}
       splitShortcutLabel={undefined}
       splitVerticalShortcutLabel={undefined}
       newShortcutLabel={undefined}

@@ -4,6 +4,7 @@ import { createThreadVisitTracker } from "@t3tools/client-runtime/state/thread-v
 import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../../connection/catalog";
+import { threadOpens } from "../../state/threadOpens";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
 
 // A scheduled wake can happen without a newer server update, so the tracker
@@ -30,6 +31,7 @@ const wakeAwareVisitShell = Atom.family((key: string) => {
 
 /** Mount it while a screen shows the thread: the chat, or the terminal of a terminal thread. */
 export const threadVisitTracker = createThreadVisitTracker({
+  threadOpens,
   threadShellAtom: (ref) => wakeAwareVisitShell(threadKey(ref)),
   sessionGenerationAtom: environmentCatalog.sessionGenerationAtom,
   visit: threadEnvironment.visit,
