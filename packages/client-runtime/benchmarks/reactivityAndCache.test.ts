@@ -312,6 +312,8 @@ const measureShellReactivityAndCacheWrites = Effect.fn("reactivityBenchmark.shel
             threadFamilyAtom: familyAtom,
             hiddenThreadTagsAtom: hiddenTagsAtom,
             threadGroupsEnabledAtom: groupsEnabledAtom,
+            // Fork: terminal threads carry their shell state beside the snapshot.
+            terminalThreadStatesAtom: () => Atom.make(new Map()),
           });
 
           const ref = { environmentId: host.environmentId, threadId: v2ThreadId };

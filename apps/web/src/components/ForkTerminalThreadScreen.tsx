@@ -470,6 +470,10 @@ export function ForkTerminalThreadScreen(props: { readonly threadRef: ScopedThre
           // No composer under the drawer, so it may take the whole column.
           composerHeight={0}
           launchContext={null}
+          onTerminalOpenChange={(open) => {
+            if (open !== drawer.open) drawer.toggle();
+          }}
+          toggleShortcutLabel={terminalShortcutLabel("terminal.toggle")}
           splitShortcutLabel={terminalShortcutLabel("terminal.split")}
           splitVerticalShortcutLabel={terminalShortcutLabel("terminal.splitVertical")}
           newShortcutLabel={terminalShortcutLabel("terminal.new")}

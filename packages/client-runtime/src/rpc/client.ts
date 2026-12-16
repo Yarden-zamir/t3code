@@ -226,7 +226,7 @@ export const sessionNow = Effect.fn("EnvironmentRpc.sessionNow")(function* () {
 });
 
 /** Fork: the failure of a request that finds no session, without the wait above. */
-export const notConnected = Effect.fn("EnvironmentRpc.notConnected")(function* () {
+const notConnected = Effect.fn("EnvironmentRpc.notConnected")(function* () {
   const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
   return yield* new EnvironmentRpcUnavailableError({
     environmentId: supervisor.target.environmentId,
