@@ -2,7 +2,6 @@ import {
   AuthTerminalOperateScope,
   DEFAULT_TERMINAL_ID,
   type EnvironmentId,
-  isTerminalThread,
   type ResolvedKeybindingsConfig,
   type ScopedThreadRef,
   type ThreadId,
@@ -14,6 +13,7 @@ import { useMessages } from "gt-react";
 import { lazy, memo, Suspense, useEffect } from "react";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useDraftTerminalShell } from "../forkDraftTerminalStore";
+import { useTerminalThreadShell } from "../hooks/useForkTerminalThreadShell";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { preloadChunk, trackRequiredChunkLoad } from "../lib/chunkReloadGuard";
 import type { TerminalContextSelection } from "../lib/terminalContext";
@@ -24,7 +24,7 @@ import {
   useRightPanelStore,
   type RightPanelSurface,
 } from "../rightPanelStore";
-import { useProject, useQuietThreadShell } from "../state/entities";
+import { useProject, useThreadWorkspace } from "../state/entities";
 import { useEnvironmentScope } from "../state/session";
 import { useKnownTerminalSessions, useTerminalDrawerSessions } from "../state/terminalSessions";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
@@ -84,12 +84,13 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
   const canOperateTerminal = useEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope);
   const terminalActions = useThreadTerminalActions(threadRef);
   const moveTerminalToThread = useForkMoveTerminalToThread(threadRef);
-  const serverThread = useQuietThreadShell(threadRef);
+  const serverWorkspace = useThreadWorkspace(threadRef);
+  const serverTerminalThread = useTerminalThreadShell(threadRef) !== null;
   const draftThread = useComposerDraftStore((store) => store.getDraftThreadByRef(threadRef));
   const draftId = useComposerDraftStore((store) => store.getDraftIdByRef(threadRef));
   const draftInTerminalMode = useDraftTerminalShell(draftId) !== undefined;
-  const projectRef = serverThread
-    ? scopeProjectRef(serverThread.environmentId, serverThread.projectId)
+  const projectRef = serverWorkspace
+    ? scopeProjectRef(threadRef.environmentId, serverWorkspace.projectId)
     : draftThread
       ? scopeProjectRef(draftThread.environmentId, draftThread.projectId)
       : null;
@@ -110,9 +111,7 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
   // Fork: the main terminal of a terminal thread, or of a draft in Terminal mode, is the thread
   // view, not a drawer tab.
   const mainTerminalOfTerminalThread =
-    (serverThread !== null && isTerminalThread(serverThread)) || draftInTerminalMode
-      ? DEFAULT_TERMINAL_ID
-      : null;
+    serverTerminalThread || draftInTerminalMode ? DEFAULT_TERMINAL_ID : null;
   const drawerTerminalSessions =
     knownTerminalSessions?.filter(
       (session) =>
@@ -159,7 +158,7 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
     if (snapshotId === undefined) return;
     reconcileTerminalIds(threadRef, serverOrderedTerminalIds, snapshotId);
   }, [reconcileTerminalIds, serverOrderedTerminalIds, snapshotId, threadRef]);
-  const worktreePath = serverThread?.worktreePath ?? draftThread?.worktreePath ?? null;
+  const worktreePath = serverWorkspace?.worktreePath ?? draftThread?.worktreePath ?? null;
   const effectiveWorktreePath = launchContext !== null ? launchContext.worktreePath : worktreePath;
   const cwd =
     launchContext?.cwd ??
@@ -264,7 +263,7 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
             onActiveTerminalChange={activateTerminal}
             onCloseTerminal={closeTerminal}
             // Fork: a draft has no thread whose project and folder the new thread takes.
-            onMoveTerminalToThread={serverThread ? moveTerminalToThread : undefined}
+            onMoveTerminalToThread={serverWorkspace ? moveTerminalToThread : undefined}
             onHeightChange={setTerminalHeight}
             onAddTerminalContext={handleAddTerminalContext}
             terminalLabelsById={terminalLabelsById}
@@ -312,10 +311,10 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
   closeShortcutLabel,
 }: PersistentThreadTerminalPanelProps) {
   const messages = useMessages();
-  const serverThread = useQuietThreadShell(threadRef);
+  const serverWorkspace = useThreadWorkspace(threadRef);
   const draftThread = useComposerDraftStore((store) => store.getDraftThreadByRef(threadRef));
-  const projectRef = serverThread
-    ? scopeProjectRef(serverThread.environmentId, serverThread.projectId)
+  const projectRef = serverWorkspace
+    ? scopeProjectRef(threadRef.environmentId, serverWorkspace.projectId)
     : draftThread
       ? scopeProjectRef(draftThread.environmentId, draftThread.projectId)
       : null;
@@ -324,7 +323,7 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
     environmentId: threadRef.environmentId,
     threadId: threadRef.threadId,
   });
-  const threadWorktreePath = serverThread?.worktreePath ?? draftThread?.worktreePath ?? null;
+  const threadWorktreePath = serverWorkspace?.worktreePath ?? draftThread?.worktreePath ?? null;
   const activeSummary =
     knownTerminalSessions?.find((session) => session.target.terminalId === surface.activeTerminalId)
       ?.state.summary ?? null;

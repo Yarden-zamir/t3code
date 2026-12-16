@@ -2,19 +2,18 @@ import {
   AuthTerminalOperateScope,
   AuthTerminalReadScope,
   DEFAULT_TERMINAL_ID,
-  isTerminalThread,
   type ScopedThreadRef,
-  terminalThreadShell,
 } from "@t3tools/contracts";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import { projectScriptCwd, projectScriptRuntimeEnv } from "@t3tools/shared/projectScripts";
 import { nextTerminalId } from "@t3tools/shared/terminalLabels";
 import { useComposerDraftStore } from "../../composerDraftStore";
+import { useTerminalThreadShell } from "../../hooks/useForkTerminalThreadShell";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { randomUUID } from "~/lib/utils";
 import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
-import { useProject, useQuietThreadShell } from "../../state/entities";
+import { useProject, useThreadWorkspace } from "../../state/entities";
 import { readEnvironmentScope } from "../../state/session";
 import { terminalEnvironment } from "../../state/terminal";
 import { useKnownTerminalSessions } from "../../state/terminalSessions";
@@ -34,22 +33,21 @@ export function useThreadTerminalActions(threadRef: ScopedThreadRef | null) {
   const openTerminalCommand = useAtomCommand(terminalEnvironment.open, "terminal open");
   const writeTerminal = useAtomCommand(terminalEnvironment.write, "terminal write");
   const closeTerminalCommand = useAtomCommand(terminalEnvironment.close, "terminal close");
-  const serverThread = useQuietThreadShell(threadRef);
+  const serverWorkspace = useThreadWorkspace(threadRef);
   const draftThread = useComposerDraftStore((store) =>
     threadRef ? store.getDraftThreadByRef(threadRef) : null,
   );
-  const projectRef = serverThread
-    ? scopeProjectRef(serverThread.environmentId, serverThread.projectId)
-    : draftThread
-      ? scopeProjectRef(draftThread.environmentId, draftThread.projectId)
-      : null;
+  const projectRef =
+    threadRef && serverWorkspace
+      ? scopeProjectRef(threadRef.environmentId, serverWorkspace.projectId)
+      : draftThread
+        ? scopeProjectRef(draftThread.environmentId, draftThread.projectId)
+        : null;
   const project = useProject(projectRef);
-  const threadWorktreePath = serverThread?.worktreePath ?? draftThread?.worktreePath ?? null;
+  const threadWorktreePath = serverWorkspace?.worktreePath ?? draftThread?.worktreePath ?? null;
   // Fork: every terminal of a terminal thread (drawer, right panel) runs the shell of the thread.
-  const threadShell =
-    serverThread && isTerminalThread(serverThread)
-      ? terminalThreadShell(serverThread.modelSelection.model)
-      : undefined;
+  const terminalThreadShell = useTerminalThreadShell(threadRef);
+  const threadShell = terminalThreadShell ?? undefined;
   const knownSessions = useKnownTerminalSessions({
     environmentId: threadRef?.environmentId ?? null,
     threadId: threadRef?.threadId ?? null,
@@ -68,7 +66,7 @@ export function useThreadTerminalActions(threadRef: ScopedThreadRef | null) {
   const allocateTerminalId = () => {
     // Fork: the main terminal of a terminal thread is the thread view, so the drawer never takes it.
     const ids = new Set([
-      ...(serverThread && isTerminalThread(serverThread) ? [DEFAULT_TERMINAL_ID] : []),
+      ...(terminalThreadShell !== null ? [DEFAULT_TERMINAL_ID] : []),
       ...(knownSessions ?? []).map((session) => session.target.terminalId),
       ...drawerTerminalIds,
       ...panelSurfaces.flatMap((surface) =>

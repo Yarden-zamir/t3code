@@ -454,6 +454,10 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       : (yield* kitshnConnection.value.current) !== null;
     return {
       ...limited,
+      questionCursor:
+        limited.client?.linked === true
+          ? request.headers[McpInvocationContext.QUESTION_CURSOR_HEADER]
+          : undefined,
       linkedEnvironments: linksDisabled === undefined,
       agentFeedback,
       workflows,
