@@ -36,9 +36,27 @@ it("fails on an id that upstream main lacks or names differently", () => {
   assert.include(problems[1], "no migration 68");
 });
 
+it("reads lazy loaders and entries that the formatter wraps", () => {
+  const fork = parseMigrationRegistry(
+    registry([
+      '  [1, "OrchestrationEvents", () => import("./Migrations/001_OrchestrationEvents.ts")],',
+      "  [",
+      "    2,",
+      '    "OrchestrationCommandReceipts",',
+      '    () => import("./Migrations/002_OrchestrationCommandReceipts.ts"),',
+      "  ],",
+    ]),
+  );
+  assert.deepStrictEqual(fork, [
+    { id: 1, name: "OrchestrationEvents" },
+    { id: 2, name: "OrchestrationCommandReceipts" },
+  ]);
+});
+
 it("refuses an entry it cannot read instead of skipping it", () => {
   assert.throws(() =>
     parseMigrationRegistry(registry(["  [", "    69,", '    "Wrapped",', "  ],"])),
   );
+  assert.throws(() => parseMigrationRegistry(registry(["  [", "    69,", '    "Open",'])));
   assert.throws(() => parseMigrationRegistry("const other = [];"));
 });
