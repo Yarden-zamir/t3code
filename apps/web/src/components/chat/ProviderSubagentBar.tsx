@@ -70,7 +70,7 @@ export function ProviderSubagentBar(props: {
             acpRegistryIconUrl={props.provider.acpRegistryIconUrl}
             customIcon={props.provider.customIcon}
             showBadge={props.showInstanceBadge}
-            className="size-4 shrink-0"
+            className="h-4 shrink-0"
             size="compact"
             iconClassName="size-4"
           />

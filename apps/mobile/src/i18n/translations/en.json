@@ -14152,6 +14152,8 @@
     ["title"],
     "”."
   ],
+  "1d39176684bf17b3": "Couldn't insert skill instructions. Choose a complete, readable local skill file.",
+  "184a922d82984a2b": "These skill instructions would make the message too long to send. Shorten the draft or choose a shorter skill.",
   "7d5dd39dc7127aa3": "Web app and look",
   "7d1d78dc55682d4c": "Select a connected environment to change server settings.",
   "59ab29a4c7c5f506": "App token",

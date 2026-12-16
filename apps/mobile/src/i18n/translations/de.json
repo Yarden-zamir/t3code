@@ -14422,6 +14422,8 @@
     ["title"],
     "“."
   ],
+  "1d39176684bf17b3": "Die Skill-Anweisungen konnten nicht eingefügt werden. Wähle eine vollständige, lesbare lokale Skill-Datei.",
+  "184a922d82984a2b": "Diese Skill-Anweisungen würden die Nachricht zu lang zum Senden machen. Kürze den Entwurf oder wähle einen kürzeren Skill.",
   "7d5dd39dc7127aa3": "Web-App und Darstellung",
   "7d1d78dc55682d4c": "Wähle eine verbundene Umgebung aus, um die Servereinstellungen zu ändern.",
   "59ab29a4c7c5f506": "App-Token",

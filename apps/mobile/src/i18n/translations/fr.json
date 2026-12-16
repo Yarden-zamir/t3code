@@ -14430,6 +14430,8 @@
     ["title"],
     " »."
   ],
+  "1d39176684bf17b3": "Impossible d'insérer les instructions de la compétence. Choisissez un fichier de compétence local complet et lisible.",
+  "184a922d82984a2b": "Ces instructions de la compétence rendraient le message trop long pour être envoyé. Raccourcissez le brouillon ou choisissez une compétence plus courte.",
   "7d5dd39dc7127aa3": "Application web et apparence",
   "7d1d78dc55682d4c": "Sélectionnez un environnement connecté pour modifier les paramètres du serveur.",
   "59ab29a4c7c5f506": "Jeton de l’application",

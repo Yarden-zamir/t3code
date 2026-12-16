@@ -6,6 +6,9 @@ import { cn } from "../../lib/cn";
 import { useThemeRadius, useThemeRaised } from "../../lib/forkThemeStyle";
 import { AppText as Text } from "./AppText";
 
+export const LIST_SECTION_RADIUS =
+  Platform.OS === "android" ? MOBILE_SHAPE.group.android : MOBILE_SHAPE.group.ios;
+
 export function ListSection(props: {
   readonly title?: string;
   readonly titleIcon?: ReactNode;
@@ -14,9 +17,7 @@ export function ListSection(props: {
   readonly footer?: string;
 }) {
   // Fork: a published theme sets the radius, the outline and the shadow (lib/forkThemeStyle.ts).
-  const radius = useThemeRadius(
-    Platform.OS === "android" ? MOBILE_SHAPE.group.android : MOBILE_SHAPE.group.ios,
-  );
+  const radius = useThemeRadius(LIST_SECTION_RADIUS);
   const raised = useThemeRaised();
   return (
     <View className="gap-2">

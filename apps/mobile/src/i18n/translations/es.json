@@ -14385,6 +14385,8 @@
     ["title"],
     "»."
   ],
+  "1d39176684bf17b3": "No se pudieron insertar las instrucciones de la habilidad. Elige un archivo de habilidad local completo y legible.",
+  "184a922d82984a2b": "Estas instrucciones de la habilidad harían que el mensaje fuera demasiado largo para enviarlo. Acorta el borrador o elige una habilidad más corta.",
   "7d5dd39dc7127aa3": "Aplicación web y apariencia",
   "7d1d78dc55682d4c": "Selecciona un entorno conectado para cambiar la configuración del servidor.",
   "59ab29a4c7c5f506": "Token de la aplicación",
