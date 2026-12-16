@@ -3,7 +3,11 @@ import {
   AuthOrchestrationOperateScope,
   AuthTerminalOperateScope,
   type EnvironmentId,
+  isTerminalThread,
+  type ScopedThreadRef,
+  terminalThreadShell,
 } from "@t3tools/contracts";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { Atom } from "effect/reactivity";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -11,6 +15,7 @@ import { useEnvironments } from "../state/environments";
 import { environmentPresentations } from "../state/presentation";
 import { serverEnvironment } from "../state/server";
 import { useEnvironmentScope } from "../state/session";
+import { environmentThreadShells } from "../state/threads";
 
 /** Fork: the `terminalThreads` server setting of an environment. */
 const terminalThreadsAtom = Atom.family((environmentId: EnvironmentId) =>
@@ -20,6 +25,21 @@ const terminalThreadsAtom = Atom.family((environmentId: EnvironmentId) =>
 );
 
 const OFF_ATOM = Atom.make(false);
+const NO_THREAD_SHELL_ATOM = Atom.make<EnvironmentThreadShell | null>(null);
+
+/**
+ * Fork: the shell of a terminal thread (`undefined` for the default shell), or `null` for any other
+ * thread. It selects only this, so other shell updates re-render nothing.
+ */
+export function useTerminalThreadShell(ref: ScopedThreadRef | null): string | undefined | null {
+  return useAtomValue(
+    ref === null ? NO_THREAD_SHELL_ATOM : environmentThreadShells.threadShellAtom(ref),
+    (shell) =>
+      shell !== null && isTerminalThread(shell)
+        ? terminalThreadShell(shell.modelSelection.model)
+        : null,
+  );
+}
 
 export function useTerminalThreadsEnabled(environmentId: EnvironmentId | null): boolean {
   return useAtomValue(environmentId ? terminalThreadsAtom(environmentId) : OFF_ATOM);

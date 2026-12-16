@@ -22,10 +22,10 @@ import {
 import {
   assistantCitationRoute,
   openAssistantCitation,
+  useSideChatParentId,
 } from "../../lib/assistantCitationNavigation";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { cn } from "~/lib/utils";
-import { useQuietThreadShell } from "~/state/entities";
 import { ContextChip, ContextChipAction, ContextChipLabel } from "../ContextChip";
 import { copyFromObjectMenu, showObjectMenu } from "../../objectMenu";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
@@ -41,12 +41,12 @@ import { textDirection } from "~/textDirection";
 
 function useCitationSource(citation: AssistantCitation) {
   const navigate = useNavigate();
-  const sourceThread = useQuietThreadShell(
+  const parentThreadId = useSideChatParentId(
     scopeThreadRef(citation.environmentId, citation.threadId),
   );
-  const goToSource = () => openAssistantCitation(navigate, citation, sourceThread);
+  const goToSource = () => openAssistantCitation(navigate, citation, parentThreadId);
   const linkProps = {
-    ...assistantCitationRoute(citation, sourceThread),
+    ...assistantCitationRoute(citation, parentThreadId),
     "data-markdown-copy": serializeAssistantCitation(citation),
     onClick: (event: ReactMouseEvent<HTMLAnchorElement>) => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
