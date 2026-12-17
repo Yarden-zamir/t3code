@@ -253,6 +253,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
       if (
         !claimsCiteSelection &&
         !shortcutContext.terminalFocus &&
+        !shortcutContext.previewFocus &&
         !shortcutContext.modelPickerOpen &&
         !focusLevelContext(event.target).sidebarFocus &&
         (input.typeIntoComposer?.(event.key) ??
