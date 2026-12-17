@@ -22528,6 +22528,7 @@
     ["idleMinutes"],
     " min bezczynności"
   ],
+  "99244d59a682c51c": "Dokończ środkowym przyciskiem myszy",
   "d0e96f3fe761fab8": "Niestandardowy punkt końcowy API",
   "8666717172688da8": "Sprawdzanie statusu dostawcy",
   "e855a298a345f695": "Oczekiwanie, aż serwer zgłosi szczegóły instalacji i uwierzytelnienia.",
@@ -25585,6 +25586,7 @@
     "c": "Added by this fork"
   },
   "ea2963a4c6c6632f": "Open fork features",
+  "d280a8c5928cd9d7": "Kliknij wątek na pasku bocznym środkowym przyciskiem myszy, aby go dokończyć bez otwierania.",
   "86a7dfae8acd63d9": "Composer: Send and Go to Next Unread Thread",
   "ec45c39318f68167": "Thread: Next Unread",
   "009a1c2dadeb12e5": "Focus: Up",

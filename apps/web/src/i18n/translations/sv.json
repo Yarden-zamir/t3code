@@ -20896,6 +20896,7 @@
     ["idleMinutes"],
     " inaktiva min"
   ],
+  "99244d59a682c51c": "Markera som klar med mittklick",
   "d0e96f3fe761fab8": "Anpassad API-slutpunkt",
   "8666717172688da8": "Kontrollerar leverantörsstatus",
   "e855a298a345f695": "Väntar på att servern rapporterar detaljer om installation och autentisering.",
@@ -23741,6 +23742,7 @@
     "c": "Added by this fork"
   },
   "ea2963a4c6c6632f": "Open fork features",
+  "d280a8c5928cd9d7": "Klicka med den mittersta musknappen på en tråd i sidofältet för att markera den som klar utan att öppna den.",
   "86a7dfae8acd63d9": "Composer: Send and Go to Next Unread Thread",
   "ec45c39318f68167": "Thread: Next Unread",
   "009a1c2dadeb12e5": "Focus: Up",

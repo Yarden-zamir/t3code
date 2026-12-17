@@ -21072,6 +21072,7 @@
     ["idleMinutes"],
     " Min. Leerlauf"
   ],
+  "99244d59a682c51c": "Mit Mittelklick erledigen",
   "d0e96f3fe761fab8": "Eigener API-Endpunkt",
   "8666717172688da8": "Anbieterstatus wird geprüft",
   "e855a298a345f695": "Warte darauf, dass der Server Installations- und Authentifizierungsdetails meldet.",
@@ -23963,6 +23964,7 @@
     "c": "Added by this fork"
   },
   "ea2963a4c6c6632f": "Open fork features",
+  "d280a8c5928cd9d7": "Klicke in der Seitenleiste mit der mittleren Maustaste auf einen Thread, um ihn zu erledigen, ohne ihn zu öffnen.",
   "86a7dfae8acd63d9": "Composer: Send and Go to Next Unread Thread",
   "ec45c39318f68167": "Thread: Next Unread",
   "009a1c2dadeb12e5": "Focus: Up",

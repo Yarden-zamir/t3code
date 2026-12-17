@@ -21034,6 +21034,7 @@
     ["idleMinutes"],
     " min de inatividade"
   ],
+  "99244d59a682c51c": "Concluir com o botão do meio",
   "d0e96f3fe761fab8": "Endpoint de API personalizado",
   "8666717172688da8": "Verificando o status do provedor",
   "e855a298a345f695": "Aguardando o servidor informar os detalhes de instalação e autenticação.",
@@ -23919,6 +23920,7 @@
     "c": "Added by this fork"
   },
   "ea2963a4c6c6632f": "Open fork features",
+  "d280a8c5928cd9d7": "Clique com o botão do meio em uma thread na barra lateral para concluí-la sem abri-la.",
   "86a7dfae8acd63d9": "Composer: Send and Go to Next Unread Thread",
   "ec45c39318f68167": "Thread: Next Unread",
   "009a1c2dadeb12e5": "Focus: Up",

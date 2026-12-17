@@ -175,6 +175,7 @@ const FORK_SETTING_GROUPS = [
         ids: ["worktree-artifact-eviction"],
         place: "worktrees-creation",
       },
+      { ids: ["sidebar-middle-click-settle"], place: "general-sidebar" },
       { ids: ["sidebar-tabs", "sidebar-tab-single-thread"], place: "general-sidebar" },
       { ids: ["message-pins"], place: "general-display" },
       { ids: ["mobile-new-thread-project"], place: "appearance-mobile-app" },

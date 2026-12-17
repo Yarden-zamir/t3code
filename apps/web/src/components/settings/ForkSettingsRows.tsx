@@ -6,6 +6,7 @@ import {
   MIN_AGENT_SESSION_IMPORT_WINDOW_DAYS,
 } from "@t3tools/contracts/settings";
 
+import { useGT } from "gt-react";
 import { Switch } from "../ui/switch";
 import { BackgroundNetworkBlockedNotice } from "./BackgroundNetworkSettings";
 import { BoundedIntegerInput } from "./BoundedIntegerInput";
@@ -90,6 +91,35 @@ export function AgentSessionImportSettingsRows() {
         }
       />
     </>
+  );
+}
+
+export function MiddleClickToSettleSettingsRow() {
+  const gt = useGT();
+  const setting = useSearchableSetting()("sidebar-middle-click-settle");
+  const { sidebarMiddleClickToSettle } = useScopedSettings();
+  const update = useUpdateScopedSettings();
+  const defaultValue = DEFAULT_UNIFIED_SETTINGS.sidebarMiddleClickToSettle;
+  return (
+    <SettingsRow
+      {...setting}
+      description={gt`Middle-click a thread in the sidebar to settle it without opening it.`}
+      resetAction={
+        sidebarMiddleClickToSettle !== defaultValue ? (
+          <SettingResetButton
+            ariaLabel={gt`Reset to default`}
+            onClick={() => update({ sidebarMiddleClickToSettle: defaultValue })}
+          />
+        ) : null
+      }
+      control={
+        <Switch
+          checked={sidebarMiddleClickToSettle}
+          onCheckedChange={(checked) => update({ sidebarMiddleClickToSettle: checked })}
+          aria-label={setting.title}
+        />
+      }
+    />
   );
 }
 
