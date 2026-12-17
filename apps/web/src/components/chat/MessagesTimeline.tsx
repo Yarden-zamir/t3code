@@ -588,6 +588,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     setExpandedAttemptIds(paintedExpandedAttemptIds);
   }
   const citationThreadRef = parseScopedThreadKey(routeThreadKey);
+  const citeButtonRef = useRef<HTMLButtonElement>(null);
   const openPullRequest = useOpenPrLink(citationThreadRef ?? undefined);
   const [minimapStripMap] = useState(() => new Map<string, HTMLSpanElement>());
   const visibleMinimapStrips = useRef(new Set<HTMLSpanElement>());
@@ -1975,6 +1976,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
             {keyboardFocusLevels ? (
               <Suspense fallback={null}>
                 <TimelineCursor
+                  citeButtonRef={citeButtonRef}
                   viewport={timelineViewportElement}
                   listRef={listRef}
                   rows={rows}
@@ -1986,6 +1988,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
             {(onCiteAssistantText || onAskAssistantTextInSideChat || readFromHere) &&
             citationThreadRef ? (
               <AssistantSelectionToolbar
+                citeButtonRef={citeButtonRef}
                 isWorking={isWorking}
                 viewport={timelineViewportElement}
                 threadRef={citationThreadRef}

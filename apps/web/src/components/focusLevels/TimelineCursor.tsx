@@ -6,6 +6,7 @@ import {
   captureAssistantTextRange,
 } from "~/lib/assistantTextSelection";
 import { toastManager } from "../ui/toast";
+import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "../chat/composerFocusRedirect";
 import { useForkCopyMessageLink } from "../chat/ForkCopyMessageLink";
 import { useForkToggleMessagePin } from "../chat/ForkMessagePins";
 import {
@@ -199,6 +200,7 @@ function asHtmlElement(node: unknown): HTMLElement | null {
 }
 
 export function TimelineCursor(props: {
+  readonly citeButtonRef?: RefObject<HTMLButtonElement | null>;
   readonly viewport: HTMLElement | null;
   readonly listRef: RefObject<LegendListRef | null>;
   readonly rows: ReadonlyArray<{
@@ -489,7 +491,32 @@ export function TimelineCursor(props: {
       };
     const cite =
       (withNote: boolean): FocusLevelCommandHandler =>
-      () => {
+      (event) => {
+        const { viewport, threadRef, onCite, citeButtonRef } = latest.current;
+        // A drag can focus the reply itself instead of the scroller. Give the toolbar its
+        // selection before the cursor adopts it, so a declined cite keeps the text selected.
+        const button = withNote ? citeButtonRef?.current : null;
+        const selection = button?.ownerDocument.getSelection();
+        if (
+          button &&
+          selection?.rangeCount === 1 &&
+          !selection.isCollapsed &&
+          viewport?.contains(selection.getRangeAt(0).commonAncestorContainer)
+        ) {
+          const target = event.target;
+          if (
+            !(target instanceof Element) ||
+            !viewport.contains(target) ||
+            (target !== scroller() && !target.hasAttribute("data-assistant-citation-source")) ||
+            button.dataset.assistantCiteAction !== "enabled" ||
+            event.keyCode === 229 ||
+            button.ownerDocument.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR)
+          ) {
+            return false;
+          }
+          button.click();
+          return true;
+        }
         if (!active()) return false;
         // A mouse selection is cited exactly as selected; the cursor then continues from it.
         const selected = freshSelection();
@@ -504,8 +531,6 @@ export function TimelineCursor(props: {
           target.click();
           return true;
         }
-        const viewport = latest.current.viewport;
-        const { threadRef, onCite } = latest.current;
         const range = fromMouse ?? (at ? selectedRange(at) : null);
         if (!range || !viewport || !threadRef || !onCite) return true;
         const captured = captureAssistantTextRange(viewport, range);
