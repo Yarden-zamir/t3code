@@ -64,11 +64,14 @@ export function createLocalApi(): LocalApi {
         items: readonly ContextMenuItem<T>[],
         position?: { x: number; y: number },
         source?: ContextMenuSource,
+        options?: { minWidth: number },
       ): Promise<T | null> => {
         // Fork: the app menu, or a plain web menu before its host mounts or on an error screen.
         return (
-          requestForkContextMenu(items, position) ??
-          getMessages().then((m) => showContextMenuFallback(items, position, source, m))
+          requestForkContextMenu(items, position, options?.minWidth) ??
+          getMessages().then((m) =>
+            showContextMenuFallback(items, position, source, m, options?.minWidth),
+          )
         );
       },
       // Unlike native menus, web menus need dismissal when underlying state disappears.
