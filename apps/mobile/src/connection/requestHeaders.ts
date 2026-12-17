@@ -153,7 +153,11 @@ function normalizeWebSocketOptions(options?: Socket.WebSocketConstructorOptions)
   return { protocols, headers };
 }
 
-/** Merges per-origin headers with per-call headers (caller wins case-insensitively). */
+/**
+ * Merges per-origin headers with per-call headers (caller wins case-insensitively so T3's own
+ * Authorization bearer header is never shadowed by an origin rule; HTTP fetch still lets origin
+ * rules set headers for non-bearer proxy auth).
+ */
 export function mergeWebSocketHeaders(
   originHeaders: Record<string, string> | undefined,
   callHeaders: Record<string, string> | undefined,

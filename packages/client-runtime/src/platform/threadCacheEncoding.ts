@@ -15,6 +15,7 @@ import * as Schema from "effect/Schema";
 import { yieldToHostTimer } from "./hostYield.ts";
 import {
   ORCHESTRATION_THREAD_CACHE_SCHEMA_VERSION,
+  READABLE_ORCHESTRATION_THREAD_CACHE_SCHEMA_VERSIONS,
   StoredOrchestrationThreadSnapshot,
 } from "./orchestrationCache.ts";
 
@@ -28,7 +29,7 @@ const READABLE_COMPACT_THREAD_CACHE_SCHEMA_VERSIONS = [
 
 /** Every schema version `decodeStoredThreadSnapshot` accepts, derived from the same codecs. */
 export const READABLE_THREAD_CACHE_SCHEMA_VERSIONS: ReadonlyArray<number> = [
-  ORCHESTRATION_THREAD_CACHE_SCHEMA_VERSION,
+  ...READABLE_ORCHESTRATION_THREAD_CACHE_SCHEMA_VERSIONS,
   ...READABLE_COMPACT_THREAD_CACHE_SCHEMA_VERSIONS,
 ];
 
