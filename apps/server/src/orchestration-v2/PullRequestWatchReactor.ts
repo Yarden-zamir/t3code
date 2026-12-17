@@ -923,128 +923,126 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
 
   /** Every watch, or with `changed`, only that pull request's after its host reported a change. */
   // The sweep and change reads each name their own span.
-  const pass = Effect.fnUntraced(
-    function* (changed: string | undefined) {
-      held = [];
-      const threads = yield* projections.getThreadsWithPullRequests();
-      const targets = threads.flatMap((thread) =>
-        visibleThreadPullRequests(thread.pullRequests ?? []).flatMap((link) =>
-          link.watch === undefined ||
-          (changed !== undefined && threadPullRequestKeyOf(link) !== changed)
-            ? []
-            : [{ thread, link, watch: link.watch }],
-        ),
-      );
-      if (changed === undefined) {
-        const present = new Set(targets.map(lifeKey));
-        yield* Effect.forEach(
-          [...lives].filter(([key]) => !present.has(key)),
-          ([key, life]) => reportEnd(key, life, "stopped"),
-          { discard: true },
-        );
-      }
-      for (const target of targets) lifeOf(target);
-      const byPullRequest = new Map<string, Array<WatchTarget>>();
-      const ending: Array<readonly [WatchTarget, WatchEndReason]> = [];
-      for (const target of targets) {
-        const reason = endsWithoutRead(target);
-        if (reason !== undefined) {
-          ending.push([target, reason]);
-          continue;
-        }
-        // The watch must survive a failed handoff, but it cannot wake the source during the move.
-        if (target.thread.handoff?.state === "departing") continue;
-        // Group by project because checkout access differs; one failure must not end another project's watches.
-        const key = `${target.thread.projectId} ${threadPullRequestKeyOf(target.link)}`;
-        byPullRequest.set(key, [...(byPullRequest.get(key) ?? []), target]);
-      }
-      const groups = [...byPullRequest].map(([key, members]): WatchGroup => ({
-        key,
-        targets: members,
-        fingerprint: [...new Set(members.map(snapshotFingerprint))].toSorted().join("\n"),
-      }));
-      if (changed === undefined) {
-        currentGroups = groups;
-        for (const cache of [readFailures, lastReads, threadTails]) {
-          for (const key of cache.keys()) if (!byPullRequest.has(key)) cache.delete(key);
-        }
-      }
+  const pass = Effect.fnUntraced(function* (changed: string | undefined) {
+    held = [];
+    const threads = yield* projections.getThreadsWithPullRequests();
+    const targets = threads.flatMap((thread) =>
+      visibleThreadPullRequests(thread.pullRequests ?? []).flatMap((link) =>
+        link.watch === undefined ||
+        (changed !== undefined && threadPullRequestKeyOf(link) !== changed)
+          ? []
+          : [{ thread, link, watch: link.watch }],
+      ),
+    );
+    if (changed === undefined) {
+      const present = new Set(targets.map(lifeKey));
       yield* Effect.forEach(
-        ending,
-        ([target, reason]) =>
-          record(target, null).pipe(
-            Effect.tap(() => ended(target, reason)),
-            Effect.catchCause(
-              logFailure("pull request watch stop failed", {
-                threadId: target.thread.id,
-                pullRequest: threadPullRequestKeyOf(target.link),
-              }),
-            ),
-          ),
+        [...lives].filter(([key]) => !present.has(key)),
+        ([key, life]) => reportEnd(key, life, "stopped"),
         { discard: true },
       );
-      // An unreadable settings file fails the pass, so no remark wakes an agent the filter excludes.
-      const { pullRequestWatchRemarkFilter } = yield* settings.getSettings;
-      // Every fingerprint is asked for at once so the host can batch them, and each group reads
-      // as soon as its own answer lands rather than waiting on the slowest host.
-      const reads = yield* Semaphore.make(GROUP_READS);
-      yield* Effect.forEach(
-        groups,
-        (group) =>
-          // The host just reported a change, so a cached fingerprint may predate it.
-          (changed === undefined
-            ? Effect.void
-            : pullRequests.invalidate({ reference: referenceOf(group) })
-          ).pipe(
-            Effect.andThen(fingerprintOf(group)),
-            Effect.tap((fingerprint) => {
-              const last = lastReads.get(group.key);
-              // Open pull request views refresh only when the host state moved.
-              return changed !== undefined &&
-                fingerprint !== null &&
-                fingerprint !== "paused" &&
-                (last === undefined ||
-                  last.status !== fingerprint.status ||
-                  last.remarks !== fingerprint.remarks)
-                ? pullRequests.invalidate(
-                    { reference: referenceOf(group) },
-                    { notifyReaders: true },
-                  )
-                : Effect.void;
+    }
+    for (const target of targets) lifeOf(target);
+    const byPullRequest = new Map<string, Array<WatchTarget>>();
+    const ending: Array<readonly [WatchTarget, WatchEndReason]> = [];
+    for (const target of targets) {
+      const reason = endsWithoutRead(target);
+      if (reason !== undefined) {
+        ending.push([target, reason]);
+        continue;
+      }
+      // The watch must survive a failed handoff, but it cannot wake the source during the move.
+      if (target.thread.handoff?.state === "departing") continue;
+      // Group by project because checkout access differs; one failure must not end another project's watches.
+      const key = `${target.thread.projectId} ${threadPullRequestKeyOf(target.link)}`;
+      byPullRequest.set(key, [...(byPullRequest.get(key) ?? []), target]);
+    }
+    const groups = [...byPullRequest].map(([key, members]): WatchGroup => ({
+      key,
+      targets: members,
+      fingerprint: [...new Set(members.map(snapshotFingerprint))].toSorted().join("\n"),
+    }));
+    if (changed === undefined) {
+      currentGroups = groups;
+      for (const cache of [readFailures, lastReads, threadTails]) {
+        for (const key of cache.keys()) if (!byPullRequest.has(key)) cache.delete(key);
+      }
+    }
+    yield* Effect.forEach(
+      ending,
+      ([target, reason]) =>
+        record(target, null).pipe(
+          Effect.tap(() => ended(target, reason)),
+          Effect.catchCause(
+            logFailure("pull request watch stop failed", {
+              threadId: target.thread.id,
+              pullRequest: threadPullRequestKeyOf(target.link),
             }),
-            Effect.flatMap((fingerprint) =>
-              fingerprint === "paused"
-                ? endMergedSnapshots(group).pipe(Effect.asVoid)
-                : reads.withPermit(
-                    readGroup(group, fingerprint, pullRequestWatchRemarkFilter).pipe(
-                      Effect.catchCause(
-                        logFailure("pull request watch check failed", { pullRequest: group.key }),
-                      ),
+          ),
+        ),
+      { discard: true },
+    );
+    // An unreadable settings file fails the pass, so no remark wakes an agent the filter excludes.
+    const { pullRequestWatchRemarkFilter } = yield* settings.getSettings;
+    // Every fingerprint is asked for at once so the host can batch them, and each group reads
+    // as soon as its own answer lands rather than waiting on the slowest host.
+    const reads = yield* Semaphore.make(GROUP_READS);
+    yield* Effect.forEach(
+      groups,
+      (group) =>
+        // The host just reported a change, so a cached fingerprint may predate it.
+        (changed === undefined
+          ? Effect.void
+          : pullRequests.invalidate({ reference: referenceOf(group) })
+        ).pipe(
+          Effect.andThen(fingerprintOf(group)),
+          Effect.tap((fingerprint) => {
+            const last = lastReads.get(group.key);
+            // Open pull request views refresh only when the host state moved.
+            return changed !== undefined &&
+              fingerprint !== null &&
+              fingerprint !== "paused" &&
+              (last === undefined ||
+                last.status !== fingerprint.status ||
+                last.remarks !== fingerprint.remarks)
+              ? pullRequests.invalidate({ reference: referenceOf(group) }, { notifyReaders: true })
+              : Effect.void;
+          }),
+          Effect.flatMap((fingerprint) =>
+            fingerprint === "paused"
+              ? endMergedSnapshots(group).pipe(Effect.asVoid)
+              : reads.withPermit(
+                  readGroup(group, fingerprint, pullRequestWatchRemarkFilter).pipe(
+                    Effect.catchCause(
+                      logFailure("pull request watch check failed", { pullRequest: group.key }),
                     ),
                   ),
-            ),
+                ),
           ),
-        { concurrency: "unbounded", discard: true },
-      );
-      yield* sendHeld;
-    },
-    // Fork: the fingerprint reads run in parallel, so they share one project listing per pass.
-    pullRequests.withSharedProjectReads,
-    passes.withPermit,
-  );
+        ),
+      { concurrency: "unbounded", discard: true },
+    );
+    yield* sendHeld;
+  }, passes.withPermit);
 
-  const sweep = pass(undefined).pipe(
+  const sweepPass = pass(undefined).pipe(
     Effect.catchCause(logFailure("pull request watch sweep failed", {})),
     Effect.withSpan("PullRequestWatchReactor.sweep"),
   );
+  // Each watched pull request resolves its project, so one sweep reads the project list once.
+  const sweep = pullRequests.withSharedProjectReads(sweepPass);
 
   const pullRequestOf = (group: WatchGroup) => threadPullRequestKeyOf(group.targets[0]!.link);
 
+  // Fork: the fingerprint reads run in parallel, so they share one project listing per pass.
+  // The sweep already shares one listing across its pass and feeds.
   const readOnChange = (pullRequest: string) =>
-    pass(pullRequest).pipe(
-      Effect.catchCause(logFailure("pull request watch change read failed", { pullRequest })),
-      Effect.withSpan("PullRequestWatchReactor.readOnChange"),
-    );
+    pullRequests
+      .withSharedProjectReads(pass(pullRequest))
+      .pipe(
+        Effect.catchCause(logFailure("pull request watch change read failed", { pullRequest })),
+        Effect.withSpan("PullRequestWatchReactor.readOnChange"),
+      );
 
   // A full read, since an unchanged fingerprint or snapshot would otherwise skip the detail.
   const readThreadWatches = (threadId: ThreadId) =>
@@ -1142,9 +1140,14 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
         discard: true,
       });
       for (const [pullRequest, group] of wanted) {
+        if (yield* FiberMap.has(feeds, pullRequest)) continue;
         // An ended feed restarts here, so a host that refused it is asked again each sweep.
-        yield* FiberMap.run(feeds, pullRequest, { onlyIfMissing: true })(
-          pullRequests.changes(referenceOf(group)).pipe(
+        const feed = yield* pullRequests.changes(referenceOf(group));
+        yield* FiberMap.run(
+          feeds,
+          pullRequest,
+        )(
+          feed.pipe(
             // A review sends an event per comment; those landing during a read make one more.
             Stream.buffer({ capacity: 1, strategy: "sliding" }),
             Stream.runForEach(() => readOnChange(pullRequest)),
@@ -1169,11 +1172,10 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
       }).pipe(Effect.catchCause(logFailure("pull request watch event stream failed", {}))),
     );
     yield* forkParked(
-      sweep.pipe(
-        Effect.andThen(follow),
-        Effect.repeat(Schedule.spaced(`${SWEEP_MINUTES} minutes`)),
-        Effect.asVoid,
-      ),
+      // Feeds resolve their projects inside the sweep's shared reads, before they fork.
+      pullRequests
+        .withSharedProjectReads(Effect.andThen(sweepPass, follow))
+        .pipe(Effect.repeat(Schedule.spaced(`${SWEEP_MINUTES} minutes`)), Effect.asVoid),
     );
   });
 

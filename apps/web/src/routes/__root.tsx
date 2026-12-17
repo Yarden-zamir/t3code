@@ -71,6 +71,7 @@ import { hasHostedPairingRequest, isHostedStaticApp } from "../hostedPairing";
 import { useHostedPromptLinkLanding } from "../components/promptLinks/HostedPromptLinkLanding";
 import { isLocalEnvironmentDisabled } from "../localEnvironment";
 import { useAtomValue } from "@effect/atom-react";
+import { appAtomRegistry } from "../rpc/atomRegistry";
 import { primaryServerConfigAtom, primaryServerWelcomeAtom } from "../state/server";
 import { readProject } from "../state/entities";
 
@@ -401,9 +402,11 @@ function EventRouter({
   const navigate = useNavigate();
   const pathname = useLocation({ select: (loc) => loc.pathname });
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
-  const serverConfig = useAtomValue(primaryServerConfigAtom);
   const serverWelcome = useAtomValue(primaryServerWelcomeAtom);
-  const trustedBrowserOrigins = serverConfig?.trustedBrowserOrigins;
+  const trustedBrowserOrigins = useAtomValue(
+    primaryServerConfigAtom,
+    (config) => config?.trustedBrowserOrigins,
+  );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Fork: keeps the module list of sibling origins for credentialed requests in step with the server config.
   useEffect(() => {
     setCredentialedSiblingOrigins(trustedBrowserOrigins ?? []);
@@ -421,6 +424,7 @@ function EventRouter({
       if (!payload.bootstrapProjectId || !payload.bootstrapThreadId) {
         return;
       }
+      const serverConfig = appAtomRegistry.get(primaryServerConfigAtom);
       const bootstrapProject = readProject(
         scopeProjectRef(payload.environment.environmentId, payload.bootstrapProjectId),
       );

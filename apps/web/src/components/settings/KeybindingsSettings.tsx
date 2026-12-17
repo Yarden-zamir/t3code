@@ -1840,6 +1840,8 @@ export function KeybindingsSettingsPanel() {
           <Button
             type="button"
             variant="outline"
+            size="multiline"
+            className="max-w-full"
             disabled={isAddingBinding || !canWriteSettings}
             onClick={() => setAddRequested(true)}
           >

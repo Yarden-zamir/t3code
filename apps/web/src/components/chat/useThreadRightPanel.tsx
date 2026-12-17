@@ -17,7 +17,6 @@ import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
 
-import { previewRuntimeTabId } from "../../browser/previewRuntimeTabId";
 import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useRightPanelSurfaceClose } from "../../hooks/useRightPanelSurfaceClose";
@@ -32,7 +31,7 @@ import {
   selectThreadPreviewMiniPlayer,
   usePreviewMiniPlayerStore,
 } from "../../previewMiniPlayerStore";
-import { isPreviewSupportedInRuntime, useThreadPreviewState } from "../../previewStateStore";
+import { isPreviewSupportedInRuntime } from "../../previewStateStore";
 import {
   RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY,
   type ThreadPanelPresentation,
@@ -53,7 +52,7 @@ import { ThreadPreviewMiniPlayerHost } from "../preview/ThreadPreviewMiniPlayerH
 import { useThreadPreviewCanvasSource } from "../preview/threadPreviewMiniPlayerState";
 import { usePreviewSession } from "../preview/usePreviewSession";
 import { threadPullRequestPanelTarget } from "../pullRequest/pullRequestDetail.logic";
-import { RightPanelTabs, type RightPanelTabsHandle } from "../RightPanelTabs";
+import type { RightPanelTabsHandle } from "../RightPanelTabs";
 import { useThreadTerminalActions } from "../terminal/useThreadTerminalActions";
 import { DeviceSetupDialogHost } from "./ChatOverlayHosts";
 import {
@@ -131,11 +130,6 @@ export function useThreadRightPanel(input: {
   const activeRightPanelSurface = useRightPanelStore((state) =>
     selectActiveRightPanelSurface(state.byThreadKey, activeThreadRef),
   );
-  const activePreviewState = useThreadPreviewState(activeThreadRef);
-  const activePreviewServerEpoch = activePreviewState.serverEpoch;
-  const resolvePreviewRuntimeTabId = activeThreadRef
-    ? (tabId: string) => previewRuntimeTabId(activeThreadRef, activePreviewServerEpoch, tabId)
-    : undefined;
   const activePreviewMiniPlayer = usePreviewMiniPlayerStore((state) =>
     selectThreadPreviewMiniPlayer(state.byThreadKey, activeThreadRef),
   );
@@ -249,7 +243,6 @@ export function useThreadRightPanel(input: {
     activeThreadRef,
     activeProject,
     activeRightPanelSurface,
-    activePreviewState,
     serverSettings: serverConfig?.settings ?? null,
     pullRequestPanelTarget,
     threadPanelPresentation,
@@ -375,9 +368,7 @@ export function useThreadRightPanel(input: {
     panelAnimationDurationMs,
     rightPanelState,
     activeRightPanelSurface,
-    activePreviewState,
     activePreviewMiniPlayer,
-    resolvePreviewRuntimeTabId,
     previewPanelOpen,
     rightPanelOpen,
     rightPanelPresent,
@@ -514,9 +505,7 @@ export function ThreadRightPanelView(props: {
     environmentId: threadRef.environmentId,
     activeSurfaceId: panel.renderedRightPanelSurface?.id ?? null,
     pendingSurfaceIds: panel.pendingFileSurfaceIds,
-    previewSessions: panel.activePreviewState.sessions,
-    desktopByTabId: panel.activePreviewState.desktopByTabId,
-    previewRuntimeTabId: panel.resolvePreviewRuntimeTabId,
+    threadRef,
     terminalLabelsById: panel.terminalLabelsById,
     onActivate: panel.activateRightPanelSurfaceStable,
     onCloseSurface: panel.closeRightPanelSurfaceStable,
@@ -554,8 +543,14 @@ export function ThreadRightPanelView(props: {
     pullRequestsAvailable: panel.pullRequestsSurfaceAvailable,
     deviceAvailable: true,
   } satisfies Omit<
-    ComponentProps<typeof RightPanelTabs>,
-    "mode" | "children" | "inlineSize" | "maximized"
+    ComponentProps<typeof ChatRightPanel>,
+    | "children"
+    | "sheet"
+    | "maximized"
+    | "workspaceLayoutElement"
+    | "widthStorageKey"
+    | "sheetAnimationDurationMs"
+    | "onCloseSheet"
   >;
   return (
     <ChatRightPanel
