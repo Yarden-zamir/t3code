@@ -287,6 +287,9 @@ function OpenMenu({ request }: { request: ForkContextMenuRequest }) {
         finalFocus={false}
         layer="context"
         onContextMenu={preventNativeMenu}
+        {...(request.minWidth === undefined
+          ? {}
+          : { style: { minWidth: `min(${request.minWidth}px, calc(100vw - 0.5rem))` } })}
       >
         <MenuEntries items={request.items} onPick={onPick} />
       </MenuPopup>
