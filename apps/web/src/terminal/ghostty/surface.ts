@@ -1288,11 +1288,9 @@ export class GhosttyTerminalSurface {
     if (isTerminalCompositionKey(event, this.composing)) {
       return;
     }
-    const mapped =
-      isTerminalCopyShortcut(event) && this.hasSelection()
-        ? null
-        : (this.options.mapKey?.(event) ?? null);
-    if (mapped !== null) {
+    const mapped = this.options.mapKey?.(event) ?? null;
+    // Reading the selection formats its text, so only a mapped copy shortcut pays for it.
+    if (mapped !== null && !(isTerminalCopyShortcut(event) && this.hasSelection())) {
       event.preventDefault();
       event.stopPropagation();
       // Not an encoded press, so its release sends nothing either.
