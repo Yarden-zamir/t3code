@@ -96,7 +96,8 @@ jobs:
           (($(wc -l <<<"$files") < 300)) || everything "300 or more changed files"
           { echo "files<<EOF"; echo "$files"; echo "EOF"; } >>"$GITHUB_OUTPUT"
           # Fork: Markdown is docs anywhere. ci-changes.cjs treats only root *.md as docs.
-          grep -v '\.md$' <<<"$files" >"$RUNNER_TEMP/changed-paths" || true
+          # ci-changes.cjs reads NUL-separated paths.
+          grep -v '\.md$' <<<"$files" | tr '\n' '\0' >"$RUNNER_TEMP/changed-paths" || true
           # Fork: any changed file that is not Markdown is code. ci-changes.cjs no longer
           # prints a flag for it.
           code=false
