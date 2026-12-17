@@ -19639,6 +19639,7 @@
     ["idleMinutes"],
     " 分钟后停止"
   ],
+  "99244d59a682c51c": "中键点击即可搞定",
   "d0e96f3fe761fab8": "自定义 API 端点",
   "8666717172688da8": "正在检查提供方状态",
   "e855a298a345f695": "正在等待服务器返回安装和认证信息。",
@@ -22326,6 +22327,7 @@
     "c": "Added by this fork"
   },
   "ea2963a4c6c6632f": "Open fork features",
+  "d280a8c5928cd9d7": "用鼠标中键点击侧边栏中的会话，无需打开即可将其标为已搞定。",
   "86a7dfae8acd63d9": "Composer: Send and Go to Next Unread Thread",
   "ec45c39318f68167": "Thread: Next Unread",
   "009a1c2dadeb12e5": "Focus: Up",

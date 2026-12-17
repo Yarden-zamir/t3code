@@ -21114,6 +21114,7 @@
     ["idleMinutes"],
     " min d’inactivité"
   ],
+  "99244d59a682c51c": "Clore avec le clic du milieu",
   "d0e96f3fe761fab8": "API personnalisée",
   "8666717172688da8": "Vérification du statut du fournisseur",
   "e855a298a345f695": "En attente des détails d’installation et d’authentification du serveur.",
@@ -24010,6 +24011,7 @@
     "c": "Added by this fork"
   },
   "ea2963a4c6c6632f": "Open fork features",
+  "d280a8c5928cd9d7": "Dans la barre latérale, cliquez sur un fil avec le bouton du milieu pour le clore sans l’ouvrir.",
   "86a7dfae8acd63d9": "Composer: Send and Go to Next Unread Thread",
   "ec45c39318f68167": "Thread: Next Unread",
   "009a1c2dadeb12e5": "Focus: Up",

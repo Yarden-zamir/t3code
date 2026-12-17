@@ -154,6 +154,7 @@ import {
   type ThreadCardStatus,
   SIDEBAR_TOOLTIP_DELAY_MS,
 } from "./threadCardParts";
+import { middleClickSettleProps } from "./forkMiddleClickSettle";
 import { AppIcon } from "../AppIcon";
 import { useQuietThreadShell } from "../../state/entities";
 import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
@@ -940,7 +941,7 @@ export function ThreadTopStatusLabel(props: {
   );
 }
 
-type SidebarThreadRowProps = {
+export type SidebarThreadRowProps = {
   thread: SidebarThreadSummary;
   // "folder" is a one-line row inside a boring sidebar project folder;
   // "folder-multiline" adds the card's top and bottom line items under it.
@@ -1285,6 +1286,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     event.stopPropagation();
     onSettle(threadRef);
   };
+  const middleClickProps = middleClickSettleProps(props, canTriageThread, handleSettleClick);
   const handleActionPointerDown = (event: ReactPointerEvent) => {
     if (!event.isPrimary || event.button !== 0) return;
     event.stopPropagation();
@@ -2137,6 +2139,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   outline ? "ps-3" : inFolder && "ps-9",
                 )}
                 onClick={handleClick}
+                {...middleClickProps}
                 onPointerEnter={intentPrefetch.onPointerEnter}
                 onPointerLeave={intentPrefetch.onPointerLeave}
                 onPointerDown={intentPrefetch.onPointerDown}
@@ -2382,6 +2385,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               aria-busy={isRegeneratingTitle || undefined}
               className={rowSurfaceClassName}
               onClick={handleClick}
+              {...middleClickProps}
               onPointerEnter={intentPrefetch.onPointerEnter}
               onPointerLeave={intentPrefetch.onPointerLeave}
               onPointerDown={intentPrefetch.onPointerDown}

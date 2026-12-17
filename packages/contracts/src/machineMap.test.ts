@@ -203,6 +203,7 @@ const SHARED_ONLY_SETTINGS: Readonly<Record<SettingScope, ReadonlyArray<string>>
     "showSkillsInSlashMenu",
     "sideThreadOpenTarget",
     "sidebarFilters",
+    "sidebarMiddleClickToSettle",
     "sidebarProjectGroupingMode",
     "sidebarProjectGroupingOverrides",
     "sidebarProjectSortOrder",

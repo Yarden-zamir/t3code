@@ -250,6 +250,8 @@ export const ForkClientSettingsFields = {
    * tabs are the server setting `sidebarTabs`.
    */
   sidebarTabsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** Middle-click on the body of a sidebar thread row runs its Settle action. */
+  sidebarMiddleClickToSettle: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** Fork: a click on a tab with one thread opens that thread. */
   sidebarTabSingleThreadOpens: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
@@ -340,6 +342,7 @@ export const ForkClientSettingsPatchFields = {
   pullRequestFilters: Schema.optionalKey(Schema.Boolean),
   sidebarFilters: Schema.optionalKey(Schema.Array(SidebarFilter)),
   sidebarTabsEnabled: Schema.optionalKey(Schema.Boolean),
+  sidebarMiddleClickToSettle: Schema.optionalKey(Schema.Boolean),
   sidebarTabSingleThreadOpens: Schema.optionalKey(Schema.Boolean),
   keyboardFocusLevels: Schema.optionalKey(Schema.Boolean),
   focusLevelHighlight: Schema.optionalKey(Schema.Boolean),

@@ -492,6 +492,12 @@ Auto-settle skips a thread while a background command of its agent runs, for exa
 - **Works on:** server, for every provider that reports background commands. Manual settle still stops the session.
 - **Limits:** a command left running, such as a dev server, holds the thread until the session releases idle background work (`DEFAULT_MAX_IDLE_PIN_MS` in `apps/server/src/orchestration-v2/ProviderSessionManager.ts`). Revisit this if threads with dev servers stay unsettled too long.
 
+### Middle-click to settle
+
+Middle-click a thread in the sidebar to settle just that thread. If you settle another thread, the current conversation stays open. Settling the current thread follows the same navigation rules as the Settle button. Choose **Undo** to bring it back.
+
+On web and desktop, **Settings → General → Sidebar → Middle-click to settle** (`sidebarMiddleClickToSettle`, client setting) is on by default. The shortcut leaves buttons, links, settled threads and snoozed threads alone.
+
 ### Sidebar tabs
 
 Tabs under the sidebar search hold threads. A thread lives in one tab, so the tabs act like folders.

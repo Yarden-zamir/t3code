@@ -51,6 +51,7 @@ const FORK_PAGE_ROWS: Record<
   webPushEnabled: "web-push",
   pullRequestFilters: "pull-request-filters",
   sidebarFilters: { notListed: "The sidebar Filter menu sets it." },
+  sidebarMiddleClickToSettle: "sidebar-middle-click-settle",
   sidebarTabsEnabled: "sidebar-tabs",
   sidebarTabSingleThreadOpens: "sidebar-tab-single-thread",
   keyboardFocusLevels: "keyboard-focus-levels",

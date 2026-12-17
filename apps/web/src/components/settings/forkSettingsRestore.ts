@@ -48,6 +48,7 @@ const FORK_RESTORED_SETTINGS = [
   ["pullRequestWatchRemarkFilter", "Pull request watch remarks"],
   ["agentSessionImportWindowDays", "Session import window"],
   ["agentSessionImportMaxMessages", "Imported messages per session"],
+  ["sidebarMiddleClickToSettle", "Middle-click to settle"],
   ["sidebarTabsEnabled", "Sidebar tabs"],
   ["sidebarTabSingleThreadOpens", "Single-thread tabs"],
   ["worktreePathTemplate", "Worktree path template"],

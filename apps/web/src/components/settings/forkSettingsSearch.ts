@@ -2,6 +2,7 @@
  * Fork settings search items. `settingsSearch.ts` spreads each group at the place of its rows, so
  * search results keep their order and the upstream array keeps one line per group.
  */
+import { msg } from "gt-react";
 import type { SettingsSearchItem, SettingsSearchScope } from "./settingsSearch";
 
 /**
@@ -68,6 +69,12 @@ export const ORGANIZATION_ITEMS = [
     environmentOnly: true,
     requiresThreadAutoSettlement: true,
     searchTerms: ["settle background command bash wake typecheck test run killed"],
+  },
+  {
+    id: "sidebar-middle-click-settle",
+    title: msg("Middle-click to settle"),
+    to: "/settings/general",
+    searchTerms: ["sidebar thread mouse wheel middle click"],
   },
   {
     id: "sidebar-tabs",

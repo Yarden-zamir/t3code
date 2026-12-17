@@ -20995,6 +20995,7 @@
     ["idleMinutes"],
     " min de inactividad"
   ],
+  "99244d59a682c51c": "Resolver con el botón central",
   "d0e96f3fe761fab8": "Endpoint de API personalizado",
   "8666717172688da8": "Comprobando el estado del proveedor",
   "e855a298a345f695": "Esperando a que el servidor informe de los detalles de instalación y autenticación.",
@@ -23910,6 +23911,7 @@
     "c": "Added by this fork"
   },
   "ea2963a4c6c6632f": "Open fork features",
+  "d280a8c5928cd9d7": "Haz clic con el botón central en un hilo de la barra lateral para resolverlo sin abrirlo.",
   "86a7dfae8acd63d9": "Composer: Send and Go to Next Unread Thread",
   "ec45c39318f68167": "Thread: Next Unread",
   "009a1c2dadeb12e5": "Focus: Up",
