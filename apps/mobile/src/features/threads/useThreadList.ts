@@ -290,6 +290,7 @@ export function useThreadList(input: {
     expanded: input.settledShelfExpanded,
     // A search lists only matches, so the shelf would page forever; loaded pages stay.
     visibleCount: input.searchQuery.trim().length === 0 ? input.settledLimit : 0,
+    filtered: input.filterListThreads !== undefined,
   });
   const { isListed, unloadedCount } = olderSettledShelf;
   const inboxIsWorking = inbox.isWorking;

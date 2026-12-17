@@ -72,6 +72,41 @@ describe("threadSyncActivity", () => {
     }).pipe(Effect.scoped);
   });
 
+  it.effect("notifies immediately on user thread sync while ignoring warming threads", () => {
+    const controller = new AbortController();
+    return Effect.gen(function* () {
+      const activity = makeThreadSyncActivity();
+      const warming = yield* threadState("cached");
+      const opened = yield* threadState("cached");
+      let starts = 0;
+      const stop = activity.onUserSyncStart(() => {
+        starts += 1;
+      });
+      yield* Effect.addFinalizer(() => Effect.sync(stop));
+      yield* activity.follow(ENVIRONMENT, warming, () => false);
+      yield* activity.follow(OTHER_ENVIRONMENT, opened, () => true);
+
+      yield* SubscriptionRef.set(warming, value("synchronizing"));
+      expect(starts).toBe(0);
+      expect(activity.hasUserSync()).toBe(false);
+
+      yield* SubscriptionRef.set(opened, value("synchronizing"));
+      expect(starts).toBe(1);
+      expect(activity.hasUserSync()).toBe(true);
+
+      let userIdle = false;
+      void activity.whenNoUserThreadSynchronizes(controller.signal).then(() => (userIdle = true));
+      const flush = Effect.promise(() => Promise.resolve());
+      yield* flush;
+      expect(userIdle).toBe(false);
+
+      yield* SubscriptionRef.set(opened, value("live"));
+      yield* flush;
+      expect(activity.hasUserSync()).toBe(false);
+      expect(userIdle).toBe(true);
+    }).pipe(Effect.scoped);
+  });
+
   it.effect("keeps a warm-up mount out of the open thread timings", () =>
     Effect.gen(function* () {
       syncTimings.enable();

@@ -127,26 +127,64 @@ export const fetchWithRequestHeaders: typeof fetch = async (input, init) => {
 
 // React Native's WebSocket takes handshake headers as a third argument. The DOM
 // type this project compiles against does not declare it.
-const NativeWebSocket = WebSocket as unknown as new (
+type ReactNativeWebSocketConstructor = new (
   url: string,
   protocols: string | Array<string> | null,
   options: { readonly headers: Record<string, string> },
 ) => WebSocket;
 
-// Adds the headers of the URL origin. Limit: the iOS native socket takes no handshake headers,
-// so an origin with headers keeps the React Native socket without compression. Revisit when
-// the native module accepts headers.
+function normalizeWebSocketOptions(options?: Socket.WebSocketConstructorOptions): {
+  readonly protocols: string | Array<string> | undefined;
+  readonly headers: Record<string, string> | undefined;
+} {
+  if (options === undefined) return { protocols: undefined, headers: undefined };
+  if (typeof options === "string") return { protocols: options, headers: undefined };
+  if (Array.isArray(options)) return { protocols: [...options], headers: undefined };
+  const protocols =
+    options.protocols === undefined
+      ? undefined
+      : typeof options.protocols === "string"
+        ? options.protocols
+        : [...options.protocols];
+  const headers =
+    options.headers === undefined || Object.keys(options.headers).length === 0
+      ? undefined
+      : { ...options.headers };
+  return { protocols, headers };
+}
+
+/** Merges per-origin headers with per-call headers (caller wins case-insensitively). */
+export function mergeWebSocketHeaders(
+  originHeaders: Record<string, string> | undefined,
+  callHeaders: Record<string, string> | undefined,
+): Record<string, string> | undefined {
+  if (originHeaders === undefined) return callHeaders;
+  if (callHeaders === undefined) return originHeaders;
+  const callLower = new Set(Object.keys(callHeaders).map((name) => name.toLowerCase()));
+  const merged: Record<string, string> = {};
+  for (const [name, value] of Object.entries(originHeaders)) {
+    if (!callLower.has(name.toLowerCase())) merged[name] = value;
+  }
+  for (const [name, value] of Object.entries(callHeaders)) {
+    merged[name] = value;
+  }
+  return merged;
+}
+
+// Adds the headers of the URL origin and forwards caller-supplied handshake headers (such as
+// direct bearer auth on Android). Limit: the iOS native socket takes no handshake headers, so a
+// socket with headers keeps the React Native socket without compression until the native module
+// accepts headers.
 export const layerWebSocketConstructor = Layer.effect(
   Socket.WebSocketConstructor,
   Effect.gen(function* () {
     const construct = yield* Socket.WebSocketConstructor;
     return (url: string, options?: Socket.WebSocketConstructorOptions) => {
-      if (options !== undefined && typeof options !== "string" && !Array.isArray(options)) {
-        throw new TypeError("WebSocket client options are not supported on mobile.");
-      }
-      const headers = requestHeadersRecord(url);
-      if (headers === undefined) return construct(url, options);
-      return new NativeWebSocket(url, options ?? null, { headers });
+      const { protocols, headers: callHeaders } = normalizeWebSocketOptions(options);
+      const headers = mergeWebSocketHeaders(requestHeadersRecord(url), callHeaders);
+      if (headers === undefined) return construct(url, protocols);
+      const NativeWebSocket = globalThis.WebSocket as unknown as ReactNativeWebSocketConstructor;
+      return new NativeWebSocket(url, protocols ?? null, { headers });
     };
   }),
 ).pipe(Layer.provide(AppWebSocket.layer));

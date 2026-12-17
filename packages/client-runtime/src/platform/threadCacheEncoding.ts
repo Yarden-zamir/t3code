@@ -21,6 +21,16 @@ import {
 // Keep the full format for web/desktop; older clients discard compact records. 8 can hold
 // deferred-turn folds, which a client that reads only 6 would open as work-only folds.
 export const COMPACT_THREAD_CACHE_SCHEMA_VERSION = 8 as const;
+const READABLE_COMPACT_THREAD_CACHE_SCHEMA_VERSIONS = [
+  6,
+  COMPACT_THREAD_CACHE_SCHEMA_VERSION,
+] as const;
+
+/** Every schema version `decodeStoredThreadSnapshot` accepts, derived from the same codecs. */
+export const READABLE_THREAD_CACHE_SCHEMA_VERSIONS: ReadonlyArray<number> = [
+  ORCHESTRATION_THREAD_CACHE_SCHEMA_VERSION,
+  ...READABLE_COMPACT_THREAD_CACHE_SCHEMA_VERSIONS,
+];
 
 /**
  * A thread followed live keeps every item it streams, so its projection can grow
@@ -34,7 +44,7 @@ const WORK_SLICE_MS = 2;
 const StoredCompactThreadSnapshot = StoredOrchestrationThreadSnapshot.mapFields((fields) => ({
   ...fields,
   // 6 predates deferred-turn folds, so it still reads.
-  schemaVersion: Schema.Literals([6, COMPACT_THREAD_CACHE_SCHEMA_VERSION]),
+  schemaVersion: Schema.Literals(READABLE_COMPACT_THREAD_CACHE_SCHEMA_VERSIONS),
   snapshot: fields.snapshot.mapFields((snapshotFields) => ({
     ...snapshotFields,
     // Required metadata prevents partial compact records from masquerading as full ones.

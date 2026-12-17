@@ -190,6 +190,15 @@ export function unloadedOlderSettledCount(input: {
 }
 
 /**
+ * Maximum automatic pages per environment for a client-side filtered Settled shelf (such as
+ * sidebar tabs). Starts at 1 page and adds 1 page per "Show more" step instead of scanning the
+ * whole settled history trying to fill `visibleCount`.
+ */
+export function filteredOlderSettledPageCap(visibleCount: number): number {
+  return visibleCount <= 0 ? 0 : Math.ceil(visibleCount / OLDER_SETTLED_PAGE_SIZE);
+}
+
+/**
  * The pages each environment should read: while the shelf lists fewer than `visibleCount` rows,
  * one more for each environment whose frontier is the shelf's, once its pages have loaded. A
  * short page ends an environment's chain; counts can lag a backdated settle, so they do not gate.
@@ -199,6 +208,7 @@ export function wantedOlderSettledPages(input: {
   readonly environments: ReadonlyMap<EnvironmentId, OlderSettledShelfEnvironment>;
   readonly listedCount: number;
   readonly visibleCount: number;
+  readonly maxPagesPerEnvironment?: number;
 }): ReadonlyMap<EnvironmentId, number> {
   if (input.listedCount >= input.visibleCount) return input.requested;
   const frontier = settledShelfFrontier([...input.environments.values()]);
@@ -212,8 +222,12 @@ export function wantedOlderSettledPages(input: {
     ) {
       continue;
     }
+    const current = input.requested.get(environmentId) ?? 0;
+    if (input.maxPagesPerEnvironment !== undefined && current >= input.maxPagesPerEnvironment) {
+      continue;
+    }
     next ??= new Map(input.requested);
-    next.set(environmentId, (input.requested.get(environmentId) ?? 0) + 1);
+    next.set(environmentId, current + 1);
   }
   return next ?? input.requested;
 }

@@ -676,6 +676,7 @@ function useSidebarThreads(input: {
     }),
     expanded: settledShelfExpanded,
     visibleCount: settledVisibleCount,
+    filtered: sidebarTabs.enabled || listFilter.filters.length > 0,
   });
   const shelves = deriveThreadListShelves({
     workingThreads,
