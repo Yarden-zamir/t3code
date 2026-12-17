@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
+  filteredOlderSettledPageCap,
   isListedSettledThread,
   settledShelfFrontier,
   sortOlderSettledScopes,
@@ -27,6 +28,8 @@ export function useOlderSettledShelf(input: {
   readonly expanded: boolean;
   /** Rows the shelf shows; pages are read until it lists that many. */
   readonly visibleCount: number;
+  /** True when a client-side filter narrows listed rows; caps automatic pagination per host. */
+  readonly filtered?: boolean;
 }) {
   const scopes = sortOlderSettledScopes(input.scopes);
   const scopeKey = JSON.stringify(scopes);
@@ -64,6 +67,7 @@ export function useOlderSettledShelf(input: {
   return {
     environments: shelf,
     visibleCount: input.expanded ? input.visibleCount : 0,
+    filtered: input.filtered === true,
     pages,
     grow: (next: ReadonlyMap<EnvironmentId, number>) => setRequested({ scopeKey, pages: next }),
     isListed: (thread: EnvironmentThreadShell) => isListedSettledThread(thread.source, frontier),
@@ -93,6 +97,9 @@ export function useOlderSettledShelfGrowth(
     environments: shelf.environments,
     listedCount: listedSettledThreads.length,
     visibleCount: shelf.visibleCount,
+    ...(shelf.filtered
+      ? { maxPagesPerEnvironment: filteredOlderSettledPageCap(shelf.visibleCount) }
+      : {}),
   });
   const { grow, pages } = shelf;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- requests more older settled pages when the listed threads cannot fill the visible count

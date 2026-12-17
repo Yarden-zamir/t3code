@@ -79,9 +79,9 @@ Settings > About > Diagnostics > Sync timings, below the crash reports, shows ho
 
 Before, only a chat that was opened on the phone had cached messages. Now, when the chat list of an environment is live, the app loads recent chats into the same message cache. A chat that was never opened on the phone then shows its messages at once.
 
-- The app loads chats that the chat list shows: every unread chat and every chat that waits for your answer, then the 10 newest chats, at most 15 per environment. Child, delegated and hidden chats are left out. A chat with a running turn is left out, because the cache saves it only after the turn ends. Each chat loads the same latest window that an opened chat loads.
-- It loads one chat and one environment at a time, and only when no chat of that environment synchronizes. The open chat of that environment always comes first.
-- It skips a chat whose cache was saved after the chat last changed. It stops when the app goes to the background. It starts again when the app returns or when the chat list becomes live.
+- The app considers the top 5 non-settled chats per environment that the chat list shows: unread and waiting chats first, then the newest active chats. Child, delegated, hidden and settled chats are left out. A chat with a running turn is left out, because the cache saves it only after the turn ends. Each chat loads the same latest window that an opened chat loads.
+- It loads one chat and one environment at a time after a short settle delay, and only when no user-opened chat synchronizes. Opening a chat or losing the connection interrupts an in-flight warm-up immediately.
+- It checks every readable thread cache schema version and remembers each confirmed chat revision in memory, so schema upgrades, uncacheable large chats and unchanged snapshots do not re-warm on every reconnect. It stops when the app goes to the background and resumes when the app returns or the chat list becomes live.
 - **Setting:** server setting `mobileWarmRecentChats` (on by default). Mobile Settings > Fork > "Warm recent chats", or T3 Settings > Appearance > Mobile app. Agents use `kitshn op t3.set_setting`. When it is off for an environment, no warm-up runs there.
 - **Works on:** mobile.
 - **Limits:** each chat costs the server one thread snapshot and one subscription, the same as an opened chat. The cache check compares the phone clock with the server clock, so a phone clock that runs ahead can skip a chat that changed. That chat then loads when it opens, as before.

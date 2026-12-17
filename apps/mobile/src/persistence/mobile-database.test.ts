@@ -184,4 +184,18 @@ describe("offline pull request cache", () => {
       sqlite.close();
     }),
   );
+
+  it.effect("lists cache save times across every readable schema version", () =>
+    Effect.gen(function* () {
+      yield* Effect.promise(sqliteDatabase);
+      const database = yield* MobileDatabase.make;
+      yield* database.saveCache(environmentId, "thread", "t-legacy", 1, "old");
+      yield* database.saveCache(environmentId, "thread", "t-v6", 6, "compact-6");
+      yield* database.saveCache(environmentId, "thread", "t-v8", 8, "compact-8");
+
+      const saved = yield* database.listCacheSavedAt(environmentId, "thread", [5, 6, 8]);
+      expect([...saved.keys()].sort()).toEqual(["t-v6", "t-v8"]);
+      expect(yield* database.listCacheSavedAt(environmentId, "thread", [])).toEqual(new Map());
+    }),
+  );
 });

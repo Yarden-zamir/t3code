@@ -34,6 +34,7 @@ import type * as RpcSession from "../rpc/session.ts";
 import { EMPTY_SHELL_STATE, type EnvironmentShellState } from "./shell.ts";
 import {
   createOlderSettledThreadAtoms,
+  filteredOlderSettledPageCap,
   isListedSettledThread,
   settledShelfFrontier,
   unloadedOlderSettledCount,
@@ -195,6 +196,41 @@ describe("wantedOlderSettledPages", () => {
     expect(wanted({ requested, environments: one(full(before)), listed: 0, visible: 0 })).toBe(
       requested,
     );
+  });
+
+  it("caps automatic pagination per environment when filtered and advances on Show more", () => {
+    const one = (pages: OlderSettledPages) => new Map([[environmentId, { older, pages }]]);
+    expect(filteredOlderSettledPageCap(0)).toBe(0);
+    expect(filteredOlderSettledPageCap(10)).toBe(1);
+    expect(filteredOlderSettledPageCap(35)).toBe(2);
+
+    const first = wantedOlderSettledPages({
+      requested: new Map(),
+      environments: one(full(before)),
+      listedCount: 2,
+      visibleCount: 10,
+      maxPagesPerEnvironment: filteredOlderSettledPageCap(10),
+    });
+    expect(first).toEqual(new Map([[environmentId, 1]]));
+
+    // Sparse tab still has fewer than 10 matches after page 1: stop until Show more raises visibleCount.
+    const capped = wantedOlderSettledPages({
+      requested: first,
+      environments: one(full("2026-01-05T00:00:00.000Z")),
+      listedCount: 2,
+      visibleCount: 10,
+      maxPagesPerEnvironment: filteredOlderSettledPageCap(10),
+    });
+    expect(capped).toBe(first);
+
+    const afterShowMore = wantedOlderSettledPages({
+      requested: first,
+      environments: one(full("2026-01-05T00:00:00.000Z")),
+      listedCount: 2,
+      visibleCount: 35,
+      maxPagesPerEnvironment: filteredOlderSettledPageCap(35),
+    });
+    expect(afterShowMore).toEqual(new Map([[environmentId, 2]]));
   });
 });
 
