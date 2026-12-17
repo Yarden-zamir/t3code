@@ -45,8 +45,9 @@ export const FORK_DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   { key: "mod+alt+f", command: "sidebar.search", when: "!terminalFocus" },
   { key: "mod+alt+1", command: "focus.sidebar", when: "!terminalFocus" },
   { key: "mod+alt+2", command: "focus.timeline", when: "!terminalFocus" },
-  { key: "mod+alt+3", command: "focus.composer", when: "!terminalFocus" },
-  { key: "mod+alt+4", command: "focus.rightPanel", when: "!terminalFocus" },
+  // On macOS the usage page uses these keys for its periods, so they yield there.
+  { key: "mod+alt+3", command: "focus.composer", when: "!terminalFocus && !usagePageOpen" },
+  { key: "mod+alt+4", command: "focus.rightPanel", when: "!terminalFocus && !usagePageOpen" },
   // Wins over the upstream `projectSearch.toggle` key while the sidebar has focus.
   { key: "mod+shift+f", command: "sidebar.filter", when: "sidebarFocus" },
   ...SIDEBAR_TAB_JUMP_KEYBINDING_COMMANDS.map((command, index) => ({
