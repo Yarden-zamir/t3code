@@ -1,12 +1,22 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { RegistryContext } from "@effect/atom-react";
 import { type LegendListRef } from "@legendapp/list/react";
+import { DEFAULT_CLIENT_SETTINGS, EnvironmentId, MessageId } from "@t3tools/contracts";
+import {
+  compileResolvedKeybindingsConfig,
+  mergeWithDefaultKeybindings,
+} from "@t3tools/shared/keybindings";
+import { Atom, AtomRegistry } from "effect/reactivity";
 import { createRef, type ComponentProps } from "react";
-import { expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { expect, it, onTestFinished, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
 import { act, fakeTimers, render } from "../../../test/render";
+import { __setClientSettingsForTests } from "../../hooks/useSettings";
+import { primaryServerKeybindingsAtom } from "../../state/server";
+import { focusLevelContext, setFocusLevelsEnabled } from "../focusLevels/focusLevels";
+import { useFocusLevelShortcuts } from "../focusLevels/useFocusLevelShortcuts";
 import { MessagesTimeline } from "./MessagesTimeline";
 
 type TimelineProps = ComponentProps<typeof MessagesTimeline>;
@@ -51,12 +61,11 @@ function subagent(title: string, index: number) {
   } as unknown as TimelineProps["timelineEntries"][number];
 }
 
-it("keeps the next subagent row's title clear of a card opened at the top edge", async () => {
-  const container = document.createElement("div");
-  container.style.cssText = "height: 1200px; width: 900px; display: flex; flex-direction: column;";
-  await using screen = await render(
+function Timeline(
+  props: Pick<TimelineProps, "timelineEntries" | "onCiteAssistantText" | "getShortcutContext">,
+) {
+  return (
     <MessagesTimeline
-      timelineEntries={[subagent("Review implementation", 0), subagent("Check edge cases", 1)]}
       isWorking={false}
       listRef={createRef<LegendListRef | null>()}
       latestRun={null}
@@ -81,6 +90,17 @@ it("keeps the next subagent row's title clear of a card opened at the top edge",
       emptyPlaceholderInset={0}
       liveFollowEnabled
       onIsAtEndChange={() => {}}
+      {...props}
+    />
+  );
+}
+
+it("keeps the next subagent row's title clear of a card opened at the top edge", async () => {
+  const container = document.createElement("div");
+  container.style.cssText = "height: 1200px; width: 900px; display: flex; flex-direction: column;";
+  await using screen = await render(
+    <Timeline
+      timelineEntries={[subagent("Review implementation", 0), subagent("Check edge cases", 1)]}
     />,
     { container },
   );
@@ -106,4 +126,130 @@ it("keeps the next subagent row's title clear of a card opened at the top edge",
   await userEvent.hover(second.getByText("Check edge cases"));
   await act(() => vi.advanceTimersByTime(1));
   expect(second.element()).toHaveAttribute("data-popup-open");
+});
+
+function enableFocusLevels() {
+  __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, keyboardFocusLevels: true });
+  onTestFinished(() => {
+    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    setFocusLevelsEnabled(false);
+  });
+}
+
+function Reply({ onCite }: { onCite: NonNullable<TimelineProps["onCiteAssistantText"]> }) {
+  useFocusLevelShortcuts();
+  return (
+    <Timeline
+      timelineEntries={[
+        {
+          kind: "message",
+          id: "reply-row",
+          createdAt: CREATED_AT,
+          message: {
+            id: MessageId.make("reply"),
+            role: "assistant",
+            text: "Before **selected** after.",
+            runId: null,
+            createdAt: CREATED_AT,
+            updatedAt: CREATED_AT,
+            streaming: false,
+          },
+        },
+      ]}
+      onCiteAssistantText={onCite}
+      getShortcutContext={(target) => ({
+        ...focusLevelContext(target ?? null),
+        terminalFocus: false,
+        terminalOpen: false,
+        previewFocus: false,
+        previewOpen: false,
+        isWeb: true,
+        isDesktop: false,
+      })}
+    />
+  );
+}
+
+function timelineScroller(container: HTMLElement) {
+  return vi.waitFor(() => {
+    const node = container.querySelector<HTMLElement>("[data-timeline-scroller]");
+    if (!node) throw new Error("Timeline scroller not mounted");
+    return node;
+  });
+}
+
+it("cites the mouse selection with Enter while the reply has focus", async () => {
+  enableFocusLevels();
+  const onCite = vi.fn(() => true);
+  await using screen = await render(<Reply onCite={onCite} />);
+  const scroller = await timelineScroller(screen.container);
+  await screen.getByText("selected", { exact: true }).dblClick();
+  await expect
+    .element(page.getByRole("button", { name: "Cite selection in composer" }))
+    .toBeVisible();
+  const source = screen.container.querySelector("[data-assistant-citation-source]");
+  expect(source).toHaveFocus();
+  await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+  expect(onCite).not.toHaveBeenCalled();
+  await userEvent.keyboard("{Enter}");
+  expect(onCite).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ text: "selected" }),
+    expect.objectContaining({ source }),
+  );
+  expect(getSelection()?.isCollapsed).toBe(true);
+  scroller.focus();
+  expect(Array.from(CSS.highlights.get("timeline-cursor") ?? [], String).join("")).toContain(
+    "selected",
+  );
+});
+
+it("uses a rebound timeline cite shortcut and keeps the selection when the composer declines", async () => {
+  enableFocusLevels();
+  const keybindings = mergeWithDefaultKeybindings(
+    compileResolvedKeybindingsConfig([
+      {
+        key: "ctrl+enter",
+        command: "timeline.citeWithNote",
+        when: "timelineFocus && !editableFocus",
+      },
+    ]),
+  );
+  const registry = AtomRegistry.make({
+    initialValues: [Atom.initialValue(primaryServerKeybindingsAtom, keybindings)],
+  });
+  onTestFinished(() => registry.dispose());
+  const onCite = vi.fn(() => false);
+  await using screen = await render(
+    <RegistryContext value={registry}>
+      <Reply onCite={onCite} />
+    </RegistryContext>,
+  );
+  const scroller = await timelineScroller(screen.container);
+  const text = screen.getByText("selected", { exact: true });
+  await expect.element(text).toBeVisible();
+  scroller.focus();
+  getSelection()?.selectAllChildren(text.element());
+  const cite = page.getByRole("button", { name: "Cite selection in composer" });
+  await expect.element(cite).toBeVisible();
+  expect(scroller).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  expect(onCite).not.toHaveBeenCalled();
+  // Change the live range and press the rebound key before the toolbar refreshes.
+  const word = text.element().firstChild!;
+  getSelection()?.setBaseAndExtent(word, 0, word, 6);
+  scroller.dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: "Enter",
+      code: "Enter",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  expect(onCite).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ text: "select" }),
+    expect.objectContaining({ viewport: expect.any(HTMLElement) }),
+  );
+  expect(getSelection()?.toString()).toBe("select");
+  await expect.element(cite).toBeVisible();
 });
