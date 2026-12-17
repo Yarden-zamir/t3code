@@ -1,4 +1,9 @@
-import { type AssistantCitation, MessageId, type ScopedThreadRef } from "@t3tools/contracts";
+import {
+  ASSISTANT_CITATION_MAX_TEXT_LENGTH,
+  type AssistantCitation,
+  MessageId,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import type { LegendListRef } from "@legendapp/list/react";
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import {
@@ -493,38 +498,30 @@ export function TimelineCursor(props: {
       (withNote: boolean): FocusLevelCommandHandler =>
       (event) => {
         const { viewport, threadRef, onCite, citeButtonRef } = latest.current;
-        // A drag can focus the reply itself instead of the scroller. Give the toolbar its
-        // selection before the cursor adopts it, so a declined cite keeps the text selected.
+        // A drag can leave focus on the reply. The toolbar belongs to this timeline, but
+        // its snapshot may lag a selection change, so read the live range at keydown.
         const button = withNote ? citeButtonRef?.current : null;
-        const selection = button?.ownerDocument.getSelection();
-        if (
-          button &&
-          selection?.rangeCount === 1 &&
-          !selection.isCollapsed &&
-          viewport?.contains(selection.getRangeAt(0).commonAncestorContainer)
-        ) {
+        const selection = viewport?.ownerDocument.getSelection();
+        const live =
+          selection?.rangeCount === 1 && !selection.isCollapsed ? selection.getRangeAt(0) : null;
+        const hasToolbarSelection =
+          button && live && viewport?.contains(live.commonAncestorContainer);
+        if (hasToolbarSelection) {
           const target = event.target;
           if (
             !(target instanceof Element) ||
-            !viewport.contains(target) ||
+            !viewport?.contains(target) ||
             (target !== scroller() && !target.hasAttribute("data-assistant-citation-source")) ||
             button.dataset.assistantCiteAction !== "enabled" ||
             event.keyCode === 229 ||
             button.ownerDocument.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR)
-          ) {
+          )
             return false;
-          }
-          button.click();
-          return true;
-        }
-        if (!active()) return false;
-        // A mouse selection is cited exactly as selected; the cursor then continues from it.
-        const selected = freshSelection();
+        } else if (!active()) return false;
+        const selected = hasToolbarSelection ? live : freshSelection();
         const fromMouse = selected && !selected.collapsed ? selected : null;
-        const at = adoptSelection() ?? current();
-        // The unit of a mouse selection can be a whole message: revealing it moves the cited text,
-        // and the note card that points at it, out of view.
-        if (at) show(at, !fromMouse && !onScreen(at));
+        const at = fromMouse ? cursorAt(fromMouse) : (adoptSelection() ?? current());
+        if (at && !fromMouse) show(at, !onScreen(at));
         // On a control, Enter clicks it: a link opens, a section opens or closes, a button runs.
         const target = !fromMouse && at ? controlTarget(at) : null;
         if (target) {
@@ -539,6 +536,7 @@ export function TimelineCursor(props: {
           toastManager.add({ type: "warning", title: "Only assistant text can be cited" });
           return true;
         }
+        if (captured.selector.text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH) return true;
         const citation: AssistantCitation = {
           version: 1,
           ...threadRef,
@@ -550,6 +548,12 @@ export function TimelineCursor(props: {
           citation,
           withNote ? { source: captured.source, range: captured.range, viewport } : null,
         );
+        if (cited && fromMouse) {
+          cursor = at;
+          selectionMoved = false;
+          if (selection?.rangeCount === 1 && selection.getRangeAt(0) === live)
+            selection.removeAllRanges();
+        }
         // The composer takes focus on insert. A plain cite returns it, so the next part can be cited.
         if (cited && !withNote && node) {
           requestAnimationFrame(() =>

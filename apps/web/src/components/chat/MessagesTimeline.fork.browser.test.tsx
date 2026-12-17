@@ -182,7 +182,7 @@ it("cites the mouse selection with Enter while the reply has focus", async () =>
   enableFocusLevels();
   const onCite = vi.fn(() => true);
   await using screen = await render(<Reply onCite={onCite} />);
-  await timelineScroller(screen.container);
+  const scroller = await timelineScroller(screen.container);
   await screen.getByText("selected", { exact: true }).dblClick();
   await expect
     .element(page.getByRole("button", { name: "Cite selection in composer" }))
@@ -197,6 +197,10 @@ it("cites the mouse selection with Enter while the reply has focus", async () =>
     expect.objectContaining({ source }),
   );
   expect(getSelection()?.isCollapsed).toBe(true);
+  scroller.focus();
+  expect(Array.from(CSS.highlights.get("timeline-cursor") ?? [], String).join("")).toContain(
+    "selected",
+  );
 });
 
 it("uses a rebound timeline cite shortcut and keeps the selection when the composer declines", async () => {
@@ -230,8 +234,22 @@ it("uses a rebound timeline cite shortcut and keeps the selection when the compo
   expect(scroller).toHaveFocus();
   await userEvent.keyboard("{Enter}");
   expect(onCite).not.toHaveBeenCalled();
-  await userEvent.keyboard("{Control>}{Enter}{/Control}");
-  expect(onCite).toHaveBeenCalledTimes(1);
-  expect(getSelection()?.toString().trim()).toBe("selected");
+  // Change the live range and press the rebound key before the toolbar refreshes.
+  const word = text.element().firstChild!;
+  getSelection()?.setBaseAndExtent(word, 0, word, 6);
+  scroller.dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: "Enter",
+      code: "Enter",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  expect(onCite).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ text: "select" }),
+    expect.objectContaining({ viewport: expect.any(HTMLElement) }),
+  );
+  expect(getSelection()?.toString()).toBe("select");
   await expect.element(cite).toBeVisible();
 });
