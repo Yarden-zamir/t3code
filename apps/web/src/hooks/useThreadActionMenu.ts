@@ -174,7 +174,7 @@ export function useThreadActionMenu(input: {
         isRegeneratingTitle,
         isRunning: !threadRuntimeCanArchive(thread.runtime),
         forkArchiveBlock: forkMenuState.archiveBlock,
-        hasCompletedRun: canMarkLatestRunUnread(thread.latestRun),
+        hasCompletedRun: canMarkLatestRunUnread(thread.latestRun, thread.source),
         supports,
         snoozePresets,
         canShareWithGuest,
