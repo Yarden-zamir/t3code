@@ -245,7 +245,7 @@ const CreateThreadsTool = Tool.make("create_threads", {
 
 const ThreadListTool = Tool.make("t3_thread_list", {
   description:
-    "List threads newest first, in one project or with `allProjects`. Page with `cursor`. `environmentId`: a linked environment's threads, with `projectId`. Name those threads by title; their link opens here.",
+    "Newest first by project or `allProjects`. Page with `cursor`. `clientRequestId` finds your active launch (a miss may be in flight). `environmentId`: a linked environment's threads, with `projectId`. Name those threads by title; their link opens here.",
   parameters: OrchestratorMcpThreadListInput,
   success: OrchestratorMcpThreadListResult,
   failure: OrchestratorMcpFailure,

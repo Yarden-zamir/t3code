@@ -52,6 +52,7 @@ it.effect("reads each compare page once, and a second read of a release asks Git
           }),
         credential: () => Effect.die("unused"),
         appCredential: () => Effect.die("unused"),
+        withRepositoryAccount: (_input, effect) => effect,
       }),
     );
     const changelog = yield* ForkChangelog.make.pipe(Effect.provide(github));

@@ -30,7 +30,7 @@ import {
   shortcutKeyFromEvent,
 } from "../../keybindings";
 import { FOCUS_LEVELS_OFF } from "../focusLevels/focusLevels";
-import { getKeyboardLayoutMap } from "../../keyboardLayout";
+import { getKeyboardLayoutMap } from "@t3tools/shared/keyboardLayout";
 import { isMacPlatform } from "../../lib/utils";
 import { METRIC_OPTIONS, WINDOW_OPTIONS } from "../usage/usageShortcuts";
 

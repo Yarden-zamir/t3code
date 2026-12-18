@@ -18,11 +18,11 @@ import { Atom, AsyncResult } from "effect/reactivity";
 import type {
   GhosttyTerminalSurface,
   GhosttyTerminalSurfaceOptions,
-} from "~/terminal/ghostty/surface";
+} from "@t3tools/terminal-ghostty/surface";
 import { AppAtomRegistryProvider, appAtomRegistry } from "../rpc/atomRegistry";
 import { useRightPanelStore } from "../rightPanelStore";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
-import { extractTerminalLinks } from "../terminal-links";
+import { extractTerminalLinks } from "@t3tools/terminal-ghostty/links";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render } from "../../test/render";
@@ -120,11 +120,11 @@ const createFakeSurface = (options: GhosttyTerminalSurfaceOptions): object =>
         key === "then" ? undefined : key in target ? Reflect.get(target, key) : () => undefined,
     },
   );
-vi.mock("~/terminal/ghostty/surface", (importOriginal) => ({
+vi.mock("@t3tools/terminal-ghostty/surface", (importOriginal) => ({
   GhosttyTerminalSurface: {
     create: (mount: HTMLElement, options: GhosttyTerminalSurfaceOptions) => {
       if (fixture.realSurfaces) {
-        const surface = importOriginal<typeof import("~/terminal/ghostty/surface")>().then(
+        const surface = importOriginal<typeof import("@t3tools/terminal-ghostty/surface")>().then(
           ({ GhosttyTerminalSurface }) => GhosttyTerminalSurface.create(mount, options),
         );
         fixture.realSurfaces.push(surface);

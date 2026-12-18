@@ -1,3 +1,4 @@
+import "./composer-markdown-math";
 import type { ClientSettings } from "@t3tools/contracts/settings";
 import type {
   AssistantCitation,
@@ -5,6 +6,7 @@ import type {
   KeybindingCommand,
   ResolvedKeybindingsConfig,
 } from "@t3tools/contracts";
+import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
 import type { ComposerPathSearchTarget } from "@t3tools/client-runtime/state/threads";
 import {
   serializeAssistantCitation,
@@ -14,7 +16,7 @@ import { detectComposerTrigger, type ComposerTrigger } from "@t3tools/shared/com
 import {
   splitPromptIntoComposerSegments,
   type ComposerPromptSegment,
-} from "./composer-editor-mentions";
+} from "@t3tools/client-runtime/composer-editor/mentions";
 
 import { matchesKeybindingShortcutModifiers } from "@t3tools/shared/keybindings";
 import {
@@ -30,7 +32,7 @@ export {
   type ComposerTrigger,
   type ComposerTriggerKind,
 } from "@t3tools/shared/composerTrigger";
-export type ComposerSlashCommand = "model" | "side" | "btw" | "clear";
+export type ComposerSlashCommand = "model" | "side" | "btw" | "clear" | "fork";
 /** Fork: `nextUnread` sends like `background` on a thread, then opens the next unread thread. */
 export type ComposerSubmissionIntent =
   | "foreground"
@@ -55,16 +57,6 @@ export function isPathSuggestionCurrent(
 
 export function formatAssistantCitationForComposer(citation: AssistantCitation, comment = "") {
   return `${serializeAssistantCitation(withAssistantCitationComment(citation, comment))} `;
-}
-
-export function composerRequiresModifier(
-  sendShortcut: ClientSettings["sendShortcut"] | undefined,
-  prompt: string,
-) {
-  return (
-    sendShortcut === "mod-enter" ||
-    (sendShortcut === "mod-enter-multiline" && /[\r\n]/.test(prompt))
-  );
 }
 
 export function composerSubmissionIntentForKey(input: {

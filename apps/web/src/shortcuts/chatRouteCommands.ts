@@ -110,10 +110,11 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
     };
   };
   // Grouped like the sidebar, so the shortcut and the New thread button agree.
-  const readProjectGroups = () =>
+  const readProjectGroups = (excludedEnvironmentIds: ReadonlySet<EnvironmentId>) =>
     buildSidebarProjectSnapshots(
       {
         projects: readProjects(),
+        excludedEnvironmentIds,
         groupScratchProjects: true,
         settings: selectProjectGroupingSettings(getClientSettings()),
         primaryEnvironmentId: appAtomRegistry.get(primaryEnvironmentIdAtom),
@@ -142,7 +143,9 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
   const startNew =
     (kind: NewThreadKind): CommandHandler =>
     (event) => {
-      const groups = readProjectGroups();
+      const groups = readProjectGroups(
+        new Set(useUiStateStore.getState().sidebarExcludedEnvironmentIds),
+      );
       const settings = getClientSettings();
       const scopeKeys = resolveSidebarProjectScopeKeys({
         groups,

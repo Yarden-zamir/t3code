@@ -1205,7 +1205,14 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
           ...(settingsSecretLiteral(options.settings.serverPassword)
             ? { serverPassword: settingsSecretLiteral(options.settings.serverPassword) }
             : {}),
-          environment: withThreadCredential(options.environment, mcpSession),
+          // An external server keeps the environment it was started with.
+          environment: withThreadCredential(
+            {
+              ...options.environment,
+              ...ProviderAdapter.runtimePolicyEnvironment(input.runtimePolicy),
+            },
+            mcpSession,
+          ),
         });
         const broken = brokenVersionDetail({
           name: "OpenCode",

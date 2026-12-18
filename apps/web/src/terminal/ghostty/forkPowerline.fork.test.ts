@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { forkPowerlineText } from "./forkPowerline";
+import { forkPowerlineText } from "@t3tools/terminal-ghostty/forkPowerline";
 
 describe("forkPowerlineText", () => {
   it("leaves a space where the fork draws an outline or a half circle", () => {
