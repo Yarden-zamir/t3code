@@ -284,13 +284,14 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
             }),
           ),
     readFileString: (path) => {
-      const installRecord = isInstallRecord(path)
+      const marker = updateMarkerContents.get(path);
+      if (marker !== undefined) return Effect.succeed(marker);
+      const stored = isInstallRecord(path)
         ? (installRecords.get(path) ?? previousInstallRecord)
-        : undefined;
-      if (installRecord !== undefined) return Effect.succeed(installRecord);
-      if (path.endsWith("/settings.json")) {
-        return Effect.succeed(options.serverSettings ?? '{"blockBackgroundNetwork":false}');
-      }
+        : path.endsWith("/settings.json")
+          ? (options.serverSettings ?? '{"blockBackgroundNetwork":false}')
+          : undefined;
+      if (stored !== undefined) return Effect.succeed(stored);
       return path === "/missing/resources/package-type" && options.packageType !== undefined
         ? Effect.succeed(options.packageType)
         : Effect.fail(
