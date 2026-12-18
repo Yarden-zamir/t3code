@@ -269,7 +269,10 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
       yield* keybindings.syncDefaultKeybindingsOnStartup;
       const persisted = yield* readKeybindingsConfig(keybindingsConfigPath);
       assert.deepEqual(
-        persisted.filter((rule) => rule.key.endsWith("+tab")),
+        // Fork: its right panel tab defaults also use Ctrl+Tab, outside the terminal.
+        persisted.filter(
+          (rule) => rule.key.endsWith("+tab") && !rule.command.startsWith("rightPanel."),
+        ),
         [
           { key: "ctrl+tab", command: "thread.next", when: "isDesktop" },
           { key: "ctrl+shift+tab", command: "thread.previous", when: "isDesktop" },

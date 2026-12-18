@@ -67,6 +67,12 @@ it("restores Subagents when switching threads and shows each row's hover details
   using _environment = installFakeEnvironment([
     first,
     { ...parent, subagents: [agent, workflow] },
+    // A settled child whose thread is gone leaves the list, so the reviewer needs its thread.
+    {
+      ...threadWithHistory("reviewer-thread", 1),
+      title: reviewerTitle,
+      providerSubagentOf: parent.id,
+    },
     { ...threadWithHistory("logs", 1), providerSubagentOf: parent.id },
   ]);
   __setClientSettingsForTests({
