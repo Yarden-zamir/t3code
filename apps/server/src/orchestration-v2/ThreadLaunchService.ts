@@ -749,8 +749,8 @@ const make = Effect.gen(function* () {
     );
     // A worktree needs a Git repository. Scratch gives a worktree request (a stale composer mode,
     // an agent, a scheduled task, or a retry) its own folder. In another folder outside any
-    // repository, the request runs in the project folder, as the composer does, and the thread
-    // says so. Two such runs then share that folder.
+    // repository that tracks no Git folder, the request runs in the project folder, as the
+    // composer does, and the thread says so. Two such runs then share that folder.
     const scratchFolder =
       requested.workspaceStrategy.type === "worktree"
         ? yield* managedFolders
@@ -766,7 +766,11 @@ const make = Effect.gen(function* () {
       Option.isNone(scratchFolder) &&
       (yield* git
         .isOutsideRepository(project.workspaceRoot)
-        .pipe(Effect.mapError(mapError(requested, "provision-worktree", threadId))));
+        .pipe(Effect.mapError(mapError(requested, "provision-worktree", threadId)))) &&
+      // A folder of nested repositories gets a task folder of their worktrees, as upstream does.
+      (yield* taskFolders
+        .plan({ projectId: requested.projectId })
+        .pipe(Effect.mapError(mapError(requested, "provision-worktree", threadId)))) === null;
     if (draft && runsInProjectFolder)
       return yield* mapError(
         requested,
