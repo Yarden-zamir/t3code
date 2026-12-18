@@ -1,6 +1,7 @@
 import {
   CommandId,
   MessageId,
+  type RunId,
   type ThreadId,
   WorktreeMcpFailure,
   type WorktreeMcpHandoffInput,
@@ -33,12 +34,13 @@ export const actAsThread = (
 export const handoffFor = Effect.fn("ForkWorktreeHandoff.handoffFor")(function* (
   scope: McpInvocationContext.McpInvocationScope,
   input: WorktreeMcpHandoffInput,
+  activeRunId: RunId | null,
 ) {
   const service = yield* WorktreeMcpService.WorktreeMcpService;
   const target: ThreadId | undefined = input.threadId;
   // Without a calling thread, the upstream handoff refuses as before.
   if (target === undefined || scope.thread === undefined || target === scope.thread.threadId)
-    return yield* service.handoff(scope, input);
+    return yield* service.handoff(scope, input, activeRunId);
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const shell = yield* threads.getThreadShell(target).pipe(Effect.orElseSucceed(() => null));
   if (shell === null || shell.deletedAt !== null || shell.worktreePath === null)
@@ -50,6 +52,7 @@ export const handoffFor = Effect.fn("ForkWorktreeHandoff.handoffFor")(function* 
   const result = yield* service.handoff(
     actAsThread(scope, { threadId: shell.id, providerInstanceId: shell.providerInstanceId }),
     move,
+    null,
   );
   if (continuationPrompt === undefined) return result;
   // Sent by the calling agent, so its task binds and the caller wakes with the result.
@@ -80,8 +83,8 @@ export const handoffFor = Effect.fn("ForkWorktreeHandoff.handoffFor")(function* 
 /** The write checks of the other thread tools apply to `threadId`. */
 export const forkWorktreeHandoff = McpToolAccess.writesThreads(
   (input: WorktreeMcpHandoffInput) => [input.threadId],
-  (input: WorktreeMcpHandoffInput) =>
+  (input: WorktreeMcpHandoffInput, activeRunId) =>
     McpInvocationContext.McpInvocationContext.pipe(
-      Effect.flatMap((scope) => handoffFor(scope, input)),
+      Effect.flatMap((scope) => handoffFor(scope, input, activeRunId)),
     ),
 );

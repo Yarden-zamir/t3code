@@ -165,15 +165,17 @@ export function sortLogicalProjectsByRanks<
     .map(({ project }) => project);
 }
 
-export function useSidebarProjectGroups() {
-  return useSidebarProjectGroupSnapshots().projectGroups;
+export function useSidebarProjectGroups(excludedEnvironmentIds?: ReadonlySet<EnvironmentId>) {
+  return useSidebarProjectGroupSnapshots(excludedEnvironmentIds).projectGroups;
 }
 
 /**
  * Fork: also returns the groups before sorting. Their identity holds while threads stream, so the
  * sidebar owner filter keys stay stable.
  */
-export function useSidebarProjectGroupSnapshots() {
+export function useSidebarProjectGroupSnapshots(
+  excludedEnvironmentIds?: ReadonlySet<EnvironmentId>,
+) {
   const projects = useProjects();
   const projectOrder = useUiStateStore((store) => store.projectOrder);
   const sortOrder = useClientSettings((s) => s.sidebarProjectSortOrder);
@@ -197,6 +199,7 @@ export function useSidebarProjectGroupSnapshots() {
   const unsortedGroups = buildSidebarProjectSnapshots(
     {
       projects: sortOrder === "manual" ? orderedProjects : projects,
+      excludedEnvironmentIds,
       groupScratchProjects: true,
       settings: groupingSettings,
       primaryEnvironmentId,

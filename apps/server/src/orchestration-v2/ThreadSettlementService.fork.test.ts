@@ -168,6 +168,7 @@ it.effect("keeps a merged thread unsettled while its background command runs", (
         }),
         Layer.mock(PullRequestService.PullRequestService)({
           subscribeMerges: Effect.succeed(Stream.never),
+          pollsChecks: () => false,
         }),
         ServerSettings.layerTest({
           sidebarAutoSettleAfterDays: null,
@@ -251,6 +252,7 @@ it.effect("keeps the shell of a terminal thread open when it settles", () =>
         Layer.mock(GitManager.GitManager)({}),
         Layer.mock(PullRequestService.PullRequestService)({
           subscribeMerges: Effect.succeed(Stream.never),
+          pollsChecks: () => false,
         }),
         ServerSettings.layerTest({ sidebarAutoSettleAfterDays: null }),
         Layer.succeed(ServerActivation.ServerActivation, Deferred.await(activation)),
