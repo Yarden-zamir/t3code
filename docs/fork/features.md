@@ -321,11 +321,11 @@ Every agent runs as a child process of the T3 server, so an update, a crash or a
 
 ### Background work details
 
-Background work notifications name their tasks and output files. A status icon opens a details popover, and the links in a plain title open.
+Background work notifications name their tasks and output files. Clicking the status icon of a background work notification opens a details popover with the originating command or prompt and output file link, and markdown links in its description open. Live running background work uses upstream's inline **Details** panel.
 
 - **Setting:** client setting `backgroundWorkDetails` (on by default). Settings > General > Display > "Background work details".
 - **Works on:** web, desktop.
-- **Limits:** the mobile app shows only the upstream pending work. Revisit when mobile users need the task names and output files.
+- **Limits:** the mobile app shows only upstream pending work. Revisit when mobile users need notification task names and output files.
 
 ### Pull requests from origin
 
@@ -609,14 +609,6 @@ What New thread opens in the mobile app.
 - A connected environment wins over an offline one. Without a project, the draft opens on a connected environment when the remembered one is offline. With `last`, a last project on an offline environment keeps the project list while another environment is connected. With no connected environment, the remembered project opens.
 - **Limits:** `none` needs a server that offers threads without a project. Without one, and with `last` and no earlier new thread, the project list shows. The first thread without a project on a phone waits for the server to make that project.
 
-### Camera in the mobile composer
-
-The plus button of the mobile composer, the new thread draft and question answers offers "Take Photo" next to "Photo Library" and "Choose Files".
-
-- **Setting:** server setting `mobileComposerCamera` (off by default, because on a server without file attachments the plus button opens a menu instead of the photo library). Settings > Appearance > Mobile app. In the mobile Settings: Threads, or Fork.
-- **Works on:** mobile.
-- **Limits:** photos only, because the app asks for no microphone access. Revisit if video from the camera is needed.
-
 ### Android assistant panel
 
 T3 Code can be the Android digital assistant. The assistant button opens a panel over the current app. The panel attaches the screenshot and the screen text, takes typed or spoken text, and starts a new thread or adds the message to an existing thread. The title of the panel opens a picker with a search, the recent threads and the projects. With more than one machine, a machine icon opens the machine list, and the picker then shows the threads and projects of that machine. "Ask T3 Code" in the Android share sheet opens the same panel with the shared text or image. Context pills show the context: the shared item, the screenshot, the screen text, the text selected on screen, the page link, the clipboard, and, when turned on in Settings > Voice, the newest photo of the last 15 minutes and the last known location. A tap attaches a pill or leaves it out; a hold opens it to read and edit the text, or to crop and draw on an image. The "+" pill comes first and adds photos, a camera photo, files (when the server takes uploads), and the newest photo or the location for one press. The arrow on top of the panel, tapped or dragged up, continues in the app: a thread gets the text and the attachments in its composer, and a new thread opens its draft screen. After sending, the panel can show the replies to its messages and send follow-ups to the same thread. The screen text pill is named after what the screen shows (video, chat, music, page, home screen, or the app), from the link, the structured data and the clip that the app reports (`apps/mobile/src/features/assistant/screenSubject.ts`). App categories and window titles are not used, because phones report them wrong. On a Chrome page, the screen text is the whole page from Chrome's page content provider, which Chrome opens to the default assistant for 60 seconds. A video link opens at the reported position. A glow along the screen edges replaces a dim layer, so the app under the panel stays readable. Text that was not sent comes back when the panel opens again within a minute.
@@ -629,13 +621,13 @@ T3 Code can be the Android digital assistant. The assistant button opens a panel
 
 ### Read aloud on mobile
 
-A read-aloud button next to copy and fork on each reply. Holding it reads every new reply of that thread aloud, until it is held again.
+Extends upstream Read Aloud on mobile: holding a reply's read-aloud button reads every new reply of that thread aloud until it is held again, and the Android assistant panel can read the first reply to a sent message aloud. Playback, voice, speed, highlighting and the player bar all use upstream's read-aloud engine (`Settings > Voice`).
 
-- **Setting:** phone-local preferences under `voice`, in Settings > Voice of the mobile app: the read-aloud button (on by default), the threads that read new replies, and the speech rate.
+- **Setting:** configure voice, provider and speed in upstream `Settings > Voice`. Fork phone-local preferences under `voice` (`Settings > Fork > Assistant`) store `readAloudThreads` (and offer a button to stop reading all auto-read threads) and `assistantSpeakFirstReply`.
 - **Works on:** mobile.
-- The text is cleaned for speech: a code block becomes "Code block.", and markup characters are dropped.
+- If upstream Read Aloud is set to Off while an auto-read thread or assistant first-reply fires, it falls back to system voices so the subscribed action still speaks.
 - Only replies of runs that complete after the thread starts to read aloud count, so a thread never reads its history.
-- **Limits:** replies are read only while the app or the assistant panel is on screen, because Android pauses JS timers in the background. Revisit if users ask for replies with the screen off: that needs a native player driven by the agent push notification.
+- **Limits:** auto-read triggers only while the app or the assistant panel is on screen, because Android pauses JS timers in the background. Revisit if users ask for new replies to start with the screen off: that needs a native player driven by the agent push notification.
 
 ### Issue links from pull request titles
 
@@ -876,7 +868,6 @@ With `mobilePublishedThemes` on, the mobile app uses the themes that its servers
 - Fonts: the app bundles Bricolage Grotesque and JetBrains Mono. A theme font with one of these names replaces the stock font.
 - Canvas: `dots` and `grid` show behind the thread feed.
 - **Limits:**
-  - A theme that lists only `canvas` and `accent` gets only those two colors, because the palette generator lives in `apps/web/src/themePalette.ts`. Revisit when such a theme is in use on a phone, or when upstream moves the generator to `packages/shared`.
   - A pixel radius class that upstream adds later keeps its size under a theme until `fork-theme.css` gets a rule for it.
   - Other fonts keep the stock font. The composer takes the `sans` font, and the terminal and diff views keep the platform monospace font.
   - `noise`, user CSS and icons have no mobile form. The text of the Android buttons keeps the system font.

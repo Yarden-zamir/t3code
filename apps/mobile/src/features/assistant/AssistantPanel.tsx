@@ -65,7 +65,7 @@ import { useVoicePreferences } from "../../state/voice-preferences";
 import { CloudAuthProvider } from "../cloud/CloudAuthProvider";
 import { AppearancePreferencesProvider } from "../settings/appearance/AppearancePreferencesProvider";
 import { NewTaskFlowProvider, useNewTaskFlow } from "../threads/new-task-flow-provider";
-import { readingAloudIdAtom, stopReadingAloud } from "../read-aloud/readAloud";
+import { readAloudController } from "../read-aloud/playback";
 import {
   armNextReply,
   cancelNextReply,
@@ -292,7 +292,10 @@ function AssistantPanel(props: { readonly capture: AssistantCapture | null }) {
   const voice = useVoicePreferences();
   const { connectedEnvironments } = useRemoteConnectionStatus();
   const queuedMessages = useThreadOutboxMessages();
-  const readingId = useAtomValue(readingAloudIdAtom);
+  const readAloudState = useSyncExternalStore(
+    readAloudController.subscribe,
+    readAloudController.getSnapshot,
+  );
   const threads = useNavigationThreadShells();
   const [restored] = useState(recentUnsentDraft);
   const [text, setText] = useState(restored?.text ?? "");
@@ -409,15 +412,22 @@ function AssistantPanel(props: { readonly capture: AssistantCapture | null }) {
   const sendingThread = phase.type === "sending" ? phase.threadRef : null;
   const delivered = phase.type === "sending" && !outboxMessageIds.has(phase.messageId);
   const readsReply = voice.assistantSpeakFirstReply && afterSend !== "openThread";
+  const isReadingReply =
+    sendingThread !== null &&
+    readAloudState.id?.startsWith(`${sendingThread.environmentId}:${sendingThread.threadId}:`) ===
+      true &&
+    (readAloudState.status === "loading" ||
+      readAloudState.status === "playing" ||
+      readAloudState.status === "paused");
   const waitsForReply = useWaitsForNextReply(readsReply ? sendingThread : null);
   const afterDelivery: "open" | "wait" | "read" | "stay" | "close" | null = !delivered
     ? null
     : afterSend === "openThread"
       ? "open"
-      : readsReply && waitsForReply
-        ? "wait"
-        : readsReply && readingId !== null
-          ? "read"
+      : readsReply && isReadingReply
+        ? "read"
+        : readsReply && waitsForReply
+          ? "wait"
           : afterSend === "stay"
             ? "stay"
             : "close";
@@ -1050,7 +1060,7 @@ function AssistantPanel(props: { readonly capture: AssistantCapture | null }) {
               <IconButton
                 accessibilityLabel="Stop reading aloud"
                 icon="stop.fill"
-                onPress={stopReadingAloud}
+                onPress={readAloudController.stop}
               />
             ) : null}
             <IconButton

@@ -605,11 +605,6 @@ export const ForkServerSettingsFields = {
     Schema.withDecodingDefault(Effect.succeed("picker")),
   ),
   /**
-   * Fork: the plus button of the mobile composer offers "Take Photo". Off by default, because it
-   * turns the plus button into a menu on a server without file attachments.
-   */
-  mobileComposerCamera: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
-  /**
    * Fork: the long-press menu of a mobile message offers Pin and Unpin (`pinnedMessages`). A
    * server setting, because the mobile app has no fork client settings.
    */
@@ -670,7 +665,6 @@ export const ForkServerSettingsPatchFields = {
   previewLocalServerGroups: Schema.optionalKey(Schema.Boolean),
   mobilePublishedThemes: Schema.optionalKey(Schema.Boolean),
   mobileNewThreadProject: Schema.optionalKey(MobileNewThreadProject),
-  mobileComposerCamera: Schema.optionalKey(Schema.Boolean),
   mobileMessagePins: Schema.optionalKey(Schema.Boolean),
   mobileSidebarTabs: Schema.optionalKey(Schema.Boolean),
   mobileWarmRecentChats: Schema.optionalKey(Schema.Boolean),

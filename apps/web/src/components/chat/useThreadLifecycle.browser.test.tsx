@@ -120,7 +120,6 @@ function RestoreBranchHarness(props: {
     limitRecoveryHoldsSnooze: false,
     activeLatestRun: null as never,
     activeProjectCwd: "/repo",
-    gitCwd: null,
     serverConfig: props.shell ? ({} as never) : null,
     runtimeMode: "full-access" as never,
     isWorking: false,

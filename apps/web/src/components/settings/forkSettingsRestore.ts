@@ -33,7 +33,6 @@ const FORK_RESTORED_SETTINGS = [
   ["previewLocalServerGroups", "All local servers in the browser"],
   ["mobilePublishedThemes", "Themes on mobile"],
   ["mobileNewThreadProject", "New thread on mobile"],
-  ["mobileComposerCamera", "Camera on mobile"],
   ["mobileMessagePins", "Message pins on mobile"],
   ["mobileSidebarTabs", "Sidebar tabs on mobile"],
   ["mobileWarmRecentChats", "Warm recent chats on mobile"],

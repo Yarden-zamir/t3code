@@ -179,7 +179,6 @@ const FORK_SETTING_GROUPS = [
       { ids: ["sidebar-tabs", "sidebar-tab-single-thread"], place: "general-sidebar" },
       { ids: ["message-pins"], place: "general-display" },
       { ids: ["mobile-new-thread-project"], place: "appearance-mobile-app" },
-      { ids: ["mobile-composer-camera"], place: "appearance-mobile-app" },
       { ids: ["mobile-message-pins"], place: "appearance-mobile-app" },
       { ids: ["mobile-sidebar-tabs"], place: "appearance-mobile-app" },
       { ids: ["mobile-warm-recent-chats"], place: "appearance-mobile-app" },

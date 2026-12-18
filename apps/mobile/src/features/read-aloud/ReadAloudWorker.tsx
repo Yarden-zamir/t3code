@@ -7,8 +7,9 @@ import { createSingletonHost } from "../../lib/singletonHost";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentThreadDetails } from "../../state/threads";
 import { useVoicePreferences } from "../../state/voice-preferences";
-import { readAloud } from "./readAloud";
+import { readAloudController } from "./playback";
 import { replyToSpeak } from "./replyToSpeak";
+import { useReadAloudSettings } from "./useReadAloudSettings";
 
 interface ReadNextReply {
   readonly threadRef: ScopedThreadRef;
@@ -49,9 +50,13 @@ export function armNextReply(threadRef: ScopedThreadRef): void {
 }
 
 /** Drops a pending request, or the one that was just read. */
-export function cancelNextReply(threadRef: ScopedThreadRef): void {
+export function cancelNextReply(threadRef: ScopedThreadRef, userMessageId?: MessageId): void {
   appAtomRegistry.update(readNextReplyAtom, (current) =>
-    current.filter((entry) => !sameThread(entry.threadRef, threadRef)),
+    current.filter(
+      (entry) =>
+        !sameThread(entry.threadRef, threadRef) ||
+        (userMessageId !== undefined && entry.userMessageId !== userMessageId),
+    ),
   );
 }
 
@@ -107,7 +112,7 @@ function ThreadReplyReader(props: {
   readonly userMessageId: MessageId | null;
 }) {
   const thread = useAtomValue(environmentThreadDetails.threadAtom(props.threadRef));
-  const { readAloudRate } = useVoicePreferences();
+  const readAloudSettings = useReadAloudSettings();
   const [mountedAt] = useState(() => Date.now());
   const handledRunIds = useRef(new Set<RunId>());
   const readNewReply = useEffectEvent((current: typeof thread) => {
@@ -122,10 +127,20 @@ function ThreadReplyReader(props: {
     });
     for (const runId of result.settledRunIds) handledRunIds.current.add(runId);
     if (result.reply) {
-      readAloud({ id: result.reply.messageId, markdown: result.reply.text, rate: readAloudRate });
-    }
-    if (props.userMessageId !== null && result.settledRunIds.length > 0) {
-      cancelNextReply(props.threadRef);
+      const effectiveSettings =
+        readAloudSettings.provider === "off"
+          ? { ...readAloudSettings, provider: "system" as const }
+          : readAloudSettings;
+      const readAloudId = `${props.threadRef.environmentId}:${props.threadRef.threadId}:${result.reply.messageId}`;
+      const playback = readAloudController.start(readAloudId, result.reply.text, effectiveSettings);
+      // Keep the one-shot watch alive until playback settles so async speech setup cannot leave a
+      // gap where neither waiting nor playing is true.
+      if (props.userMessageId !== null) {
+        const messageId = props.userMessageId;
+        void playback.finally(() => cancelNextReply(props.threadRef, messageId));
+      }
+    } else if (props.userMessageId !== null && result.settledRunIds.length > 0) {
+      cancelNextReply(props.threadRef, props.userMessageId);
     }
   });
   useEffect(() => {

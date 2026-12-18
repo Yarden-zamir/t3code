@@ -36,7 +36,6 @@ import { KeybindingSyncSettingsRow } from "./KeybindingSyncSettingsRow";
 import { KitshnMcpOAuthAddressSettingsRow } from "./KitshnMcpOAuthAddressSettingsRow";
 import { MachineMapSettingsRows } from "./MachineMapSettingsRows";
 import {
-  MobileComposerCameraSettingsRow,
   MobileMessagePinsSettingsRow,
   MobileNewThreadProjectSettingsRow,
   MobilePublishedThemesSettingsRow,
@@ -124,7 +123,6 @@ export const FORK_SETTING_ROWS: Readonly<Record<ForkSettingRowId, ComponentType>
   "keybinding-sync": KeybindingSyncSettingsRow,
   "mobile-published-themes": MobilePublishedThemesSettingsRow,
   "mobile-new-thread-project": MobileNewThreadProjectSettingsRow,
-  "mobile-composer-camera": MobileComposerCameraSettingsRow,
   "mobile-message-pins": MobileMessagePinsSettingsRow,
   "mobile-sidebar-tabs": MobileSidebarTabsSettingsRow,
   "mobile-warm-recent-chats": MobileWarmRecentChatsSettingsRow,

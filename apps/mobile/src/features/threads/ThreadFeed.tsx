@@ -252,8 +252,6 @@ import {
 } from "../../lib/videoPreviewSource";
 import { CopyTextButton } from "./CopyTextButton";
 import { ForkMessageCopyButton } from "./ForkMessageCopyButton";
-// Fork: read aloud, next to copy and fork.
-import { ForkReadAloudButton } from "../read-aloud/ForkReadAloudButton";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { useBarInset, useContentTopInset } from "../../components/ui/useBarInset";
 import {
@@ -2185,13 +2183,6 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
             buttonSize={props.replyActionSize.button}
             iconSize={props.replyActionSize.icon}
           />
-          <ForkReadAloudButton
-            environmentId={props.environmentId}
-            threadId={props.threadId}
-            messageId={message.id}
-            text={renderedText}
-            tintColor={iconSubtleColor}
-          />
           <AssistantShareButton
             text={renderedText}
             iconColor={iconSubtleColor}
@@ -2213,6 +2204,8 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
             text={renderedText}
             buttonSize={props.replyActionSize.button}
             iconSize={props.replyActionSize.icon}
+            environmentId={props.environmentId}
+            threadId={props.threadId}
           />
           <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
             {props.formatMessageTime(message.updatedAt)}

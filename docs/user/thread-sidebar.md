@@ -4,9 +4,9 @@ Use a separate thread for each task. Choose **New worktree** when a task needs i
 
 ## Filter the thread list
 
-On web and desktop, open **Projects** beside Search. If you have multiple environments, expand **All environments** and uncheck the ones you want to hide. This also hides their drafts and search results. Check **All environments** to show everything again.
+On web and desktop, open **Filter** beside Search to filter the thread list by **Machine**, **Project**, **Status**, **Provider**, **Git**, or **Pull request**. Choose **is** or **is not** on a filter to include or exclude values, and combine multiple filters as needed.
 
-The app remembers your choices on this device. New environments appear by default. If you hide the last environment that contains your selected project, the filter switches to **All projects**. If you uncheck every environment, the app remembers the project and restores it when you select an environment that contains it.
+The app remembers your active filters on this device. Clear individual filter chips or choose **Reset** to show everything again.
 
 ## Start a thread
 

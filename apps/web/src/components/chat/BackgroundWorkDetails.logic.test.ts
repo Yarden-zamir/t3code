@@ -10,7 +10,6 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   backgroundWorkFromNotification,
-  backgroundWorkFromPendingTask,
   linksOnlyMarkdown,
   resolveBackgroundWorkDetails,
 } from "./BackgroundWorkDetails.logic.ts";
@@ -62,12 +61,15 @@ const shellCall: OrchestrationV2TurnItem = {
 const turnItems = [monitorCall, shellCall];
 
 describe("resolveBackgroundWorkDetails", () => {
-  it("finds a running monitor's command through the task id its tool call returned", () => {
-    const details = resolveBackgroundWorkDetails(
-      turnItems,
-      backgroundWorkFromPendingTask({ taskId: "bmonitor", kind: "monitor" }),
-    );
-    expect(details).toEqual({
+  it("finds a monitor's command through the task id its tool call returned", () => {
+    const [work] =
+      backgroundWorkFromNotification({
+        source: { kind: "monitor" },
+        outcome: "completed",
+        summary: "Monitor finished",
+        tasks: [{ taskId: "bmonitor" }],
+      }) ?? [];
+    expect(work && resolveBackgroundWorkDetails(turnItems, work)).toEqual({
       kind: "monitor",
       description: "Wait for the live build",
       definition: "until [ -s ready ]; do sleep 5; done",
@@ -92,37 +94,17 @@ describe("resolveBackgroundWorkDetails", () => {
     });
   });
 
-  it("shows a running background shell's command from its pending task", () => {
-    const pending = backgroundWorkFromPendingTask({
-      taskId: "bshell",
-      kind: "command",
-      description: "Wait for the sweep",
-      command: "until grep -q done sweep.log; do sleep 60; done",
-      nativeItemId: "toolu_not_loaded",
-    });
-    expect(resolveBackgroundWorkDetails([], pending).definition).toBe(
-      "until grep -q done sweep.log; do sleep 60; done",
-    );
-    expect(
-      resolveBackgroundWorkDetails(
-        turnItems,
-        backgroundWorkFromPendingTask({
-          taskId: "bshell",
-          kind: "command",
-          nativeItemId: "toolu_shell",
-        }),
-      ),
-    ).toMatchObject({ definition: "pnpm dev" });
-  });
-
   it("knows only the kind when the start of the work is unknown", () => {
-    const details = resolveBackgroundWorkDetails(
-      turnItems,
-      backgroundWorkFromPendingTask({ taskId: "bother", kind: "command", description: "Sleep" }),
-    );
-    expect(details).toEqual({
+    const [work] =
+      backgroundWorkFromNotification({
+        source: { kind: "command" },
+        outcome: "completed",
+        summary: "Command finished",
+        tasks: [{ taskId: "bother" }],
+      }) ?? [];
+    expect(work && resolveBackgroundWorkDetails(turnItems, work)).toEqual({
       kind: "command",
-      description: "Sleep",
+      description: undefined,
       definition: undefined,
       outputFile: undefined,
     });

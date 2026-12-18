@@ -135,13 +135,6 @@ export const APPEARANCE_ITEMS = [
     environmentOnly: true,
   },
   {
-    id: "mobile-composer-camera",
-    title: "Camera on mobile",
-    to: "/settings/appearance",
-    searchTerms: ["mobile phone android app camera photo take picture composer attachment plus"],
-    environmentOnly: true,
-  },
-  {
     id: "mobile-message-pins",
     title: "Message pins on mobile",
     to: "/settings/appearance",

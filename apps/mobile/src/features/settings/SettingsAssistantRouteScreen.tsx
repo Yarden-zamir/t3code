@@ -11,12 +11,10 @@ import { assistantNative } from "../../native/assistant";
 import { NativeStackScreenOptions } from "../../native/StackHeader";
 import {
   ASSISTANT_GLOW_SECONDS,
-  READ_ALOUD_RATES,
   type AssistantAfterSend,
   type AssistantGlowSeconds,
   type AssistantInputMode,
   type AssistantTarget,
-  type ReadAloudRate,
 } from "../../persistence/forkVoicePreferences";
 import { useProject } from "../../state/entities";
 import { useUpdateVoicePreferences, useVoicePreferences } from "../../state/voice-preferences";
@@ -80,17 +78,9 @@ const PHOTO_PERMISSION =
     ? PermissionsAndroid.PERMISSIONS.READ_MEDIA_IMAGES
     : PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE;
 
-const RATE_LABELS: Record<ReadAloudRate, string> = {
-  0.75: "Slow",
-  1: "Normal",
-  1.25: "Fast",
-  1.5: "Faster",
-  2: "Fastest",
-};
-
 /**
- * Fork: the Android assistant panel and read aloud. Every value is local to this phone. Upstream
- * "Voice" is dictation, so this page is "Assistant".
+ * Fork: the Android assistant panel and auto-read threads. Every value is local to this phone.
+ * Voice and speed settings live in Settings → Voice.
  */
 export function SettingsAssistantRouteScreen() {
   const navigation = useNavigation();
@@ -264,11 +254,11 @@ export function SettingsAssistantRouteScreen() {
         ) : null}
 
         <SettingsSection title="Read aloud">
-          <SettingsSwitchRow
-            label="Read-aloud button on replies"
-            subtitle="Tap it to hear a reply. Hold it to hear every new reply of that thread."
-            value={voice.readAloudButton}
-            onValueChange={(value) => updateVoice({ readAloudButton: value })}
+          <SettingsRow
+            icon="speaker.wave.2"
+            label="Voice and speed"
+            value="Voice settings"
+            target="SettingsVoice"
           />
           {voice.readAloudThreads.length > 0 ? (
             <SettingsActionRow
@@ -278,20 +268,9 @@ export function SettingsAssistantRouteScreen() {
             />
           ) : null}
         </SettingsSection>
-        <SettingsSection title="Speech rate">
-          {READ_ALOUD_RATES.map((rate, index) => (
-            <SettingsChoiceRow
-              key={rate}
-              label={RATE_LABELS[rate]}
-              description={`${rate}×`}
-              selected={voice.readAloudRate === rate}
-              separated={index > 0}
-              onPress={() => updateVoice({ readAloudRate: rate })}
-            />
-          ))}
-        </SettingsSection>
         <Text className="px-2 text-sm text-foreground-muted">
-          Replies are read only while the app or the assistant panel is on screen.
+          Hold a reply&apos;s read-aloud button to read every new reply of that thread. Replies are
+          read only while the app or the assistant panel is on screen.
         </Text>
       </ScrollView>
     </View>

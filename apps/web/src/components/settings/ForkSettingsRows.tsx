@@ -258,7 +258,7 @@ export function BackgroundWorkDetailsSettingsRow() {
   return (
     <SettingsRow
       {...searchableSetting("background-work-details")}
-      description="Click the status icon of a monitor, background command, or background agent to see its command and output file. Links in their descriptions open."
+      description="Click the status icon of a background work notification to see its command and output file. Links in notification descriptions open."
       resetAction={
         settings.backgroundWorkDetails !== DEFAULT_UNIFIED_SETTINGS.backgroundWorkDetails ? (
           <SettingResetButton
