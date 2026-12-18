@@ -4,9 +4,9 @@ Use a separate thread for each task. Choose **New worktree** when a task needs i
 
 ## Filter the thread list
 
-On web and desktop, open **Filter** beside Search to filter the thread list by **Machine**, **Project**, **Status**, **Provider**, **Git**, or **Pull request**. Choose **is** or **is not** on a filter to include or exclude values, and combine multiple filters as needed.
+On web and desktop, open the **Filter** button in the sidebar header (`mod+shift+f`) to narrow the thread list by **Project**, **Machine**, **Model**, **Branch**, or **Owner** (when Pull request filters are enabled).
 
-The app remembers your active filters on this device. Clear individual filter chips or choose **Reset** to show everything again.
+Each field offers **Show only** and **Hide**. Click a chip's **is** / **is not** label to flip it, click **×** to remove one chip, or choose **Clear all** when two or more chips are active. The project filter is remembered per device; the other filters are saved in client settings.
 
 ## Start a thread
 

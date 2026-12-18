@@ -1,5 +1,5 @@
 import { useNavigation } from "@react-navigation/native";
-import { ProjectId } from "@t3tools/contracts";
+import { ProjectId, READ_ALOUD_LABELS } from "@t3tools/contracts";
 import { PermissionsAndroid, Platform, View, type Permission } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -18,6 +18,7 @@ import {
 } from "../../persistence/forkVoicePreferences";
 import { useProject } from "../../state/entities";
 import { useUpdateVoicePreferences, useVoicePreferences } from "../../state/voice-preferences";
+import { useReadAloudSettings } from "../read-aloud/useReadAloudSettings";
 import { SettingsActionRow } from "./components/SettingsActionRow";
 import { SettingsChoiceRow } from "./components/SettingsChoiceRow";
 import { SettingsRow } from "./components/SettingsRow";
@@ -87,6 +88,7 @@ export function SettingsAssistantRouteScreen() {
   const insets = useSafeAreaInsets();
   const voice = useVoicePreferences();
   const updateVoice = useUpdateVoicePreferences();
+  const readAloudSettings = useReadAloudSettings();
   // Turning a pill on asks for its access first; a refusal keeps it off.
   const setWithPermission = async (
     key: "assistantRecentPhoto" | "assistantLocation",
@@ -257,7 +259,11 @@ export function SettingsAssistantRouteScreen() {
           <SettingsRow
             icon="speaker.wave.2"
             label="Voice and speed"
-            value="Voice settings"
+            value={
+              readAloudSettings.provider === "off"
+                ? "Off"
+                : `${READ_ALOUD_LABELS[readAloudSettings.provider]} · ${readAloudSettings.speed}×`
+            }
             target="SettingsVoice"
           />
           {voice.readAloudThreads.length > 0 ? (
@@ -269,8 +275,9 @@ export function SettingsAssistantRouteScreen() {
           ) : null}
         </SettingsSection>
         <Text className="px-2 text-sm text-foreground-muted">
-          Hold a reply&apos;s read-aloud button to read every new reply of that thread. Replies are
-          read only while the app or the assistant panel is on screen.
+          {readAloudSettings.provider === "off"
+            ? "Turn on Read aloud in Voice to show the button on replies. Hold a reply's read-aloud button to read every new reply of that thread. Replies are read only while the app or the assistant panel is on screen."
+            : "Hold a reply's read-aloud button to read every new reply of that thread. Replies are read only while the app or the assistant panel is on screen."}
         </Text>
       </ScrollView>
     </View>

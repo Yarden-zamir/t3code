@@ -126,21 +126,46 @@ function ThreadReplyReader(props: {
       handledRunIds: handledRunIds.current,
     });
     for (const runId of result.settledRunIds) handledRunIds.current.add(runId);
+    const settledUserMessageIds =
+      props.userMessageId !== null
+        ? result.settledRunIds.length > 0
+          ? [props.userMessageId]
+          : []
+        : current.projection.runs.flatMap((run) =>
+            result.settledRunIds.includes(run.id) && run.userMessageId !== null
+              ? [run.userMessageId]
+              : [],
+          );
+    const clearWatches = () => {
+      for (const messageId of settledUserMessageIds) cancelNextReply(props.threadRef, messageId);
+    };
     if (result.reply) {
+      const reply = result.reply;
       const effectiveSettings =
         readAloudSettings.provider === "off"
           ? { ...readAloudSettings, provider: "system" as const }
           : readAloudSettings;
-      const readAloudId = `${props.threadRef.environmentId}:${props.threadRef.threadId}:${result.reply.messageId}`;
-      const playback = readAloudController.start(readAloudId, result.reply.text, effectiveSettings);
+      const readAloudId = `${props.threadRef.environmentId}:${props.threadRef.threadId}:${reply.messageId}`;
+      const playback = (async () => {
+        await readAloudController.start(readAloudId, reply.text, effectiveSettings);
+        const snapshot = readAloudController.getSnapshot();
+        if (
+          effectiveSettings.provider !== "system" &&
+          snapshot.id === readAloudId &&
+          snapshot.status === "error"
+        ) {
+          await readAloudController.start(readAloudId, reply.text, {
+            ...effectiveSettings,
+            provider: "system",
+          });
+        }
+      })();
       // Keep the one-shot watch alive until playback settles so async speech setup cannot leave a
-      // gap where neither waiting nor playing is true.
-      if (props.userMessageId !== null) {
-        const messageId = props.userMessageId;
-        void playback.finally(() => cancelNextReply(props.threadRef, messageId));
-      }
-    } else if (props.userMessageId !== null && result.settledRunIds.length > 0) {
-      cancelNextReply(props.threadRef, props.userMessageId);
+      // gap where neither waiting nor playing is true. Also clears any pending assistant watch on
+      // a thread already subscribed via `readAloudThreads`.
+      void playback.finally(clearWatches);
+    } else if (settledUserMessageIds.length > 0) {
+      clearWatches();
     }
   });
   useEffect(() => {

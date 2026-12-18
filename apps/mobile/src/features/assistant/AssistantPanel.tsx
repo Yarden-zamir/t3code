@@ -431,7 +431,7 @@ function AssistantPanel(props: { readonly capture: AssistantCapture | null }) {
           : afterSend === "stay"
             ? "stay"
             : "close";
-  const waitingThread = afterDelivery === "wait" ? sendingThread : null;
+  const waitingThread = readsReply && waitsForReply ? sendingThread : null;
   const close = () => {
     if (!flowDraftHandedOffRef.current && draftKey) clearComposerDraft(draftKey);
     // The minute to get the text back starts at close.
