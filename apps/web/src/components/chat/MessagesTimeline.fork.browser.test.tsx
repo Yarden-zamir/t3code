@@ -95,9 +95,15 @@ function Timeline(
   );
 }
 
-it("keeps the next subagent row's title clear of a card opened at the top edge", async () => {
+// The timeline viewport has size containment, so it needs a pane with a height, as in the app.
+function paneContainer() {
   const container = document.createElement("div");
   container.style.cssText = "height: 1200px; width: 900px; display: flex; flex-direction: column;";
+  return container;
+}
+
+it("keeps the next subagent row's title clear of a card opened at the top edge", async () => {
+  const container = paneContainer();
   await using screen = await render(
     <Timeline
       timelineEntries={[subagent("Review implementation", 0), subagent("Check edge cases", 1)]}
@@ -181,7 +187,9 @@ function timelineScroller(container: HTMLElement) {
 it("cites the mouse selection with Enter while the reply has focus", async () => {
   enableFocusLevels();
   const onCite = vi.fn(() => true);
-  await using screen = await render(<Reply onCite={onCite} />);
+  await using screen = await render(<Reply onCite={onCite} />, {
+    container: paneContainer(),
+  });
   const scroller = await timelineScroller(screen.container);
   await screen.getByText("selected", { exact: true }).dblClick();
   await expect
@@ -223,6 +231,7 @@ it("uses a rebound timeline cite shortcut and keeps the selection when the compo
     <RegistryContext value={registry}>
       <Reply onCite={onCite} />
     </RegistryContext>,
+    { container: paneContainer() },
   );
   const scroller = await timelineScroller(screen.container);
   const text = screen.getByText("selected", { exact: true });

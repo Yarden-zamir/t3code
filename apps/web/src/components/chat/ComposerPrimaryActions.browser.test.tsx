@@ -228,9 +228,22 @@ it("turns Send into send and go to next unread while its Enter modifiers are hel
   })();
   const props = { ...setup(), isRunning: false, canInterrupt: false, hasSendableContent: true };
   await using screen = await render(<ComposerPrimaryActions {...props} />);
+  // Browsers set the flag of every modifier still down, and the store drops one without it.
+  const held = new Set<string>();
   const press = (type: "keydown" | "keyup", key: string) =>
     act(() => {
-      window.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true }));
+      if (type === "keydown") held.add(key);
+      else held.delete(key);
+      window.dispatchEvent(
+        new KeyboardEvent(type, {
+          key,
+          bubbles: true,
+          metaKey: held.has("Meta"),
+          ctrlKey: held.has("Control"),
+          altKey: held.has("Alt"),
+          shiftKey: held.has("Shift"),
+        }),
+      );
     });
   const submit = screen.getByRole("button", { name: "Submit message" });
 
