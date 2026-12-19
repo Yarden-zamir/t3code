@@ -1,6 +1,10 @@
 name: Setup Chromium for tests
 description: Install Playwright's headless Chromium from cache. Fork copy of the ci.yml steps.
 inputs:
+  cache:
+    description: Set to "false" to skip all cache reads and writes
+    required: false
+    default: "true"
   playwright-package:
     description: Directory of the playwright or playwright-core package that the tests use
     required: true
@@ -16,6 +20,7 @@ runs:
 
     - name: Cache Chromium
       id: chromium_cache
+      if: inputs.cache == 'true'
       uses: actions/cache@v6
       with:
         path: ~/.cache/ms-playwright
