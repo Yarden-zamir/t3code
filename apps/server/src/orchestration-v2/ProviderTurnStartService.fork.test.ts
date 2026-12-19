@@ -175,6 +175,7 @@ function startWithMissingWorktree(
             Effect.succeed({
               ...projection,
               routableSubagents: [],
+              omittedCompletedRuns: false,
               hasConversation: projection.messages.some(
                 (m) =>
                   m.role === "user" &&
