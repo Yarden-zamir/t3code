@@ -111,6 +111,15 @@ Each day at 09:00 Israel time, the VPS task "Fork daily release" promotes a nigh
 - The Lint job also fetches the commits of HEAD without their files and runs `node scripts/fork-adopted-prs.ts check`. See [Adopted upstream pull requests](#adopted-upstream-pull-requests).
 - Fork runs skip the upstream tests in `apps/server/src/fork/excludedUpstreamTests.ts` and `apps/web/src/forkExcludedUpstreamTests.ts`, each with its reason. The web list holds browser tests that the smaller runner of Fork CI cannot run in time.
 
+### CI Macs
+
+Fork CI runs on Linux, and Fork Release builds the macOS app only after a merge. So a machine of the kitshn set `CI Macs` runs `scripts/fork-ci-macos.sh` for each pull request: the desktop tests, the desktop build and an unsigned dmg. It reports the Check Run "CI Macs (macOS)". Branch protection does not require it.
+
+- The `macos` subscription of `kitshn.recipe.ts` starts it on each `github.pr_synced` event from kitshn. A newer push to the pull request stops the run of the older one.
+- When no CI Mac is online, kitshn starts `.github/workflows/fork-ci-macos.yml` instead. It runs the same script on a GitHub macOS runner and reports the same Check Run.
+- A pull request whose author the repo card does not trust never runs on a CI Mac or in that workflow, because a dispatched run shares the Actions cache of main. Fork CI still checks it on Linux.
+- Each CI Mac needs `vp`, Rust and Xcode 26 on the PATH of a login shell. The live setup (the set, the Wires and the GitHub App) is in the kitshn guide [Check pull requests on your own machines](https://github.com/Yarden-zamir/kitshn/blob/main/docs/user/ci-macs.md).
+
 ### Repair agent
 
 A failed Fork Release or Fork CI run on main runs its `notify_agent` job, `scripts/fork-notify-agent.sh`. A pull request never calls it. The upstream merge has its own agent: see [Fork merge](#fork-merge).
