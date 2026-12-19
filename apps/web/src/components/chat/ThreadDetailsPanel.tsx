@@ -52,6 +52,7 @@ import { filesystemEnvironment } from "../../state/filesystem";
 import { useEnvironmentQuery } from "../../state/query";
 import { ThreadDetailsThreadIssueRows } from "./ThreadDetailsIssueRows";
 import { ThreadDetailsThreadPrRows } from "./ThreadDetailsPrRows";
+import { keybindingItemProps, shortcutLabelForCommand } from "../../keybindings";
 import { cn } from "../../lib/utils";
 import { SlidersHorizontalIcon } from "lucide-react";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
@@ -256,7 +257,15 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               <>
                 {show.openIn ? (
                   <OpenInPicker
-                    keybindings={props.keybindings}
+                    openFavoriteEditorShortcutLabel={shortcutLabelForCommand(
+                      props.keybindings,
+                      "editor.openFavorite",
+                    )}
+                    openFavoriteEditorKeyShortcuts={
+                      keybindingItemProps(props.keybindings, "editor.openFavorite")[
+                        "aria-keyshortcuts"
+                      ]
+                    }
                     environmentId={props.environmentId}
                     availableEditors={props.availableEditors}
                     openInCwd={props.gitCwd}
