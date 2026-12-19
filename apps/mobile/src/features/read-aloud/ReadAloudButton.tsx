@@ -1,9 +1,11 @@
 import { useEffect, useSyncExternalStore } from "react";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { Pressable } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import * as Dialog from "../../components/ui/Dialog";
 import { readAloudButtonAction, type ReadAloudHighlight } from "@t3tools/client-runtime/read-aloud";
+import { useForkReadAloudThread } from "./forkReadAloudThread";
 import { readAloudController, warmReadAloud } from "./playback";
 import { useReadAloudSettings } from "./useReadAloudSettings";
 
@@ -29,13 +31,22 @@ export function ReadAloudButton({
   text,
   buttonSize,
   iconSize,
+  environmentId,
+  threadId,
 }: {
   id: string;
   text: string;
   buttonSize: number;
   iconSize: number;
+  /** Fork: when set, long-pressing toggles reading every new reply of this thread aloud. */
+  environmentId?: EnvironmentId;
+  threadId?: ThreadId;
 }) {
   const settings = useReadAloudSettings();
+  const { threadReads, toggleThread, accessibilityHint } = useForkReadAloudThread(
+    environmentId,
+    threadId,
+  );
   const state = useSyncExternalStore(
     readAloudController.subscribe,
     readAloudController.getSnapshot,
@@ -43,7 +54,9 @@ export function ReadAloudButton({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Loading the environment's local model while replies are on screen hides its startup from the first click.
   useEffect(() => warmReadAloud(settings), [settings]);
   const gt = useGT();
-  if (settings.provider === "off") return null;
+  if (settings.provider === "off" && !threadReads) return null;
+  const effectiveSettings =
+    settings.provider === "off" ? { ...settings, provider: "system" as const } : settings;
   const action = readAloudButtonAction(state, id);
   const reading = action !== "read";
   const label =
@@ -58,19 +71,27 @@ export function ReadAloudButton({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ selected: reading }}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={{ selected: reading || threadReads }}
       className="items-center justify-center"
       style={{ width: buttonSize, height: buttonSize }}
       onPress={async () => {
-        await readAloudController.toggle(id, text, settings);
+        await readAloudController.toggle(id, text, effectiveSettings);
         alertReadAloudError(id, gt`Could not read aloud`);
       }}
+      onLongPress={toggleThread}
     >
       {/* The same speaker as web; the player above the composer shows what is being read. */}
       <SymbolView
-        name="speaker.wave.2"
+        name={threadReads ? "speaker.wave.2.fill" : "speaker.wave.2"}
         size={iconSize}
-        tintColorClassName={reading ? "accent-foreground" : "accent-foreground-secondary"}
+        tintColorClassName={
+          threadReads
+            ? "accent-primary"
+            : reading
+              ? "accent-foreground"
+              : "accent-foreground-secondary"
+        }
       />
     </Pressable>
   );

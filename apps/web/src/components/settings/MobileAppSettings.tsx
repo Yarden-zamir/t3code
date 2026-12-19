@@ -52,38 +52,6 @@ export function MobilePublishedThemesSettingsRow() {
   );
 }
 
-export function MobileComposerCameraSettingsRow() {
-  const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const mixed = useScopedSettingsMixed(["mobileComposerCamera"]);
-  const fallback = DEFAULT_SERVER_SETTINGS.mobileComposerCamera;
-  return (
-    <SettingsRow
-      {...searchableSetting("mobile-composer-camera")}
-      serverScoped
-      settingKeys={["mobileComposerCamera"]}
-      description="The plus button of the mobile composer offers Take Photo, next to the photo library and files."
-      resetAction={
-        mixed || settings.mobileComposerCamera !== fallback ? (
-          <SettingResetButton
-            ariaLabel="Reset camera on mobile to default"
-            onClick={() => updateSettings({ mobileComposerCamera: fallback })}
-          />
-        ) : null
-      }
-      control={
-        <ScopedSwitch
-          settingKeys={["mobileComposerCamera"]}
-          checked={settings.mobileComposerCamera}
-          onCheckedChange={(checked) => updateSettings({ mobileComposerCamera: Boolean(checked) })}
-          aria-label="Camera on mobile"
-        />
-      }
-    />
-  );
-}
-
 export function MobileMessagePinsSettingsRow() {
   const searchableSetting = useSearchableSetting();
   const settings = useScopedSettings();

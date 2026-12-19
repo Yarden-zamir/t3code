@@ -1,4 +1,5 @@
 import type { EnvironmentId, EnvironmentTheme, ServerConfig } from "@t3tools/contracts";
+import { createVividThemeColors } from "@t3tools/shared/themeColors";
 import {
   RESERVED_THEME_IDS,
   T3_CODE_DARK_THEME_COLORS,
@@ -87,9 +88,8 @@ function colorOverrides(
 
 /**
  * The palette of `theme` for `appearance` on top of the stock palette, or null without colors.
- * Limit: web derives unlisted roles from `canvas` and `accent` (`apps/web/src/themePalette.ts`),
- * but mobile keeps the stock role. Revisit when such a theme is in use on a phone, or when
- * upstream moves the generator to `packages/shared`.
+ * Matches web `publishedThemeColors`: a theme with `canvas` and `accent` seeds derives unlisted
+ * roles through `createVividThemeColors`, while variants build on that appearance's stock palette.
  */
 export function publishedThemeColors(
   theme: EnvironmentTheme,
@@ -99,8 +99,12 @@ export function publishedThemeColors(
   const listed = isBase ? theme.colors : theme.variants?.[appearance];
   if (!isBase && listed === undefined) return null;
   const stock = appearance === "dark" ? T3_CODE_DARK_THEME_COLORS : T3_CODE_LIGHT_THEME_COLORS;
+  const derived =
+    isBase && theme.canvas !== undefined && theme.accent !== undefined
+      ? colorOverrides(createVividThemeColors(appearance, theme.canvas, theme.accent))
+      : {};
   const seeds = isBase ? { canvas: theme.canvas, accent: theme.accent } : {};
-  return { ...stock, ...colorOverrides({ ...seeds, ...listed }) };
+  return { ...stock, ...derived, ...colorOverrides({ ...seeds, ...listed }) };
 }
 
 /** Same rule as web `publishedThemeDefinitions`: reserved ids never render, and a theme needs colors. */

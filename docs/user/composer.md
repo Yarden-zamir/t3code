@@ -205,12 +205,9 @@ other assistant on the same Android page.
 
 ## Read replies aloud on mobile
 
-Tap the speaker next to a reply to hear it. Tap it again to stop. Hold the speaker
-to hear every new reply in that thread; hold it again to stop. A tinted speaker
-shows a thread that reads new replies. **Settings → Assistant** sets the speech rate,
-hides the button, and stops all threads that read new replies.
+Turn on **Read aloud** in **Settings → Voice** to show the speaker next to replies and choose the voice and speed. Tap the speaker next to a reply to hear it, or tap it again to stop. Hold the speaker to hear every new reply in that thread; hold it again to stop. A tinted speaker shows a thread that reads new replies. **Settings → Assistant** stops all threads that read new replies.
 
-Replies are read only while the app is on screen.
+Replies are read only while the app or the assistant panel is on screen.
 
 ## Queued messages
 

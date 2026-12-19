@@ -87,7 +87,6 @@ const FORK_PAGE_ROWS: Record<
   previewLocalServerGroups: "preview-local-server-groups",
   mobilePublishedThemes: "mobile-published-themes",
   mobileNewThreadProject: "mobile-new-thread-project",
-  mobileComposerCamera: "mobile-composer-camera",
   mobileMessagePins: "mobile-message-pins",
   mobileSidebarTabs: "mobile-sidebar-tabs",
   mobileWarmRecentChats: "mobile-warm-recent-chats",

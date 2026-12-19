@@ -85,7 +85,6 @@ import {
   runStopNowItem,
 } from "./ThreadActivityBanners";
 import { useForceStopThread } from "./useForceStopThread";
-import { withBackgroundWorkDetails } from "./BackgroundWorkPopover";
 import { useAtomValue } from "@effect/atom-react";
 import type { RunStopPresentation } from "@t3tools/client-runtime/state/thread-execution";
 import { Atom } from "effect/reactivity";
@@ -124,7 +123,6 @@ interface ThreadLifecycleInput {
   readonly limitRecoveryHoldsSnooze: boolean;
   readonly activeLatestRun: EnvironmentThreadShell["latestRun"];
   readonly activeProjectCwd: string | null;
-  readonly gitCwd: string | null;
   readonly serverConfig: EnvironmentServerConfig | null;
   readonly runtimeMode: RuntimeMode;
   readonly isWorking: boolean;
@@ -179,7 +177,6 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     activeLatestRun,
     limitRecoveryHoldsSnooze,
     activeProjectCwd,
-    gitCwd,
     serverConfig,
     runtimeMode,
     isWorking,
@@ -658,7 +655,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
           onForceStop: () => void forceStop.forceStopThread(activeThread.id, runStop.runId),
         })
       : null;
-  const backgroundWorkItems = activeThread
+  const backgroundWorkNow = activeThread
     ? backgroundWorkNowItems(
         {
           environmentId,
@@ -674,22 +671,6 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         messages,
       )
     : null;
-  // Fork: each line gets the details popover of its own tasks.
-  const backgroundWorkDetails = (forUser: boolean) => ({
-    tasks: activeBackgroundTasks.filter((task) => (task.needsUserAction === true) === forUser),
-    cwd: gitCwd ?? undefined,
-    threadRef: activeThreadRef,
-  });
-  const backgroundWorkNow = backgroundWorkItems && {
-    userAction: withBackgroundWorkDetails(
-      backgroundWorkItems.userAction,
-      backgroundWorkDetails(true),
-    ),
-    background: withBackgroundWorkDetails(
-      backgroundWorkItems.background,
-      backgroundWorkDetails(false),
-    ),
-  };
   const snoozedUntil = activeThreadShell?.snoozedUntil ?? null;
   const settledAt = activeThreadShell?.settledAt ?? null;
   const threadStatusLine = activeThreadSnoozed ? (

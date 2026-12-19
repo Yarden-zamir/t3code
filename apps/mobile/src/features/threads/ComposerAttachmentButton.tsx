@@ -8,14 +8,11 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { Menu } from "../../components/ui/Menu";
 import type { ComposerMediaSource } from "../../lib/composerImages";
 import { useComposerCamera } from "./ComposerCamera";
-import { useComposerCameraEnabled } from "./forkComposerCamera";
 
-const CAMERA_MENU_ACTION: MenuAction = { id: "camera", title: msg("Take Photo"), image: "camera" };
-const PHOTOS_MENU_ACTION: MenuAction = {
-  id: "photos",
-  title: msg("Photo Library"),
-  image: "photo",
-};
+const MEDIA_MENU_ACTIONS: MenuAction[] = [
+  { id: "camera", title: msg("Take Photo"), image: "camera" },
+  { id: "photos", title: msg("Photo Library"), image: "photo" },
+];
 const FILES_MENU_ACTION: MenuAction = { id: "files", title: msg("Choose Files"), image: "folder" };
 
 export function ComposerAttachmentButton(props: {
@@ -29,10 +26,7 @@ export function ComposerAttachmentButton(props: {
   const gt = useGT();
   const m = useMessages();
   const { scale } = useAndroidControlSizing();
-  // Fork: "Take Photo" only while `mobileComposerCamera` is on (forkComposerCamera.ts).
-  const cameraEnabled = useComposerCameraEnabled();
   const { camera, captureMedia } = useComposerCamera();
-  const supportsFiles = props.supportsFiles === true && props.onPickFiles !== undefined;
   const label = props.children ? gt`Add image` : gt`Add attachment`;
   const button = props.children ?? (
     <Pressable
@@ -41,7 +35,6 @@ export function ComposerAttachmentButton(props: {
       accessibilityState={{ disabled: props.disabled }}
       className="size-[44px] shrink-0 items-center justify-center rounded-full active:opacity-70 disabled:opacity-50"
       disabled={props.disabled}
-      onPress={supportsFiles || cameraEnabled ? undefined : () => void props.onPickMedia("library")}
     >
       <SymbolView
         name="plus"
@@ -53,16 +46,15 @@ export function ComposerAttachmentButton(props: {
     </Pressable>
   );
 
-  const actions = [
-    ...(cameraEnabled ? [CAMERA_MENU_ACTION] : []),
-    PHOTOS_MENU_ACTION,
-    ...(supportsFiles ? [FILES_MENU_ACTION] : []),
-  ];
+  const actions =
+    props.supportsFiles && props.onPickFiles
+      ? [...MEDIA_MENU_ACTIONS, FILES_MENU_ACTION]
+      : MEDIA_MENU_ACTIONS;
 
   return (
     <>
       {camera}
-      {props.disabled || (actions.length === 1 && !props.children) ? (
+      {props.disabled ? (
         button
       ) : (
         <Menu

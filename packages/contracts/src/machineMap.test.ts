@@ -111,7 +111,6 @@ const SHARED_ONLY_SETTINGS: Readonly<Record<SettingScope, ReadonlyArray<string>>
     "threadCardLayouts",
     "snoozePresets",
     "favorites",
-    "mobileComposerCamera",
     "mobileMessagePins",
     "mobileNewThreadProject",
     // A preference of the person; an agent sets it with `kitshn op t3.set_setting`.
