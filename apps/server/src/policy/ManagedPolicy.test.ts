@@ -562,11 +562,18 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
         const policy = yield* ManagedPolicy.load(baselinePath);
         const document = policy.document;
         assert.isDefined(document);
-        const settings = document.settings ?? {};
+        // Fork: fork settings have their own baseline beside upstream's.
+        const forkBaseline = yield* ManagedPolicy.load(
+          path.join(baselinePath, "../current.fork.json"),
+        );
+        const settings = { ...document.settings, ...forkBaseline.document?.settings };
         const limits = document.limits ?? {};
         const updates = limits.updates ?? {};
         const providers = limits.providers ?? {};
-        const allowedDrivers = new Set<ProviderDriverKind>(providers.allowedDrivers ?? []);
+        const allowedDrivers = new Set<ProviderDriverKind>([
+          ...(providers.allowedDrivers ?? []),
+          ...(forkBaseline.document?.limits?.providers?.allowedDrivers ?? []),
+        ]);
         const instances = providers.instances ?? {};
 
         const manageableTopLevelKeys = [
