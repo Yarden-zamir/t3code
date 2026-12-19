@@ -28,6 +28,7 @@ import {
 } from "./ui/command";
 import { getVirtualizedScrollFadeClassName } from "./ui/scroll-area";
 import { ProjectPinButton } from "./ProjectPinButton";
+import { Spinner } from "./ui/spinner";
 import { SearchMatchHintLine, ThreadSearchMatchExcerpt } from "./ThreadSearchMatch";
 import { PickerRowContent } from "./ui/picker-row-content";
 
@@ -38,6 +39,7 @@ interface CommandPaletteResultsProps {
   isActionsOnly: boolean;
   keybindings: ResolvedKeybindingsConfig;
   onExecuteItem: (item: CommandPaletteActionItem | CommandPaletteSubmenuItem) => void;
+  pendingItemValue?: string | null;
 }
 
 function CommandPaletteEmptyState(props: { emptyStateMessage?: string; isActionsOnly: boolean }) {
@@ -140,6 +142,7 @@ export function CommandPaletteVirtualizedResults(props: CommandPaletteVirtualize
   const rowInputs = {
     highlightedItemValue: props.highlightedItemValue,
     keybindings: props.keybindings,
+    pendingItemValue: props.pendingItemValue,
   };
 
   if (props.rows.length === 0) {
@@ -169,6 +172,7 @@ export function CommandPaletteVirtualizedResults(props: CommandPaletteVirtualize
               item={row.item}
               keybindings={props.keybindings}
               isActive={props.highlightedItemValue === row.item.value}
+              isPending={props.pendingItemValue === row.item.value}
               onExecuteItem={onExecuteItem}
             />
           )
@@ -284,6 +288,7 @@ const CommandPaletteResultRow = memo(function CommandPaletteResultRow(props: {
   index?: number;
   item: CommandPaletteActionItem | CommandPaletteSubmenuItem;
   isActive: boolean;
+  isPending?: boolean;
   keybindings: ResolvedKeybindingsConfig;
   onExecuteItem: (item: CommandPaletteActionItem | CommandPaletteSubmenuItem) => void;
 }) {
@@ -301,6 +306,7 @@ const CommandPaletteResultRow = memo(function CommandPaletteResultRow(props: {
       {...(props.index === undefined ? {} : { index: props.index })}
       value={props.item.value}
       active={props.isActive}
+      aria-busy={props.isPending || undefined}
       {...(props.item.kind === "action" && props.item.checked !== undefined
         ? { "aria-checked": props.item.checked }
         : {})}
@@ -324,6 +330,11 @@ const CommandPaletteResultRow = memo(function CommandPaletteResultRow(props: {
     >
       <CommandPaletteResultContent item={props.item} />
       {props.item.titleTrailingContent}
+      {props.isPending ? (
+        <span className="inline-flex shrink-0">
+          <Spinner size="sm" tone="muted" />
+        </span>
+      ) : null}
       {props.item.kind === "action" && props.item.pin ? (
         <ProjectPinButton
           name={props.item.pin.name}

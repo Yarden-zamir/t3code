@@ -145,6 +145,7 @@ function threadOwnsPullRequest(thread: ProjectionStore.ProjectionSettlementCandi
   return (link: SettlementPullRequestLink) =>
     link.source === "created" ||
     link.source === "manual" ||
+    link.reviewTarget === true ||
     (branch != null && threadPullRequestKeysEqual(link, branch));
 }
 
