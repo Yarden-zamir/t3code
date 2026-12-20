@@ -54,6 +54,7 @@ import { cn } from "../../lib/utils";
 import { serverEnvironment } from "../../state/server";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { ForkSettingsSlot } from "./ForkSettingsSlot";
+import { reportPartialKeybindingWrite } from "./forkKeybindingWriteResults";
 import { useShareKeybindingsToMachineMap } from "../../machineMap/shareSettings";
 import { Badge } from "../ui/badge";
 import { Skeleton } from "../ui/skeleton";
@@ -1733,7 +1734,7 @@ export function KeybindingsSettingsPanel() {
       );
       setSavingCommand(null);
       const failed = results.find((result) => result._tag === "Failure");
-      if (!failed) {
+      if (!failed || reportPartialKeybindingWrite("save", connectedEnvironments, results, gt, m)) {
         if (closesNewRow) closeAdd();
         shareKeybindings();
         return;
@@ -1772,8 +1773,12 @@ export function KeybindingsSettingsPanel() {
       );
       setSavingCommand(null);
       const result = results.find((entry) => entry._tag === "Failure") ?? results[0];
-      if (result?._tag === "Success") shareKeybindings();
-      if (result?._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      if (
+        result?._tag === "Success" ||
+        reportPartialKeybindingWrite("remove", connectedEnvironments, results, gt, m)
+      ) {
+        shareKeybindings();
+      } else if (result?._tag === "Failure" && !isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
         toastManager.add({
           title: gt`Unable to remove keybinding`,

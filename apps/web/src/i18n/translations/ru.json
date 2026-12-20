@@ -25577,6 +25577,15 @@
   "7985cf3637d1b678": "Inactive",
   "2b4be2db9210bd40": [["command"], " has no keybinding yet."],
   "bad3b6a8278db987": "No keybindings match your search.",
+  "87f0f7361e43543e": ["Сохранено на: ", ["servers"], "."],
+  "a2dfa058f6f1c0f7": ["Удалено на: ", ["servers"], "."],
+  "5551e92595eccd4b": [
+    ["server"],
+    ": эта версия T3 Code не знает эту команду. Обновите её, чтобы применить изменение там."
+  ],
+  "75f4d8d725e8dfc9": [["server"], ": ", ["error"]],
+  "590b2c0a47ebafb6": "Сочетание клавиш сохранено только на некоторых серверах",
+  "ba742e5b9019f7b8": "Сочетание клавиш удалено только на некоторых серверах",
   "b32c61a3a97e2735": "Show all actions",
   "c16c2b7e159475b5": "This condition needs keyboard focus levels, which are off.",
   "32a19fed76fd66c1": "You cannot change keybindings here.",

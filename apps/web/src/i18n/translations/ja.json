@@ -23005,6 +23005,15 @@
   "7985cf3637d1b678": "Inactive",
   "2b4be2db9210bd40": [["command"], " has no keybinding yet."],
   "bad3b6a8278db987": "No keybindings match your search.",
+  "87f0f7361e43543e": ["保存先: ", ["servers"], "。"],
+  "a2dfa058f6f1c0f7": ["削除先: ", ["servers"], "。"],
+  "5551e92595eccd4b": [
+    ["server"],
+    ": この T3 Code のバージョンはこのコマンドを認識しません。変更を適用するには更新してください。"
+  ],
+  "75f4d8d725e8dfc9": [["server"], ": ", ["error"]],
+  "590b2c0a47ebafb6": "キーバインドは一部のサーバーにのみ保存されました",
+  "ba742e5b9019f7b8": "キーバインドは一部のサーバーでのみ削除されました",
   "b32c61a3a97e2735": "Show all actions",
   "c16c2b7e159475b5": "This condition needs keyboard focus levels, which are off.",
   "32a19fed76fd66c1": "You cannot change keybindings here.",
