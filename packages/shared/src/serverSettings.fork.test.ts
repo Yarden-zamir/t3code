@@ -55,12 +55,14 @@ describe("serverSettings helpers", () => {
     expect(next.backgroundNetworkOverrides).toEqual({ kitshn: "allow" });
   });
 
-  it("reads the background network guard from a settings file, blocking when unsure", () => {
+  it("reads the background network guard from a settings file, blocking when unreadable", () => {
     const cases: ReadonlyArray<readonly [string | undefined, boolean, boolean]> = [
       // [settings file, kitshn allowed, telemetry allowed]
-      [undefined, false, false],
+      // A fresh install has no file yet: the recommended defaults apply, as on the server.
+      [undefined, true, false],
       ["not json", false, false],
-      ["{}", false, false],
+      ["{}", true, false],
+      ['{"backgroundNetworkOverrides":{}}', false, false],
       ['{"blockBackgroundNetwork":false}', true, true],
       ['{"backgroundNetworkOverrides":{"kitshn":"allow"}}', true, false],
       [

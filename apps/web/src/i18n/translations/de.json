@@ -13168,6 +13168,17 @@
   "a57764994115b134": "Deine gespeicherten Einstellungen konnten nicht geladen werden.",
   "ea18b97c64846a15": "T3 Code konnte diesen Arbeitsbereich nicht bestätigen.",
   "cc423ba542c74378": "Neu laden",
+  "2b36cb5d2d5ea6a8": "Hintergrundkontakt",
+  "505a24a8848d9afa": [
+    "Was T3 Code von sich aus kontaktiert. Später änderbar unter Einstellungen > Verbindungen. Siehe die",
+    " ",
+    {
+      "t": "a",
+      "i": 1,
+      "c": "Datenschutzerklärung"
+    },
+    "."
+  ],
   "148cf2b3cf1dc68a": "Die Zwischenablage-API ist beim Kopieren des Anmeldecodes nicht verfügbar.",
   "462408c0af7ee994": "Der Anmeldecode konnte nicht in die Zwischenablage kopiert werden.",
   "9b69b797e414b981": ["Anmeldung bei ", ["agent"], " konnte nicht gestartet werden."],
@@ -13381,26 +13392,6 @@
   "e91952ce5869d80c": "jetzt",
   "216ab7514aea1d61": "Ohne Agenten starten",
   "3ea437f214bc0c1d": "Zurück",
-  "b089e0792d542bed": [
-    "T3 Code erfasst pseudonyme Produktnutzungsdaten, um die App zu verbessern. Wie du widersprichst, steht in der",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "Datenschutzerklärung"
-    },
-    "."
-  ],
-  "b33f35083757b42c": [
-    "Siehe",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "Datenschutzerklärung"
-    },
-    "."
-  ],
   "f77d000c0710f066": "Aktivieren",
   "867aad9fa51d58df": "Alle einrichten",
   "d45aa3e45e1f98e3": [
@@ -16081,6 +16072,9 @@
   "3943d8479dc44551": "Energiestatus des Hosts abfragen, wenn kein Client im Vordergrund aktiv ist.",
   "d13f97c11d2f322b": "Alle zurücksetzen",
   "cc310b2ec0179edf": "Hintergrundaktivität konfigurieren",
+  "74a948c8f03a75e4": [["label"], " erlauben"],
+  "b2c2ab23f1f7cebd": "Blockiert jeden Netzwerkkontakt, den du nicht gestartet hast. Aus behält die empfohlenen Arten: Updates von T3 Code und Anbietern sowie kitshn an, T3 Connect und Nutzungstelemetrie aus. Turns, Git, Pull Requests, eine manuelle Update-Prüfung und gekoppelte Umgebungen funktionieren immer. Einzelne Arten unter Erweitert ändern.",
+  "c1120ae3945ed3a8": "Eigene Arten unter Erweitert.",
   "f9808ed6776e5b04": "Statisches Präfix",
   "902116e86a4329e5": "Semantisches Präfix",
   "696d4f99ef8a6902": "Eigene Anweisungen",
@@ -18742,6 +18736,12 @@
   "3d1d92c9a884cd2a": "Genehmigung für neue T3-Connect-Geräte verlangen",
   "3bcb3fc1a1c35db7": "Deine Sitzung hat keine Berechtigung, den Zugriff zu verwalten.",
   "02e1b594e2acb6ed": "T3 Connect",
+  "47e85d0d9837cc89": "kitshn",
+  "bf3861b27c9a3c99": "Sendet pseudonyme Nutzungsereignisse an die Analyse von T3 Code.",
+  "3d8e3b5799097af5": "Prüft GitHub auf neue Versionen von T3 Code, damit Updates installiert werden können.",
+  "704f8468a5aff655": "Prüft auf neue Versionen der Agenten-CLIs und aktualisiert Modell- und Preislisten.",
+  "b4e303770b1b07f6": "Meldet sich beim Start bei T3 Connect an, damit andere Geräte dieses über den Tunnel erreichen.",
+  "1ebbc078cc214d75": "Verbindet sich mit der kitshn-App auf diesem Rechner, falls installiert, um deiner Rechnerkarte beizutreten. Ohne kitshn passiert nichts.",
   "74e07ef595e2da40": "Um diese Einstellungen zu bearbeiten, kopple diese Verbindung mit den Berechtigungen „Relay anzeigen“ und „Relay verwalten“.",
   "381a8aa201ad37bb": "Klicke auf „Umgebung hinzufügen“, um eine weitere Umgebung zu koppeln, oder verbinde eine über T3 Connect.",
   "65bd4de1da736b95": "Klicke auf „Umgebung hinzufügen“, um eine weitere Umgebung zu koppeln.",
@@ -23812,15 +23812,13 @@
     ]
   ],
   "a6121a4af917d0da": "Usage telemetry",
-  "5481dfbf3140d4c7": "Automatic update checks of T3 Code",
-  "020824888e851b6b": "Provider update checks and model and price lists",
-  "a467a086c942bed5": "T3 Connect tunnel and sign-in at start",
-  "e719ae0a5d4ec534": "kitshn registration at start",
+  "4ddddb0a48ce5b9d": "Updates von T3 Code",
+  "a48761c65cb83636": "Anbieter-Updates",
   "424a026ad13b3f05": ["Blocked. Set by your organization's policy (", ["organization"], ")."],
-  "71c064a6d0dcbd22": "Blocked, set here",
-  "80e83aebd3fa18a2": "Blocked, follows the switch above",
-  "08e8703522ee8501": "Allowed, set here",
-  "71c32bed9ecb9557": "Allowed, follows the switch above",
+  "bbd77c3f85dfc798": "An, empfohlen",
+  "4d433760991ca3c5": "An",
+  "b59cd5e9511ea0a9": "Aus, empfohlen",
+  "dc1b9591f0a2ac2c": "Aus",
   "a9231646633da9d7": "Browser extension read",
   "17c2f8595ae3f8ca": "Read related thread cards, live status, themes, and this extension’s settings. Cannot read messages, diffs, or files.",
   "c823ed46238000a2": "Browser extension watch",
@@ -23956,20 +23954,8 @@
   "ea24f6050fe9819b": "Show all owners",
   "a3a6d5d92072673a": "archived",
   "289f1a35aa58b5af": "Search in the command palette.",
-  "42a0d343ac4a382b": "T3 Code makes no network contact that you did not start: no telemetry, automatic update checks, T3 Connect or kitshn registration at start. Turns, git, pull requests, a manual update check and paired environments still work. Change single kinds under Advanced.",
-  "f11ea1d411b58b70": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " kind differs from this switch under Advanced."],
-        "other": [["count"], " kinds differ from this switch under Advanced."]
-      }
-    ]
-  ],
   "99ae4f5d92edca5d": "Reset Block background network contact to default",
   "f4b4684271138e10": "Block background network contact",
-  "2465899276e08efd": ["Block ", ["label"]],
   "c67e0bfcb78f9d04": ["Off. Set by your organization's policy (", ["organization"], ")."],
   "22e154647b7ffbe7": "The desktop app applies a change to sign-in after a restart.",
   "1de98abf8d45dc4f": {

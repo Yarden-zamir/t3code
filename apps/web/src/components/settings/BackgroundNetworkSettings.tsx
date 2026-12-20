@@ -1,17 +1,22 @@
 import {
   allowsBackgroundNetwork,
   type BackgroundNetworkContact,
-  BackgroundNetworkContact as BackgroundNetworkContactSchema,
+  backgroundNetworkMainSwitch,
   backgroundNetworkOverridesWith,
   backgroundNetworkPolicyBlock,
+  type BackgroundNetworkOverrides,
+  blocksAllBackgroundNetwork,
   DEFAULT_SERVER_SETTINGS,
 } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import {
+  BACKGROUND_NETWORK_CONTACT_DESCRIPTIONS,
   BACKGROUND_NETWORK_CONTACT_LABELS,
+  BACKGROUND_NETWORK_CONTACT_ORDER,
   backgroundNetworkKindStatus,
 } from "@t3tools/client-runtime/fork/backgroundNetwork";
-import { part, plural, T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
+import * as Equal from "effect/Equal";
 
 import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
@@ -25,9 +30,13 @@ import {
   useUpdateScopedSettings,
 } from "./useScopedSettings";
 
-const CONTACTS = BackgroundNetworkContactSchema.literals;
 const SETTING_KEYS = ["blockBackgroundNetwork", "backgroundNetworkOverrides"] as const;
 const SEARCH_ID = "block-background-network";
+
+interface BackgroundNetworkSettings {
+  readonly blockBackgroundNetwork: boolean;
+  readonly backgroundNetworkOverrides: BackgroundNetworkOverrides;
+}
 
 /** The first policy of the settings targets that blocks `contact`, so it wins over the setting. */
 function useBlockingPolicy() {
@@ -36,101 +45,110 @@ function useBlockingPolicy() {
     policies.find((policy) => backgroundNetworkPolicyBlock(policy, contact) !== undefined);
 }
 
-/** Fork: "Block background network contact", with one switch per kind under Advanced. */
-export function BackgroundNetworkSettingsRow() {
+/**
+ * Fork: one on/off switch per kind of background contact, for Settings and the Welcome page. A
+ * kind that a managed policy blocks is off and locked.
+ */
+export function BackgroundNetworkContactRows({
+  settings,
+  blockingOrganization,
+  disabled,
+  onChange,
+}: {
+  readonly settings: BackgroundNetworkSettings;
+  readonly blockingOrganization: (contact: BackgroundNetworkContact) => string | undefined;
+  readonly disabled: boolean;
+  readonly onChange: (overrides: BackgroundNetworkOverrides) => void;
+}) {
   const gt = useGT();
   const m = useMessages();
+  return BACKGROUND_NETWORK_CONTACT_ORDER.map((contact) => {
+    const organization = blockingOrganization(contact);
+    const allowed =
+      organization === undefined && allowsBackgroundNetwork(settings, contact, undefined);
+    const label = m(BACKGROUND_NETWORK_CONTACT_LABELS[contact]);
+    return (
+      <label
+        key={contact}
+        className="flex min-h-10 items-center justify-between gap-4 px-3 py-2 text-xs sm:px-4"
+      >
+        <span className="min-w-0">
+          <span className="text-foreground">{label}</span>
+          <span className="block text-muted-foreground">
+            {m(BACKGROUND_NETWORK_CONTACT_DESCRIPTIONS[contact])}
+          </span>
+          <span className="block text-muted-foreground">
+            {backgroundNetworkKindStatus({ contact, policyOrganization: organization, allowed }, m)}
+          </span>
+          {contact === "connect" ? (
+            <span className="block text-muted-foreground">
+              <T>The desktop app applies a change to sign-in after a restart.</T>
+            </span>
+          ) : null}
+        </span>
+        <Switch
+          checked={allowed}
+          disabled={disabled || organization !== undefined}
+          onCheckedChange={(checked) =>
+            onChange(backgroundNetworkOverridesWith(settings, contact, !checked))
+          }
+          aria-label={gt`Allow ${{ label }}`}
+        />
+      </label>
+    );
+  });
+}
+
+/** Fork: "Block background network contact", a block-all switch with one switch per kind under Advanced. */
+export function BackgroundNetworkSettingsRow() {
+  const gt = useGT();
   const searchableSetting = useSearchableSetting();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const blockingPolicy = useBlockingPolicy();
   const mixed = useScopedSettingsMixed([...SETTING_KEYS]);
-  const changedKinds = Object.keys(settings.backgroundNetworkOverrides).length;
+  const blockAll = blocksAllBackgroundNetwork(settings);
   const isDefault =
     settings.blockBackgroundNetwork === DEFAULT_SERVER_SETTINGS.blockBackgroundNetwork &&
-    changedKinds === 0;
+    Equal.equals(
+      settings.backgroundNetworkOverrides,
+      DEFAULT_SERVER_SETTINGS.backgroundNetworkOverrides,
+    );
 
   return (
     <SettingsRow
       {...searchableSetting(SEARCH_ID)}
       serverScoped
       settingKeys={[...SETTING_KEYS]}
-      description={gt`T3 Code makes no network contact that you did not start: no telemetry, automatic update checks, T3 Connect or kitshn registration at start. Turns, git, pull requests, a manual update check and paired environments still work. Change single kinds under Advanced.`}
-      status={
-        changedKinds === 0
-          ? null
-          : gt`${plural({ count: changedKinds }, { one: part`${{ count: changedKinds }} kind differs from this switch under Advanced.`, other: part`${{ count: changedKinds }} kinds differ from this switch under Advanced.` })}`
-      }
+      description={gt`Block every network contact that you did not start. Off keeps the recommended kinds: T3 Code and provider updates and kitshn on, T3 Connect and usage telemetry off. Turns, git, pull requests, a manual update check and paired environments always work. Change single kinds under Advanced.`}
+      status={isDefault || blockAll ? null : gt`Custom kinds under Advanced.`}
       resetAction={
         mixed || !isDefault ? (
           <SettingResetButton
             ariaLabel={gt`Reset Block background network contact to default`}
-            onClick={() =>
-              updateSettings({
-                blockBackgroundNetwork: DEFAULT_SERVER_SETTINGS.blockBackgroundNetwork,
-                backgroundNetworkOverrides: {},
-              })
-            }
+            onClick={() => updateSettings(backgroundNetworkMainSwitch(false))}
           />
         ) : null
       }
       control={
         <ScopedSwitch
           settingKeys={[...SETTING_KEYS]}
-          checked={settings.blockBackgroundNetwork}
-          // The main switch sets every kind; Advanced changes single kinds after it.
+          checked={blockAll}
+          // On blocks every kind; off goes back to the recommended kinds.
           onCheckedChange={(checked) =>
-            updateSettings({
-              blockBackgroundNetwork: Boolean(checked),
-              backgroundNetworkOverrides: {},
-            })
+            updateSettings(backgroundNetworkMainSwitch(Boolean(checked)))
           }
           aria-label={gt`Block background network contact`}
         />
       }
     >
       <AdvancedSettings targetIds={[]}>
-        {CONTACTS.map((contact) => {
-          const policy = blockingPolicy(contact);
-          const blocked = !allowsBackgroundNetwork(settings, contact, policy);
-          const differs = settings.backgroundNetworkOverrides[contact] !== undefined;
-          const label = m(BACKGROUND_NETWORK_CONTACT_LABELS[contact]);
-          return (
-            <label
-              key={contact}
-              className="flex min-h-10 items-center justify-between gap-4 px-3 py-2 text-xs sm:px-4"
-            >
-              <span className="min-w-0">
-                <span className="text-foreground">{label}</span>
-                <span className="block text-muted-foreground">
-                  {backgroundNetworkKindStatus(
-                    { policyOrganization: policy?.organization, blocked, differs },
-                    m,
-                  )}
-                </span>
-                {contact === "connect" ? (
-                  <span className="block text-muted-foreground">
-                    <T>The desktop app applies a change to sign-in after a restart.</T>
-                  </span>
-                ) : null}
-              </span>
-              <Switch
-                checked={blocked}
-                disabled={mixed || policy !== undefined}
-                onCheckedChange={(checked) =>
-                  updateSettings({
-                    backgroundNetworkOverrides: backgroundNetworkOverridesWith(
-                      settings,
-                      contact,
-                      Boolean(checked),
-                    ),
-                  })
-                }
-                aria-label={gt`Block ${{ label }}`}
-              />
-            </label>
-          );
-        })}
+        <BackgroundNetworkContactRows
+          settings={settings}
+          blockingOrganization={(contact) => blockingPolicy(contact)?.organization}
+          disabled={mixed}
+          onChange={(backgroundNetworkOverrides) => updateSettings({ backgroundNetworkOverrides })}
+        />
       </AdvancedSettings>
     </SettingsRow>
   );

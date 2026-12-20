@@ -1,12 +1,16 @@
 import {
+  BACKGROUND_NETWORK_CONTACT_DESCRIPTIONS,
   BACKGROUND_NETWORK_CONTACT_LABELS,
+  BACKGROUND_NETWORK_CONTACT_ORDER,
   backgroundNetworkKindStatus,
 } from "@t3tools/client-runtime/fork/backgroundNetwork";
 import {
   allowsBackgroundNetwork,
   BackgroundNetworkContact,
+  backgroundNetworkMainSwitch,
   backgroundNetworkOverridesWith,
   backgroundNetworkPolicyBlock,
+  blocksAllBackgroundNetwork,
 } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
@@ -18,7 +22,8 @@ import type { useForkMobileSettings } from "./forkMobileSettings";
 import { uniformMobileSetting } from "./settings-scoped-server";
 
 /**
- * Fork: "Block background network contact" with one switch per kind under Advanced, like web.
+ * Fork: "Block background network contact", a block-all switch with one on/off switch per kind
+ * under Advanced, like web.
  * A single kind writes the whole override map, so it needs the same settings on every target.
  */
 export function ForkMobileBackgroundNetworkSection(props: {
@@ -29,9 +34,12 @@ export function ForkMobileBackgroundNetworkSection(props: {
   const [expanded, setExpanded] = useState(false);
   const { targets, disabled, write } = props.settings;
   const first = targets[0];
-  const blockAll = uniformMobileSetting(targets, "blockBackgroundNetwork");
+  const blockAllValues = targets.map((target) => blocksAllBackgroundNetwork(target.settings));
+  const blockAll = blockAllValues.every((each) => each === blockAllValues[0])
+    ? (blockAllValues[0] ?? null)
+    : null;
   const sameKinds =
-    blockAll !== null &&
+    uniformMobileSetting(targets, "blockBackgroundNetwork") !== null &&
     first !== undefined &&
     BackgroundNetworkContact.literals.every((contact) =>
       targets.every(
@@ -46,12 +54,10 @@ export function ForkMobileBackgroundNetworkSection(props: {
       <SettingsSwitchRow
         icon="wifi.slash"
         label={gt`Block background network contact`}
-        subtitle={gt`The server makes no network contact that you did not start: no telemetry, automatic update checks, T3 Connect or kitshn registration at start.`}
+        subtitle={gt`Block every network contact that you did not start. Off keeps the recommended kinds: T3 Code and provider updates and kitshn on, T3 Connect and usage telemetry off.`}
         value={blockAll}
         disabled={disabled}
-        onValueChange={(value) =>
-          write({ blockBackgroundNetwork: value, backgroundNetworkOverrides: {} })
-        }
+        onValueChange={(value) => write(backgroundNetworkMainSwitch(value))}
       />
       <SettingsActionRow
         icon={expanded ? "chevron.down" : "chevron.right"}
@@ -60,47 +66,43 @@ export function ForkMobileBackgroundNetworkSection(props: {
         onPress={() => setExpanded((value) => !value)}
       />
       {expanded
-        ? BackgroundNetworkContact.literals.map((contact) => {
+        ? BACKGROUND_NETWORK_CONTACT_ORDER.map((contact) => {
             const policy = targets
               .map((target) => target.environment.serverConfig.managedPolicy)
               .find((candidate) => backgroundNetworkPolicyBlock(candidate, contact) !== undefined);
-            const blocked = targets.map(
-              (target) =>
-                !allowsBackgroundNetwork(
-                  target.settings,
-                  contact,
-                  target.environment.serverConfig.managedPolicy,
-                ),
+            const allowed = targets.map((target) =>
+              allowsBackgroundNetwork(
+                target.settings,
+                contact,
+                target.environment.serverConfig.managedPolicy,
+              ),
             );
-            const value = blocked.every((each) => each === blocked[0])
-              ? (blocked[0] ?? null)
+            const value = allowed.every((each) => each === allowed[0])
+              ? (allowed[0] ?? null)
               : null;
             const status = backgroundNetworkKindStatus(
-              {
-                policyOrganization: policy?.organization,
-                blocked: value ?? true,
-                differs: first?.settings.backgroundNetworkOverrides[contact] !== undefined,
-              },
+              { contact, policyOrganization: policy?.organization, allowed: value ?? false },
               messages,
             );
+            const description = messages(BACKGROUND_NETWORK_CONTACT_DESCRIPTIONS[contact]);
             return (
               <SettingsSwitchRow
                 key={contact}
                 label={messages(BACKGROUND_NETWORK_CONTACT_LABELS[contact])}
                 subtitle={
                   contact === "connect"
-                    ? gt`${{ status }} The desktop app applies a change to sign-in after a restart.`
-                    : status
+                    ? gt`${{ description }} ${{ status }} The desktop app applies a change to sign-in after a restart.`
+                    : gt`${{ description }} ${{ status }}`
                 }
                 value={value}
                 disabled={disabled || !sameKinds || policy !== undefined}
-                onValueChange={(nextBlocked) => {
+                onValueChange={(nextAllowed) => {
                   if (first === undefined) return;
                   write({
                     backgroundNetworkOverrides: backgroundNetworkOverridesWith(
                       first.settings,
                       contact,
-                      nextBlocked,
+                      !nextAllowed,
                     ),
                   });
                 }}

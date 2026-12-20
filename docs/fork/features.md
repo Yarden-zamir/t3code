@@ -43,11 +43,14 @@ Trusted browser origins get credentialed CORS and session cookies. One browser p
 
 ### Block background network contact
 
-The server and the desktop app make no network contact that the user did not start. Turns, git, pull requests, a manual update check, an issue tracker that the user opens and paired environments still work.
+The server and the desktop app make only the background network contact that the user allows. Turns, git, pull requests, a manual update check, an issue tracker that the user opens and paired environments always work.
 
-- **Setting:** `blockBackgroundNetwork` (on by default). Settings > Environments > Background network. Advanced has one switch per kind (`backgroundNetworkOverrides`): usage telemetry, automatic update checks, provider update checks with the model and price lists, T3 Connect at start, and kitshn registration at start. The main switch resets the kinds. A feature that the setting stops says so and offers Allow.
-- **Managed policy:** a kind that the administrator's policy turns off stays blocked, whatever the user sets: `limits.telemetry: false` blocks usage telemetry, `limits.updates.mode: "off"` blocks automatic update checks, and `limits.connect: false` (or `limits.clients` without `remote`) blocks T3 Connect. The row of that kind is locked and says "Set by your organization's policy".
-- **Works on:** server, desktop (update polls, and T3 Connect sign-in at launch). Web and mobile show the setting with the same switches under Advanced.
+- **Defaults:** T3 Code updates, provider updates (with the model and price lists) and kitshn are on. T3 Connect at start and usage telemetry are off. kitshn only talks to the kitshn daemon on the same machine, so it does nothing where kitshn is not installed. Headless servers never see the Welcome page, so these defaults are what they run with.
+- **Setting:** `blockBackgroundNetwork` with `backgroundNetworkOverrides`, one entry per kind that differs from the main switch. The default is `true` with `appUpdates`, `providerUpdates` and `kitshn` allowed. Settings > Connections > "Block background network contact": on blocks every kind (`{}`), off and Reset go back to the defaults. Advanced has one on/off switch per kind. A feature that the setting stops says so and offers Allow.
+- **Welcome:** the first-run page has a "Background contact" band with the same switches, set to the defaults. Each switch saves at once.
+- **Saved values:** the server writes `backgroundNetworkOverrides` whole when it differs from the default, so a machine that blocks every kind or allows only some keeps that choice. A machine that saved any kind before the defaults changed keeps its own record. Only machines that never saved a kind got the new defaults, including one that had turned the main switch off and on again.
+- **Managed policy:** a kind that the administrator's policy turns off stays blocked, whatever the user sets: `limits.telemetry: false` blocks usage telemetry, `limits.updates.mode: "off"` blocks automatic update checks, and `limits.connect: false` (or `limits.clients` without `remote`) blocks T3 Connect. The row of that kind, in Settings and on the Welcome page, is off, locked and says "Set by your organization's policy".
+- **Works on:** server, desktop (update polls, and T3 Connect sign-in at launch; a missing settings file means the defaults). Web and mobile show the setting with the same switches under Advanced. The `apps/mobile-nitro` client has no such setting yet.
 - **Agents:** `t3_environment_preferences_update` sets both values on each machine. They are machine-local, so kitshn does not sync them.
 - **Limits:** the desktop app reads the setting for T3 Connect sign-in once at launch. A change applies after a restart of the app. The mobile app has no launch gate: fork builds of the app ship without T3 Connect sign-in. On mobile, a single kind can change only when the selected environments have the same values.
 
@@ -135,7 +138,7 @@ Sessions use the visitor name from kitshn when available. Linked machines use th
 
 Use the kitshn name of the machine as the server environment name.
 
-- **Setting:** `environmentLabelFromMachineMap` (server setting, off by default). Settings > Machines > kitshn > "Environment name from kitshn".
+- **Setting:** `environmentLabelFromMachineMap` (server setting, on by default). Settings > Machines > kitshn > "Environment name from kitshn". A name set for the environment (`environmentName`, `t3 environment name`) wins over the kitshn name.
 - **Limits:** kitshn sends the machine name at each connection, so a rename on the map applies after the next connection of the daemon.
 
 ### Work on other machines
@@ -239,7 +242,8 @@ One update policy for the desktop app and the server. Only the last step differs
   - A checksum. The server checks the archive against `SHA256SUMS`, and the desktop updater checks its download against the release feed.
   - When idle: no agent turn and no background shell runs. A program in a terminal thread holds the update for at most 6 hours (`TERMINAL_UPDATE_HOLD_MAX_HOURS` in `packages/contracts/src/forkTerminalThreads.ts`). Then its terminal shows a notice, and the update installs about 10 minutes later and ends the program.
   - The `t3` command follows: after the update, `t3 --version` names the new version.
-- **Setting:** server setting `forkUpdateMode`, `manual` (default) or `automatic`. Settings > Maintenance > Updates > "Automatic updates". With `automatic`, the server checks the fork releases every 5 minutes and installs when idle, and the desktop app installs each download when idle. A switch to `manual` cancels these waits, but not a wait from "Install when idle". The desktop app reads the setting of its own server. The old setting `forkAutoUpdate` is no longer read: set `forkUpdateMode` to `automatic` for automatic server updates.
+- **Checks:** a fresh install checks for updates by default ([Block background network contact](#block-background-network-contact) allows `appUpdates`). With `manual`, the desktop app offers an update and the server does not check on its own.
+- **Setting:** server setting `forkUpdateMode`, `manual` (default) or `automatic`. It is a shared setting, so a machine joined to kitshn gets the value of the machine map. Settings > Maintenance > Updates > "Automatic updates". With `automatic`, the server checks the fork releases every 5 minutes and installs when idle, and the desktop app installs each download when idle. A switch to `manual` cancels these waits, but not a wait from "Install when idle". The desktop app reads the setting of its own server. The old setting `forkAutoUpdate` is no longer read: set `forkUpdateMode` to `automatic` for automatic server updates.
 - **Start an update by hand:**
   - Desktop: the update button. While agents, background shells or terminal programs run, it offers "Install when idle" next to "Install now".
   - Server: `t3 update` on the machine. It installs at once and does not wait for idle.

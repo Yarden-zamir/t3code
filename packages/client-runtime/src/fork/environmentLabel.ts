@@ -8,7 +8,9 @@ export function machineMapEnvironmentEntry(
   entry: ConnectionCatalogEntry,
   config: ServerConfig | null,
 ) {
-  if (!config?.settings?.environmentLabelFromMachineMap) return entry;
+  const fromKitshn =
+    config?.environment.labelFromKitshn ?? config?.settings?.environmentLabelFromMachineMap;
+  if (!fromKitshn || config === null) return entry;
   const label = config.environment.label;
   if (entry.target.label === label) return entry;
   const previous = labels.get(entry);

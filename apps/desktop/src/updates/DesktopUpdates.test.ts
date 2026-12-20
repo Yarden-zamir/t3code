@@ -228,7 +228,7 @@ describe("DesktopUpdates", () => {
   });
 
   it.effect("polls nothing while background network contact is blocked", () => {
-    const harness = makeHarness({ serverSettings: "{}" });
+    const harness = makeHarness({ serverSettings: '{"backgroundNetworkOverrides":{}}' });
 
     return Effect.scoped(
       Effect.gen(function* () {

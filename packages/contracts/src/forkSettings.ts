@@ -393,6 +393,34 @@ export const BackgroundNetworkOverrides = Schema.Record(
 );
 export type BackgroundNetworkOverrides = typeof BackgroundNetworkOverrides.Type;
 
+/**
+ * The default under the blocking main switch: updates and kitshn on, telemetry and T3 Connect off.
+ * kitshn only talks to a local daemon, so it does nothing on a machine without kitshn.
+ */
+export const RECOMMENDED_BACKGROUND_NETWORK_OVERRIDES: BackgroundNetworkOverrides = {
+  appUpdates: "allow",
+  providerUpdates: "allow",
+  kitshn: "allow",
+};
+
+/** True when every kind is blocked by the user's own settings, which the main switch shows. */
+export function blocksAllBackgroundNetwork(settings: {
+  readonly blockBackgroundNetwork: boolean;
+  readonly backgroundNetworkOverrides: BackgroundNetworkOverrides;
+}): boolean {
+  return BackgroundNetworkContact.literals.every(
+    (contact) => !allowsBackgroundNetwork(settings, contact, undefined),
+  );
+}
+
+/** The settings the main switch writes: block every kind, or go back to the recommended kinds. */
+export function backgroundNetworkMainSwitch(blockAll: boolean) {
+  return {
+    blockBackgroundNetwork: true,
+    backgroundNetworkOverrides: blockAll ? {} : RECOMMENDED_BACKGROUND_NETWORK_OVERRIDES,
+  } as const;
+}
+
 /** The overrides after one kind is set to `blocked`: a kind that matches the main switch follows it. */
 export function backgroundNetworkOverridesWith(
   settings: {
@@ -486,9 +514,9 @@ export const ForkServerSettingsFields = {
   autoSettleWaitsForBackgroundCommands: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
   ),
-  /** Fork: use the joined machine map name as the environment label. */
+  /** Fork: use the joined machine map name as the environment label. `environmentName` wins. */
   environmentLabelFromMachineMap: Schema.Boolean.pipe(
-    Schema.withDecodingDefault(Effect.succeed(false)),
+    Schema.withDecodingDefault(Effect.succeed(true)),
   ),
   /**
    * Fork worktree lifecycle, "place" stage: where new worktrees go, such as
@@ -520,12 +548,13 @@ export const ForkServerSettingsFields = {
     Schema.withDecodingDefault(Effect.succeed("manual" as const)),
   ),
   /**
-   * Fork: stop every network contact that no user action starts (`BackgroundNetworkContact`).
-   * On by default. See docs/fork/features.md "Block background network contact".
+   * Fork: stop every network contact that no user action starts (`BackgroundNetworkContact`),
+   * except the kinds in `backgroundNetworkOverrides`. By default updates and kitshn are allowed.
+   * See docs/fork/features.md "Block background network contact".
    */
   blockBackgroundNetwork: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   backgroundNetworkOverrides: BackgroundNetworkOverrides.pipe(
-    Schema.withDecodingDefault(Effect.succeed({})),
+    Schema.withDecodingDefault(Effect.succeed(RECOMMENDED_BACKGROUND_NETWORK_OVERRIDES)),
   ),
   /**
    * Fork: kitshn also exposes this server at `t3-<machine>-mcp.<zone>`, for MCP OAuth clients that

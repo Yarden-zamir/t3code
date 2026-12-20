@@ -61,14 +61,15 @@ const decodeBackgroundNetworkSettingsJson = Schema.decodeUnknownOption(
 
 /**
  * Fork: whether the server settings file allows `contact`, for a process that cannot ask the
- * server, such as the desktop updater. A missing or unreadable file blocks, like the default.
+ * server, such as the desktop updater. A missing file means the defaults, as on a fresh install
+ * where the server has not written one yet. An unreadable file blocks.
  */
 export function persistedAllowsBackgroundNetwork(
   raw: string | undefined,
   contact: BackgroundNetworkContact,
   policy: Parameters<typeof allowsBackgroundNetwork>[2],
 ): boolean {
-  const settings = raw === undefined ? Option.none() : decodeBackgroundNetworkSettingsJson(raw);
+  const settings = decodeBackgroundNetworkSettingsJson(raw ?? "{}");
   return Option.isSome(settings) && allowsBackgroundNetwork(settings.value, contact, policy);
 }
 

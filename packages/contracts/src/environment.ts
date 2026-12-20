@@ -293,6 +293,11 @@ export const ExecutionEnvironmentDescriptor = Schema.Struct({
    * for it or report it as failing. Absent on older servers and until two days are measured.
    */
   alwaysOn: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Fork: true when `label` is the kitshn machine name. Clients then rename their saved entry.
+   * Absent on older servers, which renamed by `environmentLabelFromMachineMap` alone.
+   */
+  labelFromKitshn: Schema.optionalKey(Schema.Boolean),
   capabilities: ExecutionEnvironmentCapabilities,
 });
 export type ExecutionEnvironmentDescriptor = typeof ExecutionEnvironmentDescriptor.Type;
