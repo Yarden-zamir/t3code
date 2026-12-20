@@ -225,6 +225,9 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** Fork: reads `blockBackgroundNetwork` and `backgroundNetworkOverrides`. An upstream server
       decodes the defaults of those settings, so clients check this before showing the switches. */
   backgroundNetworkControl: Schema.optionalKey(Schema.Boolean),
+  /** Fork: the Cloudflare Access pairing route takes a PKCE `code_challenge`, and the token
+      exchange then needs its `code_verifier`. Older servers ignore the challenge. */
+  pairingExchangeChallenge: Schema.optionalKey(Schema.Boolean),
   /** Serves a thread's stream, history pages and item detail to a link's session
       (`PEER_LINK_THREAD_STREAM_ROUTE`), so a client of the linking environment can read it. */
   linkThreadStream: Schema.optionalKey(Schema.Boolean),

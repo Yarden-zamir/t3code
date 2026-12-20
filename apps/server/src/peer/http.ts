@@ -10,6 +10,7 @@ import * as HttpEffect from "effect/http/HttpEffect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import { isKitshnMachineSession } from "../fork/forkEnvironmentAuth.ts";
 import * as PeerClientPairing from "./PeerClientPairing.ts";
 
 // The response is a credential.
@@ -50,10 +51,19 @@ export const layer = HttpApiBuilder.group(
           ),
           Effect.flatMap((caller) => issuer.issue(caller, args.payload)),
           Effect.catchIf(EnvironmentAuth.isServerAuthCredentialError, () =>
-            Effect.fail(
-              new EnvironmentHttpUnauthorizedError({
-                message: "Only a linked environment's session is accepted here.",
-              }),
+            // Fork: MM-922, a kitshn machine session never mints a pairing that outlives its grant.
+            isKitshnMachineSession(auth, request).pipe(
+              Effect.flatMap((kitshn) =>
+                Effect.fail(
+                  kitshn
+                    ? new EnvironmentHttpForbiddenError({
+                        message: "A kitshn link cannot pair a client. Share the card on kitshn.",
+                      })
+                    : new EnvironmentHttpUnauthorizedError({
+                        message: "Only a linked environment's session is accepted here.",
+                      }),
+                ),
+              ),
             ),
           ),
           Effect.catchTags({

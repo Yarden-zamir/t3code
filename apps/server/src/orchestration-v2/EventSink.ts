@@ -38,7 +38,7 @@ import { replayAndBufferProjectedLiveEvents } from "./LiveStreamBudget.ts";
 import type { UnsequencedProjectEvent } from "../persistence/OrchestrationEventStore.ts";
 import { projectStoredEventForWire } from "./WireProjection.ts";
 import { makeRunOutcomeRecorder, type RunOutcome } from "./RunMetrics.ts";
-import { redactTurnItemUrlSecrets } from "../fork/redactUrlSecrets.ts";
+import { redactEventSecrets } from "../fork/maskIssuedCredentials.ts";
 
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
@@ -567,13 +567,15 @@ const layerBase: Layer.Layer<
         events,
         (input) =>
           Effect.gen(function* (): Effect.fn.Return<OrchestrationV2DomainEvent, unknown> {
-            const event = yield* keepNewerContextUsage(
-              yield* keepRecordedAnswer(input),
-              keepStoredContextUsage,
+            const event = redactEventSecrets(
+              yield* keepNewerContextUsage(
+                yield* keepRecordedAnswer(input),
+                keepStoredContextUsage,
+              ),
             );
             if (event.type !== "turn-item.updated") return event;
             const payload = yield* turnItemPositions.normalize(
-              redactTurnItemUrlSecrets(event.payload),
+              event.payload,
               event.payload.runId === null ? undefined : runOrdinals.get(event.payload.runId),
               event.payload.id === moveTurnItemToEnd,
             );
@@ -756,15 +758,17 @@ const layerBase: Layer.Layer<
           event.type === "plan.updated" ||
           (event.type === "provider-turn.updated" && event.payload.tokenUsage !== undefined)
         ) {
-          const insert = yield* prepareInsert(event, position?.ordinal, input.skipUnchangedNode);
+          // Fork: this path skips normalizeEvents, so it redacts the event itself.
+          const redacted = redactEventSecrets(event);
+          const insert = yield* prepareInsert(redacted, position?.ordinal, input.skipUnchangedNode);
           const projections = yield* projectionStore.prepareProgress(
-            event,
+            redacted,
             insert.payloadJson,
             position?.ordinal,
           );
           return yield* coordinator.barrier(
             writeProgress({
-              event,
+              event: redacted,
               prefix: position?.writes ?? [],
               insert: insert.statement,
               payloadLength: insert.payloadJson.length,
