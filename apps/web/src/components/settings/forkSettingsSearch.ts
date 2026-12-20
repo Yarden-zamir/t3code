@@ -63,31 +63,37 @@ export const WORKTREE_ITEMS = [
 export const HISTORY_RETENTION_ITEMS = [
   {
     id: "tool-output-retention",
-    title: "Shorten old tool output",
+    title: msg("Shorten old tool output"),
     to: "/settings/maintenance",
     scope: "environment-defaults",
     environmentOnly: true,
+    toolOutputRetentionOnly: true,
     searchTerms: [
-      "storage database disk size history retention truncate shorten command tool output images preview days",
+      msg(
+        "storage database disk size history retention truncate shorten command tool output images preview days",
+      ),
     ],
   },
   {
     id: "tool-output-clear",
-    title: "Clear old tool output",
+    title: msg("Clear old tool output"),
     to: "/settings/maintenance",
     scope: "environment-defaults",
     environmentOnly: true,
+    toolOutputRetentionOnly: true,
     searchTerms: [
-      "storage database disk size history retention delete clear prune command tool output days",
+      msg(
+        "storage database disk size history retention delete clear prune command tool output days",
+      ),
     ],
   },
   {
     id: "usage-history-retention",
-    title: "Keep usage history",
+    title: msg("Keep usage history"),
     to: "/settings/maintenance",
     scope: "environment-defaults",
     environmentOnly: true,
-    searchTerms: ["storage database usage history records retention days unlimited"],
+    searchTerms: [msg("storage database usage history records retention days unlimited")],
   },
 ] as const satisfies ReadonlyArray<SettingsSearchItem>;
 

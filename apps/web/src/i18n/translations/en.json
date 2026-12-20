@@ -20822,6 +20822,10 @@
     ["size"],
     " removed from the database."
   ],
+  "7847c3021e580321": "History retention",
+  "6a2ed7324e54b268": "storage database disk size history retention truncate shorten command tool output images preview days",
+  "b1108819b667817d": "storage database disk size history retention delete clear prune command tool output days",
+  "eef5f3d7b67a2365": "storage database usage history records retention days unlimited",
   "d0e96f3fe761fab8": "Custom API endpoint",
   "8666717172688da8": "Checking provider status",
   "e855a298a345f695": "Waiting for the server to report installation and authentication details.",

@@ -21059,6 +21059,10 @@
     ["size"],
     " eliminados de la base de datos."
   ],
+  "7847c3021e580321": "Retención del historial",
+  "6a2ed7324e54b268": "almacenamiento base de datos disco tamaño historial retención acortar comando herramienta salida imágenes vista previa días",
+  "b1108819b667817d": "almacenamiento base de datos disco tamaño historial retención eliminar vaciar comando herramienta salida días",
+  "eef5f3d7b67a2365": "almacenamiento base de datos uso historial registros retención días ilimitado",
   "d0e96f3fe761fab8": "Endpoint de API personalizado",
   "8666717172688da8": "Comprobando el estado del proveedor",
   "e855a298a345f695": "Esperando a que el servidor informe de los detalles de instalación y autenticación.",

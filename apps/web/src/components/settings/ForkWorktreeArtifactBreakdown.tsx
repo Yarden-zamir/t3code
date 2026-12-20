@@ -4,6 +4,7 @@ import type {
   StorageCleanupReport,
 } from "@t3tools/contracts";
 import { formatBytes } from "../../lib/formatBytes";
+import type { MessageResolver } from "../../i18n/messages";
 import { toolOutputRetentionSummary } from "./forkHistoryRetention";
 
 const labels: Record<ForkArtifactFolderType, string> = {
@@ -14,8 +15,11 @@ const labels: Record<ForkArtifactFolderType, string> = {
   node_modules: "node_modules",
 };
 
-export function forkArtifactReclamationSummary(report: StorageCleanupReport) {
-  return artifactReclamationSummary(report) + toolOutputRetentionSummary(report);
+export function forkArtifactReclamationSummary(
+  report: StorageCleanupReport,
+  resolve: MessageResolver,
+) {
+  return artifactReclamationSummary(report) + toolOutputRetentionSummary(report, resolve);
 }
 
 function artifactReclamationSummary(report: StorageCleanupReport) {

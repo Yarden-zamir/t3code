@@ -693,6 +693,9 @@ function decodeSettingsFile(
           sidebarAutoSettleAfterDays: null,
           sidebarAutoSettleOnMerge: false,
           promptSuggestionsEnabled: false,
+          // Fork: history retention deletes output, so it waits for a readable choice.
+          toolOutputTruncateAfterDays: null,
+          toolOutputClearAfterDays: null,
         };
   return {
     settings,

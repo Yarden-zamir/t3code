@@ -21178,6 +21178,10 @@
     ["size"],
     " retirés de la base de données."
   ],
+  "7847c3021e580321": "Conservation de l’historique",
+  "6a2ed7324e54b268": "stockage base de données disque taille historique conservation raccourcir commande outil sortie images aperçu jours",
+  "b1108819b667817d": "stockage base de données disque taille historique conservation supprimer effacer commande outil sortie jours",
+  "eef5f3d7b67a2365": "stockage base de données utilisation historique données conservation jours illimité",
   "d0e96f3fe761fab8": "API personnalisée",
   "8666717172688da8": "Vérification du statut du fournisseur",
   "e855a298a345f695": "En attente des détails d’installation et d’authentification du serveur.",

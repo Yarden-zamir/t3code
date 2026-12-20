@@ -1,3 +1,5 @@
+import { msg } from "gt-react";
+
 import type { SettingsPath, SettingsSearchItem, SettingsSearchItemId } from "./settingsSearch";
 
 type ForkSettingPlaceDefinition = {
@@ -28,7 +30,7 @@ export const FORK_SETTING_PLACES = {
   "maintenance-updates": { to: "/settings/maintenance", section: "Updates" },
   "maintenance-history": {
     to: "/settings/maintenance",
-    section: "History retention",
+    section: msg("History retention"),
     forkSection: true,
   },
   "about-app": { to: "/settings/about", section: "App" },
@@ -181,9 +183,10 @@ const FORK_SETTING_GROUPS = [
         place: "worktrees-creation",
       },
       {
-        ids: ["tool-output-retention", "tool-output-clear", "usage-history-retention"],
+        ids: ["tool-output-retention", "tool-output-clear"],
         place: "maintenance-history",
       },
+      { ids: ["usage-history-retention"], place: "maintenance-history" },
       { ids: ["sidebar-middle-click-settle"], place: "general-sidebar" },
       { ids: ["sidebar-tabs", "sidebar-tab-single-thread"], place: "general-sidebar" },
       { ids: ["message-pins"], place: "general-display" },

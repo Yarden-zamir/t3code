@@ -17,6 +17,7 @@ import {
 } from "../components/settings/SettingsScopeContext";
 import { useEnvironments } from "../state/environments";
 import { SettingsScopeNotice } from "../components/settings/SettingsScopeNotice";
+import { toolOutputRetentionSearchAvailability } from "../components/settings/forkHistoryRetention";
 import { SETTINGS_DEVICE_ONLY_PATHS } from "../components/settings/SettingsScopeSentence";
 import { SettingsPageContainer } from "../components/settings/settingsLayout";
 import { useRenderedSettingsPathname } from "../components/settings/useRenderedSettingsPathname";
@@ -77,6 +78,9 @@ function SettingsScopeBoundary({ pathname, children }: { pathname: string; child
     : null;
   const targetAvailability =
     agentFeedbackAvailability ??
+    (searchTarget?.toolOutputRetentionOnly
+      ? toolOutputRetentionSearchAvailability(environments, connectedEnvironments)
+      : null) ??
     (searchTarget?.requiresThreadAutoSettlement
       ? getThreadAutoSettlementSearchAvailability(environments, scope)
       : null);

@@ -2972,11 +2972,11 @@ const make = Effect.gen(function* () {
     sweptDeletions = deletionsAtStart;
     yield* cleanWorktreeArtifacts(serverSettings, now, entries);
     yield* cleanWorktreeBranches(serverSettings, entries);
-    const toolOutputs = yield* pruneToolOutputs(
-      serverSettings,
-      now,
-      yield* ForkToolOutputRetention.dutyCycle(trigger === "manual" ? 1 : 9),
-    );
+    const toolOutputs = yield* pruneToolOutputs(serverSettings, now, {
+      betweenPages: yield* ForkToolOutputRetention.dutyCycle(trigger === "manual" ? 1 : 9),
+      currentSettings: settingsService.getSettings.pipe(Effect.orElseSucceed(() => undefined)),
+      rescan: trigger === "manual",
+    });
     for (const category of [
       {
         kind: "browser-artifacts" as const,

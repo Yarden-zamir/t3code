@@ -21136,6 +21136,10 @@
     ["size"],
     " aus der Datenbank entfernt."
   ],
+  "7847c3021e580321": "Verlaufsaufbewahrung",
+  "6a2ed7324e54b268": "speicher datenbank festplatte größe verlauf aufbewahrung kürzen befehl tool ausgabe bilder vorschau tage",
+  "b1108819b667817d": "speicher datenbank festplatte größe verlauf aufbewahrung löschen leeren befehl tool ausgabe tage",
+  "eef5f3d7b67a2365": "speicher datenbank nutzung verlauf daten aufbewahrung tage unbegrenzt",
   "d0e96f3fe761fab8": "Eigener API-Endpunkt",
   "8666717172688da8": "Anbieterstatus wird geprüft",
   "e855a298a345f695": "Warte darauf, dass der Server Installations- und Authentifizierungsdetails meldet.",

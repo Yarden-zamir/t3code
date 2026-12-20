@@ -1,11 +1,43 @@
-import type { ServerSettings, StorageCleanupReport } from "@t3tools/contracts";
+import type { EnvironmentId, ServerSettings, StorageCleanupReport } from "@t3tools/contracts";
 
-import { mSource, msg } from "gt-react";
+import { msg } from "gt-react";
 
 import { formatBytes } from "../../lib/formatBytes";
 import type { MessageResolver } from "../../i18n/messages";
 
-export type ToolOutputRetentionKey = "toolOutputTruncateAfterDays" | "toolOutputClearAfterDays";
+type ToolOutputRetentionKey = "toolOutputTruncateAfterDays" | "toolOutputClearAfterDays";
+
+type CapabilityEnvironment = {
+  readonly environmentId: EnvironmentId;
+  readonly connection: { readonly phase: string };
+  readonly serverConfig: {
+    readonly environment: { readonly capabilities: { readonly toolOutputRetention?: boolean } };
+  } | null;
+};
+
+const supports = (environment: CapabilityEnvironment) =>
+  environment.connection.phase === "connected" &&
+  environment.serverConfig?.environment.capabilities.toolOutputRetention === true;
+
+/** Fork: search lists the tool output rows when any connected server supports them. */
+export function hasToolOutputRetentionEnvironment(
+  environments: ReadonlyArray<CapabilityEnvironment>,
+): boolean {
+  return environments.some(supports);
+}
+
+/** Fork: a search target on those rows asks for a supporting machine when the selection has none. */
+export function toolOutputRetentionSearchAvailability(
+  environments: ReadonlyArray<CapabilityEnvironment>,
+  connectedEnvironments: Parameters<typeof supportsToolOutputRetention>[0],
+) {
+  return {
+    eligibleEnvironmentIds: environments
+      .filter(supports)
+      .map((environment) => environment.environmentId),
+    isTargetAvailable: supportsToolOutputRetention(connectedEnvironments),
+  };
+}
 
 /** Fork: upstream servers ignore the tool output ages, so their rows stay hidden. */
 export function supportsToolOutputRetention(
@@ -48,7 +80,7 @@ export function hasToolOutputRetentionRules(
 /** Fork: the tool output part of a cleanup run's summary, or an empty string. */
 export function toolOutputRetentionSummary(
   report: StorageCleanupReport,
-  resolve: MessageResolver = mSource,
+  resolve: MessageResolver,
 ): string {
   const result = report.toolOutputs;
   if (result === undefined) return "";

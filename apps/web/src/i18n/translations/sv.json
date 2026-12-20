@@ -20956,6 +20956,10 @@
     ["size"],
     " borttaget ur databasen."
   ],
+  "7847c3021e580321": "Lagring av historik",
+  "6a2ed7324e54b268": "lagring databas disk storlek historik lagring förkorta kommando verktyg utdata bilder förhandsvisning dagar",
+  "b1108819b667817d": "lagring databas disk storlek historik lagring radera rensa kommando verktyg utdata dagar",
+  "eef5f3d7b67a2365": "lagring databas användning historik poster lagring dagar obegränsad",
   "d0e96f3fe761fab8": "Anpassad API-slutpunkt",
   "8666717172688da8": "Kontrollerar leverantörsstatus",
   "e855a298a345f695": "Väntar på att servern rapporterar detaljer om installation och autentisering.",
