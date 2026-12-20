@@ -1,11 +1,13 @@
-import { assert, describe, it } from "@effect/vitest";
+import { assert, describe, it, vi } from "@effect/vitest";
 
 import * as Cause from "effect/Cause";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
+import type * as ThreadCommandExecutor from "../src/orchestration-v2/ThreadCommandExecutor.ts";
 import type { CommandBuilder, CommandContext } from "../testkit/story/ThreadCommands.ts";
 
 describe("Fork spec: side chats in side chats", () => {
@@ -53,7 +55,7 @@ describe("Fork spec: side chats in side chats", () => {
 
         // Its digest would hold only the side chat's own rows, not its parent's.
         Story.when(Thread.fork(side, nested, { sideChat: true })),
-        Story.rejected("OrchestratorDispatchError", /first turn is still running/),
+        Story.rejected("OrchestratorDispatchError", /has no completed turn yet/),
         Story.emit(Provider.turnCompleted(side)),
 
         Story.when(Thread.fork(side, nested, { sideChat: true })),
@@ -88,17 +90,64 @@ describe("Fork spec: side chats in side chats", () => {
     },
   );
 
-  it.effect("carries the parent's context into a nested side chat without a native fork", () => {
-    const portableStory = Story.make({
-      name: "nested-side-chats-portable",
-      settings: { nestedSideChatsEnabled: true },
-      providers: {
-        codex: {
-          driver: "codex",
-          capabilities: { threads: { canForkThread: false, canForkFromTurn: false } },
-        },
+  it.effect(
+    "a side chat comes back with the side chats it lives inside, never under an archived one",
+    () => {
+      const parent = Thread.ref("nested-restore-parent");
+      const side = Thread.ref("nested-restore-side");
+      const nested = Thread.ref("nested-restore-nested");
+      const archived = (threadId: typeof parent) =>
+        Story.projection(threadId, (p) => assert.isNotNull(p.thread.archivedAt));
+      const live = (threadId: typeof parent) =>
+        Story.projection(threadId, (p) => assert.isNull(p.thread.archivedAt));
+      return nestedStory(
+        Story.runningTurn(parent, "parent work"),
+        Story.emit(Provider.turnCompleted(parent)),
+        Story.when(Thread.fork(parent, side, { sideChat: true })),
+        Story.when(Thread.send(side, "side question")),
+        Story.call(Provider.forkThread, { threadId: side }),
+        Story.succeed(Provider.forkThread),
+        Story.turnStarts(side, /side question/),
+        Story.emit(Provider.turnCompleted(side)),
+        Story.when(Thread.fork(side, nested, { sideChat: true })),
+
+        // Restoring the middle side chat brings back the one inside it; the parent stays archived.
+        Story.when(Thread.archive(parent)),
+        Story.call(Provider.unloadThread, { threadId: parent }),
+        Story.succeed(Provider.unloadThread),
+        Story.call(Provider.unloadThread, { threadId: side }),
+        Story.succeed(Provider.unloadThread),
+        Story.advance("1 second"),
+        Story.when(Thread.unarchive(side)),
+        archived(parent),
+        live(side),
+        live(nested),
+
+        // Restoring the innermost side chat brings back the side chat around it.
+        Story.when(Thread.archive(side)),
+        archived(side),
+        archived(nested),
+        Story.advance("1 second"),
+        Story.when(Thread.unarchive(nested)),
+        archived(parent),
+        live(side),
+        live(nested),
+      );
+    },
+  );
+
+  const portableStory = Story.make({
+    name: "nested-side-chats-portable",
+    settings: { nestedSideChatsEnabled: true },
+    providers: {
+      codex: {
+        driver: "codex",
+        capabilities: { threads: { canForkThread: false, canForkFromTurn: false } },
       },
-    });
+    },
+  });
+
+  it.effect("carries the parent's context into a nested side chat without a native fork", () => {
     const parent = Thread.ref("nested-portable-parent");
     const side = Thread.ref("nested-portable-side");
     const nested = Thread.ref("nested-portable-nested");
@@ -119,6 +168,30 @@ describe("Fork spec: side chats in side chats", () => {
   });
 
   it.effect(
+    "keeps the digest a side chat started from when a nested side chat copies it without a native fork",
+    () => {
+      const parent = Thread.ref("nested-digest-parent");
+      const side = Thread.ref("nested-digest-side");
+      const nested = Thread.ref("nested-digest-nested");
+      return portableStory(
+        // The side chat opens during the parent's first turn, so it starts from a digest.
+        Story.runningTurn(parent, "parent work"),
+        Story.emit(Provider.assistantMessage(parent, "PARENT_FACT_31")),
+        Story.when(Thread.fork(parent, side, { sideChat: true })),
+        Story.when(Thread.send(side, "side question")),
+        Story.turnStarts(side, /PARENT_FACT_31[\s\S]*side question/),
+        Story.emit(Provider.assistantMessage(side, "SIDE_FACT_37")),
+        Story.emit(Provider.turnCompleted(side)),
+        Story.emit(Provider.turnCompleted(parent)),
+
+        Story.when(Thread.fork(side, nested, { sideChat: true })),
+        Story.when(Thread.send(nested, "nested question")),
+        Story.turnStarts(nested, /SIDE_FACT_37[\s\S]*PARENT_FACT_31[\s\S]*nested question/),
+      );
+    },
+  );
+
+  it.effect(
     "a side chat started inside a side chat while its root archives never stays live",
     () => {
       const parent = Thread.ref("nested-race-parent");
@@ -128,10 +201,26 @@ describe("Fork spec: side chats in side chats", () => {
       let armed = false;
       let fork: Fiber.Fiber<unknown, unknown> | undefined;
       let forkExit: Exit.Exit<unknown, unknown> | undefined;
+      let forking = false;
+      const forkAsksForParentLock = Deferred.makeUnsafe<void>();
       const story = Story.make({
         name: "nested-side-chats-race",
         settings: { nestedSideChatsEnabled: true },
-        // The archive reads its side chats under the root's lock only; the fork starts right after.
+        // Only the fork asks for the parent's lock while the archive holds it.
+        onThreadCommandExecutor: (executor) => {
+          const { withLock } = executor;
+          const observeLock: ThreadCommandExecutor.ThreadCommandExecutor["Service"]["withLock"] = (
+            key,
+            effect,
+          ) =>
+            (forking && key === parent
+              ? Deferred.succeed(forkAsksForParentLock, undefined)
+              : Effect.void
+            ).pipe(Effect.andThen(withLock(key, effect)));
+          vi.spyOn(executor, "withLock").mockImplementation(observeLock);
+        },
+        // The archive reads its side chats under the parent's lock only; the fork starts right
+        // after and either finishes there or waits for that lock.
         wrapProjectionStore: (store) => ({
           ...store,
           getThreadRecords: Effect.fn("test.getThreadRecords")(
@@ -144,7 +233,8 @@ describe("Fork spec: side chats in side chats", () => {
                 context
               ) {
                 armed = false;
-                fork = yield* Effect.forkDetach(
+                forking = true;
+                const started = yield* Effect.forkDetach(
                   context.orchestrator.dispatch({
                     type: "thread.fork",
                     commandId: context.nextCommandId("race-fork"),
@@ -156,9 +246,11 @@ describe("Fork spec: side chats in side chats", () => {
                     creationSource: "web",
                   }),
                 );
-                for (let turn = 0; turn < 500 && fork.pollUnsafe() === undefined; turn += 1) {
-                  yield* Effect.yieldNow;
-                }
+                fork = started;
+                yield* Effect.raceFirst(
+                  Deferred.await(forkAsksForParentLock),
+                  Fiber.await(started).pipe(Effect.asVoid),
+                );
               }
               return records;
             },

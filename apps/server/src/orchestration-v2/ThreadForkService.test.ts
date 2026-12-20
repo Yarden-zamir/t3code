@@ -341,7 +341,7 @@ it.effect("marks only requested forks as side chats and inherits parent permissi
     }).pipe(Effect.flip);
     assert.equal(
       nestedDuringFirstTurn.cause,
-      "This side chat's first turn is still running. Start a side chat from it once that turn finishes.",
+      "This side chat has no completed turn yet. Start a side chat from it after one of its turns completes.",
     );
 
     const subagentSource = makeSourceProjection(sourceRun);

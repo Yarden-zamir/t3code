@@ -1,4 +1,4 @@
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -8,7 +8,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 
 import { useClosedViewStore } from "../../closedViewStore";
-import { useRightPanelStore, type ThreadSurface } from "../../rightPanelStore";
+import { rightPanelHostRef, useRightPanelStore, type ThreadSurface } from "../../rightPanelStore";
 import { readThreadShell } from "../../state/entities";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -25,6 +25,9 @@ export function usePromoteSideChat() {
   const promote = useAtomCommand(threadEnvironment.promoteSideChat, { reportFailure: false });
   return async (threadRef: ScopedThreadRef): Promise<void> => {
     const parentThreadId = readThreadShell(threadRef)?.lineage.parentThreadId ?? null;
+    // Read before the tab closes: a nested side chat's tab sits in the panel that shows it, which
+    // can belong to a thread above its parent.
+    const hostRef = rightPanelHostRef(threadRef);
     const result = await promote({
       environmentId: threadRef.environmentId,
       input: { threadId: threadRef.threadId },
@@ -39,15 +42,20 @@ export function usePromoteSideChat() {
       });
       return;
     }
+    const surface: ThreadSurface = {
+      id: `thread:${threadRef.threadId}`,
+      kind: "thread",
+      threadId: threadRef.threadId,
+    };
+    const panelRefs = new Map<string, ScopedThreadRef>();
+    if (hostRef !== threadRef) panelRefs.set(scopedThreadKey(hostRef), hostRef);
     if (parentThreadId !== null) {
       const parentRef = scopeThreadRef(threadRef.environmentId, parentThreadId);
-      const surface: ThreadSurface = {
-        id: `thread:${threadRef.threadId}`,
-        kind: "thread",
-        threadId: threadRef.threadId,
-      };
-      useRightPanelStore.getState().closeSurface(parentRef, surface.id);
-      useClosedViewStore.getState().forget({ kind: "panel-tab", threadRef: parentRef, surface });
+      panelRefs.set(scopedThreadKey(parentRef), parentRef);
+    }
+    for (const panelRef of panelRefs.values()) {
+      useRightPanelStore.getState().closeSurface(panelRef, surface.id);
+      useClosedViewStore.getState().forget({ kind: "panel-tab", threadRef: panelRef, surface });
     }
     await navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(threadRef) });
   };

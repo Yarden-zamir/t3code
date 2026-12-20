@@ -186,6 +186,64 @@ export function immediateThreadRelationships(
   return rows;
 }
 
+/**
+ * Fork: `rows` with the side chats nested inside its side chat rows, each right after the one it
+ * lives in. They open in the same panel, so the thread lists them too.
+ */
+export function withNestedSideChatRows(
+  graph: ThreadRelationshipGraph,
+  rows: ReadonlyArray<ThreadRelationshipWalkRow>,
+): ReadonlyArray<ThreadRelationshipWalkRow> {
+  const isSideChat = (threadId: ThreadId) =>
+    graph.nodes.get(threadId)?.thread?.lineage.sideChat === true;
+  const listed = new Set(rows.map((row) => row.threadId));
+  const nested = (row: ThreadRelationshipWalkRow): ReadonlyArray<ThreadRelationshipWalkRow> => {
+    if (!isSideChat(row.threadId) || isParentThreadRelationship(row.edge, row.fromThreadId)) {
+      return [];
+    }
+    return graph.edges.flatMap((edge) => {
+      if (
+        edge.kind !== "fork" ||
+        edge.sourceThreadId !== row.threadId ||
+        listed.has(edge.targetThreadId) ||
+        !isSideChat(edge.targetThreadId)
+      ) {
+        return [];
+      }
+      listed.add(edge.targetThreadId);
+      const child = {
+        threadId: edge.targetThreadId,
+        fromThreadId: row.threadId,
+        depth: row.depth + 1,
+        edge,
+      };
+      return [child, ...nested(child)];
+    });
+  };
+  return rows.flatMap((row) => [row, ...nested(row)]);
+}
+
+/** The side chats a deleted thread takes with it, nested ones too, as the server finds them. */
+export function sideChatDescendantIds(
+  threads: ReadonlyArray<{
+    readonly id: ThreadId;
+    readonly lineage: {
+      readonly sideChat?: boolean | undefined;
+      readonly parentThreadId: ThreadId | null;
+    };
+  }>,
+  rootId: ThreadId,
+): ReadonlyArray<ThreadId> {
+  const visited = new Set<ThreadId>([rootId]);
+  for (const parentId of visited) {
+    for (const { id, lineage } of threads) {
+      if (lineage.sideChat === true && lineage.parentThreadId === parentId) visited.add(id);
+    }
+  }
+  visited.delete(rootId);
+  return [...visited];
+}
+
 export function isParentThreadRelationship(
   edge: ThreadRelationshipEdge,
   currentThreadId: ThreadId,

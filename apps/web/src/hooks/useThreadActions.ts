@@ -11,6 +11,7 @@ import {
 } from "@t3tools/client-runtime/environment";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
+import { sideChatDescendantIds } from "@t3tools/client-runtime/state/thread-relationships";
 import { forkThreadWokeAt } from "@t3tools/client-runtime/state/fork-terminal-threads";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
@@ -50,6 +51,7 @@ import {
   refreshArchivedThreadsForEnvironment,
 } from "../lib/archivedThreadsState";
 import { releaseComposerDraftUploads } from "../lib/composerDraftUploads";
+import { forgetDeletedSideThreads } from "../lib/deletedSideThreads";
 import { announce } from "../lib/announce";
 import { readLocalApi } from "../localApi";
 import {
@@ -324,27 +326,6 @@ export function useMarkThreadVisited() {
 // These Undos restore a thread's place in the list, which archiving or deleting it ends.
 const LIST_PLACEMENT_UNDO_KINDS = ["settle", "snooze", "pin"];
 
-/** The side chats a deleted thread takes with it, nested ones too, as the server finds them. */
-function sideChatTreeIds(
-  entries: ReadonlyArray<{
-    readonly id: ThreadId;
-    readonly lineage: {
-      readonly sideChat?: boolean | undefined;
-      readonly parentThreadId: ThreadId | null;
-    };
-  }>,
-  rootId: ThreadId,
-): ReadonlyArray<ThreadId> {
-  const visited = new Set<ThreadId>([rootId]);
-  for (const parentId of visited) {
-    for (const { id, lineage } of entries) {
-      if (lineage.sideChat === true && lineage.parentThreadId === parentId) visited.add(id);
-    }
-  }
-  visited.delete(rootId);
-  return [...visited];
-}
-
 function expireThreadUndos(target: ScopedThreadRef, kinds: readonly string[]) {
   for (const kind of kinds) ThreadUndo.invalidate(kind, scopedThreadKey(target));
 }
@@ -609,16 +590,15 @@ export function useThreadActions() {
         input: { threadId: target.threadId },
       });
       if (result._tag === "Success") {
-        for (const ref of [
-          target,
-          ...sideChatTreeIds(threads, target.threadId).map((id) =>
-            scopeThreadRef(target.environmentId, id),
-          ),
-        ]) {
-          releaseComposerDraftUploads(ref);
-          clearComposerDraftForThread(ref);
-          removeThreadDetailsExpanded(ref);
-        }
+        forgetDeletedSideThreads(
+          [
+            target,
+            ...sideChatDescendantIds(threads, target.threadId).map((id) =>
+              scopeThreadRef(target.environmentId, id),
+            ),
+          ],
+          clearComposerDraftForThread,
+        );
         expireThreadUndos(target, [...LIST_PLACEMENT_UNDO_KINDS, "archive"]);
         refreshArchivedThreadsForEnvironment(target.environmentId);
         clearTerminalUiState(target);
@@ -827,12 +807,12 @@ export function useThreadActions() {
     releaseComposerDraftUploads(threadRef);
     clearComposerDraftForThread(threadRef);
     // The server deletes the thread's side chats with it.
-    for (const sideChatId of sideChatTreeIds(entries, threadRef.threadId)) {
-      const sideChatRef = scopeThreadRef(threadRef.environmentId, sideChatId);
-      releaseComposerDraftUploads(sideChatRef);
-      clearComposerDraftForThread(sideChatRef);
-      removeThreadDetailsExpanded(sideChatRef);
-    }
+    forgetDeletedSideThreads(
+      sideChatDescendantIds(entries, threadRef.threadId).map((id) =>
+        scopeThreadRef(threadRef.environmentId, id),
+      ),
+      clearComposerDraftForThread,
+    );
     clearProjectDraftThreadById(
       scopeProjectRef(threadRef.environmentId, thread.projectId),
       threadRef,

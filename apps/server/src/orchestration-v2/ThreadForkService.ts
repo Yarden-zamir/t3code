@@ -118,7 +118,7 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
             sourceThreadId: input.sourceProjection.thread.id,
             targetThreadId: input.targetThreadId,
             cause:
-              "This side chat's first turn is still running. Start a side chat from it once that turn finishes.",
+              "This side chat has no completed turn yet. Start a side chat from it after one of its turns completes.",
           });
         }
       }

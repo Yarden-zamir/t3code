@@ -585,11 +585,11 @@ A side chat can become a normal thread, and agents can start side chats. User gu
 
 A side chat can start side chats of its own, at any depth.
 
-- **Setting:** server setting `nestedSideChatsEnabled`, default off. Settings > Labs > "Side chats in side chats". Mobile shows the same switch in Settings > Labs, one per connected machine.
+- **Setting:** server setting `nestedSideChatsEnabled`, default off. Settings > Labs > "Side chats in side chats", shown when every machine in scope has it. Mobile shows the same switch in Settings > Labs, one per connected machine that has it.
 - **Works on:** web, desktop, mobile. The server refuses a nested side chat while the setting is off, for agents too.
-- **Use it:** run `/side` in a side chat. On web, the new side chat opens as a tab of the same panel; its header links back to the side chat it came from. Archiving or deleting a thread takes all its side chats, nested ones too, and unarchiving brings them back.
+- **Use it:** run `/side` in a side chat. On web, the new side chat opens as a tab of the same panel; its header links back to the side chat it came from. The thread's details list its nested side chats under the one they came from, so a closed tab can be opened again. Archiving or deleting a thread takes all its side chats, nested ones too, and unarchiving brings them back. Unarchiving a nested side chat also brings back the side chats it lives inside.
 - **Agents:** `t3_thread_transfer` with `action: "fork"` and `sideChat: true` on a side chat.
-- **Limits:** a side chat can start one only after its first turn finishes, and not while it is archived. Subagents still cannot start side chats.
+- **Limits:** a side chat can start one only after one of its turns has completed, and not while it is archived. Subagents still cannot start side chats.
 
 ### Send and go to next unread thread
 

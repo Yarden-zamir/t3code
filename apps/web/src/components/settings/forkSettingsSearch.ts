@@ -75,6 +75,7 @@ export const ORGANIZATION_ITEMS = [
     title: msg("Side chats in side chats"),
     to: "/settings/labs",
     scope: "environment-defaults",
+    nestedSideChatsOnly: true,
     searchTerms: [msg("beta nested side chat sidechat inside depth tree branch question")],
   },
   {

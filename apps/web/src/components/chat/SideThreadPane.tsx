@@ -2,7 +2,10 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
-import { selectLatestSubagentsByChildThread } from "@t3tools/client-runtime/state/thread-relationships";
+import {
+  selectLatestSubagentsByChildThread,
+  sideChatDescendantIds,
+} from "@t3tools/client-runtime/state/thread-relationships";
 import {
   normalizeSubagentStatus,
   reconcileProjectedSubagentWithShell,
@@ -23,20 +26,19 @@ import { T, useGT, useMessages } from "gt-react";
 import { ArrowLeftIcon, ArrowUpRightIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { useClosedViewStore } from "../../closedViewStore";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { ComposerHandleContext } from "../../composerHandleContext";
 import { useClientSettings } from "../../hooks/useSettings";
-import { releaseComposerDraftUploads } from "../../lib/composerDraftUploads";
+import { forgetDeletedSideThreads } from "../../lib/deletedSideThreads";
 import type { SideChatParentPanel } from "../../lib/sideChatPane";
 import { readLocalApi } from "../../localApi";
+import { hostRightPanel, rightPanelHostRef, type ThreadSurface } from "../../rightPanelStore";
 import {
-  hostRightPanel,
-  rightPanelHostRef,
-  type ThreadSurface,
-  useRightPanelStore,
-} from "../../rightPanelStore";
-import { useQuietThreadProjection, useQuietThreadShell } from "../../state/entities";
+  readEnvironmentThreadRefs,
+  readThreadShell,
+  useQuietThreadProjection,
+  useQuietThreadShell,
+} from "../../state/entities";
 import { providersIgnoringCheckedAtAtom } from "../../state/server";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentScope } from "../../state/session";
@@ -246,6 +248,14 @@ export default function SideThreadPane(props: {
       );
       if (confirmed._tag === "Failure" || !confirmed.value) return;
     }
+    // The server deletes the side chats this one started with it; read them before they go.
+    const nestedRefs = sideChatDescendantIds(
+      readEnvironmentThreadRefs(parentRef.environmentId).flatMap((ref) => {
+        const listed = readThreadShell(ref);
+        return listed === null ? [] : [listed];
+      }),
+      threadId,
+    ).map((id) => scopeThreadRef(parentRef.environmentId, id));
     setDeleting(true);
     const result = await deleteThread({
       environmentId: parentRef.environmentId,
@@ -253,10 +263,11 @@ export default function SideThreadPane(props: {
     });
     setDeleting(false);
     if (result._tag === "Success") {
-      releaseComposerDraftUploads(threadRef);
-      useComposerDraftStore.getState().clearDraftThread(threadRef);
-      useRightPanelStore.getState().closeSurface(parentRef, surface.id);
-      useClosedViewStore.getState().forget({ kind: "panel-tab", threadRef: parentRef, surface });
+      forgetDeletedSideThreads(
+        [threadRef, ...nestedRefs],
+        useComposerDraftStore.getState().clearDraftThread,
+        parentRef,
+      );
     } else if (!isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
       toastManager.add({
