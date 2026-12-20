@@ -136,6 +136,44 @@ describe("Fork spec: side chats in side chats", () => {
     },
   );
 
+  it.effect(
+    "keeps a side chat active while a side chat inside it waits on a delegated task",
+    () => {
+      const parent = Thread.ref("nested-busy-parent");
+      const side = Thread.ref("nested-busy-side");
+      const nested = Thread.ref("nested-busy-nested");
+      const worker = Thread.ref("nested-busy-worker");
+      return nestedStory(
+        Story.runningTurn(parent, "parent work"),
+        Story.emit(Provider.turnCompleted(parent)),
+        Story.when(Thread.fork(parent, side, { sideChat: true })),
+        Story.when(Thread.send(side, "side question")),
+        Story.call(Provider.forkThread, { threadId: side }),
+        Story.succeed(Provider.forkThread),
+        Story.turnStarts(side, /side question/),
+        Story.emit(Provider.turnCompleted(side)),
+        Story.when(Thread.fork(side, nested, { sideChat: true })),
+        Story.when(Thread.send(nested, "nested question")),
+        Story.call(Provider.forkThread, { threadId: nested }),
+        Story.succeed(Provider.forkThread),
+        Story.turnStarts(nested, /nested question/),
+        Story.when(Thread.delegate(nested, "keep working", { as: worker })),
+        Story.call(Provider.startTurn, { threadId: worker, text: /keep working/ }),
+        Story.succeed(Provider.startTurn),
+        Story.emit(Provider.turnRunning(worker)),
+        Story.emit(Provider.turnCompleted(nested)),
+
+        // The busy side chat stays active, and so does the side chat it lives inside.
+        Story.when(Thread.archive(parent)),
+        Story.call(Provider.unloadThread, { threadId: parent }),
+        Story.succeed(Provider.unloadThread),
+        Story.projection(parent, (p) => assert.isNotNull(p.thread.archivedAt)),
+        Story.projection(side, (p) => assert.isNull(p.thread.archivedAt)),
+        Story.projection(nested, (p) => assert.isNull(p.thread.archivedAt)),
+      );
+    },
+  );
+
   const portableStory = Story.make({
     name: "nested-side-chats-portable",
     settings: { nestedSideChatsEnabled: true },
@@ -190,6 +228,97 @@ describe("Fork spec: side chats in side chats", () => {
       );
     },
   );
+
+  it.effect(
+    "drops the digest a side chat started from once that side chat cleared its context",
+    () => {
+      const parent = Thread.ref("nested-clear-parent");
+      const side = Thread.ref("nested-clear-side");
+      const nested = Thread.ref("nested-clear-nested");
+      const deeper = Thread.ref("nested-clear-deeper");
+      const withoutParentFact = (question: string) =>
+        new RegExp(
+          `^(?![\\s\\S]*PARENT_CLEARED_FACT)(?=[\\s\\S]*SIDE_AFTER_CLEAR)[\\s\\S]*${question}`,
+        );
+      return portableStory(
+        Story.runningTurn(parent, "parent work"),
+        Story.emit(Provider.assistantMessage(parent, "PARENT_CLEARED_FACT")),
+        Story.when(Thread.fork(parent, side, { sideChat: true })),
+        Story.when(Thread.send(side, "side question")),
+        Story.turnStarts(side, /PARENT_CLEARED_FACT[\s\S]*side question/),
+        Story.emit(Provider.turnCompleted(side)),
+        Story.emit(Provider.turnCompleted(parent)),
+
+        Story.when(Thread.send(side, "start over", { freshContext: true })),
+        Story.turnStarts(side, /start over/),
+        Story.emit(Provider.assistantMessage(side, "SIDE_AFTER_CLEAR")),
+        Story.emit(Provider.turnCompleted(side)),
+
+        Story.when(Thread.fork(side, nested, { sideChat: true })),
+        Story.when(Thread.send(nested, "nested question")),
+        Story.turnStarts(nested, withoutParentFact("nested question")),
+        Story.emit(Provider.turnCompleted(nested)),
+
+        Story.when(Thread.fork(nested, deeper, { sideChat: true })),
+        Story.when(Thread.send(deeper, "deeper question")),
+        Story.turnStarts(deeper, withoutParentFact("deeper question")),
+      );
+    },
+  );
+
+  it.effect("keeps the parent's later activity a side chat started from", () => {
+    const parent = Thread.ref("nested-turn2-parent");
+    const side = Thread.ref("nested-turn2-side");
+    const nested = Thread.ref("nested-turn2-nested");
+    return portableStory(
+      Story.runningTurn(parent, "parent work"),
+      Story.emit(Provider.turnCompleted(parent)),
+      // The side chat forks from the first turn and starts with a digest of the running second.
+      Story.when(Thread.send(parent, "second work")),
+      Story.turnStarts(parent, /second work/),
+      Story.emit(Provider.assistantMessage(parent, "TURN_TWO_FACT_41")),
+      Story.when(Thread.fork(parent, side, { sideChat: true })),
+      Story.when(Thread.send(side, "side question")),
+      Story.turnStarts(side, /TURN_TWO_FACT_41[\s\S]*side question/),
+      Story.emit(Provider.assistantMessage(side, "SIDE_FACT_43")),
+      Story.emit(Provider.turnCompleted(side)),
+      Story.emit(Provider.turnCompleted(parent)),
+
+      Story.when(Thread.fork(side, nested, { sideChat: true })),
+      Story.when(Thread.send(nested, "nested question")),
+      Story.turnStarts(
+        nested,
+        /^(?=[\s\S]*TURN_TWO_FACT_41)(?=[\s\S]*SIDE_FACT_43)[\s\S]*nested question/,
+      ),
+    );
+  });
+
+  it.effect("keeps what a side chat started from after its parent writes much more", () => {
+    const parent = Thread.ref("nested-long-parent");
+    const side = Thread.ref("nested-long-side");
+    const nested = Thread.ref("nested-long-nested");
+    return portableStory(
+      Story.runningTurn(parent, "parent work"),
+      Story.emit(Provider.assistantMessage(parent, "ORIGINAL_FACT_51")),
+      Story.when(Thread.fork(parent, side, { sideChat: true })),
+      Story.when(Thread.send(side, "side question")),
+      Story.turnStarts(side, /ORIGINAL_FACT_51[\s\S]*side question/),
+      Story.emit(Provider.assistantMessage(side, "SIDE_FACT_53")),
+      Story.emit(Provider.turnCompleted(side)),
+      // Far past the digest cap, so a fresh digest of the parent would no longer reach the fact.
+      ...Array.from({ length: 45 }, (_, index) =>
+        Story.emit(Provider.assistantMessage(parent, `later output ${index} ${"x".repeat(300)}`)),
+      ),
+      Story.emit(Provider.turnCompleted(parent)),
+
+      Story.when(Thread.fork(side, nested, { sideChat: true })),
+      Story.when(Thread.send(nested, "nested question")),
+      Story.turnStarts(
+        nested,
+        /^(?=[\s\S]*ORIGINAL_FACT_51)(?=[\s\S]*SIDE_FACT_53)[\s\S]*nested question/,
+      ),
+    );
+  });
 
   it.effect(
     "a side chat started inside a side chat while its root archives never stays live",

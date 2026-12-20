@@ -39,4 +39,26 @@ describe("searchSettings", () => {
       }),
     );
   });
+
+  it("offers side chats in side chats only with a machine that has it, and says so at the target", () => {
+    const availability = {
+      hasCloudPublicConfig: false,
+      hasEnvironment: true,
+      hasProviderSettingsEnvironment: true,
+      canManageLocalBackend: true,
+      isWslSettingsRowVisible: false,
+      hasThreadAutoSettlement: false,
+    };
+    const ids = (hasNestedSideChatsEnvironment: boolean) =>
+      searchSettings(
+        "side chats in side chats",
+        filterAvailableSettingsSearchItems({ ...availability, hasNestedSideChatsEnvironment }),
+      ).map((item) => item.id);
+    expect(ids(false)).not.toContain("nested-side-chats");
+    expect(ids(true)).toContain("nested-side-chats");
+    // The route offers a supporting machine when the selected ones do not all have it.
+    expect(getSettingsSearchTargetScope("nested-side-chats")).toMatchObject({
+      nestedSideChatsOnly: true,
+    });
+  });
 });

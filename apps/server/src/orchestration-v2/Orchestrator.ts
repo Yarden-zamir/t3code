@@ -185,9 +185,9 @@ import { CommandReceiptStoreV2, type CommandReceiptV2 } from "./CommandReceiptSt
 import { idleCompactionWindow } from "./IdleCompaction.ts";
 import {
   ContextHandoffServiceV2,
-  isSideChatContextHandoff,
   readForkHistoryItems,
   readInheritedHandoffItems,
+  readInheritedSideChatDigests,
   readSideChatDigest,
   visibleConversationItems,
   visibleDeltaRunOrdinals,
@@ -2324,65 +2324,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     projectionStore
       .findThread(threadId)
       .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })));
-
-  /**
-   * The parent digest a side chat started from when it opened during its parent's first turn, for
-   * a portable copy of it or of a fork of it: their rebuilt rows start after that digest. Oldest first.
-   */
-  const startingSideChatDigest = Effect.fn("Orchestrator.startingSideChatDigest")(function* (
-    thread: OrchestrationV2AppThread,
-    seen: Set<ThreadId> = new Set(),
-  ): Effect.fn.Return<
-    ReadonlyArray<string | OrchestrationV2TurnItem>,
-    OrchestratorProjectionError
-  > {
-    let current: OrchestrationV2AppThread | null = thread;
-    while (current?.forkedFrom?.type === "run" && !seen.has(current.id)) {
-      seen.add(current.id);
-      current = yield* findThread(current.forkedFrom.threadId);
-    }
-    if (
-      current === null ||
-      current.forkedFrom !== null ||
-      current.lineage.sideChat === undefined ||
-      current.lineage.parentThreadId === null ||
-      seen.has(current.id)
-    ) {
-      return [];
-    }
-    seen.add(current.id);
-    const parentId = current.lineage.parentThreadId;
-    const { contextHandoffs } = yield* projectionStore
-      .getThreadRecords(current.id, ["contextHandoffs"])
-      .pipe(
-        Effect.mapError(
-          (cause) => new OrchestratorProjectionError({ threadId: current.id, cause }),
-        ),
-      );
-    const started = contextHandoffs.find(isSideChatContextHandoff);
-    if (started === undefined) return [];
-    const parent = yield* projectionStore.getThreadRecords(parentId, ["runs", "attempts"]).pipe(
-      Effect.catchTags({ ProjectionStoreThreadNotFoundError: () => Effect.succeed(null) }),
-      Effect.mapError((cause) => new OrchestratorProjectionError({ threadId: parentId, cause })),
-    );
-    if (parent === null) return [];
-    const runIds = parent.runs
-      .filter(
-        (run) =>
-          run.ordinal <= started.coveredRunOrdinals.to &&
-          run.status !== "queued" &&
-          run.status !== "rolled_back",
-      )
-      .map((run) => run.id);
-    const digest = yield* readSideChatDigest(projectionStore, parent, runIds).pipe(
-      Effect.mapError((cause) => new OrchestratorProjectionError({ threadId: parentId, cause })),
-    );
-    return [
-      ...(yield* startingSideChatDigest(parent.thread, seen)),
-      ...(yield* readInheritedItems(parent.thread)),
-      ...digest.map(({ line }) => line),
-    ];
-  });
 
   /**
    * Side chats live inside their parent, so deleting or archiving the parent takes them too, and
@@ -11079,11 +11020,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 new OrchestratorProjectionError({ threadId: sourceProjection.thread.id, cause }),
             ),
           );
-    // A portable copy rebuilds only the source's rows; a side chat source that began from its own
-    // parent's digest keeps that digest ahead of them.
-    const sideChatStartingDigest =
+    // A portable copy rebuilds only the source's rows; the digests the side chats in its fork chain
+    // started from go ahead of them.
+    const sideChatInheritedDigest =
       sideChatFork && requiresPortableFork && sourceProjection !== null && sourceRun !== null
-        ? yield* startingSideChatDigest(sourceProjection.thread)
+        ? yield* readInheritedSideChatDigests(
+            projectionStore,
+            sourceProjection,
+            sourceRun,
+            projection.thread,
+          ).pipe(
+            Effect.mapError(
+              (cause) =>
+                new OrchestratorProjectionError({ threadId: sourceProjection.thread.id, cause }),
+            ),
+          )
         : [];
     // The framing note goes in even when the parent has no activity after the fork point.
     const sideChatContextHandoff =
@@ -11103,11 +11054,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 ...sideChatInheritedItems,
                 ...sideChatDigest,
               ]),
-              parentItems: [
-                ...sideChatStartingDigest,
-                ...sideChatInheritedItems,
-                ...sideChatDigest.map(({ line }) => line),
-              ],
+              parentItems: [...sideChatInheritedItems, ...sideChatDigest.map(({ line }) => line)],
+              ...(sideChatInheritedDigest.length === 0
+                ? {}
+                : { inheritedDigest: sideChatInheritedDigest }),
               createdAt: now,
             })
             .pipe(mapDispatchError(command));
@@ -19282,16 +19232,29 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }
         yield* dispatchThreadMutation(command, events, effects);
         // Unarchive restores the side chats this parent's archive took, not ones archived before it.
-        for (const threadId of cascadeIds) {
-          const sideChatArchivedAt = (yield* findThread(threadId))?.archivedAt ?? null;
+        // Archive goes innermost first: a busy side chat stays active, and so do the side chats it
+        // lives inside, so none stays inside an archived one.
+        const keptActive = new Set<ThreadId>();
+        for (const threadId of command.type === "thread.archive"
+          ? cascadeIds.toReversed()
+          : cascadeIds) {
+          const sideChat = yield* findThread(threadId);
+          const sideChatArchivedAt = sideChat?.archivedAt ?? null;
           const follows =
             command.type === "thread.archive"
-              ? sideChatArchivedAt === null
+              ? sideChatArchivedAt === null && !keptActive.has(threadId)
               : sideChatArchivedAt !== null &&
                 parentArchivedAt !== null &&
                 DateTime.toEpochMillis(sideChatArchivedAt) >=
                   DateTime.toEpochMillis(parentArchivedAt);
-          if (!follows) continue;
+          if (!follows) {
+            if (command.type === "thread.archive" && sideChatArchivedAt === null) {
+              const parentId = sideChat?.lineage.parentThreadId ?? null;
+              if (parentId !== null) keptActive.add(parentId);
+            }
+            continue;
+          }
+          const archivedBefore = (yield* Ref.get(events)).length;
           yield* dispatchThreadMutation(
             {
               ...command,
@@ -19303,6 +19266,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             // A busy side chat stays active without blocking its parent's archive.
             "side-chat",
           );
+          if (
+            command.type === "thread.archive" &&
+            (yield* Ref.get(events)).length === archivedBefore &&
+            sideChat?.lineage.parentThreadId != null
+          ) {
+            keptActive.add(sideChat.lineage.parentThreadId);
+          }
         }
         break;
       }

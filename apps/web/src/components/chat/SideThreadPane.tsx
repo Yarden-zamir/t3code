@@ -29,7 +29,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { ComposerHandleContext } from "../../composerHandleContext";
 import { useClientSettings } from "../../hooks/useSettings";
-import { forgetDeletedSideThreads } from "../../lib/deletedSideThreads";
+import { confirmDeletedThreads, forgetDeletedSideThreads } from "../../lib/deletedSideThreads";
 import type { SideChatParentPanel } from "../../lib/sideChatPane";
 import { readLocalApi } from "../../localApi";
 import { hostRightPanel, rightPanelHostRef, type ThreadSurface } from "../../rightPanelStore";
@@ -248,7 +248,7 @@ export default function SideThreadPane(props: {
       );
       if (confirmed._tag === "Failure" || !confirmed.value) return;
     }
-    // The server deletes the side chats this one started with it; read them before they go.
+    // The server deletes the side chats this one started with it; list them before they go.
     const nestedRefs = sideChatDescendantIds(
       readEnvironmentThreadRefs(parentRef.environmentId).flatMap((ref) => {
         const listed = readThreadShell(ref);
@@ -263,11 +263,14 @@ export default function SideThreadPane(props: {
     });
     setDeleting(false);
     if (result._tag === "Success") {
-      forgetDeletedSideThreads(
-        [threadRef, ...nestedRefs],
-        useComposerDraftStore.getState().clearDraftThread,
-        parentRef,
-      );
+      const { clearDraftThread } = useComposerDraftStore.getState();
+      forgetDeletedSideThreads([threadRef], clearDraftThread, parentRef);
+      // Another client may have promoted one of them, which the delete then left in place.
+      if (nestedRefs.length > 0) {
+        void confirmDeletedThreads(parentRef.environmentId, result.value.sequence, nestedRefs).then(
+          (deleted) => forgetDeletedSideThreads(deleted, clearDraftThread, parentRef),
+        );
+      }
     } else if (!isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
       toastManager.add({

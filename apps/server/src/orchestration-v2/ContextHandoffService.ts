@@ -103,6 +103,8 @@ export interface ContextHandoffServiceV2Shape {
     readonly toProviderInstanceId: ProviderInstanceId;
     readonly coveredRunOrdinals: OrchestrationV2ContextHandoff["coveredRunOrdinals"];
     readonly parentItems: ReadonlyArray<string | OrchestrationV2TurnItem>;
+    /** Fork: digests the side chats this one came from started with; see `readInheritedSideChatDigests`. */
+    readonly inheritedDigest?: ReadonlyArray<string>;
     readonly createdAt: DateTime.Utc;
   }) => Effect.Effect<OrchestrationV2ContextHandoff, ContextHandoffServiceV2Error>;
 }
@@ -228,6 +230,52 @@ export const readForkHistoryItems = Effect.fn(
   return [...(yield* readInheritedHandoffItems(projectionStore, source.thread)), ...own.items];
 });
 
+/**
+ * Fork: the parent digests a portable copy of `source` through `throughRun` keeps, oldest first.
+ * A side chat starts from a digest of its parent that its rows do not show, so each one in the
+ * fork chain adds the digest it stored, which never changes. Stops where `readForkHistoryItems`
+ * does, at a `/clear`, which also retires that digest.
+ */
+export const readInheritedSideChatDigests = Effect.fn(
+  "orchestrationV2.contextHandoff.readInheritedSideChatDigests",
+)(function* (
+  projectionStore: ForkHistoryStore,
+  source: ForkHistorySource,
+  throughRun: Pick<OrchestrationV2Run, "ordinal">,
+  fork: OrchestrationV2AppThread,
+) {
+  const sections: Array<ReadonlyArray<string>> = [];
+  const seen = new Set([fork.id]);
+  let current = source;
+  let through = throughRun;
+  let child = fork;
+  while (!seen.has(current.thread.id)) {
+    seen.add(current.thread.id);
+    if ((yield* readOwnHistoryItems(projectionStore, current, through, child)).cleared) break;
+    const { contextHandoffs } = yield* projectionStore.getThreadRecords(current.thread.id, [
+      "contextHandoffs",
+    ]);
+    const started = contextHandoffs.find(
+      (handoff) =>
+        handoff.threadId === current.thread.id &&
+        handoff.status === "ready" &&
+        isSideChatContextHandoff(handoff),
+    );
+    if (started !== undefined) sections.unshift(sideChatOwnDigestLines(started.summaryText ?? ""));
+    const forkedFrom = current.thread.forkedFrom;
+    if (forkedFrom?.type !== "run") break;
+    const parent = yield* projectionStore
+      .getThreadRecords(forkedFrom.threadId, ["runs", "attempts"])
+      .pipe(Effect.catchTags({ ProjectionStoreThreadNotFoundError: () => Effect.succeed(null) }));
+    const forkRun = parent?.runs.find((run) => run.id === forkedFrom.runId);
+    if (parent === null || forkRun === undefined) break;
+    child = current.thread;
+    current = parent;
+    through = forkRun;
+  }
+  return sections.flat();
+});
+
 function summarizeDeltaItem(item: OrchestrationV2TurnItem): string | null {
   switch (item.type) {
     case "user_message":
@@ -327,38 +375,65 @@ export const readSideChatDigest = Effect.fn("orchestrationV2.contextHandoff.read
   },
 );
 
-/** Oldest first; raw parent items are summarized only until the context cap is reached. */
+const SIDE_CHAT_DIGEST_HEADER = "Main thread activity since this side chat's starting point:";
+const SIDE_CHAT_INHERITED_HEADER = "Context the side chats this one came from started with:";
+
+/**
+ * Oldest first; raw parent items are summarized only until the context cap is reached.
+ * `inherited` (fork) is the digest the side chats this one came from started with, for a copy of
+ * their rows that does not carry it; it is truncated before the side chat's own digest.
+ */
 export function makeSideChatContext(input: {
   readonly parentThreadId: ThreadId;
   readonly digest: ReadonlyArray<string | OrchestrationV2TurnItem>;
+  readonly inherited?: ReadonlyArray<string>;
 }): string {
   const framing =
     "You are in a side chat beside the main thread. The main thread may still be running in the same worktree. Answer the user's questions; do not continue or redo the main thread's task.";
-  const header = "Main thread activity since this side chat's starting point:";
+  const header = SIDE_CHAT_DIGEST_HEADER;
   const truncated = "- Earlier items truncated.";
   const footer = `Read thread ${input.parentThreadId} with t3_thread_read only when you need the main thread's work after this starting point or its live state.`;
-  const kept: Array<string> = [];
+  const inherited = input.inherited ?? [];
+  const entries = [...inherited, ...input.digest];
+  const kept: Array<{ readonly line: string; readonly inherited: boolean }> = [];
   let omitted = false;
   // The cap covers the whole block, so the fixed lines are reserved before any digest line.
   let remaining =
-    SIDE_CHAT_CONTEXT_MAX_CHARS - [framing, "", header, truncated, "", footer].join("\n").length;
-  for (let index = input.digest.length - 1; index >= 0; index--) {
-    const item = input.digest[index]!;
+    SIDE_CHAT_CONTEXT_MAX_CHARS -
+    [framing, "", header, truncated, "", footer].join("\n").length -
+    (inherited.length === 0 ? 0 : SIDE_CHAT_INHERITED_HEADER.length + 2);
+  for (let index = entries.length - 1; index >= 0; index--) {
+    const item = entries[index]!;
     const line = typeof item === "string" ? item : summarizeDeltaItem(item);
     if (line === null) continue;
     if (line.length + 1 > remaining) {
       omitted = true;
       break;
     }
-    kept.unshift(line);
+    kept.unshift({ line, inherited: index < inherited.length });
     remaining -= line.length + 1;
   }
+  const keptInherited = kept.filter((entry) => entry.inherited).map(({ line }) => line);
+  const keptOwn = kept.filter((entry) => !entry.inherited).map(({ line }) => line);
+  const truncatedOwn = omitted && keptInherited.length === 0;
   return [
     framing,
-    ...(kept.length === 0 ? [] : ["", header, ...(omitted ? [truncated] : []), ...kept]),
+    ...(keptInherited.length === 0
+      ? []
+      : ["", SIDE_CHAT_INHERITED_HEADER, ...(omitted ? [truncated] : []), ...keptInherited]),
+    ...(keptOwn.length === 0 ? [] : ["", header, ...(truncatedOwn ? [truncated] : []), ...keptOwn]),
     "",
     footer,
   ].join("\n");
+}
+
+/** The digest lines a side chat context lists under its own header, without what it inherited. */
+function sideChatOwnDigestLines(summaryText: string): ReadonlyArray<string> {
+  const lines = summaryText.split("\n");
+  const start = lines.indexOf(SIDE_CHAT_DIGEST_HEADER);
+  if (start < 0) return [];
+  const end = lines.indexOf("", start);
+  return lines.slice(start + 1, end < 0 ? lines.length : end);
 }
 
 /** Side chat context is prepended to the provider prompt, never replayed as budgeted history. */
@@ -730,6 +805,7 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
         summaryText: makeSideChatContext({
           parentThreadId: input.parentThreadId,
           digest: input.parentItems,
+          ...(input.inheritedDigest === undefined ? {} : { inherited: input.inheritedDigest }),
         }),
         createdByProviderInstanceId: null,
         createdAt: input.createdAt,

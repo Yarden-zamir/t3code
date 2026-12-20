@@ -51,7 +51,7 @@ import {
   refreshArchivedThreadsForEnvironment,
 } from "../lib/archivedThreadsState";
 import { releaseComposerDraftUploads } from "../lib/composerDraftUploads";
-import { forgetDeletedSideThreads } from "../lib/deletedSideThreads";
+import { confirmDeletedThreads, forgetDeletedSideThreads } from "../lib/deletedSideThreads";
 import { announce } from "../lib/announce";
 import { readLocalApi } from "../localApi";
 import {
@@ -590,15 +590,18 @@ export function useThreadActions() {
         input: { threadId: target.threadId },
       });
       if (result._tag === "Success") {
-        forgetDeletedSideThreads(
-          [
-            target,
-            ...sideChatDescendantIds(threads, target.threadId).map((id) =>
-              scopeThreadRef(target.environmentId, id),
-            ),
-          ],
-          clearComposerDraftForThread,
+        forgetDeletedSideThreads([target], clearComposerDraftForThread);
+        // The server deletes the thread's side chats with it, unless one was promoted meanwhile.
+        const sideChatRefs = sideChatDescendantIds(threads, target.threadId).map((id) =>
+          scopeThreadRef(target.environmentId, id),
         );
+        if (sideChatRefs.length > 0) {
+          void confirmDeletedThreads(
+            target.environmentId,
+            result.value.sequence,
+            sideChatRefs,
+          ).then((deleted) => forgetDeletedSideThreads(deleted, clearComposerDraftForThread));
+        }
         expireThreadUndos(target, [...LIST_PLACEMENT_UNDO_KINDS, "archive"]);
         refreshArchivedThreadsForEnvironment(target.environmentId);
         clearTerminalUiState(target);
@@ -806,13 +809,17 @@ export function useThreadActions() {
     refreshArchivedThreadsForEnvironment(threadRef.environmentId);
     releaseComposerDraftUploads(threadRef);
     clearComposerDraftForThread(threadRef);
-    // The server deletes the thread's side chats with it.
-    forgetDeletedSideThreads(
-      sideChatDescendantIds(entries, threadRef.threadId).map((id) =>
-        scopeThreadRef(threadRef.environmentId, id),
-      ),
-      clearComposerDraftForThread,
+    // The server deletes the thread's side chats with it, unless one was promoted meanwhile.
+    const sideChatRefs = sideChatDescendantIds(entries, threadRef.threadId).map((id) =>
+      scopeThreadRef(threadRef.environmentId, id),
     );
+    if (sideChatRefs.length > 0) {
+      void confirmDeletedThreads(
+        threadRef.environmentId,
+        deleteResult.value.sequence,
+        sideChatRefs,
+      ).then((deleted) => forgetDeletedSideThreads(deleted, clearComposerDraftForThread));
+    }
     clearProjectDraftThreadById(
       scopeProjectRef(threadRef.environmentId, thread.projectId),
       threadRef,
