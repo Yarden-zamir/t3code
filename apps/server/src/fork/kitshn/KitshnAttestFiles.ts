@@ -143,6 +143,39 @@ const make = Effect.gen(function* () {
     }
   });
 
+  /** Removes the sessions that `matches` names, with their files and loops. */
+  const drop = Effect.fn("KitshnAttestFiles.drop")(function* (matches: (entry: Entry) => boolean) {
+    const dropped: Array<Entry> = [];
+    yield* files
+      .withPermit(
+        // Uninterruptible once it starts: a dropped session never keeps its file.
+        Effect.uninterruptible(
+          Effect.suspend(() => {
+            dropped.push(...[...sessions.values()].filter(matches));
+            for (const entry of dropped) sessions.delete(entry.session.providerSessionId);
+            return Effect.forEach(
+              dropped,
+              (entry) => fileSystem.remove(entry.file, { force: true }).pipe(Effect.ignore),
+              { discard: true },
+            );
+          }),
+        ),
+      )
+      .pipe(
+        // Outside the lock, so a loop that waits for it ends without a deadlock; also after an
+        // interruption, since a later `forget` no longer finds these sessions.
+        Effect.ensuring(
+          Effect.suspend(() =>
+            Effect.forEach(
+              dropped,
+              (entry) => FiberMap.remove(loops, entry.session.providerSessionId),
+              { discard: true },
+            ),
+          ),
+        ),
+      );
+  });
+
   return KitshnAttestFiles.of({
     issue: Effect.fn("KitshnAttestFiles.issue")(function* (session) {
       const key = session.providerSessionId;
@@ -151,51 +184,25 @@ const make = Effect.gen(function* () {
       // The agent gets the path even before the first token: the kitshn CLI then refuses
       // instead of acting as the machine's own login.
       sessions.set(key, entry);
-      // Only ever set, so a concurrent failure never undoes a success.
-      if (!ready && (yield* prepare(makeFolder))) ready = true;
-      if (!ready || !isCurrent(entry)) {
-        if (isCurrent(entry)) sessions.delete(key);
-        return undefined;
-      }
-      const outcome = yield* attempt(entry);
-      // Under the lock, so `forget` either sees no loop yet or stops this one.
-      yield* files.withPermit(
-        Effect.suspend(() =>
-          isCurrent(entry) ? FiberMap.run(loops, key, maintain(entry, outcome)) : Effect.void,
-        ),
-      );
-      return entry.file;
-    }),
-    forget: Effect.fn("KitshnAttestFiles.forget")(function* (matches) {
-      const forgotten: Array<Entry> = [];
-      yield* files
-        .withPermit(
-          // Uninterruptible once it starts: a forgotten session never keeps its file.
-          Effect.uninterruptible(
-            Effect.suspend(() => {
-              forgotten.push(...[...sessions.values()].filter((entry) => matches(entry.session)));
-              for (const entry of forgotten) sessions.delete(entry.session.providerSessionId);
-              return Effect.forEach(
-                forgotten,
-                (entry) => fileSystem.remove(entry.file, { force: true }).pipe(Effect.ignore),
-                { discard: true },
-              );
-            }),
-          ),
-        )
-        .pipe(
-          // Outside the lock, so a loop that waits for it ends without a deadlock; also after an
-          // interruption, since a later `forget` no longer finds these sessions.
-          Effect.ensuring(
-            Effect.suspend(() =>
-              Effect.forEach(
-                forgotten,
-                (entry) => FiberMap.remove(loops, entry.session.providerSessionId),
-                { discard: true },
-              ),
-            ),
+      return yield* Effect.gen(function* () {
+        // Only ever set, so a concurrent failure never undoes a success.
+        if (!ready && (yield* prepare(makeFolder))) ready = true;
+        if (!ready || !isCurrent(entry)) {
+          if (isCurrent(entry)) sessions.delete(key);
+          return undefined;
+        }
+        const outcome = yield* attempt(entry);
+        // Under the lock, so `forget` either sees no loop yet or stops this one.
+        yield* files.withPermit(
+          Effect.suspend(() =>
+            isCurrent(entry) ? FiberMap.run(loops, key, maintain(entry, outcome)) : Effect.void,
           ),
         );
+        return entry.file;
+      }).pipe(Effect.onInterrupt(() => drop((current) => current === entry)));
+    }),
+    forget: Effect.fn("KitshnAttestFiles.forget")(function* (matches) {
+      yield* drop((entry) => matches(entry.session));
     }),
   });
 });
