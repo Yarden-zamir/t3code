@@ -74,14 +74,17 @@ function useBlockingPolicy() {
 export function BackgroundNetworkContactRows({
   settings,
   blockingOrganization,
-  fixedKind,
+  lockedKind,
+  mixedKind,
   disabled,
   onChange,
 }: {
   readonly settings: BackgroundNetworkSettings;
   readonly blockingOrganization: (contact: BackgroundNetworkContact) => string | undefined;
-  /** Whether this kind's switch cannot change: a managed lock, or servers that disagree on it. */
-  readonly fixedKind: (contact: BackgroundNetworkContact) => boolean;
+  /** Whether a managed setting lock holds this kind, so the server refuses a change. */
+  readonly lockedKind: (contact: BackgroundNetworkContact) => boolean;
+  /** Whether the selected servers disagree on this kind; a switch then sets it on each of them. */
+  readonly mixedKind?: ((contact: BackgroundNetworkContact) => boolean) | undefined;
   readonly disabled: boolean;
   readonly onChange: (contact: BackgroundNetworkContact, blocked: boolean) => void;
 }) {
@@ -91,6 +94,8 @@ export function BackgroundNetworkContactRows({
     const organization = blockingOrganization(contact);
     const allowed =
       organization === undefined && allowsBackgroundNetwork(settings, contact, undefined);
+    // Servers that disagree have no one state to name, as on mobile.
+    const mixed = organization === undefined && (mixedKind?.(contact) ?? false);
     const label = m(BACKGROUND_NETWORK_CONTACT_LABELS[contact]);
     return (
       <label
@@ -102,9 +107,14 @@ export function BackgroundNetworkContactRows({
           <span className="block text-muted-foreground">
             {m(BACKGROUND_NETWORK_CONTACT_DESCRIPTIONS[contact])}
           </span>
-          <span className="block text-muted-foreground">
-            {backgroundNetworkKindStatus({ contact, policyOrganization: organization, allowed }, m)}
-          </span>
+          {mixed ? null : (
+            <span className="block text-muted-foreground">
+              {backgroundNetworkKindStatus(
+                { contact, policyOrganization: organization, allowed },
+                m,
+              )}
+            </span>
+          )}
           {contact === "connect" ? (
             <span className="block text-muted-foreground">
               <T>The desktop app applies a change to sign-in after a restart.</T>
@@ -112,8 +122,9 @@ export function BackgroundNetworkContactRows({
           ) : null}
         </span>
         <Switch
-          checked={allowed}
-          disabled={disabled || organization !== undefined || fixedKind(contact)}
+          mixed={mixed}
+          checked={mixed ? false : allowed}
+          disabled={disabled || organization !== undefined || lockedKind(contact)}
           onCheckedChange={(checked) => onChange(contact, !checked)}
           aria-label={gt`Allow ${{ label }}`}
         />
@@ -132,7 +143,7 @@ export function BackgroundNetworkSettingsRow() {
   const mixed = useScopedSettingsMixed([...SETTING_KEYS]);
   const lockingPolicy = useLockingPolicy();
   const { targets } = useSettingsScope();
-  // Each server sets a kind on its own record, so only servers that disagree on it lock a switch.
+  // Each server sets a kind on its own record, so a mixed switch still sets it on every server.
   const kindMixed = (contact: BackgroundNetworkContact) =>
     new Set(targets.map((target) => allowsBackgroundNetwork(target.settings, contact, undefined)))
       .size > 1;
@@ -177,7 +188,8 @@ export function BackgroundNetworkSettingsRow() {
         <BackgroundNetworkContactRows
           settings={settings}
           blockingOrganization={(contact) => blockingPolicy(contact)?.organization}
-          fixedKind={(contact) => lockingPolicy(contact) !== undefined || kindMixed(contact)}
+          lockedKind={(contact) => lockingPolicy(contact) !== undefined}
+          mixedKind={kindMixed}
           disabled={false}
           // One kind against each server's own record, so quick switches keep each other.
           onChange={(contact, blocked) =>

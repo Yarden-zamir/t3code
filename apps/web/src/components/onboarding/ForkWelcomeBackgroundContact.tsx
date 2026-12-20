@@ -62,7 +62,7 @@ export function ForkWelcomeBackgroundContact({
           <BackgroundNetworkContactRows
             settings={settings}
             blockingOrganization={(contact) => backgroundNetworkPolicyBlock(policy, contact)}
-            fixedKind={(contact) =>
+            lockedKind={(contact) =>
               isManagedSettingPath(policy, `backgroundNetworkOverrides.${contact}`)
             }
             disabled={!canWrite}

@@ -6,6 +6,7 @@ import * as Ref from "effect/Ref";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as DesktopState from "../app/DesktopState.ts";
+import * as ElectronUpdater from "../electron/ElectronUpdater.ts";
 import * as DesktopUpdatePolicy from "./DesktopUpdatePolicy.ts";
 import * as DesktopUpdates from "./DesktopUpdates.ts";
 import { flushCallbacks, makeHarness } from "./updatesTestHarness.ts";
@@ -57,6 +58,35 @@ describe("DesktopUpdates", () => {
         yield* TestClock.adjust("15 seconds");
         yield* TestClock.adjust("1 hour");
         assert.equal(harness.checkCount(), 0);
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
+  it.effect("skips the retry of a failed poll when background contact is blocked meanwhile", () => {
+    // The harness reads the settings file at each poll, so a change here is a change on disk.
+    let serverSettings = '{"blockBackgroundNetwork":false}';
+    const harness = makeHarness({
+      get serverSettings() {
+        return serverSettings;
+      },
+      checkForUpdates: Effect.fail(
+        new ElectronUpdater.ElectronUpdaterCheckForUpdatesError({
+          channel: null,
+          cause: new Error("net::ERR_INTERNET_DISCONNECTED"),
+        }),
+      ),
+    });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        yield* TestClock.adjust("15 seconds");
+        assert.equal(harness.checkCount(), 1);
+
+        serverSettings = '{"backgroundNetworkOverrides":{}}';
+        yield* TestClock.adjust("2 minutes");
+        assert.equal(harness.checkCount(), 1);
       }),
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });

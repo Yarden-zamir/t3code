@@ -1297,28 +1297,35 @@ export const make = Effect.gen(function* () {
   const pollForUpdates = Effect.fn("desktop.updates.pollForUpdates")(function* (
     poller: DesktopUpdatePollerError["poller"],
   ) {
-    // Fork: pollers are background contact; a check from the user does not pass here.
-    const settingsFile = yield* readPersistedServerSettings(
-      fileSystem,
-      environment.serverSettingsPath,
-    );
-    // A policy with updates off already turns the updater off through DesktopUpdatePolicy.
-    if (
-      !persistedAllowsBackgroundNetwork(settingsFile, "appUpdates", policy.backgroundNetworkPolicy)
-    ) {
-      return yield* logUpdaterInfo("update poll skipped: background network contact is blocked", {
+    // Fork: pollers are background contact; a check from the user does not pass here. Read again
+    // before each later contact: the setting can change during the retry wait.
+    const blocked = Effect.gen(function* () {
+      const settingsFile = yield* readPersistedServerSettings(
+        fileSystem,
+        environment.serverSettingsPath,
+      );
+      // A policy with updates off already turns the updater off through DesktopUpdatePolicy.
+      if (
+        persistedAllowsBackgroundNetwork(settingsFile, "appUpdates", policy.backgroundNetworkPolicy)
+      ) {
+        return false;
+      }
+      yield* logUpdaterInfo("update poll skipped: background network contact is blocked", {
         poller,
       });
-    }
+      return true;
+    });
+    if (yield* blocked) return;
     if (!(yield* checkForUpdates(poller))) return;
     if (yield* Ref.get(lastCheckFailedRef)) {
       yield* Effect.sleep(AUTO_UPDATE_RETRY_DELAY);
-      if (!(yield* Ref.get(lastCheckFailedRef))) return;
+      if (!(yield* Ref.get(lastCheckFailedRef)) || (yield* blocked)) return;
       if (!(yield* checkForUpdates(`${poller}-retry`)) || (yield* Ref.get(lastCheckFailedRef)))
         return;
     }
     const state = yield* Ref.get(updateStateRef);
     if (state.status === "available" && state.availableVersion !== previousInstallTarget) {
+      if (yield* blocked) return;
       yield* downloadAvailableUpdate("background");
     }
   });
