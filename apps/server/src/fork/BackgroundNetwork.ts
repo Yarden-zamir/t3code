@@ -57,5 +57,21 @@ export const make = Effect.gen(function* () {
     );
   });
 
-  return { allows, awaitAllowed } as const;
+  /** Waits until `contact` is blocked, so a running source can stop without a restart. */
+  const awaitBlocked = Effect.fn("BackgroundNetwork.awaitBlocked")(function* (
+    contact: BackgroundNetworkContact,
+  ) {
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        const changes = yield* settings.subscribeChanges;
+        if (!(yield* allows(contact))) return;
+        yield* changes.pipe(
+          Stream.filter((next) => !allowsBackgroundNetwork(next, contact, policy)),
+          Stream.runHead,
+        );
+      }),
+    );
+  });
+
+  return { allows, awaitAllowed, awaitBlocked } as const;
 });

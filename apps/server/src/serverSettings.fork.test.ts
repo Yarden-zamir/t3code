@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
   type BackgroundNetworkOverrides,
+  blocksAllBackgroundNetwork,
   RECOMMENDED_BACKGROUND_NETWORK_OVERRIDES,
   ServerSettings,
 } from "@t3tools/contracts";
@@ -57,5 +58,22 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("fork server sett
           reloaded: RECOMMENDED_BACKGROUND_NETWORK_OVERRIDES,
         });
       }).pipe(Effect.provide(layerServerSettings)),
+  );
+
+  it.effect.each([
+    { file: "invalid JSON", raw: `{ "backgroundNetworkOverrides": ` },
+    {
+      file: "an invalid field",
+      raw: `{ "backgroundNetworkOverrides": {}, "environmentName": 123 }`,
+    },
+  ])("blocks every background contact when the settings file holds $file", ({ raw }) =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      yield* fs.writeFileString(config.settingsPath, raw);
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const settings = yield* service.getSettings;
+      assert.isTrue(blocksAllBackgroundNetwork(settings));
+    }).pipe(Effect.provide(layerServerSettings)),
   );
 });

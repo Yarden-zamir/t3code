@@ -2,10 +2,11 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   AuthSettingsWriteScope,
   backgroundNetworkPolicyBlock,
-  DEFAULT_SERVER_SETTINGS,
   type EnvironmentId,
 } from "@t3tools/contracts";
+import { backgroundNetworkControlSettings } from "@t3tools/client-runtime/fork/backgroundNetwork";
 import { T, useGT } from "gt-react";
+import { useState } from "react";
 
 import { useUpdateEnvironmentSettings } from "../../hooks/useSettings";
 import { PRIVACY_POLICY_URL } from "../../legalLinks";
@@ -24,17 +25,13 @@ export function ForkWelcomeBackgroundContact({
   readonly environmentId: EnvironmentId;
 }) {
   const gt = useGT();
-  const stored = useAtomValue(serverEnvironment.configValueAtom(environmentId))?.settings;
+  const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
   const policy = useManagedPolicy(environmentId);
   const canWrite = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
-  // A server without the fork setting (upstream T3 Code) has no switches to show.
-  if (stored?.blockBackgroundNetwork === undefined) return null;
-  const settings = {
-    blockBackgroundNetwork: stored.blockBackgroundNetwork,
-    backgroundNetworkOverrides:
-      stored.backgroundNetworkOverrides ?? DEFAULT_SERVER_SETTINGS.backgroundNetworkOverrides,
-  };
+  const [saving, setSaving] = useState(false);
+  const settings = backgroundNetworkControlSettings(config);
+  if (settings === null) return null;
 
   return (
     <section
@@ -63,10 +60,13 @@ export function ForkWelcomeBackgroundContact({
           <BackgroundNetworkContactRows
             settings={settings}
             blockingOrganization={(contact) => backgroundNetworkPolicyBlock(policy, contact)}
-            disabled={!canWrite}
-            onChange={(backgroundNetworkOverrides) =>
-              updateSettings({ backgroundNetworkOverrides })
-            }
+            disabled={!canWrite || saving}
+            onChange={(backgroundNetworkOverrides) => {
+              // One save at a time: each switch writes the whole record from the shown settings.
+              setSaving(true);
+              const done = () => setSaving(false);
+              updateSettings({ backgroundNetworkOverrides }, { onSaved: done, onFailed: done });
+            }}
           />
         </div>
       </div>

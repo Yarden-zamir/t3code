@@ -5,6 +5,7 @@
 import {
   BrowserExtensionError,
   CommandId,
+  type ExecutionEnvironmentDescriptor,
   FORK_WS_METHODS,
   ForkWsRpcGroup,
   OrchestrationV2ThreadLaunchError,
@@ -39,10 +40,13 @@ import * as BrowserExtensionService from "./extension/BrowserExtensionService.ts
 /** The fork RPC tags, which the upstream handler object in `ws.ts` omits. */
 export const FORK_WS_RPC_TAGS = Object.values(FORK_WS_METHODS);
 
+const labelKey = (environment: Pick<ExecutionEnvironmentDescriptor, "label" | "labelFromKitshn">) =>
+  `${environment.labelFromKitshn === true}:${environment.label}`;
+
 // Reuse snapshots so older clients do not need a new config event type.
 export const environmentLabelUpdates = <E>(
   loadConfig: Effect.Effect<ServerConfig, E>,
-  initialLabel: string,
+  initial: Pick<ExecutionEnvironmentDescriptor, "label" | "labelFromKitshn">,
 ) =>
   Stream.unwrap(
     Effect.gen(function* () {
@@ -58,10 +62,9 @@ export const environmentLabelUpdates = <E>(
           Stream.map((value) => `${value.environmentLabelFromMachineMap}:${value.environmentName}`),
           Stream.changes,
         ),
-      ).pipe(
-        Stream.mapEffect(() => environment.getDescriptor.pipe(Effect.map((value) => value.label))),
-      );
-      return Stream.concat(Stream.make(initialLabel), changes).pipe(
+      ).pipe(Stream.mapEffect(() => environment.getDescriptor.pipe(Effect.map(labelKey))));
+      // The provenance counts too: a name equal to the kitshn name changes it, not the label.
+      return Stream.concat(Stream.make(labelKey(initial)), changes).pipe(
         Stream.changes,
         Stream.drop(1),
         Stream.mapEffect(() => loadConfig),

@@ -2,9 +2,22 @@ import {
   allowsBackgroundNetwork,
   type BackgroundNetworkContact,
   RECOMMENDED_BACKGROUND_NETWORK_OVERRIDES,
+  type ServerConfig,
 } from "@t3tools/contracts";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
+
+/**
+ * Fork: the background network settings of a server that follows them, else null. An upstream
+ * server decodes them as defaults it never reads, so its config alone cannot tell.
+ */
+export function backgroundNetworkControlSettings(
+  config: Pick<ServerConfig, "environment" | "settings"> | null,
+) {
+  return config?.environment.capabilities?.backgroundNetworkControl === true
+    ? config.settings
+    : null;
+}
 
 /** Fork: the kinds of background contact in the order web and mobile list them. */
 export const BACKGROUND_NETWORK_CONTACT_ORDER = [

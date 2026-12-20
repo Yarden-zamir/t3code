@@ -560,10 +560,9 @@ export const withLateConfigDiscovery = <E, R>(
             const updated = { ...current, settings: event.event.payload.settings };
             if (event.label === current.environment.label) return [updated, [event.event]];
             // Clients read the environment's label from snapshots, so a rename resends one.
-            const next = {
-              ...updated,
-              environment: { ...current.environment, label: event.label },
-            };
+            // Fork: the kitshn provenance belongs to the old label; the fork label stream sends the new one.
+            const { labelFromKitshn: _staleProvenance, ...environment } = current.environment;
+            const next = { ...updated, environment: { ...environment, label: event.label } };
             return [next, [{ version: 1, type: "snapshot", config: next }]];
           }
           // Themes and usage-limit sources survive snapshots because snapshots never include them.
@@ -2800,7 +2799,7 @@ export const layerServerConfigWsRpc = (options: {
                       workspaceSnapshotsOnDemand,
                       deferOpenDiscovery: false,
                     }),
-                    serverConfig.environment.label,
+                    serverConfig.environment,
                   ),
                 ),
               );

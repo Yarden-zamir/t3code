@@ -222,6 +222,9 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   linkFence: Schema.optionalKey(Schema.Boolean),
   /** Checks the original machine and the delegated app against local kitshn grants. */
   kitshnMcpDelegation: Schema.optionalKey(Schema.Boolean),
+  /** Fork: reads `blockBackgroundNetwork` and `backgroundNetworkOverrides`. An upstream server
+      decodes the defaults of those settings, so clients check this before showing the switches. */
+  backgroundNetworkControl: Schema.optionalKey(Schema.Boolean),
   /** Serves a thread's stream, history pages and item detail to a link's session
       (`PEER_LINK_THREAD_STREAM_ROUTE`), so a client of the linking environment can read it. */
   linkThreadStream: Schema.optionalKey(Schema.Boolean),
