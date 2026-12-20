@@ -22845,6 +22845,15 @@
   "7985cf3637d1b678": "Inactive",
   "2b4be2db9210bd40": [["command"], " has no keybinding yet."],
   "bad3b6a8278db987": "No keybindings match your search.",
+  "87f0f7361e43543e": ["저장됨: ", ["servers"], "."],
+  "a2dfa058f6f1c0f7": ["제거됨: ", ["servers"], "."],
+  "5551e92595eccd4b": [
+    ["server"],
+    ": 이 T3 Code 버전은 이 명령을 알지 못합니다. 변경 사항을 적용하려면 업데이트하세요."
+  ],
+  "75f4d8d725e8dfc9": [["server"], ": ", ["error"]],
+  "590b2c0a47ebafb6": "일부 서버에만 키 바인딩이 저장됨",
+  "ba742e5b9019f7b8": "일부 서버에서만 키 바인딩이 제거됨",
   "b32c61a3a97e2735": "Show all actions",
   "c16c2b7e159475b5": "This condition needs keyboard focus levels, which are off.",
   "32a19fed76fd66c1": "You cannot change keybindings here.",
