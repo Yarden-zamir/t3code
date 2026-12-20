@@ -24,6 +24,7 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
+import { maskStreamChunk } from "../fork/maskIssuedCredentials.ts";
 import * as HistoryReads from "../diagnostics/HistoryReads.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -118,6 +119,7 @@ export const make = Effect.gen(function* () {
   const eventSink = yield* EventSink.EventSinkV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const tails = new Map<string, TerminalOutputScreenState>();
+  const carries = new Map<string, string>();
   const finished = new Map<string, TerminalOutputScreenState>();
   const subscribers = new Map<string, Set<Subscriber>>();
 
@@ -142,10 +144,16 @@ export const make = Effect.gen(function* () {
       { discard: true },
     );
 
-  const append: CommandOutputHubShape["append"] = ({ chunk, replace, ...target }) =>
+  const append: CommandOutputHubShape["append"] = ({ chunk: raw, replace, ...target }) =>
     Effect.suspend(() => {
-      if (chunk.length === 0) return Effect.void;
+      if (raw.length === 0) return Effect.void;
       const key = commandKey(target);
+      // Fork: hold back a credential cut across chunks until it can be masked whole.
+      const masked = maskStreamChunk(replace === true ? "" : (carries.get(key) ?? ""), raw);
+      if (masked.carry === "") carries.delete(key);
+      else setBounded(carries, key, masked.carry, MAX_LIVE_COMMANDS);
+      const chunk = masked.ready;
+      if (chunk.length === 0 && replace !== true) return Effect.void;
       const tail = appendTerminalOutputScreen(
         replace === true
           ? EMPTY_TERMINAL_OUTPUT_SCREEN
@@ -163,12 +171,19 @@ export const make = Effect.gen(function* () {
     });
 
   const finish: CommandOutputHubShape["finish"] = (target) =>
-    Effect.sync(() => {
+    Effect.suspend(() => {
       const key = commandKey(target);
-      const tail = tails.get(key);
-      if (tail === undefined) return;
+      const held = carries.get(key) ?? "";
+      carries.delete(key);
+      const current = tails.get(key);
+      if (current === undefined && held === "") return Effect.void;
+      const tail =
+        held === ""
+          ? current!
+          : appendTerminalOutputScreen(current ?? EMPTY_TERMINAL_OUTPUT_SCREEN, held);
       tails.delete(key);
       setBounded(finished, key, tail, MAX_FINISHED_COMMANDS);
+      return held === "" ? Effect.void : wakeAll(key, held);
     });
 
   const subscribe: CommandOutputHubShape["subscribe"] = (target) =>
@@ -270,9 +285,15 @@ export const make = Effect.gen(function* () {
           throttle = COMMAND_OUTPUT_FRAME_INTERVAL_MS;
           const tail = tails.get(key) ?? finished.get(key);
           if (settled !== undefined) {
+            // Fork: a command settled without `finish` (an interrupt) still shows its held text.
+            const held = carries.get(key);
+            const settledTail =
+              held === undefined
+                ? tail
+                : appendTerminalOutputScreen(tail ?? EMPTY_TERMINAL_OUTPUT_SCREEN, held);
             const output =
-              settled.output === undefined && tail !== undefined
-                ? formatTerminalOutput(tail)
+              settled.output === undefined && settledTail !== undefined
+                ? formatTerminalOutput(settledTail)
                 : persistedCommandOutput(commandItemOutput(settled));
             if (settledAtSubscribe) {
               observeRead?.("command", [{ ...settled, output: output.text }]);

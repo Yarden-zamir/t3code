@@ -530,6 +530,8 @@ export class EnvironmentAuth extends Context.Service<
       previousSessionToken?: string,
       // Fork: true when the request came through a proxy (see isForwardedRequest).
       forwarded?: boolean,
+      // Fork: the HTTP request, whose kitshn identity must match an Access code it spends.
+      binding?: ForkAuth.ExchangeBinding,
     ) => Effect.Effect<
       {
         readonly response: AuthBrowserSessionResult;
@@ -547,6 +549,8 @@ export class EnvironmentAuth extends Context.Service<
         readonly proofKeyThumbprint?: string;
         // Fork: true when the request came through a proxy (see isForwardedRequest).
         readonly forwarded?: boolean;
+        // Fork: the token request, whose kitshn identity and PKCE verifier spend an Access code.
+        readonly binding?: ForkAuth.ExchangeBinding;
         readonly consumeProof?: Effect.Effect<
           void,
           ServerAuthInvalidCredentialError | ServerAuthInternalError
@@ -1088,7 +1092,7 @@ export const make = Effect.gen(function* () {
 
   const createBrowserSession: EnvironmentAuth["Service"]["createBrowserSession"] = Effect.fn(
     "EnvironmentAuth.createBrowserSession",
-  )(function* (credential, requestMetadata, previousSessionToken, forwarded) {
+  )(function* (credential, requestMetadata, previousSessionToken, forwarded, binding) {
     if (devAuth?.matches(credential)) {
       return yield* sessions.verify(credential).pipe(
         mapSessionVerificationErrors,
@@ -1118,8 +1122,12 @@ export const make = Effect.gen(function* () {
             Effect.catchIf(SessionStore.isSessionCredentialInvalidError, () => Effect.void),
             Effect.mapError((cause) => new ServerAuthSessionCredentialValidationError({ cause })),
           );
+    const subjectAllowed =
+      binding === undefined
+        ? undefined
+        : yield* ForkAuth.accessExchangeSubjectGuard(kitshnGrants, binding.request);
     const grant = yield* bootstrapCredentials
-      .consume(credential)
+      .consume(credential, subjectAllowed === undefined ? undefined : { subjectAllowed })
       .pipe(Effect.mapError(toBootstrapExchangeError));
     yield* rejectTunnelDesktopBootstrap(grant.method, forwarded);
     // Fork (MM-922): a client cookie session lasts 1 day.
@@ -1168,6 +1176,7 @@ export const make = Effect.gen(function* () {
       readonly allowedSubject?: string;
       /** Shown to approvers when the credential waits on T3 Connect device approval. */
       readonly requestMetadata?: AuthClientMetadata;
+      readonly subjectAllowed?: (subject: string) => boolean;
     },
   ): Effect.Effect<
     ResolvedBootstrapGrant,
@@ -1252,10 +1261,18 @@ export const make = Effect.gen(function* () {
 
   const exchangeBootstrapCredentialForAccessToken: EnvironmentAuth["Service"]["exchangeBootstrapCredentialForAccessToken"] =
     (credential, requestedScopes, requestMetadata, input) => {
-      const { forwarded, ...grantInput } = input ?? {};
-      const exchangeSince = (revocationsAtStart: number) =>
+      const { forwarded, binding, ...grantInput } = input ?? {};
+      const exchangeSince = (
+        revocationsAtStart: number,
+        subjectAllowed: ((subject: string) => boolean) | undefined,
+      ) =>
         resolveBootstrapGrant(credential, {
           ...grantInput,
+          // Fork: a verifier spends a code bound to its PKCE challenge; the session keeps its key.
+          ...(binding?.codeVerifier
+            ? { proofKeyThumbprint: ForkAuth.pkceBindingKeyOfVerifier(binding.codeVerifier) }
+            : {}),
+          ...(subjectAllowed ? { subjectAllowed } : {}),
           requestMetadata,
           ...(requestedScopes !== undefined ? { requestedScopes } : {}),
         }).pipe(
@@ -1325,8 +1342,15 @@ export const make = Effect.gen(function* () {
           (exchange) =>
             input?.proofKeyThumbprint ? connectTrustLock.withPermits(1)(exchange) : exchange,
         );
-      return Ref.get(otherSessionRevocations).pipe(
-        Effect.flatMap(exchangeSince),
+      return Effect.all([
+        Ref.get(otherSessionRevocations),
+        binding === undefined
+          ? Effect.undefined
+          : ForkAuth.accessExchangeSubjectGuard(kitshnGrants, binding.request),
+      ]).pipe(
+        Effect.flatMap(([revocations, subjectAllowed]) =>
+          exchangeSince(revocations, subjectAllowed),
+        ),
         Effect.withSpan("EnvironmentAuth.exchangeBootstrapCredentialForAccessToken"),
       );
     };
