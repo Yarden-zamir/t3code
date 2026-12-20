@@ -76,19 +76,28 @@ const make = Effect.gen(function* () {
 
   const sessions = new Map<string, Entry>();
   const loops = yield* FiberMap.make<string>();
-  // A write never recreates a file that `forget` removed meanwhile.
+  // Only around file changes: a write never recreates a file that `forget` removed meanwhile.
   const files = yield* Semaphore.make(1);
+  const isCurrent = (entry: Entry) => sessions.get(entry.session.providerSessionId) === entry;
 
   /** A new token in the file; new files are owner-only (`writeFileStringAtomically`). */
-  const write = (entry: Entry) =>
-    attestThread(entry.session.threadId, Duration.toMillis(ATTEST_TTL)).pipe(
-      Effect.timeout(ATTEST_WAIT),
-      Effect.flatMap(({ token }) =>
-        writeFileStringAtomically({ filePath: entry.file, contents: token }),
-      ),
-      Effect.provideService(FileSystem.FileSystem, fileSystem),
-      Effect.provideService(Path.Path, path),
-    );
+  const write = Effect.fn("KitshnAttestFiles.write")(
+    function* (entry: Entry) {
+      const { token } = yield* attestThread(
+        entry.session.threadId,
+        Duration.toMillis(ATTEST_TTL),
+      ).pipe(Effect.timeout(ATTEST_WAIT));
+      yield* files.withPermit(
+        Effect.suspend(() =>
+          isCurrent(entry)
+            ? writeFileStringAtomically({ filePath: entry.file, contents: token })
+            : Effect.void,
+        ),
+      );
+    },
+    Effect.provideService(FileSystem.FileSystem, fileSystem),
+    Effect.provideService(Path.Path, path),
+  );
 
   // Without a daemon connection there is nothing to ask, and nothing to warn about.
   const attempt = Effect.fn("KitshnAttestFiles.attempt")(function* (entry: Entry) {
@@ -123,7 +132,7 @@ const make = Effect.gen(function* () {
       else if (outcome === "written") yield* Effect.sleep(RENEW_EVERY);
       else yield* Effect.sleep(RETRY_AFTER[Math.min(failures, RETRY_AFTER.length - 1)]!);
       failures = outcome === "failed" ? failures + 1 : 0;
-      outcome = yield* files.withPermit(attempt(entry));
+      outcome = yield* attempt(entry);
     }
   });
 
@@ -134,27 +143,33 @@ const make = Effect.gen(function* () {
       const entry: Entry = { session, file: path.join(dir, key), failing: false };
       // The agent gets the path even before the first token: the kitshn CLI then refuses
       // instead of acting as the machine's own login.
+      sessions.set(key, entry);
+      const outcome = yield* attempt(entry);
+      // Under the lock, so `forget` either sees no loop yet or stops this one.
       yield* files.withPermit(
-        Effect.gen(function* () {
-          sessions.set(key, entry);
-          const outcome = yield* attempt(entry);
-          yield* FiberMap.run(loops, key, maintain(entry, outcome));
-        }),
+        Effect.suspend(() =>
+          isCurrent(entry) ? FiberMap.run(loops, key, maintain(entry, outcome)) : Effect.void,
+        ),
       );
       return entry.file;
     }),
     forget: Effect.fn("KitshnAttestFiles.forget")(function* (matches) {
-      yield* files.withPermit(
-        Effect.forEach(
-          [...sessions].filter(([, entry]) => matches(entry.session)),
-          ([key, entry]) =>
-            Effect.sync(() => sessions.delete(key)).pipe(
-              Effect.andThen(FiberMap.remove(loops, key)),
-              Effect.andThen(fileSystem.remove(entry.file, { force: true })),
-              Effect.ignore,
-            ),
-          { discard: true },
-        ),
+      const forgotten = yield* files.withPermit(
+        Effect.suspend(() => {
+          const entries = [...sessions.values()].filter((entry) => matches(entry.session));
+          for (const entry of entries) sessions.delete(entry.session.providerSessionId);
+          return Effect.forEach(
+            entries,
+            (entry) => fileSystem.remove(entry.file, { force: true }).pipe(Effect.ignore),
+            { discard: true },
+          ).pipe(Effect.as(entries));
+        }),
+      );
+      // Outside the lock: a loop that waits for it ends without a deadlock.
+      yield* Effect.forEach(
+        forgotten,
+        (entry) => FiberMap.remove(loops, entry.session.providerSessionId),
+        { discard: true },
       );
     }),
   });
