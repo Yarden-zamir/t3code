@@ -1,22 +1,73 @@
-import type { BackgroundNetworkContact } from "@t3tools/contracts";
+import {
+  allowsBackgroundNetwork,
+  type BackgroundNetworkContact,
+  RECOMMENDED_BACKGROUND_NETWORK_OVERRIDES,
+  type ServerConfig,
+} from "@t3tools/contracts";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
-/** Fork: what each kind of "Block background network contact" covers, for web and mobile. */
+/**
+ * Fork: the background network settings of a server that follows them, else null. An upstream
+ * server decodes them as defaults it never reads, so its config alone cannot tell.
+ */
+export function backgroundNetworkControlSettings(
+  config: Pick<ServerConfig, "environment" | "settings"> | null,
+) {
+  return config?.environment.capabilities?.backgroundNetworkControl === true
+    ? config.settings
+    : null;
+}
+
+/** Fork: the kinds of background contact in the order web and mobile list them. */
+export const BACKGROUND_NETWORK_CONTACT_ORDER = [
+  "appUpdates",
+  "providerUpdates",
+  "kitshn",
+  "connect",
+  "telemetry",
+] as const satisfies ReadonlyArray<BackgroundNetworkContact>;
+
+/** Fork: the name of each kind of background contact, for web and mobile. */
 export const BACKGROUND_NETWORK_CONTACT_LABELS = {
   telemetry: msg("Usage telemetry"),
-  appUpdates: msg("Automatic update checks of T3 Code"),
-  providerUpdates: msg("Provider update checks and model and price lists"),
-  connect: msg("T3 Connect tunnel and sign-in at start"),
-  kitshn: msg("kitshn registration at start"),
+  appUpdates: msg("T3 Code updates"),
+  providerUpdates: msg("Provider updates"),
+  connect: msg("T3 Connect"),
+  kitshn: msg("kitshn"),
 } satisfies Record<BackgroundNetworkContact, string>;
 
-/** The state line under one kind: a managed policy first, then whether it follows the main switch. */
+/** Fork: what each kind contacts and why, one line. */
+export const BACKGROUND_NETWORK_CONTACT_DESCRIPTIONS = {
+  telemetry: msg("Sends pseudonymous usage events to T3 Code's analytics."),
+  appUpdates: msg("Checks GitHub for new T3 Code releases, so updates can install."),
+  providerUpdates: msg("Checks for new agent CLI versions and refreshes model and price lists."),
+  connect: msg(
+    "Signs in to T3 Connect at start, so other devices can reach this one through the tunnel.",
+  ),
+  kitshn: msg(
+    "Connects to the kitshn app on this machine, if installed, to join your machine map. Does nothing without kitshn.",
+  ),
+} satisfies Record<BackgroundNetworkContact, string>;
+
+/** Whether the recommended defaults allow `contact`. */
+function backgroundNetworkRecommended(contact: BackgroundNetworkContact): boolean {
+  return allowsBackgroundNetwork(
+    {
+      blockBackgroundNetwork: true,
+      backgroundNetworkOverrides: RECOMMENDED_BACKGROUND_NETWORK_OVERRIDES,
+    },
+    contact,
+    undefined,
+  );
+}
+
+/** The state line under one kind: a managed policy first, then on or off and whether it is recommended. */
 export function backgroundNetworkKindStatus(
   state: {
+    readonly contact: BackgroundNetworkContact;
     readonly policyOrganization: string | undefined;
-    readonly blocked: boolean;
-    readonly differs: boolean;
+    readonly allowed: boolean;
   },
   resolve: M = mSource,
 ): string {
@@ -25,12 +76,13 @@ export function backgroundNetworkKindStatus(
       msg`Blocked. Set by your organization's policy (${{ organization: state.policyOrganization }}).`,
     );
   }
-  if (state.blocked) {
-    return state.differs
-      ? resolve(msg("Blocked, set here"))
-      : resolve(msg("Blocked, follows the switch above"));
+  const recommended = backgroundNetworkRecommended(state.contact) === state.allowed;
+  if (state.allowed) {
+    return recommended
+      ? resolve(msg("On, recommended"))
+      : resolve(msg({ context: "state of a background network contact" })`On`);
   }
-  return state.differs
-    ? resolve(msg("Allowed, set here"))
-    : resolve(msg("Allowed, follows the switch above"));
+  return recommended
+    ? resolve(msg("Off, recommended"))
+    : resolve(msg({ context: "state of a background network contact" })`Off`);
 }

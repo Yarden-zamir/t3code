@@ -23,6 +23,8 @@ export interface UpdatePolicy {
   readonly allowNightly: boolean;
   /** Why the updater is restricted, shown in place of update actions; `null` when unmanaged. */
   readonly message: string | null;
+  /** Fork: the policy's background network limits and settings, for automatic update polls. */
+  readonly backgroundNetworkPolicy?: ManagedPolicyDocument | undefined;
 }
 
 export class DesktopUpdatePolicy extends Context.Service<DesktopUpdatePolicy, UpdatePolicy>()(
@@ -53,7 +55,7 @@ const make = Effect.gen(function* () {
   return yield* (yield* DesktopManagedPolicy.DesktopManagedPolicy).read.pipe(
     Effect.map((found) => ({
       source: found?.source,
-      policy: resolveUpdatePolicy(found?.document),
+      policy: { ...resolveUpdatePolicy(found?.document), backgroundNetworkPolicy: found?.document },
     })),
     Effect.tap(({ source, policy }) =>
       policy.message === null

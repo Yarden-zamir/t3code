@@ -748,11 +748,14 @@ const make = Effect.gen(function* () {
       yield* SubscriptionRef.set(connection, { status: "off", detail: off });
       return yield* Effect.logDebug(`kitshn provider: ${off}`);
     }
-    if (!(yield* backgroundNetwork.allows("kitshn"))) {
-      yield* SubscriptionRef.set(connection, { status: "off", detail: BACKGROUND_NETWORK_OFF });
-      yield* backgroundNetwork.awaitAllowed("kitshn");
+    // Blocking kitshn later ends the connection; allowing it again reconnects.
+    while (true) {
+      if (!(yield* backgroundNetwork.allows("kitshn"))) {
+        yield* SubscriptionRef.set(connection, { status: "off", detail: BACKGROUND_NETWORK_OFF });
+        yield* backgroundNetwork.awaitAllowed("kitshn");
+      }
+      yield* Effect.raceFirst(connectForever, backgroundNetwork.awaitBlocked("kitshn"));
     }
-    return yield* connectForever;
   }).pipe(
     Effect.catchCause((cause) =>
       Effect.logWarning("kitshn provider stopped.", { cause: String(cause) }),

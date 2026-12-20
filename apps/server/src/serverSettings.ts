@@ -1,4 +1,5 @@
 import {
+  BLOCK_EVERY_BACKGROUND_CONTACT,
   DEFAULT_SERVER_SETTINGS,
   type McpServerName,
   type McpServerProjectOverride,
@@ -57,6 +58,7 @@ import { fromJsonStringPretty, fromLenientJson } from "@t3tools/shared/schemaJso
 import { moveLegacySidebarTabSettings } from "./fork/sidebarTabsSettings.ts";
 import {
   applyServerSettingsPatch,
+  resolveBackgroundNetworkKindPatch,
   setProjectMcpServer,
   deriveLegacyProjectOverrides,
   fallbackTextGenerationModelSelection,
@@ -693,6 +695,7 @@ function decodeSettingsFile(
           sidebarAutoSettleAfterDays: null,
           sidebarAutoSettleOnMerge: false,
           promptSuggestionsEnabled: false,
+          ...BLOCK_EVERY_BACKGROUND_CONTACT,
           // Fork: history retention deletes output, so it waits for a readable choice.
           toolOutputTruncateAfterDays: null,
           toolOutputClearAfterDays: null,
@@ -865,6 +868,8 @@ const ATOMIC_SETTINGS_KEYS: ReadonlySet<string> = new Set([
   "textGenerationModelSelection",
   "fallbackModelSelection",
   "pullRequestMergeMethod",
+  // Fork: its default has entries, so a stored `{}` (block all) or a partial record must stay whole.
+  "backgroundNetworkOverrides",
   // Empty by default, these hold one whole value, which a managed policy can default.
   ...Object.entries(DEFAULT_SERVER_SETTINGS).flatMap(([key, value]) =>
     value === null ? [key] : [],
@@ -1803,7 +1808,13 @@ const make = Effect.gen(function* () {
         patch,
         (current) =>
           ensureSecretProviderWritesAllowed(patch, settingsPath).pipe(
-            Effect.as(applyServerSettingsPatch(current, patch)),
+            Effect.as(
+              applyServerSettingsPatch(
+                current,
+                // Fork: one background network kind against the main switch a lock enforces.
+                resolveBackgroundNetworkKindPatch(patch, current, managed.applyLocks(current)),
+              ),
+            ),
           ),
         guard,
       ),

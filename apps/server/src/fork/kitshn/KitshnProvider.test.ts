@@ -1,7 +1,11 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import { EnvironmentId, ServerSettings as ServerSettingsSchema } from "@t3tools/contracts";
+import {
+  type BackgroundNetworkOverrides,
+  EnvironmentId,
+  ServerSettings as ServerSettingsSchema,
+} from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -48,6 +52,7 @@ const DESCRIPTOR = {
 const buildProvider = Effect.fn(function* (options: {
   readonly socket: string;
   readonly blockBackgroundNetwork: boolean;
+  readonly backgroundNetworkOverrides?: BackgroundNetworkOverrides;
   readonly kitshnMcpOAuthAddress?: boolean;
   /** The environment descriptor; a fixed one by default. */
   readonly descriptor?: ServerEnvironment.ServerEnvironment["Service"]["getDescriptor"];
@@ -57,6 +62,9 @@ const buildProvider = Effect.fn(function* (options: {
     yield* Layer.build(
       ServerSettings.layerTest({
         blockBackgroundNetwork: options.blockBackgroundNetwork,
+        ...(options.backgroundNetworkOverrides === undefined
+          ? {}
+          : { backgroundNetworkOverrides: options.backgroundNetworkOverrides }),
         kitshnMcpOAuthAddress: options.kitshnMcpOAuthAddress ?? false,
       }),
     ),
@@ -165,18 +173,24 @@ const reloadMachine = Effect.fn("test.reloadMachine")(
 
 describe("KitshnProvider", () => {
   it.live(
-    '"Block background network contact" holds kitshn back, and it registers once kitshn is allowed',
+    '"Block background network contact" holds kitshn back, registers once allowed, and stops when blocked again',
     () =>
       Effect.gen(function* () {
         const registered = yield* Deferred.make<void>();
+        const registeredAgain = yield* Deferred.make<void>();
+        let registers = 0;
         const daemon = yield* fakeDaemon((line) => {
-          if (line.type === "register") Deferred.doneUnsafe(registered, Effect.void);
+          if (line.type === "register") {
+            registers += 1;
+            Deferred.doneUnsafe(registers === 1 ? registered : registeredAgain, Effect.void);
+          }
           return false;
         });
         const { provider, settings } = yield* buildProvider({
           socket: daemon.path,
-          // The default of a real install; the test settings layer starts without it.
+          // A machine that blocks kitshn; the test settings layer starts with every kind allowed.
           blockBackgroundNetwork: true,
+          backgroundNetworkOverrides: { kitshn: "block" },
         });
         yield* Effect.forkScoped(provider.run);
 
@@ -201,6 +215,18 @@ describe("KitshnProvider", () => {
             { name: "t3.resume_scheduled_tasks", mode: "call", level: "control" },
           ]),
         );
+
+        yield* settings
+          .updateSettings({ backgroundNetworkOverrides: { kitshn: "block" } })
+          .pipe(Effect.orDie);
+        yield* provider.connection.pipe(
+          Stream.filter((connection) => connection.status === "off"),
+          Stream.runHead,
+        );
+        yield* settings
+          .updateSettings({ backgroundNetworkOverrides: { kitshn: "allow" } })
+          .pipe(Effect.orDie);
+        yield* Deferred.await(registeredAgain);
       }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 

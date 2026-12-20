@@ -1,5 +1,6 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
+  allowsBackgroundNetwork,
   ClientSettingsSchema,
   type ClientSettingsPatch,
   type EnvironmentId,
@@ -44,7 +45,11 @@ interface ScopedSettingsEnvironment {
   } | null;
 }
 
-const SERVER_KEYS = new Set<string>(Object.keys(ServerSettings.fields));
+// Fork: `setBackgroundNetworkKind` is a patch command, not a stored field.
+const SERVER_KEYS = new Set<string>([
+  ...Object.keys(ServerSettings.fields),
+  "setBackgroundNetworkKind",
+]);
 const CLIENT_KEYS = new Set<string>(Object.keys(ClientSettingsSchema.fields));
 const PROJECT_SCOPED_KEYS = new Set<string>(PROJECT_SCOPED_SERVER_SETTING_KEYS);
 
@@ -626,7 +631,7 @@ function writeWasDropped(value: unknown, before: unknown, saved: unknown): boole
 }
 
 /** Older servers silently drop unknown keys; report them so rows cannot stay mixed forever. */
-function droppedSettingKeys(write: ScopedServerWrite, saved: ServerSettings | undefined) {
+export function droppedSettingKeys(write: ScopedServerWrite, saved: ServerSettings | undefined) {
   if (saved === undefined) return [];
   return Object.entries(write.patch).flatMap(([key, value]) => {
     if (key === "backgroundActivity" && write.patch.backgroundActivity !== undefined) {
@@ -646,6 +651,11 @@ function droppedSettingKeys(write: ScopedServerWrite, saved: ServerSettings | un
       )
         ? [key]
         : [];
+    }
+    if (key === "setBackgroundNetworkKind" && write.patch.setBackgroundNetworkKind !== undefined) {
+      // A block can remove an entry instead of adding one, so compare the kind's effect.
+      const { contact, blocked } = write.patch.setBackgroundNetworkKind;
+      return allowsBackgroundNetwork(saved, contact, undefined) === blocked ? [key] : [];
     }
     return writeWasDropped(
       value,

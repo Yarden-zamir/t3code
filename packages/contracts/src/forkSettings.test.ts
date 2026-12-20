@@ -4,7 +4,11 @@ import * as Schema from "effect/Schema";
 import { ProjectId } from "./baseSchemas.ts";
 import {
   allowsBackgroundNetwork,
+  BackgroundNetworkContact,
+  backgroundNetworkMainSwitch,
   backgroundNetworkOverridesWith,
+  blocksAllBackgroundNetwork,
+  RECOMMENDED_BACKGROUND_NETWORK_OVERRIDES,
   moveLegacyForkClientSettingKeys,
   moveLegacySidebarOwnerFilter,
 } from "./forkSettings.ts";
@@ -242,5 +246,28 @@ describe("background network guard", () => {
         true,
       ),
     ).toEqual({});
+  });
+});
+
+describe("background network main switch", () => {
+  const recommended = (settings: Parameters<typeof allowsBackgroundNetwork>[0]) =>
+    BackgroundNetworkContact.literals.filter((contact) =>
+      allowsBackgroundNetwork(settings, contact, undefined),
+    );
+
+  it("allows updates and kitshn by default, and blocks telemetry and T3 Connect", () => {
+    const defaults = decodeServerSettings({});
+    expect(recommended(defaults)).toEqual(["appUpdates", "providerUpdates", "kitshn"]);
+    expect(blocksAllBackgroundNetwork(defaults)).toBe(false);
+  });
+
+  it("blocks every kind when on and goes back to the recommended kinds when off", () => {
+    const blockAll = backgroundNetworkMainSwitch(true);
+    expect(blockAll).toEqual({ blockBackgroundNetwork: true, backgroundNetworkOverrides: {} });
+    expect(blocksAllBackgroundNetwork(blockAll)).toBe(true);
+    expect(backgroundNetworkMainSwitch(false)).toEqual({
+      blockBackgroundNetwork: true,
+      backgroundNetworkOverrides: RECOMMENDED_BACKGROUND_NETWORK_OVERRIDES,
+    });
   });
 });

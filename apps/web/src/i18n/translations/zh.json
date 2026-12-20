@@ -12079,6 +12079,18 @@
   "a57764994115b134": "无法加载你保存的设置。",
   "ea18b97c64846a15": "T3 Code 无法确认此工作区。",
   "cc423ba542c74378": "重新加载",
+  "2b36cb5d2d5ea6a8": "后台联网",
+  "353beca867f6d46a": "网络",
+  "644db5099e001676": [
+    "T3 Code 自行发起的联网。之后可在“设置 > 环境”中更改。参见",
+    " ",
+    {
+      "t": "a",
+      "i": 1,
+      "c": "隐私政策"
+    },
+    "。"
+  ],
   "148cf2b3cf1dc68a": "复制登录代码时剪贴板 API 不可用。",
   "462408c0af7ee994": "无法将登录代码复制到剪贴板。",
   "9b69b797e414b981": ["无法开始登录 ", ["agent"], "。"],
@@ -12263,7 +12275,6 @@
   ],
   "e91952ce5869d80c": "刚刚",
   "216ab7514aea1d61": "不使用智能体直接开始",
-  "3ea437f214bc0c1d": "返回",
   "b089e0792d542bed": [
     "T3 Code 会收集假名化产品使用数据以改进应用。如需退出，请参阅",
     " ",
@@ -12284,6 +12295,7 @@
     },
     "。"
   ],
+  "3ea437f214bc0c1d": "返回",
   "f77d000c0710f066": "启用",
   "867aad9fa51d58df": "全部设置",
   "d45aa3e45e1f98e3": [
@@ -14868,6 +14880,9 @@
   "3943d8479dc44551": "没有活跃的前台客户端时，定期检查主机电源状态。",
   "d13f97c11d2f322b": "全部重置",
   "cc310b2ec0179edf": "配置后台活动",
+  "74a948c8f03a75e4": ["允许", ["label"]],
+  "b2c2ab23f1f7cebd": "阻止所有不是你发起的网络连接。关闭则恢复推荐设置：T3 Code 和提供方更新以及 kitshn 开启，T3 Connect 和使用遥测关闭。轮次、git、拉取请求、手动检查更新和已配对的环境始终可用。在“高级”中可单独更改各类。",
+  "c1120ae3945ed3a8": "已在“高级”中自定义各类。",
   "f9808ed6776e5b04": "固定前缀",
   "902116e86a4329e5": "语义前缀",
   "696d4f99ef8a6902": "自定义指令",
@@ -17397,6 +17412,12 @@
   "3d1d92c9a884cd2a": "新 T3 Connect 设备需要批准",
   "3bcb3fc1a1c35db7": "你当前的连接无权管理访问权限。",
   "02e1b594e2acb6ed": "T3 Connect",
+  "47e85d0d9837cc89": "kitshn",
+  "bf3861b27c9a3c99": "将化名的使用事件发送到 T3 Code 的分析服务。",
+  "3d8e3b5799097af5": "在 GitHub 上检查 T3 Code 的新版本，以便安装更新。",
+  "704f8468a5aff655": "检查智能体 CLI 的新版本，并刷新模型和价格列表。",
+  "b4e303770b1b07f6": "启动时登录 T3 Connect，让其他设备可通过隧道访问本设备。",
+  "1ebbc078cc214d75": "若本机已安装 kitshn 应用，则连接它以加入你的机器地图。没有 kitshn 时不做任何事。",
   "74e07ef595e2da40": "要编辑这些设置，请在配对此连接时同时授予“查看中继”和“管理中继”权限。",
   "381a8aa201ad37bb": "点击“添加环境”配对其他环境，或从 T3 Connect 连接一个环境。",
   "65bd4de1da736b95": "点击“添加环境”配对其他环境。",
@@ -22190,15 +22211,13 @@
     ]
   ],
   "a6121a4af917d0da": "Usage telemetry",
-  "5481dfbf3140d4c7": "Automatic update checks of T3 Code",
-  "020824888e851b6b": "Provider update checks and model and price lists",
-  "a467a086c942bed5": "T3 Connect tunnel and sign-in at start",
-  "e719ae0a5d4ec534": "kitshn registration at start",
+  "4ddddb0a48ce5b9d": "T3 Code 更新",
+  "a48761c65cb83636": "提供方更新",
   "424a026ad13b3f05": ["Blocked. Set by your organization's policy (", ["organization"], ")."],
-  "71c064a6d0dcbd22": "Blocked, set here",
-  "80e83aebd3fa18a2": "Blocked, follows the switch above",
-  "08e8703522ee8501": "Allowed, set here",
-  "71c32bed9ecb9557": "Allowed, follows the switch above",
+  "bbd77c3f85dfc798": "开启（推荐）",
+  "4d433760991ca3c5": "开启",
+  "b59cd5e9511ea0a9": "关闭（推荐）",
+  "dc1b9591f0a2ac2c": "关闭",
   "a9231646633da9d7": "Browser extension read",
   "17c2f8595ae3f8ca": "Read related thread cards, live status, themes, and this extension’s settings. Cannot read messages, diffs, or files.",
   "c823ed46238000a2": "Browser extension watch",
@@ -22334,20 +22353,8 @@
   "ea24f6050fe9819b": "Show all owners",
   "a3a6d5d92072673a": "archived",
   "289f1a35aa58b5af": "Search in the command palette.",
-  "42a0d343ac4a382b": "T3 Code makes no network contact that you did not start: no telemetry, automatic update checks, T3 Connect or kitshn registration at start. Turns, git, pull requests, a manual update check and paired environments still work. Change single kinds under Advanced.",
-  "f11ea1d411b58b70": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " kind differs from this switch under Advanced."],
-        "other": [["count"], " kinds differ from this switch under Advanced."]
-      }
-    ]
-  ],
   "99ae4f5d92edca5d": "Reset Block background network contact to default",
   "f4b4684271138e10": "Block background network contact",
-  "2465899276e08efd": ["Block ", ["label"]],
   "c67e0bfcb78f9d04": ["Off. Set by your organization's policy (", ["organization"], ")."],
   "22e154647b7ffbe7": "The desktop app applies a change to sign-in after a restart.",
   "1de98abf8d45dc4f": {

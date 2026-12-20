@@ -10,7 +10,7 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 - **[Tunnel pairing](docs/fork/features.md#tunnel-pairing):** a desktop server on loopback makes pairing links with its tunnel URL.
 - **[Guest links over the tunnel](docs/fork/features.md#guest-links-over-the-tunnel):** guest links work through the Cloudflare tunnel without T3 Connect.
 - **[Trusted sibling environments](docs/fork/features.md#trusted-sibling-environments):** one browser page pairs with and reaches the other hosts.
-- **[Block background network contact](docs/fork/features.md#block-background-network-contact):** no telemetry, automatic update checks, T3 Connect or kitshn at start unless allowed, per kind (on by default).
+- **[Block background network contact](docs/fork/features.md#block-background-network-contact):** one on/off switch per kind of contact that no user action starts. By default updates and kitshn are on, telemetry and T3 Connect off. The Welcome page shows the switches.
 - **[Quiet reconnect after restart](docs/fork/features.md#quiet-reconnect-after-restart):** right after the app starts, the composer waits before it warns that a server is reconnecting (off by default).
 - **[Sync timings on mobile](docs/fork/features.md#sync-timings-on-mobile):** Settings > Diagnostics shows how long each step of a chat sync takes, per environment.
 - **[Message cache warm-up on mobile](docs/fork/features.md#message-cache-warm-up-on-mobile):** after the chat list syncs, the mobile app loads the newest chats into its message cache, so they open without a wait.
@@ -22,7 +22,7 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 - **[T3 site](docs/fork/features.md#t3-site):** kitshn exposes the T3 card on `t3-<machine>.<zone>`, the address for Access logins, other machines and webhook URLs.
 - **[MCP OAuth address](docs/fork/features.md#mcp-oauth-address):** an optional second kitshn hostname for MCP clients that sign in with OAuth, such as a phone app.
 - **[Access from kitshn](docs/fork/features.md#access-from-kitshn):** kitshn grants decide who gets in, with saved grants for 24 hours while kitshn is out of reach.
-- **[Environment name from kitshn](docs/fork/features.md#environment-name-from-kitshn):** an optional setting that uses the kitshn machine name as the environment name.
+- **[Environment name from kitshn](docs/fork/features.md#environment-name-from-kitshn):** the kitshn machine name is the environment name, unless the environment has its own name (on by default).
 - **[Work on other machines](docs/fork/features.md#work-on-other-machines):** a kitshn link makes the other machine a linked environment, where agents delegate tasks within their own limits.
 - **[Commands on other machines](docs/fork/features.md#commands-on-other-machines):** agents run commands on another machine with `kitshn run` in their shell, as their thread.
 - **[Thread mentions across machines](docs/fork/features.md#thread-mentions-across-machines):** the `@` menu lists the threads of linked machines, and agents read them there.
