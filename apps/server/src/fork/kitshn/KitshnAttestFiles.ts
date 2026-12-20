@@ -12,6 +12,7 @@ import * as FiberMap from "effect/FiberMap";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
@@ -62,16 +63,21 @@ const make = Effect.gen(function* () {
   const kitshn = yield* KitshnConnection.KitshnConnection;
   const attestThread = yield* makeAttestThread;
   const dir = path.join(config.stateDir, "kitshn-attest");
-  // The files of an earlier run name sessions that no longer exist.
-  // Without the folder, each `issue` answers undefined: agents get no kitshn identity.
-  const ready = yield* fileSystem.remove(dir, { recursive: true, force: true }).pipe(
-    Effect.andThen(fileSystem.makeDirectory(dir, { recursive: true, mode: 0o700 })),
-    Effect.as(true),
-    Effect.catch((error) =>
-      Effect.logWarning("kitshn: no folder for agent attestations.", {
-        cause: error.message,
-      }).pipe(Effect.as(false)),
-    ),
+  // Without the folder, `issue` answers undefined: agents get no kitshn identity.
+  const prepare = (folder: Effect.Effect<void, PlatformError.PlatformError>) =>
+    folder.pipe(
+      Effect.as(true),
+      Effect.catch((error) =>
+        Effect.logWarning("kitshn: no folder for agent attestations.", {
+          cause: error.message,
+        }).pipe(Effect.as(false)),
+      ),
+    );
+  const makeFolder = fileSystem.makeDirectory(dir, { recursive: true, mode: 0o700 });
+  // The files of an earlier run name sessions that no longer exist. A later `issue` only creates
+  // the folder, so it never removes the files of live sessions.
+  let ready = yield* prepare(
+    fileSystem.remove(dir, { recursive: true, force: true }).pipe(Effect.andThen(makeFolder)),
   );
 
   const sessions = new Map<string, Entry>();
@@ -131,6 +137,7 @@ const make = Effect.gen(function* () {
       if (outcome === "offline") yield* connected;
       else if (outcome === "written") yield* Effect.sleep(RENEW_EVERY);
       else yield* Effect.sleep(RETRY_AFTER[Math.min(failures, RETRY_AFTER.length - 1)]!);
+      if (!isCurrent(entry)) return;
       failures = outcome === "failed" ? failures + 1 : 0;
       outcome = yield* attempt(entry);
     }
@@ -138,6 +145,7 @@ const make = Effect.gen(function* () {
 
   return KitshnAttestFiles.of({
     issue: Effect.fn("KitshnAttestFiles.issue")(function* (session) {
+      if (!ready) ready = yield* prepare(makeFolder);
       if (!ready) return undefined;
       const key = session.providerSessionId;
       const entry: Entry = { session, file: path.join(dir, key), failing: false };
@@ -154,23 +162,35 @@ const make = Effect.gen(function* () {
       return entry.file;
     }),
     forget: Effect.fn("KitshnAttestFiles.forget")(function* (matches) {
-      const forgotten = yield* files.withPermit(
-        Effect.suspend(() => {
-          const entries = [...sessions.values()].filter((entry) => matches(entry.session));
-          for (const entry of entries) sessions.delete(entry.session.providerSessionId);
-          return Effect.forEach(
-            entries,
-            (entry) => fileSystem.remove(entry.file, { force: true }).pipe(Effect.ignore),
-            { discard: true },
-          ).pipe(Effect.as(entries));
-        }),
-      );
-      // Outside the lock: a loop that waits for it ends without a deadlock.
-      yield* Effect.forEach(
-        forgotten,
-        (entry) => FiberMap.remove(loops, entry.session.providerSessionId),
-        { discard: true },
-      );
+      const forgotten: Array<Entry> = [];
+      yield* files
+        .withPermit(
+          // Uninterruptible once it starts: a forgotten session never keeps its file.
+          Effect.uninterruptible(
+            Effect.suspend(() => {
+              forgotten.push(...[...sessions.values()].filter((entry) => matches(entry.session)));
+              for (const entry of forgotten) sessions.delete(entry.session.providerSessionId);
+              return Effect.forEach(
+                forgotten,
+                (entry) => fileSystem.remove(entry.file, { force: true }).pipe(Effect.ignore),
+                { discard: true },
+              );
+            }),
+          ),
+        )
+        .pipe(
+          // Outside the lock, so a loop that waits for it ends without a deadlock; also after an
+          // interruption, since a later `forget` no longer finds these sessions.
+          Effect.ensuring(
+            Effect.suspend(() =>
+              Effect.forEach(
+                forgotten,
+                (entry) => FiberMap.remove(loops, entry.session.providerSessionId),
+                { discard: true },
+              ),
+            ),
+          ),
+        );
     }),
   });
 });

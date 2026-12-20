@@ -6,6 +6,8 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
+import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
 import * as Queue from "effect/Queue";
 import * as References from "effect/References";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -22,7 +24,8 @@ const refused = Effect.fail(new KitshnConnection.KitshnRequestError({ message: "
 
 /**
  * A daemon that answers the n-th `attest` with `hooks.answer(n)`, and records each request.
- * `hooks.wrote` runs after each file write of the service, and `hooks.logged` after each log line.
+ * `hooks.wrote` runs after each file write of the service, `hooks.removing` before each removal,
+ * and `hooks.logged` after each log line. The next `hooks.folderFailures` folder creations fail.
  */
 const harness = () => {
   const attests: Array<KitshnConnection.Request> = [];
@@ -30,6 +33,8 @@ const harness = () => {
     answer: (n: number): Effect.Effect<unknown, KitshnConnection.KitshnRequestError> => signed(n),
     wrote: (_file: string): Effect.Effect<void> => Effect.void,
     logged: (_message: string): void => undefined,
+    removing: (_path: string): Effect.Effect<void> => Effect.void,
+    folderFailures: 0,
   };
   const connection = layerKitshnConnection((input) => {
     if (input.type !== "attest") return Effect.die(`no answer for ${input.type}`);
@@ -39,11 +44,27 @@ const harness = () => {
   // `writeFileStringAtomically` ends with the rename onto the file.
   const watchedFileSystem = Layer.effect(
     FileSystem.FileSystem,
-    Effect.map(FileSystem.FileSystem, (fs) => ({
-      ...fs,
-      rename: (from: string, to: string) =>
-        fs.rename(from, to).pipe(Effect.tap(() => hooks.wrote(to))),
-    })),
+    Effect.map(FileSystem.FileSystem, (fs) =>
+      FileSystem.FileSystem.of({
+        ...fs,
+        rename: (from, to) => fs.rename(from, to).pipe(Effect.tap(() => hooks.wrote(to))),
+        remove: (path, options) =>
+          hooks.removing(path).pipe(Effect.andThen(fs.remove(path, options))),
+        makeDirectory: (path, options) =>
+          Effect.suspend(() =>
+            hooks.folderFailures-- > 0
+              ? Effect.fail(
+                  PlatformError.systemError({
+                    _tag: "PermissionDenied",
+                    module: "FileSystem",
+                    method: "makeDirectory",
+                    description: "Forced folder failure.",
+                  }),
+                )
+              : fs.makeDirectory(path, options),
+          ),
+      }),
+    ),
   );
   const layer = KitshnAttestFiles.layer.pipe(
     Layer.provide(watchedFileSystem),
@@ -305,6 +326,49 @@ describe("KitshnAttestFiles", () => {
 
       yield* TestClock.adjust("2 seconds");
       expect(yield* Fiber.join(slow)).toBeDefined();
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("creates the folder on a later issue after a failure at startup", () => {
+    const { hooks, layer } = harness();
+    hooks.folderFailures = 2;
+    return Effect.gen(function* () {
+      const files = yield* KitshnAttestFiles.KitshnAttestFiles;
+      const fs = yield* FileSystem.FileSystem;
+      expect(yield* files.issue(session)).toBeUndefined();
+      const file = yield* files.issue(session);
+      if (file === undefined) return expect.unreachable("no file");
+      expect(yield* fs.readFileString(file)).toBe("token-1");
+      const path = yield* Path.Path;
+      expect((yield* fs.stat(path.dirname(file))).mode & 0o777).toBe(0o700);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("stops the renewal of a session whose `forget` is interrupted", () => {
+    const { attests, hooks, layer } = harness();
+    return Effect.gen(function* () {
+      const files = yield* KitshnAttestFiles.KitshnAttestFiles;
+      const fs = yield* FileSystem.FileSystem;
+      const file = yield* files.issue(session);
+      if (file === undefined) return expect.unreachable("no file");
+      const removing = yield* Deferred.make<void>();
+      const removed = yield* Deferred.make<void>();
+      hooks.removing = () =>
+        Deferred.succeed(removing, undefined).pipe(Effect.andThen(Deferred.await(removed)));
+
+      const forgetting = yield* Effect.forkChild(
+        files.forget((entry) => entry.threadId === "thread-1"),
+      );
+      yield* Deferred.await(removing);
+      const interrupting = yield* Effect.forkChild(Fiber.interrupt(forgetting));
+      yield* Deferred.succeed(removed, undefined);
+      yield* Fiber.join(interrupting);
+      hooks.removing = () => Effect.void;
+      yield* files.forget((entry) => entry.threadId === "thread-1");
+
+      yield* TestClock.adjust("61 minutes");
+      expect(attests).toHaveLength(1);
+      expect(yield* fs.exists(file)).toBe(false);
     }).pipe(Effect.provide(layer));
   });
 });
