@@ -1,10 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   AuthSettingsWriteScope,
+  type BackgroundNetworkOverrides,
   backgroundNetworkPolicyBlock,
   type EnvironmentId,
 } from "@t3tools/contracts";
-import { backgroundNetworkControlSettings } from "@t3tools/client-runtime/fork/backgroundNetwork";
+import {
+  backgroundNetworkControlSettings,
+  pendingBackgroundNetworkOverrides,
+} from "@t3tools/client-runtime/fork/backgroundNetwork";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
 
@@ -29,9 +33,16 @@ export function ForkWelcomeBackgroundContact({
   const policy = useManagedPolicy(environmentId);
   const canWrite = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
-  const [saving, setSaving] = useState(false);
-  const settings = backgroundNetworkControlSettings(config);
-  if (settings === null) return null;
+  const [written, setWritten] = useState<BackgroundNetworkOverrides | null>(null);
+  const controlled = backgroundNetworkControlSettings(config);
+  if (controlled === null) return null;
+  const overrides = pendingBackgroundNetworkOverrides(
+    controlled.backgroundNetworkOverrides,
+    written,
+  );
+  // The server's settings show the last write, so later changes come from the server again.
+  if (written !== null && overrides !== written) setWritten(null);
+  const settings = { ...controlled, backgroundNetworkOverrides: overrides };
 
   return (
     <section
@@ -60,12 +71,10 @@ export function ForkWelcomeBackgroundContact({
           <BackgroundNetworkContactRows
             settings={settings}
             blockingOrganization={(contact) => backgroundNetworkPolicyBlock(policy, contact)}
-            disabled={!canWrite || saving}
+            disabled={!canWrite}
             onChange={(backgroundNetworkOverrides) => {
-              // One save at a time: each switch writes the whole record from the shown settings.
-              setSaving(true);
-              const done = () => setSaving(false);
-              updateSettings({ backgroundNetworkOverrides }, { onSaved: done, onFailed: done });
+              setWritten(backgroundNetworkOverrides);
+              updateSettings({ backgroundNetworkOverrides }, { onFailed: () => setWritten(null) });
             }}
           />
         </div>

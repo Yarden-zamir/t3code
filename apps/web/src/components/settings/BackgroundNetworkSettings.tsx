@@ -10,6 +10,7 @@ import {
 } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import {
+  backgroundNetworkControlSettings,
   BACKGROUND_NETWORK_CONTACT_DESCRIPTIONS,
   BACKGROUND_NETWORK_CONTACT_LABELS,
   BACKGROUND_NETWORK_CONTACT_ORDER,
@@ -23,6 +24,7 @@ import { Switch } from "../ui/switch";
 import { AdvancedSettings } from "./AdvancedSettings";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { SettingResetButton, SettingsRow, useSettingsTargetPolicies } from "./settingsLayout";
+import { useSettingsScope } from "./SettingsScopeContext";
 import { useSearchableSetting } from "./settingsSearch";
 import {
   useScopedSettings,
@@ -36,6 +38,17 @@ const SEARCH_ID = "block-background-network";
 interface BackgroundNetworkSettings {
   readonly blockBackgroundNetwork: boolean;
   readonly backgroundNetworkOverrides: BackgroundNetworkOverrides;
+}
+
+/** Whether every settings target follows the setting; an upstream server only decodes its defaults. */
+function useBackgroundNetworkControl() {
+  const { connectedEnvironments } = useSettingsScope();
+  return (
+    connectedEnvironments.length > 0 &&
+    connectedEnvironments.every(
+      (target) => backgroundNetworkControlSettings(target.serverConfig) !== null,
+    )
+  );
 }
 
 /** The first policy of the settings targets that blocks `contact`, so it wins over the setting. */
@@ -107,6 +120,8 @@ export function BackgroundNetworkSettingsRow() {
   const updateSettings = useUpdateScopedSettings();
   const blockingPolicy = useBlockingPolicy();
   const mixed = useScopedSettingsMixed([...SETTING_KEYS]);
+  const controlled = useBackgroundNetworkControl();
+  if (!controlled) return null;
   const blockAll = blocksAllBackgroundNetwork(settings);
   const isDefault =
     settings.blockBackgroundNetwork === DEFAULT_SERVER_SETTINGS.blockBackgroundNetwork &&
@@ -168,7 +183,8 @@ export function BackgroundNetworkBlockedNotice({
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const policy = useBlockingPolicy()(contact);
-  if (allowsBackgroundNetwork(settings, contact, policy)) return null;
+  const controlled = useBackgroundNetworkControl();
+  if (!controlled || allowsBackgroundNetwork(settings, contact, policy)) return null;
   if (policy !== undefined) {
     return (
       <div className="text-xs text-muted-foreground">

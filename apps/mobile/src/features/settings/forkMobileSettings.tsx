@@ -39,26 +39,39 @@ export function useForkMobileSettings() {
     pendingWrites > 0 ||
     !targets.every((target) => writableEnvironments.has(target.environment.environmentId));
 
-  const write = (patch: ServerSettingsPatch) => {
+  /** `onFailed` runs when the write is refused or any target does not save it. */
+  const write = (patch: ServerSettingsPatch, options?: { readonly onFailed?: () => void }) => {
     if (
       writeInFlight.current ||
       !targets.every((target) =>
         readEnvironmentScope(target.environment.environmentId, AuthSettingsWriteScope),
       )
-    )
+    ) {
+      options?.onFailed?.();
       return;
+    }
     const writes = planMobileScopedSettingsPatch(targets, false, patch);
-    if (writes.length === 0) return;
+    if (writes.length === 0) {
+      options?.onFailed?.();
+      return;
+    }
     writeInFlight.current = true;
     setPendingWrites((count) => count + 1);
     void Promise.allSettled(
       writes.map((entry) =>
         updateSettings({ environmentId: entry.environmentId, input: { patch: entry.patch } }),
       ),
-    ).finally(() => {
-      writeInFlight.current = false;
-      setPendingWrites((count) => count - 1);
-    });
+    )
+      .then((results) => {
+        const failed = results.some(
+          (result) => result.status === "rejected" || result.value._tag === "Failure",
+        );
+        if (failed) options?.onFailed?.();
+      })
+      .finally(() => {
+        writeInFlight.current = false;
+        setPendingWrites((count) => count - 1);
+      });
   };
 
   return { targets, disabled, write, projectSelected: selectedProjectKey !== null };

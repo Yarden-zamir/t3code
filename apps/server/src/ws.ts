@@ -412,7 +412,7 @@ const resolveEditorConfig = Effect.fn("ws.resolveEditorConfig")(function* <E, R>
 
 export const withLateConfigDiscovery = <E, R>(
   config: ClientServerConfig,
-  liveUpdates: Stream.Stream<ServerConfigStreamEvent, E, R>,
+  liveUpdates: Stream.Stream<ServerConfigStreamEvent | ForkWs.EnvironmentLabelEvent, E, R>,
   launcher: EditorDiscovery,
   remoteOpenTargets: Pick<RemoteOpenTargets.RemoteOpenTargets["Service"], "resolveTargets">,
   directEndpoints: Pick<DirectEndpoints.DirectEndpoints["Service"], "resolve">,
@@ -428,6 +428,7 @@ export const withLateConfigDiscovery = <E, R>(
         event,
       ): Effect.Effect<
         | ServerConfigStreamEvent
+        | ForkWs.EnvironmentLabelEvent
         | {
             readonly type: "settingsUpdatedWithLabel";
             readonly event: Extract<ServerConfigStreamEvent, { type: "settingsUpdated" }>;
@@ -553,9 +554,8 @@ export const withLateConfigDiscovery = <E, R>(
             return [{ ...current, ...event.payload }, [event]];
           case "providerStatuses":
             return [{ ...current, providers: event.payload.providers }, [event]];
-          // Fork label updates send full snapshots; later late snapshots must build on them.
-          case "snapshot":
-            return [event.config, [event]];
+          case "forkEnvironmentLabel":
+            return ForkWs.applyEnvironmentLabel(current, event);
           case "settingsUpdatedWithLabel": {
             const updated = { ...current, settings: event.event.payload.settings };
             if (event.label === current.environment.label) return [updated, [event.event]];
@@ -2790,19 +2790,7 @@ export const layerServerConfigWsRpc = (options: {
                     ),
                   ),
                 ),
-              ).pipe(
-                Stream.merge(
-                  ForkWs.environmentLabelUpdates(
-                    // A full snapshot replaces the client config, so it keeps the remote targets.
-                    loadServerConfig({
-                      usageLimitsCommand,
-                      workspaceSnapshotsOnDemand,
-                      deferOpenDiscovery: false,
-                    }),
-                    serverConfig.environment,
-                  ),
-                ),
-              );
+              ).pipe(Stream.merge(ForkWs.environmentLabelUpdates(serverConfig.environment)));
 
               const editors = editorResult.pollUnsafe();
               const remoteResult = remoteTargets.pollUnsafe();

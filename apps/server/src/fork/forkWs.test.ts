@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { EnvironmentId, type ServerConfig } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -51,14 +51,10 @@ const layer = Layer.mergeAll(
   ),
 );
 
-it.effect("resends the config when only the kitshn provenance of the label changes", () =>
+it.effect("sends a label update when only the kitshn provenance of the label changes", () =>
   Effect.gen(function* () {
     const settings = yield* ServerSettings.ServerSettingsService;
-    const environment = yield* ServerEnvironment.ServerEnvironment;
-    const loadConfig = environment.getDescriptor.pipe(
-      Effect.map((descriptor) => ({ environment: descriptor }) as unknown as ServerConfig),
-    );
-    const updates = yield* environmentLabelUpdates(loadConfig, {
+    const updates = yield* environmentLabelUpdates({
       label: KITSHN_NAME,
       labelFromKitshn: false,
     }).pipe(Stream.take(1), Stream.runCollect, Effect.forkScoped({ startImmediately: true }));
@@ -66,8 +62,11 @@ it.effect("resends the config when only the kitshn provenance of the label chang
     // The owner's name equals the kitshn name; clearing it keeps the text and changes the source.
     yield* settings.updateSettings({ environmentName: "" });
 
-    const [snapshot] = yield* Fiber.join(updates);
-    assert.equal(snapshot?.config.environment.label, KITSHN_NAME);
-    assert.isTrue(snapshot?.config.environment.labelFromKitshn);
+    const [update] = yield* Fiber.join(updates);
+    assert.deepEqual(update, {
+      type: "forkEnvironmentLabel",
+      label: KITSHN_NAME,
+      labelFromKitshn: true,
+    });
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );

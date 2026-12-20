@@ -9,7 +9,6 @@ import {
   FORK_WS_METHODS,
   ForkWsRpcGroup,
   OrchestrationV2ThreadLaunchError,
-  type ServerConfig,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -40,14 +39,23 @@ import * as BrowserExtensionService from "./extension/BrowserExtensionService.ts
 /** The fork RPC tags, which the upstream handler object in `ws.ts` omits. */
 export const FORK_WS_RPC_TAGS = Object.values(FORK_WS_METHODS);
 
-const labelKey = (environment: Pick<ExecutionEnvironmentDescriptor, "label" | "labelFromKitshn">) =>
+type EnvironmentLabel = Pick<ExecutionEnvironmentDescriptor, "label" | "labelFromKitshn">;
+
+/** A label or kitshn provenance change, which `withLateConfigDiscovery` applies to its config. */
+export interface EnvironmentLabelEvent {
+  readonly type: "forkEnvironmentLabel";
+  readonly label: string;
+  readonly labelFromKitshn: boolean;
+}
+
+const labelKey = (environment: EnvironmentLabel) =>
   `${environment.labelFromKitshn === true}:${environment.label}`;
 
-// Reuse snapshots so older clients do not need a new config event type.
-export const environmentLabelUpdates = <E>(
-  loadConfig: Effect.Effect<ServerConfig, E>,
-  initial: Pick<ExecutionEnvironmentDescriptor, "label" | "labelFromKitshn">,
-) =>
+/**
+ * Label changes from kitshn and the settings. They carry no settings: a config loaded for them
+ * could arrive after a newer settings change and overwrite it.
+ */
+export const environmentLabelUpdates = (initial: EnvironmentLabel) =>
   Stream.unwrap(
     Effect.gen(function* () {
       const provider = yield* Effect.serviceOption(KitshnProvider.KitshnProvider);
@@ -62,16 +70,35 @@ export const environmentLabelUpdates = <E>(
           Stream.map((value) => `${value.environmentLabelFromMachineMap}:${value.environmentName}`),
           Stream.changes,
         ),
-      ).pipe(Stream.mapEffect(() => environment.getDescriptor.pipe(Effect.map(labelKey))));
+      ).pipe(Stream.mapEffect(() => environment.getDescriptor));
       // The provenance counts too: a name equal to the kitshn name changes it, not the label.
-      return Stream.concat(Stream.make(labelKey(initial)), changes).pipe(
-        Stream.changes,
+      return Stream.concat(Stream.make(initial), changes).pipe(
+        Stream.changesWith((a, b) => labelKey(a) === labelKey(b)),
         Stream.drop(1),
-        Stream.mapEffect(() => loadConfig),
-        Stream.map((config) => ({ version: 1 as const, type: "snapshot" as const, config })),
+        Stream.map((descriptor): EnvironmentLabelEvent => ({
+          type: "forkEnvironmentLabel",
+          label: descriptor.label,
+          labelFromKitshn: descriptor.labelFromKitshn === true,
+        })),
       );
     }),
   );
+
+/** Puts a label event into the client config and resends it whole; older clients read snapshots. */
+export const applyEnvironmentLabel = <C extends { readonly environment: EnvironmentLabel }>(
+  current: C,
+  event: EnvironmentLabelEvent,
+) => {
+  const next: C = {
+    ...current,
+    environment: {
+      ...current.environment,
+      label: event.label,
+      labelFromKitshn: event.labelFromKitshn,
+    },
+  };
+  return [next, [{ version: 1 as const, type: "snapshot" as const, config: next }]] as const;
+};
 
 // A handler layer of its own: one handler object for every RPC is too deep a type for tsc.
 export const layerForkWsRpc = (currentSession: EnvironmentAuth.AuthenticatedSession) =>

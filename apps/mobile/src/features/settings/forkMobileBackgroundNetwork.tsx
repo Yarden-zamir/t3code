@@ -2,11 +2,14 @@ import {
   BACKGROUND_NETWORK_CONTACT_DESCRIPTIONS,
   BACKGROUND_NETWORK_CONTACT_LABELS,
   BACKGROUND_NETWORK_CONTACT_ORDER,
+  backgroundNetworkControlSettings,
   backgroundNetworkKindStatus,
+  pendingBackgroundNetworkOverrides,
 } from "@t3tools/client-runtime/fork/backgroundNetwork";
 import {
   allowsBackgroundNetwork,
   BackgroundNetworkContact,
+  type BackgroundNetworkOverrides,
   backgroundNetworkMainSwitch,
   backgroundNetworkOverridesWith,
   backgroundNetworkPolicyBlock,
@@ -32,7 +35,36 @@ export function ForkMobileBackgroundNetworkSection(props: {
   const gt = useGT();
   const messages = useMessages();
   const [expanded, setExpanded] = useState(false);
-  const { targets, disabled, write } = props.settings;
+  const [written, setWritten] = useState<BackgroundNetworkOverrides | null>(null);
+  const { targets: savedTargets, disabled, write } = props.settings;
+  // Each switch writes the whole record, so it builds on the last write until the settings show it.
+  const targets = savedTargets.map((target) => {
+    const overrides = pendingBackgroundNetworkOverrides(
+      target.settings.backgroundNetworkOverrides,
+      written,
+    );
+    return overrides === target.settings.backgroundNetworkOverrides
+      ? target
+      : { ...target, settings: { ...target.settings, backgroundNetworkOverrides: overrides } };
+  });
+  if (written !== null && targets.every((target, index) => target === savedTargets[index])) {
+    setWritten(null);
+  }
+  const writeOverrides = (patch: {
+    readonly blockBackgroundNetwork?: boolean;
+    readonly backgroundNetworkOverrides: BackgroundNetworkOverrides;
+  }) => {
+    setWritten(patch.backgroundNetworkOverrides);
+    write(patch, { onFailed: () => setWritten(null) });
+  };
+  // An upstream server decodes these settings as defaults it does not follow.
+  if (
+    savedTargets.some(
+      (target) => backgroundNetworkControlSettings(target.environment.serverConfig) === null,
+    )
+  ) {
+    return null;
+  }
   const first = targets[0];
   const blockAllValues = targets.map((target) => blocksAllBackgroundNetwork(target.settings));
   const blockAll = blockAllValues.every((each) => each === blockAllValues[0])
@@ -57,7 +89,7 @@ export function ForkMobileBackgroundNetworkSection(props: {
         subtitle={gt`Block every network contact that you did not start. Off keeps the recommended kinds: T3 Code and provider updates and kitshn on, T3 Connect and usage telemetry off.`}
         value={blockAll}
         disabled={disabled}
-        onValueChange={(value) => write(backgroundNetworkMainSwitch(value))}
+        onValueChange={(value) => writeOverrides(backgroundNetworkMainSwitch(value))}
       />
       <SettingsActionRow
         icon={expanded ? "chevron.down" : "chevron.right"}
@@ -98,7 +130,7 @@ export function ForkMobileBackgroundNetworkSection(props: {
                 disabled={disabled || !sameKinds || policy !== undefined}
                 onValueChange={(nextAllowed) => {
                   if (first === undefined) return;
-                  write({
+                  writeOverrides({
                     backgroundNetworkOverrides: backgroundNetworkOverridesWith(
                       first.settings,
                       contact,

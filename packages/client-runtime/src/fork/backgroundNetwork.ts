@@ -1,9 +1,11 @@
 import {
   allowsBackgroundNetwork,
   type BackgroundNetworkContact,
+  type BackgroundNetworkOverrides,
   RECOMMENDED_BACKGROUND_NETWORK_OVERRIDES,
   type ServerConfig,
 } from "@t3tools/contracts";
+import * as Equal from "effect/Equal";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
@@ -17,6 +19,18 @@ export function backgroundNetworkControlSettings(
   return config?.environment.capabilities?.backgroundNetworkControl === true
     ? config.settings
     : null;
+}
+
+/**
+ * Fork: the overrides a switch shows and builds on. Each switch writes the whole record, and the
+ * server's settings can arrive after the save answers, so the record this client wrote last
+ * counts until the settings show it. Returns `saved` itself once they do, so callers can drop it.
+ */
+export function pendingBackgroundNetworkOverrides(
+  saved: BackgroundNetworkOverrides,
+  written: BackgroundNetworkOverrides | null,
+): BackgroundNetworkOverrides {
+  return written === null || Equal.equals(saved, written) ? saved : written;
 }
 
 /** Fork: the kinds of background contact in the order web and mobile list them. */
