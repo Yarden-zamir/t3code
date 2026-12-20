@@ -12989,6 +12989,18 @@
   "a57764994115b134": "Dina sparade inställningar kunde inte läsas in.",
   "ea18b97c64846a15": "T3 Code kunde inte bekräfta den här arbetsytan.",
   "cc423ba542c74378": "Läs in igen",
+  "2b36cb5d2d5ea6a8": "Bakgrundskontakt",
+  "353beca867f6d46a": "Nätverk",
+  "644db5099e001676": [
+    "Vad T3 Code kontaktar på egen hand. Ändra senare under Inställningar > Miljöer. Se",
+    " ",
+    {
+      "t": "a",
+      "i": 1,
+      "c": "integritetspolicyn"
+    },
+    "."
+  ],
   "148cf2b3cf1dc68a": "Urklipps-API:t är inte tillgängligt när inloggningskoden kopieras.",
   "462408c0af7ee994": "Det gick inte att kopiera inloggningskoden till urklipp.",
   "9b69b797e414b981": ["Det gick inte att starta inloggningen till ", ["agent"], "."],
@@ -13187,7 +13199,6 @@
   ],
   "e91952ce5869d80c": "nu",
   "216ab7514aea1d61": "Starta utan agent",
-  "3ea437f214bc0c1d": "Tillbaka",
   "b089e0792d542bed": [
     "T3 Code samlar in pseudonyma produktanvändningsdata för att förbättra appen. Se",
     " ",
@@ -13208,6 +13219,7 @@
     },
     "."
   ],
+  "3ea437f214bc0c1d": "Tillbaka",
   "f77d000c0710f066": "Aktivera",
   "867aad9fa51d58df": "Konfigurera alla",
   "d45aa3e45e1f98e3": [
@@ -15949,6 +15961,9 @@
   "3943d8479dc44551": "Kontrollera värdens strömstatus när ingen klient i förgrunden är aktiv.",
   "d13f97c11d2f322b": "Återställ alla",
   "cc310b2ec0179edf": "Konfigurera bakgrundsaktivitet",
+  "74a948c8f03a75e4": ["Tillåt ", ["label"]],
+  "b2c2ab23f1f7cebd": "Blockerar all nätverkskontakt som du inte har startat. Av behåller de rekommenderade typerna: uppdateringar av T3 Code och leverantörer samt kitshn på, T3 Connect och användningstelemetri av. Turer, git, pull requests, en manuell uppdateringskontroll och parkopplade miljöer fungerar alltid. Ändra enskilda typer under Avancerat.",
+  "c1120ae3945ed3a8": "Egna typer under Avancerat.",
   "f9808ed6776e5b04": "Statiskt prefix",
   "902116e86a4329e5": "Semantiskt prefix",
   "696d4f99ef8a6902": "Anpassade instruktioner",
@@ -18579,6 +18594,12 @@
   "3d1d92c9a884cd2a": "Kräv godkännande för nya T3 Connect-enheter",
   "3bcb3fc1a1c35db7": "Din session har inte behörighet att hantera åtkomst.",
   "02e1b594e2acb6ed": "T3 Connect",
+  "47e85d0d9837cc89": "kitshn",
+  "bf3861b27c9a3c99": "Skickar pseudonyma användningshändelser till T3 Codes analys.",
+  "3d8e3b5799097af5": "Söker på GitHub efter nya versioner av T3 Code så att uppdateringar kan installeras.",
+  "704f8468a5aff655": "Söker efter nya versioner av agenternas CLI och uppdaterar modell- och prislistor.",
+  "b4e303770b1b07f6": "Loggar in på T3 Connect vid start så att andra enheter kan nå den här via tunneln.",
+  "1ebbc078cc214d75": "Ansluter till kitshn-appen på den här datorn, om den är installerad, för att gå med i din maskinkarta. Gör inget utan kitshn.",
   "74e07ef595e2da40": "Parkoppla den här anslutningen med både behörigheterna Visa relä och Hantera relä för att redigera de här inställningarna.",
   "381a8aa201ad37bb": "Klicka på ”Lägg till miljö” för att parkoppla en annan miljö, eller anslut en från T3 Connect.",
   "65bd4de1da736b95": "Klicka på ”Lägg till miljö” för att parkoppla en annan miljö.",
@@ -23595,15 +23616,13 @@
     ]
   ],
   "a6121a4af917d0da": "Usage telemetry",
-  "5481dfbf3140d4c7": "Automatic update checks of T3 Code",
-  "020824888e851b6b": "Provider update checks and model and price lists",
-  "a467a086c942bed5": "T3 Connect tunnel and sign-in at start",
-  "e719ae0a5d4ec534": "kitshn registration at start",
+  "4ddddb0a48ce5b9d": "Uppdateringar av T3 Code",
+  "a48761c65cb83636": "Leverantörsuppdateringar",
   "424a026ad13b3f05": ["Blocked. Set by your organization's policy (", ["organization"], ")."],
-  "71c064a6d0dcbd22": "Blocked, set here",
-  "80e83aebd3fa18a2": "Blocked, follows the switch above",
-  "08e8703522ee8501": "Allowed, set here",
-  "71c32bed9ecb9557": "Allowed, follows the switch above",
+  "bbd77c3f85dfc798": "På, rekommenderas",
+  "4d433760991ca3c5": "På",
+  "b59cd5e9511ea0a9": "Av, rekommenderas",
+  "dc1b9591f0a2ac2c": "Av",
   "a9231646633da9d7": "Browser extension read",
   "17c2f8595ae3f8ca": "Read related thread cards, live status, themes, and this extension’s settings. Cannot read messages, diffs, or files.",
   "c823ed46238000a2": "Browser extension watch",
@@ -23739,20 +23758,8 @@
   "ea24f6050fe9819b": "Show all owners",
   "a3a6d5d92072673a": "archived",
   "289f1a35aa58b5af": "Search in the command palette.",
-  "42a0d343ac4a382b": "T3 Code makes no network contact that you did not start: no telemetry, automatic update checks, T3 Connect or kitshn registration at start. Turns, git, pull requests, a manual update check and paired environments still work. Change single kinds under Advanced.",
-  "f11ea1d411b58b70": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " kind differs from this switch under Advanced."],
-        "other": [["count"], " kinds differ from this switch under Advanced."]
-      }
-    ]
-  ],
   "99ae4f5d92edca5d": "Reset Block background network contact to default",
   "f4b4684271138e10": "Block background network contact",
-  "2465899276e08efd": ["Block ", ["label"]],
   "c67e0bfcb78f9d04": ["Off. Set by your organization's policy (", ["organization"], ")."],
   "22e154647b7ffbe7": "The desktop app applies a change to sign-in after a restart.",
   "1de98abf8d45dc4f": {

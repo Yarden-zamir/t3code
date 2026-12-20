@@ -8,7 +8,8 @@ export function machineMapEnvironmentEntry(
   entry: ConnectionCatalogEntry,
   config: ServerConfig | null,
 ) {
-  if (!config?.settings?.environmentLabelFromMachineMap) return entry;
+  // Only the server's own mark: an upstream server decodes `environmentLabelFromMachineMap` as true.
+  if (config?.environment.labelFromKitshn !== true) return entry;
   const label = config.environment.label;
   if (entry.target.label === label) return entry;
   const previous = labels.get(entry);

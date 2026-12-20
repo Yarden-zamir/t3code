@@ -109,6 +109,10 @@ import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { getProviderSummary } from "../settings/providerStatus";
 import { AddProviderInstanceDialog } from "../settings/AddProviderInstanceDialog";
+import {
+  ForkWelcomeBackgroundContact,
+  ForkWelcomeTelemetryNotice,
+} from "./ForkWelcomeBackgroundContact";
 import { useDesktopCliCommand } from "../settings/CliCommandSettingsRow";
 import { TerminalViewport } from "../ThreadTerminalDrawer";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
@@ -335,6 +339,7 @@ export function WelcomePage({
               setupInstanceId={setupInstanceId}
               onImportSourceEnabled={() => scans[0]?.refresh()}
             />
+            <ForkWelcomeBackgroundContact environmentId={environmentId} />
             {projectsOpen ? (
               <div id={`projects:${environmentId}`}>
                 {scanRequested ? (
@@ -393,7 +398,7 @@ export function WelcomePage({
                 </Button>
               </div>
             </div>
-            <TelemetryNotice environmentId={environmentId} />
+            <ForkWelcomeTelemetryNotice environmentId={environmentId} notice={TelemetryNotice} />
           </div>
         </div>
       </div>

@@ -1,6 +1,8 @@
 import type { ModelPreferences } from "@t3tools/contracts/settings";
 import {
   allowsBackgroundNetwork,
+  backgroundNetworkOverridesWith,
+  DEFAULT_SERVER_SETTINGS,
   type BackgroundNetworkContact,
   codexMcpToolApprovalKey,
   DEFAULT_MODEL_BY_PROVIDER,
@@ -28,6 +30,8 @@ import {
   type ServerSettingsPatch,
   withIdleCompaction,
 } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -50,26 +54,134 @@ const decodeServerObservabilitySettingsJson = Schema.decodeUnknownOption(
   ServerObservabilitySettingsJson,
 );
 
-const decodeBackgroundNetworkSettingsJson = Schema.decodeUnknownOption(
-  fromLenientJson(
-    Schema.Struct({
-      blockBackgroundNetwork: ServerSettings.fields.blockBackgroundNetwork,
-      backgroundNetworkOverrides: ServerSettings.fields.backgroundNetworkOverrides,
-    }),
-  ),
+const decodeSettingsFileJson = Schema.decodeUnknownOption(fromLenientJson(Schema.Unknown));
+const decodeBackgroundNetworkSettings = Schema.decodeUnknownOption(
+  Schema.Struct({
+    blockBackgroundNetwork: ServerSettings.fields.blockBackgroundNetwork,
+    backgroundNetworkOverrides: ServerSettings.fields.backgroundNetworkOverrides,
+  }),
 );
+const BACKGROUND_NETWORK_SETTING_KEYS = ["blockBackgroundNetwork", "backgroundNetworkOverrides"];
+
+type PolicySettingEntry = { readonly value: unknown; readonly locked: boolean };
+
+/** Sets `value` at a dotted `path` inside `tree`, adding the parent object it needs. */
+const withPathValue = (tree: Record<string, unknown>, path: string, value: unknown) => {
+  const [key = path, child] = path.split(".", 2);
+  if (child === undefined) return { ...tree, [key]: value };
+  const parent = Predicate.isObject(tree[key]) ? (tree[key] as Record<string, unknown>) : {};
+  return { ...tree, [key]: { ...parent, [child]: value } };
+};
+
+/** The policy entries of the two background settings, whole (`backgroundNetworkOverrides`) or one kind. */
+const backgroundNetworkPolicyEntries = (
+  settings: Readonly<Record<string, PolicySettingEntry>> | undefined,
+) =>
+  Object.entries(settings ?? {}).filter(([path]) =>
+    BACKGROUND_NETWORK_SETTING_KEYS.some((key) => path === key || path.startsWith(`${key}.`)),
+  );
+
+/** The managed policy parts that decide a background contact: its limits and its setting entries. */
+type PersistedBackgroundNetworkPolicy =
+  | (NonNullable<Parameters<typeof allowsBackgroundNetwork>[2]> & {
+      readonly settings?: Readonly<Record<string, PolicySettingEntry>> | undefined;
+    })
+  | undefined;
+
+/**
+ * Fork: the server settings file for `persistedAllowsBackgroundNetwork`. A missing file reads as
+ * `{}`, the defaults, as on a fresh install where the server has not written one yet. Any other
+ * read error gives undefined, which blocks.
+ */
+export const readPersistedServerSettings = (fileSystem: FileSystem.FileSystem, path: string) =>
+  fileSystem.readFileString(path).pipe(
+    Effect.catchIf(
+      (cause) => cause.reason._tag === "NotFound",
+      () => Effect.succeed("{}"),
+    ),
+    Effect.option,
+    Effect.map(Option.getOrUndefined),
+  );
 
 /**
  * Fork: whether the server settings file allows `contact`, for a process that cannot ask the
- * server, such as the desktop updater. A missing or unreadable file blocks, like the default.
+ * server, such as the desktop updater. Read it with `readPersistedServerSettings`. Undefined or
+ * an unreadable file blocks.
  */
 export function persistedAllowsBackgroundNetwork(
   raw: string | undefined,
   contact: BackgroundNetworkContact,
-  policy: Parameters<typeof allowsBackgroundNetwork>[2],
+  policy: PersistedBackgroundNetworkPolicy,
 ): boolean {
-  const settings = raw === undefined ? Option.none() : decodeBackgroundNetworkSettingsJson(raw);
+  const file = raw === undefined ? Option.none() : decodeSettingsFileJson(raw);
+  if (Option.isNone(file) || !Predicate.isObject(file.value) || Array.isArray(file.value)) {
+    return false;
+  }
+  // Like the server: policy defaults fill a setting the file lacks (the record stays whole when the
+  // file has one), and locks replace the decoded value, whole or one kind.
+  const entries = backgroundNetworkPolicyEntries(policy?.settings);
+  const unlocked = entries.filter(([, entry]) => !entry.locked);
+  // A default of one kind overlays the built-in record, as on the server.
+  const defaults = unlocked.reduce<Record<string, unknown>>(
+    (tree, [path, entry]) => withPathValue(tree, path, entry.value),
+    unlocked.some(([path]) => path.startsWith("backgroundNetworkOverrides"))
+      ? { backgroundNetworkOverrides: DEFAULT_SERVER_SETTINGS.backgroundNetworkOverrides }
+      : {},
+  );
+  const stored: Record<string, unknown> = { ...file.value };
+  for (const [key, value] of Object.entries(defaults)) {
+    if (!(key in stored)) stored[key] = value;
+  }
+  const decoded = decodeBackgroundNetworkSettings(stored);
+  if (Option.isNone(decoded)) return false;
+  const locked = entries
+    .filter(([, entry]) => entry.locked)
+    .reduce<Record<string, unknown>>(
+      (tree, [path, entry]) => withPathValue(tree, path, entry.value),
+      { ...decoded.value },
+    );
+  const settings = decodeBackgroundNetworkSettings(locked);
   return Option.isSome(settings) && allowsBackgroundNetwork(settings.value, contact, policy);
+}
+
+/** Fork: the background network overrides a patch sets, a whole record and then one kind. */
+function forkBackgroundNetworkPatch(
+  next: Pick<ServerSettings, "blockBackgroundNetwork" | "backgroundNetworkOverrides">,
+  overrides: ServerSettingsPatch["backgroundNetworkOverrides"],
+  kind: ServerSettingsPatch["setBackgroundNetworkKind"],
+): Partial<Pick<ServerSettings, "backgroundNetworkOverrides">> {
+  if (kind === undefined)
+    return overrides === undefined ? {} : { backgroundNetworkOverrides: overrides };
+  const base = {
+    blockBackgroundNetwork: next.blockBackgroundNetwork,
+    backgroundNetworkOverrides: overrides ?? next.backgroundNetworkOverrides,
+  };
+  return {
+    backgroundNetworkOverrides: backgroundNetworkOverridesWith(base, kind.contact, kind.blocked),
+  };
+}
+
+/**
+ * Fork: `setBackgroundNetworkKind` written out against the main switch the server enforces, which a
+ * managed lock can hold apart from the stored one. Blocking telemetry under a locked `false` main
+ * switch then stores `telemetry: "block"` instead of dropping the entry.
+ */
+export function resolveBackgroundNetworkKindPatch(
+  patch: ServerSettingsPatch,
+  stored: Pick<ServerSettings, "backgroundNetworkOverrides">,
+  enforced: Pick<ServerSettings, "blockBackgroundNetwork">,
+): ServerSettingsPatch {
+  const { setBackgroundNetworkKind: kind, ...rest } = patch;
+  if (kind === undefined) return patch;
+  const base = {
+    blockBackgroundNetwork: patch.blockBackgroundNetwork ?? enforced.blockBackgroundNetwork,
+    backgroundNetworkOverrides:
+      patch.backgroundNetworkOverrides ?? stored.backgroundNetworkOverrides,
+  };
+  return {
+    ...rest,
+    backgroundNetworkOverrides: backgroundNetworkOverridesWith(base, kind.contact, kind.blocked),
+  };
 }
 
 /** Fork: provider update checks run only when both upstream's switch and the fork guard allow them. */
@@ -488,6 +600,7 @@ export function applyServerSettingsPatch(
     // Fork: replaced whole, so deleted tabs and assignments do not come back.
     sidebarTabs: sidebarTabsPatch,
     backgroundNetworkOverrides: backgroundNetworkOverridesPatch,
+    setBackgroundNetworkKind,
     pinnedMessages: pinnedMessagesPatch,
     projectAgentBrowserAccessOverrides: _legacyBrowserAccess,
     projectAutoPullOverrides: _legacyAutoPull,
@@ -609,9 +722,7 @@ export function applyServerSettingsPatch(
       ? {}
       : { threadCardLayouts: { ...current.threadCardLayouts, ...threadCardLayoutsPatch } }),
     ...(sidebarTabsPatch === undefined ? {} : { sidebarTabs: sidebarTabsPatch }),
-    ...(backgroundNetworkOverridesPatch === undefined
-      ? {}
-      : { backgroundNetworkOverrides: backgroundNetworkOverridesPatch }),
+    ...forkBackgroundNetworkPatch(next, backgroundNetworkOverridesPatch, setBackgroundNetworkKind),
     ...(pinnedMessagesPatch === undefined
       ? {}
       : { pinnedMessages: applyMessagePinsPatch(current.pinnedMessages, pinnedMessagesPatch) }),
