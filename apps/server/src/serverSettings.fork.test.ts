@@ -121,4 +121,46 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("fork server sett
       ),
     ),
   );
+
+  it.effect("blocks every kind for an invalid file, even under a main switch locked off", () =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      yield* fs.writeFileString(
+        config.settingsPath,
+        `{ "backgroundNetworkOverrides": { "telemetry": "block" }, "environmentName": 123 }`,
+      );
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const settings = yield* service.getSettings;
+      assert.isFalse(settings.blockBackgroundNetwork);
+      assert.isTrue(blocksAllBackgroundNetwork(settings));
+    }).pipe(
+      Effect.provide(
+        layerWithPolicy(policy({ blockBackgroundNetwork: { value: false, locked: true } })),
+      ),
+    ),
+  );
+
+  it.effect.each([
+    { file: "an empty file", raw: "{}" },
+    { file: "a name only", raw: `{ "environmentName": "x" }` },
+  ])("lays a managed default of one kind over the recommended kinds for $file", ({ raw }) =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      yield* fs.writeFileString(config.settingsPath, raw);
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      assert.deepStrictEqual((yield* service.getSettings).backgroundNetworkOverrides, {
+        appUpdates: "allow",
+        providerUpdates: "allow",
+        kitshn: "block",
+      });
+    }).pipe(
+      Effect.provide(
+        layerWithPolicy(
+          policy({ "backgroundNetworkOverrides.kitshn": { value: "block", locked: false } }),
+        ),
+      ),
+    ),
+  );
 });

@@ -2,6 +2,7 @@ import type { ModelPreferences } from "@t3tools/contracts/settings";
 import {
   allowsBackgroundNetwork,
   backgroundNetworkOverridesWith,
+  DEFAULT_SERVER_SETTINGS,
   type BackgroundNetworkContact,
   codexMcpToolApprovalKey,
   DEFAULT_MODEL_BY_PROVIDER,
@@ -119,12 +120,14 @@ export function persistedAllowsBackgroundNetwork(
   // Like the server: policy defaults fill a setting the file lacks (the record stays whole when the
   // file has one), and locks replace the decoded value, whole or one kind.
   const entries = backgroundNetworkPolicyEntries(policy?.settings);
-  const defaults = entries
-    .filter(([, entry]) => !entry.locked)
-    .reduce<Record<string, unknown>>(
-      (tree, [path, entry]) => withPathValue(tree, path, entry.value),
-      {},
-    );
+  const unlocked = entries.filter(([, entry]) => !entry.locked);
+  // A default of one kind overlays the built-in record, as on the server.
+  const defaults = unlocked.reduce<Record<string, unknown>>(
+    (tree, [path, entry]) => withPathValue(tree, path, entry.value),
+    unlocked.some(([path]) => path.startsWith("backgroundNetworkOverrides"))
+      ? { backgroundNetworkOverrides: DEFAULT_SERVER_SETTINGS.backgroundNetworkOverrides }
+      : {},
+  );
   const stored: Record<string, unknown> = { ...file.value };
   for (const [key, value] of Object.entries(defaults)) {
     if (!(key in stored)) stored[key] = value;

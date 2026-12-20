@@ -74,14 +74,14 @@ function useBlockingPolicy() {
 export function BackgroundNetworkContactRows({
   settings,
   blockingOrganization,
-  lockedKind,
+  fixedKind,
   disabled,
   onChange,
 }: {
   readonly settings: BackgroundNetworkSettings;
   readonly blockingOrganization: (contact: BackgroundNetworkContact) => string | undefined;
-  /** Whether a managed setting lock holds this kind, so the server refuses a change. */
-  readonly lockedKind: (contact: BackgroundNetworkContact) => boolean;
+  /** Whether this kind's switch cannot change: a managed lock, or servers that disagree on it. */
+  readonly fixedKind: (contact: BackgroundNetworkContact) => boolean;
   readonly disabled: boolean;
   readonly onChange: (contact: BackgroundNetworkContact, blocked: boolean) => void;
 }) {
@@ -113,7 +113,7 @@ export function BackgroundNetworkContactRows({
         </span>
         <Switch
           checked={allowed}
-          disabled={disabled || organization !== undefined || lockedKind(contact)}
+          disabled={disabled || organization !== undefined || fixedKind(contact)}
           onCheckedChange={(checked) => onChange(contact, !checked)}
           aria-label={gt`Allow ${{ label }}`}
         />
@@ -131,6 +131,11 @@ export function BackgroundNetworkSettingsRow() {
   const blockingPolicy = useBlockingPolicy();
   const mixed = useScopedSettingsMixed([...SETTING_KEYS]);
   const lockingPolicy = useLockingPolicy();
+  const { targets } = useSettingsScope();
+  // Each server sets a kind on its own record, so only servers that disagree on it lock a switch.
+  const kindMixed = (contact: BackgroundNetworkContact) =>
+    new Set(targets.map((target) => allowsBackgroundNetwork(target.settings, contact, undefined)))
+      .size > 1;
   const controlled = useBackgroundNetworkControl();
   if (!controlled) return null;
   const blockAll = blocksAllBackgroundNetwork(settings);
@@ -172,8 +177,8 @@ export function BackgroundNetworkSettingsRow() {
         <BackgroundNetworkContactRows
           settings={settings}
           blockingOrganization={(contact) => blockingPolicy(contact)?.organization}
-          lockedKind={(contact) => lockingPolicy(contact) !== undefined}
-          disabled={mixed}
+          fixedKind={(contact) => lockingPolicy(contact) !== undefined || kindMixed(contact)}
+          disabled={false}
           // One kind against each server's own record, so quick switches keep each other.
           onChange={(contact, blocked) =>
             updateSettings({ setBackgroundNetworkKind: { contact, blocked } })

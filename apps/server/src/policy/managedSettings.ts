@@ -441,7 +441,12 @@ export function makeManagedSettings(
 
   const defaultsTree = defaults.reduce<unknown>(
     (tree, entry) => setPath(tree, entry.segments, entry.value),
-    {},
+    // Fork: a default of one part of a whole stored setting overlays its built-in value.
+    Object.fromEntries(
+      [...WHOLE_STORED_SETTINGS]
+        .filter((key) => defaults.some((entry) => entry.segments[0] === key))
+        .map((key) => [key, getPath(builtIn, [key])]),
+    ),
   );
   const lockEntries: ReadonlyArray<Lock> = locks.map((entry) => ({
     ...entry,

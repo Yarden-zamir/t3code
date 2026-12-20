@@ -7,6 +7,7 @@ import {
 } from "@t3tools/contracts";
 import { backgroundNetworkControlSettings } from "@t3tools/client-runtime/fork/backgroundNetwork";
 import { T, useGT } from "gt-react";
+import type { ComponentType } from "react";
 
 import { PRIVACY_POLICY_URL } from "../../legalLinks";
 import { useManagedPolicy } from "../../state/managedPolicy";
@@ -61,7 +62,7 @@ export function ForkWelcomeBackgroundContact({
           <BackgroundNetworkContactRows
             settings={settings}
             blockingOrganization={(contact) => backgroundNetworkPolicyBlock(policy, contact)}
-            lockedKind={(contact) =>
+            fixedKind={(contact) =>
               isManagedSettingPath(policy, `backgroundNetworkOverrides.${contact}`)
             }
             disabled={!canWrite}
@@ -78,4 +79,21 @@ export function ForkWelcomeBackgroundContact({
       </div>
     </section>
   );
+}
+
+/**
+ * Fork: upstream's telemetry notice, for a server without the fork setting (upstream T3 Code). A
+ * fork server shows the Network band instead, which also links the privacy policy.
+ */
+export function ForkWelcomeTelemetryNotice({
+  environmentId,
+  notice: Notice,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly notice: ComponentType<{ readonly environmentId: EnvironmentId }>;
+}) {
+  const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
+  return backgroundNetworkControlSettings(config) === null ? (
+    <Notice environmentId={environmentId} />
+  ) : null;
 }

@@ -181,6 +181,25 @@ describe("serverSettings helpers", () => {
     expect(persistedAllowsBackgroundNetwork("{}", "telemetry", connectAllowed)).toBe(false);
   });
 
+  it("lays a managed default of one kind over the recommended kinds, as the server does", () => {
+    const kitshnOff = {
+      organization: "Example Corp",
+      settings: { "backgroundNetworkOverrides.kitshn": { value: "block", locked: false } },
+    };
+    for (const file of ["{}", '{"environmentName":"x"}']) {
+      expect(persistedAllowsBackgroundNetwork(file, "kitshn", kitshnOff)).toBe(false);
+      expect(persistedAllowsBackgroundNetwork(file, "appUpdates", kitshnOff)).toBe(true);
+    }
+    // A record in the file stays whole.
+    expect(
+      persistedAllowsBackgroundNetwork(
+        '{"backgroundNetworkOverrides":{"kitshn":"allow"}}',
+        "kitshn",
+        kitshnOff,
+      ),
+    ).toBe(true);
+  });
+
   it("lets a managed policy block a kind that the settings file allows", () => {
     const allowAll = '{"blockBackgroundNetwork":false}';
     const policy = { organization: "Example Corp", limits: { telemetry: false } };

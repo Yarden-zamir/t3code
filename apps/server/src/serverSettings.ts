@@ -1,5 +1,5 @@
 import {
-  backgroundNetworkMainSwitch,
+  BLOCK_EVERY_BACKGROUND_CONTACT,
   DEFAULT_SERVER_SETTINGS,
   type McpServerName,
   type McpServerProjectOverride,
@@ -695,7 +695,7 @@ function decodeSettingsFile(
           sidebarAutoSettleAfterDays: null,
           sidebarAutoSettleOnMerge: false,
           promptSuggestionsEnabled: false,
-          ...backgroundNetworkMainSwitch(true),
+          ...BLOCK_EVERY_BACKGROUND_CONTACT,
         };
   return {
     settings,

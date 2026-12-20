@@ -81,19 +81,25 @@ export function ForkMobileBackgroundNetworkSection(props: {
             const value = allowed.every((each) => each === allowed[0])
               ? (allowed[0] ?? null)
               : null;
-            const status = backgroundNetworkKindStatus(
-              { contact, policyOrganization: policy?.organization, allowed: value ?? false },
-              messages,
-            );
+            // Servers that disagree have no one state to name; the switch shows them as mixed.
+            const status =
+              value === null && policy === undefined
+                ? null
+                : backgroundNetworkKindStatus(
+                    { contact, policyOrganization: policy?.organization, allowed: value ?? false },
+                    messages,
+                  );
             const description = messages(BACKGROUND_NETWORK_CONTACT_DESCRIPTIONS[contact]);
             return (
               <SettingsSwitchRow
                 key={contact}
                 label={messages(BACKGROUND_NETWORK_CONTACT_LABELS[contact])}
                 subtitle={
-                  contact === "connect"
-                    ? gt`${{ description }} ${{ status }} The desktop app applies a change to sign-in after a restart.`
-                    : gt`${{ description }} ${{ status }}`
+                  status === null
+                    ? description
+                    : contact === "connect"
+                      ? gt`${{ description }} ${{ status }} The desktop app applies a change to sign-in after a restart.`
+                      : gt`${{ description }} ${{ status }}`
                 }
                 value={value}
                 disabled={

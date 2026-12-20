@@ -13059,6 +13059,26 @@
   ],
   "e91952ce5869d80c": "now",
   "216ab7514aea1d61": "Start without an agent",
+  "b089e0792d542bed": [
+    "T3 Code collects pseudonymous product usage data to improve the app. To opt out, see the",
+    " ",
+    {
+      "t": "a",
+      "i": 1,
+      "c": "privacy policy"
+    },
+    "."
+  ],
+  "b33f35083757b42c": [
+    "See the",
+    " ",
+    {
+      "t": "a",
+      "i": 1,
+      "c": "privacy policy"
+    },
+    "."
+  ],
   "3ea437f214bc0c1d": "Back",
   "f77d000c0710f066": "Turn on",
   "867aad9fa51d58df": "Set up all",

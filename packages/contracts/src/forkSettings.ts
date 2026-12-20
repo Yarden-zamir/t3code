@@ -413,6 +413,17 @@ export function blocksAllBackgroundNetwork(settings: {
   );
 }
 
+/**
+ * Fork: every kind blocked by its own entry, so a managed lock of the main switch to `false` cannot
+ * reopen one. For settings the server cannot read.
+ */
+export const BLOCK_EVERY_BACKGROUND_CONTACT = {
+  blockBackgroundNetwork: true,
+  backgroundNetworkOverrides: Object.fromEntries(
+    BackgroundNetworkContact.literals.map((contact) => [contact, "block"]),
+  ) as BackgroundNetworkOverrides,
+} as const;
+
 /** The settings the main switch writes: block every kind, or go back to the recommended kinds. */
 export function backgroundNetworkMainSwitch(blockAll: boolean) {
   return {
