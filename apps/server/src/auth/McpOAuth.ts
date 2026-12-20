@@ -40,7 +40,7 @@ import type * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as PayloadSigner from "./PayloadSigner.ts";
 import * as EnvironmentAuth from "./EnvironmentAuth.ts";
 import * as ServerSecretStore from "./ServerSecretStore.ts";
-import { kitshnMachineMcpClient } from "../fork/forkEnvironmentAuth.ts";
+import { kitshnMachineClientOr } from "../fork/forkEnvironmentAuth.ts";
 import * as KitshnMcp from "../fork/kitshn/KitshnMcp.ts";
 import * as KitshnConnection from "../fork/kitshn/KitshnConnection.ts";
 import { FORWARD_PREFIX, decodeForwarded, delegation } from "../fork/kitshn/KitshnMcpGrants.ts";
@@ -653,14 +653,9 @@ export const layerMcpClientAuthenticator = Layer.effect(
     ) =>
       Option.isNone(kitshnGrants)
         ? Effect.fail(error)
-        : environmentAuth.authenticateHttpRequest(request).pipe(
-            Effect.flatMap((session) => kitshnMachineMcpClient(request, session)),
+        : kitshnMachineClientOr(environmentAuth, request, error).pipe(
             Effect.provideService(KitshnGrants.KitshnGrants, kitshnGrants.value),
-            Effect.flatMap((client) =>
-              client === undefined
-                ? Effect.fail(error)
-                : Effect.succeed({ client, requestNamespace: machineRequestNamespace(client) }),
-            ),
+            Effect.map((client) => ({ client, requestNamespace: machineRequestNamespace(client) })),
           );
     const authenticate = Effect.fn("McpOAuth.authenticate")(function* (
       request: HttpServerRequest.HttpServerRequest,

@@ -14,7 +14,11 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 
-import type { ServerAuthInternalError } from "../auth/EnvironmentAuth.ts";
+import {
+  type EnvironmentAuth,
+  isServerAuthCredentialError,
+  type ServerAuthInternalError,
+} from "../auth/EnvironmentAuth.ts";
 import type { ManagedPolicyRefusedError } from "../policy/managedLimits.ts";
 import { machineLabel } from "./kitshn/displayName.ts";
 import { appLevel, appLevelScopes } from "./kitshn/kitshnGrantRules.ts";
@@ -125,3 +129,51 @@ export const kitshnMachineMcpClient = Effect.fn("kitshnMachineMcpClient")(functi
     machineId,
   };
 });
+
+type LinkAuth = Pick<
+  EnvironmentAuth["Service"],
+  "authenticateMcpClient" | "authenticateHttpRequest"
+>;
+
+/** The client of `kitshnMachineMcpClient`, or `error` when the request holds no such session. */
+export const kitshnMachineClientOr = <E>(
+  auth: LinkAuth,
+  request: HttpServerRequest.HttpServerRequest,
+  error: E,
+) =>
+  auth.authenticateHttpRequest(request).pipe(
+    Effect.flatMap((session) => kitshnMachineMcpClient(request, session)),
+    Effect.filterOrFail(
+      (client) => client !== undefined,
+      () => error,
+    ),
+  );
+
+/**
+ * The client of a link route (`/mcp`, the linked-thread routes): a link's MCP client session, or
+ * on kitshn the session of another machine (MM-1307). A forwarded app token is neither.
+ */
+export const authenticateLinkClient = (
+  auth: LinkAuth,
+  request: HttpServerRequest.HttpServerRequest,
+) =>
+  auth
+    .authenticateMcpClient(request)
+    .pipe(
+      Effect.catchIf(isServerAuthCredentialError, (error) =>
+        kitshnMachineClientOr(auth, request, error),
+      ),
+    );
+
+/**
+ * MM-922: whether the request holds another machine's kitshn session, which must not mint a
+ * pairing that outlives its grant.
+ */
+export const isKitshnMachineSession = (
+  auth: LinkAuth,
+  request: HttpServerRequest.HttpServerRequest,
+) =>
+  kitshnMachineClientOr(auth, request, undefined).pipe(
+    Effect.as(true),
+    Effect.orElseSucceed(() => false),
+  );

@@ -51,7 +51,7 @@ import {
 import { displayName, machineLabel } from "../kitshn/displayName.ts";
 import type * as KitshnConnection from "../kitshn/KitshnConnection.ts";
 import * as KitshnGrants from "../kitshn/KitshnGrants.ts";
-import { appLevelOf, isT3Card } from "../kitshn/kitshnGrantRules.ts";
+import { appLevelOf, hostOrigin, isT3Card } from "../kitshn/kitshnGrantRules.ts";
 import * as KitshnProvider from "../kitshn/KitshnProvider.ts";
 import {
   CLI_LOCAL_USER_REFUSAL,
@@ -156,6 +156,8 @@ export interface LinkTarget {
   readonly machine: { readonly id: MachineId; readonly name: string };
   /** The link proxy address of the card, `/<cardId>`, on the daemon's link socket. */
   readonly origin: string;
+  /** Where a client reaches the machine itself: the socket address is this server's only. */
+  readonly urls: ReadonlyArray<string>;
   readonly access: AuthMcpClientAccess;
 }
 
@@ -186,6 +188,7 @@ export const linkTargets = (
               name: displayName(peer.machineName, peer.machineId) ?? peer.address,
             },
             origin: `http://link/${encodeURIComponent(peer.cardId)}`,
+            urls: [hostOrigin(peer.address) ?? []].flat(),
             access: MACHINE_LEVEL_LINK_ACCESS[appLevelOf(peer.level)],
           },
         ],
@@ -406,7 +409,7 @@ const make = Effect.gen(function* () {
     return {
       environmentId,
       label: target.machine.name,
-      urls: [target.origin],
+      urls: [...target.urls],
       access: target.access,
       linkedAt,
       expiresAt: NO_EXPIRY,
@@ -564,6 +567,7 @@ const make = Effect.gen(function* () {
         url: target.origin,
         token: session.accessToken,
         capabilities: now.value.capabilities,
+        httpClient: linkHttpClient,
       };
     }),
     recordOutcome: Effect.fn("MachinePeers.recordOutcome")(function (environmentId, outcome) {

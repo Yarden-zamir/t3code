@@ -1,11 +1,25 @@
-// A real Unix socket stands in for the kitshn link proxy.
+// A real Unix socket stands in for the kitshn link proxy, with a real T3 server's link routes
+// and auth behind it where a test needs the other machine.
 // oxlint-disable effecttsgo/node-builtin-import -- tests use real temporary files.
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import { AuthAccessTokenType, EnvironmentId, MachineId, PeerLinkError } from "@t3tools/contracts";
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+import {
+  AuthAccessTokenType,
+  AuthSessionId,
+  AuthStandardClientScopes,
+  EnvironmentHttpApi,
+  EnvironmentId,
+  MachineId,
+  machineSessionSubject,
+  PEER_LINK_THREAD_ITEM_ROUTE,
+  PeerLinkError,
+  ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -16,13 +30,27 @@ import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServer from "effect/http/HttpServer";
+import * as HttpApi from "effect/http-api/HttpApi";
+import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
+import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
+import * as AuthHttp from "../../auth/http.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
+import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
+import * as OrchestrationEventStore from "../../persistence/OrchestrationEventStore.ts";
+import { sendBundle } from "../../peer/handoff/ThreadHandoff.ts";
+import * as PeerHttp from "../../peer/http.ts";
+import * as LinkThreadHttp from "../../peer/linkThreadHttp.ts";
+import * as PeerClientPairing from "../../peer/PeerClientPairing.ts";
 import * as PeerLinks from "../../peer/PeerLinks.ts";
-import { descriptorOf } from "../../peer/PeerLinks.testkit.ts";
+import { descriptorOf, layerEnvironmentAuth } from "../../peer/PeerLinks.testkit.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
+import * as PeerThreadRelay from "../../peer/PeerThreadRelay.ts";
 import * as KitshnProvider from "../kitshn/KitshnProvider.ts";
 import * as KitshnGrants from "../kitshn/KitshnGrants.ts";
+import { appLevelScopes } from "../kitshn/kitshnGrantRules.ts";
 import { FORWARD_PREFIX, decodeForwarded } from "../kitshn/KitshnMcpGrants.ts";
 import { base64UrlDecodeUtf8 } from "../../auth/utils.ts";
 import * as McpInvocationContext from "../../mcp/McpInvocationContext.ts";
@@ -65,17 +93,30 @@ const peer = (machineId: string, level: "view" | "use" | "control" = "control") 
 describe("linkTargets", () => {
   it("links each T3 card with the access of its level, preferring its name to its address", () => {
     expect(
-      linkTargets([{ ...peer("vps"), machineName: "  Cargo\nserver  " }, peer("nas", "view")]),
+      linkTargets([
+        { ...peer("vps"), machineName: "  Cargo\nserver  " },
+        peer("nas", "view"),
+        { ...peer("odd"), address: "odd.example.com/path" },
+      ]),
     ).toEqual([
       {
         machine: { id: "vps", name: "Cargo server" },
         origin: "http://link/card-vps",
+        urls: ["https://t3-vps.example.com"],
         access: "full-access",
       },
       {
         machine: { id: "nas", name: "t3-nas.example.com" },
         origin: "http://link/card-nas",
+        urls: ["https://t3-nas.example.com"],
         access: "read-only",
+      },
+      // A client cannot reach an address that is not a bare host.
+      {
+        machine: { id: "odd", name: "odd.example.com/path" },
+        origin: "http://link/card-odd",
+        urls: [],
+        access: "full-access",
       },
     ]);
   });
@@ -204,6 +245,7 @@ describe("peerMcpClientLayer", () => {
           url: "http://link/card-vps",
           token: "session-token",
           capabilities: { repositoryIdentity: true },
+          httpClient: HttpClient.make(() => Effect.die("PeerMcpClient sends with its own client")),
         }),
       );
       const memoMap = yield* Layer.makeMemoMap;
@@ -395,5 +437,273 @@ it.live("probes only selected cards and never sends a bare machine token for an 
         reason: "unknown_link",
       });
     }).pipe(Effect.provideService(McpInvocationContext.McpInvocationContext, app));
+  }).pipe(Effect.scoped),
+);
+
+const PeerLinkApi = HttpApi.make(EnvironmentHttpApi.identifier)
+  .add(EnvironmentHttpApi.groups.peerLink)
+  .annotateMerge(EnvironmentHttpApi.annotations);
+
+/** The header the stand-in daemon sets for the machine it forwards for. */
+const VISITOR_HEADER = "x-test-kitshn-machine";
+
+it.live("the thread move upload, the thread relay and the client pairing reach a kitshn link", () =>
+  Effect.gen(function* () {
+    // The other machine: its own auth, the link routes, and kitshn grants for machine `vps`.
+    let level: string | undefined = "admin";
+    const theirGrants = Layer.mock(KitshnGrants.KitshnGrants)({
+      trustsPeerOrigin: () => false,
+      peerOrigins: () => [],
+      visitor: (request) =>
+        Effect.succeed(
+          request.headers[VISITOR_HEADER] === "vps"
+            ? {
+                _tag: "visitor" as const,
+                visitor: {
+                  key: "vps",
+                  headers: {},
+                  subject: { type: "machine" as const, id: "vps", name: "VPS" },
+                  levels: level === undefined ? {} : { app: level },
+                  exec: false,
+                  until: Number.MAX_SAFE_INTEGER,
+                },
+              }
+            : { _tag: "anonymous" as const },
+        ),
+    });
+    const authContext = yield* Layer.build(layerEnvironmentAuth("t3-kitshn-link-them-"));
+    const serverContext = yield* Layer.build(NodeHttpServer.layerTest);
+    const theirAuth = Context.get(authContext, EnvironmentAuth.EnvironmentAuth);
+    yield* HttpRouter.serve(
+      Layer.mergeAll(
+        LinkThreadHttp.layer,
+        HttpApiBuilder.layer(PeerLinkApi).pipe(
+          Layer.provide(PeerHttp.layer.pipe(Layer.provide(PeerClientPairing.layerIssuer))),
+          Layer.provide(AuthHttp.layerAuthenticatedAuth),
+        ),
+      ),
+      { disableListenLog: true, disableLogger: true },
+    ).pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.mock(ThreadManagement.ThreadManagementService)({
+            getThreadShell: () => Effect.succeed(null),
+          }),
+          // Only the stream route reads it.
+          Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({}),
+        ),
+      ),
+      Layer.provide(theirGrants),
+      Layer.provide(Layer.succeedContext(authContext)),
+      Layer.provide(Layer.succeedContext(serverContext)),
+      Layer.build,
+    );
+    const { address } = Context.get(serverContext, HttpServer.HttpServer);
+    if (address._tag === "UnixPathAddress") return yield* Effect.die("expected TCP");
+    const { token: machineToken } = yield* theirAuth.issueSession({
+      subject: machineSessionSubject(MachineId.make("vps")),
+      scopes: appLevelScopes("admin"),
+      label: "VPS",
+    });
+
+    // The kitshn daemon here: forwards `/card-work/...` to that machine as machine `vps`.
+    const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-kitshn-link-"));
+    const socketPath = NodePath.join(folder, "link.sock");
+    const forwarded: Array<{
+      path: string;
+      status: number;
+      authorization: string;
+      contentType: string;
+      body: Buffer;
+    }> = [];
+    const daemon = NodeHttp.createServer((request, response) => {
+      const url = request.url!;
+      const chunks: Buffer[] = [];
+      request.on("data", (chunk: Buffer) => chunks.push(chunk));
+      request.on("end", () => {
+        const json = (body: unknown) => {
+          response.setHeader("Content-Type", "application/json");
+          response.end(JSON.stringify(body));
+        };
+        if (url.endsWith("/.well-known/t3/environment"))
+          return json(
+            descriptorOf("env-work", "Work", {
+              linkThreadStream: true,
+              linkClientPairing: true,
+            }),
+          );
+        if (url.endsWith("/pairing-credential"))
+          return json({ id: "pair", credential: "code", expiresAt: "2030-01-01T00:00:00.000Z" });
+        if (url.endsWith("/oauth/token"))
+          return json({
+            access_token: machineToken,
+            issued_token_type: AuthAccessTokenType,
+            token_type: "Bearer",
+            expires_in: 300,
+            scope: "orchestration:read",
+          });
+        const body = Buffer.concat(chunks);
+        const record = (status: number) =>
+          forwarded.push({
+            path: url.split("?")[0]!,
+            status,
+            authorization: request.headers.authorization ?? "",
+            contentType: request.headers["content-type"] ?? "",
+            body,
+          });
+        // The signed upload route reads only the token in its path; it is not served here.
+        if (url.startsWith("/card-work/api/attachments/upload/")) {
+          record(204);
+          response.statusCode = 204;
+          return response.end();
+        }
+        const onward = NodeHttp.request(
+          {
+            host: "127.0.0.1",
+            port: address.port,
+            method: request.method,
+            path: url.slice("/card-work".length),
+            headers: {
+              ...request.headers,
+              host: `127.0.0.1:${address.port}`,
+              [VISITOR_HEADER]: "vps",
+            },
+          },
+          (answer) => {
+            record(answer.statusCode ?? 0);
+            response.writeHead(answer.statusCode ?? 502, answer.headers);
+            answer.pipe(response);
+          },
+        );
+        onward.end(body);
+      });
+    });
+    yield* Effect.acquireRelease(
+      Effect.callback<void>((resume) => {
+        daemon.listen(socketPath, () => resume(Effect.void));
+      }),
+      () =>
+        Effect.sync(() => {
+          daemon.close();
+          NodeFS.rmSync(folder, { recursive: true, force: true });
+        }),
+    );
+
+    // This machine: its kitshn links and the services that use them, with no ambient
+    // HttpClient, so a caller that asks for one instead of the link's fails to build.
+    const services = yield* Layer.build(
+      Layer.mergeAll(PeerThreadRelay.layer, PeerClientPairing.layer).pipe(
+        Layer.provideMerge(layer),
+        Layer.provide(
+          Layer.mergeAll(
+            Layer.mock(KitshnProvider.KitshnProvider)({
+              state: Stream.make({
+                machineId: "vps",
+                appCardId: "card-vps",
+                cardError: null,
+                settings: null,
+                sharedSettings: null,
+                peers: [
+                  {
+                    cardId: "card-work",
+                    machineId: "work",
+                    address: "t3-work.example.com",
+                    capabilities: ["external:t3"],
+                    level: "control",
+                  },
+                ],
+              }),
+              linkSocket: Effect.succeed(socketPath),
+            }),
+            Layer.mock(KitshnGrants.KitshnGrants)({
+              machine: Effect.succeed({ id: "vps", name: "VPS" }),
+              trustsPeerOrigin: () => false,
+              peerOrigins: () => [],
+            }),
+            Layer.mock(ServerEnvironment.ServerEnvironment)({
+              getDescriptor: Effect.succeed(descriptorOf("vps", "VPS")),
+            }),
+            Layer.mock(EnvironmentAuth.EnvironmentAuth)({
+              listClientSessions: () => Effect.succeed([]),
+            }),
+          ),
+        ),
+      ),
+    );
+    const environmentId = EnvironmentId.make("env-work");
+    const links = Context.get(services, PeerLinks.PeerLinks);
+    const relay = Context.get(services, PeerThreadRelay.PeerThreadRelay);
+    const readItem = relay.item({
+      environmentId,
+      threadId: ThreadId.make("thread-1"),
+      itemId: TurnItemId.make("item-1"),
+    });
+
+    // Clients get the machine's own address; only this server reaches the socket address.
+    expect(yield* links.list).toMatchObject([
+      { environmentId, urls: ["https://t3-work.example.com"] },
+    ]);
+
+    // The upload of a thread move, as `ThreadHandoff.upload` sends it.
+    const resolved = yield* links.resolve(environmentId);
+    const bundle = new Uint8Array([7, 8, 9]);
+    const uploaded = yield* sendBundle(
+      resolved,
+      "/api/attachments/upload/signed",
+      bundle,
+      "application/x-git-bundle",
+    );
+    expect(uploaded.status).toBe(204);
+    expect(forwarded.at(-1)).toEqual({
+      path: "/card-work/api/attachments/upload/signed",
+      status: 204,
+      authorization: `Bearer ${machineToken}`,
+      contentType: "application/x-git-bundle",
+      body: Buffer.from(bundle),
+    });
+
+    // The thread route admits the machine's kitshn session: the thread is simply not there.
+    expect((yield* Effect.flip(readItem)).reason).toBe("thread_not_found");
+    expect(forwarded.at(-1)).toMatchObject({
+      path: `/card-work${PEER_LINK_THREAD_ITEM_ROUTE}`,
+      status: 404,
+    });
+
+    // MM-922: a kitshn session never mints a pairing that outlives its grant.
+    expect(
+      yield* Context.get(services, PeerClientPairing.PeerClientPairing).request(
+        { environmentId },
+        { sessionId: AuthSessionId.make("phone"), scopes: AuthStandardClientScopes },
+      ),
+    ).toEqual({
+      type: "unsupported",
+      reason: "refused",
+      environmentId,
+      label: "t3-work.example.com",
+      urls: ["https://t3-work.example.com"],
+    });
+    expect(forwarded.at(-1)).toMatchObject({
+      path: "/card-work/api/peer-link/client-pairing",
+      status: 403,
+    });
+    expect(yield* theirAuth.listPairingLinks()).toEqual([]);
+
+    // A forwarded app token is not the machine's session, even from the machine.
+    const direct = (headers: Record<string, string>) =>
+      Context.get(serverContext, HttpClient.HttpClient)
+        .execute(
+          HttpClientRequest.get(`${PEER_LINK_THREAD_ITEM_ROUTE}?thread=t&item=i`, { headers }),
+        )
+        .pipe(Effect.map((response) => response.status));
+    const asMachine = (authorization: string) => direct({ authorization, [VISITOR_HEADER]: "vps" });
+    expect(yield* asMachine(`Bearer ${machineToken}`)).toBe(404);
+    expect(yield* asMachine(`Bearer ${FORWARD_PREFIX}e30.${machineToken}`)).toBe(401);
+    // Without the machine's kitshn visit, its session is not a link's.
+    expect(yield* direct({ authorization: `Bearer ${machineToken}` })).toBe(401);
+
+    // A grant the machine lost: the route turns its session away.
+    level = undefined;
+    expect(yield* asMachine(`Bearer ${machineToken}`)).toBe(401);
+    expect((yield* Effect.flip(readItem)).reason).not.toBe("thread_not_found");
   }).pipe(Effect.scoped),
 );

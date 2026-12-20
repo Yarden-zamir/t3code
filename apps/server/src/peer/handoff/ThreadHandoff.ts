@@ -31,7 +31,6 @@ import * as Path from "effect/Path";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as HttpBody from "effect/http/HttpBody";
-import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import { runtimeModeRank } from "../../mcp/delegatedTaskModes.ts";
@@ -219,6 +218,19 @@ const reportMessages = (summary: string, sections: ReadonlyArray<string>) => {
   return reports;
 };
 
+/** Posts a bundle to its signed upload route there, through the link's own client. */
+export const sendBundle = (
+  resolved: Pick<PeerLinks.ResolvedPeerLink, "url" | "httpClient">,
+  relativeUrl: string,
+  bytes: Uint8Array,
+  mimeType: string,
+) =>
+  resolved.httpClient.execute(
+    HttpClientRequest.post(`${resolved.url}${relativeUrl}`).pipe(
+      HttpClientRequest.setBody(HttpBody.uint8Array(bytes, mimeType)),
+    ),
+  );
+
 const make = Effect.gen(function* () {
   const handoffs = yield* Scope.Scope;
   const threads = yield* ThreadManagement.ThreadManagementService;
@@ -232,7 +244,6 @@ const make = Effect.gen(function* () {
   const links = yield* PeerLinks.PeerLinks;
   const git = yield* HandoffGit.HandoffGit;
   const taskFolders = yield* TaskFolders.TaskFolders;
-  const httpClient = yield* HttpClient.HttpClient;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const random = yield* SecureRandom.SecureRandom;
@@ -619,22 +630,16 @@ const make = Effect.gen(function* () {
       ),
     );
     if (beforeSend) yield* beforeSend(prepared.attachmentId);
-    const response = yield* httpClient
-      .execute(
-        HttpClientRequest.post(`${resolved.url}${prepared.relativeUrl}`).pipe(
-          HttpClientRequest.setBody(HttpBody.uint8Array(bytes, mimeType)),
-        ),
-      )
-      .pipe(
-        Effect.mapError(
-          () =>
-            // oxlint-disable-next-line t3code/require-error-cause -- the request error names the signed upload URL
-            new ThreadHandoffError({
-              reason: "failed",
-              message: "The linked environment stopped answering mid-upload.",
-            }),
-        ),
-      );
+    const response = yield* sendBundle(resolved, prepared.relativeUrl, bytes, mimeType).pipe(
+      Effect.mapError(
+        () =>
+          // oxlint-disable-next-line t3code/require-error-cause -- the request error names the signed upload URL
+          new ThreadHandoffError({
+            reason: "failed",
+            message: "The upload could not reach the linked environment, or it stopped answering.",
+          }),
+      ),
+    );
     if (response.status !== 204) {
       // The route answers a refusal with its reason as text.
       const detail = (yield* response.text.pipe(Effect.orElseSucceed(() => ""))).trim();

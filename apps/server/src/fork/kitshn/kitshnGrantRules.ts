@@ -66,7 +66,8 @@ export const peerOriginsOf = (
 export const isT3Card = (peer: { readonly capabilities?: ReadonlyArray<string> }) =>
   peer.capabilities?.includes(T3_CARD_CAPABILITY) === true;
 
-const hostOrigin = (host: string): string | null => {
+/** `https://<host>` for a bare host name, or null for anything else. */
+export const hostOrigin = (host: string): string | null => {
   const url = URL.parse(`https://${host}`);
   return url !== null && url.host === host.toLowerCase() ? url.origin : null;
 };
