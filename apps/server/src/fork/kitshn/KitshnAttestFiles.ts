@@ -177,37 +177,33 @@ const make = Effect.gen(function* () {
   });
 
   return KitshnAttestFiles.of({
-    issue: Effect.fn("KitshnAttestFiles.issue")(function* (session) {
-      const key = session.providerSessionId;
-      const entry: Entry = { session, file: path.join(dir, key), failing: false };
-      // Only the folder creation and the first token can be interrupted: the registration, its
-      // cleanup and the handoff of a started loop to the caller cannot.
-      return yield* Effect.uninterruptibleMask((restore) =>
-        Effect.gen(function* () {
-          // First, so a `forget` during the folder creation finds it. The agent gets the path
-          // before the first token: the kitshn CLI then refuses instead of acting as the machine.
-          sessions.set(key, entry);
-          const outcome = yield* restore(
-            Effect.gen(function* () {
-              // Only ever set, so a concurrent failure never undoes a success.
-              if (!ready && (yield* prepare(makeFolder))) ready = true;
-              return ready && isCurrent(entry) ? yield* attempt(entry) : undefined;
-            }),
-          ).pipe(Effect.onInterrupt(() => drop((current) => current === entry)));
-          if (outcome === undefined) {
-            if (isCurrent(entry)) sessions.delete(key);
-            return undefined;
-          }
-          // Under the lock, so `forget` either sees no loop yet or stops this one.
-          yield* files.withPermit(
-            Effect.suspend(() =>
-              isCurrent(entry) ? FiberMap.run(loops, key, maintain(entry, outcome)) : Effect.void,
-            ),
-          );
-          return entry.file;
-        }),
-      );
-    }),
+    issue: Effect.fn("KitshnAttestFiles.issue")(
+      function* (session) {
+        const key = session.providerSessionId;
+        const entry: Entry = { session, file: path.join(dir, key), failing: false };
+        // First, so a `forget` during the folder creation finds it. The agent gets the path
+        // before the first token: the kitshn CLI then refuses instead of acting as the machine.
+        sessions.set(key, entry);
+        // Only ever set, so a concurrent failure never undoes a success.
+        if (!ready && (yield* prepare(makeFolder))) ready = true;
+        if (!ready || !isCurrent(entry)) {
+          if (isCurrent(entry)) sessions.delete(key);
+          return undefined;
+        }
+        const outcome = yield* attempt(entry);
+        // Under the lock, so `forget` either sees no loop yet or stops this one.
+        yield* files.withPermit(
+          Effect.suspend(() =>
+            isCurrent(entry) ? FiberMap.run(loops, key, maintain(entry, outcome)) : Effect.void,
+          ),
+        );
+        return entry.file;
+      },
+      // An interruption anywhere in `issue` drops the entry of this call's session object. Effect
+      // can still interrupt the caller right after a success; its `forget` by thread cleans up.
+      (effect, session) =>
+        effect.pipe(Effect.onInterrupt(() => drop((current) => current.session === session))),
+    ),
     forget: Effect.fn("KitshnAttestFiles.forget")(function* (matches) {
       yield* drop((entry) => matches(entry.session));
     }),

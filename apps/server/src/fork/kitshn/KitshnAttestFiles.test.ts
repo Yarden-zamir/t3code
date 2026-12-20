@@ -457,4 +457,41 @@ describe("KitshnAttestFiles", () => {
       expect(attests).toHaveLength(requests);
     }).pipe(Effect.provide(layer));
   });
+
+  it.effect("drops a session whose `issue` is interrupted after its first attempt", () => {
+    const { attests, hooks, layer } = harness();
+    return Effect.gen(function* () {
+      const files = yield* KitshnAttestFiles.KitshnAttestFiles;
+      const connection = yield* KitshnConnection.KitshnConnection;
+      const live = yield* connection.current;
+      yield* files.issue(other);
+      // A held removal keeps the file lock, so the next `issue` waits to start its loop.
+      const removing = yield* Deferred.make<void>();
+      const removed = yield* Deferred.make<void>();
+      hooks.removing = () =>
+        Deferred.succeed(removing, undefined).pipe(Effect.andThen(Deferred.await(removed)));
+      const forgetting = yield* Effect.forkChild(
+        files.forget((entry) => entry.threadId === "thread-2"),
+      );
+      yield* Deferred.await(removing);
+
+      yield* connection.attach(null);
+      const issuing = yield* Effect.forkChild(files.issue(session), { startImmediately: true });
+      const interrupting = yield* Effect.forkChild(Fiber.interrupt(issuing), {
+        startImmediately: true,
+      });
+      yield* Deferred.succeed(removed, undefined);
+      yield* Fiber.join(forgetting);
+      yield* Fiber.join(interrupting);
+      expect(Exit.hasInterrupts(yield* Fiber.await(issuing))).toBe(true);
+
+      const found: Array<string> = [];
+      hooks.removing = (path) => Effect.sync(() => void found.push(path));
+      yield* files.forget(() => true);
+      expect(found).toEqual([]);
+      yield* connection.attach(live);
+      yield* TestClock.adjust("61 minutes");
+      expect(attests).toHaveLength(1);
+    }).pipe(Effect.provide(layer));
+  });
 });
