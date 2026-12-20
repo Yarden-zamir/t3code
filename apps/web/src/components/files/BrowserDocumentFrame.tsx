@@ -55,6 +55,7 @@ import { useOwnerWindow } from "~/lib/ownerWindow";
 import { readLocalApi } from "~/localApi";
 import { cn } from "~/lib/utils";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "~/state/server";
+import { COMMAND_PALETTE_FILTER_COMMAND_IDS } from "../forkCommandPaletteFilter";
 
 /**
  * The page reports the keys, and a page script can report any key it likes,
@@ -65,6 +66,7 @@ const HTML_RENDER_SHORTCUT_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
   "commandPalette.toggle",
   "filePicker.toggle",
   "projectSearch.toggle",
+  ...COMMAND_PALETTE_FILTER_COMMAND_IDS,
   "chat.find",
   "preview.find",
   "sidebar.toggle",

@@ -10,6 +10,7 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { shortcutLabelForCommand } from "../keybindings";
 import { useKeybindingProps } from "./focusLevels/ShortcutHint";
+import type { CommandPaletteQueryFilter } from "./forkCommandPaletteFilter";
 import {
   type CommandPaletteActionItem,
   type CommandPaletteGroup,
@@ -36,18 +37,23 @@ interface CommandPaletteResultsProps {
   emptyStateMessage?: string;
   groups: ReadonlyArray<CommandPaletteGroup>;
   highlightedItemValue?: string | null;
-  isActionsOnly: boolean;
+  queryFilter: CommandPaletteQueryFilter;
   keybindings: ResolvedKeybindingsConfig;
   onExecuteItem: (item: CommandPaletteActionItem | CommandPaletteSubmenuItem) => void;
   pendingItemValue?: string | null;
 }
 
-function CommandPaletteEmptyState(props: { emptyStateMessage?: string; isActionsOnly: boolean }) {
+function CommandPaletteEmptyState(props: {
+  emptyStateMessage?: string;
+  queryFilter: CommandPaletteQueryFilter;
+}) {
   return (
     <div className="py-10 text-center text-sm text-muted-foreground">
       {props.emptyStateMessage ??
-        (props.isActionsOnly ? (
+        (props.queryFilter === "actions" ? (
           <T>No matching actions.</T>
+        ) : props.queryFilter === "threads" ? (
+          <T>No matching threads.</T>
         ) : (
           <T>No matching commands, projects, or threads.</T>
         ))}

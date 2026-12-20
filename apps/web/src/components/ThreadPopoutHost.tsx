@@ -35,6 +35,7 @@ import {
 } from "../threadPopoutStore";
 import type { ChatComposerHandle } from "./chat/ChatComposer";
 import { ConfirmDialogHost } from "./ConfirmDialogHost";
+import { COMMAND_PALETTE_FILTER_COMMAND_IDS } from "./forkCommandPaletteFilter";
 import { QuitHoldOverlay } from "./QuitHoldOverlay";
 import { Button } from "./ui/button";
 import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "./ui/empty";
@@ -69,6 +70,7 @@ const MAIN_WINDOW_COMMANDS = [
   "commandPalette.toggle",
   "filePicker.toggle",
   "projectSearch.toggle",
+  ...COMMAND_PALETTE_FILTER_COMMAND_IDS,
   "chat.new",
   "chat.newLocal",
   "chat.newWithoutProject",

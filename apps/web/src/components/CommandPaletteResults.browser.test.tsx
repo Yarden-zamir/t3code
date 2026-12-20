@@ -35,7 +35,7 @@ describe("CommandPaletteResults", () => {
           <CommandPaletteContent items={groups} inputProps={{}}>
             <CommandPaletteResults
               groups={groups}
-              isActionsOnly={false}
+              queryFilter={null}
               keybindings={[]}
               onExecuteItem={() => {}}
             />

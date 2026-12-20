@@ -86,6 +86,7 @@ import {
   nextPaletteIndex,
 } from "./commandPaletteItems.ts";
 import { type HardwareKeyboardCommand, threadJumpIndex } from "./hardwareKeyboardCommands.ts";
+import { parseCommandPaletteQuery } from "@t3tools/shared/forkPaletteQuery";
 
 export const PALETTE_HARDWARE_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [
   "commandPalette",
@@ -291,6 +292,9 @@ function OpenCommandPaletteContent() {
   const m = useMessages();
   const insets = useSafeArea("left", "right", "bottom");
   const query = useAtomValue(queryAtom);
+  const { filter: paletteFilter, search: paletteSearch } = parseCommandPaletteQuery(query);
+  // Fork: thread search reads the query without its `@`.
+  const threadQuery = paletteFilter === "actions" ? "" : paletteSearch;
   const now = useAtomValue(openedAtAtom);
   const activeRoute = useAtomValue(activeNavigationRouteAtom);
   const presentations = [...useAtomValue(environmentPresentations.presentationsAtom).values()];
@@ -347,7 +351,7 @@ function OpenCommandPaletteContent() {
 
   const search = useThreadSearch(
     searchEnvironmentIds,
-    query.startsWith(">") ? "" : query,
+    threadQuery,
     environmentLabels ? { environmentLabels } : {},
   );
 
@@ -665,11 +669,11 @@ function OpenCommandPaletteContent() {
     return rankMessageMatches(
       search.matches,
       (match) => subjectByKey.get(keyOf(match)),
-      foldSearchQuery(query),
+      foldSearchQuery(threadQuery),
       now,
       { withoutTitleMatches: true },
     ).map(keyOf);
-  }, [items, now, query, search.matches]);
+  }, [items, now, threadQuery, search.matches]);
 
   const [shownOrder, setShownOrder] = useState<ShownOrder | null>(null);
   const messageOrder = nextShownOrder(
@@ -692,11 +696,21 @@ function OpenCommandPaletteContent() {
       query,
       messageMatchKeys,
       now,
-      search.query === query.trim() ? contentMatchByKey : undefined,
+      search.query === threadQuery.trim() ? contentMatchByKey : undefined,
     );
     const activeKey = activeThread ? scopedKey(activeThread.environmentId, activeThread.id) : null;
-    return query.trim() ? ranked : ranked.filter((item) => item.key !== activeKey);
-  }, [activeThread, contentMatchByKey, items, messageMatchKeys, now, query, search.query]);
+    return paletteSearch.trim() ? ranked : ranked.filter((item) => item.key !== activeKey);
+  }, [
+    activeThread,
+    contentMatchByKey,
+    items,
+    messageMatchKeys,
+    now,
+    paletteSearch,
+    query,
+    search.query,
+    threadQuery,
+  ]);
 
   const selectedIndex = Math.max(
     0,
@@ -705,7 +719,7 @@ function OpenCommandPaletteContent() {
 
   const runResult = (item: CommandPaletteResult) => {
     const thread =
-      item.kind === "thread" && query.trim() && !query.startsWith(">")
+      item.kind === "thread" && threadQuery.trim()
         ? threads.find((candidate) => scopedKey(candidate.environmentId, candidate.id) === item.key)
         : undefined;
     if (thread && !item.secondary) {
@@ -728,7 +742,7 @@ function OpenCommandPaletteContent() {
                 }),
               )?.updatedAt ?? thread.updatedAt,
             opened: true,
-            searchQuery: pickedQuery(query),
+            searchQuery: pickedQuery(threadQuery),
           },
         },
         { reportFailure: false },
@@ -809,7 +823,9 @@ function OpenCommandPaletteContent() {
             ? m(msg("Searching…"))
             : search.failed
               ? m(msg("Couldn't search messages"))
-              : m(msg("No results")),
+              : paletteFilter === "threads"
+                ? m(msg("No matching threads."))
+                : m(msg("No results")),
           footer: false,
         },
       });
@@ -839,7 +855,7 @@ function OpenCommandPaletteContent() {
           },
         });
       });
-      if (search.isPending && !query.startsWith(">")) {
+      if (search.isPending && paletteFilter !== "actions") {
         rows.push({
           type: "status",
           key: "searching-messages",
@@ -848,7 +864,15 @@ function OpenCommandPaletteContent() {
       }
     }
     return rows;
-  }, [contentMatchByKey, m, query, results, search.failed, search.isPending, selectedIndex]);
+  }, [
+    contentMatchByKey,
+    m,
+    paletteFilter,
+    results,
+    search.failed,
+    search.isPending,
+    selectedIndex,
+  ]);
 
   useEffect(() => {
     dataSource.replaceData(listItems);

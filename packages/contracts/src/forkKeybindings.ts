@@ -62,5 +62,7 @@ export const FORK_KEYBINDING_COMMANDS = [
   "composer.toggleCompactBeforeSend",
   "composer.sendAndNextUnread",
   "thread.nextUnread",
+  "commandPalette.actions",
+  "commandPalette.threads",
 ] as const;
 export type ForkKeybindingCommand = (typeof FORK_KEYBINDING_COMMANDS)[number];

@@ -178,7 +178,7 @@ function OpenProjectFilePicker(props: ProjectFilePickerProps & { target: ActiveP
           items.length > 0 ? [{ value: "project-files", label: target.projectName, items }] : []
         }
         highlightedItemValue={activeItemValue}
-        isActionsOnly={false}
+        queryFilter={null}
         keybindings={keybindings}
         onExecuteItem={(item) => {
           if (item.kind !== "action" || result.isPending) return;

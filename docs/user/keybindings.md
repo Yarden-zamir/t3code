@@ -102,7 +102,7 @@ These keys work with the setting off too:
 
 ## Hardware keyboards on iPad and Android
 
-- **iPad**: `Cmd+1`–`Cmd+9` open the first nine visible threads; `Cmd+K` opens the command palette (prefix with `>` for actions only); `Cmd+Shift+H` cycles host on a new thread. `Return` sends (`Shift+Return` for newline; `Cmd+Return` for opposite follow-up). Change Return behavior in **Settings → Keyboard**.
+- **iPad**: `Cmd+1`–`Cmd+9` open the first nine visible threads; `Cmd+K` opens the command palette (prefix with `>` for actions only or `@` for threads only); `Cmd+Shift+H` cycles host on a new thread. `Return` sends (`Shift+Return` for newline; `Cmd+Return` for opposite follow-up). Change Return behavior in **Settings → Keyboard**.
 - **Android**: Same composer Return behavior using `Ctrl` instead of `Cmd`. The on-screen keyboard's Return always inserts a newline.
 
 ## Edit the configuration file
@@ -150,6 +150,7 @@ The last matching rule in `keybindings.json` wins, even across different command
 - `chat.compactContext` (`mod+alt+shift+c`): Runs **Compact context** on the open thread. `composer.toggleCompactBeforeSend` (`mod+alt+shift+k`) flips the composer's **Compact** or **Keep** toggle while it shows.
 - `settings.find` (`mod+f` on a Settings page): Hides the Settings rows that do not match. It works only while **Settings → Keybindings → Find in settings** is on; otherwise `mod+f` searches all settings.
 - `thread.previousTurn` / `thread.nextTurn` (unbound by default): Jumps to the previous or next prompt in the open thread, like the minimap arrows.
+- `commandPalette.actions` / `commandPalette.threads` (unbound by default, web and desktop): Opens the command palette with `>` (actions only) or `@` (threads only) already typed. Press the same shortcut again to close it.
 - `thread.toggleRead` (unbound by default): Marks the focused thread's latest result read or unread.
 - `chat.citeSelection`: Cites the text selected in an assistant message, like clicking **Cite** (unbound by default).
 - `thread.undo` (`mod+z`): Undoes recent sidebar actions (unpin, settle, snooze, archive, discard draft) within 5 seconds, including consecutive actions of the same kind.

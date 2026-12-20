@@ -767,6 +767,8 @@ const FORK_COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "chat.newTerminalLocal": msg("Chat: New Terminal Local"),
   "chat.compactContext": msg("Chat: Compact Context"),
   "composer.toggleCompactBeforeSend": msg("Composer: Toggle Compact Before Send"),
+  "commandPalette.actions": msg("Command Palette: Search Actions"),
+  "commandPalette.threads": msg("Command Palette: Search Threads"),
 };
 
 export function commandLabel(

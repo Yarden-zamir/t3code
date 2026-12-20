@@ -88,6 +88,7 @@ import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { useProjectsInSidebarOrder } from "../home/projects-in-sidebar-order";
 import { threadOpens } from "../../state/threadOpens";
+import { parseCommandPaletteQuery } from "@t3tools/shared/forkPaletteQuery";
 
 const PALETTE_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [
   "commandPalette",
@@ -266,6 +267,9 @@ export function CommandPalette(props: {
   const environments = useWorkspaceEnvironments();
   const { savedConnectionsById } = useSavedRemoteConnections();
   const [query, setQuery] = useState("");
+  const { filter: paletteFilter, search: paletteSearch } = parseCommandPaletteQuery(query);
+  // Fork: thread search reads the query without its `@`.
+  const threadQuery = paletteFilter === "actions" ? "" : paletteSearch;
   // Ranking is relative to when the palette opened, so rows do not reorder as time passes.
   const [now] = useState(() => Date.now());
   const [selection, setSelection] = useState<string | null>(null);
@@ -301,7 +305,7 @@ export function CommandPalette(props: {
   );
   const search = useThreadSearch(
     searchEnvironmentIds,
-    query.startsWith(">") ? "" : query,
+    threadQuery,
     environmentLabels === undefined ? {} : { environmentLabels },
   );
   // Without providers, so a provider status push leaves the palette alone.
@@ -627,11 +631,11 @@ export function CommandPalette(props: {
     return rankMessageMatches(
       search.matches,
       (match) => subjectByKey.get(keyOf(match)),
-      foldSearchQuery(query),
+      foldSearchQuery(threadQuery),
       now,
       { withoutTitleMatches: true },
     ).map(keyOf);
-  }, [items, now, query, search.matches]);
+  }, [items, now, threadQuery, search.matches]);
   // Rows already shown keep their places when a slower environment answers.
   const [shownOrder, setShownOrder] = useState<ShownOrder | null>(null);
   const messageOrder = nextShownOrder(
@@ -652,17 +656,27 @@ export function CommandPalette(props: {
       query,
       messageMatchKeys,
       now,
-      search.query === query.trim() ? contentMatchByKey : undefined,
+      search.query === threadQuery.trim() ? contentMatchByKey : undefined,
     );
     // Recent threads leave out the open one, which would always lead them.
     const activeKey = activeThread
       ? scopedThreadKey(activeThread.environmentId, activeThread.id)
       : null;
-    return query.trim() ? ranked : ranked.filter((item) => item.key !== activeKey);
-  }, [activeThread, contentMatchByKey, items, messageMatchKeys, now, query, search.query]);
+    return paletteSearch.trim() ? ranked : ranked.filter((item) => item.key !== activeKey);
+  }, [
+    activeThread,
+    contentMatchByKey,
+    items,
+    messageMatchKeys,
+    now,
+    paletteSearch,
+    query,
+    search.query,
+    threadQuery,
+  ]);
   const runResult = (item: CommandPaletteResult) => {
     const thread =
-      item.kind === "thread" && query.trim() && !query.startsWith(">")
+      item.kind === "thread" && threadQuery.trim()
         ? threads.find(
             (candidate) => scopedThreadKey(candidate.environmentId, candidate.id) === item.key,
           )
@@ -683,7 +697,7 @@ export function CommandPalette(props: {
             readThreadShell({ environmentId: thread.environmentId, threadId: thread.id })
               ?.updatedAt ?? thread.updatedAt,
           opened: true,
-          searchQuery: pickedQuery(query),
+          searchQuery: pickedQuery(threadQuery),
         },
       });
     }
@@ -840,12 +854,14 @@ export function CommandPalette(props: {
                       ? gt`Searching…`
                       : search.failed
                         ? gt`Couldn't search messages`
-                        : gt`No results`}
+                        : paletteFilter === "threads"
+                          ? gt`No matching threads.`
+                          : gt`No results`}
                   </Text>
                 }
                 // Message results from slower environments may still arrive below.
                 ListFooterComponent={
-                  results.length > 0 && search.isPending && !query.startsWith(">") ? (
+                  results.length > 0 && search.isPending && paletteFilter !== "actions" ? (
                     <Text className="px-5 pt-2 text-xs text-foreground-muted">
                       <T>Searching messages…</T>
                     </Text>

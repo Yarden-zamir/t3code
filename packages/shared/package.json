@@ -15,6 +15,10 @@
       "types": "./src/forkPairingLink.ts",
       "import": "./src/forkPairingLink.ts"
     },
+    "./forkPaletteQuery": {
+      "types": "./src/forkPaletteQuery.ts",
+      "import": "./src/forkPaletteQuery.ts"
+    },
     "./directoryEntries": "./src/directoryEntries.ts",
     "./read-aloud": "./src/readAloud.ts",
     "./formatBytes": {
