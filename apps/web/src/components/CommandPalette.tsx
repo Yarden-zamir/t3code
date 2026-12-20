@@ -184,6 +184,8 @@ import {
   resolveProjectPathForDispatch,
 } from "@t3tools/client-runtime/state/projects";
 import { focusLevelPaletteItems } from "./focusLevels/focusLevelPaletteItems";
+import { parseCommandPaletteQuery } from "./forkCommandPaletteFilter";
+import { commandPaletteFilterItems } from "./ForkCommandPaletteFilterItems";
 import {
   FORK_TERMINAL_NEW_THREAD_IN_GROUP,
   forkHideChatOnlyItems,
@@ -529,7 +531,7 @@ function OpenCommandPaletteDialog(props: {
   const viewGeneration = useRef(0);
   const setQuery = (query: string) => dispatchSearch({ type: "query", query });
   const deferredQuery = useDeferredValue(query);
-  const isActionsOnly = deferredQuery.startsWith(">");
+  const paletteQuery = parseCommandPaletteQuery(deferredQuery);
   const [highlightedItemValue, setHighlightedItemValue] = useState<string | null>(null);
   const [interactedSearchQuery, setInteractedSearchQuery] = useState<string | null>(null);
   const resultListRef = useRef<LegendListRef | null>(null);
@@ -671,7 +673,8 @@ function OpenCommandPaletteDialog(props: {
     query: deferredQuery,
   });
   const currentView = viewStack.at(-1)?.view ?? null;
-  const threadSearchQuery = currentView === null && !isActionsOnly ? deferredQuery : "";
+  const threadSearchQuery =
+    currentView === null && paletteQuery.filter !== "actions" ? paletteQuery.search : "";
   const [previousThreadSearchQuery, setPreviousThreadSearchQuery] = useState(threadSearchQuery);
   if (previousThreadSearchQuery !== threadSearchQuery) {
     setPreviousThreadSearchQuery(threadSearchQuery);
@@ -2028,6 +2031,7 @@ function OpenCommandPaletteDialog(props: {
     }),
   );
   actionItems.push(themeEditorItem);
+  actionItems.push(...commandPaletteFilterItems(ITEM_ICON_CLASS, messages));
 
   if (sideChatPromotable) {
     actionItems.push({
@@ -3847,7 +3851,7 @@ function OpenCommandPaletteDialog(props: {
           rows={resultRows.rows}
           listRef={resultListRef}
           highlightedItemValue={highlightedItemValue}
-          isActionsOnly={isActionsOnly}
+          queryFilter={paletteQuery.filter}
           keybindings={keybindings}
           onExecuteItem={executeItem}
           {...(addProjectCloneFlow?.step === "repository"

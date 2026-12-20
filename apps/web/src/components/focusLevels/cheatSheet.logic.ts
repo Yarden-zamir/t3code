@@ -221,6 +221,8 @@ const LABELS: Partial<Record<KeybindingCommand, string>> = {
   "navigation.forward": "Forward",
   "threadPanel.toggle": "Toggle thread panel",
   "commandPalette.toggle": "Command palette",
+  "commandPalette.actions": "Search actions",
+  "commandPalette.threads": "Search threads",
   "filePicker.toggle": "Go to file",
   "projectSearch.toggle": "Search project",
   "usage.open": "Open usage",

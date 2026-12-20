@@ -747,6 +747,14 @@ On a Settings page, `mod+f` opens a find box in the header. The rows of that pag
 - **Works on:** web, desktop. On the list pages Archive, Scheduled tasks, Projects and Open source licenses, `mod+f` stays with the search of all settings. The mobile app has no settings search, so this does not apply there.
 - **Limits:** a row matches by its search title and keywords, not by its description. A row without a search item, such as a row that another switch reveals, hides while the box has text.
 
+### Threads-only palette search
+
+A command palette query that starts with `@` lists only threads: title matches and message matches. A bare `@` lists the recent threads. Upstream's `>` lists only actions.
+
+- **Setting:** none, because `@` meant nothing in the palette before. The keybinding commands `commandPalette.actions` and `commandPalette.threads` open the palette with `>` or `@` typed, and a second press closes it. They have no default key; bind them in Settings > Keybindings. The palette also has "Search actions" and "Search threads", each with its own key and **Keybindings…** menu.
+- **Works on:** web, desktop. The prefix parser is `forkCommandPaletteFilter.ts`.
+- **Limits:** inside a submenu, `@` is plain text. The iPad palette of the mobile apps (`apps/mobile`, `apps/mobile-nitro`) knows only `>`.
+
 ### Terminal threads
 
 A thread whose screen is a live terminal, next to the other threads of a project. A schedule or an agent can type into it; a webhook task cannot. User guide: [Terminal threads](terminal-threads.md).

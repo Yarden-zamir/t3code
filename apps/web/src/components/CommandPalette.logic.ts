@@ -44,6 +44,7 @@ import { type ReactNode } from "react";
 import { mSource, msg } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
 import { formatRelativeTimeLabel } from "../timestampFormat";
+import { parseCommandPaletteQuery } from "./forkCommandPaletteFilter";
 import { type Project, type SidebarThreadSummary, type Thread } from "../types";
 
 export const RECENT_THREAD_LIMIT = 12;
@@ -639,26 +640,31 @@ export function filterCommandPaletteGroups(
     );
   }
 
-  const isActionsFilter = input.query.startsWith(">");
-  const searchQuery = isActionsFilter ? input.query.slice(1) : input.query;
+  const parsedQuery = parseCommandPaletteQuery(input.query);
+  // Fork: a submenu has no threads, so `@` there is plain text.
+  const filter = input.isInSubmenu && parsedQuery.filter === "threads" ? null : parsedQuery.filter;
+  const isActionsFilter = filter === "actions";
+  const searchQuery = filter ? parsedQuery.search : input.query;
   const normalizedQuery = foldSearchQuery(searchQuery);
 
   if (normalizedQuery.length === 0) {
-    if (isActionsFilter) {
-      return input.activeGroups.filter((group) => group.value === "actions");
+    if (filter) {
+      const kept = isActionsFilter ? "actions" : "recent-threads";
+      return input.activeGroups.filter((group) => group.value === kept);
     }
     return [...input.activeGroups];
   }
 
   let baseGroups = [...input.activeGroups];
-  if (isActionsFilter) {
-    baseGroups = baseGroups.filter((group) => group.value === "actions");
+  if (filter) {
+    baseGroups = isActionsFilter ? baseGroups.filter((group) => group.value === "actions") : [];
   } else if (!input.isInSubmenu) {
     baseGroups = baseGroups.filter((group) => group.value !== "recent-threads");
   }
 
   const searchableGroups = [...baseGroups];
-  const searchesEverything = !input.isInSubmenu && !isActionsFilter;
+  const searchesThreads = !input.isInSubmenu && !isActionsFilter;
+  const searchesEverything = searchesThreads && filter === null;
   // On equal match classes, groups keep this order: threads, what people search
   // for most, right after commands.
   if (searchesEverything) {
@@ -669,13 +675,15 @@ export function filterCommandPaletteGroups(
         items: input.allOptions.nestedItems,
       });
     }
-    if (input.threadSearchItems.length > 0) {
-      searchableGroups.push({
-        value: "threads-search",
-        label: resolve(msg("Threads")),
-        items: input.threadSearchItems,
-      });
-    }
+  }
+  if (searchesThreads && input.threadSearchItems.length > 0) {
+    searchableGroups.push({
+      value: "threads-search",
+      label: resolve(msg("Threads")),
+      items: input.threadSearchItems,
+    });
+  }
+  if (searchesEverything) {
     if (input.projectSearchItems.length > 0) {
       searchableGroups.push({
         value: "projects-search",
@@ -692,7 +700,7 @@ export function filterCommandPaletteGroups(
     }
   }
 
-  const messageItems = searchesEverything ? (input.threadMessageItems ?? []) : [];
+  const messageItems = searchesThreads ? (input.threadMessageItems ?? []) : [];
   const currentQuery = searchQuery.trim();
   const phraseItems = messageItems.filter(
     (item) =>
