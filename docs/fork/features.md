@@ -86,6 +86,14 @@ Before, only a chat that was opened on the phone had cached messages. Now, when 
 - **Works on:** mobile.
 - **Limits:** each chat costs the server one thread snapshot and one subscription, the same as an opened chat. The cache check compares the phone clock with the server clock, so a phone clock that runs ahead can skip a chat that changed. That chat then loads when it opens, as before.
 
+### Credential prefixes and masking
+
+Pairing codes and access tokens start with `t3code-pairing-credential-` or `t3code-access-token-`, and kitshn app tokens with `t3code-kitshn-app-access-token-` or `t3code-kitshn-app-refresh-token-`, so secret scanners can find them. When an agent prints one, T3 stores and shows it as `t3code-…-REDACTED`, in the thread, in live command output and in provider logs. The agent itself still got the real value.
+
+- **Setting:** none, always on.
+- **Works on:** server, so every client shows the masked form.
+- **Limits:** a code typed by hand without its prefix is accepted but not masked. Text the user typed is never masked. Provider-native transcripts outside T3 are not masked, and neither are rows stored before this version. Guest links, signed asset URLs and webhook URLs keep their old form. Revisit when one of those shows up in a transcript.
+
 ## kitshn
 
 kitshn connects the T3 machines of the owner. Each T3 server is the plugin `t3` of the kitshn 3 daemon on its machine. The owner gives access between machines on kitshn. T3 Code has no map of its own.
@@ -130,6 +138,8 @@ The kitshn grants on the T3 card decide who gets in through Cloudflare Access: p
 - **Limits:** while the kitshn daemon is down, new visitors are refused. Open sessions keep working until their answer ends, at the latest 24 hours after kitshn's last answer, because `check` gives no end time.
 
 Sessions use the visitor name from kitshn when available. Linked machines use the machine name, or the address if kitshn has no name. The IDs still determine which machine to reach and which grants apply.
+
+A pairing code from this route works only for the visitor that asked for it. A machine that links to another sends a PKCE challenge, so only it can spend the code. A peer on an older version sends none and still pairs through its kitshn identity.
 
 ### Environment name from kitshn
 

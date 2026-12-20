@@ -682,6 +682,12 @@ class EnvironmentAuthHttpApi extends HttpApiGroup.make("auth")
       {
         // MM-917: a browser proves its key with a DPoP proof, so the machine can find its client.
         headers: OptionalDpopProofHeaders,
+        // Fork: with an S256 PKCE challenge, only its verifier can spend the code (RFC 7636).
+        query: Schema.Struct({
+          code_challenge: Schema.optionalKey(
+            Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{43}$/)),
+          ),
+        }),
         success: AuthPairingCredentialResult,
         error: [EnvironmentAuthInvalidError, EnvironmentInternalError],
       },

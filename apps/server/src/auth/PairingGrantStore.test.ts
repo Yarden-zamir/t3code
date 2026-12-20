@@ -1,4 +1,4 @@
-import { AuthStandardClientScopes } from "@t3tools/contracts";
+import { AuthStandardClientScopes, PAIRING_CREDENTIAL_PREFIX } from "@t3tools/contracts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
@@ -75,11 +75,16 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("PairingGrantStor
     Effect.gen(function* () {
       const bootstrapCredentials = yield* PairingGrantStore.PairingGrantStore;
       const issued = yield* bootstrapCredentials.issueOneTimeToken();
-      const formatted = issued.credential.match(/.{1,4}/g)!.join("-");
+      expect(issued.credential.startsWith(PAIRING_CREDENTIAL_PREFIX)).toBe(true);
+      const typed = issued.credential.slice(PAIRING_CREDENTIAL_PREFIX.length);
+      const formatted = typed.match(/.{1,4}/g)!.join("-");
       const consumed = yield* bootstrapCredentials.consume(formatted.toLowerCase());
       const second = yield* bootstrapCredentials.issueOneTimeToken();
       const spaced = yield* bootstrapCredentials.consume(
-        second.credential.match(/.{1,4}/g)!.join(" "),
+        second.credential
+          .slice(PAIRING_CREDENTIAL_PREFIX.length)
+          .match(/.{1,4}/g)!
+          .join(" "),
       );
 
       expect(consumed.method).toBe("one-time-token");

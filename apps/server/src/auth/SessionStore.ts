@@ -1,4 +1,5 @@
 import {
+  ACCESS_TOKEN_PREFIX,
   AuthSessionId,
   AuthAdministrativeClientScopes,
   AuthStandardClientScopes,
@@ -9,6 +10,7 @@ import {
   AuthWebSocketTicketUse,
   RuntimeMode,
   type ServerAuthSessionMethod,
+  stripCredentialPrefix,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -730,7 +732,7 @@ const make = Effect.gen(function* () {
           }),
       ),
     );
-    return `${encodedPayload}.${yield* signer.sign(encodedPayload)}`;
+    return `${ACCESS_TOKEN_PREFIX}${encodedPayload}.${yield* signer.sign(encodedPayload)}`;
   });
   const issue: SessionStore["Service"]["issue"] = Effect.fn("SessionStore.issue")(
     function* (input) {
@@ -869,7 +871,10 @@ const make = Effect.gen(function* () {
           scopes: row.value.scopes,
         } satisfies VerifiedSession;
       }
-      const [encodedPayload, signature, extra] = token.split(".");
+      const [encodedPayload, signature, extra] = stripCredentialPrefix(
+        token,
+        ACCESS_TOKEN_PREFIX,
+      ).split(".");
       if (!encodedPayload || !signature || extra !== undefined) {
         return yield* new MalformedSessionTokenError({});
       }
@@ -999,7 +1004,10 @@ const make = Effect.gen(function* () {
 
   const renew: SessionStore["Service"]["renew"] = Effect.fn("SessionStore.renew")(
     function* (token, input) {
-      const [encodedPayload, signature, extra] = token.split(".");
+      const [encodedPayload, signature, extra] = stripCredentialPrefix(
+        token,
+        ACCESS_TOKEN_PREFIX,
+      ).split(".");
       if (!encodedPayload || !signature || extra !== undefined) {
         return yield* new MalformedSessionTokenError({});
       }
@@ -1387,7 +1395,9 @@ const make = Effect.gen(function* () {
       }).pipe(
         Effect.map(base64UrlEncode),
         Effect.flatMap((payload) =>
-          signer.sign(payload).pipe(Effect.map((signature) => `${payload}.${signature}`)),
+          signer
+            .sign(payload)
+            .pipe(Effect.map((signature) => `${ACCESS_TOKEN_PREFIX}${payload}.${signature}`)),
         ),
         Effect.mapError(
           (cause) => new SessionCredentialIssueError({ sessionId: session.sessionId, cause }),

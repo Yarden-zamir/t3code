@@ -8,6 +8,7 @@ import {
   ClientWebDeployment,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
+import { PAIRING_CREDENTIAL_PREFIX, stripCredentialPrefix } from "./forkCredentialPrefixes.ts";
 import { RuntimeMode } from "./providerPolicy.ts";
 
 export const ServerAuthPolicy = Schema.Literals([
@@ -257,6 +258,8 @@ export const AuthTokenExchangeRequest = Schema.Struct({
   client_label: Schema.optionalKey(TrimmedNonEmptyString),
   client_device_type: Schema.optionalKey(AuthClientMetadataDeviceType),
   client_os: Schema.optionalKey(TrimmedNonEmptyString),
+  /** Fork: the PKCE verifier of a code minted with a `code_challenge` (RFC 7636). */
+  code_verifier: Schema.optionalKey(Schema.RedactedFromValue(TrimmedNonEmptyString)),
 }).pipe(HttpApiSchema.asFormUrlEncoded());
 export type AuthTokenExchangeRequest = typeof AuthTokenExchangeRequest.Type;
 
@@ -333,7 +336,9 @@ export const mcpApprovalCode = (access: AuthMcpClientAccess, token: string): str
 export function parseMcpApprovalCode(
   code: string,
 ): { readonly access: AuthMcpClientAccess; readonly code: string } | undefined {
-  const match = MCP_APPROVAL_CODE_PATTERN.exec(code.trim());
+  const match = MCP_APPROVAL_CODE_PATTERN.exec(
+    stripCredentialPrefix(code.trim(), PAIRING_CREDENTIAL_PREFIX),
+  );
   if (match === null) return undefined;
   const prefix = match[1]!.toUpperCase();
   const access = AuthMcpClientAccess.literals.find(

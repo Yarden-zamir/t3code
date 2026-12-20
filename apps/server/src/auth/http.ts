@@ -30,6 +30,7 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Layer from "effect/Layer";
 import * as Cookies from "effect/http/Cookies";
@@ -397,6 +398,7 @@ export const layer = HttpApiBuilder.group(
                 ? previousCredential.token
                 : undefined,
               isForwardedRequest(request),
+              { request },
             );
             const cookieName = result.cookieName ?? sessions.cookieName;
             const selectedCookie = yield* Effect.fromResult(
@@ -498,6 +500,12 @@ export const layer = HttpApiBuilder.group(
                   ? { proofKeyThumbprint: proof.thumbprint, consumeProof: proof.consume }
                   : {}),
                 forwarded: isForwardedRequest(request),
+                binding: {
+                  request,
+                  ...(args.payload.code_verifier
+                    ? { codeVerifier: Redacted.value(args.payload.code_verifier) }
+                    : {}),
+                },
               },
             );
           },
@@ -611,7 +619,10 @@ export const layer = HttpApiBuilder.group(
           function* (args) {
             yield* annotateEnvironmentRequest(args.endpoint.name);
             const request = yield* HttpServerRequest.HttpServerRequest;
-            const issued = yield* serverAuth.issueCloudflareAccessPairingCredential(request);
+            const issued = yield* serverAuth.issueCloudflareAccessPairingCredential(
+              request,
+              args.query.code_challenge,
+            );
             if (issued === undefined) {
               return yield* failEnvironmentAuthInvalid("invalid_credential");
             }
