@@ -15,6 +15,9 @@ import { type SyncTimingMark, syncTimings } from "./syncTimings.ts";
 export function makeThreadSyncActivity() {
   const synchronizing = new Map<EnvironmentId, number>();
   const idleWaiters = new Map<EnvironmentId, Set<() => void>>();
+  let userSynchronizing = 0;
+  const userIdleWaiters = new Set<() => void>();
+  const userSyncStartListeners = new Set<() => void>();
   const change = (environmentId: EnvironmentId, delta: 1 | -1) => {
     const count = (synchronizing.get(environmentId) ?? 0) + delta;
     if (count > 0) {
@@ -26,20 +29,49 @@ export function makeThreadSyncActivity() {
     idleWaiters.delete(environmentId);
     for (const resolve of waiters ?? []) resolve();
   };
+  const changeUser = (delta: 1 | -1) => {
+    userSynchronizing = Math.max(0, userSynchronizing + delta);
+    if (delta === 1) {
+      for (const listener of Array.from(userSyncStartListeners)) listener();
+      return;
+    }
+    if (userSynchronizing === 0) {
+      const waiters = Array.from(userIdleWaiters);
+      userIdleWaiters.clear();
+      for (const resolve of waiters) resolve();
+    }
+  };
 
   const follow = Effect.fn("ThreadSyncActivity.follow")(function* <
     S extends { readonly status: EnvironmentThreadStatus },
   >(
     environmentId: EnvironmentId,
     state: SubscriptionRef.SubscriptionRef<S>,
+    isUserThread: () => boolean = () => true,
   ): Effect.fn.Return<void, never, Scope.Scope> {
     let counted = false;
+    let countedUser = false;
     const track = (status: EnvironmentThreadStatus) => {
-      if ((status === "synchronizing") === counted) return;
-      counted = !counted;
-      change(environmentId, counted ? 1 : -1);
+      const active = status === "synchronizing";
+      if (active === counted) return;
+      counted = active;
+      change(environmentId, active ? 1 : -1);
+      if (active) {
+        if (isUserThread()) {
+          countedUser = true;
+          changeUser(1);
+        }
+      } else if (countedUser) {
+        countedUser = false;
+        changeUser(-1);
+      }
     };
-    yield* Effect.addFinalizer(() => Effect.sync(() => counted && change(environmentId, -1)));
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        if (counted) change(environmentId, -1);
+        if (countedUser) changeUser(-1);
+      }),
+    );
     track((yield* SubscriptionRef.get(state)).status);
     yield* SubscriptionRef.changes(state).pipe(
       Stream.runForEach((value) => Effect.sync(() => track(value.status))),
@@ -62,7 +94,34 @@ export function makeThreadSyncActivity() {
       signal.addEventListener("abort", done);
     });
 
-  return { follow, whenNoThreadSynchronizes };
+  /** Resolves once no user-opened thread synchronizes in any environment, or on abort. */
+  const whenNoUserThreadSynchronizes = (signal: AbortSignal) =>
+    new Promise<void>((resolve) => {
+      if (userSynchronizing === 0 || signal.aborted) return resolve();
+      const done = () => {
+        userIdleWaiters.delete(done);
+        signal.removeEventListener("abort", done);
+        resolve();
+      };
+      userIdleWaiters.add(done);
+      signal.addEventListener("abort", done);
+    });
+
+  /** Notifies immediately whenever a user-opened thread starts synchronizing. */
+  const onUserSyncStart = (listener: () => void) => {
+    userSyncStartListeners.add(listener);
+    return () => {
+      userSyncStartListeners.delete(listener);
+    };
+  };
+
+  return {
+    follow,
+    whenNoThreadSynchronizes,
+    hasUserSync: () => userSynchronizing > 0,
+    whenNoUserThreadSynchronizes,
+    onUserSyncStart,
+  };
 }
 
 export const threadSyncActivity = makeThreadSyncActivity();
@@ -128,7 +187,7 @@ export const followThreadSync = <
     );
   });
   return threadSyncActivity
-    .follow(environmentId, state)
+    .follow(environmentId, state, counts)
     .pipe(
       Effect.andThen(
         syncTimings.followStatus<S>(environmentId, state, THREAD_TIMING_MARKS, counts),

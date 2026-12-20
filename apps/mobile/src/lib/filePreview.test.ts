@@ -122,9 +122,8 @@ vi.mock("../components/ui/AppText", () => ({
   AppText: ({ children }: { children?: ReactNode }) => createElement("span", null, children),
 }));
 vi.mock("../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
-// Fork: the feed's thread links, message links and read-aloud button load native modules.
+// Fork: the feed's thread links and message links load native modules.
 vi.mock("../components/ui/Toast", () => ({ Toast: () => null }));
-vi.mock("../features/read-aloud/ForkReadAloudButton", () => ({ ForkReadAloudButton: () => null }));
 vi.mock("../features/threads/ForkMessageCopyButton", () => ({ ForkMessageCopyButton: () => null }));
 vi.mock("../connection/catalog", async () => {
   const { Atom } = await import("effect/reactivity");
@@ -222,6 +221,7 @@ vi.mock("../state/use-thread-selection", () => ({
 }));
 vi.mock("../state/presentation", () => ({
   useEnvironmentPresentation: () => ({ isReady: true, presentation: null }),
+  useEnvironmentConnection: () => ({ isReady: true, connection: null }),
 }));
 vi.mock("../state/use-atom-query-runner", () => ({ useAtomQueryRunner: () => vi.fn() }));
 vi.mock("../state/use-atom-command", () => ({}));

@@ -205,12 +205,9 @@ other assistant on the same Android page.
 
 ## Read replies aloud on mobile
 
-Tap the speaker next to a reply to hear it. Tap it again to stop. Hold the speaker
-to hear every new reply in that thread; hold it again to stop. A tinted speaker
-shows a thread that reads new replies. **Settings → Assistant** sets the speech rate,
-hides the button, and stops all threads that read new replies.
+Turn on **Read aloud** in **Settings → Voice** to show the speaker next to replies and choose the voice and speed. Tap the speaker next to a reply to hear it, or tap it again to stop. Hold the speaker to hear every new reply in that thread; hold it again to stop. A tinted speaker shows a thread that reads new replies. **Settings → Assistant** stops all threads that read new replies.
 
-Replies are read only while the app is on screen.
+Replies are read only while the app or the assistant panel is on screen.
 
 ## Queued messages
 
@@ -230,7 +227,8 @@ Type `/` for commands or `$` for skills from the selected environment and provid
 Type `:skill-name` to use the same skill picker as a text expander on web, desktop, or mobile. Choosing a local skill inserts its instructions into your draft, without the YAML metadata. Edit or remove the text before sending; the skill file stays available for reuse. Unreadable or truncated files leave your draft unchanged. Remote-only skills still use `$` invocation.
 
 - Skills also appear in the `/` menu unless you disable **Settings → Chat → Show skills in slash menu** (under Advanced).
-- Provider commands must start the message; T3 Code commands (like `/model`) and `$` skills work on any line.
+- Provider commands must start the message. `/model` and `$` skills work on any line.
+- `/fork` opens a new thread with the conversation through the last completed agent reply.
 - `/compact` reduces context usage when supported by the provider.
 - `/clear` starts a fresh provider session in the same thread (earlier messages and diffs stay visible above a **New session** divider).
 - After adding or changing skills, plugins, or MCP servers, run **Restart agent session** from the command palette so your next message picks up the new config.

@@ -48,7 +48,7 @@ function lastSettingsPageRedirect(settingsRoute: AnyRoute) {
   const saved = readLocalStorageValue(LAST_SETTINGS_PAGE_KEY, null, LastSettingsPage);
   const pages: ReadonlyArray<AnyRoute> = settingsRoute.children ?? [];
   const to = saved !== null && pages.some((page) => page.fullPath === saved) ? saved : null;
-  return redirect({ to: to ?? "/settings/general", replace: true });
+  return redirect({ to: to ?? "/settings/general", hash: true, replace: true });
 }
 
 export function rememberSettingsPage(pathname: string) {

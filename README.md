@@ -64,6 +64,7 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 
 - **[Worktree lifecycle](docs/fork/features.md#worktree-lifecycle):** a path template places new worktrees, idle worktrees lose ignored build outputs and dependencies, cleanup deletes branches that restore can rebuild, and resume recreates a missing checkout with project setup (each part off by default).
 - **[Auto-settle waits for background commands](docs/fork/features.md#auto-settle-waits-for-background-commands):** auto-settle skips a thread while its agent runs a background command (off by default).
+- **[Middle-click to settle](docs/fork/features.md#middle-click-to-settle)** lets you settle a sidebar thread without opening it on web and desktop.
 - **[Sidebar tabs](docs/fork/features.md#sidebar-tabs):** tabs above the sidebar list that hold threads, filled by drag or by rules. Mobile shows and edits them too.
 - **[Waiting shelf](docs/fork/features.md#waiting-shelf):** threads that wait on other threads or background work get their own shelf under Working.
 - **[Message pins](docs/fork/features.md#message-pins):** pin messages, and list the pins in thread details, in the sidebar and in the mobile Settings.
@@ -72,9 +73,8 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 - **[Send and go to next unread thread](docs/fork/features.md#send-and-go-to-next-unread-thread):** send, then open the next unread thread in the sidebar.
 - **[Clear the project from the new thread heading](docs/fork/features.md#clear-the-project-from-the-new-thread-heading):** an x next to the project name starts a draft without a project.
 - **[New thread on mobile](docs/fork/features.md#new-thread-on-mobile):** New thread in the mobile app opens the project list, the last project, or no project.
-- **[Camera in the mobile composer](docs/fork/features.md#camera-in-the-mobile-composer):** the plus button of the mobile composer can take a photo.
 - **[Android assistant panel](docs/fork/features.md#android-assistant-panel):** the Android assistant button starts a thread with the screen.
-- **[Read aloud on mobile](docs/fork/features.md#read-aloud-on-mobile):** hear a reply, or every new reply of a thread.
+- **[Read aloud on mobile](docs/fork/features.md#read-aloud-on-mobile):** hold a reply's read-aloud button to auto-read every new reply of that thread, or read the first reply from the Android assistant panel.
 - **[Issue links from pull request titles](docs/fork/features.md#issue-links-from-pull-request-titles):** a Jira or Linear key in a linked pull request's title links that issue to the thread.
 - **[Idle compaction per project](docs/fork/features.md#idle-compaction-per-project):** a project sets its own idle compaction mode for a Claude instance, and thread details show the prompt cache expiry.
 

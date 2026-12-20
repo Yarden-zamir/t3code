@@ -19,6 +19,8 @@ vi.mock(import("../../state/use-atom-command"), async (original) => ({
   ...(await original()),
   useAtomCommand: vi.fn(() => vi.fn()) as never,
 }));
+// Tests switch the kind before they render.
+const settingsScope = vi.hoisted(() => ({ kind: "environment", members: [] }));
 vi.mock(import("./SettingsScopeContext"), async (original) => {
   const environment = {
     environmentId: "env",
@@ -32,15 +34,15 @@ vi.mock(import("./SettingsScopeContext"), async (original) => {
     },
   };
   // One object, as the real context gives: a new one per call rebuilds every row on each render.
-  const settingsScope = {
-    scope: { kind: "environment" },
+  const scopeValue = {
+    scope: settingsScope,
     environment,
     environments: [environment],
     connectedEnvironments: [environment],
     targets: [],
     target: null,
   };
-  return { ...(await original()), useSettingsScope: (() => settingsScope) as never };
+  return { ...(await original()), useSettingsScope: (() => scopeValue) as never };
 });
 // Mounting every default row takes seconds on a loaded CI runner and timed these tests out.
 const shownCommands = new Set([
@@ -107,6 +109,20 @@ it("unassigns a default shortcut and restores its condition when one is assigned
       });
     },
   );
+});
+
+it("keeps environment-wide keybindings read-only while a project is selected", async () => {
+  settingsScope.kind = "project";
+  try {
+    await using screen = await render(<KeybindingsSettingsPanel />);
+
+    await expect.element(screen.getByRole("button", { name: "Add keybinding" })).toBeDisabled();
+    await expect
+      .element(screen.getByText("Environment-wide setting. Select All projects to change it."))
+      .toBeVisible();
+  } finally {
+    settingsScope.kind = "environment";
+  }
 });
 
 it("finds a command with no shortcut in search and assigns one", async () => {

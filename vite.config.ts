@@ -277,12 +277,54 @@ const EFFECT_RULES = {
   "effecttsgo/yield-in-call-argument": "off",
 } as const;
 
+export const lintIgnorePatterns = [
+  ".repos",
+  ".repos/**",
+  "infra/task-cache/vendor/**",
+  "dist",
+  "dist-electron",
+  "node_modules",
+  "pnpm-lock.yaml",
+  "*.tsbuildinfo",
+  "**/routeTree.gen.ts",
+  "**/*.graphql.ts",
+  "packages/source-control-github/schema/**",
+  "apps/server/schema/**",
+  "apps/mobile/android/**",
+  "apps/mobile/ios/**",
+  "apps/mobile/uniwind-types.d.ts",
+  // These re-export nitrogen output, which exists only after a native prepare.
+  "apps/mobile-nitro/Modules/**/*.nitro.ts",
+  // Fork: the kitshn CLI supplies the "kitshn" module when it deploys this recipe.
+  "kitshn.recipe.ts",
+];
+
+// Registered always so a disable comment for intentional English counts as used.
+// `vp run i18n:untranslated` runs it alone through vite.i18n-audit.config.ts.
+export const untranslatedCopy = {
+  files: [
+    "apps/web/src/**",
+    "apps/mobile/src/**",
+    "apps/mobile-nitro/src/**",
+    "packages/client-runtime/src/**",
+  ],
+  excludeFiles: [
+    "**/*.{test,spec,story,bench}.{ts,tsx}",
+    "**/{test,testkit,testing,fixtures}/**",
+    "**/*.test-fixtures.ts",
+    "**/{test-fixtures,*TestFixtures}.ts",
+    "apps/mobile/src/features/development/**",
+    "packages/client-runtime/src/rpc/**",
+  ],
+  rules: { "t3code/no-untranslated-copy": "error" as const },
+};
+
 export default defineConfig({
   cacheDir: forkViteCacheDir(import.meta.url)!,
   run: {
     cache: taskCacheConfig,
     tasks: {
-      ...cachedTestTasks(process.env.T3_CACHED_TESTS),
+      ...cachedTestTasks(process.env.T3_CACHED_TESTS_FILE),
     },
   },
   resolve: {
@@ -392,27 +434,7 @@ export default defineConfig({
     ],
   },
   lint: {
-    ignorePatterns: [
-      ".repos",
-      ".repos/**",
-      "infra/task-cache/vendor/**",
-      "dist",
-      "dist-electron",
-      "node_modules",
-      "pnpm-lock.yaml",
-      "*.tsbuildinfo",
-      "**/routeTree.gen.ts",
-      "**/*.graphql.ts",
-      "packages/source-control-github/schema/**",
-      "apps/server/schema/**",
-      "apps/mobile/android/**",
-      "apps/mobile/ios/**",
-      "apps/mobile/uniwind-types.d.ts",
-      // These re-export nitrogen output, which exists only after a native prepare.
-      "apps/mobile-nitro/Modules/**/*.nitro.ts",
-      // Fork: the kitshn CLI supplies the "kitshn" module when it deploys this recipe.
-      "kitshn.recipe.ts",
-    ],
+    ignorePatterns: lintIgnorePatterns,
     plugins: [
       "eslint",
       "oxc",
@@ -557,7 +579,12 @@ export default defineConfig({
       },
       {
         // The clients have no Effect platform layer to supply these.
-        files: ["apps/web/**", "apps/mobile/**", "apps/mobile-nitro/**"],
+        files: [
+          "apps/web/**",
+          "apps/mobile/**",
+          "apps/mobile-nitro/**",
+          "packages/terminal-ghostty/**",
+        ],
         rules: {
           "effecttsgo/global-console": "off",
           "effecttsgo/global-date": "off",
@@ -867,25 +894,7 @@ export default defineConfig({
           ],
         },
       },
-      // Registered always so a disable comment for intentional English counts as used.
-      // `vp run i18n:untranslated` counts what it flags.
-      {
-        files: [
-          "apps/web/src/**",
-          "apps/mobile/src/**",
-          "apps/mobile-nitro/src/**",
-          "packages/client-runtime/src/**",
-        ],
-        excludeFiles: [
-          "**/*.{test,spec,story,bench}.{ts,tsx}",
-          "**/{test,testkit,testing,fixtures}/**",
-          "**/*.test-fixtures.ts",
-          "**/{test-fixtures,*TestFixtures}.ts",
-          "apps/mobile/src/features/development/**",
-          "packages/client-runtime/src/rpc/**",
-        ],
-        rules: { "t3code/no-untranslated-copy": "error" },
-      },
+      untranslatedCopy,
       {
         // Fork: these fork-only files predate upstream's rule that UI copy is translated. Limit:
         // their copy warns and stays English. Remove a file here when its copy is wrapped.
@@ -900,7 +909,7 @@ export default defineConfig({
           "apps/mobile/src/features/connection/useClientEnroll.ts",
           "apps/mobile/src/features/diagnostics/ForkSyncTimingsSection.tsx",
           "apps/mobile/src/features/home/forkSidebarTabBar.tsx",
-          "apps/mobile/src/features/read-aloud/ForkReadAloudButton.tsx",
+          "apps/mobile/src/features/read-aloud/forkReadAloudThread.ts",
           "apps/mobile/src/features/settings/SettingsAssistantProjectRouteScreen.tsx",
           "apps/mobile/src/features/settings/SettingsAssistantRouteScreen.tsx",
           "apps/mobile/src/features/settings/SettingsForkPinsRouteScreen.tsx",

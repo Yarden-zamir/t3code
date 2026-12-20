@@ -9,6 +9,7 @@ export type ForkContextMenuRequest = {
   readonly key: number;
   readonly items: readonly ContextMenuItem[];
   readonly position: { readonly x: number; readonly y: number };
+  readonly minWidth?: number;
 };
 
 type ActiveRequest = ForkContextMenuRequest & {
@@ -60,6 +61,7 @@ function defaultPosition(focused: HTMLElement | null): { x: number; y: number } 
 export function requestForkContextMenu<T extends string>(
   items: readonly ContextMenuItem<T>[],
   position?: { x: number; y: number },
+  minWidth?: number,
 ): Promise<T | null> | undefined {
   if (!hostRegistered) return undefined;
   const current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -74,6 +76,7 @@ export function requestForkContextMenu<T extends string>(
       key: nextKey,
       items,
       position: position ?? defaultPosition(focused),
+      ...(minWidth === undefined ? {} : { minWidth }),
       // Callers only receive ids from `items`, so the id is a `T`.
       resolve: resolve as (id: string | null) => void,
       returnFocus: focused,

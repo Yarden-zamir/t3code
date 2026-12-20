@@ -7,15 +7,12 @@ import type {
 
 export type BackgroundWorkKind = OrchestrationV2PendingBackgroundTask["kind"];
 
-/** What a background work row knows about its work before the tool call lookup. */
+/** What a background work notification row knows about its work before the tool call lookup. */
 export interface BackgroundWorkRef {
   readonly kind: BackgroundWorkKind;
-  readonly description: string | undefined;
   readonly taskId: string | undefined;
   /** The provider tool call that started the work. */
   readonly toolUseId: string | undefined;
-  /** The command the provider reported at start, so it shows when the start item is not loaded. */
-  readonly command: string | undefined;
   readonly childThreadId: ThreadId | undefined;
   readonly outputFile: string | undefined;
 }
@@ -35,20 +32,6 @@ const BACKGROUND_WORK_KIND_LABELS: Record<BackgroundWorkKind, string> = {
   background_task: "Background task",
 };
 
-export function backgroundWorkFromPendingTask(
-  task: OrchestrationV2PendingBackgroundTask,
-): BackgroundWorkRef {
-  return {
-    kind: task.kind,
-    description: task.description,
-    taskId: task.taskId,
-    toolUseId: task.nativeItemId,
-    command: task.command?.trim() || undefined,
-    childThreadId: task.kind === "subagent" ? task.childThreadId : undefined,
-    outputFile: undefined,
-  };
-}
-
 /** The work a notification reports, or null when it does not report background work. */
 export function backgroundWorkFromNotification(
   notification: OrchestrationV2Notification,
@@ -67,10 +50,8 @@ export function backgroundWorkFromNotification(
         return [
           {
             kind,
-            description: undefined,
             taskId: undefined,
             toolUseId: undefined,
-            command: undefined,
             childThreadId,
             outputFile: undefined,
           },
@@ -78,10 +59,8 @@ export function backgroundWorkFromNotification(
       }
       return tasks.map((task) => ({
         kind,
-        description: undefined,
         taskId: task.taskId,
         toolUseId: task.toolUseId,
-        command: undefined,
         childThreadId: tasks.length === 1 ? childThreadId : undefined,
         outputFile: task.outputFile,
       }));
@@ -155,8 +134,8 @@ export function resolveBackgroundWorkDetails(
   const start = findBackgroundWorkStart(turnItems, ref);
   return {
     kind: ref.kind,
-    description: ref.description ?? (start === undefined ? undefined : startDescription(start)),
-    definition: ref.command ?? (start === undefined ? undefined : startDefinition(start)),
+    description: start === undefined ? undefined : startDescription(start),
+    definition: start === undefined ? undefined : startDefinition(start),
     outputFile: ref.outputFile,
   };
 }

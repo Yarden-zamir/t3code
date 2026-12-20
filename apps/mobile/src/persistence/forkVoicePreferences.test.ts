@@ -11,7 +11,8 @@ describe("sanitizeVoicePreferences", () => {
         assistantAfterSend: "stay",
         assistantGlowSeconds: 4,
         assistantProject: { environmentId: "env", projectId: "project" },
-        readAloudRate: 3,
+        readAloudButton: true,
+        readAloudRate: 1.5,
         readAloudThreads: [{ environmentId: "env", threadId: 4 }],
       }),
     ).toEqual({
@@ -29,10 +30,10 @@ describe("sanitizeVoicePreferences", () => {
 
 describe("resolveVoicePreferences", () => {
   it("fills missing fields with the defaults", () => {
-    const resolved = resolveVoicePreferences({ readAloudRate: 1.5 });
-    expect(resolved.readAloudRate).toBe(1.5);
+    const resolved = resolveVoicePreferences({ assistantSpeakFirstReply: true });
+    expect(resolved.assistantSpeakFirstReply).toBe(true);
     expect(resolved.assistantInput).toBe("text");
-    expect(resolved.readAloudButton).toBe(true);
+    expect(resolved.readAloudThreads).toEqual([]);
     expect(resolved.assistantProject).toBeNull();
     expect(resolved.assistantGlowSeconds).toBe(5);
   });

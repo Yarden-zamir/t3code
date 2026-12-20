@@ -250,6 +250,8 @@ export const ForkClientSettingsFields = {
    * tabs are the server setting `sidebarTabs`.
    */
   sidebarTabsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** Middle-click on the body of a sidebar thread row runs its Settle action. */
+  sidebarMiddleClickToSettle: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** Fork: a click on a tab with one thread opens that thread. */
   sidebarTabSingleThreadOpens: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
@@ -340,6 +342,7 @@ export const ForkClientSettingsPatchFields = {
   pullRequestFilters: Schema.optionalKey(Schema.Boolean),
   sidebarFilters: Schema.optionalKey(Schema.Array(SidebarFilter)),
   sidebarTabsEnabled: Schema.optionalKey(Schema.Boolean),
+  sidebarMiddleClickToSettle: Schema.optionalKey(Schema.Boolean),
   sidebarTabSingleThreadOpens: Schema.optionalKey(Schema.Boolean),
   keyboardFocusLevels: Schema.optionalKey(Schema.Boolean),
   focusLevelHighlight: Schema.optionalKey(Schema.Boolean),
@@ -602,11 +605,6 @@ export const ForkServerSettingsFields = {
     Schema.withDecodingDefault(Effect.succeed("picker")),
   ),
   /**
-   * Fork: the plus button of the mobile composer offers "Take Photo". Off by default, because it
-   * turns the plus button into a menu on a server without file attachments.
-   */
-  mobileComposerCamera: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
-  /**
    * Fork: the long-press menu of a mobile message offers Pin and Unpin (`pinnedMessages`). A
    * server setting, because the mobile app has no fork client settings.
    */
@@ -667,7 +665,6 @@ export const ForkServerSettingsPatchFields = {
   previewLocalServerGroups: Schema.optionalKey(Schema.Boolean),
   mobilePublishedThemes: Schema.optionalKey(Schema.Boolean),
   mobileNewThreadProject: Schema.optionalKey(MobileNewThreadProject),
-  mobileComposerCamera: Schema.optionalKey(Schema.Boolean),
   mobileMessagePins: Schema.optionalKey(Schema.Boolean),
   mobileSidebarTabs: Schema.optionalKey(Schema.Boolean),
   mobileWarmRecentChats: Schema.optionalKey(Schema.Boolean),

@@ -19,9 +19,6 @@ export type AssistantAfterSend = typeof AssistantAfterSend.Type;
 export const ASSISTANT_GLOW_SECONDS = [0, 3, 5, 10, null] as const;
 export type AssistantGlowSeconds = (typeof ASSISTANT_GLOW_SECONDS)[number];
 
-export const READ_ALOUD_RATES = [0.75, 1, 1.25, 1.5, 2] as const;
-export type ReadAloudRate = (typeof READ_ALOUD_RATES)[number];
-
 const ProjectRef = Schema.Struct({ environmentId: EnvironmentId, projectId: Schema.String });
 export type AssistantProjectRef = typeof ProjectRef.Type;
 const ThreadRef = Schema.Struct({ environmentId: EnvironmentId, threadId: ThreadId });
@@ -49,9 +46,6 @@ export interface VoicePreferences {
   readonly assistantSpeakFirstReply?: boolean;
   /** Absent: the project of the last new thread. */
   readonly assistantProject?: AssistantProjectRef;
-  /** The read-aloud button on replies. */
-  readonly readAloudButton?: boolean;
-  readonly readAloudRate?: ReadAloudRate;
   /** Threads whose new replies are read aloud, set by holding the read-aloud button. */
   readonly readAloudThreads?: ReadonlyArray<ReadAloudThreadRef>;
 }
@@ -69,8 +63,6 @@ export const VOICE_PREFERENCE_DEFAULTS = {
   assistantRecentPhoto: false,
   assistantLocation: false,
   assistantProject: null,
-  readAloudButton: true,
-  readAloudRate: 1,
   readAloudThreads: [],
 } as const satisfies {
   readonly [Key in keyof VoicePreferences]-?: NonNullable<VoicePreferences[Key]> | null;
@@ -99,8 +91,6 @@ const isAssistantTarget = Schema.is(AssistantTarget);
 const isAssistantAfterSend = Schema.is(AssistantAfterSend);
 const isProjectRef = Schema.is(ProjectRef);
 const isThreadRefs = Schema.is(Schema.Array(ThreadRef));
-const isReadAloudRate = (value: unknown): value is ReadAloudRate =>
-  READ_ALOUD_RATES.some((rate) => rate === value);
 const isGlowSeconds = (value: unknown): value is AssistantGlowSeconds =>
   ASSISTANT_GLOW_SECONDS.some((seconds) => seconds === value);
 
@@ -125,13 +115,11 @@ export function sanitizeVoicePreferences(value: unknown): VoicePreferences | und
     "assistantSpeakFirstReply",
     "assistantRecentPhoto",
     "assistantLocation",
-    "readAloudButton",
   ] as const) {
     const flag = parsed[key];
     if (typeof flag === "boolean") result[key] = flag;
   }
   if (isProjectRef(parsed.assistantProject)) result.assistantProject = parsed.assistantProject;
-  if (isReadAloudRate(parsed.readAloudRate)) result.readAloudRate = parsed.readAloudRate;
   if (isThreadRefs(parsed.readAloudThreads)) result.readAloudThreads = parsed.readAloudThreads;
   return result;
 }

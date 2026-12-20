@@ -166,11 +166,15 @@ describe("a thread whose worktree folder is gone", () => {
   it.effect("moves to a new worktree only while Restore worktrees on resume is on", () =>
     Effect.gen(function* () {
       const on = makeHarness({ restore: true, worktreePath: gone });
-      yield* handoffFor(leadScope, {
-        threadId: child,
-        branch: "feature/moved",
-        continuationPrompt: "Finish it.",
-      }).pipe(Effect.provide(on.layer));
+      yield* handoffFor(
+        leadScope,
+        {
+          threadId: child,
+          branch: "feature/moved",
+          continuationPrompt: "Finish it.",
+        },
+        null,
+      ).pipe(Effect.provide(on.layer));
       expect(on.dispatch).toHaveBeenCalledWith(
         expect.objectContaining({ threadId: child, expectedWorktreePath: gone }),
       );
@@ -187,10 +191,11 @@ describe("a thread whose worktree folder is gone", () => {
       );
 
       const off = makeHarness({ restore: false, worktreePath: gone });
-      const exit = yield* handoffFor(leadScope, { threadId: child, branch: "feature/moved" }).pipe(
-        Effect.provide(off.layer),
-        Effect.exit,
-      );
+      const exit = yield* handoffFor(
+        leadScope,
+        { threadId: child, branch: "feature/moved" },
+        null,
+      ).pipe(Effect.provide(off.layer), Effect.exit);
       expect(failureCode(exit)).toBe("already_in_worktree");
       expect(off.createWorktree).not.toHaveBeenCalled();
     }),
@@ -203,10 +208,11 @@ describe("a thread whose worktree folder is gone", () => {
         [process.cwd(), "already_in_worktree"],
       ] as const) {
         const harness = makeHarness({ restore: true, worktreePath });
-        const exit = yield* handoffFor(leadScope, { threadId: child, branch: "feature/x" }).pipe(
-          Effect.provide(harness.layer),
-          Effect.exit,
-        );
+        const exit = yield* handoffFor(
+          leadScope,
+          { threadId: child, branch: "feature/x" },
+          null,
+        ).pipe(Effect.provide(harness.layer), Effect.exit);
         expect(failureCode(exit)).toBe(code);
         expect(harness.dispatch).not.toHaveBeenCalled();
       }

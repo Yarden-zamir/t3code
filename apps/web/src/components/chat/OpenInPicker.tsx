@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ShortcutHint } from "../focusLevels/ShortcutHint";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -7,12 +8,11 @@ import {
   buildRemoteOpenUrl,
   EditorId,
   type EnvironmentId,
-  type ResolvedKeybindingsConfig,
 } from "@t3tools/contracts";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { memo, use, useRef } from "react";
 import { BackgroundThreadContext } from "./backgroundThread";
-import { keybindingItemProps, shortcutLabelForCommand } from "../../keybindings";
+import { KEYBINDING_COMMAND_ATTRIBUTE } from "../../keybindingsMenu";
 import type { FileManagerAction } from "./OpenInPicker.logic";
 import { OPEN_FAVORITE_EDITOR_ATTRIBUTE } from "./OpenInPickerShortcut";
 import { usePreferredEditor } from "../../editorPreferences";
@@ -24,7 +24,7 @@ import {
   useRemoteOpenHint,
   useRemoteOpenState,
 } from "../../remoteOpen";
-import { useEnvironment } from "../../state/environments";
+import { environmentCatalog } from "../../connection/catalog";
 import { ChevronDownIcon, SquareArrowOutUpRightIcon } from "lucide-react";
 
 import { Group, GroupSeparator } from "../ui/group";
@@ -76,7 +76,8 @@ function getOpenInIconClass(kind: OpenInOption["kind"]) {
 
 export const OpenInPicker = memo(function OpenInPicker({
   environmentId,
-  keybindings,
+  openFavoriteEditorShortcutLabel,
+  openFavoriteEditorKeyShortcuts,
   availableEditors,
   openInCwd,
   openInCwdIsFile = false,
@@ -87,7 +88,9 @@ export const OpenInPicker = memo(function OpenInPicker({
   fileManagerAction = "open",
 }: {
   environmentId: EnvironmentId;
-  keybindings: ResolvedKeybindingsConfig;
+  openFavoriteEditorShortcutLabel: string | null;
+  /** Fork: `aria-keyshortcuts` of the favorite editor, a string so the memo skips config updates. */
+  openFavoriteEditorKeyShortcuts?: string | undefined;
   availableEditors: ReadonlyArray<EditorId>;
   openInCwd: string | null;
   openInCwdIsFile?: boolean;
@@ -110,7 +113,10 @@ export const OpenInPicker = memo(function OpenInPicker({
   const [menuOpen, setMenuOpen] = useComposerMenuState(isHostEditorDenied);
   const remoteCapableEditors = useRemoteCapableEditors();
   const [remoteHintSeen, markRemoteHintSeen] = useRemoteOpenHint();
-  const environmentLabel = useEnvironment(environmentId)?.label ?? null;
+  const environmentLabel = useAtomValue(
+    environmentCatalog.catalogValueAtom,
+    (catalog) => catalog.entries.get(environmentId)?.target.label ?? null,
+  );
   // Remote editors run on the viewing machine; only desktop can probe that PATH.
   const effectiveEditors = remote.mode === "local-exec" ? availableEditors : remoteCapableEditors;
   const [preferredEditor, setPreferredEditor] = usePreferredEditor(effectiveEditors);
@@ -152,12 +158,11 @@ export const OpenInPicker = memo(function OpenInPicker({
     return (await result)._tag === "Success";
   };
 
-  const openFavoriteEditorShortcutLabel = shortcutLabelForCommand(
-    keybindings,
-    "editor.openFavorite",
-  );
-
   const backgroundThread = use(BackgroundThreadContext);
+  const openFavoriteItemProps = {
+    [KEYBINDING_COMMAND_ATTRIBUTE]: "editor.openFavorite",
+    "aria-keyshortcuts": openFavoriteEditorKeyShortcuts,
+  };
   const options = resolveOpenInOptions(navigator.platform, effectiveEditors, messages);
   const primaryOption = options.find(({ value }) => value === preferredEditor) ?? null;
   const primaryLabel = isPanel
@@ -201,7 +206,7 @@ export const OpenInPicker = memo(function OpenInPicker({
               key={value}
               // Only the menu presentation opens the editor; the picker sets the favorite.
               {...(presentation === "menu" && value === preferredEditor
-                ? keybindingItemProps(keybindings, "editor.openFavorite")
+                ? openFavoriteItemProps
                 : {})}
               onClick={() => {
                 if (presentation === "menu") {
@@ -236,7 +241,7 @@ export const OpenInPicker = memo(function OpenInPicker({
           <MenuItem
             density={presentation === "menu" ? "touch" : "default"}
             disabled={!openInCwd || !canOpenEditor || isEditorUnavailable(preferredEditor)}
-            {...keybindingItemProps(keybindings, "editor.openFavorite")}
+            {...openFavoriteItemProps}
             onClick={() => openInEditor(preferredEditor)}
           >
             <primaryOption.Icon className={cn("size-4", getOpenInIconClass(primaryOption.kind))} />
@@ -321,12 +326,9 @@ export const OpenInPicker = memo(function OpenInPicker({
         : {})}
     >
       <Tooltip>
-        {/* The keybindings prop, not the primary server atom: that atom opens a server connection. */}
+        {/* The shortcuts prop, not the primary server atom: that atom opens a server connection. */}
         <TooltipTrigger
-          {...keybindingItemProps(
-            keybindings,
-            enableShortcut && !backgroundThread ? "editor.openFavorite" : null,
-          )}
+          {...(enableShortcut && !backgroundThread ? openFavoriteItemProps : {})}
           render={primaryControl}
         />
         <TooltipPopup side="top">

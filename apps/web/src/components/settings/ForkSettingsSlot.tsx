@@ -21,6 +21,7 @@ import {
   AutoSettleWaitsForBackgroundCommandsSettingsRow,
   BackgroundWorkDetailsSettingsRow,
   MessagePinsSettingsRow,
+  MiddleClickToSettleSettingsRow,
   CurrentProjectTerminalOpensThreadSettingsRow,
   ForkUpdateModeSettingsRow,
   RestartReconnectWarningGraceSettingsRow,
@@ -35,7 +36,6 @@ import { KeybindingSyncSettingsRow } from "./KeybindingSyncSettingsRow";
 import { KitshnMcpOAuthAddressSettingsRow } from "./KitshnMcpOAuthAddressSettingsRow";
 import { MachineMapSettingsRows } from "./MachineMapSettingsRows";
 import {
-  MobileComposerCameraSettingsRow,
   MobileMessagePinsSettingsRow,
   MobileNewThreadProjectSettingsRow,
   MobilePublishedThemesSettingsRow,
@@ -99,6 +99,7 @@ export const FORK_SETTING_ROWS: Readonly<Record<ForkSettingRowId, ComponentType>
   "prefer-origin-remote": PreferOriginRemoteSettingsRow,
   "pull-request-watch-roles": PullRequestWatchSettingsRows,
   "agent-session-import-window": AgentSessionImportSettingsRows,
+  "sidebar-middle-click-settle": MiddleClickToSettleSettingsRow,
   "sidebar-tabs": SidebarTabsSettingsRow,
   "storage-worktree-path-template": WorktreePathTemplateRow,
   "pull-request-filters": PullRequestFiltersSettingsRow,
@@ -122,7 +123,6 @@ export const FORK_SETTING_ROWS: Readonly<Record<ForkSettingRowId, ComponentType>
   "keybinding-sync": KeybindingSyncSettingsRow,
   "mobile-published-themes": MobilePublishedThemesSettingsRow,
   "mobile-new-thread-project": MobileNewThreadProjectSettingsRow,
-  "mobile-composer-camera": MobileComposerCameraSettingsRow,
   "mobile-message-pins": MobileMessagePinsSettingsRow,
   "mobile-sidebar-tabs": MobileSidebarTabsSettingsRow,
   "mobile-warm-recent-chats": MobileWarmRecentChatsSettingsRow,

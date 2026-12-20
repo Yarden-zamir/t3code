@@ -446,6 +446,7 @@ export function ThreadRightPanelView(props: {
   const content = (
     <RightPanelSurfaceContent
       surface={panel.renderedRightPanelSurface}
+      surfaces={panel.renderedRightPanelSurfaces}
       activeSurfaceId={panel.activeRightPanelSurface?.id ?? null}
       threadRef={threadRef}
       serverThreadRef={threadRef}

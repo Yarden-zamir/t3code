@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 1,
+  "organization": "Example Corp",
+  "settings": {
+    "agentSessionImportMaxMessages": {
+      "value": 200,
+      "locked": true
+    },
+    "agentSessionImportWindowDays": {
+      "value": 30,
+      "locked": true
+    },
+    "autoSettleWaitsForBackgroundCommands": {
+      "value": false,
+      "locked": true
+    },
+    "backgroundNetworkOverrides": {
+      "value": {},
+      "locked": true
+    },
+    "blockBackgroundNetwork": {
+      "value": true,
+      "locked": true
+    },
+    "environmentLabelFromMachineMap": {
+      "value": false,
+      "locked": true
+    },
+    "forkUpdateMode": {
+      "value": "manual",
+      "locked": true
+    },
+    "globalScripts": {
+      "value": [],
+      "locked": true
+    },
+    "keybindingSync": {
+      "value": false,
+      "locked": true
+    },
+    "kitshnMcpOAuthAddress": {
+      "value": false,
+      "locked": true
+    },
+    "mobileMessagePins": {
+      "value": false,
+      "locked": true
+    },
+    "mobileNewThreadProject": {
+      "value": "picker",
+      "locked": true
+    },
+    "mobilePublishedThemes": {
+      "value": false,
+      "locked": true
+    },
+    "mobileSidebarTabs": {
+      "value": false,
+      "locked": true
+    },
+    "mobileWarmRecentChats": {
+      "value": true,
+      "locked": true
+    },
+    "pinnedGlobalScriptIds": {
+      "value": [],
+      "locked": true
+    },
+    "pinnedMessages": {
+      "value": {},
+      "locked": true
+    },
+    "pinnedProjectScriptIds": {
+      "value": {},
+      "locked": true
+    },
+    "preferOriginRemote": {
+      "value": false,
+      "locked": true
+    },
+    "previewLocalServerGroups": {
+      "value": false,
+      "locked": true
+    },
+    "pullRequestWatchRemarkFilter": {
+      "value": {
+        "authorAssociations": [],
+        "authorLogins": [],
+        "agentMarker": ""
+      },
+      "locked": true
+    },
+    "recoverInterruptedTurns": {
+      "value": false,
+      "locked": true
+    },
+    "recoverInterruptedTurnsMessage": {
+      "value": "Recover and continue",
+      "locked": true
+    },
+    "recoverInterruptedTurnsSubagentMessage": {
+      "value": "Recover and continue. Your parent thread was also restarted.",
+      "locked": true
+    },
+    "restoreWorktreesOnResume": {
+      "value": false,
+      "locked": true
+    },
+    "sidebarTabs": {
+      "value": {
+        "tabs": [],
+        "assignments": {},
+        "defaultTab": {}
+      },
+      "locked": true
+    },
+    "terminalHistoryLines": {
+      "value": 5000,
+      "locked": true
+    },
+    "terminalHistoryMegabytes": {
+      "value": 8,
+      "locked": true
+    },
+    "terminalThreads": {
+      "value": false,
+      "locked": true
+    },
+    "threadAddressing": {
+      "value": false,
+      "locked": true
+    },
+    "threadCardLayouts": {
+      "value": {
+        "desktop": null,
+        "mobile": null,
+        "extension": null
+      },
+      "locked": true
+    },
+    "worktreeArtifactsAfterDays": {
+      "value": null,
+      "locked": true
+    },
+    "worktreePathTemplate": {
+      "value": "",
+      "locked": true
+    }
+  },
+  "limits": {
+    "providers": {
+      "allowedDrivers": ["terminal"]
+    }
+  }
+}

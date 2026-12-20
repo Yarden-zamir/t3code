@@ -118,6 +118,7 @@ const make = Effect.gen(function* () {
         // Origin may lack the local commits of the old branch.
         ...(ownBranch === null ? {} : { startFromOrigin: false }),
       },
+      null,
     );
     const uuid = yield* random.uuidV4();
     const continuation = yield* threads

@@ -44,8 +44,9 @@ export function showThreadActionMenu(
   position: { x: number; y: number },
   source: ContextMenuSource,
   preset: ThreadActionPreset | undefined,
+  options?: { minWidth: number },
 ): Promise<ThreadActionMenuId | null> {
-  if (!preset) return api.contextMenu.show(items, position, source);
+  if (!preset) return api.contextMenu.show(items, position, source, options);
   for (const id of preset) {
     const item = findEnabledItem(items, id);
     if (!item) continue;

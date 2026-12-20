@@ -73,13 +73,6 @@ const FORK_MOBILE_SWITCHES = [
       "Follow the themes of your servers: Appearance offers them, with their fonts, shape and canvas pattern, and the app takes the default theme of the server.",
   },
   {
-    key: "mobileComposerCamera",
-    icon: "camera",
-    label: "Camera in the composer",
-    subtitle: "The plus button of the composer offers Take Photo.",
-    place: "threads",
-  },
-  {
     key: "mobileMessagePins",
     icon: "pin",
     label: "Message pins",

@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
-import { converter } from "culori/fn";
+import { parseThemeColor } from "@t3tools/shared/themeColors";
 
 import { CONTEXT_CHIP_ACCENTS, contextChipColorVariable } from "./lib/contextChipAccents";
 import { contextChipVariables, getStandardThemeColors, themeColorToHex } from "./themePalette";
-
-const toOklch = converter("oklch");
 
 function contrastRatio(first: string, second: string): number {
   const luminance = (value: string) => {
@@ -38,6 +36,8 @@ describe("context chip colors", () => {
         contrastRatio(variables[contextChipColorVariable(kind)]!, colors.canvas),
       ).toBeGreaterThanOrEqual(5);
     }
-    expect(toOklch(variables[contextChipColorVariable("file")])!.c).toBeGreaterThan(0.08);
+    expect(parseThemeColor(variables[contextChipColorVariable("file")])!.color.C).toBeGreaterThan(
+      0.08,
+    );
   });
 });

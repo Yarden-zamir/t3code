@@ -1,5 +1,8 @@
 import type { EnvironmentTheme } from "@t3tools/contracts";
-import { T3_CODE_DARK_THEME_COLORS } from "@t3tools/shared/themePalettes";
+import {
+  T3_CODE_DARK_THEME_COLORS,
+  T3_CODE_LIGHT_THEME_COLORS,
+} from "@t3tools/shared/themePalettes";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 // The native color parser: anything but a hex or rgb() color is not drawable.
@@ -27,6 +30,14 @@ describe("publishedThemeColors", () => {
     expect(colors?.text).toBe("#000000");
     // A value that the app cannot draw keeps the stock role.
     expect(colors?.border).not.toBe("nope");
+  });
+
+  it("derives unlisted roles from canvas and accent seeds like web", () => {
+    const colors = publishedThemeColors(theme({ canvas: "#E4E7FF", accent: "#6C5CE7" }), "light");
+    expect(colors?.canvas).toBe("#E4E7FF");
+    expect(colors?.accent).toBe("#6C5CE7");
+    expect(colors?.surface).not.toBe(T3_CODE_LIGHT_THEME_COLORS.surface);
+    expect(colors?.border).not.toBe(T3_CODE_LIGHT_THEME_COLORS.border);
   });
 
   it("gives no palette for an appearance without a variant", () => {
