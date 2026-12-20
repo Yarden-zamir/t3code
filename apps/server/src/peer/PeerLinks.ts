@@ -87,6 +87,8 @@ export interface ResolvedPeerLink {
   readonly token: string;
   /** What the peer said it can do when it answered. */
   readonly capabilities: ExecutionEnvironmentCapabilities;
+  /** The client that reaches `url`. A link may have an address that only its own transport reaches. */
+  readonly httpClient: HttpClient.HttpClient;
 }
 
 /** What a link's session is called in the peer's Connections, before this environment's label. */
@@ -846,6 +848,7 @@ const make = Effect.gen(function* () {
         url,
         token: new TextDecoder().decode(stored.value),
         capabilities: peer.capabilities,
+        httpClient,
       };
     },
   );
