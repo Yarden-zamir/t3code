@@ -41,11 +41,13 @@ export function ForkWelcomeBackgroundContact({
       aria-label={gt`Background contact`}
       className="grid gap-x-10 border-b border-border/60 py-4 sm:grid-cols-[6rem_minmax(0,1fr)]"
     >
-      <h2 className="text-sm leading-10 text-muted-foreground">{gt`Background contact`}</h2>
+      <h2 className="self-start text-sm leading-10 text-muted-foreground">{gt({
+        context: "Welcome page section about background network contact",
+      })`Network`}</h2>
       <div className="min-w-0">
         <p className="pt-2.5 pb-1 text-xs text-muted-foreground sm:px-4">
           <T>
-            What T3 Code contacts on its own. Change it later in Settings &gt; Connections. See the{" "}
+            What T3 Code contacts on its own. Change it later in Settings &gt; Environments. See the{" "}
             <a
               className="underline decoration-current/40 underline-offset-2 hover:text-foreground"
               href={PRIVACY_POLICY_URL}

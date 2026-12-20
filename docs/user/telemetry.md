@@ -8,7 +8,7 @@ The server sends usage events to `ingest.t3.codes` under a hashed random install
 
 ## Disable telemetry
 
-- **This fork**: usage telemetry is off until you allow it under **Background contact** on the Welcome page, or in **Settings → Connections → Block background network contact → Advanced**.
+- **This fork**: usage telemetry is off until you allow it under **Network** on the Welcome page, or in **Settings → Environments → Block background network contact → Advanced**.
 
 - **Server / CLI**: Set `T3CODE_TELEMETRY_ENABLED=false` or `DO_NOT_TRACK=1` before starting (`DO_NOT_TRACK=1` takes precedence). CI environments (`CI`, `GITHUB_ACTIONS`, `GITLAB_CI`, `JENKINS_URL`) disable telemetry by default unless `T3CODE_TELEMETRY_ENABLED=true`.
 - **Desktop app**: Export `T3CODE_TELEMETRY_ENABLED=false` or `DO_NOT_TRACK=1` in your shell profile (macOS/Linux) or user environment variables (Windows) and restart.
