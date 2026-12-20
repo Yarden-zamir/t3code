@@ -163,6 +163,12 @@ describe("Fork spec: side chats in side chats", () => {
         Story.emit(Provider.turnRunning(worker)),
         Story.emit(Provider.turnCompleted(nested)),
 
+        // Archiving the side chat around it directly would strand it, so that is refused.
+        Story.when(Thread.archive(side)),
+        Story.rejected("OrchestratorDispatchError", /has a side chat with running delegated tasks/),
+        Story.projection(side, (p) => assert.isNull(p.thread.archivedAt)),
+        Story.projection(nested, (p) => assert.isNull(p.thread.archivedAt)),
+
         // The busy side chat stays active, and so does the side chat it lives inside.
         Story.when(Thread.archive(parent)),
         Story.call(Provider.unloadThread, { threadId: parent }),
@@ -317,6 +323,90 @@ describe("Fork spec: side chats in side chats", () => {
         nested,
         /^(?=[\s\S]*ORIGINAL_FACT_51)(?=[\s\S]*SIDE_FACT_53)[\s\S]*nested question/,
       ),
+    );
+  });
+
+  it.effect(
+    "refuses a side chat from a side chat whose cleared context has no completed turn",
+    () => {
+      const parent = Thread.ref("nested-inflight-parent");
+      const side = Thread.ref("nested-inflight-side");
+      const nested = Thread.ref("nested-inflight-nested");
+      const deeper = Thread.ref("nested-inflight-deeper");
+      return portableStory(
+        Story.runningTurn(parent, "parent work"),
+        Story.emit(Provider.turnCompleted(parent)),
+        Story.when(Thread.fork(parent, side, { sideChat: true })),
+        Story.when(Thread.send(side, "side question")),
+        Story.turnStarts(side, /side question/),
+        Story.emit(Provider.turnCompleted(side)),
+        Story.when(Thread.fork(side, nested, { sideChat: true })),
+        Story.when(Thread.send(nested, "nested question")),
+        Story.turnStarts(nested, /nested question/),
+        Story.emit(Provider.turnCompleted(nested)),
+
+        // Its latest stable turn predates the /clear still running, so a copy would undo the clear.
+        Story.when(Thread.send(nested, "start over", { freshContext: true })),
+        Story.turnStarts(nested, /start over/),
+        Story.when(Thread.fork(nested, deeper, { sideChat: true })),
+        Story.rejected(
+          "OrchestratorDispatchError",
+          /no completed turn since its context was cleared/,
+        ),
+        Story.absent(deeper),
+
+        Story.emit(Provider.turnCompleted(nested)),
+        Story.when(Thread.fork(nested, deeper, { sideChat: true })),
+        Story.projection(deeper, (p) => assert.isTrue(p.thread.lineage.sideChat)),
+      );
+    },
+  );
+
+  it.effect("reads each thread's history once for a portable side chat two levels down", () => {
+    const parent = Thread.ref("nested-reads-parent");
+    const side = Thread.ref("nested-reads-side");
+    const nested = Thread.ref("nested-reads-nested");
+    const deeper = Thread.ref("nested-reads-deeper");
+    let counting = false;
+    const reads = new Map<string, number>();
+    const story = Story.make({
+      name: "nested-side-chats-reads",
+      settings: { nestedSideChatsEnabled: true },
+      providers: {
+        codex: {
+          driver: "codex",
+          capabilities: { threads: { canForkThread: false, canForkFromTurn: false } },
+        },
+      },
+      wrapProjectionStore: (store) => ({
+        ...store,
+        getHandoffItems: (threadId, runIds) => {
+          if (counting) reads.set(threadId, (reads.get(threadId) ?? 0) + 1);
+          return store.getHandoffItems(threadId, runIds);
+        },
+      }),
+    });
+    return story(
+      Story.runningTurn(parent, "parent work"),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.when(Thread.fork(parent, side, { sideChat: true })),
+      Story.when(Thread.send(side, "side question")),
+      Story.turnStarts(side, /side question/),
+      Story.emit(Provider.turnCompleted(side)),
+      Story.when(Thread.fork(side, nested, { sideChat: true })),
+      Story.when(Thread.send(nested, "nested question")),
+      Story.turnStarts(nested, /nested question/),
+      Story.emit(Provider.turnCompleted(nested)),
+      Story.when(Thread.fork(nested, deeper, { sideChat: true })),
+      Story.projection(deeper, () => {
+        counting = true;
+      }),
+      Story.when(Thread.send(deeper, "deeper question")),
+      Story.turnStarts(deeper, /deeper question/),
+      Story.projection(deeper, () => {
+        counting = false;
+        assert.deepEqual(Object.fromEntries(reads), { [nested]: 1, [side]: 1, [parent]: 1 });
+      }),
     );
   });
 

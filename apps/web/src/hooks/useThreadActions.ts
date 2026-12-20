@@ -596,11 +596,9 @@ export function useThreadActions() {
           scopeThreadRef(target.environmentId, id),
         );
         if (sideChatRefs.length > 0) {
-          void confirmDeletedThreads(
-            target.environmentId,
-            result.value.sequence,
-            sideChatRefs,
-          ).then((deleted) => forgetDeletedSideThreads(deleted, clearComposerDraftForThread));
+          void confirmDeletedThreads(target.environmentId, sideChatRefs).then((deleted) =>
+            forgetDeletedSideThreads(deleted, clearComposerDraftForThread),
+          );
         }
         expireThreadUndos(target, [...LIST_PLACEMENT_UNDO_KINDS, "archive"]);
         refreshArchivedThreadsForEnvironment(target.environmentId);
@@ -814,11 +812,9 @@ export function useThreadActions() {
       scopeThreadRef(threadRef.environmentId, id),
     );
     if (sideChatRefs.length > 0) {
-      void confirmDeletedThreads(
-        threadRef.environmentId,
-        deleteResult.value.sequence,
-        sideChatRefs,
-      ).then((deleted) => forgetDeletedSideThreads(deleted, clearComposerDraftForThread));
+      void confirmDeletedThreads(threadRef.environmentId, sideChatRefs).then((deleted) =>
+        forgetDeletedSideThreads(deleted, clearComposerDraftForThread),
+      );
     }
     clearProjectDraftThreadById(
       scopeProjectRef(threadRef.environmentId, thread.projectId),

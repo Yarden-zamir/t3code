@@ -589,7 +589,7 @@ A side chat can start side chats of its own, at any depth.
 - **Works on:** web, desktop, mobile. The server refuses a nested side chat while the setting is off, for agents too.
 - **Use it:** run `/side` in a side chat. On web, the new side chat opens as a tab of the same panel; its header links back to the side chat it came from. The thread's details list its nested side chats under the one they came from, so a closed tab can be opened again. Archiving or deleting a thread takes all its side chats, nested ones too, and unarchiving brings them back. Unarchiving a nested side chat also brings back the side chats it lives inside. A side chat whose delegated task still runs stays active when its thread is archived, and so do the side chats it lives inside.
 - **Agents:** `t3_thread_transfer` with `action: "fork"` and `sideChat: true` on a side chat.
-- **Limits:** a side chat can start one only after one of its turns has completed, and not while it is archived. Subagents still cannot start side chats.
+- **Limits:** a side chat can start one only after one of its turns has completed, after its latest `/clear` if it has one, and not while it is archived. Archiving a side chat directly is refused while a side chat inside it waits on a delegated task. Subagents still cannot start side chats.
 
 ### Send and go to next unread thread
 

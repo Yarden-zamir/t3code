@@ -225,56 +225,61 @@ export const readForkHistoryItems = Effect.fn(
   throughRun: Pick<OrchestrationV2Run, "ordinal">,
   fork: OrchestrationV2AppThread,
 ) {
-  const own = yield* readOwnHistoryItems(projectionStore, source, throughRun, fork);
-  if (own.cleared) return own.items;
-  return [...(yield* readInheritedHandoffItems(projectionStore, source.thread)), ...own.items];
+  return (yield* readForkHistory(projectionStore, source, throughRun, fork)).items;
 });
 
 /**
- * Fork: the parent digests a portable copy of `source` through `throughRun` keeps, oldest first.
- * A side chat starts from a digest of its parent that its rows do not show, so each one in the
- * fork chain adds the digest it stored, which never changes. Stops where `readForkHistoryItems`
- * does, at a `/clear`, which also retires that digest.
+ * A portable fork's rows, oldest first, and (fork) the parent digests the side chats in its fork
+ * chain started from, which their rows do not show. Each stored digest never changes. One walk
+ * reads each thread once and stops at a `/clear`, which also retires the digests before it.
  */
-export const readInheritedSideChatDigests = Effect.fn(
-  "orchestrationV2.contextHandoff.readInheritedSideChatDigests",
-)(function* (
-  projectionStore: ForkHistoryStore,
-  source: ForkHistorySource,
-  throughRun: Pick<OrchestrationV2Run, "ordinal">,
-  fork: OrchestrationV2AppThread,
-) {
-  const sections: Array<ReadonlyArray<string>> = [];
-  const seen = new Set([fork.id]);
-  let current = source;
-  let through = throughRun;
-  let child = fork;
-  while (!seen.has(current.thread.id)) {
-    seen.add(current.thread.id);
-    if ((yield* readOwnHistoryItems(projectionStore, current, through, child)).cleared) break;
-    const { contextHandoffs } = yield* projectionStore.getThreadRecords(current.thread.id, [
-      "contextHandoffs",
-    ]);
-    const started = contextHandoffs.find(
-      (handoff) =>
-        handoff.threadId === current.thread.id &&
-        handoff.status === "ready" &&
-        isSideChatContextHandoff(handoff),
-    );
-    if (started !== undefined) sections.unshift(sideChatOwnDigestLines(started.summaryText ?? ""));
-    const forkedFrom = current.thread.forkedFrom;
-    if (forkedFrom?.type !== "run") break;
-    const parent = yield* projectionStore
-      .getThreadRecords(forkedFrom.threadId, ["runs", "attempts"])
-      .pipe(Effect.catchTags({ ProjectionStoreThreadNotFoundError: () => Effect.succeed(null) }));
-    const forkRun = parent?.runs.find((run) => run.id === forkedFrom.runId);
-    if (parent === null || forkRun === undefined) break;
-    child = current.thread;
-    current = parent;
-    through = forkRun;
-  }
-  return sections.flat();
-});
+export const readForkHistory = Effect.fn("orchestrationV2.contextHandoff.readForkHistory")(
+  function* (
+    projectionStore: ForkHistoryStore,
+    source: ForkHistorySource,
+    throughRun: Pick<OrchestrationV2Run, "ordinal">,
+    fork: OrchestrationV2AppThread,
+  ) {
+    const segments: Array<ReadonlyArray<OrchestrationV2TurnItem>> = [];
+    const digests: Array<ReadonlyArray<string>> = [];
+    const seen = new Set([fork.id]);
+    let current = source;
+    let through = throughRun;
+    let child = fork;
+    while (!seen.has(current.thread.id)) {
+      seen.add(current.thread.id);
+      const own = yield* readOwnHistoryItems(projectionStore, current, through, child);
+      segments.unshift(own.items);
+      if (own.cleared) break;
+      // Only a thread that started as a side chat has a digest to carry.
+      if (current.thread.lineage.sideChat !== undefined) {
+        const threadId = current.thread.id;
+        const { contextHandoffs } = yield* projectionStore.getThreadRecords(threadId, [
+          "contextHandoffs",
+        ]);
+        const started = contextHandoffs.find(
+          (handoff) =>
+            handoff.threadId === threadId &&
+            handoff.status === "ready" &&
+            isSideChatContextHandoff(handoff),
+        );
+        if (started !== undefined)
+          digests.unshift(sideChatOwnDigestLines(started.summaryText ?? ""));
+      }
+      const forkedFrom = current.thread.forkedFrom;
+      if (forkedFrom?.type !== "run" || seen.has(forkedFrom.threadId)) break;
+      const parent = yield* projectionStore
+        .getThreadRecords(forkedFrom.threadId, ["runs", "attempts"])
+        .pipe(Effect.catchTags({ ProjectionStoreThreadNotFoundError: () => Effect.succeed(null) }));
+      const forkRun = parent?.runs.find((run) => run.id === forkedFrom.runId);
+      if (parent === null || forkRun === undefined) break;
+      child = current.thread;
+      current = parent;
+      through = forkRun;
+    }
+    return { items: segments.flat(), sideChatDigests: digests.flat() };
+  },
+);
 
 function summarizeDeltaItem(item: OrchestrationV2TurnItem): string | null {
   switch (item.type) {

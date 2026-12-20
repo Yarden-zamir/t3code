@@ -216,12 +216,11 @@ vi.mock("../lib/composerDraftUploads", () => ({
   releaseComposerDraftUploads: (ref: ScopedThreadRef) =>
     state.localEffects.push(`release-uploads:${ref.threadId}`),
 }));
-// No shell runs here; the server deleted every side chat the client listed.
+// No server answers here; it deleted every side chat the client listed.
 vi.mock("../lib/deletedSideThreads", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/deletedSideThreads")>()),
   confirmDeletedThreads: async (
     _environmentId: EnvironmentId,
-    _sequence: number,
     candidates: ReadonlyArray<ScopedThreadRef>,
   ) => candidates,
 }));

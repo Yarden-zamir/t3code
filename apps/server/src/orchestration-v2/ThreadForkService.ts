@@ -64,6 +64,8 @@ export interface ThreadForkServiceV2Shape {
     readonly sideChat?: boolean;
     /** The `nestedSideChatsEnabled` setting, read under the source's lock. */
     readonly nestedSideChats?: boolean;
+    /** The source's latest `/clear` run, from `contextBoundaryOrdinal`; 0 when it has none. */
+    readonly sourceContextBoundaryOrdinal?: number;
     /** The group the fork joins: its source's, or one made for both. Not for a side chat. */
     readonly group?: ThreadGroup;
     readonly createdBy: OrchestrationV2Actor;
@@ -112,13 +114,22 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
             cause: "This side chat is archived. Unarchive it to start a side chat from it.",
           });
         }
-        // Side chats show only their own rows, so a digest of this one would lose its parent's context.
-        if (sourceRun === null) {
+        // Side chats show only their own rows, so a digest of this one would lose its parent's
+        // context, and a turn before its latest /clear would bring back what the user cleared.
+        if (sourceRun === null || sourceRun.status !== "completed") {
           return yield* new ThreadForkPlanError({
             sourceThreadId: input.sourceProjection.thread.id,
             targetThreadId: input.targetThreadId,
             cause:
               "This side chat has no completed turn yet. Start a side chat from it after one of its turns completes.",
+          });
+        }
+        if (sourceRun.ordinal < (input.sourceContextBoundaryOrdinal ?? 0)) {
+          return yield* new ThreadForkPlanError({
+            sourceThreadId: input.sourceProjection.thread.id,
+            targetThreadId: input.targetThreadId,
+            cause:
+              "This side chat has no completed turn since its context was cleared. Start a side chat from it after one completes.",
           });
         }
       }

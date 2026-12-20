@@ -267,8 +267,8 @@ export default function SideThreadPane(props: {
       forgetDeletedSideThreads([threadRef], clearDraftThread, parentRef);
       // Another client may have promoted one of them, which the delete then left in place.
       if (nestedRefs.length > 0) {
-        void confirmDeletedThreads(parentRef.environmentId, result.value.sequence, nestedRefs).then(
-          (deleted) => forgetDeletedSideThreads(deleted, clearDraftThread, parentRef),
+        void confirmDeletedThreads(parentRef.environmentId, nestedRefs).then((deleted) =>
+          forgetDeletedSideThreads(deleted, clearDraftThread, parentRef),
         );
       }
     } else if (!isAtomCommandInterrupted(result)) {
