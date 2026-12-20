@@ -11,6 +11,7 @@ import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Queue from "effect/Queue";
 import * as References from "effect/References";
+import * as Scheduler from "effect/Scheduler";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -427,6 +428,33 @@ describe("KitshnAttestFiles", () => {
       expect(removed).toEqual([]);
       yield* TestClock.adjust("61 minutes");
       expect(attests).toHaveLength(1);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("keeps only the sessions of completed issues, wherever an interruption lands", () => {
+    const { attests, hooks, layer } = harness();
+    return Effect.gen(function* () {
+      const files = yield* KitshnAttestFiles.KitshnAttestFiles;
+      const issued: Array<string> = [];
+      // A small yield budget moves the interruption across the steps before the first token.
+      for (let ops = 1; ops <= 60; ops++) {
+        const issuing = yield* Effect.forkChild(
+          files
+            .issue({ threadId: "thread-1", providerSessionId: `session-${ops}` })
+            .pipe(Effect.provideService(Scheduler.MaxOpsBeforeYield, ops)),
+          { startImmediately: true },
+        );
+        const exit = yield* Fiber.interrupt(issuing).pipe(Effect.andThen(Fiber.await(issuing)));
+        if (Exit.isSuccess(exit) && exit.value !== undefined) issued.push(exit.value);
+      }
+
+      const removed: Array<string> = [];
+      hooks.removing = (path) => Effect.sync(() => void removed.push(path));
+      yield* files.forget(() => true);
+      expect(removed.toSorted()).toEqual(issued.toSorted());
+      const requests = attests.length;
+      yield* TestClock.adjust("61 minutes");
+      expect(attests).toHaveLength(requests);
     }).pipe(Effect.provide(layer));
   });
 });
