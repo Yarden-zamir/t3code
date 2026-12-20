@@ -1,5 +1,6 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
+  allowsBackgroundNetwork,
   ClientSettingsSchema,
   type ClientSettingsPatch,
   type EnvironmentId,
@@ -630,7 +631,7 @@ function writeWasDropped(value: unknown, before: unknown, saved: unknown): boole
 }
 
 /** Older servers silently drop unknown keys; report them so rows cannot stay mixed forever. */
-function droppedSettingKeys(write: ScopedServerWrite, saved: ServerSettings | undefined) {
+export function droppedSettingKeys(write: ScopedServerWrite, saved: ServerSettings | undefined) {
   if (saved === undefined) return [];
   return Object.entries(write.patch).flatMap(([key, value]) => {
     if (key === "backgroundActivity" && write.patch.backgroundActivity !== undefined) {
@@ -652,16 +653,9 @@ function droppedSettingKeys(write: ScopedServerWrite, saved: ServerSettings | un
         : [];
     }
     if (key === "setBackgroundNetworkKind" && write.patch.setBackgroundNetworkKind !== undefined) {
-      const expected = applyServerSettingsPatch(write.previous, {
-        setBackgroundNetworkKind: write.patch.setBackgroundNetworkKind,
-      }).backgroundNetworkOverrides;
-      return writeWasDropped(
-        expected,
-        write.previous.backgroundNetworkOverrides,
-        saved.backgroundNetworkOverrides,
-      )
-        ? [key]
-        : [];
+      // A block can remove an entry instead of adding one, so compare the kind's effect.
+      const { contact, blocked } = write.patch.setBackgroundNetworkKind;
+      return allowsBackgroundNetwork(saved, contact, undefined) === blocked ? [key] : [];
     }
     return writeWasDropped(
       value,

@@ -161,6 +161,26 @@ describe("serverSettings helpers", () => {
     ).toBe(false);
   });
 
+  it("applies a managed lock of one kind, and leaves the other kinds to the file", () => {
+    const lockKind = (contact: string, value: "allow" | "block") => ({
+      organization: "Example Corp",
+      settings: { [`backgroundNetworkOverrides.${contact}`]: { value, locked: true } },
+    });
+    const appUpdatesBlocked = lockKind("appUpdates", "block");
+    expect(persistedAllowsBackgroundNetwork("{}", "appUpdates", appUpdatesBlocked)).toBe(false);
+    expect(persistedAllowsBackgroundNetwork("{}", "kitshn", appUpdatesBlocked)).toBe(true);
+    const connectAllowed = lockKind("connect", "allow");
+    expect(persistedAllowsBackgroundNetwork("{}", "connect", connectAllowed)).toBe(true);
+    expect(
+      persistedAllowsBackgroundNetwork(
+        '{"backgroundNetworkOverrides":{}}',
+        "connect",
+        connectAllowed,
+      ),
+    ).toBe(true);
+    expect(persistedAllowsBackgroundNetwork("{}", "telemetry", connectAllowed)).toBe(false);
+  });
+
   it("lets a managed policy block a kind that the settings file allows", () => {
     const allowAll = '{"blockBackgroundNetwork":false}';
     const policy = { organization: "Example Corp", limits: { telemetry: false } };

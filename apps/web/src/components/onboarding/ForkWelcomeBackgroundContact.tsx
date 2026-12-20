@@ -61,7 +61,10 @@ export function ForkWelcomeBackgroundContact({
           <BackgroundNetworkContactRows
             settings={settings}
             blockingOrganization={(contact) => backgroundNetworkPolicyBlock(policy, contact)}
-            disabled={!canWrite || isManagedSettingPath(policy, "backgroundNetworkOverrides")}
+            lockedKind={(contact) =>
+              isManagedSettingPath(policy, `backgroundNetworkOverrides.${contact}`)
+            }
+            disabled={!canWrite}
             // One kind per write, applied to the server's own settings: quick switches never
             // build on a record the server has not sent back yet.
             onChange={(contact, blocked) =>

@@ -39,12 +39,12 @@ export function ForkMobileBackgroundNetworkSection(props: {
   ) {
     return null;
   }
-  const kindsLocked = targets.some((target) =>
-    isManagedSettingPath(
-      target.environment.serverConfig.managedPolicy,
-      "backgroundNetworkOverrides",
-    ),
-  );
+  // A managed lock makes the server refuse the write: one kind, the whole record or the main switch.
+  const locked = (path: string) =>
+    targets.some((target) =>
+      isManagedSettingPath(target.environment.serverConfig.managedPolicy, path),
+    );
+  const mainSwitchLocked = locked("blockBackgroundNetwork") || locked("backgroundNetworkOverrides");
   const blockAllValues = targets.map((target) => blocksAllBackgroundNetwork(target.settings));
   const blockAll = blockAllValues.every((each) => each === blockAllValues[0])
     ? (blockAllValues[0] ?? null)
@@ -57,7 +57,7 @@ export function ForkMobileBackgroundNetworkSection(props: {
         label={gt`Block background network contact`}
         subtitle={gt`Block every network contact that you did not start. Off keeps the recommended kinds: T3 Code and provider updates and kitshn on, T3 Connect and usage telemetry off.`}
         value={blockAll}
-        disabled={disabled}
+        disabled={disabled || mainSwitchLocked}
         onValueChange={(value) => write(backgroundNetworkMainSwitch(value))}
       />
       <SettingsActionRow
@@ -96,7 +96,11 @@ export function ForkMobileBackgroundNetworkSection(props: {
                     : gt`${{ description }} ${{ status }}`
                 }
                 value={value}
-                disabled={disabled || kindsLocked || policy !== undefined}
+                disabled={
+                  disabled ||
+                  locked(`backgroundNetworkOverrides.${contact}`) ||
+                  policy !== undefined
+                }
                 // Each server sets this kind on its own record, so servers may differ elsewhere.
                 onValueChange={(nextAllowed) =>
                   write({ setBackgroundNetworkKind: { contact, blocked: !nextAllowed } })

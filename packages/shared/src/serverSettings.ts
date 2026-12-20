@@ -62,12 +62,28 @@ const decodeBackgroundNetworkSettings = Schema.decodeUnknownOption(
 );
 const BACKGROUND_NETWORK_SETTING_KEYS = ["blockBackgroundNetwork", "backgroundNetworkOverrides"];
 
+type PolicySettingEntry = { readonly value: unknown; readonly locked: boolean };
+
+/** Sets `value` at a dotted `path` inside `tree`, adding the parent object it needs. */
+const withPathValue = (tree: Record<string, unknown>, path: string, value: unknown) => {
+  const [key = path, child] = path.split(".", 2);
+  if (child === undefined) return { ...tree, [key]: value };
+  const parent = Predicate.isObject(tree[key]) ? (tree[key] as Record<string, unknown>) : {};
+  return { ...tree, [key]: { ...parent, [child]: value } };
+};
+
+/** The policy entries of the two background settings, whole (`backgroundNetworkOverrides`) or one kind. */
+const backgroundNetworkPolicyEntries = (
+  settings: Readonly<Record<string, PolicySettingEntry>> | undefined,
+) =>
+  Object.entries(settings ?? {}).filter(([path]) =>
+    BACKGROUND_NETWORK_SETTING_KEYS.some((key) => path === key || path.startsWith(`${key}.`)),
+  );
+
 /** The managed policy parts that decide a background contact: its limits and its setting entries. */
 type PersistedBackgroundNetworkPolicy =
   | (NonNullable<Parameters<typeof allowsBackgroundNetwork>[2]> & {
-      readonly settings?:
-        | Readonly<Record<string, { readonly value: unknown; readonly locked: boolean }>>
-        | undefined;
+      readonly settings?: Readonly<Record<string, PolicySettingEntry>> | undefined;
     })
   | undefined;
 
@@ -100,13 +116,28 @@ export function persistedAllowsBackgroundNetwork(
   if (Option.isNone(file) || !Predicate.isObject(file.value) || Array.isArray(file.value)) {
     return false;
   }
-  // Like the server: a policy default fills a missing key, and a lock replaces any value.
+  // Like the server: policy defaults fill a setting the file lacks (the record stays whole when the
+  // file has one), and locks replace the decoded value, whole or one kind.
+  const entries = backgroundNetworkPolicyEntries(policy?.settings);
+  const defaults = entries
+    .filter(([, entry]) => !entry.locked)
+    .reduce<Record<string, unknown>>(
+      (tree, [path, entry]) => withPathValue(tree, path, entry.value),
+      {},
+    );
   const stored: Record<string, unknown> = { ...file.value };
-  for (const key of BACKGROUND_NETWORK_SETTING_KEYS) {
-    const entry = policy?.settings?.[key];
-    if (entry !== undefined && (entry.locked || !(key in stored))) stored[key] = entry.value;
+  for (const [key, value] of Object.entries(defaults)) {
+    if (!(key in stored)) stored[key] = value;
   }
-  const settings = decodeBackgroundNetworkSettings(stored);
+  const decoded = decodeBackgroundNetworkSettings(stored);
+  if (Option.isNone(decoded)) return false;
+  const locked = entries
+    .filter(([, entry]) => entry.locked)
+    .reduce<Record<string, unknown>>(
+      (tree, [path, entry]) => withPathValue(tree, path, entry.value),
+      { ...decoded.value },
+    );
+  const settings = decodeBackgroundNetworkSettings(locked);
   return Option.isSome(settings) && allowsBackgroundNetwork(settings.value, contact, policy);
 }
 

@@ -1,7 +1,11 @@
 import { DEFAULT_SERVER_SETTINGS, EnvironmentId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { applyPendingScopedWrites, planScopedSettingsPatch } from "./scopedSettings";
+import {
+  applyPendingScopedWrites,
+  droppedSettingKeys,
+  planScopedSettingsPatch,
+} from "./scopedSettings";
 import { resolveSettingsScope } from "./settingsScope";
 
 const environment = (id: string) => ({
@@ -33,5 +37,23 @@ describe("setBackgroundNetworkKind", () => {
       appUpdates: "allow",
       providerUpdates: "allow",
     });
+  });
+
+  it("reports a block the server dropped, also when the block removes an entry", () => {
+    const write = {
+      environmentId: EnvironmentId.make("Server"),
+      label: "Server",
+      serverVersion: undefined,
+      patch: { setBackgroundNetworkKind: { contact: "appUpdates", blocked: true } },
+      previous: DEFAULT_SERVER_SETTINGS,
+    } as const;
+    expect(droppedSettingKeys(write, DEFAULT_SERVER_SETTINGS)).toEqual([
+      "setBackgroundNetworkKind",
+    ]);
+    const blocked = {
+      ...DEFAULT_SERVER_SETTINGS,
+      backgroundNetworkOverrides: { providerUpdates: "allow", kitshn: "allow" },
+    } as const;
+    expect(droppedSettingKeys(write, blocked)).toEqual([]);
   });
 });

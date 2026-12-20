@@ -51,6 +51,15 @@ function useBackgroundNetworkControl() {
   );
 }
 
+/** The first policy of the settings targets that locks `contact` (or every kind) against changes. */
+function useLockingPolicy() {
+  const policies = useSettingsTargetPolicies();
+  return (contact: BackgroundNetworkContact) =>
+    policies.find((policy) =>
+      isManagedSettingPath(policy, `backgroundNetworkOverrides.${contact}`),
+    );
+}
+
 /** The first policy of the settings targets that blocks `contact`, so it wins over the setting. */
 function useBlockingPolicy() {
   const policies = useSettingsTargetPolicies();
@@ -65,11 +74,14 @@ function useBlockingPolicy() {
 export function BackgroundNetworkContactRows({
   settings,
   blockingOrganization,
+  lockedKind,
   disabled,
   onChange,
 }: {
   readonly settings: BackgroundNetworkSettings;
   readonly blockingOrganization: (contact: BackgroundNetworkContact) => string | undefined;
+  /** Whether a managed setting lock holds this kind, so the server refuses a change. */
+  readonly lockedKind: (contact: BackgroundNetworkContact) => boolean;
   readonly disabled: boolean;
   readonly onChange: (contact: BackgroundNetworkContact, blocked: boolean) => void;
 }) {
@@ -101,7 +113,7 @@ export function BackgroundNetworkContactRows({
         </span>
         <Switch
           checked={allowed}
-          disabled={disabled || organization !== undefined}
+          disabled={disabled || organization !== undefined || lockedKind(contact)}
           onCheckedChange={(checked) => onChange(contact, !checked)}
           aria-label={gt`Allow ${{ label }}`}
         />
@@ -118,9 +130,7 @@ export function BackgroundNetworkSettingsRow() {
   const updateSettings = useUpdateScopedSettings();
   const blockingPolicy = useBlockingPolicy();
   const mixed = useScopedSettingsMixed([...SETTING_KEYS]);
-  const kindsLocked = useSettingsTargetPolicies().some((policy) =>
-    isManagedSettingPath(policy, "backgroundNetworkOverrides"),
-  );
+  const lockingPolicy = useLockingPolicy();
   const controlled = useBackgroundNetworkControl();
   if (!controlled) return null;
   const blockAll = blocksAllBackgroundNetwork(settings);
@@ -162,7 +172,8 @@ export function BackgroundNetworkSettingsRow() {
         <BackgroundNetworkContactRows
           settings={settings}
           blockingOrganization={(contact) => blockingPolicy(contact)?.organization}
-          disabled={mixed || kindsLocked}
+          lockedKind={(contact) => lockingPolicy(contact) !== undefined}
+          disabled={mixed}
           // One kind against each server's own record, so quick switches keep each other.
           onChange={(contact, blocked) =>
             updateSettings({ setBackgroundNetworkKind: { contact, blocked } })
@@ -187,12 +198,15 @@ export function BackgroundNetworkBlockedNotice({
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const policy = useBlockingPolicy()(contact);
+  const lockingPolicy = useLockingPolicy()(contact);
   const controlled = useBackgroundNetworkControl();
   if (!controlled || allowsBackgroundNetwork(settings, contact, policy)) return null;
-  if (policy !== undefined) {
+  // A limit blocks the kind; a setting lock refuses the Allow write. Either way it is the policy.
+  const managedBy = policy ?? lockingPolicy;
+  if (managedBy !== undefined) {
     return (
       <div className="text-xs text-muted-foreground">
-        {gt`Off. Set by your organization's policy (${{ organization: policy.organization }}).`}
+        {gt`Off. Set by your organization's policy (${{ organization: managedBy.organization }}).`}
       </div>
     );
   }
