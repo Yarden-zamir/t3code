@@ -134,6 +134,13 @@ export function SettingsLabsRouteScreen() {
           }
         />
         <MachineBetaSection
+          title={gt`Side chats in side chats`}
+          icon="bubble.left.and.bubble.right"
+          capability="nestedSideChats"
+          setting="nestedSideChatsEnabled"
+          description={gt`Start a side chat from inside another side chat, at any depth. Each one opens from the side chats row of the chat it came from.`}
+        />
+        <MachineBetaSection
           title={gt`Fast worktree checkout`}
           icon="bolt.circle"
           capability="fastWorktreeCheckout"
@@ -360,6 +367,7 @@ export function NewThreadSettingsSection() {
 type MachineBetaSetting =
   | "fastWorktreeCheckout"
   | "threadGroupsEnabled"
+  | "nestedSideChatsEnabled"
   | "backgroundCompactionEnabled";
 
 /** One switch per connected machine that offers the beta, since each machine's own setting decides. */
@@ -372,7 +380,7 @@ function MachineBetaSection({
 }: {
   readonly title: string;
   readonly icon: ComponentProps<typeof SettingsSwitchRow>["icon"];
-  readonly capability?: "fastWorktreeCheckout" | "threadGroups";
+  readonly capability?: "fastWorktreeCheckout" | "threadGroups" | "nestedSideChats";
   readonly setting: MachineBetaSetting;
   readonly description: string;
 }) {

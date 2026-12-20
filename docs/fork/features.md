@@ -581,6 +581,16 @@ A side chat can become a normal thread, and agents can start side chats. User gu
 - **Agents:** `t3_thread_transfer` with `action: "fork"` and `sideChat: true` starts a side chat.
 - **Limits:** the change is one-way; archive or delete the thread instead. It is available after the first message of the side chat. The thread keeps the folder of its parent.
 
+### Side chats in side chats
+
+A side chat can start side chats of its own, at any depth.
+
+- **Setting:** server setting `nestedSideChatsEnabled`, default off. Settings > Labs > "Side chats in side chats". Mobile shows the same switch in Settings > Labs, one per connected machine.
+- **Works on:** web, desktop, mobile. The server refuses a nested side chat while the setting is off, for agents too.
+- **Use it:** run `/side` in a side chat. On web, the new side chat opens as a tab of the same panel; its header links back to the side chat it came from. Archiving or deleting a thread takes all its side chats, nested ones too, and unarchiving brings them back.
+- **Agents:** `t3_thread_transfer` with `action: "fork"` and `sideChat: true` on a side chat.
+- **Limits:** a side chat can start one only after its first turn finishes, and not while it is archived. Subagents still cannot start side chats.
+
 ### Send and go to next unread thread
 
 The composer submit menu has **Send and go to next unread thread**. It sends, then opens the next unread thread below the current one in the visible sidebar rows. User guide: [Messages](../user/composer.md#send-and-go-to-the-next-unread-thread).

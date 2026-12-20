@@ -62,6 +62,8 @@ export interface ThreadForkServiceV2Shape {
     readonly targetThreadId: ThreadId;
     readonly title?: string;
     readonly sideChat?: boolean;
+    /** The `nestedSideChatsEnabled` setting, read under the source's lock. */
+    readonly nestedSideChats?: boolean;
     /** The group the fork joins: its source's, or one made for both. Not for a side chat. */
     readonly group?: ThreadGroup;
     readonly createdBy: OrchestrationV2Actor;
@@ -84,17 +86,41 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
       // A task a linked environment delegated here is a subagent of a remote thread.
       if (
         input.sideChat &&
-        (sourceLineage.sideChat ||
-          sourceLineage.relationshipToParent === "subagent" ||
+        (sourceLineage.relationshipToParent === "subagent" ||
           input.sourceProjection.thread.delegatedFrom !== undefined)
       ) {
         return yield* new ThreadForkPlanError({
           sourceThreadId: input.sourceProjection.thread.id,
           targetThreadId: input.targetThreadId,
-          cause: sourceLineage.sideChat
-            ? "A side chat cannot start another side chat."
-            : "A subagent cannot start a side chat.",
+          cause: "A subagent cannot start a side chat.",
         });
+      }
+      if (input.sideChat && sourceLineage.sideChat === true) {
+        if (input.nestedSideChats !== true) {
+          return yield* new ThreadForkPlanError({
+            sourceThreadId: input.sourceProjection.thread.id,
+            targetThreadId: input.targetThreadId,
+            cause:
+              "A side chat cannot start another side chat unless Labs > Side chats in side chats (nestedSideChatsEnabled) is on.",
+          });
+        }
+        // Archiving the parent took this side chat; a new one inside it would stay live.
+        if (input.sourceProjection.thread.archivedAt !== null) {
+          return yield* new ThreadForkPlanError({
+            sourceThreadId: input.sourceProjection.thread.id,
+            targetThreadId: input.targetThreadId,
+            cause: "This side chat is archived. Unarchive it to start a side chat from it.",
+          });
+        }
+        // Side chats show only their own rows, so a digest of this one would lose its parent's context.
+        if (sourceRun === null) {
+          return yield* new ThreadForkPlanError({
+            sourceThreadId: input.sourceProjection.thread.id,
+            targetThreadId: input.targetThreadId,
+            cause:
+              "This side chat's first turn is still running. Start a side chat from it once that turn finishes.",
+          });
+        }
       }
       if (sourceRun !== null && !isForkableSourceRunStatus(sourceRun.status)) {
         return yield* new ThreadForkPlanError({

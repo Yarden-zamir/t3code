@@ -14802,6 +14802,8 @@
   "3399ff8d8652ca56": "Wątki zostaną na swoich obecnych listach.",
   "9f93cd2411723c4a": "Przytrzymaj wątek. Wybierz „Więcej” → „Dodaj do grupy” lub „Więcej” → „Grupa”, jeśli wątek jest już w grupie. Forki i wątki uruchomione przez agenta dołączają automatycznie. Subagenci pozostają osobno.",
   "3842b7c563d94e76": "Przytrzymaj wątek. W „Więcej” (potem „Organizuj”, jeśli jest widoczne) wybierz „Dodaj do grupy” lub „Przenieś do grupy”. Forki i wątki uruchomione przez agenta dołączają automatycznie. Subagenci pozostają osobno.",
+  "957cb1814ba23d25": "Czaty poboczne w czatach pobocznych",
+  "0f6349be2793c152": "Rozpocznij czat poboczny z wnętrza innego czatu pobocznego, na dowolnej głębokości. Każdy otwiera się z wiersza czatów pobocznych czatu, z którego powstał.",
   "47cd1f3aafc890ef": [
     [
       "count",

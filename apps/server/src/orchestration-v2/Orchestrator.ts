@@ -2324,25 +2324,34 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       .findThread(threadId)
       .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })));
 
-  /** Side chats live inside their parent, so deleting or archiving the parent takes them too. */
+  /**
+   * Side chats live inside their parent, so deleting or archiving the parent takes them too, and
+   * the side chats they started. Parents come before their children.
+   */
   const liveSideChatIds = Effect.fn("Orchestrator.liveSideChatIds")(
     function* (threadId: ThreadId) {
-      const { contextTransfers } = yield* projectionStore
-        .getThreadRecords(threadId, ["contextTransfers"])
-        .pipe(
-          Effect.catchTags({
-            ProjectionStoreThreadNotFoundError: () => Effect.succeed({ contextTransfers: [] }),
-          }),
-        );
-      const sideChatIds: Array<ThreadId> = [];
-      for (const transfer of contextTransfers) {
-        if (transfer.type !== "fork" || transfer.sourceThreadId !== threadId) continue;
-        const child = yield* projectionStore.findThread(transfer.targetThreadId);
-        if (child?.lineage.sideChat === true && child.deletedAt === null) {
-          sideChatIds.push(child.id);
+      const visited = new Set<ThreadId>([threadId]);
+      const queue: Array<ThreadId> = [threadId];
+      for (let index = 0; index < queue.length; index += 1) {
+        const parentId = queue[index]!;
+        const { contextTransfers } = yield* projectionStore
+          .getThreadRecords(parentId, ["contextTransfers"])
+          .pipe(
+            Effect.catchTags({
+              ProjectionStoreThreadNotFoundError: () => Effect.succeed({ contextTransfers: [] }),
+            }),
+          );
+        for (const transfer of contextTransfers) {
+          if (transfer.type !== "fork" || transfer.sourceThreadId !== parentId) continue;
+          if (visited.has(transfer.targetThreadId)) continue;
+          const child = yield* projectionStore.findThread(transfer.targetThreadId);
+          if (child?.lineage.sideChat === true && child.deletedAt === null) {
+            visited.add(child.id);
+            queue.push(child.id);
+          }
         }
       }
-      return sideChatIds;
+      return queue.slice(1);
     },
     (effect, threadId) =>
       effect.pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause }))),
@@ -2370,6 +2379,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
     }
     return queue.slice(1);
+  });
+
+  /** The threads a side chat lives inside, outermost first: its parent, and further up while that is a side chat too. */
+  const sideChatAncestorIds = Effect.fnUntraced(function* (threadId: ThreadId) {
+    const ancestors: Array<ThreadId> = [];
+    const visited = new Set<ThreadId>([threadId]);
+    let current = yield* findThread(threadId);
+    while (current?.lineage.sideChat === true && current.lineage.parentThreadId !== null) {
+      const parentId = current.lineage.parentThreadId;
+      if (visited.has(parentId)) break;
+      visited.add(parentId);
+      ancestors.unshift(parentId);
+      current = yield* findThread(parentId);
+    }
+    return ancestors;
   });
 
   const getProjectionWithPendingEvents =
@@ -7598,12 +7622,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         targetThreadId: command.targetThreadId,
         ...(command.title === undefined ? {} : { title: command.title }),
         ...(command.sideChat ? { sideChat: true } : {}),
+        ...(command.sideChat === true && sourceProjection.thread.lineage.sideChat === true
+          ? {
+              nestedSideChats: (yield* serverSettings.getSettings.pipe(Effect.orDie))
+                .nestedSideChatsEnabled,
+            }
+          : {}),
         ...(group === undefined ? {} : { group }),
         createdBy: command.createdBy,
         creationSource: command.creationSource,
         createdAt: now,
       })
-      .pipe(mapDispatchError(command));
+      .pipe(
+        Effect.mapError((error) => (typeof error.cause === "string" ? error.cause : error)),
+        mapDispatchError(command),
+      );
 
     yield* emitEvent({
       type: "thread.created",
@@ -20116,18 +20149,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         dispatch,
       );
     }
-    // A fork holds its source's lock, so a source deletion and its fork never interleave. A
-    // parent's lock comes before its side chats' locks. A side chat fork from a side chat or a
-    // fork onto an existing thread would invert that order; dispatch rejects both, so they skip it.
+    // A fork holds its source's lock, so a source deletion and its fork never interleave. Locks go
+    // outermost first: a side chat of a side chat also takes each thread its source lives inside, so
+    // a cascade that read its side chats sees the new one. A fork onto an existing thread would
+    // invert that order; dispatch rejects it, so it skips the lock.
     if (command.type === "thread.fork" && command.sourceThreadId !== command.targetThreadId) {
       const source = yield* findThread(command.sourceThreadId);
       const target = yield* findThread(command.targetThreadId);
-      const skipsSourceLock =
-        source === null ||
-        target !== null ||
-        (command.sideChat === true && source.lineage.sideChat === true);
-      if (skipsSourceLock) return yield* dispatch;
-      const locked = threadDispatch.withLock(command.sourceThreadId, dispatch);
+      if (source === null || target !== null) return yield* dispatch;
+      const ancestorIds =
+        command.sideChat === true && source.lineage.sideChat === true
+          ? yield* sideChatAncestorIds(command.sourceThreadId)
+          : [];
+      const locked = [...ancestorIds, command.sourceThreadId].reduceRight(
+        (inner, threadId) => threadDispatch.withLock(threadId, inner),
+        dispatch,
+      );
       // A deleted source keeps its files only for its live forks, so none may be deleted meanwhile.
       return yield* command.sideChat === true ? locked : threadDispatch.withDeletionLock(locked);
     }
@@ -20155,13 +20192,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ? threadDispatch.withDeletionLock(cascade)
         : cascade;
     }
-    // A parent's archive or delete takes its side chats under the parent's lock. Promotion takes it
-    // too, so a cascade never acts on a side chat that was promoted after the cascade read it.
+    // An archive or delete takes its side chats, nested ones too, under its own lock. Promotion
+    // takes the locks of every thread the side chat lives inside, outermost first, so a cascade
+    // never acts on a side chat that was promoted after the cascade read it.
     if (command.type === "thread.side-chat.promote") {
-      const parentThreadId = (yield* findThread(command.threadId))?.lineage.parentThreadId ?? null;
-      return yield* parentThreadId === null
-        ? dispatch
-        : threadDispatch.withLock(parentThreadId, dispatch);
+      const ancestorIds = yield* sideChatAncestorIds(command.threadId);
+      return yield* ancestorIds.reduceRight(
+        (inner, threadId) => threadDispatch.withLock(threadId, inner),
+        dispatch,
+      );
     }
     // Taken before the lineage read, so a message whose read yields keeps its
     // place ahead of later messages to the same thread.

@@ -13609,6 +13609,8 @@
   "3399ff8d8652ca56": "Trådarna stannar i sina nuvarande listor.",
   "9f93cd2411723c4a": "Tryck länge på en tråd. Välj ”Mer” → ”Lägg till i grupp” eller ”Mer” → ”Grupp” om tråden redan ingår i en grupp. Förgreningar och trådar som agenten startar läggs till automatiskt. Subagenter hålls åtskilda.",
   "3842b7c563d94e76": "Tryck länge på en tråd. Öppna ”Mer” och sedan ”Organisera” om det visas. Välj ”Lägg till i grupp” eller ”Flytta till grupp”. Förgreningar och trådar som agenten startar läggs till automatiskt. Subagenter hålls åtskilda.",
+  "957cb1814ba23d25": "Sidochattar i sidochattar",
+  "0f6349be2793c152": "Starta en sidochatt inifrån en annan sidochatt, på valfritt djup. Var och en öppnas från sidochattraden i den chatt den kom från.",
   "47cd1f3aafc890ef": [
     [
       "count",

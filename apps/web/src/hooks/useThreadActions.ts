@@ -324,6 +324,27 @@ export function useMarkThreadVisited() {
 // These Undos restore a thread's place in the list, which archiving or deleting it ends.
 const LIST_PLACEMENT_UNDO_KINDS = ["settle", "snooze", "pin"];
 
+/** The side chats a deleted thread takes with it, nested ones too, as the server finds them. */
+function sideChatTreeIds(
+  entries: ReadonlyArray<{
+    readonly id: ThreadId;
+    readonly lineage: {
+      readonly sideChat?: boolean | undefined;
+      readonly parentThreadId: ThreadId | null;
+    };
+  }>,
+  rootId: ThreadId,
+): ReadonlyArray<ThreadId> {
+  const visited = new Set<ThreadId>([rootId]);
+  for (const parentId of visited) {
+    for (const { id, lineage } of entries) {
+      if (lineage.sideChat === true && lineage.parentThreadId === parentId) visited.add(id);
+    }
+  }
+  visited.delete(rootId);
+  return [...visited];
+}
+
 function expireThreadUndos(target: ScopedThreadRef, kinds: readonly string[]) {
   for (const kind of kinds) ThreadUndo.invalidate(kind, scopedThreadKey(target));
 }
@@ -590,12 +611,9 @@ export function useThreadActions() {
       if (result._tag === "Success") {
         for (const ref of [
           target,
-          ...threads
-            .filter(
-              (entry) =>
-                entry.lineage.sideChat === true && entry.lineage.parentThreadId === target.threadId,
-            )
-            .map((entry) => scopeThreadRef(target.environmentId, entry.id)),
+          ...sideChatTreeIds(threads, target.threadId).map((id) =>
+            scopeThreadRef(target.environmentId, id),
+          ),
         ]) {
           releaseComposerDraftUploads(ref);
           clearComposerDraftForThread(ref);
@@ -809,17 +827,8 @@ export function useThreadActions() {
     releaseComposerDraftUploads(threadRef);
     clearComposerDraftForThread(threadRef);
     // The server deletes the thread's side chats with it.
-    const cleanedSideChats = new Set<ThreadId>();
-    for (const entry of entries) {
-      if (
-        entry.lineage.sideChat !== true ||
-        entry.lineage.parentThreadId !== threadRef.threadId ||
-        cleanedSideChats.has(entry.id)
-      ) {
-        continue;
-      }
-      cleanedSideChats.add(entry.id);
-      const sideChatRef = scopeThreadRef(threadRef.environmentId, entry.id);
+    for (const sideChatId of sideChatTreeIds(entries, threadRef.threadId)) {
+      const sideChatRef = scopeThreadRef(threadRef.environmentId, sideChatId);
       releaseComposerDraftUploads(sideChatRef);
       clearComposerDraftForThread(sideChatRef);
       removeThreadDetailsExpanded(sideChatRef);

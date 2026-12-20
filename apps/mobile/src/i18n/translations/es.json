@@ -13736,6 +13736,8 @@
   "3399ff8d8652ca56": "Los hilos se quedan en sus listas actuales.",
   "9f93cd2411723c4a": "Mantén pulsado un hilo. Elige «Más» → «Añadir al grupo» o, si ya está agrupado, «Más» → «Grupo». Las bifurcaciones y los hilos iniciados por el agente se añaden automáticamente. Los subagentes quedan aparte.",
   "3842b7c563d94e76": "Mantén pulsado un hilo. En «Más» y luego «Organizar» si aparece, elige «Añadir al grupo» o «Mover al grupo». Las bifurcaciones y los hilos iniciados por el agente se añaden automáticamente. Los subagentes quedan aparte.",
+  "957cb1814ba23d25": "Chats laterales dentro de chats laterales",
+  "0f6349be2793c152": "Inicia un chat lateral desde otro chat lateral, a cualquier profundidad. Cada uno se abre desde la fila de chats laterales del chat del que salió.",
   "47cd1f3aafc890ef": [
     [
       "count",

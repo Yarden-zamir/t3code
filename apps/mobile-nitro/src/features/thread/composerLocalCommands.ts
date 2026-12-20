@@ -119,10 +119,11 @@ export function useComposerLocalCommands(
   const provider =
     config?.providers.find((candidate) => candidate.instanceId === picks.selection?.instanceId) ??
     null;
-  // Side chats do not nest or start from subagents, and need a server that forks them.
+  // Side chats nest only with the server's Labs setting, never start from subagents, and need a
+  // server that forks them.
   const sideChatUnavailableReason = !hasThread
     ? m(msg("Side chats start after the first message."))
-    : shell?.lineage.sideChat === true
+    : shell?.lineage.sideChat === true && config?.settings.nestedSideChatsEnabled !== true
       ? m(msg("Side chats cannot start side chats."))
       : shell?.lineage.relationshipToParent === "subagent"
         ? m(msg("Subagent threads cannot start side chats."))

@@ -110,9 +110,9 @@ function makeSourceProjection(sourceRun: OrchestrationV2Run): OrchestrationV2Thr
 }
 
 const planFork = (
-  sourceRun: OrchestrationV2Run,
-  sourceProjection = makeSourceProjection(sourceRun),
-  options: { readonly sideChat?: boolean } = {},
+  sourceRun: OrchestrationV2Run | null,
+  sourceProjection = makeSourceProjection(sourceRun!),
+  options: { readonly sideChat?: boolean; readonly nestedSideChats?: boolean } = {},
 ) =>
   Effect.gen(function* () {
     const service = yield* ThreadForkService.ThreadForkServiceV2;
@@ -321,10 +321,28 @@ it.effect("marks only requested forks as side chats and inherits parent permissi
     assert.equal(forkOfSideChat.targetThread.lineage.parentThreadId, sourceThreadId);
     assert.equal(forkOfSideChat.targetThread.runtimeMode, "full-access");
 
-    const nested = yield* planFork(sourceRun, sideChatProjection, { sideChat: true }).pipe(
+    const nestedOff = yield* planFork(sourceRun, sideChatProjection, { sideChat: true }).pipe(
       Effect.flip,
     );
-    assert.equal(nested.cause, "A side chat cannot start another side chat.");
+    assert.equal(
+      nestedOff.cause,
+      "A side chat cannot start another side chat unless Labs > Side chats in side chats (nestedSideChatsEnabled) is on.",
+    );
+    const nested = yield* planFork(sourceRun, sideChatProjection, {
+      sideChat: true,
+      nestedSideChats: true,
+    });
+    assert.isTrue(nested.targetThread.lineage.sideChat);
+    assert.equal(nested.targetThread.lineage.parentThreadId, sourceThreadId);
+    assert.equal(nested.targetThread.lineage.rootThreadId, ThreadId.make("thread:family-root"));
+    const nestedDuringFirstTurn = yield* planFork(null, sideChatProjection, {
+      sideChat: true,
+      nestedSideChats: true,
+    }).pipe(Effect.flip);
+    assert.equal(
+      nestedDuringFirstTurn.cause,
+      "This side chat's first turn is still running. Start a side chat from it once that turn finishes.",
+    );
 
     const subagentSource = makeSourceProjection(sourceRun);
     const fromSubagent = yield* planFork(

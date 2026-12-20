@@ -54,6 +54,7 @@ const SHARED_ONLY_SETTINGS: Readonly<Record<SettingScope, ReadonlyArray<string>>
     "keybindingSync",
     "mcpGatewayEnabled",
     "mobilePublishedThemes",
+    "nestedSideChatsEnabled",
     "newWorktreesStartFromOrigin",
     "observability",
     "preferOriginRemote",

@@ -71,6 +71,13 @@ export const ORGANIZATION_ITEMS = [
     searchTerms: ["settle background command bash wake typecheck test run killed"],
   },
   {
+    id: "nested-side-chats",
+    title: msg("Side chats in side chats"),
+    to: "/settings/labs",
+    scope: "environment-defaults",
+    searchTerms: [msg("beta nested side chat sidechat inside depth tree branch question")],
+  },
+  {
     id: "sidebar-middle-click-settle",
     title: msg("Middle-click to settle"),
     to: "/settings/general",
