@@ -725,8 +725,7 @@ const layerBase: Layer.Layer<
 
       const batch = yield* CurrentProviderBatch;
       if (batch !== undefined) batch.eventCount += input.events.length;
-      // Fork: the single-event fast path below skips normalizeEvents, so it redacts here too.
-      const event = input.events[0] && redactEventSecrets(input.events[0]);
+      const event = input.events[0];
       const prepareInsert = eventStore.prepareProgressInsert;
       if (
         batch === undefined &&
@@ -759,15 +758,17 @@ const layerBase: Layer.Layer<
           event.type === "plan.updated" ||
           (event.type === "provider-turn.updated" && event.payload.tokenUsage !== undefined)
         ) {
-          const insert = yield* prepareInsert(event, position?.ordinal, input.skipUnchangedNode);
+          // Fork: this path skips normalizeEvents, so it redacts the event itself.
+          const redacted = redactEventSecrets(event);
+          const insert = yield* prepareInsert(redacted, position?.ordinal, input.skipUnchangedNode);
           const projections = yield* projectionStore.prepareProgress(
-            event,
+            redacted,
             insert.payloadJson,
             position?.ordinal,
           );
           return yield* coordinator.barrier(
             writeProgress({
-              event,
+              event: redacted,
               prefix: position?.writes ?? [],
               insert: insert.statement,
               payloadLength: insert.payloadJson.length,

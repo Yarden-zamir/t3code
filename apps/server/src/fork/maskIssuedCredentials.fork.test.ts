@@ -33,6 +33,17 @@ describe("maskStreamChunk", () => {
     }
   });
 
+  it("ends a value at `..` the same way in stored text and at every chunk cut", () => {
+    const output = `${access}..done`;
+    const expected = "t3code-access-token-REDACTED..done";
+    expect(maskIssuedCredentials(output)).toBe(expected);
+    for (let cut = 1; cut < output.length; cut += 1) {
+      const first = maskStreamChunk("", output.slice(0, cut));
+      const second = maskStreamChunk(first.carry, output.slice(cut));
+      expect(first.ready + second.ready + second.carry).toBe(expected);
+    }
+  });
+
   it("keeps the carry short when progress dots follow a credential", () => {
     let state = maskStreamChunk("", `pulling ${access}`);
     let sent = state.ready;

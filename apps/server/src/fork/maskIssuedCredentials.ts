@@ -19,13 +19,13 @@ const PREFIXES = [
   KITSHN_APP_REFRESH_TOKEN_PREFIX,
 ];
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const CREDENTIAL = new RegExp(`(${PREFIXES.map(escape).join("|")})([A-Za-z0-9._~-]+)`, "g");
-const maskMatch = (match: string, prefix: string, value: string) => {
-  // A sentence can end right after a value; its period stays text.
-  const core = value.replace(/\.+$/, "");
-  if (core.length < 8 || core === MASKED) return match;
-  return `${prefix}${MASKED}${value.slice(core.length)}`;
-};
+// A value is dot-separated segments, as in a signed token. A dot not followed by a segment, as at
+// the end of a sentence or in `..`, ends the value, here and in the stream carry below.
+const SEGMENTS = "[A-Za-z0-9_~-]+(?:\\.[A-Za-z0-9_~-]+)*";
+const CREDENTIAL = new RegExp(`(${PREFIXES.map(escape).join("|")})(${SEGMENTS})`, "g");
+const OPEN_VALUE = new RegExp(`^(?:${SEGMENTS}\\.?)?$`);
+const maskMatch = (match: string, prefix: string, value: string) =>
+  value.length < 8 || value === MASKED ? match : `${prefix}${MASKED}`;
 
 /** Replaces each credential this server issued with its prefix and `REDACTED`. */
 export function maskIssuedCredentials(text: string): string {
@@ -61,7 +61,7 @@ function maskIssuedCredentialsDeep<T>(value: T): T {
 
 /**
  * Where a credential may still be arriving at the end of `text`: a cut prefix or a running value.
- * No issued value holds `..`, so a value followed by progress dots has ended and is not held.
+ * A value that may still grow (it ends at the text end, or after one dot) is held.
  */
 function openTailStart(text: string): number {
   let open = text.length;
@@ -69,7 +69,7 @@ function openTailStart(text: string): number {
     const at = text.lastIndexOf(prefix);
     if (at < 0 || at >= open) continue;
     const value = text.slice(at + prefix.length);
-    if (/^[A-Za-z0-9._~-]*$/.test(value) && !value.includes("..")) open = at;
+    if (OPEN_VALUE.test(value)) open = at;
   }
   if (open < text.length) return open;
   const longest = Math.max(...PREFIXES.map((prefix) => prefix.length));

@@ -151,8 +151,8 @@ it.effect("masks single-event writes and assistant messages, and keeps what the 
     for (const item of [shell?.event.payload, persistedShell]) {
       assert.notInclude(JSON.stringify(item), "FAKE2345FAKE");
     }
-    const rows = yield* sql<{ role: string; payload_json: string; search_text: string | null }>`
-      SELECT role, payload_json, search_text FROM orchestration_v2_projection_messages
+    const rows = yield* sql<{ role: string; payload_json: string }>`
+      SELECT role, payload_json FROM orchestration_v2_projection_messages
       WHERE thread_id = ${threadId} ORDER BY role
     `;
     assert.deepEqual(
@@ -162,6 +162,13 @@ it.effect("masks single-event writes and assistant messages, and keeps what the 
         ["user", true],
       ],
     );
-    assert.notInclude(rows[0]?.search_text ?? "", "FAKE2345FAKE");
+    // Search indexes the masked assistant text and the user's own text as written.
+    const indexed = (term: string) =>
+      sql<{ count: number }>`
+        SELECT count(*) AS count FROM orchestration_v2_message_search
+        WHERE orchestration_v2_message_search MATCH ${`"${term}"`}
+      `.pipe(Effect.map((result) => result[0]?.count));
+    assert.equal(yield* indexed("FAKE2345FAKE"), 1);
+    assert.equal(yield* indexed("credential-REDACTED"), 1);
   }).pipe(Effect.provide(layerTest)),
 );
