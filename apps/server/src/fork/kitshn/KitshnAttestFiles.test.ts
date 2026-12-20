@@ -2,6 +2,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -25,7 +26,8 @@ const refused = Effect.fail(new KitshnConnection.KitshnRequestError({ message: "
 /**
  * A daemon that answers the n-th `attest` with `hooks.answer(n)`, and records each request.
  * `hooks.wrote` runs after each file write of the service, `hooks.removing` before each removal,
- * and `hooks.logged` after each log line. The next `hooks.folderFailures` folder creations fail.
+ * and `hooks.logged` after each log line. Each folder creation runs `hooks.makingFolder` first,
+ * and the next `hooks.folderFailures` of them fail.
  */
 const harness = () => {
   const attests: Array<KitshnConnection.Request> = [];
@@ -35,6 +37,7 @@ const harness = () => {
     logged: (_message: string): void => undefined,
     removing: (_path: string): Effect.Effect<void> => Effect.void,
     folderFailures: 0,
+    makingFolder: Effect.void as Effect.Effect<void>,
   };
   const connection = layerKitshnConnection((input) => {
     if (input.type !== "attest") return Effect.die(`no answer for ${input.type}`);
@@ -51,17 +54,19 @@ const harness = () => {
         remove: (path, options) =>
           hooks.removing(path).pipe(Effect.andThen(fs.remove(path, options))),
         makeDirectory: (path, options) =>
-          Effect.suspend(() =>
-            hooks.folderFailures-- > 0
-              ? Effect.fail(
-                  PlatformError.systemError({
-                    _tag: "PermissionDenied",
-                    module: "FileSystem",
-                    method: "makeDirectory",
-                    description: "Forced folder failure.",
-                  }),
-                )
-              : fs.makeDirectory(path, options),
+          Effect.suspend(() => hooks.makingFolder).pipe(
+            Effect.andThen(() =>
+              hooks.folderFailures-- > 0
+                ? Effect.fail(
+                    PlatformError.systemError({
+                      _tag: "PermissionDenied",
+                      module: "FileSystem",
+                      method: "makeDirectory",
+                      description: "Forced folder failure.",
+                    }),
+                  )
+                : fs.makeDirectory(path, options),
+            ),
           ),
       }),
     ),
@@ -360,15 +365,41 @@ describe("KitshnAttestFiles", () => {
         files.forget((entry) => entry.threadId === "thread-1"),
       );
       yield* Deferred.await(removing);
-      const interrupting = yield* Effect.forkChild(Fiber.interrupt(forgetting));
+      // The interruption arrives while the file removal is still held open.
+      const interrupting = yield* Effect.forkChild(Fiber.interrupt(forgetting), {
+        startImmediately: true,
+      });
       yield* Deferred.succeed(removed, undefined);
       yield* Fiber.join(interrupting);
+      expect(Exit.hasInterrupts(yield* Fiber.await(forgetting))).toBe(true);
       hooks.removing = () => Effect.void;
       yield* files.forget((entry) => entry.threadId === "thread-1");
 
       yield* TestClock.adjust("61 minutes");
       expect(attests).toHaveLength(1);
       expect(yield* fs.exists(file)).toBe(false);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("drops a session that `forget` removes while its folder is being created", () => {
+    const { attests, hooks, layer } = harness();
+    hooks.folderFailures = 1;
+    return Effect.gen(function* () {
+      const files = yield* KitshnAttestFiles.KitshnAttestFiles;
+      const making = yield* Deferred.make<void>();
+      const made = yield* Deferred.make<void>();
+      hooks.makingFolder = Deferred.succeed(making, undefined).pipe(
+        Effect.andThen(Deferred.await(made)),
+      );
+
+      const issuing = yield* Effect.forkChild(files.issue(session));
+      yield* Deferred.await(making);
+      yield* files.forget((entry) => entry.threadId === "thread-1");
+      yield* Deferred.succeed(made, undefined);
+      expect(yield* Fiber.join(issuing)).toBeUndefined();
+
+      yield* TestClock.adjust("61 minutes");
+      expect(attests).toHaveLength(0);
     }).pipe(Effect.provide(layer));
   });
 });
