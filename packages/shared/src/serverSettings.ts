@@ -28,6 +28,8 @@ import {
   type ServerSettingsPatch,
   withIdleCompaction,
 } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -60,16 +62,31 @@ const decodeBackgroundNetworkSettingsJson = Schema.decodeUnknownOption(
 );
 
 /**
+ * Fork: the server settings file for `persistedAllowsBackgroundNetwork`. A missing file reads as
+ * `{}`, the defaults, as on a fresh install where the server has not written one yet. Any other
+ * read error gives undefined, which blocks.
+ */
+export const readPersistedServerSettings = (fileSystem: FileSystem.FileSystem, path: string) =>
+  fileSystem.readFileString(path).pipe(
+    Effect.catchIf(
+      (cause) => cause.reason._tag === "NotFound",
+      () => Effect.succeed("{}"),
+    ),
+    Effect.option,
+    Effect.map(Option.getOrUndefined),
+  );
+
+/**
  * Fork: whether the server settings file allows `contact`, for a process that cannot ask the
- * server, such as the desktop updater. A missing file means the defaults, as on a fresh install
- * where the server has not written one yet. An unreadable file blocks.
+ * server, such as the desktop updater. Read it with `readPersistedServerSettings`. Undefined or
+ * an unreadable file blocks.
  */
 export function persistedAllowsBackgroundNetwork(
   raw: string | undefined,
   contact: BackgroundNetworkContact,
   policy: Parameters<typeof allowsBackgroundNetwork>[2],
 ): boolean {
-  const settings = decodeBackgroundNetworkSettingsJson(raw ?? "{}");
+  const settings = raw === undefined ? Option.none() : decodeBackgroundNetworkSettingsJson(raw);
   return Option.isSome(settings) && allowsBackgroundNetwork(settings.value, contact, policy);
 }
 

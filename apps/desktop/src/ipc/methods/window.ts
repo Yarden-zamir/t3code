@@ -18,7 +18,10 @@ import { PROJECT_FAVICON_EXTENSIONS } from "@t3tools/shared/projectFavicon";
 import { resolveEditorCommand } from "@t3tools/shared/editor";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { isRelayTracingEnabled } from "@t3tools/shared/otelEnvironment";
-import { persistedAllowsBackgroundNetwork } from "@t3tools/shared/serverSettings";
+import {
+  persistedAllowsBackgroundNetwork,
+  readPersistedServerSettings,
+} from "@t3tools/shared/serverSettings";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Effect from "effect/Effect";
@@ -154,21 +157,17 @@ export const installConnectAtStartAllowed = Effect.fn("desktop.ipc.window.instal
   function* () {
     const ipc = yield* DesktopIpc.DesktopIpc;
     const environment = yield* DesktopEnvironment.DesktopEnvironment;
-    const settingsFile = yield* (yield* FileSystem.FileSystem)
-      .readFileString(environment.serverSettingsPath)
-      .pipe(Effect.option);
+    const settingsFile = yield* readPersistedServerSettings(
+      yield* FileSystem.FileSystem,
+      environment.serverSettingsPath,
+    );
     // A policy that cannot be used blocks, like an unreadable settings file.
     const policy = yield* (yield* DesktopManagedPolicy.DesktopManagedPolicy).read.pipe(
       Effect.map((found) => ({ usable: true as const, document: found?.document })),
       Effect.orElseSucceed(() => ({ usable: false as const, document: undefined })),
     );
     const allowed =
-      policy.usable &&
-      persistedAllowsBackgroundNetwork(
-        Option.getOrUndefined(settingsFile),
-        "connect",
-        policy.document,
-      );
+      policy.usable && persistedAllowsBackgroundNetwork(settingsFile, "connect", policy.document);
     yield* ipc.handleSync(
       DesktopIpc.makeSyncIpcMethod({
         channel: IpcChannels.GET_CONNECT_AT_START_ALLOWED_CHANNEL,

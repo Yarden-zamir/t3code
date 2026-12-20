@@ -1,7 +1,15 @@
 import { DEFAULT_SERVER_SETTINGS, MessageId, ProjectId, ThreadId } from "@t3tools/contracts";
+import { it as effectIt } from "@effect/vitest";
 import { describe, expect, it } from "vite-plus/test";
 import { resolveProjectScripts } from "./projectScripts.ts";
-import { applyServerSettingsPatch, persistedAllowsBackgroundNetwork } from "./serverSettings.ts";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as PlatformError from "effect/PlatformError";
+import {
+  applyServerSettingsPatch,
+  persistedAllowsBackgroundNetwork,
+  readPersistedServerSettings,
+} from "./serverSettings.ts";
 
 const FOLDED_SERVER_SETTINGS = { ...DEFAULT_SERVER_SETTINGS, projectSettingsFolded: true };
 
@@ -58,8 +66,8 @@ describe("serverSettings helpers", () => {
   it("reads the background network guard from a settings file, blocking when unreadable", () => {
     const cases: ReadonlyArray<readonly [string | undefined, boolean, boolean]> = [
       // [settings file, kitshn allowed, telemetry allowed]
-      // A fresh install has no file yet: the recommended defaults apply, as on the server.
-      [undefined, true, false],
+      // Undefined is a file that could not be read.
+      [undefined, false, false],
       ["not json", false, false],
       ["{}", true, false],
       ['{"backgroundNetworkOverrides":{}}', false, false],
@@ -78,6 +86,33 @@ describe("serverSettings helpers", () => {
       ]).toEqual([kitshn, telemetry]);
     }
   });
+
+  effectIt.effect(
+    "reads a missing settings file as the defaults, and any other read error as blocked",
+    () =>
+      Effect.gen(function* () {
+        const readWith = (_tag: "NotFound" | "PermissionDenied") =>
+          readPersistedServerSettings(
+            FileSystem.makeNoop({
+              readFileString: (path) =>
+                Effect.fail(
+                  PlatformError.systemError({
+                    _tag,
+                    module: "FileSystem",
+                    method: "readFileString",
+                    pathOrDescriptor: path,
+                  }),
+                ),
+            }),
+            "/settings.json",
+          );
+        // A fresh install, where the server has not written the file yet.
+        const missing = yield* readWith("NotFound");
+        const unreadable = yield* readWith("PermissionDenied");
+        expect(persistedAllowsBackgroundNetwork(missing, "appUpdates", undefined)).toBe(true);
+        expect(persistedAllowsBackgroundNetwork(unreadable, "appUpdates", undefined)).toBe(false);
+      }),
+  );
 
   it("lets a managed policy block a kind that the settings file allows", () => {
     const allowAll = '{"blockBackgroundNetwork":false}';

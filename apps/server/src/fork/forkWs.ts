@@ -53,8 +53,9 @@ export const environmentLabelUpdates = <E>(
       // Each `register` answer can bring a new machine name; the label reads it again.
       const changes = Stream.merge(
         provider.value.state.pipe(Stream.map(() => "kitshn")),
+        // `environmentName` too: a name wins over the kitshn name, so clearing it brings that back.
         settings.streamChanges.pipe(
-          Stream.map((value) => String(value.environmentLabelFromMachineMap)),
+          Stream.map((value) => `${value.environmentLabelFromMachineMap}:${value.environmentName}`),
           Stream.changes,
         ),
       ).pipe(
