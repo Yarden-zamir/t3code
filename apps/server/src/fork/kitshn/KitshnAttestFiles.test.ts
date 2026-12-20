@@ -1,32 +1,40 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerConfig from "../../config.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as KitshnAttestFiles from "./KitshnAttestFiles.ts";
-import type * as KitshnConnection from "./KitshnConnection.ts";
+import * as KitshnConnection from "./KitshnConnection.ts";
 import { layerKitshnConnection, setThreadTitle } from "./KitshnConnection.testkit.ts";
 
-/** A daemon that signs `token-<n>` for the n-th `attest`, and records each request. */
+const signed = (n: number) => Effect.succeed({ token: `token-${n}`, exp: 0, externalId: "x" });
+const refused = Effect.fail(new KitshnConnection.KitshnRequestError({ message: "not ready" }));
+
+/** A daemon that answers the n-th `attest` with `daemon.answer(n)`, and records each request. */
 const harness = () => {
   const attests: Array<KitshnConnection.Request> = [];
+  const daemon = {
+    answer: (n: number): Effect.Effect<unknown, KitshnConnection.KitshnRequestError> => signed(n),
+  };
   const connection = layerKitshnConnection((input) => {
     if (input.type !== "attest") return Effect.die(`no answer for ${input.type}`);
     attests.push(input);
-    return Effect.succeed({ token: `token-${attests.length}`, exp: 0, externalId: "x" });
+    return daemon.answer(attests.length);
   });
   const layer = KitshnAttestFiles.layer.pipe(
-    Layer.provide(connection),
+    Layer.provideMerge(connection),
     Layer.provideMerge(SqlitePersistence.layerMemory),
     Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "kitshn-attest-" })),
     Layer.provideMerge(NodeServices.layer),
   );
-  return { attests, layer };
+  return { attests, daemon, layer };
 };
 
 const session = { threadId: "thread-1", providerSessionId: "session-1" };
@@ -138,6 +146,84 @@ describe("KitshnAttestFiles", () => {
       expect(yield* fs.exists(file)).toBe(false);
       yield* TestClock.adjust("30 minutes");
       expect(attests).toHaveLength(2);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("hands out the file before the daemon signs, then retries soon and renews", () => {
+    const { attests, daemon, layer } = harness();
+    return Effect.gen(function* () {
+      const files = yield* KitshnAttestFiles.KitshnAttestFiles;
+      const fs = yield* FileSystem.FileSystem;
+      const asked = yield* Queue.unbounded<number>();
+      daemon.answer = (n) =>
+        Queue.offer(asked, n).pipe(
+          Effect.andThen(n === 1 ? Effect.never : n === 2 ? refused : signed(n)),
+        );
+      // An attempt holds the file lock from its request to its write, so `forget` waits for it.
+      const attempted = Effect.fn("test.attempted")(function* (n: number) {
+        expect(yield* Queue.take(asked)).toBe(n);
+        yield* files.forget(() => false);
+      });
+
+      const issuing = yield* Effect.forkChild(files.issue(session));
+      expect(yield* Queue.take(asked)).toBe(1);
+      yield* TestClock.adjust("2 seconds");
+      const file = yield* Fiber.join(issuing);
+      if (file === undefined) return expect.unreachable("no file");
+      expect(yield* fs.exists(file)).toBe(false);
+
+      yield* TestClock.adjust("5 seconds");
+      yield* attempted(2);
+      expect(yield* fs.exists(file)).toBe(false);
+      yield* TestClock.adjust("15 seconds");
+      yield* attempted(3);
+      expect(yield* fs.readFileString(file)).toBe("token-3");
+
+      yield* TestClock.adjust("29 minutes");
+      expect(attests).toHaveLength(3);
+      yield* TestClock.adjust("1 minute");
+      yield* attempted(4);
+      expect(yield* fs.readFileString(file)).toBe("token-4");
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("asks nothing without a daemon, and writes the file once one connects", () => {
+    const { attests, daemon, layer } = harness();
+    return Effect.gen(function* () {
+      const files = yield* KitshnAttestFiles.KitshnAttestFiles;
+      const connection = yield* KitshnConnection.KitshnConnection;
+      const fs = yield* FileSystem.FileSystem;
+      const asked = yield* Queue.unbounded<number>();
+      daemon.answer = (n) => Queue.offer(asked, n).pipe(Effect.andThen(signed(n)));
+      const live = yield* connection.current;
+      yield* connection.attach(null);
+
+      const file = yield* files.issue(session);
+      if (file === undefined) return expect.unreachable("no file");
+      yield* TestClock.adjust("2 hours");
+      expect(attests).toHaveLength(0);
+      expect(yield* fs.exists(file)).toBe(false);
+
+      yield* connection.attach(live);
+      expect(yield* Queue.take(asked)).toBe(1);
+      yield* files.forget(() => false);
+      expect(yield* fs.readFileString(file)).toBe("token-1");
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("stops the retries of a session that `forget` removes before its first token", () => {
+    const { attests, daemon, layer } = harness();
+    return Effect.gen(function* () {
+      const files = yield* KitshnAttestFiles.KitshnAttestFiles;
+      const fs = yield* FileSystem.FileSystem;
+      daemon.answer = () => refused;
+      const file = yield* files.issue(session);
+      if (file === undefined) return expect.unreachable("no file");
+      yield* files.forget((entry) => entry.threadId === "thread-1");
+      daemon.answer = signed;
+      yield* TestClock.adjust("2 hours");
+      expect(attests).toHaveLength(1);
+      expect(yield* fs.exists(file)).toBe(false);
     }).pipe(Effect.provide(layer));
   });
 });
