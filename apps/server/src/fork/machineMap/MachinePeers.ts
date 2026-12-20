@@ -564,6 +564,7 @@ const make = Effect.gen(function* () {
         url: target.origin,
         token: session.accessToken,
         capabilities: now.value.capabilities,
+        httpClient: linkHttpClient,
       };
     }),
     recordOutcome: Effect.fn("MachinePeers.recordOutcome")(function (environmentId, outcome) {

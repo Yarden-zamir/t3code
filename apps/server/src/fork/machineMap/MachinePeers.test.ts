@@ -5,7 +5,17 @@ import * as NodeHttp from "node:http";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import { AuthAccessTokenType, EnvironmentId, MachineId, PeerLinkError } from "@t3tools/contracts";
+import {
+  AuthAccessTokenType,
+  AuthSessionId,
+  AuthStandardClientScopes,
+  EnvironmentId,
+  MachineId,
+  PEER_LINK_THREAD_ITEM_ROUTE,
+  PeerLinkError,
+  ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -13,14 +23,18 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as HttpBody from "effect/http/HttpBody";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
+import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
+import * as PeerClientPairing from "../../peer/PeerClientPairing.ts";
 import * as PeerLinks from "../../peer/PeerLinks.ts";
 import { descriptorOf } from "../../peer/PeerLinks.testkit.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
+import * as PeerThreadRelay from "../../peer/PeerThreadRelay.ts";
 import * as KitshnProvider from "../kitshn/KitshnProvider.ts";
 import * as KitshnGrants from "../kitshn/KitshnGrants.ts";
 import { FORWARD_PREFIX, decodeForwarded } from "../kitshn/KitshnMcpGrants.ts";
@@ -157,6 +171,150 @@ describe("socketClient (K-1609)", () => {
   );
 });
 
+// The thread move's upload, the thread relay and the client pairing once sent `http://link/...`
+// through the ambient client, which looks `link` up in DNS.
+it.live("sends the upload, the thread relay and the client pairing over the link socket", () =>
+  Effect.gen(function* () {
+    const folder = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-link-requests-"));
+    const socketPath = NodePath.join(folder, "link.sock");
+    const received: Array<{ path: string; authorization: string; bytes: number }> = [];
+    const server = NodeHttp.createServer((request, response) => {
+      const url = request.url!;
+      const chunks: Buffer[] = [];
+      request.on("data", (chunk: Buffer) => chunks.push(chunk));
+      request.on("end", () => {
+        const json = (status: number, body: unknown) => {
+          response.statusCode = status;
+          response.setHeader("Content-Type", "application/json");
+          response.end(JSON.stringify(body));
+        };
+        if (url.endsWith("/environment"))
+          return json(
+            200,
+            descriptorOf("env-work", "Work", { linkThreadStream: true, linkClientPairing: true }),
+          );
+        if (url.endsWith("/pairing-credential"))
+          return json(200, {
+            id: "pair",
+            credential: "temporary",
+            expiresAt: "2030-01-01T00:00:00.000Z",
+          });
+        if (url.endsWith("/oauth/token"))
+          return json(200, {
+            access_token: "machine.token",
+            issued_token_type: AuthAccessTokenType,
+            token_type: "Bearer",
+            expires_in: 300,
+            scope: "orchestration:read",
+          });
+        received.push({
+          path: url.split("?")[0]!,
+          authorization: request.headers.authorization ?? "",
+          bytes: Buffer.concat(chunks).length,
+        });
+        if (url.startsWith("/card-work/api/attachments/upload/")) {
+          response.statusCode = 204;
+          return response.end();
+        }
+        if (url.startsWith("/card-work" + PEER_LINK_THREAD_ITEM_ROUTE))
+          return json(404, { error: "thread_not_found" });
+        if (url === "/card-work/api/peer-link/client-pairing")
+          return json(200, { credential: "client-code", expiresAt: "2030-01-01T00:00:00.000Z" });
+        return json(500, {});
+      });
+    });
+    yield* Effect.acquireRelease(
+      Effect.callback<void>((resume) => {
+        server.listen(socketPath, () => resume(Effect.void));
+      }),
+      () =>
+        Effect.sync(() => {
+          server.close();
+          NodeFS.rmSync(folder, { recursive: true, force: true });
+        }),
+    );
+    // No ambient HttpClient: a caller that asks for one instead of the link's fails to build.
+    const services = yield* Layer.build(
+      Layer.mergeAll(PeerThreadRelay.layer, PeerClientPairing.layer).pipe(
+        Layer.provideMerge(layer),
+        Layer.provide(
+          Layer.mergeAll(
+            Layer.mock(KitshnProvider.KitshnProvider)({
+              state: Stream.make({
+                machineId: "vps",
+                appCardId: "card-vps",
+                cardError: null,
+                settings: null,
+                sharedSettings: null,
+                peers: [peer("work")],
+              }),
+              linkSocket: Effect.succeed(socketPath),
+            }),
+            Layer.mock(KitshnGrants.KitshnGrants)({
+              machine: Effect.succeed({ id: "vps", name: "VPS" }),
+              trustsPeerOrigin: () => false,
+              peerOrigins: () => [],
+            }),
+            Layer.mock(ServerEnvironment.ServerEnvironment)({
+              getDescriptor: Effect.succeed(descriptorOf("vps", "VPS")),
+            }),
+            Layer.mock(EnvironmentAuth.EnvironmentAuth)({
+              listClientSessions: () => Effect.succeed([]),
+            }),
+          ),
+        ),
+      ),
+    );
+    const environmentId = EnvironmentId.make("env-work");
+
+    // The thread move uploads its bundle this way.
+    const resolved = yield* Context.get(services, PeerLinks.PeerLinks).resolve(environmentId);
+    const uploaded = yield* resolved.httpClient.execute(
+      HttpClientRequest.post(`${resolved.url}/api/attachments/upload/signed`).pipe(
+        HttpClientRequest.setHeader("authorization", `Bearer ${resolved.token}`),
+        HttpClientRequest.setBody(
+          HttpBody.uint8Array(new Uint8Array([1, 2, 3]), "application/x-git-bundle"),
+        ),
+      ),
+    );
+    expect(uploaded.status).toBe(204);
+
+    const relayed = yield* Effect.flip(
+      Context.get(services, PeerThreadRelay.PeerThreadRelay).item({
+        environmentId,
+        threadId: ThreadId.make("thread-1"),
+        itemId: TurnItemId.make("item-1"),
+      }),
+    );
+    expect(relayed.reason).toBe("thread_not_found");
+
+    expect(
+      yield* Context.get(services, PeerClientPairing.PeerClientPairing).request(
+        { environmentId },
+        { sessionId: AuthSessionId.make("phone"), scopes: AuthStandardClientScopes },
+      ),
+    ).toMatchObject({ type: "credential", credential: "client-code" });
+
+    expect(received).toEqual([
+      {
+        path: "/card-work/api/attachments/upload/signed",
+        authorization: "Bearer machine.token",
+        bytes: 3,
+      },
+      {
+        path: "/card-work" + PEER_LINK_THREAD_ITEM_ROUTE,
+        authorization: "Bearer machine.token",
+        bytes: 0,
+      },
+      {
+        path: "/card-work/api/peer-link/client-pairing",
+        authorization: "Bearer machine.token",
+        bytes: expect.any(Number),
+      },
+    ]);
+  }).pipe(Effect.scoped),
+);
+
 describe("peerMcpClientLayer", () => {
   // The orchestration runtime builds upstream's `PeerMcpClient.layer` over its database links first.
   it.effect("calls through the kitshn links when another client over other links is memoized", () =>
@@ -204,6 +362,7 @@ describe("peerMcpClientLayer", () => {
           url: "http://link/card-vps",
           token: "session-token",
           capabilities: { repositoryIdentity: true },
+          httpClient: HttpClient.make(() => Effect.die("PeerMcpClient sends with its own client")),
         }),
       );
       const memoMap = yield* Layer.makeMemoMap;
