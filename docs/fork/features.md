@@ -750,8 +750,8 @@ On a Settings page, `mod+f` opens a find box in the header. The rows of that pag
 A command palette query that starts with `@` lists only threads: title matches and message matches. A bare `@` lists the recent threads. Upstream's `>` lists only actions.
 
 - **Setting:** none, because `@` meant nothing in the palette before. The keybinding commands `commandPalette.actions` and `commandPalette.threads` open the palette with `>` or `@` typed, and a second press closes it. They have no default key; bind them in Settings > Keybindings. The palette also has "Search actions" and "Search threads", each with its own key and **Keybindings…** menu.
-- **Works on:** web, desktop. The prefix parser is `forkCommandPaletteFilter.ts`.
-- **Limits:** inside a submenu, `@` is plain text. The iPad palette of the mobile apps (`apps/mobile`, `apps/mobile-nitro`) knows only `>`.
+- **Works on:** web, desktop, and the hardware-keyboard palette of both mobile apps. The prefix parser is `packages/shared/src/forkPaletteQuery.ts`.
+- **Limits:** inside a web submenu, `@` is plain text. Mobile has no `commandPalette.actions` and `commandPalette.threads` keys, because its hardware keys are a fixed command set (`hardwareKeyboardCommands.ts`), not the keybinding config.
 
 ### Terminal threads
 

@@ -1,13 +1,15 @@
 import type { ForkKeybindingCommand } from "@t3tools/contracts";
+import {
+  COMMAND_PALETTE_FILTER_PREFIX,
+  type CommandPaletteQueryFilter,
+} from "@t3tools/shared/forkPaletteQuery";
 
-/**
- * Fork: palette query prefixes. `>` keeps only actions (upstream), `@` keeps only threads.
- * The `commandPalette.actions` and `commandPalette.threads` commands open the palette with one typed.
- */
-export type CommandPaletteQueryFilter = "actions" | "threads" | null;
+export {
+  type CommandPaletteQueryFilter,
+  parseCommandPaletteQuery,
+} from "@t3tools/shared/forkPaletteQuery";
 
-const PREFIX_BY_FILTER = { actions: ">", threads: "@" } as const;
-
+/** Fork: the `commandPalette.actions` and `commandPalette.threads` commands open the palette with `>` or `@` typed. */
 export const COMMAND_PALETTE_FILTER_COMMANDS = {
   "commandPalette.actions": "actions",
   "commandPalette.threads": "threads",
@@ -20,19 +22,5 @@ export const COMMAND_PALETTE_FILTER_COMMAND_IDS = Object.keys(
 ) as Array<keyof typeof COMMAND_PALETTE_FILTER_COMMANDS>;
 
 export function commandPaletteFilterPrefix(filter: Exclude<CommandPaletteQueryFilter, null>) {
-  return PREFIX_BY_FILTER[filter];
-}
-
-/** The active prefix filter and the query without its prefix. */
-export function parseCommandPaletteQuery(query: string): {
-  readonly filter: CommandPaletteQueryFilter;
-  readonly search: string;
-} {
-  if (query.startsWith(PREFIX_BY_FILTER.actions)) {
-    return { filter: "actions", search: query.slice(1) };
-  }
-  if (query.startsWith(PREFIX_BY_FILTER.threads)) {
-    return { filter: "threads", search: query.slice(1) };
-  }
-  return { filter: null, search: query };
+  return COMMAND_PALETTE_FILTER_PREFIX[filter];
 }
