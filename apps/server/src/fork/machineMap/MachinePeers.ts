@@ -4,6 +4,8 @@
  * (`/<cardId>/<path>` on `link.sock`), which adds this machine's token. Upstream `PeerLinks` and
  * `PeerMcpClient` run over the links. Commands on B go through kitshn instead (`kitshn run`).
  */
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- PKCE needs a sync S256 hash of the verifier.
+import * as NodeCrypto from "node:crypto";
 import * as NodeModule from "node:module";
 
 import {
@@ -285,8 +287,20 @@ const make = Effect.gen(function* () {
   const selfLabel = grants.machine.pipe(Effect.map((machine) => machineLabel(machine?.name)));
 
   const pair = Effect.fn("MachinePeers.pair")(function* (target: LinkTarget) {
+    // Only this verifier can spend the code, so a copy of it is useless. Older peers ignore it.
+    const verifier =
+      identities.get(target.machine.id)?.capabilities.pairingExchangeChallenge === true
+        ? NodeCrypto.randomBytes(32).toString("base64url")
+        : undefined;
     const credential = yield* HttpClientRequest.post(
       `${target.origin}/api/auth/cloudflare-access/pairing-credential`,
+      verifier === undefined
+        ? {}
+        : {
+            urlParams: {
+              code_challenge: NodeCrypto.createHash("sha256").update(verifier).digest("base64url"),
+            },
+          },
     ).pipe(
       viaProxy,
       Effect.flatMap(HttpClientResponse.filterStatusOk),
@@ -301,6 +315,7 @@ const make = Effect.gen(function* () {
         requested_token_type: AuthAccessTokenType,
         client_label: yield* selfLabel,
         client_device_type: "bot",
+        ...(verifier === undefined ? {} : { code_verifier: verifier }),
       }),
       viaProxy,
       Effect.flatMap(HttpClientResponse.filterStatusOk),

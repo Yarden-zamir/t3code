@@ -306,11 +306,7 @@ export const layerWithLinkState = <E = never>(
             // RFC 7009 §2.2: an unknown or already revoked token gets the same 200 as a revoked one.
             if (payload.token === undefined) return;
             const token = Redacted.value(payload.token);
-            if (
-              apps &&
-              (token.startsWith(KitshnMcp.ACCESS_PREFIX) ||
-                token.startsWith(KitshnMcp.REFRESH_PREFIX))
-            )
+            if (apps && (KitshnMcp.isAppAccessToken(token) || KitshnMcp.isAppRefreshToken(token)))
               return yield* apps.revoke(token).pipe(Effect.orDie);
             yield* environmentAuth.revokeMcpClientToken(token).pipe(Effect.orDie);
           }),

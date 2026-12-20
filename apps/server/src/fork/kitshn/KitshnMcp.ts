@@ -2,6 +2,8 @@ import {
   AuthMcpTokenError,
   AuthMcpTokenUnavailable,
   AuthSessionId,
+  KITSHN_APP_ACCESS_TOKEN_PREFIX,
+  KITSHN_APP_REFRESH_TOKEN_PREFIX,
   mcpClientScopes,
   type AuthMcpTokenRequest,
   type RuntimeMode,
@@ -43,8 +45,15 @@ const CONTINUE = "/oauth/mcp/kitshn-continue";
 const BROWSER_TTL = 10 * 60_000;
 const ACCESS_TTL = 15 * 60_000;
 export const CODE_PREFIX = "kcode.";
-export const ACCESS_PREFIX = "kaccess.";
-export const REFRESH_PREFIX = "krefresh.";
+const ACCESS_PREFIX = KITSHN_APP_ACCESS_TOKEN_PREFIX;
+const REFRESH_PREFIX = KITSHN_APP_REFRESH_TOKEN_PREFIX;
+// Tokens issued before the full-word prefixes; they stay valid until they expire or rotate.
+const LEGACY_ACCESS_PREFIX = "kaccess.";
+const LEGACY_REFRESH_PREFIX = "krefresh.";
+export const isAppAccessToken = (token: string) =>
+  token.startsWith(ACCESS_PREFIX) || token.startsWith(LEGACY_ACCESS_PREFIX);
+export const isAppRefreshToken = (token: string) =>
+  token.startsWith(REFRESH_PREFIX) || token.startsWith(LEGACY_REFRESH_PREFIX);
 const cookieName = (id: string) => "__Host-t3-mcp-" + id;
 
 const binding = {
@@ -166,9 +175,13 @@ const make = Effect.gen(function* () {
   const signer = yield* PayloadSigner.make("kitshn-mcp-refresh");
   // Signed family membership lets us detect reuse without keeping every old digest.
   const refreshFamily = Effect.fn("KitshnMcp.refreshFamily")(function* (raw: string) {
-    const [prefix, id, nonce, signature, extra] = raw.split(".");
-    if (prefix + "." !== REFRESH_PREFIX || !id || !nonce || !signature || extra !== undefined)
-      return;
+    const body = raw.startsWith(REFRESH_PREFIX)
+      ? raw.slice(REFRESH_PREFIX.length)
+      : raw.startsWith(LEGACY_REFRESH_PREFIX)
+        ? raw.slice(LEGACY_REFRESH_PREFIX.length)
+        : undefined;
+    const [id, nonce, signature, extra] = body?.split(".") ?? [];
+    if (!id || !nonce || !signature || extra !== undefined) return;
     if (yield* signer.verify(id + "." + nonce, signature)) return id;
   });
   const lock = yield* Semaphore.make(1);

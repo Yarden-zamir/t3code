@@ -53,7 +53,7 @@ const toolCall = (
   },
 });
 
-it.effect("stores a preview tool call with its URL token hidden, and other tools unchanged", () =>
+it.effect("stores T3 credentials and preview URL tokens hidden, and other tools unchanged", () =>
   Effect.gen(function* () {
     const sink = yield* EventSink.EventSinkV2;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
@@ -61,11 +61,13 @@ it.effect("stores a preview tool call with its URL token hidden, and other tools
     // A fake token: the real one never enters a test.
     const pairingUrl = "http://127.0.0.1:5733/pair#token=fake-dev-token";
     const docsUrl = "https://docs.example.test/oauth?code=x";
+    const printed = "http://peer/?c=t3code-pairing-credential-FAKE2345FAKE";
 
-    const [preview, other] = yield* sink.write({
+    const [preview, other, shell] = yield* sink.write({
       events: [
         toolCall("preview-open", "mcp__t3-code__preview_open", pairingUrl, now),
         toolCall("web-fetch", "WebFetch", docsUrl, now),
+        toolCall("shell", "Bash", printed, now),
       ],
     });
 
@@ -84,6 +86,14 @@ it.effect("stores a preview tool call with its URL token hidden, and other tools
     for (const item of [other?.event.payload, persistedOther]) {
       assert.include(JSON.stringify(item), "?code=x");
       assert.notInclude(JSON.stringify(item), "REDACTED");
+    }
+    const persistedShell = yield* projections.getTurnItem({
+      threadId,
+      itemId: TurnItemId.make("item:shell"),
+    });
+    for (const item of [shell?.event.payload, persistedShell]) {
+      assert.notInclude(JSON.stringify(item), "FAKE2345FAKE");
+      assert.include(JSON.stringify(item), "t3code-pairing-credential-REDACTED");
     }
   }).pipe(Effect.provide(layerTest)),
 );

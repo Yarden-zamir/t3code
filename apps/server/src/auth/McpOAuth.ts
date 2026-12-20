@@ -545,7 +545,7 @@ const make = Effect.gen(function* () {
         kitshnMcp &&
         ((token.grant_type === "refresh_token" &&
           ((token.refresh_token &&
-            Redacted.value(token.refresh_token).startsWith(KitshnMcp.REFRESH_PREFIX)) ||
+            KitshnMcp.isAppRefreshToken(Redacted.value(token.refresh_token))) ||
             (yield* kitshnMcp.enabled(urls.issuer)))) ||
           (token.grant_type === "authorization_code" &&
             token.code &&
@@ -669,7 +669,7 @@ export const layerMcpClientAuthenticator = Layer.effect(
       const invalid = new EnvironmentAuth.ServerAuthInvalidCredentialError({
         diagnostic: "This app connection is unavailable.",
       });
-      if (token.startsWith(KitshnMcp.ACCESS_PREFIX)) {
+      if (KitshnMcp.isAppAccessToken(token)) {
         const client = yield* (
           apps?.authenticate(token, requestUrls(request).issuer) ?? Effect.undefined
         );

@@ -1,4 +1,4 @@
-import { ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import { ACCESS_TOKEN_PREFIX, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
@@ -82,7 +82,8 @@ const DEFAULT_LIVENESS_WINDOW_MS = 24 * 60 * 60 * 1_000;
 const bytesToHex = (bytes: Uint8Array): string =>
   Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 
-const tokenFromBytes = (bytes: Uint8Array): string => Buffer.from(bytes).toString("base64url");
+const tokenFromBytes = (bytes: Uint8Array): string =>
+  ACCESS_TOKEN_PREFIX + Buffer.from(bytes).toString("base64url");
 
 // The larger elapsed reading wins: stepping the wall clock back cannot extend a token,
 // and wall time that passes while the host sleeps still counts.

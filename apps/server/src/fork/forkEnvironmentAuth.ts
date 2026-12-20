@@ -9,6 +9,9 @@ import {
   MachineId,
   machineSessionSubject,
 } from "@t3tools/contracts";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- PKCE needs a sync S256 hash of the verifier.
+import * as NodeCrypto from "node:crypto";
+
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -20,6 +23,7 @@ import { machineLabel } from "./kitshn/displayName.ts";
 import { appLevel, appLevelScopes } from "./kitshn/kitshnGrantRules.ts";
 import {
   type AccessVisitor,
+  isGrantSubject,
   KitshnGrants,
   KITSHN_SESSION_SUBJECT_PREFIX,
 } from "./kitshn/KitshnGrants.ts";
@@ -42,7 +46,47 @@ export const withPeerOrigins = (
  */
 export type IssueCloudflareAccessPairingCredential = (
   request: HttpServerRequest.HttpServerRequest,
+  /** An S256 PKCE challenge: then only its verifier can spend the code. */
+  codeChallenge?: string,
 ) => Effect.Effect<AuthPairingCredentialResult | undefined, ServerAuthInternalError>;
+
+/**
+ * A PKCE challenge lives in the pairing link's `proof_key_thumbprint`, whose spend compares it
+ * like a DPoP thumbprint. The `pkce:` prefix keeps it apart from real thumbprints.
+ */
+const pkceBindingKey = (challenge: string) => `pkce:${challenge}`;
+
+export interface ExchangeBinding {
+  readonly request: HttpServerRequest.HttpServerRequest;
+  readonly codeVerifier?: string;
+}
+
+/** The binding key a `code_verifier` proves (RFC 7636 S256). */
+export const pkceBindingKeyOfVerifier = (verifier: string) =>
+  pkceBindingKey(NodeCrypto.createHash("sha256").update(verifier).digest("base64url"));
+
+/** The session subject an Access pairing credential gets for this visitor. */
+const visitorSessionSubject = ({ subject }: AccessVisitor) =>
+  subject.type === "machine"
+    ? machineSessionSubject(MachineId.make(subject.id))
+    : `${KITSHN_SESSION_SUBJECT_PREFIX}${subject.type}:${subject.id}`;
+
+/**
+ * A pairing credential minted for a kitshn visitor is spent only by a request from that same
+ * visitor, so a code copied out of a transcript is useless elsewhere. Other credentials pass.
+ */
+export const accessExchangeSubjectGuard = (
+  grants: Grants,
+  request: HttpServerRequest.HttpServerRequest,
+): Effect.Effect<(subject: string) => boolean> =>
+  Option.isNone(grants)
+    ? Effect.succeed((subject) => !isGrantSubject(subject))
+    : grants.value.visitor(request).pipe(
+        Effect.map((result) => {
+          const own = result._tag === "visitor" ? visitorSessionSubject(result.visitor) : null;
+          return (subject: string) => !isGrantSubject(subject) || subject === own;
+        }),
+      );
 
 export const makeIssueCloudflareAccessPairingCredential = (input: {
   readonly kitshnGrants: Grants;
@@ -51,6 +95,7 @@ export const makeIssueCloudflareAccessPairingCredential = (input: {
     readonly subject: string;
     readonly label?: string;
     readonly ttl: Duration.Duration;
+    readonly proofKeyThumbprint?: string;
   }) => Effect.Effect<
     AuthPairingCredentialResult,
     ServerAuthInternalError | ManagedPolicyRefusedError
@@ -60,22 +105,21 @@ export const makeIssueCloudflareAccessPairingCredential = (input: {
 
   const kitshnCredential = Effect.fn("EnvironmentAuth.kitshnCredential")(function* (
     visitor: AccessVisitor,
+    codeChallenge: string | undefined,
   ) {
     const level = appLevel(visitor.levels);
     if (level === null) return undefined;
     const { subject } = visitor;
     return yield* issuePairingCredentialForSubject({
       scopes: appLevelScopes(level),
+      subject: visitorSessionSubject(visitor),
       ...(subject.type === "machine"
-        ? {
-            subject: machineSessionSubject(MachineId.make(subject.id)),
-            label: machineLabel(subject.name),
-          }
+        ? { label: machineLabel(subject.name) }
         : {
-            subject: `${KITSHN_SESSION_SUBJECT_PREFIX}${subject.type}:${subject.id}`,
             label: `kitshn ${subject.name ?? (subject.type === "device" ? "device" : "member")}`,
           }),
       ttl: Duration.minutes(2),
+      ...(codeChallenge === undefined ? {} : { proofKeyThumbprint: pkceBindingKey(codeChallenge) }),
     }).pipe(
       // A managed policy without remote clients has no Access login.
       Effect.catchTags({
@@ -84,12 +128,14 @@ export const makeIssueCloudflareAccessPairingCredential = (input: {
     );
   });
 
-  return (request) =>
+  return (request, codeChallenge) =>
     Option.isNone(kitshnGrants)
       ? Effect.undefined
       : kitshnGrants.value.visitor(request).pipe(
           Effect.flatMap((result) =>
-            result._tag === "visitor" ? kitshnCredential(result.visitor) : Effect.undefined,
+            result._tag === "visitor"
+              ? kitshnCredential(result.visitor, codeChallenge)
+              : Effect.undefined,
           ),
           Effect.withSpan("EnvironmentAuth.issueCloudflareAccessPairingCredential"),
         );
