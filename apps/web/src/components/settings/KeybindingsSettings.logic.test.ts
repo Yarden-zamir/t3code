@@ -49,10 +49,13 @@ describe("KeybindingsSettings.logic", () => {
       ]),
       "Linux x86_64",
     );
-    const always = filterKeybindingRows(rows, "always", undefined, "Linux x86_64");
+    const always = filterKeybindingRows(rows, { query: "always", platform: "Linux x86_64" });
     expect(always.map((row) => row.command)).toContain("commandPalette.toggle");
     expect(always.map((row) => row.command)).not.toContain("chat.new");
-    expect(always.some((row) => row.isUnassigned)).toBe(false);
+    // Fork: approval.alwaysAllow matches by its own name.
+    expect(always.filter((row) => row.isUnassigned).map((row) => row.command)).toEqual([
+      "approval.alwaysAllow",
+    ]);
   });
 
   it("finds an accented label from an unaccented or decomposed query", () => {
