@@ -53,6 +53,29 @@ describe("serverSettings helpers", () => {
     });
   });
 
+  it("sets one background network kind on the server's own record, so quick switches keep each other", () => {
+    const kind = (contact: "telemetry" | "kitshn", blocked: boolean) => ({
+      setBackgroundNetworkKind: { contact, blocked },
+    });
+    // Telemetry on, then off again, then kitshn off: each switch the client sent before the
+    // server's settings came back. The last one carries no telemetry choice of its own.
+    const settled = [
+      kind("telemetry", false),
+      kind("telemetry", true),
+      kind("kitshn", true),
+    ].reduce(applyServerSettingsPatch, DEFAULT_SERVER_SETTINGS);
+    expect(settled.backgroundNetworkOverrides).toEqual({
+      appUpdates: "allow",
+      providerUpdates: "allow",
+    });
+    // Another environment keeps its own other kinds: the switch names one kind only.
+    const other = applyServerSettingsPatch(
+      { ...DEFAULT_SERVER_SETTINGS, backgroundNetworkOverrides: { telemetry: "allow" } },
+      kind("kitshn", false),
+    );
+    expect(other.backgroundNetworkOverrides).toEqual({ telemetry: "allow", kitshn: "allow" });
+  });
+
   it("replaces background network overrides whole, so a removed override stays removed", () => {
     const saved = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
       backgroundNetworkOverrides: { kitshn: "allow", telemetry: "block" },

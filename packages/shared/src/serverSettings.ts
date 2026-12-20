@@ -1,6 +1,7 @@
 import type { ModelPreferences } from "@t3tools/contracts/settings";
 import {
   allowsBackgroundNetwork,
+  backgroundNetworkOverridesWith,
   type BackgroundNetworkContact,
   codexMcpToolApprovalKey,
   DEFAULT_MODEL_BY_PROVIDER,
@@ -88,6 +89,23 @@ export function persistedAllowsBackgroundNetwork(
 ): boolean {
   const settings = raw === undefined ? Option.none() : decodeBackgroundNetworkSettingsJson(raw);
   return Option.isSome(settings) && allowsBackgroundNetwork(settings.value, contact, policy);
+}
+
+/** Fork: the background network overrides a patch sets, a whole record and then one kind. */
+function forkBackgroundNetworkPatch(
+  next: Pick<ServerSettings, "blockBackgroundNetwork" | "backgroundNetworkOverrides">,
+  overrides: ServerSettingsPatch["backgroundNetworkOverrides"],
+  kind: ServerSettingsPatch["setBackgroundNetworkKind"],
+): Partial<Pick<ServerSettings, "backgroundNetworkOverrides">> {
+  if (kind === undefined)
+    return overrides === undefined ? {} : { backgroundNetworkOverrides: overrides };
+  const base = {
+    blockBackgroundNetwork: next.blockBackgroundNetwork,
+    backgroundNetworkOverrides: overrides ?? next.backgroundNetworkOverrides,
+  };
+  return {
+    backgroundNetworkOverrides: backgroundNetworkOverridesWith(base, kind.contact, kind.blocked),
+  };
 }
 
 /** Fork: provider update checks run only when both upstream's switch and the fork guard allow them. */
@@ -506,6 +524,7 @@ export function applyServerSettingsPatch(
     // Fork: replaced whole, so deleted tabs and assignments do not come back.
     sidebarTabs: sidebarTabsPatch,
     backgroundNetworkOverrides: backgroundNetworkOverridesPatch,
+    setBackgroundNetworkKind,
     pinnedMessages: pinnedMessagesPatch,
     projectAgentBrowserAccessOverrides: _legacyBrowserAccess,
     projectAutoPullOverrides: _legacyAutoPull,
@@ -627,9 +646,7 @@ export function applyServerSettingsPatch(
       ? {}
       : { threadCardLayouts: { ...current.threadCardLayouts, ...threadCardLayoutsPatch } }),
     ...(sidebarTabsPatch === undefined ? {} : { sidebarTabs: sidebarTabsPatch }),
-    ...(backgroundNetworkOverridesPatch === undefined
-      ? {}
-      : { backgroundNetworkOverrides: backgroundNetworkOverridesPatch }),
+    ...forkBackgroundNetworkPatch(next, backgroundNetworkOverridesPatch, setBackgroundNetworkKind),
     ...(pinnedMessagesPatch === undefined
       ? {}
       : { pinnedMessages: applyMessagePinsPatch(current.pinnedMessages, pinnedMessagesPatch) }),

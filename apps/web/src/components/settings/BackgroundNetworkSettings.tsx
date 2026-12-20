@@ -71,7 +71,7 @@ export function BackgroundNetworkContactRows({
   readonly settings: BackgroundNetworkSettings;
   readonly blockingOrganization: (contact: BackgroundNetworkContact) => string | undefined;
   readonly disabled: boolean;
-  readonly onChange: (overrides: BackgroundNetworkOverrides) => void;
+  readonly onChange: (contact: BackgroundNetworkContact, blocked: boolean) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -102,9 +102,7 @@ export function BackgroundNetworkContactRows({
         <Switch
           checked={allowed}
           disabled={disabled || organization !== undefined}
-          onCheckedChange={(checked) =>
-            onChange(backgroundNetworkOverridesWith(settings, contact, !checked))
-          }
+          onCheckedChange={(checked) => onChange(contact, !checked)}
           aria-label={gt`Allow ${{ label }}`}
         />
       </label>
@@ -162,7 +160,16 @@ export function BackgroundNetworkSettingsRow() {
           settings={settings}
           blockingOrganization={(contact) => blockingPolicy(contact)?.organization}
           disabled={mixed}
-          onChange={(backgroundNetworkOverrides) => updateSettings({ backgroundNetworkOverrides })}
+          // Optimistic pending saves apply first, so the record builds on a quick earlier switch.
+          onChange={(contact, blocked) =>
+            updateSettings({
+              backgroundNetworkOverrides: backgroundNetworkOverridesWith(
+                settings,
+                contact,
+                blocked,
+              ),
+            })
+          }
         />
       </AdvancedSettings>
     </SettingsRow>
@@ -184,6 +191,8 @@ export function BackgroundNetworkBlockedNotice({
   const updateSettings = useUpdateScopedSettings();
   const policy = useBlockingPolicy()(contact);
   const controlled = useBackgroundNetworkControl();
+  // Allow writes one record to every selected server, so it waits for them to agree.
+  const mixed = useScopedSettingsMixed([...SETTING_KEYS]);
   if (!controlled || allowsBackgroundNetwork(settings, contact, policy)) return null;
   if (policy !== undefined) {
     return (
@@ -200,6 +209,7 @@ export function BackgroundNetworkBlockedNotice({
       <Button
         size="compact"
         variant="outline"
+        disabled={mixed}
         onClick={() =>
           updateSettings({
             backgroundNetworkOverrides: backgroundNetworkOverridesWith(settings, contact, false),

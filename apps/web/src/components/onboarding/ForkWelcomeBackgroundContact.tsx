@@ -1,22 +1,17 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   AuthSettingsWriteScope,
-  type BackgroundNetworkOverrides,
   backgroundNetworkPolicyBlock,
   type EnvironmentId,
 } from "@t3tools/contracts";
-import {
-  backgroundNetworkControlSettings,
-  pendingBackgroundNetworkOverrides,
-} from "@t3tools/client-runtime/fork/backgroundNetwork";
+import { backgroundNetworkControlSettings } from "@t3tools/client-runtime/fork/backgroundNetwork";
 import { T, useGT } from "gt-react";
-import { useState } from "react";
 
-import { useUpdateEnvironmentSettings } from "../../hooks/useSettings";
 import { PRIVACY_POLICY_URL } from "../../legalLinks";
 import { useManagedPolicy } from "../../state/managedPolicy";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { BackgroundNetworkContactRows } from "../settings/BackgroundNetworkSettings";
 
 /**
@@ -32,17 +27,11 @@ export function ForkWelcomeBackgroundContact({
   const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
   const policy = useManagedPolicy(environmentId);
   const canWrite = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
-  const updateSettings = useUpdateEnvironmentSettings(environmentId);
-  const [written, setWritten] = useState<BackgroundNetworkOverrides | null>(null);
-  const controlled = backgroundNetworkControlSettings(config);
-  if (controlled === null) return null;
-  const overrides = pendingBackgroundNetworkOverrides(
-    controlled.backgroundNetworkOverrides,
-    written,
-  );
-  // The server's settings show the last write, so later changes come from the server again.
-  if (written !== null && overrides !== written) setWritten(null);
-  const settings = { ...controlled, backgroundNetworkOverrides: overrides };
+  const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
+    label: "welcome background contact",
+  });
+  const settings = backgroundNetworkControlSettings(config);
+  if (settings === null) return null;
 
   return (
     <section
@@ -72,10 +61,14 @@ export function ForkWelcomeBackgroundContact({
             settings={settings}
             blockingOrganization={(contact) => backgroundNetworkPolicyBlock(policy, contact)}
             disabled={!canWrite}
-            onChange={(backgroundNetworkOverrides) => {
-              setWritten(backgroundNetworkOverrides);
-              updateSettings({ backgroundNetworkOverrides }, { onFailed: () => setWritten(null) });
-            }}
+            // One kind per write, applied to the server's own settings: quick switches never
+            // build on a record the server has not sent back yet.
+            onChange={(contact, blocked) =>
+              void updateSettings({
+                environmentId,
+                input: { patch: { setBackgroundNetworkKind: { contact, blocked } } },
+              })
+            }
           />
         </div>
       </div>

@@ -673,6 +673,13 @@ export const ForkServerSettingsPatchFields = {
   blockBackgroundNetwork: Schema.optionalKey(Schema.Boolean),
   /** Replaces the saved overrides whole, so a removed override does not come back. */
   backgroundNetworkOverrides: Schema.optionalKey(BackgroundNetworkOverrides),
+  /**
+   * Blocks or allows one kind against the settings the server holds when it applies the patch, so
+   * two quick switches cannot undo each other. Applied after `backgroundNetworkOverrides`.
+   */
+  setBackgroundNetworkKind: Schema.optionalKey(
+    Schema.Struct({ contact: BackgroundNetworkContact, blocked: Schema.Boolean }),
+  ),
   kitshnMcpOAuthAddress: Schema.optionalKey(Schema.Boolean),
   globalScripts: Schema.optionalKey(Schema.Array(ProjectScript)),
   pinnedGlobalScriptIds: Schema.optionalKey(Schema.Array(TrimmedNonEmptyString)),
