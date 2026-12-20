@@ -158,7 +158,7 @@ export function ProjectFaviconPickerDialog(props: {
                   : []
               }
               highlightedItemValue={activeItemValue}
-              isActionsOnly={false}
+              queryFilter={null}
               keybindings={keybindings}
               onExecuteItem={(item) => {
                 if (item.kind !== "action" || result.isPending) return;
