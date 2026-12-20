@@ -41,6 +41,23 @@ describe("KeybindingsSettings.logic", () => {
     expect(unassigned.map((row) => row.command)).not.toContain("chat.new");
   });
 
+  it("finds shortcuts with no condition by their Always label", () => {
+    const rows = buildKeybindingRows(
+      compileResolvedKeybindingsConfig([
+        { command: "commandPalette.toggle", key: "mod+k" },
+        { command: "chat.new", key: "mod+shift+o", when: "terminalFocus" },
+      ]),
+      "Linux x86_64",
+    );
+    const always = filterKeybindingRows(rows, { query: "always", platform: "Linux x86_64" });
+    expect(always.map((row) => row.command)).toContain("commandPalette.toggle");
+    expect(always.map((row) => row.command)).not.toContain("chat.new");
+    // Fork: approval.alwaysAllow matches by its own name.
+    expect(always.filter((row) => row.isUnassigned).map((row) => row.command)).toEqual([
+      "approval.alwaysAllow",
+    ]);
+  });
+
   it("finds an accented label from an unaccented or decomposed query", () => {
     const rows = buildKeybindingRows(
       compileResolvedKeybindingsConfig([{ command: "chat.new", key: "mod+shift+o" }]),

@@ -147,7 +147,7 @@ it.effect("keeps a merged thread unsettled while its background command runs", (
             Queue.offer(candidateReads, undefined).pipe(Effect.as([waiting, idle])),
         }),
         Layer.mock(Orchestrator.OrchestratorV2)({
-          streamDomainEvents: Stream.never as Stream.Stream<OrchestrationV2DomainEvent>,
+          streamReactorEvents: () => Stream.never as Stream.Stream<OrchestrationV2DomainEvent>,
           dispatch: (command) =>
             command.type === "thread.auto-settle"
               ? Ref.update(commands, (recorded) => [...recorded, command]).pipe(
@@ -241,7 +241,9 @@ it.effect("keeps the shell of a terminal thread open when it settles", () =>
           getSettlementCandidates: () => Effect.succeed([]),
           getThread: () => Effect.succeed(thread),
         }),
-        Layer.mock(Orchestrator.OrchestratorV2)({ streamDomainEvents: Stream.make(settled) }),
+        Layer.mock(Orchestrator.OrchestratorV2)({
+          streamReactorEvents: () => Stream.make(settled),
+        }),
         Layer.mock(TerminalManager.TerminalManager)({
           closeOnSettle: (input) => Queue.offer(closedIdle, input),
         }),

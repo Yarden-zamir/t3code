@@ -33,7 +33,7 @@ export {
   type ComposerTrigger,
   type ComposerTriggerKind,
 } from "@t3tools/shared/composerTrigger";
-export type ComposerSlashCommand = "model" | "side" | "btw" | "clear" | "fork";
+export type ComposerSlashCommand = "model" | "secret" | "side" | "btw" | "clear" | "fork";
 /** Fork: `nextUnread` sends like `background` on a thread, then opens the next unread thread. */
 export type ComposerSubmissionIntent =
   | "foreground"
