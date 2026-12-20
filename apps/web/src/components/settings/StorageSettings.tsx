@@ -37,6 +37,8 @@ import {
 } from "../ui/number-field";
 import { SettingResetButton, SettingsRow, SettingsSection } from "./settingsLayout";
 import { DatabaseStorageNotice } from "./DatabaseStorageNotice";
+import { hasToolOutputRetentionRules } from "./forkHistoryRetention";
+import { ForkSettingsSlot } from "./ForkSettingsSlot";
 import {
   ForkWorktreeArtifactBreakdown,
   forkArtifactReclamationSummary,
@@ -119,16 +121,19 @@ export function WorktreesDirectoryRow() {
 
 type SaveOptions = Parameters<ReturnType<typeof useUpdateScopedSettings>>[1];
 
-function RetentionControl({
+export function RetentionControl({
   label,
   value,
   onChange,
   minimum = 1,
+  enableDays = 8,
 }: {
   label: string;
   value: number | null;
   onChange: (value: number | null, onFailed: () => void) => void;
   minimum?: number;
+  /** Fork: the age a switched-on rule starts with. */
+  enableDays?: number;
 }) {
   const gt = useGT();
   const [draft, setDraft] = useState(value);
@@ -297,7 +302,7 @@ function RetentionControl({
         onMouseDown={(event) => event.preventDefault()}
         onCheckedChange={(enabled) => {
           if (enabled) {
-            setDraft(8);
+            setDraft(enableDays);
             setEnabling("draft");
           } else switchOff();
         }}
@@ -481,6 +486,7 @@ function CleanupSection() {
       rules.worktreeOnDelete ||
       rules.worktreeUnchanged;
     return (
+      hasToolOutputRetentionRules(environment) ||
       settings.storageCleanup.browserArtifactsAfterDays !== null ||
       settings.storageCleanup.logsAfterDays !== null ||
       enabled(resolveWorktreeCleanup(settings, null)) ||
@@ -993,6 +999,7 @@ export function StorageCleanupSections() {
           />
         </AnimatedHeight>
       </SettingsSection>
+      <ForkSettingsSlot place="maintenance-history" />
       <CleanupSection />
       {databaseStorageNotice}
     </>

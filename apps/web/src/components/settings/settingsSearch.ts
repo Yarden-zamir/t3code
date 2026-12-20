@@ -344,6 +344,7 @@ export const SETTINGS_SEARCH_ITEMS = [
       ),
     ],
   },
+  ...ForkSearch.HISTORY_RETENTION_ITEMS,
   {
     id: "project-defaults",
     title: msg("Project defaults and overrides"),

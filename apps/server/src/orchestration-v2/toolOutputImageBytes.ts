@@ -129,3 +129,8 @@ export function stripUnservedToolOutputImageBytes(
   );
   return output === item.output ? item : { ...item, output };
 }
+
+/** Fork: removes every inline image body, served or not, leaving its decoded size. */
+export function stripAllToolOutputImageBytes(output: unknown): unknown {
+  return strip(output, undefined, { output, served: [] }, 0);
+}

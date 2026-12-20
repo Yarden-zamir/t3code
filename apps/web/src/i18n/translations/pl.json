@@ -22584,6 +22584,16 @@
     ["idleMinutes"],
     " min bezczynności"
   ],
+  "4d2215375e5947dd": ["Nie udało się zastosować przechowywania wyników narzędzi: ", ["failure"]],
+  "899eb7c403fff024": [
+    "Wyniki narzędzi: skrócone ",
+    ["truncated"],
+    ", wyczyszczone ",
+    ["cleared"],
+    ", usunięto ",
+    ["size"],
+    " z bazy danych."
+  ],
   "d0e96f3fe761fab8": "Niestandardowy punkt końcowy API",
   "8666717172688da8": "Sprawdzanie statusu dostawcy",
   "e855a298a345f695": "Oczekiwanie, aż serwer zgłosi szczegóły instalacji i uwierzytelnienia.",
@@ -25665,6 +25675,16 @@
   "40727aff3c7f4dc4": "Hide settings",
   "c86cbdf8889a91b9": "Configure",
   "7b8abfef46d5f246": "Configure attached browser extensions. Changes sync immediately to connected extensions.",
+  "af694194896f5c0f": "Zachowuje krótki podgląd wyników poleceń i narzędzi, gdy ich tura zakończyła się tyle dni temu. Osadzone obrazy są usuwane. Wiadomości i trwająca praca nigdy się nie zmieniają.",
+  "8490cd9bc72c6475": "Przywróć domyślne skracanie starych wyników narzędzi",
+  "c3b8955772668f82": "Skracaj stare wyniki narzędzi",
+  "3cf72dee3e0bae4c": "Czyści wyniki, zanim zostałyby skrócone.",
+  "df5b886bf9ff5100": "Zastępuje wyniki poleceń i narzędzi krótką notatką, gdy ich tura zakończyła się tyle dni temu. Krótkie wyniki zostają.",
+  "86d38a30849bd501": "Przywróć domyślne czyszczenie starych wyników narzędzi",
+  "a326b75131032376": "Czyść stare wyniki narzędzi",
+  "249cd30466603dfd": "Usuwa dane o użyciu starsze niż tyle dni. Wyłączone zachowuje całą historię użycia.",
+  "c46eac71180fbd86": "Przywróć domyślne przechowywanie historii użycia",
+  "85707ec9cf8429b7": "Przechowuj historię użycia",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [
     "Your current session cannot grant",

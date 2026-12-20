@@ -21126,6 +21126,16 @@
     ["idleMinutes"],
     " Min. Leerlauf"
   ],
+  "4d2215375e5947dd": ["Aufbewahrung der Tool-Ausgaben fehlgeschlagen: ", ["failure"]],
+  "899eb7c403fff024": [
+    "Tool-Ausgaben: ",
+    ["truncated"],
+    " gekürzt, ",
+    ["cleared"],
+    " geleert, ",
+    ["size"],
+    " aus der Datenbank entfernt."
+  ],
   "d0e96f3fe761fab8": "Eigener API-Endpunkt",
   "8666717172688da8": "Anbieterstatus wird geprüft",
   "e855a298a345f695": "Warte darauf, dass der Server Installations- und Authentifizierungsdetails meldet.",
@@ -24041,6 +24051,16 @@
   "40727aff3c7f4dc4": "Hide settings",
   "c86cbdf8889a91b9": "Configure",
   "7b8abfef46d5f246": "Configure attached browser extensions. Changes sync immediately to connected extensions.",
+  "af694194896f5c0f": "Behält eine kurze Vorschau der Befehls- und Tool-Ausgaben, sobald ihr Turn vor so vielen Tagen endete. Eingebettete Bilder werden entfernt. Nachrichten und laufende Arbeit bleiben unverändert.",
+  "8490cd9bc72c6475": "Alte Tool-Ausgaben kürzen auf Standard zurücksetzen",
+  "c3b8955772668f82": "Alte Tool-Ausgaben kürzen",
+  "3cf72dee3e0bae4c": "Leert Ausgaben, bevor sie gekürzt würden.",
+  "df5b886bf9ff5100": "Ersetzt Befehls- und Tool-Ausgaben durch einen kurzen Hinweis, sobald ihr Turn vor so vielen Tagen endete. Kurze Ausgaben bleiben erhalten.",
+  "86d38a30849bd501": "Alte Tool-Ausgaben leeren auf Standard zurücksetzen",
+  "a326b75131032376": "Alte Tool-Ausgaben leeren",
+  "249cd30466603dfd": "Löscht Nutzungsdaten, die älter als so viele Tage sind. Aus behält den gesamten Nutzungsverlauf.",
+  "c46eac71180fbd86": "Nutzungsverlauf behalten auf Standard zurücksetzen",
+  "85707ec9cf8429b7": "Nutzungsverlauf behalten",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [
     "Your current session cannot grant",

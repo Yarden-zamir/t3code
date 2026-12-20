@@ -19688,6 +19688,16 @@
     ["idleMinutes"],
     " 分钟后停止"
   ],
+  "4d2215375e5947dd": ["工具输出保留处理失败：", ["failure"]],
+  "899eb7c403fff024": [
+    "工具输出：已缩短 ",
+    ["truncated"],
+    " 项，已清除 ",
+    ["cleared"],
+    " 项，已从数据库移除 ",
+    ["size"],
+    "。"
+  ],
   "d0e96f3fe761fab8": "自定义 API 端点",
   "8666717172688da8": "正在检查提供方状态",
   "e855a298a345f695": "正在等待服务器返回安装和认证信息。",
@@ -22396,6 +22406,16 @@
   "40727aff3c7f4dc4": "Hide settings",
   "c86cbdf8889a91b9": "Configure",
   "7b8abfef46d5f246": "Configure attached browser extensions. Changes sync immediately to connected extensions.",
+  "af694194896f5c0f": "对于在这么多天前结束的轮次，命令和工具输出只保留简短预览。内嵌图片会被移除。消息和正在进行的工作永远不会被更改。",
+  "8490cd9bc72c6475": "将缩短旧工具输出重置为默认值",
+  "c3b8955772668f82": "缩短旧工具输出",
+  "3cf72dee3e0bae4c": "输出会在缩短之前被清除。",
+  "df5b886bf9ff5100": "对于在这么多天前结束的轮次，将命令和工具输出替换为简短说明。较短的输出会保留。",
+  "86d38a30849bd501": "将清除旧工具输出重置为默认值",
+  "a326b75131032376": "清除旧工具输出",
+  "249cd30466603dfd": "删除早于这么多天的使用记录。关闭时保留全部使用历史。",
+  "c46eac71180fbd86": "将保留使用历史重置为默认值",
+  "85707ec9cf8429b7": "保留使用历史",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [
     "Your current session cannot grant",

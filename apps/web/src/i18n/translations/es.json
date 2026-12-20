@@ -21049,6 +21049,16 @@
     ["idleMinutes"],
     " min de inactividad"
   ],
+  "4d2215375e5947dd": ["Falló la retención de salidas de herramientas: ", ["failure"]],
+  "899eb7c403fff024": [
+    "Salida de herramientas: ",
+    ["truncated"],
+    " acortadas, ",
+    ["cleared"],
+    " vaciadas, ",
+    ["size"],
+    " eliminados de la base de datos."
+  ],
   "d0e96f3fe761fab8": "Endpoint de API personalizado",
   "8666717172688da8": "Comprobando el estado del proveedor",
   "e855a298a345f695": "Esperando a que el servidor informe de los detalles de instalación y autenticación.",
@@ -23988,6 +23998,16 @@
   "40727aff3c7f4dc4": "Hide settings",
   "c86cbdf8889a91b9": "Configure",
   "7b8abfef46d5f246": "Configure attached browser extensions. Changes sync immediately to connected extensions.",
+  "af694194896f5c0f": "Conserva una vista previa breve de la salida de comandos y herramientas cuando su turno terminó hace esta cantidad de días. Se quitan las imágenes incrustadas. Los mensajes y el trabajo en curso nunca cambian.",
+  "8490cd9bc72c6475": "Restablecer acortar salida antigua de herramientas",
+  "c3b8955772668f82": "Acortar salida antigua de herramientas",
+  "3cf72dee3e0bae4c": "Vacía la salida antes de que se acorte.",
+  "df5b886bf9ff5100": "Reemplaza la salida de comandos y herramientas por una nota breve cuando su turno terminó hace esta cantidad de días. La salida corta se conserva.",
+  "86d38a30849bd501": "Restablecer vaciar salida antigua de herramientas",
+  "a326b75131032376": "Vaciar salida antigua de herramientas",
+  "249cd30466603dfd": "Elimina los registros de uso con más de esta cantidad de días. Desactivado conserva todo el historial de uso.",
+  "c46eac71180fbd86": "Restablecer conservar historial de uso",
+  "85707ec9cf8429b7": "Conservar historial de uso",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [
     "Your current session cannot grant",

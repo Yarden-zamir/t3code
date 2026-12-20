@@ -37,6 +37,8 @@ const FORK_PAGE_ROWS: Record<
   restoreWorktreesOnResume: "restore-worktrees-on-resume",
   autoSettleWaitsForBackgroundCommands: "auto-settle-waits-for-background-commands",
   worktreeArtifactsAfterDays: "worktree-artifact-eviction",
+  toolOutputTruncateAfterDays: "tool-output-retention",
+  toolOutputClearAfterDays: "tool-output-clear",
   inAppNotificationSeconds: "in-app-notification-seconds",
   inAppNotificationCompletions: "in-app-notification-completions",
   inAppNotificationAttentionStays: "in-app-notification-attention-stays",

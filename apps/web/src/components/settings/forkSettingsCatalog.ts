@@ -26,6 +26,11 @@ export const FORK_SETTING_PLACES = {
   },
   "threads-auto-settle": { to: "/settings/threads", section: "Auto-settle" },
   "maintenance-updates": { to: "/settings/maintenance", section: "Updates" },
+  "maintenance-history": {
+    to: "/settings/maintenance",
+    section: "History retention",
+    forkSection: true,
+  },
   "about-app": { to: "/settings/about", section: "App" },
   "appearance-interface": { to: "/settings/appearance", section: "Interface" },
   "appearance-thread-cards": {
@@ -174,6 +179,10 @@ const FORK_SETTING_GROUPS = [
       {
         ids: ["worktree-artifact-eviction"],
         place: "worktrees-creation",
+      },
+      {
+        ids: ["tool-output-retention", "tool-output-clear", "usage-history-retention"],
+        place: "maintenance-history",
       },
       { ids: ["sidebar-middle-click-settle"], place: "general-sidebar" },
       { ids: ["sidebar-tabs", "sidebar-tab-single-thread"], place: "general-sidebar" },

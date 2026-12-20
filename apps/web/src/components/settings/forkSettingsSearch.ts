@@ -60,6 +60,37 @@ export const WORKTREE_ITEMS = [
   },
 ] as const satisfies ReadonlyArray<SettingsSearchItem>;
 
+export const HISTORY_RETENTION_ITEMS = [
+  {
+    id: "tool-output-retention",
+    title: "Shorten old tool output",
+    to: "/settings/maintenance",
+    scope: "environment-defaults",
+    environmentOnly: true,
+    searchTerms: [
+      "storage database disk size history retention truncate shorten command tool output images preview days",
+    ],
+  },
+  {
+    id: "tool-output-clear",
+    title: "Clear old tool output",
+    to: "/settings/maintenance",
+    scope: "environment-defaults",
+    environmentOnly: true,
+    searchTerms: [
+      "storage database disk size history retention delete clear prune command tool output days",
+    ],
+  },
+  {
+    id: "usage-history-retention",
+    title: "Keep usage history",
+    to: "/settings/maintenance",
+    scope: "environment-defaults",
+    environmentOnly: true,
+    searchTerms: ["storage database usage history records retention days unlimited"],
+  },
+] as const satisfies ReadonlyArray<SettingsSearchItem>;
+
 export const ORGANIZATION_ITEMS = [
   {
     id: "auto-settle-waits-for-background-commands",
@@ -487,6 +518,7 @@ export const TERMINAL_ITEMS = [
 /** Every fork search item. A row whose search id is in this list shows the fork marker. */
 export const FORK_SEARCH_ITEMS: ReadonlyArray<SettingsSearchItem> = [
   ...WORKTREE_ITEMS,
+  ...HISTORY_RETENTION_ITEMS,
   ...ORGANIZATION_ITEMS,
   ...APPEARANCE_ITEMS,
   ...GLOBAL_SCRIPTS_ITEMS,

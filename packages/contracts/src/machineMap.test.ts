@@ -88,6 +88,8 @@ const SHARED_ONLY_SETTINGS: Readonly<Record<SettingScope, ReadonlyArray<string>>
     "terminalHistoryMegabytes",
     "terminalThreads",
     "textGenerationModelSelection",
+    "toolOutputClearAfterDays",
+    "toolOutputTruncateAfterDays",
     "threadAddressing",
     "threadGroupsEnabled",
     "threadTitleInstructions",

@@ -4,6 +4,7 @@ import type {
   StorageCleanupReport,
 } from "@t3tools/contracts";
 import { formatBytes } from "../../lib/formatBytes";
+import { toolOutputRetentionSummary } from "./forkHistoryRetention";
 
 const labels: Record<ForkArtifactFolderType, string> = {
   "android-build": "Android builds",
@@ -14,6 +15,10 @@ const labels: Record<ForkArtifactFolderType, string> = {
 };
 
 export function forkArtifactReclamationSummary(report: StorageCleanupReport) {
+  return artifactReclamationSummary(report) + toolOutputRetentionSummary(report);
+}
+
+function artifactReclamationSummary(report: StorageCleanupReport) {
   if (report.entries.some((entry) => entry.artifactBreakdown !== undefined))
     return report.bytesFreed > 0
       ? `Other cleanup reported ${formatBytes(report.bytesFreed)}; physical artifact reclamation was not measured.`

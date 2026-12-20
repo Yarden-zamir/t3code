@@ -20156,6 +20156,16 @@
     ["idleMinutes"],
     " 分で停止"
   ],
+  "4d2215375e5947dd": ["ツール出力の保持処理に失敗しました: ", ["failure"]],
+  "899eb7c403fff024": [
+    "ツール出力: ",
+    ["truncated"],
+    " 件を短縮、",
+    ["cleared"],
+    " 件を消去、",
+    ["size"],
+    " をデータベースから削除しました。"
+  ],
   "d0e96f3fe761fab8": "カスタム API エンドポイント",
   "8666717172688da8": "プロバイダーのステータスを確認しています",
   "e855a298a345f695": "サーバーからインストールと認証の詳細が報告されるのを待っています。",
@@ -22929,6 +22939,16 @@
   "40727aff3c7f4dc4": "Hide settings",
   "c86cbdf8889a91b9": "Configure",
   "7b8abfef46d5f246": "Configure attached browser extensions. Changes sync immediately to connected extensions.",
+  "af694194896f5c0f": "ターンの終了からこの日数が経ったコマンドとツールの出力を、短いプレビューだけ残して短縮します。埋め込み画像は削除されます。メッセージと実行中の作業は変更されません。",
+  "8490cd9bc72c6475": "古いツール出力の短縮をデフォルトに戻す",
+  "c3b8955772668f82": "古いツール出力を短縮",
+  "3cf72dee3e0bae4c": "短縮される前に出力が消去されます。",
+  "df5b886bf9ff5100": "ターンの終了からこの日数が経ったコマンドとツールの出力を、短いメモに置き換えます。短い出力は残ります。",
+  "86d38a30849bd501": "古いツール出力の消去をデフォルトに戻す",
+  "a326b75131032376": "古いツール出力を消去",
+  "249cd30466603dfd": "この日数より古い使用状況の記録を削除します。オフにするとすべての使用履歴を保持します。",
+  "c46eac71180fbd86": "使用履歴の保持をデフォルトに戻す",
+  "85707ec9cf8429b7": "使用履歴を保持",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [
     "Your current session cannot grant",

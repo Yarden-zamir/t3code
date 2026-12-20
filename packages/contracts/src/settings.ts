@@ -64,7 +64,10 @@ import {
 } from "./providerInstance.ts";
 import { PullRequestMergeMethod } from "./pullRequest.ts";
 import { TERMINAL_THREAD_INSTANCE_ID } from "./forkTerminalThreads.ts";
-import { ForkStorageCleanupReportEntryFields } from "./forkStorageCleanup.ts";
+import {
+  ForkStorageCleanupReportEntryFields,
+  ForkStorageCleanupReportFields,
+} from "./forkStorageCleanup.ts";
 import {
   ForkClientSettingsFields,
   ForkClientSettingsPatchFields,
@@ -1437,6 +1440,7 @@ export const StorageCleanupReport = Schema.Struct({
   counts: Schema.Struct({ removed: Schema.Number, kept: Schema.Number, failed: Schema.Number }),
   omittedCount: Schema.Number,
   bytesFreed: Schema.Number.pipe(Schema.withDecodingDefault(Effect.succeed(0))),
+  ...ForkStorageCleanupReportFields,
 });
 export type StorageCleanupReport = typeof StorageCleanupReport.Type;
 

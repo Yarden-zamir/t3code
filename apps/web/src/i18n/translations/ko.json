@@ -20022,6 +20022,16 @@
     ["idleMinutes"],
     "분 후 중지"
   ],
+  "4d2215375e5947dd": ["도구 출력 보존 처리 실패: ", ["failure"]],
+  "899eb7c403fff024": [
+    "도구 출력: ",
+    ["truncated"],
+    "개 줄임, ",
+    ["cleared"],
+    "개 지움, 데이터베이스에서 ",
+    ["size"],
+    " 제거됨."
+  ],
   "d0e96f3fe761fab8": "사용자 지정 엔드포인트",
   "8666717172688da8": "제공자 상태 확인 중",
   "e855a298a345f695": "서버가 설치 및 인증 정보를 보고하기를 기다리는 중입니다.",
@@ -22769,6 +22779,16 @@
   "40727aff3c7f4dc4": "Hide settings",
   "c86cbdf8889a91b9": "Configure",
   "7b8abfef46d5f246": "Configure attached browser extensions. Changes sync immediately to connected extensions.",
+  "af694194896f5c0f": "턴이 끝난 지 이 일수가 지난 명령 및 도구 출력은 짧은 미리보기만 남깁니다. 포함된 이미지는 제거됩니다. 메시지와 실행 중인 작업은 바뀌지 않습니다.",
+  "8490cd9bc72c6475": "오래된 도구 출력 줄이기를 기본값으로 재설정",
+  "c3b8955772668f82": "오래된 도구 출력 줄이기",
+  "3cf72dee3e0bae4c": "줄이기 전에 출력이 지워집니다.",
+  "df5b886bf9ff5100": "턴이 끝난 지 이 일수가 지난 명령 및 도구 출력을 짧은 메모로 바꿉니다. 짧은 출력은 유지됩니다.",
+  "86d38a30849bd501": "오래된 도구 출력 지우기를 기본값으로 재설정",
+  "a326b75131032376": "오래된 도구 출력 지우기",
+  "249cd30466603dfd": "이 일수보다 오래된 사용 기록을 삭제합니다. 끄면 모든 사용 기록을 유지합니다.",
+  "c46eac71180fbd86": "사용 기록 보관을 기본값으로 재설정",
+  "85707ec9cf8429b7": "사용 기록 보관",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [
     "Your current session cannot grant",

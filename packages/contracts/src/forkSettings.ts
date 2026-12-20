@@ -466,6 +466,14 @@ export type ForkUpdateMode = typeof ForkUpdateMode.Type;
 export const MobileNewThreadProject = Schema.Literals(["picker", "last", "none"]);
 export type MobileNewThreadProject = typeof MobileNewThreadProject.Type;
 
+const ToolOutputRetentionDays = Schema.NullOr(
+  Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 3650 })),
+);
+/** Old enough that no one still reads the full output; the preview keeps the gist. */
+export const DEFAULT_TOOL_OUTPUT_TRUNCATE_AFTER_DAYS = 14;
+/** About three months, like the default usage history. */
+export const DEFAULT_TOOL_OUTPUT_CLEAR_AFTER_DAYS = 90;
+
 export const ForkServerSettingsFields = {
   /**
    * Fork worktree lifecycle, "keep" stage: remove ignored build outputs and dependencies of a
@@ -474,6 +482,17 @@ export const ForkServerSettingsFields = {
   worktreeArtifactsAfterDays: Schema.NullOr(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 3650 })),
   ).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+  /**
+   * Fork history retention: storage cleanup shortens command and tool output of turns that
+   * finished this many days ago to a head and tail preview, without inline images. Null keeps it.
+   */
+  toolOutputTruncateAfterDays: ToolOutputRetentionDays.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_TOOL_OUTPUT_TRUNCATE_AFTER_DAYS)),
+  ),
+  /** Fork history retention: replaces that output with a short note after this many days. */
+  toolOutputClearAfterDays: ToolOutputRetentionDays.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_TOOL_OUTPUT_CLEAR_AFTER_DAYS)),
+  ),
   /**
    * Fork worktree lifecycle, "restore" and "clean" stages: rebuild a missing worktree on resume,
    * and let storage cleanup delete a branch that restore can rebuild.
@@ -633,6 +652,8 @@ export const ForkServerSettingsPatchFields = {
   worktreeArtifactsAfterDays: Schema.optionalKey(
     Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 3650 }))),
   ),
+  toolOutputTruncateAfterDays: Schema.optionalKey(ToolOutputRetentionDays),
+  toolOutputClearAfterDays: Schema.optionalKey(ToolOutputRetentionDays),
   restoreWorktreesOnResume: Schema.optionalKey(Schema.Boolean),
   autoSettleWaitsForBackgroundCommands: Schema.optionalKey(Schema.Boolean),
   environmentLabelFromMachineMap: Schema.optionalKey(Schema.Boolean),

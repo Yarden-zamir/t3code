@@ -13,6 +13,8 @@ const FORK_RESTORED_SETTINGS = [
   ["restoreWorktreesOnResume", "Restore worktrees on resume"],
   ["autoSettleWaitsForBackgroundCommands", "Auto-settle waits for background commands"],
   ["worktreeArtifactsAfterDays", "Evict worktree artifacts"],
+  ["toolOutputTruncateAfterDays", "Shorten old tool output"],
+  ["toolOutputClearAfterDays", "Clear old tool output"],
   ["installedAppEnabled", "Installed app"],
   ["inAppNotificationSeconds", "In-app notification time"],
   ["inAppNotificationCompletions", "Notify when a thread finishes"],

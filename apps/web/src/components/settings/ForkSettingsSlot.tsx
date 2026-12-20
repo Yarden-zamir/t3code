@@ -15,6 +15,7 @@ import {
   TooltipShortcutsSettingsRow,
 } from "./FocusLevelsSettingsRows";
 import { ForkChangelogSettingsRow } from "./ForkChangelogSettingsRow";
+import { HistoryRetentionSettingsRows } from "./ForkHistoryRetentionSettings";
 import { ForkSectionProvider } from "./ForkSettingMarker";
 import {
   AgentSessionImportSettingsRows,
@@ -83,6 +84,7 @@ export const FORK_SETTING_ROWS: Readonly<Record<ForkSettingRowId, ComponentType>
   "restore-worktrees-on-resume": RestoreWorktreesSettingsRow,
   "auto-settle-waits-for-background-commands": AutoSettleWaitsForBackgroundCommandsSettingsRow,
   "worktree-artifact-eviction": WorktreeArtifactSettingsRows,
+  "tool-output-retention": HistoryRetentionSettingsRows,
   "environment-label-from-machine-map": EnvironmentLabelSettingsRow,
   "kitshn-mcp-oauth-address": KitshnMcpOAuthAddressSettingsRow,
   "tunnel-pairing": TunnelPairingSettingsRow,

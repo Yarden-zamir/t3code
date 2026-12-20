@@ -20812,6 +20812,16 @@
     ["idleMinutes"],
     " idle min"
   ],
+  "4d2215375e5947dd": ["Tool output retention failed: ", ["failure"]],
+  "899eb7c403fff024": [
+    "Tool output: ",
+    ["truncated"],
+    " shortened, ",
+    ["cleared"],
+    " cleared, ",
+    ["size"],
+    " removed from the database."
+  ],
   "d0e96f3fe761fab8": "Custom API endpoint",
   "8666717172688da8": "Checking provider status",
   "e855a298a345f695": "Waiting for the server to report installation and authentication details.",
@@ -23692,6 +23702,16 @@
   "40727aff3c7f4dc4": "Hide settings",
   "c86cbdf8889a91b9": "Configure",
   "7b8abfef46d5f246": "Configure attached browser extensions. Changes sync immediately to connected extensions.",
+  "af694194896f5c0f": "Keep a short preview of command and tool output once its turn finished this many days ago. Inline images are removed. Messages and running work are never changed.",
+  "8490cd9bc72c6475": "Reset shorten old tool output to default",
+  "c3b8955772668f82": "Shorten old tool output",
+  "3cf72dee3e0bae4c": "Clears output before it would be shortened.",
+  "df5b886bf9ff5100": "Replace command and tool output with a short note once its turn finished this many days ago. Short output is kept.",
+  "86d38a30849bd501": "Reset clear old tool output to default",
+  "a326b75131032376": "Clear old tool output",
+  "249cd30466603dfd": "Delete usage records older than this many days. Off keeps all usage history.",
+  "c46eac71180fbd86": "Reset keep usage history to default",
+  "85707ec9cf8429b7": "Keep usage history",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [
     "Your current session cannot grant",

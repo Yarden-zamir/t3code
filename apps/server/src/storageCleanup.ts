@@ -46,6 +46,7 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import * as ServerConfig from "./config.ts";
+import * as ForkToolOutputRetention from "./fork/ForkToolOutputRetention.ts";
 import * as ForkWorktreeArtifacts from "./fork/ForkWorktreeArtifacts.ts";
 import * as ForkWorktreeBranches from "./fork/ForkWorktreeBranches.ts";
 import * as GitManager from "./git/GitManager.ts";
@@ -413,6 +414,7 @@ const make = Effect.gen(function* () {
     activityAt: storageCleanupActivityAt,
   }).pipe(Effect.provide(ForkWorktreeArtifacts.layerDefault));
   const cleanWorktreeBranches = yield* ForkWorktreeBranches.makeSweep;
+  const pruneToolOutputs = yield* ForkToolOutputRetention.makeSweep;
 
   // pnpm imports packages by clone or reflink when its store shares a device
   // with the worktree. Those files have one link but share blocks with the
@@ -2970,6 +2972,11 @@ const make = Effect.gen(function* () {
     sweptDeletions = deletionsAtStart;
     yield* cleanWorktreeArtifacts(serverSettings, now, entries);
     yield* cleanWorktreeBranches(serverSettings, entries);
+    const toolOutputs = yield* pruneToolOutputs(
+      serverSettings,
+      now,
+      yield* ForkToolOutputRetention.dutyCycle(trigger === "manual" ? 1 : 9),
+    );
     for (const category of [
       {
         kind: "browser-artifacts" as const,
@@ -3045,6 +3052,7 @@ const make = Effect.gen(function* () {
       counts,
       bytesFreed,
       omittedCount: Math.max(0, entries.length - REPORT_ENTRY_LIMIT),
+      ...(toolOutputs === undefined ? {} : { toolOutputs }),
     };
     yield* SubscriptionRef.set(reportRef, latestReport);
     return latestReport;
@@ -3094,7 +3102,8 @@ const make = Effect.gen(function* () {
           Equal.equals(settings.worktreeCleanup, lastSettings.worktreeCleanup) &&
           sameProjectWorktreePolicies(settings, lastSettings) &&
           ForkWorktreeArtifacts.sameSettings(settings, lastSettings) &&
-          ForkWorktreeBranches.sameSettings(settings, lastSettings)
+          ForkWorktreeBranches.sameSettings(settings, lastSettings) &&
+          ForkToolOutputRetention.sameSettings(settings, lastSettings)
         )
           return Effect.void;
         lastSettings = settings;

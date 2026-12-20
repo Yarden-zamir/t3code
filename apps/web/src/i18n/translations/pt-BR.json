@@ -21088,6 +21088,16 @@
     ["idleMinutes"],
     " min de inatividade"
   ],
+  "4d2215375e5947dd": ["Falha na retenção de saídas de ferramentas: ", ["failure"]],
+  "899eb7c403fff024": [
+    "Saída de ferramentas: ",
+    ["truncated"],
+    " encurtadas, ",
+    ["cleared"],
+    " limpas, ",
+    ["size"],
+    " removidos do banco de dados."
+  ],
   "d0e96f3fe761fab8": "Endpoint de API personalizado",
   "8666717172688da8": "Verificando o status do provedor",
   "e855a298a345f695": "Aguardando o servidor informar os detalhes de instalação e autenticação.",
@@ -23997,6 +24007,16 @@
   "40727aff3c7f4dc4": "Hide settings",
   "c86cbdf8889a91b9": "Configure",
   "7b8abfef46d5f246": "Configure attached browser extensions. Changes sync immediately to connected extensions.",
+  "af694194896f5c0f": "Mantém uma prévia curta da saída de comandos e ferramentas quando o turno terminou há esta quantidade de dias. Imagens incorporadas são removidas. Mensagens e trabalho em andamento nunca mudam.",
+  "8490cd9bc72c6475": "Redefinir encurtar saída antiga de ferramentas",
+  "c3b8955772668f82": "Encurtar saída antiga de ferramentas",
+  "3cf72dee3e0bae4c": "Limpa a saída antes que ela seja encurtada.",
+  "df5b886bf9ff5100": "Substitui a saída de comandos e ferramentas por uma nota curta quando o turno terminou há esta quantidade de dias. Saídas curtas são mantidas.",
+  "86d38a30849bd501": "Redefinir limpar saída antiga de ferramentas",
+  "a326b75131032376": "Limpar saída antiga de ferramentas",
+  "249cd30466603dfd": "Exclui registros de uso com mais desta quantidade de dias. Desativado mantém todo o histórico de uso.",
+  "c46eac71180fbd86": "Redefinir manter histórico de uso",
+  "85707ec9cf8429b7": "Manter histórico de uso",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [
     "Your current session cannot grant",

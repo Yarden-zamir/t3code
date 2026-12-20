@@ -21168,6 +21168,16 @@
     ["idleMinutes"],
     " min d’inactivité"
   ],
+  "4d2215375e5947dd": ["Échec de la conservation des sorties d’outils : ", ["failure"]],
+  "899eb7c403fff024": [
+    "Sorties d’outils : ",
+    ["truncated"],
+    " raccourcies, ",
+    ["cleared"],
+    " effacées, ",
+    ["size"],
+    " retirés de la base de données."
+  ],
   "d0e96f3fe761fab8": "API personnalisée",
   "8666717172688da8": "Vérification du statut du fournisseur",
   "e855a298a345f695": "En attente des détails d’installation et d’authentification du serveur.",
@@ -24088,6 +24098,16 @@
   "40727aff3c7f4dc4": "Hide settings",
   "c86cbdf8889a91b9": "Configure",
   "7b8abfef46d5f246": "Configure attached browser extensions. Changes sync immediately to connected extensions.",
+  "af694194896f5c0f": "Conserve un court aperçu de la sortie des commandes et des outils lorsque leur tour s’est terminé il y a ce nombre de jours. Les images intégrées sont supprimées. Les messages et le travail en cours ne changent jamais.",
+  "8490cd9bc72c6475": "Réinitialiser le raccourcissement des anciennes sorties d’outils",
+  "c3b8955772668f82": "Raccourcir les anciennes sorties d’outils",
+  "3cf72dee3e0bae4c": "Efface la sortie avant qu’elle ne soit raccourcie.",
+  "df5b886bf9ff5100": "Remplace la sortie des commandes et des outils par une courte note lorsque leur tour s’est terminé il y a ce nombre de jours. Les sorties courtes sont conservées.",
+  "86d38a30849bd501": "Réinitialiser l’effacement des anciennes sorties d’outils",
+  "a326b75131032376": "Effacer les anciennes sorties d’outils",
+  "249cd30466603dfd": "Supprime les données d’utilisation de plus de ce nombre de jours. Désactivé conserve tout l’historique d’utilisation.",
+  "c46eac71180fbd86": "Réinitialiser la conservation de l’historique d’utilisation",
+  "85707ec9cf8429b7": "Conserver l’historique d’utilisation",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [
     "Your current session cannot grant",

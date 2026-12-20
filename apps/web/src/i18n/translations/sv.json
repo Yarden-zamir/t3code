@@ -20946,6 +20946,16 @@
     ["idleMinutes"],
     " inaktiva min"
   ],
+  "4d2215375e5947dd": ["Lagring av verktygsutdata misslyckades: ", ["failure"]],
+  "899eb7c403fff024": [
+    "Verktygsutdata: ",
+    ["truncated"],
+    " förkortade, ",
+    ["cleared"],
+    " rensade, ",
+    ["size"],
+    " borttaget ur databasen."
+  ],
   "d0e96f3fe761fab8": "Anpassad API-slutpunkt",
   "8666717172688da8": "Kontrollerar leverantörsstatus",
   "e855a298a345f695": "Väntar på att servern rapporterar detaljer om installation och autentisering.",
@@ -23815,6 +23825,16 @@
   "40727aff3c7f4dc4": "Hide settings",
   "c86cbdf8889a91b9": "Configure",
   "7b8abfef46d5f246": "Configure attached browser extensions. Changes sync immediately to connected extensions.",
+  "af694194896f5c0f": "Behåller en kort förhandsvisning av kommando- och verktygsutdata när turen avslutades för så här många dagar sedan. Inbäddade bilder tas bort. Meddelanden och pågående arbete ändras aldrig.",
+  "8490cd9bc72c6475": "Återställ förkorta gammal verktygsutdata",
+  "c3b8955772668f82": "Förkorta gammal verktygsutdata",
+  "3cf72dee3e0bae4c": "Rensar utdata innan den skulle förkortas.",
+  "df5b886bf9ff5100": "Ersätter kommando- och verktygsutdata med en kort notering när turen avslutades för så här många dagar sedan. Kort utdata behålls.",
+  "86d38a30849bd501": "Återställ rensa gammal verktygsutdata",
+  "a326b75131032376": "Rensa gammal verktygsutdata",
+  "249cd30466603dfd": "Raderar användningsposter äldre än så här många dagar. Av behåller all användningshistorik.",
+  "c46eac71180fbd86": "Återställ behåll användningshistorik",
+  "85707ec9cf8429b7": "Behåll användningshistorik",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [
     "Your current session cannot grant",

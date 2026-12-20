@@ -22,3 +22,16 @@ export type ForkArtifactBreakdown = typeof ArtifactBreakdown.Type;
 export const ForkStorageCleanupReportEntryFields = {
   artifactBreakdown: Schema.optionalKey(ArtifactBreakdown),
 };
+
+/** Fork: what the tool output retention of one storage cleanup run changed. */
+export const ForkStorageCleanupReportFields = {
+  toolOutputs: Schema.optionalKey(
+    Schema.Struct({
+      truncated: Schema.Number,
+      cleared: Schema.Number,
+      /** Bytes the rewritten rows no longer hold; the database file shrinks after compaction. */
+      bytesRemoved: Schema.Number,
+      failure: Schema.optionalKey(Schema.String),
+    }),
+  ),
+};
