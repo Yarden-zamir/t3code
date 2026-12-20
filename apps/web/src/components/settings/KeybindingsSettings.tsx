@@ -1734,7 +1734,17 @@ export function KeybindingsSettingsPanel() {
       );
       setSavingCommand(null);
       const failed = results.find((result) => result._tag === "Failure");
-      if (!failed || reportPartialKeybindingWrite("save", connectedEnvironments, results, gt, m)) {
+      if (
+        !failed ||
+        reportPartialKeybindingWrite(
+          "save",
+          primaryEnvironment.environmentId,
+          connectedEnvironments,
+          results,
+          gt,
+          m,
+        )
+      ) {
         if (closesNewRow) closeAdd();
         shareKeybindings();
         return;
@@ -1775,7 +1785,14 @@ export function KeybindingsSettingsPanel() {
       const result = results.find((entry) => entry._tag === "Failure") ?? results[0];
       if (
         result?._tag === "Success" ||
-        reportPartialKeybindingWrite("remove", connectedEnvironments, results, gt, m)
+        reportPartialKeybindingWrite(
+          "remove",
+          primaryEnvironment.environmentId,
+          connectedEnvironments,
+          results,
+          gt,
+          m,
+        )
       ) {
         shareKeybindings();
       } else if (result?._tag === "Failure" && !isAtomCommandInterrupted(result)) {

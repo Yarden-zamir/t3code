@@ -21,7 +21,11 @@ function olderServerRejection(): string {
   return SchemaIssue.makeFormatterDefault()(error.issue);
 }
 
-const targets = [{ label: "Mac" }, { label: "Oracle VPS" }, { label: "VPS" }];
+const targets = [
+  { environmentId: "mac", label: "Mac" },
+  { environmentId: "oracle", label: "Oracle VPS" },
+  { environmentId: "vps", label: "VPS" },
+];
 const saved = AsyncResult.success({});
 const died = (defect: unknown) => AsyncResult.failure(Cause.die(defect));
 
@@ -30,6 +34,7 @@ describe("partialKeybindingWriteOutcome", () => {
     const rejection = olderServerRejection();
     expect(rejection).toContain('at ["command"]');
     const outcome = partialKeybindingWriteOutcome(
+      "mac",
       targets,
       [saved, died(rejection), died(new Error("Keybindings file is read-only"))],
       mSource,
@@ -44,12 +49,21 @@ describe("partialKeybindingWriteOutcome", () => {
   });
 
   it("leaves a write that no server saved to the error toast", () => {
-    expect(partialKeybindingWriteOutcome(targets.slice(0, 1), [died("boom")], mSource)).toBeNull();
+    expect(
+      partialKeybindingWriteOutcome("mac", targets.slice(0, 1), [died("boom")], mSource),
+    ).toBeNull();
+  });
+
+  it("leaves a write the shown environment lost to the error toast, even when another saved it", () => {
+    expect(
+      partialKeybindingWriteOutcome("mac", targets.slice(0, 2), [died("boom"), saved], mSource),
+    ).toBeNull();
   });
 
   it("counts a write as saved when the only other result was interrupted", () => {
     expect(
       partialKeybindingWriteOutcome(
+        "mac",
         targets.slice(0, 2),
         [saved, AsyncResult.failure(Cause.interrupt())],
         mSource,
