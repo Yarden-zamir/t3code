@@ -38,8 +38,7 @@ import { replayAndBufferProjectedLiveEvents } from "./LiveStreamBudget.ts";
 import type { UnsequencedProjectEvent } from "../persistence/OrchestrationEventStore.ts";
 import { projectStoredEventForWire } from "./WireProjection.ts";
 import { makeRunOutcomeRecorder, type RunOutcome } from "./RunMetrics.ts";
-import { maskTurnItemCredentials } from "../fork/maskIssuedCredentials.ts";
-import { redactTurnItemUrlSecrets } from "../fork/redactUrlSecrets.ts";
+import { redactEventSecrets } from "../fork/maskIssuedCredentials.ts";
 
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
@@ -568,13 +567,15 @@ const layerBase: Layer.Layer<
         events,
         (input) =>
           Effect.gen(function* (): Effect.fn.Return<OrchestrationV2DomainEvent, unknown> {
-            const event = yield* keepNewerContextUsage(
-              yield* keepRecordedAnswer(input),
-              keepStoredContextUsage,
+            const event = redactEventSecrets(
+              yield* keepNewerContextUsage(
+                yield* keepRecordedAnswer(input),
+                keepStoredContextUsage,
+              ),
             );
             if (event.type !== "turn-item.updated") return event;
             const payload = yield* turnItemPositions.normalize(
-              maskTurnItemCredentials(redactTurnItemUrlSecrets(event.payload)),
+              event.payload,
               event.payload.runId === null ? undefined : runOrdinals.get(event.payload.runId),
               event.payload.id === moveTurnItemToEnd,
             );
@@ -724,7 +725,8 @@ const layerBase: Layer.Layer<
 
       const batch = yield* CurrentProviderBatch;
       if (batch !== undefined) batch.eventCount += input.events.length;
-      const event = input.events[0];
+      // Fork: the single-event fast path below skips normalizeEvents, so it redacts here too.
+      const event = input.events[0] && redactEventSecrets(input.events[0]);
       const prepareInsert = eventStore.prepareProgressInsert;
       if (
         batch === undefined &&

@@ -32,4 +32,15 @@ describe("maskStreamChunk", () => {
       expect(sent).toBe("token: t3code-access-token-REDACTED\ndone\n");
     }
   });
+
+  it("keeps the carry short when progress dots follow a credential", () => {
+    let state = maskStreamChunk("", `pulling ${access}`);
+    let sent = state.ready;
+    for (let dot = 0; dot < 1_000; dot += 1) {
+      state = maskStreamChunk(state.carry, ".");
+      sent += state.ready;
+      expect(state.carry.length).toBeLessThan(40);
+    }
+    expect(sent + state.carry).toBe(`pulling t3code-access-token-REDACTED${".".repeat(1_000)}`);
+  });
 });

@@ -25,8 +25,8 @@ model.
   bare value and the server strips the prefix when it reads one, so bare pairing codes typed by
   hand, older tokens and older peers keep working, and no client adds a prefix (an older server
   would reject it). [`maskIssuedCredentials`](../../apps/server/src/fork/maskIssuedCredentials.ts)
-  masks them where turn items are stored, in live command output and in provider logs; what a
-  user typed is left as written.
+  masks them on every EventSink write path (turn items and assistant messages, which also feed
+  search), in live command output and in provider logs; what a user typed is left as written.
 - **Access pairing is bound to its caller (fork).** A code from the Cloudflare Access route can be
   spent only by a request from the same kitshn visitor, and when the caller sent an S256
   `code_challenge`, only with its `code_verifier`. The challenge is stored as `pkce:<challenge>`

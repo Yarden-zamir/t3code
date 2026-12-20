@@ -285,9 +285,15 @@ export const make = Effect.gen(function* () {
           throttle = COMMAND_OUTPUT_FRAME_INTERVAL_MS;
           const tail = tails.get(key) ?? finished.get(key);
           if (settled !== undefined) {
+            // Fork: a command settled without `finish` (an interrupt) still shows its held text.
+            const held = carries.get(key);
+            const settledTail =
+              held === undefined
+                ? tail
+                : appendTerminalOutputScreen(tail ?? EMPTY_TERMINAL_OUTPUT_SCREEN, held);
             const output =
-              settled.output === undefined && tail !== undefined
-                ? formatTerminalOutput(tail)
+              settled.output === undefined && settledTail !== undefined
+                ? formatTerminalOutput(settledTail)
                 : persistedCommandOutput(commandItemOutput(settled));
             if (settledAtSubscribe) {
               observeRead?.("command", [{ ...settled, output: output.text }]);

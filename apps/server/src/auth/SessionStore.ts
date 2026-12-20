@@ -1395,7 +1395,9 @@ const make = Effect.gen(function* () {
       }).pipe(
         Effect.map(base64UrlEncode),
         Effect.flatMap((payload) =>
-          signer.sign(payload).pipe(Effect.map((signature) => `${payload}.${signature}`)),
+          signer
+            .sign(payload)
+            .pipe(Effect.map((signature) => `${ACCESS_TOKEN_PREFIX}${payload}.${signature}`)),
         ),
         Effect.mapError(
           (cause) => new SessionCredentialIssueError({ sessionId: session.sessionId, cause }),
