@@ -137,6 +137,30 @@ describe("serverSettings helpers", () => {
       }),
   );
 
+  it("lays a managed policy's background settings over the file, like the server", () => {
+    const managed = (value: unknown, locked: boolean) => ({
+      organization: "Example Corp",
+      settings: { backgroundNetworkOverrides: { value, locked } },
+    });
+    // A lock replaces even the empty file's defaults; a default fills only a missing key.
+    expect(persistedAllowsBackgroundNetwork("{}", "appUpdates", managed({}, true))).toBe(false);
+    expect(persistedAllowsBackgroundNetwork("{}", "appUpdates", managed({}, false))).toBe(false);
+    expect(
+      persistedAllowsBackgroundNetwork(
+        '{"backgroundNetworkOverrides":{"appUpdates":"allow"}}',
+        "appUpdates",
+        managed({}, false),
+      ),
+    ).toBe(true);
+    expect(
+      persistedAllowsBackgroundNetwork(
+        '{"backgroundNetworkOverrides":{"appUpdates":"allow"}}',
+        "appUpdates",
+        managed({}, true),
+      ),
+    ).toBe(false);
+  });
+
   it("lets a managed policy block a kind that the settings file allows", () => {
     const allowAll = '{"blockBackgroundNetwork":false}';
     const policy = { organization: "Example Corp", limits: { telemetry: false } };

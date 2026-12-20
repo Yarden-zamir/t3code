@@ -2,11 +2,11 @@ import {
   allowsBackgroundNetwork,
   type BackgroundNetworkContact,
   backgroundNetworkMainSwitch,
-  backgroundNetworkOverridesWith,
   backgroundNetworkPolicyBlock,
   type BackgroundNetworkOverrides,
   blocksAllBackgroundNetwork,
   DEFAULT_SERVER_SETTINGS,
+  isManagedSettingPath,
 } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import {
@@ -118,6 +118,9 @@ export function BackgroundNetworkSettingsRow() {
   const updateSettings = useUpdateScopedSettings();
   const blockingPolicy = useBlockingPolicy();
   const mixed = useScopedSettingsMixed([...SETTING_KEYS]);
+  const kindsLocked = useSettingsTargetPolicies().some((policy) =>
+    isManagedSettingPath(policy, "backgroundNetworkOverrides"),
+  );
   const controlled = useBackgroundNetworkControl();
   if (!controlled) return null;
   const blockAll = blocksAllBackgroundNetwork(settings);
@@ -159,16 +162,10 @@ export function BackgroundNetworkSettingsRow() {
         <BackgroundNetworkContactRows
           settings={settings}
           blockingOrganization={(contact) => blockingPolicy(contact)?.organization}
-          disabled={mixed}
-          // Optimistic pending saves apply first, so the record builds on a quick earlier switch.
+          disabled={mixed || kindsLocked}
+          // One kind against each server's own record, so quick switches keep each other.
           onChange={(contact, blocked) =>
-            updateSettings({
-              backgroundNetworkOverrides: backgroundNetworkOverridesWith(
-                settings,
-                contact,
-                blocked,
-              ),
-            })
+            updateSettings({ setBackgroundNetworkKind: { contact, blocked } })
           }
         />
       </AdvancedSettings>
@@ -191,8 +188,6 @@ export function BackgroundNetworkBlockedNotice({
   const updateSettings = useUpdateScopedSettings();
   const policy = useBlockingPolicy()(contact);
   const controlled = useBackgroundNetworkControl();
-  // Allow writes one record to every selected server, so it waits for them to agree.
-  const mixed = useScopedSettingsMixed([...SETTING_KEYS]);
   if (!controlled || allowsBackgroundNetwork(settings, contact, policy)) return null;
   if (policy !== undefined) {
     return (
@@ -209,12 +204,7 @@ export function BackgroundNetworkBlockedNotice({
       <Button
         size="compact"
         variant="outline"
-        disabled={mixed}
-        onClick={() =>
-          updateSettings({
-            backgroundNetworkOverrides: backgroundNetworkOverridesWith(settings, contact, false),
-          })
-        }
+        onClick={() => updateSettings({ setBackgroundNetworkKind: { contact, blocked: false } })}
       >
         <T context="verb, allows a network contact">Allow</T>
       </Button>

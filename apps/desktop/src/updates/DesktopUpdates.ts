@@ -1303,7 +1303,9 @@ export const make = Effect.gen(function* () {
       environment.serverSettingsPath,
     );
     // A policy with updates off already turns the updater off through DesktopUpdatePolicy.
-    if (!persistedAllowsBackgroundNetwork(settingsFile, "appUpdates", undefined)) {
+    if (
+      !persistedAllowsBackgroundNetwork(settingsFile, "appUpdates", policy.backgroundNetworkPolicy)
+    ) {
       return yield* logUpdaterInfo("update poll skipped: background network contact is blocked", {
         poller,
       });

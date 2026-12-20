@@ -58,6 +58,7 @@ import { fromJsonStringPretty, fromLenientJson } from "@t3tools/shared/schemaJso
 import { moveLegacySidebarTabSettings } from "./fork/sidebarTabsSettings.ts";
 import {
   applyServerSettingsPatch,
+  resolveBackgroundNetworkKindPatch,
   setProjectMcpServer,
   deriveLegacyProjectOverrides,
   fallbackTextGenerationModelSelection,
@@ -1804,7 +1805,13 @@ const make = Effect.gen(function* () {
         patch,
         (current) =>
           ensureSecretProviderWritesAllowed(patch, settingsPath).pipe(
-            Effect.as(applyServerSettingsPatch(current, patch)),
+            Effect.as(
+              applyServerSettingsPatch(
+                current,
+                // Fork: one background network kind against the main switch a lock enforces.
+                resolveBackgroundNetworkKindPatch(patch, current, managed.applyLocks(current)),
+              ),
+            ),
           ),
         guard,
       ),

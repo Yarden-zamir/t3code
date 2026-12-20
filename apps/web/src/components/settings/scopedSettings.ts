@@ -44,7 +44,11 @@ interface ScopedSettingsEnvironment {
   } | null;
 }
 
-const SERVER_KEYS = new Set<string>(Object.keys(ServerSettings.fields));
+// Fork: `setBackgroundNetworkKind` is a patch command, not a stored field.
+const SERVER_KEYS = new Set<string>([
+  ...Object.keys(ServerSettings.fields),
+  "setBackgroundNetworkKind",
+]);
 const CLIENT_KEYS = new Set<string>(Object.keys(ClientSettingsSchema.fields));
 const PROJECT_SCOPED_KEYS = new Set<string>(PROJECT_SCOPED_SERVER_SETTING_KEYS);
 
@@ -643,6 +647,18 @@ function droppedSettingKeys(write: ScopedServerWrite, saved: ServerSettings | un
         (field) =>
           !Equal.equals(expected[field], before[field]) &&
           Equal.equals(after[field], before[field]),
+      )
+        ? [key]
+        : [];
+    }
+    if (key === "setBackgroundNetworkKind" && write.patch.setBackgroundNetworkKind !== undefined) {
+      const expected = applyServerSettingsPatch(write.previous, {
+        setBackgroundNetworkKind: write.patch.setBackgroundNetworkKind,
+      }).backgroundNetworkOverrides;
+      return writeWasDropped(
+        expected,
+        write.previous.backgroundNetworkOverrides,
+        saved.backgroundNetworkOverrides,
       )
         ? [key]
         : [];

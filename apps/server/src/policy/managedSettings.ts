@@ -84,12 +84,20 @@ const setPath = (tree: unknown, segments: Segments, value: unknown): unknown => 
   return { ...record, [head]: setPath(record[head], rest, value) };
 };
 
+// Fork: a stored record holds one whole value; a default key inside it would undo a choice such as
+// `{}` (block every background contact).
+const WHOLE_STORED_SETTINGS: ReadonlySet<string> = new Set(["backgroundNetworkOverrides"]);
+
 /** Fills keys `target` lacks from `defaults`, recursing into objects both sides hold. */
-const fillMissing = (target: unknown, defaults: unknown): unknown => {
+const fillMissing = (target: unknown, defaults: unknown, top = true): unknown => {
   if (!isRecord(target) || !isRecord(defaults)) return target;
   const next: Record<string, unknown> = { ...target };
   for (const [key, value] of Object.entries(defaults)) {
-    next[key] = key in target ? fillMissing(target[key], value) : value;
+    next[key] = !(key in target)
+      ? value
+      : top && WHOLE_STORED_SETTINGS.has(key)
+        ? target[key]
+        : fillMissing(target[key], value, false);
   }
   return next;
 };

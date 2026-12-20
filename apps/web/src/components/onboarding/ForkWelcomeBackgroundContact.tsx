@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   AuthSettingsWriteScope,
   backgroundNetworkPolicyBlock,
+  isManagedSettingPath,
   type EnvironmentId,
 } from "@t3tools/contracts";
 import { backgroundNetworkControlSettings } from "@t3tools/client-runtime/fork/backgroundNetwork";
@@ -60,7 +61,7 @@ export function ForkWelcomeBackgroundContact({
           <BackgroundNetworkContactRows
             settings={settings}
             blockingOrganization={(contact) => backgroundNetworkPolicyBlock(policy, contact)}
-            disabled={!canWrite}
+            disabled={!canWrite || isManagedSettingPath(policy, "backgroundNetworkOverrides")}
             // One kind per write, applied to the server's own settings: quick switches never
             // build on a record the server has not sent back yet.
             onChange={(contact, blocked) =>

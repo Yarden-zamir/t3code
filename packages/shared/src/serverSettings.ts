@@ -53,14 +53,23 @@ const decodeServerObservabilitySettingsJson = Schema.decodeUnknownOption(
   ServerObservabilitySettingsJson,
 );
 
-const decodeBackgroundNetworkSettingsJson = Schema.decodeUnknownOption(
-  fromLenientJson(
-    Schema.Struct({
-      blockBackgroundNetwork: ServerSettings.fields.blockBackgroundNetwork,
-      backgroundNetworkOverrides: ServerSettings.fields.backgroundNetworkOverrides,
-    }),
-  ),
+const decodeSettingsFileJson = Schema.decodeUnknownOption(fromLenientJson(Schema.Unknown));
+const decodeBackgroundNetworkSettings = Schema.decodeUnknownOption(
+  Schema.Struct({
+    blockBackgroundNetwork: ServerSettings.fields.blockBackgroundNetwork,
+    backgroundNetworkOverrides: ServerSettings.fields.backgroundNetworkOverrides,
+  }),
 );
+const BACKGROUND_NETWORK_SETTING_KEYS = ["blockBackgroundNetwork", "backgroundNetworkOverrides"];
+
+/** The managed policy parts that decide a background contact: its limits and its setting entries. */
+type PersistedBackgroundNetworkPolicy =
+  | (NonNullable<Parameters<typeof allowsBackgroundNetwork>[2]> & {
+      readonly settings?:
+        | Readonly<Record<string, { readonly value: unknown; readonly locked: boolean }>>
+        | undefined;
+    })
+  | undefined;
 
 /**
  * Fork: the server settings file for `persistedAllowsBackgroundNetwork`. A missing file reads as
@@ -85,9 +94,19 @@ export const readPersistedServerSettings = (fileSystem: FileSystem.FileSystem, p
 export function persistedAllowsBackgroundNetwork(
   raw: string | undefined,
   contact: BackgroundNetworkContact,
-  policy: Parameters<typeof allowsBackgroundNetwork>[2],
+  policy: PersistedBackgroundNetworkPolicy,
 ): boolean {
-  const settings = raw === undefined ? Option.none() : decodeBackgroundNetworkSettingsJson(raw);
+  const file = raw === undefined ? Option.none() : decodeSettingsFileJson(raw);
+  if (Option.isNone(file) || !Predicate.isObject(file.value) || Array.isArray(file.value)) {
+    return false;
+  }
+  // Like the server: a policy default fills a missing key, and a lock replaces any value.
+  const stored: Record<string, unknown> = { ...file.value };
+  for (const key of BACKGROUND_NETWORK_SETTING_KEYS) {
+    const entry = policy?.settings?.[key];
+    if (entry !== undefined && (entry.locked || !(key in stored))) stored[key] = entry.value;
+  }
+  const settings = decodeBackgroundNetworkSettings(stored);
   return Option.isSome(settings) && allowsBackgroundNetwork(settings.value, contact, policy);
 }
 
@@ -104,6 +123,29 @@ function forkBackgroundNetworkPatch(
     backgroundNetworkOverrides: overrides ?? next.backgroundNetworkOverrides,
   };
   return {
+    backgroundNetworkOverrides: backgroundNetworkOverridesWith(base, kind.contact, kind.blocked),
+  };
+}
+
+/**
+ * Fork: `setBackgroundNetworkKind` written out against the main switch the server enforces, which a
+ * managed lock can hold apart from the stored one. Blocking telemetry under a locked `false` main
+ * switch then stores `telemetry: "block"` instead of dropping the entry.
+ */
+export function resolveBackgroundNetworkKindPatch(
+  patch: ServerSettingsPatch,
+  stored: Pick<ServerSettings, "backgroundNetworkOverrides">,
+  enforced: Pick<ServerSettings, "blockBackgroundNetwork">,
+): ServerSettingsPatch {
+  const { setBackgroundNetworkKind: kind, ...rest } = patch;
+  if (kind === undefined) return patch;
+  const base = {
+    blockBackgroundNetwork: patch.blockBackgroundNetwork ?? enforced.blockBackgroundNetwork,
+    backgroundNetworkOverrides:
+      patch.backgroundNetworkOverrides ?? stored.backgroundNetworkOverrides,
+  };
+  return {
+    ...rest,
     backgroundNetworkOverrides: backgroundNetworkOverridesWith(base, kind.contact, kind.blocked),
   };
 }

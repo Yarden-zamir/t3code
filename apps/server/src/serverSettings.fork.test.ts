@@ -3,7 +3,9 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
   type BackgroundNetworkOverrides,
+  allowsBackgroundNetwork,
   blocksAllBackgroundNetwork,
+  type ManagedPolicyDocument,
   RECOMMENDED_BACKGROUND_NETWORK_OVERRIDES,
   ServerSettings,
 } from "@t3tools/contracts";
@@ -20,14 +22,25 @@ import * as ServerSettingsModule from "./serverSettings.ts";
 
 const decodeServerSettingsJson = Schema.decodeUnknownEffect(Schema.fromJsonString(ServerSettings));
 
-const layerServerSettings = ServerSettingsModule.layer.pipe(
-  Layer.provide(ServerSecretStore.layer),
-  Layer.provide(ManagedPolicy.layerTest()),
-  Layer.provideMerge(Layer.fresh(SqlitePersistence.layerMemory)),
-  Layer.provideMerge(
-    Layer.fresh(ServerConfig.layerTest(process.cwd(), { prefix: "t3code-server-settings-fork-" })),
-  ),
-);
+const layerWithPolicy = (policy?: ManagedPolicyDocument) =>
+  ServerSettingsModule.layer.pipe(
+    Layer.provide(ServerSecretStore.layer),
+    Layer.provide(ManagedPolicy.layerTest(policy)),
+    Layer.provideMerge(Layer.fresh(SqlitePersistence.layerMemory)),
+    Layer.provideMerge(
+      Layer.fresh(
+        ServerConfig.layerTest(process.cwd(), { prefix: "t3code-server-settings-fork-" }),
+      ),
+    ),
+  );
+const layerServerSettings = layerWithPolicy();
+const policy = (
+  settings: NonNullable<ManagedPolicyDocument["settings"]>,
+): ManagedPolicyDocument => ({
+  schemaVersion: 1,
+  organization: "Example Corp",
+  settings,
+});
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("fork server settings", (it) => {
   it.effect(
@@ -75,5 +88,37 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("fork server sett
       const settings = yield* service.getSettings;
       assert.isTrue(blocksAllBackgroundNetwork(settings));
     }).pipe(Effect.provide(layerServerSettings)),
+  );
+
+  it.effect("blocks one kind against a main switch that a managed policy locks off", () =>
+    Effect.gen(function* () {
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      yield* service.updateSettings({
+        setBackgroundNetworkKind: { contact: "telemetry", blocked: true },
+      });
+      const settings = yield* service.getSettings;
+      assert.isFalse(settings.blockBackgroundNetwork);
+      assert.isFalse(allowsBackgroundNetwork(settings, "telemetry", undefined));
+    }).pipe(
+      Effect.provide(
+        layerWithPolicy(policy({ blockBackgroundNetwork: { value: false, locked: true } })),
+      ),
+    ),
+  );
+
+  it.effect("keeps a saved block-all under a managed default for the kinds", () =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      yield* fs.writeFileString(config.settingsPath, `{ "backgroundNetworkOverrides": {} }`);
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      assert.deepStrictEqual((yield* service.getSettings).backgroundNetworkOverrides, {});
+    }).pipe(
+      Effect.provide(
+        layerWithPolicy(
+          policy({ backgroundNetworkOverrides: { value: { appUpdates: "allow" }, locked: false } }),
+        ),
+      ),
+    ),
   );
 });

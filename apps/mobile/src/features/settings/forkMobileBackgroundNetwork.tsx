@@ -10,6 +10,7 @@ import {
   backgroundNetworkMainSwitch,
   backgroundNetworkPolicyBlock,
   blocksAllBackgroundNetwork,
+  isManagedSettingPath,
 } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
@@ -38,6 +39,12 @@ export function ForkMobileBackgroundNetworkSection(props: {
   ) {
     return null;
   }
+  const kindsLocked = targets.some((target) =>
+    isManagedSettingPath(
+      target.environment.serverConfig.managedPolicy,
+      "backgroundNetworkOverrides",
+    ),
+  );
   const blockAllValues = targets.map((target) => blocksAllBackgroundNetwork(target.settings));
   const blockAll = blockAllValues.every((each) => each === blockAllValues[0])
     ? (blockAllValues[0] ?? null)
@@ -89,7 +96,7 @@ export function ForkMobileBackgroundNetworkSection(props: {
                     : gt`${{ description }} ${{ status }}`
                 }
                 value={value}
-                disabled={disabled || policy !== undefined}
+                disabled={disabled || kindsLocked || policy !== undefined}
                 // Each server sets this kind on its own record, so servers may differ elsewhere.
                 onValueChange={(nextAllowed) =>
                   write({ setBackgroundNetworkKind: { contact, blocked: !nextAllowed } })
