@@ -5548,6 +5548,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
     effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
     origin: "direct" | "side-chat" | "auto-settle" = "direct",
+    /** Fork: one time for a whole archive cascade, so unarchive can tell which side chats it took. */
+    occurredAt?: DateTime.Utc,
   ) {
     const thread = yield* projectionStore.getThread(command.threadId).pipe(
       Effect.mapError(
@@ -6134,7 +6136,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
     }
 
-    const now = yield* DateTime.now;
+    const now = occurredAt ?? (yield* DateTime.now);
     if (toolOverridesChanged) {
       const projection = yield* loadProjectionForCommand(command, ["runs", "runtimeRequests"], {
         turnItemTypes: [],
@@ -19288,6 +19290,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "thread.archive":
       case "thread.unarchive": {
         const parentArchivedAt = (yield* findThread(command.threadId))?.archivedAt ?? null;
+        // The thread and the side chats it takes share one time: unarchive restores the side chats
+        // archived no earlier than the thread, and archive now goes innermost first.
+        const cascadeAt = yield* DateTime.now;
         // A side chat comes back with the side chats it lives inside, so none stays inside an
         // archived one. Their locks are held, outermost first.
         if (command.type === "thread.unarchive") {
@@ -19303,6 +19308,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               events,
               effects,
               "side-chat",
+              cascadeAt,
             );
           }
         }
@@ -19310,7 +19316,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         // side chats it lives inside, so none stays inside an archived one. Unarchive restores the
         // thread first, then the side chats its archive took, not ones archived before it.
         if (command.type === "thread.unarchive") {
-          yield* dispatchThreadMutation(command, events, effects);
+          yield* dispatchThreadMutation(command, events, effects, "direct", cascadeAt);
         }
         const keptActive = new Set<ThreadId>();
         for (const threadId of command.type === "thread.archive"
@@ -19343,6 +19349,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             effects,
             // A busy side chat stays active without blocking its parent's archive.
             "side-chat",
+            cascadeAt,
           );
           if (
             command.type === "thread.archive" &&
@@ -19363,7 +19370,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               cause: `Side chat ${command.threadId} has a side chat with running delegated tasks. Wait for them or cancel them before archiving.`,
             });
           }
-          yield* dispatchThreadMutation(command, events, effects);
+          yield* dispatchThreadMutation(command, events, effects, "direct", cascadeAt);
         }
         break;
       }

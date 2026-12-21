@@ -5,6 +5,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as TestClock from "effect/testing/TestClock";
 
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
 import type * as ThreadCommandExecutor from "../src/orchestration-v2/ThreadCommandExecutor.ts";
@@ -179,6 +180,55 @@ describe("Fork spec: side chats in side chats", () => {
       );
     },
   );
+
+  it.effect("restores the whole tree when time moves while the archive takes it", () => {
+    const parent = Thread.ref("nested-clock-parent");
+    const side = Thread.ref("nested-clock-side");
+    const nested = Thread.ref("nested-clock-nested");
+    let ticking = false;
+    const story = Story.make({
+      name: "nested-side-chats-clock",
+      settings: { nestedSideChatsEnabled: true },
+      // Each archive mutation reads its thread first; the clock moves on between them.
+      wrapProjectionStore: (store) => ({
+        ...store,
+        getThread: (threadId) =>
+          (ticking ? TestClock.adjust("1 millis") : Effect.void).pipe(
+            Effect.andThen(store.getThread(threadId)),
+          ),
+      }),
+    });
+    const tick = (on: boolean) =>
+      Story.projection(parent, () => {
+        ticking = on;
+      });
+    return story(
+      Story.runningTurn(parent, "parent work"),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.when(Thread.fork(parent, side, { sideChat: true })),
+      Story.when(Thread.send(side, "side question")),
+      Story.call(Provider.forkThread, { threadId: side }),
+      Story.succeed(Provider.forkThread),
+      Story.turnStarts(side, /side question/),
+      Story.emit(Provider.turnCompleted(side)),
+      Story.when(Thread.fork(side, nested, { sideChat: true })),
+
+      tick(true),
+      Story.when(Thread.archive(parent)),
+      tick(false),
+      Story.call(Provider.unloadThread, { threadId: parent }),
+      Story.succeed(Provider.unloadThread),
+      Story.call(Provider.unloadThread, { threadId: side }),
+      Story.succeed(Provider.unloadThread),
+      Story.projection(side, (p) => assert.isNotNull(p.thread.archivedAt)),
+      Story.projection(nested, (p) => assert.isNotNull(p.thread.archivedAt)),
+
+      Story.when(Thread.unarchive(parent)),
+      Story.projection(parent, (p) => assert.isNull(p.thread.archivedAt)),
+      Story.projection(side, (p) => assert.isNull(p.thread.archivedAt)),
+      Story.projection(nested, (p) => assert.isNull(p.thread.archivedAt)),
+    );
+  });
 
   const portableStory = Story.make({
     name: "nested-side-chats-portable",
