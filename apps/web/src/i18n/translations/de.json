@@ -21128,6 +21128,13 @@
     " Min. Leerlauf"
   ],
   "4d2215375e5947dd": ["Aufbewahrung der Tool-Ausgaben fehlgeschlagen: ", ["failure"]],
+  "0e0f72b587923ec8": [
+    "Alle bisherigen Tool-Ausgaben geleert: ",
+    ["cleared"],
+    " geleert, ",
+    ["size"],
+    " aus der Datenbank entfernt."
+  ],
   "899eb7c403fff024": [
     "Tool-Ausgaben: ",
     ["truncated"],
@@ -21140,6 +21147,8 @@
   "7847c3021e580321": "Verlaufsaufbewahrung",
   "6a2ed7324e54b268": "speicher datenbank festplatte größe verlauf aufbewahrung kürzen befehl tool ausgabe bilder vorschau tage",
   "b1108819b667817d": "speicher datenbank festplatte größe verlauf aufbewahrung löschen leeren befehl tool ausgabe tage",
+  "180f0e78e652168b": "Alle bisherigen Tool-Ausgaben leeren",
+  "8466347497d21871": "speicher datenbank festplatte größe verlauf löschen leeren alle bisherigen tool ausgaben jetzt",
   "eef5f3d7b67a2365": "speicher datenbank nutzung verlauf daten aufbewahrung tage unbegrenzt",
   "d0e96f3fe761fab8": "Eigener API-Endpunkt",
   "8666717172688da8": "Anbieterstatus wird geprüft",
@@ -24202,6 +24211,38 @@
   "249cd30466603dfd": "Löscht Nutzungsdaten, die älter als so viele Tage sind. Aus behält den gesamten Nutzungsverlauf.",
   "c46eac71180fbd86": "Nutzungsverlauf behalten auf Standard zurücksetzen",
   "85707ec9cf8429b7": "Nutzungsverlauf behalten",
+  "26ddb3c3c86cc575": ["Tool-Ausgaben auf ", ["label"], " konnten nicht geleert werden"],
+  "8e68ec96b39d4994": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["", ["count"], " Tool-Ausgabe auf ", ["label"], " geleert"],
+        "other": ["", ["count"], " Tool-Ausgaben auf ", ["label"], " geleert"]
+      }
+    ]
+  ],
+  "7c4b196ff071c867": [
+    ["size"],
+    " aus der Datenbank entfernt. Die Datei schrumpft nach der Komprimierung."
+  ],
+  "13acb08a8bcab6e2": "Ersetzt die Ausgabe jedes beendeten Befehls und Tool-Aufrufs jetzt durch einen kurzen Hinweis, unabhängig von den Altersgrenzen oben. Laufende Arbeit, Nachrichten und Tool-Ergebnisse bleiben.",
+  "b3267ee35994bed5": "Wird geleert…",
+  "b9cceaf680f009a3": "Alle leeren…",
+  "99a0bb6178c0dc06": [
+    "Up to ",
+    ["outputs"],
+    " tool outputs from ",
+    ["runs"],
+    " finished turns, about ",
+    ["size"],
+    "."
+  ],
+  "91e94eb9b786afaf": [["active"], " running turns keep theirs."],
+  "1a8d2cd9e2677d09": "Alle bisherigen Tool-Ausgaben leeren?",
+  "06be3a91eec2efeb": "Jeder beendete Befehl und Tool-Aufruf behält statt seiner Ausgabe einen kurzen Hinweis. Das lässt sich nicht rückgängig machen. Laufende Turns, Nachrichten und Tool-Ergebnisse bleiben. Die Datenbankdatei schrumpft nach der Komprimierung.",
+  "edac15c19b8753fe": "Wird gezählt…",
+  "7f485d3cbfd284c9": "Alle leeren",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [
     "Your current session cannot grant",

@@ -88,6 +88,17 @@ export const HISTORY_RETENTION_ITEMS = [
     ],
   },
   {
+    id: "tool-output-clear-all",
+    title: msg("Clear all past tool outputs"),
+    to: "/settings/maintenance",
+    scope: "environment-defaults",
+    environmentOnly: true,
+    toolOutputRetentionOnly: true,
+    searchTerms: [
+      msg("storage database disk size history delete clear prune all past tool output now"),
+    ],
+  },
+  {
     id: "usage-history-retention",
     title: msg("Keep usage history"),
     to: "/settings/maintenance",

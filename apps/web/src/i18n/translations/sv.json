@@ -20948,6 +20948,13 @@
     " inaktiva min"
   ],
   "4d2215375e5947dd": ["Lagring av verktygsutdata misslyckades: ", ["failure"]],
+  "0e0f72b587923ec8": [
+    "All tidigare verktygsutdata rensad: ",
+    ["cleared"],
+    " rensade, ",
+    ["size"],
+    " borttaget ur databasen."
+  ],
   "899eb7c403fff024": [
     "Verktygsutdata: ",
     ["truncated"],
@@ -20960,6 +20967,8 @@
   "7847c3021e580321": "Lagring av historik",
   "6a2ed7324e54b268": "lagring databas disk storlek historik lagring förkorta kommando verktyg utdata bilder förhandsvisning dagar",
   "b1108819b667817d": "lagring databas disk storlek historik lagring radera rensa kommando verktyg utdata dagar",
+  "180f0e78e652168b": "Rensa all tidigare verktygsutdata",
+  "8466347497d21871": "lagring databas disk storlek historik radera rensa all tidigare verktygsutdata nu",
   "eef5f3d7b67a2365": "lagring databas användning historik poster lagring dagar obegränsad",
   "d0e96f3fe761fab8": "Anpassad API-slutpunkt",
   "8666717172688da8": "Kontrollerar leverantörsstatus",
@@ -23976,6 +23985,35 @@
   "249cd30466603dfd": "Raderar användningsposter äldre än så här många dagar. Av behåller all användningshistorik.",
   "c46eac71180fbd86": "Återställ behåll användningshistorik",
   "85707ec9cf8429b7": "Behåll användningshistorik",
+  "26ddb3c3c86cc575": ["Det gick inte att rensa verktygsutdata på ", ["label"]],
+  "8e68ec96b39d4994": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Rensade ", ["count"], " verktygsutdata på ", ["label"]],
+        "other": ["Rensade ", ["count"], " verktygsutdata på ", ["label"]]
+      }
+    ]
+  ],
+  "7c4b196ff071c867": [["size"], " borttaget ur databasen. Filen krymper efter komprimering."],
+  "13acb08a8bcab6e2": "Ersätter nu utdata från varje avslutat kommando och verktygsanrop med en kort notering, oavsett åldrarna ovan. Pågående arbete, meddelanden och verktygsresultat behålls.",
+  "b3267ee35994bed5": "Rensar…",
+  "b9cceaf680f009a3": "Rensa allt…",
+  "99a0bb6178c0dc06": [
+    "Up to ",
+    ["outputs"],
+    " tool outputs from ",
+    ["runs"],
+    " finished turns, about ",
+    ["size"],
+    "."
+  ],
+  "91e94eb9b786afaf": [["active"], " running turns keep theirs."],
+  "1a8d2cd9e2677d09": "Rensa all tidigare verktygsutdata?",
+  "06be3a91eec2efeb": "Varje avslutat kommando och verktygsanrop behåller en kort notering i stället för sin utdata. Det går inte att ångra. Pågående turer, meddelanden och verktygsresultat behålls. Databasfilen krymper efter komprimering.",
+  "edac15c19b8753fe": "Räknar…",
+  "7f485d3cbfd284c9": "Rensa allt",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [
     "Your current session cannot grant",

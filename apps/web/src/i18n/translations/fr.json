@@ -21170,6 +21170,13 @@
     " min d’inactivité"
   ],
   "4d2215375e5947dd": ["Échec de la conservation des sorties d’outils : ", ["failure"]],
+  "0e0f72b587923ec8": [
+    "Toutes les anciennes sorties d’outils effacées : ",
+    ["cleared"],
+    " effacées, ",
+    ["size"],
+    " retirés de la base de données."
+  ],
   "899eb7c403fff024": [
     "Sorties d’outils : ",
     ["truncated"],
@@ -21182,6 +21189,8 @@
   "7847c3021e580321": "Conservation de l’historique",
   "6a2ed7324e54b268": "stockage base de données disque taille historique conservation raccourcir commande outil sortie images aperçu jours",
   "b1108819b667817d": "stockage base de données disque taille historique conservation supprimer effacer commande outil sortie jours",
+  "180f0e78e652168b": "Effacer toutes les anciennes sorties d’outils",
+  "8466347497d21871": "stockage base de données disque taille historique supprimer effacer toutes anciennes sorties outils maintenant",
   "eef5f3d7b67a2365": "stockage base de données utilisation historique données conservation jours illimité",
   "d0e96f3fe761fab8": "API personnalisée",
   "8666717172688da8": "Vérification du statut du fournisseur",
@@ -24249,6 +24258,38 @@
   "249cd30466603dfd": "Supprime les données d’utilisation de plus de ce nombre de jours. Désactivé conserve tout l’historique d’utilisation.",
   "c46eac71180fbd86": "Réinitialiser la conservation de l’historique d’utilisation",
   "85707ec9cf8429b7": "Conserver l’historique d’utilisation",
+  "26ddb3c3c86cc575": ["Impossible d’effacer les sorties d’outils sur ", ["label"]],
+  "8e68ec96b39d4994": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " sortie d’outil effacée sur ", ["label"]],
+        "other": [["count"], " sorties d’outils effacées sur ", ["label"]]
+      }
+    ]
+  ],
+  "7c4b196ff071c867": [
+    ["size"],
+    " retirés de la base de données. Le fichier diminue après compactage."
+  ],
+  "13acb08a8bcab6e2": "Remplace maintenant la sortie de chaque commande et appel d’outil terminés par une courte note, quels que soient les âges ci-dessus. Le travail en cours, les messages et les résultats des outils restent.",
+  "b3267ee35994bed5": "Effacement…",
+  "b9cceaf680f009a3": "Tout effacer…",
+  "99a0bb6178c0dc06": [
+    "Up to ",
+    ["outputs"],
+    " tool outputs from ",
+    ["runs"],
+    " finished turns, about ",
+    ["size"],
+    "."
+  ],
+  "91e94eb9b786afaf": [["active"], " running turns keep theirs."],
+  "1a8d2cd9e2677d09": "Effacer toutes les anciennes sorties d’outils ?",
+  "06be3a91eec2efeb": "Chaque commande et appel d’outil terminés gardent une courte note à la place de leur sortie. Cette action est irréversible. Les tours en cours, les messages et les résultats des outils restent. Le fichier de base de données diminue après compactage.",
+  "edac15c19b8753fe": "Comptage…",
+  "7f485d3cbfd284c9": "Tout effacer",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [
     "Your current session cannot grant",

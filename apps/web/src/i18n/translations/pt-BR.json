@@ -21090,6 +21090,13 @@
     " min de inatividade"
   ],
   "4d2215375e5947dd": ["Falha na retenção de saídas de ferramentas: ", ["failure"]],
+  "0e0f72b587923ec8": [
+    "Todas as saídas antigas de ferramentas limpas: ",
+    ["cleared"],
+    " limpas, ",
+    ["size"],
+    " removidos do banco de dados."
+  ],
   "899eb7c403fff024": [
     "Saída de ferramentas: ",
     ["truncated"],
@@ -21102,6 +21109,8 @@
   "7847c3021e580321": "Retenção do histórico",
   "6a2ed7324e54b268": "armazenamento banco de dados disco tamanho histórico retenção encurtar comando ferramenta saída imagens prévia dias",
   "b1108819b667817d": "armazenamento banco de dados disco tamanho histórico retenção excluir limpar comando ferramenta saída dias",
+  "180f0e78e652168b": "Limpar todas as saídas antigas de ferramentas",
+  "8466347497d21871": "armazenamento banco de dados disco tamanho histórico excluir limpar todas saídas antigas ferramentas agora",
   "eef5f3d7b67a2365": "armazenamento banco de dados uso histórico registros retenção dias ilimitado",
   "d0e96f3fe761fab8": "Endpoint de API personalizado",
   "8666717172688da8": "Verificando o status do provedor",
@@ -24158,6 +24167,38 @@
   "249cd30466603dfd": "Exclui registros de uso com mais desta quantidade de dias. Desativado mantém todo o histórico de uso.",
   "c46eac71180fbd86": "Redefinir manter histórico de uso",
   "85707ec9cf8429b7": "Manter histórico de uso",
+  "26ddb3c3c86cc575": ["Não foi possível limpar as saídas de ferramentas em ", ["label"]],
+  "8e68ec96b39d4994": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " saída de ferramenta limpa em ", ["label"]],
+        "other": [["count"], " saídas de ferramentas limpas em ", ["label"]]
+      }
+    ]
+  ],
+  "7c4b196ff071c867": [
+    ["size"],
+    " removidos do banco de dados. O arquivo diminui após a compactação."
+  ],
+  "13acb08a8bcab6e2": "Substitui agora a saída de cada comando e chamada de ferramenta concluídos por uma nota curta, independentemente das idades acima. Trabalho em andamento, mensagens e resultados de ferramentas são mantidos.",
+  "b3267ee35994bed5": "Limpando…",
+  "b9cceaf680f009a3": "Limpar tudo…",
+  "99a0bb6178c0dc06": [
+    "Up to ",
+    ["outputs"],
+    " tool outputs from ",
+    ["runs"],
+    " finished turns, about ",
+    ["size"],
+    "."
+  ],
+  "91e94eb9b786afaf": [["active"], " running turns keep theirs."],
+  "1a8d2cd9e2677d09": "Limpar todas as saídas antigas de ferramentas?",
+  "06be3a91eec2efeb": "Cada comando e chamada de ferramenta concluídos mantêm uma nota curta no lugar da saída. Isso não pode ser desfeito. Turnos em andamento, mensagens e resultados de ferramentas são mantidos. O arquivo do banco de dados diminui após a compactação.",
+  "edac15c19b8753fe": "Contando…",
+  "7f485d3cbfd284c9": "Limpar tudo",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [
     "Your current session cannot grant",

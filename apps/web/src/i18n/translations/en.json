@@ -20814,6 +20814,13 @@
     " idle min"
   ],
   "4d2215375e5947dd": ["Tool output retention failed: ", ["failure"]],
+  "0e0f72b587923ec8": [
+    "Cleared all past tool outputs: ",
+    ["cleared"],
+    " cleared, ",
+    ["size"],
+    " removed from the database."
+  ],
   "899eb7c403fff024": [
     "Tool output: ",
     ["truncated"],
@@ -20826,6 +20833,8 @@
   "7847c3021e580321": "History retention",
   "6a2ed7324e54b268": "storage database disk size history retention truncate shorten command tool output images preview days",
   "b1108819b667817d": "storage database disk size history retention delete clear prune command tool output days",
+  "180f0e78e652168b": "Clear all past tool outputs",
+  "8466347497d21871": "storage database disk size history delete clear prune all past tool output now",
   "eef5f3d7b67a2365": "storage database usage history records retention days unlimited",
   "d0e96f3fe761fab8": "Custom API endpoint",
   "8666717172688da8": "Checking provider status",
@@ -23853,6 +23862,35 @@
   "249cd30466603dfd": "Delete usage records older than this many days. Off keeps all usage history.",
   "c46eac71180fbd86": "Reset keep usage history to default",
   "85707ec9cf8429b7": "Keep usage history",
+  "26ddb3c3c86cc575": ["Could not clear tool outputs on ", ["label"]],
+  "8e68ec96b39d4994": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Cleared ", ["count"], " tool output on ", ["label"]],
+        "other": ["Cleared ", ["count"], " tool outputs on ", ["label"]]
+      }
+    ]
+  ],
+  "7c4b196ff071c867": [["size"], " removed from the database. The file shrinks after compaction."],
+  "13acb08a8bcab6e2": "Replace the output of every finished command and tool call with a short note now, whatever the ages above. Running work, messages and tool outcomes stay.",
+  "b3267ee35994bed5": "Clearing…",
+  "b9cceaf680f009a3": "Clear all…",
+  "99a0bb6178c0dc06": [
+    "Up to ",
+    ["outputs"],
+    " tool outputs from ",
+    ["runs"],
+    " finished turns, about ",
+    ["size"],
+    "."
+  ],
+  "91e94eb9b786afaf": [["active"], " running turns keep theirs."],
+  "1a8d2cd9e2677d09": "Clear all past tool outputs?",
+  "06be3a91eec2efeb": "Each finished command and tool call keeps a short note instead of its output. This cannot be undone. Running turns, messages and tool outcomes stay. The database file shrinks after compaction.",
+  "edac15c19b8753fe": "Counting…",
+  "7f485d3cbfd284c9": "Clear all",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [
     "Your current session cannot grant",

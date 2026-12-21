@@ -184,7 +184,7 @@ const FORK_SETTING_GROUPS = [
         place: "worktrees-creation",
       },
       {
-        ids: ["tool-output-retention", "tool-output-clear"],
+        ids: ["tool-output-retention", "tool-output-clear", "tool-output-clear-all"],
         place: "maintenance-history",
       },
       { ids: ["usage-history-retention"], place: "maintenance-history" },

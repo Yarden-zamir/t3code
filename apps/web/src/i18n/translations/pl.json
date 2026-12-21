@@ -22586,6 +22586,13 @@
     " min bezczynności"
   ],
   "4d2215375e5947dd": ["Nie udało się zastosować przechowywania wyników narzędzi: ", ["failure"]],
+  "0e0f72b587923ec8": [
+    "Wyczyszczono wszystkie dawne wyniki narzędzi: wyczyszczone ",
+    ["cleared"],
+    ", usunięto ",
+    ["size"],
+    " z bazy danych."
+  ],
   "899eb7c403fff024": [
     "Wyniki narzędzi: skrócone ",
     ["truncated"],
@@ -22598,6 +22605,8 @@
   "7847c3021e580321": "Przechowywanie historii",
   "6a2ed7324e54b268": "pamięć baza danych dysk rozmiar historia przechowywanie skracanie polecenie narzędzie wyniki obrazy podgląd dni",
   "b1108819b667817d": "pamięć baza danych dysk rozmiar historia przechowywanie usuwanie czyszczenie polecenie narzędzie wyniki dni",
+  "180f0e78e652168b": "Wyczyść wszystkie dawne wyniki narzędzi",
+  "8466347497d21871": "pamięć baza danych dysk rozmiar historia usuń wyczyść wszystkie dawne wyniki narzędzi teraz",
   "eef5f3d7b67a2365": "pamięć baza danych użycie historia dane przechowywanie dni bez limitu",
   "d0e96f3fe761fab8": "Niestandardowy punkt końcowy API",
   "8666717172688da8": "Sprawdzanie statusu dostawcy",
@@ -25826,6 +25835,39 @@
   "249cd30466603dfd": "Usuwa dane o użyciu starsze niż tyle dni. Wyłączone zachowuje całą historię użycia.",
   "c46eac71180fbd86": "Przywróć domyślne przechowywanie historii użycia",
   "85707ec9cf8429b7": "Przechowuj historię użycia",
+  "26ddb3c3c86cc575": ["Nie udało się wyczyścić wyników narzędzi na ", ["label"]],
+  "8e68ec96b39d4994": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Wyczyszczono ", ["count"], " wynik narzędzia na ", ["label"]],
+        "other": ["Wyczyszczono ", ["count"], " wyników narzędzi na ", ["label"]]
+      }
+    ]
+  ],
+  "7c4b196ff071c867": [
+    "Usunięto ",
+    ["size"],
+    " z bazy danych. Plik zmniejszy się po kompaktowaniu."
+  ],
+  "13acb08a8bcab6e2": "Zastępuje teraz wynik każdego zakończonego polecenia i wywołania narzędzia krótką notatką, niezależnie od powyższych progów. Trwająca praca, wiadomości i rezultaty narzędzi zostają.",
+  "b3267ee35994bed5": "Czyszczenie…",
+  "b9cceaf680f009a3": "Wyczyść wszystko…",
+  "99a0bb6178c0dc06": [
+    "Up to ",
+    ["outputs"],
+    " tool outputs from ",
+    ["runs"],
+    " finished turns, about ",
+    ["size"],
+    "."
+  ],
+  "91e94eb9b786afaf": [["active"], " running turns keep theirs."],
+  "1a8d2cd9e2677d09": "Wyczyścić wszystkie dawne wyniki narzędzi?",
+  "06be3a91eec2efeb": "Każde zakończone polecenie i wywołanie narzędzia zachowuje krótką notatkę zamiast wyniku. Tego nie można cofnąć. Trwające tury, wiadomości i rezultaty narzędzi zostają. Plik bazy danych zmniejszy się po kompaktowaniu.",
+  "edac15c19b8753fe": "Liczenie…",
+  "7f485d3cbfd284c9": "Wyczyść wszystko",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [
     "Your current session cannot grant",

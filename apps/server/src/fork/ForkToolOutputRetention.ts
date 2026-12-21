@@ -44,7 +44,7 @@ const RESCAN_INTERVAL_MS = 7 * DAY_MS;
 const RESCAN_CLOCK_MARGIN_MS = DAY_MS;
 const ESCAPE = "\u001b";
 // A cleared output keeps about this much of its row (ids, input, the note); a preview counts the rest.
-const PREVIEW_CLEARED_BYTES = 1_024;
+const PREVIEW_CLEARED_BYTES = 2_048;
 const STRING_TERMINATOR_SCAN_LIMIT = 65_536;
 /** Marks an output this module rewrote that kept the outcome fields clients summarize. */
 const RETAINED_OUTPUT_KEY = "storageRetention";

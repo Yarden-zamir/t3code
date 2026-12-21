@@ -75,6 +75,11 @@ export function toolOutputRetentionSummary(
     return ` ${resolve(msg`Tool output retention failed: ${{ failure: result.failure }}`)}`;
   }
   if (result.truncated === 0 && result.cleared === 0) return "";
+  if (result.mode === "clear-all") {
+    return ` ${resolve(
+      msg`Cleared all past tool outputs: ${{ cleared: result.cleared }} cleared, ${{ size: formatBytes(Math.max(0, result.bytesRemoved)) }} removed from the database.`,
+    )}`;
+  }
   return ` ${resolve(
     msg`Tool output: ${{ truncated: result.truncated }} shortened, ${{ cleared: result.cleared }} cleared, ${{ size: formatBytes(Math.max(0, result.bytesRemoved)) }} removed from the database.`,
   )}`;

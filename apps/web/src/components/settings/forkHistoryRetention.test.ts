@@ -74,6 +74,12 @@ describe("fork history retention", () => {
         resolve,
       ),
     ).toBe(" <Tool output retention failed: database is locked>");
+    expect(
+      toolOutputRetentionSummary(
+        report({ mode: "clear-all", truncated: 0, cleared: 2, bytesRemoved: 2048 }),
+        resolve,
+      ),
+    ).toBe(" <Cleared all past tool outputs: 2 cleared, 2.00 KB removed from the database.>");
   });
 
   it("leaves the ages out of Restore defaults, which reaches every selected machine", () => {

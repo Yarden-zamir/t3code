@@ -1,9 +1,39 @@
+import { useAtomValue } from "@effect/atom-react";
+import {
+  atomCommandFailureMessage,
+  isAtomCommandInterrupted,
+} from "@t3tools/client-runtime/state/runtime";
 import {
   DEFAULT_SERVER_SETTINGS,
   DEFAULT_TOOL_OUTPUT_CLEAR_AFTER_DAYS,
   DEFAULT_TOOL_OUTPUT_TRUNCATE_AFTER_DAYS,
+  type EnvironmentId,
+  type StorageRetentionPreview,
 } from "@t3tools/contracts";
-import { useGT } from "gt-react";
+import { getMessages, msg, part, plural, T, useGT, useMessages } from "gt-react";
+import { useState } from "react";
+
+import { useFormattingLocale } from "../../i18n/I18nProvider";
+import { formatBytes } from "../../lib/formatBytes";
+import { environmentIdsKey } from "../../state/environmentAtomList";
+import {
+  previewStorageRetention,
+  runStorageRetention,
+  storageRetentionRunPermissionsAtom,
+} from "../../state/storageRetention";
+import { useAtomCommand } from "../../state/use-atom-command";
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogPopup,
+  AlertDialogTitle,
+} from "../ui/alert-dialog";
+import { Button } from "../ui/button";
+import { toastManager } from "../ui/toast";
+import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
 
 import { supportsToolOutputRetention } from "./forkHistoryRetention";
 import { SettingResetButton, SettingsRow } from "./settingsLayout";
@@ -87,6 +117,7 @@ export function ToolOutputRetentionSettingsRows() {
           />
         }
       />
+      <ClearAllToolOutputsRow />
     </>
   );
 }
@@ -118,6 +149,177 @@ export function UsageHistoryRetentionSettingsRow() {
             updateSettings({ usageHistoryRetentionDays: days ?? "unlimited" }, { onFailed })
           }
         />
+      }
+    />
+  );
+}
+
+type ClearAllPreview = {
+  readonly environmentId: EnvironmentId;
+  readonly label: string;
+  readonly preview: StorageRetentionPreview | null;
+  readonly error: string | null;
+};
+
+/**
+ * Fork: Clear all past tool outputs on each selected machine, after a dry run in the dialog. It
+ * makes the same call as the kitshn op `t3.storage_retention_run`.
+ */
+export function ClearAllToolOutputsRow() {
+  const gt = useGT();
+  const m = useMessages();
+  const locale = useFormattingLocale();
+  const searchableSetting = useSearchableSetting();
+  const { connectedEnvironments } = useSettingsScope();
+  const machines = connectedEnvironments.filter(
+    (environment) =>
+      environment.serverConfig?.environment.capabilities.toolOutputRetention === true,
+  );
+  const permissions = useAtomValue(
+    storageRetentionRunPermissionsAtom(
+      environmentIdsKey(machines.map((environment) => environment.environmentId)),
+    ),
+  );
+  const allowed = machines.filter((_, index) => permissions[index] === true);
+  const preview = useAtomCommand(previewStorageRetention);
+  const run = useAtomCommand(runStorageRetention);
+  const [previews, setPreviews] = useState<ReadonlyArray<ClearAllPreview> | "loading" | null>(null);
+  const [running, setRunning] = useState(false);
+  const label = (environment: (typeof machines)[number]) =>
+    settingsScopeEnvironmentLabel(environment, connectedEnvironments);
+  const failureText = async (result: Parameters<typeof atomCommandFailureMessage>[0]) =>
+    atomCommandFailureMessage(result, await getMessages());
+
+  const openDialog = async () => {
+    setPreviews("loading");
+    setPreviews(
+      await Promise.all(
+        allowed.map(async (environment): Promise<ClearAllPreview> => {
+          const result = await preview({
+            environmentId: environment.environmentId,
+            input: { mode: "clear-all" },
+          });
+          return {
+            environmentId: environment.environmentId,
+            label: label(environment),
+            preview: result._tag === "Success" ? result.value : null,
+            error: result._tag === "Success" ? null : await failureText(result),
+          };
+        }),
+      ),
+    );
+  };
+
+  const clearAll = async () => {
+    const targets = Array.isArray(previews) ? previews.filter((entry) => entry.preview) : [];
+    setPreviews(null);
+    setRunning(true);
+    await Promise.all(
+      targets.map(async (target) => {
+        const result = await run({
+          environmentId: target.environmentId,
+          input: { mode: "clear-all", confirm: true },
+        });
+        const failure =
+          result._tag === "Success"
+            ? (result.value.toolOutputs?.failure ?? null)
+            : isAtomCommandInterrupted(result)
+              ? null
+              : await failureText(result);
+        if (failure !== null) {
+          toastManager.add({
+            type: "error",
+            title: gt`Could not clear tool outputs on ${{ label: target.label }}`,
+            description: failure,
+          });
+        } else if (result._tag === "Success") {
+          const cleared = result.value.toolOutputs?.cleared ?? 0;
+          toastManager.add({
+            type: "success",
+            title: gt`${plural(
+              { count: cleared },
+              {
+                one: part`Cleared ${{ count: cleared.toLocaleString(locale) }} tool output on ${{ label: target.label }}`,
+                other: part`Cleared ${{ count: cleared.toLocaleString(locale) }} tool outputs on ${{ label: target.label }}`,
+              },
+            )}`,
+            description: gt`${{ size: formatBytes(Math.max(0, result.value.toolOutputs?.bytesRemoved ?? 0)) }} removed from the database. The file shrinks after compaction.`,
+          });
+        }
+      }),
+    ).finally(() => setRunning(false));
+  };
+
+  if (machines.length === 0) return null;
+  const ready = Array.isArray(previews) ? previews : [];
+  const anything = ready.some((entry) => (entry.preview?.outputs ?? 0) > 0);
+  return (
+    <SettingsRow
+      {...searchableSetting("tool-output-clear-all")}
+      description={gt`Replace the output of every finished command and tool call with a short note now, whatever the ages above. Running work, messages and tool outcomes stay.`}
+      control={
+        <>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={running || previews !== null || allowed.length === 0}
+            onClick={() => void openDialog()}
+          >
+            {running ? gt`Clearing…` : gt`Clear all…`}
+          </Button>
+          <AlertDialog
+            open={previews !== null}
+            onOpenChange={(open) => {
+              if (!open) setPreviews(null);
+            }}
+          >
+            <AlertDialogPopup>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  <T>Clear all past tool outputs?</T>
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  <T>
+                    Each finished command and tool call keeps a short note instead of its output.
+                    This cannot be undone. Running turns, messages and tool outcomes stay. The
+                    database file shrinks after compaction.
+                  </T>
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <div className="grid gap-2 px-6 text-sm">
+                {previews === "loading" ? (
+                  <p className="text-muted-foreground">
+                    <T>Counting…</T>
+                  </p>
+                ) : (
+                  ready.map((entry) => (
+                    <div key={entry.environmentId} className="grid gap-0.5">
+                      <span className="font-medium">{entry.label}</span>
+                      {entry.preview ? (
+                        <span className="text-muted-foreground">
+                          {gt`Up to ${{ outputs: entry.preview.outputs.toLocaleString(locale) }} tool outputs from ${{ runs: entry.preview.finishedRuns.toLocaleString(locale) }} finished turns, about ${{ size: formatBytes(entry.preview.estimatedBytes) }}.`}
+                          {entry.preview.activeRuns > 0
+                            ? ` ${gt`${{ active: entry.preview.activeRuns.toLocaleString(locale) }} running turns keep theirs.`}`
+                            : null}
+                        </span>
+                      ) : (
+                        <span className="text-destructive">{entry.error ?? m(msg("Unknown"))}</span>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+              <AlertDialogFooter>
+                <AlertDialogClose render={<Button variant="outline" />}>
+                  <T>Cancel</T>
+                </AlertDialogClose>
+                <Button variant="destructive" disabled={!anything} onClick={() => void clearAll()}>
+                  <T>Clear all</T>
+                </Button>
+              </AlertDialogFooter>
+            </AlertDialogPopup>
+          </AlertDialog>
+        </>
       }
     />
   );

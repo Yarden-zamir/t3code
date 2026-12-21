@@ -21051,6 +21051,13 @@
     " min de inactividad"
   ],
   "4d2215375e5947dd": ["Falló la retención de salidas de herramientas: ", ["failure"]],
+  "0e0f72b587923ec8": [
+    "Se vació toda la salida anterior de herramientas: ",
+    ["cleared"],
+    " vaciadas, ",
+    ["size"],
+    " eliminados de la base de datos."
+  ],
   "899eb7c403fff024": [
     "Salida de herramientas: ",
     ["truncated"],
@@ -21063,6 +21070,8 @@
   "7847c3021e580321": "Retención del historial",
   "6a2ed7324e54b268": "almacenamiento base de datos disco tamaño historial retención acortar comando herramienta salida imágenes vista previa días",
   "b1108819b667817d": "almacenamiento base de datos disco tamaño historial retención eliminar vaciar comando herramienta salida días",
+  "180f0e78e652168b": "Vaciar toda la salida anterior de herramientas",
+  "8466347497d21871": "almacenamiento base de datos disco tamaño historial eliminar vaciar toda salida anterior herramientas ahora",
   "eef5f3d7b67a2365": "almacenamiento base de datos uso historial registros retención días ilimitado",
   "d0e96f3fe761fab8": "Endpoint de API personalizado",
   "8666717172688da8": "Comprobando el estado del proveedor",
@@ -24149,6 +24158,38 @@
   "249cd30466603dfd": "Elimina los registros de uso con más de esta cantidad de días. Desactivado conserva todo el historial de uso.",
   "c46eac71180fbd86": "Restablecer conservar historial de uso",
   "85707ec9cf8429b7": "Conservar historial de uso",
+  "26ddb3c3c86cc575": ["No se pudo vaciar la salida de herramientas en ", ["label"]],
+  "8e68ec96b39d4994": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Se vació ", ["count"], " salida de herramienta en ", ["label"]],
+        "other": ["Se vaciaron ", ["count"], " salidas de herramientas en ", ["label"]]
+      }
+    ]
+  ],
+  "7c4b196ff071c867": [
+    ["size"],
+    " eliminados de la base de datos. El archivo se reduce tras la compactación."
+  ],
+  "13acb08a8bcab6e2": "Reemplaza ahora la salida de cada comando y llamada de herramienta terminados por una nota breve, sin importar las edades de arriba. El trabajo en curso, los mensajes y los resultados de herramientas se conservan.",
+  "b3267ee35994bed5": "Vaciando…",
+  "b9cceaf680f009a3": "Vaciar todo…",
+  "99a0bb6178c0dc06": [
+    "Up to ",
+    ["outputs"],
+    " tool outputs from ",
+    ["runs"],
+    " finished turns, about ",
+    ["size"],
+    "."
+  ],
+  "91e94eb9b786afaf": [["active"], " running turns keep theirs."],
+  "1a8d2cd9e2677d09": "¿Vaciar toda la salida anterior de herramientas?",
+  "06be3a91eec2efeb": "Cada comando y llamada de herramienta terminados conserva una nota breve en lugar de su salida. No se puede deshacer. Los turnos en curso, los mensajes y los resultados de herramientas se conservan. El archivo de la base de datos se reduce tras la compactación.",
+  "edac15c19b8753fe": "Contando…",
+  "7f485d3cbfd284c9": "Vaciar todo",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [
     "Your current session cannot grant",
