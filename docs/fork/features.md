@@ -67,7 +67,7 @@ An agent can move a thread to a linked environment without the confirmation card
 - **Quiet move:** `startContinuation: false` lands the thread idle there, without a continuation run, also after a restart mid-move.
 - **Settled and pinned:** a moved thread arrives settled or pinned, as it was. A settled thread lands idle unless the caller passes `startContinuation: true` or a `continuationPrompt`; that continuation run reopens it there. A peer on an older version gets the thread without that state.
 - **Machine-local:** the trust belongs to this machine, so kitshn neither shares nor applies the setting. No agent tool sets it.
-- **Works on:** server, web, desktop. The mobile apps do not show the switch yet.
+- **Works on:** server, web, desktop and the mobile app, where each linked environment in Connections has the switch. The Nitro mobile client has no linked environments settings.
 
 ### Quiet reconnect after restart
 

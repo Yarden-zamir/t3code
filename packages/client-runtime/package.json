@@ -452,6 +452,10 @@
       "types": "./src/fork/deviceInvite.ts",
       "default": "./src/fork/deviceInvite.ts"
     },
+    "./fork/peerLinkAutoMove": {
+      "types": "./src/fork/peerLinkAutoMove.ts",
+      "default": "./src/fork/peerLinkAutoMove.ts"
+    },
     "./fork/sharedClientSettings": {
       "types": "./src/fork/sharedClientSettings.ts",
       "default": "./src/fork/sharedClientSettings.ts"

@@ -15,6 +15,7 @@ import { peerLinkEnvironment } from "../../state/peerLinks";
 import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
 import { SettingsSection } from "../settings/components/SettingsSection";
+import { ForkPeerLinkAutoMove } from "./ForkPeerLinkAutoMove";
 
 export function LinkedEnvironmentsSection(props: {
   readonly environmentId: EnvironmentId;
@@ -82,6 +83,7 @@ export function LinkedEnvironmentsSection(props: {
               >
                 {status}
               </Text>
+              <ForkPeerLinkAutoMove environmentId={props.environmentId} link={link} />
             </View>
           );
         })}

@@ -4,6 +4,10 @@ import {
   type EnvironmentId,
   type PeerLinkSummary,
 } from "@t3tools/contracts";
+import {
+  peerLinkAutoMovePatch,
+  peerLinkAutoMoveSwitch,
+} from "@t3tools/client-runtime/fork/peerLinkAutoMove";
 import { useGT, useMessages } from "gt-react";
 import { useContext, useId } from "react";
 
@@ -17,7 +21,6 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { textDirection } from "../../textDirection";
 import { Switch } from "../ui/switch";
 import { ForkLinkedEnvironmentRowContext } from "./forkLinkedEnvironmentRowContext";
-import { peerLinkAutoMoveManagedBy } from "./peerLinkAutoMove.logic";
 import { useOptionalSettingsScope } from "./SettingsScopeContext";
 import { SettingsInertControl, SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
@@ -114,25 +117,24 @@ function PeerLinkAutoMoveSwitch({
   const policy = useServerConfigs().get(environmentId)?.managedPolicy;
   const update = useAtomCommand(serverEnvironment.updateSettings, "peer link auto-move");
   const fullAccess = link.access === "full-access";
-  const on = fullAccess && settings?.peerLinkAutoMove[link.environmentId] === true;
+  const { checked, lock } = peerLinkAutoMoveSwitch({ link, settings, policy, canWrite });
   const belowFullAccess = gt`Needs a full-access link. Change its access on the kitshn map to turn this on.`;
-  const managedBy = peerLinkAutoMoveManagedBy(policy, link.environmentId);
   const reason =
-    managedBy !== undefined
-      ? gt`Managed by ${{ organization: managedBy }}.`
-      : !fullAccess
-        ? belowFullAccess
-        : !canWrite || settings === null
-          ? gt`This connection lacks permission to change settings here.`
-          : undefined;
+    lock === null
+      ? undefined
+      : lock.kind === "managed"
+        ? gt`Managed by ${{ organization: lock.organization }}.`
+        : lock.kind === "access"
+          ? belowFullAccess
+          : gt`This connection lacks permission to change settings here.`;
   const control = (
     <Switch
       id={id}
-      checked={on}
-      onCheckedChange={(checked) =>
+      checked={checked}
+      onCheckedChange={(on) =>
         void update({
           environmentId,
-          input: { patch: { peerLinkAutoMove: { [link.environmentId]: checked ? true : null } } },
+          input: { patch: peerLinkAutoMovePatch(link.environmentId, on) },
         })
       }
       aria-label={gt`Agents move threads to ${{ label: link.label }} without asking`}
