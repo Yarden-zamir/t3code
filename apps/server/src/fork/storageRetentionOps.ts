@@ -21,7 +21,7 @@ type Policy = ManagedPolicy.ManagedPolicy["Service"] | undefined;
  * tool output, so Clear all is refused too; an unlocked age that the owner turned off is no
  * refusal, since Clear all is the owner's own choice.
  */
-export const storageRetentionBlockedReason = (
+const storageRetentionBlockedReason = (
   policy: Policy,
   mode: StorageRetentionMode,
 ): string | undefined => {
