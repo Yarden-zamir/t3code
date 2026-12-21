@@ -1,3 +1,4 @@
+import { mSource } from "gt-react";
 import type {
   EnvironmentId,
   ForkCommit,
@@ -21,7 +22,8 @@ import { useClientSettings } from "../../hooks/useSettings";
 import { usePrimaryEnvironmentId } from "../../state/environments";
 import { forkReleaseChanges, forkReleases, forkUpstreamPending } from "../../state/forkChangelog";
 import { useEnvironmentQuery } from "../../state/query";
-import { formatChatTimestampTooltip, formatRelativeTimeLabel } from "../../timestampFormat";
+import { formatChatTimestampTooltip } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { PullRequestActorAvatar } from "../pullRequest/pullRequestPresentation";
@@ -438,7 +440,7 @@ function TimeLabel({ iso }: { readonly iso: string | null }) {
   if (absolute === "") return <span>{iso}</span>;
   return (
     <time dateTime={iso}>
-      {absolute} · {formatRelativeTimeLabel(iso, clock.nowMs)}
+      {absolute} · {formatRelativeTimeLabel(iso, mSource, clock.nowMs)}
     </time>
   );
 }

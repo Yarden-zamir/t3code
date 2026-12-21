@@ -3638,10 +3638,6 @@
   "b194c0c461e28712": ["Feedback skickad till OpenAI.\n\nTråd-ID: `", ["feedbackId"], "`"],
   "a1dbcb6bfbe48af8": ["Kunde inte skicka feedback till OpenAI.\n\n", ["errorMessage"]],
   "4f6f8b15315d1da7": "Ett fel uppstod.",
-  "7c3356f5c9b20257": "<1 min",
-  "be0b1613de92e6ea": [["count"], " min"],
-  "2623428ac6566efa": [["count"], " h"],
-  "0494da6b334ce1dc": [["count"], " d"],
   "99176868269d7231": "Mer",
   "768276567a03861e": "Markera som klar",
   "9d8419ae066f8832": "Ändra ordning",
@@ -12989,18 +12985,6 @@
   "a57764994115b134": "Dina sparade inställningar kunde inte läsas in.",
   "ea18b97c64846a15": "T3 Code kunde inte bekräfta den här arbetsytan.",
   "cc423ba542c74378": "Läs in igen",
-  "2b36cb5d2d5ea6a8": "Bakgrundskontakt",
-  "353beca867f6d46a": "Nätverk",
-  "644db5099e001676": [
-    "Vad T3 Code kontaktar på egen hand. Ändra senare under Inställningar > Miljöer. Se",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "integritetspolicyn"
-    },
-    "."
-  ],
   "148cf2b3cf1dc68a": "Urklipps-API:t är inte tillgängligt när inloggningskoden kopieras.",
   "462408c0af7ee994": "Det gick inte att kopiera inloggningskoden till urklipp.",
   "9b69b797e414b981": ["Det gick inte att starta inloggningen till ", ["agent"], "."],
@@ -13199,6 +13183,7 @@
   ],
   "e91952ce5869d80c": "nu",
   "216ab7514aea1d61": "Starta utan agent",
+  "3ea437f214bc0c1d": "Tillbaka",
   "b089e0792d542bed": [
     "T3 Code samlar in pseudonyma produktanvändningsdata för att förbättra appen. Se",
     " ",
@@ -13219,7 +13204,6 @@
     },
     "."
   ],
-  "3ea437f214bc0c1d": "Tillbaka",
   "f77d000c0710f066": "Aktivera",
   "867aad9fa51d58df": "Konfigurera alla",
   "d45aa3e45e1f98e3": [
@@ -15961,9 +15945,6 @@
   "3943d8479dc44551": "Kontrollera värdens strömstatus när ingen klient i förgrunden är aktiv.",
   "d13f97c11d2f322b": "Återställ alla",
   "cc310b2ec0179edf": "Konfigurera bakgrundsaktivitet",
-  "74a948c8f03a75e4": ["Tillåt ", ["label"]],
-  "b2c2ab23f1f7cebd": "Blockerar all nätverkskontakt som du inte har startat. Av behåller de rekommenderade typerna: uppdateringar av T3 Code och leverantörer samt kitshn på, T3 Connect och användningstelemetri av. Turer, git, pull requests, en manuell uppdateringskontroll och parkopplade miljöer fungerar alltid. Ändra enskilda typer under Avancerat.",
-  "c1120ae3945ed3a8": "Egna typer under Avancerat.",
   "f9808ed6776e5b04": "Statiskt prefix",
   "902116e86a4329e5": "Semantiskt prefix",
   "696d4f99ef8a6902": "Anpassade instruktioner",
@@ -18594,12 +18575,6 @@
   "3d1d92c9a884cd2a": "Kräv godkännande för nya T3 Connect-enheter",
   "3bcb3fc1a1c35db7": "Din session har inte behörighet att hantera åtkomst.",
   "02e1b594e2acb6ed": "T3 Connect",
-  "47e85d0d9837cc89": "kitshn",
-  "bf3861b27c9a3c99": "Skickar pseudonyma användningshändelser till T3 Codes analys.",
-  "3d8e3b5799097af5": "Söker på GitHub efter nya versioner av T3 Code så att uppdateringar kan installeras.",
-  "704f8468a5aff655": "Söker efter nya versioner av agenternas CLI och uppdaterar modell- och prislistor.",
-  "b4e303770b1b07f6": "Loggar in på T3 Connect vid start så att andra enheter kan nå den här via tunneln.",
-  "1ebbc078cc214d75": "Ansluter till kitshn-appen på den här datorn, om den är installerad, för att gå med i din maskinkarta. Gör inget utan kitshn.",
   "74e07ef595e2da40": "Parkoppla den här anslutningen med både behörigheterna Visa relä och Hantera relä för att redigera de här inställningarna.",
   "381a8aa201ad37bb": "Klicka på ”Lägg till miljö” för att parkoppla en annan miljö, eller anslut en från T3 Connect.",
   "65bd4de1da736b95": "Klicka på ”Lägg till miljö” för att parkoppla en annan miljö.",
@@ -19023,6 +18998,7 @@
   "8093a166374c3111": "Panelanimeringar",
   "4289aa2fe13992f5": "Språk",
   "3ac964c639e5b2de": "Tidsformat",
+  "652e3e4292197762": "Bara när en tråd behöver dig",
   "6a994710fa6038b8": "Aviseringar i appen",
   "34e6a30e96e3a25c": "Projektgruppering",
   "c1ad7ceaf68ebad5": "Projektordning",
@@ -19201,6 +19177,7 @@
   "7c0512387c3a42ea": "Stable",
   "3476687eaa175b32": "Nightly",
   "0dde92a0e2d0258a": "Senaste",
+  "80a5a5cada75eaa6": "Godkännanden, frågor och fel. Avslutade turer förblir tysta.",
   "cbf6a6bbc17e75e1": "Visa ett popup-meddelande när en annan tråd blir klar, misslyckas eller behöver indata eller godkännande medan appen har fokus.",
   "83ca942c7163904f": "Slå ihop matchande repon från olika miljöer.",
   "609da998ca13521e": "Ordningen på projekt i sidofältets projektväljare och kommandopaletten.",
@@ -21143,6 +21120,7 @@
   "6481013eafb34fdb": "pull request inaktivitet markera som klar automatiskt merge stäng sidofält",
   "f1c5283ef348ebb4": "tråd tidsgräns aktivitet sidofält",
   "06fc34ffaa476b64": "avisering ljud varning slutförd indata godkännande skrivbord",
+  "0aa70bdc67e51816": "avisering ljud tyst slutförd klar godkännande indata fel",
   "e53926e46882fb86": "avisering toast popup slutförd indata godkännande fel",
   "5ac8ffe5a0115823": "språk lokal översättning svenska swedish english engelska deutsch tyska español spanska français franska português portugisiska brasil brasiliansk kinesiska 中文 japanska 日本語 koreanska 한국어 ryska русский sprache idioma langue 语言 言語 언어 язык",
   "c07429ef849c64c3": "tidsstämpel klocka språk system webbläsare os 12 timmar 24 timmar",
@@ -23590,6 +23568,149 @@
   "8077d6efcae6cf94": "Läser in ärenden",
   "cd87cdd348f8dc82": "Kunde inte läsa in ärenden",
   "8d152cc8a5489b5d": "Värde",
+  "9f42ea1a264a99bd": [
+    "Öppnades ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["för ", ["count"], " h sedan"],
+        "minutes": ["för ", ["count"], " min sedan"],
+        "now": "nyss",
+        "other": ["för ", ["count"], " d sedan"]
+      }
+    ]
+  ],
+  "dd64ea6549b72a54": [
+    "Stängdes ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["för ", ["count"], " h sedan"],
+        "minutes": ["för ", ["count"], " min sedan"],
+        "now": "nyss",
+        "other": ["för ", ["count"], " d sedan"]
+      }
+    ]
+  ],
+  "0ae5631a48a3f69f": [
+    "Uppdaterades ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["för ", ["count"], " h sedan"],
+        "minutes": ["för ", ["count"], " min sedan"],
+        "now": "nyss",
+        "other": ["för ", ["count"], " d sedan"]
+      }
+    ]
+  ],
+  "9da2c420fd6b4f71": [
+    "Begärd ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["för ", ["count"], " h sedan"],
+        "minutes": ["för ", ["count"], " min sedan"],
+        "now": "nyss",
+        "other": ["för ", ["count"], " d sedan"]
+      }
+    ]
+  ],
+  "6788f89a9d8b676d": [
+    "frågade ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["för ", ["count"], " h sedan"],
+        "minutes": ["för ", ["count"], " min sedan"],
+        "now": "nyss",
+        "other": ["för ", ["count"], " d sedan"]
+      }
+    ]
+  ],
+  "82db057fe2984d62": [
+    "besvarades ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["för ", ["count"], " h sedan"],
+        "minutes": ["för ", ["count"], " min sedan"],
+        "now": "nyss",
+        "other": ["för ", ["count"], " d sedan"]
+      }
+    ]
+  ],
+  "87b26e723e2264c4": [
+    "av dig, ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["för ", ["count"], " h sedan"],
+        "minutes": ["för ", ["count"], " min sedan"],
+        "now": "nyss",
+        "other": ["för ", ["count"], " d sedan"]
+      }
+    ]
+  ],
+  "f1acf6250b2122a1": [
+    "av ",
+    ["who"],
+    ", ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["för ", ["count"], " h sedan"],
+        "minutes": ["för ", ["count"], " min sedan"],
+        "now": "nyss",
+        "other": ["för ", ["count"], " d sedan"]
+      }
+    ]
+  ],
+  "0423fedc1a75d222": [
+    ["workflow"],
+    " · startade ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["för ", ["count"], " h sedan"],
+        "minutes": ["för ", ["count"], " min sedan"],
+        "now": "nyss",
+        "other": ["för ", ["count"], " d sedan"]
+      }
+    ]
+  ],
+  "945d51eefb352167": "En gäst har skickat ett meddelande till tråden. Läs det innan du snoozar tråden.",
+  "1e7db752035af50b": "Tråden håller fortfarande på att starta en omgång. Försök igen när den körs.",
+  "2b36cb5d2d5ea6a8": "Bakgrundskontakt",
+  "353beca867f6d46a": "Nätverk",
+  "644db5099e001676": [
+    "Vad T3 Code kontaktar på egen hand. Ändra senare under Inställningar > Miljöer. Se",
+    " ",
+    {
+      "t": "a",
+      "i": 1,
+      "c": "integritetspolicyn"
+    },
+    "."
+  ],
+  "74a948c8f03a75e4": ["Tillåt ", ["label"]],
+  "b2c2ab23f1f7cebd": "Blockerar all nätverkskontakt som du inte har startat. Av behåller de rekommenderade typerna: uppdateringar av T3 Code och leverantörer samt kitshn på, T3 Connect och användningstelemetri av. Turer, git, pull requests, en manuell uppdateringskontroll och parkopplade miljöer fungerar alltid. Ändra enskilda typer under Avancerat.",
+  "c1120ae3945ed3a8": "Egna typer under Avancerat.",
+  "47e85d0d9837cc89": "kitshn",
+  "bf3861b27c9a3c99": "Skickar pseudonyma användningshändelser till T3 Codes analys.",
+  "3d8e3b5799097af5": "Söker på GitHub efter nya versioner av T3 Code så att uppdateringar kan installeras.",
+  "704f8468a5aff655": "Söker efter nya versioner av agenternas CLI och uppdaterar modell- och prislistor.",
+  "b4e303770b1b07f6": "Loggar in på T3 Connect vid start så att andra enheter kan nå den här via tunneln.",
+  "1ebbc078cc214d75": "Ansluter till kitshn-appen på den här datorn, om den är installerad, för att gå med i din maskinkarta. Gör inget utan kitshn.",
   "d6bab59aa40ea0f1": "Inga matchande trådar.",
   "a29ac69676cd6cda": "Sök åtgärder",
   "0ae7947d50482b3f": "Skriv > för att bara visa åtgärder",
