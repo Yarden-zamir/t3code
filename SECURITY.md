@@ -61,6 +61,9 @@ revocation and ceilings hold, not what a full-scope session can do once issued.
    the relay, socket URLs (outside short-lived tickets), the access read model,
    or error messages. A token sent to an address that has not answered as the
    expected environment, or a token paired over HTTPS sent over plain HTTP.
+   Credentials this server issues carry a `t3code-…-` prefix so scanners can
+   find them, and stored threads, live command output and provider logs mask
+   them; one that reaches those unmasked is a finding.
 7. **Impersonation and egress.** Another process or the relay impersonating an
    environment; endpoint discovery, previews, or webhooks used to reach
    arbitrary hosts (SSRF).

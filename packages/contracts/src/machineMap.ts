@@ -17,7 +17,7 @@ import {
   AuthTerminalReadScope,
 } from "./auth.ts";
 import { TrimmedNonEmptyString } from "./baseSchemas.ts";
-import type { ClientSettings, ServerSettings } from "./settings.ts";
+import type { ClientSettings, ServerSettings, ServerSettingsPatch } from "./settings.ts";
 
 export const MachineId = TrimmedNonEmptyString.pipe(Schema.brand("MachineId"));
 export type MachineId = typeof MachineId.Type;
@@ -168,8 +168,13 @@ const MACHINE_LOCAL_CLIENT_SETTINGS = [
   "readAloud",
 ] as const satisfies ReadonlyArray<keyof ClientSettings>;
 
+// Patch commands of machine-local settings: a shared copy would apply again on every sync.
+const MACHINE_LOCAL_SERVER_PATCH_KEYS = [
+  "setBackgroundNetworkKind",
+] as const satisfies ReadonlyArray<keyof ServerSettingsPatch>;
+
 const MACHINE_LOCAL_SETTINGS: Readonly<Record<SettingScope, ReadonlySet<string>>> = {
-  server: new Set(MACHINE_LOCAL_SERVER_SETTINGS),
+  server: new Set([...MACHINE_LOCAL_SERVER_SETTINGS, ...MACHINE_LOCAL_SERVER_PATCH_KEYS]),
   client: new Set(MACHINE_LOCAL_CLIENT_SETTINGS),
 };
 

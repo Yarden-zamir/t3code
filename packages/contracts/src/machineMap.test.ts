@@ -121,6 +121,7 @@ const SHARED_ONLY_SETTINGS: Readonly<Record<SettingScope, ReadonlyArray<string>>
   ] satisfies ReadonlyArray<keyof ServerSettings | typeof KEYBINDINGS_SETTING_KEY | "sharedThemes">,
   client: [
     // Routes agent work between providers, so it changes what the machines do.
+    "hostRequestNotificationsEnabled",
     "loadBalancingEnabled",
     "loadBalancingWeights",
     // These send keystrokes, load a URL or register push delivery on every client.
@@ -187,6 +188,7 @@ const SHARED_ONLY_SETTINGS: Readonly<Record<SettingScope, ReadonlyArray<string>>
     "mathRenderingEnabled",
     "messagePins",
     "notificationMode",
+    "notificationsOnlyWhenNeeded",
     "openThreadsAtLastUserMessage",
     "panelAnimationDurationMs",
     "persistComposerContextStrip",

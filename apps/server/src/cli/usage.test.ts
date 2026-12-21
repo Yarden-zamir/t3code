@@ -2,6 +2,8 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeWS from "@effect/platform-node/NodeWS";
 import {
+  ACCESS_TOKEN_PREFIX,
+  stripCredentialPrefix,
   CLIENT_CAPABILITIES_QUERY_PARAM,
   DEFAULT_SERVER_SETTINGS,
   AuthDiagnosticsReadScope,
@@ -215,7 +217,8 @@ const setupServer = Effect.fn(function* (streamConfig: boolean | "empty" | "fail
         .get(CLIENT_CAPABILITIES_QUERY_PARAM)
         ?.split(",")
         .includes(HTTP_USAGE_LIMIT_SOURCES_CAPABILITY) ?? false;
-    const payload = request.headers.authorization?.slice("Bearer ".length).split(".")[0] ?? "";
+    const token = request.headers.authorization?.slice("Bearer ".length) ?? "";
+    const payload = stripCredentialPrefix(token, ACCESS_TOKEN_PREFIX).split(".")[0] ?? "";
     sessions.push(decodeClaims(Buffer.from(payload, "base64url").toString("utf8")));
     socket.on("message", (data) => {
       const request = decodeRequest(data.toString());

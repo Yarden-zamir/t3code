@@ -64,8 +64,8 @@ export interface McpProviderSessionConfig {
   readonly endpoint: string;
   readonly authorizationHeader: string;
   /**
-   * Fork: the 0600 file that holds a kitshn attestation of the thread, for `KITSHN_ATTEST_FILE`;
-   * absent without a kitshn daemon.
+   * Fork: the 0600 file that holds a kitshn attestation of the thread, for `KITSHN_ATTEST_FILE`.
+   * The path can come before the file: the server writes it once the kitshn daemon signs.
    */
   readonly kitshnAttestFile?: string;
   /** Omit preview_* instructions when the user withholds agent browser access. */

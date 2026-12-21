@@ -2314,6 +2314,12 @@
   "b069ded57ef01684": "审阅新手引导文案",
   "01f591cca48d38b4": "将编辑器升级到新 API",
   "10205cfa484b5416": "找出在分屏视图中调整窗口大小时侧边栏跳动的原因",
+  "cbf47c59b0ae22c4": "已登录",
+  "a41f942a5d5544d7": "需要登录",
+  "c7b3ae5f93e6f973": "其他服务器",
+  "e68dd637d9cfef4e": "MCP 网关已关闭，因此无法在此登录。",
+  "ebdbdde697bb064d": "MCP 网关已关闭，因此智能体不会使用这些登录信息。",
+  "8fe865d8891b046f": "MCP 网关已关闭。在实验功能中开启后即可在此使用登录信息。",
   "d6064ab3de2ceb9b": "忘记本次发送尝试吗？",
   "95f6e6eb39eb739a": "尚未确认送达。原消息仍有可能送达。",
   "5862b59a59f2ffb3": "草稿将保留在这里。如果忘记本次尝试，再次发送时将开启另一个侧边聊天。",
@@ -3165,10 +3171,6 @@
   "b194c0c461e28712": ["已向 OpenAI 发送反馈。会话 ID：`", ["feedbackId"], "`"],
   "a1dbcb6bfbe48af8": ["无法向 OpenAI 发送反馈。\n\n", ["errorMessage"]],
   "4f6f8b15315d1da7": "发生错误。",
-  "7c3356f5c9b20257": "<1分钟",
-  "be0b1613de92e6ea": [["count"], " 分钟"],
-  "2623428ac6566efa": [["count"], " 小时"],
-  "0494da6b334ce1dc": [["count"], " 天"],
   "99176868269d7231": "更多",
   "768276567a03861e": "收尾",
   "9d8419ae066f8832": "重新排序",
@@ -6207,7 +6209,6 @@
   "8fc2e7e1744aa5e2": "已转发的端口",
   "f844c41fac2d339c": "当前",
   "69154433587763c0": "没有匹配的操作。",
-  "d6bab59aa40ea0f1": "没有匹配的会话。",
   "90c3a382ecefa0ce": "没有匹配的命令、项目或会话。",
   "0462710704f77d56": "跟随系统",
   "4aba6b8ab9dc0484": "浅色",
@@ -8593,6 +8594,11 @@
   "984c25ffcae69300": "添加后端",
   "08570ee0982df89d": "正在配对…",
   "3bbae7c96b6cbfc3": "打开应用",
+  "b2df1f5aabfaddb7": "添加到消息",
+  "27418c5d14b935cf": "请使用字母、数字和下划线，并以字母或下划线开头。",
+  "706af922fb7e59d9": "此消息中已有同名的密钥。",
+  "cabc718fa1a5c436": "值",
+  "34aabf4a37fed1e5": "添加密钥",
   "4ece402ab42212cd": [["seconds"], " 秒"],
   "8e4c1631604e90ae": [["minutes"], " 分 ", ["seconds"], " 秒"],
   "bd43ef78050fc7b2": [["hours"], " 小时 ", ["minutes"], " 分钟"],
@@ -8814,11 +8820,13 @@
   ],
   "a13e3bbafd7c8946": "添加附件",
   "0ebf9046d78c81e0": "添加文件或文件夹",
+  "6b9a9acebe42c1e4": "附加",
+  "e5c66582b2bd9e12": "附加文件或密钥",
   "3e04fb123bbf31b4": "草稿附件无法保存到本地，离开当前页面后可能丢失。",
   "81709882b9996586": "添加附件",
-  "4b560e8031503fc3": "添加文件或文件夹",
   "5f1018e6ac1d0b37": "文件…",
   "5170ee5a3814cc69": "文件夹…",
+  "faa1b39d65f7cb62": "密钥…",
   "7f8baa751c911108": "提示详情",
   "40a8b4e2270637a2": ["显示完整标题：", ["title"]],
   "2deeb2e7526036bb": "显示标题详情",
@@ -9891,8 +9899,6 @@
   "de15a761c845d969": "上一个匹配项",
   "0a64b8e3c2f85eed": "下一个匹配项",
   "a5c773ea160bd33a": "关闭查找",
-  "a29ac69676cd6cda": "搜索操作",
-  "0ae7947d50482b3f": "输入 > 只显示操作",
   "4a4f474fd09e90fd": ["正在移至 ", ["machine"]],
   "735861fe5a3126ac": ["已在 ", ["machine"], " 上继续"],
   "54636ba8f7b5d514": "此会话是通过受限关联移到这里的",
@@ -10579,6 +10585,7 @@
   "0eb20c05c6f7254f": "已达到附件数量上限。",
   "ee0fa654072fd5eb": "草稿拒绝了这个附件（重复或已达到附件上限）。",
   "9b9e4718603d7ee4": "切换这个会话使用的回复模型",
+  "d081e3732b61a373": "添加密钥或密码，不会显示在聊天中",
   "7622fc5f36567f48": "在新的侧聊中问一个旁支问题",
   "fc03ea4f0b8998b7": "与 /side 相同",
   "18617c48ad63b6fb": "从最后一条回复分叉",
@@ -17502,7 +17509,6 @@
   "1a1bbef01a4c2aaf": "目标会话",
   "5c4e7c23312b0d86": "目标会话",
   "8b479a8cc85ec5d8": "搜索会话",
-  "f791a15eaf95c8d2": "输入 @ 只显示会话",
   "93b04434101c9bf1": "搜索全部会话…",
   "541e21fa1e96b792": "定时任务信息不完整",
   "e27927a14d0cbb8a": "请填写标题、提示词，并选择项目和模型。",
@@ -17806,6 +17812,7 @@
   "8093a166374c3111": "面板动画",
   "4289aa2fe13992f5": "语言",
   "3ac964c639e5b2de": "时间格式",
+  "652e3e4292197762": "仅在会话需要你时",
   "6a994710fa6038b8": "应用内通知",
   "34e6a30e96e3a25c": "跨环境仓库分组",
   "c1ad7ceaf68ebad5": "项目排序",
@@ -17980,6 +17987,7 @@
   "7c0512387c3a42ea": "稳定版",
   "3476687eaa175b32": "Nightly 版",
   "0dde92a0e2d0258a": "最新版",
+  "80a5a5cada75eaa6": "仅审批、提问和失败。已完成的轮次不再提醒。",
   "cbf6a6bbc17e75e1": "当应用处于前台，其他会话完成、失败或需要输入或批准时显示提示。",
   "83ca942c7163904f": "将不同环境中的相同仓库合并显示。",
   "609da998ca13521e": "侧边栏项目选择器和命令面板中的项目排序。",
@@ -19382,13 +19390,7 @@
   "dd2e77252c30ab9d": "此环境尚未配置 MCP 服务器。",
   "d2186474e9a34805": "服务器",
   "e0f1789c4964d62c": "地址或命令",
-  "27e7ad8e58037a82": "MCP 网关已关闭，因此无法在此登录。",
-  "19eb5d33bba23381": "MCP 网关已关闭，因此智能体不会使用这些登录信息。",
-  "412211be51fc42c1": "MCP 网关已关闭。在实验功能中开启后即可在此使用登录信息。",
   "96a93da2b0cbb58c": "打开实验功能",
-  "1513719fec2eab1c": "已登录",
-  "09699211838572a5": "需要登录",
-  "4cfc9c05b5b568d7": "其他服务器",
   "ce3e67b64d87bb9c": "正在退出登录…",
   "1982fcdabf3508e7": "如果没有其他配置使用此登录，T3 Code 将退出登录。",
   "e1c877654d08f0ac": "智能体不再从 T3 Code 获取它。",
@@ -19863,6 +19865,7 @@
   "6481013eafb34fdb": "PR 不活跃 自动搞定 合并 关闭 侧边栏",
   "f1c5283ef348ebb4": "会话 超时 活动 侧边栏",
   "06fc34ffaa476b64": "通知 声音 提醒 完成 输入 批准 桌面",
+  "0aa70bdc67e51816": "通知 声音 静音 完成 已完成 批准 输入 失败",
   "e53926e46882fb86": "通知 提示 弹窗 完成 输入 批准 失败",
   "5ac8ffe5a0115823": "语言 区域 翻译 english deutsch german español spanish français french português portuguese brasil brazilian chinese 中文 简体中文 japanese 日本語 korean 한국어 russian русский 瑞典语 swedish svenska sprache idioma langue 语言 言語 언어 язык",
   "c07429ef849c64c3": "时间格式 时钟 区域 系统 浏览器 操作系统 12 小时 24 小时",
@@ -22150,6 +22153,155 @@
   "d474542c17ada902": "添加覆盖",
   "8077d6efcae6cf94": "正在加载 issues",
   "cd87cdd348f8dc82": "无法加载 issues",
+  "8d152cc8a5489b5d": "值",
+  "9f42ea1a264a99bd": [
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], " 小时前打开"],
+        "minutes": [["count"], " 分钟前打开"],
+        "now": "刚刚打开",
+        "other": [["count"], " 天前打开"]
+      }
+    ]
+  ],
+  "dd64ea6549b72a54": [
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], " 小时前关闭"],
+        "minutes": [["count"], " 分钟前关闭"],
+        "now": "刚刚关闭",
+        "other": [["count"], " 天前关闭"]
+      }
+    ]
+  ],
+  "0ae5631a48a3f69f": [
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], " 小时前更新"],
+        "minutes": [["count"], " 分钟前更新"],
+        "now": "刚刚更新",
+        "other": [["count"], " 天前更新"]
+      }
+    ]
+  ],
+  "9da2c420fd6b4f71": [
+    "请求于 ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], " 小时前"],
+        "minutes": [["count"], " 分钟前"],
+        "now": "刚刚",
+        "other": [["count"], " 天前"]
+      }
+    ]
+  ],
+  "6788f89a9d8b676d": [
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], " 小时前提问"],
+        "minutes": [["count"], " 分钟前提问"],
+        "now": "刚刚提问",
+        "other": [["count"], " 天前提问"]
+      }
+    ]
+  ],
+  "82db057fe2984d62": [
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], " 小时前回答"],
+        "minutes": [["count"], " 分钟前回答"],
+        "now": "刚刚回答",
+        "other": [["count"], " 天前回答"]
+      }
+    ]
+  ],
+  "87b26e723e2264c4": [
+    "由你，",
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], " 小时前"],
+        "minutes": [["count"], " 分钟前"],
+        "now": "刚刚",
+        "other": [["count"], " 天前"]
+      }
+    ]
+  ],
+  "f1acf6250b2122a1": [
+    "由 ",
+    ["who"],
+    "，",
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], " 小时前"],
+        "minutes": [["count"], " 分钟前"],
+        "now": "刚刚",
+        "other": [["count"], " 天前"]
+      }
+    ]
+  ],
+  "0423fedc1a75d222": [
+    ["workflow"],
+    " · ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], " 小时前开始"],
+        "minutes": [["count"], " 分钟前开始"],
+        "now": "刚刚开始",
+        "other": [["count"], " 天前开始"]
+      }
+    ]
+  ],
+  "945d51eefb352167": "访客向此会话发送了一条消息。请先查看，再将会话设为稍后处理。",
+  "1e7db752035af50b": "此会话仍在开始轮次。请在它运行后重试。",
+  "0a3aced20df43c2c": "要将此计算机添加到 T3 Connect 吗？",
+  "a45e9ac0fee48bf8": "查看",
+  "c92bbabf1eecd3d7": "T3 Connect 加入请求",
+  "af82430ae1f4707a": "当计算机请求加入时显示通知。关闭通知或拒绝请求后，24 小时内不再显示新通知。",
+  "01a419e11bbdf6df": "添加计算机",
+  "db97f5806fa2df30": "设备自报名称",
+  "2b36cb5d2d5ea6a8": "后台联网",
+  "353beca867f6d46a": "网络",
+  "644db5099e001676": [
+    "T3 Code 自行发起的联网。之后可在“设置 > 环境”中更改。参见",
+    " ",
+    {
+      "t": "a",
+      "i": 1,
+      "c": "隐私政策"
+    },
+    "。"
+  ],
+  "74a948c8f03a75e4": ["允许", ["label"]],
+  "b2c2ab23f1f7cebd": "阻止所有不是你发起的网络连接。关闭则恢复推荐设置：T3 Code 和提供方更新以及 kitshn 开启，T3 Connect 和使用遥测关闭。轮次、git、拉取请求、手动检查更新和已配对的环境始终可用。在“高级”中可单独更改各类。",
+  "c1120ae3945ed3a8": "已在“高级”中自定义各类。",
+  "47e85d0d9837cc89": "kitshn",
+  "bf3861b27c9a3c99": "将化名的使用事件发送到 T3 Code 的分析服务。",
+  "3d8e3b5799097af5": "在 GitHub 上检查 T3 Code 的新版本，以便安装更新。",
+  "704f8468a5aff655": "检查智能体 CLI 的新版本，并刷新模型和价格列表。",
+  "b4e303770b1b07f6": "启动时登录 T3 Connect，让其他设备可通过隧道访问本设备。",
+  "1ebbc078cc214d75": "若本机已安装 kitshn 应用，则连接它以加入你的机器地图。没有 kitshn 时不做任何事。",
+  "d6bab59aa40ea0f1": "没有匹配的会话。",
+  "a29ac69676cd6cda": "搜索操作",
+  "0ae7947d50482b3f": "输入 > 只显示操作",
+  "f791a15eaf95c8d2": "输入 @ 只显示会话",
   "99244d59a682c51c": "中键点击即可搞定",
   "d94d200a5ffd6ed9": [
     [
@@ -22170,15 +22322,13 @@
     ]
   ],
   "a6121a4af917d0da": "Usage telemetry",
-  "5481dfbf3140d4c7": "Automatic update checks of T3 Code",
-  "020824888e851b6b": "Provider update checks and model and price lists",
-  "a467a086c942bed5": "T3 Connect tunnel and sign-in at start",
-  "e719ae0a5d4ec534": "kitshn registration at start",
+  "4ddddb0a48ce5b9d": "T3 Code 更新",
+  "a48761c65cb83636": "提供方更新",
   "424a026ad13b3f05": ["Blocked. Set by your organization's policy (", ["organization"], ")."],
-  "71c064a6d0dcbd22": "Blocked, set here",
-  "80e83aebd3fa18a2": "Blocked, follows the switch above",
-  "08e8703522ee8501": "Allowed, set here",
-  "71c32bed9ecb9557": "Allowed, follows the switch above",
+  "bbd77c3f85dfc798": "开启（推荐）",
+  "4d433760991ca3c5": "开启",
+  "b59cd5e9511ea0a9": "关闭（推荐）",
+  "dc1b9591f0a2ac2c": "关闭",
   "a9231646633da9d7": "Browser extension read",
   "17c2f8595ae3f8ca": "Read related thread cards, live status, themes, and this extension’s settings. Cannot read messages, diffs, or files.",
   "c823ed46238000a2": "Browser extension watch",
@@ -22314,20 +22464,8 @@
   "ea24f6050fe9819b": "Show all owners",
   "a3a6d5d92072673a": "archived",
   "289f1a35aa58b5af": "Search in the command palette.",
-  "42a0d343ac4a382b": "T3 Code makes no network contact that you did not start: no telemetry, automatic update checks, T3 Connect or kitshn registration at start. Turns, git, pull requests, a manual update check and paired environments still work. Change single kinds under Advanced.",
-  "f11ea1d411b58b70": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " kind differs from this switch under Advanced."],
-        "other": [["count"], " kinds differ from this switch under Advanced."]
-      }
-    ]
-  ],
   "99ae4f5d92edca5d": "Reset Block background network contact to default",
   "f4b4684271138e10": "Block background network contact",
-  "2465899276e08efd": ["Block ", ["label"]],
   "c67e0bfcb78f9d04": ["Off. Set by your organization's policy (", ["organization"], ")."],
   "22e154647b7ffbe7": "The desktop app applies a change to sign-in after a restart.",
   "1de98abf8d45dc4f": {

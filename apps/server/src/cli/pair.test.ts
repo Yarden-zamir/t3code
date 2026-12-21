@@ -296,7 +296,7 @@ describe("t3 pair", () => {
           `only reachable from this machine. To reach it from your other devices, run \`${upCommand}\``,
         );
 
-        const token = /#token=([A-Z2-9]+)/.exec(output)?.[1];
+        const token = /#token=(t3code-pairing-credential-[A-Z2-9]+)/.exec(output)?.[1];
         assert.isString(token);
         assert.include(output, `App link: ${buildPairingAppLink(`${origin}/pair#token=${token}`)}`);
 

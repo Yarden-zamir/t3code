@@ -24,6 +24,7 @@ import {
   ATTACHMENT_ID_THREAD_SEGMENT_MAX_CHARS,
   toSafeThreadAttachmentSegment,
 } from "../attachmentStore.ts";
+import { maskIssuedCredentials } from "../fork/maskIssuedCredentials.ts";
 import type * as ResourceAttribution from "../resourceTelemetry/ResourceAttribution.ts";
 
 const MEBIBYTE = 1024 * 1024;
@@ -826,7 +827,7 @@ export const makeEventNdjsonLogStore = Effect.fnUntraced(function* (
       }
 
       const observedAt = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
-      const line = `[${observedAt}] ${resolveStreamLabel(stream)}: ${payload}\n`;
+      const line = `[${observedAt}] ${resolveStreamLabel(stream)}: ${maskIssuedCredentials(payload)}\n`;
       const bytes = Buffer.byteLength(line);
       const threadSegment = resolveThreadSegment(threadId);
       yield* enqueue({ stream, threadSegment, line, bytes });

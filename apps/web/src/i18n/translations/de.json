@@ -2690,6 +2690,12 @@
   "b069ded57ef01684": "Die Onboarding-Texte prüfen",
   "01f591cca48d38b4": "Den Editor auf die neue API umstellen",
   "10205cfa484b5416": "Herausfinden, warum die Seitenleiste springt, wenn das Fenster in der geteilten Ansicht skaliert wird",
+  "cbf47c59b0ae22c4": "Angemeldet",
+  "a41f942a5d5544d7": "Anmeldung erforderlich",
+  "c7b3ae5f93e6f973": "Weitere Server",
+  "e68dd637d9cfef4e": "Das MCP-Gateway ist aus, daher kannst du dich hier nicht anmelden.",
+  "ebdbdde697bb064d": "Das MCP-Gateway ist aus, daher nutzen Agenten diese Anmeldungen nicht.",
+  "8fe865d8891b046f": "Das MCP-Gateway ist aus. Schalte es unter Labs ein, um Anmeldungen hier zu nutzen.",
   "d6064ab3de2ceb9b": "Diesen Sendeversuch vergessen?",
   "95f6e6eb39eb739a": "Die Zustellung wurde nicht bestätigt. Die ursprüngliche Nachricht kann noch ankommen.",
   "5862b59a59f2ffb3": "Dein Entwurf bleibt hier. Wenn du diesen Versuch vergisst, startet ein erneutes Senden einen separaten Nebenchat.",
@@ -3704,10 +3710,6 @@
   "b194c0c461e28712": ["Feedback an OpenAI gesendet.\n\nThread-ID: `", ["feedbackId"], "`"],
   "a1dbcb6bfbe48af8": ["Feedback konnte nicht an OpenAI gesendet werden.\n\n", ["errorMessage"]],
   "4f6f8b15315d1da7": "Ein Fehler ist aufgetreten.",
-  "7c3356f5c9b20257": "<1 Min.",
-  "be0b1613de92e6ea": [["count"], " Min."],
-  "2623428ac6566efa": [["count"], " Std."],
-  "0494da6b334ce1dc": [["count"], " T."],
   "99176868269d7231": "Mehr",
   "768276567a03861e": "Erledigen",
   "9d8419ae066f8832": "Neu anordnen",
@@ -6903,7 +6905,6 @@
   "8fc2e7e1744aa5e2": "Weitergeleitete Ports",
   "f844c41fac2d339c": "Aktuell",
   "69154433587763c0": "Keine passenden Aktionen.",
-  "d6bab59aa40ea0f1": "Keine passenden Threads.",
   "90c3a382ecefa0ce": "Keine passenden Befehle, Projekte oder Threads.",
   "0462710704f77d56": "System",
   "4aba6b8ab9dc0484": "Hell",
@@ -9487,6 +9488,11 @@
   "984c25ffcae69300": "Backend hinzufügen",
   "08570ee0982df89d": "Wird gekoppelt...",
   "3bbae7c96b6cbfc3": "App öffnen",
+  "b2df1f5aabfaddb7": "Zur Nachricht hinzufügen",
+  "27418c5d14b935cf": "Verwende Buchstaben, Ziffern und Unterstriche, beginnend mit einem Buchstaben oder Unterstrich.",
+  "706af922fb7e59d9": "Diese Nachricht hat bereits einen Schlüssel mit diesem Namen.",
+  "cabc718fa1a5c436": "Wert",
+  "34aabf4a37fed1e5": "Secret hinzufügen",
   "4ece402ab42212cd": [["seconds"], " s"],
   "8e4c1631604e90ae": [["minutes"], " Min. ", ["seconds"], " s"],
   "bd43ef78050fc7b2": [["hours"], " Std. ", ["minutes"], " Min."],
@@ -9710,11 +9716,13 @@
   ],
   "a13e3bbafd7c8946": "Dateien anhängen",
   "0ebf9046d78c81e0": "Dateien oder einen Ordner anhängen",
+  "6b9a9acebe42c1e4": "Anhängen",
+  "e5c66582b2bd9e12": "Dateien oder ein Secret anhängen",
   "3e04fb123bbf31b4": "Der Entwurfsanhang konnte nicht lokal gespeichert werden und geht beim Navigieren möglicherweise verloren.",
   "81709882b9996586": "Dateien anhängen",
-  "4b560e8031503fc3": "Dateien oder einen Ordner anhängen",
   "5f1018e6ac1d0b37": "Dateien…",
   "5170ee5a3814cc69": "Ordner…",
+  "faa1b39d65f7cb62": "Secret…",
   "7f8baa751c911108": "Hinweisdetails",
   "40a8b4e2270637a2": ["Vollständigen Titel anzeigen: ", ["title"]],
   "2deeb2e7526036bb": "Titeldetails anzeigen",
@@ -10858,8 +10866,6 @@
   "de15a761c845d969": "Vorheriger Treffer",
   "0a64b8e3c2f85eed": "Nächster Treffer",
   "a5c773ea160bd33a": "Suche schließen",
-  "a29ac69676cd6cda": "Aktionen durchsuchen",
-  "0ae7947d50482b3f": "> eingeben, um nur Aktionen anzuzeigen",
   "4a4f474fd09e90fd": ["Wird nach ", ["machine"], " verschoben"],
   "735861fe5a3126ac": ["Wird auf ", ["machine"], " fortgesetzt"],
   "54636ba8f7b5d514": "Dieser Thread wurde über eine eingeschränkte Verknüpfung hierher verschoben",
@@ -11585,6 +11591,7 @@
   "0eb20c05c6f7254f": "Das Limit für Anhänge ist erreicht.",
   "ee0fa654072fd5eb": "Der Entwurf hat diesen Anhang abgelehnt (Duplikat oder Limit für Anhänge erreicht).",
   "9b9e4718603d7ee4": "Antwortmodell für diesen Thread wechseln",
+  "d081e3732b61a373": "Schlüssel oder Passwort hinzufügen, außerhalb des Chats gespeichert",
   "7622fc5f36567f48": "Eine Nebenfrage in einem neuen Nebenchat stellen",
   "fc03ea4f0b8998b7": "Wie /side",
   "18617c48ad63b6fb": "Ab der letzten Antwort forken",
@@ -18853,7 +18860,6 @@
   "1a1bbef01a4c2aaf": "Ziel",
   "5c4e7c23312b0d86": "Ziel-Thread",
   "8b479a8cc85ec5d8": "Threads durchsuchen",
-  "f791a15eaf95c8d2": "@ eingeben, um nur Threads anzuzeigen",
   "93b04434101c9bf1": "Alle Threads durchsuchen...",
   "541e21fa1e96b792": "Geplante Aufgabe ist unvollständig",
   "e27927a14d0cbb8a": "Füge einen Titel, einen Prompt, ein Projekt und ein Modell hinzu.",
@@ -19168,6 +19174,7 @@
   "8093a166374c3111": "Panel-Animationen",
   "4289aa2fe13992f5": "Sprache",
   "3ac964c639e5b2de": "Uhrzeitformat",
+  "652e3e4292197762": "Nur wenn ein Thread dich braucht",
   "6a994710fa6038b8": "In-App-Benachrichtigungen",
   "34e6a30e96e3a25c": "Projektgruppierung",
   "c1ad7ceaf68ebad5": "Projektreihenfolge",
@@ -19346,6 +19353,7 @@
   "7c0512387c3a42ea": "Stable",
   "3476687eaa175b32": "Nightly",
   "0dde92a0e2d0258a": "Neueste",
+  "80a5a5cada75eaa6": "Genehmigungen, Fragen und Fehler. Fertige Durchläufe bleiben still.",
   "cbf6a6bbc17e75e1": "Einen Hinweis anzeigen, wenn ein anderer Thread fertig ist, fehlschlägt oder auf Eingabe oder Genehmigung wartet, während die App aktiv ist.",
   "83ca942c7163904f": "Gleiche Repositorys aus verschiedenen Umgebungen zusammenfassen.",
   "609da998ca13521e": "Reihenfolge der Projekte in der Projektauswahl der Seitenleiste und in der Befehlspalette.",
@@ -20796,13 +20804,7 @@
   "dd2e77252c30ab9d": "In dieser Umgebung sind keine MCP-Server konfiguriert.",
   "d2186474e9a34805": "Server",
   "e0f1789c4964d62c": "Adresse oder Befehl",
-  "27e7ad8e58037a82": "Das MCP-Gateway ist aus, daher kannst du dich hier nicht anmelden.",
-  "19eb5d33bba23381": "Das MCP-Gateway ist aus, daher nutzen Agenten diese Anmeldungen nicht.",
-  "412211be51fc42c1": "Das MCP-Gateway ist aus. Schalte es unter Labs ein, um Anmeldungen hier zu nutzen.",
   "96a93da2b0cbb58c": "Labs öffnen",
-  "1513719fec2eab1c": "Angemeldet",
-  "09699211838572a5": "Anmeldung erforderlich",
-  "4cfc9c05b5b568d7": "Weitere Server",
   "ce3e67b64d87bb9c": "Wird abgemeldet …",
   "1982fcdabf3508e7": "T3 Code meldet dich ab, sofern keine andere Konfiguration diese Anmeldung verwendet.",
   "e1c877654d08f0ac": "Agenten erhalten ihn nicht mehr über T3 Code.",
@@ -21301,6 +21303,7 @@
   "6481013eafb34fdb": "pull request inaktivität automatisch erledigen merge schließen seitenleiste",
   "f1c5283ef348ebb4": "thread zeitlimit aktivität seitenleiste",
   "06fc34ffaa476b64": "benachrichtigung ton hinweis abschluss eingabe genehmigung desktop",
+  "0aa70bdc67e51816": "benachrichtigung ton still abschluss fertig genehmigung eingabe fehler",
   "e53926e46882fb86": "benachrichtigung toast popup abschluss eingabe genehmigung fehler",
   "5ac8ffe5a0115823": "locale translation english deutsch german español spanish français french português portuguese brasil brazilian chinese 中文 japanese 日本語 korean 한국어 russian русский schwedisch swedish svenska sprache idioma langue 语言 言語 언어 язык",
   "c07429ef849c64c3": "zeitstempel uhr gebietsschema system browser betriebssystem 12 stunden 24 stunden",
@@ -23793,6 +23796,160 @@
   "d474542c17ada902": "Überschreibung hinzufügen",
   "8077d6efcae6cf94": "Issues werden geladen",
   "cd87cdd348f8dc82": "Issues konnten nicht geladen werden",
+  "8d152cc8a5489b5d": "Wert",
+  "9f42ea1a264a99bd": [
+    "Geöffnet ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["vor ", ["count"], " Std."],
+        "minutes": ["vor ", ["count"], " Min."],
+        "now": "gerade eben",
+        "other": ["vor ", ["count"], " T."]
+      }
+    ]
+  ],
+  "dd64ea6549b72a54": [
+    "Geschlossen ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["vor ", ["count"], " Std."],
+        "minutes": ["vor ", ["count"], " Min."],
+        "now": "gerade eben",
+        "other": ["vor ", ["count"], " T."]
+      }
+    ]
+  ],
+  "0ae5631a48a3f69f": [
+    "Aktualisiert ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["vor ", ["count"], " Std."],
+        "minutes": ["vor ", ["count"], " Min."],
+        "now": "gerade eben",
+        "other": ["vor ", ["count"], " T."]
+      }
+    ]
+  ],
+  "9da2c420fd6b4f71": [
+    "Angefragt ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["vor ", ["count"], " Std."],
+        "minutes": ["vor ", ["count"], " Min."],
+        "now": "gerade eben",
+        "other": ["vor ", ["count"], " T."]
+      }
+    ]
+  ],
+  "6788f89a9d8b676d": [
+    "gefragt ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["vor ", ["count"], " Std."],
+        "minutes": ["vor ", ["count"], " Min."],
+        "now": "gerade eben",
+        "other": ["vor ", ["count"], " T."]
+      }
+    ]
+  ],
+  "82db057fe2984d62": [
+    "beantwortet ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["vor ", ["count"], " Std."],
+        "minutes": ["vor ", ["count"], " Min."],
+        "now": "gerade eben",
+        "other": ["vor ", ["count"], " T."]
+      }
+    ]
+  ],
+  "87b26e723e2264c4": [
+    "von dir, ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["vor ", ["count"], " Std."],
+        "minutes": ["vor ", ["count"], " Min."],
+        "now": "gerade eben",
+        "other": ["vor ", ["count"], " T."]
+      }
+    ]
+  ],
+  "f1acf6250b2122a1": [
+    "von ",
+    ["who"],
+    ", ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["vor ", ["count"], " Std."],
+        "minutes": ["vor ", ["count"], " Min."],
+        "now": "gerade eben",
+        "other": ["vor ", ["count"], " T."]
+      }
+    ]
+  ],
+  "0423fedc1a75d222": [
+    ["workflow"],
+    " · gestartet ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": ["vor ", ["count"], " Std."],
+        "minutes": ["vor ", ["count"], " Min."],
+        "now": "gerade eben",
+        "other": ["vor ", ["count"], " T."]
+      }
+    ]
+  ],
+  "945d51eefb352167": "Ein Gast hat diesem Thread eine Nachricht geschickt. Sieh sie dir an, bevor du den Thread zurückstellst.",
+  "1e7db752035af50b": "Dieser Thread startet noch eine Runde. Versuch es erneut, sobald er läuft.",
+  "0a3aced20df43c2c": "Maschine zu T3 Connect hinzufügen?",
+  "a45e9ac0fee48bf8": "Prüfen",
+  "c92bbabf1eecd3d7": "Beitrittsanfragen für T3 Connect",
+  "af82430ae1f4707a": "Benachrichtigen, wenn eine Maschine beitreten möchte. Wenn du die Benachrichtigung schließt oder die Anfrage ablehnst, erhältst du 24 Stunden lang keine neuen Benachrichtigungen.",
+  "01a419e11bbdf6df": "Maschine hinzufügen",
+  "db97f5806fa2df30": "Gemeldeter Name",
+  "2b36cb5d2d5ea6a8": "Hintergrundkontakt",
+  "353beca867f6d46a": "Netzwerk",
+  "644db5099e001676": [
+    "Was T3 Code von sich aus kontaktiert. Später änderbar unter Einstellungen > Umgebungen. Siehe die",
+    " ",
+    {
+      "t": "a",
+      "i": 1,
+      "c": "Datenschutzerklärung"
+    },
+    "."
+  ],
+  "74a948c8f03a75e4": [["label"], " erlauben"],
+  "b2c2ab23f1f7cebd": "Blockiert jeden Netzwerkkontakt, den du nicht gestartet hast. Aus behält die empfohlenen Arten: Updates von T3 Code und Anbietern sowie kitshn an, T3 Connect und Nutzungstelemetrie aus. Turns, Git, Pull Requests, eine manuelle Update-Prüfung und gekoppelte Umgebungen funktionieren immer. Einzelne Arten unter Erweitert ändern.",
+  "c1120ae3945ed3a8": "Eigene Arten unter Erweitert.",
+  "47e85d0d9837cc89": "kitshn",
+  "bf3861b27c9a3c99": "Sendet pseudonyme Nutzungsereignisse an die Analyse von T3 Code.",
+  "3d8e3b5799097af5": "Prüft GitHub auf neue Versionen von T3 Code, damit Updates installiert werden können.",
+  "704f8468a5aff655": "Prüft auf neue Versionen der Agenten-CLIs und aktualisiert Modell- und Preislisten.",
+  "b4e303770b1b07f6": "Meldet sich beim Start bei T3 Connect an, damit andere Geräte dieses über den Tunnel erreichen.",
+  "1ebbc078cc214d75": "Verbindet sich mit der kitshn-App auf diesem Rechner, falls installiert, um deiner Rechnerkarte beizutreten. Ohne kitshn passiert nichts.",
+  "d6bab59aa40ea0f1": "Keine passenden Threads.",
+  "a29ac69676cd6cda": "Aktionen durchsuchen",
+  "0ae7947d50482b3f": "> eingeben, um nur Aktionen anzuzeigen",
+  "f791a15eaf95c8d2": "@ eingeben, um nur Threads anzuzeigen",
   "99244d59a682c51c": "Mit Mittelklick erledigen",
   "d94d200a5ffd6ed9": [
     [
@@ -23815,15 +23972,13 @@
     ]
   ],
   "a6121a4af917d0da": "Usage telemetry",
-  "5481dfbf3140d4c7": "Automatic update checks of T3 Code",
-  "020824888e851b6b": "Provider update checks and model and price lists",
-  "a467a086c942bed5": "T3 Connect tunnel and sign-in at start",
-  "e719ae0a5d4ec534": "kitshn registration at start",
+  "4ddddb0a48ce5b9d": "Updates von T3 Code",
+  "a48761c65cb83636": "Anbieter-Updates",
   "424a026ad13b3f05": ["Blocked. Set by your organization's policy (", ["organization"], ")."],
-  "71c064a6d0dcbd22": "Blocked, set here",
-  "80e83aebd3fa18a2": "Blocked, follows the switch above",
-  "08e8703522ee8501": "Allowed, set here",
-  "71c32bed9ecb9557": "Allowed, follows the switch above",
+  "bbd77c3f85dfc798": "An, empfohlen",
+  "4d433760991ca3c5": "An",
+  "b59cd5e9511ea0a9": "Aus, empfohlen",
+  "dc1b9591f0a2ac2c": "Aus",
   "a9231646633da9d7": "Browser extension read",
   "17c2f8595ae3f8ca": "Read related thread cards, live status, themes, and this extension’s settings. Cannot read messages, diffs, or files.",
   "c823ed46238000a2": "Browser extension watch",
@@ -23959,20 +24114,8 @@
   "ea24f6050fe9819b": "Show all owners",
   "a3a6d5d92072673a": "archived",
   "289f1a35aa58b5af": "Search in the command palette.",
-  "42a0d343ac4a382b": "T3 Code makes no network contact that you did not start: no telemetry, automatic update checks, T3 Connect or kitshn registration at start. Turns, git, pull requests, a manual update check and paired environments still work. Change single kinds under Advanced.",
-  "f11ea1d411b58b70": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " kind differs from this switch under Advanced."],
-        "other": [["count"], " kinds differ from this switch under Advanced."]
-      }
-    ]
-  ],
   "99ae4f5d92edca5d": "Reset Block background network contact to default",
   "f4b4684271138e10": "Block background network contact",
-  "2465899276e08efd": ["Block ", ["label"]],
   "c67e0bfcb78f9d04": ["Off. Set by your organization's policy (", ["organization"], ")."],
   "22e154647b7ffbe7": "The desktop app applies a change to sign-in after a restart.",
   "1de98abf8d45dc4f": {

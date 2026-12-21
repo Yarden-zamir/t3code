@@ -1,3 +1,4 @@
+import { mSource } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -30,7 +31,7 @@ import { environmentServerConfigsAtom, serverEnvironment } from "../../state/ser
 import { readEnvironmentScope } from "../../state/session";
 import { environmentThreadDetails } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { SidebarMenuButton, SidebarMenuItem } from "../ui/sidebar";
@@ -231,7 +232,7 @@ function MessagePinRow(
         <span className="line-clamp-2 text-sm text-foreground">{pin.excerpt || "Message"}</span>
         <span className="flex min-w-0 gap-1 text-xs text-muted-foreground">
           <span className="min-w-0 truncate">{title}</span>
-          <span className="shrink-0">· {formatRelativeTimeLabel(pin.pinnedAt)}</span>
+          <span className="shrink-0">· {formatRelativeTimeLabel(pin.pinnedAt, mSource)}</span>
         </span>
         {state !== "available" ? (
           <span className="block text-xs text-destructive">

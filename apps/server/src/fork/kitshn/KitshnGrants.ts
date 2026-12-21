@@ -34,7 +34,7 @@ import { APP_RESOURCE_ID, appLevelOf, peerOriginsOf, sessionAllowed } from "./ki
 /** The subject of a session that a person or device got through an app card level. */
 export const KITSHN_SESSION_SUBJECT_PREFIX = "kitshn:";
 /** A session that exists only through kitshn: a person or device, or another machine. */
-const isGrantSubject = (subject: string) =>
+export const isGrantSubject = (subject: string) =>
   subject.startsWith(KITSHN_SESSION_SUBJECT_PREFIX) || isMachineSubject(subject);
 
 /** The header of the Access token, the only identity that the daemon verifies. */

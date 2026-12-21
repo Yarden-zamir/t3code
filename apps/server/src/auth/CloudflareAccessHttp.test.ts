@@ -1,6 +1,13 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { EnvironmentHttpApi } from "@t3tools/contracts";
+import {
+  ACCESS_TOKEN_PREFIX,
+  AuthAccessTokenType,
+  AuthEnvironmentBootstrapTokenType,
+  AuthTokenExchangeGrantType,
+  EnvironmentHttpApi,
+  PAIRING_CREDENTIAL_PREFIX,
+} from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -164,17 +171,87 @@ it.effect("gives a pairing credential only to a kitshn visitor with a level", ()
           );
           expect(pairing.status).toBe(200);
           const { credential } = (await pairing.json()) as { credential: string };
-          const exchange = () =>
+          expect(credential.startsWith(PAIRING_CREDENTIAL_PREFIX)).toBe(true);
+          const exchange = (headers: Record<string, string>) =>
             environment.handler(
               new Request("http://127.0.0.1/api/auth/browser-session", {
                 method: "POST",
-                headers: { "content-type": "application/json" },
+                headers: { "content-type": "application/json", ...headers },
                 body: encodeJson({ credential }),
               }),
               requestContext,
             );
-          expect((await exchange()).status).toBe(200);
-          expect((await exchange()).status).toBe(401);
+          // A copy spent without the visitor's identity is refused and stays unspent.
+          expect((await exchange({})).status).toBe(401);
+          expect((await exchange({ "cf-access-jwt-assertion": allowed })).status).toBe(200);
+          expect((await exchange({ "cf-access-jwt-assertion": allowed })).status).toBe(401);
+        }),
+      (environment) => Effect.promise(() => environment.dispose()),
+    );
+  }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
+it.effect("binds a peer-link code to its PKCE verifier and its kitshn visitor", () =>
+  Effect.gen(function* () {
+    const random = yield* SecureRandom.SecureRandom;
+    const requestContext = Context.make(SecureRandom.SecureRandom, random).pipe(
+      Context.add(ServerSecretStore.ServerSecretStore, unusedSecretStore),
+    );
+    return yield* Effect.acquireUseRelease(
+      Effect.sync(() => HttpRouter.toWebHandler(layerRoutes, { disableLogger: true })),
+      (environment) =>
+        Effect.promise(async () => {
+          const identity = { "cf-access-jwt-assertion": ALLOWED };
+          const mint = async (challenge?: string) => {
+            const query = challenge === undefined ? "" : `?code_challenge=${challenge}`;
+            const response = await environment.handler(
+              request(`/api/auth/cloudflare-access/pairing-credential${query}`, {
+                method: "POST",
+                headers: identity,
+              }),
+              requestContext,
+            );
+            expect(response.status).toBe(200);
+            return ((await response.json()) as { credential: string }).credential;
+          };
+          const exchange = (
+            credential: string,
+            headers: Record<string, string>,
+            verifier?: string,
+          ) =>
+            environment.handler(
+              new Request("http://127.0.0.1/oauth/token", {
+                method: "POST",
+                headers: { "content-type": "application/x-www-form-urlencoded", ...headers },
+                body: new URLSearchParams({
+                  grant_type: AuthTokenExchangeGrantType,
+                  subject_token: credential,
+                  subject_token_type: AuthEnvironmentBootstrapTokenType,
+                  requested_token_type: AuthAccessTokenType,
+                  ...(verifier === undefined ? {} : { code_verifier: verifier }),
+                }).toString(),
+              }),
+              requestContext,
+            );
+
+          const verifier = "a".repeat(43);
+          // base64url(SHA-256(verifier)), RFC 7636 S256.
+          const challenge = "ZtNPunH49FD35FWYhT5Tv8I7vRKQJ8uxMaL0_9eHjNA";
+          const bound = await mint(challenge);
+          // None of these spends the code: the real caller still can afterwards.
+          expect((await exchange(bound, identity)).status).toBe(401);
+          expect((await exchange(bound, identity, "b".repeat(43))).status).toBe(401);
+          expect((await exchange(bound, {}, verifier)).status).toBe(401);
+          const spent = await exchange(bound, identity, verifier);
+          expect(spent.status).toBe(200);
+          const { access_token } = (await spent.json()) as { access_token: string };
+          expect(access_token.startsWith(ACCESS_TOKEN_PREFIX)).toBe(true);
+          expect((await exchange(bound, identity, verifier)).status).toBe(401);
+
+          // A peer on an older build sends no challenge and still pairs, through its identity.
+          const legacy = await mint();
+          expect((await exchange(legacy, {})).status).toBe(401);
+          expect((await exchange(legacy, identity)).status).toBe(200);
         }),
       (environment) => Effect.promise(() => environment.dispose()),
     );

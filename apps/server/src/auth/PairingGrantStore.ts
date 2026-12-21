@@ -9,6 +9,8 @@ import {
   mcpApprovalCode,
   PAIRING_CODE_ALPHABET,
   PAIRING_CODE_LENGTH,
+  PAIRING_CREDENTIAL_PREFIX,
+  stripCredentialPrefix,
   parseMcpApprovalCode,
   type ServerAuthBootstrapMethod,
   connectDeviceVerificationCode,
@@ -303,6 +305,8 @@ export class PairingGrantStore extends Context.Service<
         /** All scopes must be granted; requestedScopes only requires an overlap for OAuth. */
         readonly requiredScopes?: ReadonlyArray<AuthEnvironmentScope>;
         readonly allowedSubject?: string;
+        /** Fork: refuses a credential whose subject fails this, before spending it. */
+        readonly subjectAllowed?: (subject: string) => boolean;
       },
     ) => Effect.Effect<BootstrapGrant, BootstrapCredentialError>;
   }
@@ -477,7 +481,7 @@ const make = Effect.gen(function* () {
     const expiresAt = DateTime.add(now, { milliseconds: Duration.toMillis(ttl) });
     const issued: IssuedBootstrapCredential = {
       id,
-      credential,
+      credential: `${PAIRING_CREDENTIAL_PREFIX}${credential}`,
       ...(input?.label ? { label: input.label } : {}),
       ...(input?.proofKeyThumbprint ? { proofKeyThumbprint: input.proofKeyThumbprint } : {}),
       expiresAt,
@@ -531,7 +535,8 @@ const make = Effect.gen(function* () {
   });
 
   const consume: PairingGrantStore["Service"]["consume"] = Effect.fn("PairingGrantStore.consume")(
-    function* (credential, input) {
+    function* (presented, input) {
+      const credential = stripCredentialPrefix(presented, PAIRING_CREDENTIAL_PREFIX);
       const now = yield* DateTime.now;
       if (yield* consumeRotatingDesktopToken(credential, now.epochMilliseconds)) {
         return {
@@ -643,6 +648,15 @@ const make = Effect.gen(function* () {
         ? compactCredential.toUpperCase()
         : (parseMcpApprovalCode(credential)?.code ?? credential);
 
+      if (input?.subjectAllowed !== undefined) {
+        const bound = yield* pairingLinks
+          .getByCredential({ credential: pairingCredential })
+          .pipe(Effect.mapError((cause) => new BootstrapCredentialLookupError({ cause })));
+        if (Option.isSome(bound) && !input.subjectAllowed(bound.value.subject)) {
+          return yield* new BootstrapCredentialProofKeyMismatchError({});
+        }
+      }
+
       // Check scopes in the UPDATE so rejected requests cannot spend one-time links.
       const consumed = yield* pairingLinks
         .consumeAvailable({
@@ -731,7 +745,7 @@ const make = Effect.gen(function* () {
       const row = yield* pairingLinks.findPendingConnect({ proofKeyThumbprint, now });
       return Option.map(row, (link): IssuedBootstrapCredential => ({
         id: link.id,
-        credential: link.credential,
+        credential: `${PAIRING_CREDENTIAL_PREFIX}${link.credential}`,
         ...(link.label ? { label: link.label } : {}),
         proofKeyThumbprint,
         expiresAt: link.expiresAt,

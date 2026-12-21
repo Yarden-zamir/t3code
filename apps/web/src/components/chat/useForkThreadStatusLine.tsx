@@ -1,3 +1,4 @@
+import { mSource } from "gt-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   forkEffectiveSnoozed,
@@ -18,7 +19,8 @@ import { useMarkThreadVisited } from "../../hooks/useThreadActions";
 import { readEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
-import { formatRelativeTimeLabel, formatRelativeTimeUntilLabel } from "../../timestampFormat";
+import { formatRelativeTimeUntilLabel } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { useUiStateStore } from "../../uiStateStore";
 import { isThreadWokeUnseen } from "../ChatView.logic";
 import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
@@ -175,7 +177,7 @@ export function useForkThreadStatusLine(input: {
   ) : settled ? (
     <ThreadStatusLine
       icon={<CheckCircle2Icon />}
-      label={settledAt ? `Settled ${formatRelativeTimeLabel(settledAt)}` : "Settled"}
+      label={settledAt ? `Settled ${formatRelativeTimeLabel(settledAt, mSource)}` : "Settled"}
       clockMinute={nowMinute}
       actionLabel={isUnsettling ? "Un-settling..." : "Un-settle"}
       actionDisabled={!input.canOperate || isUnsettling}

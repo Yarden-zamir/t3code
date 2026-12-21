@@ -286,6 +286,22 @@ layer("CommandOutputHub", (it) => {
     }),
   );
 
+  it.effect("a command interrupted without finish keeps the text held for masking", () =>
+    Effect.gen(function* () {
+      const hub = yield* CommandOutputHub.CommandOutputHub;
+      const threadId = yield* seedThread;
+      yield* writeCommandItem(threadId, { status: "running" });
+      // A trailing "t" could start a credential prefix, so the hub holds it back.
+      yield* hub.append({ threadId, itemId: ITEM_ID, chunk: "build output" });
+      const frames = yield* subscribeFrames(threadId);
+      yield* takeFrame(frames);
+      yield* TestClock.adjust("1 second");
+      yield* writeCommandItem(threadId, { status: "interrupted" });
+      const final = yield* takeFrame(frames);
+      assert.deepInclude(final, { kind: "replace", text: "build output", running: false });
+    }),
+  );
+
   it.effect("a replacing delta resets a stale live tail without duplicating output", () =>
     Effect.gen(function* () {
       const hub = yield* CommandOutputHub.CommandOutputHub;

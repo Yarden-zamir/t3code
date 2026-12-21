@@ -43,13 +43,17 @@ Trusted browser origins get credentialed CORS and session cookies. One browser p
 
 ### Block background network contact
 
-The server and the desktop app make no network contact that the user did not start. Turns, git, pull requests, a manual update check, an issue tracker that the user opens and paired environments still work.
+The server and the desktop app make only the background network contact that the user allows. Turns, git, pull requests, a manual update check, an issue tracker that the user opens and paired environments always work.
 
-- **Setting:** `blockBackgroundNetwork` (on by default). Settings > Environments > Background network. Advanced has one switch per kind (`backgroundNetworkOverrides`): usage telemetry, automatic update checks, provider update checks with the model and price lists, T3 Connect at start, and kitshn registration at start. The main switch resets the kinds. A feature that the setting stops says so and offers Allow.
-- **Managed policy:** a kind that the administrator's policy turns off stays blocked, whatever the user sets: `limits.telemetry: false` blocks usage telemetry, `limits.updates.mode: "off"` blocks automatic update checks, and `limits.connect: false` (or `limits.clients` without `remote`) blocks T3 Connect. The row of that kind is locked and says "Set by your organization's policy".
-- **Works on:** server, desktop (update polls, and T3 Connect sign-in at launch). Web and mobile show the setting with the same switches under Advanced.
+- **Defaults:** T3 Code updates, provider updates (with the model and price lists) and kitshn are on. T3 Connect at start and usage telemetry are off. kitshn only talks to the kitshn daemon on the same machine, so it does nothing where kitshn is not installed. Headless servers never see the Welcome page, so these defaults are what they run with.
+- **Setting:** `blockBackgroundNetwork` with `backgroundNetworkOverrides`, one entry per kind that differs from the main switch. The default is `true` with `appUpdates`, `providerUpdates` and `kitshn` allowed. Settings > Environments > Background network > "Block background network contact": on blocks every kind (`{}`), off and Reset go back to the defaults. Advanced has one on/off switch per kind. A feature that the setting stops says so and offers Allow. Every per-kind switch and Allow button sends `setBackgroundNetworkKind`, which the server applies to its own record against the main switch it enforces, so quick switches and several selected servers keep each other's kinds. The command stays on its machine: kitshn neither shares nor applies it.
+- **Welcome:** the first-run page has a "Network" band with the same switches, set to the defaults. Each switch saves at once. A server without the setting (upstream T3 Code) does not report the `backgroundNetworkControl` capability, so the band stays hidden.
+- **Changes while running:** turning kitshn off ends a running kitshn connection, and turning it on again reconnects, without a restart.
+- **Saved values:** the server writes `backgroundNetworkOverrides` whole when it differs from the default, so a machine that blocks every kind or allows only some keeps that choice. A machine that saved any kind before the defaults changed keeps its own record. Only machines that never saved a kind got the new defaults, including one that had turned the main switch off and on again. A settings file that the server cannot read or decode blocks every kind, and so does the desktop app when it cannot read the file; a missing file means the defaults.
+- **Managed policy:** a kind that the administrator's policy turns off stays blocked, whatever the user sets: `limits.telemetry: false` blocks usage telemetry, `limits.updates.mode: "off"` blocks automatic update checks, and `limits.connect: false` (or `limits.clients` without `remote`) blocks T3 Connect. The row of that kind, in Settings and on the Welcome page, is off, locked and says "Set by your organization's policy". A policy that locks `backgroundNetworkOverrides` locks every per-kind switch; the desktop update poll applies the policy's locks and defaults for these two settings, as the server does.
+- **Works on:** server, desktop (update polls, and T3 Connect sign-in at launch; a missing settings file means the defaults). Web and mobile show the setting with the same switches under Advanced. The `apps/mobile-nitro` client has no such setting yet.
 - **Agents:** `t3_environment_preferences_update` sets both values on each machine. They are machine-local, so kitshn does not sync them.
-- **Limits:** the desktop app reads the setting for T3 Connect sign-in once at launch. A change applies after a restart of the app. The mobile app has no launch gate: fork builds of the app ship without T3 Connect sign-in. On mobile, a single kind can change only when the selected environments have the same values.
+- **Limits:** the desktop app reads the setting for T3 Connect sign-in once at launch. A change applies after a restart of the app. The mobile app has no launch gate: fork builds of the app ship without T3 Connect sign-in.
 
 ### Quiet reconnect after restart
 
@@ -85,6 +89,14 @@ Before, only a chat that was opened on the phone had cached messages. Now, when 
 - **Setting:** server setting `mobileWarmRecentChats` (on by default). Mobile Settings > Fork > "Warm recent chats", or T3 Settings > Appearance > Mobile app. Agents use `kitshn op t3.set_setting`. When it is off for an environment, no warm-up runs there.
 - **Works on:** mobile.
 - **Limits:** each chat costs the server one thread snapshot and one subscription, the same as an opened chat. The cache check compares the phone clock with the server clock, so a phone clock that runs ahead can skip a chat that changed. That chat then loads when it opens, as before.
+
+### Credential prefixes and masking
+
+Pairing codes and access tokens start with `t3code-pairing-credential-` or `t3code-access-token-`, and kitshn app tokens with `t3code-kitshn-app-access-token-` or `t3code-kitshn-app-refresh-token-`, so secret scanners can find them. When an agent prints one, T3 stores and shows it as `t3code-…-REDACTED`, in the thread, in live command output and in provider logs. The agent itself still got the real value.
+
+- **Setting:** none, always on.
+- **Works on:** server, so every client shows the masked form.
+- **Limits:** a code typed by hand without its prefix is accepted but not masked. Text the user typed is never masked. Provider-native transcripts outside T3 are not masked, and neither are rows stored before this version. Guest links, signed asset URLs and webhook URLs keep their old form. Revisit when one of those shows up in a transcript.
 
 ## kitshn
 
@@ -131,11 +143,13 @@ The kitshn grants on the T3 card decide who gets in through Cloudflare Access: p
 
 Sessions use the visitor name from kitshn when available. Linked machines use the machine name, or the address if kitshn has no name. The IDs still determine which machine to reach and which grants apply.
 
+A pairing code from this route works only for the visitor that asked for it. A machine that links to another sends a PKCE challenge, so only it can spend the code. A peer on an older version sends none and still pairs through its kitshn identity.
+
 ### Environment name from kitshn
 
 Use the kitshn name of the machine as the server environment name.
 
-- **Setting:** `environmentLabelFromMachineMap` (server setting, off by default). Settings > Machines > kitshn > "Environment name from kitshn".
+- **Setting:** `environmentLabelFromMachineMap` (server setting, on by default). Settings > Machines > kitshn > "Environment name from kitshn". A name set for the environment (`environmentName`, `t3 environment name`) wins over the kitshn name.
 - **Limits:** kitshn sends the machine name at each connection, so a rename on the map applies after the next connection of the daemon.
 
 ### Work on other machines
@@ -239,7 +253,8 @@ One update policy for the desktop app and the server. Only the last step differs
   - A checksum. The server checks the archive against `SHA256SUMS`, and the desktop updater checks its download against the release feed.
   - When idle: no agent turn and no background shell runs. A program in a terminal thread holds the update for at most 6 hours (`TERMINAL_UPDATE_HOLD_MAX_HOURS` in `packages/contracts/src/forkTerminalThreads.ts`). Then its terminal shows a notice, and the update installs about 10 minutes later and ends the program.
   - The `t3` command follows: after the update, `t3 --version` names the new version.
-- **Setting:** server setting `forkUpdateMode`, `manual` (default) or `automatic`. Settings > Maintenance > Updates > "Automatic updates". With `automatic`, the server checks the fork releases every 5 minutes and installs when idle, and the desktop app installs each download when idle. A switch to `manual` cancels these waits, but not a wait from "Install when idle". The desktop app reads the setting of its own server. The old setting `forkAutoUpdate` is no longer read: set `forkUpdateMode` to `automatic` for automatic server updates.
+- **Checks:** a fresh install checks for updates by default ([Block background network contact](#block-background-network-contact) allows `appUpdates`). With `manual`, the desktop app offers an update and the server does not check on its own.
+- **Setting:** server setting `forkUpdateMode`, `manual` (default) or `automatic`. It is a shared setting, so a machine joined to kitshn gets the value of the machine map. Settings > Maintenance > Updates > "Automatic updates". With `automatic`, the server checks the fork releases every 5 minutes and installs when idle, and the desktop app installs each download when idle. A switch to `manual` cancels these waits, but not a wait from "Install when idle". The desktop app reads the setting of its own server. The old setting `forkAutoUpdate` is no longer read: set `forkUpdateMode` to `automatic` for automatic server updates.
 - **Start an update by hand:**
   - Desktop: the update button. While agents, background shells or terminal programs run, it offers "Install when idle" next to "Install now".
   - Server: `t3 update` on the machine. It installs at once and does not wait for idle.
@@ -411,7 +426,7 @@ The server is the plugin `t3` of the kitshn 3 daemon (kitshn `docs/v3/architectu
 - **Card:** the server creates its card with a call-op without subject (`card.create` with `external:t3`), and keeps it current with `card.set_capability` and, for the name, `card.set_data`. When kitshn answers `code: "not-found"`, the server creates the card again. The server exposes the card with `expose`, see [T3 site](#t3-site).
 - **State:** the machine state holds the card id, this machine's part of the settings and the update channel. The shared state (`scope: "shared"`) holds the shared part of the settings. A write carries the last revision (`expectedRev`), so two writes never overwrite each other.
 - **Access:** see [Access from kitshn](#access-from-kitshn). Failed session ends wait on disk (`kitshn-grants.json` in the server state dir) and run again, also after a restart.
-- **Agent shells:** each agent session gets `KITSHN_ATTEST_FILE`, the path of an owner-only file (mode 0600) with an attestation of its thread subject `thread-<threadId>` in the group `agents`. The attestation lives 1 hour, and the server writes a new one every 30 minutes. The `kitshn` CLI reads the file on each call and sends it with the machine token, so kitshn sees the leaf `<placeId>/t3:thread-<threadId>` in the Member set `<placeId>/t3:agents`. That leaf has only the grants that the owner gives it, never the grants of the machine. Agents call ops with `kitshn op`, and publish with `kitshn_publish`, see [Publish to kitshn](#publish-to-kitshn).
+- **Agent shells:** each agent session gets `KITSHN_ATTEST_FILE`, the path of an owner-only file (mode 0600) with an attestation of its thread subject `thread-<threadId>` in the group `agents`. The attestation lives 1 hour, and the server writes a new one every 30 minutes. Until the daemon signs, the file is missing and the CLI refuses instead of using the machine's own login; the server writes it when the daemon connects and retries a failed write within a minute. The `kitshn` CLI reads the file on each call and sends it with the machine token, so kitshn sees the leaf `<placeId>/t3:thread-<threadId>` in the Member set `<placeId>/t3:agents`. That leaf has only the grants that the owner gives it, never the grants of the machine. Agents call ops with `kitshn op`, and publish with `kitshn_publish`, see [Publish to kitshn](#publish-to-kitshn).
 - **Ops:** server commands such as `t3.restart_server`, and `t3.set_update_channel` and `t3.set_setting`. `kitshn ops` lists them. Each takes the T3 card id as `cardId` and needs control on the card. Agents call them with `kitshn op`.
 - **Agent tools:** `kitshn_publish` and `kitshn_address`. A thread sees them only while the daemon is registered; a reconnect lists them again. Machine reads, commands and joins are kitshn CLI commands (`kitshn state`, `kitshn run`, `kitshn join`).
 - **Diagnostics:** kitshn gets redacted diagnostics. Each process shows only its program name, never its arguments. Secrets in error texts become `REDACTED`.

@@ -20,6 +20,20 @@ model.
   Narrower clients receive explicit scopes.
 - **No recoverable secrets in read models.** Only the creation response returns a raw pairing
   credential; access listings expose metadata only.
+- **Prefixed credentials (fork).** Pairing credentials and access tokens carry a full-word
+  prefix (`t3code-pairing-credential-`, `t3code-access-token-`) on the wire only. Stores keep the
+  bare value and the server strips the prefix when it reads one, so bare pairing codes typed by
+  hand, older tokens and older peers keep working, and no client adds a prefix (an older server
+  would reject it). [`maskIssuedCredentials`](../../apps/server/src/fork/maskIssuedCredentials.ts)
+  masks them on every EventSink write path (turn items and assistant messages, which also feed
+  search), in live command output and in provider logs; what a user typed is left as written.
+- **Access pairing is bound to its caller (fork).** A code from the Cloudflare Access route can be
+  spent only by a request from the same kitshn visitor, and when the caller sent an S256
+  `code_challenge`, only with its `code_verifier`. The challenge is stored as `pkce:<challenge>`
+  in `proof_key_thumbprint`, so the existing atomic spend compares it without a migration; code
+  that reads that column as a DPoP key must skip `pkce:` values. A wrong verifier or visitor never
+  spends the code. Callers send the challenge only to a peer whose descriptor sets
+  `pairingExchangeChallenge`; peers that send none get the visitor binding alone.
 - **DPoP binding.** Browser cookies, bearer tokens, and DPoP tokens share the scoped session model.
   DPoP binds tokens to a client proof key; an invalid proof must fail rather than fall back to
   bearer auth. Plain paired DPoP sessions renew in place so live sockets and Sharing & access rows

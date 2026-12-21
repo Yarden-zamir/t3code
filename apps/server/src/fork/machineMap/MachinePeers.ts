@@ -4,6 +4,8 @@
  * (`/<cardId>/<path>` on `link.sock`), which adds this machine's token. Upstream `PeerLinks` and
  * `PeerMcpClient` run over the links. Commands on B go through kitshn instead (`kitshn run`).
  */
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- PKCE needs a sync S256 hash of the verifier.
+import * as NodeCrypto from "node:crypto";
 import * as NodeModule from "node:module";
 
 import {
@@ -51,7 +53,7 @@ import {
 import { displayName, machineLabel } from "../kitshn/displayName.ts";
 import type * as KitshnConnection from "../kitshn/KitshnConnection.ts";
 import * as KitshnGrants from "../kitshn/KitshnGrants.ts";
-import { appLevelOf, isT3Card } from "../kitshn/kitshnGrantRules.ts";
+import { appLevelOf, hostOrigin, isT3Card } from "../kitshn/kitshnGrantRules.ts";
 import * as KitshnProvider from "../kitshn/KitshnProvider.ts";
 import {
   CLI_LOCAL_USER_REFUSAL,
@@ -156,6 +158,8 @@ export interface LinkTarget {
   readonly machine: { readonly id: MachineId; readonly name: string };
   /** The link proxy address of the card, `/<cardId>`, on the daemon's link socket. */
   readonly origin: string;
+  /** Where a client reaches the machine itself: the socket address is this server's only. */
+  readonly urls: ReadonlyArray<string>;
   readonly access: AuthMcpClientAccess;
 }
 
@@ -186,6 +190,7 @@ export const linkTargets = (
               name: displayName(peer.machineName, peer.machineId) ?? peer.address,
             },
             origin: `http://link/${encodeURIComponent(peer.cardId)}`,
+            urls: [hostOrigin(peer.address) ?? []].flat(),
             access: MACHINE_LEVEL_LINK_ACCESS[appLevelOf(peer.level)],
           },
         ],
@@ -285,8 +290,20 @@ const make = Effect.gen(function* () {
   const selfLabel = grants.machine.pipe(Effect.map((machine) => machineLabel(machine?.name)));
 
   const pair = Effect.fn("MachinePeers.pair")(function* (target: LinkTarget) {
+    // Only this verifier can spend the code, so a copy of it is useless. Older peers ignore it.
+    const verifier =
+      identities.get(target.machine.id)?.capabilities.pairingExchangeChallenge === true
+        ? NodeCrypto.randomBytes(32).toString("base64url")
+        : undefined;
     const credential = yield* HttpClientRequest.post(
       `${target.origin}/api/auth/cloudflare-access/pairing-credential`,
+      verifier === undefined
+        ? {}
+        : {
+            urlParams: {
+              code_challenge: NodeCrypto.createHash("sha256").update(verifier).digest("base64url"),
+            },
+          },
     ).pipe(
       viaProxy,
       Effect.flatMap(HttpClientResponse.filterStatusOk),
@@ -301,6 +318,7 @@ const make = Effect.gen(function* () {
         requested_token_type: AuthAccessTokenType,
         client_label: yield* selfLabel,
         client_device_type: "bot",
+        ...(verifier === undefined ? {} : { code_verifier: verifier }),
       }),
       viaProxy,
       Effect.flatMap(HttpClientResponse.filterStatusOk),
@@ -406,7 +424,7 @@ const make = Effect.gen(function* () {
     return {
       environmentId,
       label: target.machine.name,
-      urls: [target.origin],
+      urls: [...target.urls],
       access: target.access,
       linkedAt,
       expiresAt: NO_EXPIRY,
@@ -564,6 +582,7 @@ const make = Effect.gen(function* () {
         url: target.origin,
         token: session.accessToken,
         capabilities: now.value.capabilities,
+        httpClient: linkHttpClient,
       };
     }),
     recordOutcome: Effect.fn("MachinePeers.recordOutcome")(function (environmentId, outcome) {
