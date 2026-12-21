@@ -23,6 +23,7 @@ import * as EnvironmentTheme from "../../environmentTheme.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../../serverSettings.ts";
+import * as StorageCleanup from "../../storageCleanup.ts";
 import * as ForkUpdates from "../ForkUpdates.ts";
 import * as MachineHost from "../machineMap/MachineHost.ts";
 import * as KitshnConnection from "./KitshnConnection.ts";
@@ -622,4 +623,100 @@ describe("siteHostname", () => {
     );
     expect(long).toBe(`t3-${"a".repeat(56)}-mcp.example.com`);
   });
+
+  it.live("t3.storage_retention ops read at view level and run only with confirm", () =>
+    Effect.gen(function* () {
+      const card = { cardId: "card-1" };
+      const ops = [
+        ["status", "t3.storage_retention_status", { ...card, mode: "clear-all" }],
+        ["dryRun", "t3.storage_retention_run", { ...card, mode: "clear-all" }],
+        ["run", "t3.storage_retention_run", { ...card, mode: "clear-all", confirm: true }],
+        ["bad", "t3.storage_retention_run", { ...card, mode: "everything", confirm: true }],
+      ] as const;
+      const runs: Array<string> = [];
+      const preview = {
+        mode: "clear-all",
+        outputs: 3,
+        estimatedBytes: 9000,
+        finishedRuns: 2,
+        activeRuns: 1,
+      } as const;
+      const report = {
+        trigger: "manual",
+        startedAt: "2026-12-21T00:00:00.000Z",
+        finishedAt: "2026-12-21T00:00:01.000Z",
+        entries: [],
+        counts: { removed: 0, kept: 0, failed: 0 },
+        omittedCount: 0,
+        bytesFreed: 0,
+        toolOutputs: { mode: "clear-all", truncated: 0, cleared: 3, bytesRemoved: 9000 },
+      } as const;
+      // Settings and agents share these StorageCleanup calls; the server provides the service.
+      const cleanup = StorageCleanup.StorageCleanup.of({
+        runNow: Effect.sync(() => runs.push("configured")).pipe(Effect.as(report)),
+        clearAllToolOutputs: Effect.sync(() => runs.push("clear-all")).pipe(Effect.as(report)),
+        previewToolOutputRetention: () => Effect.succeed(preview),
+        latestReport: Effect.succeed(null),
+        reports: Stream.empty,
+        drain: Effect.void,
+      });
+      const answers: Array<FakeDaemonLine> = [];
+      const results = yield* Deferred.make<ReadonlyArray<FakeDaemonLine>>();
+      const registered = yield* Deferred.make<FakeDaemonLine>();
+      const caller = { leafId: "leaf-1", verifier: "place", externalId: "place-self/t3:thread-1" };
+      const daemon = yield* fakeDaemon((line, reply) => {
+        switch (line.type) {
+          case "register":
+            Deferred.doneUnsafe(registered, Effect.succeed(line));
+            reply({ type: "reply", id: line.id, ok: true, data: TEST_REGISTERED });
+            void daemon.socket.then((socket) => {
+              for (const [id, op, input] of ops) {
+                socket.write(
+                  `${JSON.stringify({ type: "op", id, op, cardId: "card-1", caller, input })}\n`,
+                );
+              }
+            });
+            return true;
+          case "result":
+            answers.push(line);
+            if (answers.length === ops.length)
+              Deferred.doneUnsafe(results, Effect.succeed(answers));
+            return true;
+          default:
+            return line.type === "call-op" || line.type === "expose" || line.type === "state-set";
+        }
+      });
+      const { provider } = yield* buildProvider({
+        socket: daemon.path,
+        blockBackgroundNetwork: false,
+      });
+      yield* Effect.forkScoped(
+        provider.run.pipe(Effect.provideService(StorageCleanup.StorageCleanup, cleanup)),
+      );
+
+      expect((yield* Deferred.await(registered))["ops"]).toEqual(
+        expect.arrayContaining([
+          { name: "t3.storage_retention_status", mode: "call", level: "view" },
+          { name: "t3.storage_retention_run", mode: "call", level: "control" },
+        ]),
+      );
+      const byId = Object.fromEntries(
+        (yield* Deferred.await(results)).map((line) => [line.id, line]),
+      );
+      expect(byId["status"]).toMatchObject({
+        ok: true,
+        data: {
+          preview,
+          lastRun: null,
+          lockedSettings: [],
+          settings: { toolOutputTruncateAfterDays: 14, toolOutputClearAfterDays: 90 },
+        },
+      });
+      expect(byId["dryRun"]).toMatchObject({ ok: true, data: { ran: false, preview } });
+      expect(byId["run"]).toMatchObject({ ok: true, data: { ran: true, report } });
+      expect(byId["bad"]).toMatchObject({ ok: false });
+      // Only the confirmed call ran, and it ran Clear all.
+      expect(runs).toEqual(["clear-all"]);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
 });

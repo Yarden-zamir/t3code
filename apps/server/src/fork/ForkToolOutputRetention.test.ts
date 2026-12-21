@@ -17,6 +17,7 @@ import { runMigrations } from "../persistence/Migrations.ts";
 import {
   CLEARED_OUTPUT_NOTE,
   CLEARED_THROUGH,
+  makeRetention,
   makeSweep,
   PREVIEW_HEAD_CHARS,
   PREVIEW_TAIL_CHARS,
@@ -652,6 +653,80 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))(
           assert.match(tail.replace(sequences, ""), plain, `${id} tail`);
         }
       }),
+    );
+  },
+);
+
+it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))(
+  "ForkToolOutputRetention clear all",
+  (it) => {
+    it.effect(
+      "clears every finished output whatever the ages, previews it, and keeps the marks",
+      () =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          yield* runMigrations();
+          // A turn that finished an hour ago, far inside both ages, and one still running.
+          yield* insertRun("run-o", 1, "completed", daysAgo(1 / 24));
+          yield* insertItem("o-command", "run-o", commandItem(LONG_OUTPUT));
+          yield* insertItem("o-short", "run-o", commandItem("ok"));
+          yield* insertItem("o-monitor", "run-o", commandItem(LONG_OUTPUT), "running");
+          yield* insertItem("o-answer", "run-o", {
+            type: "assistant_message",
+            messageId: "message-o",
+            text: LONG_OUTPUT,
+            streaming: false,
+          });
+          yield* insertItem("o-rerun", "run-o", {
+            type: "dynamic_tool",
+            toolName: "mcp__t3-code__ci_rerun",
+            input: {},
+            output: { structuredContent: { checks: [{ rerun: false, reason: "r".repeat(400) }] } },
+          });
+          yield* insertRun("run-p", 2, "running", null);
+          yield* insertItem("p-command", "run-p", commandItem(LONG_OUTPUT));
+          const retention = yield* makeRetention;
+          const off = settings(null, null);
+
+          const preview = yield* retention.preview("clear-all", off, NOW);
+          assert.deepStrictEqual(
+            { ...preview, estimatedBytes: undefined },
+            {
+              mode: "clear-all",
+              outputs: 1,
+              estimatedBytes: undefined,
+              finishedRuns: 1,
+              activeRuns: 1,
+            },
+          );
+          assert.isAbove(preview.estimatedBytes, LONG_OUTPUT.length - 2_000);
+          // The configured ages reach nothing this young.
+          assert.strictEqual(
+            (yield* retention.preview("configured", settings(14, 90), NOW)).outputs,
+            0,
+          );
+
+          const before = yield* readItems;
+          const result = yield* retention.clearAll(NOW);
+          assert.deepStrictEqual(
+            { ...result, bytesRemoved: undefined },
+            { mode: "clear-all", truncated: 0, cleared: 2, bytesRemoved: undefined },
+          );
+          const after = yield* readItems;
+          assert.strictEqual(outputOf(after, "o-command"), CLEARED_OUTPUT_NOTE);
+          assert.deepStrictEqual(compactDynamicToolOutput(outputOf(after, "o-rerun"), "x"), {
+            checks: [{ rerun: false }],
+          });
+          for (const id of ["o-short", "o-monitor", "o-answer", "p-command"]) {
+            assert.strictEqual(after.get(id), before.get(id), id);
+          }
+          const marks = yield* sql`
+        SELECT 1 FROM orchestration_v2_projection_metadata
+        WHERE projection_name IN (${TRUNCATED_THROUGH}, ${CLEARED_THROUGH})
+      `;
+          assert.lengthOf(marks, 0);
+          assert.strictEqual((yield* retention.clearAll(NOW)).cleared, 0);
+        }),
     );
   },
 );

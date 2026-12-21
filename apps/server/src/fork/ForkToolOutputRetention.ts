@@ -1,8 +1,16 @@
-import type { ServerSettings, ServerSettingsError, StorageCleanupReport } from "@t3tools/contracts";
+import {
+  type ServerSettings,
+  type ServerSettingsError,
+  type StorageCleanupReport,
+  StorageRetentionError,
+  type StorageRetentionMode,
+  type StorageRetentionPreview,
+} from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { commandIndicatesFailure, compactDynamicToolOutput } from "@t3tools/shared/toolOutput";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -35,6 +43,8 @@ const RESCAN_INTERVAL_MS = 7 * DAY_MS;
 // Room for item times that a provider stamps a little behind the server clock.
 const RESCAN_CLOCK_MARGIN_MS = DAY_MS;
 const ESCAPE = "\u001b";
+// A cleared output keeps about this much of its row (ids, input, the note); a preview counts the rest.
+const PREVIEW_CLEARED_BYTES = 1_024;
 const STRING_TERMINATOR_SCAN_LIMIT = 65_536;
 /** Marks an output this module rewrote that kept the outcome fields clients summarize. */
 const RETAINED_OUTPUT_KEY = "storageRetention";
@@ -269,7 +279,7 @@ export const settledRunsPage = (
   LIMIT ${RUN_PAGE_SIZE}
 `;
 
-export const makeSweep = Effect.gen(function* () {
+export const makeRetention = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   let indexed = false;
 
@@ -284,7 +294,8 @@ export const makeSweep = Effect.gen(function* () {
   `;
 
   const stage = Effect.fnUntraced(function* (
-    markName: string,
+    /** Null for a pass that keeps no mark, as Clear all past tool outputs does. */
+    markName: string | null,
     cutoff: string,
     transform: (item: ToolItem) => ToolItem | undefined,
     onChanged: (bytesRemoved: number) => void,
@@ -294,10 +305,13 @@ export const makeSweep = Effect.gen(function* () {
     ) => Effect.Effect<A | undefined, E | ServerSettingsError, R>,
     rescan: { readonly runsAfterRow: number; readonly itemsAfter: string } | undefined,
   ) {
-    const [mark] = yield* sql<{ readonly updated_at: string; readonly last_sequence: number }>`
-      SELECT updated_at, last_sequence FROM orchestration_v2_projection_metadata
-      WHERE projection_name = ${markName}
-    `;
+    const [mark] =
+      markName === null
+        ? []
+        : yield* sql<{ readonly updated_at: string; readonly last_sequence: number }>`
+            SELECT updated_at, last_sequence FROM orchestration_v2_projection_metadata
+            WHERE projection_name = ${markName}
+          `;
     // Without a mark the pass starts at the beginning anyway, and reads every item.
     const rescanning = rescan !== undefined && mark !== undefined;
     const marked = { at: mark?.updated_at ?? "", row: mark?.last_sequence ?? 0 };
@@ -379,7 +393,10 @@ export const makeSweep = Effect.gen(function* () {
       if (last !== undefined) {
         after = { at: last.completed_at, row: last.row_id };
         // A rescan never moves the mark back, so a stopped rescan leaves no extra work.
-        if (after.at > marked.at || (after.at === marked.at && after.row > marked.row)) {
+        if (
+          markName !== null &&
+          (after.at > marked.at || (after.at === marked.at && after.row > marked.row))
+        ) {
           yield* writeMark(markName, after.row, after.at);
         }
       }
@@ -393,8 +410,25 @@ export const makeSweep = Effect.gen(function* () {
     }
   });
 
+  // Fork state stays out of the migration registry (docs/fork/operations.md "Migrations").
+  const ensureIndex = Effect.suspend(() =>
+    indexed
+      ? Effect.void
+      : sql`
+          CREATE INDEX IF NOT EXISTS fork_projection_runs_completed_idx
+          ON orchestration_v2_projection_runs(completed_at)
+          WHERE completed_at IS NOT NULL
+        `.pipe(
+          Effect.andThen(
+            Effect.sync(() => {
+              indexed = true;
+            }),
+          ),
+        ),
+  );
+
   /** Returns undefined when both ages are off. */
-  return Effect.fn("ForkToolOutputRetention.sweep")(function* (
+  const sweep = Effect.fn("ForkToolOutputRetention.sweep")(function* (
     settings: ServerSettings,
     now: number,
     options: SweepOptions = {},
@@ -412,15 +446,7 @@ export const makeSweep = Effect.gen(function* () {
     const cutoff = (days: number) => DateTime.formatIso(DateTime.makeUnsafe(now - days * DAY_MS));
     const totals = { truncated: 0, cleared: 0, bytesRemoved: 0 };
     return yield* Effect.gen(function* () {
-      if (!indexed) {
-        // Fork state stays out of the migration registry (docs/fork/operations.md "Migrations").
-        yield* sql`
-          CREATE INDEX IF NOT EXISTS fork_projection_runs_completed_idx
-          ON orchestration_v2_projection_runs(completed_at)
-          WHERE completed_at IS NOT NULL
-        `;
-        indexed = true;
-      }
+      yield* ensureIndex;
       const [rescanned] = yield* sql<{
         readonly updated_at: string;
         readonly last_sequence: number;
@@ -501,4 +527,176 @@ export const makeSweep = Effect.gen(function* () {
       ),
     );
   });
+
+  /**
+   * Clears every past tool output of a finished turn, whatever the ages, and keeps no mark. The
+   * same item guards as a configured pass apply, so running work and inline renders stay.
+   */
+  const clearAll = Effect.fn("ForkToolOutputRetention.clearAll")(function* (
+    now: number,
+    options: Pick<SweepOptions, "betweenPages"> = {},
+  ) {
+    const totals = { truncated: 0, cleared: 0, bytesRemoved: 0 };
+    return yield* Effect.gen(function* () {
+      yield* ensureIndex;
+      yield* stage(
+        null,
+        DateTime.formatIso(DateTime.makeUnsafe(now)),
+        clearToolOutput,
+        (bytes) => {
+          totals.cleared += 1;
+          totals.bytesRemoved += bytes;
+        },
+        options.betweenPages ?? Effect.void,
+        (use) => use(),
+        undefined,
+      );
+      return { mode: "clear-all", ...totals } satisfies ToolOutputReport as ToolOutputReport;
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("clearing all tool outputs failed", { error }).pipe(
+          Effect.as<ToolOutputReport>({
+            mode: "clear-all",
+            ...totals,
+            failure: error.message.split(/\r?\n/)[0] ?? "",
+          }),
+        ),
+      ),
+    );
+  });
+
+  type PreviewScope = {
+    readonly cutoff: string;
+    readonly after: { readonly at: string; readonly row: number };
+  } | null;
+
+  /** A dry run: what a pass of `mode` would reach now. Reads row headers only, never payloads. */
+  const preview = Effect.fn("ForkToolOutputRetention.preview")(function* (
+    mode: StorageRetentionMode,
+    settings: ServerSettings,
+    now: number,
+  ) {
+    const iso = (at: number) => DateTime.formatIso(DateTime.makeUnsafe(at));
+    const marks = yield* sql<{
+      readonly projection_name: string;
+      readonly updated_at: string;
+      readonly last_sequence: number;
+    }>`
+      SELECT projection_name, updated_at, last_sequence FROM orchestration_v2_projection_metadata
+      WHERE projection_name IN (${CLEARED_THROUGH}, ${TRUNCATED_THROUGH})
+    `;
+    const after = (name: string) => {
+      const mark = marks.find((row) => row.projection_name === name);
+      return { at: mark?.updated_at ?? "", row: mark?.last_sequence ?? 0 };
+    };
+    // A stage reaches a run that finished before its cutoff and after its mark; clear-all reaches
+    // every finished run. Null leaves a stage out.
+    const clearDays = settings.toolOutputClearAfterDays;
+    const truncateDays = settings.toolOutputTruncateAfterDays;
+    const clear: PreviewScope =
+      mode === "clear-all"
+        ? { cutoff: iso(now), after: { at: "", row: 0 } }
+        : clearDays === null
+          ? null
+          : { cutoff: iso(now - clearDays * DAY_MS), after: after(CLEARED_THROUGH) };
+    const truncate: PreviewScope =
+      mode === "clear-all" || truncateDays === null
+        ? null
+        : { cutoff: iso(now - truncateDays * DAY_MS), after: after(TRUNCATED_THROUGH) };
+    const inStage = (scope: PreviewScope, minBytes: number) =>
+      scope === null
+        ? sql`0`
+        : sql`(
+            run.completed_at <= ${scope.cutoff}
+            AND (run.completed_at, run.rowid) > (${scope.after.at}, ${scope.after.row})
+            AND octet_length(item.payload_json) > ${minBytes}
+          )`;
+    const [counts] = yield* sql<{
+      readonly outputs: number;
+      readonly bytes: number;
+      readonly runs: number;
+    }>`
+      SELECT
+        COUNT(*) AS outputs,
+        COALESCE(SUM(
+          CASE WHEN ${inStage(clear, PREVIEW_CLEARED_BYTES)}
+            THEN octet_length(item.payload_json) - ${PREVIEW_CLEARED_BYTES}
+            ELSE octet_length(item.payload_json) - ${PREVIEW_LIMIT_CHARS}
+          END
+        ), 0) AS bytes,
+        COUNT(DISTINCT item.run_id) AS runs
+      FROM orchestration_v2_projection_runs AS run
+      JOIN orchestration_v2_projection_turn_items AS item ON item.run_id = run.run_id
+      WHERE run.completed_at IS NOT NULL
+        AND run.status IN ('completed', 'interrupted', 'failed', 'cancelled', 'rolled_back')
+        AND item.type IN ('command_execution', 'dynamic_tool')
+        AND item.inline_work_output = 0
+        AND item.status NOT IN ('pending', 'running', 'waiting')
+        AND (${inStage(clear, PREVIEW_CLEARED_BYTES)} OR ${inStage(truncate, PREVIEW_LIMIT_CHARS)})
+    `.pipe(NodeSqliteClient.readOnly);
+    const [active] = yield* sql<{ readonly runs: number }>`
+      SELECT COUNT(*) AS runs FROM orchestration_v2_projection_runs
+      WHERE completed_at IS NULL
+        OR status NOT IN ('completed', 'interrupted', 'failed', 'cancelled', 'rolled_back')
+    `.pipe(NodeSqliteClient.readOnly);
+    return {
+      mode,
+      outputs: counts?.outputs ?? 0,
+      estimatedBytes: Math.max(0, counts?.bytes ?? 0),
+      finishedRuns: counts?.runs ?? 0,
+      activeRuns: active?.runs ?? 0,
+    } satisfies StorageRetentionPreview;
+  });
+
+  return { sweep, clearAll, preview };
 });
+
+export const makeSweep = makeRetention.pipe(Effect.map(({ sweep }) => sweep));
+
+/** A queued Clear all past tool outputs; the storage cleanup worker runs it between sweeps. */
+export interface ClearAllJob {
+  readonly _tag: "ForkClearAllToolOutputs";
+  readonly completion: Deferred.Deferred<StorageCleanupReport>;
+}
+
+export const isClearAllJob = (job: unknown): job is ClearAllJob =>
+  typeof job === "object" &&
+  job !== null &&
+  "_tag" in job &&
+  job._tag === "ForkClearAllToolOutputs";
+
+/** Runs one Clear all past tool outputs; its report holds the tool output result only. */
+export const runClearAll = Effect.fn("ForkToolOutputRetention.runClearAll")(function* (
+  retention: Effect.Success<typeof makeRetention>,
+) {
+  const startedAt = yield* Clock.currentTimeMillis;
+  const toolOutputs = yield* retention.clearAll(startedAt, {
+    betweenPages: yield* dutyCycle(1),
+  });
+  return {
+    trigger: "manual",
+    startedAt: DateTime.formatIso(DateTime.makeUnsafe(startedAt)),
+    finishedAt: DateTime.formatIso(DateTime.makeUnsafe(yield* Clock.currentTimeMillis)),
+    entries: [],
+    counts: { removed: 0, kept: 0, failed: 0 },
+    omittedCount: 0,
+    bytesFreed: 0,
+    toolOutputs,
+  } satisfies StorageCleanupReport;
+});
+
+/** A preview whose database error reads as a `StorageRetentionError`. */
+export const previewOrFail = (
+  retention: Effect.Success<typeof makeRetention>,
+  mode: StorageRetentionMode,
+  settings: ServerSettings,
+  now: number,
+) =>
+  retention.preview(mode, settings, now).pipe(
+    Effect.mapError(
+      (error) =>
+        new StorageRetentionError({
+          reason: `Could not preview history retention: ${error.message.split(/\r?\n/)[0] ?? ""}`,
+        }),
+    ),
+  );

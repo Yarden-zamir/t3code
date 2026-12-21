@@ -43,6 +43,13 @@ import {
   MachineMapRequestError,
 } from "./machineMapClient.ts";
 import { OrchestrationV2ThreadLaunchError } from "./orchestrationV2.ts";
+import {
+  StorageRetentionError,
+  StorageRetentionPreview,
+  StorageRetentionPreviewInput,
+  StorageRetentionRunInput,
+} from "./forkStorageCleanup.ts";
+import { StorageCleanupReport } from "./settings.ts";
 import { ForkRecreateThreadWorktreeInput } from "./forkWorktreeRecreate.ts";
 import { WorktreeMcpFailure, WorktreeMcpHandoffResult } from "./worktreeMcp.ts";
 import {
@@ -96,6 +103,10 @@ export const FORK_WS_METHODS = {
   extensionListAttached: "extension.listAttached",
   extensionUpdateSettings: "extension.updateSettings",
   extensionSubscribeAttached: "extension.subscribeAttached",
+
+  // Fork: history retention dry runs and runs (ForkToolOutputRetention.ts)
+  storageRetentionPreview: "storageRetention.preview",
+  storageRetentionRun: "storageRetention.run",
 } as const;
 
 const forkChangelogError = Schema.Union([ForkChangelogError, EnvironmentAuthorizationError]);
@@ -234,6 +245,17 @@ const WsExtensionSubscribeAttachedRpc = Rpc.make(FORK_WS_METHODS.extensionSubscr
   stream: true,
 });
 
+const WsStorageRetentionPreviewRpc = Rpc.make(FORK_WS_METHODS.storageRetentionPreview, {
+  payload: StorageRetentionPreviewInput,
+  success: StorageRetentionPreview,
+  error: Schema.Union([StorageRetentionError, EnvironmentAuthorizationError]),
+});
+const WsStorageRetentionRunRpc = Rpc.make(FORK_WS_METHODS.storageRetentionRun, {
+  payload: StorageRetentionRunInput,
+  success: StorageCleanupReport,
+  error: Schema.Union([StorageRetentionError, EnvironmentAuthorizationError]),
+});
+
 export const ForkWsRpcGroup = RpcGroup.make(
   WsForkChangelogListReleasesRpc,
   WsForkChangelogReleaseChangesRpc,
@@ -255,6 +277,8 @@ export const ForkWsRpcGroup = RpcGroup.make(
   WsExtensionListAttachedRpc,
   WsExtensionUpdateSettingsRpc,
   WsExtensionSubscribeAttachedRpc,
+  WsStorageRetentionPreviewRpc,
+  WsStorageRetentionRunRpc,
 );
 
 /** The fork part of `CLIENT_GUARDED_RPC_SCOPES`. */
@@ -271,6 +295,8 @@ export const FORK_CLIENT_GUARDED_RPC_SCOPES = {
   [FORK_WS_METHODS.threadRecreateWorktree]: AuthSourceControlWriteScope,
   // Fork: updates preferences for an attached browser extension from T3 Settings.
   [FORK_WS_METHODS.extensionUpdateSettings]: AuthSettingsWriteScope,
+  // Fork: rewrites stored tool output, as Delete now (`server.runStorageCleanup`) does.
+  [FORK_WS_METHODS.storageRetentionRun]: AuthSettingsWriteScope,
 } as const;
 
 /** The fork RPCs that the server's `RPC_REQUIRED_SCOPES` adds to `CLIENT_GUARDED_RPC_SCOPES`. */
@@ -297,4 +323,6 @@ export const FORK_RPC_READ_SCOPES = {
   // Fork: lists attached browser extensions alongside authorized clients.
   [FORK_WS_METHODS.extensionListAttached]: AuthAccessReadScope,
   [FORK_WS_METHODS.extensionSubscribeAttached]: AuthAccessReadScope,
+  // Fork: counts only, the same data class as the storage cleanup report.
+  [FORK_WS_METHODS.storageRetentionPreview]: AuthOrchestrationReadScope,
 } as const;

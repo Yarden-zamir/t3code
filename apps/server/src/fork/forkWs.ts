@@ -9,6 +9,7 @@ import {
   FORK_WS_METHODS,
   ForkWsRpcGroup,
   OrchestrationV2ThreadLaunchError,
+  StorageRetentionError,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -35,6 +36,8 @@ import * as ForkWorktreeRecreate from "./ForkWorktreeRecreate.ts";
 import * as WebPush from "./webPush/WebPush.ts";
 import * as NativePush from "./nativePush/NativePush.ts";
 import * as BrowserExtensionService from "./extension/BrowserExtensionService.ts";
+import * as StorageCleanup from "../storageCleanup.ts";
+import { runStorageRetention } from "./storageRetentionOps.ts";
 
 /** The fork RPC tags, which the upstream handler object in `ws.ts` omits. */
 export const FORK_WS_RPC_TAGS = Object.values(FORK_WS_METHODS);
@@ -121,6 +124,11 @@ export const layerForkWsRpc = (currentSession: EnvironmentAuth.AuthenticatedSess
       const browserExtension = yield* Effect.serviceOption(
         BrowserExtensionService.BrowserExtensionService,
       );
+      // The server provides it; bare RPC layers in tests omit storage cleanup.
+      const storageCleanup = yield* Effect.serviceOption(StorageCleanup.StorageCleanup);
+      const storageUnavailable = Effect.fail(
+        new StorageRetentionError({ reason: "Storage cleanup is not running on this server." }),
+      );
       /** MM-1907: this environment first, then the machines that its agents read. */
       const readableEnvironments = Effect.fn("ForkWs.readableEnvironments")(function* () {
         const self = yield* environment.getDescriptor;
@@ -192,6 +200,14 @@ export const layerForkWsRpc = (currentSession: EnvironmentAuth.AuthenticatedSess
           Option.isSome(browserExtension)
             ? browserExtension.value.subscribeAttached(currentSession.sessionId)
             : Stream.make([]),
+        [FORK_WS_METHODS.storageRetentionPreview]: (input) =>
+          Option.isSome(storageCleanup)
+            ? storageCleanup.value.previewToolOutputRetention(input.mode)
+            : storageUnavailable,
+        [FORK_WS_METHODS.storageRetentionRun]: (input) =>
+          Option.isSome(storageCleanup)
+            ? runStorageRetention(storageCleanup.value, input.mode)
+            : storageUnavailable,
       });
     }),
   );
