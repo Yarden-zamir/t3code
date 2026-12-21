@@ -17885,6 +17885,11 @@
   "dfabc4c20ab78d41": "Ninguna licencia coincide con esa búsqueda.",
   "a6f0345697704afa": "Cargando avisos de código abierto…",
   "b52370a0dcac31a2": "Repetir la vista previa de la animación del panel",
+  "fdc6666dccc6f57b": "Los agentes con acceso completo mueven hilos a un entorno vinculado sin preguntar. Solo a través de un vínculo con acceso completo y solo a los entornos activados aquí.",
+  "23c454af4b404d9c": "Requiere un vínculo con acceso completo. Cambia su acceso en el mapa de kitshn para activarlo.",
+  "d7494e304061accb": "Esta conexión no tiene permiso para cambiar la configuración aquí.",
+  "cb260aea3f7e5c64": ["Los agentes mueven hilos a ", ["label"], " sin preguntar"],
+  "b20ced786df15f6d": "Los agentes mueven hilos aquí sin preguntar",
   "1ecf552066a9867c": ["Enviar ", ["signal"]],
   "7048eb1a797cac72": [
     "Enviar ",

@@ -56,6 +56,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { accessConfig } from "../auth/ConnectAgentSurface";
 import { ConnectionStatusDot } from "../ConnectionStatusDot";
 import { ArrowLinksPortalLink } from "./ForkArrowLinks";
+import { ForkLinkedEnvironmentRow } from "./ForkLinkedEnvironmentRow";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import {
@@ -227,6 +228,7 @@ function LinkedEnvironmentRow({
             {m(accessConfig[link.access].label)} · {status}
           </p>
           <p className="truncate text-xs text-muted-foreground/80">{link.urls.join(", ")}</p>
+          <ForkLinkedEnvironmentRow environmentId={environmentId} link={link} />
         </div>
         {canUnlink ? (
           <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:justify-end">

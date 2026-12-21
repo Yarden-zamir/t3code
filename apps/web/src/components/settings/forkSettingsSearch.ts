@@ -445,6 +445,15 @@ export const CONNECTIONS_ITEMS = [
       "privacy offline air gap firewall telemetry analytics update check connect relay tunnel kitshn outbound network company enterprise",
     ],
   },
+  {
+    id: "peer-link-auto-move",
+    title: "Auto-move threads",
+    to: "/settings/connections",
+    environmentOnly: true,
+    searchTerms: [
+      "linked environments link peer agent move handoff thread machine without asking confirmation card trust full access",
+    ],
+  },
 ] as const satisfies ReadonlyArray<SettingsSearchItem>;
 
 // Fork: kitshn (MM-203).

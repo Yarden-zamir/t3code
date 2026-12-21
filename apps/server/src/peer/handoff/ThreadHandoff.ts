@@ -11,6 +11,7 @@ import {
   type OrchestrationV2ThreadHandoff,
   type OrchestratorMcpImportedMessage,
   type ProjectId,
+  type RunId,
   type RuntimeMode,
   type ThreadGroup,
   type ThreadHandoffOption,
@@ -106,6 +107,22 @@ export class ThreadHandoff extends Context.Service<
       readonly turnItemId?: TurnItemId | undefined;
     }) => Effect.Effect<OrchestrationV2ThreadHandoff, ThreadHandoffError>;
     /**
+     * Fork: moves `threadId` for an agent, without a card, over a link the user marked auto-move
+     * (the caller checks that). `waitForTurn` lets the agent's own thread move once its turn ends.
+     * `runId` is the continuation run there, once departed.
+     */
+    readonly autoMove: (input: {
+      readonly threadId: ThreadId;
+      readonly environmentId: EnvironmentId;
+      readonly projectId?: ProjectId | undefined;
+      readonly continuationPrompt?: string | undefined;
+      readonly startContinuation: boolean;
+      readonly waitForTurn: boolean;
+    }) => Effect.Effect<
+      { readonly handoff: OrchestrationV2ThreadHandoff; readonly runId?: RunId | null },
+      ThreadHandoffError
+    >;
+    /**
      * Declines the request `turnItemId`, cancels a move still waiting for its turn to end, or
      * clears a failed one, so its notice closes on every client.
      */
@@ -154,6 +171,14 @@ const refusesArgument = (failure: OrchestratorMcpFailure, name: string) =>
     .exec(failure.message)?.[1]
     ?.split(", ")
     .includes(`"${name}"`) === true;
+
+/** Fork: the thread lands settled or pinned there, as it is here. */
+const movedListState = (thread: OrchestrationV2AppThread) =>
+  thread.settledOverride === "settled" && thread.settledAt !== null
+    ? { settledAt: DateTime.formatIso(thread.settledAt) }
+    : thread.pinnedAt != null
+      ? { pinnedAt: DateTime.formatIso(thread.pinnedAt) }
+      : {};
 
 // Older peers returned invalid_request for conflicts that prove the thread already landed.
 const ALREADY_IMPORTED_REFUSAL = /^This handoff was already imported /;
@@ -303,6 +328,8 @@ const make = Effect.gen(function* () {
     threadId: ThreadId,
     expected: HandoffState,
     failed: Extract<OrchestrationV2ThreadHandoff, { readonly state: "failed" }>,
+    /** Fork: an agent moved its own thread without a card and ended its turn for it. */
+    auto = false,
   ) {
     yield* setHandoff(threadId, expected, failed, "failed");
     yield* Effect.gen(function* () {
@@ -316,7 +343,11 @@ const make = Effect.gen(function* () {
           item.acceptedHandoffId === failed.handoffId &&
           item.failure !== undefined,
       );
-      if (!asked || records.thread.archivedAt !== null || records.thread.deletedAt !== null) {
+      if (
+        (!asked && !auto) ||
+        records.thread.archivedAt !== null ||
+        records.thread.deletedAt !== null
+      ) {
         return;
       }
       yield* threads.dispatch({
@@ -324,7 +355,7 @@ const make = Effect.gen(function* () {
         commandId: CommandId.make(`command:handoff:${threadId}:${failed.handoffId}:tell-agent`),
         threadId,
         messageId: MessageId.make(`message:handoff-failed:${failed.handoffId}`),
-        text: `The user accepted moving this thread to ${failed.label}, but the move failed: ${failed.lastError} The thread stays here.`,
+        text: `${asked ? `The user accepted moving this thread to ${failed.label}, but the move failed` : `Moving this thread to ${failed.label} failed`}: ${failed.lastError} The thread stays here.`,
         notification: {
           source: { kind: "background_task" },
           outcome: "failed",
@@ -664,6 +695,8 @@ const make = Effect.gen(function* () {
     };
   }
   const recovering = new Map<ThreadId, Recovery>();
+  /** Fork: the continuation run each move started there, for the agent that moved it. */
+  const landedRuns = new Map<string, RunId | null>();
   /** The move itself, from `departing`: package, send, import, then mark departed. */
   const departOnce = Effect.fn("ThreadHandoff.depart")(function* (
     thread: OrchestrationV2AppThread,
@@ -838,6 +871,7 @@ const make = Effect.gen(function* () {
       const subagentBranches = extras.flatMap(({ branch, commit }) =>
         commit === null ? [] : [{ branch, commit }],
       );
+      const quiet = handoff.startContinuation === false;
       const continuation =
         handoff.continuationPrompt ??
         (bundle === undefined && scratch === undefined
@@ -862,11 +896,19 @@ const make = Effect.gen(function* () {
         runtimeMode: yield* modeWithinLink(handoff.environmentId, thread.runtimeMode),
         interactionMode: thread.interactionMode,
         messages: yield* conversation(threadId, subagentReports(subagents, extras)),
-        continuationPrompt: continuation.slice(0, 120_000 - lfsNotice.length) + lfsNotice,
+        ...(quiet
+          ? {}
+          : { continuationPrompt: continuation.slice(0, 120_000 - lfsNotice.length) + lfsNotice }),
         ...(subagentBranches.length === 0 ? {} : { subagentBranches }),
         ...(bundle === undefined ? {} : { bundle }),
       };
-      const importWith = (args: typeof importArgs & { readonly group?: ThreadGroup }) =>
+      const importWith = (
+        args: typeof importArgs & {
+          readonly group?: ThreadGroup;
+          readonly settledAt?: string;
+          readonly pinnedAt?: string;
+        },
+      ) =>
         Effect.suspend(() =>
           forwarding.call(
             scope,
@@ -875,16 +917,25 @@ const make = Effect.gen(function* () {
             scratch === undefined ? args : { ...args, scratch },
           ),
         );
-      const group = thread.group;
-      const sendImport = group
-        ? importWith({ ...importArgs, group }).pipe(
-            Effect.catchIf(
-              (error) =>
-                refusesArgument(error, "group") && !refusesArgument(error, "subagentBranches"),
-              () => importWith(importArgs),
-            ),
-          )
-        : importWith(importArgs);
+      // An older peer may refuse these: the thread then lands ungrouped, unsettled or unpinned.
+      const optional = {
+        ...(thread.group ? { group: thread.group } : {}),
+        ...movedListState(thread),
+      };
+      const sendImport = importWith({ ...importArgs, ...optional }).pipe(
+        Effect.catchIf(
+          (error) =>
+            Object.keys(optional).some((name) => refusesArgument(error, name)) &&
+            !refusesArgument(error, "subagentBranches"),
+          (error) =>
+            importWith({
+              ...importArgs,
+              ...Object.fromEntries(
+                Object.entries(optional).filter(([name]) => !refusesArgument(error, name)),
+              ),
+            }),
+        ),
+      );
       // Older importers treated a failed shell lookup as absence. Their workspace
       // refusals need an independent read of this exact move before releasing the source.
       const importThere = sendImport.pipe(
@@ -1018,13 +1069,18 @@ const make = Effect.gen(function* () {
     }
     if (result._tag === "Failure") {
       if (uncertain) return yield* result.failure;
-      yield* failMove(threadId, "departing", {
-        state: "failed",
-        handoffId: handoff.handoffId,
-        environmentId: handoff.environmentId,
-        label: handoff.label,
-        lastError: result.failure.message,
-      });
+      yield* failMove(
+        threadId,
+        "departing",
+        {
+          state: "failed",
+          handoffId: handoff.handoffId,
+          environmentId: handoff.environmentId,
+          label: handoff.label,
+          lastError: result.failure.message,
+        },
+        handoff.auto === true,
+      );
       stopRecovering();
       return yield* result.failure;
     }
@@ -1036,6 +1092,7 @@ const make = Effect.gen(function* () {
       threadId: result.success.threadId,
     };
     yield* setHandoff(threadId, "departing", departed, "departed");
+    if (awaited.has(handoff.handoffId)) landedRuns.set(handoff.handoffId, result.success.runId);
     stopRecovering();
     // Either upload may have landed before a reply was lost. Only now can we discard the other.
     const original = handoff.sentBundle?.attachmentId;
@@ -1297,8 +1354,15 @@ const make = Effect.gen(function* () {
     },
   );
 
-  const start: ThreadHandoff["Service"]["start"] = Effect.fn("ThreadHandoff.start")(
-    function* (input) {
+  /** Moves awaited by `autoMove`, whose continuation run it reports. */
+  const awaited = new Set<string>();
+
+  const begin = Effect.fn("ThreadHandoff.begin")(function* (
+    input: Parameters<ThreadHandoff["Service"]["start"]>[0],
+    /** Fork: an agent's move over an auto-move link, without a card. */
+    auto?: Omit<Parameters<ThreadHandoff["Service"]["autoMove"]>[0], keyof typeof input>,
+  ) {
+    {
       const records = yield* threads
         .getThreadRecords(input.threadId, ["runs"])
         .pipe(Effect.mapError(notFound));
@@ -1354,20 +1418,21 @@ const make = Effect.gen(function* () {
       const busy = records.runs.some((run) =>
         ORCHESTRATION_V2_HANDOFF_BLOCKING_RUN_STATUSES.some((status) => status === run.status),
       );
+      const continuationPrompt = request?.continuationPrompt ?? auto?.continuationPrompt;
       const base = {
         handoffId,
         environmentId: input.environmentId,
         label: link.label,
         projectId,
-        ...(request?.continuationPrompt === undefined
-          ? {}
-          : { continuationPrompt: request.continuationPrompt }),
+        ...(continuationPrompt === undefined ? {} : { continuationPrompt }),
+        ...(auto?.startContinuation === false ? { startContinuation: false as const } : {}),
       };
+      if (auto !== undefined) awaited.add(handoffId);
       // Once the move starts, the server owns it even if the client stops waiting.
       return yield* Effect.gen(function* () {
         if (busy) {
           // The agent that asked is still in its turn; anything else the user stops first.
-          if (request === undefined) {
+          if (request === undefined && auto?.waitForTurn !== true) {
             return yield* new ThreadHandoffError({
               reason: "refused",
               message: "The thread is running a turn. Stop it, then move it.",
@@ -1376,9 +1441,13 @@ const make = Effect.gen(function* () {
           const pending: OrchestrationV2ThreadHandoff = {
             state: "pending",
             ...base,
+            ...(request === undefined ? { auto: true as const } : {}),
             acceptedAt: DateTime.formatIso(yield* DateTime.now),
           };
-          yield* setHandoff(input.threadId, current, pending, "pending", undefined, request.id);
+          yield* setHandoff(input.threadId, current, pending, "pending", undefined, request?.id);
+          if (request === undefined) {
+            yield* closeOpenRequests(input.threadId).pipe(Effect.ignoreCause({ log: true }));
+          }
           // The turn may have ended while the other machine was asked about its projects.
           yield* settle(input.threadId);
           const settled = yield* threads
@@ -1404,9 +1473,29 @@ const make = Effect.gen(function* () {
           yield* closeOpenRequests(input.threadId).pipe(Effect.ignoreCause({ log: true }));
         }
         return (yield* depart(input.threadId)) ?? moving;
-      }).pipe(Effect.forkIn(handoffs), Effect.flatMap(Fiber.join));
-    },
-  );
+      }).pipe(
+        Effect.forkIn(handoffs),
+        Effect.flatMap(Fiber.join),
+        Effect.map((handoff) => {
+          const runId = landedRuns.get(handoffId);
+          landedRuns.delete(handoffId);
+          awaited.delete(handoffId);
+          return { handoff, ...(runId === undefined ? {} : { runId }) };
+        }),
+        Effect.ensuring(Effect.sync(() => awaited.delete(handoffId))),
+      );
+    }
+  });
+
+  const start: ThreadHandoff["Service"]["start"] = (input) =>
+    begin(input).pipe(Effect.map(({ handoff }) => handoff));
+
+  const autoMove: ThreadHandoff["Service"]["autoMove"] = ({
+    threadId,
+    environmentId,
+    projectId,
+    ...auto
+  }) => begin({ threadId, environmentId, projectId }, auto);
 
   const cancel: ThreadHandoff["Service"]["cancel"] = Effect.fn("ThreadHandoff.cancel")(
     function* (input) {
@@ -1507,12 +1596,20 @@ const make = Effect.gen(function* () {
           return;
         }
         if (yield* subagentsStillWork(threadId)) {
-          const { acceptedAt: _a, projectId: _p, continuationPrompt: _c, ...failed } = handoff;
-          yield* failMove(threadId, "pending", {
-            ...failed,
-            state: "failed",
-            lastError: SUBAGENTS_STILL_WORK,
-          });
+          const {
+            acceptedAt: _a,
+            projectId: _p,
+            continuationPrompt: _c,
+            startContinuation: _s,
+            auto,
+            ...failed
+          } = handoff;
+          yield* failMove(
+            threadId,
+            "pending",
+            { ...failed, state: "failed", lastError: SUBAGENTS_STILL_WORK },
+            auto === true,
+          );
           return;
         }
         const { acceptedAt: _accepted, ...moving } = handoff;
@@ -1564,7 +1661,7 @@ const make = Effect.gen(function* () {
       }).pipe(Effect.ignoreCause({ log: true })),
     );
 
-  return ThreadHandoff.of({ options, propose, start, cancel, adopt, start_, settle });
+  return ThreadHandoff.of({ options, propose, start, autoMove, cancel, adopt, start_, settle });
 });
 
 export const layer = Layer.effect(ThreadHandoff, make);

@@ -55,6 +55,19 @@ The server and the desktop app make only the background network contact that the
 - **Agents:** `t3_environment_preferences_update` sets both values on each machine. They are machine-local, so kitshn does not sync them.
 - **Limits:** the desktop app reads the setting for T3 Connect sign-in once at launch. A change applies after a restart of the app. The mobile app has no launch gate: fork builds of the app ship without T3 Connect sign-in.
 
+### Agent auto-move
+
+An agent can move a thread to a linked environment without the confirmation card, over a link that the user turned on for it. Without it, `t3_thread_handoff` only asks with a card, as upstream.
+
+- **Setting:** `peerLinkAutoMove`, the environment ids of the links that allow it (none by default). Each row of Settings > Connections > Linked environments has its switch; Settings > Fork lists every link. Below a full-access link the switch is locked and says to change the access on the kitshn map and under a managed policy that locks the setting. Restore defaults keeps it, like other access.
+- **Who moves:** only an agent in a thread here that runs in Full access, is not held to a limited link, and is not an outside client. The link must answer and have full access. Everyone else gets the card, as before.
+- **Its own thread:** the move waits for the agent's turn to end. A message sent before then keeps the thread here, as with an accepted card. A failed move tells the agent.
+- **Another thread:** `threadId` moves another idle thread, with the same checks as `t3_thread_send`. A thread mid-turn is refused. Only auto-move does this; without it the call is refused.
+- **Quiet move:** `startContinuation: false` lands the thread idle there, without a continuation run, also after a restart mid-move.
+- **Settled and pinned:** a moved thread arrives settled or pinned, as it was. A peer on an older version gets the thread without that state.
+- **Machine-local:** the trust belongs to this machine, so kitshn neither shares nor applies the setting. No agent tool sets it.
+- **Works on:** server, web, desktop. The mobile apps do not show the switch yet.
+
 ### Quiet reconnect after restart
 
 After an update, the app and the remote servers restart at about the same time. A remote server can need about 40 seconds before it accepts the connection again. With this setting on, the composer does not show "<server> is reconnecting" in the first 45 seconds after the app starts.

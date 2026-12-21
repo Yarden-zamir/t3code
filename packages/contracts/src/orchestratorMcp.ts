@@ -848,6 +848,10 @@ export const OrchestratorMcpThreadImportInput = Schema.Struct({
   messages: Schema.Array(OrchestratorMcpImportedMessage).check(Schema.isMaxLength(2_000)),
   /** Sent as the thread's first message here, so its agent picks up where it left off. */
   continuationPrompt: Schema.optional(OrchestratorMcpPrompt),
+  /** Fork: when the thread was settled there; it lands settled. Older receivers refuse it. */
+  settledAt: Schema.optional(IsoDateTime),
+  /** Fork: when the thread was pinned there; it lands pinned. Older receivers refuse it. */
+  pinnedAt: Schema.optional(IsoDateTime),
 });
 export type OrchestratorMcpThreadImportInput = typeof OrchestratorMcpThreadImportInput.Type;
 
@@ -889,16 +893,31 @@ export const OrchestratorMcpThreadHandoffInput = Schema.Struct({
       description: "What is left to do.",
     }),
   ),
+  // Fork: agent auto-move. Only links the user marked auto-move act on these.
+  threadId: Schema.optional(
+    ThreadId.annotate({ description: "Another idle thread; auto-move only." }),
+  ),
+  startContinuation: Schema.optional(
+    Schema.Boolean.annotate({ description: "false: land idle there." }),
+  ),
 });
 export type OrchestratorMcpThreadHandoffInput = typeof OrchestratorMcpThreadHandoffInput.Type;
 
 export const OrchestratorMcpThreadHandoffResult = Schema.Struct({
-  /** The user was asked; the thread moves only if they accept. */
-  state: Schema.Literal("proposed"),
+  /**
+   * `proposed`: the user was asked; the thread moves only if they accept. Fork, with auto-move:
+   * `pending` moves when this turn ends, `departing` is on its way, `departed` arrived there.
+   */
+  state: Schema.Literals(["proposed", "pending", "departing", "departed"]),
   /** The suggested environment, when one was named. */
   environmentId: Schema.NullOr(EnvironmentId),
   label: Schema.NullOr(Schema.String),
   message: Schema.String,
+  /** Fork: the thread that moves, for every state but `proposed`. */
+  targetThreadId: Schema.optional(ThreadId),
+  /** Fork, `departed`: the thread there, and its continuation run (null when it landed idle). */
+  movedThreadId: Schema.optional(ThreadId),
+  runId: Schema.optional(Schema.NullOr(RunId)),
 });
 export type OrchestratorMcpThreadHandoffResult = typeof OrchestratorMcpThreadHandoffResult.Type;
 

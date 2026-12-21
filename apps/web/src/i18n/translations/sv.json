@@ -17777,6 +17777,11 @@
   "dfabc4c20ab78d41": "Inga licenser matchar sökningen.",
   "a6f0345697704afa": "Läser in meddelanden om öppen källkod…",
   "b52370a0dcac31a2": "Spela upp förhandsvisningen av panelanimeringen igen",
+  "fdc6666dccc6f57b": "Agenter med full åtkomst flyttar trådar till en länkad miljö utan att fråga. Bara via en länk med full åtkomst och bara till miljöerna som är påslagna här.",
+  "23c454af4b404d9c": "Kräver en länk med full åtkomst. Ändra dess åtkomst på kitshn-kartan för att slå på detta.",
+  "d7494e304061accb": "Den här anslutningen saknar behörighet att ändra inställningar här.",
+  "cb260aea3f7e5c64": ["Agenter flyttar trådar till ", ["label"], " utan att fråga"],
+  "b20ced786df15f6d": "Agenter flyttar trådar hit utan att fråga",
   "1ecf552066a9867c": ["Skicka ", ["signal"]],
   "7048eb1a797cac72": [
     "Skicka ",

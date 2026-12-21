@@ -11,6 +11,7 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 - **[Guest links over the tunnel](docs/fork/features.md#guest-links-over-the-tunnel):** guest links work through the Cloudflare tunnel without T3 Connect.
 - **[Trusted sibling environments](docs/fork/features.md#trusted-sibling-environments):** one browser page pairs with and reaches the other hosts.
 - **[Block background network contact](docs/fork/features.md#block-background-network-contact):** one on/off switch per kind of contact that no user action starts. By default updates and kitshn are on, telemetry and T3 Connect off. The Welcome page shows the switches.
+- **[Agent auto-move](docs/fork/features.md#agent-auto-move):** over a link the user turns on, a Full access agent moves threads there without the confirmation card (off by default).
 - **[Quiet reconnect after restart](docs/fork/features.md#quiet-reconnect-after-restart):** right after the app starts, the composer waits before it warns that a server is reconnecting (off by default).
 - **[Sync timings on mobile](docs/fork/features.md#sync-timings-on-mobile):** Settings > Diagnostics shows how long each step of a chat sync takes, per environment.
 - **[Message cache warm-up on mobile](docs/fork/features.md#message-cache-warm-up-on-mobile):** after the chat list syncs, the mobile app loads the newest chats into its message cache, so they open without a wait.

@@ -86,6 +86,7 @@ const FORK_PAGE_ROWS: Record<
   keybindingSync: "keybinding-sync",
   environmentLabelFromMachineMap: "environment-label-from-machine-map",
   kitshnMcpOAuthAddress: "kitshn-mcp-oauth-address",
+  peerLinkAutoMove: "peer-link-auto-move",
   previewLocalServerGroups: "preview-local-server-groups",
   mobilePublishedThemes: "mobile-published-themes",
   mobileNewThreadProject: "mobile-new-thread-project",
@@ -113,6 +114,8 @@ const KEPT_BY_RESTORE: Partial<Record<ForkSettingKey, string>> = {
   sidebarTabs: "Content that the user built, like keybindings.",
   threadCardLayouts: "Content that the user built, like keybindings.",
   kitshnMcpOAuthAddress: "Access, like tunnel pairing: the owner sets up its Access bypass.",
+  peerLinkAutoMove:
+    "Access, like tunnel pairing: the owner trusts each link on its own. Off is its safe default.",
 };
 
 const forkSettingKeys = [

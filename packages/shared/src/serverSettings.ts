@@ -602,6 +602,7 @@ export function applyServerSettingsPatch(
     backgroundNetworkOverrides: backgroundNetworkOverridesPatch,
     setBackgroundNetworkKind,
     pinnedMessages: pinnedMessagesPatch,
+    peerLinkAutoMove: peerLinkAutoMovePatch,
     projectAgentBrowserAccessOverrides: _legacyBrowserAccess,
     projectAutoPullOverrides: _legacyAutoPull,
     projectScriptOverrides: _legacyScripts,
@@ -851,6 +852,9 @@ export function applyServerSettingsPatch(
             ).filter(([, ids]) => ids.length > 0),
           ),
         }
+      : {}),
+    ...(peerLinkAutoMovePatch !== undefined
+      ? { peerLinkAutoMove: mergeSettingsEntries(current.peerLinkAutoMove, peerLinkAutoMovePatch) }
       : {}),
     ...(usageLimitSourcesPatch !== undefined
       ? {

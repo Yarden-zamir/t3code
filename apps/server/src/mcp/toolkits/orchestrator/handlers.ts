@@ -6,6 +6,7 @@ import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
 import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
+import * as ForkAutoMove from "../../../peer/handoff/forkAutoMove.ts";
 import * as ThreadHandoff from "../../../peer/handoff/ThreadHandoff.ts";
 import { readCaller } from "../../threadAccess.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -254,9 +255,12 @@ const handlers = {
     }),
   ),
   t3_thread_handoff: McpToolAccess.writesThreads(
-    () => [],
+    (input) => [input.threadId],
     (input) =>
       Effect.gen(function* () {
+        // Fork: over an auto-move link the agent moves the thread itself.
+        const moved = yield* ForkAutoMove.autoMoveHandoff(input);
+        if (moved !== undefined) return moved;
         const scope = yield* McpInvocationContext.McpInvocationContext;
         const handoff = yield* ThreadHandoff.ThreadHandoff;
         // An agent only asks: the user confirms in the thread and picks the machine.

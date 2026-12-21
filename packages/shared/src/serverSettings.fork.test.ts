@@ -1,4 +1,10 @@
-import { DEFAULT_SERVER_SETTINGS, MessageId, ProjectId, ThreadId } from "@t3tools/contracts";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  EnvironmentId,
+  MessageId,
+  ProjectId,
+  ThreadId,
+} from "@t3tools/contracts";
 import { it as effectIt } from "@effect/vitest";
 import { describe, expect, it } from "vite-plus/test";
 import { resolveProjectScripts } from "./projectScripts.ts";
@@ -29,6 +35,20 @@ describe("serverSettings helpers", () => {
     expect(Object.keys(both.pinnedMessages)).toEqual(["thread-1#m1", "thread-1#m2"]);
     const next = applyServerSettingsPatch(both, { pinnedMessages: { "thread-1#m1": null } });
     expect(next.pinnedMessages).toEqual({ "thread-1#m2": pin("m2") });
+  });
+
+  it("turns auto-move on and off per link, so switching one off never leaves it trusted", () => {
+    const [box, vps] = [
+      EnvironmentId.make("environment-box"),
+      EnvironmentId.make("environment-vps"),
+    ];
+    const both = applyServerSettingsPatch(
+      applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, { peerLinkAutoMove: { [box]: true } }),
+      { peerLinkAutoMove: { [vps]: true } },
+    );
+    expect(both.peerLinkAutoMove).toEqual({ [box]: true, [vps]: true });
+    const next = applyServerSettingsPatch(both, { peerLinkAutoMove: { [box]: null } });
+    expect(next.peerLinkAutoMove).toEqual({ [vps]: true });
   });
 
   it("replaces the sidebar tabs whole, so deleted tabs and assignments stay deleted", () => {

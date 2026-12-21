@@ -74,6 +74,10 @@ export const FORK_SETTING_PLACES = {
     section: "Background network",
     forkSection: true,
   },
+  "connections-linked-environments": {
+    to: "/settings/connections",
+    section: "Linked environments",
+  },
   "connections-warnings": {
     to: "/settings/connections",
     section: "Connection warnings",
@@ -124,6 +128,7 @@ const FORK_SETTING_GROUPS = [
     entries: [
       { ids: ["tunnel-pairing"], place: "access-local" },
       { ids: ["block-background-network"], place: "connections-background-network" },
+      { ids: ["peer-link-auto-move"], place: "connections-linked-environments" },
       { ids: ["restart-reconnect-warning-grace"], place: "connections-warnings" },
     ],
   },

@@ -19347,6 +19347,11 @@
   "dfabc4c20ab78d41": "Żadna licencja nie pasuje do tego wyszukiwania.",
   "a6f0345697704afa": "Wczytywanie uwag open source…",
   "b52370a0dcac31a2": "Podgląd animacji panelu powtórek",
+  "fdc6666dccc6f57b": "Agenci z pełnym dostępem przenoszą wątki do powiązanego środowiska bez pytania. Tylko przez powiązanie z pełnym dostępem i tylko do środowisk włączonych tutaj.",
+  "23c454af4b404d9c": "Wymaga powiązania z pełnym dostępem. Zmień jego dostęp na mapie kitshn, aby to włączyć.",
+  "d7494e304061accb": "To połączenie nie ma uprawnień do zmiany ustawień tutaj.",
+  "cb260aea3f7e5c64": ["Agenci przenoszą wątki do ", ["label"], " bez pytania"],
+  "b20ced786df15f6d": "Agenci przenoszą wątki tutaj bez pytania",
   "1ecf552066a9867c": ["Wyślij ", ["signal"]],
   "7048eb1a797cac72": [
     "Wyślij ",

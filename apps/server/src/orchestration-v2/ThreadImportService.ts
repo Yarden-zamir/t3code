@@ -20,6 +20,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { DispatchModeLimit } from "./DispatchModeLimit.ts";
@@ -109,6 +110,9 @@ export const importedThreadId = (
       Effect.orDie,
     );
 
+const landedAt = (iso: string | undefined) =>
+  iso === undefined ? null : Option.getOrNull(DateTime.make(iso));
+
 const make = Effect.gen(function* () {
   const sink = yield* EventSink.EventSinkV2;
   const threads = yield* ThreadManagement.ThreadManagementService;
@@ -143,6 +147,8 @@ const make = Effect.gen(function* () {
         if (existing === null) {
           workspace = input.workspace === undefined ? undefined : yield* input.workspace(threadId);
           const now = yield* DateTime.now;
+          const settledAt = landedAt(input.settledAt);
+          const pinnedAt = landedAt(input.pinnedAt);
           const thread: OrchestrationV2AppThread = {
             createdBy: "agent",
             creationSource: "mcp",
@@ -170,12 +176,13 @@ const make = Effect.gen(function* () {
             createdAt: now,
             updatedAt: now,
             archivedAt: null,
-            settledOverride: null,
-            settledAt: null,
+            // Fork: a move keeps the thread settled or pinned; settling unpins, as here.
+            settledOverride: settledAt === null ? null : "settled",
+            settledAt,
             unsettledAt: null,
             snoozedUntil: null,
             snoozedAt: null,
-            pinnedAt: null,
+            pinnedAt: settledAt === null ? pinnedAt : null,
             pinOrderKey: null,
             activeOrderKey: null,
             lastVisitedAt: null,

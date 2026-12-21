@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
+  EnvironmentId,
   IsoDateTime,
   MessageId,
   ProjectId,
@@ -513,6 +514,10 @@ export const DEFAULT_TOOL_OUTPUT_TRUNCATE_AFTER_DAYS = 14;
 /** About three months, like the default usage history. */
 export const DEFAULT_TOOL_OUTPUT_CLEAR_AFTER_DAYS = 90;
 
+/** Fork: `peerLinkAutoMove`. Only `true` is stored; an absent link asks with a card. */
+export const PeerLinkAutoMove = Schema.Record(EnvironmentId, Schema.Literal(true));
+export type PeerLinkAutoMove = typeof PeerLinkAutoMove.Type;
+
 export const ForkServerSettingsFields = {
   /**
    * Fork worktree lifecycle, "keep" stage: remove ignored build outputs and dependencies of a
@@ -586,6 +591,11 @@ export const ForkServerSettingsFields = {
   backgroundNetworkOverrides: BackgroundNetworkOverrides.pipe(
     Schema.withDecodingDefault(Effect.succeed(RECOMMENDED_BACKGROUND_NETWORK_OVERRIDES)),
   ),
+  /**
+   * Fork: the linked environments that full-access agents here may move threads to without a
+   * confirmation card. Keyed by the link's environment id; one machine's trust, never synced.
+   */
+  peerLinkAutoMove: PeerLinkAutoMove.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   /**
    * Fork: kitshn also exposes this server at `t3-<machine>-mcp.<zone>`, for MCP OAuth clients that
    * use OAuth. The owner configures the protocol paths. The browser opens Kitshn for consent.
@@ -713,6 +723,10 @@ export const ForkServerSettingsPatchFields = {
     Schema.Struct({ contact: BackgroundNetworkContact, blocked: Schema.Boolean }),
   ),
   kitshnMcpOAuthAddress: Schema.optionalKey(Schema.Boolean),
+  /** Per-link entry replacement: `true` turns a link on and `null` turns it off. */
+  peerLinkAutoMove: Schema.optionalKey(
+    Schema.Record(EnvironmentId, Schema.NullOr(Schema.Literal(true))),
+  ),
   globalScripts: Schema.optionalKey(Schema.Array(ProjectScript)),
   pinnedGlobalScriptIds: Schema.optionalKey(Schema.Array(TrimmedNonEmptyString)),
   /** Per-project entry replacement: each entry replaces that project's pins and `null` removes them. */

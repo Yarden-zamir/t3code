@@ -92,3 +92,25 @@ it("points an empty list to the kitshn map instead of manual linking", async () 
   expect(screen.getByText(/Link another machine/).query()).toBeNull();
   expect(screen.getByRole("button", { name: "Link" }).query()).toBeNull();
 });
+
+it("gives each link its auto-move switch, locked below a full-access link", async () => {
+  setup([
+    { ...link("box", ARROW_LINK_NO_EXPIRY), access: "full-access" },
+    link("vps", ARROW_LINK_NO_EXPIRY),
+  ]);
+  await using screen = await render(
+    <LinkedEnvironmentsSettings
+      environmentId={EnvironmentId.make("mac")}
+      environmentLabel={null}
+      isSearchTarget={false}
+    />,
+  );
+  await expect
+    .element(screen.getByRole("switch", { name: "Agents move threads to box without asking" }))
+    .toBeInTheDocument();
+  // Agents never move unasked over a link below full access, so its switch explains that.
+  expect(
+    document.querySelector('[aria-description^="Needs a full-access link."] [role="switch"]'),
+  ).toHaveAccessibleName("Agents move threads to vps without asking");
+  expect(screen.getByRole("switch", { name: /to vps without asking/ }).query()).not.toBeChecked();
+});

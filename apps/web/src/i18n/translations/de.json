@@ -17957,6 +17957,11 @@
   "dfabc4c20ab78d41": "Keine Lizenzen entsprechen dieser Suche.",
   "a6f0345697704afa": "Open-Source-Hinweise werden geladen…",
   "b52370a0dcac31a2": "Vorschau der Panel-Animation erneut abspielen",
+  "fdc6666dccc6f57b": "Agenten mit Vollzugriff verschieben Threads ohne Rückfrage in eine verknüpfte Umgebung. Nur über eine Verknüpfung mit Vollzugriff und nur in die hier aktivierten Umgebungen.",
+  "23c454af4b404d9c": "Erfordert eine Verknüpfung mit Vollzugriff. Ändere ihren Zugriff auf der kitshn-Karte, um dies zu aktivieren.",
+  "d7494e304061accb": "Diese Verbindung darf hier keine Einstellungen ändern.",
+  "cb260aea3f7e5c64": ["Agenten verschieben Threads ohne Rückfrage nach ", ["label"]],
+  "b20ced786df15f6d": "Agenten verschieben Threads ohne Rückfrage hierher",
   "1ecf552066a9867c": [["signal"], " senden"],
   "7048eb1a797cac72": [
     {

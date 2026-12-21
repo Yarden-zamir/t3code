@@ -17682,6 +17682,11 @@
   "dfabc4c20ab78d41": "No licenses match that search.",
   "a6f0345697704afa": "Loading open-source notices…",
   "b52370a0dcac31a2": "Replay panel animation preview",
+  "fdc6666dccc6f57b": "Agents in Full access move threads to a linked environment without asking. Only over a full-access link, and only to the environments turned on here.",
+  "23c454af4b404d9c": "Needs a full-access link. Change its access on the kitshn map to turn this on.",
+  "d7494e304061accb": "This connection lacks permission to change settings here.",
+  "cb260aea3f7e5c64": ["Agents move threads to ", ["label"], " without asking"],
+  "b20ced786df15f6d": "Agents move threads here without asking",
   "1ecf552066a9867c": ["Send ", ["signal"]],
   "7048eb1a797cac72": [
     "Send ",

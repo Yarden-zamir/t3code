@@ -123,6 +123,8 @@ const MACHINE_LOCAL_SERVER_SETTINGS = [
   "worktreePathTemplate",
   // A checkout cache on the disk of a macOS machine.
   "fastWorktreeCheckout",
+  // Which linked environments this machine's agents may move threads to unasked: its own trust.
+  "peerLinkAutoMove",
   // Global scripts live on one environment, so their pins do too.
   "pinnedGlobalScriptIds",
   // Keyed by project id. A project id is local to one environment.

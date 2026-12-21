@@ -66,6 +66,10 @@
       "value": false,
       "locked": true
     },
+    "peerLinkAutoMove": {
+      "value": {},
+      "locked": true
+    },
     "pinnedGlobalScriptIds": {
       "value": [],
       "locked": true

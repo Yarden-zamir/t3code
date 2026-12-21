@@ -17968,6 +17968,11 @@
   "dfabc4c20ab78d41": "Aucune licence ne correspond à cette recherche.",
   "a6f0345697704afa": "Chargement des mentions open source…",
   "b52370a0dcac31a2": "Rejouer l’aperçu de l’animation du panneau",
+  "fdc6666dccc6f57b": "Les agents en accès complet déplacent des fils vers un environnement associé sans demander. Uniquement via un lien en accès complet, et uniquement vers les environnements activés ici.",
+  "23c454af4b404d9c": "Nécessite un lien en accès complet. Modifiez son accès sur la carte kitshn pour l'activer.",
+  "d7494e304061accb": "Cette connexion n'a pas l'autorisation de modifier les paramètres ici.",
+  "cb260aea3f7e5c64": ["Les agents déplacent des fils vers ", ["label"], " sans demander"],
+  "b20ced786df15f6d": "Les agents déplacent des fils ici sans demander",
   "1ecf552066a9867c": ["Envoyer ", ["signal"]],
   "7048eb1a797cac72": [
     "Envoyer ",

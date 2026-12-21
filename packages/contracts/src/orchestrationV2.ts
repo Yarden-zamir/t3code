@@ -193,6 +193,14 @@ const OrchestrationV2ThreadHandoffBundle = Schema.Struct({
   snapshot: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
 });
 
+/** Fork: how an agent's own move without a card ends, kept until it departs. */
+const OrchestrationV2ThreadHandoffForkFields = {
+  /** The thread lands there idle: no continuation run starts. */
+  startContinuation: Schema.optionalKey(Schema.Literal(false)),
+  /** An agent started it unasked over an auto-move link; a failure wakes that agent. */
+  auto: Schema.optionalKey(Schema.Literal(true)),
+};
+
 /**
  * A thread moving to a linked environment. `pending` waits for the thread's turn to end;
  * `departing` takes no new runs; `departed` continues there as `threadId` and only reads here.
@@ -207,6 +215,7 @@ export const OrchestrationV2ThreadHandoff = Schema.Union([
     continuationPrompt: Schema.optional(Schema.String),
     /** When the user accepted, as ISO text; a message after it keeps the thread here. */
     acceptedAt: Schema.optional(Schema.String),
+    ...OrchestrationV2ThreadHandoffForkFields,
   }),
   Schema.Struct({
     state: Schema.Literal("departing"),
@@ -216,6 +225,7 @@ export const OrchestrationV2ThreadHandoff = Schema.Union([
     projectId: Schema.optional(ProjectId),
     continuationPrompt: Schema.optional(Schema.String),
     confirmingImport: Schema.optionalKey(Schema.Literal(true)),
+    ...OrchestrationV2ThreadHandoffForkFields,
     sentBundle: Schema.optionalKey(OrchestrationV2ThreadHandoffBundle),
     sentScratch: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(256))),
   }),

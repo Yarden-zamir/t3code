@@ -41,6 +41,7 @@ import { KeybindingSyncSettingsRow } from "./KeybindingSyncSettingsRow";
 import { KitshnMcpOAuthAddressSettingsRow } from "./KitshnMcpOAuthAddressSettingsRow";
 import { MachineMapSettingsRows } from "./MachineMapSettingsRows";
 import { NestedSideChatsSettingsRow } from "./NestedSideChatsSettingsRow";
+import { PeerLinkAutoMoveSettingsRow } from "./PeerLinkAutoMoveSettings";
 import {
   MobileMessagePinsSettingsRow,
   MobileNewThreadProjectSettingsRow,
@@ -96,6 +97,7 @@ export const FORK_SETTING_ROWS: Readonly<Record<ForkSettingRowId, ComponentType>
   "kitshn-mcp-oauth-address": KitshnMcpOAuthAddressSettingsRow,
   "tunnel-pairing": TunnelPairingSettingsRow,
   "block-background-network": BackgroundNetworkSettingsRow,
+  "peer-link-auto-move": PeerLinkAutoMoveSettingsRow,
   "restart-reconnect-warning-grace": RestartReconnectWarningGraceSettingsRow,
   "in-app-notification-seconds": InAppNotificationSettingsRows,
   "installed-app": InstalledAppSettingsRow,

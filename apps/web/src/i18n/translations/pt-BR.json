@@ -17923,6 +17923,11 @@
   "dfabc4c20ab78d41": "Nenhuma licença corresponde a essa pesquisa.",
   "a6f0345697704afa": "Carregando avisos de código aberto…",
   "b52370a0dcac31a2": "Repetir a pré-visualização da animação do painel",
+  "fdc6666dccc6f57b": "Agentes com acesso total movem threads para um ambiente vinculado sem perguntar. Só por um vínculo com acesso total e só para os ambientes ativados aqui.",
+  "23c454af4b404d9c": "Requer um vínculo com acesso total. Altere o acesso no mapa do kitshn para ativar.",
+  "d7494e304061accb": "Esta conexão não tem permissão para alterar as configurações aqui.",
+  "cb260aea3f7e5c64": ["Agentes movem threads para ", ["label"], " sem perguntar"],
+  "b20ced786df15f6d": "Agentes movem threads para cá sem perguntar",
   "1ecf552066a9867c": ["Enviar ", ["signal"]],
   "7048eb1a797cac72": [
     "Enviar ",
