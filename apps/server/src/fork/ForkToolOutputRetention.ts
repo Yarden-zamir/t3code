@@ -730,6 +730,8 @@ export const makeRetention = Effect.gen(function* () {
           )`;
     // SQL decides most rows. The rest go through the writer's own rules: text with a NUL, where
     // SQLite length() stops counting, and tool output that may hold image bytes to strip.
+    // Only ids, flags and lengths are stored: output text in a temp table or sorter spills to
+    // temp files, which fail on the full disks that most need this.
     const rows = yield* sql<{
       readonly run_id: string;
       readonly outputs: number;
@@ -738,50 +740,54 @@ export const makeRetention = Effect.gen(function* () {
       readonly in_clear: number;
       readonly in_truncate: number;
     }>`
-      WITH candidate AS MATERIALIZED (
+      WITH checked AS MATERIALIZED (
         SELECT
-          item.rowid AS item_row,
-          item.run_id,
-          ${inScope(clear)} AS in_clear,
-          ${inScope(truncate)} AS in_truncate,
-          CASE
-            WHEN json_type(item.payload_json, '$.output') = 'text'
-              THEN json_extract(item.payload_json, '$.output')
-            -- RETAINED_OUTPUT_KEY: a wrapper this module wrote measures as its text.
-            WHEN json_type(item.payload_json, '$.output.storageRetention') IS NOT NULL
-              THEN json_extract(item.payload_json, '$.output.text')
-            ELSE json_extract(item.payload_json, '$.output')
-          END AS output_text,
-          -- Every image body that stripAllToolOutputImageBytes removes sits under a key or
-          -- MIME type that says "image" in any case, which LIKE matches.
-          item.type = 'dynamic_tool'
-            AND json_type(item.payload_json, '$.output') IN ('object', 'array')
-            AND json_extract(item.payload_json, '$.output') LIKE '%image%' AS may_hold_image
-        FROM orchestration_v2_projection_runs AS run
-        JOIN orchestration_v2_projection_turn_items AS item ON item.run_id = run.run_id
-        WHERE run.completed_at IS NOT NULL
-          AND run.status IN ('completed', 'interrupted', 'failed', 'cancelled', 'rolled_back')
-          AND item.type IN ('command_execution', 'dynamic_tool')
-          AND item.inline_work_output = 0
-          AND item.status NOT IN ('pending', 'running', 'waiting')
-          AND (${inScope(clear)} OR ${inScope(truncate)})
-      ),
-      checked AS (
-        SELECT
-          *,
+          item_row,
+          run_id,
+          in_clear,
+          in_truncate,
+          length(output_text) AS chars,
+          octet_length(output_text) AS octets,
           instr(CAST(output_text AS BLOB), X'00') > 0 OR (in_truncate AND may_hold_image)
             AS needs_check
-        FROM candidate
+        FROM (
+          SELECT
+            item.rowid AS item_row,
+            item.run_id,
+            ${inScope(clear)} AS in_clear,
+            ${inScope(truncate)} AS in_truncate,
+            CASE
+              WHEN json_type(item.payload_json, '$.output') = 'text'
+                THEN json_extract(item.payload_json, '$.output')
+              -- RETAINED_OUTPUT_KEY: a wrapper this module wrote measures as its text.
+              WHEN json_type(item.payload_json, '$.output.storageRetention') IS NOT NULL
+                THEN json_extract(item.payload_json, '$.output.text')
+              ELSE json_extract(item.payload_json, '$.output')
+            END AS output_text,
+            -- Every image body that stripAllToolOutputImageBytes removes sits under a key or
+            -- MIME type that says "image" in any case, which LIKE matches.
+            item.type = 'dynamic_tool'
+              AND json_type(item.payload_json, '$.output') IN ('object', 'array')
+              AND json_extract(item.payload_json, '$.output') LIKE '%image%' AS may_hold_image
+          FROM orchestration_v2_projection_runs AS run
+          JOIN orchestration_v2_projection_turn_items AS item ON item.run_id = run.run_id
+          WHERE run.completed_at IS NOT NULL
+            AND run.status IN ('completed', 'interrupted', 'failed', 'cancelled', 'rolled_back')
+            AND item.type IN ('command_execution', 'dynamic_tool')
+            AND item.inline_work_output = 0
+            AND item.status NOT IN ('pending', 'running', 'waiting')
+            AND (${inScope(clear)} OR ${inScope(truncate)})
+        )
       ),
       rewritten AS (
         -- Clear runs first; shortening reaches what clearing leaves.
         SELECT
           run_id,
           CASE
-            WHEN in_clear AND length(output_text) > ${CLEAR_KEEP_CHARS}
-              THEN octet_length(output_text) - ${CLEARED_OUTPUT_NOTE.length}
-            WHEN in_truncate AND length(output_text) > ${PREVIEW_LIMIT_CHARS}
-              THEN octet_length(output_text) - ${SHORTENED_OUTPUT_CHARS}
+            WHEN in_clear AND chars > ${CLEAR_KEEP_CHARS}
+              THEN octets - ${CLEARED_OUTPUT_NOTE.length}
+            WHEN in_truncate AND chars > ${PREVIEW_LIMIT_CHARS}
+              THEN octets - ${SHORTENED_OUTPUT_CHARS}
           END AS bytes
         FROM checked
         WHERE NOT needs_check
