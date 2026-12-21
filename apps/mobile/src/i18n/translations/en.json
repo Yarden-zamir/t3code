@@ -13517,6 +13517,8 @@
   "3399ff8d8652ca56": "Threads stay in their current lists.",
   "9f93cd2411723c4a": "Long-press a thread. Choose More → Add to group, or More → Group if already grouped. Forks and agent-started threads join automatically. Subagents stay separate.",
   "3842b7c563d94e76": "Long-press a thread. Under More (then Organize if shown), choose Add to group or Move to group. Forks and agent-started threads join automatically. Subagents stay separate.",
+  "957cb1814ba23d25": "Side chats in side chats",
+  "0f6349be2793c152": "Start a side chat from inside another side chat, at any depth. Each one opens from the side chats row of the chat it came from.",
   "47cd1f3aafc890ef": [
     [
       "count",

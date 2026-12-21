@@ -264,8 +264,15 @@ export function pendingSubagentRequestsByThread(
     const parentId = child.lineage.parentThreadId;
     if (child.lineage.sideChat === true) {
       const request = sideChatRequest(child);
-      if (parentId !== null && request !== null) {
-        requests.set(parentId, stronger(requests.get(parentId), request));
+      if (request === null) continue;
+      // The user answers it, so it reaches every thread it lives inside, not a coordinator.
+      const seen = new Set([child.id]);
+      let targetId = parentId;
+      while (targetId !== null && !seen.has(targetId)) {
+        seen.add(targetId);
+        requests.set(targetId, stronger(requests.get(targetId), request));
+        const target = threadOf(targetId);
+        targetId = target?.lineage.sideChat === true ? target.lineage.parentThreadId : null;
       }
       continue;
     }

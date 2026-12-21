@@ -13785,6 +13785,8 @@
   "3399ff8d8652ca56": "Die Threads bleiben in ihren aktuellen Listen.",
   "9f93cd2411723c4a": "Halte einen Thread gedrückt. Wähle „Mehr“ → „Zu Gruppe hinzufügen“ oder bei gruppierten Threads „Mehr“ → „Gruppe“. Forks und vom Agenten gestartete Threads kommen automatisch dazu. Subagenten bleiben getrennt.",
   "3842b7c563d94e76": "Halte einen Thread gedrückt. Wähle unter „Mehr“ (ggf. „Organisieren“) „Zu Gruppe hinzufügen“ oder „In Gruppe verschieben“. Forks und vom Agenten gestartete Threads kommen automatisch dazu. Subagenten bleiben getrennt.",
+  "957cb1814ba23d25": "Nebenchats in Nebenchats",
+  "0f6349be2793c152": "Starte einen Nebenchat aus einem anderen Nebenchat heraus, in beliebiger Tiefe. Jeder öffnet sich über die Nebenchat-Zeile des Chats, aus dem er kam.",
   "47cd1f3aafc890ef": [
     [
       "count",

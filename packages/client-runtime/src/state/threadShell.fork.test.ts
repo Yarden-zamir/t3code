@@ -207,3 +207,42 @@ describe("terminal thread state on thread shells", () => {
     expect(registry.get(threads.threadShellsAtom)).toBe(listed);
   });
 });
+
+describe("nested side chats", () => {
+  it("rolls a nested side chat's question up to every thread it lives inside", () => {
+    const { registry, threads, snapshotAtom } = makeHarness();
+    const root = v2ThreadShell;
+    const sideChat = {
+      ...root,
+      id: ThreadId.make("side-chat"),
+      lineage: {
+        ...root.lineage,
+        parentThreadId: root.id,
+        relationshipToParent: "fork" as const,
+        sideChat: true,
+      },
+    };
+    const nested = {
+      ...sideChat,
+      id: ThreadId.make("nested-side-chat"),
+      status: "running" as const,
+      activityRunStatus: "running" as const,
+      lineage: { ...sideChat.lineage, parentThreadId: sideChat.id },
+      pendingRuntimeRequest: {
+        id: RuntimeRequestId.make("ask"),
+        kind: "user_input" as const,
+        createdAt: v2Now,
+      },
+    };
+    registry.set(snapshotAtom(environmentId), {
+      ...v2ShellSnapshot,
+      threads: [root, sideChat, nested],
+    });
+    for (const threadId of [root.id, sideChat.id]) {
+      expect(
+        registry.get(threads.threadShellAtom({ environmentId, threadId }))?.pendingSubagentRequest,
+      ).toBe("user_input");
+    }
+    registry.dispose();
+  });
+});

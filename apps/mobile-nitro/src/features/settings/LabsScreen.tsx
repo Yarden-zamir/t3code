@@ -39,6 +39,7 @@ interface LabsEnvironment {
 type MachineBetaSetting =
   | "fastWorktreeCheckout"
   | "threadGroupsEnabled"
+  | "nestedSideChatsEnabled"
   | "backgroundCompactionEnabled"
   | "mcpGatewayEnabled";
 
@@ -159,6 +160,9 @@ function LabsSettings() {
   const threadGroups = environments.filter(
     (entry) => entry.config.environment.capabilities.threadGroups,
   );
+  const nestedSideChats = environments.filter(
+    (entry) => entry.config.environment.capabilities.nestedSideChats === true,
+  );
   const fastCheckout = environments.filter(
     (entry) => entry.config.environment.capabilities.fastWorktreeCheckout === true,
   );
@@ -203,6 +207,25 @@ function LabsSettings() {
               key={entry.environmentId}
               environment={entry}
               setting="threadGroupsEnabled"
+            />
+          ))}
+        </GroupedSection>
+      )}
+      {nestedSideChats.length === 0 ? null : (
+        <GroupedSection
+          key="nested-side-chats"
+          title={m(msg`Beta: ${{ feature: m(msg("Side chats in side chats")) }}`)}
+          footer={m(
+            msg(
+              "Start a side chat from inside another side chat, at any depth. Each one opens from the side chats row of the chat it came from.",
+            ),
+          )}
+        >
+          {nestedSideChats.map((entry) => (
+            <MachineBetaRow
+              key={entry.environmentId}
+              environment={entry}
+              setting="nestedSideChatsEnabled"
             />
           ))}
         </GroupedSection>

@@ -35,6 +35,7 @@ import { InstalledAppSettingsRow } from "./InstalledAppSettingsRow";
 import { KeybindingSyncSettingsRow } from "./KeybindingSyncSettingsRow";
 import { KitshnMcpOAuthAddressSettingsRow } from "./KitshnMcpOAuthAddressSettingsRow";
 import { MachineMapSettingsRows } from "./MachineMapSettingsRows";
+import { NestedSideChatsSettingsRow } from "./NestedSideChatsSettingsRow";
 import {
   MobileMessagePinsSettingsRow,
   MobileNewThreadProjectSettingsRow,
@@ -81,6 +82,7 @@ import {
  */
 export const FORK_SETTING_ROWS: Readonly<Record<ForkSettingRowId, ComponentType>> = {
   "restore-worktrees-on-resume": RestoreWorktreesSettingsRow,
+  "nested-side-chats": NestedSideChatsSettingsRow,
   "auto-settle-waits-for-background-commands": AutoSettleWaitsForBackgroundCommandsSettingsRow,
   "worktree-artifact-eviction": WorktreeArtifactSettingsRows,
   "environment-label-from-machine-map": EnvironmentLabelSettingsRow,
