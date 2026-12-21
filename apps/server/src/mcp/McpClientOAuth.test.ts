@@ -608,6 +608,36 @@ it.effect("takes a resource that names the server's origin or a parent path, lik
   }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 
+it.effect(
+  "distinguishes an untrusted MCP certificate from a failed connection and an HTTP 405",
+  () =>
+    Effect.gen(function* () {
+      const oauth = yield* McpClientOAuth.McpClientOAuth;
+      const server: ResolvedMcpServer = {
+        name: "private",
+        transport: {
+          type: "http",
+          url: "https://private.example/mcp",
+          headers: [{ name: "Authorization", value: "secret", sensitive: true }],
+        },
+      };
+      const check = (code?: string) =>
+        oauth.status(server).pipe(
+          Effect.provideService(FetchHttpClient.Fetch, async (_, init) => {
+            if (init?.method === "HEAD" && code !== undefined) {
+              throw new TypeError("fetch failed", {
+                cause: Object.assign(new Error("private details"), { code }),
+              });
+            }
+            return new Response(null, { status: 405 });
+          }),
+        );
+      assert.strictEqual(yield* check("UNABLE_TO_GET_ISSUER_CERT_LOCALLY"), "untrustedCertificate");
+      assert.strictEqual(yield* check("ECONNREFUSED"), "unreachable");
+      assert.strictEqual(yield* check(), "noSignIn");
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
 it.effect("reads no metadata past its size limit", () =>
   Effect.gen(function* () {
     const mock = yield* oauthServer({ oversizedMetadata: true });
