@@ -11,13 +11,14 @@ import {
   MessageSquareIcon,
   TargetIcon,
 } from "lucide-react";
-import { useMessages, type Msg } from "gt-react";
+import { useMessages, type Msg, mSource } from "gt-react";
 import type { ComponentType, CSSProperties, ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { AppIcon } from "../AppIcon";
-import { formatRelativeTimeLabel, formatShortTimestamp } from "../../timestampFormat";
+import { formatShortTimestamp } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { runtimeModeConfig } from "../chat/runtimeModeConfig";
 import { SlotLayoutView } from "../SlotLayoutView";
 import { MiddleTruncate } from "../ui/middle-truncate";
@@ -236,7 +237,7 @@ export function ThreadCardLayoutContent(props: {
 
 /** "3d" for "3 days ago" and "now" for "just now", as the sidebar status shows time. */
 function compactRelativeTimeLabel(isoDate: string): string {
-  const label = formatRelativeTimeLabel(isoDate);
+  const label = formatRelativeTimeLabel(isoDate, mSource);
   if (label === "just now") return "now";
   return label.endsWith(" ago") ? label.slice(0, -4) : label;
 }

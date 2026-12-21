@@ -33,6 +33,7 @@ export function ReadAloudButton({
   iconSize,
   environmentId,
   threadId,
+  windowsDrivePaths,
 }: {
   id: string;
   text: string;
@@ -41,6 +42,8 @@ export function ReadAloudButton({
   /** Fork: when set, long-pressing toggles reading every new reply of this thread aloud. */
   environmentId?: EnvironmentId;
   threadId?: ThreadId;
+  /** The reply's host's `windowsDrivePaths` capability. */
+  windowsDrivePaths: boolean | undefined;
 }) {
   const settings = useReadAloudSettings();
   const { threadReads, toggleThread, accessibilityHint } = useForkReadAloudThread(
@@ -76,7 +79,7 @@ export function ReadAloudButton({
       className="items-center justify-center"
       style={{ width: buttonSize, height: buttonSize }}
       onPress={async () => {
-        await readAloudController.toggle(id, text, effectiveSettings);
+        await readAloudController.toggle(id, text, effectiveSettings, { windowsDrivePaths });
         alertReadAloudError(id, gt`Could not read aloud`);
       }}
       onLongPress={toggleThread}

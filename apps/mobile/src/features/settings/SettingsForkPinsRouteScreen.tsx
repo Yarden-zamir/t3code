@@ -1,3 +1,4 @@
+import { mSource } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -19,7 +20,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
 import { RowPressable } from "../../components/ui/RowPressable";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
-import { relativeTime } from "../../lib/time";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { useServerConfigs } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
 import { readEnvironmentScope } from "../../state/session";
@@ -114,7 +115,7 @@ function PinRow({ environmentId, pin }: EnvironmentMessagePin) {
       <ListRowLayout
         label={pin.excerpt || "Message"}
         description={[
-          `${title} · ${relativeTime(pin.pinnedAt)}`,
+          `${title} · ${formatRelativeTimeLabel(pin.pinnedAt, mSource)}`,
           missing ? "Thread archived or deleted" : null,
         ]
           .filter((line) => line !== null)
