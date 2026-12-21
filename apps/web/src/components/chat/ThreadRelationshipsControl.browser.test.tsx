@@ -425,7 +425,10 @@ it("formats subagent tooltip previews as plain text and hides completion placeho
   const waitForTooltip = async (title: string) => {
     let text = "";
     await vi.waitFor(() => {
-      const popup = document.querySelector("[data-slot='tooltip-popup']");
+      // Fork: agent rows open a hoverable PreviewCard, not a tooltip.
+      const popup = document.querySelector(
+        "[data-slot='tooltip-popup'], [data-slot='preview-card-popup']",
+      );
       expect(popup?.textContent).toContain(title);
       text = popup?.textContent ?? "";
     });
@@ -438,6 +441,11 @@ it("formats subagent tooltip previews as plain text and hides completion placeho
   expect(markdownTooltip).not.toContain("## Heading");
   expect(markdownTooltip).not.toContain("**Result:**");
 
+  // Fork: the card is hoverable and covers the next row, so it closes before the next hover.
+  await screen.getByRole("button", { name: /Markdown child/ }).unhover();
+  await vi.waitFor(() =>
+    expect(document.querySelector("[data-slot='preview-card-popup']")).toBeNull(),
+  );
   await screen.getByRole("button", { name: /Placeholder child/ }).hover();
   const placeholderTooltip = await waitForTooltip("Placeholder child");
   expect(placeholderTooltip).not.toContain("Child task ended with status completed");
