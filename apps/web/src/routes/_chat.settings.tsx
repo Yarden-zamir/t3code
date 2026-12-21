@@ -63,7 +63,9 @@ function SettingsScopeBoundary({ pathname, children }: { pathname: string; child
     ? "agentFeedback"
     : searchTarget?.nestedSideChatsOnly
       ? "nestedSideChats"
-      : null;
+      : searchTarget?.toolOutputRetentionOnly
+        ? "toolOutputRetention"
+        : null;
   const capabilityAvailability =
     requiredCapability === null
       ? null

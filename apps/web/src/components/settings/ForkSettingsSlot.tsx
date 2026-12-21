@@ -1,3 +1,4 @@
+import { useMessages } from "gt-react";
 import type { ComponentType } from "react";
 
 import { AppToggleShortcutsSettingsRow } from "./AppToggleShortcutsSettingsRow";
@@ -15,6 +16,10 @@ import {
   TooltipShortcutsSettingsRow,
 } from "./FocusLevelsSettingsRows";
 import { ForkChangelogSettingsRow } from "./ForkChangelogSettingsRow";
+import {
+  ToolOutputRetentionSettingsRows,
+  UsageHistoryRetentionSettingsRow,
+} from "./ForkHistoryRetentionSettings";
 import { ForkSectionProvider } from "./ForkSettingMarker";
 import {
   AgentSessionImportSettingsRows,
@@ -85,6 +90,8 @@ export const FORK_SETTING_ROWS: Readonly<Record<ForkSettingRowId, ComponentType>
   "nested-side-chats": NestedSideChatsSettingsRow,
   "auto-settle-waits-for-background-commands": AutoSettleWaitsForBackgroundCommandsSettingsRow,
   "worktree-artifact-eviction": WorktreeArtifactSettingsRows,
+  "tool-output-retention": ToolOutputRetentionSettingsRows,
+  "usage-history-retention": UsageHistoryRetentionSettingsRow,
   "environment-label-from-machine-map": EnvironmentLabelSettingsRow,
   "kitshn-mcp-oauth-address": KitshnMcpOAuthAddressSettingsRow,
   "tunnel-pairing": TunnelPairingSettingsRow,
@@ -171,6 +178,7 @@ export function isForkEntryShown(
  */
 export function ForkSettingsSlot({ place }: { readonly place: ForkSettingPlace }) {
   const definition = forkSettingPlace(place);
+  const messages = useMessages();
   const selectedScopeKind = useOptionalSettingsScope()?.scope.kind ?? "all";
   const scopeKind = definition.hideAtProjectScope === true ? selectedScopeKind : null;
   const shown = forkSettingRowsAt(place).filter(({ entry }) =>
@@ -188,7 +196,7 @@ export function ForkSettingsSlot({ place }: { readonly place: ForkSettingPlace }
     <ForkSectionProvider docsUrl={forkSettingGroupDocsUrl(first.group)}>
       <SettingsSection
         id={`fork-${place}`}
-        title={definition.section}
+        title={messages(definition.section)}
         className={HIDE_WITHOUT_ROWS}
       >
         {rows}

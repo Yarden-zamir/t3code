@@ -83,6 +83,8 @@ export interface SettingsSearchItem {
   /** Fork: needs a server with the nested side chats setting. */
   readonly nestedSideChatsOnly?: boolean;
   readonly agentFeedbackOnly?: boolean;
+  /** Fork: a server with the `toolOutputRetention` capability. */
+  readonly toolOutputRetentionOnly?: boolean;
   readonly textGeneratorsOnly?: boolean;
   readonly secondary?: boolean;
   readonly requiresThreadAutoSettlement?: boolean;
@@ -101,6 +103,7 @@ export interface SettingsSearchAvailability {
   readonly hasFastWorktreeCheckoutEnvironment?: boolean;
   readonly hasNestedSideChatsEnvironment?: boolean;
   readonly hasAgentFeedbackEnvironment?: boolean;
+  readonly hasToolOutputRetentionEnvironment?: boolean;
   /** An environment without a provider allow-list, which hides text generators. */
   readonly hasTextGeneratorsEnvironment?: boolean;
   readonly hasPrimaryEnvironment?: boolean;
@@ -347,6 +350,7 @@ export const SETTINGS_SEARCH_ITEMS = [
       ),
     ],
   },
+  ...ForkSearch.HISTORY_RETENTION_ITEMS,
   {
     id: "project-defaults",
     title: msg("Project defaults and overrides"),
@@ -1856,6 +1860,7 @@ export function getSettingsSearchTargetScope(targetId: string) {
         scope: item.scope ?? SETTINGS_CATEGORY_SCOPES[item.to],
         ...(item.requiresThreadAutoSettlement ? { requiresThreadAutoSettlement: true } : {}),
         ...(item.agentFeedbackOnly ? { agentFeedbackOnly: true } : {}),
+        ...(item.toolOutputRetentionOnly ? { toolOutputRetentionOnly: true } : {}),
         ...(item.nestedSideChatsOnly ? { nestedSideChatsOnly: true } : {}),
       }
     : null;
@@ -1951,6 +1956,7 @@ export function filterAvailableSettingsSearchItems(
         availability.hasFastWorktreeCheckoutEnvironment === true) &&
       (!item.nestedSideChatsOnly || availability.hasNestedSideChatsEnvironment === true) &&
       (!item.agentFeedbackOnly || availability.hasAgentFeedbackEnvironment === true) &&
+      (!item.toolOutputRetentionOnly || availability.hasToolOutputRetentionEnvironment === true) &&
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&
       (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true) &&
       (!item.mcpGatewayOnly || availability.hasMcpGatewayEnvironment === true),

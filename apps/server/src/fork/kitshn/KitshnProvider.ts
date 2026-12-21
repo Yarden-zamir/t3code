@@ -8,6 +8,7 @@ import {
   type MachineCommandInput,
   ScopedSettingValues,
   SettingScope,
+  StorageRetentionMode,
   T3_CARD_CAPABILITY,
   TrimmedNonEmptyString,
 } from "@t3tools/contracts";
@@ -39,6 +40,14 @@ import * as MachineHost from "../machineMap/MachineHost.ts";
 import { redactSecretsInText } from "../redactUrlSecrets.ts";
 import * as KitshnConnection from "./KitshnConnection.ts";
 import { settingChangeProblem } from "./kitshnSettingRules.ts";
+import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
+import * as StorageCleanup from "../../storageCleanup.ts";
+import {
+  lockedSettingProblem,
+  previewStorageRetention,
+  runStorageRetention,
+  storageRetentionStatus,
+} from "../storageRetentionOps.ts";
 
 /** The switch that keeps this server off kitshn. */
 const KITSHN_SWITCH_ENV = "T3CODE_KITSHN";
@@ -86,6 +95,25 @@ const SetSettingInput = Schema.Struct({
 const decodeSetSettingInput = Schema.decodeUnknownOption(SetSettingInput);
 const SET_SETTING_USAGE =
   'The input is {"cardId": "<T3 card>", "scope": "server" | "client", "key": "<top-level settings key>", "value"?: <value>}. No value clears the key.';
+
+/**
+ * Fork history retention for agents: the same StorageCleanup calls as Settings > Maintenance.
+ * The status op reads (level view); the run op changes stored history (level control) and runs
+ * only with `confirm: true`, so a call without it is a dry run.
+ */
+const STORAGE_RETENTION_STATUS_OP = "t3.storage_retention_status";
+const STORAGE_RETENTION_RUN_OP = "t3.storage_retention_run";
+const StorageRetentionStatusInput = Schema.Struct({
+  mode: Schema.optionalKey(StorageRetentionMode),
+});
+const StorageRetentionRunInput = Schema.Struct({
+  mode: StorageRetentionMode,
+  confirm: Schema.optionalKey(Schema.Boolean),
+});
+const decodeStorageRetentionStatusInput = Schema.decodeUnknownOption(StorageRetentionStatusInput);
+const decodeStorageRetentionRunInput = Schema.decodeUnknownOption(StorageRetentionRunInput);
+const STORAGE_RETENTION_USAGE =
+  'The input is {"cardId": "<T3 card>", "mode": "configured" | "clear-all"} for status, plus "confirm": true to run.';
 
 const decodeSettingsPart = Schema.decodeUnknownOption(ScopedSettingValues);
 const EMPTY_SETTINGS_PART: ScopedSettingValues = { server: {}, client: {} };
@@ -282,6 +310,8 @@ const make = Effect.gen(function* () {
   const environment = yield* ServerEnvironment.ServerEnvironment;
   const config = yield* ServerConfig.ServerConfig;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
+  // The server and its tests provide it; kitshn checks a locked setting against it up front.
+  const policy = Option.getOrUndefined(yield* Effect.serviceOption(ManagedPolicy.ManagedPolicy));
   const path = yield* Path.Path;
   const serviceScope = yield* Effect.scope;
   const env = yield* HostProcess.Environment;
@@ -315,14 +345,65 @@ const make = Effect.gen(function* () {
   const commands: ReadonlyArray<KitshnCommand> = COMMANDS.filter((command) =>
     host.supportedCommands({ desktopConnected: false }).includes(command.input._tag),
   );
-  const ops = [...commands.map(({ op }) => op), SET_UPDATE_CHANNEL_OP, SET_SETTING_OP].map(
-    (name) => ({
+  const ops = [
+    ...[
+      ...commands.map(({ op }) => op),
+      SET_UPDATE_CHANNEL_OP,
+      SET_SETTING_OP,
+      STORAGE_RETENTION_RUN_OP,
+    ].map((name) => ({
       name,
       mode: "call" as const,
       // Like the v2 app card (K-719), the server commands need the owner's level.
       level: "control" as const,
-    }),
-  );
+    })),
+    // Reads settings, the last run and a dry run; changes nothing.
+    { name: STORAGE_RETENTION_STATUS_OP, mode: "call" as const, level: "view" as const },
+  ];
+
+  const storageRetentionOp = Effect.fn("KitshnProvider.storageRetentionOp")(function* (
+    op: string,
+    input: unknown,
+  ) {
+    // StorageCleanup starts after this provider; at op time the server has it.
+    const cleanup = yield* Effect.serviceOption(StorageCleanup.StorageCleanup);
+    if (Option.isNone(cleanup)) {
+      return { ok: false, error: "Storage cleanup is not running on this server." } as const;
+    }
+    if (op === STORAGE_RETENTION_STATUS_OP) {
+      const status = decodeStorageRetentionStatusInput(input);
+      if (Option.isNone(status)) return { ok: false, error: STORAGE_RETENTION_USAGE } as const;
+      const settings = yield* serverSettings.getSettings;
+      return {
+        ok: true,
+        data: yield* storageRetentionStatus(
+          cleanup.value,
+          settings,
+          policy,
+          status.value.mode ?? "configured",
+        ),
+      } as const;
+    }
+    const run = decodeStorageRetentionRunInput(input);
+    if (Option.isNone(run)) return { ok: false, error: STORAGE_RETENTION_USAGE } as const;
+    if (run.value.confirm !== true) {
+      return {
+        ok: true,
+        data: {
+          ran: false,
+          note: 'Nothing ran. Read the preview, then send the same input with "confirm": true.',
+          preview: yield* previewStorageRetention(cleanup.value, policy, run.value.mode),
+        },
+      } as const;
+    }
+    return {
+      ok: true,
+      data: {
+        ran: true,
+        report: yield* runStorageRetention(cleanup.value, policy, run.value.mode),
+      },
+    } as const;
+  });
 
   /**
    * Writes one plugin state with `update`, from the last pushed state. With no push yet, the
@@ -545,6 +626,14 @@ const make = Effect.gen(function* () {
           : { ok: false, error: saved.failure.message },
       );
     }
+    if (event.op === STORAGE_RETENTION_STATUS_OP || event.op === STORAGE_RETENTION_RUN_OP) {
+      return yield* live.answerOp(
+        event.id,
+        yield* storageRetentionOp(event.op, event.input).pipe(
+          Effect.catch((error) => Effect.succeed({ ok: false, error: error.message } as const)),
+        ),
+      );
+    }
     if (event.op === SET_SETTING_OP) {
       const input = decodeSetSettingInput(event.input);
       if (Option.isNone(input)) {
@@ -552,7 +641,10 @@ const make = Effect.gen(function* () {
       }
       const { scope, key } = input.value;
       const current = settingsPart((yield* SubscriptionRef.get(pluginState))?.value.settings);
-      const problem = settingChangeProblem(input.value, current[scope]);
+      // The policy check comes first, so a locked key never reaches the machine part.
+      const problem =
+        (scope === "server" ? lockedSettingProblem(policy, key) : null) ??
+        settingChangeProblem(input.value, current[scope]);
       if (problem !== null) {
         return yield* live.answerOp(event.id, { ok: false, error: problem });
       }

@@ -21169,6 +21169,30 @@
     ["idleMinutes"],
     " min d’inactivité"
   ],
+  "4d2215375e5947dd": ["Échec de la conservation des sorties d’outils : ", ["failure"]],
+  "0e0f72b587923ec8": [
+    "Toutes les anciennes sorties d’outils effacées : ",
+    ["cleared"],
+    " effacées, ",
+    ["size"],
+    " retirés de la base de données."
+  ],
+  "899eb7c403fff024": [
+    "Sorties d’outils : ",
+    ["truncated"],
+    " raccourcies, ",
+    ["cleared"],
+    " effacées, ",
+    ["size"],
+    " retirés de la base de données."
+  ],
+  "7847c3021e580321": "Conservation de l’historique",
+  "6a2ed7324e54b268": "stockage base de données disque taille historique conservation raccourcir commande outil sortie images aperçu jours",
+  "b1108819b667817d": "stockage base de données disque taille historique conservation supprimer effacer commande outil sortie jours",
+  "180f0e78e652168b": "Effacer toutes les anciennes sorties d’outils",
+  "f2604e820f98107e": "Conservation des sorties d’outils",
+  "8466347497d21871": "stockage base de données disque taille historique supprimer effacer toutes anciennes sorties outils maintenant",
+  "eef5f3d7b67a2365": "stockage base de données utilisation historique données conservation jours illimité",
   "d0e96f3fe761fab8": "API personnalisée",
   "8666717172688da8": "Vérification du statut du fournisseur",
   "e855a298a345f695": "En attente des détails d’installation et d’authentification du serveur.",
@@ -21244,6 +21268,14 @@
   "c57cf74f4032f4ac": "Défini sur l’environnement",
   "ddc3377ea8cd893d": "Valeur intégrée par défaut",
   "1ae0f59f32d82ff4": "Rétablir la valeur par défaut",
+  "9aafb374b5174eee": [
+    ["shortened"],
+    " raccourcies, ",
+    ["cleared"],
+    " effacées, ",
+    ["size"],
+    " retirés de la base de données."
+  ],
   "2275c11955885196": "Sélectionnez un projet pour choisir l’un de ses checkouts.",
   "ccc2752d7196d198": "Cet environnement n’est plus disponible.",
   "5145e5f0cbd6a98b": "Ce checkout n’est plus disponible dans le projet et l’environnement sélectionnés.",
@@ -24225,6 +24257,53 @@
   "40727aff3c7f4dc4": "Hide settings",
   "c86cbdf8889a91b9": "Configure",
   "7b8abfef46d5f246": "Configure attached browser extensions. Changes sync immediately to connected extensions.",
+  "af694194896f5c0f": "Conserve un court aperçu de la sortie des commandes et des outils lorsque leur tour s’est terminé il y a ce nombre de jours. Les images intégrées sont supprimées. Les messages et le travail en cours ne changent jamais.",
+  "8490cd9bc72c6475": "Réinitialiser le raccourcissement des anciennes sorties d’outils",
+  "c3b8955772668f82": "Raccourcir les anciennes sorties d’outils",
+  "3cf72dee3e0bae4c": "Efface la sortie avant qu’elle ne soit raccourcie.",
+  "df5b886bf9ff5100": "Remplace la sortie des commandes et des outils par une courte note lorsque leur tour s’est terminé il y a ce nombre de jours. Les sorties courtes sont conservées.",
+  "86d38a30849bd501": "Réinitialiser l’effacement des anciennes sorties d’outils",
+  "a326b75131032376": "Effacer les anciennes sorties d’outils",
+  "249cd30466603dfd": "Supprime les données d’utilisation de plus de ce nombre de jours. Désactivé conserve tout l’historique d’utilisation.",
+  "c46eac71180fbd86": "Réinitialiser la conservation de l’historique d’utilisation",
+  "85707ec9cf8429b7": "Conserver l’historique d’utilisation",
+  "f98189a02831ecba": "Une politique gérée conserve les sorties d’outils : leur effacement est désactivé.",
+  "280afcb36d562fe5": [
+    ["organization"],
+    " conserve les sorties d’outils : leur effacement est désactivé."
+  ],
+  "26ddb3c3c86cc575": ["Impossible d’effacer les sorties d’outils sur ", ["label"]],
+  "8e68ec96b39d4994": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " sortie d’outil effacée sur ", ["label"]],
+        "other": [["count"], " sorties d’outils effacées sur ", ["label"]]
+      }
+    ]
+  ],
+  "7c4b196ff071c867": [
+    ["size"],
+    " retirés de la base de données. Le fichier diminue après compactage."
+  ],
+  "c27980284d85cec5": "Remplace maintenant la sortie de chaque commande et appel d’outil terminés par une courte note, quels que soient les âges ci-dessus. Les sorties de 200 caractères ou moins, le travail en cours, les messages et les résultats des outils restent.",
+  "b3267ee35994bed5": "Effacement…",
+  "b9cceaf680f009a3": "Tout effacer…",
+  "899548b926a79cd8": [
+    ["outputs"],
+    " sorties d’outils de ",
+    ["runs"],
+    " tours terminés, environ ",
+    ["size"],
+    "."
+  ],
+  "91e94eb9b786afaf": [["active"], " tours en cours gardent la leur."],
+  "1a8d2cd9e2677d09": "Effacer toutes les anciennes sorties d’outils ?",
+  "6a45198d95f9b05f": "Chaque commande et appel d’outil terminés gardent une courte note à la place de leur sortie. Cette action est irréversible. Les sorties de 200 caractères ou moins, les tours en cours, les messages et les résultats des outils restent. Le fichier de base de données diminue après compactage.",
+  "edac15c19b8753fe": "Comptage…",
+  "2f4af8103b7dfae6": "Rien à effacer.",
+  "7f485d3cbfd284c9": "Tout effacer",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [
     "Your current session cannot grant",

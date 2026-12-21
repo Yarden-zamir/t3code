@@ -20813,6 +20813,30 @@
     ["idleMinutes"],
     " idle min"
   ],
+  "4d2215375e5947dd": ["Tool output retention failed: ", ["failure"]],
+  "0e0f72b587923ec8": [
+    "Cleared all past tool outputs: ",
+    ["cleared"],
+    " cleared, ",
+    ["size"],
+    " removed from the database."
+  ],
+  "899eb7c403fff024": [
+    "Tool output: ",
+    ["truncated"],
+    " shortened, ",
+    ["cleared"],
+    " cleared, ",
+    ["size"],
+    " removed from the database."
+  ],
+  "7847c3021e580321": "History retention",
+  "6a2ed7324e54b268": "storage database disk size history retention truncate shorten command tool output images preview days",
+  "b1108819b667817d": "storage database disk size history retention delete clear prune command tool output days",
+  "180f0e78e652168b": "Clear all past tool outputs",
+  "f2604e820f98107e": "Tool output retention",
+  "8466347497d21871": "storage database disk size history delete clear prune all past tool output now",
+  "eef5f3d7b67a2365": "storage database usage history records retention days unlimited",
   "d0e96f3fe761fab8": "Custom API endpoint",
   "8666717172688da8": "Checking provider status",
   "e855a298a345f695": "Waiting for the server to report installation and authentication details.",
@@ -20884,6 +20908,14 @@
   "c57cf74f4032f4ac": "Set on the environment",
   "ddc3377ea8cd893d": "Built-in default",
   "1ae0f59f32d82ff4": "Reset to default",
+  "9aafb374b5174eee": [
+    ["shortened"],
+    " shortened, ",
+    ["cleared"],
+    " cleared, ",
+    ["size"],
+    " removed from the database."
+  ],
   "2275c11955885196": "Select a project to choose one of its checkouts.",
   "ccc2752d7196d198": "This environment is no longer available.",
   "5145e5f0cbd6a98b": "This checkout is no longer available in the selected project and environment.",
@@ -23829,6 +23861,47 @@
   "40727aff3c7f4dc4": "Hide settings",
   "c86cbdf8889a91b9": "Configure",
   "7b8abfef46d5f246": "Configure attached browser extensions. Changes sync immediately to connected extensions.",
+  "af694194896f5c0f": "Keep a short preview of command and tool output once its turn finished this many days ago. Inline images are removed. Messages and running work are never changed.",
+  "8490cd9bc72c6475": "Reset shorten old tool output to default",
+  "c3b8955772668f82": "Shorten old tool output",
+  "3cf72dee3e0bae4c": "Clears output before it would be shortened.",
+  "df5b886bf9ff5100": "Replace command and tool output with a short note once its turn finished this many days ago. Short output is kept.",
+  "86d38a30849bd501": "Reset clear old tool output to default",
+  "a326b75131032376": "Clear old tool output",
+  "249cd30466603dfd": "Delete usage records older than this many days. Off keeps all usage history.",
+  "c46eac71180fbd86": "Reset keep usage history to default",
+  "85707ec9cf8429b7": "Keep usage history",
+  "f98189a02831ecba": "A managed policy keeps tool output: clearing it is turned off.",
+  "280afcb36d562fe5": [["organization"], " keeps tool output: clearing it is turned off."],
+  "26ddb3c3c86cc575": ["Could not clear tool outputs on ", ["label"]],
+  "8e68ec96b39d4994": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Cleared ", ["count"], " tool output on ", ["label"]],
+        "other": ["Cleared ", ["count"], " tool outputs on ", ["label"]]
+      }
+    ]
+  ],
+  "7c4b196ff071c867": [["size"], " removed from the database. The file shrinks after compaction."],
+  "c27980284d85cec5": "Replace the output of every finished command and tool call with a short note now, whatever the ages above. Outputs of 200 characters or less, running work, messages and tool outcomes stay.",
+  "b3267ee35994bed5": "Clearing…",
+  "b9cceaf680f009a3": "Clear all…",
+  "899548b926a79cd8": [
+    ["outputs"],
+    " tool outputs from ",
+    ["runs"],
+    " finished turns, about ",
+    ["size"],
+    "."
+  ],
+  "91e94eb9b786afaf": [["active"], " running turns keep theirs."],
+  "1a8d2cd9e2677d09": "Clear all past tool outputs?",
+  "6a45198d95f9b05f": "Each finished command and tool call keeps a short note instead of its output. This cannot be undone. Outputs of 200 characters or less, running turns, messages and tool outcomes stay. The database file shrinks after compaction.",
+  "edac15c19b8753fe": "Counting…",
+  "2f4af8103b7dfae6": "Nothing to clear.",
+  "7f485d3cbfd284c9": "Clear all",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [
     "Your current session cannot grant",

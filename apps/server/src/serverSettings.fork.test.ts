@@ -163,4 +163,45 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("fork server sett
       ),
     ),
   );
+
+  it.effect.each([
+    { label: "malformed JSON", broken: '{"toolOutputClearAfterDays": null, "x": tru' },
+    {
+      label: "an invalid unrelated field",
+      broken:
+        '{"toolOutputTruncateAfterDays": null, "toolOutputClearAfterDays": null, "usageHistoryRetentionDays": 0}',
+    },
+  ])("keeps history retention off when settings.json has $label", ({ broken }) =>
+    Effect.gen(function* () {
+      const serverConfig = yield* ServerConfig.ServerConfig;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
+      yield* fileSystem.writeFileString(serverConfig.settingsPath, broken);
+
+      const settings = yield* serverSettings.getSettings;
+      assert.isNull(settings.toolOutputTruncateAfterDays);
+      assert.isNull(settings.toolOutputClearAfterDays);
+    }).pipe(Effect.provide(layerServerSettings)),
+  );
+
+  it.effect("keeps history retention off for a broken file even under a managed lock", () =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      yield* fs.writeFileString(config.settingsPath, '{"toolOutputClearAfterDays": tru');
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const settings = yield* service.getSettings;
+      assert.isNull(settings.toolOutputClearAfterDays);
+      assert.isNull(settings.toolOutputTruncateAfterDays);
+    }).pipe(
+      Effect.provide(
+        layerWithPolicy(
+          policy({
+            toolOutputClearAfterDays: { value: 180, locked: true },
+            toolOutputTruncateAfterDays: { value: 30, locked: true },
+          }),
+        ),
+      ),
+    ),
+  );
 });

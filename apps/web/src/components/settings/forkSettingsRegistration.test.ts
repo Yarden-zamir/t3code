@@ -37,6 +37,8 @@ const FORK_PAGE_ROWS: Record<
   restoreWorktreesOnResume: "restore-worktrees-on-resume",
   autoSettleWaitsForBackgroundCommands: "auto-settle-waits-for-background-commands",
   worktreeArtifactsAfterDays: "worktree-artifact-eviction",
+  toolOutputTruncateAfterDays: "tool-output-retention",
+  toolOutputClearAfterDays: "tool-output-clear",
   inAppNotificationSeconds: "in-app-notification-seconds",
   inAppNotificationCompletions: "in-app-notification-completions",
   inAppNotificationAttentionStays: "in-app-notification-attention-stays",
@@ -100,6 +102,10 @@ const FORK_PAGE_ROWS: Record<
 
 /** The settings that Restore defaults keeps, with the reason. */
 const KEPT_BY_RESTORE: Partial<Record<ForkSettingKey, string>> = {
+  toolOutputTruncateAfterDays:
+    "It deletes output. Restore sends defaults to every selected machine, so it would turn deletion on where the owner turned it off.",
+  toolOutputClearAfterDays:
+    "It deletes output. Restore sends defaults to every selected machine, so it would turn deletion on where the owner turned it off.",
   globalScripts: "User data, like project scripts.",
   pinnedGlobalScriptIds: "User data, like project scripts.",
   pinnedProjectScriptIds: "User data, like project scripts.",

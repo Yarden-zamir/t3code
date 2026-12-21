@@ -37,7 +37,10 @@ import {
 } from "../ui/number-field";
 import { SettingResetButton, SettingsRow, SettingsSection } from "./settingsLayout";
 import { DatabaseStorageNotice } from "./DatabaseStorageNotice";
+import { hasToolOutputRetentionRules } from "./forkHistoryRetention";
+import { ForkSettingsSlot } from "./ForkSettingsSlot";
 import {
+  ForkToolOutputReceipt,
   ForkWorktreeArtifactBreakdown,
   forkArtifactReclamationSummary,
 } from "./ForkWorktreeArtifactBreakdown";
@@ -119,16 +122,19 @@ export function WorktreesDirectoryRow() {
 
 type SaveOptions = Parameters<ReturnType<typeof useUpdateScopedSettings>>[1];
 
-function RetentionControl({
+export function RetentionControl({
   label,
   value,
   onChange,
   minimum = 1,
+  enableDays = 8,
 }: {
   label: string;
   value: number | null;
   onChange: (value: number | null, onFailed: () => void) => void;
   minimum?: number;
+  /** Fork: the age a switched-on rule starts with. */
+  enableDays?: number;
 }) {
   const gt = useGT();
   const [draft, setDraft] = useState(value);
@@ -297,7 +303,7 @@ function RetentionControl({
         onMouseDown={(event) => event.preventDefault()}
         onCheckedChange={(enabled) => {
           if (enabled) {
-            setDraft(8);
+            setDraft(enableDays);
             setEnabling("draft");
           } else switchOff();
         }}
@@ -337,6 +343,7 @@ function CleanupResults({
   const locale = useFormattingLocale();
   return (
     <>
+      <ForkToolOutputReceipt report={report} environmentLabel={environmentLabel} />
       {report.entries.map((entry, index) => {
         const name =
           entry.kind === "worktree"
@@ -426,7 +433,7 @@ function CleanupResults({
           )}`}
         </p>
       )}
-      {report.entries.length === 0 && report.omittedCount === 0 && (
+      {report.entries.length === 0 && report.omittedCount === 0 && !report.toolOutputs && (
         <p className="px-3 py-2.5 text-xs text-muted-foreground sm:px-4">
           <T>
             <Var>{environmentLabel}</Var>: Nothing needed cleanup.
@@ -481,6 +488,7 @@ function CleanupSection() {
       rules.worktreeOnDelete ||
       rules.worktreeUnchanged;
     return (
+      hasToolOutputRetentionRules(environment) ||
       settings.storageCleanup.browserArtifactsAfterDays !== null ||
       settings.storageCleanup.logsAfterDays !== null ||
       enabled(resolveWorktreeCleanup(settings, null)) ||
@@ -508,11 +516,11 @@ function CleanupSection() {
           ? gt`${plural(
               { count: report.counts.failed },
               {
-                one: part`Last run ${{ when: formatRelativeTimeLabel(report.finishedAt, messages, nowMs) }}. ${{ summary: forkArtifactReclamationSummary(report) }} ${{ count: report.counts.failed }} item couldn't be removed.`,
-                other: part`Last run ${{ when: formatRelativeTimeLabel(report.finishedAt, messages, nowMs) }}. ${{ summary: forkArtifactReclamationSummary(report) }} ${{ count: report.counts.failed }} items couldn't be removed.`,
+                one: part`Last run ${{ when: formatRelativeTimeLabel(report.finishedAt, messages, nowMs) }}. ${{ summary: forkArtifactReclamationSummary(report, messages) }} ${{ count: report.counts.failed }} item couldn't be removed.`,
+                other: part`Last run ${{ when: formatRelativeTimeLabel(report.finishedAt, messages, nowMs) }}. ${{ summary: forkArtifactReclamationSummary(report, messages) }} ${{ count: report.counts.failed }} items couldn't be removed.`,
               },
             )}`
-          : gt`Last run ${{ when: formatRelativeTimeLabel(report.finishedAt, messages, nowMs) }}. ${{ summary: forkArtifactReclamationSummary(report) }}`
+          : gt`Last run ${{ when: formatRelativeTimeLabel(report.finishedAt, messages, nowMs) }}. ${{ summary: forkArtifactReclamationSummary(report, messages) }}`
         : query?.failed
           ? gt`Could not load the last run.`
           : query?.loading
@@ -555,7 +563,8 @@ function CleanupSection() {
           {...setting("storage-delete-now")}
           description={
             <span>
-              {!hasRules
+              {/* Fork: a Clear all receipt stays readable with every rule off. */}
+              {!hasRules && summaries.every(({ report }) => report === null)
                 ? gt`Turn on a cleanup rule to use this.`
                 : summaries.map(({ environment, label, description }) => (
                     <span key={environment.environmentId} className="block">
@@ -943,12 +952,15 @@ export function StorageCleanupSections() {
       )}
     />
   );
+  // Fork: usage history shows without storage cleanup; tool output rows check their own capability.
+  const forkHistoryRetention = <ForkSettingsSlot place="maintenance-history" />;
   if (!supportsStorageCleanup(connectedEnvironments)) {
     return (
       <>
         <SettingsSection id="storage-artifacts" title={gt`Artifacts and logs`} variant="plain">
           <StorageCleanupScopeNotice />
         </SettingsSection>
+        {forkHistoryRetention}
         {databaseStorageNotice}
       </>
     );
@@ -993,6 +1005,7 @@ export function StorageCleanupSections() {
           />
         </AnimatedHeight>
       </SettingsSection>
+      {forkHistoryRetention}
       <CleanupSection />
       {databaseStorageNotice}
     </>

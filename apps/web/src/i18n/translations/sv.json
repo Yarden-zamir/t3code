@@ -20947,6 +20947,30 @@
     ["idleMinutes"],
     " inaktiva min"
   ],
+  "4d2215375e5947dd": ["Lagring av verktygsutdata misslyckades: ", ["failure"]],
+  "0e0f72b587923ec8": [
+    "All tidigare verktygsutdata rensad: ",
+    ["cleared"],
+    " rensade, ",
+    ["size"],
+    " borttaget ur databasen."
+  ],
+  "899eb7c403fff024": [
+    "Verktygsutdata: ",
+    ["truncated"],
+    " förkortade, ",
+    ["cleared"],
+    " rensade, ",
+    ["size"],
+    " borttaget ur databasen."
+  ],
+  "7847c3021e580321": "Lagring av historik",
+  "6a2ed7324e54b268": "lagring databas disk storlek historik lagring förkorta kommando verktyg utdata bilder förhandsvisning dagar",
+  "b1108819b667817d": "lagring databas disk storlek historik lagring radera rensa kommando verktyg utdata dagar",
+  "180f0e78e652168b": "Rensa all tidigare verktygsutdata",
+  "f2604e820f98107e": "Lagring av verktygsutdata",
+  "8466347497d21871": "lagring databas disk storlek historik radera rensa all tidigare verktygsutdata nu",
+  "eef5f3d7b67a2365": "lagring databas användning historik poster lagring dagar obegränsad",
   "d0e96f3fe761fab8": "Anpassad API-slutpunkt",
   "8666717172688da8": "Kontrollerar leverantörsstatus",
   "e855a298a345f695": "Väntar på att servern rapporterar detaljer om installation och autentisering.",
@@ -21018,6 +21042,14 @@
   "c57cf74f4032f4ac": "Angivet i miljön",
   "ddc3377ea8cd893d": "Inbyggd standard",
   "1ae0f59f32d82ff4": "Återställ till standard",
+  "9aafb374b5174eee": [
+    ["shortened"],
+    " förkortade, ",
+    ["cleared"],
+    " rensade, ",
+    ["size"],
+    " borttaget ur databasen."
+  ],
   "2275c11955885196": "Välj ett projekt för att välja en av dess utcheckningar.",
   "ccc2752d7196d198": "Miljön är inte längre tillgänglig.",
   "5145e5f0cbd6a98b": "Utcheckningen är inte längre tillgänglig i det valda projektet och den valda miljön.",
@@ -23952,6 +23984,47 @@
   "40727aff3c7f4dc4": "Hide settings",
   "c86cbdf8889a91b9": "Configure",
   "7b8abfef46d5f246": "Configure attached browser extensions. Changes sync immediately to connected extensions.",
+  "af694194896f5c0f": "Behåller en kort förhandsvisning av kommando- och verktygsutdata när turen avslutades för så här många dagar sedan. Inbäddade bilder tas bort. Meddelanden och pågående arbete ändras aldrig.",
+  "8490cd9bc72c6475": "Återställ förkorta gammal verktygsutdata",
+  "c3b8955772668f82": "Förkorta gammal verktygsutdata",
+  "3cf72dee3e0bae4c": "Rensar utdata innan den skulle förkortas.",
+  "df5b886bf9ff5100": "Ersätter kommando- och verktygsutdata med en kort notering när turen avslutades för så här många dagar sedan. Kort utdata behålls.",
+  "86d38a30849bd501": "Återställ rensa gammal verktygsutdata",
+  "a326b75131032376": "Rensa gammal verktygsutdata",
+  "249cd30466603dfd": "Raderar användningsposter äldre än så här många dagar. Av behåller all användningshistorik.",
+  "c46eac71180fbd86": "Återställ behåll användningshistorik",
+  "85707ec9cf8429b7": "Behåll användningshistorik",
+  "f98189a02831ecba": "En hanterad policy behåller verktygsutdata: rensning är avstängd.",
+  "280afcb36d562fe5": [["organization"], " behåller verktygsutdata: rensning är avstängd."],
+  "26ddb3c3c86cc575": ["Det gick inte att rensa verktygsutdata på ", ["label"]],
+  "8e68ec96b39d4994": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Rensade ", ["count"], " verktygsutdata på ", ["label"]],
+        "other": ["Rensade ", ["count"], " verktygsutdata på ", ["label"]]
+      }
+    ]
+  ],
+  "7c4b196ff071c867": [["size"], " borttaget ur databasen. Filen krymper efter komprimering."],
+  "c27980284d85cec5": "Ersätter nu utdata från varje avslutat kommando och verktygsanrop med en kort notering, oavsett åldrarna ovan. Utdata på högst 200 tecken, pågående arbete, meddelanden och verktygsresultat behålls.",
+  "b3267ee35994bed5": "Rensar…",
+  "b9cceaf680f009a3": "Rensa allt…",
+  "899548b926a79cd8": [
+    ["outputs"],
+    " verktygsutdata från ",
+    ["runs"],
+    " avslutade turer, ungefär ",
+    ["size"],
+    "."
+  ],
+  "91e94eb9b786afaf": [["active"], " pågående turer behåller sina."],
+  "1a8d2cd9e2677d09": "Rensa all tidigare verktygsutdata?",
+  "6a45198d95f9b05f": "Varje avslutat kommando och verktygsanrop behåller en kort notering i stället för sin utdata. Det går inte att ångra. Utdata på högst 200 tecken, pågående turer, meddelanden och verktygsresultat behålls. Databasfilen krymper efter komprimering.",
+  "edac15c19b8753fe": "Räknar…",
+  "2f4af8103b7dfae6": "Inget att rensa.",
+  "7f485d3cbfd284c9": "Rensa allt",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [
     "Your current session cannot grant",

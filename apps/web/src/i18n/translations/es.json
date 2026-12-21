@@ -21050,6 +21050,30 @@
     ["idleMinutes"],
     " min de inactividad"
   ],
+  "4d2215375e5947dd": ["Falló la retención de salidas de herramientas: ", ["failure"]],
+  "0e0f72b587923ec8": [
+    "Se vació toda la salida anterior de herramientas: ",
+    ["cleared"],
+    " vaciadas, ",
+    ["size"],
+    " eliminados de la base de datos."
+  ],
+  "899eb7c403fff024": [
+    "Salida de herramientas: ",
+    ["truncated"],
+    " acortadas, ",
+    ["cleared"],
+    " vaciadas, ",
+    ["size"],
+    " eliminados de la base de datos."
+  ],
+  "7847c3021e580321": "Retención del historial",
+  "6a2ed7324e54b268": "almacenamiento base de datos disco tamaño historial retención acortar comando herramienta salida imágenes vista previa días",
+  "b1108819b667817d": "almacenamiento base de datos disco tamaño historial retención eliminar vaciar comando herramienta salida días",
+  "180f0e78e652168b": "Vaciar toda la salida anterior de herramientas",
+  "f2604e820f98107e": "Retención de salidas de herramientas",
+  "8466347497d21871": "almacenamiento base de datos disco tamaño historial eliminar vaciar toda salida anterior herramientas ahora",
+  "eef5f3d7b67a2365": "almacenamiento base de datos uso historial registros retención días ilimitado",
   "d0e96f3fe761fab8": "Endpoint de API personalizado",
   "8666717172688da8": "Comprobando el estado del proveedor",
   "e855a298a345f695": "Esperando a que el servidor informe de los detalles de instalación y autenticación.",
@@ -21121,6 +21145,14 @@
   "c57cf74f4032f4ac": "Definido en el entorno",
   "ddc3377ea8cd893d": "Valor predeterminado integrado",
   "1ae0f59f32d82ff4": "Restablecer al valor predeterminado",
+  "9aafb374b5174eee": [
+    ["shortened"],
+    " acortadas, ",
+    ["cleared"],
+    " vaciadas, ",
+    ["size"],
+    " eliminados de la base de datos."
+  ],
   "2275c11955885196": "Selecciona un proyecto para elegir uno de sus checkouts.",
   "ccc2752d7196d198": "Este entorno ya no está disponible.",
   "5145e5f0cbd6a98b": "Este checkout ya no está disponible en el proyecto y entorno seleccionados.",
@@ -24125,6 +24157,53 @@
   "40727aff3c7f4dc4": "Hide settings",
   "c86cbdf8889a91b9": "Configure",
   "7b8abfef46d5f246": "Configure attached browser extensions. Changes sync immediately to connected extensions.",
+  "af694194896f5c0f": "Conserva una vista previa breve de la salida de comandos y herramientas cuando su turno terminó hace esta cantidad de días. Se quitan las imágenes incrustadas. Los mensajes y el trabajo en curso nunca cambian.",
+  "8490cd9bc72c6475": "Restablecer acortar salida antigua de herramientas",
+  "c3b8955772668f82": "Acortar salida antigua de herramientas",
+  "3cf72dee3e0bae4c": "Vacía la salida antes de que se acorte.",
+  "df5b886bf9ff5100": "Reemplaza la salida de comandos y herramientas por una nota breve cuando su turno terminó hace esta cantidad de días. La salida corta se conserva.",
+  "86d38a30849bd501": "Restablecer vaciar salida antigua de herramientas",
+  "a326b75131032376": "Vaciar salida antigua de herramientas",
+  "249cd30466603dfd": "Elimina los registros de uso con más de esta cantidad de días. Desactivado conserva todo el historial de uso.",
+  "c46eac71180fbd86": "Restablecer conservar historial de uso",
+  "85707ec9cf8429b7": "Conservar historial de uso",
+  "f98189a02831ecba": "Una política administrada conserva las salidas de herramientas: borrarlas está desactivado.",
+  "280afcb36d562fe5": [
+    ["organization"],
+    " conserva las salidas de herramientas: borrarlas está desactivado."
+  ],
+  "26ddb3c3c86cc575": ["No se pudo vaciar la salida de herramientas en ", ["label"]],
+  "8e68ec96b39d4994": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Se vació ", ["count"], " salida de herramienta en ", ["label"]],
+        "other": ["Se vaciaron ", ["count"], " salidas de herramientas en ", ["label"]]
+      }
+    ]
+  ],
+  "7c4b196ff071c867": [
+    ["size"],
+    " eliminados de la base de datos. El archivo se reduce tras la compactación."
+  ],
+  "c27980284d85cec5": "Reemplaza ahora la salida de cada comando y llamada de herramienta terminados por una nota breve, sin importar las edades de arriba. Las salidas de 200 caracteres o menos, el trabajo en curso, los mensajes y los resultados de herramientas se conservan.",
+  "b3267ee35994bed5": "Vaciando…",
+  "b9cceaf680f009a3": "Vaciar todo…",
+  "899548b926a79cd8": [
+    ["outputs"],
+    " salidas de herramientas de ",
+    ["runs"],
+    " turnos terminados, unos ",
+    ["size"],
+    "."
+  ],
+  "91e94eb9b786afaf": [["active"], " turnos en curso conservan la suya."],
+  "1a8d2cd9e2677d09": "¿Vaciar toda la salida anterior de herramientas?",
+  "6a45198d95f9b05f": "Cada comando y llamada de herramienta terminados conserva una nota breve en lugar de su salida. No se puede deshacer. Las salidas de 200 caracteres o menos, los turnos en curso, los mensajes y los resultados de herramientas se conservan. El archivo de la base de datos se reduce tras la compactación.",
+  "edac15c19b8753fe": "Contando…",
+  "2f4af8103b7dfae6": "No hay nada que vaciar.",
+  "7f485d3cbfd284c9": "Vaciar todo",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [
     "Your current session cannot grant",

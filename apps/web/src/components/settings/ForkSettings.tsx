@@ -82,7 +82,7 @@ export function ForkSettingsPanel() {
               const placeLabel =
                 section === null
                   ? SETTINGS_SECTION_LABELS[item.to]
-                  : `${SETTINGS_SECTION_LABELS[item.to]} › ${section}`;
+                  : `${SETTINGS_SECTION_LABELS[item.to]} › ${messages(section)}`;
               return (
                 <div key={item.id} className={HIDE_WITHOUT_ROWS}>
                   <Row />

@@ -6,6 +6,7 @@ import {
   OrchestrationV2AppThreadJson,
   OrchestrationV2ProviderSessionJson,
   StorageCleanupReportEntry,
+  StorageRetentionError,
   trimAsciiWhitespace,
 } from "@t3tools/contracts";
 import * as Base64Url from "effect/encoding/Base64Url";
@@ -18,6 +19,8 @@ import type {
   ServerSettingsError,
   WorktreeCleanupRules,
   StorageCleanupReport,
+  StorageRetentionMode,
+  StorageRetentionPreview,
   TaskFolder,
   ThreadId,
 } from "@t3tools/contracts";
@@ -46,6 +49,7 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import * as ServerConfig from "./config.ts";
+import * as ForkToolOutputRetention from "./fork/ForkToolOutputRetention.ts";
 import * as ForkWorktreeArtifacts from "./fork/ForkWorktreeArtifacts.ts";
 import * as ForkWorktreeBranches from "./fork/ForkWorktreeBranches.ts";
 import * as GitManager from "./git/GitManager.ts";
@@ -353,6 +357,12 @@ export class StorageCleanup extends Context.Service<
   StorageCleanup,
   {
     readonly runNow: Effect.Effect<StorageCleanupReport, ServerSettingsError>;
+    /** Fork: Clear all past tool outputs, queued after any running sweep. */
+    readonly clearAllToolOutputs: Effect.Effect<StorageCleanupReport>;
+    /** Fork: a dry run of history retention with the current settings. */
+    readonly previewToolOutputRetention: (
+      mode: StorageRetentionMode,
+    ) => Effect.Effect<StorageRetentionPreview, StorageRetentionError>;
     readonly latestReport: Effect.Effect<StorageCleanupReport | null>;
     readonly reports: Stream.Stream<StorageCleanupReport | null>;
     readonly drain: Effect.Effect<void>;
@@ -413,6 +423,8 @@ const make = Effect.gen(function* () {
     activityAt: storageCleanupActivityAt,
   }).pipe(Effect.provide(ForkWorktreeArtifacts.layerDefault));
   const cleanWorktreeBranches = yield* ForkWorktreeBranches.makeSweep;
+  const retention = yield* ForkToolOutputRetention.makeRetention;
+  const pruneToolOutputs = retention.sweep;
 
   // pnpm imports packages by clone or reflink when its store shares a device
   // with the worktree. Those files have one link but share blocks with the
@@ -2970,6 +2982,11 @@ const make = Effect.gen(function* () {
     sweptDeletions = deletionsAtStart;
     yield* cleanWorktreeArtifacts(serverSettings, now, entries);
     yield* cleanWorktreeBranches(serverSettings, entries);
+    const toolOutputs = yield* pruneToolOutputs(serverSettings, now, {
+      betweenPages: yield* ForkToolOutputRetention.dutyCycle(trigger === "manual" ? 1 : 9),
+      withSettings: settingsService.withSettingsSnapshot,
+      rescan: trigger === "manual",
+    });
     for (const category of [
       {
         kind: "browser-artifacts" as const,
@@ -3045,27 +3062,40 @@ const make = Effect.gen(function* () {
       counts,
       bytesFreed,
       omittedCount: Math.max(0, entries.length - REPORT_ENTRY_LIMIT),
+      ...(toolOutputs === undefined ? {} : { toolOutputs }),
     };
     yield* SubscriptionRef.set(reportRef, latestReport);
     return latestReport;
   });
   const automaticSweepQueued = yield* Ref.make(false);
   const worker = yield* makeDrainableWorker(
-    (completion: Deferred.Deferred<StorageCleanupReport, ServerSettingsError> | undefined) =>
-      (completion === undefined ? Ref.set(automaticSweepQueued, false) : Effect.void).pipe(
-        Effect.andThen(sweep(completion === undefined ? "automatic" : "manual")),
-        Effect.exit,
-        Effect.flatMap((exit) =>
-          completion === undefined
-            ? exit.pipe(
-                Effect.asVoid,
-                Effect.catchCause((cause) =>
-                  Effect.logWarning("storage cleanup failed", { cause }),
-                ),
-              )
-            : Deferred.done(completion, exit).pipe(Effect.asVoid),
-        ),
-      ),
+    (
+      completion:
+        | Deferred.Deferred<StorageCleanupReport, ServerSettingsError>
+        | undefined
+        | ForkToolOutputRetention.ClearAllJob,
+    ) =>
+      // Fork: on this worker, Clear all never meets a sweep's writes.
+      ForkToolOutputRetention.isClearAllJob(completion)
+        ? ForkToolOutputRetention.runClearAll(retention).pipe(
+            Effect.tap((report) => SubscriptionRef.set(reportRef, report)),
+            Effect.flatMap((report) => Deferred.succeed(completion.completion, report)),
+            Effect.asVoid,
+          )
+        : (completion === undefined ? Ref.set(automaticSweepQueued, false) : Effect.void).pipe(
+            Effect.andThen(sweep(completion === undefined ? "automatic" : "manual")),
+            Effect.exit,
+            Effect.flatMap((exit) =>
+              completion === undefined
+                ? exit.pipe(
+                    Effect.asVoid,
+                    Effect.catchCause((cause) =>
+                      Effect.logWarning("storage cleanup failed", { cause }),
+                    ),
+                  )
+                : Deferred.done(completion, exit).pipe(Effect.asVoid),
+            ),
+          ),
   );
   const requestSweep = Ref.getAndSet(automaticSweepQueued, true).pipe(
     Effect.flatMap((queued) => (queued ? Effect.void : worker.enqueue(undefined))),
@@ -3094,7 +3124,8 @@ const make = Effect.gen(function* () {
           Equal.equals(settings.worktreeCleanup, lastSettings.worktreeCleanup) &&
           sameProjectWorktreePolicies(settings, lastSettings) &&
           ForkWorktreeArtifacts.sameSettings(settings, lastSettings) &&
-          ForkWorktreeBranches.sameSettings(settings, lastSettings)
+          ForkWorktreeBranches.sameSettings(settings, lastSettings) &&
+          ForkToolOutputRetention.sameSettings(settings, lastSettings)
         )
           return Effect.void;
         lastSettings = settings;
@@ -3135,6 +3166,24 @@ const make = Effect.gen(function* () {
   yield* start();
   return StorageCleanup.of({
     runNow,
+    clearAllToolOutputs: Effect.gen(function* () {
+      const completion = yield* Deferred.make<StorageCleanupReport>();
+      yield* worker.enqueue({ _tag: "ForkClearAllToolOutputs", completion });
+      return yield* Deferred.await(completion);
+    }),
+    previewToolOutputRetention: Effect.fn("StorageCleanup.previewToolOutputRetention")(function* (
+      mode: StorageRetentionMode,
+    ) {
+      const settings = yield* settingsService.getSettings.pipe(
+        Effect.mapError((error) => new StorageRetentionError({ reason: error.message })),
+      );
+      return yield* ForkToolOutputRetention.previewOrFail(
+        retention,
+        mode,
+        settings,
+        yield* Clock.currentTimeMillis,
+      );
+    }),
     latestReport: SubscriptionRef.get(reportRef),
     reports: SubscriptionRef.changes(reportRef),
     drain: worker.drain,
