@@ -677,12 +677,12 @@ const make = Effect.gen(function* () {
           }),
       ),
     );
+    if (beforeSend) yield* beforeSend(prepared.attachmentId);
     if (ready) {
       yield* ready.pipe(
         Effect.tapError(() => discardUpload(scope, environmentId, prepared.attachmentId)),
       );
     }
-    if (beforeSend) yield* beforeSend(prepared.attachmentId);
     const response = yield* sendBundle(resolved, prepared.relativeUrl, bytes, mimeType).pipe(
       Effect.mapError(
         () =>
@@ -738,6 +738,7 @@ const make = Effect.gen(function* () {
     handoff: Departing,
     refusal: string,
     stopRecovering: () => void,
+    uploads: ReadonlyArray<string>,
   ) {
     const scope = scopeFor(thread);
     const id = yield* importedThreadId(crypto, {
@@ -764,9 +765,19 @@ const make = Effect.gen(function* () {
       read.failure.code === "thread_not_found" &&
       read.failure.message === `Thread ${id} is no longer available.`;
     if (!missing) return yield* fromRemote(read.failure);
-    for (const attachmentId of [handoff.sentBundle?.attachmentId, handoff.sentScratch]) {
-      if (attachmentId !== undefined)
-        yield* discardUpload(scope, handoff.environmentId, attachmentId);
+    return yield* failWithoutConsent(thread, handoff, refusal, stopRecovering, uploads);
+  });
+
+  /** Fork: an agent's move that lost consent before any import was sent: it fails here. */
+  const failWithoutConsent = Effect.fnUntraced(function* (
+    thread: OrchestrationV2AppThread,
+    handoff: Departing,
+    refusal: string,
+    stopRecovering: () => void,
+    uploads: ReadonlyArray<string>,
+  ) {
+    for (const attachmentId of uploads) {
+      yield* discardUpload(scopeFor(thread), handoff.environmentId, attachmentId);
     }
     yield* failMove(
       thread.id,
@@ -800,31 +811,53 @@ const make = Effect.gen(function* () {
     if (uncertain) recovering.set(threadId, recovery);
     const scope = scopeFor(thread);
     let replaceBundle = false;
-    // Fork: checked again right before anything is sent, since both can change meanwhile.
-    const readyToSend = Effect.gen(function* () {
-      if (handoff.confirmingImport !== true) {
-        const shell = yield* threads
-          .getThreadShell(threadId)
-          .pipe(Effect.orElseSucceed(() => null));
-        if (shell?.archivedAt != null) {
-          return yield* new ThreadHandoffError({ reason: "refused", message: UNARCHIVE_TO_MOVE });
-        }
-      }
+    // Fork: consent, full access and the archive can change at any time. Every new upload, and
+    // every import, checks them right before it goes. Without consent nothing new is sent: a
+    // move whose import may have landed only reads whether it did.
+    const uploads = new Set(
+      [handoff.sentBundle?.attachmentId, handoff.sentScratch].flatMap((id) =>
+        id === undefined ? [] : [id],
+      ),
+    );
+    let importSent = handoff.confirmingImport === true;
+    let consentGone: string | undefined;
+    let held = false;
+    const consentHolds = Effect.gen(function* () {
       const refusal = yield* consentRefusal(handoff);
-      if (refusal !== undefined) {
-        return yield* new ThreadHandoffError({ reason: "refused", message: refusal });
-      }
+      if (refusal === undefined) return;
+      consentGone = refusal;
+      return yield* new ThreadHandoffError({ reason: "refused", message: refusal });
     });
-    // Fork: without consent, a move whose import may have landed sends nothing new; it only
-    // reads whether that import is there.
-    if (handoff.confirmingImport === true) {
+    /** A thread whose shell cannot be read, or that is archived, sends nothing new. */
+    const mayUpload = Effect.gen(function* () {
+      const shell = yield* threads.getThreadShell(threadId).pipe(Effect.option);
+      if (Option.isNone(shell) || shell.value === null || shell.value.archivedAt !== null) {
+        held = true;
+        return yield* new ThreadHandoffError({ reason: "refused", message: UNARCHIVE_TO_MOVE });
+      }
+      yield* consentHolds;
+    });
+    const mayImport = consentHolds.pipe(
+      Effect.mapError(
+        (error) =>
+          new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message }),
+      ),
+    );
+    const dropUploads = Effect.suspend(() =>
+      Effect.forEach(uploads, (id) => discardUpload(scope, handoff.environmentId, id), {
+        discard: true,
+      }),
+    );
+    if (importSent) {
       const refusal = yield* consentRefusal(handoff);
       if (refusal !== undefined) {
-        return yield* reconcileWithoutConsent(thread, handoff, refusal, stopRecovering);
+        return yield* reconcileWithoutConsent(thread, handoff, refusal, stopRecovering, [
+          ...uploads,
+        ]);
       }
     }
     const attempt = Effect.gen(function* () {
-      yield* readyToSend;
+      if (!importSent) yield* mayUpload;
       const projectId =
         handoff.sentScratch !== undefined
           ? undefined
@@ -905,6 +938,7 @@ const make = Effect.gen(function* () {
             message: "The No project folder is unavailable.",
           });
         }
+        yield* mayUpload;
         const archive = yield* HandoffScratch.pack(
           project.workspaceRoot,
           thread.worktreePath,
@@ -927,8 +961,8 @@ const make = Effect.gen(function* () {
                   { ...handoff, confirmingImport: true, sentScratch },
                   `replace-scratch:${sentScratch}`,
                 ).pipe(Effect.uninterruptible),
-          readyToSend,
-        );
+          mayUpload,
+        ).pipe(Effect.tap((attachmentId) => Effect.sync(() => uploads.add(attachmentId))));
       });
       if (projectId === undefined && scratch === undefined) {
         scratch = yield* uploadScratch;
@@ -939,8 +973,10 @@ const make = Effect.gen(function* () {
           message: "The checkout for this move is unavailable.",
         });
       }
+      const packs = !(projectId === undefined || cwd === undefined || saved || recovery.upload);
+      if (packs) yield* mayUpload;
       const packed =
-        projectId === undefined || cwd === undefined || saved || recovery.upload
+        !packs || cwd === undefined
           ? undefined
           : yield* git
               .pack({
@@ -963,8 +999,9 @@ const make = Effect.gen(function* () {
           handoff.environmentId,
           packed,
           undefined,
-          readyToSend,
+          mayUpload,
         );
+        uploads.add(attachmentId);
         const { branch, tip, snapshot, extras, lfs } = packed;
         recovery.upload = { bundle: { attachmentId, branch, tip, snapshot }, extras, lfs };
       }
@@ -1027,12 +1064,16 @@ const make = Effect.gen(function* () {
           readonly pinnedAt?: string;
         },
       ) =>
-        Effect.suspend(() =>
-          forwarding.call(
-            scope,
-            ProjectToolkit.tools.t3_thread_import,
-            handoff.environmentId,
-            scratch === undefined ? args : { ...args, scratch },
+        mayImport.pipe(
+          Effect.andThen(
+            Effect.suspend(() =>
+              forwarding.call(
+                scope,
+                ProjectToolkit.tools.t3_thread_import,
+                handoff.environmentId,
+                scratch === undefined ? args : { ...args, scratch },
+              ),
+            ),
           ),
         );
       // An older peer may refuse these: the thread then lands ungrouped, unsettled or unpinned.
@@ -1102,16 +1143,8 @@ const make = Effect.gen(function* () {
       );
       // Persist the fence before sending an import whose reply may be lost.
       if (handoff.confirmingImport !== true) {
-        // Fork: nothing will import what was just sent.
-        yield* readyToSend.pipe(
-          Effect.tapError(() =>
-            Effect.forEach(
-              [bundle?.attachmentId, scratch].flatMap((id) => (id === undefined ? [] : [id])),
-              (attachmentId) => discardUpload(scope, handoff.environmentId, attachmentId),
-              { discard: true },
-            ),
-          ),
-        );
+        // Fork: a refusal here, or of the step itself, means nothing will import these uploads.
+        yield* mayUpload.pipe(Effect.tapError(() => dropUploads));
         yield* setHandoff(
           threadId,
           "departing",
@@ -1124,7 +1157,20 @@ const make = Effect.gen(function* () {
           // Fork: a refusal of this command is durable, so a later attempt needs its own id.
           `confirming-import:${(yield* random.uuidV4()).replaceAll("-", "")}`,
         ).pipe(
-          Effect.tap(() => Effect.sync(() => recovering.set(threadId, recovery))),
+          Effect.tap(() =>
+            Effect.sync(() => {
+              importSent = true;
+              recovering.set(threadId, recovery);
+            }),
+          ),
+          Effect.tapError(() =>
+            dropUploads.pipe(
+              Effect.andThen(threads.getThreadShell(threadId).pipe(Effect.option)),
+              Effect.map((shell) => {
+                held = Option.isNone(shell) || shell.value?.archivedAt != null;
+              }),
+            ),
+          ),
           Effect.uninterruptible,
         );
       }
@@ -1193,14 +1239,19 @@ const make = Effect.gen(function* () {
     }).pipe(Effect.scoped, Effect.result);
     let result = yield* attempt;
     // Replace once per sweep. On the initial send the next sweep must read the persisted fence.
-    if (replaceBundle && handoff.confirmingImport) {
+    if (replaceBundle && handoff.confirmingImport && consentGone === undefined && !held) {
       result = yield* attempt;
     }
     if (result._tag === "Failure") {
+      // Fork: consent went while the move ran. Nothing new was sent; read what landed.
+      if (consentGone !== undefined) {
+        return yield* importSent
+          ? reconcileWithoutConsent(thread, handoff, consentGone, stopRecovering, [...uploads])
+          : failWithoutConsent(thread, handoff, consentGone, stopRecovering, [...uploads]);
+      }
       if (uncertain) return yield* result.failure;
-      // Fork: nothing was sent while the thread is archived; its move resumes once unarchived.
-      const now = yield* threads.getThreadShell(threadId).pipe(Effect.orElseSucceed(() => null));
-      if (now?.archivedAt != null) return yield* result.failure;
+      // Fork: an archived thread sends nothing; its move resumes once unarchived.
+      if (held) return yield* result.failure;
       yield* failMove(
         threadId,
         "departing",
