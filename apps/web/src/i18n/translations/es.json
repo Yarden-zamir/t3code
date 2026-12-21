@@ -21071,6 +21071,7 @@
   "6a2ed7324e54b268": "almacenamiento base de datos disco tamaño historial retención acortar comando herramienta salida imágenes vista previa días",
   "b1108819b667817d": "almacenamiento base de datos disco tamaño historial retención eliminar vaciar comando herramienta salida días",
   "180f0e78e652168b": "Vaciar toda la salida anterior de herramientas",
+  "f2604e820f98107e": "Retención de salidas de herramientas",
   "8466347497d21871": "almacenamiento base de datos disco tamaño historial eliminar vaciar toda salida anterior herramientas ahora",
   "eef5f3d7b67a2365": "almacenamiento base de datos uso historial registros retención días ilimitado",
   "d0e96f3fe761fab8": "Endpoint de API personalizado",
@@ -21144,6 +21145,14 @@
   "c57cf74f4032f4ac": "Definido en el entorno",
   "ddc3377ea8cd893d": "Valor predeterminado integrado",
   "1ae0f59f32d82ff4": "Restablecer al valor predeterminado",
+  "9aafb374b5174eee": [
+    ["shortened"],
+    " acortadas, ",
+    ["cleared"],
+    " vaciadas, ",
+    ["size"],
+    " eliminados de la base de datos."
+  ],
   "2275c11955885196": "Selecciona un proyecto para elegir uno de sus checkouts.",
   "ccc2752d7196d198": "Este entorno ya no está disponible.",
   "5145e5f0cbd6a98b": "Este checkout ya no está disponible en el proyecto y entorno seleccionados.",
@@ -24176,19 +24185,19 @@
   "13acb08a8bcab6e2": "Reemplaza ahora la salida de cada comando y llamada de herramienta terminados por una nota breve, sin importar las edades de arriba. El trabajo en curso, los mensajes y los resultados de herramientas se conservan.",
   "b3267ee35994bed5": "Vaciando…",
   "b9cceaf680f009a3": "Vaciar todo…",
-  "99a0bb6178c0dc06": [
-    "Up to ",
+  "899548b926a79cd8": [
     ["outputs"],
-    " tool outputs from ",
+    " salidas de herramientas de ",
     ["runs"],
-    " finished turns, about ",
+    " turnos terminados, unos ",
     ["size"],
     "."
   ],
-  "91e94eb9b786afaf": [["active"], " running turns keep theirs."],
+  "91e94eb9b786afaf": [["active"], " turnos en curso conservan la suya."],
   "1a8d2cd9e2677d09": "¿Vaciar toda la salida anterior de herramientas?",
-  "06be3a91eec2efeb": "Cada comando y llamada de herramienta terminados conserva una nota breve en lugar de su salida. No se puede deshacer. Los turnos en curso, los mensajes y los resultados de herramientas se conservan. El archivo de la base de datos se reduce tras la compactación.",
+  "6a45198d95f9b05f": "Cada comando y llamada de herramienta terminados conserva una nota breve en lugar de su salida. No se puede deshacer. Las salidas de 200 caracteres o menos, los turnos en curso, los mensajes y los resultados de herramientas se conservan. El archivo de la base de datos se reduce tras la compactación.",
   "edac15c19b8753fe": "Contando…",
+  "2f4af8103b7dfae6": "No hay nada que vaciar.",
   "7f485d3cbfd284c9": "Vaciar todo",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [

@@ -42,7 +42,12 @@ import * as KitshnConnection from "./KitshnConnection.ts";
 import { settingChangeProblem } from "./kitshnSettingRules.ts";
 import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import * as StorageCleanup from "../../storageCleanup.ts";
-import { runStorageRetention, storageRetentionStatus } from "../storageRetentionOps.ts";
+import {
+  lockedSettingProblem,
+  previewStorageRetention,
+  runStorageRetention,
+  storageRetentionStatus,
+} from "../storageRetentionOps.ts";
 
 /** The switch that keeps this server off kitshn. */
 const KITSHN_SWITCH_ENV = "T3CODE_KITSHN";
@@ -305,6 +310,8 @@ const make = Effect.gen(function* () {
   const environment = yield* ServerEnvironment.ServerEnvironment;
   const config = yield* ServerConfig.ServerConfig;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
+  // The server and its tests provide it; kitshn checks a locked setting against it up front.
+  const policy = Option.getOrUndefined(yield* Effect.serviceOption(ManagedPolicy.ManagedPolicy));
   const path = yield* Path.Path;
   const serviceScope = yield* Effect.scope;
   const env = yield* HostProcess.Environment;
@@ -363,7 +370,6 @@ const make = Effect.gen(function* () {
     if (Option.isNone(cleanup)) {
       return { ok: false, error: "Storage cleanup is not running on this server." } as const;
     }
-    const policy = Option.getOrUndefined(yield* Effect.serviceOption(ManagedPolicy.ManagedPolicy));
     if (op === STORAGE_RETENTION_STATUS_OP) {
       const status = decodeStorageRetentionStatusInput(input);
       if (Option.isNone(status)) return { ok: false, error: STORAGE_RETENTION_USAGE } as const;
@@ -386,13 +392,16 @@ const make = Effect.gen(function* () {
         data: {
           ran: false,
           note: 'Nothing ran. Read the preview, then send the same input with "confirm": true.',
-          preview: yield* cleanup.value.previewToolOutputRetention(run.value.mode),
+          preview: yield* previewStorageRetention(cleanup.value, policy, run.value.mode),
         },
       } as const;
     }
     return {
       ok: true,
-      data: { ran: true, report: yield* runStorageRetention(cleanup.value, run.value.mode) },
+      data: {
+        ran: true,
+        report: yield* runStorageRetention(cleanup.value, policy, run.value.mode),
+      },
     } as const;
   });
 
@@ -632,7 +641,10 @@ const make = Effect.gen(function* () {
       }
       const { scope, key } = input.value;
       const current = settingsPart((yield* SubscriptionRef.get(pluginState))?.value.settings);
-      const problem = settingChangeProblem(input.value, current[scope]);
+      // The policy check comes first, so a locked key never reaches the machine part.
+      const problem =
+        (scope === "server" ? lockedSettingProblem(policy, key) : null) ??
+        settingChangeProblem(input.value, current[scope]);
       if (problem !== null) {
         return yield* live.answerOp(event.id, { ok: false, error: problem });
       }

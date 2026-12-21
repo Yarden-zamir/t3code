@@ -4,6 +4,7 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   type BackgroundNetworkOverrides,
   EnvironmentId,
+  type ManagedPolicyDocument,
   ServerSettings as ServerSettingsSchema,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -57,6 +58,7 @@ const buildProvider = Effect.fn(function* (options: {
   readonly kitshnMcpOAuthAddress?: boolean;
   /** The environment descriptor; a fixed one by default. */
   readonly descriptor?: ServerEnvironment.ServerEnvironment["Service"]["getDescriptor"];
+  readonly policy?: ManagedPolicyDocument;
 }) {
   const config = yield* ServerConfig.ServerConfig;
   const settings = Context.get(
@@ -81,7 +83,7 @@ const buildProvider = Effect.fn(function* (options: {
         Layer.mergeAll(
           Layer.succeed(KitshnConnection.KitshnConnection, connection),
           Layer.succeed(ServerSettings.ServerSettingsService, settings),
-          ManagedPolicy.layerTest(),
+          ManagedPolicy.layerTest(options.policy),
           Layer.succeed(ServerConfig.ServerConfig, { ...config, devUrl: undefined, port: 4321 }),
           Layer.mock(ForkUpdates.ForkUpdates)({ available: false }),
           Layer.mock(MachineHost.MachineHost)({
@@ -640,6 +642,7 @@ describe("siteHostname", () => {
         estimatedBytes: 9000,
         finishedRuns: 2,
         activeRuns: 1,
+        alsoRuns: [],
       } as const;
       const report = {
         trigger: "manual",
@@ -717,6 +720,71 @@ describe("siteHostname", () => {
       expect(byId["bad"]).toMatchObject({ ok: false });
       // Only the confirmed call ran, and it ran Clear all.
       expect(runs).toEqual(["clear-all"]);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.live("t3.set_setting refuses a key that the managed policy locks, before storing it", () =>
+    Effect.gen(function* () {
+      const card = { cardId: "card-1" };
+      const ops = {
+        locked: { ...card, scope: "server", key: "toolOutputClearAfterDays", value: null },
+        free: { ...card, scope: "server", key: "toolOutputTruncateAfterDays", value: 30 },
+      };
+      const answers: Array<FakeDaemonLine> = [];
+      const stored: Array<unknown> = [];
+      const results = yield* Deferred.make<ReadonlyArray<FakeDaemonLine>>();
+      const caller = { leafId: "leaf-1", verifier: "place", externalId: "place-self/t3:thread-1" };
+      const daemon = yield* fakeDaemon((line, reply) => {
+        switch (line.type) {
+          case "register":
+            reply({
+              type: "state",
+              blob: { appCardId: "card-1", settings: null, updateChannel: "nightly" },
+              rev: "1",
+              scope: "machine",
+            });
+            reply({ type: "reply", id: line.id, ok: true, data: TEST_REGISTERED });
+            void daemon.socket.then((socket) => {
+              for (const [id, input] of Object.entries(ops)) {
+                socket.write(
+                  `${JSON.stringify({ type: "op", id, op: "t3.set_setting", cardId: "card-1", caller, input })}\n`,
+                );
+              }
+            });
+            return true;
+          case "state-set":
+            stored.push(line["blob"]);
+            reply({ type: "reply", id: line.id, ok: true, data: { rev: "2" } });
+            return true;
+          case "result":
+            answers.push(line);
+            if (answers.length === Object.keys(ops).length) {
+              Deferred.doneUnsafe(results, Effect.succeed(answers));
+            }
+            return true;
+          default:
+            return line.type === "call-op" || line.type === "expose";
+        }
+      });
+      const { provider } = yield* buildProvider({
+        socket: daemon.path,
+        blockBackgroundNetwork: false,
+        policy: {
+          schemaVersion: 1,
+          organization: "Example Corp",
+          settings: { toolOutputClearAfterDays: { value: 180, locked: true } },
+        },
+      });
+      yield* Effect.forkScoped(provider.run);
+      const byId = Object.fromEntries(
+        (yield* Deferred.await(results)).map((line) => [line.id, line]),
+      );
+      expect(byId["locked"]).toMatchObject({ ok: false });
+      expect(String(byId["locked"]?.["error"])).toContain("locked by Example Corp");
+      expect(byId["free"]).toMatchObject({ ok: true });
+      // Only the unlocked key reached the machine part.
+      expect(JSON.stringify(stored)).not.toContain("toolOutputClearAfterDays");
+      expect(JSON.stringify(stored)).toContain("toolOutputTruncateAfterDays");
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 });

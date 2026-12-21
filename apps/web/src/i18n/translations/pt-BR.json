@@ -21110,6 +21110,7 @@
   "6a2ed7324e54b268": "armazenamento banco de dados disco tamanho histórico retenção encurtar comando ferramenta saída imagens prévia dias",
   "b1108819b667817d": "armazenamento banco de dados disco tamanho histórico retenção excluir limpar comando ferramenta saída dias",
   "180f0e78e652168b": "Limpar todas as saídas antigas de ferramentas",
+  "f2604e820f98107e": "Retenção de saídas de ferramentas",
   "8466347497d21871": "armazenamento banco de dados disco tamanho histórico excluir limpar todas saídas antigas ferramentas agora",
   "eef5f3d7b67a2365": "armazenamento banco de dados uso histórico registros retenção dias ilimitado",
   "d0e96f3fe761fab8": "Endpoint de API personalizado",
@@ -21183,6 +21184,14 @@
   "c57cf74f4032f4ac": "Definido no ambiente",
   "ddc3377ea8cd893d": "Padrão integrado",
   "1ae0f59f32d82ff4": "Redefinir para o padrão",
+  "9aafb374b5174eee": [
+    ["shortened"],
+    " encurtadas, ",
+    ["cleared"],
+    " limpas, ",
+    ["size"],
+    " removidos do banco de dados."
+  ],
   "2275c11955885196": "Selecione um projeto para escolher um dos checkouts dele.",
   "ccc2752d7196d198": "Este ambiente não está mais disponível.",
   "5145e5f0cbd6a98b": "Este checkout não está mais disponível no projeto e no ambiente selecionados.",
@@ -24185,19 +24194,19 @@
   "13acb08a8bcab6e2": "Substitui agora a saída de cada comando e chamada de ferramenta concluídos por uma nota curta, independentemente das idades acima. Trabalho em andamento, mensagens e resultados de ferramentas são mantidos.",
   "b3267ee35994bed5": "Limpando…",
   "b9cceaf680f009a3": "Limpar tudo…",
-  "99a0bb6178c0dc06": [
-    "Up to ",
+  "899548b926a79cd8": [
     ["outputs"],
-    " tool outputs from ",
+    " saídas de ferramentas de ",
     ["runs"],
-    " finished turns, about ",
+    " turnos concluídos, cerca de ",
     ["size"],
     "."
   ],
-  "91e94eb9b786afaf": [["active"], " running turns keep theirs."],
+  "91e94eb9b786afaf": [["active"], " turnos em andamento mantêm as suas."],
   "1a8d2cd9e2677d09": "Limpar todas as saídas antigas de ferramentas?",
-  "06be3a91eec2efeb": "Cada comando e chamada de ferramenta concluídos mantêm uma nota curta no lugar da saída. Isso não pode ser desfeito. Turnos em andamento, mensagens e resultados de ferramentas são mantidos. O arquivo do banco de dados diminui após a compactação.",
+  "6a45198d95f9b05f": "Cada comando e chamada de ferramenta concluídos mantêm uma nota curta no lugar da saída. Isso não pode ser desfeito. Saídas de 200 caracteres ou menos, turnos em andamento, mensagens e resultados de ferramentas são mantidos. O arquivo do banco de dados diminui após a compactação.",
   "edac15c19b8753fe": "Contando…",
+  "2f4af8103b7dfae6": "Nada para limpar.",
   "7f485d3cbfd284c9": "Limpar tudo",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [

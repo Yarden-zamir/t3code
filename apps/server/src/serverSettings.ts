@@ -661,6 +661,19 @@ function readInstanceBinaryPaths(file: unknown): unknown {
  * A settings file as the server reads it: its settings, or the defaults when the file or its
  * legacy fields are rejected, with the cause. Pure, so the CLI reads files as the server does.
  */
+/**
+ * Fork: history retention deletes stored output, so it waits while settings.json does not decode,
+ * even under a managed policy that locks an age: the file may hold the owner's choice to keep it.
+ */
+function withoutUnreadableFileRetention(
+  settings: ServerSettings,
+  unreadable: boolean,
+): ServerSettings {
+  return unreadable
+    ? { ...settings, toolOutputTruncateAfterDays: null, toolOutputClearAfterDays: null }
+    : settings;
+}
+
 function decodeSettingsFile(
   fileText: string,
   managed: ManagedPolicy.ManagedPolicy["Service"]["settings"],
@@ -1000,11 +1013,16 @@ const make = Effect.gen(function* () {
     providers: managedProviders,
     summary: managedPolicy,
   } = yield* ManagedPolicy.ManagedPolicy;
+  // Fork: true while settings.json does not decode; see `withoutUnreadableFileRetention`.
+  let settingsFileUnreadable = false;
   // Locks are laid over every settings value that leaves this service, never persisted.
   const toEffective = (settings: ServerSettings) =>
-    resolveTextGenerationProvider(
-      managedProviders.applyLimits(managed.applyLocks(settings)),
-      managedProviders.isDriverAllowed,
+    withoutUnreadableFileRetention(
+      resolveTextGenerationProvider(
+        managedProviders.applyLimits(managed.applyLocks(settings)),
+        managedProviders.isDriverAllowed,
+      ),
+      settingsFileUnreadable,
     );
   const writeSemaphore = yield* Semaphore.make(1);
   const cacheKey = "settings" as const;
@@ -1153,6 +1171,7 @@ const make = Effect.gen(function* () {
 
     // A file that failed to decode must stay on disk for the user to repair.
     const settingsFileTrusted = Option.isNone(parseFailure);
+    settingsFileUnreadable = !settingsFileTrusted;
     const readProviderHistory = sql<{
       readonly providerName: string;
       readonly providerInstanceId: string | null;

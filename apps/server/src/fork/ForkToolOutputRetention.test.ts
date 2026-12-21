@@ -693,13 +693,15 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))(
             { ...preview, estimatedBytes: undefined },
             {
               mode: "clear-all",
-              outputs: 1,
+              // Exactly what the run clears: the long command and the long ci_rerun result.
+              outputs: 2,
               estimatedBytes: undefined,
               finishedRuns: 1,
               activeRuns: 1,
+              alsoRuns: [],
             },
           );
-          assert.isAbove(preview.estimatedBytes, LONG_OUTPUT.length - 2_000);
+          assert.isAbove(preview.estimatedBytes, LONG_OUTPUT.length);
           // The configured ages reach nothing this young.
           assert.strictEqual(
             (yield* retention.preview("configured", settings(14, 90), NOW)).outputs,
@@ -727,6 +729,123 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))(
           assert.lengthOf(marks, 0);
           assert.strictEqual((yield* retention.clearAll(NOW)).cleared, 0);
         }),
+    );
+  },
+);
+
+it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))(
+  "ForkToolOutputRetention round 3",
+  (it) => {
+    it.effect("previews exactly what clear all clears, and nothing once it is cleared", () =>
+      Effect.gen(function* () {
+        yield* runMigrations();
+        yield* insertRun("run-q", 1, "completed", daysAgo(1));
+        // 800 characters of output under a 5 KB input: its row is large either way.
+        yield* insertItem("q-medium", "run-q", {
+          type: "command_execution",
+          input: "i".repeat(5_000),
+          output: MEDIUM_OUTPUT,
+        });
+        yield* insertItem("q-short", "run-q", commandItem("s".repeat(200)));
+        const retention = yield* makeRetention;
+        const before = yield* retention.preview("clear-all", settings(null, null), NOW);
+        assert.strictEqual(before.outputs, 1);
+        assert.isAtLeast(before.estimatedBytes, MEDIUM_OUTPUT.length - 100);
+        assert.strictEqual((yield* retention.clearAll(NOW)).cleared, 1);
+        assert.strictEqual(
+          (yield* retention.preview("clear-all", settings(null, null), NOW)).outputs,
+          0,
+        );
+      }),
+    );
+
+    it.effect("previews Delete now with its rescan and the other cleanup it runs", () =>
+      Effect.gen(function* () {
+        yield* insertRun("run-r", 2, "completed", daysAgo(30));
+        yield* insertItem("r-command", "run-r", commandItem(LONG_OUTPUT));
+        const retention = yield* makeRetention;
+        const configured = {
+          ...settings(14, 90),
+          storageCleanup: { ...DEFAULT_SERVER_SETTINGS.storageCleanup, logsAfterDays: 30 },
+          worktreeArtifactsAfterDays: 14,
+        };
+        yield* retention.sweep(configured, NOW);
+        // An imported run behind the mark: a configured run (Delete now) rescans and reaches it.
+        yield* insertRun("run-s", 3, "completed", daysAgo(60));
+        yield* insertItem("s-command", "run-s", commandItem(LONG_OUTPUT));
+        const preview = yield* retention.preview("configured", configured, NOW + DAY_MS);
+        assert.strictEqual(preview.outputs, 1);
+        assert.deepStrictEqual(preview.alsoRuns, ["worktree-artifacts", "rotated-logs"]);
+        assert.strictEqual(
+          (yield* retention.sweep(configured, NOW + DAY_MS, { rescan: true }))?.truncated,
+          1,
+        );
+        assert.strictEqual(
+          (yield* retention.preview("configured", configured, NOW + DAY_MS)).outputs,
+          0,
+        );
+      }),
+    );
+
+    it.effect("a stage that was off rescans what arrived while it was off", () =>
+      Effect.gen(function* () {
+        const sweep = yield* makeSweep;
+        yield* insertRun("run-t", 4, "completed", daysAgo(120));
+        yield* insertItem("t-command", "run-t", commandItem(MEDIUM_OUTPUT));
+        yield* sweep(settings(14, 90), NOW);
+        // A run arrives behind both marks; then only shortening runs, with a rescan.
+        yield* insertRun("run-u", 5, "completed", daysAgo(150));
+        yield* insertItem("u-command", "run-u", commandItem(MEDIUM_OUTPUT));
+        yield* sweep(settings(14, null), NOW + DAY_MS, { rescan: true });
+        assert.strictEqual(outputOf(yield* readItems, "u-command"), MEDIUM_OUTPUT);
+        // Clearing turns on again; its own rescan still reaches the import.
+        assert.strictEqual(
+          (yield* sweep(settings(14, 90), NOW + 2 * DAY_MS, { rescan: true }))?.cleared,
+          1,
+        );
+        assert.strictEqual(outputOf(yield* readItems, "u-command"), CLEARED_OUTPUT_NOTE);
+      }),
+    );
+
+    it.effect("keeps a failure that compaction cannot read", () =>
+      Effect.gen(function* () {
+        yield* insertRun("run-v", 6, "completed", daysAgo(120));
+        const checks = Array.from({ length: 101 }, (_, n) => ({
+          name: `check-${n}`,
+          rerun: false,
+          reason: "not rerunnable",
+        }));
+        const before = { structuredContent: { checks } };
+        yield* insertItem("v-rerun", "run-v", {
+          type: "dynamic_tool",
+          toolName: "mcp__t3-code__ci_rerun",
+          input: {},
+          output: before,
+        });
+        yield* (yield* makeSweep)(settings(null, 90), NOW, { rescan: true });
+        const after = outputOf(yield* readItems, "v-rerun");
+        assert.include(JSON.stringify(after), CLEARED_OUTPUT_NOTE);
+        assert.isTrue(compactDynamicToolOutput(after, "mcp__t3-code__ci_rerun")?.isError);
+      }),
+    );
+
+    it.effect("keeps a long OSC string whole", () =>
+      Effect.gen(function* () {
+        yield* insertRun("run-w", 7, "completed", daysAgo(30));
+        const osc = `\u001b]8;;https://example.com/${"p".repeat(70_000)}\u0007`;
+        yield* insertItem(
+          "w-osc",
+          "run-w",
+          commandItem(`start ${osc}visible tail ${"t".repeat(900)}`),
+        );
+        yield* (yield* makeSweep)(settings(14, null), NOW, { rescan: true });
+        const preview = outputOf(yield* readItems, "w-osc");
+        assert.isTrue(isShortened(preview));
+        if (typeof preview === "string") {
+          assert.notInclude(preview, "\u001b]8;;");
+          assert.include(preview, "visible tail");
+        }
+      }),
     );
   },
 );

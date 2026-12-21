@@ -21148,6 +21148,7 @@
   "6a2ed7324e54b268": "speicher datenbank festplatte größe verlauf aufbewahrung kürzen befehl tool ausgabe bilder vorschau tage",
   "b1108819b667817d": "speicher datenbank festplatte größe verlauf aufbewahrung löschen leeren befehl tool ausgabe tage",
   "180f0e78e652168b": "Alle bisherigen Tool-Ausgaben leeren",
+  "f2604e820f98107e": "Aufbewahrung der Tool-Ausgaben",
   "8466347497d21871": "speicher datenbank festplatte größe verlauf löschen leeren alle bisherigen tool ausgaben jetzt",
   "eef5f3d7b67a2365": "speicher datenbank nutzung verlauf daten aufbewahrung tage unbegrenzt",
   "d0e96f3fe761fab8": "Eigener API-Endpunkt",
@@ -21221,6 +21222,14 @@
   "c57cf74f4032f4ac": "In der Umgebung festgelegt",
   "ddc3377ea8cd893d": "Integrierter Standard",
   "1ae0f59f32d82ff4": "Auf Standard zurücksetzen",
+  "9aafb374b5174eee": [
+    ["shortened"],
+    " gekürzt, ",
+    ["cleared"],
+    " geleert, ",
+    ["size"],
+    " aus der Datenbank entfernt."
+  ],
   "2275c11955885196": "Wähle ein Projekt, um einen seiner Checkouts auszuwählen.",
   "ccc2752d7196d198": "Diese Umgebung ist nicht mehr verfügbar.",
   "5145e5f0cbd6a98b": "Dieser Checkout ist im ausgewählten Projekt und in der ausgewählten Umgebung nicht mehr verfügbar.",
@@ -24229,19 +24238,19 @@
   "13acb08a8bcab6e2": "Ersetzt die Ausgabe jedes beendeten Befehls und Tool-Aufrufs jetzt durch einen kurzen Hinweis, unabhängig von den Altersgrenzen oben. Laufende Arbeit, Nachrichten und Tool-Ergebnisse bleiben.",
   "b3267ee35994bed5": "Wird geleert…",
   "b9cceaf680f009a3": "Alle leeren…",
-  "99a0bb6178c0dc06": [
-    "Up to ",
+  "899548b926a79cd8": [
     ["outputs"],
-    " tool outputs from ",
+    " Tool-Ausgaben aus ",
     ["runs"],
-    " finished turns, about ",
+    " beendeten Turns, etwa ",
     ["size"],
     "."
   ],
-  "91e94eb9b786afaf": [["active"], " running turns keep theirs."],
+  "91e94eb9b786afaf": [["active"], " laufende Turns behalten ihre."],
   "1a8d2cd9e2677d09": "Alle bisherigen Tool-Ausgaben leeren?",
-  "06be3a91eec2efeb": "Jeder beendete Befehl und Tool-Aufruf behält statt seiner Ausgabe einen kurzen Hinweis. Das lässt sich nicht rückgängig machen. Laufende Turns, Nachrichten und Tool-Ergebnisse bleiben. Die Datenbankdatei schrumpft nach der Komprimierung.",
+  "6a45198d95f9b05f": "Jeder beendete Befehl und Tool-Aufruf behält statt seiner Ausgabe einen kurzen Hinweis. Das lässt sich nicht rückgängig machen. Ausgaben bis 200 Zeichen, laufende Turns, Nachrichten und Tool-Ergebnisse bleiben. Die Datenbankdatei schrumpft nach der Komprimierung.",
   "edac15c19b8753fe": "Wird gezählt…",
+  "2f4af8103b7dfae6": "Nichts zu leeren.",
   "7f485d3cbfd284c9": "Alle leeren",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [

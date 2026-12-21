@@ -21190,6 +21190,7 @@
   "6a2ed7324e54b268": "stockage base de données disque taille historique conservation raccourcir commande outil sortie images aperçu jours",
   "b1108819b667817d": "stockage base de données disque taille historique conservation supprimer effacer commande outil sortie jours",
   "180f0e78e652168b": "Effacer toutes les anciennes sorties d’outils",
+  "f2604e820f98107e": "Conservation des sorties d’outils",
   "8466347497d21871": "stockage base de données disque taille historique supprimer effacer toutes anciennes sorties outils maintenant",
   "eef5f3d7b67a2365": "stockage base de données utilisation historique données conservation jours illimité",
   "d0e96f3fe761fab8": "API personnalisée",
@@ -21267,6 +21268,14 @@
   "c57cf74f4032f4ac": "Défini sur l’environnement",
   "ddc3377ea8cd893d": "Valeur intégrée par défaut",
   "1ae0f59f32d82ff4": "Rétablir la valeur par défaut",
+  "9aafb374b5174eee": [
+    ["shortened"],
+    " raccourcies, ",
+    ["cleared"],
+    " effacées, ",
+    ["size"],
+    " retirés de la base de données."
+  ],
   "2275c11955885196": "Sélectionnez un projet pour choisir l’un de ses checkouts.",
   "ccc2752d7196d198": "Cet environnement n’est plus disponible.",
   "5145e5f0cbd6a98b": "Ce checkout n’est plus disponible dans le projet et l’environnement sélectionnés.",
@@ -24276,19 +24285,19 @@
   "13acb08a8bcab6e2": "Remplace maintenant la sortie de chaque commande et appel d’outil terminés par une courte note, quels que soient les âges ci-dessus. Le travail en cours, les messages et les résultats des outils restent.",
   "b3267ee35994bed5": "Effacement…",
   "b9cceaf680f009a3": "Tout effacer…",
-  "99a0bb6178c0dc06": [
-    "Up to ",
+  "899548b926a79cd8": [
     ["outputs"],
-    " tool outputs from ",
+    " sorties d’outils de ",
     ["runs"],
-    " finished turns, about ",
+    " tours terminés, environ ",
     ["size"],
     "."
   ],
-  "91e94eb9b786afaf": [["active"], " running turns keep theirs."],
+  "91e94eb9b786afaf": [["active"], " tours en cours gardent la leur."],
   "1a8d2cd9e2677d09": "Effacer toutes les anciennes sorties d’outils ?",
-  "06be3a91eec2efeb": "Chaque commande et appel d’outil terminés gardent une courte note à la place de leur sortie. Cette action est irréversible. Les tours en cours, les messages et les résultats des outils restent. Le fichier de base de données diminue après compactage.",
+  "6a45198d95f9b05f": "Chaque commande et appel d’outil terminés gardent une courte note à la place de leur sortie. Cette action est irréversible. Les sorties de 200 caractères ou moins, les tours en cours, les messages et les résultats des outils restent. Le fichier de base de données diminue après compactage.",
   "edac15c19b8753fe": "Comptage…",
+  "2f4af8103b7dfae6": "Rien à effacer.",
   "7f485d3cbfd284c9": "Tout effacer",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [

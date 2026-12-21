@@ -4,8 +4,11 @@ import {
   type StorageCleanupReport,
   StorageRetentionError,
   type StorageRetentionMode,
+  type StorageCleanupScope,
   type StorageRetentionPreview,
+  type WorktreeCleanupRules,
 } from "@t3tools/contracts";
+import { resolveWorktreeCleanup } from "@t3tools/shared/projectSettings";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { commandIndicatesFailure, compactDynamicToolOutput } from "@t3tools/shared/toolOutput";
 import * as Clock from "effect/Clock";
@@ -36,16 +39,16 @@ export const CLEARED_OUTPUT_NOTE = "Output cleared by storage retention.";
 const RUN_PAGE_SIZE = 20;
 export const TRUNCATED_THROUGH = "fork-tool-output-truncated-through";
 export const CLEARED_THROUGH = "fork-tool-output-cleared-through";
-const RESCANNED_AT = "fork-tool-output-rescanned-at";
+/** Each stage keeps its own rescan mark, so a stage that was off still rescans when turned on. */
+const rescanMarkName = (markName: string) => `${markName}:rescanned`;
 // The marks skip items that settle after their run, and runs imported with an old end time. A
 // rescan reads runs inserted since the previous rescan began, and items changed since then.
 const RESCAN_INTERVAL_MS = 7 * DAY_MS;
 // Room for item times that a provider stamps a little behind the server clock.
 const RESCAN_CLOCK_MARGIN_MS = DAY_MS;
 const ESCAPE = "\u001b";
-// A cleared output keeps about this much of its row (ids, input, the note); a preview counts the rest.
-const PREVIEW_CLEARED_BYTES = 2_048;
-const STRING_TERMINATOR_SCAN_LIMIT = 65_536;
+// The kept head, tail and the line between them of a shortened output.
+const SHORTENED_OUTPUT_CHARS = PREVIEW_HEAD_CHARS + PREVIEW_TAIL_CHARS + 60;
 /** Marks an output this module rewrote that kept the outcome fields clients summarize. */
 const RETAINED_OUTPUT_KEY = "storageRetention";
 
@@ -103,8 +106,7 @@ function escapeEnd(text: string, start: number): number {
   }
   if (kind === "]" || kind === "P" || kind === "_" || kind === "^") {
     // OSC and other strings (hyperlinks, titles) end with BEL or ESC \.
-    const limit = Math.min(text.length, start + STRING_TERMINATOR_SCAN_LIMIT);
-    for (let index = start + 2; index < limit; index += 1) {
+    for (let index = start + 2; index < text.length; index += 1) {
       if (text.charCodeAt(index) === 0x07) return index + 1;
       if (text[index] === ESCAPE && text[index + 1] === "\\") return index + 2;
     }
@@ -160,6 +162,16 @@ function previewText(text: string): string {
   return `${head}\n\n… ${removed.toLocaleString("en-US")} characters removed by storage retention …\n\n${tail}`;
 }
 
+const OUTCOME_FIELDS = ["checks", "guides", "created", "state"] as const;
+const hasOutcomeFields = (compact: object) => OUTCOME_FIELDS.some((key) => key in compact);
+// The failure signals of `compactDynamicToolOutput` and the tool summaries, in raw JSON text.
+const FAILURE_TEXT =
+  /"(?:isError|is_error)"\s*:\s*true|"rerun"\s*:\s*false|"outcome"\s*:\s*"failed"|"created"\s*:\s*false|"_tag"\s*:\s*"[A-Za-z]*(?:Error|Failure)"/;
+const showsFailure = (output: unknown) => {
+  const text = outputText(output);
+  return text !== undefined && FAILURE_TEXT.test(text);
+};
+
 /** Keeps the failure that the old output showed, since the new output no longer shows it. */
 function withOutput<Item extends ToolItem>(
   item: Item,
@@ -178,7 +190,12 @@ function withOutput<Item extends ToolItem>(
     return { ...item, output: text, ...(failed ? { outputIndicatesFailure: true } : {}) };
   }
   // Clients summarize tool calls from these fields (failures, re-runs, created pull requests).
-  const outcome = compactDynamicToolOutput(item.output, item.toolName) ?? {};
+  const compact = compactDynamicToolOutput(item.output, item.toolName) ?? {};
+  // A result past the compaction budget loses its fields; one that showed a failure keeps one.
+  const outcome =
+    compact.isError !== true && !hasOutcomeFields(compact) && showsFailure(item.output)
+      ? { ...compact, isError: true as const }
+      : compact;
   return {
     ...item,
     output:
@@ -230,6 +247,31 @@ function parseToolItem(payloadJson: string): ToolItem | undefined {
     return undefined;
   }
 }
+
+const worktreeRulesOn = (rules: WorktreeCleanupRules) =>
+  rules.worktreeAfterDays !== null ||
+  rules.worktreeSettledAfterDays !== null ||
+  rules.worktreeOnMerge ||
+  rules.worktreeOnDelete ||
+  rules.worktreeUnchanged;
+
+/** The other cleanup that a configured run (Delete now) also does with these settings. */
+const otherCleanup = (settings: ServerSettings): Array<StorageCleanupScope> => [
+  ...(worktreeRulesOn(resolveWorktreeCleanup(settings, null)) ||
+  Object.values(settings.projectSettingsOverrides).some(
+    (override) =>
+      override.worktreeCleanup?.mode === "custom" &&
+      worktreeRulesOn(override.worktreeCleanup.rules),
+  )
+    ? (["worktrees"] as const)
+    : []),
+  ...(settings.worktreeArtifactsAfterDays === null ? [] : (["worktree-artifacts"] as const)),
+  ...(settings.restoreWorktreesOnResume ? (["worktree-branches"] as const) : []),
+  ...(settings.storageCleanup.browserArtifactsAfterDays === null
+    ? []
+    : (["browser-artifacts"] as const)),
+  ...(settings.storageCleanup.logsAfterDays === null ? [] : (["rotated-logs"] as const)),
+];
 
 export const sameSettings = (left: ServerSettings, right: ServerSettings) =>
   left.toolOutputTruncateAfterDays === right.toolOutputTruncateAfterDays &&
@@ -427,6 +469,33 @@ export const makeRetention = Effect.gen(function* () {
         ),
   );
 
+  /**
+   * What a stage reads again behind its mark: runs inserted since its last rescan began and items
+   * changed since then. Undefined when no rescan is due.
+   */
+  const rescanScope = Effect.fnUntraced(function* (markName: string, now: number, force: boolean) {
+    const [rescanned] = yield* sql<{ readonly updated_at: string; readonly last_sequence: number }>`
+      SELECT updated_at, last_sequence FROM orchestration_v2_projection_metadata
+      WHERE projection_name = ${rescanMarkName(markName)}
+    `;
+    if (
+      !force &&
+      rescanned !== undefined &&
+      now - Date.parse(rescanned.updated_at) < RESCAN_INTERVAL_MS
+    ) {
+      return undefined;
+    }
+    return {
+      runsAfterRow: rescanned?.last_sequence ?? 0,
+      itemsAfter:
+        rescanned === undefined
+          ? ""
+          : DateTime.formatIso(
+              DateTime.makeUnsafe(Date.parse(rescanned.updated_at) - RESCAN_CLOCK_MARGIN_MS),
+            ),
+    };
+  });
+
   /** Returns undefined when both ages are off. */
   const sweep = Effect.fn("ForkToolOutputRetention.sweep")(function* (
     settings: ServerSettings,
@@ -447,72 +516,49 @@ export const makeRetention = Effect.gen(function* () {
     const totals = { truncated: 0, cleared: 0, bytesRemoved: 0 };
     return yield* Effect.gen(function* () {
       yield* ensureIndex;
-      const [rescanned] = yield* sql<{
-        readonly updated_at: string;
-        readonly last_sequence: number;
-      }>`
-        SELECT updated_at, last_sequence FROM orchestration_v2_projection_metadata
-        WHERE projection_name = ${RESCANNED_AT}
-      `;
       const [runs] = yield* sql<{ readonly row_id: number }>`
         SELECT COALESCE(MAX(rowid), 0) AS row_id FROM orchestration_v2_projection_runs
       `;
-      const rescan =
-        options.rescan === true ||
-        rescanned === undefined ||
-        now - Date.parse(rescanned.updated_at) >= RESCAN_INTERVAL_MS
-          ? {
-              runsAfterRow: rescanned?.last_sequence ?? 0,
-              itemsAfter:
-                rescanned === undefined
-                  ? ""
-                  : DateTime.formatIso(
-                      DateTime.makeUnsafe(
-                        Date.parse(rescanned.updated_at) - RESCAN_CLOCK_MARGIN_MS,
-                      ),
-                    ),
-            }
-          : undefined;
+      const nowIso = DateTime.formatIso(DateTime.makeUnsafe(now));
+      // Runs one stage with its own rescan, and marks the rescan once the stage read everything.
+      const runStage = Effect.fnUntraced(function* (
+        markName: string,
+        days: number,
+        transform: (item: ToolItem) => ToolItem | undefined,
+        onChanged: (bytesRemoved: number) => void,
+      ) {
+        const rescan = yield* rescanScope(markName, now, options.rescan === true);
+        const result = yield* stage(
+          markName,
+          cutoff(days),
+          transform,
+          onChanged,
+          betweenPages,
+          withCurrent,
+          rescan,
+        );
+        if (!result.stopped && result.fromStart) {
+          // The next rescan reads what changed after this one began.
+          yield* writeMark(rescanMarkName(markName), runs?.row_id ?? 0, nowIso);
+        }
+        return result;
+      });
       const results: Array<StageResult> = [];
       // Clear first, so the older runs are rewritten once.
       if (clearDays !== null) {
         results.push(
-          yield* stage(
-            CLEARED_THROUGH,
-            cutoff(clearDays),
-            clearToolOutput,
-            (bytes) => {
-              totals.cleared += 1;
-              totals.bytesRemoved += bytes;
-            },
-            betweenPages,
-            withCurrent,
-            rescan,
-          ),
+          yield* runStage(CLEARED_THROUGH, clearDays, clearToolOutput, (bytes) => {
+            totals.cleared += 1;
+            totals.bytesRemoved += bytes;
+          }),
         );
       }
       if (truncateDays !== null && !results.some((result) => result.stopped)) {
         results.push(
-          yield* stage(
-            TRUNCATED_THROUGH,
-            cutoff(truncateDays),
-            truncateToolOutput,
-            (bytes) => {
-              totals.truncated += 1;
-              totals.bytesRemoved += bytes;
-            },
-            betweenPages,
-            withCurrent,
-            rescan,
-          ),
-        );
-      }
-      if (results.every((result) => !result.stopped && result.fromStart)) {
-        // The next rescan reads what changed after this one began.
-        yield* writeMark(
-          RESCANNED_AT,
-          runs?.row_id ?? 0,
-          DateTime.formatIso(DateTime.makeUnsafe(now)),
+          yield* runStage(TRUNCATED_THROUGH, truncateDays, truncateToolOutput, (bytes) => {
+            totals.truncated += 1;
+            totals.bytesRemoved += bytes;
+          }),
         );
       }
       return totals satisfies ToolOutputReport as ToolOutputReport;
@@ -567,72 +613,104 @@ export const makeRetention = Effect.gen(function* () {
 
   type PreviewScope = {
     readonly cutoff: string;
-    readonly after: { readonly at: string; readonly row: number };
+    readonly mark: { readonly at: string; readonly row: number };
+    /** Undefined for clear-all, which reads every finished run. */
+    readonly rescan: { readonly runsAfterRow: number; readonly itemsAfter: string } | undefined;
+    readonly marked: boolean;
   } | null;
 
-  /** A dry run: what a pass of `mode` would reach now. Reads row headers only, never payloads. */
+  /**
+   * A dry run: exactly the outputs that a run of `mode` now would rewrite, by the same rules. It
+   * reads each output in scope, on the reader connection. `configured` is Delete now, which also
+   * rescans, and lists the other cleanup that Delete now runs.
+   */
   const preview = Effect.fn("ForkToolOutputRetention.preview")(function* (
     mode: StorageRetentionMode,
     settings: ServerSettings,
     now: number,
   ) {
     const iso = (at: number) => DateTime.formatIso(DateTime.makeUnsafe(at));
-    const marks = yield* sql<{
-      readonly projection_name: string;
-      readonly updated_at: string;
-      readonly last_sequence: number;
-    }>`
-      SELECT projection_name, updated_at, last_sequence FROM orchestration_v2_projection_metadata
-      WHERE projection_name IN (${CLEARED_THROUGH}, ${TRUNCATED_THROUGH})
-    `;
-    const after = (name: string) => {
-      const mark = marks.find((row) => row.projection_name === name);
-      return { at: mark?.updated_at ?? "", row: mark?.last_sequence ?? 0 };
-    };
-    // A stage reaches a run that finished before its cutoff and after its mark; clear-all reaches
-    // every finished run. Null leaves a stage out.
-    const clearDays = settings.toolOutputClearAfterDays;
-    const truncateDays = settings.toolOutputTruncateAfterDays;
+    const scopeOf = Effect.fnUntraced(function* (markName: string, days: number | null) {
+      if (days === null) return null;
+      const [mark] = yield* sql<{ readonly updated_at: string; readonly last_sequence: number }>`
+        SELECT updated_at, last_sequence FROM orchestration_v2_projection_metadata
+        WHERE projection_name = ${markName}
+      `;
+      return {
+        cutoff: iso(now - days * DAY_MS),
+        mark: { at: mark?.updated_at ?? "", row: mark?.last_sequence ?? 0 },
+        rescan: yield* rescanScope(markName, now, true),
+        marked: mark !== undefined,
+      };
+    });
     const clear: PreviewScope =
       mode === "clear-all"
-        ? { cutoff: iso(now), after: { at: "", row: 0 } }
-        : clearDays === null
-          ? null
-          : { cutoff: iso(now - clearDays * DAY_MS), after: after(CLEARED_THROUGH) };
+        ? { cutoff: iso(now), mark: { at: "", row: 0 }, rescan: undefined, marked: false }
+        : yield* scopeOf(CLEARED_THROUGH, settings.toolOutputClearAfterDays);
     const truncate: PreviewScope =
-      mode === "clear-all" || truncateDays === null
+      mode === "clear-all"
         ? null
-        : { cutoff: iso(now - truncateDays * DAY_MS), after: after(TRUNCATED_THROUGH) };
-    const inStage = (scope: PreviewScope, minBytes: number) =>
+        : yield* scopeOf(TRUNCATED_THROUGH, settings.toolOutputTruncateAfterDays);
+    // The run reaches an item past the mark, or behind it when the rescan reads it.
+    const inScope = (scope: PreviewScope) =>
       scope === null
         ? sql`0`
         : sql`(
             run.completed_at <= ${scope.cutoff}
-            AND (run.completed_at, run.rowid) > (${scope.after.at}, ${scope.after.row})
-            AND octet_length(item.payload_json) > ${minBytes}
+            AND (
+              (run.completed_at, run.rowid) > (${scope.mark.at}, ${scope.mark.row})
+              ${
+                scope.rescan === undefined || !scope.marked
+                  ? sql``
+                  : sql`OR run.rowid > ${scope.rescan.runsAfterRow}
+                      OR item.updated_at > ${scope.rescan.itemsAfter}`
+              }
+            )
           )`;
     const [counts] = yield* sql<{
       readonly outputs: number;
       readonly bytes: number;
       readonly runs: number;
     }>`
+      WITH candidate AS (
+        SELECT
+          item.run_id,
+          ${inScope(clear)} AS in_clear,
+          ${inScope(truncate)} AS in_truncate,
+          CASE
+            WHEN json_type(item.payload_json, '$.output') = 'text'
+              THEN json_extract(item.payload_json, '$.output')
+            -- RETAINED_OUTPUT_KEY: a wrapper this module wrote measures as its text.
+            WHEN json_type(item.payload_json, '$.output.storageRetention') IS NOT NULL
+              THEN json_extract(item.payload_json, '$.output.text')
+            ELSE json_extract(item.payload_json, '$.output')
+          END AS output_text
+        FROM orchestration_v2_projection_runs AS run
+        JOIN orchestration_v2_projection_turn_items AS item ON item.run_id = run.run_id
+        WHERE run.completed_at IS NOT NULL
+          AND run.status IN ('completed', 'interrupted', 'failed', 'cancelled', 'rolled_back')
+          AND item.type IN ('command_execution', 'dynamic_tool')
+          AND item.inline_work_output = 0
+          AND item.status NOT IN ('pending', 'running', 'waiting')
+          AND (${inScope(clear)} OR ${inScope(truncate)})
+      ),
+      rewritten AS (
+        -- Clear runs first; shortening reaches what clearing leaves.
+        SELECT
+          run_id,
+          CASE
+            WHEN in_clear AND length(output_text) > ${CLEAR_KEEP_CHARS}
+              THEN octet_length(output_text) - ${CLEARED_OUTPUT_NOTE.length}
+            WHEN in_truncate AND length(output_text) > ${PREVIEW_LIMIT_CHARS}
+              THEN octet_length(output_text) - ${SHORTENED_OUTPUT_CHARS}
+          END AS bytes
+        FROM candidate
+      )
       SELECT
-        COUNT(*) AS outputs,
-        COALESCE(SUM(
-          CASE WHEN ${inStage(clear, PREVIEW_CLEARED_BYTES)}
-            THEN octet_length(item.payload_json) - ${PREVIEW_CLEARED_BYTES}
-            ELSE octet_length(item.payload_json) - ${PREVIEW_LIMIT_CHARS}
-          END
-        ), 0) AS bytes,
-        COUNT(DISTINCT item.run_id) AS runs
-      FROM orchestration_v2_projection_runs AS run
-      JOIN orchestration_v2_projection_turn_items AS item ON item.run_id = run.run_id
-      WHERE run.completed_at IS NOT NULL
-        AND run.status IN ('completed', 'interrupted', 'failed', 'cancelled', 'rolled_back')
-        AND item.type IN ('command_execution', 'dynamic_tool')
-        AND item.inline_work_output = 0
-        AND item.status NOT IN ('pending', 'running', 'waiting')
-        AND (${inStage(clear, PREVIEW_CLEARED_BYTES)} OR ${inStage(truncate, PREVIEW_LIMIT_CHARS)})
+        COUNT(bytes) AS outputs,
+        COALESCE(SUM(MAX(bytes, 0)), 0) AS bytes,
+        COUNT(DISTINCT CASE WHEN bytes IS NOT NULL THEN run_id END) AS runs
+      FROM rewritten
     `.pipe(NodeSqliteClient.readOnly);
     const [active] = yield* sql<{ readonly runs: number }>`
       SELECT COUNT(*) AS runs FROM orchestration_v2_projection_runs
@@ -642,9 +720,10 @@ export const makeRetention = Effect.gen(function* () {
     return {
       mode,
       outputs: counts?.outputs ?? 0,
-      estimatedBytes: Math.max(0, counts?.bytes ?? 0),
+      estimatedBytes: counts?.bytes ?? 0,
       finishedRuns: counts?.runs ?? 0,
       activeRuns: active?.runs ?? 0,
+      alsoRuns: mode === "clear-all" ? [] : otherCleanup(settings),
     } satisfies StorageRetentionPreview;
   });
 

@@ -1,6 +1,7 @@
 /**
  * Fork: the history retention calls that Settings (`storageRetention.*` RPCs) and agents
- * (`t3.storage_retention_*` kitshn ops) share, so both run the same StorageCleanup code.
+ * (`t3.storage_retention_*` kitshn ops) share, so both run the same StorageCleanup code and the
+ * same managed-policy checks.
  */
 import {
   type ServerSettings,
@@ -13,14 +14,52 @@ import type * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import type * as StorageCleanup from "../storageCleanup.ts";
 
 type Cleanup = StorageCleanup.StorageCleanup["Service"];
+type Policy = ManagedPolicy.ManagedPolicy["Service"] | undefined;
+
+/**
+ * Why `mode` is refused, or undefined. A policy that locks `toolOutputClearAfterDays` off keeps
+ * tool output, so Clear all is refused too; an unlocked age that the owner turned off is no
+ * refusal, since Clear all is the owner's own choice.
+ */
+export const storageRetentionBlockedReason = (
+  policy: Policy,
+  mode: StorageRetentionMode,
+): string | undefined => {
+  const clear = policy?.document?.settings?.["toolOutputClearAfterDays"];
+  return mode === "clear-all" && clear?.locked === true && clear.value === null
+    ? `${policy?.document?.organization ?? "A managed policy"} keeps tool output: clearing it is turned off.`
+    : undefined;
+};
+
+/** The dry run of `mode`, with the policy refusal that a run would meet. */
+export const previewStorageRetention = (
+  cleanup: Cleanup,
+  policy: Policy,
+  mode: StorageRetentionMode,
+) =>
+  cleanup.previewToolOutputRetention(mode).pipe(
+    Effect.map((preview) => {
+      const blockedReason = storageRetentionBlockedReason(policy, mode);
+      return blockedReason === undefined ? preview : { ...preview, blockedReason };
+    }),
+  );
 
 /** Runs `mode`: `configured` is Delete now, `clear-all` is Clear all past tool outputs. */
-export const runStorageRetention = (cleanup: Cleanup, mode: StorageRetentionMode) =>
-  mode === "clear-all"
+export const runStorageRetention = (
+  cleanup: Cleanup,
+  policy: Policy,
+  mode: StorageRetentionMode,
+) => {
+  const blockedReason = storageRetentionBlockedReason(policy, mode);
+  if (blockedReason !== undefined) {
+    return Effect.fail(new StorageRetentionError({ reason: blockedReason }));
+  }
+  return mode === "clear-all"
     ? cleanup.clearAllToolOutputs
     : cleanup.runNow.pipe(
         Effect.mapError((error) => new StorageRetentionError({ reason: error.message })),
       );
+};
 
 const RETENTION_KEYS = [
   "toolOutputTruncateAfterDays",
@@ -35,7 +74,7 @@ const RETENTION_KEYS = [
 export const storageRetentionStatus = Effect.fn("StorageRetentionOps.status")(function* (
   cleanup: Cleanup,
   settings: ServerSettings,
-  policy: ManagedPolicy.ManagedPolicy["Service"] | undefined,
+  policy: Policy,
   mode: StorageRetentionMode,
 ) {
   const locked = policy?.summary?.lockedSettings ?? [];
@@ -45,6 +84,12 @@ export const storageRetentionStatus = Effect.fn("StorageRetentionOps.status")(fu
       RETENTION_KEYS.some((key) => path === key || path.startsWith(`${key}.`)),
     ),
     lastRun: yield* cleanup.latestReport,
-    preview: yield* cleanup.previewToolOutputRetention(mode),
+    preview: yield* previewStorageRetention(cleanup, policy, mode),
   };
 });
+
+/** Fork: why a kitshn `t3.set_setting` of server `key` is refused by the policy, or null. */
+export const lockedSettingProblem = (policy: Policy, key: string): string | null =>
+  (policy?.summary?.lockedSettings ?? []).some((path) => path === key || path.startsWith(`${key}.`))
+    ? `${key} is locked by ${policy?.document?.organization ?? "a managed policy"}.`
+    : null;

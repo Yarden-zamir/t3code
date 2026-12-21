@@ -45,20 +45,31 @@ export const ForkStorageCleanupReportFields = {
   ),
 };
 
-/**
- * Fork: a dry run of one storage retention mode. Counts read only row headers, so they are upper
- * bounds: an output that a pass already shortened or cleared can still count.
- */
+/** Fork: the cleanup that a configured run (Delete now) does besides tool output. */
+export const StorageCleanupScope = Schema.Literals([
+  "worktrees",
+  "worktree-artifacts",
+  "worktree-branches",
+  "browser-artifacts",
+  "rotated-logs",
+]);
+export type StorageCleanupScope = typeof StorageCleanupScope.Type;
+
+/** Fork: a dry run of one storage retention mode, by the rules the run uses. */
 export const StorageRetentionPreview = Schema.Struct({
   mode: StorageRetentionMode,
-  /** Tool outputs of finished turns in scope. */
+  /** Tool outputs that the run would shorten or clear; outputs of 200 characters or less stay. */
   outputs: Schema.Number,
-  /** Bytes those outputs hold beyond what a cleared output keeps. */
+  /** About the bytes those outputs would no longer hold. */
   estimatedBytes: Schema.Number,
-  /** Finished turns in scope. */
+  /** Finished turns those outputs belong to. */
   finishedRuns: Schema.Number,
   /** Turns still running, which keep every output. */
   activeRuns: Schema.Number,
+  /** Cleanup the run also does: `configured` is all of Delete now. */
+  alsoRuns: Schema.Array(StorageCleanupScope),
+  /** Why the run is refused here, such as a managed policy that keeps tool output. */
+  blockedReason: Schema.optionalKey(Schema.String),
 });
 export type StorageRetentionPreview = typeof StorageRetentionPreview.Type;
 

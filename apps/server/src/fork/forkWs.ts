@@ -37,7 +37,8 @@ import * as WebPush from "./webPush/WebPush.ts";
 import * as NativePush from "./nativePush/NativePush.ts";
 import * as BrowserExtensionService from "./extension/BrowserExtensionService.ts";
 import * as StorageCleanup from "../storageCleanup.ts";
-import { runStorageRetention } from "./storageRetentionOps.ts";
+import { previewStorageRetention, runStorageRetention } from "./storageRetentionOps.ts";
+import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 
 /** The fork RPC tags, which the upstream handler object in `ws.ts` omits. */
 export const FORK_WS_RPC_TAGS = Object.values(FORK_WS_METHODS);
@@ -126,6 +127,9 @@ export const layerForkWsRpc = (currentSession: EnvironmentAuth.AuthenticatedSess
       );
       // The server provides it; bare RPC layers in tests omit storage cleanup.
       const storageCleanup = yield* Effect.serviceOption(StorageCleanup.StorageCleanup);
+      const policy = Option.getOrUndefined(
+        yield* Effect.serviceOption(ManagedPolicy.ManagedPolicy),
+      );
       const storageUnavailable = Effect.fail(
         new StorageRetentionError({ reason: "Storage cleanup is not running on this server." }),
       );
@@ -202,11 +206,11 @@ export const layerForkWsRpc = (currentSession: EnvironmentAuth.AuthenticatedSess
             : Stream.make([]),
         [FORK_WS_METHODS.storageRetentionPreview]: (input) =>
           Option.isSome(storageCleanup)
-            ? storageCleanup.value.previewToolOutputRetention(input.mode)
+            ? previewStorageRetention(storageCleanup.value, policy, input.mode)
             : storageUnavailable,
         [FORK_WS_METHODS.storageRetentionRun]: (input) =>
           Option.isSome(storageCleanup)
-            ? runStorageRetention(storageCleanup.value, input.mode)
+            ? runStorageRetention(storageCleanup.value, policy, input.mode)
             : storageUnavailable,
       });
     }),

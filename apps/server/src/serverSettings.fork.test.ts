@@ -183,4 +183,25 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("fork server sett
       assert.isNull(settings.toolOutputClearAfterDays);
     }).pipe(Effect.provide(layerServerSettings)),
   );
+
+  it.effect("keeps history retention off for a broken file even under a managed lock", () =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      yield* fs.writeFileString(config.settingsPath, '{"toolOutputClearAfterDays": tru');
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const settings = yield* service.getSettings;
+      assert.isNull(settings.toolOutputClearAfterDays);
+      assert.isNull(settings.toolOutputTruncateAfterDays);
+    }).pipe(
+      Effect.provide(
+        layerWithPolicy(
+          policy({
+            toolOutputClearAfterDays: { value: 180, locked: true },
+            toolOutputTruncateAfterDays: { value: 30, locked: true },
+          }),
+        ),
+      ),
+    ),
+  );
 });

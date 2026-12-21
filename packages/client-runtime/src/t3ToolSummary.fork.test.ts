@@ -27,4 +27,18 @@ describe("tool summaries after history retention", () => {
       );
     }
   });
+
+  it("still reports a failure when the result was too large to compact", () => {
+    // Retention adds isError when compaction lost the checks of a refused re-run.
+    const call = {
+      input: {},
+      output: {
+        isError: true,
+        storageRetention: "cleared",
+        text: "Output cleared by storage retention.",
+      },
+      outcome: "completed" as const,
+    };
+    expect(summarizeT3ToolCalls("ci-rerun", [call]).failedCount).toBe(1);
+  });
 });

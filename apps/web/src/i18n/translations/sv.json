@@ -20968,6 +20968,7 @@
   "6a2ed7324e54b268": "lagring databas disk storlek historik lagring förkorta kommando verktyg utdata bilder förhandsvisning dagar",
   "b1108819b667817d": "lagring databas disk storlek historik lagring radera rensa kommando verktyg utdata dagar",
   "180f0e78e652168b": "Rensa all tidigare verktygsutdata",
+  "f2604e820f98107e": "Lagring av verktygsutdata",
   "8466347497d21871": "lagring databas disk storlek historik radera rensa all tidigare verktygsutdata nu",
   "eef5f3d7b67a2365": "lagring databas användning historik poster lagring dagar obegränsad",
   "d0e96f3fe761fab8": "Anpassad API-slutpunkt",
@@ -21041,6 +21042,14 @@
   "c57cf74f4032f4ac": "Angivet i miljön",
   "ddc3377ea8cd893d": "Inbyggd standard",
   "1ae0f59f32d82ff4": "Återställ till standard",
+  "9aafb374b5174eee": [
+    ["shortened"],
+    " förkortade, ",
+    ["cleared"],
+    " rensade, ",
+    ["size"],
+    " borttaget ur databasen."
+  ],
   "2275c11955885196": "Välj ett projekt för att välja en av dess utcheckningar.",
   "ccc2752d7196d198": "Miljön är inte längre tillgänglig.",
   "5145e5f0cbd6a98b": "Utcheckningen är inte längre tillgänglig i det valda projektet och den valda miljön.",
@@ -24000,19 +24009,19 @@
   "13acb08a8bcab6e2": "Ersätter nu utdata från varje avslutat kommando och verktygsanrop med en kort notering, oavsett åldrarna ovan. Pågående arbete, meddelanden och verktygsresultat behålls.",
   "b3267ee35994bed5": "Rensar…",
   "b9cceaf680f009a3": "Rensa allt…",
-  "99a0bb6178c0dc06": [
-    "Up to ",
+  "899548b926a79cd8": [
     ["outputs"],
-    " tool outputs from ",
+    " verktygsutdata från ",
     ["runs"],
-    " finished turns, about ",
+    " avslutade turer, ungefär ",
     ["size"],
     "."
   ],
-  "91e94eb9b786afaf": [["active"], " running turns keep theirs."],
+  "91e94eb9b786afaf": [["active"], " pågående turer behåller sina."],
   "1a8d2cd9e2677d09": "Rensa all tidigare verktygsutdata?",
-  "06be3a91eec2efeb": "Varje avslutat kommando och verktygsanrop behåller en kort notering i stället för sin utdata. Det går inte att ångra. Pågående turer, meddelanden och verktygsresultat behålls. Databasfilen krymper efter komprimering.",
+  "6a45198d95f9b05f": "Varje avslutat kommando och verktygsanrop behåller en kort notering i stället för sin utdata. Det går inte att ångra. Utdata på högst 200 tecken, pågående turer, meddelanden och verktygsresultat behålls. Databasfilen krymper efter komprimering.",
   "edac15c19b8753fe": "Räknar…",
+  "2f4af8103b7dfae6": "Inget att rensa.",
   "7f485d3cbfd284c9": "Rensa allt",
   "225c22f0bf8720c7": "Permissions were prefilled by the link that opened this dialog. Review them before creating the link.",
   "7548e2f7c69d784e": [

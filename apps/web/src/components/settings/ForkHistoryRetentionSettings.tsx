@@ -11,7 +11,7 @@ import {
   type StorageRetentionPreview,
 } from "@t3tools/contracts";
 import { getMessages, msg, part, plural, T, useGT, useMessages } from "gt-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatBytes } from "../../lib/formatBytes";
@@ -185,34 +185,45 @@ function ClearAllToolOutputsRow() {
   const run = useAtomCommand(runStorageRetention);
   const [previews, setPreviews] = useState<ReadonlyArray<ClearAllPreview> | "loading" | null>(null);
   const [running, setRunning] = useState(false);
+  // A preview that answers after its dialog closed, or after a newer one opened, is dropped.
+  const request = useRef(0);
   const label = (environment: (typeof machines)[number]) =>
     settingsScopeEnvironmentLabel(environment, connectedEnvironments);
   const failureText = async (result: Parameters<typeof atomCommandFailureMessage>[0]) =>
     atomCommandFailureMessage(result, await getMessages());
 
   const openDialog = async () => {
+    const token = ++request.current;
     setPreviews("loading");
-    setPreviews(
-      await Promise.all(
-        allowed.map(async (environment): Promise<ClearAllPreview> => {
-          const result = await preview({
-            environmentId: environment.environmentId,
-            input: { mode: "clear-all" },
-          });
-          return {
-            environmentId: environment.environmentId,
-            label: label(environment),
-            preview: result._tag === "Success" ? result.value : null,
-            error: result._tag === "Success" ? null : await failureText(result),
-          };
-        }),
-      ),
+    const results = await Promise.all(
+      allowed.map(async (environment): Promise<ClearAllPreview> => {
+        const result = await preview({
+          environmentId: environment.environmentId,
+          input: { mode: "clear-all" },
+        });
+        return {
+          environmentId: environment.environmentId,
+          label: label(environment),
+          preview: result._tag === "Success" ? result.value : null,
+          error: result._tag === "Success" ? null : await failureText(result),
+        };
+      }),
     );
+    if (request.current === token) setPreviews(results);
   };
+  const closeDialog = () => {
+    request.current += 1;
+    setPreviews(null);
+  };
+  // Only machines with something to clear and no policy refusal run.
+  const runnable = (entry: ClearAllPreview) =>
+    entry.preview !== null &&
+    entry.preview.outputs > 0 &&
+    entry.preview.blockedReason === undefined;
 
   const clearAll = async () => {
-    const targets = Array.isArray(previews) ? previews.filter((entry) => entry.preview) : [];
-    setPreviews(null);
+    const targets = Array.isArray(previews) ? previews.filter(runnable) : [];
+    closeDialog();
     setRunning(true);
     await Promise.all(
       targets.map(async (target) => {
@@ -252,7 +263,7 @@ function ClearAllToolOutputsRow() {
 
   if (machines.length === 0) return null;
   const ready = Array.isArray(previews) ? previews : [];
-  const anything = ready.some((entry) => (entry.preview?.outputs ?? 0) > 0);
+  const anything = ready.some(runnable);
   return (
     <SettingsRow
       {...searchableSetting("tool-output-clear-all")}
@@ -270,7 +281,7 @@ function ClearAllToolOutputsRow() {
           <AlertDialog
             open={previews !== null}
             onOpenChange={(open) => {
-              if (!open) setPreviews(null);
+              if (!open) closeDialog();
             }}
           >
             <AlertDialogPopup>
@@ -281,8 +292,8 @@ function ClearAllToolOutputsRow() {
                 <AlertDialogDescription>
                   <T>
                     Each finished command and tool call keeps a short note instead of its output.
-                    This cannot be undone. Running turns, messages and tool outcomes stay. The
-                    database file shrinks after compaction.
+                    This cannot be undone. Outputs of 200 characters or less, running turns,
+                    messages and tool outcomes stay. The database file shrinks after compaction.
                   </T>
                 </AlertDialogDescription>
               </AlertDialogHeader>
@@ -295,9 +306,15 @@ function ClearAllToolOutputsRow() {
                   ready.map((entry) => (
                     <div key={entry.environmentId} className="grid gap-0.5">
                       <span className="font-medium">{entry.label}</span>
-                      {entry.preview ? (
+                      {entry.preview?.blockedReason !== undefined ? (
+                        <span className="text-destructive">{entry.preview.blockedReason}</span>
+                      ) : entry.preview?.outputs === 0 ? (
                         <span className="text-muted-foreground">
-                          {gt`Up to ${{ outputs: entry.preview.outputs.toLocaleString(locale) }} tool outputs from ${{ runs: entry.preview.finishedRuns.toLocaleString(locale) }} finished turns, about ${{ size: formatBytes(entry.preview.estimatedBytes) }}.`}
+                          <T>Nothing to clear.</T>
+                        </span>
+                      ) : entry.preview ? (
+                        <span className="text-muted-foreground">
+                          {gt`${{ outputs: entry.preview.outputs.toLocaleString(locale) }} tool outputs from ${{ runs: entry.preview.finishedRuns.toLocaleString(locale) }} finished turns, about ${{ size: formatBytes(entry.preview.estimatedBytes) }}.`}
                           {entry.preview.activeRuns > 0
                             ? ` ${gt`${{ active: entry.preview.activeRuns.toLocaleString(locale) }} running turns keep theirs.`}`
                             : null}

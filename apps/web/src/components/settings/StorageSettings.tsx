@@ -40,6 +40,7 @@ import { DatabaseStorageNotice } from "./DatabaseStorageNotice";
 import { hasToolOutputRetentionRules } from "./forkHistoryRetention";
 import { ForkSettingsSlot } from "./ForkSettingsSlot";
 import {
+  ForkToolOutputReceipt,
   ForkWorktreeArtifactBreakdown,
   forkArtifactReclamationSummary,
 } from "./ForkWorktreeArtifactBreakdown";
@@ -342,6 +343,7 @@ function CleanupResults({
   const locale = useFormattingLocale();
   return (
     <>
+      <ForkToolOutputReceipt report={report} environmentLabel={environmentLabel} />
       {report.entries.map((entry, index) => {
         const name =
           entry.kind === "worktree"
@@ -431,7 +433,7 @@ function CleanupResults({
           )}`}
         </p>
       )}
-      {report.entries.length === 0 && report.omittedCount === 0 && (
+      {report.entries.length === 0 && report.omittedCount === 0 && !report.toolOutputs && (
         <p className="px-3 py-2.5 text-xs text-muted-foreground sm:px-4">
           <T>
             <Var>{environmentLabel}</Var>: Nothing needed cleanup.
@@ -561,7 +563,8 @@ function CleanupSection() {
           {...setting("storage-delete-now")}
           description={
             <span>
-              {!hasRules
+              {/* Fork: a Clear all receipt stays readable with every rule off. */}
+              {!hasRules && summaries.every(({ report }) => report === null)
                 ? gt`Turn on a cleanup rule to use this.`
                 : summaries.map(({ environment, label, description }) => (
                     <span key={environment.environmentId} className="block">
