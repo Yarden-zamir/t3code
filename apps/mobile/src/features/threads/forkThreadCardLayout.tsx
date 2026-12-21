@@ -22,7 +22,7 @@ import type {
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { Fragment, type ReactNode } from "react";
 import { View } from "react-native";
-import { useMessages } from "gt-react-native";
+import { useMessages, mSource } from "gt-react-native";
 
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
@@ -30,7 +30,7 @@ import { ProviderInstanceIcon } from "../../components/ProviderIcon";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
-import { relativeTime } from "../../lib/time";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
 import { QueuedMessageIcon } from "./queued-message-icon";
 import { ThreadHostPressureIcon, type ThreadHostPressureNote } from "./ThreadHostPressureIcon";
@@ -465,7 +465,7 @@ export function ForkThreadCardLayout(props: {
           />
         ) : null;
       case "age": {
-        const age = relativeTime(info.createdAt);
+        const age = formatRelativeTimeLabel(info.createdAt, mSource);
         return metaItem({ icon: "calendar", label: `Started ${age} ago`, text: age });
       }
       case "messageCount":

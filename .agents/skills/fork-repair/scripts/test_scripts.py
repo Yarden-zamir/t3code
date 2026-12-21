@@ -11,6 +11,7 @@ import failed_run
 import fork_tests
 import i18n
 import lockfile
+import resolve
 import shared_files
 import worktree
 
@@ -183,3 +184,26 @@ def test_i18n_merge_takes_the_key_union_and_keeps_removals():
     assert both_changed == ["changed_both"]
     assert i18n.is_catalog("apps/mobile/src/i18n/translations/de.json")
     assert not i18n.is_catalog("apps/web/src/i18n/locales.ts")
+
+
+CONFLICT = "a\n<<<<<<< HEAD\nfork\n||||||| base\nold\n=======\nup\n>>>>>>> upstream/main\nb\n<<<<<<< HEAD\nf2\n=======\nu2\n>>>>>>> upstream/main\n"
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [
+        ("ours", "a\nfork\nb\n"),
+        ("theirs", "a\nup\nb\n"),
+        ("theirs+ours", "a\nup\nfork\nb\n"),
+    ],
+)
+def test_resolve_keeps_the_chosen_sides_and_leaves_later_hunks(mode, expected):
+    result = resolve.resolve(CONFLICT, 1, mode)
+    assert result.startswith(expected)
+    assert resolve.resolve(result, 1, "ours+theirs").endswith("b\nf2\nu2\n")
+
+
+def test_resolve_replaces_a_hunk_and_rejects_a_missing_one():
+    assert resolve.resolve(CONFLICT, 2, "@", "x\n").endswith("b\nx\n")
+    with pytest.raises(ValueError):
+        resolve.resolve(CONFLICT, 3, "ours")

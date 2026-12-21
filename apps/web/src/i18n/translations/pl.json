@@ -3323,6 +3323,12 @@
   "b069ded57ef01684": "Przejrzyj teksty wprowadzenia",
   "01f591cca48d38b4": "Przenieś edytor na nowe API",
   "10205cfa484b5416": "Sprawdź, dlaczego pasek boczny skacze przy zmianie rozmiaru okna w widoku podzielonym",
+  "cbf47c59b0ae22c4": "Zalogowano",
+  "a41f942a5d5544d7": "Wymagają logowania",
+  "c7b3ae5f93e6f973": "Inne serwery",
+  "e68dd637d9cfef4e": "Brama MCP jest wyłączona, więc nie możesz się tu zalogować.",
+  "ebdbdde697bb064d": "Brama MCP jest wyłączona, więc agenci nie korzystają z tych logowań.",
+  "8fe865d8891b046f": "Brama MCP jest wyłączona. Włącz ją w Laboratorium, aby korzystać tu z logowań.",
   "d6064ab3de2ceb9b": "Zapomnieć tę próbę wysłania?",
   "95f6e6eb39eb739a": "Nie potwierdzono dostarczenia wiadomości. Pierwotna wiadomość może jeszcze dotrzeć.",
   "5862b59a59f2ffb3": "Wersja robocza zostanie tutaj. Jeśli zapomnisz tę próbę, ponowne wysłanie rozpocznie osobny czat boczny.",
@@ -4345,10 +4351,6 @@
   "b194c0c461e28712": ["Opinia wysłana do OpenAI.\n\nIdentyfikator wątku: `", ["feedbackId"], "`"],
   "a1dbcb6bfbe48af8": ["Nie udało się wysłać opinii do OpenAI.\n\n", ["errorMessage"]],
   "4f6f8b15315d1da7": "Wystąpił błąd.",
-  "7c3356f5c9b20257": "<1 min",
-  "be0b1613de92e6ea": [["count"], " min"],
-  "2623428ac6566efa": [["count"], " godz."],
-  "0494da6b334ce1dc": [["count"], " d."],
   "99176868269d7231": "Więcej",
   "768276567a03861e": "Dokończ",
   "9d8419ae066f8832": "Zmień kolejność",
@@ -14165,18 +14167,6 @@
   "a57764994115b134": "Nie udało się wczytać zapisanych ustawień.",
   "ea18b97c64846a15": "T3 Code nie mógł potwierdzić tego obszaru roboczego.",
   "cc423ba542c74378": "Przeładuj",
-  "2b36cb5d2d5ea6a8": "Kontakt w tle",
-  "353beca867f6d46a": "Sieć",
-  "644db5099e001676": [
-    "Z czym T3 Code łączy się samo. Zmienisz to później w Ustawienia > Środowiska. Zobacz",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "politykę prywatności"
-    },
-    "."
-  ],
   "148cf2b3cf1dc68a": "Interfejs API schowka jest niedostępny podczas kopiowania kodu logowania.",
   "462408c0af7ee994": "Nie udało się skopiować kodu logowania do schowka.",
   "9b69b797e414b981": ["Nie można rozpocząć logowania do ", ["agent"], "."],
@@ -14415,6 +14405,7 @@
   ],
   "e91952ce5869d80c": "teraz",
   "216ab7514aea1d61": "Rozpocznij bez agenta",
+  "3ea437f214bc0c1d": "Wstecz",
   "b089e0792d542bed": [
     "T3 Code zbiera pseudonimowe dane o użytkowaniu produktu, aby ulepszać aplikację. Jak z tego zrezygnować, opisuje",
     " ",
@@ -14435,7 +14426,6 @@
     },
     "."
   ],
-  "3ea437f214bc0c1d": "Wstecz",
   "f77d000c0710f066": "Włącz",
   "867aad9fa51d58df": "Skonfiguruj wszystkie",
   "d45aa3e45e1f98e3": [
@@ -17424,9 +17414,6 @@
   "3943d8479dc44551": "Odpytuj stan zasilania hosta, gdy żaden klient na pierwszym planie nie jest aktywny.",
   "d13f97c11d2f322b": "Przywróć wszystko",
   "cc310b2ec0179edf": "Skonfiguruj aktywność w tle",
-  "74a948c8f03a75e4": ["Zezwól: ", ["label"]],
-  "b2c2ab23f1f7cebd": "Blokuje każdy kontakt sieciowy, którego nie rozpoczęto. Wyłączenie przywraca zalecane rodzaje: aktualizacje T3 Code i dostawców oraz kitshn włączone, T3 Connect i telemetria użycia wyłączone. Tury, git, pull requesty, ręczne sprawdzenie aktualizacji i sparowane środowiska działają zawsze. Pojedyncze rodzaje zmienisz w sekcji Zaawansowane.",
-  "c1120ae3945ed3a8": "Własne rodzaje w sekcji Zaawansowane.",
   "f9808ed6776e5b04": "Prefiks statyczny",
   "902116e86a4329e5": "Prefiks semantyczny",
   "696d4f99ef8a6902": "Niestandardowe instrukcje",
@@ -20175,12 +20162,6 @@
   "3d1d92c9a884cd2a": "Wymagaj zatwierdzenia nowych urządzeń T3 Connect",
   "3bcb3fc1a1c35db7": "Twoja sesja nie ma uprawnień do zarządzania dostępem.",
   "02e1b594e2acb6ed": "T3 Connect",
-  "47e85d0d9837cc89": "kitshn",
-  "bf3861b27c9a3c99": "Wysyła pseudonimowe zdarzenia użycia do analityki T3 Code.",
-  "3d8e3b5799097af5": "Sprawdza w GitHub nowe wydania T3 Code, aby można było instalować aktualizacje.",
-  "704f8468a5aff655": "Sprawdza nowe wersje CLI agentów i odświeża listy modeli i cen.",
-  "b4e303770b1b07f6": "Loguje się do T3 Connect przy starcie, aby inne urządzenia mogły połączyć się z tym przez tunel.",
-  "1ebbc078cc214d75": "Łączy się z aplikacją kitshn na tym komputerze, jeśli jest zainstalowana, aby dołączyć do mapy maszyn. Bez kitshn nic nie robi.",
   "74e07ef595e2da40": "Aby edytować te ustawienia, sparuj to połączenie z uprawnieniami View relay i Manage relay.",
   "381a8aa201ad37bb": "Kliknij „Dodaj środowisko”, aby sparować inne środowisko, albo połącz je z T3 Connect.",
   "65bd4de1da736b95": "Kliknij „Dodaj środowisko”, aby sparować inne środowisko.",
@@ -20616,6 +20597,7 @@
   "8093a166374c3111": "Animacje paneli",
   "4289aa2fe13992f5": "Język",
   "3ac964c639e5b2de": "Format czasu",
+  "652e3e4292197762": "Tylko gdy wątek Cię potrzebuje",
   "6a994710fa6038b8": "Powiadomienia w aplikacji",
   "34e6a30e96e3a25c": "Grupowanie projektów",
   "c1ad7ceaf68ebad5": "Kolejność projektów",
@@ -20794,6 +20776,7 @@
   "7c0512387c3a42ea": "Stable",
   "3476687eaa175b32": "Nightly",
   "0dde92a0e2d0258a": "Najnowsza",
+  "80a5a5cada75eaa6": "Zatwierdzenia, pytania i niepowodzenia. Zakończone tury nie wysyłają powiadomień.",
   "cbf6a6bbc17e75e1": "Pokazuj powiadomienie, gdy inny wątek kończy się, kończy się niepowodzeniem lub wymaga danych wejściowych lub zatwierdzenia, gdy ta aplikacja ma fokus.",
   "83ca942c7163904f": "Łącz pasujące repozytoria między środowiskami.",
   "609da998ca13521e": "Kolejność projektów w selektorze projektów na pasku bocznym i palecie poleceń.",
@@ -22270,13 +22253,7 @@
   "dd2e77252c30ab9d": "W tym środowisku nie skonfigurowano żadnych serwerów MCP.",
   "d2186474e9a34805": "Serwer",
   "e0f1789c4964d62c": "Adres lub polecenie",
-  "27e7ad8e58037a82": "Brama MCP jest wyłączona, więc nie możesz się tu zalogować.",
-  "19eb5d33bba23381": "Brama MCP jest wyłączona, więc agenci nie korzystają z tych logowań.",
-  "412211be51fc42c1": "Brama MCP jest wyłączona. Włącz ją w Laboratorium, aby korzystać tu z logowań.",
   "96a93da2b0cbb58c": "Otwórz Laboratorium",
-  "1513719fec2eab1c": "Zalogowane",
-  "09699211838572a5": "Wymagają logowania",
-  "4cfc9c05b5b568d7": "Inne serwery",
   "ce3e67b64d87bb9c": "Wylogowywanie…",
   "1982fcdabf3508e7": "T3 Code wyloguje Cię, chyba że inna konfiguracja korzysta z tego logowania.",
   "e1c877654d08f0ac": "Agenci przestają go dostawać od T3 Code.",
@@ -22795,6 +22772,7 @@
   "6481013eafb34fdb": "pull request bezczynność automatyczne dokończenie scal zamknij panel boczny",
   "f1c5283ef348ebb4": "wątek limit czasu aktywność panel boczny",
   "06fc34ffaa476b64": "powiadomienie dźwięk alert zakończenie wejście zatwierdzenie pulpit",
+  "0aa70bdc67e51816": "powiadomienie dźwięk cisza zakończenie zakończone zatwierdzenie wejście niepowodzenie",
   "e53926e46882fb86": "powiadomienie toast wyskakujące zakończenie wejście zatwierdzenie niepowodzenie",
   "5ac8ffe5a0115823": "locale translation english deutsch german español spanish français french português portuguese brasil brazilian chinese 中文 japanese 日本語 korean 한국어 russian русский swedish svenska sprache idioma langue 语言 言語 언어 язык",
   "c07429ef849c64c3": "znacznik czasu zegar ustawienia regionalne system przeglądarka system operacyjny 12 godzinny 24 godzinny",
@@ -25450,6 +25428,155 @@
   "8077d6efcae6cf94": "Wczytywanie zgłoszeń",
   "cd87cdd348f8dc82": "Nie udało się wczytać zgłoszeń",
   "8d152cc8a5489b5d": "Wartość",
+  "9f42ea1a264a99bd": [
+    "Otwarto ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], "h temu"],
+        "minutes": [["count"], "m temu"],
+        "now": "właśnie teraz",
+        "other": [["count"], "d temu"]
+      }
+    ]
+  ],
+  "dd64ea6549b72a54": [
+    "Zamknięto ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], "h temu"],
+        "minutes": [["count"], "m temu"],
+        "now": "właśnie teraz",
+        "other": [["count"], "d temu"]
+      }
+    ]
+  ],
+  "0ae5631a48a3f69f": [
+    "Zaktualizowano ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], "h temu"],
+        "minutes": [["count"], "m temu"],
+        "now": "właśnie teraz",
+        "other": [["count"], "d temu"]
+      }
+    ]
+  ],
+  "9da2c420fd6b4f71": [
+    "Żądanie ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], "h temu"],
+        "minutes": [["count"], "m temu"],
+        "now": "właśnie teraz",
+        "other": [["count"], "d temu"]
+      }
+    ]
+  ],
+  "6788f89a9d8b676d": [
+    "zapytano ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], "h temu"],
+        "minutes": [["count"], "m temu"],
+        "now": "właśnie teraz",
+        "other": [["count"], "d temu"]
+      }
+    ]
+  ],
+  "82db057fe2984d62": [
+    "odpowiedziano ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], "h temu"],
+        "minutes": [["count"], "m temu"],
+        "now": "właśnie teraz",
+        "other": [["count"], "d temu"]
+      }
+    ]
+  ],
+  "87b26e723e2264c4": [
+    "przez ciebie, ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], "h temu"],
+        "minutes": [["count"], "m temu"],
+        "now": "właśnie teraz",
+        "other": [["count"], "d temu"]
+      }
+    ]
+  ],
+  "f1acf6250b2122a1": [
+    "przez ",
+    ["who"],
+    ", ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], "h temu"],
+        "minutes": [["count"], "m temu"],
+        "now": "właśnie teraz",
+        "other": [["count"], "d temu"]
+      }
+    ]
+  ],
+  "0423fedc1a75d222": [
+    ["workflow"],
+    " · uruchomiono ",
+    [
+      "unit",
+      "select",
+      {
+        "hours": [["count"], "h temu"],
+        "minutes": [["count"], "m temu"],
+        "now": "właśnie teraz",
+        "other": [["count"], "d temu"]
+      }
+    ]
+  ],
+  "945d51eefb352167": "Gość wysłał wiadomość do tego wątku. Przejrzyj ją, zanim uśpisz wątek.",
+  "1e7db752035af50b": "Ten wątek wciąż rozpoczyna turę. Spróbuj ponownie, gdy będzie działał.",
+  "0a3aced20df43c2c": "Dodać maszynę do T3 Connect?",
+  "a45e9ac0fee48bf8": "Sprawdź",
+  "c92bbabf1eecd3d7": "Prośby o dołączenie do T3 Connect",
+  "af82430ae1f4707a": "Wyświetl powiadomienie, gdy maszyna poprosi o dołączenie. Zamknięcie powiadomienia lub odrzucenie prośby wycisza nowe powiadomienia na 24 godziny.",
+  "01a419e11bbdf6df": "Dodaj maszynę",
+  "db97f5806fa2df30": "Zgłoszona nazwa",
+  "2b36cb5d2d5ea6a8": "Kontakt w tle",
+  "353beca867f6d46a": "Sieć",
+  "644db5099e001676": [
+    "Z czym T3 Code łączy się samo. Zmienisz to później w Ustawienia > Środowiska. Zobacz",
+    " ",
+    {
+      "t": "a",
+      "i": 1,
+      "c": "politykę prywatności"
+    },
+    "."
+  ],
+  "74a948c8f03a75e4": ["Zezwól: ", ["label"]],
+  "b2c2ab23f1f7cebd": "Blokuje każdy kontakt sieciowy, którego nie rozpoczęto. Wyłączenie przywraca zalecane rodzaje: aktualizacje T3 Code i dostawców oraz kitshn włączone, T3 Connect i telemetria użycia wyłączone. Tury, git, pull requesty, ręczne sprawdzenie aktualizacji i sparowane środowiska działają zawsze. Pojedyncze rodzaje zmienisz w sekcji Zaawansowane.",
+  "c1120ae3945ed3a8": "Własne rodzaje w sekcji Zaawansowane.",
+  "47e85d0d9837cc89": "kitshn",
+  "bf3861b27c9a3c99": "Wysyła pseudonimowe zdarzenia użycia do analityki T3 Code.",
+  "3d8e3b5799097af5": "Sprawdza w GitHub nowe wydania T3 Code, aby można było instalować aktualizacje.",
+  "704f8468a5aff655": "Sprawdza nowe wersje CLI agentów i odświeża listy modeli i cen.",
+  "b4e303770b1b07f6": "Loguje się do T3 Connect przy starcie, aby inne urządzenia mogły połączyć się z tym przez tunel.",
+  "1ebbc078cc214d75": "Łączy się z aplikacją kitshn na tym komputerze, jeśli jest zainstalowana, aby dołączyć do mapy maszyn. Bez kitshn nic nie robi.",
   "d6bab59aa40ea0f1": "Brak pasujących wątków.",
   "a29ac69676cd6cda": "Szukaj akcji",
   "0ae7947d50482b3f": "Wpisz >, aby pokazać tylko akcje",

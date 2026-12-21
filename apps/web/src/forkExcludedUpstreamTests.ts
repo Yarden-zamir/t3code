@@ -3,7 +3,11 @@
  * `vite.config.ts` turns the list into the test name filter, so Fork CI, the fork tests of the
  * merge agent and `vp test run` skip them. Remove an entry when its reason is gone.
  */
-const FORK_EXCLUDED_UPSTREAM_WEB_TESTS: ReadonlyArray<string> = [];
+const FORK_EXCLUDED_UPSTREAM_WEB_TESTS: ReadonlyArray<string> = [
+  // Sidebar.browser.test.tsx: it opens upstream's Projects picker (SidebarProjectScopeMenu), which
+  // the fork sidebar replaces with its filter menu.
+  "virtualizes a large projects menu, isolates thread rows, and defers offscreen and flyby favicons",
+];
 
 /** Matches every test name except the excluded ones. A `-t` on the command line replaces it. */
 export const forkExcludedUpstreamWebTestsPattern: RegExp | undefined =

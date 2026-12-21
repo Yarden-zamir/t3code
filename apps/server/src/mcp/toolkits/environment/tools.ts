@@ -26,6 +26,7 @@ import * as Settings from "../../../serverSettings.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
 const PreferenceFields = {
+  environmentName: ServerSettings.fields.environmentName,
   defaultThreadEnvMode: ServerSettings.fields.defaultThreadEnvMode,
   newWorktreesStartFromOrigin: ServerSettings.fields.newWorktreesStartFromOrigin,
   enableProviderUpdateChecks: ServerSettings.fields.enableProviderUpdateChecks,
@@ -89,9 +90,10 @@ const EnvironmentReadTool = Tool.make("t3_environment_read", {
 const EnvironmentPreferencesTool = Tool.make("t3_environment_preferences_update", {
   ...shared,
   description:
-    "Update environment-wide preferences. Live full-access or default caller thread only. Omitted fields are unchanged; `customInstructions: ''` clears it. `blockBackgroundNetwork` stops network contact no user action starts. `backgroundNetworkOverrides` sets kinds apart and replaces the saved overrides whole. Fork: any other T3 setting of a machine on kitshn: `kitshn op t3.set_setting` in the shell (`kitshn ops`).",
+    "Update environment preferences. Live full-access or default caller only. Omitted fields stay; `''` clears. `blockBackgroundNetwork` stops network contact no user action starts. `backgroundNetworkOverrides` sets kinds apart and replaces the saved overrides whole. Fork: any other T3 setting of a machine on kitshn: `kitshn op t3.set_setting` in the shell (`kitshn ops`).",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
+    environmentName: ServerSettingsPatch.fields.environmentName,
     defaultThreadEnvMode: ServerSettingsPatch.fields.defaultThreadEnvMode,
     newWorktreesStartFromOrigin: ServerSettingsPatch.fields.newWorktreesStartFromOrigin,
     enableProviderUpdateChecks: ServerSettingsPatch.fields.enableProviderUpdateChecks,
