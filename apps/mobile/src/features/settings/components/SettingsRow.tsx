@@ -13,7 +13,7 @@ import {
   type SettingsPageTarget,
 } from "./settings-page-targets";
 import { SettingsSidebarContext } from "./SettingsSection";
-import { openSettings } from "../settings-navigation";
+import { openSettings, pushSettingsPage } from "../settings-navigation";
 
 export function SettingsRow(props: {
   readonly disabled?: boolean;
@@ -46,7 +46,7 @@ export function SettingsRow(props: {
       else navigation.navigate(props.target);
     } else if (props.target) {
       if (inList) openSettings(navigation, props.target);
-      else navigation.navigate(props.target);
+      else pushSettingsPage(navigation, props.target);
     } else if (props.fullScreenTarget) {
       navigation.navigate(props.fullScreenTarget);
     } else {
