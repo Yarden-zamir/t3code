@@ -46,6 +46,7 @@ import * as PreviewBrowser from "./PreviewBrowser.ts";
 import { SessionControl } from "./SessionControl.ts";
 
 const fakeContextsLayer = Layer.succeed(ServerBrowser.ServerBrowserContextsProvider, {
+  grantPreviewPermissions: async () => {},
   presentAsChrome: async () => {},
   create: (options) => ({
     async contextFor(profileId: string, isolationKey?: string) {

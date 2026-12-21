@@ -1,4 +1,5 @@
 import * as DateTime from "effect/DateTime";
+import { rawAsset } from "../rawAsset.ts";
 
 const escapeHtml = (value: string) =>
   value.replace(
@@ -39,14 +40,10 @@ const shell = (title: string, body: string) => `<!doctype html>
     <main>${body}</main>
   </body>
 </html>`;
+const template = rawAsset("auth/mcpOAuthError.raw.html");
 
 export function renderErrorPage(description: string): string {
-  return shell(
-    "Sign-in failed",
-    `<h1>This sign-in cannot continue</h1>
-    <p>${escapeHtml(description)}</p>
-    <p>Close this page and start the sign-in again from your agent.</p>`,
-  );
+  return template.replace("__description__", () => escapeHtml(description));
 }
 
 export function renderPending(url: string, approved = false, retry = false) {

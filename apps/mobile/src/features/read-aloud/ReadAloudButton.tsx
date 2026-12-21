@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ReadAloudSettings, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { Pressable } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -26,15 +26,7 @@ export function alertReadAloudError(id: string, title: string) {
   if (result.id === id && result.status === "error") Dialog.alert(title, result.error);
 }
 
-export function ReadAloudButton({
-  id,
-  text,
-  buttonSize,
-  iconSize,
-  environmentId,
-  threadId,
-  windowsDrivePaths,
-}: {
+type ReadAloudButtonProps = {
   id: string;
   text: string;
   buttonSize: number;
@@ -44,23 +36,35 @@ export function ReadAloudButton({
   threadId?: ThreadId;
   /** The reply's host's `windowsDrivePaths` capability. */
   windowsDrivePaths: boolean | undefined;
-}) {
+};
+
+export function ReadAloudButton(props: ReadAloudButtonProps) {
   const settings = useReadAloudSettings();
-  const { threadReads, toggleThread, accessibilityHint } = useForkReadAloudThread(
-    environmentId,
-    threadId,
-  );
-  const state = useSyncExternalStore(
-    readAloudController.subscribe,
-    readAloudController.getSnapshot,
+  const forkThread = useForkReadAloudThread(props.environmentId, props.threadId);
+  if (settings.provider === "off" && !forkThread.threadReads) return null;
+  return <EnabledReadAloudButton {...props} {...forkThread} settings={settings} />;
+}
+
+function EnabledReadAloudButton({
+  id,
+  text,
+  buttonSize,
+  iconSize,
+  windowsDrivePaths,
+  settings,
+  threadReads,
+  toggleThread,
+  accessibilityHint,
+}: ReadAloudButtonProps &
+  ReturnType<typeof useForkReadAloudThread> & { settings: ReadAloudSettings }) {
+  const action = useSyncExternalStore(readAloudController.subscribe, () =>
+    readAloudButtonAction(readAloudController.getSnapshot(), id),
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Loading the environment's local model while replies are on screen hides its startup from the first click.
   useEffect(() => warmReadAloud(settings), [settings]);
   const gt = useGT();
-  if (settings.provider === "off" && !threadReads) return null;
   const effectiveSettings =
     settings.provider === "off" ? { ...settings, provider: "system" as const } : settings;
-  const action = readAloudButtonAction(state, id);
   const reading = action !== "read";
   const label =
     action === "cancel"
