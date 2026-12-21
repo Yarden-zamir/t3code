@@ -606,6 +606,23 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))(
       }),
     );
 
+    it.effect("removes inline data URL images too", () =>
+      Effect.gen(function* () {
+        yield* insertRun("run-n", 5, "completed", daysAgo(30));
+        yield* insertItem("n-data-url", "run-n", {
+          type: "dynamic_tool",
+          toolName: "screenshot",
+          input: {},
+          output: { image: `data:image/png;base64,${PNG_BASE64}`, caption: "captured" },
+        });
+        yield* (yield* makeSweep)(settings(14, null), NOW, { rescan: true });
+        const after = (yield* readItems).get("n-data-url");
+        assert.notInclude(after, PNG_BASE64);
+        assert.include(after, '"caption":"captured"');
+        assert.include(after, '"sizeBytes":3000');
+      }),
+    );
+
     it.effect("keeps OSC hyperlinks and long CSI sequences whole at both cuts", () =>
       Effect.gen(function* () {
         yield* insertRun("run-m", 4, "completed", daysAgo(30));
