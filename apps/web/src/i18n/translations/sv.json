@@ -23994,6 +23994,8 @@
   "249cd30466603dfd": "Raderar användningsposter äldre än så här många dagar. Av behåller all användningshistorik.",
   "c46eac71180fbd86": "Återställ behåll användningshistorik",
   "85707ec9cf8429b7": "Behåll användningshistorik",
+  "f98189a02831ecba": "En hanterad policy behåller verktygsutdata: rensning är avstängd.",
+  "280afcb36d562fe5": [["organization"], " behåller verktygsutdata: rensning är avstängd."],
   "26ddb3c3c86cc575": ["Det gick inte att rensa verktygsutdata på ", ["label"]],
   "8e68ec96b39d4994": [
     [
@@ -24006,7 +24008,7 @@
     ]
   ],
   "7c4b196ff071c867": [["size"], " borttaget ur databasen. Filen krymper efter komprimering."],
-  "13acb08a8bcab6e2": "Ersätter nu utdata från varje avslutat kommando och verktygsanrop med en kort notering, oavsett åldrarna ovan. Pågående arbete, meddelanden och verktygsresultat behålls.",
+  "c27980284d85cec5": "Ersätter nu utdata från varje avslutat kommando och verktygsanrop med en kort notering, oavsett åldrarna ovan. Utdata på högst 200 tecken, pågående arbete, meddelanden och verktygsresultat behålls.",
   "b3267ee35994bed5": "Rensar…",
   "b9cceaf680f009a3": "Rensa allt…",
   "899548b926a79cd8": [

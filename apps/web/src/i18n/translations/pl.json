@@ -25845,6 +25845,8 @@
   "249cd30466603dfd": "Usuwa dane o użyciu starsze niż tyle dni. Wyłączone zachowuje całą historię użycia.",
   "c46eac71180fbd86": "Przywróć domyślne przechowywanie historii użycia",
   "85707ec9cf8429b7": "Przechowuj historię użycia",
+  "f98189a02831ecba": "Zasady zarządzane zachowują wyniki narzędzi: czyszczenie jest wyłączone.",
+  "280afcb36d562fe5": [["organization"], " zachowuje wyniki narzędzi: czyszczenie jest wyłączone."],
   "26ddb3c3c86cc575": ["Nie udało się wyczyścić wyników narzędzi na ", ["label"]],
   "8e68ec96b39d4994": [
     [
@@ -25861,7 +25863,7 @@
     ["size"],
     " z bazy danych. Plik zmniejszy się po kompaktowaniu."
   ],
-  "13acb08a8bcab6e2": "Zastępuje teraz wynik każdego zakończonego polecenia i wywołania narzędzia krótką notatką, niezależnie od powyższych progów. Trwająca praca, wiadomości i rezultaty narzędzi zostają.",
+  "c27980284d85cec5": "Zastępuje teraz wynik każdego zakończonego polecenia i wywołania narzędzia krótką notatką, niezależnie od powyższych progów. Wyniki do 200 znaków, trwająca praca, wiadomości i rezultaty narzędzi zostają.",
   "b3267ee35994bed5": "Czyszczenie…",
   "b9cceaf680f009a3": "Wyczyść wszystko…",
   "899548b926a79cd8": [

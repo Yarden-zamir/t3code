@@ -2,14 +2,18 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   atomCommandFailureMessage,
   isAtomCommandInterrupted,
+  squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
   DEFAULT_SERVER_SETTINGS,
   DEFAULT_TOOL_OUTPUT_CLEAR_AFTER_DAYS,
   DEFAULT_TOOL_OUTPUT_TRUNCATE_AFTER_DAYS,
   type EnvironmentId,
+  type StorageRetentionBlock,
+  StorageRetentionError,
   type StorageRetentionPreview,
 } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 import { getMessages, msg, part, plural, T, useGT, useMessages } from "gt-react";
 import { useRef, useState } from "react";
 
@@ -154,6 +158,8 @@ export function UsageHistoryRetentionSettingsRow() {
   );
 }
 
+const isStorageRetentionError = Schema.is(StorageRetentionError);
+
 type ClearAllPreview = {
   readonly environmentId: EnvironmentId;
   readonly label: string;
@@ -189,8 +195,16 @@ function ClearAllToolOutputsRow() {
   const request = useRef(0);
   const label = (environment: (typeof machines)[number]) =>
     settingsScopeEnvironmentLabel(environment, connectedEnvironments);
-  const failureText = async (result: Parameters<typeof atomCommandFailureMessage>[0]) =>
-    atomCommandFailureMessage(result, await getMessages());
+  const blockedText = (blocked: StorageRetentionBlock) =>
+    blocked.organization === undefined
+      ? gt`A managed policy keeps tool output: clearing it is turned off.`
+      : gt`${{ organization: blocked.organization }} keeps tool output: clearing it is turned off.`;
+  const failureText = async (result: Parameters<typeof atomCommandFailureMessage>[0]) => {
+    const error = squashAtomCommandFailure(result);
+    return isStorageRetentionError(error) && error.blocked !== undefined
+      ? blockedText(error.blocked)
+      : atomCommandFailureMessage(result, await getMessages());
+  };
 
   const openDialog = async () => {
     const token = ++request.current;
@@ -267,7 +281,7 @@ function ClearAllToolOutputsRow() {
   return (
     <SettingsRow
       {...searchableSetting("tool-output-clear-all")}
-      description={gt`Replace the output of every finished command and tool call with a short note now, whatever the ages above. Running work, messages and tool outcomes stay.`}
+      description={gt`Replace the output of every finished command and tool call with a short note now, whatever the ages above. Outputs of 200 characters or less, running work, messages and tool outcomes stay.`}
       control={
         <>
           <Button
@@ -307,7 +321,11 @@ function ClearAllToolOutputsRow() {
                     <div key={entry.environmentId} className="grid gap-0.5">
                       <span className="font-medium">{entry.label}</span>
                       {entry.preview?.blockedReason !== undefined ? (
-                        <span className="text-destructive">{entry.preview.blockedReason}</span>
+                        <span className="text-destructive">
+                          {entry.preview.blocked === undefined
+                            ? entry.preview.blockedReason
+                            : blockedText(entry.preview.blocked)}
+                        </span>
                       ) : entry.preview?.outputs === 0 ? (
                         <span className="text-muted-foreground">
                           <T>Nothing to clear.</T>

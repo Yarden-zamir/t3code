@@ -164,13 +164,80 @@ function previewText(text: string): string {
 
 const OUTCOME_FIELDS = ["checks", "guides", "created", "state"] as const;
 const hasOutcomeFields = (compact: object) => OUTCOME_FIELDS.some((key) => key in compact);
-// The failure signals of `compactDynamicToolOutput` and the tool summaries, in raw JSON text.
-const FAILURE_TEXT =
-  /"(?:isError|is_error)"\s*:\s*true|"rerun"\s*:\s*false|"outcome"\s*:\s*"failed"|"created"\s*:\s*false|"_tag"\s*:\s*"[A-Za-z]*(?:Error|Failure)"/;
-const showsFailure = (output: unknown) => {
-  const text = outputText(output);
-  return text !== undefined && FAILURE_TEXT.test(text);
-};
+const asRecord = (value: unknown) =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+
+/**
+ * The result envelope as the client tool summaries read it (`readResult` in
+ * packages/client-runtime/src/t3ToolSummary.ts), with no size budget: the result data and
+ * whether any level reports a failure.
+ */
+function readEnvelope(
+  value: unknown,
+  depth = 0,
+): { readonly data?: Record<string, unknown>; readonly failed: boolean } {
+  if (depth > 4) return { failed: false };
+  if (typeof value === "string") {
+    try {
+      return readEnvelope(JSON.parse(value), depth + 1);
+    } catch {
+      return { failed: false };
+    }
+  }
+  if (Array.isArray(value)) {
+    let data: Record<string, unknown> | undefined;
+    let failed = false;
+    for (const block of value) {
+      const record = asRecord(block);
+      const text = record?.text ?? asRecord(record?.content)?.text;
+      const result = readEnvelope(asRecord(text)?.text ?? text, depth + 1);
+      data ??= result.data;
+      failed ||= result.failed;
+    }
+    return { ...(data === undefined ? {} : { data }), failed };
+  }
+  const record = asRecord(value);
+  if (record === undefined) return { failed: false };
+  const failed =
+    record.isError === true ||
+    record.is_error === true ||
+    (typeof record._tag === "string" && /(?:Error|Failure)$/.test(record._tag)) ||
+    record.error != null;
+  const content = record.structuredContent ?? record.content;
+  if (content === undefined) return { data: record, failed };
+  const nested = readEnvelope(content, depth + 1);
+  return {
+    ...(nested.data === undefined ? {} : { data: nested.data }),
+    failed: failed || nested.failed,
+  };
+}
+
+/** The outcomes that the tool summaries count as failed: refused re-runs, failed guides, no PR. */
+const dataShowsFailure = (data: Record<string, unknown> | undefined) =>
+  data !== undefined &&
+  ((Array.isArray(data.checks) && data.checks.some((check) => asRecord(check)?.rerun !== true)) ||
+    (Array.isArray(data.guides) &&
+      data.guides.some((guide) => asRecord(guide)?.outcome === "failed")) ||
+    data.created === false);
+
+/**
+ * The fields clients summarize a tool call from. A result past the compaction budget loses them,
+ * so they come from its data read in full, and a failure the fields cannot carry keeps `isError`.
+ */
+function retainedOutcome(output: unknown, toolName: string | null | undefined) {
+  const compact = compactDynamicToolOutput(output, toolName) ?? {};
+  if (hasOutcomeFields(compact)) return compact;
+  const envelope = readEnvelope(output);
+  const outcome = {
+    ...(envelope.data === undefined ? {} : compactDynamicToolOutput(envelope.data, toolName)),
+    ...compact,
+  };
+  // Kept fields already count a refused re-run; isError on top would count it twice.
+  const failed = envelope.failed || (!hasOutcomeFields(outcome) && dataShowsFailure(envelope.data));
+  return outcome.isError !== true && failed ? { ...outcome, isError: true as const } : outcome;
+}
 
 /** Keeps the failure that the old output showed, since the new output no longer shows it. */
 function withOutput<Item extends ToolItem>(
@@ -189,13 +256,7 @@ function withOutput<Item extends ToolItem>(
       });
     return { ...item, output: text, ...(failed ? { outputIndicatesFailure: true } : {}) };
   }
-  // Clients summarize tool calls from these fields (failures, re-runs, created pull requests).
-  const compact = compactDynamicToolOutput(item.output, item.toolName) ?? {};
-  // A result past the compaction budget loses its fields; one that showed a failure keeps one.
-  const outcome =
-    compact.isError !== true && !hasOutcomeFields(compact) && showsFailure(item.output)
-      ? { ...compact, isError: true as const }
-      : compact;
+  const outcome = retainedOutcome(item.output, item.toolName);
   return {
     ...item,
     output:
@@ -667,13 +728,19 @@ export const makeRetention = Effect.gen(function* () {
               }
             )
           )`;
-    const [counts] = yield* sql<{
+    // SQL decides most rows. The rest go through the writer's own rules: text with a NUL, where
+    // SQLite length() stops counting, and tool output that may hold image bytes to strip.
+    const rows = yield* sql<{
+      readonly run_id: string;
       readonly outputs: number;
       readonly bytes: number;
-      readonly runs: number;
+      readonly check_row: number | null;
+      readonly in_clear: number;
+      readonly in_truncate: number;
     }>`
-      WITH candidate AS (
+      WITH candidate AS MATERIALIZED (
         SELECT
+          item.rowid AS item_row,
           item.run_id,
           ${inScope(clear)} AS in_clear,
           ${inScope(truncate)} AS in_truncate,
@@ -684,7 +751,12 @@ export const makeRetention = Effect.gen(function* () {
             WHEN json_type(item.payload_json, '$.output.storageRetention') IS NOT NULL
               THEN json_extract(item.payload_json, '$.output.text')
             ELSE json_extract(item.payload_json, '$.output')
-          END AS output_text
+          END AS output_text,
+          -- Every image body that stripAllToolOutputImageBytes removes sits under a key or
+          -- MIME type that says "image" in any case, which LIKE matches.
+          item.type = 'dynamic_tool'
+            AND json_type(item.payload_json, '$.output') IN ('object', 'array')
+            AND json_extract(item.payload_json, '$.output') LIKE '%image%' AS may_hold_image
         FROM orchestration_v2_projection_runs AS run
         JOIN orchestration_v2_projection_turn_items AS item ON item.run_id = run.run_id
         WHERE run.completed_at IS NOT NULL
@@ -693,6 +765,13 @@ export const makeRetention = Effect.gen(function* () {
           AND item.inline_work_output = 0
           AND item.status NOT IN ('pending', 'running', 'waiting')
           AND (${inScope(clear)} OR ${inScope(truncate)})
+      ),
+      checked AS (
+        SELECT
+          *,
+          instr(CAST(output_text AS BLOB), X'00') > 0 OR (in_truncate AND may_hold_image)
+            AS needs_check
+        FROM candidate
       ),
       rewritten AS (
         -- Clear runs first; shortening reaches what clearing leaves.
@@ -704,14 +783,45 @@ export const makeRetention = Effect.gen(function* () {
             WHEN in_truncate AND length(output_text) > ${PREVIEW_LIMIT_CHARS}
               THEN octet_length(output_text) - ${SHORTENED_OUTPUT_CHARS}
           END AS bytes
-        FROM candidate
+        FROM checked
+        WHERE NOT needs_check
       )
       SELECT
+        run_id,
         COUNT(bytes) AS outputs,
         COALESCE(SUM(MAX(bytes, 0)), 0) AS bytes,
-        COUNT(DISTINCT CASE WHEN bytes IS NOT NULL THEN run_id END) AS runs
+        NULL AS check_row,
+        0 AS in_clear,
+        0 AS in_truncate
       FROM rewritten
+      WHERE bytes IS NOT NULL
+      GROUP BY run_id
+      UNION ALL
+      SELECT run_id, 0, 0, item_row, in_clear, in_truncate FROM checked WHERE needs_check
     `.pipe(NodeSqliteClient.readOnly);
+    const counts = { outputs: 0, bytes: 0, runs: new Set<string>() };
+    for (const row of rows) {
+      if (row.check_row === null) {
+        counts.outputs += row.outputs;
+        counts.bytes += row.bytes;
+        counts.runs.add(row.run_id);
+        continue;
+      }
+      const [stored] = yield* sql<{ readonly payload_json: string; readonly bytes: number }>`
+        SELECT payload_json, length(CAST(payload_json AS BLOB)) AS bytes
+        FROM orchestration_v2_projection_turn_items
+        WHERE rowid = ${row.check_row}
+      `.pipe(NodeSqliteClient.readOnly);
+      const item = stored === undefined ? undefined : parseToolItem(stored.payload_json);
+      if (stored === undefined || item === undefined) continue;
+      const cleared = row.in_clear ? clearToolOutput(item) : undefined;
+      const next = (row.in_truncate ? truncateToolOutput(cleared ?? item) : undefined) ?? cleared;
+      if (next === undefined) continue;
+      const nextBytes = new TextEncoder().encode(yield* encodePayloadJson(next)).byteLength;
+      counts.outputs += 1;
+      counts.bytes += Math.max(0, stored.bytes - nextBytes);
+      counts.runs.add(row.run_id);
+    }
     const [active] = yield* sql<{ readonly runs: number }>`
       SELECT COUNT(*) AS runs FROM orchestration_v2_projection_runs
       WHERE completed_at IS NULL
@@ -719,9 +829,9 @@ export const makeRetention = Effect.gen(function* () {
     `.pipe(NodeSqliteClient.readOnly);
     return {
       mode,
-      outputs: counts?.outputs ?? 0,
-      estimatedBytes: counts?.bytes ?? 0,
-      finishedRuns: counts?.runs ?? 0,
+      outputs: counts.outputs,
+      estimatedBytes: counts.bytes,
+      finishedRuns: counts.runs.size,
       activeRuns: active?.runs ?? 0,
       alsoRuns: mode === "clear-all" ? [] : otherCleanup(settings),
     } satisfies StorageRetentionPreview;

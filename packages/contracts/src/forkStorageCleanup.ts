@@ -55,6 +55,14 @@ export const StorageCleanupScope = Schema.Literals([
 ]);
 export type StorageCleanupScope = typeof StorageCleanupScope.Type;
 
+/** Fork: why a storage retention run is refused, for clients to word in their own language. */
+export const StorageRetentionBlock = Schema.Struct({
+  kind: Schema.Literal("policy-keeps-tool-output"),
+  /** The organization that the managed policy names, if any. */
+  organization: Schema.optionalKey(Schema.String),
+});
+export type StorageRetentionBlock = typeof StorageRetentionBlock.Type;
+
 /** Fork: a dry run of one storage retention mode, by the rules the run uses. */
 export const StorageRetentionPreview = Schema.Struct({
   mode: StorageRetentionMode,
@@ -68,8 +76,10 @@ export const StorageRetentionPreview = Schema.Struct({
   activeRuns: Schema.Number,
   /** Cleanup the run also does: `configured` is all of Delete now. */
   alsoRuns: Schema.Array(StorageCleanupScope),
-  /** Why the run is refused here, such as a managed policy that keeps tool output. */
+  /** Why the run is refused here, in English, such as a managed policy that keeps tool output. */
   blockedReason: Schema.optionalKey(Schema.String),
+  /** The same refusal as data. */
+  blocked: Schema.optionalKey(StorageRetentionBlock),
 });
 export type StorageRetentionPreview = typeof StorageRetentionPreview.Type;
 
@@ -85,7 +95,7 @@ export type StorageRetentionRunInput = typeof StorageRetentionRunInput.Type;
 
 export class StorageRetentionError extends Schema.TaggedError<StorageRetentionError>()(
   "StorageRetentionError",
-  { reason: Schema.String },
+  { reason: Schema.String, blocked: Schema.optionalKey(StorageRetentionBlock) },
 ) {
   override get message(): string {
     return this.reason;

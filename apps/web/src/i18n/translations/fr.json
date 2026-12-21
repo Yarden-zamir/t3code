@@ -24267,6 +24267,11 @@
   "249cd30466603dfd": "Supprime les données d’utilisation de plus de ce nombre de jours. Désactivé conserve tout l’historique d’utilisation.",
   "c46eac71180fbd86": "Réinitialiser la conservation de l’historique d’utilisation",
   "85707ec9cf8429b7": "Conserver l’historique d’utilisation",
+  "f98189a02831ecba": "Une politique gérée conserve les sorties d’outils : leur effacement est désactivé.",
+  "280afcb36d562fe5": [
+    ["organization"],
+    " conserve les sorties d’outils : leur effacement est désactivé."
+  ],
   "26ddb3c3c86cc575": ["Impossible d’effacer les sorties d’outils sur ", ["label"]],
   "8e68ec96b39d4994": [
     [
@@ -24282,7 +24287,7 @@
     ["size"],
     " retirés de la base de données. Le fichier diminue après compactage."
   ],
-  "13acb08a8bcab6e2": "Remplace maintenant la sortie de chaque commande et appel d’outil terminés par une courte note, quels que soient les âges ci-dessus. Le travail en cours, les messages et les résultats des outils restent.",
+  "c27980284d85cec5": "Remplace maintenant la sortie de chaque commande et appel d’outil terminés par une courte note, quels que soient les âges ci-dessus. Les sorties de 200 caractères ou moins, le travail en cours, les messages et les résultats des outils restent.",
   "b3267ee35994bed5": "Effacement…",
   "b9cceaf680f009a3": "Tout effacer…",
   "899548b926a79cd8": [

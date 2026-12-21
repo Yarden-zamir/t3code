@@ -28,6 +28,28 @@ describe("tool summaries after history retention", () => {
     }
   });
 
+  it("keeps a refused re-run whose text block was too large to compact", () => {
+    const call = (output: unknown) => ({ input: {}, output, outcome: "completed" as const });
+    const full = {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({ checks: [{ rerun: false, reason: "x".repeat(17_000) }] }),
+        },
+      ],
+    };
+    // What retention writes for it (ForkToolOutputRetention.test.ts asserts the same fields).
+    const kept = {
+      checks: [{ rerun: false }],
+      storageRetention: "cleared",
+      text: "Output cleared by storage retention.",
+    };
+    expect(summarizeT3ToolCalls("ci-rerun", [call(full)]).failedCount).toBe(1);
+    expect(summarizeT3ToolCalls("ci-rerun", [call(kept)])).toEqual(
+      summarizeT3ToolCalls("ci-rerun", [call(full)]),
+    );
+  });
+
   it("still reports a failure when the result was too large to compact", () => {
     // Retention adds isError when compaction lost the checks of a refused re-run.
     const call = {

@@ -5,6 +5,7 @@
  */
 import {
   type ServerSettings,
+  type StorageRetentionBlock,
   StorageRetentionError,
   type StorageRetentionMode,
 } from "@t3tools/contracts";
@@ -21,15 +22,22 @@ type Policy = ManagedPolicy.ManagedPolicy["Service"] | undefined;
  * tool output, so Clear all is refused too; an unlocked age that the owner turned off is no
  * refusal, since Clear all is the owner's own choice.
  */
-const storageRetentionBlockedReason = (
+const storageRetentionBlock = (
   policy: Policy,
   mode: StorageRetentionMode,
-): string | undefined => {
+): StorageRetentionBlock | undefined => {
   const clear = policy?.document?.settings?.["toolOutputClearAfterDays"];
-  return mode === "clear-all" && clear?.locked === true && clear.value === null
-    ? `${policy?.document?.organization ?? "A managed policy"} keeps tool output: clearing it is turned off.`
-    : undefined;
+  if (mode !== "clear-all" || clear?.locked !== true || clear.value !== null) return undefined;
+  const organization = policy?.document?.organization;
+  return {
+    kind: "policy-keeps-tool-output",
+    ...(organization === undefined ? {} : { organization }),
+  };
 };
+
+/** The refusal in English, for agents and the CLI; Settings words `blocked` itself. */
+const blockedReasonText = (block: StorageRetentionBlock) =>
+  `${block.organization ?? "A managed policy"} keeps tool output: clearing it is turned off.`;
 
 /** The dry run of `mode`, with the policy refusal that a run would meet. */
 export const previewStorageRetention = (
@@ -39,8 +47,10 @@ export const previewStorageRetention = (
 ) =>
   cleanup.previewToolOutputRetention(mode).pipe(
     Effect.map((preview) => {
-      const blockedReason = storageRetentionBlockedReason(policy, mode);
-      return blockedReason === undefined ? preview : { ...preview, blockedReason };
+      const blocked = storageRetentionBlock(policy, mode);
+      return blocked === undefined
+        ? preview
+        : { ...preview, blockedReason: blockedReasonText(blocked), blocked };
     }),
   );
 
@@ -50,9 +60,9 @@ export const runStorageRetention = (
   policy: Policy,
   mode: StorageRetentionMode,
 ) => {
-  const blockedReason = storageRetentionBlockedReason(policy, mode);
-  if (blockedReason !== undefined) {
-    return Effect.fail(new StorageRetentionError({ reason: blockedReason }));
+  const blocked = storageRetentionBlock(policy, mode);
+  if (blocked !== undefined) {
+    return Effect.fail(new StorageRetentionError({ reason: blockedReasonText(blocked), blocked }));
   }
   return mode === "clear-all"
     ? cleanup.clearAllToolOutputs

@@ -23871,6 +23871,8 @@
   "249cd30466603dfd": "Delete usage records older than this many days. Off keeps all usage history.",
   "c46eac71180fbd86": "Reset keep usage history to default",
   "85707ec9cf8429b7": "Keep usage history",
+  "f98189a02831ecba": "A managed policy keeps tool output: clearing it is turned off.",
+  "280afcb36d562fe5": [["organization"], " keeps tool output: clearing it is turned off."],
   "26ddb3c3c86cc575": ["Could not clear tool outputs on ", ["label"]],
   "8e68ec96b39d4994": [
     [
@@ -23883,7 +23885,7 @@
     ]
   ],
   "7c4b196ff071c867": [["size"], " removed from the database. The file shrinks after compaction."],
-  "13acb08a8bcab6e2": "Replace the output of every finished command and tool call with a short note now, whatever the ages above. Running work, messages and tool outcomes stay.",
+  "c27980284d85cec5": "Replace the output of every finished command and tool call with a short note now, whatever the ages above. Outputs of 200 characters or less, running work, messages and tool outcomes stay.",
   "b3267ee35994bed5": "Clearing…",
   "b9cceaf680f009a3": "Clear all…",
   "899548b926a79cd8": [

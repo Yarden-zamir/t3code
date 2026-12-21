@@ -13,6 +13,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { projectTurnItemForWire } from "../orchestration-v2/WireProjection.ts";
 import { runMigrations } from "../persistence/Migrations.ts";
 import {
   CLEARED_OUTPUT_NOTE,
@@ -844,6 +845,110 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))(
         if (typeof preview === "string") {
           assert.notInclude(preview, "\u001b]8;;");
           assert.include(preview, "visible tail");
+        }
+      }),
+    );
+  },
+);
+
+const CI_RERUN = "mcp__t3-code__ci_rerun";
+const wireOutput = (payloads: ReadonlyMap<string, string>, id: string) => {
+  const item = projectTurnItemForWire(decodeItem(payloads.get(id)));
+  return item.type === "dynamic_tool" ? item.output : undefined;
+};
+
+it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))(
+  "ForkToolOutputRetention round 4",
+  (it) => {
+    it.effect("previews output with a NUL exactly as clear all counts it", () =>
+      Effect.gen(function* () {
+        yield* runMigrations();
+        yield* insertRun("run-x", 1, "completed", daysAgo(1));
+        // SQLite length() stops at the NUL, three characters in.
+        yield* insertItem("x-nul", "run-x", commandItem(`abc\u0000${"x".repeat(800)}`));
+        const retention = yield* makeRetention;
+        const preview = () => retention.preview("clear-all", settings(null, null), NOW);
+        assert.strictEqual((yield* preview()).outputs, 1);
+        assert.strictEqual((yield* retention.clearAll(NOW)).cleared, 1);
+        assert.strictEqual((yield* preview()).outputs, 0);
+      }),
+    );
+
+    it.effect("previews a small image that shortening strips", () =>
+      Effect.gen(function* () {
+        yield* insertRun("run-y", 2, "completed", daysAgo(30));
+        const data = Buffer.alloc(1_536, 7).toString("base64");
+        assert.strictEqual(data.length, 2_048);
+        yield* insertItem("y-image", "run-y", {
+          type: "dynamic_tool",
+          toolName: "screenshot",
+          input: {},
+          output: { content: [{ type: "image", mimeType: "image/png", data }] },
+        });
+        const retention = yield* makeRetention;
+        const preview = () => retention.preview("configured", settings(14, 90), NOW);
+        assert.strictEqual((yield* preview()).outputs, 1);
+        assert.strictEqual(
+          (yield* retention.sweep(settings(14, 90), NOW, { rescan: true }))?.truncated,
+          1,
+        );
+        assert.notInclude(JSON.stringify(outputOf(yield* readItems, "y-image")), data);
+        assert.strictEqual((yield* preview()).outputs, 0);
+      }),
+    );
+
+    it.effect("keeps a refused re-run from an oversized text block, and nothing else", () =>
+      Effect.gen(function* () {
+        yield* insertRun("run-z", 3, "completed", daysAgo(120));
+        const refused = {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify({ checks: [{ rerun: false, reason: "x".repeat(17_000) }] }),
+            },
+          ],
+        };
+        // Past the compaction budget, so the stored compact form has no checks to keep.
+        assert.isUndefined(compactDynamicToolOutput(refused, CI_RERUN));
+        yield* insertItem("z-refused", "run-z", {
+          type: "dynamic_tool",
+          toolName: CI_RERUN,
+          input: {},
+          output: refused,
+        });
+        // A nested field of the same name is not an outcome.
+        const unrelated = [
+          { structuredContent: { payload: { rerun: false }, log: "y".repeat(17_000) } },
+          {
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify({ payload: { rerun: false }, log: "y".repeat(17_000) }),
+              },
+            ],
+          },
+        ];
+        for (const [index, output] of unrelated.entries()) {
+          yield* insertItem(`z-unrelated-${index}`, "run-z", {
+            type: "dynamic_tool",
+            toolName: CI_RERUN,
+            input: {},
+            output,
+          });
+        }
+        assert.strictEqual(
+          (yield* (yield* makeSweep)(settings(null, 90), NOW, { rescan: true }))?.cleared,
+          3,
+        );
+        const after = yield* readItems;
+        assert.include(JSON.stringify(outputOf(after, "z-refused")), CLEARED_OUTPUT_NOTE);
+        assert.deepStrictEqual(compactDynamicToolOutput(outputOf(after, "z-refused"), CI_RERUN), {
+          checks: [{ rerun: false }],
+        });
+        assert.deepStrictEqual(wireOutput(after, "z-refused"), { checks: [{ rerun: false }] });
+        for (const index of unrelated.keys()) {
+          assert.strictEqual(outputOf(after, `z-unrelated-${index}`), CLEARED_OUTPUT_NOTE);
+          assert.isUndefined(wireOutput(after, `z-unrelated-${index}`));
         }
       }),
     );

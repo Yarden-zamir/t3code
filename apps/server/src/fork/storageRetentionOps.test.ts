@@ -56,8 +56,12 @@ it.effect("a policy that locks clearing off refuses Clear all in the dry run and
     const locked = yield* policyWith({ toolOutputClearAfterDays: { value: null, locked: true } });
     const preview = yield* previewStorageRetention(cleanup, locked, "clear-all");
     assert.include(preview.blockedReason, "Example Corp keeps tool output");
+    // Settings words the refusal from these fields in the viewer's language.
+    const blocked = { kind: "policy-keeps-tool-output", organization: "Example Corp" } as const;
+    assert.deepStrictEqual(preview.blocked, blocked);
     const refused = yield* runStorageRetention(cleanup, locked, "clear-all").pipe(Effect.flip);
     assert.strictEqual(refused._tag, "StorageRetentionError");
+    assert.deepStrictEqual(refused.blocked, blocked);
     // Delete now still runs under that policy.
     yield* runStorageRetention(cleanup, locked, "configured");
     assert.deepStrictEqual(runs, ["configured"]);
@@ -75,6 +79,7 @@ it.effect("an age the owner turned off, or one locked on, still allows Clear all
     ]) {
       const preview = yield* previewStorageRetention(cleanup, policy, "clear-all");
       assert.isUndefined(preview.blockedReason);
+      assert.isUndefined(preview.blocked);
       yield* runStorageRetention(cleanup, policy, "clear-all");
     }
     assert.deepStrictEqual(runs, ["clear-all", "clear-all", "clear-all"]);

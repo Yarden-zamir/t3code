@@ -24176,6 +24176,11 @@
   "249cd30466603dfd": "Exclui registros de uso com mais desta quantidade de dias. Desativado mantém todo o histórico de uso.",
   "c46eac71180fbd86": "Redefinir manter histórico de uso",
   "85707ec9cf8429b7": "Manter histórico de uso",
+  "f98189a02831ecba": "Uma política gerenciada mantém as saídas de ferramentas: a limpeza está desativada.",
+  "280afcb36d562fe5": [
+    ["organization"],
+    " mantém as saídas de ferramentas: a limpeza está desativada."
+  ],
   "26ddb3c3c86cc575": ["Não foi possível limpar as saídas de ferramentas em ", ["label"]],
   "8e68ec96b39d4994": [
     [
@@ -24191,7 +24196,7 @@
     ["size"],
     " removidos do banco de dados. O arquivo diminui após a compactação."
   ],
-  "13acb08a8bcab6e2": "Substitui agora a saída de cada comando e chamada de ferramenta concluídos por uma nota curta, independentemente das idades acima. Trabalho em andamento, mensagens e resultados de ferramentas são mantidos.",
+  "c27980284d85cec5": "Substitui agora a saída de cada comando e chamada de ferramenta concluídos por uma nota curta, independentemente das idades acima. Saídas de 200 caracteres ou menos, trabalho em andamento, mensagens e resultados de ferramentas são mantidos.",
   "b3267ee35994bed5": "Limpando…",
   "b9cceaf680f009a3": "Limpar tudo…",
   "899548b926a79cd8": [

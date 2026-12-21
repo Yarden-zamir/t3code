@@ -24167,6 +24167,11 @@
   "249cd30466603dfd": "Elimina los registros de uso con más de esta cantidad de días. Desactivado conserva todo el historial de uso.",
   "c46eac71180fbd86": "Restablecer conservar historial de uso",
   "85707ec9cf8429b7": "Conservar historial de uso",
+  "f98189a02831ecba": "Una política administrada conserva las salidas de herramientas: borrarlas está desactivado.",
+  "280afcb36d562fe5": [
+    ["organization"],
+    " conserva las salidas de herramientas: borrarlas está desactivado."
+  ],
   "26ddb3c3c86cc575": ["No se pudo vaciar la salida de herramientas en ", ["label"]],
   "8e68ec96b39d4994": [
     [
@@ -24182,7 +24187,7 @@
     ["size"],
     " eliminados de la base de datos. El archivo se reduce tras la compactación."
   ],
-  "13acb08a8bcab6e2": "Reemplaza ahora la salida de cada comando y llamada de herramienta terminados por una nota breve, sin importar las edades de arriba. El trabajo en curso, los mensajes y los resultados de herramientas se conservan.",
+  "c27980284d85cec5": "Reemplaza ahora la salida de cada comando y llamada de herramienta terminados por una nota breve, sin importar las edades de arriba. Las salidas de 200 caracteres o menos, el trabajo en curso, los mensajes y los resultados de herramientas se conservan.",
   "b3267ee35994bed5": "Vaciando…",
   "b9cceaf680f009a3": "Vaciar todo…",
   "899548b926a79cd8": [
