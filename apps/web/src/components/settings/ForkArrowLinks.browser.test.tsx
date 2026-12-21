@@ -41,6 +41,7 @@ vi.mock(import("~/state/environments"), async (original) => ({
   })) as never,
 }));
 
+import { useEnvironmentsView } from "./ForkConnectionsSettings";
 import { LinkedEnvironmentsSettings } from "./LinkedEnvironmentsSettings";
 
 const link = (label: string, expiresAt: string): PeerLinkSummary => ({
@@ -113,4 +114,26 @@ it("gives each link its auto-move switch, locked below a full-access link", asyn
     document.querySelector('[aria-description^="Needs a full-access link."] [role="switch"]'),
   ).toHaveAccessibleName("Agents move threads to vps without asking");
   expect(screen.getByRole("switch", { name: /to vps without asking/ }).query()).not.toBeChecked();
+});
+
+function EnvironmentsView() {
+  const { view, pick } = useEnvironmentsView(true);
+  return (
+    <button type="button" onClick={() => pick("map")}>
+      {view}
+    </button>
+  );
+}
+
+it("opens the list of links for a search result there, and keeps it after the hash clears", async () => {
+  setup([]);
+  await using screen = await render(<EnvironmentsView />, {
+    router: "/settings/connections#linked-environments",
+  });
+  await expect.element(screen.getByRole("button", { name: "list" })).toBeVisible();
+  // The settings page clears the hash once it reached the target.
+  await screen.router?.navigate({ to: "/settings/connections", hash: "" });
+  await expect.element(screen.getByRole("button", { name: "list" })).toBeVisible();
+  await using plain = await render(<EnvironmentsView />, { router: "/settings/connections" });
+  await expect.element(plain.getByRole("button", { name: "map" })).toBeVisible();
 });

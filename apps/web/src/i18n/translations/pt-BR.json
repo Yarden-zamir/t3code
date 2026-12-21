@@ -17924,6 +17924,8 @@
   "a6f0345697704afa": "Carregando avisos de código aberto…",
   "b52370a0dcac31a2": "Repetir a pré-visualização da animação do painel",
   "fdc6666dccc6f57b": "Agentes com acesso total movem threads para um ambiente vinculado sem perguntar. Só por um vínculo com acesso total e só para os ambientes ativados aqui.",
+  "4c4e624444c0ba6b": ["Não foi possível ativar a movimentação automática para ", ["label"]],
+  "aacabae0826de66b": ["Não foi possível desativar a movimentação automática para ", ["label"]],
   "23c454af4b404d9c": "Requer um vínculo com acesso total. Altere o acesso no mapa do kitshn para ativar.",
   "d7494e304061accb": "Esta conexão não tem permissão para alterar as configurações aqui.",
   "cb260aea3f7e5c64": ["Agentes movem threads para ", ["label"], " sem perguntar"],

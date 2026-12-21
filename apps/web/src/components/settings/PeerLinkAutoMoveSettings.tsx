@@ -8,8 +8,12 @@ import {
   peerLinkAutoMovePatch,
   peerLinkAutoMoveSwitch,
 } from "@t3tools/client-runtime/fork/peerLinkAutoMove";
-import { useGT, useMessages } from "gt-react";
-import { useContext, useId } from "react";
+import {
+  atomCommandFailureMessage,
+  isAtomCommandInterrupted,
+} from "@t3tools/client-runtime/state/runtime";
+import { getMessages, useGT, useMessages } from "gt-react";
+import { useContext, useId, useState } from "react";
 
 import { useServerConfigs } from "../../state/entities";
 import { usePrimaryEnvironment } from "../../state/environments";
@@ -20,6 +24,7 @@ import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { textDirection } from "../../textDirection";
 import { Switch } from "../ui/switch";
+import { toastManager } from "../ui/toast";
 import { ForkLinkedEnvironmentRowContext } from "./forkLinkedEnvironmentRowContext";
 import { useOptionalSettingsScope } from "./SettingsScopeContext";
 import { SettingsInertControl, SettingsRow } from "./settingsLayout";
@@ -115,7 +120,28 @@ function PeerLinkAutoMoveSwitch({
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
   const canWrite = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const policy = useServerConfigs().get(environmentId)?.managedPolicy;
-  const update = useAtomCommand(serverEnvironment.updateSettings, "peer link auto-move");
+  const update = useAtomCommand(serverEnvironment.updateSettings, {
+    label: "peer link auto-move",
+    reportFailure: false,
+  });
+  const [saving, setSaving] = useState(false);
+  // A failed save, turning access off above all, must not pass unnoticed.
+  const save = async (on: boolean) => {
+    setSaving(true);
+    const result = await update({
+      environmentId,
+      input: { patch: peerLinkAutoMovePatch(link.environmentId, on) },
+    });
+    setSaving(false);
+    if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
+    toastManager.add({
+      type: "error",
+      title: on
+        ? gt`Could not turn on auto-move to ${{ label: link.label }}`
+        : gt`Could not turn off auto-move to ${{ label: link.label }}`,
+      description: atomCommandFailureMessage(result, await getMessages()),
+    });
+  };
   const fullAccess = link.access === "full-access";
   const { checked, lock } = peerLinkAutoMoveSwitch({ link, settings, policy, canWrite });
   const belowFullAccess = gt`Needs a full-access link. Change its access on the kitshn map to turn this on.`;
@@ -131,12 +157,8 @@ function PeerLinkAutoMoveSwitch({
     <Switch
       id={id}
       checked={checked}
-      onCheckedChange={(on) =>
-        void update({
-          environmentId,
-          input: { patch: peerLinkAutoMovePatch(link.environmentId, on) },
-        })
-      }
+      disabled={saving}
+      onCheckedChange={(on) => void save(on)}
       aria-label={gt`Agents move threads to ${{ label: link.label }} without asking`}
     />
   );

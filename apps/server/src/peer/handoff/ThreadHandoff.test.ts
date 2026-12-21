@@ -307,8 +307,16 @@ const makeLaptop = (
   taskFolder?: TaskFolder,
   // Runs after each settle reads a thread's turns, before it acts on them.
   afterSettleReadsTurns?: Effect.Effect<void>,
-  // Fork: the box answers as a T3 that does not know these t3_thread_import arguments.
-  olderPeerRefuses: ReadonlyArray<string> = [],
+  fork: {
+    /** The box answers as a T3 that does not know these t3_thread_import arguments. */
+    readonly olderPeerRefuses?: ReadonlyArray<string>;
+    /** Runs once t3_attachment_prepare_upload answers, before the bytes are sent. */
+    readonly afterPrepareUpload?: Effect.Effect<void>;
+    /** This many imports fail as if the box did not answer, without reaching it. */
+    readonly unreachableImports?: Ref.Ref<number>;
+    /** Runs after the move reads a thread's shell, once the shell is read. */
+    readonly afterShellRead?: (threadId: ThreadId) => Effect.Effect<void>;
+  } = {},
 ) =>
   Effect.gen(function* () {
     const linking = yield* layerLinkingEnvironment(laptop).pipe(Layer.build);
@@ -327,8 +335,12 @@ const makeLaptop = (
       Layer.provideMerge(NodeServices.layer),
       Layer.build,
     );
+    const olderPeerRefuses = fork.olderPeerRefuses ?? [];
     const forwarding =
-      lostImportReplies === undefined && olderPeerRefuses.length === 0
+      lostImportReplies === undefined &&
+      olderPeerRefuses.length === 0 &&
+      fork.afterPrepareUpload === undefined &&
+      fork.unreachableImports === undefined
         ? PeerForwarding.layer
         : Layer.effect(
             PeerForwarding.PeerForwarding,
@@ -337,37 +349,58 @@ const makeLaptop = (
               return PeerForwarding.PeerForwarding.of({
                 ...peer,
                 call: (scope, tool, environmentId, input) => {
+                  const unreachable =
+                    tool.name === "t3_thread_import" && fork.unreachableImports !== undefined
+                      ? Ref.modify(fork.unreachableImports, (count) => [
+                          count > 0,
+                          Math.max(0, count - 1),
+                        ])
+                      : Effect.succeed(false);
                   const unknown =
                     tool.name === "t3_thread_import"
                       ? olderPeerRefuses.filter((name) => Object.hasOwn(input as object, name))
                       : [];
-                  return unknown.length > 0
-                    ? Effect.fail(
-                        new OrchestratorMcpFailure({
-                          code: "invalid_request",
-                          message: `Invalid parameters for tool 't3_thread_import': Unknown argument${unknown.length > 1 ? "s" : ""} ${unknown.map((name) => `"${name}"`).join(", ")}. Accepted arguments: source, title, messages.`,
-                        }),
-                      )
-                    : peer.call(scope, tool, environmentId, input).pipe(
-                        Effect.tap(() =>
-                          tool.name === "t3_thread_import" && lostImportReplies !== undefined
-                            ? Ref.getAndUpdate(lostImportReplies, (count) =>
-                                Math.max(0, count - 1),
-                              ).pipe(
-                                Effect.flatMap((count) =>
-                                  count > 0
-                                    ? Effect.fail(
-                                        new OrchestratorMcpFailure({
-                                          code: "orchestration_error",
-                                          message: "The linked environment stopped answering.",
-                                        }),
-                                      )
-                                    : Effect.void,
-                                ),
-                              )
-                            : Effect.void,
-                        ),
-                      );
+                  return Effect.flatMap(unreachable, (fails) =>
+                    fails
+                      ? Effect.fail(
+                          new OrchestratorMcpFailure({
+                            code: "orchestration_error",
+                            message: "The linked environment stopped answering.",
+                          }),
+                        )
+                      : unknown.length > 0
+                        ? Effect.fail(
+                            new OrchestratorMcpFailure({
+                              code: "invalid_request",
+                              message: `Invalid parameters for tool 't3_thread_import': Unknown argument${unknown.length > 1 ? "s" : ""} ${unknown.map((name) => `"${name}"`).join(", ")}. Accepted arguments: source, title, messages.`,
+                            }),
+                          )
+                        : peer.call(scope, tool, environmentId, input).pipe(
+                            Effect.tap(() =>
+                              tool.name === "t3_thread_import" && lostImportReplies !== undefined
+                                ? Ref.getAndUpdate(lostImportReplies, (count) =>
+                                    Math.max(0, count - 1),
+                                  ).pipe(
+                                    Effect.flatMap((count) =>
+                                      count > 0
+                                        ? Effect.fail(
+                                            new OrchestratorMcpFailure({
+                                              code: "orchestration_error",
+                                              message: "The linked environment stopped answering.",
+                                            }),
+                                          )
+                                        : Effect.void,
+                                    ),
+                                  )
+                                : Effect.void,
+                            ),
+                            Effect.tap(() =>
+                              tool.name === "t3_attachment_prepare_upload"
+                                ? (fork.afterPrepareUpload ?? Effect.void)
+                                : Effect.void,
+                            ),
+                          ),
+                  );
                 },
               });
             }),
@@ -390,8 +423,9 @@ const makeLaptop = (
               });
             }),
           ).pipe(Layer.provide(HandoffGit.layer));
+    const afterShellRead = fork.afterShellRead;
     const threadsHere =
-      afterSettleReadsTurns === undefined
+      afterSettleReadsTurns === undefined && afterShellRead === undefined
         ? Layer.empty
         : Layer.effect(
             ThreadManagement.ThreadManagementService,
@@ -406,11 +440,15 @@ const makeLaptop = (
                     .pipe(
                       Effect.tap(() =>
                         read.includes("runs") && read.includes("messages")
-                          ? afterSettleReadsTurns
+                          ? (afterSettleReadsTurns ?? Effect.void)
                           : Effect.void,
                       ),
                     );
                 },
+                getThreadShell: (id) =>
+                  threads
+                    .getThreadShell(id)
+                    .pipe(Effect.tap(() => afterShellRead?.(id) ?? Effect.void)),
               });
             }),
           ).pipe(Layer.provide(Layer.succeedContext(core)));
@@ -2170,7 +2208,7 @@ it.live.each([
           undefined,
           undefined,
           undefined,
-          olderPeer ? ["settledAt", "pinnedAt"] : [],
+          { olderPeerRefuses: olderPeer ? ["settledAt", "pinnedAt"] : [] },
         );
         yield* linkTo(a.links, b, "full-access");
         yield* allowAutoMove(a);
@@ -2427,4 +2465,228 @@ it.live("archiving a thread while its move packs sends nothing until it is unarc
       expect((yield* b.orchestrator.getShellSnapshot()).threads).toHaveLength(1);
     }),
   ).pipe(Effect.provide(layerTestHost)),
+);
+
+/** Counts the bundles that reach the box's upload route, for `FetchHttpClient.Fetch`. */
+const countingUploads = Effect.gen(function* () {
+  const nativeFetch = yield* FetchHttpClient.Fetch;
+  const posted = { count: 0, after: () => {} };
+  const fetch: typeof nativeFetch = async (input, init) => {
+    const upload = new URL(String(input)).pathname.startsWith(`${ATTACHMENT_UPLOAD_ROUTE_PREFIX}/`);
+    const response = await nativeFetch(input, init);
+    if (upload) {
+      posted.count++;
+      posted.after();
+    }
+    return response;
+  };
+  return { posted, fetch };
+});
+
+it.live.each([{ landed: false }, { landed: true }])(
+  "a move that loses consent after sending its import only reads whether it landed (landed: $landed)",
+  ({ landed }) =>
+    Effect.gen(function* () {
+      const { posted, fetch } = yield* countingUploads;
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const fileSystem = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const { root, laptopRepo, boxRepo } = yield* makeRepos;
+          const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+          const b = yield* serveBox(boxRepo, path.join(root, "box-state"), turns);
+          // Both tries of the import go unanswered: they landed there, or never arrived.
+          const lost = yield* Ref.make(landed ? 2 : 0);
+          const unreachable = yield* Ref.make(landed ? 0 : 2);
+          const a = yield* makeLaptop(
+            laptopRepo,
+            turns,
+            undefined,
+            lost,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            { unreachableImports: unreachable },
+          );
+          yield* linkTo(a.links, b, "full-access");
+          yield* allowAutoMove(a);
+          yield* seedThread(a, laptopRepo);
+          const orchestrator = ThreadId.make("thread:laptop-orchestrator");
+          yield* createThreadWith(a, laptopRepo, orchestrator);
+          yield* Effect.flip(
+            agentHandoff(a, agentScope(orchestrator), {
+              environmentId: box.environmentId,
+              projectId: ProjectId.make("project:box"),
+              threadId,
+            }),
+          );
+          expect(
+            (yield* a.orchestrator.getThreadProjection(threadId)).thread.handoff,
+          ).toMatchObject({ state: "departing", confirmingImport: true });
+          expect(posted.count).toBe(1);
+
+          // The user turns auto-move off, and the thread gains work it never agreed to send.
+          yield* Context.get(a.context, ServerSettings.ServerSettingsService).updateSettings({
+            peerLinkAutoMove: { [box.environmentId]: null },
+          });
+          yield* fileSystem.writeFileString(path.join(laptopRepo, "after-revoke.txt"), "secret\n");
+          yield* a.handoff.settle(threadId);
+
+          const after = yield* a.orchestrator.getThreadProjection(threadId);
+          const there = (yield* b.orchestrator.getShellSnapshot()).threads;
+          expect(posted.count).toBe(1);
+          if (landed) {
+            // It was there already: the move is done, with nothing more sent.
+            expect(after.thread.handoff?.state).toBe("departed");
+            expect(there).toHaveLength(1);
+          } else {
+            expect(after.thread.handoff).toMatchObject({ state: "failed" });
+            if (after.thread.handoff?.state === "failed") {
+              expect(after.thread.handoff.lastError).toContain("Auto-move is off for Box.");
+            }
+            expect(there).toEqual([]);
+          }
+        }),
+      ).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch));
+    }).pipe(Effect.provide(layerTestHost)),
+);
+
+it.live.each([{ change: "consent" }, { change: "link" }, { change: "archive" }] as const)(
+  "a $change change while the upload is prepared sends no bundle",
+  ({ change }) =>
+    Effect.gen(function* () {
+      const { posted, fetch } = yield* countingUploads;
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const path = yield* Path.Path;
+          const { root, laptopRepo, boxRepo } = yield* makeRepos;
+          const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+          const b = yield* serveBox(boxRepo, path.join(root, "box-state"), turns);
+          const whilePrepared = yield* Ref.make<Effect.Effect<void>>(Effect.void);
+          const a = yield* makeLaptop(
+            laptopRepo,
+            turns,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            { afterPrepareUpload: Effect.flatten(Ref.getAndSet(whilePrepared, Effect.void)) },
+          );
+          yield* linkTo(a.links, b, "full-access");
+          yield* allowAutoMove(a);
+          yield* seedThread(a, laptopRepo);
+          const orchestrator = ThreadId.make("thread:laptop-orchestrator");
+          yield* createThreadWith(a, laptopRepo, orchestrator);
+          yield* Ref.set(
+            whilePrepared,
+            change === "consent"
+              ? Context.get(a.context, ServerSettings.ServerSettingsService)
+                  .updateSettings({ peerLinkAutoMove: { [box.environmentId]: null } })
+                  .pipe(Effect.orDie, Effect.asVoid)
+              : change === "link"
+                ? linkTo(a.links, b, "auto").pipe(Effect.orDie, Effect.asVoid)
+                : a.orchestrator
+                    .dispatch({
+                      type: "thread.archive",
+                      commandId: CommandId.make("command:archive:prepared"),
+                      threadId,
+                    })
+                    .pipe(Effect.orDie, Effect.asVoid),
+          );
+          yield* Effect.flip(
+            agentHandoff(a, agentScope(orchestrator), {
+              environmentId: box.environmentId,
+              projectId: ProjectId.make("project:box"),
+              threadId,
+            }),
+          );
+          expect(posted.count).toBe(0);
+          expect((yield* b.orchestrator.getShellSnapshot()).threads).toEqual([]);
+          // Without consent the move fails; an archived one waits to be unarchived.
+          expect((yield* a.orchestrator.getThreadProjection(threadId)).thread.handoff?.state).toBe(
+            change === "archive" ? "departing" : "failed",
+          );
+        }),
+      ).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch));
+    }).pipe(Effect.provide(layerTestHost)),
+);
+
+it.live("a move archived just before its import resumes once the thread is unarchived", () =>
+  Effect.gen(function* () {
+    const { posted, fetch } = yield* countingUploads;
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const { root, laptopRepo, boxRepo } = yield* makeRepos;
+        const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+        const b = yield* serveBox(boxRepo, path.join(root, "box-state"), turns);
+        // Once the bundle is sent, the next read of the thread hands it a stale shell: the
+        // thread is archived right after the move checked it, so the import step is refused.
+        const next = { archive: Effect.void as Effect.Effect<void> };
+        const a = yield* makeLaptop(
+          laptopRepo,
+          turns,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          {
+            afterShellRead: (id) =>
+              Effect.suspend(() => {
+                if (id !== threadId) return Effect.void;
+                const archive = next.archive;
+                next.archive = Effect.void;
+                return archive;
+              }),
+          },
+        );
+        yield* linkTo(a.links, b, "full-access");
+        yield* a.handoff.start_();
+        yield* seedThread(a, laptopRepo);
+        const archive = a.orchestrator
+          .dispatch({
+            type: "thread.archive",
+            commandId: CommandId.make("command:archive:before-import"),
+            threadId,
+          })
+          .pipe(Effect.orDie, Effect.asVoid);
+        posted.after = () => {
+          next.archive = archive;
+        };
+
+        // The Orchestrator refuses the import step for the archived thread; nothing is imported.
+        yield* Effect.flip(
+          a.handoff.start({
+            threadId,
+            environmentId: box.environmentId,
+            projectId: ProjectId.make("project:box"),
+          }),
+        );
+        expect(posted.count).toBe(1);
+        expect((yield* a.orchestrator.getThreadProjection(threadId)).thread.handoff).toMatchObject({
+          state: "departing",
+        });
+        expect((yield* b.orchestrator.getShellSnapshot()).threads).toEqual([]);
+
+        posted.after = () => {};
+        yield* a.orchestrator.dispatch({
+          type: "thread.unarchive",
+          commandId: CommandId.make("command:unarchive:before-import"),
+          threadId,
+        });
+        yield* until(
+          a.orchestrator,
+          threadId,
+          (projection) => projection.thread.handoff?.state === "departed",
+        );
+        expect((yield* b.orchestrator.getShellSnapshot()).threads).toHaveLength(1);
+        expect(posted.count).toBe(2);
+      }),
+    ).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch));
+  }).pipe(Effect.provide(layerTestHost)),
 );

@@ -14770,6 +14770,8 @@
   "8236d93800306420": "Project",
   "6e174d520d508c89": "Tab",
   "db4804c2122ac711": "Pair again",
+  "4c4e624444c0ba6b": ["No se pudo activar el traslado automático a ", ["label"]],
+  "aacabae0826de66b": ["No se pudo desactivar el traslado automático a ", ["label"]],
   "b20ced786df15f6d": "Los agentes mueven hilos aquí sin preguntar",
   "23c454af4b404d9c": "Requiere un vínculo con acceso completo. Cambia su acceso en el mapa de kitshn para activarlo.",
   "d7494e304061accb": "Esta conexión no tiene permiso para cambiar la configuración aquí.",

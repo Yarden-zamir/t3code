@@ -17683,6 +17683,8 @@
   "a6f0345697704afa": "Loading open-source notices…",
   "b52370a0dcac31a2": "Replay panel animation preview",
   "fdc6666dccc6f57b": "Agents in Full access move threads to a linked environment without asking. Only over a full-access link, and only to the environments turned on here.",
+  "4c4e624444c0ba6b": ["Could not turn on auto-move to ", ["label"]],
+  "aacabae0826de66b": ["Could not turn off auto-move to ", ["label"]],
   "23c454af4b404d9c": "Needs a full-access link. Change its access on the kitshn map to turn this on.",
   "d7494e304061accb": "This connection lacks permission to change settings here.",
   "cb260aea3f7e5c64": ["Agents move threads to ", ["label"], " without asking"],

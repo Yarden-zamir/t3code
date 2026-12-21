@@ -7,7 +7,12 @@ import {
   type EnvironmentId,
   type PeerLinkSummary,
 } from "@t3tools/contracts";
-import { useGT } from "gt-react-native";
+import {
+  atomCommandFailureMessage,
+  isAtomCommandInterrupted,
+} from "@t3tools/client-runtime/state/runtime";
+import { useGT, useMessages } from "gt-react-native";
+import { useState } from "react";
 import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -28,7 +33,30 @@ export function ForkPeerLinkAutoMove(props: {
   const gt = useGT();
   const config = useEnvironmentServerConfig(props.environmentId);
   const canWrite = useEnvironmentScope(props.environmentId, AuthSettingsWriteScope);
-  const update = useAtomCommand(serverEnvironment.updateSettings, "peer link auto-move");
+  const m = useMessages();
+  const update = useAtomCommand(serverEnvironment.updateSettings, {
+    label: "peer link auto-move",
+    reportFailure: false,
+  });
+  const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState<{ title: string; detail: string } | null>(null);
+  // A failed save, turning access off above all, must not pass unnoticed.
+  const save = async (on: boolean) => {
+    setSaving(true);
+    setFailure(null);
+    const result = await update({
+      environmentId: props.environmentId,
+      input: { patch: peerLinkAutoMovePatch(props.link.environmentId, on) },
+    });
+    setSaving(false);
+    if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
+    setFailure({
+      title: on
+        ? gt`Could not turn on auto-move to ${{ label: props.link.label }}`
+        : gt`Could not turn off auto-move to ${{ label: props.link.label }}`,
+      detail: atomCommandFailureMessage(result, m),
+    });
+  };
   const { checked, lock } = peerLinkAutoMoveSwitch({
     link: props.link,
     settings: config?.settings,
@@ -49,18 +77,18 @@ export function ForkPeerLinkAutoMove(props: {
       <View className="min-w-0 flex-1 gap-0.5">
         <Text className="text-sm text-foreground">{label}</Text>
         {reason === null ? null : <Text className="text-xs text-foreground-muted">{reason}</Text>}
+        {failure === null ? null : (
+          <Text accessibilityRole="alert" className="text-xs text-danger-foreground">
+            {failure.title}: {failure.detail}
+          </Text>
+        )}
       </View>
       <ThemedSwitch
         accessibilityLabel={gt`Agents move threads to ${{ label: props.link.label }} without asking`}
         accessibilityHint={reason ?? undefined}
-        disabled={lock !== null}
+        disabled={lock !== null || saving}
         value={checked}
-        onValueChange={(on) =>
-          void update({
-            environmentId: props.environmentId,
-            input: { patch: peerLinkAutoMovePatch(props.link.environmentId, on) },
-          })
-        }
+        onValueChange={(on) => void save(on)}
       />
     </View>
   );

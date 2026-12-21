@@ -9,6 +9,7 @@ import {
   requestHeaderOrigin,
 } from "@t3tools/client-runtime/connection";
 import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
+import { useLocation } from "@tanstack/react-router";
 import { ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -34,6 +35,20 @@ import {
 import { SettingsRow } from "./settingsLayout";
 
 export { ForkSettingsSlot } from "./ForkSettingsSlot";
+
+/**
+ * Fork: the environments view Connections shows. A search result for the linked environments,
+ * such as auto-move, names them in the URL hash, which the page clears once it scrolled there; so
+ * the list it needs is kept picked, also over an earlier pick of the map.
+ */
+export function useEnvironmentsView(roomForMap: boolean) {
+  const [picked, setPicked] = useState<"map" | "list" | null>(null);
+  const searchedLinks = useLocation({
+    select: (location) => location.hash.replace(/^#/, "") === "linked-environments",
+  });
+  if (searchedLinks && roomForMap && picked !== "list") setPicked("list");
+  return { view: roomForMap ? (picked ?? "map") : "list", pick: setPicked } as const;
+}
 export { BrowserExtensionsSection } from "./ForkBrowserExtensionsSettings";
 
 /** Request headers and the Access state of one saved backend row. */
