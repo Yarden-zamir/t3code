@@ -343,7 +343,7 @@ const ThreadForceStopTool = Tool.make("t3_thread_force_stop", {
 
 const ThreadHandoffTool = Tool.make("t3_thread_handoff", {
   description:
-    "Move THIS thread with its code and edits. Call this even if the destination is unlinked or unknown: the move card handles linking. Stop at a safe point when the user is leaving. `environmentId` suggests a machine. Call this instead of asking in chat, then end your turn. Put remaining work in `continuationPrompt`. Links the user set to auto-move skip the card.",
+    "Move THIS thread with its code and edits (an auto-move link skips the card and takes an idle `threadId`). Call this even if the destination is unlinked or unknown: the move card handles linking. Stop at a safe point when the user is leaving. Call this instead of asking in chat. Put remaining work in `continuationPrompt`, then end your turn unless you moved another thread.",
   parameters: OrchestratorMcpThreadHandoffInput,
   success: OrchestratorMcpThreadHandoffResult,
   failure: OrchestratorMcpFailure,

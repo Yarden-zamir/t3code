@@ -197,8 +197,11 @@ const OrchestrationV2ThreadHandoffBundle = Schema.Struct({
 const OrchestrationV2ThreadHandoffForkFields = {
   /** The thread lands there idle: no continuation run starts. */
   startContinuation: Schema.optionalKey(Schema.Literal(false)),
-  /** An agent started it unasked over an auto-move link; a failure wakes that agent. */
-  auto: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * An agent started it unasked over an auto-move link: its own thread (`self`, whose failure
+   * wakes it) or another one. Consent and the link are checked again before anything is sent.
+   */
+  autoMove: Schema.optionalKey(Schema.Literals(["self", "other"])),
 };
 
 /**

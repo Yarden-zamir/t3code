@@ -12560,6 +12560,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ) {
         return yield* reject("A thread moves only while no turn runs or waits on it.");
       }
+      // Fork: an archived thread sends no import; a move already sent keeps confirming it.
+      if (
+        thread.archivedAt !== null &&
+        command.handoff?.state === "departing" &&
+        command.handoff.confirmingImport === true &&
+        thread.handoff?.state === "departing" &&
+        thread.handoff.confirmingImport !== true
+      ) {
+        return yield* reject("Unarchive the thread to move it.");
+      }
       const now = yield* DateTime.now;
       if (command.acceptRequestId !== undefined) {
         const handoff = command.handoff;

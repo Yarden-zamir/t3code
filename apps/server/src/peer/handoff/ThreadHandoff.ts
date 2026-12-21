@@ -45,12 +45,14 @@ import * as ThreadManagement from "../../orchestration-v2/ThreadManagementServic
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as ManagedProjectFolders from "../../project/ManagedProjectFolders.ts";
 import * as ProjectService from "../../project/ProjectService.ts";
+import * as ServerSettings from "../../serverSettings.ts";
 import * as RepositoryIdentityResolver from "../../project/RepositoryIdentityResolver.ts";
 import { forkParked } from "../../serverActivation.ts";
 import * as TaskFolders from "../../workspace/TaskFolders.ts";
 import { projectFolders } from "../../workspace/WorkspaceFolders.ts";
 import * as PeerForwarding from "../PeerForwarding.ts";
 import * as PeerLinks from "../PeerLinks.ts";
+import { autoMoveConsentRefusal } from "./autoMoveConsent.ts";
 import * as HandoffGit from "./HandoffGit.ts";
 import { UPLOAD_OWNER_REFUSAL } from "./HandoffImport.ts";
 import * as HandoffScratch from "./HandoffScratch.ts";
@@ -143,6 +145,8 @@ export class ThreadHandoff extends Context.Service<
     readonly settle: (threadId: ThreadId) => Effect.Effect<void>;
   }
 >()("t3/peer/handoff/ThreadHandoff") {}
+
+const UNARCHIVE_TO_MOVE = "Unarchive the thread to move it.";
 
 const STILL_FENCED =
   "This thread arrived over a limited link. Its user here makes it a normal thread before it can move on.";
@@ -272,6 +276,7 @@ const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const random = yield* SecureRandom.SecureRandom;
+  const settings = yield* ServerSettings.ServerSettingsService;
   const hereId = yield* ServerEnvironment.ServerEnvironment.pipe(
     Effect.flatMap((environment) => environment.getEnvironmentId),
   );
@@ -329,7 +334,7 @@ const make = Effect.gen(function* () {
     expected: HandoffState,
     failed: Extract<OrchestrationV2ThreadHandoff, { readonly state: "failed" }>,
     /** Fork: an agent moved its own thread without a card and ended its turn for it. */
-    auto = false,
+    wake = false,
   ) {
     yield* setHandoff(threadId, expected, failed, "failed");
     yield* Effect.gen(function* () {
@@ -344,7 +349,7 @@ const make = Effect.gen(function* () {
           item.failure !== undefined,
       );
       if (
-        (!asked && !auto) ||
+        (!asked && !wake) ||
         records.thread.archivedAt !== null ||
         records.thread.deletedAt !== null
       ) {
@@ -713,7 +718,25 @@ const make = Effect.gen(function* () {
     if (uncertain) recovering.set(threadId, recovery);
     const scope = scopeFor(thread);
     let replaceBundle = false;
+    // Fork: checked again right before anything is sent, since both can change meanwhile. A
+    // move whose import may have landed already only reconciles it.
+    const readyToSend = Effect.gen(function* () {
+      if (handoff.confirmingImport === true) return;
+      const shell = yield* threads.getThreadShell(threadId).pipe(Effect.orElseSucceed(() => null));
+      if (shell?.archivedAt != null) {
+        return yield* new ThreadHandoffError({ reason: "refused", message: UNARCHIVE_TO_MOVE });
+      }
+      if (handoff.autoMove === undefined) return;
+      const refusal = yield* autoMoveConsentRefusal(handoff.environmentId).pipe(
+        Effect.provideService(PeerLinks.PeerLinks, links),
+        Effect.provideService(ServerSettings.ServerSettingsService, settings),
+      );
+      if (refusal !== undefined) {
+        return yield* new ThreadHandoffError({ reason: "refused", message: refusal });
+      }
+    });
     const attempt = Effect.gen(function* () {
+      yield* readyToSend;
       const projectId =
         handoff.sentScratch !== undefined
           ? undefined
@@ -802,6 +825,7 @@ const make = Effect.gen(function* () {
           Effect.provideService(FileSystem.FileSystem, fileSystem),
           Effect.provideService(Path.Path, path),
         );
+        yield* readyToSend;
         // Remember a replacement before POST. Shutdown can lose the reply to a stored archive.
         return yield* upload(
           scope,
@@ -846,6 +870,7 @@ const make = Effect.gen(function* () {
               );
       if (packed !== undefined) {
         if (replaceBundle) uncertain = true;
+        yield* readyToSend;
         const attachmentId = yield* upload(scope, handoff.environmentId, packed);
         const { branch, tip, snapshot, extras, lfs } = packed;
         recovery.upload = { bundle: { attachmentId, branch, tip, snapshot }, extras, lfs };
@@ -984,6 +1009,7 @@ const make = Effect.gen(function* () {
       );
       // Persist the fence before sending an import whose reply may be lost.
       if (handoff.confirmingImport !== true) {
+        yield* readyToSend;
         yield* setHandoff(
           threadId,
           "departing",
@@ -1069,6 +1095,9 @@ const make = Effect.gen(function* () {
     }
     if (result._tag === "Failure") {
       if (uncertain) return yield* result.failure;
+      // Fork: nothing was sent while the thread is archived; its move resumes once unarchived.
+      const now = yield* threads.getThreadShell(threadId).pipe(Effect.orElseSucceed(() => null));
+      if (now?.archivedAt != null) return yield* result.failure;
       yield* failMove(
         threadId,
         "departing",
@@ -1079,7 +1108,7 @@ const make = Effect.gen(function* () {
           label: handoff.label,
           lastError: result.failure.message,
         },
-        handoff.auto === true,
+        handoff.autoMove === "self",
       );
       stopRecovering();
       return yield* result.failure;
@@ -1426,6 +1455,9 @@ const make = Effect.gen(function* () {
         projectId,
         ...(continuationPrompt === undefined ? {} : { continuationPrompt }),
         ...(auto?.startContinuation === false ? { startContinuation: false as const } : {}),
+        ...(auto === undefined
+          ? {}
+          : { autoMove: auto.waitForTurn ? ("self" as const) : ("other" as const) }),
       };
       if (auto !== undefined) awaited.add(handoffId);
       // Once the move starts, the server owns it even if the client stops waiting.
@@ -1441,7 +1473,6 @@ const make = Effect.gen(function* () {
           const pending: OrchestrationV2ThreadHandoff = {
             state: "pending",
             ...base,
-            ...(request === undefined ? { auto: true as const } : {}),
             acceptedAt: DateTime.formatIso(yield* DateTime.now),
           };
           yield* setHandoff(input.threadId, current, pending, "pending", undefined, request?.id);
@@ -1601,14 +1632,14 @@ const make = Effect.gen(function* () {
             projectId: _p,
             continuationPrompt: _c,
             startContinuation: _s,
-            auto,
+            autoMove,
             ...failed
           } = handoff;
           yield* failMove(
             threadId,
             "pending",
             { ...failed, state: "failed", lastError: SUBAGENTS_STILL_WORK },
-            auto === true,
+            autoMove === "self",
           );
           return;
         }

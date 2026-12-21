@@ -894,9 +894,7 @@ export const OrchestratorMcpThreadHandoffInput = Schema.Struct({
     }),
   ),
   // Fork: agent auto-move. Only links the user marked auto-move act on these.
-  threadId: Schema.optional(
-    ThreadId.annotate({ description: "Another idle thread; auto-move only." }),
-  ),
+  threadId: Schema.optional(ThreadId),
   startContinuation: Schema.optional(
     Schema.Boolean.annotate({ description: "false: land idle there." }),
   ),

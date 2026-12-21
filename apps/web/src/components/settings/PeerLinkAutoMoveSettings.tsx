@@ -2,7 +2,6 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   AuthSettingsWriteScope,
   type EnvironmentId,
-  isManagedSettingPath,
   type PeerLinkSummary,
 } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
@@ -18,6 +17,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { textDirection } from "../../textDirection";
 import { Switch } from "../ui/switch";
 import { ForkLinkedEnvironmentRowContext } from "./forkLinkedEnvironmentRowContext";
+import { peerLinkAutoMoveManagedBy } from "./peerLinkAutoMove.logic";
 import { useOptionalSettingsScope } from "./SettingsScopeContext";
 import { SettingsInertControl, SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
@@ -116,9 +116,10 @@ function PeerLinkAutoMoveSwitch({
   const fullAccess = link.access === "full-access";
   const on = fullAccess && settings?.peerLinkAutoMove[link.environmentId] === true;
   const belowFullAccess = gt`Needs a full-access link. Change its access on the kitshn map to turn this on.`;
+  const managedBy = peerLinkAutoMoveManagedBy(policy, link.environmentId);
   const reason =
-    policy !== undefined && isManagedSettingPath(policy, "peerLinkAutoMove")
-      ? gt`Managed by ${{ organization: policy.organization }}.`
+    managedBy !== undefined
+      ? gt`Managed by ${{ organization: managedBy }}.`
       : !fullAccess
         ? belowFullAccess
         : !canWrite || settings === null

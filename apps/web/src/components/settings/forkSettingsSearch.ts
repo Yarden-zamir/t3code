@@ -447,11 +447,15 @@ export const CONNECTIONS_ITEMS = [
   },
   {
     id: "peer-link-auto-move",
-    title: "Auto-move threads",
+    title: msg("Auto-move threads"),
     to: "/settings/connections",
-    environmentOnly: true,
+    // Each link's switch is in its row of the list, so search opens the list.
+    targetId: "linked-environments",
+    peerLinksOnly: true,
     searchTerms: [
-      "linked environments link peer agent move handoff thread machine without asking confirmation card trust full access",
+      msg(
+        "linked environments link peer agent move handoff thread machine without asking confirmation card trust full access",
+      ),
     ],
   },
 ] as const satisfies ReadonlyArray<SettingsSearchItem>;

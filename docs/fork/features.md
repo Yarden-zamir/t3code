@@ -59,12 +59,13 @@ The server and the desktop app make only the background network contact that the
 
 An agent can move a thread to a linked environment without the confirmation card, over a link that the user turned on for it. Without it, `t3_thread_handoff` only asks with a card, as upstream.
 
-- **Setting:** `peerLinkAutoMove`, the environment ids of the links that allow it (none by default). Each row of Settings > Connections > Linked environments has its switch; Settings > Fork lists every link. Below a full-access link the switch is locked and says to change the access on the kitshn map and under a managed policy that locks the setting. Restore defaults keeps it, like other access.
-- **Who moves:** only an agent in a thread here that runs in Full access, is not held to a limited link, and is not an outside client. The link must answer and have full access. Everyone else gets the card, as before.
+- **Setting:** `peerLinkAutoMove`, the environment ids of the links that allow it (none by default). Each row of Settings > Connections > Linked environments has its switch; Settings > Fork lists every link. The switch is locked below a full-access link, where it says to change the access on the kitshn map, and under a managed policy that locks the setting or that link's entry (`peerLinkAutoMove.<environmentId>`). Search opens the list of links. Restore defaults keeps it, like other access.
+- **Who moves:** only an agent in a thread here that runs in Full access for this machine's user: not one that a linked environment started or delegated, and not an outside client. The link must answer and have full access. Everyone else gets the card, as before.
+- **Checked again:** right before the move sends anything, the switch and the link's full access are checked again, also after a restart. If either is gone, the move fails and the thread stays. A move archived meanwhile waits until it is unarchived.
 - **Its own thread:** the move waits for the agent's turn to end. A message sent before then keeps the thread here, as with an accepted card. A failed move tells the agent.
-- **Another thread:** `threadId` moves another idle thread, with the same checks as `t3_thread_send`. A thread mid-turn is refused. Only auto-move does this; without it the call is refused.
+- **Another thread:** `threadId` moves another idle thread, with the same checks as `t3_thread_send`, so a provider's own subagent cannot move. A thread mid-turn is refused. Only auto-move does this; without it the call is refused.
 - **Quiet move:** `startContinuation: false` lands the thread idle there, without a continuation run, also after a restart mid-move.
-- **Settled and pinned:** a moved thread arrives settled or pinned, as it was. A peer on an older version gets the thread without that state.
+- **Settled and pinned:** a moved thread arrives settled or pinned, as it was. A settled thread lands idle unless the caller passes `startContinuation: true` or a `continuationPrompt`; that continuation run reopens it there. A peer on an older version gets the thread without that state.
 - **Machine-local:** the trust belongs to this machine, so kitshn neither shares nor applies the setting. No agent tool sets it.
 - **Works on:** server, web, desktop. The mobile apps do not show the switch yet.
 
