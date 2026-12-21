@@ -973,10 +973,14 @@ export function useThreadComposerState(input: {
     return messageId;
   };
 
-  // Side chats do not nest or start from subagents, and need a server that forks them.
+  // Side chats nest only with the server's Labs setting, never start from subagents, and need a
+  // server that forks them.
   const sideChatUnavailableReason = (() => {
     const serverConfig = selectedEnvironmentRuntime?.serverConfig;
-    if (selectedThreadShell?.lineage.sideChat === true)
+    if (
+      selectedThreadShell?.lineage.sideChat === true &&
+      serverConfig?.settings.nestedSideChatsEnabled !== true
+    )
       return resolve(msg("Side chats cannot start side chats."));
     if (selectedThreadShell?.lineage.relationshipToParent === "subagent") {
       return resolve(msg("Subagent threads cannot start side chats."));

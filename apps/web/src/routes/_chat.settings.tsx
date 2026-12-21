@@ -17,7 +17,6 @@ import {
 } from "../components/settings/SettingsScopeContext";
 import { useEnvironments } from "../state/environments";
 import { SettingsScopeNotice } from "../components/settings/SettingsScopeNotice";
-import { toolOutputRetentionSearchAvailability } from "../components/settings/forkHistoryRetention";
 import { SETTINGS_DEVICE_ONLY_PATHS } from "../components/settings/SettingsScopeSentence";
 import { SettingsPageContainer } from "../components/settings/settingsLayout";
 import { useRenderedSettingsPathname } from "../components/settings/useRenderedSettingsPathname";
@@ -59,28 +58,34 @@ function SettingsScopeBoundary({ pathname, children }: { pathname: string; child
     select: (location) => (location.pathname === pathname ? location.hash : ""),
   });
   const searchTarget = getSettingsSearchTargetScope(hash);
-  const agentFeedbackAvailability = searchTarget?.agentFeedbackOnly
-    ? {
-        eligibleEnvironmentIds: environments
-          .filter(
-            (environment) =>
-              environment.connection.phase === "connected" &&
-              environment.serverConfig?.environment.capabilities.agentFeedback === true,
-          )
-          .map((environment) => environment.environmentId),
-        isTargetAvailable:
-          connectedEnvironments.length > 0 &&
-          connectedEnvironments.every(
-            (environment) =>
-              environment.serverConfig?.environment.capabilities.agentFeedback === true,
-          ),
-      }
-    : null;
+  // Fork: the nested side chats row needs a server capability too.
+  const requiredCapability = searchTarget?.agentFeedbackOnly
+    ? "agentFeedback"
+    : searchTarget?.nestedSideChatsOnly
+      ? "nestedSideChats"
+      : searchTarget?.toolOutputRetentionOnly
+        ? "toolOutputRetention"
+        : null;
+  const capabilityAvailability =
+    requiredCapability === null
+      ? null
+      : {
+          eligibleEnvironmentIds: environments
+            .filter(
+              (environment) =>
+                environment.connection.phase === "connected" &&
+                environment.serverConfig?.environment.capabilities[requiredCapability] === true,
+            )
+            .map((environment) => environment.environmentId),
+          isTargetAvailable:
+            connectedEnvironments.length > 0 &&
+            connectedEnvironments.every(
+              (environment) =>
+                environment.serverConfig?.environment.capabilities[requiredCapability] === true,
+            ),
+        };
   const targetAvailability =
-    agentFeedbackAvailability ??
-    (searchTarget?.toolOutputRetentionOnly
-      ? toolOutputRetentionSearchAvailability(environments, connectedEnvironments)
-      : null) ??
+    capabilityAvailability ??
     (searchTarget?.requiresThreadAutoSettlement
       ? getThreadAutoSettlementSearchAvailability(environments, scope)
       : null);

@@ -12,7 +12,6 @@ import {
   hasToolOutputRetentionEnvironment,
   hasToolOutputRetentionRules,
   supportsToolOutputRetention,
-  toolOutputRetentionSearchAvailability,
   toolOutputRetentionSummary,
 } from "./forkHistoryRetention";
 import { FORK_SETTINGS_RESTORE_PATCH } from "./forkSettingsRestore";
@@ -82,7 +81,7 @@ describe("fork history retention", () => {
     expect(Object.keys(FORK_SETTINGS_RESTORE_PATCH)).not.toContain("toolOutputClearAfterDays");
   });
 
-  it("offers a search target only where a connected machine supports it", () => {
+  it("lists search results only where a connected machine supports them", () => {
     const machine = (id: string, phase: string, supported: boolean) => ({
       environmentId: EnvironmentId.make(id),
       connection: { phase },
@@ -93,10 +92,5 @@ describe("fork history retention", () => {
     const offline = machine("offline", "disconnected", true);
     expect(hasToolOutputRetentionEnvironment([upstream, offline])).toBe(false);
     expect(hasToolOutputRetentionEnvironment([upstream, fork])).toBe(true);
-    expect(toolOutputRetentionSearchAvailability([upstream, fork, offline], [upstream])).toEqual({
-      eligibleEnvironmentIds: ["fork"],
-      isTargetAvailable: false,
-    });
-    expect(toolOutputRetentionSearchAvailability([fork], [fork]).isTargetAvailable).toBe(true);
   });
 });

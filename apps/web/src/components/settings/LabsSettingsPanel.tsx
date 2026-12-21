@@ -24,6 +24,7 @@ import { toastManager } from "../ui/toast";
 import { NumberField, NumberFieldGroup, NumberFieldInput } from "../ui/number-field";
 import { Switch } from "../ui/switch";
 import { commitNumberFieldOnEnter } from "./commitNumberFieldOnEnter";
+import { ForkSettingsSlot } from "./ForkSettingsSlot";
 import { ScopedSwitch } from "./ScopedSwitch";
 import {
   SettingResetButton,
@@ -120,6 +121,7 @@ function LabsSettings() {
         <BoringSidebarRow />
         <ThreadGroupsRow />
         <ThreadGroupTintRow />
+        <ForkSettingsSlot place="labs-beta" />
         <BroadcastModeRow />
         {threadPopoutsSupported ? <ThreadPopoutWindowsRow /> : null}
         {/* Clerk is only mounted when this build has T3 Connect. */}

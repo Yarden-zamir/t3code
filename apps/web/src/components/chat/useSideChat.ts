@@ -57,6 +57,8 @@ type SideChatStart = { readonly message?: SideChatMessage; readonly draft?: stri
  */
 export function useSideChat(input: {
   readonly threadRef: ScopedThreadRef | null;
+  /** The panel that shows the new side chat's tab, when not `threadRef`'s own: an embedded side chat's host. */
+  readonly panelRef?: ScopedThreadRef | undefined;
   readonly readSettings: () => {
     readonly runtimeMode: RuntimeMode;
     readonly modelSelection: ModelSelection | undefined;
@@ -127,7 +129,7 @@ export function useSideChat(input: {
         return false;
       }
       unconfirmedForks.clear(threadRef, commandId, turnKey);
-      useRightPanelStore.getState().openThread(threadRef, targetThreadId);
+      useRightPanelStore.getState().openThread(input.panelRef ?? threadRef, targetThreadId);
       return true;
     }
     // Stored before sending so a reload while the fork is in flight still resends it.
@@ -216,7 +218,7 @@ export function useSideChat(input: {
       if (modelSelection !== undefined) drafts.setModelSelection(targetRef, modelSelection);
       if (draft !== undefined) drafts.setPrompt(targetRef, draft);
     }
-    useRightPanelStore.getState().openThread(threadRef, targetThreadId);
+    useRightPanelStore.getState().openThread(input.panelRef ?? threadRef, targetThreadId);
     return true;
   };
   const begin = async (content: SideChatStart) => {

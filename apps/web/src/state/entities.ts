@@ -588,8 +588,20 @@ export function selectThreadRelationshipShells(
   const current = threads.find((thread) => thread.id === threadId);
   const currentParentId = current === undefined ? null : shellParentThreadId(current);
   if (currentParentId !== null) named.add(currentParentId);
+  // Fork: side chats a side chat started open in this thread's panel too, so they are listed here.
+  const sideChatTree = new Set<string>([threadId]);
+  for (const parentId of sideChatTree) {
+    for (const thread of threads) {
+      if (thread.lineage.sideChat === true && thread.lineage.parentThreadId === parentId) {
+        sideChatTree.add(thread.id);
+      }
+    }
+  }
   return threads.filter(
-    (thread) => named.has(thread.id) || shellParentThreadId(thread) === threadId,
+    (thread) =>
+      named.has(thread.id) ||
+      sideChatTree.has(thread.id) ||
+      shellParentThreadId(thread) === threadId,
   );
 }
 

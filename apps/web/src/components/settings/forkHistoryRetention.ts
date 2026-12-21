@@ -26,19 +26,6 @@ export function hasToolOutputRetentionEnvironment(
   return environments.some(supports);
 }
 
-/** Fork: a search target on those rows asks for a supporting machine when the selection has none. */
-export function toolOutputRetentionSearchAvailability(
-  environments: ReadonlyArray<CapabilityEnvironment>,
-  connectedEnvironments: Parameters<typeof supportsToolOutputRetention>[0],
-) {
-  return {
-    eligibleEnvironmentIds: environments
-      .filter(supports)
-      .map((environment) => environment.environmentId),
-    isTargetAvailable: supportsToolOutputRetention(connectedEnvironments),
-  };
-}
-
 /** Fork: upstream servers ignore the tool output ages, so their rows stay hidden. */
 export function supportsToolOutputRetention(
   environments: ReadonlyArray<{

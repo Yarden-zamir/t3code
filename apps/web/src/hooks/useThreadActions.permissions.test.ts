@@ -97,7 +97,7 @@ vi.mock("../state/use-atom-command", () => ({
         return AsyncResult.failure(Cause.fail(new Error("Server denied the request")));
       }
       state.afterRequest?.(action);
-      return AsyncResult.success(undefined);
+      return AsyncResult.success({ sequence: 0 });
     },
 }));
 vi.mock("../state/use-atom-query-runner", () => ({
@@ -215,6 +215,14 @@ vi.mock("../lib/archivedThreadsState", () => ({
 vi.mock("../lib/composerDraftUploads", () => ({
   releaseComposerDraftUploads: (ref: ScopedThreadRef) =>
     state.localEffects.push(`release-uploads:${ref.threadId}`),
+}));
+// No server answers here; it deleted every side chat the client listed.
+vi.mock("../lib/deletedSideThreads", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/deletedSideThreads")>()),
+  confirmDeletedThreads: async (
+    _environmentId: EnvironmentId,
+    candidates: ReadonlyArray<ScopedThreadRef>,
+  ) => candidates,
 }));
 vi.mock("../localApi", () => ({
   readLocalApi: () => ({ dialogs: { confirm: state.confirm } }),
@@ -437,13 +445,14 @@ describe("thread action permissions", () => {
     ]);
     expect(threadPanelStatePresence(target)).toEqual(panelStateCleared);
     expect(readThreadDetailsExpanded(sideChatRef, "pullRequests")).toBe(false);
+    // Side chats are cleared once the delete is confirmed for them.
     expect(state.localEffects).toEqual([
       "release-uploads:thread",
       "clear-draft:thread",
-      "release-uploads:side-chat",
-      "clear-draft:side-chat",
       "refresh-archive",
       "clear-terminal-ui",
+      "release-uploads:side-chat",
+      "clear-draft:side-chat",
     ]);
     expect(state.localEffects).not.toContain("clear-draft:fork");
     expect(state.localEffects).not.toContain("clear-draft:other-side-chat");

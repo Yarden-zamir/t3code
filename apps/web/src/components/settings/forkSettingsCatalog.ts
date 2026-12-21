@@ -82,6 +82,7 @@ export const FORK_SETTING_PLACES = {
   "machines-machine-map": { to: "/settings/machines", section: "kitshn" },
   "terminal-all-terminals": { to: "/settings/terminal", section: "All terminals" },
   "terminal-threads": { to: "/settings/terminal", section: "Terminal threads" },
+  "labs-beta": { to: "/settings/labs", section: "Beta" },
 } as const satisfies Record<string, ForkSettingPlaceDefinition>;
 
 export type ForkSettingPlace = keyof typeof FORK_SETTING_PLACES;
@@ -190,6 +191,7 @@ const FORK_SETTING_GROUPS = [
       { ids: ["sidebar-middle-click-settle"], place: "general-sidebar" },
       { ids: ["sidebar-tabs", "sidebar-tab-single-thread"], place: "general-sidebar" },
       { ids: ["message-pins"], place: "general-display" },
+      { ids: ["nested-side-chats"], place: "labs-beta" },
       { ids: ["mobile-new-thread-project"], place: "appearance-mobile-app" },
       { ids: ["mobile-message-pins"], place: "appearance-mobile-app" },
       { ids: ["mobile-sidebar-tabs"], place: "appearance-mobile-app" },

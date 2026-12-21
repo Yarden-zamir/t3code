@@ -80,6 +80,8 @@ export interface SettingsSearchItem {
   readonly managedTunnelOnly?: boolean;
   readonly peerLinksOnly?: boolean;
   readonly fastWorktreeCheckoutOnly?: boolean;
+  /** Fork: needs a server with the nested side chats setting. */
+  readonly nestedSideChatsOnly?: boolean;
   readonly agentFeedbackOnly?: boolean;
   /** Fork: a server with the `toolOutputRetention` capability. */
   readonly toolOutputRetentionOnly?: boolean;
@@ -99,6 +101,7 @@ export interface SettingsSearchAvailability {
   readonly managedTunnelActive?: boolean;
   readonly hasPeerLinkHost?: boolean;
   readonly hasFastWorktreeCheckoutEnvironment?: boolean;
+  readonly hasNestedSideChatsEnvironment?: boolean;
   readonly hasAgentFeedbackEnvironment?: boolean;
   readonly hasToolOutputRetentionEnvironment?: boolean;
   /** An environment without a provider allow-list, which hides text generators. */
@@ -1858,6 +1861,7 @@ export function getSettingsSearchTargetScope(targetId: string) {
         ...(item.requiresThreadAutoSettlement ? { requiresThreadAutoSettlement: true } : {}),
         ...(item.agentFeedbackOnly ? { agentFeedbackOnly: true } : {}),
         ...(item.toolOutputRetentionOnly ? { toolOutputRetentionOnly: true } : {}),
+        ...(item.nestedSideChatsOnly ? { nestedSideChatsOnly: true } : {}),
       }
     : null;
 }
@@ -1950,6 +1954,7 @@ export function filterAvailableSettingsSearchItems(
       (!item.peerLinksOnly || availability.hasPeerLinkHost === true) &&
       (!item.fastWorktreeCheckoutOnly ||
         availability.hasFastWorktreeCheckoutEnvironment === true) &&
+      (!item.nestedSideChatsOnly || availability.hasNestedSideChatsEnvironment === true) &&
       (!item.agentFeedbackOnly || availability.hasAgentFeedbackEnvironment === true) &&
       (!item.toolOutputRetentionOnly || availability.hasToolOutputRetentionEnvironment === true) &&
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&
