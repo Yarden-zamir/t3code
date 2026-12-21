@@ -1,4 +1,4 @@
-import type { ServerSettings, StorageCleanupReport } from "@t3tools/contracts";
+import type { ServerSettings, ServerSettingsError, StorageCleanupReport } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { commandIndicatesFailure, compactDynamicToolOutput } from "@t3tools/shared/toolOutput";
 import * as Clock from "effect/Clock";
@@ -29,11 +29,15 @@ const RUN_PAGE_SIZE = 20;
 export const TRUNCATED_THROUGH = "fork-tool-output-truncated-through";
 export const CLEARED_THROUGH = "fork-tool-output-cleared-through";
 const RESCANNED_AT = "fork-tool-output-rescanned-at";
-// The marks skip items that settle after their run, and runs imported with an old end time.
-// A rescan reads those again from the start, skipping payloads too small to need a rewrite.
+// The marks skip items that settle after their run, and runs imported with an old end time. A
+// rescan reads runs inserted since the previous rescan began, and items changed since then.
 const RESCAN_INTERVAL_MS = 7 * DAY_MS;
-const RESCAN_MIN_PAYLOAD_BYTES = PREVIEW_LIMIT_CHARS;
-const ESCAPE = 0x1b;
+// Room for item times that a provider stamps a little behind the server clock.
+const RESCAN_CLOCK_MARGIN_MS = DAY_MS;
+const ESCAPE = "\u001b";
+const STRING_TERMINATOR_SCAN_LIMIT = 65_536;
+/** Marks an output this module rewrote that kept the outcome fields clients summarize. */
+const RETAINED_OUTPUT_KEY = "storageRetention";
 
 type ToolOutputReport = NonNullable<StorageCleanupReport["toolOutputs"]>;
 
@@ -45,25 +49,17 @@ type ToolItem = {
   readonly outputIndicatesFailure?: boolean;
 };
 
-const isTextBlockArray = (value: unknown): value is readonly [{ readonly text: string }] =>
-  Array.isArray(value) &&
-  value.length === 1 &&
-  typeof value[0] === "object" &&
-  value[0] !== null &&
-  value[0].type === "text" &&
-  typeof value[0].text === "string";
-
 function outputText(output: unknown): string | undefined {
   if (output === undefined || output === null) return undefined;
   if (typeof output === "string") return output;
-  // The failed-tool wrapper this module writes measures as its text, so it is not rewritten again.
+  // A wrapper this module wrote measures as its text, so a later pass leaves it alone.
   if (
     typeof output === "object" &&
-    "content" in output &&
-    isTextBlockArray(output.content) &&
-    Object.keys(output).every((key) => key === "content" || key === "isError")
+    RETAINED_OUTPUT_KEY in output &&
+    "text" in output &&
+    typeof output.text === "string"
   ) {
-    return output.content[0].text;
+    return output.text;
   }
   return JSON.stringify(output);
 }
@@ -83,32 +79,53 @@ function codePointsUpTo(text: string, limit: number): number {
   return count;
 }
 
-/** The end of the ANSI escape sequence that starts at `start`. */
+/** The end of the escape sequence that starts at `start`, or the text's end when it has none. */
 function escapeEnd(text: string, start: number): number {
-  if (text[start + 1] !== "[") return Math.min(start + 2, text.length);
-  let index = start + 2;
-  while (index < text.length) {
-    const code = text.charCodeAt(index);
-    index += 1;
-    if (code >= 0x40 && code <= 0x7e) return index;
+  const kind = text[start + 1];
+  if (kind === "[") {
+    // CSI: parameter and intermediate bytes of any length, then one final byte.
+    for (let index = start + 2; index < text.length; index += 1) {
+      const code = text.charCodeAt(index);
+      if (code >= 0x40 && code <= 0x7e) return index + 1;
+      if (code < 0x20 || code > 0x3f) return index;
+    }
+    return text.length;
   }
-  return index;
+  if (kind === "]" || kind === "P" || kind === "_" || kind === "^") {
+    // OSC and other strings (hyperlinks, titles) end with BEL or ESC \.
+    const limit = Math.min(text.length, start + STRING_TERMINATOR_SCAN_LIMIT);
+    for (let index = start + 2; index < limit; index += 1) {
+      if (text.charCodeAt(index) === 0x07) return index + 1;
+      if (text[index] === ESCAPE && text[index + 1] === "\\") return index + 2;
+    }
+    return text.length;
+  }
+  return Math.min(start + 2, text.length);
+}
+
+/** The escape sequence that `position` falls inside, if any. */
+function enclosingEscape(text: string, position: number) {
+  let start = text.lastIndexOf(ESCAPE, position - 1);
+  if (start === -1) return undefined;
+  // A string terminator belongs to the string sequence before it.
+  if (text[start + 1] === "\\") {
+    const opener = text.lastIndexOf(ESCAPE, start - 1);
+    if (opener !== -1 && escapeEnd(text, opener) === start + 2) start = opener;
+  }
+  const end = escapeEnd(text, start);
+  return end > position ? { start, end } : undefined;
 }
 
 /** Moves `cut` back so the text before it ends with no split surrogate pair or escape sequence. */
 function safeEnd(text: string, cut: number): number {
-  let end = isHighSurrogate(text.charCodeAt(cut - 1)) ? cut - 1 : cut;
-  const escape = text.lastIndexOf(String.fromCharCode(ESCAPE), end - 1);
-  if (escape !== -1 && end - escape <= 32 && escapeEnd(text, escape) > end) end = escape;
-  return end;
+  const end = isHighSurrogate(text.charCodeAt(cut - 1)) ? cut - 1 : cut;
+  return enclosingEscape(text, end)?.start ?? end;
 }
 
 /** Moves `start` forward so the text from it starts with no split surrogate pair or escape sequence. */
 function safeStart(text: string, start: number): number {
-  let begin = isLowSurrogate(text.charCodeAt(start)) ? start + 1 : start;
-  const escape = text.lastIndexOf(String.fromCharCode(ESCAPE), begin - 1);
-  if (escape !== -1 && begin - escape <= 32) begin = Math.max(begin, escapeEnd(text, escape));
-  return begin;
+  const begin = isLowSurrogate(text.charCodeAt(start)) ? start + 1 : start;
+  return enclosingEscape(text, begin)?.end ?? begin;
 }
 
 function previewText(text: string): string {
@@ -134,7 +151,11 @@ function previewText(text: string): string {
 }
 
 /** Keeps the failure that the old output showed, since the new output no longer shows it. */
-function withOutput<Item extends ToolItem>(item: Item, text: string): Item {
+function withOutput<Item extends ToolItem>(
+  item: Item,
+  text: string,
+  action: "shortened" | "cleared",
+): Item {
   if (item.type === "command_execution") {
     const failed =
       item.exitCode === undefined &&
@@ -146,10 +167,18 @@ function withOutput<Item extends ToolItem>(item: Item, text: string): Item {
       });
     return { ...item, output: text, ...(failed ? { outputIndicatesFailure: true } : {}) };
   }
-  const failed = compactDynamicToolOutput(item.output, item.toolName)?.isError === true;
+  // Clients summarize tool calls from these fields (failures, re-runs, created pull requests).
+  const outcome = compactDynamicToolOutput(item.output, item.toolName) ?? {};
   return {
     ...item,
-    output: failed ? { isError: true, content: [{ type: "text", text }] } : text,
+    output:
+      Object.keys(outcome).length === 0
+        ? text
+        : {
+            ...outcome,
+            [RETAINED_OUTPUT_KEY]: action,
+            text,
+          },
   };
 }
 
@@ -164,7 +193,7 @@ function truncateToolOutput<Item extends ToolItem>(item: Item): Item | undefined
     text.length > PREVIEW_LIMIT_CHARS &&
     codePointsUpTo(text, PREVIEW_LIMIT_CHARS) > PREVIEW_LIMIT_CHARS
   ) {
-    return withOutput(item, previewText(text));
+    return withOutput(item, previewText(text), "shortened");
   }
   return stripped === item.output ? undefined : { ...item, output: stripped };
 }
@@ -175,7 +204,7 @@ function clearToolOutput<Item extends ToolItem>(item: Item): Item | undefined {
   if (text === undefined || codePointsUpTo(text, CLEAR_KEEP_CHARS) <= CLEAR_KEEP_CHARS) {
     return undefined;
   }
-  return withOutput(item, CLEARED_OUTPUT_NOTE);
+  return withOutput(item, CLEARED_OUTPUT_NOTE, "cleared");
 }
 
 function parseToolItem(payloadJson: string): ToolItem | undefined {
@@ -211,8 +240,13 @@ export const dutyCycle = Effect.fn("ForkToolOutputRetention.dutyCycle")(function
 
 export interface SweepOptions {
   readonly betweenPages?: Effect.Effect<void>;
-  /** The settings as they are now, or undefined when unreadable; the pass stops when its ages changed. */
-  readonly currentSettings?: Effect.Effect<ServerSettings | undefined>;
+  /**
+   * Runs `use` with the current settings while no settings save can complete, as
+   * `ServerSettingsService.withSettingsSnapshot` does. The pass stops when its ages changed.
+   */
+  readonly withSettings?: <A, E, R>(
+    use: (settings: ServerSettings) => Effect.Effect<A, E, R>,
+  ) => Effect.Effect<A, E | ServerSettingsError, R>;
   /** Read every settled run again, as Delete now does. */
   readonly rescan?: boolean;
 }
@@ -255,29 +289,35 @@ export const makeSweep = Effect.gen(function* () {
     transform: (item: ToolItem) => ToolItem | undefined,
     onChanged: (bytesRemoved: number) => void,
     betweenPages: Effect.Effect<void>,
-    stillCurrent: Effect.Effect<boolean>,
-    rescan: boolean,
+    withCurrent: <A, E, R>(
+      use: () => Effect.Effect<A, E, R>,
+    ) => Effect.Effect<A | undefined, E | ServerSettingsError, R>,
+    rescan: { readonly runsAfterRow: number; readonly itemsAfter: string } | undefined,
   ) {
     const [mark] = yield* sql<{ readonly updated_at: string; readonly last_sequence: number }>`
       SELECT updated_at, last_sequence FROM orchestration_v2_projection_metadata
       WHERE projection_name = ${markName}
     `;
-    // Without a mark the pass starts at the beginning anyway, and reads every size.
-    const filterSmall = rescan && mark !== undefined;
+    // Without a mark the pass starts at the beginning anyway, and reads every item.
+    const rescanning = rescan !== undefined && mark !== undefined;
     const marked = { at: mark?.updated_at ?? "", row: mark?.last_sequence ?? 0 };
-    let after = filterSmall ? { at: "", row: 0 } : marked;
+    let after = rescanning ? { at: "", row: 0 } : marked;
     for (;;) {
-      if (!(yield* stillCurrent)) return { stopped: true, fromStart: false } satisfies StageResult;
+      if ((yield* withCurrent(() => Effect.succeed(true))) === undefined) {
+        return { stopped: true, fromStart: false } satisfies StageResult;
+      }
       // Runs in settle order; the mark is the last one finished, by time then rowid.
       const runs = yield* settledRunsPage(sql, after, cutoff).pipe(NodeSqliteClient.readOnly);
       for (const run of runs) {
-        // Runs past the mark are new to this stage, so the rescan filter applies only before it.
-        const seen =
-          filterSmall &&
+        // A rescan reads a run it saw before only for items that changed since the last rescan.
+        const changedSince =
+          rescanning &&
+          run.row_id <= rescan.runsAfterRow &&
           (run.completed_at < marked.at ||
-            (run.completed_at === marked.at && run.row_id <= marked.row));
+            (run.completed_at === marked.at && run.row_id <= marked.row))
+            ? rescan.itemsAfter
+            : undefined;
         // Keys first: one old output can be many megabytes, so payloads load one at a time.
-        // octet_length reads the record header only, so the rescan filter loads no payload.
         const items = yield* sql<{
           readonly row_id: number;
           readonly turn_item_id: string;
@@ -289,7 +329,7 @@ export const makeSweep = Effect.gen(function* () {
             AND type IN ('command_execution', 'dynamic_tool')
             AND inline_work_output = 0
             AND status NOT IN ('pending', 'running', 'waiting')
-            ${seen ? sql`AND octet_length(payload_json) > ${RESCAN_MIN_PAYLOAD_BYTES}` : sql``}
+            ${changedSince === undefined ? sql`` : sql`AND updated_at > ${changedSince}`}
           ORDER BY ordinal, rowid
         `.pipe(NodeSqliteClient.readOnly);
         for (const key of items) {
@@ -302,11 +342,11 @@ export const makeSweep = Effect.gen(function* () {
           const next = item === undefined ? undefined : transform(item);
           if (row === undefined || next === undefined) continue;
           const payloadJson = yield* encodePayloadJson(next);
-          if (!(yield* stillCurrent))
-            return { stopped: true, fromStart: false } satisfies StageResult;
-          // Every condition holds at the write: the item is the one read and still settled, and
-          // its run has not started again.
-          const written = yield* sql`
+          // The settings check and the write hold the settings lock together, so turning
+          // retention off cannot land between them. In SQL, the item is the one read and still
+          // settled, and its run has not started again.
+          const written = yield* withCurrent(
+            () => sql`
             UPDATE orchestration_v2_projection_turn_items
             SET payload_json = ${payloadJson}
             WHERE rowid = ${key.row_id}
@@ -325,7 +365,10 @@ export const makeSweep = Effect.gen(function* () {
                   AND run.completed_at <= ${cutoff}
               )
             RETURNING 1 AS written
-          `;
+          `,
+          );
+          if (written === undefined)
+            return { stopped: true, fromStart: false } satisfies StageResult;
           if (written.length > 0) {
             onChanged(row.bytes - new TextEncoder().encode(payloadJson).byteLength);
           }
@@ -344,7 +387,7 @@ export const makeSweep = Effect.gen(function* () {
       if (runs.length < RUN_PAGE_SIZE) {
         return {
           stopped: false,
-          fromStart: mark === undefined || filterSmall,
+          fromStart: mark === undefined || rescanning,
         } satisfies StageResult;
       }
     }
@@ -360,12 +403,12 @@ export const makeSweep = Effect.gen(function* () {
     const clearDays = settings.toolOutputClearAfterDays;
     if (truncateDays === null && clearDays === null) return undefined;
     const betweenPages = options.betweenPages ?? Effect.void;
-    const stillCurrent =
-      options.currentSettings === undefined
-        ? Effect.succeed(true)
-        : options.currentSettings.pipe(
-            Effect.map((current) => current !== undefined && sameSettings(current, settings)),
-          );
+    const withSettings =
+      options.withSettings ??
+      (<A, E, R>(use: (current: ServerSettings) => Effect.Effect<A, E, R>) => use(settings));
+    // Undefined when the ages changed since the pass started.
+    const withCurrent = <A, E, R>(use: () => Effect.Effect<A, E, R>) =>
+      withSettings((current) => (sameSettings(current, settings) ? use() : Effect.undefined));
     const cutoff = (days: number) => DateTime.formatIso(DateTime.makeUnsafe(now - days * DAY_MS));
     const totals = { truncated: 0, cleared: 0, bytesRemoved: 0 };
     return yield* Effect.gen(function* () {
@@ -378,14 +421,32 @@ export const makeSweep = Effect.gen(function* () {
         `;
         indexed = true;
       }
-      const [rescanned] = yield* sql<{ readonly updated_at: string }>`
-        SELECT updated_at FROM orchestration_v2_projection_metadata
+      const [rescanned] = yield* sql<{
+        readonly updated_at: string;
+        readonly last_sequence: number;
+      }>`
+        SELECT updated_at, last_sequence FROM orchestration_v2_projection_metadata
         WHERE projection_name = ${RESCANNED_AT}
+      `;
+      const [runs] = yield* sql<{ readonly row_id: number }>`
+        SELECT COALESCE(MAX(rowid), 0) AS row_id FROM orchestration_v2_projection_runs
       `;
       const rescan =
         options.rescan === true ||
         rescanned === undefined ||
-        now - Date.parse(rescanned.updated_at) >= RESCAN_INTERVAL_MS;
+        now - Date.parse(rescanned.updated_at) >= RESCAN_INTERVAL_MS
+          ? {
+              runsAfterRow: rescanned?.last_sequence ?? 0,
+              itemsAfter:
+                rescanned === undefined
+                  ? ""
+                  : DateTime.formatIso(
+                      DateTime.makeUnsafe(
+                        Date.parse(rescanned.updated_at) - RESCAN_CLOCK_MARGIN_MS,
+                      ),
+                    ),
+            }
+          : undefined;
       const results: Array<StageResult> = [];
       // Clear first, so the older runs are rewritten once.
       if (clearDays !== null) {
@@ -399,7 +460,7 @@ export const makeSweep = Effect.gen(function* () {
               totals.bytesRemoved += bytes;
             },
             betweenPages,
-            stillCurrent,
+            withCurrent,
             rescan,
           ),
         );
@@ -415,13 +476,18 @@ export const makeSweep = Effect.gen(function* () {
               totals.bytesRemoved += bytes;
             },
             betweenPages,
-            stillCurrent,
+            withCurrent,
             rescan,
           ),
         );
       }
       if (results.every((result) => !result.stopped && result.fromStart)) {
-        yield* writeMark(RESCANNED_AT, 0, DateTime.formatIso(DateTime.makeUnsafe(now)));
+        // The next rescan reads what changed after this one began.
+        yield* writeMark(
+          RESCANNED_AT,
+          runs?.row_id ?? 0,
+          DateTime.formatIso(DateTime.makeUnsafe(now)),
+        );
       }
       return totals satisfies ToolOutputReport as ToolOutputReport;
     }).pipe(

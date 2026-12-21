@@ -949,12 +949,15 @@ export function StorageCleanupSections() {
       )}
     />
   );
+  // Fork: usage history shows without storage cleanup; tool output rows check their own capability.
+  const forkHistoryRetention = <ForkSettingsSlot place="maintenance-history" />;
   if (!supportsStorageCleanup(connectedEnvironments)) {
     return (
       <>
         <SettingsSection id="storage-artifacts" title={gt`Artifacts and logs`} variant="plain">
           <StorageCleanupScopeNotice />
         </SettingsSection>
+        {forkHistoryRetention}
         {databaseStorageNotice}
       </>
     );
@@ -999,7 +1002,7 @@ export function StorageCleanupSections() {
           />
         </AnimatedHeight>
       </SettingsSection>
-      <ForkSettingsSlot place="maintenance-history" />
+      {forkHistoryRetention}
       <CleanupSection />
       {databaseStorageNotice}
     </>

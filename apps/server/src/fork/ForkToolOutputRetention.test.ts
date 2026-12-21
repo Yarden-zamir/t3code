@@ -1,9 +1,15 @@
 import { assert, it } from "@effect/vitest";
-import { DEFAULT_SERVER_SETTINGS, OrchestrationV2TurnItemJson } from "@t3tools/contracts";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  OrchestrationV2TurnItemJson,
+  type ServerSettings,
+} from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { commandIndicatesFailure, compactDynamicToolOutput } from "@t3tools/shared/toolOutput";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Semaphore from "effect/Semaphore";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
@@ -300,7 +306,8 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))(
         const sweep = yield* makeSweep;
         let current = settings(14, null);
         const result = yield* sweep(settings(14, null), NOW, {
-          currentSettings: Effect.sync(() => current),
+          withSettings: <A, E, R>(use: (current: ServerSettings) => Effect.Effect<A, E, R>) =>
+            Effect.suspend(() => use(current)),
           // The owner turns retention off right after the first write.
           betweenPages: Effect.sync(() => {
             current = settings(null, null);
@@ -379,7 +386,8 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))("ForkToolOutputRetent
 
       // The monitor finishes, and an imported run lands with an end time behind the mark.
       yield* sql`
-        UPDATE orchestration_v2_projection_turn_items SET status = 'completed'
+        UPDATE orchestration_v2_projection_turn_items
+        SET status = 'completed', updated_at = ${daysAgo(0)}
         WHERE turn_item_id = 'c-monitor'
       `;
       yield* insertRun("run-e", 3, "completed", daysAgo(60));
@@ -463,3 +471,170 @@ it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))("ForkToolOutputRetent
     }),
   );
 });
+
+it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))("ForkToolOutputRetention lock", (it) => {
+  it.effect(
+    "checks the ages and writes under one settings lock, so a save waits for the write",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* runMigrations();
+        yield* insertRun("run-i", 1, "completed", daysAgo(30));
+        yield* insertItem("i-1", "run-i", commandItem(LONG_OUTPUT));
+        yield* insertItem("i-2", "run-i", commandItem(LONG_OUTPUT));
+        yield* sql`CREATE TABLE write_log (id INTEGER PRIMARY KEY)`;
+        yield* sql`
+        CREATE TRIGGER write_logged AFTER UPDATE OF payload_json
+        ON orchestration_v2_projection_turn_items
+        BEGIN INSERT INTO write_log (id) VALUES (NULL); END
+      `;
+        const writes = sql<{
+          readonly count: number;
+        }>`SELECT COUNT(*) AS count FROM write_log`.pipe(
+          Effect.map((rows) => rows[0]?.count ?? 0),
+          Effect.orDie,
+        );
+        // Stands in for ServerSettingsService: a save takes the same lock as a snapshot.
+        const lock = yield* Semaphore.make(1);
+        let current = settings(14, null);
+        let calls = 0;
+        let writesInsideLock = 0;
+        let writesSeenBySave: number | undefined;
+        const saves: Array<Fiber.Fiber<void>> = [];
+        const sweep = yield* makeSweep;
+        yield* sweep(settings(14, null), NOW, {
+          // The real pass rests between items, which lets a waiting save take the lock.
+          betweenPages: Effect.yieldNow,
+          withSettings: <A, E, R>(use: (settings: ServerSettings) => Effect.Effect<A, E, R>) =>
+            lock.withPermits(1)(
+              Effect.gen(function* () {
+                calls += 1;
+                // The owner saves retention off while the first item's write is pending.
+                if (calls === 2) {
+                  saves.push(
+                    yield* lock
+                      .withPermits(1)(
+                        Effect.gen(function* () {
+                          writesSeenBySave = yield* writes;
+                          current = settings(null, null);
+                        }),
+                      )
+                      .pipe(Effect.forkChild),
+                  );
+                }
+                const before = yield* writes;
+                const result = yield* use(current);
+                writesInsideLock += (yield* writes) - before;
+                return result;
+              }),
+            ),
+        });
+        yield* Fiber.join(saves[0]!);
+        assert.strictEqual(writesSeenBySave, 1);
+        assert.strictEqual(yield* writes, 1);
+        assert.strictEqual(writesInsideLock, 1);
+        const items = yield* readItems;
+        assert.isTrue(isShortened(outputOf(items, "i-1")));
+        assert.strictEqual(outputOf(items, "i-2"), LONG_OUTPUT);
+      }),
+  );
+});
+
+const MEDIUM_OUTPUT = "z".repeat(800);
+const LINK = (n: number) =>
+  `\u001b]8;;https://example.com/${"p".repeat(40)}/${n}\u001b\\link\u001b]8;;\u001b\\`;
+const LONG_CSI = `\u001b[${Array.from({ length: 30 }, (_, n) => `${n}`).join(";")}m`;
+
+it.layer(NodeSqliteClient.layer({ filename: ":memory:" }))(
+  "ForkToolOutputRetention round 2",
+  (it) => {
+    it.effect("clears medium output that settles late or arrives behind the mark", () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* runMigrations();
+        yield* insertRun("run-j", 1, "completed", daysAgo(120));
+        yield* insertItem("j-monitor", "run-j", commandItem(MEDIUM_OUTPUT), "running");
+        const sweep = yield* makeSweep;
+        yield* sweep(settings(null, 90), NOW);
+        yield* sql`
+        UPDATE orchestration_v2_projection_turn_items
+        SET status = 'completed', updated_at = ${daysAgo(0)}
+        WHERE turn_item_id = 'j-monitor'
+      `;
+        yield* insertRun("run-k", 2, "completed", daysAgo(150));
+        yield* insertItem("k-1", "run-k", commandItem(MEDIUM_OUTPUT));
+        assert.strictEqual((yield* sweep(settings(null, 90), NOW + DAY_MS))?.cleared, 0);
+        assert.strictEqual(
+          (yield* sweep(settings(null, 90), NOW + DAY_MS, { rescan: true }))?.cleared,
+          2,
+        );
+        const items = yield* readItems;
+        assert.strictEqual(outputOf(items, "j-monitor"), CLEARED_OUTPUT_NOTE);
+        assert.strictEqual(outputOf(items, "k-1"), CLEARED_OUTPUT_NOTE);
+        // Settled items nobody changed since are not read again.
+        assert.strictEqual(
+          (yield* sweep(settings(null, 90), NOW + 2 * DAY_MS, { rescan: true }))?.cleared,
+          0,
+        );
+      }),
+    );
+
+    it.effect("keeps the outcome fields that tool summaries read", () =>
+      Effect.gen(function* () {
+        yield* insertRun("run-l", 3, "completed", daysAgo(120));
+        const before = {
+          structuredContent: {
+            checks: [{ name: "build", rerun: false, reason: "r".repeat(400) }],
+          },
+        };
+        yield* insertItem("l-rerun", "run-l", {
+          type: "dynamic_tool",
+          toolName: "mcp__t3-code__ci_rerun",
+          input: {},
+          output: before,
+        });
+        yield* (yield* makeSweep)(settings(null, 90), NOW, { rescan: true });
+        const after = outputOf(yield* readItems, "l-rerun");
+        assert.include(JSON.stringify(after), CLEARED_OUTPUT_NOTE);
+        assert.deepStrictEqual(
+          compactDynamicToolOutput(after, "mcp__t3-code__ci_rerun"),
+          compactDynamicToolOutput(before, "mcp__t3-code__ci_rerun"),
+        );
+        assert.deepStrictEqual(compactDynamicToolOutput(after, "mcp__t3-code__ci_rerun"), {
+          checks: [{ rerun: false }],
+        });
+      }),
+    );
+
+    it.effect("keeps OSC hyperlinks and long CSI sequences whole at both cuts", () =>
+      Effect.gen(function* () {
+        yield* insertRun("run-m", 4, "completed", daysAgo(30));
+        yield* insertItem(
+          "m-links",
+          "run-m",
+          commandItem(Array.from({ length: 80 }, (_, n) => LINK(n)).join("")),
+        );
+        yield* insertItem("m-csi", "run-m", commandItem(`${LONG_CSI}text`.repeat(150)));
+        yield* (yield* makeSweep)(settings(14, null), NOW, { rescan: true });
+        const items = yield* readItems;
+        const sequences = new RegExp(
+          String.raw`\u001b\[[0-?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)`,
+          "g",
+        );
+        for (const [id, plain] of [
+          ["m-links", /^(?:link)*$/],
+          ["m-csi", /^(?:text)*$/],
+        ] as const) {
+          const preview = outputOf(items, id);
+          assert.isTrue(isShortened(preview), id);
+          if (typeof preview !== "string") continue;
+          const [head = "", tail = ""] = preview.split(
+            /\n\n… .* removed by storage retention …\n\n/,
+          );
+          assert.match(head.replace(sequences, ""), plain, `${id} head`);
+          assert.match(tail.replace(sequences, ""), plain, `${id} tail`);
+        }
+      }),
+    );
+  },
+);
