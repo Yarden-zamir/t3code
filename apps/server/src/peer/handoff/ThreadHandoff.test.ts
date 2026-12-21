@@ -330,6 +330,8 @@ const makeLaptop = (
     readonly readFails?: () => boolean;
     /** Runs after the move's command with this id prefix is accepted. */
     readonly afterCommand?: (commandId: string) => Effect.Effect<void>;
+    /** The move's commands this refuses fail before they reach the orchestrator. */
+    readonly refuseCommand?: (commandId: string) => boolean;
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -466,7 +468,8 @@ const makeLaptop = (
       afterSettleReadsTurns === undefined &&
       afterShellRead === undefined &&
       shellUnreadable === undefined &&
-      afterCommand === undefined
+      afterCommand === undefined &&
+      fork.refuseCommand === undefined
         ? Layer.empty
         : Layer.effect(
             ThreadManagement.ThreadManagementService,
@@ -487,9 +490,17 @@ const makeLaptop = (
                     );
                 },
                 dispatch: (command) =>
-                  threads
-                    .dispatch(command)
-                    .pipe(Effect.tap(() => afterCommand?.(command.commandId) ?? Effect.void)),
+                  fork.refuseCommand?.(command.commandId) === true
+                    ? Effect.fail(
+                        new Orchestrator.OrchestratorDispatchError({
+                          commandId: command.commandId,
+                          commandType: command.type,
+                          cause: "Refused by the test.",
+                        }),
+                      )
+                    : threads
+                        .dispatch(command)
+                        .pipe(Effect.tap(() => afterCommand?.(command.commandId) ?? Effect.void)),
                 getThreadShell: (id) =>
                   shellUnreadable?.(id) === true
                     ? Effect.fail(new Orchestrator.OrchestratorProjectionError({ threadId: id }))
@@ -541,6 +552,10 @@ const makeLaptop = (
       orchestrator: Context.get(core, Orchestrator.OrchestratorV2),
       threads: Context.get(core, ThreadManagement.ThreadManagementService),
       handoff: Context.get(here, ThreadHandoff.ThreadHandoff),
+      // Fork: a new ThreadHandoff over the same records, as after a restart.
+      restart: Layer.build(layerHere).pipe(
+        Effect.map((rebuilt) => Context.get(rebuilt, ThreadHandoff.ThreadHandoff)),
+      ),
       // Fork: what an MCP call here runs with, for the auto-move tests. Settings are the
       // linking environment's, which ThreadHandoff reads too.
       context: Context.merge(Context.merge(core, here), linking),
@@ -2887,7 +2902,7 @@ it.live("a move whose thread cannot be read sends nothing, as if it were archive
         const { root, laptopRepo, boxRepo } = yield* makeRepos;
         const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
         const b = yield* serveBox(boxRepo, path.join(root, "box-state"), turns);
-        const unreadable = { now: false };
+        const unreadable = { now: false, once: true };
         const calls = yield* Ref.make<ReadonlyArray<string>>([]);
         const a = yield* makeLaptop(
           laptopRepo,
@@ -2899,8 +2914,10 @@ it.live("a move whose thread cannot be read sends nothing, as if it were archive
           undefined,
           undefined,
           {
+            // Only the first upload loses access to the thread.
             afterPrepareUpload: Effect.sync(() => {
-              unreadable.now = true;
+              if (unreadable.once) unreadable.now = true;
+              unreadable.once = false;
             }),
             shellUnreadable: (id) => id === threadId && unreadable.now,
             toolCalls: calls,
@@ -2922,6 +2939,19 @@ it.live("a move whose thread cannot be read sends nothing, as if it were archive
         expect((yield* a.orchestrator.getThreadProjection(threadId)).thread.handoff?.state).toBe(
           "departing",
         );
+
+        // No unarchive wakes it: the sweep retries it once the thread can be read, packing and
+        // sending afresh instead of reusing the upload it dropped.
+        unreadable.now = false;
+        yield* a.handoff.retryNow();
+        expect((yield* a.orchestrator.getThreadProjection(threadId)).thread.handoff?.state).toBe(
+          "departed",
+        );
+        expect(posted.count).toBe(1);
+        expect(
+          (yield* Ref.get(calls)).filter((name) => name === "t3_attachment_prepare_upload"),
+        ).toHaveLength(2);
+        expect((yield* b.orchestrator.getShellSnapshot()).threads).toHaveLength(1);
       }),
     ).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch));
   }).pipe(Effect.provide(layerTestHost)),
@@ -3132,9 +3162,13 @@ it.live.each([{ change: "unlink" }, { change: "revoke" }] as const)(
     ).pipe(Effect.provide(layerTestHost)),
 );
 
-it.live.each([{ block: "archive" }, { block: "unreadable" }] as const)(
-  "a No project replacement held before its bytes go is packed again once the thread is back ($block)",
-  ({ block }) =>
+it.live.each([
+  { block: "archive", refuseRestore: false },
+  { block: "archive", refuseRestore: true },
+  { block: "unreadable", refuseRestore: true },
+] as const)(
+  "a No project replacement held before its bytes go is packed again once the thread is back ($block, rollback refused: $refuseRestore)",
+  ({ block, refuseRestore }) =>
     Effect.gen(function* () {
       const { posted, fetch } = yield* countingUploads;
       yield* Effect.scoped(
@@ -3149,6 +3183,8 @@ it.live.each([{ block: "archive" }, { block: "unreadable" }] as const)(
               commandId.includes(":replace-scratch:")
                 ? Effect.suspend(() => onReplace.effect)
                 : Effect.void,
+            // Nothing may depend on undoing the saved replacement.
+            refuseCommand: (commandId) => refuseRestore && commandId.includes(":restore-scratch:"),
           });
           const { a, b } = moved;
           yield* seedThread(a, moved.folder);
@@ -3203,4 +3239,123 @@ it.live.each([{ block: "archive" }, { block: "unreadable" }] as const)(
         }),
       ).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch));
     }).pipe(Effect.provide(layerTestHost)),
+);
+
+it.live(
+  "a No project replacement cut off before its bytes go is packed again after a restart",
+  () =>
+    Effect.gen(function* () {
+      const { posted, fetch } = yield* countingUploads;
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const stopsAfterSave = { now: false };
+          const moved = yield* unansweredMove("scratch", {
+            // The server stops right after it saved the replacement's id, before its bytes go.
+            afterCommand: (commandId) =>
+              Effect.suspend(() => {
+                if (!stopsAfterSave.now || !commandId.includes(":replace-scratch:")) {
+                  return Effect.void;
+                }
+                stopsAfterSave.now = false;
+                return Effect.die("the server stopped");
+              }),
+          });
+          const { a, b } = moved;
+          yield* seedThread(a, moved.folder);
+          const sent = yield* sendUnanswered(
+            moved,
+            a.handoff.start({ threadId, environmentId: box.environmentId }),
+          );
+          yield* Context.get(a.context, PeerForwarding.PeerForwarding)
+            .call(
+              handoffScope(threadId),
+              AttachmentToolkit.tools.t3_attachment_discard,
+              box.environmentId,
+              { attachmentId: sent.sentScratch! },
+            )
+            .pipe(Effect.orDie);
+          stopsAfterSave.now = true;
+          yield* a.handoff.settle(threadId);
+          expect(posted.count).toBe(1);
+
+          const restarted = yield* a.restart;
+          yield* restarted.settle(threadId);
+          expect((yield* a.orchestrator.getThreadProjection(threadId)).thread.handoff?.state).toBe(
+            "departed",
+          );
+          expect(posted.count).toBe(2);
+          expect((yield* b.orchestrator.getShellSnapshot()).threads).toHaveLength(1);
+        }),
+      ).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch));
+    }).pipe(Effect.provide(layerTestHost)),
+);
+
+it.live.each([{ change: "unlink" }, { change: "revoke" }] as const)(
+  "a move that loses consent ($change) while its thread is read before the import imports nothing",
+  ({ change }) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const { root, laptopRepo, boxRepo } = yield* makeRepos;
+        const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+        const b = yield* serveBox(boxRepo, path.join(root, "box-state"), turns);
+        const calls = yield* Ref.make<ReadonlyArray<string>>([]);
+        const discarded = yield* Deferred.make<void>();
+        const armed = { now: false };
+        const lose = { effect: Effect.void as Effect.Effect<void> };
+        const a = yield* makeLaptop(
+          laptopRepo,
+          turns,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          {
+            toolCalls: calls,
+            onToolCall: (name) =>
+              name === "t3_attachment_discard"
+                ? Deferred.succeed(discarded, undefined).pipe(Effect.asVoid)
+                : Effect.void,
+            afterCommand: (commandId) =>
+              Effect.sync(() => {
+                if (commandId.includes(":confirming-import:")) armed.now = true;
+              }),
+            // The first read of the thread after the import step is the import's own check.
+            afterShellRead: (id) =>
+              Effect.suspend(() => {
+                if (id !== threadId || !armed.now) return Effect.void;
+                armed.now = false;
+                return lose.effect;
+              }),
+          },
+        );
+        yield* linkTo(a.links, b, "full-access");
+        yield* allowAutoMove(a);
+        yield* seedThread(a, laptopRepo);
+        const orchestrator = ThreadId.make("thread:laptop-orchestrator");
+        yield* createThreadWith(a, laptopRepo, orchestrator);
+        lose.effect =
+          change === "unlink"
+            ? a.links.unlink(box.environmentId).pipe(Effect.orDie, Effect.asVoid)
+            : Context.get(a.context, ServerSettings.ServerSettingsService)
+                .updateSettings({ peerLinkAutoMove: { [box.environmentId]: null } })
+                .pipe(Effect.orDie, Effect.asVoid);
+
+        yield* Effect.ignore(
+          agentHandoff(a, agentScope(orchestrator), {
+            environmentId: box.environmentId,
+            projectId: ProjectId.make("project:box"),
+            threadId,
+          }),
+        );
+        yield* Deferred.await(discarded);
+        expect(yield* importCalls(calls)).toBe(0);
+        expect((yield* b.orchestrator.getShellSnapshot()).threads).toEqual([]);
+        expect((yield* a.orchestrator.getThreadProjection(threadId)).thread.handoff?.state).toBe(
+          "failed",
+        );
+      }),
+    ).pipe(Effect.provide(layerTestHost)),
 );

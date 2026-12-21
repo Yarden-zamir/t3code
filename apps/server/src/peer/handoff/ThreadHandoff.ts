@@ -143,10 +143,15 @@ export class ThreadHandoff extends Context.Service<
     readonly start_: () => Effect.Effect<void, never, Scope.Scope>;
     /** Settles one thread's move now: what the follower does when its turn ends. */
     readonly settle: (threadId: ThreadId) => Effect.Effect<void>;
+    /** Fork: settles every move that waits for a retry now, as the periodic sweep does. */
+    readonly retryNow: () => Effect.Effect<void>;
   }
 >()("t3/peer/handoff/ThreadHandoff") {}
 
 const UNARCHIVE_TO_MOVE = "Unarchive the thread to move it.";
+const UPLOAD_NOT_FOUND = "The upload was not found. Upload it again.";
+/** Fork: the step that records a replacement No project upload whose bytes were sent. */
+const SCRATCH_POSTED = "scratch-posted:";
 
 const STILL_FENCED =
   "This thread arrived over a limited link. Its user here makes it a normal thread before it can move on.";
@@ -860,6 +865,8 @@ const make = Effect.gen(function* () {
     // An import of an upload still pending there creates the thread, so it is a write too.
     const mayImport = consentHolds.pipe(
       Effect.andThen(sourceAvailable),
+      // Consent can go while the shell is read.
+      Effect.andThen(consentHolds),
       Effect.andThen(
         Effect.sync(() => {
           importSent = true;
@@ -976,7 +983,7 @@ const make = Effect.gen(function* () {
         );
         // Remember a replacement before POST. Shutdown can lose the reply to a stored archive.
         let replacing: string | undefined;
-        return yield* upload(
+        const attachmentId = yield* upload(
           scope,
           handoff.environmentId,
           archive,
@@ -996,21 +1003,20 @@ const make = Effect.gen(function* () {
                   ),
                   Effect.uninterruptible,
                 ),
-          // Fork: a replacement refused before its bytes went is discarded there. Restore the
-          // previous one, whose receipt does not stop the next attempt from packing again.
-          mayUpload.pipe(
-            Effect.tapError(() =>
-              replacing === undefined
-                ? Effect.void
-                : setHandoff(
-                    threadId,
-                    "departing",
-                    { ...handoff, confirmingImport: true },
-                    `restore-scratch:${replacing}`,
-                  ).pipe(Effect.ignore, Effect.uninterruptible),
-            ),
-          ),
-        ).pipe(Effect.tap((attachmentId) => Effect.sync(() => uploads.add(attachmentId))));
+          mayUpload,
+        );
+        uploads.add(attachmentId);
+        // Fork: only a replacement whose bytes went can have been imported. One saved but never
+        // posted, refused or cut short, may be packed again.
+        if (replacing !== undefined) {
+          yield* setHandoff(
+            threadId,
+            "departing",
+            { ...handoff, confirmingImport: true, sentScratch: replacing },
+            `${SCRATCH_POSTED}${replacing}`,
+          ).pipe(Effect.uninterruptible);
+        }
+        return attachmentId;
       });
       if (projectId === undefined && scratch === undefined) {
         scratch = yield* uploadScratch;
@@ -1224,23 +1230,25 @@ const make = Effect.gen(function* () {
         scratch !== undefined &&
         reply._tag === "Failure" &&
         (reply.failure.code === "invalid_request" || reply.failure.code === "thread_not_found") &&
-        reply.failure.message === UPLOAD_OWNER_REFUSAL
+        (reply.failure.message === UPLOAD_OWNER_REFUSAL ||
+          reply.failure.message === UPLOAD_NOT_FOUND)
       ) {
         // The replacement command is durable even if its import reply never arrived.
-        const replaced = yield* receipts
-          .getByCommandId(
-            CommandId.make(
-              `command:handoff:${threadId}:${handoff.handoffId}:replace-scratch:${scratch}`,
-            ),
-          )
-          .pipe(
-            Effect.mapError(
-              (cause) =>
-                new ThreadHandoffError({ reason: "failed", message: cause.message, cause }),
-            ),
-          );
+        const receipt = (step: string) =>
+          receipts
+            .getByCommandId(
+              CommandId.make(`command:handoff:${threadId}:${handoff.handoffId}:${step}${scratch}`),
+            )
+            .pipe(
+              Effect.mapError(
+                (cause) =>
+                  new ThreadHandoffError({ reason: "failed", message: cause.message, cause }),
+              ),
+            );
+        const replaced = yield* receipt("replace-scratch:");
         const missing = reply.failure.code === "thread_not_found";
-        if (Option.isSome(replaced)) {
+        // Fork: a replacement saved but never posted cannot have been imported.
+        if (Option.isSome(replaced) && Option.isSome(yield* receipt(SCRATCH_POSTED))) {
           uncertain = !missing;
           return yield* fromRemote(reply.failure);
         }
@@ -1260,7 +1268,7 @@ const make = Effect.gen(function* () {
           ? reply.failure.message ===
             "The file must be a pending upload from t3_attachment_prepare_upload."
           : reply.failure.message === UPLOAD_OWNER_REFUSAL ||
-            reply.failure.message === "The upload was not found. Upload it again.")
+            reply.failure.message === UPLOAD_NOT_FOUND)
       ) {
         delete recovery.upload;
         // Only a confirmed miss lets a missing checkout end the move. A second
@@ -1297,10 +1305,15 @@ const make = Effect.gen(function* () {
       if (held && importSent) {
         const there = yield* landedThere(thread, handoff, stopRecovering);
         if (there.state === "departed") return there;
+        recovering.set(threadId, recovery);
         return yield* result.failure;
       }
       if (uncertain) return yield* result.failure;
-      if (held) return yield* result.failure;
+      // Fork: an unreadable shell has no unarchive event to wake it; the sweep retries it.
+      if (held) {
+        recovering.set(threadId, recovery);
+        return yield* result.failure;
+      }
       yield* failMove(
         threadId,
         "departing",
@@ -1895,7 +1908,19 @@ const make = Effect.gen(function* () {
       }).pipe(Effect.ignoreCause({ log: true })),
     );
 
-  return ThreadHandoff.of({ options, propose, start, autoMove, cancel, adopt, start_, settle });
+  const retryNow = () => Effect.forEach([...recovering.keys()], settle, { discard: true });
+
+  return ThreadHandoff.of({
+    options,
+    propose,
+    start,
+    autoMove,
+    cancel,
+    adopt,
+    start_,
+    settle,
+    retryNow,
+  });
 });
 
 export const layer = Layer.effect(ThreadHandoff, make);
