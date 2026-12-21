@@ -4,6 +4,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { objectMenuEntriesProps } from "../../objectMenu";
 import { ObjectMenuEntryItems } from "../ObjectMenuEntryItems";
 import { connectionStatusTitle } from "@t3tools/client-runtime/connection";
+import { isServerConfigPending } from "@t3tools/client-runtime/state/shared-settings";
 import { scheduledTaskDestinationRows } from "@t3tools/client-runtime/scheduled-task-destination";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { AsyncResult } from "effect/reactivity";
@@ -131,7 +132,6 @@ import { useSettingsScope } from "./SettingsScopeContext";
 import { EnvironmentRow, useEnvironmentTransportLabel } from "./EnvironmentRow";
 import { SettingsGroup } from "./SettingsGroup";
 import { settingsScopeEnvironmentLabel, settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
-import { isConfigPending } from "./scopedSettings";
 import {
   WEBHOOK_SIGNATURE_DEFAULTS,
   changeDraftProject,
@@ -607,7 +607,7 @@ function ScheduledTaskEnvironmentList({
     return {
       environment,
       connected: index >= 0,
-      pending: isConfigPending(environment),
+      pending: isServerConfigPending(environment),
       timeZone: data?.timeZone,
       hasAnyTask: (data?.tasks.length ?? 0) > 0,
       tasks: data?.tasks.filter((task) =>
@@ -788,7 +788,7 @@ function ScheduledTaskEnvironmentSection({
           />
         }
       >
-        {isConfigPending(environment) ? (
+        {isServerConfigPending(environment) ? (
           <ScheduledTaskRowsSkeleton />
         ) : !connected ? (
           <SettingsRow
