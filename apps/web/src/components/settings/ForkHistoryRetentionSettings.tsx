@@ -165,7 +165,7 @@ type ClearAllPreview = {
  * Fork: Clear all past tool outputs on each selected machine, after a dry run in the dialog. It
  * makes the same call as the kitshn op `t3.storage_retention_run`.
  */
-export function ClearAllToolOutputsRow() {
+function ClearAllToolOutputsRow() {
   const gt = useGT();
   const m = useMessages();
   const locale = useFormattingLocale();
