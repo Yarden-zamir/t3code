@@ -111,6 +111,8 @@ const MACHINE_LOCAL_SERVER_SETTINGS = [
   "dismissedMcpSignIns",
   // Names servers of this machine's own agent configs.
   "disabledAgentMcpServers",
+  // Names servers of this machine's own mcpServers list.
+  "eagerMcpServers",
   "textGenerators",
   // Paths on the file system of this machine.
   "worktreesDirectory",
