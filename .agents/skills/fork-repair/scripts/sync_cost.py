@@ -89,7 +89,7 @@ def branch_summary(syncs: list[Sync]) -> list[str]:
     commits = sum(sync.upstream_commits for sync in syncs)
     merges = f"{len(syncs)} upstream merge{'' if len(syncs) == 1 else 's'}"
     return [
-        f"Sync cost of {merges}: {len(by_hand)} files by hand, {generated} generated, {commits} upstream commits.",
+        f"Sync cost of {merges}: {len(by_hand)} file{'' if len(by_hand) == 1 else 's'} by hand, {generated} generated, {commits} upstream commits.",
         *(f"  {path}" for path in by_hand),
     ]
 
@@ -115,7 +115,7 @@ def main() -> None:
     parser.add_argument("--since", type=datetime.date.fromisoformat, help="report every upstream merge since this date, for example 2026-12-01")
     args = parser.parse_args()
     root = common.repo_root()
-    for ref in (args.upstream, args.ref, args.base):
+    for ref in (args.upstream, args.ref, *([] if args.since else [args.base])):
         if not common.git_ok("rev-parse", "--verify", "-q", ref, cwd=root):
             common.fail(f"unknown ref {ref}. Run `git fetch origin` and `git fetch --no-tags upstream main`.")
 
