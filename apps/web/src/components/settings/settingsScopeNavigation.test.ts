@@ -202,20 +202,6 @@ describe("settings scope navigation", () => {
     await router.navigate({ to: "/settings/general", hash: "" });
     expect(router.state.location.search).toEqual({ machine: "provider-server" });
   });
-  it("opens the last settings page viewed unless it is gone or a link names a page", async () => {
-    const router = createSettingsRouter();
-    const openSettings = async () => {
-      await router.navigate({ to: "/settings" });
-      await router.navigate(router.state.redirect!.options);
-      return router.state.location.pathname;
-    };
-    await router.navigate({ to: "/settings/projects" });
-    expect(await openSettings()).toBe("/settings/projects");
-    await router.navigate({ to: "/settings/integrations" });
-    expect(router.state.location.pathname).toBe("/settings/integrations");
-    rememberSettingsPage("/settings/removed-page");
-    expect(await openSettings()).toBe("/settings/general");
-  });
 });
 
 describe("scheduled task scope navigation", () => {

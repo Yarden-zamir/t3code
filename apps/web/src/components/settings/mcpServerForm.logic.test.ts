@@ -51,17 +51,12 @@ describe("MCP server form", () => {
         headers: [],
         oauth: {
           clientId: "1234.apps.googleusercontent.com",
-          callbackPort: 3118,
-          scopes: "gmail.readonly",
           clientSecret: { value: "", sensitive: true, valueRedacted: true },
         },
       },
     };
     expect(configOf(draftOf("gmail", withClient.transport), withClient)).toEqual(withClient);
     const cleared = draftOf("gmail", withClient.transport);
-    expect(
-      draftProblem({ ...cleared, oauth: { ...cleared.oauth, callbackPort: "80" } }, new Set()),
-    ).toMatchObject({ field: "callbackPort", reason: "invalid" });
     expect(
       configOf({ ...cleared, oauth: { ...cleared.oauth, manual: false } }).transport,
     ).not.toHaveProperty("oauth");

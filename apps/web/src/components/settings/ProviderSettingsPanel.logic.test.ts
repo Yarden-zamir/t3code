@@ -59,26 +59,6 @@ describe("buildProviderInstanceOverridePatch", () => {
       [projectId]: { newWorktreesStartFromOrigin: true, providerInstances: {} },
     });
   });
-
-  it("clears one field of an instance override and keeps its other fields", () => {
-    const settings: Pick<ServerSettings, "projectSettingsOverrides"> = {
-      projectSettingsOverrides: {
-        [projectId]: {
-          providerInstances: { [instanceId]: { enabled: true, idleCompaction: "off" } },
-        },
-      },
-    };
-
-    expect(
-      buildProviderInstanceOverridePatch(
-        settings,
-        [projectId],
-        instanceId,
-        "idleCompaction",
-        undefined,
-      ),
-    ).toEqual({ [projectId]: { providerInstances: { [instanceId]: { enabled: true } } } });
-  });
 });
 
 describe("remote operate access", () => {

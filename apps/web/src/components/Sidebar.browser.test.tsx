@@ -36,7 +36,6 @@ import { useState } from "react";
 import { act, fakeTimers, render, stubGlobal } from "../../test/render";
 import { openCommandPalette } from "../commandPaletteBus";
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
-import { useUiStateStore } from "../uiStateStore";
 import { makeThreadFixture } from "../test-fixtures";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useNowMinute } from "../hooks/useNowMinute";
@@ -56,6 +55,7 @@ import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useThreadSelectionStore } from "../threadSelectionStore";
+import { useUiStateStore } from "../uiStateStore";
 import type { Project } from "../types";
 import Sidebar from "./Sidebar";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
@@ -166,6 +166,57 @@ describe("sidebar header new thread", () => {
       expect(startThread).toHaveBeenCalledExactlyOnceWith(currentProjectRef);
     }
   });
+});
+
+it("hides and restores an environment's threads and drafts from the project picker", async () => {
+  using stack = new DisposableStack();
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  stack.defer(() => style.remove());
+  const ui = useUiStateStore.getState();
+  const drafts = useComposerDraftStore.getState();
+  stack.defer(() => useUiStateStore.setState(ui, true));
+  stack.defer(() => useComposerDraftStore.setState(drafts, true));
+  useUiStateStore.setState({ sidebarProjectScopeKeys: [], sidebarExcludedEnvironmentIds: [] });
+  const local = project("web");
+  const remote = { ...project("api"), environmentId: EnvironmentId.make("remote") };
+  vi.mocked(useEnvironmentIdentities).mockReturnValue([
+    { environmentId: local.environmentId, label: "Laptop" },
+    { environmentId: remote.environmentId, label: "Studio" },
+  ]);
+  vi.mocked(useProjects).mockReturnValue([local, remote]);
+  vi.mocked(useQuietThreadShells).mockReturnValue([
+    threadShell(local.id, 0),
+    { ...threadShell(remote.id, 1), environmentId: remote.environmentId },
+  ]);
+  stack.defer(() => vi.mocked(useEnvironmentIdentities).mockRestore());
+  stack.defer(() => vi.mocked(useProjects).mockRestore());
+  stack.defer(() => vi.mocked(useQuietThreadShells).mockRestore());
+  const draftId = DraftId.make("studio-draft");
+  drafts.setProjectDraftThreadId(scopeProjectRef(remote.environmentId, remote.id), draftId, {
+    threadId: ThreadId.make("studio-thread"),
+  });
+  drafts.setPrompt(draftId, "Unsent on Studio");
+
+  await using screen = await render(
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+    </SidebarProvider>,
+  );
+  const draft = screen.getByTestId("sidebar-draft-row");
+  const remoteThread = screen.getByText("Thread 1").first();
+  await expect.element(draft).toBeInTheDocument();
+  await expect.element(remoteThread).toBeInTheDocument();
+  await screen.getByRole("combobox", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "All environments" }).click();
+  await page.getByRole("checkbox", { name: "Studio" }).click();
+  await expect.element(screen.getByText("Thread 0").first()).toBeInTheDocument();
+  await expect.element(remoteThread).not.toBeInTheDocument();
+  await expect.element(draft).not.toBeInTheDocument();
+  await page.getByRole("checkbox", { name: "All environments" }).click();
+  await expect.element(remoteThread).toBeInTheDocument();
+  await expect.element(draft).toBeInTheDocument();
 });
 
 it("offers a way back when the environment filter hides every thread", async () => {

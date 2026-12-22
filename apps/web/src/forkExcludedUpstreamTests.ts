@@ -4,9 +4,10 @@
  * merge agent and `vp test run` skip them. Remove an entry when its reason is gone.
  */
 const FORK_EXCLUDED_UPSTREAM_WEB_TESTS: ReadonlyArray<string> = [
-  // Sidebar.browser.test.tsx: it opens upstream's Projects picker (SidebarProjectScopeMenu), which
+  // Sidebar.browser.test.tsx: both open upstream's Projects picker (SidebarProjectScopeMenu), which
   // the fork sidebar replaces with its filter menu.
   "virtualizes a large projects menu, isolates thread rows, and defers offscreen and flyby favicons",
+  "hides and restores an environment's threads and drafts from the project picker",
 ];
 
 /** Matches every test name except the excluded ones. A `-t` on the command line replaces it. */

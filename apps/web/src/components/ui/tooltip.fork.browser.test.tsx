@@ -1,0 +1,72 @@
+import { expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
+
+import "~/index.css";
+import { render } from "../../../test/render";
+import { SharedTooltipProvider, SharedTooltipTrigger } from "./shared-tooltip";
+import { Tooltip, TooltipPopup, TooltipScrollDismissArea, TooltipTrigger } from "./tooltip";
+
+function TimelineAction({ shared }: { shared: boolean }) {
+  if (shared) {
+    return (
+      <SharedTooltipProvider>
+        <SharedTooltipTrigger label="Description" render={<button type="button" />}>
+          Timeline action
+        </SharedTooltipTrigger>
+      </SharedTooltipProvider>
+    );
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger>Timeline action</TooltipTrigger>
+      <TooltipPopup>Description</TooltipPopup>
+    </Tooltip>
+  );
+}
+
+// Upstream's test of the same name stops at the scroll. This one also covers Escape and focus.
+it.each([
+  { shared: false, focus: "mouse", keptOpen: false },
+  { shared: false, focus: "keyboard", keptOpen: true },
+  { shared: true, focus: "mouse", keptOpen: false },
+  { shared: true, focus: "keyboard", keptOpen: true },
+])(
+  "scrolling with a $focus-focused hovered trigger (shared: $shared) keeps it open: $keptOpen",
+  async (c) => {
+    const onScroll = vi.fn();
+    await using screen = await render(
+      <TooltipScrollDismissArea
+        data-testid="timeline"
+        onScrollCapture={onScroll}
+        className="h-32 overflow-y-auto"
+      >
+        <TimelineAction shared={c.shared} />
+        <div className="h-96" />
+      </TooltipScrollDismissArea>,
+    );
+    const trigger = screen.getByRole("button", { name: "Timeline action" });
+    const description = page.getByText("Description");
+    if (c.focus === "mouse") {
+      // A press closes the tooltip; hovering again reopens it with mouse focus kept.
+      await userEvent.click(trigger);
+      await userEvent.unhover(trigger);
+    } else {
+      await userEvent.keyboard("{Tab}");
+      await expect.element(description).toBeVisible();
+    }
+    await userEvent.hover(trigger);
+    await expect.element(trigger).toHaveFocus();
+    await expect.element(description).toBeVisible();
+
+    // One pixel keeps the pointer over the trigger, so only the scroll can close it.
+    screen.getByTestId("timeline").element().scrollTop = 1;
+    await vi.waitFor(() => expect(onScroll).toHaveBeenCalledOnce());
+
+    if (c.keptOpen) {
+      await expect.element(description).toBeVisible();
+      await userEvent.keyboard("{Escape}");
+    }
+    await expect.element(description).not.toBeInTheDocument();
+    await expect.element(trigger).toHaveFocus();
+  },
+);

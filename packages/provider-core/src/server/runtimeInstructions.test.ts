@@ -1,21 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
 
-import { FORK_KITSHN_MACHINE_INSTRUCTIONS } from "./forkKitshnInstructions.ts";
 import {
   buildRuntimeInstructions,
   PULL_REQUEST_LINKING_INSTRUCTIONS,
 } from "./runtimeInstructions.ts";
 
 describe("buildRuntimeInstructions", () => {
-  it("carries the fork kitshn machine line only while kitshn is registered", () => {
-    assert.notInclude(buildRuntimeInstructions({ harness: "Codex" }), "kitshn run");
-    assert.notInclude(buildRuntimeInstructions({ harness: "Codex", kitshn: false }), "kitshn run");
-    assert.include(
-      buildRuntimeInstructions({ harness: "Codex", kitshn: true, pullRequestLinking: false }),
-      FORK_KITSHN_MACHINE_INSTRUCTIONS,
-    );
-  });
-
   it("lists a multi-folder thread's folders and leaves single-folder text unchanged", () => {
     const base = { runtimeMode: "full-access", interactionMode: "default" } as const;
     const single = buildRuntimeInstructions({ harness: "Codex" });

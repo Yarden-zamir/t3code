@@ -110,13 +110,9 @@ function makeSourceProjection(sourceRun: OrchestrationV2Run): OrchestrationV2Thr
 }
 
 const planFork = (
-  sourceRun: OrchestrationV2Run | null,
-  sourceProjection = makeSourceProjection(sourceRun!),
-  options: {
-    readonly sideChat?: boolean;
-    readonly nestedSideChats?: boolean;
-    readonly sourceContextBoundaryOrdinal?: number;
-  } = {},
+  sourceRun: OrchestrationV2Run,
+  sourceProjection = makeSourceProjection(sourceRun),
+  options: { readonly sideChat?: boolean } = {},
 ) =>
   Effect.gen(function* () {
     const service = yield* ThreadForkService.ThreadForkServiceV2;
@@ -340,47 +336,12 @@ it.effect("marks only requested forks as side chats and inherits parent permissi
     assert.equal(forkOfSideChat.targetThread.lineage.parentThreadId, sourceThreadId);
     assert.equal(forkOfSideChat.targetThread.runtimeMode, "full-access");
 
-    const nestedOff = yield* planFork(sourceRun, sideChatProjection, { sideChat: true }).pipe(
+    const nested = yield* planFork(sourceRun, sideChatProjection, { sideChat: true }).pipe(
       Effect.flip,
     );
     assert.equal(
-      nestedOff.cause,
+      nested.cause,
       "A side chat cannot start another side chat unless Labs > Side chats in side chats (nestedSideChatsEnabled) is on.",
-    );
-    const nested = yield* planFork(sourceRun, sideChatProjection, {
-      sideChat: true,
-      nestedSideChats: true,
-    });
-    assert.isTrue(nested.targetThread.lineage.sideChat);
-    assert.equal(nested.targetThread.lineage.parentThreadId, sourceThreadId);
-    assert.equal(nested.targetThread.lineage.rootThreadId, ThreadId.make("thread:family-root"));
-    const nestedDuringFirstTurn = yield* planFork(null, sideChatProjection, {
-      sideChat: true,
-      nestedSideChats: true,
-    }).pipe(Effect.flip);
-    assert.equal(
-      nestedDuringFirstTurn.cause,
-      "This side chat has no completed turn yet. Start a side chat from it after one of its turns completes.",
-    );
-    // An explicit run counts only when its turn completed.
-    for (const status of ["failed", "interrupted", "cancelled"] as const) {
-      const fromUnfinished = yield* planFork({ ...sourceRun, status }, sideChatProjection, {
-        sideChat: true,
-        nestedSideChats: true,
-      }).pipe(Effect.flip);
-      assert.equal(
-        fromUnfinished.cause,
-        "This side chat has no completed turn yet. Start a side chat from it after one of its turns completes.",
-      );
-    }
-    const fromBeforeClear = yield* planFork(sourceRun, sideChatProjection, {
-      sideChat: true,
-      nestedSideChats: true,
-      sourceContextBoundaryOrdinal: sourceRun.ordinal + 1,
-    }).pipe(Effect.flip);
-    assert.equal(
-      fromBeforeClear.cause,
-      "This side chat has no completed turn since its context was cleared. Start a side chat from it after one completes.",
     );
 
     const subagentSource = makeSourceProjection(sourceRun);

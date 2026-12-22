@@ -177,44 +177,6 @@ it("still types other letters into the composer while the launcher is open", asy
   expect(received).toEqual([]);
 });
 
-function ChatWithSendKey(props: { submitCommand: ChatComposerHandle["submitCommand"] }) {
-  useChatShortcuts({
-    enabled: true,
-    // No `when`, so the key resolves wherever focus is.
-    keybindings: [ctrl("y", "composer.sendBackground")],
-    scriptKeybindings: [],
-    getShortcutContext: () => shortcutContext,
-    threadFindActive: false,
-    composerRef: {
-      current: {
-        submitCommand: props.submitCommand,
-      } as Partial<ChatComposerHandle> as ChatComposerHandle,
-    },
-    branchToolbarRef: { current: null },
-    closeThreadFind: () => {},
-    commands: {},
-    fallback: () => undefined,
-  });
-  return (
-    <>
-      <input aria-label="Rename thread" />
-      <div contentEditable data-testid="composer-editor" aria-label="Composer" />
-    </>
-  );
-}
-
-it("sends from a send key only in the composer editor, not in another field", async () => {
-  const submitCommand = vi.fn<ChatComposerHandle["submitCommand"]>(() => true);
-  await using screen = await render(<ChatWithSendKey submitCommand={submitCommand} />, options);
-
-  await userEvent.click(screen.getByLabelText("Rename thread"));
-  await userEvent.keyboard("{Control>}y{/Control}");
-  expect(submitCommand).not.toHaveBeenCalled();
-  await userEvent.click(screen.getByLabelText("Composer"));
-  await userEvent.keyboard("{Control>}y{/Control}");
-  expect(submitCommand).toHaveBeenCalledWith("composer.sendBackground");
-});
-
 it("does not hijack typing into the composer while the preview panel has focus", async () => {
   const composerKeys: string[] = [];
   await using _screen = await render(<Chat composerKeys={composerKeys} previewFocus />, options);

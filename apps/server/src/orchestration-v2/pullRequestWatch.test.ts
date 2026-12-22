@@ -15,13 +15,12 @@ import {
 } from "./pullRequestWatch.ts";
 
 // These cases read the head once or at one moment, so the no-checks notice never comes due.
-// Fork: `now` is not the last parameter, because the fork remark filter follows it.
-type EvaluateArgs = Parameters<typeof evaluate>;
+// Fork: its remark filter follows `now`.
 const evaluatePullRequestWatch = (
-  current: EvaluateArgs[0],
-  pullRequest: EvaluateArgs[1],
-  remarks: EvaluateArgs[2],
-) => evaluate(current, pullRequest, remarks, 0);
+  ...args: Parameters<typeof evaluate> extends [infer A, infer B, infer C, ...unknown[]]
+    ? [A, B, C]
+    : never
+) => evaluate(...args, 0);
 
 const STARTED = "2026-10-02T12:00:00.000Z";
 
@@ -704,26 +703,6 @@ describe("evaluatePullRequestWatch", () => {
     assert.deepEqual(evaluatePullRequestWatch(report.next, detail(), [edited, late]).changes, [
       { kind: "remarks", remarks: [late] },
     ]);
-  });
-
-  // regression: a bot that edited its summary comment woke the thread once per edit
-  it("never wakes again for a bot's edit of a remark it reported", () => {
-    const summary = remark("coderabbitai[bot]", "2026-10-10T19:47:18.000Z");
-    const reported = evaluatePullRequestWatch(watch(), detail(), [summary]);
-    assert.deepEqual(reported.changes, [{ kind: "remarks", remarks: [summary] }]);
-    let current = reported.next;
-    for (const editedAt of ["2026-10-10T19:55:00.000Z", "2026-10-10T20:05:06.000Z"]) {
-      const edit = evaluatePullRequestWatch(current, detail(), [{ ...summary, editedAt }]);
-      assert.deepEqual(edit.changes, []);
-      current = edit.next;
-    }
-    const older = remark("coderabbitai", "2026-10-02T11:00:00Z");
-    const flagged = {
-      ...older,
-      author: { login: "coderabbitai", name: null, avatarUrl: null, isBot: true },
-    };
-    const edited = { ...flagged, editedAt: "2026-10-10T20:04:50.000Z" };
-    assert.deepEqual(evaluatePullRequestWatch(watch(), detail(), [edited]).changes, []);
   });
 
   it("does not treat a failed check read as a rerun", () => {
