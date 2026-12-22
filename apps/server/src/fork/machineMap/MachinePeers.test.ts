@@ -48,6 +48,7 @@ import * as PeerLinks from "../../peer/PeerLinks.ts";
 import { descriptorOf, layerEnvironmentAuth } from "../../peer/PeerLinks.testkit.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import * as PeerThreadRelay from "../../peer/PeerThreadRelay.ts";
+import type * as KitshnConnection from "../kitshn/KitshnConnection.ts";
 import * as KitshnProvider from "../kitshn/KitshnProvider.ts";
 import * as KitshnGrants from "../kitshn/KitshnGrants.ts";
 import { appLevelScopes } from "../kitshn/kitshnGrantRules.ts";
@@ -437,6 +438,59 @@ it.live("probes only selected cards and never sends a bare machine token for an 
         reason: "unknown_link",
       });
     }).pipe(Effect.provideService(McpInvocationContext.McpInvocationContext, app));
+  }).pipe(Effect.scoped),
+);
+
+const sessionHost: KitshnConnection.Peer = {
+  cardId: "work",
+  machineId: "work",
+  address: "work.example.com",
+  capabilities: [],
+};
+
+// A delegated task on another machine fails for good on `invalid_request` and waits on any other code.
+it.effect.each([
+  ["the daemon is gone", 0, [sessionHost], "orchestration_error"],
+  ["the daemon goes away during the look", 1, [sessionHost], "orchestration_error"],
+  ["the daemon has no list from kitshn yet", Infinity, [], "orchestration_error"],
+  ["kitshn names no T3 card there", Infinity, [sessionHost], "invalid_request"],
+] as const)("knows a lost link from an unknown one: %s", ([, readsBeforeLoss, peers, code]) =>
+  Effect.gen(function* () {
+    let reads = 0;
+    const services = yield* Layer.build(
+      layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            Layer.mock(KitshnProvider.KitshnProvider)({
+              state: Stream.make({
+                machineId: "vps",
+                appCardId: "card-vps",
+                cardError: null,
+                settings: null,
+                sharedSettings: null,
+                peers,
+              }),
+              linkSocket: Effect.sync(() => (reads++ < readsBeforeLoss ? "/gone/link.sock" : null)),
+            }),
+            Layer.mock(KitshnGrants.KitshnGrants)({
+              trustsPeerOrigin: () => false,
+              peerOrigins: () => [],
+            }),
+            Layer.mock(ServerEnvironment.ServerEnvironment)({
+              getDescriptor: Effect.succeed(descriptorOf("vps", "VPS")),
+            }),
+          ),
+        ),
+      ),
+    );
+    const call = Context.get(services, PeerMcpClient.PeerMcpClient).call({
+      environmentId: EnvironmentId.make("env-work"),
+      tool: "t3_thread_wait",
+      arguments: {},
+      limits: { runtimeMode: "auto", interactionMode: "default" },
+      success: Schema.Struct({}),
+    });
+    expect(yield* Effect.flip(call)).toMatchObject({ code });
   }).pipe(Effect.scoped),
 );
 
