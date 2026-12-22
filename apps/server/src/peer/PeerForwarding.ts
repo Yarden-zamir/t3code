@@ -55,6 +55,8 @@ export class PeerForwarding extends Context.Service<
       tool: T,
       environmentId: EnvironmentId,
       params: Tool.Parameters<T>,
+      /** Fork: runs right before the request with the call goes (not for a forwarded wait). */
+      options?: { readonly beforeSend?: Effect.Effect<void, OrchestratorMcpFailure> },
     ) => Effect.Effect<Tool.Success<T>, OrchestratorMcpFailure>;
     /** `t3_thread_read` there. */
     readonly readThread: (
@@ -174,6 +176,7 @@ const make = Effect.gen(function* () {
     environmentId: EnvironmentId,
     params: unknown,
     questionCursor?: string,
+    beforeSend?: Effect.Effect<void, OrchestratorMcpFailure>,
   ) {
     const { caller, limits } = yield* forwardingCaller(scope);
     const encoded = (yield* Schema.encodeUnknownEffect(parameters as Schema.Encoder<unknown>)(
@@ -210,6 +213,7 @@ const make = Effect.gen(function* () {
         arguments: args,
         limits,
         ...(sender === undefined ? {} : { sender }),
+        ...(beforeSend === undefined ? {} : { beforeSend }),
         success: success as Schema.Decoder<A>,
       })
       .pipe(Effect.provideService(McpInvocationContext.McpInvocationContext, scope));
@@ -275,11 +279,20 @@ const make = Effect.gen(function* () {
       : undefined;
   };
 
-  const call: PeerForwarding["Service"]["call"] = (scope, tool, environmentId, params) => {
+  const call: PeerForwarding["Service"]["call"] = (scope, tool, environmentId, params, options) => {
     const forwardTool = (
       args: unknown,
     ): Effect.Effect<Tool.Success<typeof tool>, OrchestratorMcpFailure> =>
-      forward(scope, tool.name, tool.parametersSchema, tool.successSchema, environmentId, args);
+      forward(
+        scope,
+        tool.name,
+        tool.parametersSchema,
+        tool.successSchema,
+        environmentId,
+        args,
+        undefined,
+        options?.beforeSend,
+      );
     const newest = newestPage(tool.name, params);
     const forwarded: Effect.Effect<
       Tool.Success<typeof tool>,

@@ -18,8 +18,8 @@ const make = Effect.gen(function* () {
   return PeerForwarding.PeerForwarding.of({
     ...upstream,
     // Untraced: the upstream operations hold the spans.
-    call: Effect.fnUntraced(function* (scope, tool, environmentId, params) {
-      return yield* named(tool.name, upstream.call(scope, tool, environmentId, params));
+    call: Effect.fnUntraced(function* (scope, tool, environmentId, params, options) {
+      return yield* named(tool.name, upstream.call(scope, tool, environmentId, params, options));
     }),
     readThread: Effect.fnUntraced(function* (scope, environmentId, input) {
       return yield* named("t3_thread_read", upstream.readThread(scope, environmentId, input));

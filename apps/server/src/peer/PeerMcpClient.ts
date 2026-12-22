@@ -52,6 +52,8 @@ export class PeerMcpClient extends Context.Service<
       /** The thread here the call is made for, sent as `T3-Sender-Thread`. */
       readonly sender?: OrchestrationV2LinkedSender;
       readonly success: S;
+      /** Fork: runs right before each request with the tool call goes, a renewed session's too. */
+      readonly beforeSend?: Effect.Effect<void, OrchestratorMcpFailure> | undefined;
     }) => Effect.Effect<S["Type"], OrchestratorMcpFailure>;
   }
 >()("t3/peer/PeerMcpClient") {}
@@ -281,25 +283,28 @@ const make = Effect.gen(function* () {
       const app = invocation?.client?.delegation;
       const sessionKey = `${input.environmentId} ${resolved.url} ${app?.identity.connectionId ?? ""}`;
       const callOnce = (sessionId: string) =>
-        post(
-          resolved.url,
-          resolved.token,
-          {
-            jsonrpc: "2.0",
-            id: 1,
-            method: "tools/call",
-            params: { name: input.tool, arguments: input.arguments },
-          },
-          {
-            ...limitHeader,
-            ...senderHeader,
-            ...(input.questionCursor === undefined
-              ? {}
-              : { [McpInvocationContext.QUESTION_CURSOR_HEADER]: input.questionCursor }),
-            ...labelHeader,
-            "mcp-session-id": sessionId,
-            "mcp-protocol-version": PROTOCOL_VERSION,
-          },
+        Effect.andThen(
+          input.beforeSend ?? Effect.void,
+          post(
+            resolved.url,
+            resolved.token,
+            {
+              jsonrpc: "2.0",
+              id: 1,
+              method: "tools/call",
+              params: { name: input.tool, arguments: input.arguments },
+            },
+            {
+              ...limitHeader,
+              ...senderHeader,
+              ...(input.questionCursor === undefined
+                ? {}
+                : { [McpInvocationContext.QUESTION_CURSOR_HEADER]: input.questionCursor }),
+              ...labelHeader,
+              "mcp-session-id": sessionId,
+              "mcp-protocol-version": PROTOCOL_VERSION,
+            },
+          ),
         );
       const existing = (yield* Ref.get(sessions)).get(sessionKey);
       const sessionId = existing ?? (yield* openSession(resolved, limitHeader));

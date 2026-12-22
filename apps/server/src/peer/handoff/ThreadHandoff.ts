@@ -150,8 +150,6 @@ export class ThreadHandoff extends Context.Service<
 
 const UNARCHIVE_TO_MOVE = "Unarchive the thread to move it.";
 const UPLOAD_NOT_FOUND = "The upload was not found. Upload it again.";
-/** Fork: the step that records a replacement No project upload whose bytes were sent. */
-const SCRATCH_POSTED = "scratch-posted:";
 
 const STILL_FENCED =
   "This thread arrived over a limited link. Its user here makes it a normal thread before it can move on.";
@@ -647,8 +645,10 @@ const make = Effect.gen(function* () {
       readonly snapshot?: string;
     },
     beforeSend?: (attachmentId: string) => Effect.Effect<void, ThreadHandoffError>,
-    /** Fork: checked right before the bytes go; a refusal discards the prepared upload. */
+    /** Fork: checked before `beforeSend`; a refusal discards the prepared upload. */
     ready?: Effect.Effect<void, ThreadHandoffError>,
+    /** Fork: checked after `beforeSend`, right before the bytes go. */
+    readyAfterSave?: Effect.Effect<void, ThreadHandoffError>,
   ) {
     const mimeType =
       packed.snapshot === undefined ? "application/x-tar" : "application/x-git-bundle";
@@ -682,12 +682,11 @@ const make = Effect.gen(function* () {
           }),
       ),
     );
-    if (beforeSend) yield* beforeSend(prepared.attachmentId);
-    if (ready) {
-      yield* ready.pipe(
-        Effect.tapError(() => discardUpload(scope, environmentId, prepared.attachmentId)),
-      );
-    }
+    const discard = () => discardUpload(scope, environmentId, prepared.attachmentId);
+    // Fork: checked before a replacement is saved, so a held or refused one never is.
+    if (ready) yield* ready.pipe(Effect.tapError(discard));
+    if (beforeSend) yield* beforeSend(prepared.attachmentId).pipe(Effect.tapError(discard));
+    if (readyAfterSave) yield* readyAfterSave.pipe(Effect.tapError(discard));
     const response = yield* sendBundle(resolved, prepared.relativeUrl, bytes, mimeType).pipe(
       Effect.mapError(
         () =>
@@ -862,26 +861,37 @@ const make = Effect.gen(function* () {
       }
     });
     const mayUpload = sourceAvailable.pipe(Effect.andThen(consentHolds));
+    const asImportFailure = (error: ThreadHandoffError) =>
+      new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message });
     // An import of an upload still pending there creates the thread, so it is a write too.
+    // Consent can go while the shell is read, so it is checked again after it.
     const mayImport = consentHolds.pipe(
       Effect.andThen(sourceAvailable),
-      // Consent can go while the shell is read.
       Effect.andThen(consentHolds),
+      Effect.mapError(asImportFailure),
+    );
+    // The last check, as the request with the import goes. Only then was an import sent.
+    const sendingImport = consentHolds.pipe(
       Effect.andThen(
         Effect.sync(() => {
           importSent = true;
         }),
       ),
-      Effect.mapError(
-        (error) =>
-          new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message }),
-      ),
+      Effect.mapError(asImportFailure),
     );
     const dropUploads = Effect.suspend(() =>
       Effect.forEach(uploads, (id) => discardUpload(scope, handoff.environmentId, id), {
         discard: true,
       }),
     );
+    /** Whether this move's import marker is written, so its uploads are kept for the import. */
+    let fenced = handoff.confirmingImport === true;
+    // Before the marker, a held or refused attempt starts over: its upload is no longer used,
+    // whether or not the box confirms the discard.
+    const abandonFresh = Effect.suspend(() => {
+      delete recovery.upload;
+      return dropUploads;
+    });
     if (importSent) {
       const refusal = yield* consentRefusal(handoff);
       if (refusal !== undefined) {
@@ -982,7 +992,8 @@ const make = Effect.gen(function* () {
           Effect.provideService(Path.Path, path),
         );
         // Remember a replacement before POST. Shutdown can lose the reply to a stored archive.
-        let replacing: string | undefined;
+        // Fork: a replacement is saved only once the move may send it, so one held or refused
+        // there is never saved; a save refused because the thread became unavailable holds it.
         const attachmentId = yield* upload(
           scope,
           handoff.environmentId,
@@ -996,26 +1007,13 @@ const make = Effect.gen(function* () {
                   { ...handoff, confirmingImport: true, sentScratch },
                   `replace-scratch:${sentScratch}`,
                 ).pipe(
-                  Effect.tap(() =>
-                    Effect.sync(() => {
-                      replacing = sentScratch;
-                    }),
-                  ),
+                  Effect.tapError(() => sourceAvailable.pipe(Effect.ignore)),
                   Effect.uninterruptible,
                 ),
           mayUpload,
+          consentHolds,
         );
         uploads.add(attachmentId);
-        // Fork: only a replacement whose bytes went can have been imported. One saved but never
-        // posted, refused or cut short, may be packed again.
-        if (replacing !== undefined) {
-          yield* setHandoff(
-            threadId,
-            "departing",
-            { ...handoff, confirmingImport: true, sentScratch: replacing },
-            `${SCRATCH_POSTED}${replacing}`,
-          ).pipe(Effect.uninterruptible);
-        }
         return attachmentId;
       });
       if (projectId === undefined && scratch === undefined) {
@@ -1126,8 +1124,19 @@ const make = Effect.gen(function* () {
                 ProjectToolkit.tools.t3_thread_import,
                 handoff.environmentId,
                 scratch === undefined ? args : { ...args, scratch },
+                { beforeSend: sendingImport },
               ),
             ),
+          ),
+          // Fork: a link lost while the call was set up fails it before anything went.
+          Effect.tapError(() =>
+            importSent || consentGone !== undefined
+              ? Effect.void
+              : consentRefusal(handoff).pipe(
+                  Effect.map((refusal) => {
+                    if (refusal !== undefined) consentGone = refusal;
+                  }),
+                ),
           ),
         );
       // An older peer may refuse these: the thread then lands ungrouped, unsettled or unpinned.
@@ -1198,7 +1207,7 @@ const make = Effect.gen(function* () {
       // Persist the fence before sending an import whose reply may be lost.
       if (handoff.confirmingImport !== true) {
         // Fork: a refusal here, or of the step itself, means nothing will import these uploads.
-        yield* mayUpload.pipe(Effect.tapError(() => dropUploads));
+        yield* mayUpload.pipe(Effect.tapError(() => abandonFresh));
         yield* setHandoff(
           threadId,
           "departing",
@@ -1211,9 +1220,14 @@ const make = Effect.gen(function* () {
           // Fork: a refusal of this command is durable, so a later attempt needs its own id.
           `confirming-import:${(yield* random.uuidV4()).replaceAll("-", "")}`,
         ).pipe(
-          Effect.tap(() => Effect.sync(() => recovering.set(threadId, recovery))),
+          Effect.tap(() =>
+            Effect.sync(() => {
+              fenced = true;
+              recovering.set(threadId, recovery);
+            }),
+          ),
           Effect.tapError(() =>
-            dropUploads.pipe(
+            abandonFresh.pipe(
               Effect.andThen(threads.getThreadShell(threadId).pipe(Effect.option)),
               Effect.map((shell) => {
                 held = Option.isNone(shell) || shell.value?.archivedAt != null;
@@ -1234,21 +1248,20 @@ const make = Effect.gen(function* () {
           reply.failure.message === UPLOAD_NOT_FOUND)
       ) {
         // The replacement command is durable even if its import reply never arrived.
-        const receipt = (step: string) =>
-          receipts
-            .getByCommandId(
-              CommandId.make(`command:handoff:${threadId}:${handoff.handoffId}:${step}${scratch}`),
-            )
-            .pipe(
-              Effect.mapError(
-                (cause) =>
-                  new ThreadHandoffError({ reason: "failed", message: cause.message, cause }),
-              ),
-            );
-        const replaced = yield* receipt("replace-scratch:");
+        const replaced = yield* receipts
+          .getByCommandId(
+            CommandId.make(
+              `command:handoff:${threadId}:${handoff.handoffId}:replace-scratch:${scratch}`,
+            ),
+          )
+          .pipe(
+            Effect.mapError(
+              (cause) =>
+                new ThreadHandoffError({ reason: "failed", message: cause.message, cause }),
+            ),
+          );
         const missing = reply.failure.code === "thread_not_found";
-        // Fork: a replacement saved but never posted cannot have been imported.
-        if (Option.isSome(replaced) && Option.isSome(yield* receipt(SCRATCH_POSTED))) {
+        if (Option.isSome(replaced)) {
           uncertain = !missing;
           return yield* fromRemote(reply.failure);
         }
@@ -1294,6 +1307,7 @@ const make = Effect.gen(function* () {
       result = yield* attempt;
     }
     if (result._tag === "Failure") {
+      if (!fenced) delete recovery.upload;
       // Fork: consent went while the move ran. Nothing new was sent; read what landed.
       if (consentGone !== undefined) {
         return yield* importSent
