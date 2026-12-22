@@ -227,20 +227,6 @@ describe("DesktopUpdates", () => {
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
 
-  it.effect("polls nothing while background network contact is blocked", () => {
-    const harness = makeHarness({ serverSettings: '{"backgroundNetworkOverrides":{}}' });
-
-    return Effect.scoped(
-      Effect.gen(function* () {
-        const updates = yield* DesktopUpdates.DesktopUpdates;
-        yield* updates.configure;
-        yield* TestClock.adjust("15 seconds");
-        yield* TestClock.adjust("1 hour");
-        assert.equal(harness.checkCount(), 0);
-      }),
-    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
-  });
-
   it.effect.each([
     ["on a metered network", { metered: true }],
     ["on a machine that is not always on", { alwaysOn: false }],

@@ -59,6 +59,10 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as AnalyticsService from "../telemetry/AnalyticsService.ts";
 import * as GuestShareService from "./GuestShareService.ts";
 import { CodexProviderCapabilities } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
+import {
+  makeProviderThread,
+  providerThreadUpdatedEvent,
+} from "../../testkit/PersistenceFixtures.ts";
 
 const instanceId = ProviderInstanceId.make("codex");
 const adapter = {
@@ -161,33 +165,17 @@ const layerTest = makeLayerTest();
 const threadId = ThreadId.make("thread:guest-share-service");
 // Fork: a run forks only once its native provider session is resolved (forkNativeSource.ts).
 const forkProviderThreadId = ProviderThreadId.make("provider-thread:guest-share");
-const forkResolvedProviderThread = (now: DateTime.Utc) => ({
-  id: EventId.make("event:provider-thread"),
-  type: "provider-thread.updated" as const,
-  threadId,
-  occurredAt: now,
-  payload: {
-    id: forkProviderThreadId,
-    driver: ProviderDriverKind.make("codex"),
-    providerInstanceId: instanceId,
-    providerSessionId: null,
-    appThreadId: threadId,
-    ownerNodeId: null,
-    nativeThreadRef: {
-      driver: ProviderDriverKind.make("codex"),
-      nativeId: "native-guest-share",
-      strength: "strong" as const,
-    },
-    nativeConversationHeadRef: null,
-    status: "idle" as const,
-    firstRunOrdinal: 1,
-    lastRunOrdinal: 1,
-    handoffIds: [],
-    forkedFrom: null,
-    createdAt: now,
-    updatedAt: now,
-  },
-});
+const forkResolvedProviderThread = (now: DateTime.Utc) =>
+  providerThreadUpdatedEvent(
+    "event:provider-thread",
+    makeProviderThread(threadId, forkProviderThreadId, now, {
+      nativeThreadRef: {
+        driver: ProviderDriverKind.make("codex"),
+        nativeId: "native-guest-share",
+        strength: "strong",
+      },
+    }),
+  );
 
 const shareThreadFor = Effect.fn(function* (threadId: ThreadId) {
   const orchestrator = yield* Orchestrator.OrchestratorV2;

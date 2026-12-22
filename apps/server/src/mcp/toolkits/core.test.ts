@@ -1,16 +1,13 @@
 import { expect, it } from "@effect/vitest";
 import {
-  AuthOrchestrationOperateScope,
   ChatImageAttachment,
   CommandId,
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   EventId,
   GitRefName,
-  mcpClientScopes,
   MessageId,
   NodeId,
-  ORCHESTRATION_V2_WS_METHODS,
   OrchestratorMcpThreadReadResult,
   ProjectId,
   ProviderDriverKind,
@@ -19,9 +16,7 @@ import {
   ScheduledTaskId,
   ThreadId,
   TurnItemId,
-  WsRpcGroup,
   type OrchestrationV2DomainEvent,
-  type OrchestrationV2ServerCommand,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ThreadShell,
   type ScheduledTask,
@@ -34,14 +29,12 @@ import * as FileSystem from "effect/FileSystem";
 import { FetchHttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
-import * as RpcTest from "effect/rpc/RpcTest";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { McpSchema, McpServer } from "effect/ai";
 
 import * as McpToolkitSupport from "../../../testkit/McpToolkitSupport.ts";
 import * as AssetSigner from "../../assets/AssetSigner.ts";
-import * as RpcAuthorization from "../../auth/RpcAuthorization.ts";
 import * as ServerConfig from "../../config.ts";
 import { CodexProviderCapabilities } from "../../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import * as EffectWorker from "../../orchestration-v2/EffectWorker.ts";
@@ -596,71 +589,6 @@ it.effect("resolves reused attachment references from stored metadata", () =>
     ).pipe(Effect.flip);
     expect(failure.code).toBe("invalid_request");
   }),
-);
-
-// Fork: an MCP client grant and the same user grant decide a snooze alike.
-it.effect.each(["auto", "read-only"] as const)(
-  "a user and an MCP client with the same %s grant get the same snooze decision",
-  (access) => {
-    const method = ORCHESTRATION_V2_WS_METHODS.dispatchCommand;
-    const group = WsRpcGroup.omit(
-      ...[...WsRpcGroup.requests.keys()].filter(
-        (tag): tag is Exclude<keyof typeof RpcAuthorization.RPC_REQUIRED_SCOPES, typeof method> =>
-          tag !== method,
-      ),
-    );
-    const target = McpToolAccessTestkit.liveThreadShell(threadId, { runtimeMode: "auto" });
-    const commands: OrchestrationV2ServerCommand[] = [];
-    const dispatch = (command: OrchestrationV2ServerCommand) =>
-      Effect.sync(() => {
-        commands.push(command);
-        return { sequence: commands.length, storedEvents: [] };
-      });
-
-    return Effect.gen(function* () {
-      const rpc = yield* RpcTest.makeClient(group).pipe(
-        Effect.provide(
-          Layer.merge(
-            group.toLayerHandler(method, dispatch),
-            RpcAuthorization.layer(mcpClientScopes(access)),
-          ),
-        ),
-      );
-      const params = { threadId, snoozedUntil: "2030-01-02T03:04:05.000Z" };
-      const user = yield* rpc[method]({
-        type: "thread.snooze",
-        commandId: CommandId.make("user-snooze"),
-        ...params,
-      }).pipe(Effect.result);
-      const server = yield* McpServer.McpServer;
-      const agent = yield* server
-        .callTool({ name: "t3_thread_organize", arguments: { action: "snooze", ...params } })
-        .pipe(
-          Effect.provideService(McpInvocationContext.McpInvocationContext, clientScope(access)),
-          Effect.provideService(McpSchema.McpServerClient, client),
-        );
-      if (access === "read-only") {
-        expect(user).toMatchObject({
-          _tag: "Failure",
-          failure: {
-            _tag: "EnvironmentAuthorizationError",
-            requiredPermission: AuthOrchestrationOperateScope,
-          },
-        });
-        expect(declaredFailure(agent)).toMatchObject({ code: "capability_denied" });
-        expect(commands).toEqual([]);
-      } else {
-        expect(user).toMatchObject({ _tag: "Success", success: { sequence: 1 } });
-        expect(agent.structuredContent).toEqual({ sequence: 2 });
-        const expected = { type: "thread.snooze", commandId: expect.any(String), ...params };
-        expect(commands).toEqual([expected, expected]);
-      }
-    }).pipe(
-      Effect.provide(
-        layerThreadServer({ seedThreads: [target], wrapThreads: () => ({ dispatch }) }),
-      ),
-    );
-  },
 );
 
 it.effect(

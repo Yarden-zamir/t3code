@@ -8,10 +8,8 @@ import {
   type ParsedLocation,
 } from "@tanstack/react-router";
 import { describe, expect, it } from "vite-plus/test";
-
 import {
   redirectSettingsEntry,
-  rememberSettingsPage,
   retainSettingsScope,
   validateSettingsRouteSearch,
 } from "./settingsScopeNavigation";
@@ -26,15 +24,17 @@ const checkoutSearch = {
 };
 
 function createSettingsRouter(initialEntry = "/settings/general") {
-  // The last page is device storage that outlives one router.
-  rememberSettingsPage("/settings/general");
   const root = createRootRoute();
   const settings = createRoute({
     getParentRoute: () => root,
     path: "settings",
     validateSearch: validateSettingsRouteSearch,
     search: { middlewares: [retainSettingsScope] },
-    beforeLoad: (context): void => redirectSettingsEntry(context, settings),
+    beforeLoad: ({ location }) => {
+      if (location.pathname === "/settings") {
+        throw redirect({ to: "/settings/general", replace: true });
+      }
+    },
   });
   const general = createRoute({ getParentRoute: () => settings, path: "general" });
   const projects = createRoute({ getParentRoute: () => settings, path: "projects" });
@@ -201,20 +201,6 @@ describe("settings scope navigation", () => {
     });
     await router.navigate({ to: "/settings/general", hash: "" });
     expect(router.state.location.search).toEqual({ machine: "provider-server" });
-  });
-  it("opens the last settings page viewed unless it is gone or a link names a page", async () => {
-    const router = createSettingsRouter();
-    const openSettings = async () => {
-      await router.navigate({ to: "/settings" });
-      await router.navigate(router.state.redirect!.options);
-      return router.state.location.pathname;
-    };
-    await router.navigate({ to: "/settings/projects" });
-    expect(await openSettings()).toBe("/settings/projects");
-    await router.navigate({ to: "/settings/integrations" });
-    expect(router.state.location.pathname).toBe("/settings/integrations");
-    rememberSettingsPage("/settings/removed-page");
-    expect(await openSettings()).toBe("/settings/general");
   });
 });
 

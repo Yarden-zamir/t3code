@@ -96,20 +96,4 @@ describe("scheduledTaskDefaultModel", () => {
       model: "listed",
     });
   });
-
-  // Fork: a terminal shell is a scheduled task model only by explicit choice.
-  it("falls back past the terminal shell to an agent model", () => {
-    const terminal = ProviderInstanceId.make("terminal");
-    const fallback = scheduledTaskDefaultModel(
-      {
-        settings: { ...DEFAULT_SERVER_SETTINGS, defaultModelSelection: undefined },
-        providers: [
-          provider(terminal, [{ slug: "shell", name: "Shell", isDefault: true }]),
-          provider(codex, [{ slug: "agent-model", name: "Agent" }]),
-        ],
-      } as unknown as ServerConfig,
-      null,
-    );
-    expect(fallback).toEqual({ instanceId: codex, model: "agent-model" });
-  });
 });

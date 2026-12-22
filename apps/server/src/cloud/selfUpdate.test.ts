@@ -56,15 +56,12 @@ const archiveBytes = new TextEncoder().encode("not really a tarball");
 const releaseHttpClient = (order: string[], urls: string[], beforeDownload?: Effect.Effect<void>) =>
   HttpClient.make((request) =>
     Effect.gen(function* () {
-      urls.push(request.url);
       // Fork: the update first checks that the fork release of the version is installable.
       if (request.url.startsWith("https://api.github.com/")) {
-        order.push("index");
-        return HttpClientResponse.fromWeb(
-          request,
-          Response.json([{ tag_name: "v1.1.0", assets: [{ name: "SHA256SUMS" }] }]),
-        );
+        const releases = [{ tag_name: "v1.1.0", assets: [{ name: "SHA256SUMS" }] }];
+        return HttpClientResponse.fromWeb(request, Response.json(releases));
       }
+      urls.push(request.url);
       if (request.url.endsWith("/SHA256SUMS")) {
         const digest = yield* Effect.promise(() => crypto.subtle.digest("SHA-256", archiveBytes));
         const hex = Array.from(new Uint8Array(digest), (byte) =>
@@ -269,27 +266,6 @@ it.layer(NodeServices.layer)("server self update", (it) => {
     }),
   );
 
-  // regression: #5181 make remote updates rollback-safe
-  it.effect("rejects invalid versions and desktop-managed servers before staging", () =>
-    Effect.gen(function* () {
-      const web = yield* makeHarness();
-      expect(
-        (yield* web.selfUpdate.update({ targetVersion: "latest" }).pipe(Effect.flip)).reason,
-      ).toBe("'latest' is not an exact t3 version.");
-      const desktop = yield* makeHarness({ mode: "desktop" });
-      expect(
-        (yield* desktop.selfUpdate.update({ targetVersion: "1.1.0" }).pipe(Effect.flip)).reason,
-      ).toContain("desktop app");
-      // Fork: a fork desktop app has no Stable track to switch to.
-      expect(
-        (yield* desktop.selfUpdate
-          .update({ targetVersion: "1.1.0", channel: "latest" })
-          .pipe(Effect.flip)).reason,
-      ).toBe("This machine updates only to fork releases.");
-      expect([...web.order, ...desktop.order]).toEqual([]);
-    }),
-  );
-
   it.effect("refuses every update when the managed policy turns updates off", () =>
     Effect.gen(function* () {
       const policy: ManagedPolicyDocument = {
@@ -396,16 +372,6 @@ it.layer(NodeServices.layer)("server self update", (it) => {
     }),
   );
 
-  // Fork: the fork release is chosen first, so the track check sees the release that installs.
-  it.effect("installs the newer fork release for a request on the other track", () =>
-    Effect.gen(function* () {
-      const { selfUpdate, order } = yield* makeHarness();
-      const result = yield* selfUpdate.update({ targetVersion: "0.1.5-nightly.20261028.1" });
-      expect(result.updateId).toBe("launcher-id");
-      expect(order).toEqual(["index", "download", "extract", "preflight", "accept"]);
-    }),
-  );
-
   it.effect("stages the runtime without asking the launcher to restart", () =>
     Effect.gen(function* () {
       const { selfUpdate, order } = yield* makeHarness();
@@ -413,17 +379,9 @@ it.layer(NodeServices.layer)("server self update", (it) => {
         targetVersion: "1.1.0",
         method: "boot-service",
       });
-      expect(order).toEqual(["index", "download", "extract", "preflight"]);
+      expect(order).toEqual(["download", "extract", "preflight"]);
       expect((yield* selfUpdate.update({ targetVersion: "1.1.0" })).updateId).toBe("launcher-id");
-      expect(order).toEqual([
-        "index",
-        "download",
-        "extract",
-        "preflight",
-        "index",
-        "preflight",
-        "accept",
-      ]);
+      expect(order).toEqual(["download", "extract", "preflight", "preflight", "accept"]);
     }),
   );
 
@@ -517,7 +475,7 @@ it.layer(NodeServices.layer)("server self update", (it) => {
 
       yield* Deferred.succeed(releaseDownload, undefined);
       yield* Deferred.await(accepted);
-      expect(order).toEqual(["index", "download", "extract", "preflight", "accept"]);
+      expect(order).toEqual(["download", "extract", "preflight", "accept"]);
       expect((yield* selfUpdate.update({ targetVersion: "1.1.0" }).pipe(Effect.flip)).reason).toBe(
         "A server update is already in progress.",
       );

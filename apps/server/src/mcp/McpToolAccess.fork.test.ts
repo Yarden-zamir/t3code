@@ -2,6 +2,7 @@ import { expect, it } from "@effect/vitest";
 import {
   EnvironmentId,
   MachineId,
+  type OrchestrationV2ThreadShell,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
   ProviderInstanceId,
@@ -242,6 +243,48 @@ it.effect.each([
     Effect.provide(linkedProbeServer),
   ),
 );
+
+it.effect.each([
+  ["its own awaited command", true, "codex", "here"],
+  ["an unawaited command", false, "codex", "parent_not_active"],
+  ["another provider's awaited command", true, "claude", "parent_not_active"],
+] as const)("a thread whose run ended acts while it has %s", ([, awaited, owner, expected]) => {
+  const CallerToolkit = Toolkit.make(
+    Tool.make("acts_as_caller", {
+      ...linkedProbe,
+      parameters: Schema.Struct({ note: Schema.optional(Schema.String) }),
+    }).annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients),
+  );
+  const shell: OrchestrationV2ThreadShell = {
+    ...liveThreadShell(endedThreadId, { activeRunId: null }),
+    pendingBackgroundTasks: [
+      {
+        taskId: "task:command",
+        kind: "command",
+        providerInstanceId: ProviderInstanceId.make(owner),
+        ...(awaited ? { awaited } : {}),
+      },
+    ],
+  };
+  return call("acts_as_caller", ended).pipe(
+    Effect.map((outcome) => expect(outcome).toBe(expected)),
+    Effect.provide(
+      McpHttpServer.toolkitRegistration(
+        CallerToolkit,
+        McpToolAccess.toLayer(CallerToolkit, {
+          acts_as_caller: McpToolAccess.actsAsCaller(ranHere),
+        }),
+      ).pipe(
+        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+        Layer.provideMerge(
+          Layer.mock(ThreadManagement.ThreadManagementService)({
+            getThreadShell: () => Effect.succeed(shell),
+          }),
+        ),
+      ),
+    ),
+  );
+});
 
 it.effect("refuses a linked environment to a tool that acts as its calling thread", () =>
   Effect.gen(function* () {

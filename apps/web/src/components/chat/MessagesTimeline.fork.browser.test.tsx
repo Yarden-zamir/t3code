@@ -7,7 +7,7 @@ import {
 } from "@t3tools/shared/keybindings";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { createRef, type ComponentProps } from "react";
-import { expect, it, onTestFinished, vi } from "vite-plus/test";
+import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
@@ -62,7 +62,8 @@ function subagent(title: string, index: number) {
 }
 
 function Timeline(
-  props: Pick<TimelineProps, "timelineEntries" | "onCiteAssistantText" | "getShortcutContext">,
+  props: Pick<TimelineProps, "timelineEntries" | "onCiteAssistantText" | "getShortcutContext"> &
+    Partial<TimelineProps>,
 ) {
   return (
     <MessagesTimeline
@@ -261,4 +262,130 @@ it("uses a rebound timeline cite shortcut and keeps the selection when the compo
   );
   expect(getSelection()?.toString()).toBe("select");
   await expect.element(cite).toBeVisible();
+});
+
+type Entry = TimelineProps["timelineEntries"][number];
+
+// The timeline remembers open disclosures per thread key, so every render gets a fresh thread.
+const baseProps = () => ({
+  routeThreadKey: `environment-local:thread-${Math.random().toString(36).slice(2)}`,
+});
+
+function message(
+  text: string,
+  overrides: Partial<Extract<Entry, { kind: "message" }>["message"]> = {},
+  id = "message-1",
+): Entry {
+  return {
+    id: `entry-${id}`,
+    kind: "message",
+    createdAt: CREATED_AT,
+    message: {
+      id: MessageId.make(id),
+      role: "user",
+      text,
+      runId: null,
+      createdAt: CREATED_AT,
+      updatedAt: CREATED_AT,
+      streaming: false,
+      ...overrides,
+    },
+  };
+}
+
+function work(id: string, entry: Record<string, unknown>): Entry {
+  return {
+    id,
+    kind: "work",
+    createdAt: CREATED_AT,
+    entry: { id, createdAt: CREATED_AT, ...entry },
+  } as Entry;
+}
+
+async function renderTimeline(entries: ReadonlyArray<Entry>, props: Partial<TimelineProps> = {}) {
+  const container = paneContainer();
+  const screen = await render(
+    <Timeline {...baseProps()} timelineEntries={entries as Entry[]} {...props} />,
+    { container },
+  );
+  return Object.assign(screen, { text: () => container.textContent ?? "" });
+}
+
+async function click(element: HTMLElement) {
+  await act(async () => element.click());
+}
+
+describe("MessagesTimeline work rows", () => {
+  it("settles an expanded group that overflows only while it has the allowance", async () => {
+    // A group whose content measures taller with the allowance's extra height than without
+    // it (a resized pane rewrapping rows) used to toggle the allowance until React gave up.
+    const scrollHeight = Object.getOwnPropertyDescriptor(Element.prototype, "scrollHeight")!;
+    Object.defineProperty(Element.prototype, "scrollHeight", {
+      configurable: true,
+      get(this: Element) {
+        if (!(this instanceof HTMLElement) || !this.hasAttribute("data-tool-group-scroll")) {
+          return scrollHeight.get!.call(this) as number;
+        }
+        const withAllowance =
+          this.style.getPropertyValue("--work-group-overflow-allowance") === "48px";
+        return this.clientHeight + (withAllowance ? 2 : 40);
+      },
+    });
+    onTestFinished(() => {
+      Object.defineProperty(Element.prototype, "scrollHeight", scrollHeight);
+    });
+    await using screen = await renderTimeline(
+      Array.from({ length: 13 }, (_, index) =>
+        work(`tool-${index}`, {
+          tone: "tool",
+          itemType: "dynamic_tool",
+          label: `Tool ${index}`,
+          toolLifecycleStatus: "completed",
+        }),
+      ),
+    );
+    await click(
+      screen.container.querySelector<HTMLElement>('[data-timeline-row-kind="work-toggle"] button')!,
+    );
+    await vi.waitFor(() => {
+      expect(
+        screen.container.querySelector<HTMLElement>("[data-tool-group-scroll]")?.clientHeight,
+      ).toBeGreaterThan(0);
+    });
+    expect(screen.text()).not.toContain("Maximum update depth exceeded");
+  });
+});
+
+describe("MessagesTimeline message links", () => {
+  const linkTo = (props: Pick<TimelineProps, "routeThreadKey">, messageId: string) =>
+    ({
+      target: { _tag: "message", messageId: MessageId.make(messageId) },
+      key: "entry-1:1",
+      threadKey: props.routeThreadKey,
+      synced: true,
+    }) satisfies NonNullable<TimelineProps["forkMessageLink"]>;
+
+  it("loads history through a linked message that the timeline has not loaded", async () => {
+    const props = baseProps();
+    const onLoadEarlier = vi.fn();
+    await using _screen = await renderTimeline([message("A recent question", {}, "recent")], {
+      ...props,
+      forkMessageLink: linkTo(props, "old"),
+      historyControls: { hasMoreHistory: true, loading: false, error: null, onLoadEarlier },
+    });
+    await vi.waitFor(() => expect(onLoadEarlier).toHaveBeenCalledWith("old"));
+  });
+
+  it("highlights a linked message that the timeline shows", async () => {
+    const props = baseProps();
+    await using _screen = await renderTimeline(
+      [message("The linked question", {}, "linked"), message("A later question", {}, "later")],
+      { ...props, forkMessageLink: linkTo(props, "linked") },
+    );
+    await vi.waitFor(() =>
+      expect(
+        document.head.querySelector("style[data-fork-message-link-highlight]")?.textContent,
+      ).toContain("entry-linked"),
+    );
+  });
 });

@@ -9,6 +9,7 @@ import type { AnyProviderDriver, ProviderInstance } from "@t3tools/provider-core
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
@@ -71,6 +72,33 @@ describe("ProviderInstanceRegistry custom icon (fork)", () => {
 
       const [ghost] = yield* registry.listUnavailable;
       expect(ghost?.customIcon).toEqual({ kind: "lucide", name: "briefcase", color: "blue" });
+    }).pipe(Effect.provide(noSecrets), Effect.scoped),
+  );
+
+  it.effect("keeps the live instance when only its custom icon changes", () =>
+    Effect.gen(function* () {
+      let closed = 0;
+      const closing: AnyProviderDriver = {
+        ...driver,
+        create: (input) =>
+          Effect.gen(function* () {
+            yield* Effect.addFinalizer(() => Effect.sync(() => closed++));
+            return yield* driver.create(input);
+          }),
+      };
+      const entry = { driver: driverKind, enabled: false, displayName: "Account A" };
+      const { registry, mutator } = yield* makeProviderInstanceRegistry({
+        drivers: [closing],
+        configMap: { [liveId]: entry },
+      });
+      const instance = yield* registry.getInstance(liveId);
+      const changes = yield* registry.subscribeChanges;
+      const customIcon = { kind: "emoji", emoji: "🧪" } as const;
+      yield* mutator.reconcile({ [liveId]: { ...entry, customIcon } });
+      expect(closed).toBe(0);
+      expect(yield* registry.getInstance(liveId)).toBe(instance);
+      yield* PubSub.take(changes);
+      expect(yield* instance!.snapshot.getSnapshot).toMatchObject({ customIcon });
     }).pipe(Effect.provide(noSecrets), Effect.scoped),
   );
 });

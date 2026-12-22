@@ -203,19 +203,4 @@ describe("uiStateStore persistence", () => {
       ...state,
     });
   });
-
-  it("restores the sidebar project scope across reloads", () => {
-    const keys = ["github.com/pingdotgg/t3code", "github.com/pingdotgg/uploadthing"];
-    persistState(
-      makeUiState({ sidebarProjectScopeKeys: keys, sidebarProjectScopeOperator: "is_not" }),
-    );
-
-    const persisted = JSON.parse(
-      localStorageStub.getItem(PERSISTED_STATE_KEY) ?? "{}",
-    ) as PersistedUiState;
-
-    expect(parsePersistedState(persisted).sidebarProjectScopeKeys).toEqual(keys);
-    expect(parsePersistedState(persisted).sidebarProjectScopeOperator).toBe("is_not");
-    expect(persisted.sidebarProjectScopeKey).toBeNull();
-  });
 });

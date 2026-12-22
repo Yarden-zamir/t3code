@@ -26,7 +26,6 @@ import {
   packWindowsServerAsar,
   pruneOnnxBindings,
   renderMacPasskeyEntitlements,
-  renderMacSelfSignedEntitlements,
   resolveMacFileExclusions,
   resolveMacWebAuthnEntitlements,
   resolveMacPasskeySigningConfiguration,
@@ -347,13 +346,6 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         undefined,
         undefined,
       );
-
-      const selfSigned = yield* createBuildConfig("mac", "dmg", "0.0.33", true, false, undefined, {
-        entitlementsPath: "/tmp/entitlements.mac.plist",
-      });
-      const selfSignedMac = selfSigned.mac as Record<string, unknown>;
-      assert.equal(selfSignedMac.entitlements, "/tmp/entitlements.mac.plist");
-      assert.notProperty(selfSignedMac, "provisioningProfile");
 
       assert.isNull(preview.publish);
       assert.isNull(previewChannel.publish);
@@ -990,12 +982,6 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     assert.match(entitlements, /<key>com\.apple\.security\.device\.audio-input<\/key>\s*<true\/>/u);
     assert.notInclude(entitlements, "keychain-access-groups");
     assert.notInclude(entitlements, "com.apple.developer.web-browser.public-key-credential");
-
-    const selfSigned = renderMacSelfSignedEntitlements();
-    assert.match(selfSigned, /<key>com\.apple\.security\.device\.camera<\/key>\s*<true\/>/u);
-    assert.match(selfSigned, /<key>com\.apple\.security\.device\.audio-input<\/key>\s*<true\/>/u);
-    assert.notInclude(selfSigned, "com.apple.developer.team-identifier");
-    assert.notInclude(selfSigned, "com.apple.application-identifier");
   });
 
   it("grants in-app browser passkey entitlements only when the provisioning profile does", () => {

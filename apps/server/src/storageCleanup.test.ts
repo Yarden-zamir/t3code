@@ -2,6 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as Context from "effect/Context";
+import type * as Digest from "effect/crypto/Digest";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
@@ -9,6 +10,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { TestClock } from "effect/testing";
@@ -745,7 +747,18 @@ const annexWorktree = Effect.fnUntraced(function* (
 });
 
 const runCleanupTest = <A, E>(
-  effect: Effect.Effect<A, E, Layer.Success<typeof cleanupTestLayer> | Scope.Scope>,
+  effect: Effect.Effect<
+    A,
+    E,
+    | FileSystem.FileSystem
+    | Digest.Digest
+    | SetupTracker.WorktreeSetupTracker
+    | ServerConfig.ServerConfig
+    | GitVcsDriver.GitVcsDriver
+    | Path.Path
+    | ChildProcessSpawner.ChildProcessSpawner
+    | Scope.Scope
+  >,
 ) => effect.pipe(Effect.provide(cleanupTestLayer));
 
 const legacyCheckpointRef = (threadId: string, turn: number) =>
@@ -3849,7 +3862,6 @@ describe("storage cleanup reports and local file policies", () => {
       }),
     ),
   );
-
   // Fork: worktreePathTemplate.
   it.live("removes a worktree outside the managed folder only when T3 marked it", () =>
     runCleanupTest(
@@ -3873,6 +3885,7 @@ describe("storage cleanup reports and local file policies", () => {
       }),
     ),
   );
+
   it.live(
     "removes a tracked-changes worktree even when listing untracked paths would exceed 1 MB",
     () =>

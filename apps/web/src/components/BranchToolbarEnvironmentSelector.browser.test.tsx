@@ -28,16 +28,17 @@ vi.mock(import("~/state/server"), async () => {
   } as never;
 });
 
-vi.mock(import("~/connection/catalog"), async () => {
-  const { Atom } = await import("effect/reactivity");
-  return {
-    environmentCatalog: {
-      setPinned: {},
-      // Fork: the theme palette finds the primary environment in the catalog when the file loads.
-      catalogValueAtom: Atom.make({ entries: new Map() }),
-    },
-  } as never;
-});
+vi.mock(
+  import("~/connection/catalog"),
+  async () =>
+    ({
+      environmentCatalog: {
+        setPinned: {},
+        // Fork: the theme palette finds the primary environment in the catalog when the file loads.
+        catalogValueAtom: (await import("effect/reactivity")).Atom.make({ entries: new Map() }),
+      },
+    }) as never,
+);
 
 vi.mock(import("~/state/use-atom-command"), () => ({
   useAtomCommand: (() => async (input: { environmentId: EnvironmentId; pinned: boolean }) => {

@@ -348,7 +348,7 @@ describe("IdleCompactionService", () => {
     { mode: "beforeCacheExpires", driver: "codex", instance: "codex", reads: 0 },
     { mode: "beforeCacheExpires", unconfigured: true, reads: 1 },
   ] as const)(
-    "loads history only for eligible idle compaction: $mode/$override/$projectMode/$projectDisabled/$instance/$unconfigured",
+    "loads history only for eligible idle compaction: $mode/$override/$projectDisabled/$instance/$unconfigured",
     (scenario) => {
       const test = {
         override: "default",

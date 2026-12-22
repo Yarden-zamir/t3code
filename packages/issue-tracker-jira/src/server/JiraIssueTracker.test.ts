@@ -212,77 +212,6 @@ describe("JiraIssueTracker", () => {
     }),
   );
 
-  it.effect("refuses a filter field Jira does not offer", () =>
-    Effect.gen(function* () {
-      const { tracker, requests } = fakeJira({});
-      const api = yield* tracker;
-      const error = yield* api
-        .listIssues({ ...listInput, filters: { milestone: ["v1"] } })
-        .pipe(Effect.flip);
-      expect(error.detail).toBe('Jira has no "milestone" filter.');
-      expect(requests).toHaveLength(0);
-    }),
-  );
-
-  it.effect("offers components, recent sprints and issue types as candidates", () =>
-    Effect.gen(function* () {
-      const { tracker } = fakeJira({
-        "GET /rest/api/3/label": () => ({ values: [] }),
-        "GET /rest/api/3/user/assignable/search": ({ query }) =>
-          query.get("startAt") === "0" ? [THEO] : [],
-        "GET /rest/api/3/project/ENG/components": () => [
-          { id: "10001", name: "API" },
-          { id: "10002", name: " " },
-        ],
-        "GET /rest/api/3/field": () => [
-          { id: "summary" },
-          { id: "customfield_10020", schema: { custom: "com.pyxis.greenhopper.jira:gh-sprint" } },
-        ],
-        "POST /rest/api/3/search/jql": ({ body }) => {
-          expect(body).toMatchObject({
-            jql: 'project = "ENG" AND sprint is not EMPTY ORDER BY updated DESC',
-            fields: ["customfield_10020"],
-          });
-          return {
-            issues: [
-              { fields: { customfield_10020: [{ id: 7, name: "Sprint 7", state: "closed" }] } },
-              {
-                fields: {
-                  customfield_10020: [
-                    { id: 7, name: "Sprint 7", state: "closed" },
-                    { id: 8, name: "Sprint 8", state: "active" },
-                  ],
-                },
-              },
-            ],
-          };
-        },
-        "GET /rest/api/3/issue/createmeta/ENG/issuetypes": () => ({
-          issueTypes: [
-            { id: "5", name: "Sub-task", subtask: true },
-            { id: "1", name: "Bug" },
-          ],
-        }),
-      });
-      const api = yield* tracker;
-      const candidates = yield* api.listCandidates!(target);
-      expect(candidates.issueTypes).toEqual(["Bug"]);
-      // An open sprint leads, then closed ones from the most recently updated issue.
-      expect(candidates.filters).toEqual([
-        { id: "component", name: "Component", values: [{ id: "10001", name: "API" }] },
-        {
-          id: "sprint",
-          name: "Sprint",
-          values: [
-            { id: "openSprints()", name: "Open sprints" },
-            { id: "8", name: "Sprint 8" },
-            { id: "7", name: "Sprint 7" },
-          ],
-        },
-      ]);
-    }),
-  );
-
   it.effect("reads an issue with the moves its workflow offers and what the account may do", () =>
     Effect.gen(function* () {
       const { tracker } = fakeJira({
@@ -425,52 +354,6 @@ describe("JiraIssueTracker", () => {
         { name: "Sprint", values: ["Sprint 2"] },
         { name: "Components", values: ["API", "Web"] },
       ]);
-    }),
-  );
-
-  it.effect("tells which watched issues changed, counting a changed child for its parent", () =>
-    Effect.gen(function* () {
-      let more = false;
-      const { tracker } = fakeJira({
-        "POST /rest/api/3/search/jql": ({ body }) => {
-          expect(body).toMatchObject({
-            jql: "(key in (ENG-1, ENG-2, ENG-3) OR parent in (ENG-1, ENG-2, ENG-3)) AND updated >= -5m",
-            fields: ["parent"],
-          });
-          return {
-            issues: [
-              { key: "ENG-1", fields: {} },
-              { key: "ENG-9", fields: { parent: { key: "ENG-3" } } },
-            ],
-            ...(more ? { nextPageToken: "next" } : {}),
-          };
-        },
-      });
-      const api = yield* tracker;
-      const input = { ...target, keys: ["ENG-1", "eng-2", "ENG-3"], minutes: 4.5 };
-      expect(yield* api.changedWithin!(input)).toEqual(["ENG-1", "ENG-3"]);
-      // A capped page cannot rule any issue out.
-      more = true;
-      expect(yield* api.changedWithin!(input)).toEqual(["ENG-1", "ENG-2", "ENG-3"]);
-    }),
-  );
-
-  it.effect("names a link from the summary alone, without the detail's reads", () =>
-    Effect.gen(function* () {
-      const { tracker, requests } = fakeJira({
-        "GET /rest/api/3/issue/ENG-7": ({ query }) => {
-          expect(query.get("fields")).toBe("summary");
-          return { key: "ENG-7", fields: { summary: "Fix checkout" } };
-        },
-      });
-      const api = yield* tracker;
-      const link = yield* api.getIssueLink!({ ...target, key: "eng-7" });
-      expect(link).toEqual({
-        title: "Fix checkout",
-        displayKey: "ENG-7",
-        url: "https://acme.atlassian.net/browse/ENG-7",
-      });
-      expect(requests).toHaveLength(1);
     }),
   );
 

@@ -13,7 +13,7 @@ import {
   ClaudeSettings,
   DEFAULT_SERVER_SETTINGS,
   requiredScopesForProjectMutation,
-  resolveIdleCompactionWithSource,
+  resolveIdleCompaction,
   resolveProjectProviderInstanceEnabled,
   resolveProviderInstanceEnabled,
   resolveReportedProviderEnabled,
@@ -144,37 +144,23 @@ describe("custom model settings", () => {
 });
 
 describe("resolveIdleCompaction", () => {
-  it("resolves the project override first, then the instance, then the global mode", () => {
-    const project = ProjectId.make("project-a");
+  it("lets a Claude instance override the global default", () => {
     const settings = decodeServerSettings({
       idleCompaction: "off",
       providerInstances: {
         claude_work: { driver: "claudeAgent", config: { idleCompaction: "onReturn" } },
         claude_personal: { driver: "claudeAgent" },
       },
-      projectSettingsOverrides: {
-        [project]: {
-          providerInstances: {
-            claude_work: { idleCompaction: "beforeCacheExpires" },
-            // An override without a mode inherits.
-            claude_personal: { enabled: true },
-          },
-        },
-      },
     });
-    const resolve = (projectId: ProjectId | null, instanceId: string) =>
-      resolveIdleCompactionWithSource(settings, projectId, ProviderInstanceId.make(instanceId));
-    expect(resolve(project, "claude_work")).toEqual({
-      mode: "beforeCacheExpires",
-      source: "project",
-    });
-    expect(resolve(null, "claude_work")).toEqual({ mode: "onReturn", source: "provider" });
-    expect(resolve(ProjectId.make("project-b"), "claude_work")).toEqual({
-      mode: "onReturn",
-      source: "provider",
-    });
-    expect(resolve(project, "claude_personal")).toEqual({ mode: "off", source: "environment" });
-    expect(resolve(project, "claudeAgent")).toEqual({ mode: "off", source: "environment" });
+    expect(resolveIdleCompaction(settings, null, ProviderInstanceId.make("claude_work"))).toBe(
+      "onReturn",
+    );
+    expect(resolveIdleCompaction(settings, null, ProviderInstanceId.make("claude_personal"))).toBe(
+      "off",
+    );
+    expect(resolveIdleCompaction(settings, null, ProviderInstanceId.make("claudeAgent"))).toBe(
+      "off",
+    );
   });
 
   it("keeps the legacy switch a boolean, as shipped clients decode it", () => {

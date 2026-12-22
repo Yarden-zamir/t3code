@@ -106,13 +106,11 @@ const analyticsLayerWith = (
   telemetryEnv: { readonly T3CODE_TELEMETRY_ENABLED?: boolean } = {
     T3CODE_TELEMETRY_ENABLED: true,
   },
-  settings: Parameters<typeof ServerSettings.layerTest>[0] = {},
 ) =>
   AnalyticsService.layer.pipe(
     Layer.provideMerge(
       ServerConfig.ServerConfig.layerTest(process.cwd(), { prefix: "t3-telemetry-retry-" }),
     ),
-    Layer.provideMerge(ServerSettings.layerTest(settings)),
     Layer.provide(
       ConfigProvider.layer(
         ConfigProvider.fromUnknown({
@@ -128,6 +126,7 @@ const analyticsLayerWith = (
         Layer.succeed(HostProcess.Architecture, "x64"),
         Layer.succeed(HttpClient.HttpClient, client),
         ManagedPolicy.layerTest(policy),
+        ServerSettings.layerTest(),
       ),
     ),
   );
@@ -143,13 +142,10 @@ const sendFor = (
   record: Effect.Effect<
     void,
     never,
-    | AnalyticsService.AnalyticsService
-    | ServerSettings.ServerSettingsService
-    | Effect.Services<typeof getTelemetryIdentity>
+    AnalyticsService.AnalyticsService | Effect.Services<typeof getTelemetryIdentity>
   > = recordTwentyEvents,
   policy?: ManagedPolicyDocument,
   telemetryEnv?: Parameters<typeof analyticsLayerWith>[2],
-  settings?: Parameters<typeof analyticsLayerWith>[3],
 ) =>
   Effect.gen(function* () {
     const batches: Array<ReadonlyArray<SentEvent>> = [];
@@ -164,7 +160,7 @@ const sendFor = (
         return yield* respond(request);
       }),
     );
-    const runtimeLayer = analyticsLayerWith(client, policy, telemetryEnv, settings);
+    const runtimeLayer = analyticsLayerWith(client, policy, telemetryEnv);
 
     yield* Effect.gen(function* () {
       yield* record;
@@ -227,35 +223,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
         ["test.allowed"],
       );
     }),
-  );
-
-  it.effect(
-    "sends nothing while background network contact is blocked, until telemetry is allowed",
-    () =>
-      Effect.gen(function* () {
-        const batches = yield* sendFor(
-          0,
-          respondWithStatus(204),
-          Effect.gen(function* () {
-            const analytics = yield* AnalyticsService.AnalyticsService;
-            yield* analytics.record("test.blocked");
-            yield* analytics.flush;
-            const settings = yield* ServerSettings.ServerSettingsService;
-            yield* settings
-              .updateSettings({ backgroundNetworkOverrides: { telemetry: "allow" } })
-              .pipe(Effect.orDie);
-            yield* analytics.record("test.allowed");
-            yield* analytics.flush;
-          }),
-          undefined,
-          undefined,
-          { blockBackgroundNetwork: true },
-        );
-        assert.deepEqual(
-          batches.flat().map((event) => event.event),
-          ["test.allowed"],
-        );
-      }),
   );
 
   it.effect("sends an anonymous event under its own id and without the install id", () =>

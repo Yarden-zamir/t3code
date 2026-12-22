@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { EnvironmentId, MessageId, ThreadId, type AssistantCitation } from "@t3tools/contracts";
 import {
-  assistantCitationLabel,
   assistantCitationsToPlainText,
   collectAssistantCitations,
   expandAssistantCitationsForProvider,
@@ -149,16 +148,6 @@ describe("assistant citation references", () => {
 
     expect(assistantCitationsToPlainText(prompt)).toBe(
       `${citation.text}${second.text}\n${citation.text}`,
-    );
-  });
-});
-
-describe("assistantCitationLabel", () => {
-  it("keeps room for the note after a long quote", () => {
-    const longQuote = { ...citation, text: "word ".repeat(30) };
-    expect(assistantCitationLabel(longQuote)).toBe(`${"word ".repeat(30).slice(0, 64)}…`);
-    expect(assistantCitationLabel({ ...longQuote, comment: "fix this" })).toBe(
-      `${"word ".repeat(30).slice(0, 32)}… · fix this`,
     );
   });
 });

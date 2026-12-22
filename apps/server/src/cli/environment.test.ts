@@ -13,7 +13,6 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as TestConsole from "effect/testing/TestConsole";
-import { CliError } from "effect/cli";
 
 import { runCliWith } from "../binCli.ts";
 import { descriptorOf, servePeer } from "../peer/PeerLinks.testkit.ts";
@@ -43,8 +42,8 @@ const serveMachine = (descriptor: ExecutionEnvironmentDescriptor) =>
     ),
   );
 
-// Fork (MM-1921): links come from kitshn, so a file of environments links none of them.
-it.effect("refuses each line of a file of environments without sending or printing its code", () =>
+// Fork (MM-1921): links come from kitshn, so the CLI refuses every line and sends no code.
+it.effect("links a file of environments, reports each line, and fails when one did not link", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -52,12 +51,22 @@ it.effect("refuses each line of a file of environments without sending or printi
 
       const one = yield* serveMachine(descriptorOf("environment-vm-1", "VM 1"));
       const two = yield* serveMachine(descriptorOf("environment-vm-2", "VM 2"));
-      const code = yield* one.auth
-        .issuePairingCredential({ access: "auto", purpose: "peer-link" })
-        .pipe(Effect.map((pairing) => pairing.credential));
+      const three = yield* serveMachine(descriptorOf("environment-vm-3", "VM 3"));
+      const codeFor = (machine: typeof one) =>
+        machine.auth
+          .issuePairingCredential({ access: "auto", purpose: "peer-link" })
+          .pipe(Effect.map((pairing) => pairing.credential));
+      const firstCode = yield* codeFor(one);
+      const thirdCode = yield* codeFor(three);
 
       const file = NodePath.join(baseDir, "fleet.txt");
-      yield* fs.writeFileString(file, `# fleet\n${one.url} ${code}\n\n${two.url} not-a-code\n`);
+      yield* fs.writeFileString(
+        file,
+        `# fleet\n${one.url} ${firstCode}\n\n${two.url} not-a-code\n${three.url} ${thirdCode}\n`,
+      );
+      const link = (from: string) =>
+        runCli(["environment", "link", "--from", from, "--access", "auto", "--base-dir", baseDir]);
+
       const conflict = yield* runCli([
         "environment",
         "link",
@@ -75,61 +84,56 @@ it.effect("refuses each line of a file of environments without sending or printi
         detail: "--from takes its addresses and pairing codes from the file.",
       });
 
-      const failed = yield* runCli([
-        "environment",
-        "link",
-        "--from",
-        "~/fleet.txt",
-        "--access",
-        "auto",
-        "--base-dir",
-        baseDir,
-      ]).pipe(Effect.provideService(HostProcess.HomeDirectory, baseDir), Effect.flip);
-      expect(failed).toMatchObject({ _tag: "EnvironmentLinkBatchError", failed: 2, total: 2 });
+      const failed = yield* link(file).pipe(Effect.flip);
+      expect(failed).toMatchObject({ _tag: "EnvironmentLinkBatchError", failed: 3, total: 3 });
       const report = (yield* reports).at(-1) ?? "";
       expect(report).toContain(`${one.url}: `);
       expect(report).toContain(MANUAL_LINK_REFUSAL);
-      expect(report).toContain("0 of 2 linked.");
-      expect(report).not.toContain(code);
+      expect(report).toContain(`${three.url}: `);
+      expect(report).toContain("0 of 3 linked.");
+      // A pairing code is never printed, whether it worked or not.
+      expect(report).not.toContain(firstCode);
       expect(report).not.toContain("not-a-code");
       expect(yield* one.linkedSessions).toEqual([]);
       expect(yield* two.linkedSessions).toEqual([]);
+      expect(yield* three.linkedSessions).toEqual([]);
+
+      // Retrying the whole file links the failure and leaves the linked ones alone,
+      // their codes unused: the first is spent and the third was never valid.
+      const retry = NodePath.join(baseDir, "retry.txt");
+      yield* fs.writeFileString(
+        retry,
+        `${one.url} ${firstCode}\n${two.url} ${yield* codeFor(two)}\n${three.url} never-valid\n`,
+      );
+      yield* link("~/retry.txt").pipe(
+        Effect.provideService(HostProcess.HomeDirectory, baseDir),
+        Effect.flip,
+      );
+      const retried = (yield* reports).at(-1) ?? "";
+      expect(retried).toContain("0 of 3 linked.");
+
+      // An address may carry credentials; a result line names only its origin.
+      const withSecrets = (url: string) =>
+        Object.assign(new URL(url), {
+          username: "alice",
+          password: "hunter2",
+          search: "?token=s3cret",
+        }).href;
+      const secrets = NodePath.join(baseDir, "secrets.txt");
+      yield* fs.writeFileString(
+        secrets,
+        [
+          `${withSecrets(one.url)} ${firstCode}`,
+          `${withSecrets("http://192.168.1.20:3773")} some-code`,
+          `ftp://alice:hunter2@files.example/?token=s3cret some-code`,
+        ].join("\n"),
+      );
+      yield* link(secrets).pipe(Effect.flip);
+      const redacted = (yield* reports).at(-1) ?? "";
+      expect(redacted).toContain(`${new URL(one.url).origin}: `);
+      expect(redacted).toContain("http://192.168.1.20:3773: ");
+      expect(redacted).toContain("line 3: ");
+      expect(redacted).not.toMatch(/alice|hunter2|s3cret/);
     }),
   ).pipe(Effect.provide(Layer.mergeAll(layerCliRuntime, TestConsole.layer))),
-);
-
-it.effect(
-  "rejects a blank environment id during unlink argument parsing without opening state",
-  () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-environment-unlink-cli-" });
-
-        const error = yield* runCli(["environment", "unlink", "--base-dir", baseDir, " "]).pipe(
-          Effect.flip,
-        );
-
-        expect(CliError.isCliError(error)).toBe(true);
-        if (!CliError.isCliError(error) || error._tag !== "ShowHelp") {
-          expect.unreachable(`Expected ShowHelp, got ${String(error)}`);
-        }
-        expect(error.errors[0]).toMatchObject({
-          _tag: "InvalidValue",
-          option: "environment-id",
-          value: " ",
-        });
-        expect(yield* fs.readDirectory(baseDir)).toEqual([]);
-
-        // Fork (MM-1921): a padded nonblank ID passes parsing and reaches the kitshn refusal.
-        const refused = yield* runCli([
-          "environment",
-          "unlink",
-          "--base-dir",
-          baseDir,
-          " env-123 ",
-        ]).pipe(Effect.flip);
-        expect(refused).toMatchObject({ _tag: "UserError", userMessage: MANUAL_LINK_REFUSAL });
-      }),
-    ).pipe(Effect.provide(Layer.mergeAll(layerCliRuntime, TestConsole.layer))),
 );

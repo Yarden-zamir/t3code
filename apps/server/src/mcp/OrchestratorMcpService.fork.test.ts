@@ -224,6 +224,180 @@ describe("OrchestratorMcpService terminal threads and exec", () => {
   );
 });
 
+const supervisedClient: McpInvocationScope = {
+  environmentId: EnvironmentId.make("environment:mcp-terminal"),
+  requestNamespace: "client:supervised",
+  thread: undefined,
+  client: { sessionId: "supervised", label: "Claude Code", access: "approval-required" },
+  capabilities: new Set(["orchestration"]),
+  issuedAt: 1,
+};
+const emptyProject = {
+  id: ProjectId.make("project:no-tasks"),
+  title: "Empty",
+  workspaceRoot: "/repo/empty",
+  defaultModelSelection: null,
+  scripts: [],
+  createdAt: boundTask.createdAt,
+  updatedAt: boundTask.updatedAt,
+};
+const layerScheduledTasks = (
+  projects: Partial<ProjectService.ProjectService["Service"]>,
+  tasks: Partial<ScheduledTaskService.ScheduledTaskService["Service"]>,
+) =>
+  OrchestratorMcpService.layer.pipe(
+    Layer.provide(Layer.mock(ThreadLaunchService.ThreadLaunchService)({})),
+    Layer.provide(
+      Layer.mock(GitVcsDriver.GitVcsDriver)({
+        resolvePrimaryRemoteName: () => Effect.succeed("origin"),
+        resolveDefaultBranchName: () => Effect.succeed("main"),
+        resolveCommit: () => Effect.succeed({} as never),
+      }),
+    ),
+    Layer.provide(
+      Layer.mergeAll(
+        layerDependencies,
+        Layer.mock(ProjectService.ProjectService)(projects),
+        Layer.mock(ScheduledTaskService.ScheduledTaskService)({
+          list: () => Effect.succeed({ tasks: [boundTask] }),
+          ...tasks,
+        }),
+      ),
+    ),
+  );
+
+describe("OrchestratorMcpService scheduled task inventory", () => {
+  const projectId = boundTask.projectId;
+
+  it.effect("says which projects a scheduled task list covers", () =>
+    Effect.gen(function* () {
+      const mcp = yield* OrchestratorMcpService.OrchestratorMcpService;
+      const listed = yield* mcp.listScheduledTasks(supervisedClient, { projectId });
+      assert.deepEqual(listed.coverage, {
+        scope: "project",
+        projectIds: [projectId],
+        partial: false,
+      });
+      const empty = yield* mcp.listScheduledTasks(supervisedClient, {
+        projectId: emptyProject.id,
+      });
+      assert.deepEqual(empty, {
+        tasks: [],
+        coverage: { scope: "project", projectIds: [emptyProject.id], partial: false },
+      });
+      const missing = yield* mcp.listScheduledTasks(supervisedClient, {
+        projectId: ProjectId.make("project:missing"),
+      });
+      assert.deepEqual(missing.coverage, { scope: "project", projectIds: [], partial: false });
+      const all = yield* mcp.listScheduledTasks(supervisedClient, {});
+      assert.deepEqual(all.coverage, {
+        scope: "all",
+        projectIds: [emptyProject.id, projectId],
+        partial: false,
+      });
+      const one = yield* mcp.listScheduledTasks(supervisedClient, {
+        projectId,
+        scheduledTaskId: boundTask.id,
+      });
+      assert.deepEqual(one.coverage, { scope: "task", projectIds: [projectId], partial: false });
+      const byId = yield* mcp.listScheduledTasks(supervisedClient, {
+        scheduledTaskId: boundTask.id,
+      });
+      assert.deepEqual(byId.coverage, { scope: "task", projectIds: [projectId], partial: false });
+    }).pipe(
+      Effect.provide(
+        layerScheduledTasks(
+          {
+            listShells: (options) =>
+              Effect.succeed(
+                options?.projectIds && !options.projectIds.includes(emptyProject.id)
+                  ? []
+                  : [emptyProject],
+              ),
+          },
+          {},
+        ),
+      ),
+    ),
+  );
+
+  it.effect("keeps a partial inventory when the project catalog is unavailable", () =>
+    Effect.gen(function* () {
+      const mcp = yield* OrchestratorMcpService.OrchestratorMcpService;
+      const inventory = yield* mcp.listScheduledTasks(supervisedClient, {});
+      assert.deepEqual(inventory.coverage, {
+        scope: "all",
+        projectIds: [projectId],
+        partial: true,
+      });
+      assert.deepEqual(
+        inventory.tasks.map((row) => row.scheduledTaskId),
+        [boundTask.id],
+      );
+    }).pipe(
+      Effect.provide(
+        layerScheduledTasks(
+          {
+            listShells: () =>
+              Effect.fail(
+                new ProjectService.ProjectOperationError({
+                  operation: "list-projects",
+                  cause: "offline",
+                }),
+              ),
+          },
+          {},
+        ),
+      ),
+    ),
+  );
+
+  const siteUrl = "https://t3-mac.example/api/hooks/scheduled-task/secret";
+  it.effect("tells which credential a webhook on the kitshn site needs", () =>
+    Effect.gen(function* () {
+      const mcp = yield* OrchestratorMcpService.OrchestratorMcpService;
+      const created = yield* mcp.scheduleTask(supervisedClient, {
+        projectId: emptyProject.id,
+        prompt: "Review this PR",
+        schedule: { type: "webhook" },
+      });
+      assert.deepEqual(
+        [created.webhookUrl, created.webhookNeeds],
+        [siteUrl, "Cloudflare Access service token"],
+      );
+    }).pipe(
+      Effect.provide(
+        layerScheduledTasks(
+          {
+            getById: () =>
+              Effect.succeedSome({
+                ...emptyProject,
+                defaultModelSelection: modelSelection,
+              } as never),
+          },
+          {
+            upsert: (input) =>
+              Effect.succeed({
+                task: {
+                  ...boundTask,
+                  threadId: null,
+                  runtimeMode: input.runtimeMode,
+                  schedule: { type: "webhook" as const, signature: null },
+                  webhook: {
+                    path: "/api/hooks/scheduled-task/secret",
+                    url: siteUrl,
+                    urlNeedsAccessToken: true,
+                    hasSecret: false,
+                  },
+                },
+              }),
+          },
+        ),
+      ),
+    ),
+  );
+});
+
 describe("MCP thread links", () => {
   const environmentId = EnvironmentId.make("env:one");
   const threadId = ThreadId.make("thread:delegated-task:mcp%3A1");

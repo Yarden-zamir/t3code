@@ -99,14 +99,12 @@ vi.mock("../../components/ui/SegmentedControl", () => ({
 }));
 vi.mock("../../components/ui/ThemedSwitch", () => ({
   ThemedSwitch: ({
-    accessibilityLabel,
     value,
     onValueChange,
   }: {
-    accessibilityLabel: string;
     value: boolean;
     onValueChange: (value: boolean) => void;
-  }) => <button onClick={() => onValueChange(!value)}>{accessibilityLabel}</button>,
+  }) => <button onClick={() => onValueChange(!value)}>Toggle enabled</button>,
 }));
 vi.mock("../../state/entities", () => ({
   useProjects: () => [

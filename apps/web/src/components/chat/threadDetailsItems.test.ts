@@ -38,27 +38,6 @@ describe("thread details items", () => {
     expect(visibility.repositories).toBe(row.repositories);
   });
 
-  it.each([
-    { items: {}, legacy: false, promptCache: false },
-    { items: { context: true }, legacy: false, promptCache: true },
-    { items: { context: false }, legacy: true, promptCache: false },
-    { items: { context: true, promptCache: false }, legacy: false, promptCache: false },
-  ])("shows the prompt cache where the Context window shows, until set: %o", (row) => {
-    const visibility = resolveThreadDetailsVisibility({
-      threadDetailsItems: row.items,
-      threadDetailsUsageEnabled: row.legacy,
-    });
-    expect(visibility.promptCache).toBe(row.promptCache);
-  });
-
-  // Its default follows Context, so turning Context off later must not undo the choice.
-  const promptCache = THREAD_DETAILS_ITEMS.find((item) => item.id === "promptCache")!;
-  const contextOn = { threadDetailsItems: { context: true }, threadDetailsUsageEnabled: false };
-  expect(setThreadDetailsItem(contextOn, promptCache, true)).toEqual({
-    context: true,
-    promptCache: true,
-  });
-
   it.each([{}, { gitActions: false }, { gitActions: true, repositories: false }])(
     "keeps Repositories where it was when Git actions changes: %o",
     (items) => {

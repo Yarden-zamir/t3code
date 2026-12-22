@@ -1,0 +1,25 @@
+import { ProviderInstanceId, ProviderThreadId } from "@t3tools/contracts";
+import { describe, expect, it } from "vite-plus/test";
+
+import { derivePendingBackgroundWork } from "./orchestrationV2PendingBackgroundWork.ts";
+
+describe("derivePendingBackgroundWork", () => {
+  // MCP access checks this instance before an awaited command keeps it.
+  it("takes a roster command's instance from its owning provider thread", () => {
+    const owner = ProviderInstanceId.make("claude-owner");
+    const tasks = derivePendingBackgroundWork({
+      latestRun: { id: "run-1" as never, ordinal: 1, status: "completed" },
+      providerThreads: [
+        {
+          id: ProviderThreadId.make("pt-owner"),
+          providerInstanceId: owner,
+          pendingBackgroundTasks: [{ taskId: "tests", kind: "command", awaited: true }],
+        },
+      ],
+      turnItems: [],
+    });
+    expect(tasks).toEqual([
+      { taskId: "tests", kind: "command", awaited: true, providerInstanceId: owner },
+    ]);
+  });
+});

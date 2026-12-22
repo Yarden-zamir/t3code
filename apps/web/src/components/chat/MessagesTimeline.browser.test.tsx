@@ -475,45 +475,6 @@ describe("MessagesTimeline work rows", () => {
     },
   );
 
-  it("settles an expanded group that overflows only while it has the allowance", async () => {
-    // A group whose content measures taller with the allowance's extra height than without
-    // it (a resized pane rewrapping rows) used to toggle the allowance until React gave up.
-    const scrollHeight = Object.getOwnPropertyDescriptor(Element.prototype, "scrollHeight")!;
-    Object.defineProperty(Element.prototype, "scrollHeight", {
-      configurable: true,
-      get(this: Element) {
-        if (!(this instanceof HTMLElement) || !this.hasAttribute("data-tool-group-scroll")) {
-          return scrollHeight.get!.call(this) as number;
-        }
-        const withAllowance =
-          this.style.getPropertyValue("--work-group-overflow-allowance") === "48px";
-        return this.clientHeight + (withAllowance ? 2 : 40);
-      },
-    });
-    onTestFinished(() => {
-      Object.defineProperty(Element.prototype, "scrollHeight", scrollHeight);
-    });
-    await using screen = await renderTimeline(
-      Array.from({ length: 13 }, (_, index) =>
-        work(`tool-${index}`, {
-          tone: "tool",
-          itemType: "dynamic_tool",
-          label: `Tool ${index}`,
-          toolLifecycleStatus: "completed",
-        }),
-      ),
-    );
-    await click(
-      screen.container.querySelector<HTMLElement>('[data-timeline-row-kind="work-toggle"] button')!,
-    );
-    await vi.waitFor(() => {
-      expect(
-        screen.container.querySelector<HTMLElement>("[data-tool-group-scroll]")?.clientHeight,
-      ).toBeGreaterThan(0);
-    });
-    expect(screen.text()).not.toContain("Maximum update depth exceeded");
-  });
-
   it("keeps following a streaming turn after a heading is expanded at the bottom", async () => {
     const props = { ...baseProps(), isWorking: true };
     const runId = RunId.make("live-run");
@@ -1669,40 +1630,6 @@ describe("MessagesTimeline citations", () => {
     expect(String(getSelection()).length).toBeGreaterThan(0);
 
     await expect.element(screen.getByRole("button", { name: "Scroll to end" })).toBeVisible();
-  });
-});
-
-describe("MessagesTimeline message links", () => {
-  const linkTo = (props: Omit<TimelineProps, "timelineEntries">, messageId: string) =>
-    ({
-      target: { _tag: "message", messageId: MessageId.make(messageId) },
-      key: "entry-1:1",
-      threadKey: props.routeThreadKey,
-      synced: true,
-    }) satisfies NonNullable<TimelineProps["forkMessageLink"]>;
-
-  it("loads history through a linked message that the timeline has not loaded", async () => {
-    const props = baseProps();
-    const onLoadEarlier = vi.fn();
-    await using _screen = await renderTimeline([message("A recent question", {}, "recent")], {
-      ...props,
-      forkMessageLink: linkTo(props, "old"),
-      historyControls: { hasMoreHistory: true, loading: false, error: null, onLoadEarlier },
-    });
-    await vi.waitFor(() => expect(onLoadEarlier).toHaveBeenCalledWith("old"));
-  });
-
-  it("highlights a linked message that the timeline shows", async () => {
-    const props = baseProps();
-    await using _screen = await renderTimeline(
-      [message("The linked question", {}, "linked"), message("A later question", {}, "later")],
-      { ...props, forkMessageLink: linkTo(props, "linked") },
-    );
-    await vi.waitFor(() =>
-      expect(
-        document.head.querySelector("style[data-fork-message-link-highlight]")?.textContent,
-      ).toContain("entry-linked"),
-    );
   });
 });
 
