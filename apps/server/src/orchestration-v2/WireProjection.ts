@@ -690,7 +690,7 @@ export function projectTurnItemForDetail(item: OrchestrationV2TurnItem): Orchest
 export function projectContextHandoffForWire(
   handoff: OrchestrationV2ContextHandoff,
 ): OrchestrationV2ContextHandoff {
-  const { history, delivery, ...projected } = handoff;
+  const { history, bodyOmitted: _bodyOmitted, delivery, ...projected } = handoff;
   // Clients show how much a summary left out and read the delivery status to offer a rewind;
   // messages and item ids stay server-side.
   return {
