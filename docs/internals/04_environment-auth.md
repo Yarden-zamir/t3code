@@ -76,6 +76,9 @@ model.
   or an administrator's ceiling below it) can start or change runs, change what workflows store, or
   read webhook paths. Narrower callers can still read runs.
 - **Kitshn MCP apps** use a separate bearer and rotating refresh token. [KitshnMcp](../../apps/server/src/fork/kitshn/KitshnMcp.ts) keeps the browser request and token digests in the local secret store. A signed refresh token identifies its connection. Reuse of a spent token withdraws the connection, including later rotations. A pause or missing daemon returns a retryable 503 without rotating the token. The server persists the revocation count before it revokes other sessions, so a browser approval cannot cross that boundary on restart. T3 discards the underlying session credential. The session row lets the owner revoke the whole connection. A valid refresh can extend that same live session up to 30 days ahead, capped by the original grant. Browser access to a Card never adds `access:write`. Each operation needs the daemon's current leased policy. A router can lack local thread access. Forwarded calls carry the app identity inside the machine bearer envelope so older peers refuse them. The destination verifies its own local grant and the authenticated source machine. It never lends the app its links. A delegated webhook cannot outlive these checks, so these clients use polling or streams.
+- **Local MCP commands belong to one provider session.** Only its current credential can use its
+  gateway routes. Worktrees of the same project share discovery replies on disk. Keep credentials,
+  command arguments and environment settings out of those files.
 - **A project's worktree layout commands run only as a person approved them.** The commands come
   from the project folder's `t3.json` and run as the server's OS user, so each runs only after a
   client session holding `terminal:operate` approved its exact text for that project.

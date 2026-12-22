@@ -309,11 +309,17 @@ const RunContextSelector = memo(function RunContextSelector({
       render={<span className="inline-flex shrink-0" />}
       label={
         <>
-          {isPanel
-            ? forceNewWorktree
-              ? gt`Each model starts in its own worktree.`
-              : (workspacePath ?? workspaceLabel)
-            : workspaceLabel}
+          {isPanel ? (
+            forceNewWorktree ? (
+              gt`Each model starts in its own worktree.`
+            ) : workspacePath ? (
+              <bdi dir="ltr">{workspacePath}</bdi>
+            ) : (
+              workspaceLabel
+            )
+          ) : (
+            workspaceLabel
+          )}
           <ShortcutHint
             command={isPanel || isLocked || envModeLocked ? null : "composer.workspace"}
           />

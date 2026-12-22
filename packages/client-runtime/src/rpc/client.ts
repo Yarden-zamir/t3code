@@ -226,6 +226,13 @@ export const sessionNow = Effect.fn("EnvironmentRpc.sessionNow")(function* () {
   return yield* SubscriptionRef.get(supervisor.session);
 });
 
+/** Fork: the open session, or the "not connected" failure at once, for a caller that waited already. */
+export const openSessionNow = Effect.fn("EnvironmentRpc.openSessionNow")(function* () {
+  const live = yield* sessionNow();
+  if (Option.isSome(live)) return live.value;
+  return yield* notConnected();
+});
+
 /** Fork: the failure of a request that finds no session, without the wait above. */
 const notConnected = Effect.fn("EnvironmentRpc.notConnected")(function* () {
   const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;

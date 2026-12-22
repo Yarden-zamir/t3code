@@ -1,3 +1,4 @@
+import { graphemePrefix } from "@t3tools/shared/graphemes";
 import {
   DEFAULT_SERVER_SETTINGS,
   type OrchestrationV2Notification,
@@ -8,6 +9,8 @@ import {
   type ThreadPullRequestWatch,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 /** Bounds consecutive comment-only wakes to stop bot reply loops; check, conflict, or push news resets it. */
 export const PULL_REQUEST_WATCH_WAKE_LIMIT = 10;
@@ -52,10 +55,44 @@ const workflowRunOf = (url: string | null) => url?.match(/^.*\/actions\/runs\/\d
 const approvalKey = (check: PullRequestCheck) => workflowRunOf(check.url) ?? check.name;
 
 const CODERABBIT_REPLY_MARKER = "<!-- This is an auto-generated reply by CodeRabbit -->";
+const CODEX_REVIEW_SUMMARY_MARKER = "<!-- codex-pull-request-review-summary -->";
+const runningReview = Schema.Struct({
+  status: Schema.Literal("running"),
+  has_any_findings: Schema.NullOr(Schema.Literal(false)),
+  has_unresolved_findings: Schema.NullOr(Schema.Literal(false)),
+});
+// The connector can send an all-null security review when only code review runs.
+const inactiveReview = Schema.Struct({
+  commit_sha: Schema.Null,
+  status: Schema.Null,
+  has_any_findings: Schema.Null,
+  has_unresolved_findings: Schema.Null,
+});
+const decodeCodexProgress = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      code_review: runningReview,
+      security_review: Schema.optional(Schema.Union([Schema.Null, inactiveReview, runningReview])),
+    }),
+  ),
+);
 
 function isReviewAcknowledgement(remark: PullRequestComment): boolean {
+  const login = remark.author?.login.toLowerCase().replace(/\[bot\]$/, "");
+  if (login === "chatgpt-codex-connector" && remark.kind === "issue-comment") {
+    const header = remark.body.slice(0, 2_000);
+    const state =
+      /^<!-- codex-pull-request-review-summary -->\s*<!-- codex-review-state:v1 ([^\r\n]+) -->/.exec(
+        header,
+      )?.[1];
+    return (
+      state !== undefined &&
+      header.includes("<summary><strong>Codex Review Summary</strong>: 🔄 Running</summary>") &&
+      Option.isSome(decodeCodexProgress(state))
+    );
+  }
   return (
-    remark.author?.login.toLowerCase().replace(/\[bot\]$/, "") === "coderabbitai" &&
+    login === "coderabbitai" &&
     /<!-- This is an auto-generated reply by CodeRabbit -->[\s\S]*?<summary>[^\p{L}<]*Actions? performed<\/summary>\s*(?:<dl>\s*<dd>\s*<br>\s*)?(?:Full review|Review) triggered\./u.test(
       remark.body.slice(0, 1_000),
     )
@@ -264,11 +301,14 @@ export function evaluatePullRequestWatch(
   };
   const through = Date.parse(watch.remarksThrough);
   // Fork: bots edit summary comments often, so a bot's edit is not news. A person's edit is.
-  // A CodeRabbit command reply is the exception: its one edit carries the review outcome.
+  // A CodeRabbit command reply and a Codex review summary are the exceptions: their edit carries
+  // the review outcome.
   const byBot = (remark: PullRequestComment) =>
     remark.author?.isBot === true || remark.author?.login.endsWith("[bot]") === true;
   const editIsNews = (remark: PullRequestComment) =>
-    !byBot(remark) || remark.body.includes(CODERABBIT_REPLY_MARKER);
+    !byBot(remark) ||
+    remark.body.includes(CODERABBIT_REPLY_MARKER) ||
+    remark.body.startsWith(CODEX_REVIEW_SUMMARY_MARKER);
   const activeAt = (remark: PullRequestComment) =>
     editIsNews(remark) ? (remark.editedAt ?? remark.createdAt) : remark.createdAt;
   // Hosts can stamp remarks to the second, so remarks at the boundary time are told apart by ID.
@@ -435,10 +475,7 @@ function snippet(body: string): string {
     .replaceAll(/\s+/g, " ")
     .trim();
   if (text.length <= SNIPPET_LENGTH) return text;
-  // Half an emoji serializes to a lone surrogate escape, which provider JSON parsers reject.
-  const last = text.charCodeAt(SNIPPET_LENGTH - 4);
-  const end = last >= 0xd800 && last <= 0xdbff ? SNIPPET_LENGTH - 4 : SNIPPET_LENGTH - 3;
-  return `${text.slice(0, end)}...`;
+  return `${graphemePrefix(text, SNIPPET_LENGTH - 3)}...`;
 }
 
 function listed<T>(items: ReadonlyArray<T>, line: (item: T) => string): Array<string> {
