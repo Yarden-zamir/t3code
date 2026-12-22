@@ -54,7 +54,8 @@ From round 2, also send every earlier finding and its outcome: `fixed: <commit>`
 ## 5. Stop
 
 - Stop when the verdict is APPROVE, or when only nits are open.
-- Use 3 rounds at most. Use up to 5 only while a blocker about security, data loss or concurrency is open.
-- If a finding stays disputed after two replies, or the rounds end, show both sides to the owner. The end of the rounds is not approval.
+- Use 3 rounds at most, with no exception. The end of the rounds is not approval.
+- After round 3, stop changing the code. Show the open findings to the owner with three options: ship with a stated limit, cut the scope, or drop the change. Never offer to ship an open security or data loss blocker.
+- If a finding stays disputed after two replies, show both sides to the owner.
 
 Add the result to the "Review" section of the pull request: the reviewer kind, the number of rounds, the verdict, and what the review changed. Do not name the model: the fork rules forbid model and AI credit lines.

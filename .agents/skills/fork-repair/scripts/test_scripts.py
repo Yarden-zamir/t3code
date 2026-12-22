@@ -13,6 +13,7 @@ import i18n
 import lockfile
 import resolve
 import shared_files
+import sync_cost
 import worktree
 
 NOW = datetime.datetime(2026, 10, 23, 8, 58, 30, tzinfo=datetime.UTC)
@@ -207,3 +208,22 @@ def test_resolve_replaces_a_hunk_and_rejects_a_missing_one():
     assert resolve.resolve(CONFLICT, 2, "@", "x\n").endswith("b\nx\n")
     with pytest.raises(ValueError):
         resolve.resolve(CONFLICT, 3, "ours")
+
+
+def test_sync_cost_reads_conflicts_and_separates_generated_files():
+    assert sync_cost.parse_conflicts("0" * 40 + "\0") == []
+    paths = sync_cost.parse_conflicts("0" * 40 + "\0apps/web/src/a.ts\0pnpm-lock.yaml\0")
+    assert [sync_cost.is_generated(path) for path in paths] == [False, True]
+    assert sync_cost.is_generated("apps/web/src/i18n/translations/de.json")
+
+
+def test_sync_cost_weekly_rate_counts_only_files_by_hand():
+    day = datetime.date(2026, 12, 21)
+    syncs = [
+        sync_cost.Sync("a", day, 300, ("x.ts", "y.ts"), ("pnpm-lock.yaml",)),
+        sync_cost.Sync("b", day, 200, (), ()),
+    ]
+    assert [line.split() for line in sync_cost.weekly(syncs)[1:]] == [
+        ["2026-W52", "2", "500", "2", "4"],
+        ["total", "2", "500", "2", "4"],
+    ]
