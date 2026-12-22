@@ -201,6 +201,7 @@ import * as HeapSnapshot from "./observability/HeapSnapshot.ts";
 import * as EventLoopMonitor from "./observability/EventLoopMonitor.ts";
 import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
 import * as DirectEndpoints from "./environment/DirectEndpoints.ts";
+import * as PrivateNetworkListener from "./environment/PrivateNetworkListener.ts";
 import * as RemoteOpenTargets from "./environment/RemoteOpenTargets.ts";
 import * as AuthHttp from "./auth/http.ts";
 import * as ReplayMarkers from "./auth/replayMarkers.ts";
@@ -481,7 +482,11 @@ const layerHttpServer = Layer.unwrap(
           Layer.provideMerge(layerListen),
         )
       : layerListen;
-    return layerServe.pipe(Layer.merge(layerSpawner), Layer.merge(layerFileSystem));
+    return PrivateNetworkListener.layer(() => httpServer!).pipe(
+      Layer.provideMerge(layerServe),
+      Layer.merge(layerSpawner),
+      Layer.merge(layerFileSystem),
+    );
   }),
 ).pipe(
   Layer.provide(ManagedPolicy.layer),
@@ -706,7 +711,10 @@ const layerServerEnvironment = ServerEnvironment.layer.pipe(
 );
 
 // One instance for the update RPC and the fork updates, so both share the in-flight guard.
-const layerServerSelfUpdate = ServerSelfUpdate.layer.pipe(Layer.provide(layerDesktopAppUpdate));
+const layerServerSelfUpdate = ServerSelfUpdate.layer.pipe(
+  Layer.provide(layerDesktopAppUpdate),
+  Layer.provide(ServerSecretStore.layer),
+);
 
 // Fork: kitshn is the only way this server joins other machines (K-704 to K-1610).
 const layerMachineMap = KitshnSettingsSync.layer.pipe(
@@ -1098,7 +1106,12 @@ const layerRuntimeDependencies = layerRuntimeCoreDependencies.pipe(
   ),
   Layer.provideMerge(layerExternalLauncher),
   Layer.provideMerge(RemoteOpenTargets.layer.pipe(Layer.provide(ProcessRunner.layer))),
-  Layer.provideMerge(DirectEndpoints.layer.pipe(Layer.provide(layerServerEnvironment))),
+  Layer.provideMerge(
+    DirectEndpoints.layer.pipe(
+      Layer.provide(layerServerEnvironment),
+      Layer.provide(layerCloudManagedEndpointRuntime.pipe(Layer.provide(ManagedPolicy.layer))),
+    ),
+  ),
   Layer.provideMerge(ServerLifecycleEvents.layer),
   // GitVcsDriver.layer is memoized and some of its build sites live outside this file, so the
   // fetch interval goes in context here, before the first build captures it.
