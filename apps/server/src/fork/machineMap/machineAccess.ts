@@ -87,3 +87,7 @@ export const MANUAL_LINK_REFUSAL =
 /** K-1609: why no link reaches a machine. */
 export const NO_LINK =
   "No kitshn link from this machine reaches it. The owner shares the machine's T3 app card with this machine on the kitshn map.";
+
+/** Why a link may exist and still not be found: kitshn gave this machine no list of machines yet. */
+export const LINKS_UNKNOWN =
+  "This machine has no list of machines from kitshn now, so its links are unknown. The kitshn daemon here may be restarting or offline.";

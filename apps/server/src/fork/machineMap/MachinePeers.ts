@@ -60,6 +60,7 @@ import {
   isCliLocalUser,
   isMachineRequestNamespace,
   MANUAL_LINK_REFUSAL,
+  LINKS_UNKNOWN,
   NO_LINK,
 } from "./machineAccess.ts";
 
@@ -260,13 +261,18 @@ const make = Effect.gen(function* () {
   >();
 
   /**
-   * The peers and the link proxy now; no proxy means no links, not an error.
+   * The peers and the link proxy now; no proxy means no links, not an error. `known` is false while
+   * the daemon is gone or its list is empty: a restarted daemon has none until it reaches kitshn.
    */
   const current = Effect.all([provider.state.pipe(Stream.runHead), provider.linkSocket]).pipe(
     Effect.map(([state, socket]) =>
       socket === null || Option.isNone(state)
-        ? { targets: [] as ReadonlyArray<LinkTarget>, socket: null }
-        : { targets: linkTargets(state.value.peers), socket },
+        ? { targets: [] as ReadonlyArray<LinkTarget>, socket: null, known: false }
+        : {
+            targets: linkTargets(state.value.peers),
+            socket,
+            known: state.value.peers.length > 0,
+          },
     ),
   );
 
@@ -353,7 +359,7 @@ const make = Effect.gen(function* () {
 
   /** The links now. `refresh` asks each machine for its environment id again. */
   const looks = Effect.fn("MachinePeers.looks")(function* (refresh: boolean) {
-    const { targets: all } = yield* current;
+    const { targets: all, known } = yield* current;
     const app = yield* currentApp;
     const targets =
       app === undefined
@@ -406,6 +412,7 @@ const make = Effect.gen(function* () {
     }
     if (!app) lastLinks = links;
     return {
+      known,
       links,
       unanswered: app
         ? []
@@ -446,6 +453,8 @@ const make = Effect.gen(function* () {
   );
   const linkError = (reason: PeerLinkError["reason"], message: string) =>
     new PeerLinkError({ reason, message });
+  // `unknown_link` fails a delegated task for good, so only a list from kitshn may say it.
+  const linksUnknown = linkError("unreachable", LINKS_UNKNOWN);
 
   const peerLinks = PeerLinks.PeerLinks.of({
     link: Effect.fn("MachinePeers.link")(function () {
@@ -524,22 +533,29 @@ const make = Effect.gen(function* () {
               "unknown_link",
               `${answered.target.machine.name} answers now as ${answered.environmentId}. Use that environmentId.`,
             )
-          : waiting === undefined
-            ? linkError("unknown_link", `${environmentId}: ${NO_LINK}`)
-            : linkError("unreachable", notAnswered(waiting));
+          : waiting !== undefined
+            ? linkError("unreachable", notAnswered(waiting))
+            : fresh.known
+              ? linkError("unknown_link", `${environmentId}: ${NO_LINK}`)
+              : linksUnknown;
       }
       const looked = yield* findLink(environmentId);
       if (looked.found === undefined) {
+        const latest = yield* current;
+        if (!looked.known || !latest.known) return yield* linksUnknown;
         if (yield* currentApp)
           return yield* linkError(
             "unknown_link",
             "This app has no available link to that machine.",
           );
         const machine = machineOfEnvironment.get(environmentId);
-        const linked =
-          machine !== undefined &&
-          (yield* current).targets.some((target) => target.machine.id === machine);
-        return yield* linked || (machine === undefined && looked.unanswered.length > 0)
+        // With no machine known for this id, any listed machine that never answered can be it.
+        const linked = latest.targets.some((target) =>
+          machine === undefined
+            ? !identities.has(target.machine.id)
+            : target.machine.id === machine,
+        );
+        return yield* linked
           ? linkError(
               "unreachable",
               `No linked machine answers as ${environmentId} now. A machine may be offline.`,
