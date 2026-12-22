@@ -3551,7 +3551,9 @@ it.effect("a send to a thread with an unused fork does not read its finished run
         creationSource: "web",
       });
     yield* send("before-fork");
-    const run = (yield* projections.getThreadProjection(threadId)).runs[0]!;
+    const source = yield* projections.getThreadProjection(threadId);
+    const run = source.runs[0]!;
+    const providerThread = source.providerThreads[0]!;
     const now = yield* DateTime.now;
     yield* projections.apply({
       id: EventId.make("unused-fork-source:completed"),
@@ -3560,6 +3562,22 @@ it.effect("a send to a thread with an unused fork does not read its finished run
       runId: run.id,
       occurredAt: now,
       payload: { ...run, status: "completed", startedAt: now, completedAt: now },
+    });
+    // Fork: a fork needs the source run's resolved native session.
+    yield* projections.apply({
+      id: EventId.make("unused-fork-source:native-session"),
+      type: "provider-thread.updated",
+      threadId,
+      runId: run.id,
+      occurredAt: now,
+      payload: {
+        ...providerThread,
+        nativeThreadRef: {
+          driver: providerThread.driver,
+          nativeId: "native:unused-fork-source",
+          strength: "strong",
+        },
+      },
     });
     yield* orchestrator.dispatch({
       type: "thread.fork",
