@@ -5,36 +5,37 @@ import { expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as TestClock from "effect/testing/TestClock";
+import * as Redacted from "effect/Redacted";
+import * as Layer from "effect/Layer";
 import * as Etag from "effect/http/Etag";
 import * as HttpPlatform from "effect/http/HttpPlatform";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
-import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
-import * as TestClock from "effect/testing/TestClock";
-
+import * as Schema from "effect/Schema";
+import * as KitshnConnection from "../fork/kitshn/KitshnConnection.ts";
+import * as KitshnMcp from "../fork/kitshn/KitshnMcp.ts";
+import { TEST_REGISTERED } from "../fork/kitshn/KitshnConnection.testkit.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
-import * as KitshnConnection from "../fork/kitshn/KitshnConnection.ts";
-import { TEST_REGISTERED } from "../fork/kitshn/KitshnConnection.testkit.ts";
-import * as KitshnMcp from "../fork/kitshn/KitshnMcp.ts";
 import * as ServerHttp from "../http.ts";
-import * as Sqlite from "../persistence/Sqlite.ts";
-import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as Sqlite from "../persistence/Sqlite.ts";
 import * as EnvironmentAuth from "./EnvironmentAuth.ts";
-import * as AuthHttp from "./http.ts";
 import * as McpOAuth from "./McpOAuth.ts";
 import * as McpOAuthHttp from "./mcpOAuthHttp.ts";
 import * as ServerSecretStore from "./ServerSecretStore.ts";
+import * as AuthHttp from "./http.ts";
+import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 
 class AuthTestApi extends HttpApi.make("environment")
   .add(EnvironmentHttpApi.groups.auth)
   .add(EnvironmentHttpApi.groups.mcpOAuth) {}
 
-const layerConfig = ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-oauth-fork-" });
+const layerConfig = ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-oauth-test-" });
+
 const layerEnvironmentAuth = EnvironmentAuth.layer.pipe(
   Layer.provide(ManagedPolicy.layerTest()),
   Layer.provide(Sqlite.layerMemory),
@@ -43,9 +44,61 @@ const layerEnvironmentAuth = EnvironmentAuth.layer.pipe(
   Layer.provide(layerConfig),
 );
 
+const notLinked: McpOAuthHttp.McpOAuthCloudLinkState = {
+  linked: false,
+};
+
+const makeLayerRoutes = (
+  capture: (auth: EnvironmentAuth.EnvironmentAuth["Service"]) => void,
+  linkState: McpOAuthHttp.McpOAuthCloudLinkState,
+  plugin?: {
+    connection: KitshnConnection.KitshnConnection["Service"];
+    capture: (apps: KitshnMcp.KitshnMcp["Service"]) => void;
+  },
+) =>
+  Layer.mergeAll(
+    Layer.effectDiscard(
+      KitshnMcp.KitshnMcp.pipe(Effect.tap((apps) => Effect.sync(() => plugin?.capture(apps)))),
+    ),
+    Layer.effectDiscard(
+      EnvironmentAuth.EnvironmentAuth.pipe(Effect.tap((auth) => Effect.sync(() => capture(auth)))),
+    ),
+    HttpApiBuilder.layer(AuthTestApi).pipe(
+      Layer.provide(AuthHttp.layer),
+      Layer.provide(
+        McpOAuthHttp.layerWithLinkState(() => Effect.succeed(linkState)).pipe(
+          Layer.provide(McpOAuth.layer),
+          Layer.provide(ServerSettings.layerTest()),
+        ),
+      ),
+      Layer.provide(AuthHttp.layerAuthenticatedAuth),
+      Layer.provide(ServerHttp.layerApiBodyLimit),
+    ),
+  ).pipe(
+    Layer.provide(KitshnMcp.layer),
+    Layer.provide(
+      plugin
+        ? Layer.succeed(KitshnConnection.KitshnConnection, plugin.connection)
+        : KitshnConnection.layer,
+    ),
+    Layer.provideMerge(layerEnvironmentAuth),
+    Layer.provide(layerConfig),
+    Layer.provideMerge(
+      HttpPlatform.layer.pipe(
+        Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+        Layer.provideMerge(Etag.layerWeak),
+      ),
+    ),
+  );
+
+const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+
 const ORIGIN = "https://box.example.ts.net";
+
 const REDIRECT = "http://localhost/callback";
+
 const verifier = "a".repeat(43) + "-verifier-for-tests";
+
 const challenge = "DeB41nTVkPwpbbYecrnqtVq7VXLezustdHAK4SWt13c";
 
 const at = (path: string, init?: RequestInit) =>
@@ -53,103 +106,67 @@ const at = (path: string, init?: RequestInit) =>
     ...init,
     headers: { host: "box.example.ts.net", "x-forwarded-proto": "https", ...init?.headers },
   });
+
 const form = (body: Record<string, string>) => ({
   method: "POST",
   headers: { "content-type": "application/x-www-form-urlencoded" },
   body: new URLSearchParams(body).toString(),
 });
-const json = <A>(response: Response) => Effect.promise(() => response.json() as Promise<A>);
 
 type Handler = (request: Request) => Effect.Effect<Response>;
 
-/** The sign-in routes over a kitshn connection; without one, no daemon is attached. */
 const withRoutes = <A, E>(
-  use: (handler: Handler) => Effect.Effect<A, E>,
-  plugin?: {
-    connection: KitshnConnection.KitshnConnection["Service"];
-    capture: (apps: KitshnMcp.KitshnMcp["Service"]) => void;
-  },
+  use: (handler: Handler, auth: EnvironmentAuth.EnvironmentAuth["Service"]) => Effect.Effect<A, E>,
+  linkState = notLinked,
+  plugin?: Parameters<typeof makeLayerRoutes>[2],
 ) =>
   Effect.gen(function* () {
-    const layerRoutes = Layer.merge(
-      Layer.effectDiscard(
-        KitshnMcp.KitshnMcp.pipe(Effect.tap((apps) => Effect.sync(() => plugin?.capture(apps)))),
-      ),
-      HttpApiBuilder.layer(AuthTestApi).pipe(
-        Layer.provide(AuthHttp.layer),
-        Layer.provide(
-          McpOAuthHttp.layerWithLinkState(() => Effect.succeed({ linked: false })).pipe(
-            Layer.provide(McpOAuth.layer),
-            Layer.provide(ServerSettings.layerTest()),
-          ),
-        ),
-        Layer.provide(AuthHttp.layerAuthenticatedAuth),
-        Layer.provide(ServerHttp.layerApiBodyLimit),
-      ),
-    ).pipe(
-      Layer.provide(KitshnMcp.layer),
-      Layer.provide(
-        plugin
-          ? Layer.succeed(KitshnConnection.KitshnConnection, plugin.connection)
-          : KitshnConnection.layer,
-      ),
-      Layer.provideMerge(layerEnvironmentAuth),
-      Layer.provide(layerConfig),
-      Layer.provideMerge(
-        HttpPlatform.layer.pipe(
-          Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-          Layer.provideMerge(Etag.layerWeak),
-        ),
-      ),
-      Layer.provideMerge(Layer.succeed(Clock.Clock, yield* Clock.Clock)),
-    );
+    const clock = yield* Clock.Clock;
+    let routerAuth: EnvironmentAuth.EnvironmentAuth["Service"] | undefined;
+    const layerRoutes = makeLayerRoutes(
+      (auth) => {
+        routerAuth = auth;
+      },
+      linkState,
+      plugin,
+    ).pipe(Layer.provideMerge(Layer.succeed(Clock.Clock, clock)));
     return yield* Effect.acquireUseRelease(
       Effect.sync(() => HttpRouter.toWebHandler(layerRoutes, { disableLogger: true })),
-      (web) => use((request) => Effect.promise(() => web.handler(request))),
+      (web) =>
+        Effect.gen(function* () {
+          const handler: Handler = (request) => Effect.promise(() => web.handler(request));
+          yield* handler(at("/.well-known/oauth-authorization-server"));
+          return yield* use(handler, routerAuth!);
+        }),
       (web) => Effect.promise(() => web.dispose()),
     );
   });
 
-const register = (handler: Handler) =>
+const json = <A>(response: Response) => Effect.promise(() => response.json() as Promise<A>);
+
+const register = (handler: Handler, redirect = REDIRECT) =>
   handler(
     at("/oauth/mcp/register", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({
+      body: encodeJson({
         client_name: "Claude Code",
-        redirect_uris: [REDIRECT],
+        redirect_uris: [redirect],
         grant_types: ["authorization_code", "refresh_token"],
         token_endpoint_auth_method: "none",
       }),
     }),
   );
 
-const authorizeParams = (clientId: string) => ({
+const authorizeParams = (clientId: string, redirect = "http://localhost:51234/callback") => ({
   response_type: "code",
   client_id: clientId,
-  redirect_uri: "http://localhost:51234/callback",
+  redirect_uri: redirect,
   code_challenge: challenge,
   code_challenge_method: "S256",
   state: "state-1",
   resource: `${ORIGIN}/mcp`,
 });
-
-it.effect("keeps the approval page and refuses refresh tokens without a kitshn daemon", () =>
-  withRoutes((handler) =>
-    Effect.gen(function* () {
-      const { client_id } = yield* json<{ client_id: string }>(yield* register(handler));
-      const query = new URLSearchParams(authorizeParams(client_id)).toString();
-      const standalone = yield* handler(
-        at(`/oauth/mcp/authorize?${query}`, { headers: { "cf-access-jwt-assertion": "outside" } }),
-      );
-      expect(standalone.headers.get("location")).toBe(`/connect-agent?${query}`);
-      const unsupported = yield* handler(
-        at("/oauth/mcp/token", form({ grant_type: "refresh_token", refresh_token: "unknown" })),
-      );
-      expect(yield* json<unknown>(unsupported)).toMatchObject({ error: "unsupported_grant_type" });
-    }),
-  ),
-);
 
 it.effect(
   "binds one Kitshn decision to the browser, app and target, then rotates and revokes locally",
@@ -416,6 +433,7 @@ it.effect(
               "access_denied",
             );
           }),
+        notLinked,
         {
           connection,
           capture: (value) => {

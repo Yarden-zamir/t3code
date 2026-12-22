@@ -35,6 +35,8 @@ import {
   ComposerContextId,
   EnvironmentId,
   EventId,
+  IssueOperationError,
+  IssueTrackerKind,
   MessageId,
   NodeId,
   RuntimeRequestId,
@@ -97,6 +99,8 @@ import * as ProviderRuntimeRecoveryService from "./ProviderRuntimeRecoveryServic
 import * as EventStore from "./EventStore.ts";
 import * as ProjectionReplay from "../../testkit/ProjectionReplay.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import * as IssueWatchReactor from "./IssueWatchReactor.ts";
+import { pullRequestWakeMessagePrefix } from "./pullRequestWatch.ts";
 import { resolveAutoSettlementAt } from "./ThreadSettlementService.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
@@ -3737,6 +3741,196 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       assert.equal(projection.thread.modelSelection.model, "gpt-5.5");
       assert.isNotNull(projection.thread.archivedAt);
       assert.isNotNull(projection.thread.deletedAt);
+    }),
+  );
+
+  // regression: queued wakes ran after unwatch and merge, and every sweep queued one more
+  it.effect.each(["unwatch", "unlink", "merged"] as const)(
+    "a busy thread holds one queued wake per pull request, and the watch end drops it: %s",
+    (end) =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const threadId = ThreadId.make(`pr-watch-queued-${end}`);
+        const projectId = ProjectId.make(`pr-watch-queued-project-${end}`);
+        yield* seedProject({
+          projectId,
+          title: "Busy lead",
+          workspaceRoot: `/workspace/pr-watch-queued-${end}`,
+          defaultModelSelection: null,
+          createdAt: "2026-10-01T00:00:00.000Z",
+        });
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`pr-watch-queued-create-${end}`),
+          threadId,
+          projectId,
+          title: "Busy lead",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+        });
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`pr-watch-queued-busy-${end}`),
+          threadId,
+          messageId: MessageId.make(`pr-watch-queued-busy-${end}`),
+          text: "Work for a long time.",
+          attachments: [],
+          dispatchMode: { type: "start_immediately" },
+        });
+        const key = { host: "github.com", repository: "pingdotgg/t3code", number: 7 };
+        yield* orchestrator.dispatch({
+          type: "thread.pull-request.watch",
+          commandId: CommandId.make(`pr-watch-queued-start-${end}`),
+          threadId,
+          ...key,
+          watching: true,
+          link: { url: "https://github.com/pingdotgg/t3code/pull/7", source: "agent" },
+        });
+        const started = (yield* orchestrator.getThreadShell(threadId))?.pullRequests?.[0]?.watch;
+        assert.isDefined(started);
+        if (started === undefined) return;
+        const sync = (name: string, watch: typeof started | null) =>
+          orchestrator.dispatch({
+            type: "thread.pull-request-watch.sync",
+            commandId: CommandId.make(`pr-watch-queued-${name}-${end}`),
+            threadId,
+            ...key,
+            startedAt: started.startedAt,
+            watch,
+            wake: {
+              messageId: MessageId.make(`${pullRequestWakeMessagePrefix(key)}${name}-${end}`),
+              text: `Update ${name}`,
+              notification: { source: { kind: "monitor" }, outcome: "updated", summary: "#7" },
+            },
+          });
+        const first = { ...started, headSha: "old", failedChecks: ["lint"] };
+        yield* sync("first", first);
+        const held = yield* sync("second", { ...first, conflicting: true }).pipe(Effect.flip);
+        assert.equal(held._tag, "OrchestratorPullRequestWakeHeldError");
+        assert.deepEqual(
+          (yield* orchestrator.getThreadShell(threadId))?.pullRequests?.[0]?.watch,
+          first,
+        );
+        const queuedWakes = Effect.map(orchestrator.getThreadProjection(threadId), ({ runs }) =>
+          runs.filter((run) => run.status === "queued").map((run) => run.userMessageId),
+        );
+        assert.deepEqual(yield* queuedWakes, [
+          MessageId.make(`${pullRequestWakeMessagePrefix(key)}first-${end}`),
+        ]);
+
+        if (end === "merged") {
+          yield* orchestrator.dispatch({
+            type: "thread.pull-request-watch.sync",
+            commandId: CommandId.make(`pr-watch-queued-merged-${end}`),
+            threadId,
+            ...key,
+            startedAt: started.startedAt,
+            watch: null,
+          });
+        } else if (end === "unlink") {
+          yield* orchestrator.dispatch({
+            type: "thread.pull-request.unlink",
+            commandId: CommandId.make(`pr-watch-queued-unlink-${end}`),
+            threadId,
+            ...key,
+          });
+        } else {
+          yield* orchestrator.dispatch({
+            type: "thread.pull-request.watch",
+            commandId: CommandId.make(`pr-watch-queued-stop-${end}`),
+            threadId,
+            ...key,
+            watching: false,
+          });
+        }
+        assert.deepEqual(yield* queuedWakes, []);
+      }),
+  );
+
+  it.effect("stops an issue watch with one wake after repeated read failures", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const threadId = ThreadId.make("runtime-issue-watch-unreadable");
+      const projectId = ProjectId.make("issue-watch-unreadable-project");
+      yield* seedProject({
+        projectId,
+        title: "Issue watch",
+        workspaceRoot: "/workspace/issue-watch",
+        defaultModelSelection: null,
+        createdAt: "2026-10-01T00:00:00.000Z",
+      });
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("issue-watch-unreadable-create"),
+        threadId,
+        projectId,
+        title: "Issue watch",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+      });
+      const issue = {
+        tracker: IssueTrackerKind.make("jira"),
+        host: "jira.example.com",
+        scope: "OPS",
+        key: "OPS-7",
+      };
+      yield* orchestrator.dispatch({
+        type: "thread.issue.link",
+        commandId: CommandId.make("issue-watch-unreadable-link"),
+        threadId,
+        ...issue,
+        projectId,
+        url: "https://jira.example.com/browse/OPS-7",
+        displayKey: "OPS-7",
+        title: "Rotate the keys",
+        source: "agent",
+      });
+      yield* orchestrator.dispatch({
+        type: "thread.issue.watch",
+        commandId: CommandId.make("issue-watch-unreadable-watch"),
+        threadId,
+        ...issue,
+        watching: true,
+      });
+      const reactor = yield* IssueWatchReactor.makeFromSource.pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            NodeServices.layer,
+            NodeCrypto.layer,
+            Layer.succeed(IssueWatchReactor.IssueWatchSource, {
+              detail: () =>
+                Effect.fail(new IssueOperationError({ operation: "detail", detail: "down" })),
+              changedWithin: () => Effect.succeed(null),
+            }),
+          ),
+        ),
+      );
+      // A watch never read is read every sweep, so each sweep counts one failure.
+      for (let sweep = 1; sweep < IssueWatchReactor.ISSUE_WATCH_READ_FAILURE_LIMIT; sweep++)
+        yield* reactor.sweep;
+      assert.isDefined((yield* orchestrator.getThreadShell(threadId))?.issues?.[0]?.watch);
+      yield* reactor.sweep;
+
+      assert.isUndefined((yield* orchestrator.getThreadShell(threadId))?.issues?.[0]?.watch);
+      const wakes = (yield* orchestrator.getThreadRecords(threadId, ["messages"])).messages.filter(
+        (message) => message.notification != null,
+      );
+      assert.deepEqual(
+        wakes.map((message) => message.notification?.summary),
+        ["OPS-7: stopped watching, could not read it"],
+      );
     }),
   );
 

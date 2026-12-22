@@ -41,6 +41,7 @@
   "apps/server/src/usage/UsageLimitSources.test.ts",
   "apps/web/src/authBootstrap.test.ts",
   "apps/web/src/components/Sidebar.search.fork.browser.test.tsx",
+  "apps/web/src/components/chat/ComposerPrimaryActions.fork.browser.test.tsx",
   "apps/web/src/components/chat/ForkCopyMessageLink.browser.test.tsx",
   "apps/web/src/components/chat/QueuedRunsControl.fork.browser.test.tsx",
   "apps/web/src/components/chat/useChatTerminalActions.browser.test.tsx",

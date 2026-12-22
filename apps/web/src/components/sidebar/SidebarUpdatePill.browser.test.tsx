@@ -39,6 +39,15 @@ vi.mock("../../env", async (importOriginal) => ({
     return mocks.isElectron;
   },
 }));
+// Fork: the fork changelog (on by default) keeps the popover for every update; these cases are upstream's.
+vi.mock("./ForkSidebarUpdate", () => ({
+  useForkChangelog: () => ({ enabled: false, open: false, setOpen: () => {} }),
+  useIdleInstallArmed: () => false,
+  openIdleInstallPromptIfWorkRuns: () => false,
+  prepareNewestUpdateInstall: async (_bridge: unknown, version: string) => version,
+  ForkUpdatePopoverChanges: () => null,
+  ForkChangelogDialogHost: () => null,
+}));
 vi.mock("./useUpdateEverything", async () => {
   const { useSyncExternalStore } = await import("react");
   return {

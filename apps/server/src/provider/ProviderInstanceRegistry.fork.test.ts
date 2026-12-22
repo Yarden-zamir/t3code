@@ -9,12 +9,36 @@ import type { AnyProviderDriver, ProviderInstance } from "@t3tools/provider-core
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import { makeProviderInstanceRegistry } from "./ProviderInstanceRegistry.ts";
 import { buildUnavailableProviderSnapshot } from "./unavailableProviderSnapshot.ts";
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as CodexInstallation from "./CodexInstallation.ts";
+import * as CodexManagedTokenBroker from "./CodexManagedTokenBroker.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { EnvironmentId, type CodexSettings } from "@t3tools/contracts";
+import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
+import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as DateTime from "effect/DateTime";
+import * as PubSub from "effect/PubSub";
+import { HttpClient, HttpClientResponse } from "effect/http";
+import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
+import * as ServerConfig from "../config.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import { CodexDriver } from "./Drivers/CodexDriver.ts";
+import * as ModelManifest from "./ModelManifest.ts";
+import * as ResetCreditCoordinator from "./resetCreditCoordinator.ts";
+import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
+import * as ProviderInstallationGate from "./ProviderInstallationGate.ts";
+import * as ProviderOrchestrationAdapterInfrastructure from "./ProviderOrchestrationAdapterInfrastructure.ts";
+import * as PortScanner from "../preview/PortScanner.ts";
+import * as ProviderHostLive from "./ProviderHostLive.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
 
 const driverKind = ProviderDriverKind.make("fake");
 const liveId = ProviderInstanceId.make("fake_work");
@@ -74,31 +98,142 @@ describe("ProviderInstanceRegistry custom icon (fork)", () => {
       expect(ghost?.customIcon).toEqual({ kind: "lucide", name: "briefcase", color: "blue" });
     }).pipe(Effect.provide(noSecrets), Effect.scoped),
   );
+});
 
-  it.effect("keeps the live instance when only its custom icon changes", () =>
+const layerTestHttpClient = Layer.succeed(
+  HttpClient.HttpClient,
+  HttpClient.make((request) =>
+    Effect.succeed(HttpClientResponse.fromWeb(request, Response.json({ version: "0.0.0" }))),
+  ),
+);
+
+const TEST_EPOCH = DateTime.makeUnsafe("1970-01-01T00:00:00.000Z");
+
+const layerBackgroundPolicyAlwaysRun = Layer.succeed(
+  BackgroundPolicy.BackgroundPolicy,
+  BackgroundPolicy.BackgroundPolicy.of({
+    reportClientActivity: () => Effect.void,
+    removeRpcClient: () => Effect.void,
+    snapshot: Effect.succeed({
+      hostPower: {
+        source: "unknown",
+        idle: "unknown",
+        idleSeconds: null,
+        locked: "unknown",
+        suspended: false,
+        onBattery: "unknown",
+        lowPowerMode: "unknown",
+        thermalState: "unknown",
+        stale: true,
+        updatedAt: TEST_EPOCH,
+      },
+      leases: [],
+      activeForegroundLeaseCount: 0,
+      activeScopeKeys: [],
+      shouldRunOpportunisticWork: true,
+      updatedAt: TEST_EPOCH,
+    }),
+    shouldRunScopeWork: () => Effect.succeed(true),
+    shouldRunOpportunisticWork: Effect.succeed(true),
+    shouldRunHostWork: Effect.succeed(true),
+  }),
+);
+
+const makeCodexConfig = (overrides: Partial<CodexSettings>): CodexSettings => ({
+  enabled: false,
+  binaryPath: "codex",
+  homePath: "",
+  shadowHomePath: "",
+  launchArgs: "",
+  customModels: [],
+  ...overrides,
+});
+
+describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
+  const layerBaseInfra = Layer.mergeAll(
+    NodeServices.layer,
+    NodeCrypto.layer,
+    layerTestHttpClient,
+    ModelManifest.layerTest,
+    ServerSettings.layerTest({ enableProviderUpdateChecks: false }),
+    Layer.succeed(ServerEnvironment.ServerEnvironmentIdentity, {
+      getEnvironmentId: Effect.succeed(EnvironmentId.make("00000000-0000-4000-8000-000000000001")),
+    }),
+    layerBackgroundPolicyAlwaysRun,
+    Layer.succeed(
+      ProviderEventLoggers.ProviderEventLoggers,
+      ProviderEventLoggers.NoOpProviderEventLoggers,
+    ),
+    ProviderLatestVersions.layer,
+    McpProviderSessions.layer,
+    ProviderInstallationGate.layer,
+    ResetCreditCoordinator.layerTest,
+    Layer.succeed(
+      CodexManagedTokenBroker.CodexManagedTokenBroker,
+      CodexManagedTokenBroker.CodexManagedTokenBroker.of({
+        endpoint: Effect.succeed("unused-private-pipe"),
+        awaitIdle: Effect.void,
+      }),
+    ),
+  );
+
+  const layerBaseDeps = Layer.mergeAll(
+    ServerSecretStore.layer,
+    SecretResolver.layer({ drivers: [], secretProviders: Effect.succeed({}) }),
+    CodexInstallation.CodexInstallation.layer.pipe(
+      Layer.provide(Layer.succeed(HostProcess.Environment, {})),
+    ),
+  ).pipe(
+    Layer.provideMerge(
+      ServerConfig.layerTest(process.cwd(), {
+        prefix: "provider-instance-registry-test",
+      }),
+    ),
+    Layer.provideMerge(layerBaseInfra),
+  );
+
+  const layerBase = ProviderHostLive.layer.pipe(Layer.provideMerge(layerBaseDeps));
+
+  const layerTest = ProviderOrchestrationAdapterInfrastructure.layer.pipe(
+    Layer.provide(SqlitePersistence.layerMemory),
+    Layer.provideMerge(PortScanner.layerTest),
+    Layer.provideMerge(layerBase),
+  );
+
+  // Fork: a custom icon is presentation too.
+  it.effect.each([
+    { displayName: "Renamed" },
+    { customIcon: { kind: "emoji" as const, emoji: "🧪" } },
+  ])("keeps the live instance when only %o changes", (presentation) =>
     Effect.gen(function* () {
       let closed = 0;
-      const closing: AnyProviderDriver = {
-        ...driver,
+      const driver: typeof CodexDriver = {
+        ...CodexDriver,
         create: (input) =>
           Effect.gen(function* () {
+            const instance = yield* CodexDriver.create(input);
             yield* Effect.addFinalizer(() => Effect.sync(() => closed++));
-            return yield* driver.create(input);
+            return instance;
           }),
       };
-      const entry = { driver: driverKind, enabled: false, displayName: "Account A" };
+      const instanceId = ProviderInstanceId.make("account-a");
+      const entry = {
+        driver: CodexDriver.driverKind,
+        enabled: false,
+        displayName: "Account A",
+        config: makeCodexConfig({}),
+      };
       const { registry, mutator } = yield* makeProviderInstanceRegistry({
-        drivers: [closing],
-        configMap: { [liveId]: entry },
+        drivers: [driver],
+        configMap: { [instanceId]: entry },
       });
-      const instance = yield* registry.getInstance(liveId);
+      const instance = yield* registry.getInstance(instanceId);
       const changes = yield* registry.subscribeChanges;
-      const customIcon = { kind: "emoji", emoji: "🧪" } as const;
-      yield* mutator.reconcile({ [liveId]: { ...entry, customIcon } });
+      yield* mutator.reconcile({ [instanceId]: { ...entry, ...presentation } });
       expect(closed).toBe(0);
-      expect(yield* registry.getInstance(liveId)).toBe(instance);
+      expect(yield* registry.getInstance(instanceId)).toBe(instance);
       yield* PubSub.take(changes);
-      expect(yield* instance!.snapshot.getSnapshot).toMatchObject({ customIcon });
-    }).pipe(Effect.provide(noSecrets), Effect.scoped),
+      expect(yield* instance!.snapshot.getSnapshot).toMatchObject(presentation);
+    }).pipe(Effect.provide(layerTest)),
   );
 });

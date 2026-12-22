@@ -1,12 +1,24 @@
 import "~/index.css";
-
-import type { ComponentProps } from "react";
+import type { ClientSettings } from "@t3tools/contracts";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { type ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { act, render } from "../../../test/render";
 import type { ChatComposerHandle } from "./ChatComposer";
 import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
 import { useChatShortcuts } from "./useChatShortcuts";
+
+vi.mock("~/hooks/useSettings", () => ({
+  useEnvironmentIdentificationMode: () => "none",
+  useClientSettings: <T,>(select?: (settings: ClientSettings) => T) =>
+    select ? select(DEFAULT_CLIENT_SETTINGS) : false,
+}));
+
+vi.mock("../SidebarStageBackdrop", () => ({
+  StageBackdropButtonArt: () => null,
+  useSidebarStageBackdropVariant: () => null,
+}));
 
 function setup() {
   return {

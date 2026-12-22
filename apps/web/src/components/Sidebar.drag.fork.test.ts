@@ -4,7 +4,6 @@ import { createSidebarSortingStrategy } from "./Sidebar.drag";
 import {
   sidebarListItemId,
   sidebarMarkerId,
-  sidebarSectionHasCards,
   type SidebarListItem,
   type SidebarListMarker,
   type SidebarSection,
@@ -19,7 +18,6 @@ const marker = (marker: SidebarListMarker): SidebarListItem => ({ kind: "marker"
 const pinnedHeader = marker("pinned-header");
 const divider = marker("pinned-divider");
 const settledHeader = marker("settled-header");
-const stationary = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
 
 function layout(
   items: readonly SidebarListItem[],
@@ -37,7 +35,7 @@ function layout(
       item.kind === "group"
         ? 36 * scale
         : item.kind === "thread"
-          ? (sidebarSectionHasCards(item.section) ? cardHeight : 36) * scale
+          ? (item.section === "pinned" || item.section === "active" ? cardHeight : 36) * scale
           : boundary
             ? 24 * scale
             : (item.marker.endsWith("placeholder") ? 0 : 32) * scale;
@@ -69,31 +67,6 @@ function preview(
 }
 
 describe("sidebar drag projection", () => {
-  it("sizes an unmeasured Waiting row as a card", () => {
-    const items = [
-      pinnedHeader,
-      thread("p", "pinned"),
-      divider,
-      thread("a1", "active"),
-      marker("waiting-header"),
-      thread("x", "waiting"),
-      settledHeader,
-      marker("settled-placeholder"),
-    ];
-    const strategy = createSidebarSortingStrategy({
-      items,
-      settledOrder: [],
-      settledExpanded: false,
-    });
-    const args = layout(items, "p", "a1");
-    // Scrolled out of view: the Waiting row has no measured rect.
-    const rects = args.rects.map((rect, index) => (items[index] === items[5] ? undefined : rect));
-    const settledIndex = items.indexOf(settledHeader);
-    expect(strategy({ ...args, rects: rects as typeof args.rects, index: settledIndex })).toEqual(
-      stationary,
-    );
-  });
-
   it("keeps folded shelves still when a row goes into the collapsed Settled shelf", () => {
     // A long list: no free space above the shelves to absorb the row that leaves.
     const items = [

@@ -323,6 +323,14 @@ it.effect("registers loopback and https clients and never redirects for an unver
       const handoff = yield* handler(at(`/oauth/mcp/authorize?${query}`));
       expect(handoff.status).toBe(302);
       expect(handoff.headers.get("location")).toBe(`/connect-agent?${query}`);
+      const standalone = yield* handler(
+        at(`/oauth/mcp/authorize?${query}`, { headers: { "cf-access-jwt-assertion": "outside" } }),
+      );
+      expect(standalone.headers.get("location")).toBe(`/connect-agent?${query}`);
+      const unsupported = yield* handler(
+        at("/oauth/mcp/token", form({ grant_type: "refresh_token", refresh_token: "unknown" })),
+      );
+      expect(yield* json<unknown>(unsupported)).toMatchObject({ error: "unsupported_grant_type" });
       const details = yield* handler(
         postJson("/oauth/mcp/approval", authorizeParams(clientId)),
       ).pipe(Effect.flatMap(json<Record<string, unknown>>));

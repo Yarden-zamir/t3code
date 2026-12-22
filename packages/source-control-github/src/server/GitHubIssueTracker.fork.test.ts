@@ -11,8 +11,7 @@ import * as GitHubQuota from "./GitHubQuota.ts";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import * as GitHubIssueTracker from "./GitHubIssueTracker.ts";
 
-const page = { hasNextPage: false, endCursor: null };
-const detailResponse = (subIssues: ReadonlyArray<object>) => ({
+const DETAIL_RESPONSE = JSON.stringify({
   data: {
     viewer: { login: "julius" },
     repository: {
@@ -22,30 +21,113 @@ const detailResponse = (subIssues: ReadonlyArray<object>) => ({
         __typename: "Issue",
         viewerCanSetStatus: true,
         status: null,
-        subIssues: { nodes: subIssues },
+        subIssues: { nodes: [] },
         number: 42,
         title: "Composer loses focus",
         url: "https://github.com/acme/web/issues/42",
-        author: null,
-        state: "OPEN",
-        stateReason: null,
+        author: {
+          __typename: "User",
+          login: "octocat",
+          avatarUrl: "https://avatars/octocat",
+          name: "Octo Cat",
+        },
+        state: "CLOSED",
+        stateReason: "DUPLICATE",
         createdAt: "2026-07-01T00:00:00Z",
         updatedAt: "2026-07-03T00:00:00Z",
-        closedAt: null,
+        closedAt: "2026-07-03T00:00:00Z",
         comments: {
-          totalCount: 0,
-          pageInfo: { hasPreviousPage: false, startCursor: null },
-          nodes: [],
+          totalCount: 3,
+          pageInfo: { hasPreviousPage: true, startCursor: "Y3Vyc29y" },
+          nodes: [
+            {
+              __typename: "IssueComment",
+              id: "IC_1",
+              author: { __typename: "User", login: "julius", avatarUrl: "https://avatars/julius" },
+              body: "Repro attached.",
+              createdAt: "2026-07-02T00:00:00Z",
+              url: "https://github.com/acme/web/issues/42#issuecomment-1",
+              reactionGroups: [
+                {
+                  content: "THUMBS_UP",
+                  viewerHasReacted: true,
+                  reactors: { totalCount: 2 },
+                  named: {
+                    nodes: [
+                      { __typename: "User", login: "julius" },
+                      { __typename: "User", login: "theo" },
+                    ],
+                  },
+                },
+                {
+                  content: "EYES",
+                  viewerHasReacted: false,
+                  reactors: { totalCount: 0 },
+                  named: { nodes: [] },
+                },
+              ],
+            },
+          ],
         },
-        assignees: { pageInfo: page, nodes: [] },
-        labels: { pageInfo: page, nodes: [] },
-        body: "",
+        assignees: {
+          pageInfo: { hasNextPage: false, endCursor: null },
+          nodes: [{ login: "theo", name: null, avatarUrl: "https://avatars/julius" }],
+        },
+        labels: {
+          pageInfo: { hasNextPage: true, endCursor: "labels-next" },
+          nodes: [{ name: "bug", color: "d73a4a" }, null],
+        },
+        body: "Typing in the composer drops focus after a paste.",
         viewerCanUpdate: false,
         viewerCanClose: false,
         viewerCanReopen: true,
         reactionGroups: [],
-        closedByPullRequestsReferences: { pageInfo: page, nodes: [] },
-        timelineItems: { nodes: [] },
+        closedByPullRequestsReferences: {
+          pageInfo: { hasNextPage: true, endCursor: "links-next" },
+          nodes: [
+            {
+              number: 50,
+              title: "fix(web): keep composer focus",
+              url: "https://github.com/acme/web/pull/50",
+              state: "MERGED",
+              isDraft: false,
+              repository: { nameWithOwner: "acme/web" },
+            },
+          ],
+        },
+        timelineItems: {
+          nodes: [
+            {
+              __typename: "LabeledEvent",
+              id: "LE_1",
+              createdAt: "2026-07-01T01:00:00Z",
+              actor: { __typename: "User", login: "theo", avatarUrl: "https://avatars/theo" },
+              label: { name: "bug" },
+            },
+            {
+              __typename: "CrossReferencedEvent",
+              id: "CRE_1",
+              createdAt: "2026-07-02T01:00:00Z",
+              actor: { __typename: "User", login: "julius", avatarUrl: "https://avatars/julius" },
+              source: {
+                __typename: "PullRequest",
+                number: 50,
+                title: "fix(web): keep composer focus",
+                url: "https://github.com/acme/web/pull/50",
+                state: "MERGED",
+                isDraft: false,
+                repository: { nameWithOwner: "acme/web" },
+              },
+            },
+            { __typename: "MentionedEvent", id: "ME_1", createdAt: "2026-07-02T02:00:00Z" },
+            {
+              __typename: "ClosedEvent",
+              id: "CE_1",
+              createdAt: "2026-07-03T00:00:00Z",
+              actor: null,
+            },
+          ],
+        },
       },
     },
   },
@@ -102,9 +184,15 @@ describe("GitHubIssueTracker", () => {
         if (request.body._tag !== "Uint8Array") return Effect.die("Expected a JSON request.");
         const { query } = decodeVariables(new TextDecoder().decode(request.body.body));
         queries.push(query);
+        const page = { hasNextPage: false, endCursor: null };
+        const detail = JSON.parse(DETAIL_RESPONSE);
+        Object.assign(detail.data.repository.issue, {
+          labels: { pageInfo: page, nodes: [] },
+          closedByPullRequestsReferences: { pageInfo: page, nodes: [] },
+        });
         const body = query.includes("query IssueSearch")
           ? { data: { search: { pageInfo: page, nodes: [] } } }
-          : detailResponse([]);
+          : detail;
         return Effect.succeed(
           HttpClientResponse.fromWeb(
             request,
@@ -137,12 +225,16 @@ describe("GitHubIssueTracker", () => {
         const { query } = decodeVariables(new TextDecoder().decode(request.body.body));
         const operation = query.match(/(?:query|mutation)\s+(\w+)/)?.[1] ?? "";
         operations.push(operation);
-        const body =
-          operation === "IssueStatuses"
-            ? NO_STATUSES
-            : detailResponse([
-                { number: 43, title: "Split", url: "https://github.com/acme/web/issues/43" },
-              ]);
+        const page = { hasNextPage: false, endCursor: null };
+        const detail = JSON.parse(DETAIL_RESPONSE);
+        Object.assign(detail.data.repository.issue, {
+          labels: { pageInfo: page, nodes: [] },
+          closedByPullRequestsReferences: { pageInfo: page, nodes: [] },
+          subIssues: {
+            nodes: [{ number: 43, title: "Split", url: "https://github.com/acme/web/issues/43" }],
+          },
+        });
+        const body = operation === "IssueStatuses" ? NO_STATUSES : detail;
         return Effect.succeed(
           HttpClientResponse.fromWeb(
             request,

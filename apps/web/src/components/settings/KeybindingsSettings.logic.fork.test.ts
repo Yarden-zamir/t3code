@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
 import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
-
 import {
   buildKeybindingRows,
   defaultWhenForCommand,

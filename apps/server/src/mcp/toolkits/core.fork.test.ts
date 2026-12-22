@@ -3,29 +3,35 @@ import {
   AuthOrchestrationOperateScope,
   CommandId,
   EnvironmentId,
+  EventId,
   mcpClientScopes,
+  MessageId,
   ORCHESTRATION_V2_WS_METHODS,
-  type OrchestrationV2ServerCommand,
   ThreadId,
   WsRpcGroup,
+  type OrchestrationV2DomainEvent,
+  type OrchestrationV2ServerCommand,
+  type OrchestrationV2ThreadShell,
 } from "@t3tools/contracts";
-import { McpSchema, McpServer } from "effect/ai";
 import * as Effect from "effect/Effect";
 import { FetchHttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
 import * as RpcTest from "effect/rpc/RpcTest";
-
+import { McpSchema, McpServer } from "effect/ai";
 import * as McpToolkitSupport from "../../../testkit/McpToolkitSupport.ts";
-import { threadCreatedEvent } from "../../../testkit/PersistenceFixtures.ts";
 import * as RpcAuthorization from "../../auth/RpcAuthorization.ts";
 import * as EventSink from "../../orchestration-v2/EventSink.ts";
+import * as ProviderAdapterRegistry from "../../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import * as DocumentText from "../../provider/DocumentText.ts";
+import * as ScheduledTaskService from "../../scheduledTasks/ScheduledTaskService.ts";
 import * as McpHttpServer from "../McpHttpServer.ts";
 import * as McpInvocationContext from "../McpInvocationContext.ts";
 import * as McpToolAccessTestkit from "../McpToolAccess.testkit.ts";
 
-const threadId = ThreadId.make("mcp-core-fork-thread");
+const environmentId = EnvironmentId.make("mcp-core-environment");
+
+const threadId = ThreadId.make("mcp-core-thread");
 
 const declaredFailure = (result: McpSchema.CallToolResult) => {
   const text = result.content[0];
@@ -34,13 +40,14 @@ const declaredFailure = (result: McpSchema.CallToolResult) => {
 
 const clientScope = (
   access: McpInvocationContext.McpClientCaller["access"],
+  sessionId = "session-1",
 ): McpInvocationContext.McpInvocationScope => ({
-  environmentId: EnvironmentId.make("mcp-core-fork-environment"),
-  requestNamespace: "client:session-1",
+  environmentId,
+  requestNamespace: `client:${sessionId}`,
   thread: undefined,
-  client: { sessionId: "session-1", label: "Claude Code", access },
+  client: { sessionId, label: "Claude Code", access },
   issuedAt: 0,
-  capabilities: new Set(["orchestration"]),
+  capabilities: new Set(["orchestration", "worktree", "pull-requests", "issues"]),
 });
 
 const client = McpSchema.McpServerClient.of({
@@ -56,44 +63,117 @@ const client = McpSchema.McpServerClient.of({
   getClient: Effect.die("unused"),
 });
 
-/** The thread tools over one auto-mode thread, with `dispatch` in place of the orchestrator. */
-const layerThreadServer = (
-  dispatch: ThreadManagement.ThreadManagementService["Service"]["dispatch"],
-) => {
-  const thread = McpToolAccessTestkit.liveThreadShell(threadId, { runtimeMode: "auto" });
-  const layerBase = Layer.effectDiscard(
+interface CoreSupportOptions {
+  readonly adapterRegistry?: Layer.Layer<ProviderAdapterRegistry.ProviderAdapterRegistryV2>;
+  readonly prefix?: string;
+  readonly seedThreads?: ReadonlyArray<OrchestrationV2ThreadShell>;
+  readonly wrapThreads?: (
+    real: ThreadManagement.ThreadManagementService["Service"],
+  ) => Partial<ThreadManagement.ThreadManagementService["Service"]>;
+  readonly wrapScheduledTasks?: (
+    real: ScheduledTaskService.ScheduledTaskService["Service"],
+  ) => Partial<ScheduledTaskService.ScheduledTaskService["Service"]>;
+}
+
+const seedThreadsLayer = (shells: ReadonlyArray<OrchestrationV2ThreadShell>) =>
+  Layer.effectDiscard(
     Effect.gen(function* () {
-      yield* (yield* EventSink.EventSinkV2).write({
-        events: [
-          threadCreatedEvent(
-            "seed:core-fork",
-            McpToolAccessTestkit.idleThreadProjection(thread).thread,
-          ),
-        ],
+      if (shells.length === 0) return;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const events: ReadonlyArray<OrchestrationV2DomainEvent> = shells.flatMap((shell, index) => {
+        const threadEvent: OrchestrationV2DomainEvent = {
+          id: EventId.make(`seed:core:thread:${index}`),
+          type: "thread.created",
+          threadId: shell.id,
+          occurredAt: shell.createdAt,
+          payload: McpToolAccessTestkit.idleThreadProjection(shell).thread,
+        };
+        if (shell.activeRunId === null) return [threadEvent];
+        const runEvent: OrchestrationV2DomainEvent = {
+          id: EventId.make(`seed:core:run:${index}`),
+          type: "run.created",
+          threadId: shell.id,
+          runId: shell.activeRunId,
+          occurredAt: shell.createdAt,
+          payload: {
+            id: shell.activeRunId,
+            threadId: shell.id,
+            ordinal: 1,
+            providerInstanceId: shell.providerInstanceId,
+            modelSelection: shell.modelSelection,
+            providerThreadId: null,
+            userMessageId: MessageId.make(`msg:core:${index}`),
+            rootNodeId: null,
+            activeAttemptId: null,
+            status: "running",
+            requestedAt: shell.createdAt,
+            startedAt: null,
+            completedAt: null,
+            checkpointId: null,
+            contextHandoffId: null,
+          },
+        };
+        return [threadEvent, runEvent];
       });
+      yield* eventSink.write({ events });
     }),
-  ).pipe(Layer.provideMerge(McpToolkitSupport.makeMcpTestBaseLayer({ name: "mcp-core-fork" })));
-  const layerThreads = Layer.effect(
-    ThreadManagement.ThreadManagementService,
-    Effect.map(ThreadManagement.ThreadManagementService, (real) =>
-      ThreadManagement.ThreadManagementService.of({
-        ...real,
-        dispatch,
-      }),
-    ),
-  ).pipe(Layer.provide(layerBase));
-  return McpHttpServer.layerThreadToolkit.pipe(
-    Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
-    Layer.provide(
-      Layer.mergeAll(
-        layerBase,
-        layerThreads,
-        DocumentText.layer.pipe(Layer.provide(layerBase)),
-        FetchHttpClient.layer,
-      ),
-    ),
+  );
+
+const layerCoreSupport = (options: CoreSupportOptions = {}) => {
+  const layerBase = McpToolkitSupport.makeMcpTestBaseLayer({
+    ...(options.adapterRegistry ? { adapterRegistry: options.adapterRegistry } : {}),
+    prefix: options.prefix ?? "t3-mcp-core-",
+    name: "mcp-core",
+    environmentDescriptor: {
+      environmentId,
+      label: "Test",
+      platform: { os: "linux", arch: "x64" },
+      serverVersion: "0.0.0",
+      capabilities: { repositoryIdentity: false },
+    },
+  });
+  const layerSupport = seedThreadsLayer(options.seedThreads ?? []).pipe(
+    Layer.provideMerge(layerBase),
+  );
+  const layerThreads =
+    options.wrapThreads === undefined
+      ? Layer.empty
+      : Layer.effect(
+          ThreadManagement.ThreadManagementService,
+          Effect.map(ThreadManagement.ThreadManagementService, (real) =>
+            ThreadManagement.ThreadManagementService.of({
+              ...real,
+              ...options.wrapThreads!(real),
+            }),
+          ),
+        ).pipe(Layer.provide(layerSupport));
+  const layerScheduledTasks =
+    options.wrapScheduledTasks === undefined
+      ? Layer.empty
+      : Layer.effect(
+          ScheduledTaskService.ScheduledTaskService,
+          Effect.map(ScheduledTaskService.ScheduledTaskService, (real) =>
+            ScheduledTaskService.ScheduledTaskService.of({
+              ...real,
+              ...options.wrapScheduledTasks!(real),
+            }),
+          ),
+        ).pipe(Layer.provide(layerSupport));
+
+  return Layer.mergeAll(
+    layerSupport,
+    layerThreads,
+    layerScheduledTasks,
+    DocumentText.layer.pipe(Layer.provide(layerSupport)),
+    FetchHttpClient.layer,
   );
 };
+
+const layerThreadServer = (options: CoreSupportOptions = {}) =>
+  McpHttpServer.layerThreadToolkit.pipe(
+    Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+    Layer.provide(layerCoreSupport(options)),
+  );
 
 // Fork: an MCP client grant and the same user grant decide a snooze alike.
 it.effect.each(["auto", "read-only"] as const)(
@@ -106,6 +186,7 @@ it.effect.each(["auto", "read-only"] as const)(
           tag !== method,
       ),
     );
+    const target = McpToolAccessTestkit.liveThreadShell(threadId, { runtimeMode: "auto" });
     const commands: OrchestrationV2ServerCommand[] = [];
     const dispatch = (command: OrchestrationV2ServerCommand) =>
       Effect.sync(() => {
@@ -151,6 +232,10 @@ it.effect.each(["auto", "read-only"] as const)(
         const expected = { type: "thread.snooze", commandId: expect.any(String), ...params };
         expect(commands).toEqual([expected, expected]);
       }
-    }).pipe(Effect.provide(layerThreadServer(dispatch)));
+    }).pipe(
+      Effect.provide(
+        layerThreadServer({ seedThreads: [target], wrapThreads: () => ({ dispatch }) }),
+      ),
+    );
   },
 );

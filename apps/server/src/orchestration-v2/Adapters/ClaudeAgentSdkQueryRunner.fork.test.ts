@@ -12,10 +12,43 @@ import * as PortScanner from "../../preview/PortScanner.ts";
 import {
   ClaudeAgentSdkQueryRunner,
   type ClaudeAgentSdkBindings,
+  type ClaudeAgentSdkQueryOpenInput,
   makeLayerQueryRunner,
 } from "./ClaudeAdapter.ts";
 
 const FORK_SESSION_ID = "11111111-1111-4111-8111-111111111111";
+
+const sessionEntry = (uuid: string, parentUuid: string | null, message: unknown) => ({
+  type: parentUuid === null ? "user" : "assistant",
+  uuid,
+  parentUuid,
+  sessionId: FORK_SESSION_ID,
+  cwd: "/repo",
+  isSidechain: false,
+  timestamp: "2026-10-01T00:00:00.000Z",
+  message,
+});
+
+const writeClaudeSession = Effect.fnUntraced(function* (
+  configDir: string,
+  entries: ReadonlyArray<unknown> = [
+    sessionEntry("aaaaaaaa-0000-4000-8000-000000000001", null, { role: "user", content: "hello" }),
+    sessionEntry("aaaaaaaa-0000-4000-8000-000000000002", "aaaaaaaa-0000-4000-8000-000000000001", {
+      role: "assistant",
+      content: [{ type: "text", text: "hi" }],
+    }),
+  ],
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const projectDir = path.join(configDir, "projects", "-repo");
+  yield* fileSystem.makeDirectory(projectDir, { recursive: true });
+  yield* fileSystem.writeFileString(
+    path.join(projectDir, `${FORK_SESSION_ID}.jsonl`),
+    entries.map((line) => JSON.stringify(line)).join("\n"),
+  );
+  return projectDir;
+});
 
 const makeTestQueryRunner = (sdk: ClaudeAgentSdkBindings = {}) =>
   makeLayerQueryRunner(sdk).pipe(
@@ -23,6 +56,24 @@ const makeTestQueryRunner = (sdk: ClaudeAgentSdkBindings = {}) =>
     Layer.provide(Layer.succeed(ProviderEventLoggers, { native: undefined, canonical: undefined })),
     Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );
+
+const resumedMcpQueryInput = {
+  threadId: ThreadId.make("thread-restart-registration"),
+  providerSessionId: ProviderSessionId.make("session-restart-registration"),
+  options: {
+    resume: FORK_SESSION_ID,
+    model: "claude-sonnet-4-6",
+    tools: [],
+    permissionMode: "default",
+    mcpServers: {
+      "t3-code": {
+        type: "http",
+        url: "http://localhost:3773/mcp",
+        headers: { Authorization: "Bearer test-mcp-credential" },
+      },
+    },
+  },
+} satisfies ClaudeAgentSdkQueryOpenInput;
 
 const steeredSession = (steers: ReadonlyArray<unknown>) => {
   const line = (index: number, fields: object) => ({
@@ -81,15 +132,7 @@ it.effect.each([
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const configDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-claude-steers-" });
-    const path = yield* Path.Path;
-    const projectDir = path.join(configDir, "projects", "-repo");
-    yield* fileSystem.makeDirectory(projectDir, { recursive: true });
-    yield* fileSystem.writeFileString(
-      path.join(projectDir, `${FORK_SESSION_ID}.jsonl`),
-      steeredSession(steers)
-        .map((line) => JSON.stringify(line))
-        .join("\n"),
-    );
+    yield* writeClaudeSession(configDir, steeredSession(steers));
     const queryCalls: Array<Parameters<typeof ClaudeSdk.query>[0]> = [];
     const runner = yield* ClaudeAgentSdkQueryRunner.pipe(
       Effect.provide(
@@ -101,18 +144,11 @@ it.effect.each([
         }),
       ),
     );
+    const { mcpServers: _mcpServers, ...options } = resumedMcpQueryInput.options;
     const session = yield* runner.open({
-      threadId: ThreadId.make("thread-resume-steered"),
-      providerSessionId: ProviderSessionId.make("session-resume-steered"),
+      ...resumedMcpQueryInput,
       resume: true,
-      options: {
-        resume: FORK_SESSION_ID,
-        model: "claude-sonnet-4-6",
-        tools: [],
-        permissionMode: "default",
-        cwd: "/repo",
-        env: { ...process.env, CLAUDE_CONFIG_DIR: configDir },
-      },
+      options: { ...options, cwd: "/repo", env: { ...process.env, CLAUDE_CONFIG_DIR: configDir } },
     });
     yield* Effect.addFinalizer(() => session.close.pipe(Effect.orDie));
     const opened = queryCalls[0]?.options;

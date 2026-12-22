@@ -8,8 +8,10 @@ import {
   type ParsedLocation,
 } from "@tanstack/react-router";
 import { describe, expect, it } from "vite-plus/test";
+
 import {
   redirectSettingsEntry,
+  rememberSettingsPage,
   retainSettingsScope,
   validateSettingsRouteSearch,
 } from "./settingsScopeNavigation";
@@ -24,17 +26,15 @@ const checkoutSearch = {
 };
 
 function createSettingsRouter(initialEntry = "/settings/general") {
+  // The last page is device storage that outlives one router.
+  rememberSettingsPage("/settings/general");
   const root = createRootRoute();
   const settings = createRoute({
     getParentRoute: () => root,
     path: "settings",
     validateSearch: validateSettingsRouteSearch,
     search: { middlewares: [retainSettingsScope] },
-    beforeLoad: ({ location }) => {
-      if (location.pathname === "/settings") {
-        throw redirect({ to: "/settings/general", replace: true });
-      }
-    },
+    beforeLoad: (context): void => redirectSettingsEntry(context, settings),
   });
   const general = createRoute({ getParentRoute: () => settings, path: "general" });
   const projects = createRoute({ getParentRoute: () => settings, path: "projects" });

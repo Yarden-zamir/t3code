@@ -1,18 +1,22 @@
 import "~/index.css";
 
+import type { ClientSettings } from "@t3tools/contracts";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { createRef, type ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { act, fakeTimers, render } from "../../../test/render";
 
 vi.mock("~/hooks/useSettings", () => ({
   useEnvironmentIdentificationMode: () => "none",
-  useClientSettings: () => false,
+  useClientSettings: <T,>(select?: (settings: ClientSettings) => T) =>
+    select ? select(DEFAULT_CLIENT_SETTINGS) : false,
 }));
 vi.mock("../SidebarStageBackdrop", () => ({
   StageBackdropButtonArt: () => null,
   useSidebarStageBackdropVariant: () => null,
 }));
 
+import type { ChatComposerHandle } from "./ChatComposer";
 import {
   CollapsedComposerStopAction,
   ComposerPrimaryActions,
@@ -36,7 +40,7 @@ function setup() {
     onInterrupt: vi.fn(),
     onResume: vi.fn(),
     onSubmitMessage: vi.fn(),
-    onSubmitCommand: () => true,
+    onSubmitCommand: vi.fn<ChatComposerHandle["submitCommand"]>(() => true),
   } satisfies ComponentProps<typeof ComposerPrimaryActions>;
 }
 

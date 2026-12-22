@@ -42,6 +42,13 @@ vi.mock("gt-react", async (importOriginal) => {
 vi.mock("../components/customSnoozeDialogStore", () => ({
   requestCustomSnooze: async () => ({ snoozedUntil: "2099-01-02T00:00:00Z" }),
 }));
+vi.mock("./useForkTerminalThreadState", () => ({
+  readForkThreadMenuState: () => ({
+    archiveBlock: null,
+    titleRegeneration: true,
+    markUnread: true,
+  }),
+}));
 vi.mock("../components/ThreadGroupDialog", () => ({
   joinableGroups: () => [],
   openThreadGroupDialog: vi.fn(),
@@ -147,6 +154,7 @@ vi.mock("./useSettings", () => ({
 }));
 vi.mock("./useThreadActions", () => ({
   canTurnThreadIntoProject: () => false,
+  refuseBlockedArchive: () => false,
   useThreadActions: () =>
     Object.fromEntries(
       [

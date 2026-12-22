@@ -50,6 +50,9 @@ const backgroundThreadId = ThreadId.make("thread:background");
 const oldProviderThreadId = ThreadId.make("thread:old-provider-background");
 const archivedThreadId = ThreadId.make("thread:archived-background");
 const unknownOwnerThreadId = ThreadId.make("thread:unknown-background-owner");
+const awaitedCommandThreadId = ThreadId.make("thread:awaited-command");
+const unawaitedCommandThreadId = ThreadId.make("thread:unawaited-command");
+const oldProviderCommandThreadId = ThreadId.make("thread:old-provider-awaited-command");
 
 const seedThread = (
   projections: ProjectionStore.ProjectionStoreV2["Service"],
@@ -110,6 +113,11 @@ const seedBackgroundProviderSubagent = (
   projections: ProjectionStore.ProjectionStoreV2["Service"],
   threadId: ThreadId,
   providerInstanceId: ProviderInstanceId,
+  pendingBackgroundTasks: ReadonlyArray<{
+    readonly taskId: string;
+    readonly kind: "subagent" | "command";
+    readonly awaited?: true;
+  }> = [{ taskId: "task:background", kind: "subagent" }],
 ) =>
   Effect.gen(function* () {
     yield* seedRun(projections, threadId, "completed");
@@ -137,7 +145,7 @@ const seedBackgroundProviderSubagent = (
         lastRunOrdinal: 1,
         handoffIds: [],
         forkedFrom: null,
-        pendingBackgroundTasks: [{ taskId: "task:background", kind: "subagent" }],
+        pendingBackgroundTasks,
         createdAt: EPOCH,
         updatedAt: EPOCH,
       },
@@ -218,6 +226,36 @@ const makeSeededThreadsLayer = () => {
 
       yield* seedThread(projections, unknownOwnerThreadId);
       yield* seedUnknownOwnerSubagent(projections, unknownOwnerThreadId);
+
+      // Fork: a command the agent declared it awaits keeps its thread callable, like a subagent.
+      const command = (awaited: boolean) => [
+        {
+          taskId: "task:command",
+          kind: "command" as const,
+          ...(awaited ? { awaited: true as const } : {}),
+        },
+      ];
+      yield* seedThread(projections, awaitedCommandThreadId);
+      yield* seedBackgroundProviderSubagent(
+        projections,
+        awaitedCommandThreadId,
+        codexInstanceId,
+        command(true),
+      );
+      yield* seedThread(projections, unawaitedCommandThreadId);
+      yield* seedBackgroundProviderSubagent(
+        projections,
+        unawaitedCommandThreadId,
+        codexInstanceId,
+        command(false),
+      );
+      yield* seedThread(projections, oldProviderCommandThreadId);
+      yield* seedBackgroundProviderSubagent(
+        projections,
+        oldProviderCommandThreadId,
+        claudeInstanceId,
+        command(true),
+      );
     }),
   );
   return seed.pipe(Layer.provideMerge(layerBase));
@@ -392,6 +430,9 @@ const background = threadCaller(backgroundThreadId);
 const oldProviderBackground = threadCaller(oldProviderThreadId);
 const archivedBackground = threadCaller(archivedThreadId);
 const unknownOwnerBackground = threadCaller(unknownOwnerThreadId);
+const awaitedCommand = threadCaller(awaitedCommandThreadId);
+const unawaitedCommand = threadCaller(unawaitedCommandThreadId);
+const oldProviderAwaitedCommand = threadCaller(oldProviderCommandThreadId);
 const mismatchedProvider = {
   ...background,
   thread: { ...background.thread!, providerInstanceId: ProviderInstanceId.make("claude") },
@@ -437,6 +478,9 @@ it.layer(probeServer())("local tool access", (it) => {
     ["acts_as_caller", mismatchedProvider, {}, "parent_not_active"],
     ["acts_as_caller", archivedBackground, {}, "parent_not_active"],
     ["acts_as_caller", unknownOwnerBackground, {}, "parent_not_active"],
+    ["acts_as_caller", awaitedCommand, {}, "ran"],
+    ["acts_as_caller", unawaitedCommand, {}, "parent_not_active"],
+    ["acts_as_caller", oldProviderAwaitedCommand, {}, "parent_not_active"],
 
     ["writes", supervised, {}, "ran"],
     ["writes", ended, {}, "parent_not_active"],

@@ -11,7 +11,7 @@ import type { MessageResolver } from "../../i18n/messages";
 import {
   buildKeybindingRows,
   buildWhenVariableOptions,
-  filterKeybindingRows as filterRows,
+  filterKeybindingRows,
   keybindingConflictLabels,
   keybindingFromKeyboardEvent,
   parseWhenExpressionDraft,
@@ -19,14 +19,6 @@ import {
   unknownWhenVariables,
   whenAstToExpression,
 } from "./KeybindingsSettings.logic";
-
-// Fork: the rows filter by an object, so upstream's calls below keep their form through this.
-const filterKeybindingRows = (
-  rows: Parameters<typeof filterRows>[0],
-  query: string,
-  resolve: MessageResolver | undefined,
-  platform: string,
-) => filterRows(rows, { query, platform }, resolve);
 
 describe("KeybindingsSettings.logic", () => {
   it("finds a shortcut by the label its row shows", () => {
@@ -38,10 +30,12 @@ describe("KeybindingsSettings.logic", () => {
       "Linux x86_64",
     );
     expect(
-      filterKeybindingRows(rows, "Ctrl+K", undefined, "Linux x86_64").map((row) => row.command),
+      filterKeybindingRows(rows, { query: "Ctrl+K", platform: "Linux x86_64" }).map(
+        (row) => row.command,
+      ),
     ).toEqual(["commandPalette.toggle"]);
     expect(
-      filterKeybindingRows(rows, "ctrl+shift+o", undefined, "Linux x86_64").map(
+      filterKeybindingRows(rows, { query: "ctrl+shift+o", platform: "Linux x86_64" }).map(
         (row) => row.command,
       ),
     ).toEqual(["chat.new"]);
@@ -55,7 +49,10 @@ describe("KeybindingsSettings.logic", () => {
       ]),
       "Linux x86_64",
     );
-    const unassigned = filterKeybindingRows(rows, "unassigned", undefined, "Linux x86_64");
+    const unassigned = filterKeybindingRows(rows, {
+      query: "unassigned",
+      platform: "Linux x86_64",
+    });
     expect(unassigned.map((row) => row.command)).toContain("commandPalette.toggle");
     expect(unassigned.some((row) => row.binding === null)).toBe(true);
     expect(unassigned.map((row) => row.command)).not.toContain("chat.new");
@@ -69,7 +66,7 @@ describe("KeybindingsSettings.logic", () => {
       ]),
       "Linux x86_64",
     );
-    const always = filterKeybindingRows(rows, "always", undefined, "Linux x86_64");
+    const always = filterKeybindingRows(rows, { query: "always", platform: "Linux x86_64" });
     expect(always.map((row) => row.command)).toContain("commandPalette.toggle");
     expect(always.map((row) => row.command)).not.toContain("chat.new");
     // Fork: approval.alwaysAllow matches by its own name.
@@ -89,7 +86,9 @@ describe("KeybindingsSettings.logic", () => {
         : mSource(message)) as MessageResolver;
     for (const query of ["creer", "Cre\u0301er"]) {
       expect(
-        filterKeybindingRows(rows, query, french, "Linux x86_64").map((row) => row.command),
+        filterKeybindingRows(rows, { query, platform: "Linux x86_64" }, french).map(
+          (row) => row.command,
+        ),
       ).toEqual(["chat.new"]);
     }
   });

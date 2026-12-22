@@ -1,63 +1,97 @@
 import { describe, expect, it } from "@effect/vitest";
-import * as IssueTrackerHost from "@t3tools/source-control-core/server/IssueTrackerHost";
 import * as Effect from "effect/Effect";
-import { HttpClient, HttpClientResponse } from "effect/http";
 import * as Layer from "effect/Layer";
-
+import * as Option from "effect/Option";
+import { HttpClient, HttpClientResponse } from "effect/http";
+import type {
+  IssueTrackerCredential,
+  StandaloneIssueTrackerApi,
+} from "@t3tools/source-control-core/server/IssueTracker";
+import * as IssueTrackerHost from "@t3tools/source-control-core/server/IssueTrackerHost";
 import * as JiraApi from "./JiraApi.ts";
 import * as JiraIssueTracker from "./JiraIssueTracker.ts";
 
+const STORED: IssueTrackerCredential = {
+  token: "tok_stored",
+  fields: { site: "acme", email: "julius@acme.test" },
+};
+
+const user = (accountId: string, displayName: string) => ({
+  accountId,
+  displayName,
+  emailAddress: `${displayName.toLowerCase()}@acme.test`,
+  avatarUrls: { "48x48": `https://avatars.test/${accountId}` },
+});
+
+const THEO = user("acc_theo", "Theo");
+
 interface Seen {
+  readonly method: string;
+  readonly url: string;
+  readonly path: string;
   readonly query: URLSearchParams;
+  readonly authorization: string | undefined;
   readonly body: unknown;
 }
 
 /** Answers each request by `METHOD /path`, the way the site would. */
-function fakeJira(answers: Record<string, (seen: Seen) => unknown>) {
+function fakeJira(
+  answers: Record<string, (seen: Seen) => unknown>,
+  stored: IssueTrackerCredential | null = STORED,
+) {
   const requests: Seen[] = [];
   const http = Layer.succeed(
     HttpClient.HttpClient,
     HttpClient.make((request) =>
       Effect.sync(() => {
-        const { body } = request;
+        const url = new URL(request.url);
+        for (const [key, value] of request.urlParams.params) {
+          if (typeof value === "string") url.searchParams.append(key, value);
+        }
+        const body = request.body;
         const seen: Seen = {
-          query: new URLSearchParams(
-            [...request.urlParams.params].map(([key, value]) => [key, String(value)]),
-          ),
+          method: request.method,
+          url: url.origin,
+          path: url.pathname,
+          query: url.searchParams,
+          authorization: request.headers.authorization,
           body: body._tag === "Uint8Array" ? JSON.parse(new TextDecoder().decode(body.body)) : null,
         };
         requests.push(seen);
-        const path = new URL(request.url).pathname;
-        const answer = answers[`${request.method} ${path}`];
-        return HttpClientResponse.fromWeb(
-          request,
-          answer === undefined
-            ? Response.json({ errorMessages: [`No answer for ${path}`] }, { status: 400 })
-            : Response.json(answer(seen)),
-        );
+        const answer = answers[`${seen.method} ${seen.path}`];
+        const answered = answer?.(seen);
+        const response =
+          answered instanceof Response
+            ? answered
+            : answer === undefined
+              ? Response.json({ errorMessages: [`No answer for ${seen.path}`] }, { status: 400 })
+              : answered === undefined
+                ? new Response(null, { status: 204 })
+                : Response.json(answered);
+        return HttpClientResponse.fromWeb(request, response);
       }),
     ),
   );
   const host = Layer.succeed(
     IssueTrackerHost.IssueTrackerHost,
     IssueTrackerHost.IssueTrackerHost.of({
-      credentials: {
-        get: () =>
-          Effect.succeedSome({
-            token: "tok_stored",
-            fields: { site: "acme", email: "julius@acme.test" },
-          }),
-      },
+      credentials: { get: () => Effect.succeed(Option.fromNullishOr(stored)) },
     }),
   );
+  // Every write this tracker declares is implemented; the type says so for the calls below.
   const tracker = JiraIssueTracker.make.pipe(
+    Effect.map(
+      (api) =>
+        api as StandaloneIssueTrackerApi &
+          Required<Pick<StandaloneIssueTrackerApi, "create" | "comment" | "update" | "setState">>,
+    ),
     Effect.provide(JiraApi.layer.pipe(Layer.provide(Layer.merge(http, host)))),
   );
   return { tracker, requests };
 }
 
-const THEO = { accountId: "acc_theo", displayName: "Theo", emailAddress: "theo@acme.test" };
 const target = { cwd: "/w/web", host: "atlassian.net", scope: "ENG" };
+
 const listInput = {
   ...target,
   state: "open",

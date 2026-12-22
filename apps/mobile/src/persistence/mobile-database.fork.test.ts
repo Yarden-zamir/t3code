@@ -1,16 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
-import type { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { vi } from "vite-plus/test";
+import * as MobileDatabase from "./mobile-database";
 
 const openDatabaseAsync = vi.hoisted(() => vi.fn());
 
 vi.mock("expo-sqlite", () => ({ openDatabaseAsync }));
 
-import * as MobileDatabase from "./mobile-database";
-
 describe("offline pull request cache", () => {
-  const environmentId = "cached-environment" as EnvironmentId;
+  const environmentId = "cached-environment" as import("@t3tools/contracts").EnvironmentId;
 
   async function sqliteDatabase() {
     const { DatabaseSync } = await import("node:sqlite");

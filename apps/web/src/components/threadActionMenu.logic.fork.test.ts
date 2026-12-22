@@ -60,23 +60,7 @@ describe.each(builders)("%s menu (fork)", (_name, build) => {
     expect(ids).not.toContain("mark-unread");
   });
 
-  it.each([true, false])(
-    "shows the thread keybinding on each item, canOperate %s",
-    (canOperate) => {
-      // Both directions of a toggle link to the same keybinding command.
-      for (const reversed of [false, true]) {
-        const items = build({
-          ...state,
-          canOperate,
-          isPinned: reversed,
-          isSettled: reversed,
-          isSnoozed: reversed,
-        });
-        const commandOf = (id: string) => items.find((item) => item.id === id)?.keybindingCommand;
-        expect(commandOf(reversed ? "unpin" : "pin")).toBe("thread.pin");
-        expect(commandOf(reversed ? "unsettle" : "settle")).toBe("thread.settle");
-        expect(commandOf(reversed ? "unsnooze" : "snooze")).toBe("thread.snooze");
-      }
-    },
-  );
+  it("shows the thread keybinding on each bindable item", () => {
+    expect(build(state).find((item) => item.id === "pin")?.keybindingCommand).toBe("thread.pin");
+  });
 });

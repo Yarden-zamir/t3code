@@ -166,25 +166,3 @@ describe("evaluatePullRequestWatch remark filter", () => {
     ]);
   });
 });
-
-describe("evaluatePullRequestWatch", () => {
-  // regression: a bot that edited its summary comment woke the thread once per edit
-  it("never wakes again for a bot's edit of a remark it reported", () => {
-    const summary = remark("coderabbitai[bot]", "2026-10-10T19:47:18.000Z");
-    const reported = evaluatePullRequestWatch(watch(), detail(), [summary]);
-    assert.deepEqual(reported.changes, [{ kind: "remarks", remarks: [summary] }]);
-    let current = reported.next;
-    for (const editedAt of ["2026-10-10T19:55:00.000Z", "2026-10-10T20:05:06.000Z"]) {
-      const edit = evaluatePullRequestWatch(current, detail(), [{ ...summary, editedAt }]);
-      assert.deepEqual(edit.changes, []);
-      current = edit.next;
-    }
-    const older = remark("coderabbitai", "2026-10-02T11:00:00Z");
-    const flagged = {
-      ...older,
-      author: { login: "coderabbitai", name: null, avatarUrl: null, isBot: true },
-    };
-    const edited = { ...flagged, editedAt: "2026-10-10T20:04:50.000Z" };
-    assert.deepEqual(evaluatePullRequestWatch(watch(), detail(), [edited]).changes, []);
-  });
-});

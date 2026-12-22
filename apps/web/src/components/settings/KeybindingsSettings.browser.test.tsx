@@ -19,31 +19,31 @@ vi.mock(import("../../state/use-atom-command"), async (original) => ({
   ...(await original()),
   useAtomCommand: vi.fn(() => vi.fn()) as never,
 }));
-const settingsScope = vi.hoisted(() => ({ kind: "environment" }));
-vi.mock(import("./SettingsScopeContext"), async (original) => ({
-  ...(await original()),
-  useSettingsScope: (() => {
-    const environment = {
-      environmentId: "env",
-      label: "Build workstation",
-      serverConfig: {
-        keybindings: compileResolvedKeybindingsConfig([
-          { command: "composer.sendBackground", key: "mod+alt+enter", when: "false" },
-        ]),
-        keybindingsConfigPath: null,
-        availableEditors: [],
-      },
-    };
-    return {
-      scope: { kind: settingsScope.kind, members: [] },
-      environment,
-      environments: [environment],
-      connectedEnvironments: [environment],
-      targets: [],
-      target: null,
-    };
-  }) as never,
-}));
+// Tests switch the kind before they render.
+const settingsScope = vi.hoisted(() => ({ kind: "environment", members: [] }));
+vi.mock(import("./SettingsScopeContext"), async (original) => {
+  const environment = {
+    environmentId: "env",
+    label: "Build workstation",
+    serverConfig: {
+      keybindings: compileResolvedKeybindingsConfig([
+        { command: "composer.sendBackground", key: "mod+alt+enter", when: "false" },
+      ]),
+      keybindingsConfigPath: null,
+      availableEditors: [],
+    },
+  };
+  // One object, as the real context gives: a new one per call rebuilds every row on each render.
+  const scopeValue = {
+    scope: settingsScope,
+    environment,
+    environments: [environment],
+    connectedEnvironments: [environment],
+    targets: [],
+    target: null,
+  };
+  return { ...(await original()), useSettingsScope: (() => scopeValue) as never };
+});
 // Mounting every default row takes seconds on a loaded CI runner and timed these tests out.
 const shownCommands = new Set([
   "sidebar.toggle",

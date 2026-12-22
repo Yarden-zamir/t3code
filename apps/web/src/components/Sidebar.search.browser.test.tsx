@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import type { ClientSettings, ThreadCardLayout } from "@t3tools/contracts";
+import { type ClientSettings, type ThreadCardLayout } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS, DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
@@ -39,14 +39,15 @@ const storageKey = "t3code:thread-search-history:v1";
 
 // Mounts the whole app on the second thread with `history` as the saved recent searches.
 // Each test mounts its own app: one long flow overran the per-test timeout on slow CI runners.
-async function openSearchApp(
-  history: ReadonlyArray<string> = [],
-  // Fork: the thread card layout test mounts with its own layout and settings.
-  {
-    desktop = null,
-    settings = DEFAULT_CLIENT_SETTINGS,
-  }: { desktop?: ThreadCardLayout | null; settings?: ClientSettings } = {},
-) {
+async function openSidebarApp({
+  history = [],
+  desktop = null,
+  settings = DEFAULT_CLIENT_SETTINGS,
+}: {
+  history?: ReadonlyArray<string>;
+  desktop?: ThreadCardLayout | null;
+  settings?: ClientSettings;
+} = {}) {
   await using stack = new AsyncDisposableStack();
   const searchHistory = useSearchQueryHistoryStore.getState();
   searchHistory.clear();
@@ -96,7 +97,7 @@ it("keeps local row edits under a synced custom card and restores them after rel
   const age = card.getByRole("img", { name: /^Started / });
   let saved = DEFAULT_CLIENT_SETTINGS.sidebarRowLayout;
   {
-    await using _app = (await openSearchApp()).app;
+    await using _app = (await openSidebarApp()).app;
     await expect.element(project).toBeVisible();
     await expect.element(branch).not.toBeInTheDocument();
     publishFakeServerConfig({ settings: { threadCardLayouts: { ...layouts, desktop } } });
@@ -116,7 +117,7 @@ it("keeps local row edits under a synced custom card and restores them after rel
   }
 
   await using _reloaded = (
-    await openSearchApp([], {
+    await openSidebarApp({
       desktop,
       settings: { ...DEFAULT_CLIENT_SETTINGS, sidebarRowLayout: saved },
     })
@@ -130,7 +131,7 @@ it("keeps local row edits under a synced custom card and restores them after rel
 });
 
 it("keeps the search query and results after opening a result", async () => {
-  const { app, router, search, results } = await openSearchApp();
+  const { app, router, search, results } = await openSidebarApp();
   await using _app = app;
   await userEvent.fill(search, "search-");
   await expect.element(results.getByRole("option")).toHaveLength(2);
@@ -144,9 +145,9 @@ it("keeps the search query and results after opening a result", async () => {
 });
 
 it("reopens and clears recent searches", async () => {
-  const { app, search, results, recent, clearSearch, clearHistory } = await openSearchApp([
-    "search-",
-  ]);
+  const { app, search, results, recent, clearSearch, clearHistory } = await openSidebarApp({
+    history: ["search-"],
+  });
   await using _app = app;
   await expect.element(recent).not.toBeInTheDocument();
   await search.click();
@@ -174,7 +175,7 @@ it("reopens and clears recent searches", async () => {
 });
 
 it("shares recent searches across tabs and keeps them for the session when storage is full", async () => {
-  const { app, router, search, results, recent, clearHistory } = await openSearchApp();
+  const { app, router, search, results, recent, clearHistory } = await openSidebarApp();
   await using _app = app;
   localStorage.setItem(
     storageKey,
@@ -216,7 +217,7 @@ it("widens the header icon buttons' touch targets without covering each other", 
   };
   await touch(true);
   await using _touch = { [Symbol.asyncDispose]: () => touch(false) };
-  const { app } = await openSearchApp();
+  const { app } = await openSidebarApp();
   await using _app = app;
   // Fork: the filter menu button takes the Projects menu's place at the left of the header.
   const projectsLocator = page.getByRole("button", { name: "Filter threads", exact: true });

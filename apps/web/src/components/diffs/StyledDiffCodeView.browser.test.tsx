@@ -14,17 +14,16 @@ import { buildFileDiffEntries, getRenderablePatch } from "../../lib/diffRenderin
 import { getDiffHeaderClickAction } from "./diffHeaderClick";
 import { StyledDiffCodeView } from "./StyledDiffCodeView";
 
-/** Records each worker pool's initialization so the test can wait for highlighting. */
+/** Records each worker pool a mounted view checks, so the test can wait for highlighting. */
 function captureWorkerPools() {
-  const pools = new Map<WorkerPoolManager, Promise<void>>();
-  const initialize = WorkerPoolManager.prototype.initialize;
-  const spy = vi.spyOn(WorkerPoolManager.prototype, "initialize").mockImplementation(function (
+  const pools = new Set<WorkerPoolManager>();
+  const isInitialized = WorkerPoolManager.prototype.isInitialized;
+  // The pool is shared across tests, so a later test never sees `initialize` run.
+  const spy = vi.spyOn(WorkerPoolManager.prototype, "isInitialized").mockImplementation(function (
     this: WorkerPoolManager,
-    ...args
   ) {
-    const pending = initialize.apply(this, args);
-    pools.set(this, pending);
-    return pending;
+    pools.add(this);
+    return isInitialized.call(this);
   });
   return { pools, [Symbol.dispose]: () => spy.mockRestore() };
 }
@@ -110,9 +109,9 @@ describe("repeated diff blocks", () => {
       // This viewer fixture does not navigate or read router state.
       { router: false },
     );
-    const pool = [...pools.keys()][0]!;
+    const pool = [...pools][0]!;
     await act(async () => {
-      await pools.get(pool);
+      await pool.initialize();
       await Promise.all(parsed.files.map((file) => pool.primeDiffHighlightCache(file)));
     });
     const flush = () => act(async () => viewer?.getInstance()?.render(true));

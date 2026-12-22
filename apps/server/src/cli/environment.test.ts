@@ -98,8 +98,7 @@ it.effect("links a file of environments, reports each line, and fails when one d
       expect(yield* two.linkedSessions).toEqual([]);
       expect(yield* three.linkedSessions).toEqual([]);
 
-      // Retrying the whole file links the failure and leaves the linked ones alone,
-      // their codes unused: the first is spent and the third was never valid.
+      // Fork: retrying the whole file refuses each line again, with a fresh or a bad code alike.
       const retry = NodePath.join(baseDir, "retry.txt");
       yield* fs.writeFileString(
         retry,

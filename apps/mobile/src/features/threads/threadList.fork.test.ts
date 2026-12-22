@@ -1,21 +1,62 @@
 import { createInboxReturnTracker } from "@t3tools/client-runtime/state/thread-inbox";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { EnvironmentId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
+import {
+  CommandId,
+  EnvironmentId,
+  MessageId,
+  ProjectId,
+  ProviderInstanceId,
+  RunId,
+  ThreadId,
+} from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
-
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import { makeThreadShellFixture } from "../../test-fixtures";
 import { buildThreadListItems, buildThreadListRowItems } from "./threadList";
 
 const environmentId = EnvironmentId.make("environment-1");
+
+function makeThread(
+  input: Partial<EnvironmentThreadShell> & Pick<EnvironmentThreadShell, "id" | "title">,
+): EnvironmentThreadShell {
+  return makeThreadShellFixture({
+    environmentId,
+    ...input,
+  });
+}
+
 const NOW = "2026-06-02T00:00:00.000Z";
 
-const makeThread = (
-  input: Partial<EnvironmentThreadShell> & Pick<EnvironmentThreadShell, "id" | "title">,
-) => makeThreadShellFixture({ environmentId, ...input });
-
-const makePendingTask = (id: string) =>
-  ({ kind: "pending", key: `pending-task:${id}`, title: id }) as PendingNewTask;
+function makePendingTask(id: string): PendingNewTask {
+  const creation = {
+    projectId: ProjectId.make("project-1"),
+    workspaceMode: "worktree" as const,
+    branch: null,
+    worktreePath: null,
+  };
+  return {
+    kind: "pending",
+    key: `pending-task:${id}`,
+    environmentId,
+    projectId: creation.projectId,
+    projectTitle: undefined,
+    projectCwd: undefined,
+    branch: null,
+    title: id,
+    createdAt: NOW,
+    message: {
+      environmentId,
+      threadId: ThreadId.make(`thread-${id}`),
+      messageId: MessageId.make(id),
+      commandId: CommandId.make(`command-${id}`),
+      text: id,
+      attachments: [],
+      createdAt: NOW,
+      creation,
+    },
+    creation,
+  };
+}
 
 describe("Working section beta", () => {
   const running = {
@@ -26,6 +67,7 @@ describe("Working section beta", () => {
     lastError: null,
     updatedAt: NOW,
   };
+
   const finishedAt = (id: string, completedAt: string) =>
     makeThread({
       id: ThreadId.make(id),
@@ -40,6 +82,7 @@ describe("Working section beta", () => {
         assistantMessageId: null,
       },
     });
+
   const threads = [
     finishedAt("finished-early", "2026-06-01T01:00:00.000Z"),
     finishedAt("finished-late", "2026-06-01T03:00:00.000Z"),
@@ -58,6 +101,7 @@ describe("Working section beta", () => {
       pinnedAt: "2026-06-01T00:00:00.000Z",
     }),
   ];
+
   const build = (input: Partial<Parameters<typeof buildThreadListItems>[0]> = {}) =>
     buildThreadListItems({
       threads,
@@ -67,6 +111,7 @@ describe("Working section beta", () => {
       workingShelfEnabled: true,
       ...input,
     });
+
   const ids = (layout: ReturnType<typeof buildThreadListItems>) =>
     layout.items.map((item) => item.thread.id);
 
@@ -210,6 +255,7 @@ describe("queued messages keep a settled thread active", () => {
       settledOverride: "settled",
     }),
   ];
+
   const queuedThreadKeys = new Set([`${environmentId}:settled-queued`]);
 
   it("lists the thread in the active block instead of the settled shelf", () => {

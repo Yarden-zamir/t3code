@@ -433,7 +433,6 @@ it.effect("the raw arm drops T3's forge tools and text; both arms meet T3's refu
       sample.tools.push({ name: `mcp__t3-code__${name}` });
     }
     const config = {
-      apiKey: "",
       model: "claude-sonnet-5-5",
       effort: "high",
       maxSteps: 6,

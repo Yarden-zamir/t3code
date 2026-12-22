@@ -1,11 +1,10 @@
-import { ProviderInstanceId, ProviderThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
-
+import { ProviderInstanceId, ProviderThreadId } from "@t3tools/contracts";
 import { derivePendingBackgroundWork } from "./orchestrationV2PendingBackgroundWork.ts";
 
 describe("derivePendingBackgroundWork", () => {
-  // MCP access checks this instance before an awaited command keeps it.
-  it("takes a roster command's instance from its owning provider thread", () => {
+  // MCP access checks this instance before a background subagent or awaited command keeps it.
+  it("takes a roster subagent's and command's instance from its owning provider thread", () => {
     const owner = ProviderInstanceId.make("claude-owner");
     const tasks = derivePendingBackgroundWork({
       latestRun: { id: "run-1" as never, ordinal: 1, status: "completed" },
@@ -13,12 +12,20 @@ describe("derivePendingBackgroundWork", () => {
         {
           id: ProviderThreadId.make("pt-owner"),
           providerInstanceId: owner,
-          pendingBackgroundTasks: [{ taskId: "tests", kind: "command", awaited: true }],
+          pendingBackgroundTasks: [
+            {
+              taskId: "roster-item",
+              kind: "subagent",
+              providerInstanceId: ProviderInstanceId.make("other"),
+            },
+            { taskId: "tests", kind: "command", awaited: true },
+          ],
         },
       ],
       turnItems: [],
     });
     expect(tasks).toEqual([
+      { taskId: "roster-item", kind: "subagent", providerInstanceId: owner },
       { taskId: "tests", kind: "command", awaited: true, providerInstanceId: owner },
     ]);
   });
