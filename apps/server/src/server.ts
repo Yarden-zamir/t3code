@@ -711,7 +711,10 @@ const layerServerEnvironment = ServerEnvironment.layer.pipe(
 );
 
 // One instance for the update RPC and the fork updates, so both share the in-flight guard.
-const layerServerSelfUpdate = ServerSelfUpdate.layer.pipe(Layer.provide(layerDesktopAppUpdate));
+const layerServerSelfUpdate = ServerSelfUpdate.layer.pipe(
+  Layer.provide(layerDesktopAppUpdate),
+  Layer.provide(ServerSecretStore.layer),
+);
 
 // Fork: kitshn is the only way this server joins other machines (K-704 to K-1610).
 const layerMachineMap = KitshnSettingsSync.layer.pipe(
