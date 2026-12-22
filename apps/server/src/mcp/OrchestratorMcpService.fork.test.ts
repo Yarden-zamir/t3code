@@ -353,7 +353,10 @@ describe("OrchestratorMcpService scheduled task inventory", () => {
   );
 
   const siteUrl = "https://t3-mac.example/api/hooks/scheduled-task/secret";
-  it.effect("tells which credential a webhook on the kitshn site needs", () =>
+  it.effect.each([
+    ["names the credential that a webhook on the kitshn site needs", true],
+    ["names no credential for an ordinary webhook", false],
+  ] as const)("%s", ([, urlNeedsAccessToken]) =>
     Effect.gen(function* () {
       const mcp = yield* OrchestratorMcpService.OrchestratorMcpService;
       const created = yield* mcp.scheduleTask(supervisedClient, {
@@ -363,7 +366,7 @@ describe("OrchestratorMcpService scheduled task inventory", () => {
       });
       assert.deepEqual(
         [created.webhookUrl, created.webhookNeeds],
-        [siteUrl, "Cloudflare Access service token"],
+        [siteUrl, urlNeedsAccessToken ? "Cloudflare Access service token" : undefined],
       );
     }).pipe(
       Effect.provide(
@@ -386,7 +389,7 @@ describe("OrchestratorMcpService scheduled task inventory", () => {
                   webhook: {
                     path: "/api/hooks/scheduled-task/secret",
                     url: siteUrl,
-                    urlNeedsAccessToken: true,
+                    urlNeedsAccessToken,
                     hasSecret: false,
                   },
                 },

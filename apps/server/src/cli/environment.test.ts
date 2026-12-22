@@ -105,10 +105,13 @@ it.effect("links a file of environments, reports each line, and fails when one d
         retry,
         `${one.url} ${firstCode}\n${two.url} ${yield* codeFor(two)}\n${three.url} never-valid\n`,
       );
-      yield* link("~/retry.txt").pipe(
+      const reportsBefore = (yield* reports).length;
+      const retryFailed = yield* link("~/retry.txt").pipe(
         Effect.provideService(HostProcess.HomeDirectory, baseDir),
         Effect.flip,
       );
+      expect(retryFailed).toMatchObject({ _tag: "EnvironmentLinkBatchError", failed: 3, total: 3 });
+      expect((yield* reports).length).toBe(reportsBefore + 1);
       const retried = (yield* reports).at(-1) ?? "";
       expect(retried).toContain("0 of 3 linked.");
 
