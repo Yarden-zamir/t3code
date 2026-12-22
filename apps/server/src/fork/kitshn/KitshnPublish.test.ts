@@ -15,18 +15,32 @@ const threadId = ThreadId.make("thread-kitshn");
 const projectId = ProjectId.make("project-kitshn");
 
 interface Run {
-  readonly op: string;
-  readonly input: unknown;
-  readonly body: string | undefined;
+  readonly args: ReadonlyArray<string>;
   readonly threadId: ThreadId;
 }
 
+/** Answers that `kitshn publish --json` gave against a local kitshn Worker. */
+const PUBLISHED = {
+  state: "starting",
+  change: "new",
+  page: { id: "card-1", name: "Notes", room: "Private" },
+  address: "https://notes.example.com",
+  version: 1,
+  viewers: { everyone: false, people: 1 },
+  leftOut: [".env"],
+};
+const PROGRESS = 'New page "Notes" in Private. 1 person can open it.\n';
+const NO_PUBLIC_ROOM =
+  "No Room that you see is public, and --public changes no access. Omit it, or ask an owner for one.";
+
 /**
- * A workspace with a site folder, a dot folder, and a link to a file outside. The fake CLI answers
- * `card.create` with a card id, `state` with the file card `card-1`, and makes an Ask for the op
- * named in `askOn`.
+ * A workspace with a site folder, a dot folder, and a link to a file outside. The fake CLI gives
+ * `answer` for each call, and the card `card-1` for `state`.
  */
-const setup = (options: { readonly askOn?: string; readonly address?: string } = {}) =>
+const setup = (
+  answer: Partial<KitshnCli.KitshnCliOutput> | KitshnCli.KitshnCliError = {},
+  workload: unknown = WORKLOAD,
+) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -47,32 +61,23 @@ const setup = (options: { readonly askOn?: string; readonly address?: string } =
     const dependencies = Layer.mergeAll(
       Layer.mock(KitshnCli.KitshnCli)({
         run: (args, caller) =>
-          Effect.sync(() => {
+          Effect.suspend(() => {
+            runs.push({ args, threadId: caller });
+            const cards = [{ id: "card-1", capabilities: { workload: { config: workload } } }];
             if (args[0] === "state") {
-              runs.push({ op: "state", input: null, body: undefined, threadId: caller });
-              const workload = { version: 1, config: FILE_WORKLOAD, grantedBy: null };
-              const cards = [{ id: "card-1", capabilities: { workload } }];
-              return { exitCode: 0, stdout: JSON.stringify({ cards }), stderr: "" };
+              return Effect.succeed({
+                exitCode: 0,
+                stdout: JSON.stringify({ cards }),
+                stderr: "",
+              });
             }
-            const [, op = "", json = "{}", , body] = args;
-            runs.push({ op, input: JSON.parse(json), body, threadId: caller });
-            if (op === options.askOn) {
-              return {
-                exitCode: KitshnCli.ASKED_EXIT_CODE,
-                stdout: "",
-                stderr: "kitshn: approve it here: https://kitshn.example.com/ask/ask-7\n",
-              };
-            }
-            return {
+            if ("reason" in answer) return Effect.fail(answer);
+            return Effect.succeed({
               exitCode: 0,
-              stdout:
-                op === "card.create"
-                  ? '{"cardId":"card-1","changeId":"ch-1"}\n'
-                  : op === "files.publish"
-                    ? JSON.stringify({ key: "files/card-9/notes.txt.1", address: options.address })
-                    : "{}\n",
-              stderr: "",
-            };
+              stdout: JSON.stringify(PUBLISHED) + "\n",
+              stderr: PROGRESS,
+              ...answer,
+            });
           }),
       }),
       Layer.mock(ThreadManagementService.ThreadManagementService)({
@@ -92,118 +97,111 @@ const setup = (options: { readonly askOn?: string; readonly address?: string } =
     return { kitshn, runs, workspace };
   });
 
-const FILE_WORKLOAD = { driver: "site", hostname: null, file: "notes.txt" };
+/** The workload that a published page has. */
+const WORKLOAD = {
+  driver: "site",
+  name: "Notes",
+  hostnames: ["notes.example.com"],
+  address: "notes.example.com",
+};
 
 it.layer(NodeServices.layer)("KitshnPublish", (it) => {
-  it.effect("publishes a folder as a site card, one file per call, without dot paths", () =>
+  it.effect("publishes a real path as the thread and gives the page", () =>
     Effect.gen(function* () {
       const { kitshn, runs, workspace } = yield* setup();
-      const result = yield* kitshn.publish(threadId, {
-        path: "site",
-        hostname: "notes.example.com",
-        public: true,
-      });
+      const result = yield* kitshn.publish(threadId, { path: "site", name: "Notes", public: true });
       expect(result).toEqual({
         card: "card-1",
-        kind: "folder",
-        address: "https://notes.example.com/",
-        updated: false,
-        files: 2,
+        name: "Notes",
+        room: "Private",
+        address: "https://notes.example.com",
+        state: "starting",
+        change: "new",
+        version: 1,
+        viewers: { everyone: false, people: 1 },
+        leftOut: [".env"],
       });
-      expect(runs.every((run) => run.threadId === threadId)).toBe(true);
-      expect(runs[0]).toEqual({
-        op: "card.create",
-        input: {
-          name: "site",
-          roomId: "private",
-          placeId: null,
-          capabilities: { workload: { driver: "site", hostname: "notes.example.com" } },
-        },
-        body: undefined,
-        threadId,
-      });
-      expect(
-        runs
-          .slice(1, 3)
-          .map((run) => ({ input: run.input, body: run.body }))
-          .toSorted((a, b) => String(a.body).localeCompare(String(b.body))),
-      ).toEqual([
-        {
-          input: { cardId: "card-1", path: "css/a.css", contentType: "text/css" },
-          body: `${workspace}/site/css/a.css`,
-        },
-        {
-          input: { cardId: "card-1", path: "index.html", contentType: "text/html" },
-          body: `${workspace}/site/index.html`,
-        },
-      ]);
-      expect(runs[3]).toEqual({
-        op: "wire.set",
-        input: {
-          wireId: null,
-          targetKind: "card",
-          targetId: "card-1",
-          who: "everyone",
-          level: "view",
-          ops: null,
-          needsPasskey: false,
-          asks: null,
-          endsAt: null,
-        },
-        body: undefined,
-        threadId,
-      });
-    }),
-  );
-
-  it.effect("creates a public file as a single-file site before upload and sharing", () =>
-    Effect.gen(function* () {
-      const { kitshn, runs } = yield* setup();
-      const result = yield* kitshn.publish(threadId, {
-        path: "notes.txt",
-        hostname: "notes.example.com",
-        public: true,
-      });
-      expect(runs.map((run) => run.op)).toEqual(["card.create", "files.publish", "wire.set"]);
-      expect(runs[0]?.input).toMatchObject({
-        capabilities: { workload: { ...FILE_WORKLOAD, hostname: "notes.example.com" } },
-      });
-      expect(runs[1]?.input).toMatchObject({ cardId: "card-1", path: null });
-      expect(result).toMatchObject({ address: "https://notes.example.com/notes.txt" });
-    }),
-  );
-
-  it.effect("replaces the bytes of an earlier file card", () =>
-    Effect.gen(function* () {
-      const address = "https://files.example.com/friendly/notes.txt";
-      const { kitshn, runs } = yield* setup({ address });
-      const result = yield* kitshn.publish(threadId, { path: "notes.txt", card: "card-9" });
-      expect(result).toMatchObject({ card: "card-9", kind: "file", address, updated: true });
-      expect(runs.map((run) => [run.op, run.input])).toEqual([
-        ["files.publish", { cardId: "card-9", path: null, contentType: "text/plain" }],
+      yield* kitshn.publish(threadId, { path: "notes.txt", card: "card-9" });
+      yield* kitshn.publish(threadId, { path: "site", room: "Team", new: true });
+      // One call each: no other op can give access.
+      const command = ["publish", `${workspace}/site`, "--json"];
+      expect(runs).toEqual([
+        { args: [...command, "--name=Notes", "--public"], threadId },
+        { args: ["publish", `${workspace}/notes.txt`, "--json", "--to=card-9"], threadId },
+        { args: [...command, "--room=Team", "--new"], threadId },
       ]);
     }),
   );
 
-  it.effect("sends wire.set when retrying with card and public: true", () =>
+  it.effect("gives the approval link and tells the agent to call again", () =>
     Effect.gen(function* () {
-      const { kitshn, runs } = yield* setup();
-      const result = yield* kitshn.publish(threadId, {
-        path: "notes.txt",
-        card: "card-9",
-        public: true,
+      const askUrl = "https://kitshn.example.com/ask/ask-7";
+      const { kitshn } = yield* setup({
+        exitCode: KitshnCli.ASKED_EXIT_CODE,
+        stdout: JSON.stringify({ state: "waiting", address: null, askId: "ask-7", askUrl }) + "\n",
+        stderr: `Waiting for approval: ${askUrl}\nRun the same command again after the approval.\n`,
       });
-      expect(result).toMatchObject({ card: "card-9", kind: "file", updated: true });
-      expect(runs.map((run) => run.op)).toEqual(["files.publish", "wire.set"]);
-    }),
-  );
-
-  it.effect("stops at an Ask and names the card that the steps before made", () =>
-    Effect.gen(function* () {
-      const { kitshn, runs } = yield* setup({ askOn: "files.publish" });
       const result = yield* kitshn.publish(threadId, { path: "notes.txt" });
-      expect(result).toMatchObject({ outcome: "waiting", askId: "ask-7", card: "card-1" });
-      expect(runs.map((run) => run.op)).toEqual(["card.create", "files.publish"]);
+      expect(result).toMatchObject({ outcome: "waiting", askId: "ask-7", askUrl });
+      expect(result).not.toMatchObject({ message: expect.stringContaining("Keep that link") });
+    }),
+  );
+
+  it.effect("says when kitshn cannot show the approval link again", () =>
+    Effect.gen(function* () {
+      const askUrl = "https://kitshn.example.com/ask/ask-7";
+      const { kitshn } = yield* setup({
+        exitCode: KitshnCli.ASKED_EXIT_CODE,
+        stdout: "",
+        stderr: `op waits for approval: ${askUrl}\nSave the Ask link. This request ID cannot recover it.\n`,
+      });
+      const result = yield* kitshn.address(threadId, {
+        card: "card-1",
+        hostname: "docs.example.com",
+      });
+      expect(result).toMatchObject({
+        outcome: "waiting",
+        askId: "ask-7",
+        askUrl,
+        message: expect.stringContaining("Keep that link: kitshn cannot show it again."),
+      });
+    }),
+  );
+
+  it.effect.each([
+    [{ path: "site" }, "Call the tool again with the same arguments"],
+    [{ path: "site", new: true }, "Look for it with `kitshn ls` first"],
+  ] as const)("says what to do after a timeout", ([input, next]) =>
+    Effect.gen(function* () {
+      const { kitshn } = yield* setup(
+        new KitshnCli.KitshnCliError({ reason: "timed_out", message: "kitshn took too long." }),
+      );
+      const error = yield* Effect.flip(kitshn.publish(threadId, input));
+      expect(error.message).toContain(next);
+    }),
+  );
+
+  it.effect.each([
+    [`${PROGRESS}kitshn: ${NO_PUBLIC_ROOM}\n`, NO_PUBLIC_ROOM],
+    [
+      `kitshn: Cannot reach kitshn.\nRun the same command again. It goes on.\n    at read (/home/u/.config/x.ts:1)\n`,
+      "Cannot reach kitshn. Run the same command again. It goes on.",
+    ],
+    ["TypeError: x\n    at read (/home/u/.config/x.ts:1)\n", "kitshn publish exited with 1."],
+    [`kitshn: ${"x".repeat(5000)}\n`, "x".repeat(600)],
+    [
+      "kitshn: You cannot see the Room Private. Choose a Room with --room: Docs (d), Team (t).\nUsage:\n  kitshn publish <file|folder>\nRun kitshn publish --help for flags and examples.\n",
+      "You cannot see the Room Private. Choose a Room with --room: Docs (d), Team (t).",
+    ],
+    [
+      "kitshn: unknown command.\nRun kitshn --help to see all commands.\n",
+      "The kitshn on this machine has no publish command. Tell the user to update it.",
+    ],
+  ] as const)("gives the reason of a refusal and no other output", ([stderr, message]) =>
+    Effect.gen(function* () {
+      const { kitshn } = yield* setup({ exitCode: 1, stdout: "", stderr });
+      const error = yield* Effect.flip(kitshn.publish(threadId, { path: "site", public: true }));
+      expect(error).toMatchObject({ reason: "refused", message });
     }),
   );
 
@@ -218,7 +216,7 @@ it.layer(NodeServices.layer)("KitshnPublish", (it) => {
     }),
   );
 
-  it.effect("sets a new hostname in the workload config that the card holds", () =>
+  it.effect("gives a published page one exact address instead of a second one", () =>
     Effect.gen(function* () {
       const { kitshn, runs } = yield* setup();
       const result = yield* kitshn.address(threadId, {
@@ -226,21 +224,54 @@ it.layer(NodeServices.layer)("KitshnPublish", (it) => {
         hostname: "docs.example.com",
       });
       expect(result).toEqual({ card: "card-1", address: "https://docs.example.com/" });
-      expect(runs.map((run) => [run.op, run.input])).toEqual([
-        ["state", null],
-        [
-          "card.set_capability",
-          {
-            cardId: "card-1",
-            capability: "workload",
-            config: { ...FILE_WORKLOAD, hostname: "docs.example.com" },
-          },
-        ],
+      expect(runs.map((run) => run.args.slice(0, 2))).toEqual([
+        ["state", "--json"],
+        ["op", "card.set_capability"],
       ]);
+      expect(JSON.parse(runs[1]?.args[2] ?? "")).toEqual({
+        cardId: "card-1",
+        capability: "workload",
+        config: { driver: "site", name: "Notes", hostname: "docs.example.com" },
+      });
       const missing = yield* Effect.flip(
         kitshn.address(threadId, { card: "card-x", hostname: "docs.example.com" }),
       );
       expect(missing.reason).toBe("not_found");
+    }),
+  );
+
+  it.effect("keeps the other fields of an imported site and drops its old addresses", () =>
+    Effect.gen(function* () {
+      const { kitshn, runs } = yield* setup(
+        {},
+        {
+          driver: "site",
+          name: "Notes",
+          hostname: "notes.example.com",
+          v2: { addresses: ["old.example.com"], app: "notes" },
+        },
+      );
+      yield* kitshn.address(threadId, { card: "card-1", hostname: "docs.example.com" });
+      expect(JSON.parse(runs[1]?.args[2] ?? "").config).toEqual({
+        driver: "site",
+        name: "Notes",
+        hostname: "docs.example.com",
+        v2: { app: "notes" },
+      });
+    }),
+  );
+
+  it.effect("refuses to change the addresses of a Compose app", () =>
+    Effect.gen(function* () {
+      const { kitshn, runs } = yield* setup(
+        {},
+        { driver: "compose", hostnames: ["a.example.com", "b.example.com"] },
+      );
+      const error = yield* Effect.flip(
+        kitshn.address(threadId, { card: "card-1", hostname: "docs.example.com" }),
+      );
+      expect(error.reason).toBe("not_found");
+      expect(runs.map((run) => run.args[0])).toEqual(["state"]);
     }),
   );
 });

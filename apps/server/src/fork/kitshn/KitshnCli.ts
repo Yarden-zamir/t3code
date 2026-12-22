@@ -47,28 +47,35 @@ const Kitshn3Version = Schema.Struct({
 });
 const decodeKitshn3Version = Schema.decodeUnknownOption(Schema.fromJsonString(Kitshn3Version));
 
-/** The last stderr line that is not empty. */
-export const lastLine = (stderr: string) =>
-  stderr
-    .split("\n")
-    .map((line) => line.trim())
-    .findLast((line) => line !== "");
+const REFUSAL = "kitshn: ";
+const RETRY = "Run the same command again.";
+const REFUSAL_MAX_CHARS = 600;
+
+/** The refusal that kitshn prints last, or null. No other output reaches the agent. */
+export const refusalOf = (stderr: string): string | null => {
+  const lines = stderr.split("\n");
+  const at = lines.findLastIndex((line) => line.startsWith(REFUSAL));
+  if (at < 0) return null;
+  const said = lines[at]?.slice(REFUSAL.length).trim() ?? "";
+  const next = lines[at + 1] ?? "";
+  const text = next.startsWith(RETRY) ? `${said} ${next.trim()}` : said;
+  return text === "" ? null : text.slice(0, REFUSAL_MAX_CHARS);
+};
 
 const ASK_PATH = "/ask/";
 
-/** The Ask id in the /ask link that kitshn prints for a call that waits for an approver. */
-export const askIdOf = (stderr: string): string | null => {
-  const at = stderr.lastIndexOf(ASK_PATH);
-  if (at < 0) return null;
-  const rest = stderr.slice(at + ASK_PATH.length);
-  const end = [...rest].findIndex((char) => char.trim() === "" || "/?#".includes(char));
-  const id = end < 0 ? rest : rest.slice(0, end);
-  if (id === "") return null;
+/** The Ask that kitshn prints for a call that waits for an approver: its link and its id. */
+export const askOf = (
+  stderr: string,
+): { readonly askId: string; readonly askUrl: string } | null => {
+  const askUrl = stderr.split(/\s+/u).findLast((word) => word.includes(ASK_PATH));
+  const id = askUrl?.split(ASK_PATH)[1]?.split(/[/?#]/u)[0];
+  if (askUrl === undefined || id === undefined || id === "") return null;
   // kitshn encodes the id in the link (askLink of kitshn packages/kitshn/src/v3/client.ts).
   try {
-    return decodeURIComponent(id);
+    return { askId: decodeURIComponent(id), askUrl };
   } catch {
-    return id;
+    return { askId: id, askUrl };
   }
 };
 
