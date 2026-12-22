@@ -407,10 +407,10 @@ Agents publish a file or a folder of their workspace to kitshn with `kitshn_publ
 - **Setting:** none in T3. Join the machine to kitshn 3, and let the thread (`<placeId>/t3:thread-<threadId>`) control a Room or ask its owner there.
 - **Same path, same page.** kitshn remembers the page for each thread and path. Another thread passes `card` to update it. `new` makes a second page.
 - **Address.** kitshn makes it from `name`, or from the name of the path. A taken name gets the next free address. For an exact hostname, call `kitshn_address` afterwards.
-- **Audience.** A new page goes to the Private room, or to `room`. `public` only chooses a Room that everyone can open already, and fails when there is none. No publish gives anyone access.
+- **Audience.** A new page goes to the Private room, or to `room`. A thread that cannot see Private and sees exactly one other Room publishes there, but never to a Room that everyone can open: the tool then asks for `room`. `public` only chooses a Room that everyone can open already, and fails when there is none. No publish gives anyone access.
 - **Who can:** a live full-access thread on this machine. An agent on another machine cannot.
 - `path` is relative to the worktree of the thread, or its project folder. The tool refuses a path outside that folder after links resolve, and a path in a dot folder or to a dot file. kitshn leaves out hidden files, links and dependencies, and `leftOut` names them.
-- **Approval:** one Ask covers the page, its address, its files and who can open it. The tool returns `{outcome: "waiting", askId, message}`, and nothing changed yet. After the approval, the agent calls the tool again with the same arguments. The same holds after a timeout.
+- **Approval:** one Ask covers the page, its address, its files and who can open it. The tool returns `{outcome: "waiting", askId, askUrl, message}`, and nothing changed yet. After the approval, the agent calls the tool again with the same arguments. The same holds after a timeout, except with `new`: then the agent first looks whether the page exists.
 - **Limits:**
   - The machine needs a kitshn with `kitshn publish`. The tool says so when the command is missing.
   - The old hostname stops answering at once after `kitshn_address`. Revisit when kitshn redirects an old hostname.

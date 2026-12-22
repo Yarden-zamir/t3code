@@ -21,14 +21,14 @@ const WAITING = 'Outcome "waiting": kitshn made an Ask; follow its message.';
 
 const KitshnPublishTool = Tool.make("kitshn_publish", {
   ...shared,
-  description: `Publish a workspace file or folder to kitshn as this thread and get its web address. The same path updates its page. Prefer a build folder over ".". For an exact hostname, call kitshn_address afterwards. \`leftOut\` names files that stayed out. In an error, the flag \`--to\` is \`card\`. Full-access threads only. ${WAITING}`,
+  description: `Publish a workspace file or folder to kitshn; gives its web address. The same path updates its page. Prefer a build folder over ".". Exact hostname: kitshn_address. Full-access threads only. ${WAITING}`,
   parameters: KitshnPublish.KitshnPublishInput,
   success: KitshnPublish.KitshnPublishAnswer,
 }).annotate(Tool.Destructive, true);
 
 const KitshnAddressTool = Tool.make("kitshn_address", {
   ...shared,
-  description: `Give a published page an exact hostname; its old address stops answering. Full-access threads only. ${WAITING}`,
+  description: `Give a page or file card an exact hostname; its old address stops answering. Full-access threads only. ${WAITING}`,
   parameters: KitshnPublish.KitshnAddressInput,
   success: KitshnPublish.KitshnAddressAnswer,
 }).annotate(Tool.Destructive, true);

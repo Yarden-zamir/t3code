@@ -17,28 +17,28 @@ import * as ProjectService from "../../project/ProjectService.ts";
 import * as KitshnCli from "./KitshnCli.ts";
 
 const Hostname = TrimmedNonEmptyString.check(Schema.isMaxLength(253)).annotate({
-  description: "A full hostname in the kitshn zone, such as notes.example.com.",
+  description: "Full hostname in the kitshn zone, such as notes.example.com.",
 });
 
 export const KitshnPublishInput = Schema.Struct({
   path: TrimmedNonEmptyString.annotate({
-    description: 'A file or folder, relative to the workspace. "." is the whole workspace.',
+    description: 'Workspace file or folder; "." is all of it.',
   }),
   card: Schema.optional(TrimmedNonEmptyString).annotate({
-    description: "The card or address of a page from another thread or path.",
+    description: "Card or address of a page from another thread or path.",
   }),
   name: Schema.optional(TrimmedNonEmptyString).annotate({
-    description: "The name of a new page; its address follows from it. Default: the path's name.",
+    description: "New page's name; sets its address.",
   }),
   room: Schema.optional(TrimmedNonEmptyString).annotate({
-    description: "The Room of a new page. Default: Private.",
+    description: "Room of a new page. Default: Private, or your only Room unless public.",
   }),
   public: Schema.optional(Schema.Boolean).annotate({
     description:
-      "A new page in a Room that is public already. Never gives access. Fails if there is none: tell the user.",
+      "New page in an already public Room. Never gives access. If none exists, tell the user.",
   }),
   new: Schema.optional(Schema.Boolean).annotate({
-    description: "A second page from the same path.",
+    description: "Second page from the same path.",
   }),
 });
 export type KitshnPublishInput = typeof KitshnPublishInput.Type;
@@ -73,6 +73,8 @@ export const KitshnAddressResult = Schema.Struct({
 export const KitshnWaitingResult = Schema.Struct({
   outcome: Schema.Literal("waiting"),
   askId: Schema.String,
+  /** Where the owner answers. null: kitshn printed none. */
+  askUrl: Schema.NullOr(Schema.String),
   message: Schema.String,
 });
 export const KitshnPublishAnswer = Schema.Union([KitshnPublishResult, KitshnWaitingResult]);
@@ -99,6 +101,17 @@ const { card: _card, name: _name, room: _room, ...published } = KitshnPublishRes
 const decodePublished = Schema.decodeEffect(
   Schema.fromJsonString(Schema.Struct({ ...published, page: Page })),
 );
+const decodeWaiting = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      state: Schema.Literal("waiting"),
+      askId: TrimmedNonEmptyString,
+      askUrl: TrimmedNonEmptyString,
+    }),
+  ),
+);
+/** kitshn prints this when no later call finds the Ask (`ASK_RECOVERY_LIMIT` of kitshn packages/core/src/commands.ts). */
+const LINK_ONCE = "This request ID cannot recover it.";
 /** The cards of `kitshn state --json`, with the config of each capability. */
 const StateCards = Schema.Struct({
   cards: Schema.Array(
@@ -113,9 +126,17 @@ const WorkloadConfig = Schema.Record(Schema.String, Schema.Unknown);
 const decodeWorkloadConfig = Schema.decodeUnknownEffect(WorkloadConfig);
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 
+const CALL_AGAIN = "Call the tool again with the same arguments: it goes on where it stopped.";
+/** After a `new` page went live, the same call makes one more page. */
+const LOOK_FIRST =
+  'The page may exist already. Look for it with `kitshn ls` first: the same call with "new" can make another one.';
+
 /** kitshn made an Ask for a step, so that step and the steps after it did not run. */
 class KitshnAsked extends Schema.TaggedError<KitshnAsked>()("KitshnAsked", {
   askId: Schema.String,
+  askUrl: Schema.NullOr(Schema.String),
+  /** kitshn cannot show the link again. */
+  linkOnce: Schema.Boolean,
 }) {}
 
 export class KitshnPublish extends Context.Service<
@@ -152,19 +173,27 @@ const make = Effect.gen(function* () {
           fail(
             "refused",
             error._tag === "KitshnCliError" && error.reason === "timed_out"
-              ? `${error.message} Call the tool again with the same arguments: it goes on where it stopped.`
+              ? `${error.message} ${args.includes("--new") ? LOOK_FIRST : CALL_AGAIN}`
               : error.message,
           ),
         ),
       );
     if (output.exitCode === KitshnCli.ASKED_EXIT_CODE) {
-      return yield* new KitshnAsked({ askId: KitshnCli.askIdOf(output.stderr) ?? "unknown" });
+      // `kitshn publish --json` names the Ask on stdout, `kitshn op` only on stderr.
+      const asked = Option.getOrElse(decodeWaiting(output.stdout), () =>
+        KitshnCli.askOf(output.stderr),
+      );
+      return yield* new KitshnAsked({
+        askId: asked?.askId ?? "unknown",
+        askUrl: asked?.askUrl ?? null,
+        linkOnce: output.stderr.includes(LINK_ONCE),
+      });
     }
     if (output.exitCode !== 0) {
-      const said = KitshnCli.errorOf(output.stderr);
+      const said = KitshnCli.refusalOf(output.stderr);
       return yield* fail(
         "refused",
-        said?.startsWith("kitshn: unknown command") === true
+        said?.startsWith("unknown command") === true
           ? `The kitshn on this machine has no ${name} command. Tell the user to update it.`
           : (said ?? `kitshn ${name} exited with ${output.exitCode}.`),
       );
@@ -182,10 +211,14 @@ const make = Effect.gen(function* () {
     return yield* run(threadId, name, ["op", name, json]);
   });
 
+  const noSite = (cardId: string) =>
+    fail("not_found", `The card ${cardId} is no file or site card that this thread reaches.`);
+
   /**
    * `card.set_capability` replaces the whole workload config and kitshn refuses another driver, so
    * the new hostname goes into the config that the card holds now. A published page keeps its
-   * addresses in `hostnames` and `address`. Without them, the old address stops answering.
+   * addresses in `hostnames` and `address`, and one from kitshn 2 also in `v2.addresses`. Without
+   * them, the old address stops answering.
    */
   const setHostname = Effect.fn("KitshnPublish.setHostname")(function* (
     threadId: ThreadId,
@@ -198,22 +231,25 @@ const make = Effect.gen(function* () {
     );
     const workload = state.cards.find((card) => card.id === cardId)?.capabilities["workload"];
     const config = yield* decodeWorkloadConfig(workload?.config).pipe(
-      Effect.mapError(() =>
-        fail("not_found", `The card ${cardId} is no file or site card that this thread reaches.`),
-      ),
+      Effect.mapError(() => noSite(cardId)),
     );
-    const { hostnames: _hostnames, address: _address, ...rest } = config;
+    // Another workload, such as a Compose app, gets its addresses from its own deploy.
+    if (config["driver"] !== "site") return yield* noSite(cardId);
+    const { hostnames: _hostnames, address: _address, v2, ...rest } = config;
+    const imported = yield* decodeWorkloadConfig(v2 ?? {}).pipe(Effect.orElseSucceed(() => ({})));
+    const { addresses: _addresses, ...kept }: Record<string, unknown> = imported;
     yield* op(threadId, "card.set_capability", {
       cardId,
       capability: "workload",
-      config: { ...rest, hostname },
+      config: { ...rest, ...(v2 === undefined ? {} : { v2: kept }), hostname },
     });
   });
 
-  const waiting = (tool: string, askId: string) => ({
+  const waiting = (tool: string, { askId, askUrl, linkOnce }: KitshnAsked) => ({
     outcome: "waiting" as const,
     askId,
-    message: `kitshn waits for the owner to approve Ask ${askId}, so nothing changed yet. Tell the user. After the approval, call ${tool} again with the same arguments.`,
+    askUrl,
+    message: `kitshn waits for the owner to approve Ask ${askId}, so nothing changed yet. ${askUrl === null ? "Tell the user." : "Give the user askUrl."}${linkOnce ? " Keep that link: kitshn cannot show it again." : ""} After the approval, call ${tool} again with the same arguments.`,
   });
 
   const workspaceRoot = Effect.fn("KitshnPublish.workspaceRoot")(function* (threadId: ThreadId) {
@@ -281,7 +317,7 @@ const make = Effect.gen(function* () {
           ...result,
         })),
         Effect.catchTags({
-          KitshnAsked: (asked) => Effect.succeed(waiting("kitshn_publish", asked.askId)),
+          KitshnAsked: (asked) => Effect.succeed(waiting("kitshn_publish", asked)),
         }),
       );
     },
@@ -294,7 +330,7 @@ const make = Effect.gen(function* () {
       return yield* setHostname(threadId, input.card, input.hostname).pipe(
         Effect.as({ card: input.card, address: `https://${input.hostname}/` }),
         Effect.catchTags({
-          KitshnAsked: (asked) => Effect.succeed(waiting("kitshn_address", asked.askId)),
+          KitshnAsked: (asked) => Effect.succeed(waiting("kitshn_address", asked)),
         }),
       );
     },

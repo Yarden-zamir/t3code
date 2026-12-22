@@ -196,11 +196,11 @@ it.layer(Layer.merge(NodeServices.layer, SqlitePersistence.layerMemory))("Kitshn
 });
 
 // An op that waits for an approver prints its /ask link (kitshn packages/kitshn/src/v3/client.ts askLink).
-it("reads the Ask id of the approval link", () => {
+it("reads the Ask of the approval link", () => {
   expect(
-    KitshnCli.askIdOf(
+    KitshnCli.askOf(
       "kitshn: files.publish waits for approval. Approve it here: https://kitshn.example.com/ask/ask%201\n",
     ),
-  ).toBe("ask 1");
-  expect(KitshnCli.askIdOf("kitshn: refused")).toBeNull();
+  ).toEqual({ askId: "ask 1", askUrl: "https://kitshn.example.com/ask/ask%201" });
+  expect(KitshnCli.askOf("kitshn: refused")).toBeNull();
 });
