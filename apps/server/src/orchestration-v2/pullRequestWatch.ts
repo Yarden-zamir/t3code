@@ -55,6 +55,7 @@ const workflowRunOf = (url: string | null) => url?.match(/^.*\/actions\/runs\/\d
 const approvalKey = (check: PullRequestCheck) => workflowRunOf(check.url) ?? check.name;
 
 const CODERABBIT_REPLY_MARKER = "<!-- This is an auto-generated reply by CodeRabbit -->";
+const CODEX_REVIEW_SUMMARY_MARKER = "<!-- codex-pull-request-review-summary -->";
 const runningReview = Schema.Struct({
   status: Schema.Literal("running"),
   has_any_findings: Schema.NullOr(Schema.Literal(false)),
@@ -300,11 +301,14 @@ export function evaluatePullRequestWatch(
   };
   const through = Date.parse(watch.remarksThrough);
   // Fork: bots edit summary comments often, so a bot's edit is not news. A person's edit is.
-  // A CodeRabbit command reply is the exception: its one edit carries the review outcome.
+  // A CodeRabbit command reply and a Codex review summary are the exceptions: their edit carries
+  // the review outcome.
   const byBot = (remark: PullRequestComment) =>
     remark.author?.isBot === true || remark.author?.login.endsWith("[bot]") === true;
   const editIsNews = (remark: PullRequestComment) =>
-    !byBot(remark) || remark.body.includes(CODERABBIT_REPLY_MARKER);
+    !byBot(remark) ||
+    remark.body.includes(CODERABBIT_REPLY_MARKER) ||
+    remark.body.startsWith(CODEX_REVIEW_SUMMARY_MARKER);
   const activeAt = (remark: PullRequestComment) =>
     editIsNews(remark) ? (remark.editedAt ?? remark.createdAt) : remark.createdAt;
   // Hosts can stamp remarks to the second, so remarks at the boundary time are told apart by ID.
