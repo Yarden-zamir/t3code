@@ -227,3 +227,13 @@ def test_sync_cost_weekly_rate_counts_only_files_by_hand():
         ["2026-W52", "2", "500", "2", "4"],
         ["total", "2", "500", "2", "4"],
     ]
+
+
+def test_sync_cost_of_a_branch_adds_up_every_upstream_merge():
+    day = datetime.date(2026, 12, 21)
+    syncs = [sync_cost.Sync("a", day, 90, ("x.ts",), ()), sync_cost.Sync("b", day, 10, (), ("pnpm-lock.yaml",))]
+    assert sync_cost.branch_summary(syncs) == [
+        "Sync cost of 2 upstream merges: 1 files by hand, 1 generated, 100 upstream commits.",
+        "  x.ts",
+    ]
+    assert sync_cost.branch_summary([]) == ["Sync cost: this branch adds no upstream merge."]

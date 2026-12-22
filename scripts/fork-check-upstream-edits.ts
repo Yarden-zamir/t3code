@@ -82,7 +82,7 @@ function main(): void {
     console.log("No changed files.");
     return;
   }
-  // Only files that upstream has. A new fork file cannot conflict.
+  // Only files that upstream has: a new fork file cannot conflict, but a deleted upstream file can.
   const forkEdits = (...head: ReadonlyArray<string>) =>
     parseNumstat(
       git(
@@ -90,7 +90,7 @@ function main(): void {
         "diff",
         "--numstat",
         "--no-renames",
-        "--diff-filter=M",
+        "--diff-filter=MD",
         "-z",
         upstreamBase,
         ...head,

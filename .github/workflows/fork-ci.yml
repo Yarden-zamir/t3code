@@ -168,24 +168,26 @@ jobs:
       # See docs/fork/operations.md "Edits in upstream files". It needs the commits of the step above
       # to find the upstream commit that main holds, then the files of two commits. A pull request
       # that merges upstream has a newer upstream commit than main, and the check does not apply.
+      # Without --no-recurse-submodules, git reads the missing trees one by one to look for submodules.
       - name: Check the fork edits in upstream files
         if: github.event_name == 'pull_request'
         run: |
-          git fetch --filter=tree:0 --no-tags https://github.com/pingdotgg/t3code.git main:refs/remotes/upstream/main
+          git fetch --filter=tree:0 --no-recurse-submodules --no-tags https://github.com/pingdotgg/t3code.git main:refs/remotes/upstream/main
           base="$(git rev-parse HEAD^1)"
           upstream_base="$(git merge-base "$base" upstream/main)"
           if [[ "$(git merge-base HEAD upstream/main)" != "$upstream_base" ]]; then
             echo "This pull request merges upstream."
             exit 0
           fi
-          git -c fetch.negotiationAlgorithm=noop fetch --depth=1 --no-tags origin "$base" "$upstream_base"
+          git -c fetch.negotiationAlgorithm=noop fetch --depth=1 --no-filter --no-recurse-submodules --no-tags origin "$base" "$upstream_base"
           node scripts/fork-check-upstream-edits.ts --base "$base" --upstream-base "$upstream_base"
       # See docs/fork/operations.md "Migrations".
       # The clone has the commits but not their files, so noop negotiation offers none of them.
       # Otherwise upstream sends deltas against files that the clone lacks, and the fetch fails.
+      # --no-filter, because git remembers the filter of the step above for this URL.
       - name: Check the migration registry against upstream main
         run: |
-          git -c fetch.negotiationAlgorithm=noop fetch --depth=1 --no-tags https://github.com/pingdotgg/t3code.git main:refs/remotes/upstream/main
+          git -c fetch.negotiationAlgorithm=noop fetch --depth=1 --no-filter --no-recurse-submodules --no-tags https://github.com/pingdotgg/t3code.git main:refs/remotes/upstream/main
           node scripts/fork-check-migrations.ts
 
   typecheck:

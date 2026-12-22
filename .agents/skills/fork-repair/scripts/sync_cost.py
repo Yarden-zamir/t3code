@@ -6,8 +6,8 @@
 
 It replays each upstream merge with `git merge-tree`, so it changes no checkout. A generated file
 has a script or a fixed rule that resolves it. Every other conflicted file counts as "by hand".
-By default it prints the last upstream merge on HEAD, for the body of the sync pull request. With
---since, it prints one line per ISO week and the files that conflict most.
+By default it adds up the upstream merges that HEAD has and origin/main lacks, for the body of the
+sync pull request. With --since, it prints one line per ISO week and the files that conflict most.
 """
 
 import argparse
@@ -21,7 +21,6 @@ from pathlib import Path
 
 import common
 import i18n
-import shared_files
 
 GENERATED = {
     "pnpm-lock.yaml",
@@ -69,10 +68,10 @@ def replay(root: Path, commit: str) -> Sync:
     )
 
 
-def upstream_merges(root: Path, ref: str, upstream: str, since: str) -> list[str]:
+def upstream_merges(root: Path, revisions: list[str], upstream: str) -> list[str]:
     """The merges whose second parent is a commit of upstream main, oldest first."""
     in_upstream = set(common.git("rev-list", upstream, cwd=root).splitlines())
-    merges = common.git("log", ref, "--merges", f"--since={since}", "--reverse", "--format=%H %P", cwd=root)
+    merges = common.git("log", *revisions, "--merges", "--reverse", "--format=%H %P", cwd=root)
     rows = [line.split() for line in merges.splitlines()]
     return [row[0] for row in rows if row[0] not in in_upstream and row[2] in in_upstream]
 
@@ -80,6 +79,19 @@ def upstream_merges(root: Path, ref: str, upstream: str, since: str) -> list[str
 def per_thousand(syncs: list[Sync]) -> str:
     commits = sum(sync.upstream_commits for sync in syncs)
     return f"{sum(len(sync.by_hand) for sync in syncs) * 1000 / commits:.0f}" if commits else "-"
+
+
+def branch_summary(syncs: list[Sync]) -> list[str]:
+    if not syncs:
+        return ["Sync cost: this branch adds no upstream merge."]
+    by_hand = [path for sync in syncs for path in sync.by_hand]
+    generated = sum(len(sync.generated) for sync in syncs)
+    commits = sum(sync.upstream_commits for sync in syncs)
+    merges = f"{len(syncs)} upstream merge{'' if len(syncs) == 1 else 's'}"
+    return [
+        f"Sync cost of {merges}: {len(by_hand)} files by hand, {generated} generated, {commits} upstream commits.",
+        *(f"  {path}" for path in by_hand),
+    ]
 
 
 def weekly(syncs: list[Sync]) -> list[str]:
@@ -98,27 +110,23 @@ def weekly(syncs: list[Sync]) -> list[str]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--ref", default="HEAD", help="branch that holds the merges (default HEAD)")
+    parser.add_argument("--base", default="origin/main", help="without --since, skip the merges of this branch")
     parser.add_argument("--upstream", default="upstream/main", help="upstream side (default upstream/main)")
-    parser.add_argument("--since", help="report every upstream merge since this date, for example 2026-12-01")
+    parser.add_argument("--since", type=datetime.date.fromisoformat, help="report every upstream merge since this date, for example 2026-12-01")
     args = parser.parse_args()
     root = common.repo_root()
-    for ref in (args.upstream, args.ref):
+    for ref in (args.upstream, args.ref, args.base):
         if not common.git_ok("rev-parse", "--verify", "-q", ref, cwd=root):
             common.fail(f"unknown ref {ref}. Run `git fetch origin` and `git fetch --no-tags upstream main`.")
 
-    if args.since is None:
-        sync = replay(root, shared_files.last_upstream_merge(root, args.ref, args.upstream))
-        print(
-            f"Sync cost of {sync.commit[:12]}: {len(sync.by_hand)} files by hand, "
-            f"{len(sync.generated)} generated, {sync.upstream_commits} upstream commits."
-        )
-        for path in sync.by_hand:
-            print(f"  {path}")
-        return
-
-    commits = upstream_merges(root, args.ref, args.upstream, args.since)
+    # Git reads a date without a time as that day at the current time of day.
+    revisions = [args.ref, f"--since={args.since}T00:00:00"] if args.since else [f"{args.base}..{args.ref}"]
+    commits = upstream_merges(root, revisions, args.upstream)
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
         syncs = list(pool.map(lambda commit: replay(root, commit), commits))
+    if args.since is None:
+        print("\n".join(branch_summary(syncs)))
+        return
     print("\n".join(weekly(syncs)))
     print("\nFiles by hand, most conflicts first:")
     for path, count in collections.Counter(path for sync in syncs for path in sync.by_hand).most_common(20):
