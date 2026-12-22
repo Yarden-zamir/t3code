@@ -442,35 +442,61 @@ it.live("probes only selected cards and never sends a bare machine token for an 
 );
 
 const sessionHost: KitshnConnection.Peer = {
-  cardId: "work",
-  machineId: "work",
-  address: "work.example.com",
+  cardId: "other",
+  machineId: "other",
+  address: "other.example.com",
   capabilities: [],
 };
+const t3Card: KitshnConnection.Peer = {
+  cardId: "card-work",
+  machineId: "work",
+  address: "t3-work.example.com",
+  capabilities: ["external:t3"],
+  level: "control",
+};
 
-// A delegated task on another machine fails for good on `invalid_request` and waits on any other code.
+// A delegated task on another machine fails for good on `invalid_request` and waits on any other
+// code. A look that finds no link reads the list three times; null means that the daemon is gone.
 it.effect.each([
-  ["the daemon is gone", 0, [sessionHost], "orchestration_error"],
-  ["the daemon goes away during the look", 1, [sessionHost], "orchestration_error"],
-  ["the daemon has no list from kitshn yet", Infinity, [], "orchestration_error"],
-  ["kitshn names no T3 card there", Infinity, [sessionHost], "invalid_request"],
-] as const)("knows a lost link from an unknown one: %s", ([, readsBeforeLoss, peers, code]) =>
+  ["the daemon is gone", [null], "orchestration_error"],
+  ["the daemon has no list from kitshn yet", [[]], "orchestration_error"],
+  [
+    "the daemon goes away before the last read",
+    [[sessionHost], [sessionHost], null],
+    "orchestration_error",
+  ],
+  ["the list comes back before the last read", [null, null, [sessionHost]], "orchestration_error"],
+  [
+    "the machine comes back before the last read",
+    [[sessionHost], [sessionHost], [sessionHost, t3Card]],
+    "orchestration_error",
+  ],
+  ["kitshn names no T3 card there", [[sessionHost]], "invalid_request"],
+] as const)("knows a lost link from an unknown one: %s", ([, lists, code]) =>
   Effect.gen(function* () {
     let reads = 0;
+    const list = () => lists[Math.min(reads, lists.length - 1)] ?? null;
     const services = yield* Layer.build(
       layer.pipe(
         Layer.provide(
           Layer.mergeAll(
             Layer.mock(KitshnProvider.KitshnProvider)({
-              state: Stream.make({
-                machineId: "vps",
-                appCardId: "card-vps",
-                cardError: null,
-                settings: null,
-                sharedSettings: null,
-                peers,
+              state: Stream.suspend(() =>
+                Stream.make({
+                  machineId: "vps",
+                  appCardId: "card-vps",
+                  cardError: null,
+                  settings: null,
+                  sharedSettings: null,
+                  peers: list() ?? [sessionHost],
+                }),
+              ),
+              // Read after `state`, so it ends one read of the list.
+              linkSocket: Effect.sync(() => {
+                const socket = list() === null ? null : "/gone/link.sock";
+                reads++;
+                return socket;
               }),
-              linkSocket: Effect.sync(() => (reads++ < readsBeforeLoss ? "/gone/link.sock" : null)),
             }),
             Layer.mock(KitshnGrants.KitshnGrants)({
               trustsPeerOrigin: () => false,
@@ -491,6 +517,7 @@ it.effect.each([
       success: Schema.Struct({}),
     });
     expect(yield* Effect.flip(call)).toMatchObject({ code });
+    expect(reads).toBe(3);
   }).pipe(Effect.scoped),
 );
 

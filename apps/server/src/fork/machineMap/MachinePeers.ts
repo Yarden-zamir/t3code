@@ -549,9 +549,13 @@ const make = Effect.gen(function* () {
             "This app has no available link to that machine.",
           );
         const machine = machineOfEnvironment.get(environmentId);
-        const linked =
-          machine !== undefined && latest.targets.some((target) => target.machine.id === machine);
-        return yield* linked || (machine === undefined && looked.unanswered.length > 0)
+        // With no machine known for this id, any listed machine that never answered can be it.
+        const linked = latest.targets.some((target) =>
+          machine === undefined
+            ? !identities.has(target.machine.id)
+            : target.machine.id === machine,
+        );
+        return yield* linked
           ? linkError(
               "unreachable",
               `No linked machine answers as ${environmentId} now. A machine may be offline.`,
