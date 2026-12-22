@@ -1,7 +1,7 @@
 /**
- * Fork: agents publish workspace files and folders to kitshn 3 (K-1116, K-1123) and change the
- * address of a card (K-1120). Each step is a `kitshn op` that runs as the thread (kitshn
- * packages/edge/src/v3/plugins/files.ts).
+ * Fork: agents publish a workspace file or folder with `kitshn publish` and change the address of a
+ * card (K-1120). kitshn decides which page, which address, which files stay out and what an approver
+ * reads. Each call runs as the thread, so kitshn remembers a page per thread and path.
  */
 import { type ThreadId, TrimmedNonEmptyString } from "@t3tools/contracts";
 import * as Context from "effect/Context";
@@ -11,23 +11,10 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import * as Mime from "effect/http/Mime";
 
 import * as ThreadManagementService from "../../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../../project/ProjectService.ts";
 import * as KitshnCli from "./KitshnCli.ts";
-
-/** New cards inherit the Wires of the Private room. */
-const PRIVATE_ROOM_ID = "private";
-/** kitshn's built-in Member for anyone, signed in or not: a `view` Wire makes a card public. */
-const EVERYONE_MEMBER_ID = "everyone";
-/**
- * Known limit: a folder publishes one `files.publish` call per file. Revisit when kitshn takes a
- * folder in one call.
- */
-const MAX_FOLDER_FILES = 500;
-const HTML_EXTENSIONS = new Set([".html", ".htm"]);
-const OCTET_STREAM = "application/octet-stream";
 
 const Hostname = TrimmedNonEmptyString.check(Schema.isMaxLength(253)).annotate({
   description: "A full hostname in the kitshn zone, such as notes.example.com.",
@@ -38,14 +25,20 @@ export const KitshnPublishInput = Schema.Struct({
     description: 'A file or folder, relative to the workspace. "." is the whole workspace.',
   }),
   card: Schema.optional(TrimmedNonEmptyString).annotate({
-    description: "A card that an earlier publish made. Its bytes are replaced.",
+    description: "The card or address of a page from another thread or path.",
   }),
-  title: Schema.optional(TrimmedNonEmptyString).annotate({
-    description: "The card title on kitshn. New cards only. Default: the file or folder name.",
+  name: Schema.optional(TrimmedNonEmptyString).annotate({
+    description: "The name of a new page; its address follows from it. Default: the path's name.",
   }),
-  hostname: Schema.optional(Hostname),
+  room: Schema.optional(TrimmedNonEmptyString).annotate({
+    description: "The Room of a new page. Default: Private.",
+  }),
   public: Schema.optional(Schema.Boolean).annotate({
-    description: "Also to everyone, without a login. New cards only.",
+    description:
+      "A new page in a Room that is public already. Never gives access. Fails if there is none: tell the user.",
+  }),
+  new: Schema.optional(Schema.Boolean).annotate({
+    description: "A second page from the same path.",
   }),
 });
 export type KitshnPublishInput = typeof KitshnPublishInput.Type;
@@ -56,27 +49,30 @@ export const KitshnAddressInput = Schema.Struct({
 });
 export type KitshnAddressInput = typeof KitshnAddressInput.Type;
 
-const PublishedKind = Schema.Literals(["page", "file", "folder"]);
-type PublishedKind = typeof PublishedKind.Type;
-
+const Viewers = Schema.Struct({ everyone: Schema.Boolean, people: Schema.Int });
 export const KitshnPublishResult = Schema.Struct({
   card: TrimmedNonEmptyString,
-  kind: PublishedKind,
-  /** The web address, or null when the card has no hostname. */
+  name: Schema.String,
+  room: Schema.String,
+  /** The web address, or null when the page has none. */
   address: Schema.NullOr(Schema.String),
-  updated: Schema.Boolean,
-  files: Schema.Int,
+  /** `starting`: kitshn still connects the address, which can take a minute. */
+  state: Schema.Literals(["live", "starting"]),
+  change: Schema.Literals(["new", "updated", "none"]),
+  version: Schema.Int,
+  /** Who can open the page now. */
+  viewers: Viewers,
+  /** Hidden files, links and dependencies that a page never takes. */
+  leftOut: Schema.Array(Schema.String),
 });
 export const KitshnAddressResult = Schema.Struct({
   card: TrimmedNonEmptyString,
   address: Schema.String,
 });
-/** kitshn made an Ask. The step did not run, and no later step ran. */
+/** kitshn made an Ask, so nothing changed yet. */
 export const KitshnWaitingResult = Schema.Struct({
   outcome: Schema.Literal("waiting"),
   askId: Schema.String,
-  /** The card that the steps before the Ask made, if any. */
-  card: Schema.NullOr(Schema.String),
   message: Schema.String,
 });
 export const KitshnPublishAnswer = Schema.Union([KitshnPublishResult, KitshnWaitingResult]);
@@ -85,7 +81,7 @@ export const KitshnAddressAnswer = Schema.Union([KitshnAddressResult, KitshnWait
 export class KitshnPublishError extends Schema.TaggedError<KitshnPublishError>()(
   "KitshnPublishError",
   {
-    reason: Schema.Literals(["outside_workspace", "not_found", "refused", "too_large"]),
+    reason: Schema.Literals(["outside_workspace", "not_found", "refused"]),
     message: Schema.String,
   },
 ) {}
@@ -93,11 +89,16 @@ export class KitshnPublishError extends Schema.TaggedError<KitshnPublishError>()
 const fail = (reason: KitshnPublishError["reason"], message: string) =>
   new KitshnPublishError({ reason, message });
 
-const decodePublishedFile = Schema.decodeEffect(
-  Schema.fromJsonString(Schema.Struct({ address: Schema.optional(TrimmedNonEmptyString) })),
+/** What `kitshn publish --json` prints (kitshn packages/kitshn/src/v3/publish.ts). */
+const Page = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  name: Schema.String,
+  room: Schema.String,
+});
+const { card: _card, name: _name, room: _room, ...published } = KitshnPublishResult.fields;
+const decodePublished = Schema.decodeEffect(
+  Schema.fromJsonString(Schema.Struct({ ...published, page: Page })),
 );
-const CreatedCard = Schema.Struct({ cardId: TrimmedNonEmptyString });
-const decodeCreatedCard = Schema.decodeEffect(Schema.fromJsonString(CreatedCard));
 /** The cards of `kitshn state --json`, with the config of each capability. */
 const StateCards = Schema.Struct({
   cards: Schema.Array(
@@ -116,9 +117,6 @@ const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 class KitshnAsked extends Schema.TaggedError<KitshnAsked>()("KitshnAsked", {
   askId: Schema.String,
 }) {}
-
-const addressOf = (hostname: string | null, file: string | null) =>
-  hostname === null ? null : `https://${hostname}/${file ?? ""}`;
 
 export class KitshnPublish extends Context.Service<
   KitshnPublish,
@@ -149,38 +147,45 @@ const make = Effect.gen(function* () {
   ) {
     const output = yield* cli
       .run(args, threadId)
-      .pipe(Effect.mapError((error) => fail("refused", error.message)));
+      .pipe(
+        Effect.mapError((error) =>
+          fail(
+            "refused",
+            error._tag === "KitshnCliError" && error.reason === "timed_out"
+              ? `${error.message} Call the tool again with the same arguments: it goes on where it stopped.`
+              : error.message,
+          ),
+        ),
+      );
     if (output.exitCode === KitshnCli.ASKED_EXIT_CODE) {
       return yield* new KitshnAsked({ askId: KitshnCli.askIdOf(output.stderr) ?? "unknown" });
     }
     if (output.exitCode !== 0) {
+      const said = KitshnCli.errorOf(output.stderr);
       return yield* fail(
         "refused",
-        KitshnCli.lastLine(output.stderr) ?? `kitshn ${name} exited with ${output.exitCode}.`,
+        said?.startsWith("kitshn: unknown command") === true
+          ? `The kitshn on this machine has no ${name} command. Tell the user to update it.`
+          : (said ?? `kitshn ${name} exited with ${output.exitCode}.`),
       );
     }
     return output.stdout;
   });
 
-  /** Runs `kitshn op <name> <input> [--body <file>]` as the thread, and gives its stdout. */
+  /** Runs `kitshn op <name> <input>` as the thread, and gives its stdout. */
   const op = Effect.fn("KitshnPublish.op")(function* (
     threadId: ThreadId,
     name: string,
     input: unknown,
-    body?: string,
   ) {
     const json = yield* encodeJson(input).pipe(Effect.orDie);
-    return yield* run(threadId, name, [
-      "op",
-      name,
-      json,
-      ...(body === undefined ? [] : ["--body", body]),
-    ]);
+    return yield* run(threadId, name, ["op", name, json]);
   });
 
   /**
    * `card.set_capability` replaces the whole workload config and kitshn refuses another driver, so
-   * the new hostname goes into the config that the card holds now.
+   * the new hostname goes into the config that the card holds now. A published page keeps its
+   * addresses in `hostnames` and `address`. Without them, the old address stops answering.
    */
   const setHostname = Effect.fn("KitshnPublish.setHostname")(function* (
     threadId: ThreadId,
@@ -197,18 +202,18 @@ const make = Effect.gen(function* () {
         fail("not_found", `The card ${cardId} is no file or site card that this thread reaches.`),
       ),
     );
+    const { hostnames: _hostnames, address: _address, ...rest } = config;
     yield* op(threadId, "card.set_capability", {
       cardId,
       capability: "workload",
-      config: { ...config, hostname },
+      config: { ...rest, hostname },
     });
   });
 
-  const waiting = (tool: string, askId: string, card: string | null) => ({
+  const waiting = (tool: string, askId: string) => ({
     outcome: "waiting" as const,
     askId,
-    card,
-    message: `kitshn waits for the owner to approve Ask ${askId}, so this step did not run. Tell the user. After the approval, call ${tool} again${card === null ? " with the same arguments" : ` with card "${card}"`}.`,
+    message: `kitshn waits for the owner to approve Ask ${askId}, so nothing changed yet. Tell the user. After the approval, call ${tool} again with the same arguments.`,
   });
 
   const workspaceRoot = Effect.fn("KitshnPublish.workspaceRoot")(function* (threadId: ThreadId) {
@@ -242,32 +247,6 @@ const make = Effect.gen(function* () {
     return target;
   });
 
-  /** The files of a folder as site paths with `/`, after links resolve, without dot paths. */
-  const folderFiles = Effect.fn("KitshnPublish.folderFiles")(function* (folder: string) {
-    const names = yield* fileSystem
-      .readDirectory(folder, { recursive: true })
-      .pipe(Effect.mapError(() => fail("not_found", `${folder} cannot be read.`)));
-    const files: Array<{ readonly file: string; readonly sitePath: string }> = [];
-    for (const name of names) {
-      if (name.split(path.sep).some((segment) => segment.startsWith("."))) continue;
-      const file = yield* inside(folder, name).pipe(Effect.option);
-      if (Option.isNone(file)) continue;
-      const info = yield* fileSystem.stat(file.value).pipe(Effect.option);
-      if (Option.isNone(info) || info.value.type !== "File") continue;
-      files.push({ file: file.value, sitePath: name.split(path.sep).join("/") });
-    }
-    if (files.length === 0) return yield* fail("not_found", `${folder} has no file to publish.`);
-    if (files.length > MAX_FOLDER_FILES) {
-      return yield* fail(
-        "too_large",
-        `${folder} has ${files.length} files; kitshn_publish sends at most ${MAX_FOLDER_FILES}. Publish a build folder.`,
-      );
-    }
-    return files;
-  });
-
-  const contentType = (file: string) => Option.getOrElse(Mime.getType(file), () => OCTET_STREAM);
-
   const publish: KitshnPublish["Service"]["publish"] = Effect.fn("KitshnPublish.publish")(
     function* (threadId, input) {
       const root = yield* workspaceRoot(threadId);
@@ -275,83 +254,34 @@ const make = Effect.gen(function* () {
         .realPath(root)
         .pipe(Effect.mapError(() => fail("not_found", `The workspace ${root} does not exist.`)));
       const target = yield* inside(realRoot, input.path);
-      const info = yield* fileSystem
-        .stat(target)
-        .pipe(Effect.mapError(() => fail("not_found", `${input.path} does not exist.`)));
-      const name = path.basename(target);
-      // A page is a site with one index.html, so its address is the bare hostname.
-      const kind: PublishedKind =
-        info.type === "Directory"
-          ? "folder"
-          : HTML_EXTENSIONS.has(path.extname(target).toLowerCase())
-            ? "page"
-            : "file";
-      const uploads =
-        kind === "folder"
-          ? yield* folderFiles(target)
-          : [{ file: target, sitePath: kind === "page" ? "index.html" : null }];
-
-      let cardId: string | null = input.card ?? null;
-      return yield* Effect.gen(function* () {
-        if (cardId === null) {
-          const created = yield* op(threadId, "card.create", {
-            name: input.title ?? name,
-            roomId: PRIVATE_ROOM_ID,
-            placeId: null,
-            capabilities: {
-              workload: {
-                driver: "site",
-                hostname: input.hostname ?? null,
-                ...(kind === "file" ? { file: name } : {}),
-              },
-            },
-          });
-          cardId = (yield* decodeCreatedCard(created).pipe(
+      return yield* run(threadId, "publish", [
+        "publish",
+        target,
+        "--json",
+        ...(input.card === undefined ? [] : [`--to=${input.card}`]),
+        ...(input.name === undefined ? [] : [`--name=${input.name}`]),
+        ...(input.room === undefined ? [] : [`--room=${input.room}`]),
+        ...(input.public === true ? ["--public"] : []),
+        ...(input.new === true ? ["--new"] : []),
+      ]).pipe(
+        Effect.flatMap((stdout) =>
+          decodePublished(stdout).pipe(
             Effect.mapError(() =>
-              fail("refused", "kitshn answered card.create without a card id."),
+              fail(
+                "refused",
+                "kitshn publish answered with no page. Update kitshn on this machine.",
+              ),
             ),
-          )).cardId;
-        } else if (input.hostname !== undefined) {
-          yield* setHostname(threadId, cardId, input.hostname);
-        }
-        let address = addressOf(input.hostname ?? null, kind === "file" ? name : null);
-        for (const upload of uploads) {
-          const published = yield* op(
-            threadId,
-            "files.publish",
-            { cardId, path: upload.sitePath, contentType: contentType(upload.file) },
-            upload.file,
-          );
-          if (kind === "file") {
-            const file = yield* decodePublishedFile(published).pipe(
-              Effect.mapError(() => fail("refused", "Unexpected files.publish response.")),
-            );
-            address = file.address ?? address;
-          }
-        }
-        if (input.public === true) {
-          yield* op(threadId, "wire.set", {
-            wireId: null,
-            targetKind: "card",
-            targetId: cardId,
-            who: EVERYONE_MEMBER_ID,
-            level: "view",
-            ops: null,
-            needsPasskey: false,
-            asks: null,
-            endsAt: null,
-          });
-        }
-        return {
-          card: cardId,
-          kind,
-          address,
-          updated: input.card !== undefined,
-          files: uploads.length,
-        };
-      }).pipe(
+          ),
+        ),
+        Effect.map(({ page, ...result }) => ({
+          card: page.id,
+          name: page.name,
+          room: page.room,
+          ...result,
+        })),
         Effect.catchTags({
-          KitshnAsked: (asked) => Effect.succeed(waiting("kitshn_publish", asked.askId, cardId)),
+          KitshnAsked: (asked) => Effect.succeed(waiting("kitshn_publish", asked.askId)),
         }),
       );
     },
@@ -364,8 +294,7 @@ const make = Effect.gen(function* () {
       return yield* setHostname(threadId, input.card, input.hostname).pipe(
         Effect.as({ card: input.card, address: `https://${input.hostname}/` }),
         Effect.catchTags({
-          KitshnAsked: (asked) =>
-            Effect.succeed(waiting("kitshn_address", asked.askId, input.card)),
+          KitshnAsked: (asked) => Effect.succeed(waiting("kitshn_address", asked.askId)),
         }),
       );
     },

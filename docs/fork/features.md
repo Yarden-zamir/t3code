@@ -402,19 +402,18 @@ A thread can watch a linked issue, as it can watch a pull request. T3 wakes the 
 
 ### Publish to kitshn
 
-Agents publish a file or a folder of their workspace to kitshn with `kitshn_publish`, and give a card a new hostname with `kitshn_address`. Each step is a `kitshn op` that runs as the calling thread, with an attestation of that thread in the group `agents`, so kitshn applies the grants of that thread (kitshn `packages/edge/src/v3/plugins/files.ts`).
+Agents publish a file or a folder of their workspace to kitshn with `kitshn_publish`, and get its web address. `kitshn_address` gives a page an exact hostname. Each call runs the `kitshn` CLI as the calling thread, with an attestation of that thread in the group `agents`, so kitshn applies the grants of that thread. kitshn decides what a page is, which files it takes and what an approver reads: see [`kitshn publish`](https://github.com/Yarden-zamir/kitshn/blob/main/docs/user/local-cli.md#publish-a-file-or-folder-kitshn-publish).
 
-- **Setting:** none in T3. Join the machine to kitshn 3, and give the thread (`<placeId>/t3:thread-<threadId>`) the level control on the Private room.
-- A new card uses the `site` workload in the Private room. A single file sets `file` to its name. A folder keeps relative paths. An HTML page becomes `index.html`.
-- `files.publish` uploads each file before `public: true` grants Everyone view access through `wire.set`. To replace a file at the same address, pass `card` and omit `hostname`. The tool returns the existing address when kitshn supplies it, including migrated file links.
+- **Setting:** none in T3. Join the machine to kitshn 3, and let the thread (`<placeId>/t3:thread-<threadId>`) control a Room or ask its owner there.
+- **Same path, same page.** kitshn remembers the page for each thread and path. Another thread passes `card` to update it. `new` makes a second page.
+- **Address.** kitshn makes it from `name`, or from the name of the path. A taken name gets the next free address. For an exact hostname, call `kitshn_address` afterwards.
+- **Audience.** A new page goes to the Private room, or to `room`. `public` only chooses a Room that everyone can open already, and fails when there is none. No publish gives anyone access.
 - **Who can:** a live full-access thread on this machine. An agent on another machine cannot.
-- `path` is relative to the worktree of the thread, or its project folder. The tool refuses a path outside that folder after links resolve, and a path in a dot folder or to a dot file. A folder skips its dot paths.
-- **Approval:** when kitshn makes an Ask, the step does not run, and no step after it runs. The tool returns `{outcome: "waiting", askId, card, message}`. After the approval, the agent calls the tool again, with `card` when a card exists.
+- `path` is relative to the worktree of the thread, or its project folder. The tool refuses a path outside that folder after links resolve, and a path in a dot folder or to a dot file. kitshn leaves out hidden files, links and dependencies, and `leftOut` names them.
+- **Approval:** one Ask covers the page, its address, its files and who can open it. The tool returns `{outcome: "waiting", askId, message}`, and nothing changed yet. After the approval, the agent calls the tool again with the same arguments. The same holds after a timeout.
 - **Limits:**
-  - For a new public download, pass a full `hostname`. With no hostname a new card has no web address. kitshn 3 gives the plugin no zone, so T3 makes no address by itself. Revisit when the plugin socket names the zone.
-  - A folder sends one `files.publish` call for each file, at most 500 files. Revisit when kitshn takes a folder in one call.
+  - The machine needs a kitshn with `kitshn publish`. The tool says so when the command is missing.
   - The old hostname stops answering at once after `kitshn_address`. Revisit when kitshn redirects an old hostname.
-  - Without `hostname`, page and folder updates return `address: null`. File updates do too when kitshn omits the address.
 
 ### kitshn provider
 

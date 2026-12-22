@@ -47,12 +47,16 @@ const Kitshn3Version = Schema.Struct({
 });
 const decodeKitshn3Version = Schema.decodeUnknownOption(Schema.fromJsonString(Kitshn3Version));
 
-/** The last stderr line that is not empty. */
-export const lastLine = (stderr: string) =>
-  stderr
-    .split("\n")
-    .map((line) => line.trim())
-    .findLast((line) => line !== "");
+/**
+ * What kitshn says after its progress lines, without the usage text. Its text names flags; the
+ * `kitshn_publish` fields have the same names, except that `--to` is `card`.
+ */
+export const errorOf = (stderr: string): string | null => {
+  const lines = stderr.split("\n");
+  const start = lines.findLastIndex((line) => line.startsWith("kitshn: "));
+  const text = lines.slice(Math.max(start, 0)).join("\n").split("\nUsage:\n")[0]?.trim() ?? "";
+  return text === "" ? null : text;
+};
 
 const ASK_PATH = "/ask/";
 
