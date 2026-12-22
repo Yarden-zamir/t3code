@@ -273,7 +273,7 @@ function UpstreamTab({ environmentId }: { readonly environmentId: EnvironmentId 
           </p>
         </div>
         {syncPullRequest === null ? (
-          <Notice>The merge agent runs every 6 hours.</Notice>
+          <Notice>The merge agent runs once a day.</Notice>
         ) : (
           <SyncPullRequest pullRequest={syncPullRequest} />
         )}

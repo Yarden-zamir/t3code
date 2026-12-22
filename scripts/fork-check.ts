@@ -256,6 +256,11 @@ function steps(): ReadonlyArray<Step> {
       command: ["node", NodePath.join(import.meta.dirname, "fork-check-migrations.ts")],
     },
     {
+      name: "upstream edits",
+      detail: "fork lines in upstream files",
+      command: ["node", NodePath.join(import.meta.dirname, "fork-check-upstream-edits.ts")],
+    },
+    {
       name: "adopted PRs",
       detail: "list against HEAD",
       command: ["node", NodePath.join(import.meta.dirname, "fork-adopted-prs.ts"), "check"],

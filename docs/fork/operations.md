@@ -11,7 +11,7 @@ The fork disables every upstream workflow, because they need upstream's runners 
 
 ### Fork merge
 
-The T3 task "Fork merge" on the Mac, project "t3code fork", starts the merge agent every 6 hours. The agent merges `pingdotgg/t3code` main into fork main through a pull request. No workflow merges upstream. The agent rules are in [Merge agent](../fork-agents.md#merge-agent).
+The T3 task "Fork merge" on the Mac, project "t3code fork", starts the merge agent each day at 03:00 Israel time. The agent merges `pingdotgg/t3code` main into fork main through a pull request. No workflow merges upstream. The agent rules are in [Merge agent](../fork-agents.md#merge-agent).
 
 - The agent works in a `fork-sync/` worktree from `worktree.py create sync` of the [fork-repair skill](../../.agents/skills/fork-repair/SKILL.md). It merges upstream main, then the new heads of the [adopted upstream pull requests](#adopted-upstream-pull-requests), and resolves each conflict itself.
 - It runs `checks.py` and `fork_tests.py` of the skill. `checks.py` runs `vp run check` (format, lint and type errors of the whole workspace), the migration check, the adopted pull request check and the i18n catalog check. Then it runs knip and lists the active upstream workflows.
@@ -134,7 +134,7 @@ Name the fork PRs that the plan builds on. Check fork merges first, then upstrea
 
 - Prefer upstream scripts, CLI and docs. Explain why upstream alone does not meet the need.
 - Keep fork changes generic. Add no special code paths for one machine or cloud provider.
-- Put fork code in fork files: `forkSettings.ts`, `forkRpc.ts`, `fork/forkWs.ts`, `Fork*` components and `fork-*` scripts. Keep hooks in upstream files to one line.
+- Put fork code in fork files: `forkSettings.ts`, `forkRpc.ts`, `fork/forkWs.ts`, `Fork*` components and `fork-*` scripts. Keep hooks in upstream files to one line. See [Edits in upstream files](#edits-in-upstream-files).
 - The web thread card layout block in `Sidebar.tsx` is the known exception. Revisit it after upstream changes that block in two consecutive syncs. Also revisit it when upstream adds a card layout hook.
 - If an open upstream PR covers the feature, keep the fork version until upstream merges it. Add a code comment naming that PR and the replacement trigger. Do not open an upstream PR or issue.
 - Put every fork behavior behind a setting. A setting that only adds something without noticeable cost starts on. A setting that changes existing behavior or layout, installs or restarts anything, changes access or needs setup starts off.
@@ -187,6 +187,16 @@ If it fails, stop and tell the owner before any workaround.
 Start the reply with a red blocker line. State the cause and exact fix commands.
 Ask: "Fix it now, or work around it?" Wait for the answer; do not silently switch tools.
 
+## Edits in upstream files
+
+Fork edits in upstream files cause the conflicts of every upstream merge. From 2026-11-21 to 2026-12-21, 272 merges had 1,351 conflicted files that no script resolves: 133 for each 1,000 upstream commits. New fork files almost never conflict. The goal is 80 or fewer.
+
+- `scripts/fork-check-upstream-edits.ts` counts the added and deleted fork lines of each upstream file that a change touches. It fails when a file has more than 20 and more than before the change. `vp run fork:check` and the Fork CI Lint job run it.
+- To pass, move the code to a fork file and keep a one-line hook. You can also remove other fork lines from the same file.
+- For an exception, add the path, the allowed lines and the reason to `scripts/fork-upstream-edit-exceptions.json`. A bug fix can add its own entry. For anything else, ask the owner first. Remove the entry when the file is below it again.
+- The check ignores the README and the files that the fork-repair scripts resolve. It does not apply to a pull request that merges upstream.
+- To measure the cost, run `uv run .agents/skills/fork-repair/scripts/sync_cost.py --since <date>`.
+
 ## Check a change before you push
 
 Run this command before every push:
@@ -197,7 +207,7 @@ vp run fork:check
 
 - It runs the quick Fork CI checks on the files that changed since the merge base with `origin/main`. Uncommitted and untracked files count.
 - On a branch with a merge whose second parent is not in `origin/main`, it prints one line and exits 0 without checks. This keeps sync repairs from checking every upstream change locally. Run `vp run check` and the fork tests described in [Fork merge](#fork-merge), then wait for Fork CI on the pull request.
-- The steps are `vp run check` (format, lint and type errors of the whole workspace), knip, the tests of the changed files, the doc link check, the migration check, the check of the adopted upstream pull requests, and the Python tests of the fork-repair skill when its scripts changed. The migration check reads the local `upstream/main`, so run `git fetch upstream main` first. The tests are the changed test files, the tests next to changed source files, `forkSettingsRegistration.test.ts`, the React Compiler coverage test of a changed web or mobile app, and the import cycle test (`dependency-graph.test.ts`) of a changed mobile app.
+- The steps are `vp run check` (format, lint and type errors of the whole workspace), knip, the tests of the changed files, the doc link check, the migration check, the check of [fork edits in upstream files](#edits-in-upstream-files), the check of the adopted upstream pull requests, and the Python tests of the fork-repair skill when its scripts changed. The migration check reads the local `upstream/main`, so run `git fetch upstream main` first. The tests are the changed test files, the tests next to changed source files, `forkSettingsRegistration.test.ts`, the React Compiler coverage test of a changed web or mobile app, and the import cycle test (`dependency-graph.test.ts`) of a changed mobile app.
 - It prints one line per step: pass, fail or skipped with the reason. It exits with an error when a step fails.
 - Without Playwright Chromium, it skips the browser tests and prints the install command.
 - Fork CI still runs the full test suites, the desktop build and the Rust crates.
