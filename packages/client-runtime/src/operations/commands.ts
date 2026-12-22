@@ -50,6 +50,7 @@ import {
   EnvironmentRpcUnavailableError,
   getInitialServerConfig,
   isLostTransportCause,
+  openSessionNow,
   request,
   requestInSession,
 } from "../rpc/client.ts";
@@ -410,7 +411,8 @@ const awaitSession = Effect.fn("EnvironmentCommands.awaitSession")(function* () 
   const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
   if (Option.isNone(yield* SubscriptionRef.get(supervisor.session)))
     yield* nextSession(supervisor, Option.none()).pipe(Effect.timeoutOption(UNSENT_MESSAGE_WAIT));
-  return yield* currentSession();
+  // Fork: the wait above replaces currentSession's own wait, so the message returns after 15 seconds.
+  return yield* openSessionNow();
 });
 
 const resendAfterSocketLoss = Effect.fn("EnvironmentCommands.resendAfterSocketLoss")(function* <
