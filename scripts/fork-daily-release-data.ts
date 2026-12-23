@@ -802,8 +802,8 @@ const SECTIONS = [
 
 /**
  * The desktop update popover reads only the lines above "Full changelog" and drops `<details>`.
- * Over the budget, the last clusters lose their screenshots, then the largest upstream clusters
- * list fewer changes. Highlights, breaking changes, fork changes and counts always stay.
+ * Over the budget, the last clusters without picked images lose their screenshots, then the largest
+ * upstream clusters list fewer changes. Highlights, breaking and fork changes and counts stay.
  */
 export function renderNotes(
   changes: DailyChanges,
@@ -883,7 +883,7 @@ export function renderNotes(
         : []),
       ...(upstreamLimit < largestUpstream
         ? [
-            `The largest upstream groups list only their first changes, because a release has a size limit. Find the rest in the [comparison](${compareUrl}). If GitHub cuts it off, \`git log ${range.from}..${range.to}\` lists everything.`,
+            `The largest upstream groups do not list all their changes, because a release has a size limit. Find the rest in the [comparison](${compareUrl}). If GitHub cuts it off, \`git log ${range.from}..${range.to}\` lists everything.`,
           ]
         : []),
       ...full,
