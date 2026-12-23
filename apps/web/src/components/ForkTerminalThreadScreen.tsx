@@ -30,7 +30,7 @@ import {
 import { projectScriptCwd } from "@t3tools/shared/projectScripts";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { resolveTerminalSessionLabel } from "@t3tools/shared/terminalLabelsCopy";
-import { useMessages } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { resolveThreadReferenceCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { use, useEffect, useRef, useState } from "react";
@@ -189,6 +189,7 @@ export function ForkTerminalThreadScreen(props: { readonly threadRef: ScopedThre
   const terminalThreadsEnabled = useTerminalThreadsEnabled(threadRef.environmentId);
   const drawer = useTerminalThreadDrawer(threadRef);
   const parentThreadLink = useParentThreadLink(thread);
+  const gt = useGT();
   const workspace = useTerminalThreadWorkspace(threadRef, thread, project);
   const [layoutElement, setLayoutElement] = useState<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
@@ -375,13 +376,22 @@ export function ForkTerminalThreadScreen(props: { readonly threadRef: ScopedThre
             isServerThread
             activeThreadTitle={thread.title}
             activeProject={project}
-            parentThreadLink={parentThreadLink}
-            onOpenThread={(threadId) =>
+            originTitle={parentThreadLink?.title ?? null}
+            originDescription={
+              parentThreadLink === null
+                ? null
+                : gt`Open parent thread: ${{ title: parentThreadLink.title }}`
+            }
+            onOpenOrigin={() => {
+              if (parentThreadLink === null) return;
               void navigate({
                 to: "/$environmentId/$threadId",
-                params: { environmentId: thread.environmentId, threadId },
-              })
-            }
+                params: {
+                  environmentId: thread.environmentId,
+                  threadId: parentThreadLink.threadId,
+                },
+              });
+            }}
             rightPanelOpen={rightPanel.inlineRightPanelOwnsTitleBar}
             onNewThreadInProject={() =>
               startNewThreadForProject(

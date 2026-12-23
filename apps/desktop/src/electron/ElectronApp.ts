@@ -43,7 +43,6 @@ export class ElectronApp extends Context.Service<
   ElectronApp,
   {
     readonly metadata: Effect.Effect<ElectronAppMetadata, ElectronAppMetadataReadError>;
-    readonly name: Effect.Effect<string>;
     /** Packaged builds ship only en-US; app.getLocale() and Intl defaults do not reflect the OS locale. */
     readonly systemLocale: Effect.Effect<string>;
     readonly preferredSystemLanguages: Effect.Effect<ReadonlyArray<string>>;
@@ -64,12 +63,12 @@ export class ElectronApp extends Context.Service<
     ) => Effect.Effect<void>;
     readonly setAppUserModelId: (id: string) => Effect.Effect<void>;
     readonly getAppMetrics: Effect.Effect<ReadonlyArray<Electron.ProcessMetric>>;
+    /** Fork: registers the thread link scheme (DesktopClerk). */
     readonly setAsDefaultProtocolClient: (
       protocol: string,
       path?: string,
       args?: readonly string[],
     ) => Effect.Effect<boolean>;
-    readonly setDesktopName: (desktopName: string) => Effect.Effect<void>;
     readonly setDockIcon: (iconPath: string) => Effect.Effect<void>;
     readonly appendCommandLineSwitch: (switchName: string, value?: string) => Effect.Effect<void>;
     readonly onBeforeQuitForUpdate: (
@@ -140,7 +139,6 @@ export const make = ElectronApp.of({
       runningUnderArm64Translation: Electron.app.runningUnderARM64Translation === true,
     };
   }),
-  name: Effect.sync(() => Electron.app.name),
   systemLocale: Effect.gen(function* () {
     const platform = yield* HostProcess.Platform;
     let identifier = Electron.app.getSystemLocale();
@@ -215,14 +213,6 @@ export const make = ElectronApp.of({
       });
     },
   ),
-  setDesktopName: Effect.fn("ElectronApp.setDesktopName")(function (desktopName) {
-    return Effect.sync(() => {
-      const linuxApp = Electron.app as Electron.App & {
-        setDesktopName?: (desktopName: string) => void;
-      };
-      linuxApp.setDesktopName?.(desktopName);
-    });
-  }),
   setDockIcon: Effect.fn("ElectronApp.setDockIcon")(function (iconPath) {
     return Effect.sync(() => {
       Electron.app.dock?.setIcon(iconPath);

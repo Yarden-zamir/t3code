@@ -12,7 +12,10 @@ import {
 import { describe, expect, it, vi } from "vite-plus/test";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import { makeThreadShellFixture } from "../../test-fixtures";
-import { buildThreadListItems, buildThreadListRowItems } from "./threadList";
+import {
+  buildThreadListItems,
+  buildThreadListRowItems,
+} from "@t3tools/client-runtime/state/thread-list";
 
 const environmentId = EnvironmentId.make("environment-1");
 

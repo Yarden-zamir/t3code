@@ -49,7 +49,7 @@ import {
   sidebarTabsAtom,
 } from "../../state/forkSidebarTabs";
 import { selectedSidebarTabIdAtom, selectSidebarTab } from "../../state/forkSidebarTabSelection";
-import { threadHasUnseenCompletion } from "../threads/threadList";
+import { threadHasUnseenCompletion } from "@t3tools/client-runtime/state/thread-list";
 import { SidebarTabIcon } from "./forkTabIcons";
 
 /** The icon and colour of the thread row status (`STATUS_LABEL_BY_STATUS` in thread-list-items). */

@@ -70,7 +70,11 @@ def main() -> None:
     log = common.log_dir("lockfile") / "install.log"
     code = common.run_logged([common.vp(root), "i", "--lockfile-only"], log, root, {**os.environ, "CI": "1"})
     if code != 0:
-        common.fail(f"`vp i --lockfile-only` failed (exit {code}). See {log}")
+        common.fail(
+            f"`vp i --lockfile-only` failed (exit {code}). See {log}\n"
+            f"{LOCKFILE} now holds the upstream side and no longer shows a conflict. Fix the cause, "
+            "often a package.json with conflict markers, then run this script again with --rebuild."
+        )
 
     rebuilt = (root / LOCKFILE).read_text()
     upstream = common.git("show", f"{upstream_ref}:{LOCKFILE}", cwd=root)

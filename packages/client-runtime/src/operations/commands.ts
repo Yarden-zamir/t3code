@@ -99,6 +99,7 @@ export interface DeleteProjectInput extends CommandMetadata {
   readonly snapshotSequence?: number;
 }
 
+/** Fork: terminal threads are created before their first turn (`forkTerminalThreadCreation.ts`). */
 export interface CreateThreadInput extends CommandMetadata {
   readonly threadId: ThreadId;
   readonly projectId: ProjectId;
