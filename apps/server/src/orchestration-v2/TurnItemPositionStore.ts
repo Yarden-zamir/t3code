@@ -23,7 +23,8 @@ export interface TurnItemPositionStoreV2Shape {
     readonly runId: RunId | null;
     readonly runOrdinal?: number;
     // `run_start` takes the run's unused first slot, ahead of its items, and appends once it is taken.
-    readonly placement?: "append" | "run_start";
+    // `newest_run` puts an item with no run after the items of the newest run that left the queue.
+    readonly placement?: "append" | "run_start" | "newest_run";
     // Keep an existing position even when it lies outside the run's range.
     readonly keepExisting?: boolean;
     readonly moveToEnd?: boolean;
@@ -57,7 +58,10 @@ export function preparePosition(
   const run =
     runOrdinal !== undefined
       ? sql`${runOrdinal}`
-      : sql`(SELECT ordinal FROM orchestration_v2_projection_runs
+      : placement === "newest_run"
+        ? sql`(SELECT MAX(ordinal) FROM orchestration_v2_projection_runs
+    WHERE thread_id = ${threadId} AND status <> 'queued')`
+        : sql`(SELECT ordinal FROM orchestration_v2_projection_runs
     WHERE thread_id = ${threadId} AND run_id = ${runId})`;
   // Fork: a run's items go in the bucket of its ordinal; a queued run that starts after a later
   // run, such as a restart continuation, goes in the newest bucket, and a run that already shows
@@ -150,6 +154,17 @@ export const layer: Layer.Layer<TurnItemPositionStoreV2, never, SqlClient.SqlCli
           keepExisting: item.status === "pending",
           moveToEnd,
           ...(runOrdinal === undefined ? {} : { runOrdinal }),
+          // A request that belongs to no run, its reply, and a failed delivery of that reply are
+          // news. Clients would take a position ahead of the first run for history they have not
+          // loaded, and drop it.
+          ...(item.runId === null &&
+          item.nodeId !== null &&
+          (item.type === "approval_request" ||
+            item.type === "user_input_request" ||
+            item.type === "user_message" ||
+            item.type === "error")
+            ? { placement: "newest_run" as const }
+            : {}),
         }).pipe(Effect.map((ordinal) => (item.ordinal === ordinal ? item : { ...item, ordinal })));
       }),
     });

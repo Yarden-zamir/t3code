@@ -1,5 +1,6 @@
 import { ForkContextMenuHost } from "../components/ForkContextMenuHost";
 import { useBroadcastMode } from "~/hooks/useBroadcastMode";
+import { reportClientError } from "~/lib/clientErrorReporting";
 import { type ServerLifecycleWelcomePayload } from "@t3tools/contracts";
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { setCredentialedSiblingOrigins } from "@t3tools/client-runtime/rpc/siblingCredentials";
@@ -137,6 +138,7 @@ export const Route = createRootRoute({
   },
   component: RootRouteView,
   errorComponent: RootRouteErrorView,
+  onCatch: (error) => reportClientError("router.error", error),
   notFoundComponent: RootRouteNotFoundView,
   head: () => ({
     meta: [{ name: "title", content: APP_DISPLAY_NAME }],

@@ -155,3 +155,37 @@ it("middle-click settles only the targeted sidebar thread when enabled", async (
   );
   expect(router.state.location.pathname).toBe(pathname);
 });
+
+it("a nested side chat in a panel opens its parent as a tab, and the host's side chat has no open action", async () => {
+  await using stack = new AsyncDisposableStack();
+  const { innerWidth, innerHeight } = window;
+  stack.defer(() => page.viewport(innerWidth, innerHeight));
+  const parent = threadWithHistory("nest-parent", 1);
+  const sideChat = { ...threadWithHistory("nest-side", 1), sideChatOf: parent.id };
+  const nested = { ...threadWithHistory("nest-inner", 1), sideChatOf: sideChat.id };
+  const parentRef = scopeThreadRef(ENVIRONMENT_ID, parent.id);
+  using _environment = installFakeEnvironment([parent, sideChat, nested]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  await page.viewport(1400, 900);
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${parent.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await expect.element(page.getByText(`Answer 0 for ${parent.id}.`)).toBeVisible();
+
+  const pane = page.getByTestId("side-thread-pane");
+  await act(() => useRightPanelStore.getState().openThread(parentRef, sideChat.id));
+  await expect.element(pane.getByText(`Answer 0 for ${sideChat.id}.`)).toBeVisible();
+  // Its parent is the panel's host, the view around it.
+  expect(pane.getByRole("button", { name: "Open parent thread" }).elements()).toHaveLength(0);
+
+  await act(() => useRightPanelStore.getState().openThread(parentRef, nested.id));
+  await expect.element(pane.getByText(`Answer 0 for ${nested.id}.`)).toBeVisible();
+  await pane.getByRole("button", { name: "Open parent thread" }).click();
+  await expect.element(pane.getByText(`Answer 0 for ${sideChat.id}.`)).toBeVisible();
+  expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${parent.id}`);
+});

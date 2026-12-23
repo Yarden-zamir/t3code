@@ -114,6 +114,7 @@ import {
   ForkWelcomeTelemetryNotice,
 } from "./ForkWelcomeBackgroundContact";
 import { useDesktopCliCommand } from "../settings/CliCommandSettingsRow";
+import { useTelemetryLockedOffMessage } from "../settings/TelemetrySettings";
 import { TerminalViewport } from "../ThreadTerminalDrawer";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import {
@@ -449,12 +450,15 @@ function WelcomeHeadline({
 
 function TelemetryNotice({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const messages = useMessages();
-  const telemetryOff = managedTelemetryOffMessage(useManagedPolicy(environmentId), messages);
+  const lockedOff = useTelemetryLockedOffMessage();
+  const telemetryOff =
+    managedTelemetryOffMessage(useManagedPolicy(environmentId), messages) ?? lockedOff;
   return (
     <p className="mt-auto pt-12 text-2xs leading-relaxed text-muted-foreground/70">
       {telemetryOff === undefined ? (
         <T>
-          T3 Code collects pseudonymous product usage data to improve the app. To opt out, see the{" "}
+          T3 Code collects pseudonymous product usage data to improve the app. To change the level
+          or turn it off, open Settings. For details, see the{" "}
           <a
             className="underline decoration-current/40 underline-offset-2 hover:text-muted-foreground"
             href={PRIVACY_POLICY_URL}

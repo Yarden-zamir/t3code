@@ -314,6 +314,7 @@ export function forkPartitionThreadList<
     >,
 >(
   input: PartitionThreadListInput<T>,
+  { splitWaiting = true }: { readonly splitWaiting?: boolean } = {},
 ): ThreadListPartition<T> & { readonly waitingThreads: readonly T[] } {
   const isWorking = input.isWorking ?? forkThreadIsWorking;
   const queuedThreadKeys = input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined;
@@ -348,7 +349,9 @@ export function forkPartitionThreadList<
     activeThreads: input.sortActiveBySend
       ? sortWorkingThreadsBySend(partition.activeThreads, forkInboxReturnAt<T>(undefined))
       : partition.activeThreads,
-    workingThreads: partition.workingThreads.filter((thread) => !forkThreadIsWaiting(thread)),
-    waitingThreads: partition.workingThreads.filter(forkThreadIsWaiting),
+    workingThreads: splitWaiting
+      ? partition.workingThreads.filter((thread) => !forkThreadIsWaiting(thread))
+      : partition.workingThreads,
+    waitingThreads: splitWaiting ? partition.workingThreads.filter(forkThreadIsWaiting) : [],
   };
 }

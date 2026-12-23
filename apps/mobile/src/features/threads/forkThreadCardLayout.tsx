@@ -39,7 +39,7 @@ import { getThreadListRowAppearance, selectedThreadRowColors } from "./thread-li
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { ThreadSearchMatchExcerpt } from "./thread-search-match";
 import { RUNTIME_MODE_DETAILS } from "./thread-settings-options";
-import type { ThreadListStatus } from "./threadList";
+import type { ThreadListStatus } from "@t3tools/client-runtime/state/thread-list";
 
 const PLAN_LABELS = { mode: "Plan mode", ready: "Plan ready" } as const;
 

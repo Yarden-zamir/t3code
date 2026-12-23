@@ -155,6 +155,9 @@ const MACHINE_LOCAL_SERVER_SETTINGS = [
   "backgroundNetworkOverrides",
   // The hostname is this machine's own, and the owner sets up its Access bypass for this machine.
   "kitshnMcpOAuthAddress",
+  // Only `server.setTelemetryTier` writes these: it checks policy locks and tells connected hosts.
+  "telemetryTier",
+  "telemetryTierUpdatedAt",
 ] as const satisfies ReadonlyArray<keyof ServerSettings>;
 
 const MACHINE_LOCAL_CLIENT_SETTINGS = [
@@ -168,6 +171,9 @@ const MACHINE_LOCAL_CLIENT_SETTINGS = [
   "voiceMicrophones",
   // Names the environment that reads replies aloud and the model downloaded there.
   "readAloud",
+  // This device's telemetry choice; the client sends it to the hosts it may change itself.
+  "telemetryTier",
+  "telemetryTierUpdatedAt",
 ] as const satisfies ReadonlyArray<keyof ClientSettings>;
 
 // Patch commands of machine-local settings: a shared copy would apply again on every sync.
