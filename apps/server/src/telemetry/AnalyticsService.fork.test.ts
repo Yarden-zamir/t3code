@@ -18,28 +18,14 @@ import * as ServerSettings from "../serverSettings.ts";
 import { getTelemetryIdentity } from "./Identify.ts";
 import * as AnalyticsService from "./AnalyticsService.ts";
 
+// The fork test reads only which events went out.
 const SentBatch = Schema.fromJsonString(
-  Schema.Struct({
-    batch: Schema.Array(
-      Schema.Struct({
-        uuid: Schema.String,
-        event: Schema.String,
-        distinct_id: Schema.String,
-        properties: Schema.Struct({
-          telemetryChannel: Schema.String,
-          installId: Schema.optionalKey(Schema.String),
-          serverOs: Schema.optionalKey(Schema.String),
-          ownerSource: Schema.optionalKey(Schema.String),
-          observedBy: Schema.optionalKey(Schema.String),
-        }),
-      }),
-    ),
-  }),
+  Schema.Struct({ events: Schema.Array(Schema.Struct({ event: Schema.String })) }),
 );
 
 const decodeSentBatch = Schema.decodeEffect(SentBatch);
 
-type SentEvent = (typeof SentBatch.Type)["batch"][number];
+type SentEvent = (typeof SentBatch.Type)["events"][number];
 
 type Respond = (
   request: HttpClientRequest.HttpClientRequest,
@@ -81,6 +67,8 @@ const analyticsLayerWith = (
     ),
     Layer.provide(
       Layer.mergeAll(
+        // Telemetry reads the host environment, so the test's own (CI, DO_NOT_TRACK) stays out.
+        Layer.succeed(HostProcess.Environment, {}),
         Layer.succeed(HostProcess.Platform, "win32"),
         Layer.succeed(HostProcess.Architecture, "x64"),
         Layer.succeed(HttpClient.HttpClient, client),
@@ -116,7 +104,7 @@ const sendFor = (
           const body = yield* decodeSentBatch(new TextDecoder().decode(request.body.body)).pipe(
             Effect.orDie,
           );
-          batches.push(body.batch);
+          batches.push(body.events);
         }
         return yield* respond(request);
       }),
@@ -142,13 +130,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
           respondWithStatus(204),
           Effect.gen(function* () {
             const analytics = yield* AnalyticsService.AnalyticsService;
-            yield* analytics.record("test.blocked");
+            // Only cataloged events leave the host, so both use one and the count tells them apart.
+            yield* analytics.record("feature.used", { feature: "terminal.open" });
             yield* analytics.flush;
             const settings = yield* ServerSettings.ServerSettingsService;
             yield* settings
               .updateSettings({ backgroundNetworkOverrides: { telemetry: "allow" } })
               .pipe(Effect.orDie);
-            yield* analytics.record("test.allowed");
+            yield* analytics.record("feature.used", { feature: "terminal.open" });
             yield* analytics.flush;
           }),
           undefined,
@@ -157,7 +146,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
         );
         assert.deepEqual(
           batches.flat().map((event) => event.event),
-          ["test.allowed"],
+          ["feature.used"],
         );
       }),
   );

@@ -430,9 +430,9 @@ describe("Fork spec: side chats in side chats", () => {
       },
       wrapProjectionStore: (store) => ({
         ...store,
-        getHandoffItems: (threadId, runIds) => {
+        getBoundedHandoffItems: (threadId, runIds) => {
           if (counting) reads.set(threadId, (reads.get(threadId) ?? 0) + 1);
-          return store.getHandoffItems(threadId, runIds);
+          return store.getBoundedHandoffItems(threadId, runIds);
         },
       }),
     });
