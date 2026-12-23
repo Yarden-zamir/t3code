@@ -8,6 +8,7 @@ import {
   extractImages,
   withReleaseImages,
   type ForkChange,
+  type UpstreamChange,
   renderNotes,
   groupDailyChanges,
   withPullRequestBreaking,
@@ -186,20 +187,25 @@ const pullRequest = (number: number, images = 0): ForkChange => ({
 
 const forkOnly = (fork: ReadonlyArray<ForkChange>) => ({ fork, upstream: [], integration: [] });
 const emptySection = { clusters: [] };
+const range = { from: "v1", to: "v2" };
 
 it("renders clusters in plan order, highlights first and their changes folded", () => {
-  const notes = renderNotes(forkOnly([pullRequest(1), pullRequest(2, 1), pullRequest(3)]), {
-    intro: "Intro.",
-    fork: {
-      highlights: 1,
-      clusters: [
-        { name: "Big", sentence: "It matters.", changes: ["#2", "#1"] },
-        { name: "Small", sentence: "It helps.", changes: ["#3"] },
-      ],
+  const notes = renderNotes(
+    forkOnly([pullRequest(1), pullRequest(2, 1), pullRequest(3)]),
+    {
+      intro: "Intro.",
+      fork: {
+        highlights: 1,
+        clusters: [
+          { name: "Big", sentence: "It matters.", changes: ["#2", "#1"] },
+          { name: "Small", sentence: "It helps.", changes: ["#3"] },
+        ],
+      },
+      upstream: emptySection,
+      integration: emptySection,
     },
-    upstream: emptySection,
-    integration: emptySection,
-  });
+    range,
+  );
   const [highlights = "", full = ""] = notes.split("## Full changelog");
   assert.isTrue(highlights.includes("- **Big** ([#2]"));
   assert.isFalse(highlights.includes("**Small**"));
@@ -213,17 +219,21 @@ it("renders clusters in plan order, highlights first and their changes folded", 
 it("names every unknown, repeated and missing ref of a plan", () => {
   assert.throws(
     () =>
-      renderNotes(forkOnly([pullRequest(1), pullRequest(2), pullRequest(3)]), {
-        intro: "",
-        fork: {
-          clusters: [
-            { name: "A", sentence: "", changes: ["#1", "#9"] },
-            { name: "B", sentence: "", changes: ["#1"] },
-          ],
+      renderNotes(
+        forkOnly([pullRequest(1), pullRequest(2), pullRequest(3)]),
+        {
+          intro: "",
+          fork: {
+            clusters: [
+              { name: "A", sentence: "", changes: ["#1", "#9"] },
+              { name: "B", sentence: "", changes: ["#1"] },
+            ],
+          },
+          upstream: emptySection,
+          integration: emptySection,
         },
-        upstream: emptySection,
-        integration: emptySection,
-      }),
+        range,
+      ),
     /"#9" names no change[\s\S]*"#1" is in more than one cluster[\s\S]*"#2"[\s\S]*"#3"/,
   );
 });
@@ -242,11 +252,53 @@ it("drops the screenshots of the last clusters first when the notes are too big"
     upstream: emptySection,
     integration: emptySection,
   };
-  const full = renderNotes(changes, plan);
-  const trimmed = renderNotes(changes, plan, full.length - 1);
+  const full = renderNotes(changes, plan, range);
+  const trimmed = renderNotes(changes, plan, range, full.length - 1);
   assert.isTrue(trimmed.includes("assets/1-0"));
   assert.isFalse(trimmed.includes("assets/2-0"));
-  assert.throws(() => renderNotes(changes, plan, 10), /over the budget/);
+  assert.throws(() => renderNotes(changes, plan, range, 10), /over the budget/);
+});
+
+it("shortens the largest upstream clusters when the notes are still too big", () => {
+  const upstream = Array.from({ length: 12 }, (_, index): UpstreamChange => ({
+    sha: `${index}`.padStart(7, "a"),
+    url: `https://github.com/pingdotgg/t3code/commit/${index}`,
+    pullRequest: null,
+    title: `fix: upstream ${index}`,
+    author: "Julius",
+    images: [],
+    breaking: false,
+    breakingNote: null,
+  }));
+  const refs = upstream.map((change) => change.sha);
+  const changes = { fork: [pullRequest(1), pullRequest(2)], upstream, integration: [] };
+  const plan = {
+    intro: "",
+    fork: { clusters: [{ name: "Fork", sentence: "", changes: ["#1", "#2"] }] },
+    upstream: {
+      clusters: [
+        { name: "Large", sentence: "", changes: refs.slice(0, 10) },
+        { name: "Small", sentence: "", changes: refs.slice(10) },
+      ],
+    },
+    integration: emptySection,
+  };
+  const full = renderNotes(changes, plan, range);
+  assert.isFalse(full.includes("comparison"));
+
+  const budget = full.length - 200;
+  const short = renderNotes(changes, plan, range, budget);
+  assert.isAtMost(short.length, budget);
+  assert.isTrue(short.includes("Upstream changes and additions (12 changes)"));
+  assert.isTrue(short.includes("<summary>10 changes</summary>"));
+  // Only the large cluster gives up entries, its last ones first.
+  const hidden = upstream.filter((change) => !short.includes(change.title));
+  assert.isAbove(hidden.length, 0);
+  assert.deepStrictEqual(hidden, upstream.slice(10 - hidden.length, 10));
+  const compareUrl = "https://github.com/Yarden-zamir/t3code/compare/v1...v2";
+  assert.isTrue(short.includes(`  - ${hidden.length} more in the [comparison](${compareUrl})`));
+  assert.isTrue(short.includes("`git log v1..v2`"));
+  assert.isTrue(short.includes("feat: change 1") && short.includes("feat: change 2"));
 });
 
 it("shows only the images that the plan picks, and fails for an image of another change", () => {
@@ -262,18 +314,22 @@ it("shows only the images that the plan picks, and fails for an image of another
     upstream: emptySection,
     integration: emptySection,
   });
-  const notes = renderNotes(changes, plan(["https://github.com/user-attachments/assets/2-1"]));
+  const notes = renderNotes(
+    changes,
+    plan(["https://github.com/user-attachments/assets/2-1"]),
+    range,
+  );
   const picked = notes.split("**Other**")[0] ?? "";
   // A follow-up change can give the image. The other images of the cluster stay out.
   assert.isTrue(picked.includes("assets/2-1"));
   assert.isFalse(["assets/1-0", "assets/1-1", "assets/2-0"].some((url) => notes.includes(url)));
 
-  const none = renderNotes(changes, plan([]));
+  const none = renderNotes(changes, plan([]), range);
   assert.isFalse(none.includes("assets/1-0") || none.includes("assets/2-1"));
   assert.isTrue(none.includes("assets/3-0"));
 
   assert.throws(
-    () => renderNotes(changes, plan(["https://github.com/user-attachments/assets/3-0"])),
+    () => renderNotes(changes, plan(["https://github.com/user-attachments/assets/3-0"]), range),
     /"Picked" names an image that none of its changes has/,
   );
 });
@@ -369,6 +425,7 @@ it("puts breaking changes at the top and fails when one has no line", () => {
   const notes = renderNotes(
     changes,
     plan([{ section: "fork", change: "#7", line: "Key renamed. Update every machine." }]),
+    range,
   );
   assert.isTrue(notes.startsWith("## ⚠️ Breaking changes"));
   assert.isTrue(notes.indexOf("Key renamed. Update every machine.") < notes.indexOf("Intro."));
@@ -377,11 +434,12 @@ it("puts breaking changes at the top and fails when one has no line", () => {
   assert.isTrue(aboveFull.trimEnd().split("\n").at(-1)!.startsWith("⚠️ Breaking changes: [#7]"));
 
   assert.throws(
-    () => renderNotes(changes, plan([])),
+    () => renderNotes(changes, plan([]), range),
     /"#7" \(feat: change 7\) is breaking and has no line/,
   );
   assert.throws(
-    () => renderNotes(changes, plan([{ section: "fork", change: "#1", line: "Not breaking." }])),
+    () =>
+      renderNotes(changes, plan([{ section: "fork", change: "#1", line: "Not breaking." }]), range),
     /"#1" names no breaking change/,
   );
 });

@@ -718,13 +718,19 @@ function clusterScreenshots(cluster: Cluster): string[] {
 const indentLines = (lines: ReadonlyArray<string>, indent: string) =>
   lines.map((line) => (line === "" ? line : `${indent}${line}`));
 
-/** A cluster line, with its changes in a collapsed block below it. */
-function renderCluster(cluster: Cluster, withoutImages: ReadonlySet<NoteEntry>): string[] {
+/** A cluster line, with its changes in a collapsed block below it. Lists at most `limit` changes. */
+function renderCluster(
+  cluster: Cluster,
+  withoutImages: ReadonlySet<NoteEntry>,
+  limit: number,
+  compareUrl: string,
+): string[] {
   const count = cluster.entries.length;
+  const listed = cluster.entries.slice(0, limit);
   const { picked } = cluster;
   const hasImages =
     picked === undefined
-      ? cluster.entries.some((entry) => entry.images.length > 0 && !withoutImages.has(entry))
+      ? listed.some((entry) => entry.images.length > 0 && !withoutImages.has(entry))
       : picked.length > 0;
   return [
     clusterHead(cluster),
@@ -734,13 +740,16 @@ function renderCluster(cluster: Cluster, withoutImages: ReadonlySet<NoteEntry>):
     ...(picked === undefined || picked.length === 0
       ? []
       : [...imageLines(picked, cluster.entries[0]?.url ?? "", "  "), ""]),
-    ...cluster.entries.flatMap((entry) => [
+    ...listed.flatMap((entry) => [
       `  - ${entry.link} ${entry.title}`,
       ...indentLines(entry.children, "    "),
       ...(picked !== undefined || withoutImages.has(entry)
         ? []
         : renderScreenshots(entry.images, entry.url, "    ")),
     ]),
+    ...(listed.length < count
+      ? [`  - ${count - listed.length} more in the [comparison](${compareUrl})`]
+      : []),
     "  </details>",
   ];
 }
@@ -792,16 +801,18 @@ const SECTIONS = [
 ] as const;
 
 /**
- * The release notes: section highlights first, then "## Full changelog" with each cluster folded.
  * The desktop update popover reads only the lines above "Full changelog" and drops `<details>`.
- * Over the size budget, the last clusters without picked images lose their screenshots first.
- * The breaking changes always stay.
+ * Over the budget, the last clusters without picked images lose their screenshots, then the largest
+ * upstream clusters list fewer changes. Highlights, breaking and fork changes and counts stay.
  */
 export function renderNotes(
   changes: DailyChanges,
   plan: NotesPlan,
+  /** The refs that the release spans. */
+  range: { readonly from: string; readonly to: string },
   budget: number = NOTES_BUDGET,
 ): string {
+  const compareUrl = `https://github.com/${FORK_REPOSITORY}/compare/${range.from}...${range.to}`;
   const entries = {
     fork: changes.fork.map(forkEntry),
     upstream: changes.upstream.map(upstreamEntry),
@@ -832,7 +843,8 @@ export function renderNotes(
           `⚠️ Breaking changes: ${breaking.map(({ entry }) => entry.link).join(", ")}. Read "Breaking changes" at the top before you update.`,
         ];
 
-  const render = (withoutImages: ReadonlySet<NoteEntry>) => {
+  const largestUpstream = Math.max(0, ...clusters.upstream.map(({ entries }) => entries.length));
+  const render = (withoutImages: ReadonlySet<NoteEntry>, upstreamLimit = largestUpstream) => {
     const highlights = SECTIONS.map(([key, title]) => {
       const shown = clusters[key].slice(0, plan[key].highlights ?? DEFAULT_HIGHLIGHTS);
       return [
@@ -849,7 +861,14 @@ export function renderNotes(
         `### ${title} (${count} ${count === 1 ? "change" : "changes"})`,
         "",
         ...(clusters[key].length > 0
-          ? clusters[key].flatMap((cluster) => renderCluster(cluster, withoutImages))
+          ? clusters[key].flatMap((cluster) =>
+              renderCluster(
+                cluster,
+                withoutImages,
+                key === "upstream" ? upstreamLimit : cluster.entries.length,
+                compareUrl,
+              ),
+            )
           : ["- None."]),
       ].join("\n");
     });
@@ -861,6 +880,11 @@ export function renderNotes(
       "## Full changelog",
       ...(withoutImages.size > 0
         ? ["The last groups leave out their screenshots, because a release has a size limit."]
+        : []),
+      ...(upstreamLimit < largestUpstream
+        ? [
+            `The largest upstream groups do not list all their changes, because a release has a size limit. Find the rest in the [comparison](${compareUrl}). If GitHub cuts it off, \`git log ${range.from}..${range.to}\` lists everything.`,
+          ]
         : []),
       ...full,
     ].join("\n\n")}\n`;
@@ -877,6 +901,9 @@ export function renderNotes(
     if (text.length <= budget) return text;
     withoutImages.add(entry);
     text = render(withoutImages);
+  }
+  for (let limit = largestUpstream - 1; limit >= 0 && text.length > budget; limit -= 1) {
+    text = render(withoutImages, limit);
   }
   if (text.length > budget) {
     throw new Error(`The notes have ${text.length} characters, over the budget of ${budget}.`);
@@ -1214,7 +1241,8 @@ function main(args: ReadonlyArray<string>): void {
   const planFile = readFlag(args, "--notes");
   if (planFile !== undefined) {
     const plan = decodeNotesPlan(JSON.parse(NodeFS.readFileSync(planFile, "utf8")));
-    process.stdout.write(renderNotes(grouped, plan));
+    const range = { from: since.tag ?? since.sha, to: nightly.release.tag_name };
+    process.stdout.write(renderNotes(grouped, plan, range));
     return;
   }
   const data = {
