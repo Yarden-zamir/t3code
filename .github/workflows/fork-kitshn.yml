@@ -3,7 +3,11 @@ name: kitshn
 on:
   push:
     branches: [main]
-    paths: [kitshn.recipe.ts, scripts/apk-mirror/**, .github/workflows/fork-kitshn.yml]
+    paths:
+      - kitshn.recipe.ts
+      - scripts/apk-mirror/**
+      - scripts/fork-ci-macos-checkout.sh
+      - .github/workflows/fork-kitshn.yml
   workflow_dispatch:
 permissions:
   contents: read

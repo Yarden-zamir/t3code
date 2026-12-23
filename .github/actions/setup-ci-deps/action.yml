@@ -1,6 +1,10 @@
 name: Setup CI dependencies
 description: Install Vite+ and the workspace dependencies from cache.
 inputs:
+  cache:
+    description: Set to "false" to skip all cache reads and writes
+    required: false
+    default: "true"
   task-cache-read-token:
     description: Read-only credential for the private maintainer task cache
     required: false
@@ -36,7 +40,7 @@ runs:
     # Pinned because release-desktop.yml signs builds with this action in the job.
     - name: Restore Vite+
       id: vp_cache
-      if: steps.vp.outputs.version != ''
+      if: inputs.cache == 'true' && steps.vp.outputs.version != ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.vite-plus
@@ -68,12 +72,12 @@ runs:
 
     # vp downloads pnpm on first use, which would otherwise be after the save.
     - name: Fetch pnpm
-      if: steps.vp.outputs.version != '' && steps.vp_cache.outputs.cache-hit != 'true'
+      if: inputs.cache == 'true' && steps.vp.outputs.version != '' && steps.vp_cache.outputs.cache-hit != 'true'
       shell: bash
       run: vp pm cache dir
 
     - name: Save Vite+
-      if: steps.vp.outputs.version != '' && steps.vp_cache.outputs.cache-hit != 'true'
+      if: inputs.cache == 'true' && steps.vp.outputs.version != '' && steps.vp_cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.vite-plus
@@ -83,7 +87,7 @@ runs:
     # one, become every job's store. Each set of install args gets its own.
     - name: Resolve pnpm store
       id: pnpm_store
-      if: inputs.install == 'true'
+      if: inputs.cache == 'true' && inputs.install == 'true'
       shell: bash
       env:
         INSTALL_ARGS: ${{ inputs.install-args }}
@@ -106,7 +110,7 @@ runs:
     # against 9s plus an 11s restore.
     - name: Restore pnpm store
       id: pnpm_cache
-      if: inputs.install == 'true'
+      if: inputs.cache == 'true' && inputs.install == 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.pnpm_store.outputs.path }}
@@ -120,7 +124,7 @@ runs:
     # a cached record skips fetching registry metadata for every package.
     - name: Restore lockfile verification
       id: pnpm_verified
-      if: inputs.install == 'true'
+      if: inputs.cache == 'true' && inputs.install == 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.pnpm_store.outputs.verified }}
@@ -135,7 +139,7 @@ runs:
       run: vp install $INSTALL_ARGS
 
     - name: Save lockfile verification
-      if: inputs.install == 'true' && steps.pnpm_verified.outputs.cache-hit != 'true'
+      if: inputs.cache == 'true' && inputs.install == 'true' && steps.pnpm_verified.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.pnpm_store.outputs.verified }}
@@ -148,7 +152,7 @@ runs:
     # compress the store for nothing; all but one pass save-pnpm-store: false.
     - name: Save pnpm store
       if: >-
-        inputs.install == 'true' && inputs.save-pnpm-store == 'true' &&
+        inputs.cache == 'true' && inputs.install == 'true' && inputs.save-pnpm-store == 'true' &&
         (github.event_name != 'pull_request' || github.base_ref == github.event.repository.default_branch) &&
         steps.pnpm_cache.outputs.cache-hit != 'true' &&
         (steps.pnpm_store.outputs.namespace == 'full' ||
@@ -160,7 +164,7 @@ runs:
 
     - name: Enable shared task cache
       if: >-
-        github.repository == 'pingdotgg/t3code' &&
+        inputs.cache == 'true' && github.repository == 'pingdotgg/t3code' &&
         (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
         hashFiles('.task-cache.json') != '' &&
         inputs.task-cache-read-token != ''
