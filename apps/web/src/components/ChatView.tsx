@@ -3025,10 +3025,12 @@ export default function ChatView(props: ChatViewProps) {
     const isSource = origin.kind === "fork" || origin.kind === "launched";
     const title =
       originTitle || origin.title?.trim() || (isSource ? gt`Source thread` : gt`Parent thread`);
-    // Embedded, the parent is the view around it.
+    const panelHostRef = parentPanel?.hostRef ?? null;
+    // Embedded in its parent's panel, the parent is the view around it.
     const showsOrigin =
-      (embedded && origin.kind === "side-chat") ||
-      (parentPanel !== undefined && scopedThreadKey(parentPanel.hostRef) === scopedThreadKey(ref));
+      panelHostRef !== null && scopedThreadKey(panelHostRef) === scopedThreadKey(ref);
+    // Fork: a side chat of a side chat opens its parent as another tab of the same panel.
+    const openInPanel = origin.kind === "side-chat" ? panelHostRef : null;
     return {
       kind: origin.kind,
       title,
@@ -3044,7 +3046,10 @@ export default function ChatView(props: ChatViewProps) {
       ...(showsOrigin
         ? {}
         : {
-            open: (): void => void onOpenRelatedThreadStable(ref.threadId, ref.environmentId),
+            open: (): void =>
+              openInPanel === null
+                ? void onOpenRelatedThreadStable(ref.threadId, ref.environmentId)
+                : useRightPanelStore.getState().openThread(openInPanel, ref.threadId),
           }),
     };
   })();
