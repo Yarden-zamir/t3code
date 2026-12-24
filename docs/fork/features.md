@@ -351,6 +351,9 @@ At a usage limit, a thread continues on another provider instance of its group: 
   - An instance whose sign-in state is unknown is not used. Revisit when a provider that cannot report it is worth a group.
   - After a server crash during a switch, the queue of the thread waits for you, as after any crash of a turn that starts.
   - With "Snooze until limits reset" on, a snooze that you set in the seconds before the limit sets its own is replaced by that one, so it does not hold the switch.
+  - After "Snooze until reset" and then "Wake now", the thread no longer switches by itself. It waits as it does without this setting.
+  - A scheduled run can show the limit for a moment when you turn the setting off while it switches. A failed scheduled run can go on later when you delete its task and the server restarts.
+  - Instances that name a reset time and instances that name none can together stretch the 24 hours. A reset time that lies days in the past stops the switch.
 
 ### Background work details
 
