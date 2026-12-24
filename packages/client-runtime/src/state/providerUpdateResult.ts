@@ -73,7 +73,8 @@ const sessionsOf = (environmentId: EnvironmentId) =>
         { onRemoved: Stream.succeed(Option.none()) },
       ),
     ),
-  );
+    // An environment that is already gone emits nothing, so start as disconnected.
+  ).pipe(Stream.prepend([Option.none<RpcSession>()]));
 
 const isUnfinished = (state: ServerProviderUpdateState) =>
   state.status === "queued" || state.status === "running";

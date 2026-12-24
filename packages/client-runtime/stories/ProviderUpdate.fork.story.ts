@@ -62,6 +62,7 @@ const updateStory = (
     readonly replaceConnection: (
       state: ServerProviderUpdateState,
     ) => Effect.Effect<void, ClientStoryStepError, Scope.Scope>;
+    readonly removeEnvironment: Effect.Effect<void>;
     readonly drop: Effect.Effect<void, ClientStoryStepError>;
     readonly reconnect: Effect.Effect<void, ClientStoryStepError>;
     readonly awaitWait: (seconds: number) => Effect.Effect<void>;
@@ -118,6 +119,7 @@ const updateStory = (
         };
         yield* body({
           setProviders,
+          removeEnvironment: state.registry().remove(host.environmentId).pipe(Effect.orDie),
           publish: (next) => {
             setProviders(next);
             server.pushServerConfig({
@@ -297,6 +299,17 @@ describe("Provider update over a lost connection", () => {
         yield* update.awaitWait(120);
         yield* TestClock.adjust("2 minutes");
         expect(isInterrupted(yield* update.result)).toBe(false);
+      }),
+    ),
+  );
+
+  it.effect("gives up when the user removes the environment during the update", () =>
+    updateStory("removed", (update) =>
+      Effect.gen(function* () {
+        yield* update.removeEnvironment;
+        yield* update.awaitWait(120);
+        yield* TestClock.adjust("2 minutes");
+        expectUnknown(yield* update.result);
       }),
     ),
   );
