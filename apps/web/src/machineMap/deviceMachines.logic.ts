@@ -79,12 +79,15 @@ export const LIST_EVENT_GAP_MS = 30_000;
 /** The longest wait before a machine that failed to pair is tried again. */
 export const PAIR_RETRY_MAX_MS = 2 * LIST_INTERVAL_MS;
 
+/** The wait after a pairing that did not reach the machine, doubled per failure. */
+export const PAIR_RETRY_MIN_MS = 30_000;
+
 /** `event`: the window became visible or got focus. `tick`: the timer. */
 export type DeviceSyncTrigger = "event" | "tick";
 
 /**
- * Decides if one sync trigger reads the machine list and retries the waiting pairings. A hidden
- * window and a sync in flight do nothing. A sync that came due while hidden runs on the next event.
+ * Decides if one sync trigger reads the machine list. A hidden window and a read in flight do
+ * nothing. A read that came due while hidden runs on the next event.
  */
 export function deviceSyncStep(input: {
   readonly trigger: DeviceSyncTrigger;
@@ -99,30 +102,66 @@ export function deviceSyncStep(input: {
   return due ? "sync" : "none";
 }
 
-/** The pairing failures of one machine in a row, and the sync time of the last one. */
-export interface PairFailure {
+/**
+ * The last pairing of one machine. `refused`: the machine or kitshn said no. `failed`: no answer
+ * from the machine, or it was not ready. `count`: the attempts in a row with this outcome.
+ */
+export interface PairAttempt {
+  readonly outcome: "paired" | "refused" | "failed";
   readonly count: number;
   readonly atMs: number;
 }
 
-/** The wait after `count` failures: never less than the list interval, at most 10 minutes. */
-const pairRetryDelayMs = (count: number): number =>
-  Math.min(LIST_INTERVAL_MS * 2 ** Math.max(count - 1, 0), PAIR_RETRY_MAX_MS);
+export function nextPairAttempt(
+  previous: PairAttempt | undefined,
+  outcome: PairAttempt["outcome"],
+  atMs: number,
+): PairAttempt {
+  return { outcome, count: previous?.outcome === outcome ? previous.count + 1 : 1, atMs };
+}
+
+/** A session refused again right after a pairing waits too, so the two never loop. */
+function pairDelayMs({ outcome, count }: PairAttempt): number {
+  if (outcome === "paired") return LIST_INTERVAL_MS;
+  const firstMs = outcome === "refused" ? LIST_INTERVAL_MS : PAIR_RETRY_MIN_MS;
+  return Math.min(firstMs * 2 ** (count - 1), PAIR_RETRY_MAX_MS);
+}
 
 /**
- * The waiting machines that a sync pairs now. Each pairing reaches the site of the machine, a
- * kitshn Worker route. So a machine that the list shows offline is not tried, and a failed one
- * waits `pairRetryDelayMs`. A machine with no failure, for example after a join, pairs now.
+ * The waiting machines to pair now. Each pairing reaches the site of the machine, a kitshn Worker
+ * route. So a machine that the list shows offline is not tried, and one that was tried waits
+ * `pairDelayMs`. A machine that was never tried, for example after a join, pairs now.
  */
 export function pairsDue(input: {
   readonly waiting: ReadonlyArray<string>;
   readonly offline: ReadonlySet<string>;
-  readonly failures: ReadonlyMap<string, PairFailure>;
+  readonly attempts: ReadonlyMap<string, PairAttempt>;
   readonly nowMs: number;
 }): ReadonlyArray<string> {
   return input.waiting.filter((origin) => {
     if (input.offline.has(origin)) return false;
-    const failure = input.failures.get(origin);
-    return failure === undefined || input.nowMs - failure.atMs >= pairRetryDelayMs(failure.count);
+    const attempt = input.attempts.get(origin);
+    return attempt === undefined || input.nowMs - attempt.atMs >= pairDelayMs(attempt);
   });
+}
+
+/**
+ * What still counts when a machine refuses a session. The refusal proves that the machine answers,
+ * so earlier failures to reach it do not. Neither does a pairing whose session had time to expire.
+ */
+export function attemptAfterRefusal(
+  attempt: PairAttempt | undefined,
+  nowMs: number,
+): PairAttempt | undefined {
+  if (attempt?.outcome === "failed") return undefined;
+  const expired = attempt?.outcome === "paired" && nowMs - attempt.atMs >= LIST_INTERVAL_MS;
+  return expired ? undefined : attempt;
+}
+
+/** After this many pairings without an answer, the app shows the failure itself. */
+const SIGN_IN_TRIES = 3;
+
+/** True while a pairing can still fix a refused session, so the refusal is not final. */
+export function signsInAgain(attempt: PairAttempt | undefined): boolean {
+  return attempt === undefined || (attempt.outcome === "failed" && attempt.count < SIGN_IN_TRIES);
 }

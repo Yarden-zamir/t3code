@@ -64,8 +64,10 @@ export async function issueMachinePairingCredential(origin: string): Promise<str
     const refused =
       response.status === 401 || response.status === 403 || isCloudflareAccessChallenged(origin);
     if (response.ok && !refused) return decodePairingCredential(await response.json()).credential;
+    // Right after sleep, the machine or its tunnel answers 5xx until kitshn is back.
+    const notReady = response.status >= 500;
     const delay = PAIRING_RETRY_DELAYS_MS[attempt];
-    if (refused && delay !== undefined) {
+    if ((refused || notReady) && delay !== undefined) {
       await new Promise((resolve) => setTimeout(resolve, delay));
       continue;
     }
@@ -73,7 +75,9 @@ export async function issueMachinePairingCredential(origin: string): Promise<str
     throw new Error(
       refused
         ? `The machine refused this phone (${status}). Cloudflare Access may not accept the new token yet, or the machine runs a version without app invites; update it, then use a new invite.`
-        : `The machine refused this phone (${response.status}).`,
+        : notReady
+          ? `The machine is not ready yet (${response.status}).`
+          : `The machine refused this phone (${response.status}).`,
     );
   }
 }

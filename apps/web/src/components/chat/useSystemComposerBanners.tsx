@@ -35,6 +35,7 @@ import {
 } from "../ServerUpdateAction";
 import { useAutoBalanceUpdateBanner } from "./useAutoBalanceUpdateBanner";
 import { reconnectWarningDelayMs } from "./forkReconnectWarningGrace";
+import { useSignsInAgain } from "../../machineMap/deviceSignIn";
 import { useClientSettings } from "../../hooks/useSettings";
 import { ComposerServerUpdateIcon } from "./ComposerServerUpdateStatus";
 import {
@@ -87,7 +88,9 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
     reportFailure: false,
   });
   const activeEnvironmentConnectionPhase = activeEnvironment?.connection.phase ?? "available";
+  const signsInAgain = useSignsInAgain(activeEnvironment);
   const activeReconnectingEnvironmentId =
+    signsInAgain ||
     activeEnvironmentConnectionPhase === "connecting" ||
     activeEnvironmentConnectionPhase === "reconnecting"
       ? (activeEnvironment?.environmentId ?? null)
@@ -200,7 +203,8 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
       ) : undefined;
     const environmentReconnecting =
       unavailableConnection !== null &&
-      (unavailableConnection.phase === "connecting" ||
+      (signsInAgain ||
+        unavailableConnection.phase === "connecting" ||
         unavailableConnection.phase === "reconnecting");
     const awaitingApproval = unavailableConnection?.awaitingApproval === true;
     const signInMissing = unavailableConnection?.signInMissing === true;
@@ -215,7 +219,7 @@ export function useSystemComposerBanners(input: SystemComposerBannersInput) {
     if (showUnavailableBanner) {
       items.push({
         id: `environment-unavailable:${activeEnvironmentUnavailableState.environmentId}`,
-        variant: unavailableConnection.phase === "error" ? "error" : "warning",
+        variant: unavailableConnection.phase === "error" && !signsInAgain ? "error" : "warning",
         group: "environment",
         icon: <WifiOffIcon />,
         title: awaitingApproval
