@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
+import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as TestClock from "effect/testing/TestClock";
@@ -40,6 +41,10 @@ const codex = (state?: ServerProviderUpdateState) => [
 const isInterrupted = (exit: Exit.Exit<unknown, unknown>) =>
   Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause);
 
+const expectUnknown = (exit: Exit.Exit<unknown, unknown>) => {
+  expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toMatchObject({ outcomeUnknown: true });
+};
+
 const OLD_SUCCESS = updateState("succeeded", at(1), at(2));
 const RUNNING = updateState("running", at(4), null, "Running npm install");
 
@@ -51,18 +56,24 @@ const updateStory = (
     readonly setProviders: (state?: ServerProviderUpdateState) => void;
     readonly publish: (state?: ServerProviderUpdateState) => void;
     readonly awaitClientSees: (status: ServerProviderUpdateState["status"]) => Effect.Effect<void>;
+    readonly awaitClientSeesFinish: (finishedAt: string) => Effect.Effect<void>;
     readonly stayAway: () => void;
+    /** Replaces the supervisor while the cache holds `state`, as an edited connection does. */
+    readonly replaceConnection: (
+      state: ServerProviderUpdateState,
+    ) => Effect.Effect<void, ClientStoryStepError, Scope.Scope>;
     readonly drop: Effect.Effect<void, ClientStoryStepError>;
     readonly reconnect: Effect.Effect<void, ClientStoryStepError>;
     readonly awaitWait: (seconds: number) => Effect.Effect<void>;
     readonly interrupt: Effect.Effect<void>;
     readonly result: Effect.Effect<Exit.Exit<unknown, unknown>>;
     readonly settled: () => boolean;
-  }) => Effect.Effect<void, ClientStoryStepError>,
+  }) => Effect.Effect<void, ClientStoryStepError, Scope.Scope>,
+  before: ServerProviderUpdateState = OLD_SUCCESS,
 ) => {
   const host = Story.Server.host(`env-provider-update-${name}`, {
     label: "Build box",
-    serverConfig: { providers: codex(OLD_SUCCESS) },
+    serverConfig: { providers: codex(before) },
   });
   return Story.make({ name, hosts: [host] })(
     Story.Client.registerBearer(host),
@@ -121,8 +132,21 @@ const updateStory = (
               config,
               (value) => value?.providers[0]?.updateState?.status === status,
             ).pipe(Effect.asVoid),
+          awaitClientSeesFinish: (finishedAt) =>
+            awaitAtom(
+              registry,
+              config,
+              (value) => value?.providers[0]?.updateState?.finishedAt === finishedAt,
+            ).pipe(Effect.asVoid),
           stayAway: () => {
             server.endpointBehavior().failSocketOpen = true;
+          },
+          replaceConnection: (cached) => {
+            const cache = state.storage.serverConfigCache;
+            cache.set(host.environmentId, { ...server.serverConfig, providers: codex(cached) });
+            // The closing config state saves what it last held.
+            cache.set = () => cache;
+            return Story.Client.registerBearer(host, { label: "Renamed box" }).run(state);
           },
           drop: Effect.sync(() => server.dropSockets({ code: 1006 })).pipe(
             Effect.andThen(
@@ -135,6 +159,8 @@ const updateStory = (
             Stream.fromQueue(sleeps).pipe(
               Stream.filter((started) => started === seconds),
               Stream.runHead,
+              // An update that settled too early fails the test on its result, not on a timeout.
+              Effect.raceFirst(Fiber.await(running)),
               Effect.asVoid,
             ),
           interrupt: Fiber.interrupt(running),
@@ -198,6 +224,49 @@ describe("Provider update over a lost connection", () => {
           message:
             "The connection to Build box was lost during the update, and its result is unknown. Check the provider version before you update again.",
         });
+      }),
+    ),
+  );
+
+  it.effect("never takes the result of an update that was queued before this one", () =>
+    updateStory(
+      "queued-before",
+      (update) =>
+        Effect.gen(function* () {
+          update.setProviders(updateState("succeeded", at(4), at(5)));
+          yield* update.reconnect;
+          yield* update.awaitWait(15);
+          yield* TestClock.adjust("15 seconds");
+          expectUnknown(yield* update.result);
+        }),
+      { ...RUNNING, status: "queued", startedAt: null },
+    ),
+  );
+
+  it.effect("never takes the result of an update that replaced this one", () =>
+    updateStory("replaced", (update) =>
+      Effect.gen(function* () {
+        update.publish(RUNNING);
+        yield* update.awaitClientSees("running");
+        update.setProviders(updateState("succeeded", at(6), at(7)));
+        yield* update.reconnect;
+        yield* update.awaitWait(15);
+        yield* TestClock.adjust("15 seconds");
+        expectUnknown(yield* update.result);
+      }),
+    ),
+  );
+
+  it.effect("never takes a cached result while the server is away", () =>
+    updateStory("cached", (update) =>
+      Effect.gen(function* () {
+        update.stayAway();
+        yield* update.drop;
+        yield* update.awaitWait(120);
+        yield* update.replaceConnection(updateState("succeeded", at(0), at(0)));
+        yield* update.awaitClientSeesFinish(at(0));
+        yield* TestClock.adjust("2 minutes");
+        expectUnknown(yield* update.result);
       }),
     ),
   );

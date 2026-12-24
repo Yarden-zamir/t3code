@@ -1966,8 +1966,7 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:update-provider",
       tag: WS_METHODS.serverUpdateProvider,
       // Fork: a lost connection does not end the update on the server.
-      execute: (input, registry, environmentId) =>
-        updateProviderAndAwaitResult(input, registry, configValueAtom(environmentId)),
+      execute: (input) => updateProviderAndAwaitResult(input),
     }),
     updateServer,
     stageServerUpdate: createEnvironmentRpcCommand(runtime, {
