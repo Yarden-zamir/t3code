@@ -27,6 +27,7 @@ import * as EventSink from "../../src/orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../../src/orchestration-v2/Orchestrator.ts";
 import * as ProviderAdapterRegistry from "../../src/orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ProviderRuntimeRecoveryService from "../../src/orchestration-v2/ProviderRuntimeRecoveryService.ts";
+import * as ServerSettings from "../../src/serverSettings.ts";
 import * as ProviderReplayHarness from "../ProviderReplayHarness.ts";
 import * as Calls from "./Calls.ts";
 import type { StoryExtension } from "./StoryExtension.ts";
@@ -106,6 +107,7 @@ const run = Effect.fn("Story.run")(function* (
     : undefined;
 
   const layerDatabase = SqlitePersistence.layerMemory;
+  const serverSettings = yield* Deferred.make<ServerSettings.ServerSettingsService["Service"]>();
   const runtime = yield* Layer.build(
     Layer.merge(
       layerDatabase,
@@ -120,6 +122,7 @@ const run = Effect.fn("Story.run")(function* (
           ...harnessOptions,
           databaseLayer: layerDatabase,
           runEffectWorker: false,
+          onServerSettings: (service) => Deferred.doneUnsafe(serverSettings, Exit.succeed(service)),
           settings: {
             ...settings,
             ...extension?.settings,
@@ -135,7 +138,10 @@ const run = Effect.fn("Story.run")(function* (
     ),
   ).pipe(Effect.orDie);
   const orchestrator = Context.get(runtime, Orchestrator.OrchestratorV2);
-  yield* extension?.start?.(runtime) ?? Effect.void;
+  if (extension?.start !== undefined) {
+    const service = yield* Deferred.await(serverSettings);
+    yield* extension.start(Context.add(runtime, ServerSettings.ServerSettingsService, service));
+  }
   const eventSink = Context.get(runtime, EventSink.EventSinkV2);
   const worker = Context.get(runtime, EffectWorker.OrchestrationEffectWorkerV2);
   const recovery = Context.get(

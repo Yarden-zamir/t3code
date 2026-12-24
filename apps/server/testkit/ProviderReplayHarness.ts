@@ -6,6 +6,7 @@ import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
 import type { ProviderReplayTranscript } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ResponseStreamingMode } from "@t3tools/contracts/settings";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -202,6 +203,8 @@ export interface ProviderReplayLayerOptions {
   readonly responseStreamingMode?: ResponseStreamingMode;
   /** Server settings over the harness defaults, such as to enable a provider instance. */
   readonly settings?: Parameters<typeof ServerSettings.layerTest>[0];
+  /** Gets the settings service of this layer, which it does not expose: tests bring their own. */
+  readonly onServerSettings?: (service: ServerSettings.ServerSettingsService["Service"]) => void;
   /** Lets a test hold a projection read open to order concurrent dispatches. */
   readonly wrapProjectionStore?: (
     store: ProjectionStore.ProjectionStoreV2Shape,
@@ -328,7 +331,14 @@ export function layerWithRegistry<Error>(
         policy.summary,
       ),
     ),
-  ).pipe(Layer.orDie);
+  ).pipe(
+    Layer.orDie,
+    Layer.tap((context) =>
+      Effect.sync(() =>
+        options.onServerSettings?.(Context.get(context, ServerSettings.ServerSettingsService)),
+      ),
+    ),
+  );
   const wrapProjectionStore = options.wrapProjectionStore;
   // Projection writes go through the event sink's own store; the graph reads through this one.
   const layerProjectionStore =
@@ -448,10 +458,10 @@ export function layerWithRegistry<Error>(
             ).pipe(Layer.provide(ProviderInstanceRegistry.layerEmpty)),
         layerMcpProviderSessions,
         McpSessionRegistryTestkit.layer,
+        layerServerSettings,
         layerServerConfig,
       ),
     ),
-    Layer.provideMerge(layerServerSettings),
     Layer.provide(options.databaseLayer ?? SqlitePersistence.layerMemory),
     Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );
