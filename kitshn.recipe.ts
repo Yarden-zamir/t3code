@@ -15,7 +15,8 @@ export default defineApp(
         where: { match: { tag: "v*0000" } },
         runOn: "place:os-macos",
         run: 'scripts/fork-mac-build.sh "$KITSHN_SHA" "$KITSHN_TAG"',
-        secrets: ["t3-mac-signing"],
+        // The card "T3 Code signing keys". Agents cannot read it.
+        secrets: ["51be6bb5-1683-42d4-b12b-fd067b7831ad"],
         // In this order. The apps look for nightly-mac.yml first, so it goes last.
         files: [
           "release-publish/*.dmg",
