@@ -81,7 +81,8 @@ function InstanceGroups(props: {
       environmentId,
       input: { patch: { instanceRollover: { groups: editRolloverGroups(editor, edit) } } },
     });
-  const single = editor.startable.length === 1 ? editor.startable[0] : undefined;
+  const single =
+    editor.groups.length === 0 && editor.startable.length === 1 ? editor.startable[0] : undefined;
 
   return (
     <div className="mt-3 flex flex-col gap-2 last:pb-3.5">
@@ -181,7 +182,7 @@ function InstanceGroups(props: {
           <PlusIcon />
           {gt`Group the ${{ provider: single.provider }} instances`}
         </Button>
-      ) : editor.startable.length > 1 ? (
+      ) : editor.startable.length > 0 ? (
         <Menu>
           <MenuTrigger
             disabled={disabled}
