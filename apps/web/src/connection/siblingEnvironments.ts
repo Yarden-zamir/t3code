@@ -77,6 +77,10 @@ class SiblingPairingRefused extends Schema.TaggedError<SiblingPairingRefused>()(
   "SiblingPairingRefused",
   { message: Schema.String, reason: Schema.NullOr(EnvironmentAuthInvalidReason) },
 ) {}
+const isSiblingPairingRefused = Schema.is(SiblingPairingRefused);
+/** True when the machine itself said no. A tunnel error or a server that is not ready is not that. */
+export const isPairingRefusal = (error: unknown): boolean =>
+  isSiblingPairingRefused(error) && error.reason !== null;
 const decodeRefusal = Schema.decodeUnknownOption(
   Schema.Struct({ reason: EnvironmentAuthInvalidReason }),
 );

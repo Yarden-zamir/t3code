@@ -305,9 +305,7 @@ const createCloudflareAccessBrowserSession = Effect.fn(
   unauthenticated: AuthSessionState,
 ) {
   const issued = yield* serverAuth.issueCloudflareAccessPairingCredential(request);
-  if (issued === undefined) {
-    return unauthenticated;
-  }
+  if (issued === undefined || issued === "unavailable") return unauthenticated;
   const created = yield* serverAuth
     .createBrowserSession(
       issued.credential,
@@ -623,9 +621,10 @@ export const layer = HttpApiBuilder.group(
               request,
               args.query.code_challenge,
             );
-            if (issued === undefined) {
+            if (issued === "unavailable")
+              return yield* failEnvironmentInternal("pairing_credential_issuance_failed");
+            if (issued === undefined)
               return yield* failEnvironmentAuthInvalid("invalid_credential");
-            }
             yield* appendCredentialResponseHeaders;
             return issued;
           },

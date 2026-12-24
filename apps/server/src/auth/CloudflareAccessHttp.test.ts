@@ -25,6 +25,7 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import { answerCheck, layerKitshnConnection } from "../fork/kitshn/KitshnConnection.testkit.ts";
+import { KitshnRequestError } from "../fork/kitshn/KitshnConnection.ts";
 import * as KitshnGrants from "../fork/kitshn/KitshnGrants.ts";
 import * as EnvironmentAuth from "./EnvironmentAuth.ts";
 import * as SessionStore from "./SessionStore.ts";
@@ -37,20 +38,24 @@ class AuthTestApi extends HttpApi.make("environment").add(EnvironmentHttpApi.gro
 
 const ALLOWED = "token-of-dev";
 const UNLISTED = "token-of-someone";
+const UNANSWERED = "token-without-an-answer";
 
 const layerConfig = ServerConfig.layerTest(process.cwd(), { prefix: "t3-auth-access-test-" });
 
 // The daemon allows dev@example.com up to the level use on the app card and refuses any other token.
-const layerKitshn = layerKitshnConnection(
-  answerCheck((headers, level) =>
-    headers["cf-access-jwt-assertion"] === ALLOWED
-      ? {
-          allowed: level !== "control",
-          visitor: { verifier: "person", externalId: "dev@example.com", passkey: false },
-          reason: level === "control" ? "no grant at control" : null,
-        }
-      : { allowed: false, visitor: null, reason: "no valid token" },
-  ),
+const answer = answerCheck((headers, level) =>
+  headers["cf-access-jwt-assertion"] === ALLOWED
+    ? {
+        allowed: level !== "control",
+        visitor: { verifier: "person", externalId: "dev@example.com", passkey: false },
+        reason: level === "control" ? "no grant at control" : null,
+      }
+    : { allowed: false, visitor: null, reason: "no valid token" },
+);
+const layerKitshn = layerKitshnConnection((input) =>
+  input.type === "check" && input.headers["cf-access-jwt-assertion"] === UNANSWERED
+    ? Effect.fail(new KitshnRequestError({ message: "The daemon is not connected." }))
+    : answer(input),
 );
 
 const layerGrants = KitshnGrants.layer.pipe(
@@ -163,6 +168,22 @@ it.effect("gives a pairing credential only to a kitshn visitor with a level", ()
             requestContext,
           );
           expect(rejected.status).toBe(401);
+          const pair = (token: string) =>
+            environment.handler(
+              request(path, { method: "POST", headers: { "cf-access-jwt-assertion": token } }),
+              requestContext,
+            );
+          // A refusal is final for the app. No answer from kitshn, as after sleep, is not.
+          const refused = await pair(UNLISTED);
+          expect(refused.status).toBe(401);
+          expect(await refused.json()).toMatchObject({ reason: "invalid_credential" });
+          const notReady = await pair(UNANSWERED);
+          expect(notReady.status).toBe(500);
+          const page = await environment.handler(
+            request("/api/auth/session", { headers: { "cf-access-jwt-assertion": UNANSWERED } }),
+            requestContext,
+          );
+          expect(await page.json()).toMatchObject({ authenticated: false });
 
           const allowed = ALLOWED;
           const pairing = await environment.handler(

@@ -19,6 +19,7 @@ import { type EnvironmentPresentation, useRelayEnvironmentDiscovery } from "~/st
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { useNowSecond } from "../../hooks/useNowSecond";
+import { useSignInDiagnosis } from "../../machineMap/deviceSignIn";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -54,7 +55,7 @@ export function useConnectionDiagnosis(environment: EnvironmentPresentation) {
           m,
         )
       : null;
-  return { diagnosis, state, relayOnly };
+  return { diagnosis: useSignInDiagnosis(environment, diagnosis), state, relayOnly };
 }
 
 /** The failure headline alone, for banners outside Settings. */
