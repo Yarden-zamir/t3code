@@ -3,21 +3,18 @@ import {
   EMPTY_TERMINAL_SESSION_STATE,
   type KnownTerminalSessionTarget,
 } from "@t3tools/client-runtime/state/terminal";
-import {
-  EnvironmentId,
-  ThreadId,
-  TerminalProcessChangedError,
-  type ScopedThreadRef,
-  type FilesystemEntryMetadata,
-  type ResolvedKeybindingsConfig,
-  type TerminalSummary,
-} from "@t3tools/contracts";
-import { Cause } from "effect";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { FilesystemEntryMetadata } from "@t3tools/contracts/filesystem";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
+import { TerminalProcessChangedError, type TerminalSummary } from "@t3tools/contracts/terminal";
+import * as Cause from "effect/Cause";
 import { compileResolvedKeybindingsConfig, DEFAULT_KEYBINDINGS } from "@t3tools/shared/keybindings";
-import { Atom, AsyncResult } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type {
-  GhosttyTerminalSurface,
   GhosttyTerminalSurfaceOptions,
+  GhosttyTerminalSurface,
 } from "@t3tools/terminal-ghostty/surface";
 import { AppAtomRegistryProvider, appAtomRegistry } from "../rpc/atomRegistry";
 import { useRightPanelStore } from "../rightPanelStore";
@@ -26,9 +23,10 @@ import { extractTerminalLinks } from "@t3tools/terminal-ghostty/links";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render } from "../../test/render";
+import ThreadTerminalDrawer from "./ThreadTerminalDrawer";
 import "~/index.css";
 import { PersistentThreadTerminalDrawer } from "./PersistentThreadTerminals";
-import ThreadTerminalDrawer from "./ThreadTerminalDrawer";
+import "~/index.css";
 
 type TestTerminal = ScopedThreadRef & { readonly terminalId?: string };
 

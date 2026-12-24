@@ -1,4 +1,5 @@
-import type { OrchestrationV2ProviderGoal, RuntimeMode } from "@t3tools/contracts";
+import type { OrchestrationV2ProviderGoal } from "@t3tools/contracts/orchestrationV2";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 
 import type { EnvironmentThreadShell } from "./state/models.ts";
 

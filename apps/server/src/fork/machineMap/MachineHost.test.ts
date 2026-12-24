@@ -2,13 +2,9 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 /** Fork: the commands that the kitshn ops run on this machine (MM-501). */
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import {
-  EnvironmentId,
-  type MachineCommandInput,
-  type OrchestrationV2ThreadShellSnapshot,
-  ScheduledTaskId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { EnvironmentId, ScheduledTaskId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { MachineCommandInput } from "@t3tools/contracts/machineMap";
+import type { OrchestrationV2ThreadShellSnapshot } from "@t3tools/contracts/orchestrationV2";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";

@@ -1,16 +1,13 @@
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import { expect, it } from "@effect/vitest";
-import { ChildProcessSpawner } from "effect/process";
-import {
-  EnvironmentId,
-  ProjectId,
-  ProviderInstanceId,
-  type Project as ProjectRecord,
-  resolveIdleCompaction,
-  type ModelSelection,
-  type RuntimeMode,
-  type OrchestrationV2ThreadShell,
-} from "@t3tools/contracts";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { Project as ProjectRecord } from "@t3tools/contracts/project";
+import { resolveIdleCompaction } from "@t3tools/contracts/settings";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";

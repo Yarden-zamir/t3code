@@ -1,4 +1,7 @@
-import type { BrowserExtensionOpenTarget, BrowserExtensionTemplates } from "@t3tools/contracts";
+import type {
+  BrowserExtensionOpenTarget,
+  BrowserExtensionTemplates,
+} from "@t3tools/contracts/forkExtension";
 import { PROMPT_LINK_MAX_PROMPT_LENGTH, promptLinkDeepLink } from "@t3tools/shared/promptLinks";
 
 export type TemplateKind = keyof BrowserExtensionTemplates;

@@ -1,4 +1,5 @@
-import type { EnvironmentId, ProjectScript } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProjectScript } from "@t3tools/contracts/project";
 import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
 import { RotateCwIcon, XIcon } from "lucide-react";
 import { useEffect, useRef } from "react";

@@ -1,6 +1,5 @@
 import {
   applyBrowserExtensionSettingsPatch,
-  AuthSessionId,
   type BrowserExtensionAppearance,
   type BrowserExtensionBootstrapResponse,
   type BrowserExtensionClientRecord,
@@ -14,12 +13,11 @@ import {
   type BrowserExtensionThreadCard,
   type BrowserExtensionWatchRequest,
   DEFAULT_BROWSER_EXTENSION_SETTINGS,
-  IsoDateTime,
-  type OrchestrationV2ThreadShell,
-  type ProjectId,
-  ProviderInstanceCustomIcon,
-  threadIssueKeysEqual,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkExtension";
+import { AuthSessionId, IsoDateTime, type ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceCustomIcon } from "@t3tools/contracts/projectIcon";
+import { threadIssueKeysEqual } from "@t3tools/contracts/issue";
 import {
   threadPullRequestKeysEqual,
   threadPullRequestsOf,

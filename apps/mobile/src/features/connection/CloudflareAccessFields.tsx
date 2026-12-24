@@ -11,7 +11,7 @@ import {
   requestHeadersError,
   withCloudflareAccessServiceToken,
 } from "@t3tools/client-runtime/connection";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactElement, useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 

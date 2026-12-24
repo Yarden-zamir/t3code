@@ -1,10 +1,7 @@
-import {
-  EnvironmentId,
-  type ProjectIconColor,
-  ProviderDriverKind,
-  type SlotLayout,
-  type ThreadCardElement,
-} from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProjectIconColor } from "@t3tools/contracts/projectIcon";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { SlotLayout, ThreadCardElement } from "@t3tools/contracts/slotLayout";
 import type { ThreadCardInfo } from "@t3tools/client-runtime/thread-card-info";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {

@@ -10,21 +10,23 @@ import * as NodeModule from "node:module";
 
 import {
   ARROW_LINK_NO_EXPIRY,
+  MACHINE_LEVEL_LINK_ACCESS,
+  MachineId,
+} from "@t3tools/contracts/machineMap";
+import {
   AuthAccessTokenResult,
   AuthAccessTokenType,
   AuthEnvironmentBootstrapTokenType,
   type AuthMcpClientAccess,
   AuthPairingCredentialResult,
   AuthTokenExchangeGrantType,
-  EnvironmentId,
+} from "@t3tools/contracts/auth";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import {
   type ExecutionEnvironmentCapabilities,
   ExecutionEnvironmentDescriptor,
-  MACHINE_LEVEL_LINK_ACCESS,
-  MachineId,
-  type PeerLink,
-  PeerLinkError,
-  type PeerLinkSummary,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/environment";
+import { type PeerLink, PeerLinkError, type PeerLinkSummary } from "@t3tools/contracts/peerLink";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";

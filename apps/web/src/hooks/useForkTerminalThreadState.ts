@@ -1,4 +1,4 @@
-import { isTerminalThread } from "@t3tools/contracts";
+import { isTerminalThread } from "@t3tools/contracts/forkTerminalThreads";
 import {
   threadRuntimeCanArchive,
   type EnvironmentThreadShell,

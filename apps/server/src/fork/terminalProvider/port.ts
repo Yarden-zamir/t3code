@@ -3,12 +3,9 @@
  * this module and not `terminal/Manager.ts`, because the manager imports the provider hydration,
  * which imports the built-in drivers.
  */
-import type {
-  ProjectId,
-  TerminalOpenInput,
-  TerminalShellState,
-  TerminalWriteInput,
-} from "@t3tools/contracts";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { TerminalOpenInput, TerminalWriteInput } from "@t3tools/contracts/terminal";
+import type { TerminalShellState } from "@t3tools/contracts/forkTerminalThreads";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

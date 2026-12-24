@@ -1,4 +1,4 @@
-import type { ServerConfig } from "@t3tools/contracts";
+import type { ServerConfig } from "@t3tools/contracts/server";
 
 import type { ConnectionCatalogEntry } from "../connection/catalog.ts";
 

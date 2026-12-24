@@ -1,4 +1,4 @@
-import { type ClientSettings, DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts";
+import { type ClientSettings, DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 
 import { useClientSettings, updateClientSettings } from "../../hooks/useSettings";
 import { Switch } from "../ui/switch";

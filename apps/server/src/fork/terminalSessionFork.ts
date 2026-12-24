@@ -3,7 +3,7 @@
  * these fields in one `fork` object on each session and calls the functions here at its spawn,
  * output, process poll and summary points, so its own code stays close to upstream.
  */
-import type { TerminalSummary } from "@t3tools/contracts";
+import type { TerminalSummary } from "@t3tools/contracts/terminal";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";

@@ -1,4 +1,7 @@
-import { TERMINAL_THREAD_INSTANCE_ID, TerminalCustomShells } from "@t3tools/contracts";
+import {
+  TERMINAL_THREAD_INSTANCE_ID,
+  TerminalCustomShells,
+} from "@t3tools/contracts/forkTerminalThreads";
 import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

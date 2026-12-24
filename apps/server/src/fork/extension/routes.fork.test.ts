@@ -2,18 +2,18 @@ import {
   AuthExtensionReadScope,
   AuthExtensionSettingsScope,
   AuthExtensionWatchScope,
-  AuthSessionId,
+} from "@t3tools/contracts/auth";
+import { AuthSessionId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
   BrowserExtensionError,
   DEFAULT_BROWSER_EXTENSION_SETTINGS,
-  EnvironmentId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkExtension";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
-import { HttpRouter } from "effect/http";
+import * as HttpRouter from "effect/http/HttpRouter";
 import { describe, expect, it } from "vite-plus/test";
 
 import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";

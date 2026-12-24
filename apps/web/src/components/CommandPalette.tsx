@@ -50,16 +50,14 @@ import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
   AuthFilesystemReadScope,
-  type DesktopWslState,
-  type EnvironmentId,
-  type FilesystemBrowseResult,
-  SourceControlProviderKind,
-  isTerminalThread,
-  PRIMARY_LOCAL_ENVIRONMENT_ID,
-  type Project,
-  resolveEnvironmentMachineKind,
-  type ScopedProjectRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
+import type { FilesystemBrowseResult } from "@t3tools/contracts/filesystem";
+import { type DesktopWslState, PRIMARY_LOCAL_ENVIRONMENT_ID } from "@t3tools/contracts/ipc";
+import type { Project } from "@t3tools/contracts/project";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
@@ -87,9 +85,9 @@ import {
   PlugIcon,
   SquarePenIcon,
   TextSearchIcon,
-  NetworkIcon,
   UserPlusIcon,
   WorkflowIcon,
+  NetworkIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
 import { preloadThreadPullRequestsPanel } from "./chat/rightPanelSurfacePreload";
@@ -109,6 +107,7 @@ import {
 } from "react";
 import type { LegendListRef } from "@legendapp/list/react";
 import { useAtomValue } from "@effect/atom-react";
+import { useStore } from "zustand";
 
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { isDesktopLocalConnectionTarget } from "../connection/desktopLocal";
@@ -159,13 +158,12 @@ import {
   useAnyEnvironmentHiding,
   useHiddenThreadKeys,
   useEnvironmentThreadRefs,
-  readThreadShell,
   useProjects,
   useServerConfigs,
   useThreadHasSubagents,
   waitForProject,
+  readThreadShell,
 } from "../state/entities";
-import { runKeybindingCommand } from "../shortcuts/commandRunner";
 import { visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
 import { filterSearchableThreads } from "@t3tools/client-runtime/state/thread-search";
 import {
@@ -187,17 +185,6 @@ import {
   isUnsupportedWindowsProjectPath,
   resolveProjectPathForDispatch,
 } from "@t3tools/client-runtime/state/projects";
-import { focusLevelPaletteItems } from "./focusLevels/focusLevelPaletteItems";
-import { parseCommandPaletteQuery } from "./forkCommandPaletteFilter";
-import { commandPaletteFilterItems } from "./ForkCommandPaletteFilterItems";
-import {
-  FORK_TERMINAL_NEW_THREAD_IN_GROUP,
-  forkHideChatOnlyItems,
-  forkTerminalNewThreadInView,
-  useForkTerminalThreadPaletteItems,
-} from "./ForkTerminalThreadPaletteItems";
-import { handleForkMessageLinkPaletteShortcut } from "./chat/ForkCopyMessageLink";
-import { navigationHistoryPaletteItems } from "./ForkNavigationHistory";
 import { resolvePastedPath } from "@t3tools/shared/path";
 import {
   dispatchCommandPalette,
@@ -210,8 +197,8 @@ import {
   ISSUES_PANEL_REF,
   PULL_REQUESTS_PANEL_REF,
   selectActiveRightPanel,
-  selectActiveRightPanelSurface,
   useRightPanelStore,
+  selectActiveRightPanelSurface,
 } from "../rightPanelStore";
 import { getLatestThreadForProject, sortThreads } from "@t3tools/client-runtime/state/thread-sort";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
@@ -298,6 +285,7 @@ import {
 } from "./CommandPalettePortForwardItems";
 import {
   CommandPaletteVirtualizedResults,
+  createPaletteHighlight,
   scrollCommandPaletteRowIntoView,
 } from "./CommandPaletteResults";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
@@ -312,7 +300,6 @@ import { primaryServerKeybindingsAtom } from "../state/server";
 import { resolveShortcutCommand, threadJumpIndexFromCommand } from "../keybindings";
 import { CommandDialog, CommandDialogPopup, CommandFooterAction } from "./ui/command";
 import { Button } from "./ui/button";
-import { Kbd } from "./ui/kbd";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 import { suggestAppAccessForRemote } from "./sourceControlAppAccessToast";
 import { ComposerHandleContext, useComposerHandleContext } from "../composerHandleContext";
@@ -326,7 +313,21 @@ import { readIssueListPreferences } from "~/components/issue/issueListPreference
 import { IssueGlyph } from "~/components/issue/issuePresentation";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { threadRecentUse } from "@t3tools/shared/paletteSearch";
+import { isTerminalThread } from "@t3tools/contracts/forkTerminalThreads";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+import { runKeybindingCommand } from "../shortcuts/commandRunner";
+import { focusLevelPaletteItems } from "./focusLevels/focusLevelPaletteItems";
+import { parseCommandPaletteQuery } from "./forkCommandPaletteFilter";
+import { commandPaletteFilterItems } from "./ForkCommandPaletteFilterItems";
+import {
+  FORK_TERMINAL_NEW_THREAD_IN_GROUP,
+  forkHideChatOnlyItems,
+  forkTerminalNewThreadInView,
+  useForkTerminalThreadPaletteItems,
+} from "./ForkTerminalThreadPaletteItems";
+import { handleForkMessageLinkPaletteShortcut } from "./chat/ForkCopyMessageLink";
+import { navigationHistoryPaletteItems } from "./ForkNavigationHistory";
+import { Kbd } from "./ui/kbd";
 
 const EMPTY_BROWSE_ENTRIES: FilesystemBrowseResult["entries"] = [];
 const ADD_PROJECT_ENTRY_GROUP = "add-project";
@@ -548,7 +549,8 @@ function OpenCommandPaletteDialog(props: {
   const setQuery = (query: string) => dispatchSearch({ type: "query", query });
   const deferredQuery = useDeferredValue(query);
   const paletteQuery = parseCommandPaletteQuery(deferredQuery);
-  const [highlightedItemValue, setHighlightedItemValue] = useState<string | null>(null);
+  const [highlight] = useState(createPaletteHighlight);
+  const setHighlightedItemValue = (value: string | null) => highlight.setState({ value });
   const [interactedSearchQuery, setInteractedSearchQuery] = useState<string | null>(null);
   const resultListRef = useRef<LegendListRef | null>(null);
   // A pushed view drops the typed highlight until the user moves it again.
@@ -701,6 +703,11 @@ function OpenCommandPaletteDialog(props: {
       setInteractedSearchQuery(null);
     }
   }
+  const markSearchInteracted = () => {
+    if (threadSearchQuery.length > 0 && interactedSearchQuery !== threadSearchQuery) {
+      setInteractedSearchQuery(threadSearchQuery);
+    }
+  };
   const [browseGeneration, setBrowseGeneration] = useState(0);
   const [browseNavigation] = useState(createBrowseNavigationCoordinator);
   const [pendingBrowseItemValue, setPendingBrowseItemValue] = useState<string | null>(null);
@@ -1871,7 +1878,7 @@ function OpenCommandPaletteDialog(props: {
     actionItems.push({
       kind: "action",
       value: "action:link-pull-request",
-      searchTerms: ["link", "pull request", "pr", "attach", "stack"],
+      searchTerms: ["link", "pull request", "pr", "merge request", "mr", "attach", "stack"],
       title: gt`Link pull request to thread`,
       icon: <PullRequestGlyph.link className={ITEM_ICON_CLASS} />,
       run: async () => {
@@ -1881,7 +1888,7 @@ function OpenCommandPaletteDialog(props: {
     actionItems.push({
       kind: "action",
       value: "action:open-thread-pull-requests",
-      searchTerms: ["pull requests", "issues", "linked", "stack", "prs"],
+      searchTerms: ["pull requests", "merge requests", "issues", "linked", "stack", "prs", "mrs"],
       title: gt`Show linked items`,
       disabled:
         visibleThreadPullRequests(activeThread.pullRequests).length === 0 &&
@@ -3200,7 +3207,11 @@ function OpenCommandPaletteDialog(props: {
     return true;
   });
   useImperativeHandle(props.submenuEscapeRef, () => handleSubmenuEscape, [handleSubmenuEscape]);
-  const hasHighlightedBrowseItem = highlightedItemValue?.startsWith("browse:") ?? false;
+  // Subscribe only to what the input and footer show, so an ordinary move renders just its rows.
+  const hasHighlightedBrowseItem = useStore(
+    highlight,
+    ({ value }) => value?.startsWith("browse:") ?? false,
+  );
   const canWriteSourceControl = useEnvironmentScope(
     addProjectCloneFlow?.environmentId ?? null,
     AuthSourceControlWriteScope,
@@ -3239,7 +3250,14 @@ function OpenCommandPaletteDialog(props: {
           ? gt`Create & Add`
           : gt`Add`;
   const addShortcutLabel = hasHighlightedBrowseItem ? `${submitModifierLabel} Enter` : "Enter";
-  const hasHighlightedNewProjectItem = newProjectFlow !== null && highlightedItemValue !== null;
+  const hasHighlightedNewProjectItem = useStore(
+    highlight,
+    ({ value }) => newProjectFlow !== null && value !== null,
+  );
+  const isPublishToggleHighlighted = useStore(
+    highlight,
+    ({ value }) => newProjectFlow !== null && value === newProjectPublishToggleValue,
+  );
   const createShortcutLabel = hasHighlightedNewProjectItem
     ? `${submitModifierLabel} Enter`
     : "Enter";
@@ -3296,6 +3314,7 @@ function OpenCommandPaletteDialog(props: {
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
+    const highlightedItemValue = highlight.getState().value;
     if (event.key === "Enter" && (event.nativeEvent.isComposing || event.keyCode === 229)) {
       // Confirming an IME candidate must not submit a path or select a row.
       (event as typeof event & { preventBaseUIHandler?: () => void }).preventBaseUIHandler?.();
@@ -3467,9 +3486,7 @@ function OpenCommandPaletteDialog(props: {
       event.preventDefault();
       highlightClearedRef.current = false;
       highlightItem(firstItemValue);
-      if (threadSearchQuery.length > 0) {
-        setInteractedSearchQuery(threadSearchQuery);
-      }
+      markSearchInteracted();
       scrollCommandPaletteRowIntoView(
         resultListRef.current,
         resultRows.rowIndexByItemIndex[0] ?? 0,
@@ -3773,9 +3790,9 @@ function OpenCommandPaletteDialog(props: {
 
   const footerActionLabel =
     newProjectFlow !== null
-      ? highlightedItemValue === null
+      ? !hasHighlightedNewProjectItem
         ? gt`Create`
-        : highlightedItemValue === newProjectPublishToggleValue
+        : isPublishToggleHighlighted
           ? gt`Toggle`
           : gt`Select`
       : addProjectCloneFlow?.step === "repository"
@@ -3852,11 +3869,8 @@ function OpenCommandPaletteDialog(props: {
         if (eventDetails.reason === "none" && highlightClearedRef.current) return;
         highlightClearedRef.current = false;
         highlightItem(typeof value === "string" ? value : null);
-        if (
-          (eventDetails.reason === "keyboard" || eventDetails.reason === "pointer") &&
-          threadSearchQuery.length > 0
-        ) {
-          setInteractedSearchQuery(threadSearchQuery);
+        if (eventDetails.reason === "keyboard" || eventDetails.reason === "pointer") {
+          markSearchInteracted();
         }
         const rowIndex = resultRows.rowIndexByItemIndex[eventDetails.index];
         if (eventDetails.reason === "keyboard" && rowIndex !== undefined) {
@@ -3908,7 +3922,7 @@ function OpenCommandPaletteDialog(props: {
         <CommandPaletteVirtualizedResults
           rows={resultRows.rows}
           listRef={resultListRef}
-          highlightedItemValue={highlightedItemValue}
+          highlight={highlight}
           pendingItemValue={pendingBrowseItemValue}
           queryFilter={paletteQuery.filter}
           keybindings={keybindings}
@@ -3917,7 +3931,7 @@ function OpenCommandPaletteDialog(props: {
             if (!highlightClearedRef.current) return;
             highlightClearedRef.current = false;
             highlightItem(value);
-            if (threadSearchQuery.length > 0) setInteractedSearchQuery(threadSearchQuery);
+            markSearchInteracted();
           }}
           {...(addProjectCloneFlow?.step === "repository"
             ? {

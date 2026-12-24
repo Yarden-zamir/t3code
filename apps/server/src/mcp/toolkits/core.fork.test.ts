@@ -1,23 +1,25 @@
 import { expect, it } from "@effect/vitest";
+import { AuthOrchestrationOperateScope, mcpClientScopes } from "@t3tools/contracts/auth";
 import {
-  AuthOrchestrationOperateScope,
   CommandId,
   EnvironmentId,
   EventId,
-  mcpClientScopes,
   MessageId,
-  ORCHESTRATION_V2_WS_METHODS,
   ThreadId,
-  WsRpcGroup,
+} from "@t3tools/contracts/baseSchemas";
+import {
+  ORCHESTRATION_V2_WS_METHODS,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ServerCommand,
   type OrchestrationV2ThreadShell,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { WsRpcGroup } from "@t3tools/contracts/rpc";
 import * as Effect from "effect/Effect";
-import { FetchHttpClient } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as RpcTest from "effect/rpc/RpcTest";
-import { McpSchema, McpServer } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as McpServer from "effect/ai/McpServer";
 import * as McpToolkitSupport from "../../../testkit/McpToolkitSupport.ts";
 import * as RpcAuthorization from "../../auth/RpcAuthorization.ts";
 import * as EventSink from "../../orchestration-v2/EventSink.ts";

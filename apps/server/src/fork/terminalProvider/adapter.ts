@@ -4,18 +4,19 @@
  * run is typed into the running program (a steer). The model is the shell that the terminal opens
  * with. The adapter has no tools and no approvals.
  */
+import { DEFAULT_TERMINAL_ID } from "@t3tools/contracts/terminal";
 import {
-  DEFAULT_TERMINAL_ID,
   type TerminalShellState,
-  type OrchestrationV2ConversationMessage,
-  type OrchestrationV2ProviderCapabilities,
-  type OrchestrationV2ProviderSession,
-  type OrchestrationV2ProviderThread,
-  type OrchestrationV2ProviderTurn,
-  ProviderDriverKind,
-  type ProviderInstanceId,
   terminalThreadShell,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkTerminalThreads";
+import type {
+  OrchestrationV2ConversationMessage,
+  OrchestrationV2ProviderCapabilities,
+  OrchestrationV2ProviderSession,
+  OrchestrationV2ProviderThread,
+  OrchestrationV2ProviderTurn,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { terminalThreadLaunch } from "@t3tools/shared/terminalThreadLaunch";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";

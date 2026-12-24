@@ -1,4 +1,5 @@
-import { type ClientSettings, type ThreadCardLayout } from "@t3tools/contracts";
+import type { ClientSettings } from "@t3tools/contracts/settings";
+import type { ThreadCardLayout } from "@t3tools/contracts/slotLayout";
 import { DEFAULT_CLIENT_SETTINGS, DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";

@@ -2,9 +2,9 @@ import {
   ACCESS_TOKEN_PREFIX,
   KITSHN_APP_ACCESS_TOKEN_PREFIX,
   KITSHN_APP_REFRESH_TOKEN_PREFIX,
-  type OrchestrationV2DomainEvent,
   PAIRING_CREDENTIAL_PREFIX,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkCredentialPrefixes";
+import type { OrchestrationV2DomainEvent } from "@t3tools/contracts/orchestrationV2";
 
 import { redactTurnItemUrlSecrets } from "./redactUrlSecrets.ts";
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DEFAULT_SERVER_SETTINGS, type ServerConfig } from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import type { ServerConfig } from "@t3tools/contracts/server";
 
 import { backgroundNetworkControlSettings } from "./backgroundNetwork.ts";
 

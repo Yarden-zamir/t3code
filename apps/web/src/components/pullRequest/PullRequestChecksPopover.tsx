@@ -1,12 +1,11 @@
 import type * as React from "react";
-import { objectMenuActionsProps, objectMenuLabelProps, objectMenuProps } from "../../objectMenu";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type {
-  EnvironmentId,
   PullRequestCheck,
   PullRequestChecksState,
   PullRequestRef,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/pullRequest";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
@@ -29,6 +28,7 @@ import {
   summarizePullRequestChecks,
 } from "./pullRequestPresentation";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { objectMenuActionsProps, objectMenuLabelProps, objectMenuProps } from "../../objectMenu";
 
 // Fetch only on open to avoid per-row requests.
 function LazyChecksBody({

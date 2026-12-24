@@ -4,13 +4,9 @@
  * (pingdotgg/t3code#18377), so only a listener whose process runs in a project root or worktree
  * gets HTTP checks. `PortScanner.ts` calls `scannerHook`, so the scan costs nothing extra unused.
  */
-import {
-  type DiscoveredLocalServer,
-  type ForkLocalListener,
-  type ForkLocalListenerList,
-  type ProjectId,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { DiscoveredLocalServer } from "@t3tools/contracts/preview";
+import type { ForkLocalListener, ForkLocalListenerList } from "@t3tools/contracts/forkPreview";
+import { type ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";

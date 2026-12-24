@@ -1,4 +1,4 @@
-import { AuthStandardClientScopes, PAIRING_CREDENTIAL_PREFIX } from "@t3tools/contracts";
+import { AuthStandardClientScopes } from "@t3tools/contracts/auth";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
@@ -13,6 +13,7 @@ import {
   DESKTOP_BOOTSTRAP_TOKEN_WINDOW_MS,
   currentDesktopBootstrapToken,
 } from "@t3tools/shared/desktopBootstrapToken";
+import { PAIRING_CREDENTIAL_PREFIX } from "@t3tools/contracts/forkCredentialPrefixes";
 
 import * as ServerConfig from "../config.ts";
 import { MCP_APPROVAL_SUBJECT_PREFIX } from "../persistence/AuthPairingLinks.ts";

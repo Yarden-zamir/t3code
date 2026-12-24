@@ -4,9 +4,9 @@ import {
   type ForkCommit,
   type ForkRelease,
   type ForkUpstreamPending,
-  type EnvironmentId,
-  repositoryGroupingKeyOf,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkChangelog";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { repositoryGroupingKeyOf } from "@t3tools/contracts/environment";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 
 import type { ReviewCommentContext } from "../../reviewCommentContext";

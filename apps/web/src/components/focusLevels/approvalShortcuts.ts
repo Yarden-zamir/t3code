@@ -1,8 +1,6 @@
-import type {
-  KeybindingCommand,
-  ProviderApprovalDecision,
-  RuntimeRequestId,
-} from "@t3tools/contracts";
+import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
+import type { ProviderApprovalDecision } from "@t3tools/contracts/providerPolicy";
+import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import type { PendingApproval } from "../../session-logic";
 import type { ChatShortcutHandler } from "../chat/useChatShortcuts";
 

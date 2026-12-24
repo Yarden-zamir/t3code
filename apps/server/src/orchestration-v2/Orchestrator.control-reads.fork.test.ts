@@ -1,14 +1,10 @@
 import { assert, it } from "@effect/vitest";
+import { CommandId, MessageId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
-  CommandId,
-  MessageId,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
   TERMINAL_THREAD_MODEL_SELECTION,
   THREAD_KIND_CHANGE_MESSAGE,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkTerminalThreads";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";

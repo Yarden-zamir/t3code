@@ -3,19 +3,18 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import {
   EnvironmentId,
-  MachineId,
   NodeId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
   RunId,
   ScheduledTaskId,
-  TERMINAL_THREAD_MODEL_SELECTION,
   ThreadId,
-  type OrchestrationV2ThreadProjection,
-  type ScheduledTask,
-  type ServerProvider,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { MachineId } from "@t3tools/contracts/machineMap";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { TERMINAL_THREAD_MODEL_SELECTION } from "@t3tools/contracts/forkTerminalThreads";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
+import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -29,6 +28,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
+import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import {
@@ -127,6 +127,9 @@ const layerDependencies = Layer.mergeAll(
   Layer.mock(RemoteDelegation.RemoteDelegation)({}),
   Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
   ServerSettings.layerTest(),
+  ServerConfig.layerTest(process.cwd(), { prefix: "t3-orchestrator-mcp-fork-" }).pipe(
+    Layer.provide(NodeServices.layer),
+  ),
 );
 
 const layerOrchestratorService = OrchestratorMcpService.layer.pipe(

@@ -2,7 +2,7 @@ import type {
   BrowserExtensionOpenTarget,
   BrowserExtensionTemplates,
   BrowserExtensionThreadCard,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkExtension";
 import { Popover, PopoverPopup, PopoverTrigger } from "@t3web/components/ui/popover";
 import { PlusIcon, SearchIcon, SendIcon } from "lucide-react";
 import { useEffect, useState } from "react";

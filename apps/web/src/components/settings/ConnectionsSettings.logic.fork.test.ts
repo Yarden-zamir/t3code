@@ -1,7 +1,7 @@
-import type { AdvertisedEndpoint } from "@t3tools/contracts";
+import type { AdvertisedEndpoint } from "@t3tools/contracts/remoteAccess";
 import { describe, expect, it } from "vite-plus/test";
 import { selectVisibleNetworkEndpoints } from "./ConnectionsSettings.logic";
-import { resolveDesktopPairingUrl } from "./pairingUrls";
+import { resolveDirectPairingUrl } from "@t3tools/client-runtime/environment-access";
 
 function makeEndpoint(overrides: Partial<AdvertisedEndpoint>): AdvertisedEndpoint {
   return {
@@ -32,7 +32,7 @@ describe("selectVisibleNetworkEndpoints", () => {
     });
     expect(visible).toEqual([tunnel]);
     // The copied link then opens the tunnel page, never t3code://app.
-    expect(resolveDesktopPairingUrl(tunnel.httpBaseUrl, "TOKEN")).toBe(
+    expect(resolveDirectPairingUrl(tunnel.httpBaseUrl, "TOKEN")).toBe(
       "https://t3-mac.example.com/pair#token=TOKEN",
     );
   });

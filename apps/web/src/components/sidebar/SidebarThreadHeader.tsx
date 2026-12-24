@@ -16,7 +16,7 @@ import { Button } from "../ui/button";
 import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ShortcutHint, ShortcutSharedTrigger, ShortcutTrigger } from "../focusLevels/ShortcutHint";
-import type { KeybindingCommand } from "@t3tools/contracts";
+import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
 import { textDirection } from "~/textDirection";
 import {
   activeSearchResultIndex,

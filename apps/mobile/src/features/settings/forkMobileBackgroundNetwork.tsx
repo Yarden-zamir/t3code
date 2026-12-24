@@ -10,8 +10,8 @@ import {
   backgroundNetworkMainSwitch,
   backgroundNetworkPolicyBlock,
   blocksAllBackgroundNetwork,
-  isManagedSettingPath,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkSettings";
+import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 

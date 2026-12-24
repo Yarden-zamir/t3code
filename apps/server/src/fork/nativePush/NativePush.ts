@@ -7,8 +7,8 @@ import {
   NativePushError,
   type NativePushRegisterInput,
   type NativePushTestResult,
-  TrimmedNonEmptyString,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/nativePush";
+import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import {
   decodeFcmServiceAccount,

@@ -1,16 +1,12 @@
 import { SettingsGroup } from "./SettingsGroup";
-import { objectMenuActionsProps, objectMenuProps } from "../../objectMenu";
 import { textDirection } from "../../textDirection";
-import { AuthSettingsWriteScope } from "@t3tools/contracts";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import { isManagedSettingPath, type ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import { usePrimaryEnvironmentId, usePrimaryEnvironment } from "../../state/environments";
 import { useEnvironmentScope, useEnvironmentsWithScope } from "../../state/session";
 import { useServerConfigs } from "../../state/entities";
 import { InfoIcon, Undo2Icon } from "lucide-react";
-import {
-  isManagedSettingPath,
-  type ManagedPolicySummary,
-  type ServerSettings,
-} from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import {
@@ -44,14 +40,15 @@ import {
   type SettingField,
 } from "./scopedSettings";
 import { useClearProjectOverrides, useClearScopedSettings } from "./useScopedSettings";
-import { MachineMapSyncedMarker } from "../../machineMap/shareSettings";
-import { ForkRowMarker, ForkSectionMarker } from "./ForkSettingMarker";
 import {
   isEnvironmentSettingCustomized,
   SettingInheritance,
   type SettingInheritanceState,
   type SettingOverridingProject,
 } from "./SettingInheritance";
+import { objectMenuActionsProps, objectMenuProps } from "../../objectMenu";
+import { MachineMapSyncedMarker } from "../../machineMap/shareSettings";
+import { ForkRowMarker, ForkSectionMarker } from "./ForkSettingMarker";
 
 const EMPTY_SETTING_KEYS: readonly (keyof ServerSettings)[] = [];
 const EMPTY_MANAGED_PATHS: readonly string[] = [];
@@ -513,6 +510,8 @@ export function SettingsRow({
         environments={context.connectedEnvironments}
         keys={settingKeys}
         field={settingField}
+        // Actions save together with their shortcuts, on their own page.
+        canApplyToAll={writable && !settingKeys.includes("defaultProjectScripts")}
         overridingProjects={overridingProjects}
         {...(canWriteSettings
           ? {

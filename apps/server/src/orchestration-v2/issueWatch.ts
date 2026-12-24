@@ -2,12 +2,14 @@ import type {
   IssueChild,
   IssueComment,
   IssueDetail,
-  OrchestrationV2Notification,
-  OrchestrationV2ThreadShell,
   ThreadIssueLink,
   ThreadIssueWatch,
   IssueWatchSeen,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/issue";
+import type {
+  OrchestrationV2Notification,
+  OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/orchestrationV2";
 
 /** Every issue wake ID starts with this, so the orchestrator can hold a new wake behind a queued one. */
 export const ISSUE_WATCH_MESSAGE_PREFIX = "message:issue-watch:";

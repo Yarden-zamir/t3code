@@ -1,13 +1,15 @@
 import {
   AuthMcpTokenError,
   AuthMcpTokenUnavailable,
-  AuthSessionId,
-  KITSHN_APP_ACCESS_TOKEN_PREFIX,
-  KITSHN_APP_REFRESH_TOKEN_PREFIX,
   mcpClientScopes,
   type AuthMcpTokenRequest,
-  type RuntimeMode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import { AuthSessionId } from "@t3tools/contracts/baseSchemas";
+import {
+  KITSHN_APP_ACCESS_TOKEN_PREFIX,
+  KITSHN_APP_REFRESH_TOKEN_PREFIX,
+} from "@t3tools/contracts/forkCredentialPrefixes";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { stableStringify } from "@t3tools/shared/relaySigning";
 import { encodeOAuthScope } from "@t3tools/shared/oauthScope";
 import * as Clock from "effect/Clock";

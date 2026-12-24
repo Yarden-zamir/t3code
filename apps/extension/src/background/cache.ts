@@ -1,4 +1,7 @@
-import type { BrowserExtensionAppearance, BrowserExtensionThreadCard } from "@t3tools/contracts";
+import type {
+  BrowserExtensionAppearance,
+  BrowserExtensionThreadCard,
+} from "@t3tools/contracts/forkExtension";
 
 type Cards = ReadonlyArray<BrowserExtensionThreadCard>;
 

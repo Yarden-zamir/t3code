@@ -4,11 +4,10 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import {
   resolveIdleCompactionWithSource,
-  type EnvironmentId,
   type IdleCompactionMode,
   type IdleCompactionSource,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { formatPercent, formatTokens } from "@t3tools/shared/usageFormat";
 import { collectProviderUsageLimits } from "@t3tools/shared/usageLimits";
 import { formatDuration } from "@t3tools/shared/usageLimitsCopy";

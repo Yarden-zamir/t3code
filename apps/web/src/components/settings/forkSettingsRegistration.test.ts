@@ -1,4 +1,7 @@
-import { ForkClientSettingsFields, ForkServerSettingsFields } from "@t3tools/contracts";
+import {
+  ForkClientSettingsFields,
+  ForkServerSettingsFields,
+} from "@t3tools/contracts/forkSettings";
 import { mSource } from "gt-react";
 import { describe, expect, it } from "vite-plus/test";
 

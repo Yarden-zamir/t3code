@@ -4,11 +4,9 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  FORK_LOST_WORKTREE_FAILURE_CODE,
-  type OrchestrationV2TurnItem,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { FORK_LOST_WORKTREE_FAILURE_CODE } from "@t3tools/contracts/forkWorktreeRecreate";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { GitBranchPlusIcon } from "lucide-react";
 import { useState } from "react";
 

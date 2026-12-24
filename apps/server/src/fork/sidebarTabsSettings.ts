@@ -2,7 +2,7 @@
  * Fork: `settings.json` from before sidebar tabs were called groups holds `sidebarGroups` and
  * `mobileSidebarGroups`. They move once to their new keys when the server reads the file.
  */
-import { moveLegacySidebarTabKeys } from "@t3tools/contracts";
+import { moveLegacySidebarTabKeys } from "@t3tools/contracts/sidebarTabs";
 import { fromLenientJson } from "@t3tools/shared/schemaJson";
 import * as Schema from "effect/Schema";
 

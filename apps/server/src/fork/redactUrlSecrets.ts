@@ -1,4 +1,4 @@
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { normalizePreviewUrl } from "@t3tools/shared/preview";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 

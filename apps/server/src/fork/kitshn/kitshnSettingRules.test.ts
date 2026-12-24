@@ -1,4 +1,4 @@
-import { isMachineLocalSetting } from "@t3tools/contracts";
+import { isMachineLocalSetting } from "@t3tools/contracts/machineMap";
 import { describe, expect, it } from "@effect/vitest";
 
 import { settingChangeProblem } from "./kitshnSettingRules.ts";

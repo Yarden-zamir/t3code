@@ -2,7 +2,7 @@ import {
   type AppliedSharedSettings,
   sharedSettingsToApply,
 } from "@t3tools/client-runtime/fork/sharedClientSettings";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { stableStringify } from "@t3tools/shared/relaySigning";
 import * as Schema from "effect/Schema";
 import { useEffect, useEffectEvent } from "react";

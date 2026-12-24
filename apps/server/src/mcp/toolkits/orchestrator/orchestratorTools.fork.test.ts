@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import { McpSchema } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
 import * as Context from "effect/Context";
 
 import { McpToolkits } from "../registry.ts";

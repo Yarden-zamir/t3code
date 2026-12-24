@@ -10,7 +10,8 @@ import {
   withCloudflareAccessServiceToken,
 } from "@t3tools/client-runtime/connection";
 import type { DeviceMachineList } from "@t3tools/client-runtime/fork/deviceInvite";
-import type { ClientMachine, EnvironmentId } from "@t3tools/contracts";
+import type { ClientMachine } from "@t3tools/contracts/machineMap";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Stream from "effect/Stream";
 
 /**

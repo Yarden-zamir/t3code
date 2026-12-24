@@ -2,15 +2,14 @@
  * Fork: how web and mobile create a terminal thread. Web makes its draft a thread on the first
  * command or with the enlarge button; mobile has no draft and creates the thread at once.
  */
+import { DEFAULT_RUNTIME_MODE } from "@t3tools/contracts/providerPolicy";
+import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import {
-  DEFAULT_RUNTIME_MODE,
-  type ProjectId,
-  type ServerProvider,
   TERMINAL_THREAD_INSTANCE_ID,
   TERMINAL_THREAD_MODEL_SELECTION,
-  type ThreadId,
   terminalThreadTitle,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkTerminalThreads";
 
 import type { CreateThreadInput } from "../operations/commands.ts";
 

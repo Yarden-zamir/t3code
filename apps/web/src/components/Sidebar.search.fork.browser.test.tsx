@@ -1,10 +1,8 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import {
-  WS_METHODS,
-  type ClientSettings,
-  type MachineMapClientState,
-  type ThreadCardLayout,
-} from "@t3tools/contracts";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { ClientSettings } from "@t3tools/contracts/settings";
+import type { MachineMapClientState } from "@t3tools/contracts/machineMapClient";
+import type { ThreadCardLayout } from "@t3tools/contracts/slotLayout";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
 import type * as Context from "effect/Context";

@@ -4,17 +4,17 @@
  * A drawer terminal has no shell integration, so the thread shows Done or Failed only when the
  * shell exits, and a message is typed without a result.
  */
+import { CommandId } from "@t3tools/contracts/baseSchemas";
+import { DEFAULT_RUNTIME_MODE } from "@t3tools/contracts/providerPolicy";
+import { DEFAULT_TERMINAL_ID } from "@t3tools/contracts/terminal";
 import {
-  CommandId,
-  DEFAULT_RUNTIME_MODE,
-  DEFAULT_TERMINAL_ID,
   ForkMoveTerminalToThreadError,
   type ForkMoveTerminalToThreadInput,
   isTerminalThread,
   TERMINAL_THREAD_INSTANCE_ID,
   TERMINAL_THREAD_MODEL_SELECTION,
   terminalThreadTitle,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkTerminalThreads";
 import { terminalThreadLaunch } from "@t3tools/shared/terminalThreadLaunch";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

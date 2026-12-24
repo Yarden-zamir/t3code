@@ -3,16 +3,15 @@
  * events of `pushAttention.ts`. The key is in the secret store, subscriptions in
  * `<stateDir>/web-push.json`. With no subscription, the service reads no thread.
  */
+import { type EnvironmentId, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import {
-  type EnvironmentId,
-  type OrchestrationV2ThreadShell,
   WebPushError,
   type WebPushMessage,
   type WebPushSubscribeInput,
   type WebPushTestResult,
   WebPushSubscription,
-  TrimmedNonEmptyString,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/webPush";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { fromJsonStringPretty, fromLenientJson } from "@t3tools/shared/schemaJson";
 import {

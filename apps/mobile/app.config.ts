@@ -261,7 +261,7 @@ const config: ExpoConfig = {
   platforms: ["ios", "android"],
   // The app scheme stays first: native code reads it as the scheme of the app.
   scheme: [variant.scheme, variant.threadLinkScheme],
-  version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.6.2",
+  version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.6.3",
   runtimeVersion: {
     // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
     policy: runtimeVersionPolicy,

@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { isSiblingOfPage } from "@t3tools/client-runtime/rpc/siblingCredentials";
-import { EnvironmentAuthInvalidReason } from "@t3tools/contracts";
+import { EnvironmentAuthInvalidReason } from "@t3tools/contracts/environmentHttp";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { useEffect, useEffectEvent, useSyncExternalStore } from "react";

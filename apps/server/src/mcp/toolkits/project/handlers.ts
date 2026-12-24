@@ -1,32 +1,23 @@
 import {
   CommandId,
-  type EnvironmentId,
   GitRefName,
-  linkOriginIsFenced,
   MessageId,
-  type ModelSelection,
   ThreadId,
-  OrchestratorMcpFailure,
-  type OrchestrationV2ThreadLaunchWorkspaceStrategy,
   ProjectId,
-  type Project as ProjectRecord,
-  ProjectProviderInstanceOverride,
-  type ProjectScopedServerSettingKey,
-  ProviderInstanceId,
-  type ProjectSettingsOverrides,
-  type ProjectUpdatePayload,
+  type EnvironmentId,
   type RunId,
-  type TaskFolderError,
-  type ServerProvider,
-  T3_PROJECT_FILE_NAME,
-} from "@t3tools/contracts";
-import type { Tool } from "effect/ai";
-import { resolveProjectScripts } from "@t3tools/shared/projectScripts";
+} from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
-  clearProjectSettingsOverrides,
-  resolveProjectFileBackedSetting,
-  resolveProjectSettings,
-} from "@t3tools/shared/projectSettings";
+  linkOriginIsFenced,
+  type OrchestrationV2ThreadLaunchWorkspaceStrategy,
+} from "@t3tools/contracts/orchestrationV2";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import type { Project as ProjectRecord, ProjectUpdatePayload } from "@t3tools/contracts/project";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { T3_PROJECT_FILE_NAME } from "@t3tools/contracts/t3ProjectFile";
+import type { TaskFolderError } from "@t3tools/contracts/workspaceFolders";
+import type * as Tool from "effect/ai/Tool";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -51,7 +42,19 @@ import * as ServerSettings from "../../../serverSettings.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as DateTime from "effect/DateTime";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+import {
+  resolveProjectFileBackedSetting,
+  resolveProjectSettings,
+  clearProjectSettingsOverrides,
+} from "@t3tools/shared/projectSettings";
+import { resolveProjectScripts } from "@t3tools/shared/projectScripts";
 import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
+import {
+  ProjectProviderInstanceOverride,
+  type ProjectScopedServerSettingKey,
+  type ProjectSettingsOverrides,
+} from "@t3tools/contracts/settings";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   providerOptionDescriptors,
   refuseAgentModePick,
@@ -72,7 +75,7 @@ import {
   unavailable,
 } from "../../threadAccess.ts";
 import { ThreadToolkit } from "../thread/tools.ts";
-import { type ProjectProviderOverridesInput, ProjectToolkit } from "./tools.ts";
+import { ProjectToolkit, type ProjectProviderOverridesInput } from "./tools.ts";
 import { refuseTerminalThreadWithoutExec } from "../../../fork/machineMap/terminalThreadExec.ts";
 import { refuseTerminalThreadWhileOff } from "../../../fork/terminalProvider/terminalThreadsOff.ts";
 

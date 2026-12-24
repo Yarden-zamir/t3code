@@ -4,30 +4,33 @@ import {
   AuthMcpClientAccess,
   AuthMcpClientRegistration,
   AuthMcpRegistrationError,
+  mcpClientScopes,
+} from "@t3tools/contracts/auth";
+import {
   type EnvironmentCloudLinkStateResult,
   EnvironmentHttpApi,
-  mcpClientScopes,
-} from "@t3tools/contracts";
-import * as DateTime from "effect/DateTime";
+} from "@t3tools/contracts/environmentHttp";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { HttpServerRequest, HttpServerResponse } from "effect/http";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as HttpEffect from "effect/http/HttpEffect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
+import * as DateTime from "effect/DateTime";
 
 import * as CloudLink from "../cloud/CloudLink.ts";
 import { agentApprovalAppUrlConfig } from "../cloud/publicConfig.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as EnvironmentAuth from "./EnvironmentAuth.ts";
 import * as McpOAuth from "./McpOAuth.ts";
+import { renderErrorPage, renderApps, renderPending } from "./mcpOAuthHtml.ts";
 import * as KitshnMcp from "../fork/kitshn/KitshnMcp.ts";
-import { renderApps, renderPending, renderErrorPage } from "./mcpOAuthHtml.ts";
 
 const APPROVAL_PAGE_PATH = "/connect-agent";
 const HOSTED_APPROVAL_PATH = "/approve-agent";

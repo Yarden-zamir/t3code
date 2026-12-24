@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import { ProviderInstanceId, ProviderThreadId } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderThreadId } from "@t3tools/contracts/baseSchemas";
 import { derivePendingBackgroundWork } from "./orchestrationV2PendingBackgroundWork.ts";
 
 describe("derivePendingBackgroundWork", () => {

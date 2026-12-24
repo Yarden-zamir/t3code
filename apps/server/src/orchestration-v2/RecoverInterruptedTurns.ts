@@ -10,11 +10,11 @@ import {
   CommandId,
   MessageId,
   RunId,
-  type OrchestrationV2Run,
   type ProjectId,
-  type ServerSettings,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 

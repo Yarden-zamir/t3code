@@ -1,4 +1,4 @@
-import type { MessageId } from "@t3tools/contracts";
+import type { MessageId } from "@t3tools/contracts/baseSchemas";
 import type { HistoryState } from "@tanstack/react-router";
 
 import { randomUUID } from "../../lib/utils";

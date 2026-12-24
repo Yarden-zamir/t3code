@@ -8,7 +8,8 @@ const openDatabaseAsync = vi.hoisted(() => vi.fn());
 vi.mock("expo-sqlite", () => ({ openDatabaseAsync }));
 
 describe("offline pull request cache", () => {
-  const environmentId = "cached-environment" as import("@t3tools/contracts").EnvironmentId;
+  const environmentId =
+    "cached-environment" as import("@t3tools/contracts/baseSchemas").EnvironmentId;
 
   async function sqliteDatabase() {
     const { DatabaseSync } = await import("node:sqlite");

@@ -1,4 +1,4 @@
-import { type ClientSettings, DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts";
+import { type ClientSettings, DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { isElectronAccelerator } from "@t3tools/shared/electronAccelerator";
 import { useState } from "react";
 

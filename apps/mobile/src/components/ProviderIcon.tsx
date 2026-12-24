@@ -7,15 +7,15 @@ import {
   providerInstanceInitials,
   providerInstanceTabMetrics,
 } from "@t3tools/client-runtime/state/provider-instance-display";
-import { useId, useMemo, useState } from "react";
+import { useId, useState, useMemo } from "react";
 
 export { providerInstanceNameLabel } from "@t3tools/client-runtime/state/thread-provider-instance";
 import {
   providerInstanceImageIconSrc,
-  resolveOfficialAcpRegistryIconUrl,
   type ProviderInstanceCustomIcon,
   type ProviderInstanceImageIcon,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/projectIcon";
+import { resolveOfficialAcpRegistryIconUrl } from "@t3tools/contracts/acpRegistry";
 import { ChosenIconView } from "./ProjectFavicon";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { AppText as Text } from "./ui/AppText";

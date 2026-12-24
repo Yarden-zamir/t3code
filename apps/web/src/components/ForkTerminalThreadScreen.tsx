@@ -18,15 +18,16 @@ import {
   AuthOrchestrationOperateScope,
   AuthTerminalOperateScope,
   AuthTerminalReadScope,
-  DEFAULT_TERMINAL_ID,
-  type EnvironmentId,
-  type ResolvedKeybindingsConfig,
-  type ScopedThreadRef,
+} from "@t3tools/contracts/auth";
+import { DEFAULT_TERMINAL_ID } from "@t3tools/contracts/terminal";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import {
   terminalThreadCommandTitle,
   TERMINAL_THREADS_SETTING_PATH,
   terminalThreadShell,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkTerminalThreads";
 import { projectScriptCwd } from "@t3tools/shared/projectScripts";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { resolveTerminalSessionLabel } from "@t3tools/shared/terminalLabelsCopy";

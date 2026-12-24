@@ -1,8 +1,9 @@
-import { AuthSettingsWriteScope, type ProjectScript } from "@t3tools/contracts";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { ProjectScript } from "@t3tools/contracts/project";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { PlusIcon } from "lucide-react";
 import { mapAtomCommandResult } from "@t3tools/client-runtime/state/runtime";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 
 import { buildProjectScript, nextProjectScriptId } from "../../projectScripts";

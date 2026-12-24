@@ -1,10 +1,8 @@
 import {
   DEFAULT_BROWSER_EXTENSION_TEMPLATES,
-  EnvironmentId,
-  ProjectId,
-  ThreadId,
   type BrowserExtensionThreadCard,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkExtension";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
 import { parseGitHubPageFromUrl } from "../sites/github";

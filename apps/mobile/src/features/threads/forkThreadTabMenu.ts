@@ -13,7 +13,7 @@ import {
   moveSidebarThreads,
   sidebarDefaultTabName,
 } from "@t3tools/client-runtime/state/sidebarTabs";
-import type { SidebarTabs } from "@t3tools/contracts";
+import type { SidebarTabs } from "@t3tools/contracts/sidebarTabs";
 import { useCallback, useMemo } from "react";
 
 import { appAtomRegistry } from "../../state/atom-registry";

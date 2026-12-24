@@ -2,12 +2,11 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
 import { attachSidebarTree } from "../lib/sidebarTree";
-import {
-  knownSlotLayout,
-  THREAD_CARD_ELEMENTS,
-  type EnvironmentId,
-  type ScopedProjectRef,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ContextMenuSource } from "@t3tools/contracts/ipc";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import {
   dropThreadContext,
   endThreadContextDrag,
@@ -17,7 +16,7 @@ import { discardComposerDraft } from "../lib/discardComposerDraft";
 import { requestCustomSnooze } from "./customSnoozeDialogStore";
 import { useAtomValue } from "@effect/atom-react";
 import * as Option from "effect/Option";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
 import {
   DndContext,
@@ -69,25 +68,11 @@ import {
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/models";
 import {
-  forkEffectiveSnoozed,
-  forkInboxReturnAt,
-  forkPartitionThreadList,
-  forkThreadIsWorking,
-  forkThreadWokeAt,
-} from "@t3tools/client-runtime/state/fork-terminal-threads";
-import {
   parseScopedThreadKey,
   scopeProjectRef,
   scopeThreadRef,
   scopedThreadKey,
 } from "@t3tools/client-runtime/environment";
-import {
-  AuthOrchestrationOperateScope,
-  type ContextMenuSource,
-  type ScopedThreadRef,
-  type ThreadGroup,
-  type ThreadId,
-} from "@t3tools/contracts";
 import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
 
 import { ChevronDownIcon, PlusIcon } from "lucide-react";
@@ -125,16 +110,11 @@ import {
 import { isModelPickerOpen } from "../modelPickerVisibility";
 import { isMacPlatform } from "~/lib/utils";
 import { readLocalApi } from "../localApi";
-import {
-  showThreadActionMenu,
-  type ThreadActionPreset,
-  useSidebarKeyboard,
-} from "./focusLevels/useSidebarKeyboard";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { SidebarFolderDrop } from "./sidebar/SidebarFolderDrop";
 import {
-  isSubfolderOfRepositoryGroup,
   pickableProjectGroups,
+  projectDisplayNamesByKey,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
 import {
@@ -151,22 +131,19 @@ import {
 } from "../threadSelectionStore";
 import {
   canTurnThreadIntoProject,
-  refuseBlockedArchive,
   useMarkThreadVisited,
   useThreadActions,
+  refuseBlockedArchive,
 } from "../hooks/useThreadActions";
-import { readForkDeleteNotice, readForkThreadMenuState } from "../hooks/useForkTerminalThreadState";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useProjectPin } from "../hooks/useProjectGroupUpdate";
-import { useSidebarProjectGroupSnapshots } from "../hooks/useSidebarProjectGroups";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
-import { ForkNewTerminalThreadButton } from "./sidebar/ForkNewTerminalThreadButton";
 import { registerAdvanceToNextThread } from "../advanceToNextThread";
 import { registerSettleAndAdvance, registerSnoozeAndAdvance } from "../settleAndAdvance";
 import {
-  type NewThreadKind,
   resolveThreadActionProjectRef,
   startNewThreadFromContext,
+  type NewThreadKind,
 } from "../lib/chatThreadActions";
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
 import { useClientSettings, usePrimarySettings } from "../hooks/useSettings";
@@ -238,9 +215,6 @@ import {
   threadGroupDestinations,
   planSidebarThreadDrop,
   resolveAdjacentThreadId,
-  resolveNextUnreadThreadKey,
-  isSidebarThreadUnread,
-  resolveThreadLastVisitedAt,
   resolveSidebarSweepKeys,
   resolveSidebarDropTarget,
   resolveSidebarDropVerb,
@@ -249,13 +223,16 @@ import {
   resolveScopedNewThreadProjectRef,
   shouldNavigateAfterThreadPark,
   sidebarListItemId,
-  sidebarSectionHasCards,
   sidebarThreadKeyAtY,
   useSnoozeWakeClock,
   threadShortcutContext,
   useThreadJumpHintsVisible,
   type SidebarListItem,
   type SidebarSection,
+  resolveNextUnreadThreadKey,
+  isSidebarThreadUnread,
+  resolveThreadLastVisitedAt,
+  sidebarSectionHasCards,
 } from "./Sidebar.logic";
 import {
   createSidebarCollisionDetection,
@@ -267,7 +244,6 @@ import { SidebarPointerSensor } from "./Sidebar.pointer";
 import { createSidebarListMotion } from "./Sidebar.motion";
 import { createSidebarShiftGuard } from "./Sidebar.shiftGuard";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "./Sidebar.snooze";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { deriveProviderEntriesByEnvironment } from "../providerInstances";
 import { useStableCallback } from "../hooks/useStableCallback";
 import {
@@ -279,9 +255,16 @@ import { stackedThreadToast, toastManager } from "./ui/toast";
 import { titleRegenerationToast } from "./threadTitleRegenerationToast";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
-import { isProjectPinShortcut } from "./ProjectPinButton";
+import { knownSlotLayout, THREAD_CARD_ELEMENTS } from "@t3tools/contracts/slotLayout";
+import {
+  forkEffectiveSnoozed,
+  forkInboxReturnAt,
+  forkPartitionThreadList,
+  forkThreadIsWorking,
+  forkThreadWokeAt,
+} from "@t3tools/client-runtime/state/fork-terminal-threads";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { blockConfirmationShortcut, isInsideKeybindingCapture } from "../shortcuts/dispatcher";
-import { registerCommandRunner } from "../shortcuts/commandRunner";
 import { Button } from "./ui/button";
 import { SidebarContent, SidebarGroup, useSidebarMobile } from "./ui/sidebar";
 import {
@@ -297,16 +280,10 @@ import {
   useSidebarOutlines,
 } from "./sidebar/SidebarThreadGroup";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
-import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
-import * as ForkSidebar from "./sidebar/ForkSidebar";
-import {
-  sidebarFiltersShow,
-  sidebarProjectGroupMemberKeys,
-  sidebarThreadFilterValue,
-} from "./filters/sidebarFilters.logic";
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
+import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import {
   composerDraftHasUserContent,
   DraftId,
@@ -324,9 +301,9 @@ import {
 } from "./sidebar/SidebarSearchResults";
 import {
   SortableThreadRow,
-  type SidebarFilterShortcutField,
   type SidebarProviderEntry,
   type SidebarSweepAction,
+  type SidebarFilterShortcutField,
 } from "./sidebar/SidebarThreadRow";
 import {
   draftTerminalLabel,
@@ -343,6 +320,22 @@ import {
   SidebarSectionHeader,
   SidebarSectionPlaceholder,
 } from "./sidebar/SidebarListMarkers";
+import {
+  showThreadActionMenu,
+  type ThreadActionPreset,
+  useSidebarKeyboard,
+} from "./focusLevels/useSidebarKeyboard";
+import { readForkDeleteNotice, readForkThreadMenuState } from "../hooks/useForkTerminalThreadState";
+import { useSidebarProjectGroupSnapshots } from "../hooks/useSidebarProjectGroups";
+import { ForkNewTerminalThreadButton } from "./sidebar/ForkNewTerminalThreadButton";
+import { isProjectPinShortcut } from "./ProjectPinButton";
+import { registerCommandRunner } from "../shortcuts/commandRunner";
+import * as ForkSidebar from "./sidebar/ForkSidebar";
+import {
+  sidebarFiltersShow,
+  sidebarProjectGroupMemberKeys,
+  sidebarThreadFilterValue,
+} from "./filters/sidebarFilters.logic";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -1034,19 +1027,13 @@ function useSidebarLookups(excludedEnvironmentIds: ReadonlySet<EnvironmentId>) {
   const projectByKey = new Map(
     projects.map((project) => [`${project.environmentId}:${project.id}`, project] as const),
   );
-  const projectDisplayNameByKey = new Map(
-    projectGroups.flatMap((group) =>
-      group.memberProjectRefs.map((ref) => {
-        const key = `${ref.environmentId}:${ref.projectId}` as const;
-        const project = projectByKey.get(key);
-        return [
-          key,
-          project && isSubfolderOfRepositoryGroup(group.projectKey, project)
-            ? project.title
-            : group.displayName,
-        ] as const;
-      }),
-    ),
+  const projectDisplayNameByKey = projectDisplayNamesByKey(
+    projects,
+    projectGroups.map((group) => ({
+      key: group.projectKey,
+      label: group.displayName,
+      memberProjectRefs: group.memberProjectRefs,
+    })),
   );
   const projectGroupByScopeKey = new Map(
     projectGroups.map((project) => [project.projectKey, project] as const),

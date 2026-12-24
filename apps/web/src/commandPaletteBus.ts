@@ -1,5 +1,5 @@
-import type { EnvironmentId, PullRequestLinkedThreadsResult } from "@t3tools/contracts";
-import type { NewThreadKind } from "./lib/chatThreadActions";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PullRequestLinkedThreadsResult } from "@t3tools/contracts/pullRequest";
 
 import type { DraftId } from "./composerDraftStore";
 import {
@@ -7,6 +7,7 @@ import {
   isCommandPaletteMounted,
   isCommandPalettePopupMounted,
 } from "./commandPaletteStore";
+import type { NewThreadKind } from "./lib/chatThreadActions";
 
 export interface CommandPaletteLinkedThreads {
   readonly environmentId: EnvironmentId;

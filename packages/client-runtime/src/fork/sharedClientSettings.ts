@@ -3,7 +3,7 @@
  * device is not a machine of the map, so it reports nothing. A change on the device stays until
  * the shared value of that key changes again.
  */
-import type { SettingValues } from "@t3tools/contracts";
+import type { SettingValues } from "@t3tools/contracts/machineMap";
 import { stableStringify } from "@t3tools/shared/relaySigning";
 
 /** For each shared key, the stable JSON of the value that this device applied last. */

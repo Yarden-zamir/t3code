@@ -1,15 +1,13 @@
 import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
-
-import type { ClientSettings, KeybindingCommand } from "@t3tools/contracts";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
-
 import { memo } from "react";
-import { useAtomValue } from "@effect/atom-react";
-
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 
-import { useClientSettings, useEnvironmentIdentificationMode } from "../../hooks/useSettings";
+import { useAtomValue } from "@effect/atom-react";
+import type { ClientSettings } from "@t3tools/contracts/settings";
+import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
+import { useEnvironmentIdentificationMode, useClientSettings } from "../../hooks/useSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import { isHomeDraftOpen } from "../../homeDraft";
 import {
@@ -19,22 +17,16 @@ import {
 } from "../../navigationHistory";
 import { hasMcpFailuresAtom } from "../../state/presentation";
 import { cn } from "../../lib/utils";
-
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
-
 import { T3Wordmark } from "../T3Wordmark";
-
 import {
   resolveEnvironmentIdentificationPillLabel,
   resolveSidebarStageBackdropVariant,
   SidebarStageBackdrop,
   useEnvironmentStageLabel,
 } from "../SidebarStageBackdrop";
-
 import { Badge } from "../ui/badge";
-
 import { Button } from "../ui/button";
-
 import {
   SidebarFooter,
   SidebarMenu,
@@ -43,29 +35,18 @@ import {
   SidebarTrigger,
   useSidebarMobile,
 } from "../ui/sidebar";
-
-import { ShortcutHint, ShortcutSharedTrigger } from "../focusLevels/ShortcutHint";
-
 import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPreferences";
-
 import { readIssueListPreferences } from "../issue/issueListPreferences";
-
 import { IssueGlyph } from "../issue/issuePresentation";
-
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
-
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
-
-import { ForkSidebarPinsItem } from "../chat/ForkMessagePins";
-
 import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
-
 import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUpdatePill";
-
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
-
 import { observeResize } from "~/lib/observeResize";
+import { ShortcutHint, ShortcutSharedTrigger } from "../focusLevels/ShortcutHint";
+import { ForkSidebarPinsItem } from "../chat/ForkMessagePins";
 
 const selectBackForwardButtons = (settings: ClientSettings) => settings.backForwardButtons;
 const selectBrandingHidden = (settings: ClientSettings) => settings.brandingHidden;
@@ -267,7 +248,8 @@ function SidebarUtilityItem({
   command?: KeybindingCommand | null;
 }) {
   return (
-    <SidebarMenuItem className="shrink-0">
+    // Shrinks only when the footer row runs out of room.
+    <SidebarMenuItem className="min-w-0 *:max-w-full">
       <ShortcutSharedTrigger
         command={command}
         render={
@@ -387,8 +369,8 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
         </>
       )}
       <SidebarThreadUndoNotice />
-      <SidebarUpdatePill />
       <SidebarHostPressureWarning />
+      <SidebarUpdatePill />
     </SidebarMenu>
   );
 });

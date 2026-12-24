@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { parseKnownThreadAddress, type ThreadAddress } from "@t3tools/shared/threadAddress";
 import type { ThreadLink } from "@t3tools/shared/threadLinks";
 import { threadLinkMessageId } from "@t3tools/shared/threadMessageLinks";
@@ -10,7 +11,7 @@ import {
   type ThreadMarkerTargets,
 } from "@t3tools/shared/threadMarkers";
 import * as Option from "effect/Option";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
 import { useThreadShell } from "../../state/entities";
 import { environmentSummaries } from "../../state/presentation";

@@ -24,7 +24,7 @@ import {
   type SidebarTabRule,
   type SidebarTabRuleField,
   type SidebarTabs,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/sidebarTabs";
 import { useMemo, useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

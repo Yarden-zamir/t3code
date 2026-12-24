@@ -1,11 +1,11 @@
 import { it } from "@effect/vitest";
+import { DEFAULT_TERMINAL_ID } from "@t3tools/contracts/terminal";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
-  DEFAULT_TERMINAL_ID,
-  ProjectId,
   TERMINAL_THREAD_ENV,
   TERMINAL_THREAD_INSTANCE_ID,
   TerminalThreadsOffError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkTerminalThreads";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { expect } from "vite-plus/test";

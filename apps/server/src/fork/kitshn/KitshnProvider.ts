@@ -8,10 +8,10 @@ import {
   type MachineCommandInput,
   ScopedSettingValues,
   SettingScope,
-  StorageRetentionMode,
   T3_CARD_CAPABILITY,
-  TrimmedNonEmptyString,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/machineMap";
+import { StorageRetentionMode } from "@t3tools/contracts/forkStorageCleanup";
+import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { stableStringify } from "@t3tools/shared/relaySigning";
 import * as Cause from "effect/Cause";

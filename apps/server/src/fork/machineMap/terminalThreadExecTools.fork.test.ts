@@ -3,16 +3,19 @@ import { expect, it } from "@effect/vitest";
 import {
   EnvironmentId,
   ProjectId,
-  type ScheduledTask,
   ScheduledTaskId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
+import {
   TERMINAL_THREAD_INSTANCE_ID,
   TERMINAL_THREAD_MODEL_SELECTION,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkTerminalThreads";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
-import { McpSchema, McpServer } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as McpServer from "effect/ai/McpServer";
 
 import * as McpHttpServer from "../../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../../mcp/McpInvocationContext.ts";
@@ -31,7 +34,9 @@ import * as ProjectService from "../../project/ProjectService.ts";
 import * as ProviderRegistry from "../../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../../scheduledTasks/ScheduledTaskService.ts";
 import * as SecretRequests from "../../secrets/SecretRequests.ts";
+import * as ServerConfig from "../../config.ts";
 import * as ServerSettings from "../../serverSettings.ts";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
 import { machineRequestNamespace } from "./machineAccess.ts";
 import * as KitshnGrants from "../kitshn/KitshnGrants.ts";
@@ -137,6 +142,11 @@ const layerTools = Layer.mergeAll(
   Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)({})),
   Layer.provide(Layer.mock(ThreadSearch.ThreadSearch)({})),
   Layer.provide(ServerSettings.layerTest()),
+  Layer.provide(
+    ServerConfig.layerTest(process.cwd(), { prefix: "t3-terminal-thread-exec-" }).pipe(
+      Layer.provide(NodeServices.layer),
+    ),
+  ),
   Layer.provide(Layer.mock(ProviderRegistry.ProviderRegistry)({})),
   Layer.provide(Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({})),
   Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),

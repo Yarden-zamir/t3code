@@ -1,4 +1,4 @@
-import type { ClientSettings } from "@t3tools/contracts";
+import type { ClientSettings } from "@t3tools/contracts/settings";
 import { useLocation } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 

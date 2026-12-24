@@ -2,28 +2,27 @@
 import * as NodeFSP from "node:fs/promises";
 import {
   CheckpointScopeId,
-  GitCommandError,
+  trimAsciiWhitespace,
+  type ProjectId,
+  type ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import { GitCommandError } from "@t3tools/contracts/git";
+import {
   OrchestrationV2AppThreadJson,
   OrchestrationV2ProviderSessionJson,
+  type OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/orchestrationV2";
+import {
   StorageCleanupReportEntry,
-  StorageRetentionError,
-  trimAsciiWhitespace,
-} from "@t3tools/contracts";
+  type ServerSettings,
+  type ServerSettingsError,
+  type WorktreeCleanupRules,
+  type StorageCleanupReport,
+} from "@t3tools/contracts/settings";
+import type { TaskFolder } from "@t3tools/contracts/workspaceFolders";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import type {
-  OrchestrationV2ThreadShell,
-  ProjectId,
-  ServerSettings,
-  ServerSettingsError,
-  WorktreeCleanupRules,
-  StorageCleanupReport,
-  StorageRetentionMode,
-  StorageRetentionPreview,
-  TaskFolder,
-  ThreadId,
-} from "@t3tools/contracts";
 import { usageLimitNoticeResetAt } from "@t3tools/shared/orchestrationV2ThreadError";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { unquoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
@@ -43,15 +42,12 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
-import type { PlatformError } from "effect/PlatformError";
+import type * as PlatformError from "effect/PlatformError";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import * as ServerConfig from "./config.ts";
-import * as ForkToolOutputRetention from "./fork/ForkToolOutputRetention.ts";
-import * as ForkWorktreeArtifacts from "./fork/ForkWorktreeArtifacts.ts";
-import * as ForkWorktreeBranches from "./fork/ForkWorktreeBranches.ts";
 import * as GitManager from "./git/GitManager.ts";
 import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
@@ -70,7 +66,6 @@ import { forkParked } from "./serverActivation.ts";
 import * as Settings from "./serverSettings.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
 import { isFilesystemRoot, managedWorktreesDirectories } from "./worktreesDirectory.ts";
-import { isT3CreatedWorktree } from "./worktreePathTemplate.ts";
 import * as CheckpointCaptureIndex from "./vcs/checkpointCaptureIndex.ts";
 import * as GitVcsDriver from "./vcs/GitVcsDriver.ts";
 import { isNonRepositoryGitStderr } from "./vcs/GitVcsDriverCore.ts";
@@ -84,6 +79,15 @@ import { withWorkspaceLease } from "./workspace/workspaceLease.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { isNetworkPath, isWslSharePath } from "@t3tools/shared/path";
+import {
+  StorageRetentionError,
+  type StorageRetentionMode,
+  type StorageRetentionPreview,
+} from "@t3tools/contracts/forkStorageCleanup";
+import * as ForkToolOutputRetention from "./fork/ForkToolOutputRetention.ts";
+import * as ForkWorktreeArtifacts from "./fork/ForkWorktreeArtifacts.ts";
+import * as ForkWorktreeBranches from "./fork/ForkWorktreeBranches.ts";
+import { isT3CreatedWorktree } from "./worktreePathTemplate.ts";
 
 const decodeCleanupThread = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2AppThreadJson),
@@ -133,7 +137,7 @@ const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const REPORT_ENTRY_LIMIT = 200;
 const WORKTREE_BYTES_ENTRY_LIMIT = 2_000_000;
 const isGitCommandError = Schema.is(GitCommandError);
-const errorCode = (error: PlatformError) =>
+const errorCode = (error: PlatformError.PlatformError) =>
   error.cause instanceof Error && "code" in error.cause ? error.cause.code : undefined;
 
 function cleanupFailureReason(error: { readonly message: string }) {
@@ -2652,7 +2656,7 @@ const make = Effect.gen(function* () {
     });
     const visit = Effect.fn("StorageCleanup.visitFiles")(function* (
       directory: string,
-    ): Effect.fn.Return<void, PlatformError | ServerSettingsError> {
+    ): Effect.fn.Return<void, PlatformError.PlatformError | ServerSettingsError> {
       for (const { name, type } of yield* fs.readDirectoryEntries(directory)) {
         const target = path.join(directory, name);
         if (!inside(realRoot, target)) continue;

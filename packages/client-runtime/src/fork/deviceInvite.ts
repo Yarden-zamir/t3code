@@ -9,7 +9,7 @@ import {
   DeviceMachine,
   DeviceMachinesResponse,
   t3AppMachines,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/machineMap";
 import * as Schema from "effect/Schema";
 
 const INVITE_PATH = "/join/device";

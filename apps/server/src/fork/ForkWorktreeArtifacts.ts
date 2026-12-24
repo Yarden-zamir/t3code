@@ -1,12 +1,11 @@
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import type { ServerSettings, StorageCleanupReportEntry } from "@t3tools/contracts/settings";
 import type {
-  OrchestrationV2ThreadShell,
-  ServerSettings,
-  StorageCleanupReportEntry,
   ForkArtifactFolderType,
   ForkArtifactBreakdown,
-  TerminalSummary,
-} from "@t3tools/contracts";
-import { FORK_ARTIFACT_FOLDER_TYPES } from "@t3tools/contracts";
+} from "@t3tools/contracts/forkStorageCleanup";
+import type { TerminalSummary } from "@t3tools/contracts/terminal";
+import { FORK_ARTIFACT_FOLDER_TYPES } from "@t3tools/contracts/forkStorageCleanup";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

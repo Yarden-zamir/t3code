@@ -7,23 +7,19 @@ import {
   type KnownTerminalSession,
   type TerminalSessionState,
 } from "@t3tools/client-runtime/state/terminal";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { AuthTerminalReadScope, AuthTerminalOperateScope } from "@t3tools/contracts/auth";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  DEFAULT_TERMINAL_ID,
-  isTerminalThread,
-  EnvironmentId,
-  ThreadId,
-  AuthTerminalReadScope,
-  AuthTerminalOperateScope,
   TerminalAttachInput,
   type TerminalSummary,
-} from "@t3tools/contracts";
+  DEFAULT_TERMINAL_ID,
+} from "@t3tools/contracts/terminal";
 
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 
-import { useQuietThreadShell } from "./entities";
 import { formatEnvironmentQueryError } from "./query";
 import { terminalEnvironment } from "./terminal";
 import { environmentAtomList, environmentIdsKey } from "./environmentAtomList";
@@ -34,6 +30,9 @@ import {
   useEnvironmentsWithScope,
 } from "./session";
 import { mSource, msg } from "gt-react";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { isTerminalThread } from "@t3tools/contracts/forkTerminalThreads";
+import { useQuietThreadShell } from "./entities";
 
 const EMPTY_KNOWN_TERMINAL_SESSIONS = Object.freeze<ReadonlyArray<KnownTerminalSession>>([]);
 

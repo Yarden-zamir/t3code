@@ -6,11 +6,11 @@
  */
 import {
   type ForkUpdateTerminalHold,
-  type ServerLifecycleStreamEvent,
   TERMINAL_THREAD_INSTANCE_ID,
   TERMINAL_UPDATE_HOLD_MAX_HOURS,
-  type TerminalSummary,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkTerminalThreads";
+import type { ServerLifecycleStreamEvent } from "@t3tools/contracts/server";
+import type { TerminalSummary } from "@t3tools/contracts/terminal";
 import type * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -25,7 +25,7 @@ import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { HttpClient } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
 

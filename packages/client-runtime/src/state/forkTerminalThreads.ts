@@ -6,17 +6,19 @@
  */
 import {
   AuthTerminalReadScope,
-  DEFAULT_TERMINAL_ID,
   sessionGrantsScope,
   type AuthSessionState,
-  type EnvironmentId,
-  type TerminalAttention,
+} from "@t3tools/contracts/auth";
+import {
+  DEFAULT_TERMINAL_ID,
   type TerminalSessionStatus,
   type TerminalSummary,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/terminal";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { TerminalAttention } from "@t3tools/contracts/forkTerminalThreads";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 
 import type { EnvironmentThreadShell } from "./models.ts";

@@ -1,9 +1,5 @@
-import {
-  EnvironmentId,
-  ProjectId,
-  type SidebarFilter as StoredSidebarFilter,
-  ThreadId,
-} from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { SidebarFilter as StoredSidebarFilter } from "@t3tools/contracts/forkSettings";
 import { useState } from "react";
 import { describe, expect, it } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";

@@ -1,4 +1,4 @@
-import type { ForkArtifactFolderType } from "@t3tools/contracts";
+import type { ForkArtifactFolderType } from "@t3tools/contracts/forkStorageCleanup";
 import * as Effect from "effect/Effect";
 import { makeWorkspaceDependencies } from "./forkWorkspaceDependencies.ts";
 

@@ -2,13 +2,8 @@ import { useAtomValue } from "@effect/atom-react";
 import { mSource } from "gt-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { LegendListRef } from "@legendapp/list/react";
-import type {
-  EnvironmentId,
-  MessageId,
-  RunAttemptId,
-  RunId,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
+import type { EnvironmentId, MessageId, RunAttemptId, RunId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   isLinkedMessage,
   linkedMessageLoadId,
@@ -17,7 +12,7 @@ import {
   withoutMessageLink,
 } from "@t3tools/shared/threadMessageLinks";
 import { useLocation, useRouter } from "@tanstack/react-router";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { useStableCallback } from "../../hooks/useStableCallback";

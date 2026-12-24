@@ -1,8 +1,5 @@
-import type {
-  ForkArtifactFolderType,
-  StorageCleanupReportEntry,
-  StorageCleanupReport,
-} from "@t3tools/contracts";
+import type { ForkArtifactFolderType } from "@t3tools/contracts/forkStorageCleanup";
+import type { StorageCleanupReportEntry, StorageCleanupReport } from "@t3tools/contracts/settings";
 import { useGT } from "gt-react";
 
 import { formatBytes } from "../../lib/formatBytes";

@@ -1,4 +1,4 @@
-import { kitshnDeviceRequest } from "./methods/kitshnDevice.ts";
+import { copyFile, removeStaleCopies } from "./methods/copyFile.ts";
 import { startFileDrag } from "./methods/fileDrag.ts";
 import * as Effect from "effect/Effect";
 
@@ -11,14 +11,14 @@ import {
 import * as DesktopIpc from "./DesktopIpc.ts";
 import { installNotificationBadge } from "./methods/notificationBadge.ts";
 import {
-  configureGlobalScriptShortcuts,
   getClientSettings,
   setClientSettings,
+  configureGlobalScriptShortcuts,
 } from "./methods/clientSettings.ts";
 import {
   getConnectionCatalog,
-  isCloudflareAccessChallenged,
   setConnectionCatalog,
+  isCloudflareAccessChallenged,
 } from "./methods/connectionCatalog.ts";
 import {
   getHostEnvironmentId,
@@ -50,8 +50,6 @@ import {
   installUpdate,
   setUpdateChannel,
 } from "./methods/updates.ts";
-import { checkBeforeUpdateInstall } from "./methods/forkUpdates.ts";
-import { reportBrowserCapture } from "./methods/forkBrowserCapture.ts";
 import {
   getAppBranding,
   isCustomFrontend,
@@ -61,7 +59,6 @@ import {
   getLocalEnvironmentBootstraps,
   getLocalEnvironmentBearerToken,
   installRelayTelemetryEnabled,
-  installConnectAtStartAllowed,
   getSystemLocale,
   getPreferredSystemLanguages,
   getPrimaryPasteEnabled,
@@ -84,6 +81,7 @@ import {
   pickThemeFiles,
   setTheme,
   syncHtmlFullscreen,
+  installConnectAtStartAllowed,
 } from "./methods/window.ts";
 import {
   acknowledgeSnapShot,
@@ -113,6 +111,9 @@ import {
   uninstallCliCommand,
   addCliCommandToPath,
 } from "./methods/cliCommand.ts";
+import { kitshnDeviceRequest } from "./methods/kitshnDevice.ts";
+import { checkBeforeUpdateInstall } from "./methods/forkUpdates.ts";
+import { reportBrowserCapture } from "./methods/forkBrowserCapture.ts";
 
 export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers")(function* () {
   const ipc = yield* DesktopIpc.DesktopIpc;
@@ -143,6 +144,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(getLocalEnvironmentBearerToken);
 
   yield* ipc.handle(startFileDrag);
+  yield* ipc.handle(copyFile);
+  yield* removeStaleCopies.pipe(Effect.forkScoped);
   yield* ipc.handle(restartAudioService);
   yield* ipc.handle(getClientSettings);
   yield* ipc.handle(setClientSettings);

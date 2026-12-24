@@ -1,4 +1,4 @@
-import type { DesktopUpdateInstallCheck, DesktopUpdateState } from "@t3tools/contracts";
+import type { DesktopUpdateInstallCheck, DesktopUpdateState } from "@t3tools/contracts/ipc";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";

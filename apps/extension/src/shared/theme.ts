@@ -1,4 +1,5 @@
-import type { BrowserExtensionAppearance, EnvironmentTheme } from "@t3tools/contracts";
+import type { BrowserExtensionAppearance } from "@t3tools/contracts/forkExtension";
+import type { EnvironmentTheme } from "@t3tools/contracts/server";
 import { themeCssValueFetches, themeCssWithoutDeclarations } from "@t3tools/shared/themeCss";
 import {
   BUILT_IN_THEMES,

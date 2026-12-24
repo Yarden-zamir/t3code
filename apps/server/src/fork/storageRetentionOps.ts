@@ -3,12 +3,12 @@
  * (`t3.storage_retention_*` kitshn ops) share, so both run the same StorageCleanup code and the
  * same managed-policy checks.
  */
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import {
-  type ServerSettings,
   type StorageRetentionBlock,
   StorageRetentionError,
   type StorageRetentionMode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkStorageCleanup";
 import * as Effect from "effect/Effect";
 
 import type * as ManagedPolicy from "../policy/ManagedPolicy.ts";

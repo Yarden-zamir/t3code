@@ -5,7 +5,7 @@
  * `/api/auth/cloudflare-access/pairing-credential`.
  */
 import type { DeviceTransport } from "@t3tools/client-runtime/fork/deviceInvite";
-import { AuthPairingCredentialResult } from "@t3tools/contracts";
+import { AuthPairingCredentialResult } from "@t3tools/contracts/auth";
 import * as Device from "expo-device";
 import * as Schema from "effect/Schema";
 import { Platform } from "react-native";

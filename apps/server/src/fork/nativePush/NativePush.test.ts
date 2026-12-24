@@ -3,11 +3,9 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeURL from "node:url";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import {
-  DEFAULT_TERMINAL_ID,
-  EnvironmentId,
-  TERMINAL_THREAD_INSTANCE_ID,
-} from "@t3tools/contracts";
+import { DEFAULT_TERMINAL_ID } from "@t3tools/contracts/terminal";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThreads";
 import { decryptPushData, type EncryptedPushData } from "@t3tools/shared/fcmPush";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";

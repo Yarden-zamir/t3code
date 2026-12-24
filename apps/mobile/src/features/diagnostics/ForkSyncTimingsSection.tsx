@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { formatSyncRun, syncTimings } from "@t3tools/client-runtime/fork/syncTimings";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { View } from "react-native";

@@ -5,9 +5,9 @@ import {
   backgroundNetworkPolicyBlock,
   type BackgroundNetworkOverrides,
   blocksAllBackgroundNetwork,
-  DEFAULT_SERVER_SETTINGS,
-  isManagedSettingPath,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkSettings";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import { Link } from "@tanstack/react-router";
 import {
   backgroundNetworkControlSettings,

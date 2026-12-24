@@ -1,9 +1,8 @@
+import { type ClientSettings, DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import {
-  type ClientSettings,
-  DEFAULT_CLIENT_SETTINGS,
   MAX_TOOLTIP_SHORTCUT_LIMIT,
   MIN_TOOLTIP_SHORTCUT_LIMIT,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkSettings";
 
 import { useClientSettings, updateClientSettings } from "../../hooks/useSettings";
 import { Switch } from "../ui/switch";

@@ -1,11 +1,11 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { DEFAULT_TERMINAL_ID } from "@t3tools/contracts/terminal";
 import {
-  AuthOrchestrationOperateScope,
-  DEFAULT_TERMINAL_ID,
   isTerminalThread,
   terminalThreadCommandTitle,
   terminalThreadShell,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkTerminalThreads";
 import { useEffect } from "react";
 
 import { useEnvironmentScope } from "../../state/session";

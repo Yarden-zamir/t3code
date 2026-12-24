@@ -1,12 +1,9 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import {
-  DEFAULT_SERVER_SETTINGS,
-  ProjectId,
-  ProviderInstanceId,
-  resolveIdleCompaction,
-} from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS, resolveIdleCompaction } from "@t3tools/contracts/settings";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as ManagedPolicy from "./ManagedPolicy.ts";
 
 it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {

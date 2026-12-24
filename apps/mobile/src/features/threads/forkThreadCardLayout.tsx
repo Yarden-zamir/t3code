@@ -14,11 +14,11 @@ import {
   resolveThreadCardInfo,
   type ThreadCardInfo,
 } from "@t3tools/client-runtime/thread-card-info";
+import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
 import type {
-  EnvironmentMachineKind,
   MobileThreadCardElement,
   MobileThreadCardLayout,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/slotLayout";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { Fragment, type ReactNode } from "react";
 import { View } from "react-native";
