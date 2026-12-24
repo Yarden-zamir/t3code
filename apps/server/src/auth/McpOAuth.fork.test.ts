@@ -5,6 +5,7 @@ import { expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import * as Redacted from "effect/Redacted";
 import * as Layer from "effect/Layer";
@@ -378,6 +379,35 @@ it.effect(
               type: "exposures-changed",
               accepted: [{ cardId, hostname: new URL(ORIGIN).hostname }],
             });
+            // The daemon restarts: only the origins of the new connection count, and an address
+            // that kitshn never served does not wait for them.
+            const live = yield* connection.current;
+            const duringRestart = Effect.fn(function* (hostnames: ReadonlyArray<string>) {
+              yield* connection.hold;
+              const asked = yield* Effect.forkChild(
+                Effect.all([apps.enabled(ORIGIN), apps.authenticate(first.access_token, ORIGIN)], {
+                  concurrency: "unbounded",
+                }),
+                { startImmediately: true },
+              );
+              expect(yield* apps.enabled("https://independent.example")).toBe(false);
+              yield* connection.attach(live);
+              expect(yield* connection.acceptedOrigins).toEqual([ORIGIN]);
+              yield* connection.setSiteOrigin("https://site.example", ORIGIN);
+              yield* connection.publish({
+                type: "exposures-changed",
+                accepted: hostnames.map((hostname) => ({ cardId, hostname })),
+              });
+              return yield* Fiber.join(asked);
+            });
+            expect(yield* duringRestart([])).toEqual([false, undefined]);
+            yield* connection.publish({
+              type: "exposures-changed",
+              accepted: [{ cardId, hostname: new URL(ORIGIN).hostname }],
+            });
+            const [enabled, client] = yield* duringRestart([new URL(ORIGIN).hostname]);
+            expect(enabled).toBe(true);
+            expect(client?.access).toBe("auto");
             grantedMember = "other-member";
             expect((yield* token(renew)).status).toBe(400);
             grantedMember = memberId;

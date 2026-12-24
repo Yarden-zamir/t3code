@@ -1,3 +1,6 @@
+// oxlint-disable effecttsgo/node-builtin-import -- a stand-in link proxy on a real Unix socket.
+import * as NodeHttp from "node:http";
+
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
@@ -9,26 +12,33 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../../config.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as EnvironmentTheme from "../../environmentTheme.ts";
+import { descriptorOf } from "../../peer/PeerLinks.testkit.ts";
+import * as PeerLinks from "../../peer/PeerLinks.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import * as StorageCleanup from "../../storageCleanup.ts";
 import * as ForkUpdates from "../ForkUpdates.ts";
 import * as MachineHost from "../machineMap/MachineHost.ts";
+import { LINKS_UNKNOWN } from "../machineMap/machineAccess.ts";
+import * as MachinePeers from "../machineMap/MachinePeers.ts";
 import * as KitshnConnection from "./KitshnConnection.ts";
 import {
   type FakeDaemonLine,
   fakeDaemon,
+  memoryDaemon,
   TEST_MACHINE_ID,
   TEST_REGISTERED,
 } from "./KitshnConnection.testkit.ts";
@@ -180,14 +190,16 @@ describe("KitshnProvider", () => {
         const registered = yield* Deferred.make<void>();
         const registeredAgain = yield* Deferred.make<void>();
         let registers = 0;
+        const writing = yield* Deferred.make<void>();
         const daemon = yield* fakeDaemon((line) => {
           if (line.type === "register") {
             registers += 1;
             Deferred.doneUnsafe(registers === 1 ? registered : registeredAgain, Effect.void);
           }
+          if (line.type === "state-set") Deferred.doneUnsafe(writing, Effect.void);
           return false;
         });
-        const { provider, settings } = yield* buildProvider({
+        const { provider, settings, connection } = yield* buildProvider({
           socket: daemon.path,
           // A machine that blocks kitshn; the test settings layer starts with every kind allowed.
           blockBackgroundNetwork: true,
@@ -217,6 +229,16 @@ describe("KitshnProvider", () => {
           ]),
         );
 
+        yield* provider.connection.pipe(
+          Stream.filter((status) => status.status === "registered"),
+          Stream.runHead,
+        );
+        // The daemon never answers this write, and the next one waits for its lock.
+        const sent = yield* Effect.forkChild(Effect.flip(provider.setSharedSettings({ a: 1 })));
+        yield* Deferred.await(writing);
+        const queued = yield* Effect.forkChild(Effect.flip(provider.setSharedSettings({ a: 2 })), {
+          startImmediately: true,
+        });
         yield* settings
           .updateSettings({ backgroundNetworkOverrides: { kitshn: "block" } })
           .pipe(Effect.orDie);
@@ -224,6 +246,12 @@ describe("KitshnProvider", () => {
           Stream.filter((connection) => connection.status === "off"),
           Stream.runHead,
         );
+        // No restart of the daemon: nothing of the connection stays, and no write waits for it.
+        expect(yield* connection.current).toBeNull();
+        expect(Option.getOrThrow(yield* Stream.runHead(provider.state)).peers).toEqual([]);
+        expect(connection.peers()).toEqual([]);
+        expect(yield* Fiber.join(sent)).toMatchObject({ message: "T3 closed the plugin socket" });
+        expect(yield* Fiber.join(queued)).toBeInstanceOf(KitshnConnection.KitshnRequestError);
         yield* settings
           .updateSettings({ backgroundNetworkOverrides: { kitshn: "allow" } })
           .pipe(Effect.orDie);
@@ -539,48 +567,290 @@ describe("KitshnProvider", () => {
   );
 });
 
-describe("KitshnProvider reconnect", () => {
-  it.live("keeps trying after a daemon restart and a defect, and shows why it reconnects", () =>
+const peerOf = (name: string): KitshnConnection.Peer => ({
+  cardId: `card-${name}`,
+  machineId: `place-${name}`,
+  address: `${name}.example.com`,
+  capabilities: ["external:t3"],
+  level: "control",
+});
+const answerWith = (...names: ReadonlyArray<string>) =>
+  Effect.succeed({
+    ok: true as const,
+    data: { ...TEST_REGISTERED, peers: names.map(peerOf) },
+  });
+
+/** T3 on a daemon in memory that reaches `b` and `c`, registered for a minute. */
+const registeredForAMinute = Effect.fn(function* (
+  first: Parameters<Effect.Success<typeof memoryDaemon>["start"]>[0] = answerWith("b", "c"),
+) {
+  const daemon = yield* memoryDaemon;
+  yield* daemon.start(first);
+  let broken = false;
+  const { provider, connection } = yield* buildProvider({
+    socket: "in memory",
+    blockBackgroundNetwork: false,
+    descriptor: Effect.suspend(() =>
+      broken ? Effect.die(new Error("descriptor bug")) : Effect.succeed(DESCRIPTOR),
+    ),
+  });
+  const links = Context.get(
+    yield* Layer.build(
+      MachinePeers.layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            Layer.succeed(KitshnProvider.KitshnProvider, provider),
+            Layer.mock(KitshnGrants.KitshnGrants)({
+              trustsPeerOrigin: () => false,
+              peerOrigins: () => [],
+            }),
+            Layer.mock(ServerEnvironment.ServerEnvironment)({
+              getDescriptor: Effect.succeed(descriptorOf("studio", "Studio")),
+            }),
+          ),
+        ),
+      ),
+    ),
+    PeerLinks.PeerLinks,
+  );
+  yield* Effect.forkScoped(
+    provider.run.pipe(Effect.provideService(KitshnConnection.PluginSocket, daemon.socket)),
+  );
+  yield* connection.siteOrigin.pipe(
+    Stream.filter((origin) => origin !== null),
+    Stream.runHead,
+  );
+  yield* TestClock.adjust("1 minute");
+  /** Each status and site address from now on, as the page and the webhook URLs show them. */
+  const shown = new Set<string | null>();
+  yield* Stream.merge(
+    provider.connection.pipe(Stream.map((status) => status.status)),
+    connection.siteOrigin,
+  ).pipe(
+    Stream.runForEach((value) => Effect.sync(() => shown.add(value))),
+    Effect.forkScoped,
+  );
+  return {
+    daemon,
+    provider,
+    connection,
+    links,
+    shown,
+    breakDescriptor: () => {
+      broken = true;
+    },
+    /** The machines of the list. None runs here, so each one is there but unreachable. */
+    machines: links.list.pipe(
+      Effect.map((listed) => listed.map((link) => String(link.environmentId))),
+    ),
+    callB: links.resolve(EnvironmentId.make("machine:place-b")).pipe(Effect.flip),
+  };
+});
+const SHOWN_WHILE_REGISTERED = new Set(["registered", "https://t3-studio.example.com"]);
+
+describe("KitshnProvider restart of the daemon", () => {
+  it.effect("does not show for 1.2 s, and calls in the middle wait for the new connection", () =>
     Effect.gen(function* () {
-      let broken = false;
+      const { daemon, connection, shown, machines } = yield* registeredForAMinute();
+      yield* daemon.stop;
+      yield* TestClock.adjust("600 millis");
+      const listed = yield* Effect.forkChild(machines);
+      const signed = yield* Effect.forkChild(
+        connection.request({ type: "attest", subject: "thread-1" }),
+      );
+      yield* TestClock.adjust("600 millis");
+      yield* daemon.start(answerWith("b", "c"));
+      yield* TestClock.adjust("250 millis");
+
+      expect(yield* Fiber.join(listed)).toEqual(["machine:place-b", "machine:place-c"]);
+      expect(yield* Fiber.join(signed)).toMatchObject({ token: "signed" });
+      // The end of the hold keeps what the new connection said.
+      yield* TestClock.adjust("20 seconds");
+      expect(shown).toEqual(SHOWN_WHILE_REGISTERED);
+      expect(yield* connection.acceptedOrigins).toEqual(["https://t3-studio.example.com"]);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("does not show when kitshn is slow or refuses first", () =>
+    Effect.gen(function* () {
+      const { daemon, shown, machines } = yield* registeredForAMinute();
+      yield* daemon.stop;
+      yield* TestClock.adjust("1200 millis");
+      yield* daemon.start(Effect.delay(answerWith("b"), "8 seconds"));
+      const slow = yield* Effect.forkChild(machines);
+      yield* TestClock.adjust("8250 millis");
+      expect(yield* Fiber.join(slow)).toEqual(["machine:place-b"]);
+
+      yield* TestClock.adjust("1 minute");
+      yield* daemon.start(Effect.succeed({ ok: false, error: "kitshn did not say yet" }));
+      yield* daemon.close;
+      const refused = yield* Effect.forkChild(machines);
+      yield* TestClock.adjust("1 second");
+      yield* daemon.start(answerWith("c"));
+      yield* TestClock.adjust("250 millis");
+      expect(yield* Fiber.join(refused)).toEqual(["machine:place-c"]);
+      expect(shown).toEqual(SHOWN_WHILE_REGISTERED);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("ends the access to a machine that the new list no longer has", () =>
+    Effect.gen(function* () {
+      const { daemon, connection, machines, callB } = yield* registeredForAMinute();
+      yield* daemon.stop;
+      yield* TestClock.adjust("600 millis");
+      const call = yield* Effect.forkChild(callB);
+      yield* daemon.start(answerWith("c"));
+      yield* TestClock.adjust("250 millis");
+      expect(yield* Fiber.join(call)).toMatchObject({ reason: "unknown_link" });
+      expect(yield* machines).toEqual(["machine:place-c"]);
+
+      // kitshn removes a machine just after the daemon answered `register`.
+      const { data } = yield* answerWith("b", "c");
+      yield* daemon.start(Effect.succeed({ ok: true, data, reached: [peerOf("c")] }));
+      yield* daemon.close;
+      yield* TestClock.adjust("1 second");
+      expect(connection.peers()).toEqual([peerOf("c")]);
+      expect(yield* machines).toEqual(["machine:place-c"]);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("answers for a machine that T3 knows with the access of the new list", () =>
+    Effect.gen(function* () {
+      // The machine behind the link proxy of the daemon: it only says who it is.
+      const folder = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+      const linkSocket = `${folder}/link.sock`;
+      const server = NodeHttp.createServer((request, response) => {
+        response.setHeader("Content-Type", "application/json");
+        response.end(JSON.stringify(descriptorOf(`env-${request.url!.split("/")[1]}`, "Other")));
+      });
+      yield* Effect.acquireRelease(
+        Effect.callback<void>((resume) => {
+          server.listen(linkSocket, () => resume(Effect.void));
+        }),
+        () => Effect.sync(() => server.close()),
+      );
+      const reaches = (...peers: ReadonlyArray<KitshnConnection.Peer>) =>
+        Effect.succeed({ ok: true as const, data: { ...TEST_REGISTERED, linkSocket, peers } });
+      const envB = EnvironmentId.make("env-card-b");
+      const { daemon, links } = yield* registeredForAMinute(
+        reaches({ ...peerOf("b"), level: "use" }),
+      );
+      expect(Option.getOrThrow(yield* links.get(envB)).access).toBe("auto");
+
+      const duringRestart = Effect.fn(function* (next: ReturnType<typeof reaches>) {
+        yield* daemon.stop;
+        const asked = yield* Effect.forkChild(links.get(envB), { startImmediately: true });
+        yield* TestClock.adjust("600 millis");
+        // Names are for display only, so they do not wait.
+        expect(yield* links.names).toEqual([{ environmentId: envB, label: "b.example.com" }]);
+        yield* daemon.start(next);
+        yield* TestClock.adjust("1 second");
+        return yield* Fiber.join(asked);
+      });
+      const raised = yield* duringRestart(reaches(peerOf("b")));
+      expect(Option.getOrThrow(raised).access).toBe("full-access");
+      expect(yield* duringRestart(reaches(peerOf("c")))).toEqual(Option.none());
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("gives up after 10 s for a daemon that stays away, and says why", () =>
+    Effect.gen(function* () {
+      const { daemon, provider, connection, shown, callB, breakDescriptor } =
+        yield* registeredForAMinute();
+      const before = daemon.connects();
+      yield* daemon.stop;
+      const call = yield* Effect.forkChild(callB);
+      yield* TestClock.adjust("9900 millis");
+      expect(shown).toEqual(SHOWN_WHILE_REGISTERED);
+      expect(call.pollUnsafe()).toBeUndefined();
+      // One try at once, then one each 250 ms: the socket refuses at once, and T3 does not spin.
+      expect(daemon.connects() - before).toBe(40);
+
+      yield* TestClock.adjust("350 millis");
+      expect(yield* Fiber.join(call)).toMatchObject({
+        reason: "unreachable",
+        message: LINKS_UNKNOWN,
+      });
+      expect(shown).toEqual(new Set([...SHOWN_WHILE_REGISTERED, "connecting", null]));
+      expect(yield* provider.linkSocket).toBeNull();
+      expect(yield* connection.acceptedOrigins).toEqual([]);
+      // Later calls do not wait, and the pauses are 5, 10 and 20 s.
+      expect(yield* callB).toMatchObject({ message: LINKS_UNKNOWN });
+      const after = daemon.connects();
+      yield* TestClock.adjust("34 seconds");
+      expect(daemon.connects() - after).toBe(2);
+
+      // A bug on the way back does not end the provider either.
+      breakDescriptor();
+      yield* TestClock.adjust("20 seconds");
+      const status = Option.getOrThrow(yield* Stream.runHead(provider.connection));
+      expect(status.detail).toContain("descriptor bug");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("registers once a second at most with a daemon that drops each connection", () =>
+    Effect.gen(function* () {
+      const { daemon, connection } = yield* registeredForAMinute();
+      yield* connection.live.pipe(
+        Stream.runForEach(() => Effect.delay(daemon.close, "1 milli")),
+        Effect.forkScoped,
+      );
+      const before = daemon.connects();
+      yield* TestClock.adjust("10 seconds");
+      expect(daemon.connects() - before).toBe(10);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+});
+
+describe("KitshnProvider reconnect", () => {
+  it.live("comes back over the real socket of a restarted daemon, and a call waits for it", () =>
+    Effect.gen(function* () {
+      const answer = (line: FakeDaemonLine, reply: (message: object) => void) => {
+        if (line.type === "register") {
+          reply({ type: "reply", id: line.id, ok: true, data: TEST_REGISTERED });
+          // Right behind the answer: this newer list wins.
+          reply({ type: "reach-changed", peers: [peerOf("c")] });
+          return true;
+        }
+        if (line.type !== "attest") return false;
+        const data = { token: "signed", exp: 1, externalId: "thread" };
+        reply({ type: "reply", id: line.id, ok: true, data });
+        return true;
+      };
       const first = yield* fakeDaemon();
-      const { provider } = yield* buildProvider({
+      const { provider, connection } = yield* buildProvider({
         socket: first.path,
         blockBackgroundNetwork: false,
-        descriptor: Effect.suspend(() =>
-          broken ? Effect.die(new Error("descriptor bug")) : Effect.succeed(DESCRIPTOR),
-        ),
       });
-      const statusWhere = (matches: (status: KitshnProvider.KitshnConnectionStatus) => boolean) =>
-        provider.connection.pipe(
-          Stream.filter(matches),
-          Stream.runHead,
-          Effect.map(Option.getOrThrow),
-        );
       yield* Effect.forkScoped(provider.run);
-      yield* statusWhere((status) => status.status === "registered");
+      const lives = yield* connection.live.pipe(
+        Stream.filter((live) => live !== null),
+        Stream.take(2),
+        Stream.runCollect,
+        Effect.forkScoped,
+      );
+      yield* provider.connection.pipe(
+        Stream.filter((status) => status.status === "registered"),
+        Stream.runHead,
+      );
+      const statuses: Array<string> = [];
+      yield* provider.connection.pipe(
+        Stream.runForEach((status) => Effect.sync(() => statuses.push(status.status))),
+        Effect.forkScoped,
+      );
 
-      // The daemon restarts: its socket goes, and the next connect of T3 hits a defect.
-      broken = true;
+      const closed = yield* Deferred.make<void>();
+      const socket = yield* Effect.promise(() => first.socket);
+      socket.on("close", () => Deferred.doneUnsafe(closed, Effect.void));
       yield* first.stop;
-      const failed = yield* statusWhere(
-        (status) =>
-          status.status === "connecting" && status.detail?.includes("descriptor bug") === true,
-      );
-      expect(failed.detail).toContain("descriptor bug");
-
-      broken = false;
-      broken = false;
-      const registered = yield* Deferred.make<void>();
-      yield* fakeDaemon(
-        (line) => {
-          if (line.type === "register") Deferred.doneUnsafe(registered, Effect.void);
-          return false;
-        },
-        { path: first.path },
-      );
-      yield* Deferred.await(registered);
-      yield* statusWhere((status) => status.status === "registered");
+      yield* Deferred.await(closed);
+      yield* fakeDaemon(answer, { path: first.path });
+      yield* Fiber.join(lives);
+      expect(yield* connection.request({ type: "attest", subject: "thread-1" })).toMatchObject({
+        token: "signed",
+      });
+      expect(connection.peers()).toEqual([peerOf("c")]);
+      expect(new Set(statuses)).toEqual(new Set(["registered"]));
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 

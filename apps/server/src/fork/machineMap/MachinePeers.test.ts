@@ -351,6 +351,7 @@ it.live("probes only selected cards and never sends a bare machine token for an 
                 peers: [peer("work"), peer("hidden")],
               }),
               linkSocket: Effect.succeed(path),
+              settled: Effect.void,
             }),
             Layer.mock(KitshnGrants.KitshnGrants)({
               machine: Effect.succeed({ id: "vps", name: "VPS" }),
@@ -483,6 +484,7 @@ it.effect.each([
                   peers: list() ?? [sessionHost],
                 }),
               ),
+              settled: Effect.void,
               // Read after `state`, so it ends one read of the list.
               linkSocket: Effect.sync(() => {
                 const socket = list() === null ? null : "/gone/link.sock";
@@ -690,6 +692,7 @@ it.live("the thread move upload, the thread relay and the client pairing reach a
                 ],
               }),
               linkSocket: Effect.succeed(socketPath),
+              settled: Effect.void,
             }),
             Layer.mock(KitshnGrants.KitshnGrants)({
               machine: Effect.succeed({ id: "vps", name: "VPS" }),
