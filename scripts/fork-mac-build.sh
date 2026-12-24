@@ -61,7 +61,7 @@ step() {
   local name="$1" start=$SECONDS
   shift
   if ! "$@" >"$work/step.log" 2>&1 </dev/null; then
-    echo "Failed: $name. The last lines:" >&2
+    echo "::error::Failed: $name. The log has its last lines." >&2
     tail -n 60 "$work/step.log" | sed "s|$HOME|~|g" >&2
     exit 75
   fi

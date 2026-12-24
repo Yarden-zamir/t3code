@@ -1,4 +1,4 @@
-import { cfApp, defineApp } from "kitshn";
+import { cfApp, defineApp, subscribe } from "kitshn";
 
 // Fork: the Android APK mirror on apk.<zone> (scripts/apk-mirror/worker.js), public.
 export default defineApp(
@@ -7,5 +7,27 @@ export default defineApp(
     compatibilityDate: "2026-10-01",
     env: { REPO: "Yarden-zamir/t3code" },
     hostname: "apk",
+    subscriptions: {
+      // The signed Mac app of each CI release. See docs/fork/operations.md "Mac app".
+      mac_app: subscribe({
+        on: "github.tagged",
+        // The tags of CI releases end with 0000. Those of local builds do not.
+        where: { match: { tag: "v*0000" } },
+        runOn: "place:os-macos",
+        run: 'scripts/fork-mac-build.sh "$KITSHN_SHA" "$KITSHN_TAG"',
+        secrets: ["t3-mac-signing"],
+        // In this order. The apps look for nightly-mac.yml first, so it goes last.
+        files: [
+          "release-publish/*.dmg",
+          "release-publish/*.zip",
+          "release-publish/*.blockmap",
+          "release-publish/nightly-mac.yml",
+        ],
+        // The macOS updater offers only the newest nightly.
+        concurrency: "cancel-previous",
+        timeout: "1h",
+        fallback: "fork-release-mac.yml",
+      }),
+    },
   }),
 );
