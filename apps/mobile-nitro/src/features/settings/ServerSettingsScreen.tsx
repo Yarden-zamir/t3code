@@ -62,6 +62,7 @@ import {
   uniformMobileSetting,
 } from "./scopedServerSettings.ts";
 import { DatabaseStorageNotice } from "./DatabaseStorageNotice.tsx";
+import { ForkInstanceRolloverGroups, ForkInstanceRolloverSwitch } from "./ForkInstanceRollover.tsx";
 import { SourceControlSections } from "./SourceControlScreens.tsx";
 
 export const SERVER_SETTINGS_TITLES: Record<ServerSettingsPage, string | Msg> = {
@@ -766,8 +767,27 @@ export function ServerSettingsScreen() {
                     ),
                   ),
                 )}
+                <ForkInstanceRolloverSwitch
+                  targets={displayTargets}
+                  disabled={disabledFor("instanceRollover")}
+                  write={write}
+                />
               </GroupedSection>
             ) : null}
+            {projectSelected ? null : (
+              <ForkInstanceRolloverGroups
+                targets={displayTargets}
+                disabled={disabledFor("instanceRollover")}
+                save={(target, instanceRollover) =>
+                  executeWrites([
+                    {
+                      environmentId: target.environment.environmentId,
+                      patch: { instanceRollover },
+                    },
+                  ])
+                }
+              />
+            )}
             {autoSettleRef !== null ? (
               <GroupedSection title={m(msg("Auto-settle"))}>
                 <ToggleRow

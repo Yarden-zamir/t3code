@@ -56,6 +56,7 @@ import {
   type TurnDiffSummary,
 } from "./types";
 import type { MessageResolver } from "./i18n/messages";
+import { notificationSummary } from "@t3tools/client-runtime/fork/instanceRolloverNotice";
 import * as DateTime from "effect/DateTime";
 import * as Equal from "effect/Equal";
 import { shallow } from "zustand/vanilla/shallow";
@@ -625,7 +626,7 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
           id: item.id,
           createdAt,
           runId: item.runId,
-          label: item.summary,
+          label: notificationSummary(item, input.resolve, input.locale),
           tone: "info",
           itemType: item.type,
           structuredPayload: item,

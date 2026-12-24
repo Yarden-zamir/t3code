@@ -27,9 +27,9 @@ import * as EventSink from "../../src/orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../../src/orchestration-v2/Orchestrator.ts";
 import * as ProviderAdapterRegistry from "../../src/orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ProviderRuntimeRecoveryService from "../../src/orchestration-v2/ProviderRuntimeRecoveryService.ts";
-import * as ThreadCommandExecutor from "../../src/orchestration-v2/ThreadCommandExecutor.ts";
 import * as ProviderReplayHarness from "../ProviderReplayHarness.ts";
 import * as Calls from "./Calls.ts";
+import type { StoryExtension } from "./StoryExtension.ts";
 import { isRecord } from "./Match.ts";
 import { makeProviderOps, type ProviderOps } from "./ProviderOps.ts";
 import { describeStep, renderReport, StepFailed, type StepReport, StoryFailure } from "./Report.ts";
@@ -54,10 +54,7 @@ export interface StoryOptions extends Pick<
 > {
   readonly name?: string;
   readonly defaultModel?: ModelSelection;
-  /** Gets the thread lock executor the orchestrator shares, so a test can watch lock requests. */
-  readonly onThreadCommandExecutor?: (
-    executor: ThreadCommandExecutor.ThreadCommandExecutor["Service"],
-  ) => void;
+  readonly extension?: StoryExtension;
   readonly settings?: {
     readonly backgroundCompactionEnabled?: boolean;
     readonly nestedSideChatsEnabled?: boolean;
@@ -85,7 +82,7 @@ const run = Effect.fn("Story.run")(function* (
     defaultModel,
     providers,
     settings,
-    onThreadCommandExecutor,
+    extension,
     ...harnessOptions
   }: StoryOptions & {
     readonly providers: ReadonlyArray<readonly [string, StubAdapter.StoryProviderConfig]>;
@@ -125,16 +122,20 @@ const run = Effect.fn("Story.run")(function* (
           runEffectWorker: false,
           settings: {
             ...settings,
+            ...extension?.settings,
             providerInstances: Object.fromEntries(
               adapters.map(({ instanceId, driver }) => [instanceId, { driver, enabled: true }]),
             ),
           },
         },
       ),
-    ).pipe(Layer.provide(Layer.succeed(Quiescence.Quiescence, quiescence.tracker))),
+    ).pipe(
+      Layer.provide(extension?.services ?? Layer.empty),
+      Layer.provide(Layer.succeed(Quiescence.Quiescence, quiescence.tracker)),
+    ),
   ).pipe(Effect.orDie);
   const orchestrator = Context.get(runtime, Orchestrator.OrchestratorV2);
-  onThreadCommandExecutor?.(Context.get(runtime, ThreadCommandExecutor.ThreadCommandExecutor));
+  yield* extension?.start?.(runtime) ?? Effect.void;
   const eventSink = Context.get(runtime, EventSink.EventSinkV2);
   const worker = Context.get(runtime, EffectWorker.OrchestrationEffectWorkerV2);
   const recovery = Context.get(
@@ -423,6 +424,8 @@ const run = Effect.fn("Story.run")(function* (
         );
         return yield* settle;
       }
+      case "Do":
+        return yield* Effect.andThen(step.effect, settle);
       case "Advance": {
         yield* TestClock.adjust(step.by);
         return yield* settle;

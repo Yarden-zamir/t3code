@@ -12,9 +12,10 @@ import * as Orchestrator from "./Orchestrator.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import { routineSpan } from "@t3tools/shared/observability";
 import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
+import * as InstanceRollover from "../fork/InstanceRollover.ts";
 
 // Events that can make a thread a candidate or change its command; streaming items cannot.
-const affectsLimitRecovery = (event: OrchestrationV2DomainEvent) =>
+export const affectsLimitRecovery = (event: OrchestrationV2DomainEvent) =>
   event.type.startsWith("thread.") ||
   event.type === "run.created" ||
   event.type === "run.updated" ||
@@ -27,6 +28,7 @@ const makeSweep = Effect.gen(function* () {
   const threads = yield* ThreadManagement.ThreadManagementService;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const settings = yield* ServerSettings.ServerSettingsService;
+  const rollover = yield* InstanceRollover.InstanceRollover;
   const due = DueHint.make();
   yield* forkParked(
     Stream.runForEach(orchestrator.streamReactorEvents("withTurnItems"), (event) =>
@@ -40,16 +42,24 @@ const makeSweep = Effect.gen(function* () {
     if (yield* due.isIdle(nowMs)) return;
     const readVersion = yield* due.version;
     const preferences = yield* settings.getSettings;
+    // Fork: a thread that switches to another instance is not armed, and one that waits resumes.
+    const rollovers = new Map(
+      (yield* rollover.candidates).map(({ thread, decision }) => [thread.id, decision.type]),
+    );
     const candidates = yield* projections.getLimitRecoveryCandidates({
       now,
-      autoResume: preferences.autoResumeLimitedThreads,
+      autoResume: preferences.autoResumeLimitedThreads || rollovers.size > 0,
       snooze: preferences.snoozeLimitedThreads,
     });
     let acted = false;
     for (const thread of candidates) {
+      if (rollovers.get(thread.id) === "switch") {
+        acted = true;
+        continue;
+      }
       const command = limitRecoveryCommand(
         thread,
-        preferences.autoResumeLimitedThreads,
+        preferences.autoResumeLimitedThreads || rollovers.has(thread.id),
         nowMs,
         preferences.snoozeLimitedThreads,
       );
@@ -87,4 +97,4 @@ export const layer = Layer.effectDiscard(
     const scheduler = yield* Scheduler.Scheduler;
     yield* scheduler.register("usage-limit-recovery", sweep());
   }),
-);
+).pipe(Layer.provide(InstanceRollover.layer));

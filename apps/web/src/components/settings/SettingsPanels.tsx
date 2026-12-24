@@ -31,7 +31,6 @@ import {
   type DiffLayout,
   type ResponseStreamingMode,
   type QuitConfirmationMode,
-  resolveIdleCompactionWithSource,
 } from "@t3tools/contracts/settings";
 import {
   managedUpdatesDenial,
@@ -132,7 +131,6 @@ import {
 } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 import { nativeLanguageName, SYSTEM_LANGUAGE } from "@t3tools/client-runtime/locales";
-import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import { SUPPORTED_LOCALES } from "../../i18n/locales";
 import { BackgroundActivitySettingsRow } from "./BackgroundActivitySettings";
 import { AdvancedSettings } from "./AdvancedSettings";
@@ -148,7 +146,6 @@ import { useUpdateEverythingRun } from "../sidebar/updateEverythingRun";
 import { awaitsTrackSwitch, channelSwitchLabel } from "../sidebar/updateEverything.logic";
 import { isHostedByThisApp } from "../sidebar/useUpdateEverything";
 import * as Fork from "./ForkSettingsPanelRows";
-import { PROJECT_IDLE_COMPACTION_ROW_ID } from "./ProviderSettingsPanel.logic";
 
 const RESPONSE_STREAMING_MODE_LABELS: Record<ResponseStreamingMode, string> = {
   turn: msg("Wait for the full response"),
@@ -2077,7 +2074,7 @@ export function CompactIdleThreadsRow() {
   return useOptionalSettingsScope() === null ? null : <ScopedCompactIdleThreadsRow />;
 }
 
-const IDLE_COMPACTION_MODE_LABELS: Record<IdleCompactionMode, string | Msg> = {
+export const IDLE_COMPACTION_MODE_LABELS: Record<IdleCompactionMode, string | Msg> = {
   onReturn: msg("When you return"),
   beforeCacheExpires: msg("Before the cache expires (beta)"),
   off: msg({ context: "idle thread compaction mode" })`Never`,
@@ -2137,88 +2134,6 @@ function ScopedCompactIdleThreadsRow() {
                 // A server from before modes has only the on/off switch, so it cannot store "Never".
                 disabled={mode.value === "off" && !idleCompaction.neverAvailable}
               >
-                {messages(IDLE_COMPACTION_MODE_LABELS[mode.value])}
-              </SelectItem>
-            ))}
-          </SelectPopup>
-        </Select>
-      }
-    />
-  );
-}
-
-const INHERIT_IDLE_COMPACTION = "inherit";
-
-/** The idle compaction mode of one Claude instance in one project. "Use default" removes the override. */
-export function ProjectIdleCompactionRow({
-  settings,
-  projectId,
-  instanceId,
-  environmentLabel,
-  disabled,
-  onChange,
-}: {
-  readonly settings: Parameters<typeof resolveIdleCompactionWithSource>[0];
-  readonly projectId: ProjectId;
-  readonly instanceId: ProviderInstanceId;
-  readonly environmentLabel: string;
-  readonly disabled: boolean;
-  readonly onChange: (mode: IdleCompactionMode | undefined) => void;
-}) {
-  const gt = useGT();
-  const messages = useMessages();
-  const resolved = resolveIdleCompactionWithSource(settings, projectId, instanceId);
-  const inherited = resolveIdleCompactionWithSource(settings, null, instanceId);
-  const modeLabel = messages(IDLE_COMPACTION_MODE_LABELS[inherited.mode]);
-  return (
-    <SettingsRow
-      id={PROJECT_IDLE_COMPACTION_ROW_ID}
-      title={gt`Compact idle threads in this project`}
-      description={
-        resolved.source === "project"
-          ? gt`Overridden for this project.`
-          : inherited.source === "provider"
-            ? gt`Inherited from this provider: ${{ mode: modeLabel }}.`
-            : gt`Inherited from ${{ environment: environmentLabel }}: ${{ mode: modeLabel }}.`
-      }
-      resetAction={
-        resolved.source === "project" && !disabled ? (
-          <SettingResetButton
-            ariaLabel={gt`Reset compact idle threads in this project`}
-            tooltip={gt`Reset to inherited value`}
-            onClick={() => onChange(undefined)}
-          />
-        ) : null
-      }
-      control={
-        <Select
-          value={resolved.source === "project" ? resolved.mode : INHERIT_IDLE_COMPACTION}
-          disabled={disabled}
-          onValueChange={(value) => {
-            if (value === INHERIT_IDLE_COMPACTION) return onChange(undefined);
-            const mode = IDLE_COMPACTION_MODES.find((candidate) => candidate.value === value);
-            if (mode) onChange(mode.value);
-          }}
-        >
-          <SelectTrigger
-            size="sm"
-            className="w-full sm:w-56"
-            aria-label={gt`Compact idle threads in this project`}
-          >
-            <SelectValue>
-              {(value: string | null) =>
-                IDLE_COMPACTION_MODES.some((mode) => mode.value === value)
-                  ? messages(IDLE_COMPACTION_MODE_LABELS[value as IdleCompactionMode])
-                  : gt`Use default`
-              }
-            </SelectValue>
-          </SelectTrigger>
-          <SelectPopup align="end" alignItemWithTrigger={false}>
-            <SelectItem hideIndicator value={INHERIT_IDLE_COMPACTION}>
-              {gt`Use default`}
-            </SelectItem>
-            {IDLE_COMPACTION_MODES.map((mode) => (
-              <SelectItem hideIndicator key={mode.value} value={mode.value}>
                 {messages(IDLE_COMPACTION_MODE_LABELS[mode.value])}
               </SelectItem>
             ))}
@@ -2397,6 +2312,7 @@ export function ThreadsSettingsPanel() {
             />
           }
         />
+        <Fork.ForkSettingsSlot place="threads-usage-limits" />
       </SettingsSection>
 
       {hasServerTargets ? (

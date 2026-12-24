@@ -123,7 +123,8 @@ import { ProviderAuthenticationSection } from "./ProviderAuthenticationSection";
 import { CodexSetupSection, CodexManagedRuntimeFields } from "./CodexSetupSection";
 import { providerClients } from "./providerDriverMeta";
 import { useSearchableSetting } from "./settingsSearch";
-import { CompactIdleThreadsRow, ProjectIdleCompactionRow } from "./SettingsPanels";
+import { CompactIdleThreadsRow } from "./SettingsPanels";
+import { ProjectIdleCompactionRow } from "./ProjectIdleCompactionRow";
 import {
   backgroundActivityOverrideSettings,
   durationToSeconds,

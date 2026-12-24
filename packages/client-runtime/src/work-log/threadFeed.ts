@@ -26,6 +26,7 @@ import {
   turnItemNeedsDetailFetch,
 } from "./itemDetail.ts";
 import { commandDisplayText, commandProgramName } from "./commandLabel.ts";
+import { notificationSummary } from "../fork/instanceRolloverNotice.ts";
 import {
   commandlessCommandLabel,
   workEntryCommandDescription,
@@ -741,7 +742,7 @@ function itemSummary(
   resolve: M,
   locale?: string,
 ): string {
-  if (item.type === "notification") return item.summary;
+  if (item.type === "notification") return notificationSummary(item, resolve, locale);
   if (item.type === "system_notice") return item.message;
   if (item.type === "compaction") return contextCompactionLabel(item, resolve, locale);
   if (item.type === "error") return providerErrorPresentation(item, resolve, locale).label;

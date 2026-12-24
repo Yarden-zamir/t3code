@@ -307,6 +307,11 @@ import {
   forkProviderFailureRunToQueueBehind,
 } from "./forkDelegatedWork.ts";
 import { ISSUE_WATCH_MESSAGE_PREFIX, issueWatchPaused } from "./issueWatch.ts";
+import * as InstanceRollover from "../fork/InstanceRollover.ts";
+import {
+  OrchestratorIssueWakeHeldError,
+  OrchestratorPullRequestWakeHeldError,
+} from "../fork/wakeHeldErrors.ts";
 
 const isMessageQuestionAnswer = Schema.is(
   Schema.Union([TrimmedNonEmptyString, Schema.NonEmptyArray(TrimmedNonEmptyString)]),
@@ -523,26 +528,6 @@ export class OrchestratorCommandIdConflictError extends Schema.TaggedError<Orche
 ) {
   override get message(): string {
     return `Command ${this.commandId} was already handled for thread ${this.receiptThreadId} and cannot be replayed for ${this.commandThreadId}.`;
-  }
-}
-
-/** Fork: an earlier wake for the same pull request still waits in the thread's queue. */
-export class OrchestratorPullRequestWakeHeldError extends Schema.TaggedError<OrchestratorPullRequestWakeHeldError>()(
-  "OrchestratorPullRequestWakeHeldError",
-  { commandId: CommandId, threadId: ThreadId },
-) {
-  override get message(): string {
-    return "An earlier wake for this pull request still waits in the queue.";
-  }
-}
-
-/** Fork: an earlier issue watch wake still waits in the thread's queue. */
-export class OrchestratorIssueWakeHeldError extends Schema.TaggedError<OrchestratorIssueWakeHeldError>()(
-  "OrchestratorIssueWakeHeldError",
-  { commandId: CommandId, threadId: ThreadId },
-) {
-  override get message(): string {
-    return "An earlier issue watch wake still waits in the queue.";
   }
 }
 
@@ -2088,6 +2073,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const taskFolderStore = yield* TaskFolderStore.TaskFolderStore;
   const worktreeSetupTracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
   const projectionStore = yield* ProjectionStoreV2;
+  const rollover = yield* InstanceRollover.InstanceRollover;
   const effectOutbox = yield* EffectOutbox.EffectOutboxV2;
   const nextTurnItemOrdinal = (
     projection: Pick<OrchestrationV2ThreadProjection, "thread"> &
@@ -9386,6 +9372,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // spawned the work, which delegatedTaskRuns traces through its delivery message.
     const taskSourceRunId =
       command.restartContinuationOfRunId ??
+      (yield* rollover.continuedRun(command, projection.runs).pipe(mapDispatchError(command))) ??
       (command.delegatedCompletion === undefined ? command.steerFollowUpOfRunId : undefined);
     const taskSourceRun = projection.runs.find((run) =>
       taskSourceRunId === undefined
@@ -9878,11 +9865,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const notification =
       command.manualContinuationOfRunId === undefined
         ? command.notification
-        : {
-            source: { kind: "system" as const },
-            outcome: "updated" as const,
-            summary: "Resumed thread",
-          };
+        : yield* rollover.resumeNotice(command, projection);
     const dispatchText =
       command.manualContinuationOfRunId !== undefined
         ? ""
@@ -18262,6 +18245,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 onPendingContinuation?.(pending.value);
                 return true;
               }),
+              Effect.flatMap((goesOn) =>
+                goesOn ? Effect.succeed(true) : rollover.holds(resultRun),
+              ),
             ),
       ),
     );
@@ -22055,6 +22041,7 @@ export const layer: Layer.Layer<
   | ContextHandoffServiceV2
   | EffectOutbox.EffectOutboxV2
   | EventSinkV2
+  | InstanceRollover.InstanceRollover
   | IdAllocator.IdAllocatorV2
   | ProjectStore.ProjectStoreV2
   | ProviderAdapterRegistryV2
