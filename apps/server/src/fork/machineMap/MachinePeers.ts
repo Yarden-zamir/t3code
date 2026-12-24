@@ -264,7 +264,8 @@ const make = Effect.gen(function* () {
 
   /**
    * The peers and the link proxy now; no proxy means no links, not an error. `known` is false while
-   * the daemon is gone or its list is empty: a restarted daemon has none until it reaches kitshn.
+   * the daemon is gone or its list is empty: a daemon whose kitshn policy ended pushes an empty one.
+   * While the daemon restarts this is the last list, for names only; a call reads `settled`.
    */
   const current = Effect.all([provider.state.pipe(Stream.runHead), provider.linkSocket]).pipe(
     Effect.map(([state, socket]) =>
@@ -278,9 +279,12 @@ const make = Effect.gen(function* () {
     ),
   );
 
+  /** The same, from the daemon that answers now: during a restart it waits for the new list. */
+  const settled = provider.settled.pipe(Effect.andThen(current));
+
   /** Sends a request through the link proxy of the current socket. */
   const viaProxy = (request: HttpClientRequest.HttpClientRequest) =>
-    current.pipe(
+    settled.pipe(
       Effect.flatMap(({ socket }) =>
         socket === null
           ? Effect.fail(
@@ -361,7 +365,7 @@ const make = Effect.gen(function* () {
 
   /** The links now. `refresh` asks each machine for its environment id again. */
   const looks = Effect.fn("MachinePeers.looks")(function* (refresh: boolean) {
-    const { targets: all, known } = yield* current;
+    const { targets: all, known } = yield* refresh ? settled : current;
     const app = yield* currentApp;
     const targets =
       app === undefined
@@ -525,6 +529,8 @@ const make = Effect.gen(function* () {
       if (Option.isSome(scope) && isCliLocalUser(scope.value)) {
         return yield* linkError("incompatible", CLI_LOCAL_USER_REFUSAL);
       }
+      // Before the requests below, whose short timeouts are for the other machine.
+      yield* provider.settled;
       const unansweredMachine = machineOfUnanswered(environmentId);
       if (unansweredMachine !== undefined) {
         const fresh = yield* looks(true);
@@ -634,7 +640,7 @@ const make = Effect.gen(function* () {
           reason: new HttpClientError.TransportError({ request, description }),
         });
       const target = app
-        ? (yield* current).targets.find((t) => request.url === t.origin + "/mcp")
+        ? (yield* settled).targets.find((t) => request.url === t.origin + "/mcp")
         : lastLinks.find((link) => request.url.startsWith(link.target.origin + "/"))?.target;
       if (!target) {
         if (app) return yield* refused("This app no longer has a link to that machine.");

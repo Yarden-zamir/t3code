@@ -231,6 +231,7 @@ const make = Effect.gen(function* () {
   // an unconfirmed tunnel instead of offering the standalone approval there.
   const handles = kitshn.ownsOrigin;
   const person = Effect.fn("KitshnMcp.person")(function* (request: Request, issuer: string) {
+    yield* kitshn.settled;
     const cardId = yield* kitshn.appCardId;
     const entryPlaceId = (yield* kitshn.current)?.registered.machineId;
     const token = request.headers["cf-access-jwt-assertion"];

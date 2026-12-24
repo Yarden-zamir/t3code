@@ -21,6 +21,7 @@ const layer = Layer.mergeAll(
       run: Effect.void,
       state: Stream.never,
       linkSocket: Effect.succeed(null),
+      settled: Effect.void,
       connection: Stream.never,
       setSharedSettings: () => Effect.void,
     }),

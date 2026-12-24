@@ -15,9 +15,11 @@ import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { stableStringify } from "@t3tools/shared/relaySigning";
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as FiberHandle from "effect/FiberHandle";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -54,8 +56,12 @@ const KITSHN_SWITCH_ENV = "T3CODE_KITSHN";
 /** The daemon's own override of the plugin socket path. */
 const PLUGINS_SOCKET_ENV = "KITSHN_PLUGINS_SOCKET";
 
-// After a connection that registered: a daemon restart closes the socket, and T3 comes back fast.
-const RETRY_AFTER_REGISTER = Duration.seconds(1);
+// A daemon restart closes the socket for about 1.2 s. T3 keeps what the closed connection said this
+// long and tries again often, so a restart does not show.
+const RESTART_HOLD = Duration.seconds(10);
+const RETRY_IN_HOLD = Duration.millis(250);
+// T3 comes back at once after a close, but a daemon that drops each connection gets one a second.
+const REGISTER_SPACING_MS = 1000;
 const RETRY_FIRST = Duration.seconds(5);
 const RETRY_CAP = Duration.seconds(30);
 // The card name follows the environment name; reading it this often is cheap, and kitshn gets the
@@ -238,8 +244,10 @@ export class KitshnProvider extends Context.Service<
     readonly run: Effect.Effect<void>;
     /** The last state from kitshn, then each change. */
     readonly state: Stream.Stream<KitshnProviderState>;
-    /** Path A: the link proxy of the live connection, or null. It goes when the connection closes. */
+    /** Path A: the link proxy of `KitshnConnection.current`, or null. */
     readonly linkSocket: Effect.Effect<string | null>;
+    /** `KitshnConnection.settled`: a call reads `state` and `linkSocket` after it. */
+    readonly settled: Effect.Effect<void>;
     /** The connection now, then each change. */
     readonly connection: Stream.Stream<KitshnConnectionStatus>;
     /** Replaces the shared part of the T3 settings in the shared plugin state. */
@@ -334,7 +342,6 @@ const make = Effect.gen(function* () {
   /** The plugin states as kitshn last pushed them; null before the first push. */
   const pluginState = yield* SubscriptionRef.make<Stored<PluginState> | null>(null);
   const sharedState = yield* SubscriptionRef.make<Stored<SharedState> | null>(null);
-  const linkSocket = yield* Ref.make<string | null>(null);
   const connection = yield* SubscriptionRef.make<KitshnConnectionStatus>({
     status: "connecting",
     detail: null,
@@ -417,6 +424,7 @@ const make = Effect.gen(function* () {
   ) =>
     stateWrites.withPermit(
       Effect.gen(function* () {
+        yield* kitshn.settled;
         const current = yield* SubscriptionRef.get(stored);
         const next = update(current?.value ?? empty);
         yield* kitshn.request({
@@ -713,9 +721,9 @@ const make = Effect.gen(function* () {
     }));
   });
 
-  /** One plugin socket connection, until it closes. Returns why it ended and whether it registered. */
-  const connectOnce = Effect.scoped(
-    Effect.gen(function* () {
+  /** One plugin socket connection, until it closes. Returns why it ended and how long it was registered. */
+  const connectOnce = Effect.fn("KitshnProvider.connectOnce")(
+    function* (hold: Effect.Effect<void>) {
       const connectionScope = yield* Effect.scope;
       // The last `machine-changed`: the daemon sends one only after its `register` answer.
       const machineChange = yield* Ref.make<Pick<
@@ -758,17 +766,12 @@ const make = Effect.gen(function* () {
         { version: (yield* environment.getDescriptor).serverVersion, ops },
         onEvent,
       );
-      yield* Effect.addFinalizer(() =>
-        Effect.all([kitshn.attach(null), Ref.set(linkSocket, null), kitshn.setSiteOrigin(null)], {
-          discard: true,
-        }),
-      );
-      yield* Ref.set(linkSocket, session.registered.linkSocket);
       yield* SubscriptionRef.update(providerState, (state) => ({
         ...state,
         peers: session.registered.peers,
       }));
       yield* kitshn.attach(session);
+      const registeredAt = yield* Clock.currentTimeMillis;
       yield* SubscriptionRef.update(providerState, (state) => ({
         ...state,
         machineId: session.registered.machineId,
@@ -784,9 +787,11 @@ const make = Effect.gen(function* () {
         Effect.forever,
         Effect.forkScoped,
       );
-      return { ended: yield* session.closed, registered: true, defect: undefined };
-    }),
-  ).pipe(
+      const ended = yield* session.closed.pipe(Effect.ensuring(hold));
+      const registeredMs = (yield* Clock.currentTimeMillis) - registeredAt;
+      return { ended, registeredMs, defect: undefined };
+    },
+    Effect.scoped,
     Effect.catch((error) =>
       Effect.succeed({
         ended:
@@ -795,7 +800,7 @@ const make = Effect.gen(function* () {
             : isAccessDenied(error)
               ? `T3 may not open the kitshn socket at ${socketPath}. ${KitshnConnection.SOCKET_GROUP_HINT}`
               : `no kitshn daemon at ${socketPath}`,
-        registered: false,
+        registeredMs: null,
         defect: undefined,
       }),
     ),
@@ -803,25 +808,50 @@ const make = Effect.gen(function* () {
     Effect.catchDefect((defect) =>
       Effect.succeed({
         ended: `T3 failed while it connected to kitshn: ${defect instanceof Error ? defect.message : String(defect)}`,
-        registered: false,
+        registeredMs: null,
         defect,
       }),
     ),
   );
 
-  /** 1 s after a registered connection, then 5, 10, 20 and 30 s. */
+  /** Without a hold: 5, 10, 20 and 30 s. */
   const retryDelay = (failures: number) =>
-    failures === 0
-      ? RETRY_AFTER_REGISTER
-      : Duration.min(Duration.times(RETRY_FIRST, 2 ** Math.min(failures - 1, 10)), RETRY_CAP);
+    Duration.min(Duration.times(RETRY_FIRST, 2 ** Math.min(failures - 1, 10)), RETRY_CAP);
 
   const connectForever = Effect.gen(function* () {
     let failures = 0;
-    let lastEnded = "";
+    let lastEnded: string | null = null;
+    const showClosed = Effect.suspend(() =>
+      SubscriptionRef.set(connection, { status: "connecting" as const, detail: lastEnded }),
+    );
+    const isHeld = kitshn.current.pipe(Effect.map((current) => current !== null));
+    // Its own timer, so a daemon that takes the socket and answers nothing does not stretch it.
+    const holdTimer = yield* FiberHandle.make();
+    const hold = kitshn.hold.pipe(
+      Effect.andThen(
+        FiberHandle.run(
+          holdTimer,
+          Effect.sleep(RESTART_HOLD).pipe(
+            Effect.andThen(kitshn.endHold),
+            Effect.andThen(isHeld),
+            Effect.flatMap((back) => (back ? Effect.void : showClosed)),
+          ),
+        ),
+      ),
+      Effect.asVoid,
+    );
+    // Kitshn turned off here is no restart: nothing of the connection stays.
+    yield* Effect.addFinalizer(() => kitshn.attach(null));
     while (true) {
-      const { ended, registered, defect } = yield* connectOnce;
-      failures = registered ? 0 : failures + 1;
-      const delay = retryDelay(failures);
+      const { ended, registeredMs, defect } = yield* connectOnce(hold);
+      const registered = registeredMs !== null;
+      const held = yield* isHeld;
+      failures = registered || held ? 0 : failures + 1;
+      const delay = registered
+        ? Duration.millis(Math.max(0, REGISTER_SPACING_MS - registeredMs))
+        : held
+          ? RETRY_IN_HOLD
+          : retryDelay(failures);
       const message = `kitshn provider: ${ended}. It tries again in ${Duration.format(delay)}.`;
       // A machine without kitshn says the same thing on each try; log it once.
       yield* ended === lastEnded && !registered
@@ -830,10 +860,10 @@ const make = Effect.gen(function* () {
           ? Effect.logInfo(message)
           : Effect.logWarning(message, { cause: defect });
       lastEnded = ended;
-      yield* SubscriptionRef.set(connection, { status: "connecting", detail: ended });
+      if (!held) yield* showClosed;
       yield* Effect.sleep(delay);
     }
-  });
+  }).pipe(Effect.scoped);
 
   const run: KitshnProvider["Service"]["run"] = Effect.gen(function* () {
     if (off !== undefined) {
@@ -871,7 +901,8 @@ const make = Effect.gen(function* () {
     run,
     state: SubscriptionRef.changes(providerState),
     connection: SubscriptionRef.changes(connection),
-    linkSocket: Ref.get(linkSocket),
+    linkSocket: kitshn.current.pipe(Effect.map((live) => live?.registered.linkSocket ?? null)),
+    settled: kitshn.settled,
     setSharedSettings: Effect.fn("KitshnProvider.setSharedSettings")(function* (settings) {
       yield* writeState("shared", sharedState, EMPTY_SHARED_STATE, (current) => ({
         ...current,

@@ -89,6 +89,12 @@ it.effect(
       stale = true;
       expect(yield* request).toBeUndefined();
       stale = false;
+      // The daemon restarts: the call waits, and only the new connection decides.
+      const live = yield* connection.current;
+      yield* connection.hold;
+      const during = yield* Effect.forkChild(request, { startImmediately: true });
+      yield* connection.attach(live);
+      expect(yield* Fiber.join(during)).toMatchObject({ local: true });
       const watching = yield* Effect.forkChild(accepted!.awaitLoss);
       yield* Effect.yieldNow;
       granted = false;

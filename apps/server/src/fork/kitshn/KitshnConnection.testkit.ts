@@ -8,7 +8,9 @@ import * as NodePath from "node:path";
 
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
+import * as Socket from "effect/socket/Socket";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as KitshnConnection from "./KitshnConnection.ts";
@@ -103,6 +105,88 @@ export const fakeDaemon = (
     }),
     (daemon) => daemon.stop,
   );
+
+/** How the daemon in memory answers `register`; after a refusal it closes the socket. */
+type RegisterAnswer =
+  | { readonly ok: true; readonly data: KitshnConnection.Registered }
+  | { readonly ok: false; readonly error: string };
+
+/**
+ * A kitshn daemon in memory for `KitshnConnection.PluginSocket`, so its restarts run on the clock
+ * of the test. It starts stopped. `connects` counts the tries of T3, refused ones too.
+ */
+export const memoryDaemon = Effect.gen(function* () {
+  const scope = yield* Effect.scope;
+  let register: Effect.Effect<RegisterAnswer> | null = null;
+  let client: Queue.Queue<string, Socket.SocketError> | null = null;
+  let connects = 0;
+  const closed = new Socket.SocketError({ reason: new Socket.SocketCloseError({ code: 1000 }) });
+  const close = Effect.suspend(() => {
+    const open = client;
+    client = null;
+    return open === null ? Effect.void : Effect.asVoid(Queue.fail(open, closed));
+  });
+
+  const onLine = Effect.fnUntraced(function* (
+    lines: Queue.Queue<string, Socket.SocketError>,
+    line: FakeDaemonLine,
+  ) {
+    const send = (message: object) => Queue.offerUnsafe(lines, `${JSON.stringify(message)}\n`);
+    const ok = (data: unknown) => send({ type: "reply", id: line.id, ok: true, data });
+    if (line.type === "register") {
+      const answer = yield* register ?? Effect.never;
+      send({ type: "reply", id: line.id, ...answer });
+      if (!answer.ok) return yield* Effect.asVoid(Queue.fail(lines, closed));
+      const blob = { appCardId: TEST_APP_CARD_ID, settings: null, updateChannel: "nightly" };
+      send({ type: "state", scope: "machine", rev: "1", blob });
+    } else if (line.type === "expose") {
+      ok(null);
+      send({ type: "exposures-changed", accepted: line["exposures"] });
+    } else {
+      ok(line.type === "attest" ? { token: "signed", exp: 1, externalId: "thread" } : null);
+    }
+  });
+
+  const socket = Effect.gen(function* () {
+    const lines = yield* Queue.unbounded<string, Socket.SocketError>();
+    return Socket.make({
+      reader: Effect.gen(function* () {
+        connects++;
+        if (register === null) {
+          return yield* new Socket.SocketError({
+            reason: new Socket.SocketOpenError({ kind: "Unknown", cause: { code: "ENOENT" } }),
+          });
+        }
+        client = lines;
+        yield* Effect.addFinalizer(() => Queue.fail(lines, closed));
+        return { pull: Queue.takeAll(lines), upgrade: () => Effect.die("no TLS") };
+      }),
+      writer: Effect.succeed({
+        write: (chunk) =>
+          onLine(lines, JSON.parse(String(chunk)) as FakeDaemonLine).pipe(
+            Effect.forkIn(scope),
+            Effect.asVoid,
+          ),
+        writeAll: () => Effect.die("T3 writes one line at a time"),
+      }),
+    });
+  });
+
+  return {
+    socket: () => socket,
+    connects: () => connects,
+    start: (answer: Effect.Effect<RegisterAnswer>) =>
+      Effect.sync(() => {
+        register = answer;
+      }),
+    stop: Effect.suspend(() => {
+      register = null;
+      return close;
+    }),
+    /** Ends the connection of T3; the daemon still takes the next one. */
+    close,
+  };
+});
 
 /** The daemon's `check` at one level: one answer for each set of identity headers and level. */
 export const answerCheck =

@@ -63,6 +63,7 @@ export interface Delegation {
 
 type Connection = KitshnConnection.KitshnConnection["Service"];
 export const snapshot = Effect.fn("KitshnMcp.snapshot")(function* (kitshn: Connection) {
+  yield* kitshn.settled;
   const epoch = yield* kitshn.grantsEpoch;
   const cardId = yield* kitshn.appCardId;
   const placeId = (yield* kitshn.current)?.registered.machineId;
@@ -95,6 +96,8 @@ export const delegation = Effect.fn("KitshnMcp.delegation")(function* (
   const mode = modes.find((m) => m.op === identity.op);
   if (!mode) return;
   const read = Effect.gen(function* () {
+    // A new connection moves the epoch, so the wait for one comes first.
+    yield* kitshn.settled;
     const epoch = yield* kitshn.grantsEpoch;
     const table = yield* snapshot(kitshn);
     if (!table) return;

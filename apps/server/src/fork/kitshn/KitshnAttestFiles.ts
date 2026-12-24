@@ -137,6 +137,8 @@ const make = Effect.gen(function* () {
       if (outcome === "offline") yield* connected;
       else if (outcome === "written") yield* Effect.sleep(RENEW_EVERY);
       else yield* Effect.sleep(RETRY_AFTER[Math.min(failures, RETRY_AFTER.length - 1)]!);
+      // The wait for an answer is short, so the wait for a restarted daemon comes before it.
+      yield* kitshn.settled;
       if (!isCurrent(entry)) return;
       failures = outcome === "failed" ? failures + 1 : 0;
       outcome = yield* attempt(entry);
