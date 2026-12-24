@@ -10,11 +10,18 @@
 set -euo pipefail
 
 sha="${1:?commit sha}" tag="${2:?release tag}"
-[[ "$sha" =~ ^[0-9a-f]{40}$ && "$tag" =~ ^(mac-test-)?v([0-9]+\.[0-9]+\.[0-9]+-nightly\.[0-9]{8}\.[0-9]+)$ ]] || {
-  echo "Not a commit and a nightly tag." >&2
+if [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+-nightly\.[0-9]{8}\.[0-9]+)$ ]]; then
+  version="${BASH_REMATCH[1]}"
+elif [[ "$tag" =~ ^mac-test-([0-9]+)$ ]]; then
+  # A test build is older than every release, so no app updates to it.
+  version="0.0.0-nightly.20200101.${BASH_REMATCH[1]}"
+else
+  version=""
+fi
+[[ "$sha" =~ ^[0-9a-f]{40}$ && -n "$version" ]] || {
+  echo "Not a commit and a release tag." >&2
   exit 2
 }
-version="${BASH_REMATCH[2]}"
 [[ "$(git rev-parse HEAD)" == "$sha" && -z "$(git status --porcelain)" ]] || {
   echo "Run this in a clean checkout of $sha: it changes the package versions." >&2
   exit 2
@@ -41,12 +48,17 @@ work="$(mktemp -d)"
 # another program can change the list during the build.
 cleanup() {
   rm -rf "$work"
-  local line keychains=() found=""
+  local list line keychains=() found=""
+  list="$(security list-keychains -d user)" || return 0
   while IFS= read -r line; do
     line="${line#*\"}"
     line="${line%\"}"
-    if [[ "$line" == */electron-builder-root-certs.keychain* ]]; then found=1; else keychains+=("$line"); fi
-  done < <(security list-keychains -d user)
+    case "$line" in
+      "") ;;
+      "$HOME/Library/Caches/electron-builder/electron-builder-root-certs.keychain") found=1 ;;
+      *) keychains+=("$line") ;;
+    esac
+  done <<<"$list"
   [[ -z "$found" ]] || ((${#keychains[@]} == 0)) || security list-keychains -d user -s "${keychains[@]}"
 }
 trap cleanup EXIT

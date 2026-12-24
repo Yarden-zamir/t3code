@@ -46,6 +46,8 @@ jobs:
       - name: Check that the tag names a commit of main
         run: |
           set -euo pipefail
+          # The macOS job of Fork Release builds the real releases for now, see "Mac app" in the docs.
+          [[ "$TAG" =~ ^mac-test-[0-9]+$ ]]
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)" == "$SHA" ]]
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/compare/$SHA...main" --jq .status)" =~ ^(ahead|identical)$ ]]

@@ -13,7 +13,7 @@ export default defineApp(
         on: "github.tagged",
         // Only a test tag for now. The macOS job of Fork Release still builds the real releases, and
         // the files of two builders in one release would not fit each other.
-        where: { match: { tag: "mac-test-v*" } },
+        where: { match: { tag: "mac-test-*" } },
         runOn: "place:os-macos",
         run: 'scripts/fork-mac-build.sh "$KITSHN_SHA" "$KITSHN_TAG"',
         // The card "T3 Code signing keys". Agents need the owner to read it.

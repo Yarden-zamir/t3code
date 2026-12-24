@@ -60,8 +60,9 @@ need() {
 # macOS ------------------------------------------------------------------------------------------
 
 # Prints the download URL of the first asset whose name ends with $1, in the newest release that
-# has one. The API lists releases newest first and includes pre-releases. A plain text search
-# keeps the script free of a JSON tool; each URL sits on its own line of the API response.
+# has one. Only tags with v count, because a test build of the Mac app has another tag. The API
+# lists releases newest first and includes pre-releases. A plain text search keeps the script free
+# of a JSON tool; each URL sits on its own line of the API response.
 newest_asset_url() {
   local releases
   releases="$(curl -fsSL -H "Accept: application/vnd.github+json" "$RELEASES_API")" ||
@@ -69,6 +70,7 @@ newest_asset_url() {
   printf '%s\n' "$releases" |
     tr ',' '\n' |
     grep -F '"browser_download_url"' |
+    grep -F '/releases/download/v' |
     grep -F -- "$1\"" |
     head -n 1 |
     cut -d '"' -f 4

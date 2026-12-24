@@ -240,9 +240,9 @@ magick $T/{16,24,32,48,64,128,256}.png $N/nightly-windows.ico && cp $N/nightly-w
 
 GitHub sometimes has no free macOS runner for hours, so the Macs of the owner can build the Mac app through kitshn.
 
-**State: test only.** The subscription `mac_app` in `kitshn.recipe.ts` takes only tags that start with `mac-test-v`. The macOS job of "Fork Release" builds the real releases. The change that gives them to kitshn must take that job and the macOS catch-up out at the same time: with two builders, `nightly-mac.yml` of one build can end up beside the files of the other, and the app then refuses the update.
+**State: test only.** The subscription `mac_app` in `kitshn.recipe.ts` takes only tags that start with `mac-test-`, and the fallback refuses others. The macOS job of "Fork Release" builds the real releases. The change that gives them to kitshn must take that job and the macOS catch-up out at the same time: with two builders, `nightly-mac.yml` of one build can end up beside the files of the other, and the app then refuses the update.
 
-1. For a test, push a tag such as `mac-test-v0.1.18-nightly.20261224.8830001` on a commit of main. Delete the tag and its release afterwards.
+1. For a test, push the tag `mac-test-<number>` on a commit of main. The build gets the version `0.0.0-nightly.20200101.<number>`, so no app updates to it. Delete the release and the tag afterwards, because the fork changelog lists every release.
 2. kitshn starts `scripts/fork-mac-build.sh` on a Mac that is online, in a clean checkout of the commit. It gives the script the signing keys from the card "T3 Code signing keys", and only for a commit on main.
 3. After the build passed, kitshn adds the files to the release of the tag, `nightly-mac.yml` last. The commit gets a check with a link to the log.
 4. The script ends with 75 on a Mac on battery, without the macOS 26 SDK or without trust in the certificate, and also when the build fails. Then the next Mac gets the build. After the last one, kitshn starts `.github/workflows/fork-release-mac.yml`, which runs the same script on a GitHub runner.
