@@ -4,15 +4,17 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import {
-  DEFAULT_SERVER_SETTINGS,
   DEFAULT_TOOL_OUTPUT_CLEAR_AFTER_DAYS,
   DEFAULT_TOOL_OUTPUT_TRUNCATE_AFTER_DAYS,
-  type EnvironmentId,
+} from "@t3tools/contracts/forkSettings";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import {
   type StorageRetentionBlock,
   StorageRetentionError,
   type StorageRetentionPreview,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkStorageCleanup";
 import * as Schema from "effect/Schema";
 import { getMessages, msg, part, plural, T, useGT, useMessages } from "gt-react";
 import { useRef, useState } from "react";

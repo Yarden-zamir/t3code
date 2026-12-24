@@ -4,13 +4,8 @@
  *
  * @module managedLimits
  */
-import {
-  managedPolicyAllowsConnect,
-  managedPolicyAllowsRemoteClients,
-  type ManagedPolicyClient,
-  type ManagedPolicyDocument,
-  type ServerAuthPolicy,
-} from "@t3tools/contracts";
+import type { ServerAuthPolicy } from "@t3tools/contracts/auth";
+import type { ManagedPolicyClient, ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
 import {
   disableTailscaleServe,
   disableTailscaleServeTcp,
@@ -25,6 +20,19 @@ import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 
 import * as NetService from "@t3tools/shared/Net";
+/**
+ * managedLimits - what `limits.clients` and `limits.connect` in the managed policy allow, and the
+ * one error every refusal uses so each transport can show the administrator's organization.
+ *
+ * @module managedLimits
+ */
+import {
+  managedPolicyAllowsConnect,
+  managedPolicyAllowsRemoteClients,
+  type ManagedPolicyClient,
+  type ManagedPolicyDocument,
+} from "@t3tools/contracts/managedPolicy";
+import type { ServerAuthPolicy } from "@t3tools/contracts/auth";
 
 import { loopbackBindAddress } from "../auth/utils.ts";
 

@@ -1,8 +1,6 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { useEnvironmentScope } from "../../state/session";
-import { objectMenuEntriesProps } from "../../objectMenu";
-import { ObjectMenuEntryItems } from "../ObjectMenuEntryItems";
 import { useEnvironmentsWithScope, readEnvironmentScope } from "../../state/session";
 import {
   ChevronDownIcon,
@@ -28,16 +26,16 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { T, useGT, useMessages } from "gt-react";
-import {
-  AuthOrchestrationOperateScope,
-  AuthSettingsWriteScope,
-  type ClientSettings,
-  type KeybindingCommand,
-  type KeybindingShortcut,
-  type KeybindingWhenNode,
-  type ServerRemoveKeybindingInput,
-  type ServerUpsertKeybindingInput,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type {
+  KeybindingCommand,
+  KeybindingShortcut,
+  KeybindingWhenNode,
+} from "@t3tools/contracts/keybindings";
+import type {
+  ServerRemoveKeybindingInput,
+  ServerUpsertKeybindingInput,
+} from "@t3tools/contracts/server";
 import {
   mergeWithDefaultKeybindings,
   parseKeybindingWhenExpression,
@@ -46,6 +44,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import type { ClientSettings } from "@t3tools/contracts/settings";
 
 import { isElectron } from "../../env";
 import { useOpenInPreferredEditor } from "../../editorPreferences";
@@ -53,9 +52,7 @@ import { formatShortcutKeyParts, formatShortcutLabel } from "../../keybindings";
 import { cn } from "../../lib/utils";
 import { serverEnvironment } from "../../state/server";
 import { useSettingsScope } from "./SettingsScopeContext";
-import { ForkSettingsSlot } from "./ForkSettingsSlot";
-import { reportPartialKeybindingWrite } from "./forkKeybindingWriteResults";
-import { useShareKeybindingsToMachineMap } from "../../machineMap/shareSettings";
+import { useClientSettings } from "../../hooks/useSettings";
 import { Badge } from "../ui/badge";
 import { Skeleton } from "../ui/skeleton";
 import { Button } from "../ui/button";
@@ -92,11 +89,9 @@ import {
   commandLabel,
   commandMatchesQuery,
   DEFAULT_WHEN_VARIABLE,
-  defaultWhenForCommand,
   isKnownWhenVariable,
   keybindingConflictLabels,
   keybindingFromKeyboardEvent,
-  needsFocusLevels,
   parseWhenExpressionDraft,
   groupKeybindingRows,
   type KeybindingCommandOption,
@@ -106,14 +101,20 @@ import {
   unknownWhenVariables,
   whenAstToExpression,
   whenNodeRemoveLabel,
+  defaultWhenForCommand,
+  needsFocusLevels,
 } from "./KeybindingsSettings.logic";
-import { useClientSettings } from "../../hooks/useSettings";
 import { SettingsGroup } from "./SettingsGroup";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { keybindingSearchAnchorId, useSearchableSetting } from "./settingsSearch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { objectMenuEntriesProps } from "../../objectMenu";
+import { ObjectMenuEntryItems } from "../ObjectMenuEntryItems";
+import { ForkSettingsSlot } from "./ForkSettingsSlot";
+import { reportPartialKeybindingWrite } from "./forkKeybindingWriteResults";
+import { useShareKeybindingsToMachineMap } from "../../machineMap/shareSettings";
 
 function KeybindingPill({ shortcut }: { shortcut: KeybindingShortcut }) {
   const parts = formatShortcutKeyParts(shortcut);

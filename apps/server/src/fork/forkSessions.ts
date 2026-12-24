@@ -2,8 +2,9 @@
  * Fork: one session per map machine or app client (MM-1305), and the end of fork sessions that
  * nobody uses. `SessionStore.ts` keeps one hook into this file.
  */
-import { AuthEnvironmentScopes, AuthSessionId, ServerAuthSessionMethod } from "@t3tools/contracts";
-import type { AuthEnvironmentScope } from "@t3tools/contracts";
+import { AuthEnvironmentScopes, ServerAuthSessionMethod } from "@t3tools/contracts/auth";
+import { AuthSessionId } from "@t3tools/contracts/baseSchemas";
+import type { AuthEnvironmentScope } from "@t3tools/contracts/auth";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";

@@ -1,4 +1,4 @@
-import type { AdvertisedEndpoint } from "@t3tools/contracts";
+import type { AdvertisedEndpoint } from "@t3tools/contracts/remoteAccess";
 import { describe, expect, it } from "vite-plus/test";
 import { selectVisibleNetworkEndpoints } from "./ConnectionsSettings.logic";
 import { resolveDesktopPairingUrl } from "./pairingUrls";

@@ -7,7 +7,7 @@ import {
   ANCHORED_COPY_TOAST_TIMEOUT_MS,
   showAnchoredCopyErrorToast,
 } from "../ui/anchoredCopyToast";
-import type { KeybindingCommand } from "@t3tools/contracts";
+import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
 import { ShortcutSharedTrigger } from "../focusLevels/ShortcutHint";
 
 export const MessageCopyButton = memo(function MessageCopyButton({

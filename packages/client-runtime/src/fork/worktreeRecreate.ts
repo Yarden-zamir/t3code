@@ -1,9 +1,9 @@
-import {
-  FORK_LOST_WORKTREE_FAILURE_CODE,
-  type OrchestrationV2Run,
-  type OrchestrationV2TurnItem,
-  type RunId,
-} from "@t3tools/contracts";
+import { FORK_LOST_WORKTREE_FAILURE_CODE } from "@t3tools/contracts/forkWorktreeRecreate";
+import type {
+  OrchestrationV2Run,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
 import { latestExecutedRun } from "@t3tools/shared/orchestrationV2ThreadError";
 
 /**

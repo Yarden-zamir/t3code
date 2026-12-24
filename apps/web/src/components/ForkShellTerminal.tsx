@@ -1,13 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { terminalShellOptions } from "@t3tools/client-runtime/state/fork-terminal-thread-creation";
-import {
-  AuthOrchestrationOperateScope,
-  AuthTerminalOperateScope,
-  DEFAULT_TERMINAL_ID,
-  type ResolvedKeybindingsConfig,
-  type ScopedThreadRef,
-  TERMINAL_THREAD_INSTANCE_ID,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, AuthTerminalOperateScope } from "@t3tools/contracts/auth";
+import { DEFAULT_TERMINAL_ID } from "@t3tools/contracts/terminal";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThreads";
 import { terminalThreadLaunch } from "@t3tools/shared/terminalThreadLaunch";
 import * as Schema from "effect/Schema";
 import { type ReactNode, useEffect, useRef, useState } from "react";

@@ -3,7 +3,8 @@ import { useIsFocused } from "@react-navigation/native";
 import { terminalThreadState } from "@t3tools/client-runtime/state/fork-terminal-threads";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { KnownTerminalSession } from "@t3tools/client-runtime/state/terminal";
-import { DEFAULT_TERMINAL_ID, isTerminalThread } from "@t3tools/contracts";
+import { DEFAULT_TERMINAL_ID } from "@t3tools/contracts/terminal";
+import { isTerminalThread } from "@t3tools/contracts/forkTerminalThreads";
 import { useEffect } from "react";
 
 import { useAppActive } from "../../lib/appState";

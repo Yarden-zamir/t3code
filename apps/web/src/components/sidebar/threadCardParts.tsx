@@ -1,5 +1,5 @@
 import type { ThreadCardInfo } from "@t3tools/client-runtime/thread-card-info";
-import type { SlotLayout, ThreadCardElement } from "@t3tools/contracts";
+import type { SlotLayout, ThreadCardElement } from "@t3tools/contracts/slotLayout";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
   BotIcon,

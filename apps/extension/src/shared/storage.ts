@@ -1,7 +1,7 @@
 import {
   type BrowserExtensionSettings,
   DEFAULT_BROWSER_EXTENSION_SETTINGS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkExtension";
 
 export const MAX_SAVED_ENDPOINTS = 12;
 const ENDPOINTS_STORAGE_KEY = "t3ExtensionEndpointsV1";

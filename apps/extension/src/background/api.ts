@@ -3,15 +3,17 @@ import {
   AuthBrowserExtensionScopes,
   AuthEnvironmentBootstrapTokenType,
   AuthTokenExchangeGrantType,
-  type BrowserExtensionBootstrapResponse,
-  type BrowserExtensionMatchBatchRequest,
-  type BrowserExtensionMatchRequest,
-  type BrowserExtensionSettings,
-  type BrowserExtensionSettingsPatch,
-  type BrowserExtensionStreamEvent,
-  type BrowserExtensionThreadCard,
-  type BrowserExtensionWatchRequest,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import type {
+  BrowserExtensionBootstrapResponse,
+  BrowserExtensionMatchBatchRequest,
+  BrowserExtensionMatchRequest,
+  BrowserExtensionSettings,
+  BrowserExtensionSettingsPatch,
+  BrowserExtensionStreamEvent,
+  BrowserExtensionThreadCard,
+  BrowserExtensionWatchRequest,
+} from "@t3tools/contracts/forkExtension";
 
 function endpointUrl(endpoint: string, pathname: string): string {
   return `${endpoint.replace(/\/+$/, "")}/${pathname.replace(/^\/+/, "")}`;

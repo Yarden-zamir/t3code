@@ -1,4 +1,4 @@
-import type { BranchNamingMode } from "@t3tools/contracts";
+import type { BranchNamingMode } from "@t3tools/contracts/settings";
 
 import { formatGeneratedBranchName, sanitizeBranchFragment } from "./git.ts";
 

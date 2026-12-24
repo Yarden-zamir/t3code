@@ -17,12 +17,8 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  DEFAULT_TERMINAL_ID,
-  type EnvironmentId,
-  type ProjectId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { DEFAULT_TERMINAL_ID } from "@t3tools/contracts/terminal";
+import { type EnvironmentId, type ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { terminalThreadLaunch } from "@t3tools/shared/terminalThreadLaunch";
 import { useEffect, useRef, useState } from "react";
 import { Platform, ScrollView, View } from "react-native";

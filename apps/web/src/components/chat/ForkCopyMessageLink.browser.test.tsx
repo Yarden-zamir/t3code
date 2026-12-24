@@ -1,5 +1,6 @@
 import type { LegendListRef } from "@legendapp/list/react";
-import { DEFAULT_CLIENT_SETTINGS, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { createRef } from "react";
 import { expect, it, vi } from "vite-plus/test";
 

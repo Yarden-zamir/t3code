@@ -3,16 +3,19 @@ import { expect, it } from "@effect/vitest";
 import {
   EnvironmentId,
   ProjectId,
-  type ScheduledTask,
   ScheduledTaskId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
+import {
   TERMINAL_THREAD_INSTANCE_ID,
   TERMINAL_THREAD_MODEL_SELECTION,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkTerminalThreads";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
-import { McpSchema, McpServer } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as McpServer from "effect/ai/McpServer";
 
 import * as McpHttpServer from "../../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../../mcp/McpInvocationContext.ts";

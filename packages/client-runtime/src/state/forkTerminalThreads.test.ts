@@ -1,11 +1,10 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
-  EnvironmentId,
-  ProviderInstanceId,
   TERMINAL_THREAD_INSTANCE_ID,
-  ThreadId,
   type TerminalAttention,
-  type TerminalSummary,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkTerminalThreads";
+import type { TerminalSummary } from "@t3tools/contracts/terminal";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

@@ -1,4 +1,5 @@
-import { type ServerProvider, TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThreads";
 
 const withoutTerminalCache = new WeakMap<ReadonlyArray<ServerProvider>, ServerProvider[]>();
 

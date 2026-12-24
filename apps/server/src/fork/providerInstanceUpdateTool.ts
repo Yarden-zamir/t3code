@@ -1,18 +1,23 @@
 import {
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
+} from "@t3tools/contracts/orchestratorMcp";
+import {
   PROVIDER_INSTANCE_IMAGE_ICON_MAX_BYTES,
+  ProviderInstanceCustomIcon,
+} from "@t3tools/contracts/projectIcon";
+import {
   ProviderAccentColor,
   ProviderInstanceConfig,
-  ProviderInstanceCustomIcon,
   ProviderInstanceId,
-  TrimmedNonEmptyString,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerInstance";
+import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { Tool, Toolkit } from "effect/ai";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 import * as Environment from "../environment/ServerEnvironment.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as McpToolAccess from "../mcp/McpToolAccess.ts";

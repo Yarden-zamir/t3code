@@ -1,10 +1,7 @@
-import {
-  DEFAULT_SERVER_SETTINGS,
-  type PullRequestCheck,
-  PullRequestComment,
-  type PullRequestWatchRemarkFilter,
-  ThreadPullRequestWatch,
-} from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { type PullRequestCheck, PullRequestComment } from "@t3tools/contracts/pullRequest";
+import type { PullRequestWatchRemarkFilter } from "@t3tools/contracts/forkSettings";
+import { ThreadPullRequestWatch } from "@t3tools/contracts/threadPullRequest";
 import { assert, describe, it } from "@effect/vitest";
 
 import { evaluatePullRequestWatch as evaluate } from "./pullRequestWatch.ts";

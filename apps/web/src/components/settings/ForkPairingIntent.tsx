@@ -2,7 +2,7 @@ import {
   AuthBrowserExtensionScopes,
   type AuthEnvironmentScope,
   type AuthGrantScope,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
 import {
   readPrefilledPairingIntent,
   type PrefilledPairingLinkIntent,

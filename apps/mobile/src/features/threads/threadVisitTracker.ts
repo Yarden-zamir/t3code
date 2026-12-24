@@ -1,7 +1,7 @@
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import { threadWokeAt } from "@t3tools/client-runtime/state/thread-settled";
 import { createThreadVisitTracker } from "@t3tools/client-runtime/state/thread-visits";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
 import { environmentCatalog } from "../../connection/catalog";
 import { threadOpens } from "../../state/threadOpens";

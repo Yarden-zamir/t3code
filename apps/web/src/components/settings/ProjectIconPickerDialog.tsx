@@ -1,17 +1,16 @@
 import { deriveProjectIdentity } from "../../projectIdentity";
 import { textDirection } from "~/textDirection";
+import type { ProjectIconColor, ProjectIconOverride } from "@t3tools/contracts/project";
+import { T, useGT, useMessages } from "gt-react";
+import { SearchIcon } from "lucide-react";
+import { createElement, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   PROVIDER_INSTANCE_IMAGE_ICON_MAX_BYTES,
   PROVIDER_INSTANCE_IMAGE_ICON_MIME_TYPES,
   providerInstanceImageIconSrc,
-  type ProjectIconColor,
-  type ProjectIconOverride,
   type ProviderInstanceCustomIcon,
   type ProviderInstanceImageIcon,
-} from "@t3tools/contracts";
-import { T, useGT, useMessages } from "gt-react";
-import { SearchIcon } from "lucide-react";
-import { createElement, useState, type KeyboardEvent, type ReactNode } from "react";
+} from "@t3tools/contracts/projectIcon";
 import {
   filterProjectIconNames,
   firstEmoji,

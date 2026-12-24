@@ -1,4 +1,4 @@
-import type { SlotLayout } from "@t3tools/contracts";
+import type { SlotLayout } from "@t3tools/contracts/slotLayout";
 import { Fragment, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";

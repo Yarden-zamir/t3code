@@ -14,7 +14,7 @@ import {
   type ForkReleaseList,
   type ForkSyncPullRequest,
   type ForkUpstreamPending,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkChangelog";
 import * as GitHubRest from "@t3tools/source-control-github/server/GitHubRest";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";

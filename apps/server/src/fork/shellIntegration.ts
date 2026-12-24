@@ -7,11 +7,11 @@
  */
 import * as NodePath from "node:path";
 
+import { DEFAULT_TERMINAL_ID } from "@t3tools/contracts/terminal";
 import {
-  DEFAULT_TERMINAL_ID,
   TERMINAL_COMMAND_MAX_LENGTH,
   TERMINAL_THREAD_ENV,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkTerminalThreads";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

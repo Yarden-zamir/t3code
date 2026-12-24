@@ -5,19 +5,20 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
-import { readDeviceInviteAppLink } from "@t3tools/client-runtime/fork/deviceInvite";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { promptLinkAppPath } from "@t3tools/shared/promptLinks";
-import { readPrefilledPairingAppPath } from "@t3tools/shared/forkPairingLink";
 import { readPairingAppLink, resolveRemotePairingTarget } from "@t3tools/shared/remote";
-import { readThreadAppLink, type ThreadAddress } from "@t3tools/shared/threadAddress";
 import { useRouter } from "@tanstack/react-router";
 import * as Effect from "effect/Effect";
-import { AtomRegistry } from "effect/reactivity";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Stream from "effect/Stream";
 import { useMessages, useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { readDeviceInviteAppLink } from "@t3tools/client-runtime/fork/deviceInvite";
+import { readPrefilledPairingAppPath } from "@t3tools/shared/forkPairingLink";
+import { readThreadAppLink, type ThreadAddress } from "@t3tools/shared/threadAddress";
 
 import { openFileInPreview, openUrlInPreview } from "../../browser/openFileInPreview";
 import { isPreviewAvailableFor } from "../../browser/previewRuntime";
@@ -28,7 +29,6 @@ import { useComposerDraftStore } from "../../composerDraftStore";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
 import { useScratchProject } from "../../hooks/useScratchProject";
 import { useClientSettings } from "../../hooks/useSettings";
-import { useJoinWithDeviceInvite } from "../../machineMap/desktopDevice";
 import { useOpenChangeRequestLink } from "../../lib/openPullRequestLink";
 import { selectActiveRightPanelSurface, useRightPanelStore } from "../../rightPanelStore";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
@@ -37,15 +37,16 @@ import { assetEnvironment } from "../../state/assets";
 import { readProject, readThreadShell } from "../../state/entities";
 import {
   useEnvironmentHttpBaseUrl,
-  useEnvironmentIds,
   usePrimaryEnvironment,
+  useEnvironmentIds,
 } from "../../state/environments";
 import { previewEnvironment } from "../../state/preview";
 import { allReachableShellsLiveAtom } from "../../state/shell";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
-import { forkMessageLinkNavigation } from "../chat/forkMessageLinkNavigation";
 import { stackedThreadToast, toastManager } from "../ui/toast";
+import { useJoinWithDeviceInvite } from "../../machineMap/desktopDevice";
+import { forkMessageLinkNavigation } from "../chat/forkMessageLinkNavigation";
 
 /** A link handed over by the OS is a plain click: nothing about it asks for the browser. */
 const externalClick = {

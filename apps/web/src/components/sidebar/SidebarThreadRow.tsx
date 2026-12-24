@@ -32,17 +32,12 @@ import {
 } from "@t3tools/client-runtime/state/models";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { secondTick, toServerClock } from "@t3tools/client-runtime/clock";
-import {
-  AuthOrchestrationOperateScope,
-  type ContextMenuSource,
-  type EnvironmentId,
-  type EnvironmentMachineKind,
-  type ProjectIconColor,
-  type ScopedThreadRef,
-  type ThreadCardLayout,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentMachineKind, ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ContextMenuSource } from "@t3tools/contracts/ipc";
+import type { ProjectIconColor } from "@t3tools/contracts/project";
 
-import type { KeybindingCommand } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
   AlarmClockIcon,
@@ -104,9 +99,15 @@ import {
   shouldRecedeThreadListRow,
   type ThreadListStatus,
 } from "@t3tools/client-runtime/state/thread-status";
+import type { ThreadCardLayout } from "@t3tools/contracts/slotLayout";
+import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
+import { resolveThreadCardInfo } from "@t3tools/client-runtime/thread-card-info";
+import {
+  terminalThreadRowStatus,
+  terminalThreadStatusLabel,
+} from "@t3tools/client-runtime/state/fork-terminal-threads";
 import {
   animateSidebarLayoutChanges,
-  isSidebarThreadUnread,
   resolveSidebarRowAccessibility,
   type SidebarDropVerb,
   type SidebarSection,
@@ -116,6 +117,7 @@ import {
   withoutRemovedCheckout,
   useSidebarRowSubscriptionLease,
   setFileDragActive,
+  isSidebarThreadUnread,
 } from "../Sidebar.logic";
 import { resolveLocalCheckoutBranchMismatch } from "../BranchToolbar.logic";
 import {
@@ -135,8 +137,38 @@ import {
   snoozeWakeLabel,
   type SnoozePreset,
 } from "../Sidebar.snooze";
+import { useQuietThreadShell } from "../../state/entities";
+import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
+import { ThreadSearchMatchExcerpt } from "../ThreadSearchMatch";
+import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
+import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
+import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
+import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../../providerInstances";
+import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
+import { InlineButton, Button } from "../ui/button";
+import { Kbd } from "../ui/kbd";
+import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import {
+  SidebarThreadHostPressureIcon,
+  SidebarThreadHostPressureLine,
+} from "./SidebarThreadHostPressure";
+import { MiddleTruncate } from "../ui/middle-truncate";
+import {
+  resolveSidebarRowLines,
+  sidebarRowItemFlexClassName,
+  type SidebarRowItemId,
+  type SidebarRowLayout,
+  type SidebarRowLine,
+  type SidebarRowToken,
+} from "./sidebarRowLayout";
+import { ActivityShimmerOverlay } from "../chat/TimelineRowParts";
+import { observeVisibleAnimation } from "~/lib/visibleAnimation";
+import { useOwnerWindow } from "~/lib/ownerWindow";
+import { visibleClock } from "~/lib/visibleClock";
+import { useThreadHasUnsentDraft } from "../../composerDraftStore";
+import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
 import { ShortcutHint, ShortcutSharedTrigger } from "../focusLevels/ShortcutHint";
-import { resolveThreadCardInfo } from "@t3tools/client-runtime/thread-card-info";
 import { slotLayoutHeightPx } from "../SlotLayoutView";
 import {
   THREAD_CARD_ACTIVE_CLASS,
@@ -157,45 +189,10 @@ import {
 } from "./threadCardParts";
 import { middleClickSettleProps } from "./forkMiddleClickSettle";
 import { AppIcon } from "../AppIcon";
-import { useQuietThreadShell } from "../../state/entities";
-import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
-import { ThreadSearchMatchExcerpt } from "../ThreadSearchMatch";
-import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
-import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { ProviderStackIcons } from "./ProviderStackIcons";
-import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
-import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../../providerInstances";
-import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
-import {
-  terminalThreadRowStatus,
-  terminalThreadStatusLabel,
-} from "@t3tools/client-runtime/state/fork-terminal-threads";
-import { Button, InlineButton } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { namedClipboardTarget, writeTextToClipboard } from "../../hooks/useCopyToClipboard";
-import { Kbd } from "../ui/kbd";
-import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { PreviewCard, PreviewCardTrigger } from "../ui/preview-card";
-import {
-  SidebarThreadHostPressureIcon,
-  SidebarThreadHostPressureLine,
-} from "./SidebarThreadHostPressure";
-import { MiddleTruncate } from "../ui/middle-truncate";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import {
-  resolveSidebarRowLines,
-  sidebarRowItemFlexClassName,
-  type SidebarRowItemId,
-  type SidebarRowLayout,
-  type SidebarRowLine,
-  type SidebarRowToken,
-} from "./sidebarRowLayout";
-import { ActivityShimmerOverlay } from "../chat/TimelineRowParts";
-import { observeVisibleAnimation } from "~/lib/visibleAnimation";
-import { useOwnerWindow } from "~/lib/ownerWindow";
-import { visibleClock } from "~/lib/visibleClock";
-import { useThreadHasUnsentDraft } from "../../composerDraftStore";
-import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
 
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
 // status and auth on every provider; leaving those out keeps each
@@ -654,6 +651,8 @@ type SortableThreadRowBag = Pick<
 >;
 
 export const draftSurfaceClassName = "bg-warning/4 hover:bg-warning/8";
+/** Stronger inside a colored group, whose own tint mutes the amber. */
+const groupedDraftSurfaceClassName = "bg-warning/8 hover:bg-warning/12";
 export const draftPenClassName = "size-3 shrink-0 text-warning-foreground";
 
 /** A card's height in rem, from the lines it shows; summed in px at the 16px default. */
@@ -1378,6 +1377,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     />
   );
 
+  // A thread dragged on its own can land in another group, so it drops its tint.
+  const groupTint =
+    variant === "outline" && props.dragInGroup == null ? props.groupTint : undefined;
   const rowSurfaceClassName = cn(
     THREAD_CARD_SURFACE_CLASS,
     variantAction === "unsettle" &&
@@ -1388,7 +1390,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       : isSelected || props.sweepAction !== null
         ? "bg-sidebar-row-selected text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70"
         : hasUnsentDraft
-          ? cn(draftSurfaceClassName, "text-sidebar-foreground")
+          ? cn(
+              groupTint ? groupedDraftSurfaceClassName : draftSurfaceClassName,
+              "text-sidebar-foreground",
+            )
           : shouldRecede
             ? "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
             : THREAD_CARD_IDLE_CLASS,
@@ -2019,9 +2024,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             bottom: underTitleLine,
           },
           titleLine: "middle",
-          // The merged line keeps whenever any of the card's lines is kept. Outline rows always keep
-          // it, so the provider icon stays under the title.
-          keepLines: props.layout.keepLines.length > 0 || variant === "outline" ? ["bottom"] : [],
+          // The merged line keeps whenever any of the card's lines is kept. Outline rows keep it
+          // when an end item draws, so the provider icon stays under the title.
+          keepLines:
+            props.layout.keepLines.length > 0 || (variant === "outline" && endLead !== undefined)
+              ? ["bottom"]
+              : [],
           hasContent: (token) => nodeFor(token) !== null,
         }
       : {
@@ -2104,14 +2112,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           // A dragged row sits at the depth the drop gives it.
           (props.dragInGroup ?? outline) && "ps-5",
           outline && "relative",
-          // A thread dragged on its own can land in another group, so it drops its tint.
-          outline &&
-            props.groupTint &&
-            props.dragInGroup == null &&
+          groupTint &&
             cn(
               "isolate before:absolute before:inset-x-0 before:-top-px before:bottom-0 before:-z-10",
               props.lastInGroup && "before:rounded-b-md",
-              projectIconTintClassName(props.groupTint),
+              projectIconTintClassName(groupTint),
             ),
         )}
       >

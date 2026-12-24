@@ -1,9 +1,9 @@
 import {
   DEFAULT_MOBILE_THREAD_CARD_LAYOUT,
-  EnvironmentId,
   type MobileThreadCardLayout,
-  type ServerConfig,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/slotLayout";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import { describe, expect, it } from "@effect/vitest";
 import { firstMobileThreadCardLayout } from "./thread-card-layout";
 

@@ -2,14 +2,13 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import {
-  EnvironmentId,
-  ProviderInstanceId,
-  ThreadId,
-  type PreviewAutomationHost,
-  type PreviewAutomationRequest,
-  type PreviewAutomationStreamEvent,
-} from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type {
+  PreviewAutomationHost,
+  PreviewAutomationRequest,
+  PreviewAutomationStreamEvent,
+} from "@t3tools/contracts/previewAutomation";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";

@@ -6,7 +6,8 @@
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- The cache key is a sync hash of the headers.
 import * as NodeCrypto from "node:crypto";
 
-import { AuthSessionId, type AuthEnvironmentScope } from "@t3tools/contracts";
+import { AuthSessionId } from "@t3tools/contracts/baseSchemas";
+import type { AuthEnvironmentScope } from "@t3tools/contracts/auth";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";

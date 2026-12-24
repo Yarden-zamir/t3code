@@ -3,11 +3,10 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
   DEFAULT_SERVER_SETTINGS,
-  ProjectId,
-  ThreadId,
-  type OrchestrationV2ThreadShell,
   type StorageCleanupReportEntry,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
+import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

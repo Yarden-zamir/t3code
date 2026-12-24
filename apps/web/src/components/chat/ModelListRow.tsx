@@ -1,22 +1,19 @@
-import {
-  type KeybindingCommand,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
-  type ProviderInstanceCustomIcon,
-} from "@t3tools/contracts";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
 import { CheckIcon, StarIcon } from "lucide-react";
+import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
+import type { ProviderInstanceCustomIcon } from "@t3tools/contracts/projectIcon";
 import { getDisplayModelName } from "./providerIconUtils";
 import { ComboboxItem } from "../ui/combobox";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Kbd } from "../ui/kbd";
 import { cn } from "~/lib/utils";
-import { KEYBINDING_COMMAND_ATTRIBUTE } from "~/keybindingsMenu";
 import { modelPickerModelKey } from "./modelPickerKeys";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { KEYBINDING_COMMAND_ATTRIBUTE } from "~/keybindingsMenu";
 
 export const ModelListRow = memo(function ModelListRow(props: {
   index: number;

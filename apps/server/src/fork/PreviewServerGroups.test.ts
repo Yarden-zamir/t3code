@@ -1,6 +1,8 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import { type DiscoveredLocalServer, type ForkLocalListener, ProjectId } from "@t3tools/contracts";
+import type { DiscoveredLocalServer } from "@t3tools/contracts/preview";
+import type { ForkLocalListener } from "@t3tools/contracts/forkPreview";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";

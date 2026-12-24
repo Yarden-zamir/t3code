@@ -1,25 +1,25 @@
 import {
   AuthAccessWriteScope,
+  AuthMcpRegistrationError,
+  AuthMcpTokenError,
+  AuthOrchestrationOperateScope,
+  AuthOrchestrationReadScope,
+  MCP_PEER_LINK_SOFTWARE_ID,
+  mcpClientScopes,
+  parseMcpApprovalCode,
   type AuthMcpApprovalDecision,
   type AuthMcpAuthorizationRequest,
   type AuthMcpAuthorizationServerMetadata,
   type AuthMcpClientRegistration,
   type AuthMcpProtectedResourceMetadata,
-  AuthMcpRegistrationError,
-  AuthMcpTokenError,
-  type AuthMcpTokenUnavailable,
   type AuthMcpTokenRequest,
   type AuthMcpTokenResult,
   type AuthMcpClientAccess,
   type AuthEnvironmentScope,
-  AuthOrchestrationOperateScope,
-  AuthOrchestrationReadScope,
-  managedCapabilityDenial,
-  MCP_PEER_LINK_SOFTWARE_ID,
-  mcpClientScopes,
-  parseMcpApprovalCode,
-  type RuntimeMode,
-} from "@t3tools/contracts";
+  type AuthMcpTokenUnavailable,
+} from "@t3tools/contracts/auth";
+import { managedCapabilityDenial } from "@t3tools/contracts/managedPolicy";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { encodeOAuthScope } from "@t3tools/shared/oauthScope";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -31,8 +31,8 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import { HttpServerRequest } from "effect/http";
-
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as Headers from "effect/http/Headers";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
@@ -40,16 +40,6 @@ import type * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as PayloadSigner from "./PayloadSigner.ts";
 import * as EnvironmentAuth from "./EnvironmentAuth.ts";
 import * as ServerSecretStore from "./ServerSecretStore.ts";
-import { kitshnMachineClientOr } from "../fork/forkEnvironmentAuth.ts";
-import * as KitshnMcp from "../fork/kitshn/KitshnMcp.ts";
-import * as KitshnConnection from "../fork/kitshn/KitshnConnection.ts";
-import { FORWARD_PREFIX, decodeForwarded, delegation } from "../fork/kitshn/KitshnMcpGrants.ts";
-import * as Headers from "effect/http/Headers";
-import * as KitshnGrants from "../fork/kitshn/KitshnGrants.ts";
-import {
-  machineRequestNamespace,
-  MACHINE_MCP_CAPABILITIES,
-} from "../fork/machineMap/machineAccess.ts";
 import {
   base64UrlDecodeUtf8,
   base64UrlEncode,
@@ -58,6 +48,15 @@ import {
   sameResource,
 } from "./utils.ts";
 import { requestUrl } from "../requestUrl.ts";
+import { kitshnMachineClientOr } from "../fork/forkEnvironmentAuth.ts";
+import * as KitshnMcp from "../fork/kitshn/KitshnMcp.ts";
+import * as KitshnConnection from "../fork/kitshn/KitshnConnection.ts";
+import { FORWARD_PREFIX, decodeForwarded, delegation } from "../fork/kitshn/KitshnMcpGrants.ts";
+import * as KitshnGrants from "../fork/kitshn/KitshnGrants.ts";
+import {
+  machineRequestNamespace,
+  MACHINE_MCP_CAPABILITIES,
+} from "../fork/machineMap/machineAccess.ts";
 
 // Request-derived origins support loopback, Tailscale and tunnels.
 // Signed client metadata keeps unauthenticated registration stateless.

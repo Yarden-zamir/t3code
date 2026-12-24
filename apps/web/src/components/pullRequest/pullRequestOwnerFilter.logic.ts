@@ -2,12 +2,8 @@
  * Fork: the repository owner filter of the pull request page. If upstream T3 Code ships an owner
  * or organization filter for pull requests, drop this fork version and use theirs.
  */
-import {
-  repositoryOwnerOf,
-  type EnvironmentId,
-  type ProjectId,
-  type RepositoryIdentity,
-} from "@t3tools/contracts";
+import { repositoryOwnerOf, type RepositoryIdentity } from "@t3tools/contracts/environment";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 
 import { parsePullRequestQuery } from "@t3tools/client-runtime/pull-request-query";
 

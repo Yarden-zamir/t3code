@@ -3,13 +3,10 @@ import { useFormattingLocale } from "../../i18n/formattingLocale";
 import {
   AuthTerminalReadScope,
   AuthTerminalOperateScope,
-  type TerminalWriteInput,
-  DEFAULT_TERMINAL_ID,
-  EnvironmentId,
-  isTerminalThread,
-  ThreadId,
   sessionGrantsScope,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type TerminalWriteInput, DEFAULT_TERMINAL_ID } from "@t3tools/contracts/terminal";
 import {
   createTerminalPasteSession,
   hostPlatformFromOs,
@@ -33,12 +30,13 @@ import { TerminalContextSheet } from "./TerminalContextSheet";
 import { hasNativeTerminalSurface, supportsNativeTerminalOutput } from "./nativeTerminalModule";
 import * as Clipboard from "expo-clipboard";
 import * as Schema from "effect/Schema";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   KeyboardController,
   KeyboardStickyView,
   useKeyboardState,
 } from "react-native-keyboard-controller";
+import { isTerminalThread } from "@t3tools/contracts/forkTerminalThreads";
 
 import {
   ComposerToolbarButton,
@@ -93,9 +91,9 @@ import {
   type TerminalMenuSession,
 } from "./terminalMenu";
 import { cacheTerminalGridSize, getCachedTerminalGridSize } from "./terminalUiState";
+import { getKeyboardShowEpoch, subscribeKeyboardShowing } from "./terminalKeyboardShowing";
 import { useForkTerminalThreadTitle } from "./useForkTerminalThreadTitle";
 import { useForkTerminalThreadVisit } from "./useForkTerminalThreadVisit";
-import { getKeyboardShowEpoch, subscribeKeyboardShowing } from "./terminalKeyboardShowing";
 
 function TerminalHeader(props: {
   readonly title: string;

@@ -1,4 +1,7 @@
-import type { BrowserExtensionThreadCard, BrowserExtensionThreadStatus } from "@t3tools/contracts";
+import type {
+  BrowserExtensionThreadCard,
+  BrowserExtensionThreadStatus,
+} from "@t3tools/contracts/forkExtension";
 import type { ThreadCardStatus, ThreadStatusTone } from "@t3web/components/sidebar/threadCardParts";
 
 export function threadCardStatusForExtension(

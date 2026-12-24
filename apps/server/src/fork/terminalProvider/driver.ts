@@ -3,15 +3,14 @@
  * no text generation, and its models are the shells of the server. The server setting
  * `terminalThreads` turns it on.
  */
+import type { ServerProvider, ServerProviderModel } from "@t3tools/contracts/server";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import {
-  type ServerProvider,
-  type ServerProviderModel,
-  type ServerSettings,
   TERMINAL_THREAD_MODEL_SELECTION,
   TERMINAL_THREADS_OFF_MESSAGE,
   type TerminalCustomShell,
-  TextGenerationError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkTerminalThreads";
+import { TextGenerationError } from "@t3tools/contracts/git";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

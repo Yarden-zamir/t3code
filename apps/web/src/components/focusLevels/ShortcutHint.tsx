@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { ClientSettings, KeybindingCommand, KeybindingShortcut } from "@t3tools/contracts";
+import type { ClientSettings } from "@t3tools/contracts/settings";
+import type { KeybindingCommand, KeybindingShortcut } from "@t3tools/contracts/keybindings";
 import { cloneElement, type ComponentProps, type ReactNode } from "react";
 
 import { useClientSettings } from "../../hooks/useSettings";

@@ -1,5 +1,6 @@
 import { useNavigation } from "@react-navigation/native";
-import { ProjectId, READ_ALOUD_LABELS } from "@t3tools/contracts";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { READ_ALOUD_LABELS } from "@t3tools/contracts/readAloud";
 import { PermissionsAndroid, Platform, View, type Permission } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 

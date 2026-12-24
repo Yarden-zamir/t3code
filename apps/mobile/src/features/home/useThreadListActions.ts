@@ -5,11 +5,7 @@ import { getThreadListOrderedSection } from "@t3tools/client-runtime/state/threa
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import { showThreadUndoNotice } from "./thread-undo-notice";
 import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
-import {
-  TERMINAL_PROGRAM_ARCHIVE_BLOCK_MESSAGE,
-  TERMINAL_PROGRAM_DELETE_NOTICE,
-} from "@t3tools/client-runtime/state/fork-terminal-threads";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import * as Cause from "effect/Cause";
 import * as Haptics from "expo-haptics";
 import { type M, useMessages, msg, part, plural } from "gt-react-native";
@@ -20,6 +16,10 @@ import * as Dialog from "../../components/ui/Dialog";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { refreshArchivedThreadsForEnvironment } from "../archive/useArchivedThreadSnapshots";
 import { pinOrderKeyBetween } from "@t3tools/client-runtime/state/thread-sort";
+import {
+  TERMINAL_PROGRAM_ARCHIVE_BLOCK_MESSAGE,
+  TERMINAL_PROGRAM_DELETE_NOTICE,
+} from "@t3tools/client-runtime/state/fork-terminal-threads";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentServerConfigsAtom } from "../../state/server";
 import { connectedEnvironmentIdsAtom } from "../../state/presentation";

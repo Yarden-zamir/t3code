@@ -3,7 +3,7 @@ import {
   MESSAGE_PINS_MAX,
   type MessagePin,
   type PinnedMessages,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkSettings";
 
 import { assistantCitationsToPlainText } from "./assistantCitations.ts";
 

@@ -5,17 +5,21 @@
  */
 import {
   KEYBINDINGS_SETTING_KEY,
-  type MachineMapClientState,
-  type MachineMapShareSettingsInput,
-  type MachineMapShareSettingsResult,
   isMachineLocalSetting,
   ScopedSettingValues,
+  type SettingValues,
+  withoutMachineLocalSettings,
+} from "@t3tools/contracts/machineMap";
+import type {
+  MachineMapClientState,
+  MachineMapShareSettingsInput,
+  MachineMapShareSettingsResult,
+} from "@t3tools/contracts/machineMapClient";
+import {
   ServerSettings as ServerSettingsSchema,
   type ServerSettings as ServerSettingsValue,
   ServerSettingsPatch,
-  type SettingValues,
-  withoutMachineLocalSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import { stableStringify } from "@t3tools/shared/relaySigning";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";

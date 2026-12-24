@@ -1,4 +1,5 @@
-import { ClientSettingsPatch, type SettingValues } from "@t3tools/contracts";
+import { ClientSettingsPatch } from "@t3tools/contracts/settings";
+import type { SettingValues } from "@t3tools/contracts/machineMap";
 import * as Schema from "effect/Schema";
 
 import type { Preferences } from "../persistence/mobile-preferences";

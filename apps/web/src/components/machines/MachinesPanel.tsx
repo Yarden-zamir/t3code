@@ -1,5 +1,5 @@
 import { ARROW_LINKS_EMPTY, kitshnMapUrl } from "@t3tools/client-runtime/fork/arrowLinks";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { ExternalLinkIcon, NetworkIcon } from "lucide-react";
 
 import { linkedMachines, useMachineMapState } from "~/state/machineMap";

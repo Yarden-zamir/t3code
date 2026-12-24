@@ -1,18 +1,16 @@
+import { EventId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  EventId,
   IssueOperationError,
   IssueTrackerAccountId,
   IssueTrackerKind,
-  ProjectId,
-  ProviderInstanceId,
-  ThreadId,
   type IssueRef,
   type IssueTrackerConnection,
   type IssueTrackerConnectionList,
-  type OrchestrationV2AppThread,
   type ThreadIssueLink,
-  type ThreadPullRequestLink,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/issue";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { OrchestrationV2AppThread } from "@t3tools/contracts/orchestrationV2";
+import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import { assert, describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";

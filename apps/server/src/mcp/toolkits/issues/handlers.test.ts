@@ -2,22 +2,23 @@ import {
   CommandId,
   EnvironmentId,
   EventId,
-  IssueTrackerAccountId,
-  IssueTrackerKind,
   MessageId,
   ProjectId,
-  ProviderInstanceId,
   RunId,
-  SourceControlProviderKind,
   ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import {
+  IssueTrackerKind,
   type IssueDetail,
-  type IssueTrackerBindProjectInput,
   type IssueTrackerProjectBinding,
-  type OrchestrationProjectShell,
-  type OrchestrationV2DomainEvent,
-  type RuntimeMode,
   type ThreadIssueLink,
-} from "@t3tools/contracts";
+  IssueTrackerAccountId,
+  type IssueTrackerBindProjectInput,
+} from "@t3tools/contracts/issue";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+import type { OrchestrationV2DomainEvent } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import { describe, expect, it } from "@effect/vitest";
 import {
   IssueTrackerError,
@@ -29,11 +30,11 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
-import type { Tool } from "effect/ai";
+import type * as Tool from "effect/ai/Tool";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 
 import * as McpToolkitSupport from "../../../../testkit/McpToolkitSupport.ts";
 import * as IssueService from "../../../issue/IssueService.ts";
-import * as IssueTrackerConnections from "../../../issue/IssueTrackerConnections.ts";
 import * as IssueTrackerRegistry from "../../../issue/IssueTrackerRegistry.ts";
 import * as EventSink from "../../../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
@@ -46,6 +47,7 @@ import * as McpToolAccess from "../../McpToolAccess.ts";
 import { idleThreadProjection, liveThreadShell } from "../../McpToolAccess.testkit.ts";
 import * as IssuesHandlers from "./handlers.ts";
 import { IssuesToolkit } from "./tools.ts";
+import * as IssueTrackerConnections from "../../../issue/IssueTrackerConnections.ts";
 
 const ENVIRONMENT_ID = EnvironmentId.make("environment-1");
 const PROJECT_ID = ProjectId.make("project-1");

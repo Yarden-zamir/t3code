@@ -1,4 +1,7 @@
-import { FORK_KEYBINDING_COMMANDS, type ForkKeybindingCommand } from "@t3tools/contracts";
+import {
+  FORK_KEYBINDING_COMMANDS,
+  type ForkKeybindingCommand,
+} from "@t3tools/contracts/forkKeybindings";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useAtomValue } from "@effect/atom-react";
 import { useEffect, useLayoutEffect, useRef } from "react";

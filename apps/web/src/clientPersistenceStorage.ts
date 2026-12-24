@@ -1,8 +1,5 @@
-import {
-  ClientSettingsSchema,
-  moveLegacyForkClientSettingKeys,
-  type ClientSettings,
-} from "@t3tools/contracts";
+import { ClientSettingsSchema, type ClientSettings } from "@t3tools/contracts/settings";
+import { moveLegacyForkClientSettingKeys } from "@t3tools/contracts/forkSettings";
 import * as Schema from "effect/Schema";
 
 import { getLocalStorageItem, setLocalStorageItem } from "./hooks/useLocalStorage";

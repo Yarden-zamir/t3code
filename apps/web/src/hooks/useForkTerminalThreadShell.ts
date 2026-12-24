@@ -1,7 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { isTerminalThread, type ScopedThreadRef, terminalThreadShell } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { isTerminalThread, terminalThreadShell } from "@t3tools/contracts/forkTerminalThreads";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as Atom from "effect/reactivity/Atom";
 
 import { environmentThreadShells } from "../state/threads";
 

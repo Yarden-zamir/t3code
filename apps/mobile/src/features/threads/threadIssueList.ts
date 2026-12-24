@@ -1,4 +1,6 @@
-import type { EnvironmentId, ServerConfig, ThreadId, ThreadIssueLink } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ServerConfig } from "@t3tools/contracts/server";
+import type { ThreadIssueLink } from "@t3tools/contracts/issue";
 
 import type { IssueParams } from "../issues/issueParams";
 

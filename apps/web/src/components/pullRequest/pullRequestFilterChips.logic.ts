@@ -4,7 +4,7 @@
  * Typed qualifiers get no chip, since the search box shows them, and neither does a menu filter
  * they replace. If upstream ships its own active-filter chips, use theirs and drop this file.
  */
-import type { PullRequestListFilters } from "@t3tools/contracts";
+import type { PullRequestListFilters } from "@t3tools/contracts/pullRequest";
 
 import type { FilterOperator } from "../filters/FilterChip";
 import type {

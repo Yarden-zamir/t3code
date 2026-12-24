@@ -4,7 +4,7 @@ import {
   type SlotLayout,
   type SlotLayoutGroup,
   type SlotLayoutRow,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/slotLayout";
 
 /** Where one element sits in a layout. */
 interface SlotLayoutPosition {

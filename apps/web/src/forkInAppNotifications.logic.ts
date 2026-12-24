@@ -1,4 +1,4 @@
-import type { ClientSettings } from "@t3tools/contracts";
+import type { ClientSettings } from "@t3tools/contracts/settings";
 
 /** Fork: what an in-app thread notification tells. `attention` covers input, approval and failure. */
 export type InAppNotificationKind = "completion" | "attention";

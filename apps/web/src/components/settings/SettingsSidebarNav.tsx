@@ -19,12 +19,10 @@ import {
   FileDiffIcon,
   FolderTreeIcon,
   GitBranchIcon,
-  GitForkIcon,
   GlobeIcon,
   InfoIcon,
   MessageSquareTextIcon,
   MessagesSquareIcon,
-  NetworkIcon,
   PanelsTopLeftIcon,
   KeyboardIcon,
   KeyRoundIcon,
@@ -35,9 +33,11 @@ import {
   Settings2Icon,
   ShieldCheckIcon,
   SmartphoneIcon,
-  SquareTerminalIcon,
   WrenchIcon,
   XIcon,
+  GitForkIcon,
+  NetworkIcon,
+  SquareTerminalIcon,
 } from "lucide-react";
 import { resolveEventKeys } from "@t3tools/shared/keybindings";
 import { useLocation, useNavigate } from "@tanstack/react-router";
@@ -72,15 +72,14 @@ import {
 } from "./settingsSearch";
 import {
   useAvailableSettingsSearchItems,
-  useHasMcpGatewayEnvironment,
   useHasSecretProvidersEnvironment,
 } from "./useAvailableSettingsSearchItems";
+import { handleSettingsSectionKeyDown } from "./settingsSectionNavigation";
+import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { FORK_FEATURES_DOC_URL, forkSettingsSearchItems } from "./forkSettingsCatalog";
 import { ForkSettingMarker } from "./ForkSettingMarker";
 // Fork: the pages that the fork adds, from the labels of its search categories.
 import { SECTION_LABELS as FORK_SETTINGS_PAGES } from "./forkSettingsSearch";
-import { handleSettingsSectionKeyDown } from "./settingsSectionNavigation";
-import { workspaceAreaProps } from "../../lib/workspaceFocus";
 
 const SnapShotIcon = createLucideIcon("snap-shot", [
   [
@@ -172,10 +171,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   const availableItems = useAvailableSettingsSearchItems();
   // Fork: the Fork page shows rows of other pages, and search finds them there too.
   const searchableItems = [...availableItems, ...forkSettingsSearchItems(availableItems)];
-  const navGroups = settingsNavGroups(
-    useHasSecretProvidersEnvironment(),
-    useHasMcpGatewayEnvironment(),
-  );
+  const navGroups = settingsNavGroups(useHasSecretProvidersEnvironment());
   const results = searchSettings(query, searchableItems, m);
   const isSearching = query.trim().length > 0;
   const hasResults = results.length > 0;

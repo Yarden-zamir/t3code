@@ -10,13 +10,13 @@ import * as Exit from "effect/Exit";
 import * as Hash from "effect/Hash";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Scope from "effect/Scope";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   IssueOperationError,
   IssueTrackerKind,
   IssueUnavailableError,
+  issueTrackerBindingScopes,
   type IssueTrackerAccountId,
-  SourceControlProviderKind,
   type IssueCandidates,
   type IssueCandidatesInput,
   type IssueCommentInput,
@@ -40,11 +40,10 @@ import {
   type IssueTemplateList,
   type IssueTrackerSummary,
   type IssueTrackerProjectBinding,
-  issueTrackerBindingScopes,
   type IssueUpdateInput,
-  type OrchestrationProjectShell,
-  type ProjectId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/issue";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import {
   IssueTrackerError,
@@ -57,13 +56,19 @@ import {
 } from "@t3tools/source-control-core/server/IssueTracker";
 import { asIssueTrackerAccount } from "@t3tools/source-control-core/server/IssueTrackerHost";
 import { parseUrl } from "@t3tools/shared/url";
+import * as Scope from "effect/Scope";
 
 import * as IssueTrackerBindings from "../persistence/IssueTrackerBindings.ts";
+import {
+  type ListSlice,
+  mergeListSlices,
+  parseResumePoint,
+} from "../sourceControl/mergedListPage.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
-import { makeStaleWhileRevalidate } from "../environment/staleWhileRevalidate.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import * as IssueTrackerRegistry from "./IssueTrackerRegistry.ts";
+import { makeStaleWhileRevalidate } from "../environment/staleWhileRevalidate.ts";
 
 const DEFAULT_LIST_LIMIT = 50;
 const SCOPE_CONCURRENCY = 4;
@@ -207,7 +212,22 @@ const unsupported = (operation: string, what: string) =>
 export class IssueService extends Context.Service<
   IssueService,
   {
-    readonly list: (input: IssueListInput) => Effect.Effect<IssueListResult, IssueError>;
+    readonly list: (
+      input: IssueListInput & {
+        /** Holds the merged list to `limit`, which otherwise bounds each scope. */
+        readonly cutToLimit?: boolean;
+      },
+    ) => Effect.Effect<
+      IssueListResult & {
+        /** Scopes with more rows that `nextCursors` cannot reach. */
+        readonly ended?: ReadonlyArray<{
+          readonly projectId: ProjectId;
+          readonly host: string;
+          readonly scope: string;
+        }>;
+      },
+      IssueError
+    >;
     readonly summaries: (
       input: IssueSummariesInput,
     ) => Effect.Effect<ReadonlyArray<IssueSummary>, IssueError>;
@@ -483,6 +503,12 @@ const make = Effect.gen(function* () {
     );
 
   const list: IssueService["Service"]["list"] = Effect.fn("IssueService.list")(function* (input) {
+    if (Object.values(input.cursors ?? {}).some((cursor) => parseResumePoint(cursor) === null)) {
+      return yield* new IssueOperationError({
+        operation: "list",
+        detail: "The list could not be carried on from where it left off.",
+      });
+    }
     // Trackers name every host so a client narrowed to one can switch to another; only the
     // narrowed host's scopes are read.
     const { supported, unimplemented } = yield* listProjects({
@@ -502,7 +528,7 @@ const make = Effect.gen(function* () {
     const continuing = input.cursors;
     const viewers = new Map<string, string>();
     const trackers = new Map<string, IssueTrackerSummary>();
-    const entries: IssueListEntry[] = [];
+    const slices: ListSlice<IssueListEntry>[] = [];
     const errors: IssueListProjectError[] = [];
     const nextCursors: Record<string, string> = {};
 
@@ -566,7 +592,7 @@ const make = Effect.gen(function* () {
           // A tracker without a filtered field has no issue that matches it.
           const offered = project.api.capabilities.filters ?? [];
           if (Object.keys(input.filters ?? {}).some((field) => !offered.includes(field))) return;
-          const cursor = continuing?.[key];
+          const from = parseResumePoint(continuing?.[key])!;
           const filter: Effect.Effect<IssueInvolvementFilter, IssueTrackerError> =
             involvement === "all"
               ? Effect.succeed({ involvement })
@@ -587,14 +613,14 @@ const make = Effect.gen(function* () {
                 assignee: input.assignee,
                 filters: input.filters,
                 sort,
-                cursor,
+                cursor: from.cursor,
                 refresh: input.refresh,
               }),
             ),
             Effect.result,
           );
           if (page._tag === "Failure") {
-            if (cursor !== undefined) nextCursors[key] = cursor;
+            if (continuing?.[key] !== undefined) nextCursors[key] = continuing[key];
             recordFailure(project, page.failure);
             // A fork or a multi-team binding reads several scopes; the failure names its own.
             const forked = supported.some(
@@ -610,17 +636,19 @@ const make = Effect.gen(function* () {
             return;
           }
           usable.add(project.host);
-          for (const item of page.success.items) {
-            entries.push({
+          slices.push({
+            key,
+            from,
+            rows: page.success.items.map((item) => ({
               ...item,
               tracker: project.tracker,
               host: project.host,
               scope: project.scope,
               projectId: project.project.id,
               projectTitle: project.project.title,
-            });
-          }
-          if (page.success.nextCursor !== null) nextCursors[key] = page.success.nextCursor;
+            })),
+            nextCursor: page.success.nextCursor,
+          });
         }),
       { concurrency: SCOPE_CONCURRENCY, discard: true },
     );
@@ -646,16 +674,21 @@ const make = Effect.gen(function* () {
       const time = Date.parse(iso);
       return Number.isNaN(time) ? Number.NEGATIVE_INFINITY : time;
     };
-    entries.sort((a, b) => {
-      const aTime = parseSortTime(a[sortField]);
-      const bTime = parseSortTime(b[sortField]);
-      if (aTime !== bTime) return bTime > aTime ? 1 : -1;
-      return b[sortField].localeCompare(a[sortField]);
+    const merged = mergeListSlices(slices, {
+      limit: input.cutToLimit === true ? limit : undefined,
+      idOf: (entry) => entry.key,
+      compare: (a, b) => {
+        const aTime = parseSortTime(a[sortField]);
+        const bTime = parseSortTime(b[sortField]);
+        if (aTime !== bTime) return bTime > aTime ? 1 : -1;
+        return b[sortField].localeCompare(a[sortField]);
+      },
     });
+    Object.assign(nextCursors, merged.nextCursors);
     return {
       viewers: Object.fromEntries(viewers),
       trackers: [...trackers.values()],
-      entries,
+      entries: merged.rows,
       errors,
       nextCursors,
       scopes: [...scopes.values()].map((project) => ({
@@ -664,6 +697,14 @@ const make = Effect.gen(function* () {
         host: project.host,
         scope: project.scope,
       })),
+      ...(merged.ended.length === 0
+        ? {}
+        : {
+            ended: merged.ended.map((key) => {
+              const { project, host, scope } = scopes.get(key)!;
+              return { projectId: project.id, host, scope };
+            }),
+          }),
     };
   });
 

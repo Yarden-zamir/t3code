@@ -1,9 +1,9 @@
 import {
   ASSISTANT_CITATION_MAX_TEXT_LENGTH,
   type AssistantCitation,
-  MessageId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/assistantCitations";
+import { MessageId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { LegendListRef } from "@legendapp/list/react";
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import {

@@ -1,11 +1,5 @@
-import {
-  CommandId,
-  MessageId,
-  type RunId,
-  type ThreadId,
-  WorktreeMcpFailure,
-  type WorktreeMcpHandoffInput,
-} from "@t3tools/contracts";
+import { CommandId, MessageId, type RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { WorktreeMcpFailure, type WorktreeMcpHandoffInput } from "@t3tools/contracts/worktreeMcp";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 

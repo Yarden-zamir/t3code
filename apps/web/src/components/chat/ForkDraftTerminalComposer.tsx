@@ -10,13 +10,11 @@ import {
   terminalShellOptions,
   terminalThreadCreateInput,
 } from "@t3tools/client-runtime/state/fork-terminal-thread-creation";
-import {
-  DEFAULT_TERMINAL_ID,
-  type EnvironmentId,
-  type ResolvedKeybindingsConfig,
-  type ServerProvider,
-  TERMINAL_THREAD_INSTANCE_ID,
-} from "@t3tools/contracts";
+import { DEFAULT_TERMINAL_ID } from "@t3tools/contracts/terminal";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThreads";
 import { resolveProjectScripts, setupProjectScript } from "@t3tools/shared/projectScripts";
 import { terminalThreadLaunch } from "@t3tools/shared/terminalThreadLaunch";
 import { useNavigate } from "@tanstack/react-router";

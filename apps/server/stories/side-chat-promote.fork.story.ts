@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { isListedThreadLineage, type ThreadId } from "@t3tools/contracts";
+import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";

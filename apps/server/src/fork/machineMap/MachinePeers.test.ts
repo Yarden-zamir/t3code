@@ -7,19 +7,11 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
-import {
-  AuthAccessTokenType,
-  AuthSessionId,
-  AuthStandardClientScopes,
-  EnvironmentHttpApi,
-  EnvironmentId,
-  MachineId,
-  machineSessionSubject,
-  PEER_LINK_THREAD_ITEM_ROUTE,
-  PeerLinkError,
-  ThreadId,
-  TurnItemId,
-} from "@t3tools/contracts";
+import { AuthAccessTokenType, AuthStandardClientScopes } from "@t3tools/contracts/auth";
+import { AuthSessionId, EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
+import { MachineId, machineSessionSubject } from "@t3tools/contracts/machineMap";
+import { PEER_LINK_THREAD_ITEM_ROUTE, PeerLinkError } from "@t3tools/contracts/peerLink";
 import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { ComposerContextId, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { ComposerContextId } from "@t3tools/contracts/composerContext";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { formatComposerContextHref } from "@t3tools/shared/composerContextReferences";
 import { parseKnownThreadAddress } from "@t3tools/shared/threadAddress";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
@@ -11,7 +12,7 @@ import {
   type ThreadMarkerTargets,
 } from "@t3tools/shared/threadMarkers";
 import * as Option from "effect/Option";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useCallback, useMemo } from "react";
 
 import { environmentCatalog } from "../../connection/catalog";

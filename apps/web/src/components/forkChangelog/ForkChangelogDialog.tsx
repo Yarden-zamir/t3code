@@ -1,11 +1,11 @@
 import { mSource } from "gt-react";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   ForkCommit,
   ForkRelease,
   ForkSyncPullRequest,
   ForkWorkflowState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkChangelog";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
   ArrowDownToLineIcon,

@@ -4,12 +4,10 @@
  * is on. Unknown commands stay for a later build. A written value is decoded, so it reads back
  * equal (MM-404). A write replaces the whole file and keeps the old one as `keybindings.json.bak`.
  */
-import {
-  KEYBINDINGS_SETTING_KEY,
-  MAX_KEYBINDINGS_COUNT,
-  renameLegacySidebarTabCommands,
-  type ServerSettings,
-} from "@t3tools/contracts";
+import { KEYBINDINGS_SETTING_KEY } from "@t3tools/contracts/machineMap";
+import { MAX_KEYBINDINGS_COUNT } from "@t3tools/contracts/keybindings";
+import { renameLegacySidebarTabCommands } from "@t3tools/contracts/sidebarTabs";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { stableStringify } from "@t3tools/shared/relaySigning";
 import { fromJsonStringPretty, fromLenientJson } from "@t3tools/shared/schemaJson";

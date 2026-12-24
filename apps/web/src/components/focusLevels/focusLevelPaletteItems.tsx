@@ -1,4 +1,4 @@
-import type { ForkKeybindingCommand } from "@t3tools/contracts";
+import type { ForkKeybindingCommand } from "@t3tools/contracts/forkKeybindings";
 import {
   ArchiveIcon,
   ClockIcon,

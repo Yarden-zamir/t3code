@@ -3,13 +3,12 @@
  * when this server and its clients would apply it, so a typo or a bad value fails at once instead
  * of a warning at apply time.
  */
+import { ClientSettingsPatch, ServerSettingsPatch } from "@t3tools/contracts/settings";
 import {
-  ClientSettingsPatch,
   isMachineLocalSetting,
   KEYBINDINGS_SETTING_KEY,
   type SettingScope,
-  ServerSettingsPatch,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/machineMap";
 import * as Schema from "effect/Schema";
 
 import { keybindingsProblem } from "../machineMap/keybindingSync.ts";

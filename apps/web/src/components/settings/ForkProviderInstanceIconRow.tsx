@@ -1,4 +1,5 @@
-import type { ProviderInstanceCustomIcon, ProviderInstanceConfig } from "@t3tools/contracts";
+import type { ProviderInstanceCustomIcon } from "@t3tools/contracts/projectIcon";
+import type { ProviderInstanceConfig } from "@t3tools/contracts/providerInstance";
 import { T, useGT } from "gt-react";
 import { lazy, Suspense, useState } from "react";
 

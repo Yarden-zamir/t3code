@@ -3,7 +3,7 @@
  * screens that show the tabs. The phone stores the tab in its preferences later, off the tap
  * path, because that write renders every reader of the preferences.
  */
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
 import { appAtomRegistry } from "./atom-registry";
 import { saveMobilePreferencesInBackground } from "./forkSavePreferences";

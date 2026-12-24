@@ -1,21 +1,22 @@
 import { expect, it } from "@effect/vitest";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { MachineId } from "@t3tools/contracts/machineMap";
 import {
-  EnvironmentId,
-  MachineId,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
-  ProviderInstanceId,
-  ProviderInteractionMode,
-  RuntimeMode,
-  TERMINAL_THREAD_INSTANCE_ID,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestratorMcp";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThreads";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as McpServer from "effect/ai/McpServer";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 
 import { machineRequestNamespace } from "../fork/machineMap/machineAccess.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";

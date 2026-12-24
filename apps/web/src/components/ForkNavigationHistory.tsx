@@ -1,4 +1,4 @@
-import type { ClientSettings } from "@t3tools/contracts";
+import type { ClientSettings } from "@t3tools/contracts/settings";
 import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 import { useEffect, useSyncExternalStore } from "react";
 

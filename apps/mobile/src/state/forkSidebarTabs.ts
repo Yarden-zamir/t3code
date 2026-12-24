@@ -13,15 +13,13 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthSettingsWriteScope,
-  WS_METHODS,
-  type EnvironmentId,
-  type SidebarTabs,
-} from "@t3tools/contracts";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { SidebarTabs } from "@t3tools/contracts/sidebarTabs";
 import type { NavigationProp } from "@react-navigation/native";
 import * as Equal from "effect/Equal";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
 import * as Dialog from "../components/ui/Dialog";
 import { connectionAtomRuntime } from "../connection/runtime";

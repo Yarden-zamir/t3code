@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { MessageId, ScopedThreadRef } from "@t3tools/contracts";
+import type { MessageId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Linking from "expo-linking";
 import { useRef, type ComponentRef } from "react";
 import { ScrollView, View, useWindowDimensions } from "react-native";

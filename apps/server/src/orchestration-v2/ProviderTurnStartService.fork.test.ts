@@ -2,7 +2,6 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { expect, it, vi } from "vite-plus/test";
 import {
   CheckpointScopeId,
-  FORK_LOST_WORKTREE_FAILURE_CODE,
   MessageId,
   NodeId,
   ProviderSessionId,
@@ -11,8 +10,9 @@ import {
   RunId,
   ThreadId,
   ProjectId,
-  type OrchestrationV2ThreadProjection,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { FORK_LOST_WORKTREE_FAILURE_CODE } from "@t3tools/contracts/forkWorktreeRecreate";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";

@@ -1,8 +1,8 @@
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import {
-  DEFAULT_SERVER_SETTINGS,
   MobileNewThreadProject,
   type MobileNewThreadProject as MobileNewThreadProjectValue,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkSettings";
 
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { ScopedSwitch } from "./ScopedSwitch";

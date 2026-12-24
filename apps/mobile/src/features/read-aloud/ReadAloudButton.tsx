@@ -1,13 +1,14 @@
 import { useEffect, useSyncExternalStore } from "react";
-import type { EnvironmentId, ReadAloudSettings, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
+import type { ReadAloudSettings } from "@t3tools/contracts/readAloud";
 import { Pressable } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import * as Dialog from "../../components/ui/Dialog";
 import { readAloudButtonAction, type ReadAloudHighlight } from "@t3tools/client-runtime/read-aloud";
-import { useForkReadAloudThread } from "./forkReadAloudThread";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { readAloudController, warmReadAloud } from "./playback";
 import { useReadAloudSettings } from "./useReadAloudSettings";
+import { useForkReadAloudThread } from "./forkReadAloudThread";
 
 /**
  * The block and word being read in message `id` (the button's id), as markdown ranges of the

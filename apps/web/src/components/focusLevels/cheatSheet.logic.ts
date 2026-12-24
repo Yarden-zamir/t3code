@@ -2,10 +2,10 @@ import {
   type KeybindingCommand,
   MODEL_PICKER_JUMP_KEYBINDING_COMMANDS,
   type ResolvedKeybindingsConfig,
-  SIDEBAR_TAB_JUMP_KEYBINDING_COMMANDS,
   STATIC_KEYBINDING_COMMANDS,
   THREAD_JUMP_KEYBINDING_COMMANDS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/keybindings";
+import { SIDEBAR_TAB_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts/forkKeybindings";
 
 import { effectiveShortcutsForCommand, formatShortcutLabel } from "../../keybindings";
 import { commandLabel } from "../settings/KeybindingsSettings.logic";

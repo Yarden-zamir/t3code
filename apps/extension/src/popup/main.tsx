@@ -1,5 +1,8 @@
 import "../ui/initI18n";
-import type { BrowserExtensionThreadCard, BrowserExtensionWatchRequest } from "@t3tools/contracts";
+import type {
+  BrowserExtensionThreadCard,
+  BrowserExtensionWatchRequest,
+} from "@t3tools/contracts/forkExtension";
 import {
   AlertCircleIcon,
   RefreshCwIcon,

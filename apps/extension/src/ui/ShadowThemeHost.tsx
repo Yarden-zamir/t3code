@@ -1,5 +1,5 @@
 import "./initI18n";
-import type { BrowserExtensionAppearance } from "@t3tools/contracts";
+import type { BrowserExtensionAppearance } from "@t3tools/contracts/forkExtension";
 import { applyThemeStyle, publishedThemeStyle } from "@t3web/forkThemeStyle";
 import { GTProvider } from "gt-react";
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef } from "react";

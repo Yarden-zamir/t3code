@@ -5,10 +5,10 @@ import {
   type BackgroundNetworkOverrides,
   allowsBackgroundNetwork,
   blocksAllBackgroundNetwork,
-  type ManagedPolicyDocument,
   RECOMMENDED_BACKGROUND_NETWORK_OVERRIDES,
-  ServerSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkSettings";
+import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
+import { ServerSettings } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";

@@ -1,42 +1,48 @@
-import type { ModelPreferences } from "@t3tools/contracts/settings";
+import type { McpServerName, McpServerProjectOverride } from "@t3tools/contracts/agentTools";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
-  allowsBackgroundNetwork,
-  backgroundNetworkOverridesWith,
-  DEFAULT_SERVER_SETTINGS,
-  type BackgroundNetworkContact,
-  codexMcpToolApprovalKey,
   DEFAULT_MODEL_BY_PROVIDER,
   DEFAULT_TEXT_GENERATION_MODEL,
   DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER,
+} from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import {
   defaultInstanceIdForDriver,
-  globalIdleCompaction,
-  type IdleCompactionMode,
+  ProviderDriverKind,
+  ProviderInstanceId,
+} from "@t3tools/contracts/providerInstance";
+import {
   isProviderAvailable,
   isProviderCheckoutInvestigationCapable,
+  isProviderTextGenerationCapable,
+  type ServerProvider,
+} from "@t3tools/contracts/server";
+import {
+  type ModelPreferences,
+  type IdleCompactionMode,
+  type ProjectScopedServerSettingKey,
+  type ServerSettingsPatch,
+  codexMcpToolApprovalKey,
+  globalIdleCompaction,
   resolveProjectProviderInstanceEnabled,
   resolveTextGenerationSelectionEnabled,
   textGeneratorForSelection,
-  isProviderTextGenerationCapable,
-  type McpServerName,
-  type McpServerProjectOverride,
-  type ModelSelection,
-  type ProjectId,
-  type ProjectScopedServerSettingKey,
   ProjectSettingsOverrides,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
   ServerSettings,
-  type ServerSettingsPatch,
   withIdleCompaction,
-} from "@t3tools/contracts";
-import * as Effect from "effect/Effect";
-import type * as FileSystem from "effect/FileSystem";
+  DEFAULT_SERVER_SETTINGS,
+} from "@t3tools/contracts/settings";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
+import {
+  allowsBackgroundNetwork,
+  backgroundNetworkOverridesWith,
+  type BackgroundNetworkContact,
+} from "@t3tools/contracts/forkSettings";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
 import { deepMerge } from "./Struct.ts";
-import { applyMessagePinsPatch } from "./messagePins.ts";
 import { fromLenientJson } from "./schemaJson.ts";
 import { createModelSelection, readCustomModelEntries } from "./model.ts";
 import {
@@ -45,6 +51,7 @@ import {
   normalizeServerBackgroundActivitySettings,
   resolveBackgroundActivitySettings,
 } from "./backgroundActivitySettings.ts";
+import { applyMessagePinsPatch } from "./messagePins.ts";
 
 // Only observability: a value the server migrates on load elsewhere in the file must not drop it.
 const ServerObservabilitySettingsJson = fromLenientJson(
@@ -540,7 +547,10 @@ function patchedIdleCompaction(
   return globalIdleCompaction(current) === "off" ? "off" : "onReturn";
 }
 
-/** `settings` with one server in a project's overrides set, or removed with `null`; the rest is kept. */
+/**
+ * `settings` with one server in a project's overrides set, or removed with `null`; the rest is kept.
+ * A server saved without a startup choice keeps its stored one, which a policy lock hides from callers.
+ */
 export function setProjectMcpServer(
   settings: ServerSettings,
   projectId: ProjectId,
@@ -549,14 +559,18 @@ export function setProjectMcpServer(
 ): ServerSettings {
   const entry = settings.projectSettingsOverrides[projectId];
   if (server === null && !Object.hasOwn(entry?.mcpServers ?? {}, name)) return settings;
-  const { [name]: _replaced, ...others } = entry?.mcpServers ?? {};
+  const { [name]: replaced, ...others } = entry?.mcpServers ?? {};
+  const kept =
+    server?.transport && server.eager === undefined && replaced?.eager !== undefined
+      ? { ...server, eager: replaced.eager }
+      : server;
   return {
     ...settings,
     projectSettingsOverrides: {
       ...settings.projectSettingsOverrides,
       [projectId]: {
         ...entry,
-        mcpServers: server === null ? others : { ...others, [name]: server },
+        mcpServers: kept === null ? others : { ...others, [name]: kept },
       },
     },
   };
@@ -593,6 +607,7 @@ export function applyServerSettingsPatch(
     usageModelAliases: usageModelAliasesPatch,
     mcpServers: mcpServersPatch,
     removeProjectMcpServer,
+    setProjectMcpServer: projectMcpServer,
     rememberCodexMcpToolApproval,
     revokeCodexMcpToolApprovals,
     setAgentMcpServerOff,
@@ -933,12 +948,14 @@ export function applyServerSettingsPatch(
     providerHealthRefreshInterval: resolvedBackgroundActivity.providerHealthRefreshInterval,
     backgroundActivityProfile: resolvedBackgroundActivity.profile,
   };
-  const nextWithReplacements = removeProjectMcpServer
+  const projectServer =
+    projectMcpServer ?? (removeProjectMcpServer && { ...removeProjectMcpServer, server: null });
+  const nextWithReplacements = projectServer
     ? setProjectMcpServer(
         updated,
-        removeProjectMcpServer.projectId,
-        removeProjectMcpServer.name,
-        null,
+        projectServer.projectId,
+        projectServer.name,
+        projectServer.server,
       )
     : updated;
   if (!selectionPatch) {

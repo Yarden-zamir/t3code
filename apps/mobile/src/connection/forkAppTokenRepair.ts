@@ -15,7 +15,8 @@ import {
   withCloudflareAccessServiceToken,
 } from "@t3tools/client-runtime/connection";
 import { readDeviceMachines } from "@t3tools/client-runtime/fork/deviceInvite";
-import { deviceMachinesUrl, type EnvironmentId, movedKitshnUrl } from "@t3tools/contracts";
+import { deviceMachinesUrl, movedKitshnUrl } from "@t3tools/contracts/machineMap";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -24,7 +25,7 @@ import * as Schema from "effect/Schema";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AppState } from "react-native";
 
 /** The machine refused to issue a pairing credential, or could not be reached. */

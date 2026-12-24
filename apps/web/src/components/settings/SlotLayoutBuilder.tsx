@@ -21,7 +21,7 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import type { SlotLayout, SlotLayoutGroup } from "@t3tools/contracts";
+import type { SlotLayout, SlotLayoutGroup } from "@t3tools/contracts/slotLayout";
 import {
   addSlotLayoutRow,
   canAddSlotLayoutRow,

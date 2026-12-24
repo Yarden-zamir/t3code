@@ -1,9 +1,9 @@
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
-  OrchestratorMcpFailure,
-  type ProviderInstanceId,
   TERMINAL_THREAD_INSTANCE_ID,
   TERMINAL_THREADS_OFF_MESSAGE,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkTerminalThreads";
 import * as Effect from "effect/Effect";
 
 import { ServerSettingsService } from "../../serverSettings.ts";

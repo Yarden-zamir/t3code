@@ -1,11 +1,13 @@
 import { RegistryContext } from "@effect/atom-react";
 import { type LegendListRef } from "@legendapp/list/react";
-import { DEFAULT_CLIENT_SETTINGS, EnvironmentId, MessageId } from "@t3tools/contracts";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { EnvironmentId, MessageId } from "@t3tools/contracts/baseSchemas";
 import {
   compileResolvedKeybindingsConfig,
   mergeWithDefaultKeybindings,
 } from "@t3tools/shared/keybindings";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { createRef, type ComponentProps } from "react";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";

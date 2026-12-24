@@ -1,4 +1,5 @@
-import type { KeybindingShortcut, TerminalKeyMapping } from "@t3tools/contracts";
+import type { KeybindingShortcut } from "@t3tools/contracts/keybindings";
+import type { TerminalKeyMapping } from "@t3tools/contracts/forkSettings";
 
 import { matchesKeybindingShortcut, parseKeybindingShortcut } from "./keybindings.ts";
 

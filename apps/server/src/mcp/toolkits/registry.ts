@@ -1,4 +1,6 @@
-import { McpSchema, Tool, Toolkit } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 
 import { ProviderInstanceUpdateToolkit } from "../../fork/providerInstanceUpdateTool.ts";
 import { UsageSourceToolkit } from "../../fork/usageSourceTool.ts";

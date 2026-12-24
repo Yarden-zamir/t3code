@@ -3,7 +3,7 @@ import {
   AuthExtensionReadScope,
   AuthExtensionSettingsScope,
   AuthExtensionWatchScope,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

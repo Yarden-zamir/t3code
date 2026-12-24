@@ -2,8 +2,8 @@ import type {
   OrchestrationV2Notification,
   OrchestrationV2PendingBackgroundTask,
   OrchestrationV2TurnItem,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 
 export type BackgroundWorkKind = OrchestrationV2PendingBackgroundTask["kind"];
 

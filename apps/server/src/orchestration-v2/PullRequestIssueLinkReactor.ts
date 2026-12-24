@@ -5,15 +5,14 @@
  */
 import {
   issueTrackerBindingScopes,
-  ProjectId,
   type IssueError,
   type IssueTrackerAccountId,
   type IssueTrackerConnectionList,
   type IssueTrackerKind,
-  type OrchestrationV2DomainEvent,
-  type ThreadId,
-  type ThreadPullRequestLink,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/issue";
+import { ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2DomainEvent } from "@t3tools/contracts/orchestrationV2";
+import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

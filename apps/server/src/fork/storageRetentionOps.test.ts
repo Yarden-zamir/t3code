@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest";
-import type { ManagedPolicyDocument, StorageCleanupReport } from "@t3tools/contracts";
+import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
+import type { StorageCleanupReport } from "@t3tools/contracts/settings";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

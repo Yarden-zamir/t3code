@@ -5,12 +5,11 @@
 import {
   AuthSessionId,
   CommandId,
-  DEFAULT_PROVIDER_INTERACTION_MODE,
-  type MachineCommandInput,
-  type MachineCommandKind,
   ProjectId,
   ScheduledTaskId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@t3tools/contracts/providerPolicy";
+import type { MachineCommandInput, MachineCommandKind } from "@t3tools/contracts/machineMap";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Config from "effect/Config";

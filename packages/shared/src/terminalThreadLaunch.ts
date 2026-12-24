@@ -1,4 +1,4 @@
-import { TERMINAL_THREAD_ENV } from "@t3tools/contracts";
+import { TERMINAL_THREAD_ENV } from "@t3tools/contracts/forkTerminalThreads";
 
 import { projectScriptCwd, projectScriptRuntimeEnv } from "./projectScripts.ts";
 

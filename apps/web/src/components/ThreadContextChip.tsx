@@ -2,12 +2,12 @@ import { useAtomValue } from "@effect/atom-react";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { MessageId, ProjectId, ThreadContextRecord } from "@t3tools/contracts";
+import type { ProjectId, MessageId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { HashIcon, MessagesSquareIcon } from "lucide-react";
+import { MessagesSquareIcon, HashIcon } from "lucide-react";
 import { useGT } from "gt-react";
 
-import { forkMessageLinkNavigation } from "./chat/forkMessageLinkNavigation";
 import { useClientSettings } from "~/hooks/useSettings";
 import { useProjectIconFallbacks } from "~/state/projects";
 import { useOwnerWindow } from "~/lib/ownerWindow";
@@ -22,6 +22,7 @@ import { ContextChip, ContextChipLabel } from "./ContextChip";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { ThreadChipHoverCard } from "./ThreadChipHoverCard";
 import { ThreadHoverCardPopup } from "./ThreadHoverCard";
+import { forkMessageLinkNavigation } from "./chat/forkMessageLinkNavigation";
 // Fork: thread hover cards are preview cards, so the pointer can move into them.
 import { PreviewCard, PreviewCardTrigger } from "./ui/preview-card";
 

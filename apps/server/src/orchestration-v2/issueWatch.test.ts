@@ -1,4 +1,4 @@
-import type { IssueComment, IssueDetail, ThreadIssueWatch } from "@t3tools/contracts";
+import type { IssueComment, IssueDetail, ThreadIssueWatch } from "@t3tools/contracts/issue";
 import { assert, describe, it } from "@effect/vitest";
 
 import { evaluateIssueWatch } from "./issueWatch.ts";

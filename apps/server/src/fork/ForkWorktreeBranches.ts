@@ -1,4 +1,5 @@
-import { ThreadId, type ServerSettings, type StorageCleanupReportEntry } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ServerSettings, StorageCleanupReportEntry } from "@t3tools/contracts/settings";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

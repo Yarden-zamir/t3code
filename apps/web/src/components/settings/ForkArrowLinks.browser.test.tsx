@@ -1,6 +1,8 @@
-import { ARROW_LINK_NO_EXPIRY, EnvironmentId, type PeerLinkSummary } from "@t3tools/contracts";
+import { ARROW_LINK_NO_EXPIRY } from "@t3tools/contracts/machineMap";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PeerLinkSummary } from "@t3tools/contracts/peerLink";
 import * as DateTime from "effect/DateTime";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../../test/render";

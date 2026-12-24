@@ -10,7 +10,7 @@ import {
 } from "react";
 
 import { useAtomValue } from "@effect/atom-react";
-import type { KeybindingCommand } from "@t3tools/contracts";
+import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
 import { msg, useGT, useMessages } from "gt-react";
 
 import {

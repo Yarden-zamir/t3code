@@ -4,7 +4,7 @@
  * is the scope of `Sidebar.tsx`, and "is_not" hides projects here. Drop it for an upstream one.
  */
 import type { ProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
-import type { SidebarFilter as StoredSidebarFilter } from "@t3tools/contracts";
+import type { SidebarFilter as StoredSidebarFilter } from "@t3tools/contracts/forkSettings";
 
 import {
   getClientSettings,

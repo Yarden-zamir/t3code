@@ -9,9 +9,9 @@ import {
   AuthOrchestrationReadScope,
   AuthSettingsWriteScope,
   AuthTerminalOperateScope,
-  FORK_WS_METHODS,
   sessionGrantsScope,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import { FORK_WS_METHODS } from "@t3tools/contracts/forkRpc";
 import { describe, expect, it } from "vite-plus/test";
 
 import { RPC_REQUIRED_SCOPES } from "../../auth/RpcAuthorization.ts";

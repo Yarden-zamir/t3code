@@ -1,4 +1,4 @@
-import { type ClientSettings, DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts";
+import { type ClientSettings, DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 
 import { isElectron } from "../../env";
 import { useClientSettings, updateClientSettings } from "../../hooks/useSettings";

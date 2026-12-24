@@ -3,7 +3,7 @@
  * table of manual links, which the fork never creates. Links come from the arrows, and the running
  * server knows them, so these commands refuse and say where the links are.
  */
-import { PeerLinkError } from "@t3tools/contracts";
+import { PeerLinkError } from "@t3tools/contracts/peerLink";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 

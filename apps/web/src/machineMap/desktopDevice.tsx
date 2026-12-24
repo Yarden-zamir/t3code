@@ -17,7 +17,7 @@ import {
   readDeviceMachines,
 } from "@t3tools/client-runtime/fork/deviceInvite";
 import type { CloudflareAccessServiceToken } from "@t3tools/client-runtime/connection";
-import { movedKitshnUrl } from "@t3tools/contracts";
+import { movedKitshnUrl } from "@t3tools/contracts/machineMap";
 import * as Schema from "effect/Schema";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 

@@ -1,4 +1,4 @@
-import type { EnvironmentTheme } from "@t3tools/contracts";
+import type { EnvironmentTheme } from "@t3tools/contracts/server";
 import type { ThemeStyle } from "@t3tools/shared/themePalettes";
 import * as Equal from "effect/Equal";
 

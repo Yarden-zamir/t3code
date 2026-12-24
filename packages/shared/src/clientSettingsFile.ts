@@ -1,6 +1,7 @@
-import { ClientSettingsSchema, moveLegacyForkClientSettingKeys } from "@t3tools/contracts";
+import { ClientSettingsSchema } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { moveLegacyForkClientSettingKeys } from "@t3tools/contracts/forkSettings";
 
 import { fromLenientJson } from "./schemaJson.ts";
 
