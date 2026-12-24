@@ -17,7 +17,7 @@ import * as DateTime from "effect/DateTime";
  * How long an instance counts as full when it named no reset time. Five hours is the shortest
  * plan window of the providers, so an earlier try would meet the same limit.
  */
-export const UNKNOWN_RESET_HOLD_MS = 5 * 60 * 60 * 1000;
+const UNKNOWN_RESET_HOLD_MS = 5 * 60 * 60 * 1000;
 /** A limit without a reset time is given up after this time, as scheduled tasks do. */
 export const UNKNOWN_RESET_GIVE_UP_MS = 24 * 60 * 60 * 1000;
 
