@@ -999,7 +999,9 @@ export const layerWithOptions = (
               subagent,
               mcpProject,
               ...gatewayHooks(threadId, routedFingerprint),
-              tools: yield* routeThroughGateway(credential.config, tools),
+              tools: yield* routeThroughGateway(credential.config, tools).pipe(
+                Effect.onError(() => clearMcpSession(threadId)),
+              ),
               hasPendingWake: Effect.gen(function* () {
                 const { subagents } = yield* projectionStore.getThreadRecords(
                   threadId,
@@ -4044,6 +4046,7 @@ export const layerWithOptions = (
 
               const adapter = yield* lookupAdapter(target);
               yield* checkDriver(target, adapter.driver);
+              yield* agentScope.clear(input.threadId);
               const prepared = yield* prepareMcpSession(
                 input.threadId,
                 input.modelSelection.instanceId,
@@ -4065,7 +4068,6 @@ export const layerWithOptions = (
               // Added before the adapter's finalizers so it runs after them: the pump drains shutdown events first.
               const sessionClosed = yield* Deferred.make<void>();
               yield* Scope.addFinalizer(sessionScope, Deferred.done(sessionClosed, Exit.void));
-              yield* agentScope.clear(input.threadId);
               const viewedIdlePolicy = adapter.viewedIdlePolicy?.();
               const requestIdleRelease =
                 adapter.requiresInstallationWhileRunning || adapter.superseded !== undefined

@@ -105,12 +105,14 @@ const make = Effect.gen(function* () {
     fileSystem.remove(dir, { recursive: true, force: true }).pipe(Effect.andThen(makeFolder)),
   );
 
-  /** By thread: the entry of its newest session. */
+  /**
+   * By thread: the entry that owns the file. A call takes or ends the ownership before it first
+   * waits, and each file change checks it under the lock, so the order of the calls decides.
+   */
   const owners = new Map<string, Entry>();
   const scope = yield* Effect.scope;
   /** By provider session, so the end of an old loop never stops the loop of a newer session. */
   const loops = yield* FiberMap.make<string>();
-  // Only around file changes: a write never recreates a file that `forget` removed meanwhile.
   const files = yield* Semaphore.make(1);
   const isCurrent = (entry: Entry) => owners.get(entry.session.threadId) === entry;
 
@@ -173,38 +175,34 @@ const make = Effect.gen(function* () {
     }
   });
 
-  /** Removes the sessions that `matches` names, with their files and loops. */
-  const drop = Effect.fn("KitshnAttestFiles.drop")(function* (matches: (entry: Entry) => boolean) {
-    const dropped: Array<Entry> = [];
-    yield* files
-      .withPermit(
-        // Uninterruptible once it starts: a dropped session never keeps its file.
-        Effect.uninterruptible(
-          Effect.suspend(() => {
-            dropped.push(...[...owners.values()].filter(matches));
-            for (const entry of dropped) owners.delete(entry.session.threadId);
-            return Effect.forEach(
-              dropped,
-              (entry) => fileSystem.remove(entry.file, { force: true }).pipe(Effect.ignore),
-              { discard: true },
-            );
-          }),
-        ),
-      )
-      .pipe(
-        // Outside the lock, so a loop that waits for it ends without a deadlock; also after an
-        // interruption, since a later `forget` no longer finds these sessions.
-        Effect.ensuring(
-          Effect.suspend(() =>
-            Effect.forEach(
-              dropped,
-              (entry) => FiberMap.remove(loops, entry.session.providerSessionId),
-              { discard: true },
+  /** Ends the ownership of the entries that `matches` names now, then removes loops and files. */
+  const drop = Effect.fn("KitshnAttestFiles.drop")(
+    function* (matches: (entry: Entry) => boolean) {
+      const dropped = [...owners.values()].filter(matches);
+      for (const entry of dropped) owners.delete(entry.session.threadId);
+      // Outside the lock, so a loop that waits for it ends without a deadlock.
+      yield* Effect.forEach(
+        dropped,
+        (entry) => FiberMap.remove(loops, entry.session.providerSessionId),
+        { discard: true },
+      );
+      yield* Effect.forEach(
+        dropped,
+        (entry) =>
+          files.withPermit(
+            // A session that started during the wait owns the file now.
+            Effect.suspend(() =>
+              owners.has(entry.session.threadId)
+                ? Effect.void
+                : fileSystem.remove(entry.file, { force: true }).pipe(Effect.ignore),
             ),
           ),
-        ),
+        { discard: true },
       );
-  });
+    },
+    // A later `forget` no longer finds these entries.
+    Effect.uninterruptible,
+  );
 
   return KitshnAttestFiles.of({
     issue: Effect.fn("KitshnAttestFiles.issue")(
@@ -217,6 +215,8 @@ const make = Effect.gen(function* () {
         // before the first token: the kitshn CLI then refuses instead of acting as the machine.
         owners.set(session.threadId, entry);
         if (previous) yield* FiberMap.remove(loops, previous.session.providerSessionId);
+        // A write of an earlier session that already runs lands before this session's first one.
+        yield* files.withPermit(Effect.void);
         // Only ever set, so a concurrent failure never undoes a success.
         if (!ready && (yield* prepare(makeFolder))) ready = true;
         // A newer session keeps the file of the thread, so this one still gets the path.
@@ -225,14 +225,8 @@ const make = Effect.gen(function* () {
           return undefined;
         }
         const outcome = yield* attempt(entry);
-        // Under the lock, so `forget` either sees no loop yet or stops this one.
-        yield* files.withPermit(
-          Effect.suspend(() =>
-            isCurrent(entry)
-              ? FiberMap.run(loops, session.providerSessionId, maintain(entry, outcome))
-              : Effect.void,
-          ),
-        );
+        if (isCurrent(entry))
+          yield* FiberMap.run(loops, session.providerSessionId, maintain(entry, outcome));
         return entry.file;
       },
       // An interruption anywhere in `issue` drops the entry of this call's session object. Effect
@@ -246,7 +240,8 @@ const make = Effect.gen(function* () {
     endThread: Effect.fn("KitshnAttestFiles.endThread")(function* (threadId, next) {
       if (next !== "replacing") return yield* drop((entry) => entry.session.threadId === threadId);
       const previous = owners.get(threadId);
-      if (previous === undefined) return;
+      // An entry that waits for its next session already has its minute.
+      if (previous === undefined || previous.session.providerSessionId === "") return;
       // No provider session has this id, so the late end of the old session leaves the file.
       const vacant = { ...previous, session: { threadId, providerSessionId: "" } };
       owners.set(threadId, vacant);

@@ -168,7 +168,12 @@ const REPLIES = {
     reason: Schema.NullOr(Schema.String),
   }),
   link: Schema.Struct({ socket: Schema.String, path: Schema.String }),
-  attest: Schema.Struct({ token: Schema.String, exp: Schema.Number, externalId: Schema.String }),
+  // Without a token the kitshn CLI could act as the machine, so an empty one is a failure.
+  attest: Schema.Struct({
+    token: Schema.NonEmptyString,
+    exp: Schema.Number,
+    externalId: Schema.String,
+  }),
   "state-set": Schema.Unknown,
   "call-op": Schema.Unknown,
   expose: Schema.Unknown,

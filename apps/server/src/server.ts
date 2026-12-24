@@ -272,6 +272,7 @@ import * as ForkPreviewServerGroups from "./fork/PreviewServerGroups.ts";
 import * as ForkUpdates from "./fork/ForkUpdates.ts";
 import * as BackgroundNetwork from "./fork/BackgroundNetwork.ts";
 import * as KitshnAttestFiles from "./fork/kitshn/KitshnAttestFiles.ts";
+import { endIdentityOfClosedThreads } from "./fork/kitshn/endThreadIdentity.ts";
 import * as KitshnCli from "./fork/kitshn/KitshnCli.ts";
 import * as KitshnMcp from "./fork/kitshn/KitshnMcp.ts";
 import * as KitshnGrants from "./fork/kitshn/KitshnGrants.ts";
@@ -1370,10 +1371,12 @@ export const layerApplication = Layer.unwrap(
     const layerKitshnProvider = Layer.effectDiscard(
       ServerActivation.forkParked(
         Effect.gen(function* () {
+          const orchestrator = yield* OrchestratorV2;
           yield* Effect.all(
             [
               (yield* KitshnProvider.KitshnProvider).run,
               (yield* KitshnSettingsSync.KitshnSettingsSync).run,
+              endIdentityOfClosedThreads(orchestrator.streamReactorEvents("lifecycle")),
             ],
             { concurrency: "unbounded", discard: true },
           );
@@ -1659,10 +1662,7 @@ export const layerApplication = Layer.unwrap(
           Layer.provide(layerServerEnvironment),
           // Fork: agents get a file of a kitshn attestation of their thread in KITSHN_ATTEST_FILE.
           Layer.provide(
-            KitshnAttestFiles.layer.pipe(
-              Layer.provide(layerKitshnGrants),
-              Layer.provide(layerPersistence),
-            ),
+            KitshnAttestFiles.layer.pipe(Layer.provide([layerKitshnGrants, layerPersistence])),
           ),
           Layer.provide(ServerSecretStore.layer),
         ),
