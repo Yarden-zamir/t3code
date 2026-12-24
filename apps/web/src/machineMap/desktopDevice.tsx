@@ -59,6 +59,35 @@ const pairsInFlight = new Map<string, Promise<void>>();
 let offlineOrigins: ReadonlySet<string> = new Set();
 /** The client id of the device token that kitshn refused, until a list read works or it changes. */
 let refusedClientId: string | null = null;
+/** The environments in an error state at the last look, so only a new refusal pairs at once. */
+let failedEnvironments: ReadonlySet<EnvironmentId> = new Set();
+let listReadEpoch = 0;
+
+// React Compiler reads a module `let` again where a component uses its `const` copy, also after a
+// write. So these swaps stay outside components.
+function replaceOffline(next: ReadonlySet<string>): ReadonlySet<string> {
+  const previous = offlineOrigins;
+  offlineOrigins = next;
+  return previous;
+}
+
+/** The environments that were not in an error state at the last call. */
+function newlyFailed(environmentIds: ReadonlyArray<EnvironmentId>): ReadonlySet<EnvironmentId> {
+  const previous = failedEnvironments;
+  failedEnvironments = new Set(environmentIds);
+  return new Set(environmentIds.filter((id) => !previous.has(id)));
+}
+
+/** Stops the list reads that run now: a join replaced their token, or their component is gone. */
+function stopListReads(): void {
+  listReadEpoch += 1;
+}
+
+/** True once `stopListReads` ran after this call. */
+function startListRead(): () => boolean {
+  const epoch = listReadEpoch;
+  return () => epoch !== listReadEpoch;
+}
 
 const DeviceClient = Schema.Struct({ machinesUrl: Schema.String, clientId: Schema.String });
 const decodeClient = Schema.decodeUnknownOption(Schema.fromJsonString(DeviceClient));
@@ -136,7 +165,10 @@ function useDeviceSteps() {
     const error = await pairSiblingOrigin(origin, connectPairing, "omit");
     const refused = error !== null && (isTokenRefused() || isPairingRefusal(error));
     const outcome = error === null ? "paired" : refused ? "refused" : "failed";
-    pairAttempts.set(origin, nextPairAttempt(pairAttempts.get(origin), outcome, Date.now()));
+    // A machine that the list dropped meanwhile starts anew when it comes back.
+    if (readManaged().has(origin)) {
+      pairAttempts.set(origin, nextPairAttempt(pairAttempts.get(origin), outcome, Date.now()));
+    }
     publishSignIns();
     if (error !== null) throw error instanceof Error ? error : new Error(String(error));
   };
@@ -191,7 +223,11 @@ export function useJoinWithDeviceInvite() {
     const result = await enrollWithDeviceInvite(invite, {
       exchange: (next) => exchangeDeviceInvite(next, desktopDeviceName(), desktopTransport),
       origin: requestHeaderOrigin,
-      saveToken: steps.saveToken,
+      saveToken: (origin, token) => {
+        // A list read with the old token must not write it over this one.
+        stopListReads();
+        return steps.saveToken(origin, token);
+      },
       saveClient: (client) => globalThis.localStorage.setItem(CLIENT_KEY, JSON.stringify(client)),
       pair: async (machine) => {
         managed.add(machine.origin);
@@ -270,7 +306,6 @@ export function DesktopDeviceMachines() {
   const steps = useDeviceSteps();
   const running = useRef(false);
   const lastSyncAtMs = useRef<number | null>(null);
-  const refusedBefore = useRef<ReadonlySet<EnvironmentId>>(new Set());
 
   const saved = environments
     .filter((environment) => environment.environmentId !== primaryEnvironmentId)
@@ -298,16 +333,17 @@ export function DesktopDeviceMachines() {
     }
   });
 
-  const syncList = async (nowMs: number) => {
+  const syncList = async (nowMs: number, isStale: () => boolean) => {
     const stored = readClient();
     const client = stored === null ? null : await movedClient(stored, steps);
     const listOrigin = client === null ? null : requestHeaderOrigin(client.machinesUrl);
     // Until the server knows its kitshn id, its own card could look like another machine.
     if (client === null || listOrigin === null || ownMachineId === null) return;
     const token = await steps.tokenOf(listOrigin);
-    if (token === null) return;
+    if (token === null || isStale() || document.visibilityState === "hidden") return;
     lastSyncAtMs.current = nowMs;
     const list = await readDeviceMachines(client.machinesUrl, token, desktopTransport);
+    if (isStale()) return;
     if (list._tag === "refused" && refusedClientId !== client.clientId) {
       refusedClientId = client.clientId;
       // The refusal explains the failures so far, so they get its backoff.
@@ -320,10 +356,11 @@ export function DesktopDeviceMachines() {
     // A refused or unreadable list removes nothing; the token may only be new.
     if (list._tag !== "machines") return;
     refusedClientId = null;
-    const wasOffline = offlineOrigins;
-    offlineOrigins = new Set(
-      list.machines.flatMap((machine) =>
-        machine.online === false ? (requestHeaderOrigin(machine.origin) ?? []) : [],
+    const wasOffline = replaceOffline(
+      new Set(
+        list.machines.flatMap((machine) =>
+          machine.online === false ? (requestHeaderOrigin(machine.origin) ?? []) : [],
+        ),
       ),
     );
     for (const origin of wasOffline) {
@@ -337,6 +374,7 @@ export function DesktopDeviceMachines() {
       saved,
     });
     for (const { origin, environmentId } of plan.remove) {
+      if (isStale()) return;
       if (environmentId !== null) {
         const removed = await steps.removeEnvironment(environmentId);
         if (removed._tag === "Failure") continue;
@@ -347,9 +385,11 @@ export function DesktopDeviceMachines() {
       writeManaged(managed);
     }
     for (const origin of plan.keep) {
+      if (isStale()) return;
       managed.add(origin);
       writeManaged(managed);
       const current = await steps.tokenOf(origin);
+      if (isStale()) return;
       if (current?.clientId !== token.clientId || current.clientSecret !== token.clientSecret) {
         await steps.saveToken(origin, token);
       }
@@ -366,11 +406,13 @@ export function DesktopDeviceMachines() {
       nowMs,
     });
     if (step === "sync") {
+      const isStale = startListRead();
       running.current = true;
-      await syncList(nowMs).catch((error: unknown) => {
+      await syncList(nowMs, isStale).catch((error: unknown) => {
         console.error("kitshn: could not sync the device machines.", error);
       });
       running.current = false;
+      if (isStale()) return;
     }
     publishSignIns();
     pairWaiting();
@@ -385,11 +427,10 @@ export function DesktopDeviceMachines() {
 
   const failed = saved.filter(({ phase }) => phase === "error");
   const onRefused = useEffectEvent(() => {
-    const before = refusedBefore.current;
-    refusedBefore.current = new Set(failed.map(({ environmentId }) => environmentId));
+    const newFailures = newlyFailed(failed.map(({ environmentId }) => environmentId));
     const fresh = new Set(
       failed.flatMap(({ environmentId, origin }) =>
-        origin !== null && !before.has(environmentId) && hostRefusesSession(environmentId)
+        origin !== null && newFailures.has(environmentId) && hostRefusesSession(environmentId)
           ? [origin]
           : [],
       ),
@@ -399,7 +440,7 @@ export function DesktopDeviceMachines() {
       const attempt = attemptAfterRefusal(pairAttempts.get(origin), Date.now());
       if (attempt === undefined) pairAttempts.delete(origin);
     }
-    offlineOrigins = new Set([...offlineOrigins].filter((origin) => !fresh.has(origin)));
+    replaceOffline(new Set([...offlineOrigins].filter((origin) => !fresh.has(origin))));
     publishSignIns();
     pairWaiting();
   });
@@ -425,6 +466,7 @@ export function DesktopDeviceMachines() {
     globalThis.addEventListener("focus", onFocus);
     const timer = globalThis.setInterval(() => sync("tick"), CHECK_MS);
     return () => {
+      stopListReads();
       document.removeEventListener("visibilitychange", onVisibility);
       globalThis.removeEventListener("focus", onFocus);
       globalThis.clearInterval(timer);
