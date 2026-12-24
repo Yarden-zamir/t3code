@@ -1,9 +1,8 @@
+import { type ClientSettings, DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import {
-  type ClientSettings,
-  DEFAULT_CLIENT_SETTINGS,
   MAX_TERMINAL_THREAD_FONT_LIMIT,
   MIN_TERMINAL_THREAD_FONT_LIMIT,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkSettings";
 
 import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
 import { BoundedIntegerInput } from "./BoundedIntegerInput";

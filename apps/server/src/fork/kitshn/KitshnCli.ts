@@ -4,7 +4,7 @@
  * calls kitshn as that subject and never as the whole machine (kitshn
  * packages/daemon/src/v3/machine-cli.ts).
  */
-import type { ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   KITSHN_ATTEST_ENV,
   KITSHN_ATTEST_FILE_ENV,

@@ -1,9 +1,9 @@
 import { expect, it } from "@effect/vitest";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
-  ProviderInstanceId,
   TERMINAL_THREAD_INSTANCE_ID,
   TERMINAL_THREADS_OFF_MESSAGE,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkTerminalThreads";
 import * as Effect from "effect/Effect";
 
 import { ServerSettingsService } from "../../serverSettings.ts";

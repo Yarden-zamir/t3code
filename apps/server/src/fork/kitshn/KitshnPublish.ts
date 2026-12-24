@@ -3,7 +3,7 @@
  * card (K-1120). kitshn decides which page, which address, which files stay out and what an approver
  * reads. Each call runs as the thread, so kitshn remembers a page per thread and path.
  */
-import { type ThreadId, TrimmedNonEmptyString } from "@t3tools/contracts";
+import { type ThreadId, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

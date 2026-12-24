@@ -3,7 +3,7 @@
  *
  * @module fork/forkChangelogGitHub
  */
-import type { ForkCommit, ForkRelease, ForkWorkflowState } from "@t3tools/contracts";
+import type { ForkCommit, ForkRelease, ForkWorkflowState } from "@t3tools/contracts/forkChangelog";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import * as Schema from "effect/Schema";
 

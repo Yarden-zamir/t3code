@@ -2,7 +2,8 @@
  * Fork: the repository owner filter and filter chip parts of the pull request page
  * (`routes/_chat.pull-requests.tsx`). The route calls this module and keeps one line per hook.
  */
-import type { ClientSettings, EnvironmentId, ProjectId } from "@t3tools/contracts";
+import type { ClientSettings } from "@t3tools/contracts/settings";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 
 import type { FilterOperator } from "../filters/FilterChip";
 import type { PullRequestFilterChip } from "./pullRequestFilterChips.logic";

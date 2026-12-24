@@ -1,6 +1,8 @@
 /** Fork: kitshn publishing as the calling thread (`fork/kitshn/KitshnPublish.ts`). */
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
-import { McpSchema, Tool, Toolkit } from "effect/ai";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 
 import { hiddenWithoutKitshn } from "../../../fork/machineMap/machineAccess.ts";
 import * as KitshnPublish from "../../../fork/kitshn/KitshnPublish.ts";

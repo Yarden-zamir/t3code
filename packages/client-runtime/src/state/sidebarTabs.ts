@@ -6,15 +6,17 @@
  */
 import {
   isKnownSidebarTabRule,
-  repositoryGroupingDisplayNameOf,
-  repositoryGroupingKeyOf,
-  repositoryOwnerOf,
   SidebarTabRuleField,
-  type RepositoryIdentity,
   type SidebarTab,
   type SidebarTabRule,
   type SidebarTabs,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/sidebarTabs";
+import {
+  repositoryGroupingDisplayNameOf,
+  repositoryGroupingKeyOf,
+  repositoryOwnerOf,
+  type RepositoryIdentity,
+} from "@t3tools/contracts/environment";
 
 import type { EnvironmentThreadShell } from "./models.ts";
 

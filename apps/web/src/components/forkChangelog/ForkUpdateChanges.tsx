@@ -1,7 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { DesktopUpdateState, EnvironmentId, ForkCommit } from "@t3tools/contracts";
+import type { DesktopUpdateState } from "@t3tools/contracts/ipc";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ForkCommit } from "@t3tools/contracts/forkChangelog";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { TagIcon } from "lucide-react";
 import type { ReactNode } from "react";
 

@@ -1,15 +1,12 @@
-import {
-  AuthTerminalReadScope,
-  DEFAULT_TERMINAL_ID,
-  sessionGrantsScope,
-  type EnvironmentId,
-  type TerminalSummary,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { AuthTerminalReadScope, sessionGrantsScope } from "@t3tools/contracts/auth";
+import { DEFAULT_TERMINAL_ID, type TerminalSummary } from "@t3tools/contracts/terminal";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { AnyRouter } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { CircleAlertIcon, CircleCheckIcon, MessageCircleQuestionIcon } from "lucide-react";
 
 import { addThreadToast, closeThreadToasts } from "../forkInAppNotifications";

@@ -14,28 +14,24 @@ import { CheckIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
+import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
+import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   AgentFeedbackMode,
-  type DesktopUpdateChannel,
   IDLE_COMPACTION_MODES,
-  type IdleCompactionMode,
   globalIdleCompaction,
-  type ProjectId,
-  ProviderDriverKind,
-  type ProviderInstanceId,
-  resolveIdleCompactionWithSource,
-  type SidebarProjectGroupingMode,
-} from "@t3tools/contracts";
-import {
   DEFAULT_UNIFIED_SETTINGS,
-  type DiffLayout,
   MAX_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
   MIN_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
-  type ResponseStreamingMode,
-  type QuitConfirmationMode,
   SidebarProjectSortOrder,
   ScreenReaderAnnouncements,
   ToolCallVisibility,
+  type IdleCompactionMode,
+  type SidebarProjectGroupingMode,
+  type DiffLayout,
+  type ResponseStreamingMode,
+  type QuitConfirmationMode,
+  resolveIdleCompactionWithSource,
 } from "@t3tools/contracts/settings";
 import {
   managedUpdatesDenial,
@@ -50,7 +46,6 @@ import { APP_VERSION, HOSTED_APP_CHANNEL, HOSTED_APP_CHANNEL_LABEL } from "../..
 import { AboutVersionTitle } from "./AboutVersionTitle";
 import { CliCommandSettingsRow } from "./CliCommandSettingsRow";
 import { MobileAppSettingsRow } from "./MobileAppSettingsRow";
-import * as Fork from "./ForkSettingsPanelRows";
 import {
   canCheckForUpdate,
   getDesktopUpdateButtonTooltip,
@@ -76,7 +71,6 @@ import {
 } from "./useScopedSettings";
 import { useScopedModelDisabledReason } from "./useScopedModelAvailability";
 import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
-import { PROJECT_IDLE_COMPACTION_ROW_ID } from "./ProviderSettingsPanel.logic";
 import { localSidebarRowLayoutSetAt } from "../../hooks/useDefaultTheme";
 import { scopedIdleCompaction } from "./scopedSettings";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
@@ -138,6 +132,7 @@ import {
 } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 import { nativeLanguageName, SYSTEM_LANGUAGE } from "@t3tools/client-runtime/locales";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import { SUPPORTED_LOCALES } from "../../i18n/locales";
 import { BackgroundActivitySettingsRow } from "./BackgroundActivitySettings";
 import { AdvancedSettings } from "./AdvancedSettings";
@@ -152,6 +147,8 @@ import { confirmAndInstallLocalUpdate, downloadLocalUpdate } from "../sidebar/Si
 import { useUpdateEverythingRun } from "../sidebar/updateEverythingRun";
 import { awaitsTrackSwitch, channelSwitchLabel } from "../sidebar/updateEverything.logic";
 import { isHostedByThisApp } from "../sidebar/useUpdateEverything";
+import * as Fork from "./ForkSettingsPanelRows";
+import { PROJECT_IDLE_COMPACTION_ROW_ID } from "./ProviderSettingsPanel.logic";
 
 const RESPONSE_STREAMING_MODE_LABELS: Record<ResponseStreamingMode, string> = {
   turn: msg("Wait for the full response"),
@@ -2289,9 +2286,9 @@ export function ThreadsSettingsPanel() {
     DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection ?? null,
   );
   const textGenerationModelDisabledReason = useScopedModelDisabledReason(
+    "textGenerationModelSelection",
     settings,
     textGenerationModelInstanceEntries,
-    true,
   );
   const mixedAddProjectBaseDirectory = useScopedSettingsMixed(["addProjectBaseDirectory"]);
   const mixedTextGenerationModel = useScopedSettingsMixed(["textGenerationModelSelection"]);

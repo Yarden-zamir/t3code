@@ -1,4 +1,7 @@
-import { providerInstanceImageIconSrc, type ProviderInstanceCustomIcon } from "@t3tools/contracts";
+import {
+  providerInstanceImageIconSrc,
+  type ProviderInstanceCustomIcon,
+} from "@t3tools/contracts/projectIcon";
 
 import { cn } from "~/lib/utils";
 import { ProjectIconView } from "../ProjectFavicon";

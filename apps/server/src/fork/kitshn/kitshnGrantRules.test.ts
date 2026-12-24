@@ -1,4 +1,4 @@
-import { MACHINE_LEVEL_SCOPES } from "@t3tools/contracts";
+import { MACHINE_LEVEL_SCOPES } from "@t3tools/contracts/machineMap";
 import { describe, expect, it } from "@effect/vitest";
 
 import { appLevel, appLevelScopes, peerOriginsOf, sessionAllowed } from "./kitshnGrantRules.ts";

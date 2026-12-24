@@ -1,12 +1,10 @@
 import { mSource } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import {
-  AuthSettingsWriteScope,
-  type EnvironmentId,
-  type MessagePin,
-  type ServerConfig,
-} from "@t3tools/contracts";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { MessagePin } from "@t3tools/contracts/forkSettings";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import {
   messagePinKey,
   messagePinsNewestFirst,

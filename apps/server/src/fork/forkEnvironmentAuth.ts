@@ -5,10 +5,12 @@ import {
   type AuthEnvironmentScope,
   AuthOrchestrationOperateScope,
   type AuthPairingCredentialResult,
+} from "@t3tools/contracts/auth";
+import {
   MACHINE_LEVEL_LINK_ACCESS,
   MachineId,
   machineSessionSubject,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/machineMap";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- PKCE needs a sync S256 hash of the verifier.
 import * as NodeCrypto from "node:crypto";
 

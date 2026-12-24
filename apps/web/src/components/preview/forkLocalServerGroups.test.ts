@@ -1,4 +1,5 @@
-import { type ForkLocalListener, ProjectId } from "@t3tools/contracts";
+import type { ForkLocalListener } from "@t3tools/contracts/forkPreview";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
 import { groupForkListeners } from "./forkLocalServerGroups";

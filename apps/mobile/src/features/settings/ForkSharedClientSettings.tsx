@@ -1,9 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { sharedSettingsToApply } from "@t3tools/client-runtime/fork/sharedClientSettings";
-import { EnvironmentId, type SettingValues } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { SettingValues } from "@t3tools/contracts/machineMap";
 import { stableStringify } from "@t3tools/shared/relaySigning";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { useEffect } from "react";
 
 import { mobilePreferencesFromSharedClientSettings } from "../../lib/forkSharedClientSettings";

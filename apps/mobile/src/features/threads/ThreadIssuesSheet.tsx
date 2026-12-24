@@ -6,13 +6,9 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthOrchestrationOperateScope,
-  threadIssueKeyOf,
-  type EnvironmentId,
-  type ThreadId,
-  type ThreadIssueLink,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { threadIssueKeyOf, type ThreadIssueLink } from "@t3tools/contracts/issue";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT, useMessages } from "gt-react-native";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

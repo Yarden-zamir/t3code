@@ -1,5 +1,6 @@
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
-import type { EnvironmentId, EnvironmentMachineKind } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
 import { useMessages } from "gt-react-native";
 import { useEffect, useState } from "react";
 import {

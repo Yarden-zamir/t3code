@@ -2,7 +2,7 @@
  * Fork: the session subjects and MCP namespaces of other machines, and the refusals of calls that
  * must not cross machines. kitshn grants decide what another machine may do (K-706, K-1609).
  */
-import { MachineId } from "@t3tools/contracts";
+import { MachineId } from "@t3tools/contracts/machineMap";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Fiber from "effect/Fiber";

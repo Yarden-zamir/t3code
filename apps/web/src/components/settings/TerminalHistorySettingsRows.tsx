@@ -1,10 +1,10 @@
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import {
-  DEFAULT_SERVER_SETTINGS,
   MAX_TERMINAL_HISTORY_LINES,
   MAX_TERMINAL_HISTORY_MEGABYTES,
   MIN_TERMINAL_HISTORY_LINES,
   MIN_TERMINAL_HISTORY_MEGABYTES,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkSettings";
 
 import { BoundedIntegerInput } from "./BoundedIntegerInput";
 import { SettingResetButton, SettingsRow } from "./settingsLayout";

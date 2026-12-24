@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import * as Equal from "effect/Equal";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 
 import {

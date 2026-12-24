@@ -3,7 +3,9 @@
  * of one server only, so this browser registers `public/sw.js` once per environment, with the
  * scope `/push/<environmentId>/`. No page lives there: these workers only receive pushes.
  */
-import type { ClientSettings, EnvironmentId, WebPushSubscription } from "@t3tools/contracts";
+import type { ClientSettings } from "@t3tools/contracts/settings";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { WebPushSubscription } from "@t3tools/contracts/webPush";
 
 import { isElectron } from "./env";
 import { hasDesktopNotifications } from "./threadNotifications";

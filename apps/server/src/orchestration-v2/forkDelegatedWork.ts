@@ -3,8 +3,8 @@ import type {
   OrchestrationV2Run,
   OrchestrationV2StoredEvent,
   OrchestrationV2Subagent,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import { latestRootProviderFailure } from "@t3tools/shared/orchestrationV2ThreadError";
 

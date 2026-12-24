@@ -1,9 +1,6 @@
-import {
-  isTerminalThread,
-  type EnvironmentId,
-  type OrchestrationV2ThreadShell,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { isTerminalThread } from "@t3tools/contracts/forkTerminalThreads";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 

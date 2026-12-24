@@ -1,4 +1,4 @@
-import type { ComposerContextRecord } from "@t3tools/contracts";
+import type { ComposerContextRecord } from "@t3tools/contracts/composerContext";
 
 import { formatThreadAppLink, type ThreadAddress } from "./threadAddress.ts";
 

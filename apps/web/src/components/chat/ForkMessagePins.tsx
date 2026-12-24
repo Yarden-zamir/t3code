@@ -1,14 +1,10 @@
 import { mSource } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import {
-  AuthSettingsWriteScope,
-  type EnvironmentId,
-  type MessagePin,
-  type PinnedMessages,
-  type ScopedThreadRef,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { MessagePin, PinnedMessages } from "@t3tools/contracts/forkSettings";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   messagePinExcerpt,
   messagePinKey,
@@ -19,7 +15,7 @@ import {
   type MessagePinsPatch,
 } from "@t3tools/shared/messagePins";
 import { Link } from "@tanstack/react-router";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { PinIcon, PinOffIcon } from "lucide-react";
 import { useState, type ReactElement } from "react";
 

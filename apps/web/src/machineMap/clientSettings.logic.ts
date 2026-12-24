@@ -1,5 +1,6 @@
 /** Fork: the client settings of `t3.settings` on kitshn (K-709), as pure decisions. */
-import { ClientSettingsPatch, type ClientSettings, type SettingValues } from "@t3tools/contracts";
+import { ClientSettingsPatch, type ClientSettings } from "@t3tools/contracts/settings";
+import type { SettingValues } from "@t3tools/contracts/machineMap";
 import { stableStringify } from "@t3tools/shared/relaySigning";
 import * as Schema from "effect/Schema";
 

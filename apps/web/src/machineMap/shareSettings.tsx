@@ -3,11 +3,9 @@
  * A change saved for all environments becomes the shared value of the map, so offline and new
  * machines get it too. A row shows a marker when the map syncs its value.
  */
-import {
-  type EnvironmentId,
-  KEYBINDINGS_SETTING_KEY,
-  type ServerSettings,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { KEYBINDINGS_SETTING_KEY } from "@t3tools/contracts/machineMap";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import { RefreshCwIcon } from "lucide-react";
 
 import type { planScopedSettingsPatch } from "../components/settings/scopedSettings";

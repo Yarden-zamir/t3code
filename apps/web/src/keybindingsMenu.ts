@@ -1,9 +1,9 @@
+import type { ContextMenuItem } from "@t3tools/contracts/ipc";
 import {
-  type ContextMenuItem,
   KeybindingCommand as KeybindingCommandSchema,
   type KeybindingCommand,
-} from "@t3tools/contracts";
-import { Schema } from "effect";
+} from "@t3tools/contracts/keybindings";
+import * as Schema from "effect/Schema";
 
 import { requestForkContextMenu } from "./forkContextMenu";
 

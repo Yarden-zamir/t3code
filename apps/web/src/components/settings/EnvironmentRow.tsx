@@ -4,8 +4,8 @@ import {
   connectionRouteLabelText,
   connectionRoutes,
 } from "@t3tools/client-runtime/connection";
-import { objectMenuActionsProps, objectMenuProps } from "../../objectMenu";
-import type { DesktopSshEnvironmentTarget, EnvironmentMachineKind } from "@t3tools/contracts";
+import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
+import type { DesktopSshEnvironmentTarget } from "@t3tools/contracts/ipc";
 import * as Option from "effect/Option";
 import { mSource, msg, useMessages } from "gt-react";
 import type { ReactNode } from "react";
@@ -17,6 +17,7 @@ import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import type { MessageResolver } from "../../i18n/messages";
 import { textDirection } from "~/textDirection";
+import { objectMenuActionsProps, objectMenuProps } from "../../objectMenu";
 
 const T3_CONNECT_NAME = "T3 Connect";
 

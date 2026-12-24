@@ -1,4 +1,4 @@
-import type { KeybindingCommand } from "@t3tools/contracts";
+import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
 
 /**
  * Fork: runs a keybinding command from a click, such as a row in a tooltip that names the

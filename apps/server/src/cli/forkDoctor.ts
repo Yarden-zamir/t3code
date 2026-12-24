@@ -5,13 +5,13 @@ import {
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { serviceEnvEntries } from "./service.ts";
 
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
-  ProjectId,
-  ProviderInstanceId,
   resolveProjectProviderInstanceEnabled,
   resolveProviderInstanceEnabled,
   type ServerSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { resolveCommandPath } from "@t3tools/shared/shell";

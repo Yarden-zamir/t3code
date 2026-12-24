@@ -1,4 +1,4 @@
-import type { ContextMenuItem } from "@t3tools/contracts";
+import type { ContextMenuItem } from "@t3tools/contracts/ipc";
 
 /**
  * Fork: the open request of the app's own context menu, drawn by `ForkContextMenuHost`.

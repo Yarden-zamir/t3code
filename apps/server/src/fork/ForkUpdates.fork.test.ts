@@ -3,9 +3,8 @@ import { it as effectIt } from "@effect/vitest";
 import {
   type ForkUpdateTerminalHold,
   TERMINAL_THREAD_INSTANCE_ID,
-  type TerminalMetadataStreamEvent,
-  type TerminalSummary,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkTerminalThreads";
+import type { TerminalMetadataStreamEvent, TerminalSummary } from "@t3tools/contracts/terminal";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -15,7 +14,7 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { FetchHttpClient } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { describe, expect, it } from "vite-plus/test";
 
 import * as ServiceLauncherClient from "../cloud/serviceLauncherClient.ts";

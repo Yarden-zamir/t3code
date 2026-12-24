@@ -3,16 +3,15 @@
  * host, and reads only those; others are read at most every `SINGLE_READ_MS`. Each thread gets
  * one wake per sweep.
  */
+import { CommandId, MessageId } from "@t3tools/contracts/baseSchemas";
 import {
-  CommandId,
-  MessageId,
   threadIssueKeyOf,
   type IssueDetail,
   type IssueError,
-  type OrchestrationV2ThreadShell,
   type ThreadIssueLink,
   type ThreadIssueWatch,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/issue";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";

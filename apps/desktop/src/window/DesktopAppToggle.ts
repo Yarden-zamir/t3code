@@ -1,4 +1,5 @@
-import type { ClientSettings, ProjectScript } from "@t3tools/contracts";
+import type { ClientSettings } from "@t3tools/contracts/settings";
+import type { ProjectScript } from "@t3tools/contracts/project";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

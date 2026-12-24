@@ -2,7 +2,8 @@
  * Fork: MM-1921 on kitshn (K-1609): links to other machines come only from the kitshn reach, so
  * Connections shows them read-only on web, desktop and mobile, with a link to the kitshn map.
  */
-import { ARROW_LINK_NO_EXPIRY, kitshnHostOf, type PeerLinkSummary } from "@t3tools/contracts";
+import { ARROW_LINK_NO_EXPIRY, kitshnHostOf } from "@t3tools/contracts/machineMap";
+import type { PeerLinkSummary } from "@t3tools/contracts/peerLink";
 import * as DateTime from "effect/DateTime";
 
 import type { PeerLinkHealth } from "../state/peerLinks.ts";

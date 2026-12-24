@@ -1,4 +1,4 @@
-import type { BrowserExtensionMatchQuery } from "@t3tools/contracts";
+import type { BrowserExtensionMatchQuery } from "@t3tools/contracts/forkExtension";
 import type { TemplateContext, TemplateKind } from "../shared/templates";
 
 export interface PageDetailContext {

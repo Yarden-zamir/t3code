@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { MessageId, RunId, ScopedThreadRef } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import type { MessageId, RunId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as Atom from "effect/reactivity/Atom";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { createSingletonHost } from "../../lib/singletonHost";

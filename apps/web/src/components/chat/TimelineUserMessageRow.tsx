@@ -8,13 +8,13 @@ import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { findRevealRef } from "./markdownFindContext";
 import {
   type EnvironmentId,
-  type EnvironmentMachineKind,
-  isThreadMoveMessage,
   type MessageId,
-  type OrchestrationV2LinkedSender,
   type ScheduledTaskId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
+import type { OrchestrationV2LinkedSender } from "@t3tools/contracts/orchestrationV2";
+import { isThreadMoveMessage } from "@t3tools/contracts/orchestratorMcp";
 import { messageSenderReference, threadReferenceRef } from "@t3tools/client-runtime/thread-origin";
 import {
   resolveUserMessageDelivery,
@@ -72,7 +72,6 @@ import {
 } from "./SnapShotAttachmentDetails";
 import { GuestMessageName, guestBubbleClassName } from "./guestMessageStyle";
 import { MessageCopyButton } from "./MessageCopyButton";
-import { ForkCopyMessageLink } from "./ForkCopyMessageLink";
 import { promptLinkFor } from "../promptLinks/copyPromptLink";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { formatBytes } from "../../lib/formatBytes";
@@ -108,7 +107,6 @@ import {
 import { linkPastedSecretReferences } from "@t3tools/client-runtime/secret-request";
 import { SavedSecretChip } from "./SavedSecretChip";
 import { UserMessageContextReferenceChip } from "./UserMessageContextChips";
-import { objectMenuActionsProps, objectMenuProps } from "../../objectMenu";
 import {
   LONE_IMAGE_MIN_SIDE_PX,
   loneImageFrameSize,
@@ -116,6 +114,8 @@ import {
   userMessageFileLabel,
 } from "./TimelineUserMessageRow.logic";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { ForkCopyMessageLink } from "./ForkCopyMessageLink";
+import { objectMenuActionsProps, objectMenuProps } from "../../objectMenu";
 
 // Drawn inside the media so dark screenshots keep an edge on the dark background.
 const MEDIA_EDGE_CLASS_NAME =
@@ -538,7 +538,7 @@ function AutomationMessageRow({
       </div>
       {note ? <div className="flex max-w-full justify-end pe-1">{note}</div> : null}
       {expanded ? (
-        <div className="flex w-full max-w-[80%] items-center justify-end pe-1 text-xs tabular-nums opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover:opacity-100">
+        <div className={cn("flex w-full max-w-[80%] justify-end pe-1", ACTIONS_REVEAL_CLASS_NAME)}>
           <div className="flex shrink-0 items-center gap-2">
             {scheduledTaskId ? (
               <Link
@@ -1411,8 +1411,9 @@ function UserTimelineRow({
   );
 }
 
+// An open tooltip sets aria-describedby on its trigger; hovering its portaled popup ends group-hover.
 const ACTIONS_REVEAL_CLASS_NAME =
-  "items-center text-xs tabular-nums opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover:opacity-100 has-[[data-fork-pinned]]:opacity-100";
+  "items-center text-xs tabular-nums opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover:opacity-100 has-[[aria-describedby]]:opacity-100 has-[[data-fork-pinned]]:opacity-100";
 
 function UserMessageDeliveryMarker({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const gt = useGT();

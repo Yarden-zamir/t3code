@@ -1,4 +1,5 @@
-import { UsageLimitSourceError, UsageLimitSourceId } from "@t3tools/contracts";
+import { UsageLimitSourceError } from "@t3tools/contracts/providerUsageLimits";
+import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";

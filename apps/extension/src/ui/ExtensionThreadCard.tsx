@@ -1,14 +1,16 @@
 import "./initI18n";
+import type {
+  BrowserExtensionAppearance,
+  BrowserExtensionOpenTarget,
+  BrowserExtensionProviderVisual,
+  BrowserExtensionThreadCard,
+  BrowserExtensionWatchRequest,
+} from "@t3tools/contracts/forkExtension";
 import {
-  type BrowserExtensionAppearance,
-  type BrowserExtensionOpenTarget,
-  type BrowserExtensionProviderVisual,
-  type BrowserExtensionThreadCard,
-  type BrowserExtensionWatchRequest,
   DEFAULT_THREAD_CARD_LAYOUT,
   knownSlotLayout,
   THREAD_CARD_ELEMENTS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/slotLayout";
 import type { ThreadCardInfo } from "@t3tools/client-runtime/thread-card-info";
 import { ProviderStackIcons } from "@t3web/components/sidebar/ProviderStackIcons";
 import {

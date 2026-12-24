@@ -10,14 +10,11 @@ import {
 import { restrictToHorizontalAxis, restrictToParentElement } from "@dnd-kit/modifiers";
 import { horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import {
-  AuthSettingsWriteScope,
-  DEFAULT_SERVER_SETTINGS,
-  type ContextMenuItem,
-  type EnvironmentId,
-  type ProjectId,
-  type ProjectScript,
-} from "@t3tools/contracts";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import type { ContextMenuItem } from "@t3tools/contracts/ipc";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ProjectScript } from "@t3tools/contracts/project";
 import {
   movePinnedScriptId,
   resolvePinnedScripts,

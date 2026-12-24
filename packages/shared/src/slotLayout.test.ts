@@ -1,12 +1,12 @@
 import {
   DEFAULT_MOBILE_THREAD_CARD_LAYOUT,
-  DEFAULT_SERVER_SETTINGS,
   DEFAULT_THREAD_CARD_LAYOUT,
   knownSlotLayout,
   REQUIRED_THREAD_CARD_ELEMENTS,
   StoredThreadCardLayout,
   THREAD_CARD_ELEMENTS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/slotLayout";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 

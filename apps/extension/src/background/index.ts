@@ -1,13 +1,15 @@
 import {
   applyBrowserExtensionSettingsPatch,
-  AuthExtensionReadScope,
-  AuthExtensionSettingsScope,
-  AuthExtensionWatchScope,
   type BrowserExtensionAppearance,
   type BrowserExtensionSettings,
   type BrowserExtensionThreadCard,
   DEFAULT_BROWSER_EXTENSION_SETTINGS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkExtension";
+import {
+  AuthExtensionReadScope,
+  AuthExtensionSettingsScope,
+  AuthExtensionWatchScope,
+} from "@t3tools/contracts/auth";
 import {
   type EndpointSummary,
   type ExtensionPublicState,

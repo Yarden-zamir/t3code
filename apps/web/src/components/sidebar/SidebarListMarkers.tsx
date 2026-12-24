@@ -1,9 +1,8 @@
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
-import { showObjectMenu } from "../../objectMenu";
 import { useSortable } from "@dnd-kit/sortable";
-import { useGT } from "gt-react";
 import { CSS } from "@dnd-kit/utilities";
 import { type ReactNode, useLayoutEffect } from "react";
+import { useGT } from "gt-react";
 import { cn } from "~/lib/utils";
 import {
   animateSidebarLayoutChanges,
@@ -11,6 +10,7 @@ import {
   type SidebarListMarker,
 } from "../Sidebar.logic";
 import { SIDEBAR_SORTABLE_DRAG_DISABLED } from "./SidebarThreadRow";
+import { showObjectMenu } from "../../objectMenu";
 
 function SortableSidebarMarker(props: {
   marker: SidebarListMarker;
@@ -138,21 +138,24 @@ export function SidebarSectionHeader(props: {
       className={cn("relative mx-0.5 h-8", props.className)}
     >
       <CollapsibleSectionHeader
-        data-sidebar-row={`shelf:${shelf}`}
-        onClick={props.toggle.onToggle}
-        onContextMenu={(event) =>
-          showObjectMenu(event, [
-            {
-              label: props.toggle.expanded
-                ? gt`Hide ${{ section: props.label }}`
-                : gt`Show ${{ section: props.label }}`,
-              run: props.toggle.onToggle,
-            },
-          ])
+        data-sidebar-row={props.count > 0 ? `shelf:${shelf}` : undefined}
+        onClick={props.count > 0 ? props.toggle.onToggle : undefined}
+        onContextMenu={
+          props.count > 0
+            ? (event) =>
+                showObjectMenu(event, [
+                  {
+                    label: props.toggle.expanded
+                      ? gt`Hide ${{ section: props.label }}`
+                      : gt`Show ${{ section: props.label }}`,
+                    run: props.toggle.onToggle,
+                  },
+                ])
+            : undefined
         }
-        expanded={props.toggle.expanded}
+        expanded={props.count > 0 ? props.toggle.expanded : undefined}
         tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
-        data-testid={`sidebar-${shelf}-shelf-toggle`}
+        data-testid={props.count > 0 ? `sidebar-${shelf}-shelf-toggle` : undefined}
         accessory={<span className="font-normal tabular-nums">{props.count}</span>}
       >
         {props.label}

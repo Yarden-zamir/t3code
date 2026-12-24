@@ -10,7 +10,7 @@ import {
   type ThreadCardElement,
   type ThreadCardLayout,
   type ThreadCardSurface,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/slotLayout";
 import {
   ActivityIcon,
   BotIcon,

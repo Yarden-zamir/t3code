@@ -1,13 +1,13 @@
 import "../ui/initI18n";
+import { AuthBrowserExtensionScopes } from "@t3tools/contracts/auth";
 import {
-  AuthBrowserExtensionScopes,
   BROWSER_EXTENSION_MAX_CARDS_MAX,
   BROWSER_EXTENSION_MAX_CARDS_MIN,
   type BrowserExtensionOpenTarget,
   type BrowserExtensionSettingsPatch,
   type BrowserExtensionTemplates,
   DEFAULT_BROWSER_EXTENSION_TEMPLATES,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkExtension";
 import { buildPrefilledPairingLink } from "@t3tools/shared/forkPairingLink";
 import {
   CheckCircle2Icon,

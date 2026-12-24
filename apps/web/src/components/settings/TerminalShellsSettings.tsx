@@ -1,13 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import {
-  AuthSettingsWriteScope,
-  type EnvironmentId,
-  ProviderDriverKind,
-  type ServerSettings,
   TERMINAL_THREAD_INSTANCE_ID,
   type TerminalCustomShell,
   TerminalCustomShells,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkTerminalThreads";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { PlusIcon, Trash2Icon } from "lucide-react";

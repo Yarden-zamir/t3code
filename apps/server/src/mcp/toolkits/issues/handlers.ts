@@ -1,22 +1,20 @@
+import { ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  issueTrackerBindingScopes,
   IssueOperationError,
   threadIssueKeysEqual,
   type IssueDetail,
   type IssueRef,
-  type OrchestrationV2ThreadShell,
-  ProjectId,
-  type ThreadId,
-} from "@t3tools/contracts";
+  issueTrackerBindingScopes,
+} from "@t3tools/contracts/issue";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
 import * as IssueService from "../../../issue/IssueService.ts";
-import * as IssueTrackerConnections from "../../../issue/IssueTrackerConnections.ts";
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
 import * as ThreadIssueService from "../../../orchestration-v2/ThreadIssueService.ts";
-import * as ProjectService from "../../../project/ProjectService.ts";
+import { endedNote } from "../../../sourceControl/mergedListPage.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import {
@@ -30,6 +28,8 @@ import {
   IssueThreadRequiredError,
   type ListThreadIssuesResult,
 } from "./tools.ts";
+import * as IssueTrackerConnections from "../../../issue/IssueTrackerConnections.ts";
+import * as ProjectService from "../../../project/ProjectService.ts";
 
 /** A resolved reference, with the host the link stores and whether it may be written. */
 interface ResolvedTarget extends IssueRef {
@@ -247,6 +247,7 @@ const make = Effect.gen(function* () {
           ...(input.filters === undefined ? {} : { filters: input.filters }),
           ...(input.sort === undefined ? {} : { sort: input.sort }),
           ...(input.limit === undefined ? {} : { limit: input.limit }),
+          cutToLimit: true,
           ...(input.cursors === undefined ? {} : { cursors: input.cursors }),
         });
         return {
@@ -267,10 +268,26 @@ const make = Effect.gen(function* () {
             commentCount: entry.commentCount,
           })),
           nextCursors: result.nextCursors,
-          errors: result.errors.map((error) => ({
-            projectId: error.projectId,
-            message: error.message,
-          })),
+          errors: [
+            ...result.errors.map((error) => ({
+              projectId: error.projectId,
+              message: error.message,
+            })),
+            ...(result.ended ?? []).map(({ projectId, host, scope }) => ({
+              projectId,
+              message: endedNote({
+                name: scope,
+                rows: "issues",
+                cursorField: Object.keys(result.nextCursors).length === 0 ? null : "nextCursors",
+                searches:
+                  result.trackers.find((tracker) => tracker.host === host)?.capabilities?.search ===
+                  true,
+                query: input.query,
+                state: input.state,
+                limit: input.limit,
+              }),
+            })),
+          ],
         };
       }),
     ),

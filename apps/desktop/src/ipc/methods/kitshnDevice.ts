@@ -1,10 +1,11 @@
 import {
   DesktopKitshnDeviceRequestSchema,
   DesktopKitshnDeviceResponseSchema,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import { HttpClient, HttpClientRequest } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";

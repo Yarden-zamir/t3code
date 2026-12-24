@@ -2,7 +2,7 @@ import {
   type ClientSettings,
   type ClientSettingsPatch,
   DEFAULT_CLIENT_SETTINGS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 
 import { useClientSettings, updateClientSettings } from "../../hooks/useSettings";
 import { Switch } from "../ui/switch";

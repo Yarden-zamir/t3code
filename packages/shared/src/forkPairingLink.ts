@@ -1,4 +1,4 @@
-import { AuthGrantScope } from "@t3tools/contracts";
+import { AuthGrantScope } from "@t3tools/contracts/auth";
 import * as Schema from "effect/Schema";
 
 const isGrantScope = Schema.is(AuthGrantScope);

@@ -4,7 +4,8 @@
  * shell runs a program, so a short disconnect never ends a program. Limit: that program runs until
  * it ends, and drawer terminals stay. Revisit if such programs pile up or drafts get the drawer.
  */
-import { DEFAULT_TERMINAL_ID, ThreadId } from "@t3tools/contracts";
+import { DEFAULT_TERMINAL_ID } from "@t3tools/contracts/terminal";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

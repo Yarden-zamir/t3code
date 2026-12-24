@@ -1,4 +1,5 @@
-import type { EnvironmentId, ServerSettings, StorageCleanupReport } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerSettings, StorageCleanupReport } from "@t3tools/contracts/settings";
 
 import { msg } from "gt-react";
 

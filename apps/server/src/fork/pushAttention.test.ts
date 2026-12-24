@@ -1,4 +1,4 @@
-import type { TerminalSummary } from "@t3tools/contracts";
+import type { TerminalSummary } from "@t3tools/contracts/terminal";
 import { describe, expect, it } from "@effect/vitest";
 
 import {

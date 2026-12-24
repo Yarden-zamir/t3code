@@ -1,4 +1,5 @@
-import { type KeybindingRule, SIDEBAR_TAB_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts";
+import type { KeybindingRule } from "@t3tools/contracts/keybindings";
+import { SIDEBAR_TAB_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts/forkKeybindings";
 
 const SIDEBAR_KEYS = "sidebarFocus && !editableFocus";
 const TIMELINE_KEYS = "timelineFocus && !editableFocus";

@@ -1,4 +1,5 @@
-import type { ContextMenuItem, KeybindingCommand } from "@t3tools/contracts";
+import type { ContextMenuItem } from "@t3tools/contracts/ipc";
+import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
 import type { ReactNode } from "react";
 
 import { requestForkContextMenu } from "./forkContextMenu";

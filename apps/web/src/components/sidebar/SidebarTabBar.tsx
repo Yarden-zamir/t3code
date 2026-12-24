@@ -5,14 +5,14 @@
  */
 import {
   isKnownSidebarTabRule,
-  type KeybindingCommand,
-  SIDEBAR_TAB_JUMP_KEYBINDING_COMMANDS,
   type SidebarTab,
   type SidebarTabRule,
   type SidebarTabRuleField,
   type SidebarTabStoredRule,
   type SidebarTabs,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/sidebarTabs";
+import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
+import { SIDEBAR_TAB_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts/forkKeybindings";
 import { BanIcon, PlusIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 

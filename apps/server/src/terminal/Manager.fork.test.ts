@@ -4,11 +4,13 @@ import {
   DEFAULT_TERMINAL_ID,
   type TerminalAttachStreamEvent,
   type TerminalEvent,
-  type TerminalCustomShell,
   type TerminalOpenInput,
   type TerminalSummary,
+} from "@t3tools/contracts/terminal";
+import {
+  type TerminalCustomShell,
   TERMINAL_THREAD_ENV,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkTerminalThreads";
 import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
 import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 import * as Deferred from "effect/Deferred";

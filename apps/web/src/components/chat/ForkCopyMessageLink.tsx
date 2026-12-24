@@ -1,4 +1,5 @@
-import type { KeybindingCommand, ScopedThreadRef } from "@t3tools/contracts";
+import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { LinkIcon } from "lucide-react";
 

@@ -4,7 +4,7 @@
  * environment, and the machine map owns their sync: a change saves on the primary, then becomes
  * the shared value of the map (MM-411), which every machine applies.
  */
-import type { SidebarTab, SidebarTabRuleField, SidebarTabs } from "@t3tools/contracts";
+import type { SidebarTab, SidebarTabRuleField, SidebarTabs } from "@t3tools/contracts/sidebarTabs";
 import {
   forkEffectiveSnoozed,
   forkThreadWokeAt,

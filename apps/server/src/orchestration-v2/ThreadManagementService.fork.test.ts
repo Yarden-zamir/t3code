@@ -3,16 +3,18 @@ import {
   CommandId,
   EnvironmentId,
   MessageId,
-  type OrchestrationV2Command,
-  type OrchestrationV2Run,
-  type OrchestrationV2StoredEvent,
-  type OrchestrationV2ThreadProjection,
   ProjectId,
-  ProviderInstanceId,
   RunId,
-  TERMINAL_THREAD_INSTANCE_ID,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2Command,
+  OrchestrationV2Run,
+  OrchestrationV2StoredEvent,
+  OrchestrationV2ThreadProjection,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThreads";
 import * as Deferred from "effect/Deferred";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -99,6 +101,7 @@ it.effect("waitForThread can wait past an ended run for the thread's delegated w
           getThreadEventSequence: () => Effect.succeed(0),
           restartContinuationPending: () => Effect.succeed(false),
           delegatedTaskResultPending: () => Effect.succeed(false),
+          recoveredQuestionPending: () => Effect.succeed(false),
           streamStoredEventsFrom: (input) =>
             input?.eventType === "subagent.updated"
               ? Stream.fromEffect(Deferred.succeed(subscribed, undefined)).pipe(

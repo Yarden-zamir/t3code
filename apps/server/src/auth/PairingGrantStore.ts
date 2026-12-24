@@ -1,20 +1,18 @@
 import {
   AuthAdministrativeClientScopes,
   AuthStandardClientScopes,
+  mcpApprovalCode,
+  PAIRING_CODE_ALPHABET,
+  PAIRING_CODE_LENGTH,
+  parseMcpApprovalCode,
+  connectDeviceVerificationCode,
   type AuthClientMetadata,
   type AuthConnectDevice,
   type AuthEnvironmentScope,
   type AuthMcpClientAccess,
   type AuthPairingLink,
-  mcpApprovalCode,
-  PAIRING_CODE_ALPHABET,
-  PAIRING_CODE_LENGTH,
-  PAIRING_CREDENTIAL_PREFIX,
-  stripCredentialPrefix,
-  parseMcpApprovalCode,
   type ServerAuthBootstrapMethod,
-  connectDeviceVerificationCode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
 import {
   DESKTOP_BOOTSTRAP_TOKEN_WINDOW_MS,
   isValidDesktopBootstrapToken,
@@ -31,6 +29,10 @@ import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import {
+  PAIRING_CREDENTIAL_PREFIX,
+  stripCredentialPrefix,
+} from "@t3tools/contracts/forkCredentialPrefixes";
 
 import * as ServerConfig from "../config.ts";
 import * as AuthConnectDevices from "../persistence/AuthConnectDevices.ts";

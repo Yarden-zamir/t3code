@@ -5,14 +5,12 @@
  */
 import {
   DEFAULT_TERMINAL_ID,
-  type EnvironmentId,
-  isTerminalThread,
-  type OrchestrationV2ThreadShell,
-  type TerminalAttention,
   type TerminalMetadataStreamEvent,
   type TerminalSummary,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/terminal";
+import { type EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { isTerminalThread, type TerminalAttention } from "@t3tools/contracts/forkTerminalThreads";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import { type AgentAwarenessPhase, projectThreadAwarenessV2 } from "@t3tools/shared/agentAwareness";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as Effect from "effect/Effect";

@@ -1,6 +1,6 @@
 import "~/index.css";
 
-import type { ClientSettings } from "@t3tools/contracts";
+import type { ClientSettings } from "@t3tools/contracts/settings";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { createRef, type ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";

@@ -4,7 +4,7 @@ import { useMachineMapState } from "../../state/machineMap";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
 import { ForkSettingsSlot } from "./ForkSettingsSlot";
 import { BackgroundNetworkBlockedNotice } from "./BackgroundNetworkSettings";
-import type { MachineMapClientState } from "@t3tools/contracts";
+import type { MachineMapClientState } from "@t3tools/contracts/machineMapClient";
 
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSettingsScope } from "./SettingsScopeContext";

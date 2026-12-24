@@ -1,9 +1,11 @@
-import { ProjectId, ProviderInstanceId, type ServerSettings } from "@t3tools/contracts";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildProviderInstanceOverridePatch } from "./ProviderSettingsPanel.logic";
+import { buildProviderInstanceFieldOverridePatch } from "./ProviderSettingsPanel.logic";
 
-describe("buildProviderInstanceOverridePatch", () => {
+describe("buildProviderInstanceFieldOverridePatch", () => {
   const projectId = ProjectId.make("project-a");
   const instanceId = ProviderInstanceId.make("codex_work");
 
@@ -17,7 +19,7 @@ describe("buildProviderInstanceOverridePatch", () => {
     };
 
     expect(
-      buildProviderInstanceOverridePatch(
+      buildProviderInstanceFieldOverridePatch(
         settings,
         [projectId],
         instanceId,

@@ -1,11 +1,9 @@
+import type { ContextMenuItem, ContextMenuSource, LocalApi } from "@t3tools/contracts/ipc";
 import {
-  type ContextMenuItem,
-  type ContextMenuSource,
   type ForkKeybindingCommand,
-  type LocalApi,
-  type ScopedThreadRef,
   SIDEBAR_TAB_JUMP_KEYBINDING_COMMANDS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkKeybindings";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { THREAD_ACTION_KEYBINDINGS, type ThreadActionMenuId } from "../threadActionMenu.logic";

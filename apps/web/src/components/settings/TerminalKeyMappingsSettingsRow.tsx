@@ -1,9 +1,5 @@
-import {
-  type ClientSettings,
-  DEFAULT_CLIENT_SETTINGS,
-  MAX_TERMINAL_KEY_MAPPINGS,
-  TerminalKeyMapping,
-} from "@t3tools/contracts";
+import { type ClientSettings, DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { MAX_TERMINAL_KEY_MAPPINGS, TerminalKeyMapping } from "@t3tools/contracts/forkSettings";
 import {
   compileTerminalKeyMappings,
   ZLE_EDITOR_KEY_PRESET,

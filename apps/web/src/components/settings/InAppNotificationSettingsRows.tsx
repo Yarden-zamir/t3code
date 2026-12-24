@@ -1,9 +1,8 @@
+import { type ClientSettings, DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import {
-  type ClientSettings,
-  DEFAULT_CLIENT_SETTINGS,
   MAX_IN_APP_NOTIFICATION_SECONDS,
   MIN_IN_APP_NOTIFICATION_SECONDS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkSettings";
 
 import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
 import { Switch } from "../ui/switch";

@@ -1,5 +1,8 @@
 import "../ui/initI18n";
-import type { BrowserExtensionThreadCard, BrowserExtensionWatchRequest } from "@t3tools/contracts";
+import type {
+  BrowserExtensionThreadCard,
+  BrowserExtensionWatchRequest,
+} from "@t3tools/contracts/forkExtension";
 import { PortalContainerContext } from "@t3web/components/ui/portal-container";
 import { ChevronDownIcon, RefreshCwIcon, SettingsIcon, ZapIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";

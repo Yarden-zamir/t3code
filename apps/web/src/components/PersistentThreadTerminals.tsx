@@ -1,19 +1,14 @@
-import {
-  AuthTerminalOperateScope,
-  DEFAULT_TERMINAL_ID,
-  type EnvironmentId,
-  type ResolvedKeybindingsConfig,
-  type ScopedThreadRef,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { AuthTerminalOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { projectScriptCwd, projectScriptRuntimeEnv } from "@t3tools/shared/projectScripts";
 import { resolveTerminalSessionLabel } from "@t3tools/shared/terminalLabelsCopy";
 import { useMessages } from "gt-react";
 import { memo, Suspense, useEffect } from "react";
+import { DEFAULT_TERMINAL_ID } from "@t3tools/contracts/terminal";
 import { useComposerDraftStore } from "../composerDraftStore";
-import { useDraftTerminalShell } from "../forkDraftTerminalStore";
-import { useTerminalThreadShell } from "../hooks/useForkTerminalThreadShell";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { lazyPanel } from "../lib/lazyPanel";
 import type { TerminalContextSelection } from "../lib/terminalContext";
@@ -28,9 +23,11 @@ import { useProject, useThreadWorkspace } from "../state/entities";
 import { useEnvironmentScope } from "../state/session";
 import { useKnownTerminalSessions, useTerminalDrawerSessions } from "../state/terminalSessions";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
-import { useForkMoveTerminalToThread } from "./terminal/useForkMoveTerminalToThread";
 import { useThreadTerminalActions } from "./terminal/useThreadTerminalActions";
 import { resolveTerminalWorktreePath } from "./ChatView.logic";
+import { useDraftTerminalShell } from "../forkDraftTerminalStore";
+import { useTerminalThreadShell } from "../hooks/useForkTerminalThreadShell";
+import { useForkMoveTerminalToThread } from "./terminal/useForkMoveTerminalToThread";
 
 const ThreadTerminalDrawer = lazyPanel(() => import("./ThreadTerminalDrawer"));
 export const preloadThreadTerminalDrawer = ThreadTerminalDrawer.preload;

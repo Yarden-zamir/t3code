@@ -1,6 +1,6 @@
 import { assert, describe, it } from "vite-plus/test";
 
-import type { KeybindingShortcut, ResolvedKeybindingsConfig } from "@t3tools/contracts";
+import type { KeybindingShortcut, ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import {
   isTerminalAppShortcut,

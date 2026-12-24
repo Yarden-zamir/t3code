@@ -1,22 +1,22 @@
 import { useAtomValue } from "@effect/atom-react";
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { isTerminalThread, type ScopedThreadRef } from "@t3tools/contracts";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import {
   threadErrorText,
   type ThreadSyncError,
   visibilityParentKey,
 } from "@t3tools/client-runtime/state/threads";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Option from "effect/Option";
 import { Link, Navigate, useNavigate, useRouterState } from "@tanstack/react-router";
 import { T, useMessages } from "gt-react";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useEffect, useState, lazy, Suspense } from "react";
+import { isTerminalThread } from "@t3tools/contracts/forkTerminalThreads";
 
 import ChatView from "./ChatView";
 import { PoppedOutThreadState } from "./ThreadPopoutHost";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";
 import { BackgroundThreadContext, HiddenThreadContext } from "./chat/backgroundThread";
-import { leaveMissingRoute, useSettleNavigationTraverse } from "../forkNavigationHistory";
 import { Button } from "./ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
 import { SidebarInset } from "./ui/sidebar";
@@ -36,6 +36,7 @@ import {
   type ThreadRouteRenderState,
   type ThreadRouteTarget,
 } from "../threadRoutes";
+import { leaveMissingRoute, useSettleNavigationTraverse } from "../forkNavigationHistory";
 
 const ForkTerminalThreadScreen = lazy(() =>
   import("./ForkTerminalThreadScreen").then((module) => ({
@@ -267,7 +268,7 @@ export function ThreadRouteView({
         />
       );
     }
-  } else if (renderState === "unreachable") {
+  } else if (renderState === "unreachable" || (offShellBlocked && environmentUnreachable)) {
     view = <UnreachableEnvironmentState />;
   } else if (hiddenByTagFilter) {
     redirect = <Navigate to="/" replace />;

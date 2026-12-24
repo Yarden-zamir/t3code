@@ -1,15 +1,16 @@
-import { ClientSettingsSchema, ProjectScript } from "@t3tools/contracts";
+import { ClientSettingsSchema } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { ProjectScript } from "@t3tools/contracts/project";
 
 import { applyLanguage } from "../../i18n/messages.ts";
 import * as DesktopClientSettings from "../../settings/DesktopClientSettings.ts";
 import * as DesktopSnapShot from "../../snapShot/DesktopSnapShot.ts";
-import * as DesktopAppToggle from "../../window/DesktopAppToggle.ts";
-import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
+import * as DesktopAppToggle from "../../window/DesktopAppToggle.ts";
+import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 
 export const getClientSettings = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.GET_CLIENT_SETTINGS_CHANNEL,

@@ -1,8 +1,5 @@
-import {
-  ContextHandoffId,
-  type OrchestrationV2ContextTransfer,
-  ThreadId,
-} from "@t3tools/contracts";
+import { ContextHandoffId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ContextTransfer } from "@t3tools/contracts/orchestrationV2";
 import { describe, expect, it } from "vite-plus/test";
 import { forkSummaryOmittedItems } from "./sideThread.ts";
 

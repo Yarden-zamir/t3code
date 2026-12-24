@@ -1,6 +1,6 @@
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { useNavigation } from "@react-navigation/native";
-import { type EnvironmentId, MessageId, type RunId } from "@t3tools/contracts";
+import { type EnvironmentId, MessageId, type RunId } from "@t3tools/contracts/baseSchemas";
 import {
   isLinkedMessage,
   linkedMessageLoadId,

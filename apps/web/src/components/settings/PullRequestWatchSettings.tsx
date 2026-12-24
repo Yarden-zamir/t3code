@@ -1,8 +1,6 @@
 import { useRef } from "react";
-import type {
-  PullRequestAuthorAssociation,
-  PullRequestWatchRemarkFilter,
-} from "@t3tools/contracts";
+import type { PullRequestAuthorAssociation } from "@t3tools/contracts/pullRequest";
+import type { PullRequestWatchRemarkFilter } from "@t3tools/contracts/forkSettings";
 
 import { Input } from "../ui/input";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";

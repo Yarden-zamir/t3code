@@ -9,7 +9,7 @@ import {
   type TerminalAttention,
   type TerminalShellState,
   terminalCommandTitle,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkTerminalThreads";
 
 import type { ShellItem } from "./shellMarks.ts";
 

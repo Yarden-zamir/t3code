@@ -1,4 +1,4 @@
-import type { BrowserExtensionMatchQuery } from "@t3tools/contracts";
+import type { BrowserExtensionMatchQuery } from "@t3tools/contracts/forkExtension";
 import type { ContextualAskAction, ListSurfaceItem, PageDetailContext } from "./types";
 
 const REPO_SEGMENT = "[A-Za-z0-9_.-]+";

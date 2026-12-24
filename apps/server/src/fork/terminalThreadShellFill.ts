@@ -1,13 +1,15 @@
 import {
   DEFAULT_TERMINAL_ID,
-  isTerminalThread,
   type TerminalAttachInput,
   type TerminalAttachStreamEvent,
   type TerminalError,
+} from "@t3tools/contracts/terminal";
+import {
+  isTerminalThread,
   terminalThreadShell,
   TerminalThreadsOffError,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkTerminalThreads";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { terminalThreadLaunch } from "@t3tools/shared/terminalThreadLaunch";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

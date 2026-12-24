@@ -1,10 +1,6 @@
-import {
-  CommandId,
-  type ForkRecreateThreadWorktreeInput,
-  MessageId,
-  WorktreeMcpFailure,
-  type WorktreeMcpHandoffResult,
-} from "@t3tools/contracts";
+import { CommandId, MessageId } from "@t3tools/contracts/baseSchemas";
+import type { ForkRecreateThreadWorktreeInput } from "@t3tools/contracts/forkWorktreeRecreate";
+import { WorktreeMcpFailure, type WorktreeMcpHandoffResult } from "@t3tools/contracts/worktreeMcp";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";

@@ -1,13 +1,13 @@
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import {
-  AuthSettingsWriteScope,
   BROWSER_EXTENSION_MAX_CARDS_MAX,
   BROWSER_EXTENSION_MAX_CARDS_MIN,
   type BrowserExtensionClientRecord,
   type BrowserExtensionOpenTarget,
   type BrowserExtensionSettingsPatch,
   DEFAULT_BROWSER_EXTENSION_TEMPLATES,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkExtension";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT } from "gt-react";
 import { ChevronRightIcon, PuzzleIcon, RotateCcwIcon } from "lucide-react";
 import { useState } from "react";

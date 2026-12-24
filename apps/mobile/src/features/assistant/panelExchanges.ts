@@ -1,4 +1,5 @@
-import type { MessageId, OrchestrationV2Run, RunId } from "@t3tools/contracts";
+import type { MessageId, RunId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
 
 /**
  * Fork: the messages the assistant panel sent to one thread, each with the replies of its run.

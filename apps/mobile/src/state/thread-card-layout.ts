@@ -1,10 +1,10 @@
 import {
   knownSlotLayout,
   MOBILE_THREAD_CARD_ELEMENTS,
-  type EnvironmentId,
   type MobileThreadCardLayout,
-  type ServerConfig,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/slotLayout";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerConfig } from "@t3tools/contracts/server";
 
 /**
  * The mobile card layout from the first environment that has one. The setting

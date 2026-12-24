@@ -1,10 +1,7 @@
 import { useNavigation } from "@react-navigation/native";
 import { terminalThreadWorkspace } from "@t3tools/client-runtime/state/fork-terminal-thread-creation";
-import {
-  AuthOrchestrationOperateScope,
-  AuthTerminalOperateScope,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, AuthTerminalOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { View } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
 

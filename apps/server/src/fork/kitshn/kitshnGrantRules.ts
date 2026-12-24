@@ -6,9 +6,8 @@ import {
   AuthAccessWriteScope,
   type AuthEnvironmentScope,
   AuthRelayWriteScope,
-  MACHINE_LEVEL_SCOPES,
-  T3_CARD_CAPABILITY,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import { MACHINE_LEVEL_SCOPES, T3_CARD_CAPABILITY } from "@t3tools/contracts/machineMap";
 
 import type { Level } from "./KitshnConnection.ts";
 

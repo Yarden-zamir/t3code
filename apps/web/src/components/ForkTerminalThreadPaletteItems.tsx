@@ -1,6 +1,8 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
-import { type EnvironmentId, isTerminalThread, type ScopedProjectRef } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isTerminalThread } from "@t3tools/contracts/forkTerminalThreads";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import { SquareTerminalIcon } from "lucide-react";
 
 import { useHandleNewThread } from "../hooks/useHandleNewThread";

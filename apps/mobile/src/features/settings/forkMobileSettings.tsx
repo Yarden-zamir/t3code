@@ -1,8 +1,6 @@
-import {
-  AuthSettingsWriteScope,
-  type MobileNewThreadProject,
-  type ServerSettingsPatch,
-} from "@t3tools/contracts";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { MobileNewThreadProject } from "@t3tools/contracts/forkSettings";
+import type { ServerSettingsPatch } from "@t3tools/contracts/settings";
 import { type ComponentProps, useRef, useState } from "react";
 
 import { serverEnvironment } from "../../state/server";

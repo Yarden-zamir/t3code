@@ -3,45 +3,34 @@ import {
   type SubagentWorkflowGroup,
   type RuntimeSubagent,
 } from "@t3tools/client-runtime/state/subagentRuntime";
-
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
-
-import type { ProviderDriverKind, ProviderInstanceId, ServerProvider } from "@t3tools/contracts";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
-
 import { ChevronDownIcon, SquareIcon } from "lucide-react";
-
 import { useState, type ReactNode } from "react";
 
 import { AgentElapsed, WorkflowMemberElapsed } from "./AgentElapsed";
 import { SubagentTooltipContent } from "./SubagentTooltipContent";
-
 import {
+  ThreadHoverCardPopup,
   ThreadHoverCardAction,
   ThreadHoverCardActions,
-  ThreadHoverCardPopup,
 } from "../ThreadHoverCard";
-
 import { ThreadRelationshipIcon } from "./ThreadRelationshipIcon";
-
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { cn } from "../../lib/utils";
 import { textDirection } from "~/textDirection";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
-
 import { CollapsibleSectionHeader, SectionHeaderStatus } from "../ui/collapsible-section-header";
-
-import { PreviewCard, PreviewCardTrigger } from "../ui/preview-card";
-
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-
 import { Spinner } from "../ui/spinner";
-
 import {
   THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS,
   THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS,
 } from "./threadDetailsPanelStyles";
+import { PreviewCard, PreviewCardTrigger } from "../ui/preview-card";
 
 export function phaseElapsed(phase: SubagentWorkflowGroup["phases"][number]) {
   const instants = (key: "startedAt" | "completedAt") =>

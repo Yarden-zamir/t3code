@@ -8,14 +8,14 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import {
-  type ServerSettings,
   TERMINAL_SHELL_NAMES,
   TERMINAL_THREAD_INSTANCE_ID,
   type TerminalCustomShell,
   TerminalCustomShells,
   type TerminalShellName,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkTerminalThreads";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 import * as Effect from "effect/Effect";

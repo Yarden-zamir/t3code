@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
-import { ProviderInstanceId, TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThreads";
 import * as Effect from "effect/Effect";
 
 import { machineRequestNamespace } from "./machineAccess.ts";

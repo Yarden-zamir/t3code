@@ -1,12 +1,10 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import {
-  type BackgroundNetworkOverrides,
-  EnvironmentId,
-  type ManagedPolicyDocument,
-  ServerSettings as ServerSettingsSchema,
-} from "@t3tools/contracts";
+import type { BackgroundNetworkOverrides } from "@t3tools/contracts/forkSettings";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
+import { ServerSettings as ServerSettingsSchema } from "@t3tools/contracts/settings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";

@@ -1,4 +1,4 @@
-import { DEFAULT_TERMINAL_ID, type TerminalOpenInput } from "@t3tools/contracts";
+import { DEFAULT_TERMINAL_ID, type TerminalOpenInput } from "@t3tools/contracts/terminal";
 import { terminalThreadLaunch } from "@t3tools/shared/terminalThreadLaunch";
 
 /**

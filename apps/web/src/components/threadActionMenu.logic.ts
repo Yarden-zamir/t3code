@@ -1,7 +1,9 @@
-import type { ContextMenuItem, KeybindingCommand, ThreadGroup } from "@t3tools/contracts";
-import { TERMINAL_PROGRAM_ARCHIVE_BLOCK_MESSAGE } from "@t3tools/client-runtime/state/fork-terminal-threads";
+import type { ContextMenuItem } from "@t3tools/contracts/ipc";
+import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { mSource, msg } from "gt-react";
+import { TERMINAL_PROGRAM_ARCHIVE_BLOCK_MESSAGE } from "@t3tools/client-runtime/state/fork-terminal-threads";
 
 import type { MessageResolver } from "../i18n/messages";
 

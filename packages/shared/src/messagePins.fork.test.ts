@@ -1,12 +1,10 @@
 import {
   MESSAGE_PIN_EXCERPT_MAX,
   MESSAGE_PINS_MAX,
-  EnvironmentId,
-  MessageId,
-  ThreadId,
   type MessagePin,
   type PinnedMessages,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkSettings";
+import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
 import { serializeAssistantCitation } from "./assistantCitations.ts";

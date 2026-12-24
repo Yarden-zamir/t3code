@@ -6,15 +6,11 @@
  */
 import { useAtomValue } from "@effect/atom-react";
 import { createEnvironmentRpcSubscriptionAtomFamily } from "@t3tools/client-runtime/state/runtime";
-import {
-  type EnvironmentId,
-  type ForkLocalListener,
-  type ProjectId,
-  type ScopedThreadRef,
-  type ThreadId,
-  WS_METHODS,
-} from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ForkLocalListener } from "@t3tools/contracts/forkPreview";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import * as Atom from "effect/reactivity/Atom";
 
 import { resolveDiscoveredServerUrl } from "~/browser/browserTargetResolver";
 import { connectionAtomRuntime } from "~/connection/runtime";

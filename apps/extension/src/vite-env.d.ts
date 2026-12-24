@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import type { DesktopBridge } from "@t3tools/contracts";
+import type { DesktopBridge } from "@t3tools/contracts/ipc";
 
 declare module "*.css?inline" {
   const css: string;

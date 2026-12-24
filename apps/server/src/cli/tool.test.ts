@@ -9,8 +9,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-import { Tool } from "effect/ai";
-import { GlobalFlag } from "effect/cli";
+import * as Tool from "effect/ai/Tool";
+import * as GlobalFlag from "effect/cli/GlobalFlag";
 
 import { McpToolkits } from "../mcp/toolkits/registry.ts";
 import { resolveCliAuthConfig } from "./config.ts";

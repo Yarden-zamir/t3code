@@ -1,4 +1,4 @@
-import type { ClientSettings } from "@t3tools/contracts";
+import type { ClientSettings } from "@t3tools/contracts/settings";
 import * as Schema from "effect/Schema";
 
 import { isMacPlatform } from "../lib/utils";

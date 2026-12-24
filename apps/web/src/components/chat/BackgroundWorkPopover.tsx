@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { OrchestrationV2TurnItem, ScopedThreadRef } from "@t3tools/contracts";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";

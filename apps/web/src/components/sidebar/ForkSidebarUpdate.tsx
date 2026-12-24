@@ -2,7 +2,8 @@
  * Fork parts of the sidebar update button (`SidebarUpdatePill.tsx`): the fork changelog in the
  * update popover, the idle install prompt and the newer-update check before install.
  */
-import type { ClientSettings, DesktopUpdateState } from "@t3tools/contracts";
+import type { ClientSettings } from "@t3tools/contracts/settings";
+import type { DesktopUpdateState } from "@t3tools/contracts/ipc";
 import { useState } from "react";
 
 import { useClientSettings } from "../../hooks/useSettings";

@@ -1,8 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { MobileNewThreadProject } from "@t3tools/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
+import type { MobileNewThreadProject } from "@t3tools/contracts/forkSettings";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
 import { environmentServerConfigsAtom } from "../../state/server";

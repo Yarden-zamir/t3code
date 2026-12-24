@@ -1,20 +1,22 @@
+import type {
+  BrowserExtensionCardIssue,
+  BrowserExtensionCardPullRequest,
+  BrowserExtensionEnvironmentInfo,
+  BrowserExtensionMatchQuery,
+  BrowserExtensionMatchReason,
+  BrowserExtensionThreadCard,
+  BrowserExtensionThreadStatus,
+  BrowserExtensionWatchTarget,
+} from "@t3tools/contracts/forkExtension";
 import {
-  type BrowserExtensionCardIssue,
-  type BrowserExtensionCardPullRequest,
-  type BrowserExtensionEnvironmentInfo,
-  type BrowserExtensionMatchQuery,
-  type BrowserExtensionMatchReason,
-  type BrowserExtensionThreadCard,
-  type BrowserExtensionThreadStatus,
-  type BrowserExtensionWatchTarget,
   isDelegatedAppThread,
   isListedThreadLineage,
-  type OrchestrationProjectShell,
   type OrchestrationV2ThreadShell,
-  type ProjectId,
-  type ProviderInstanceId,
-  type RepositoryIdentity,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { RepositoryIdentity } from "@t3tools/contracts/environment";
 import { threadPullRequestsOf } from "../../sourceControl/threadPullRequests.ts";
 import * as DateTime from "effect/DateTime";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";

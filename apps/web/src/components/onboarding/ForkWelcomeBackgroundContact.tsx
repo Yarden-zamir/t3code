@@ -1,10 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  AuthSettingsWriteScope,
-  backgroundNetworkPolicyBlock,
-  isManagedSettingPath,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import { backgroundNetworkPolicyBlock } from "@t3tools/contracts/forkSettings";
+import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { backgroundNetworkControlSettings } from "@t3tools/client-runtime/fork/backgroundNetwork";
 import { T, useGT } from "gt-react";
 import type { ComponentType } from "react";

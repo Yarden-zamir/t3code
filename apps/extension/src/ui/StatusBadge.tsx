@@ -3,7 +3,7 @@ import type {
   BrowserExtensionOpenTarget,
   BrowserExtensionThreadCard,
   BrowserExtensionWatchRequest,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/forkExtension";
 import { AppIcon } from "@t3web/components/AppIcon";
 import { Popover, PopoverPopup, PopoverTrigger } from "@t3web/components/ui/popover";
 import { EyeIcon, ZapIcon } from "lucide-react";

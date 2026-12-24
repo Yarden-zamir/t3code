@@ -1,4 +1,3 @@
-import { SquareTerminalIcon } from "lucide-react";
 import { type CSSProperties, memo } from "react";
 
 import {
@@ -9,7 +8,9 @@ import {
   providerInstanceTabMetrics,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 
-import { ProviderDriverKind, type ProviderInstanceCustomIcon } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { SquareTerminalIcon } from "lucide-react";
+import type { ProviderInstanceCustomIcon } from "@t3tools/contracts/projectIcon";
 import {
   AnthropicIcon,
   AntigravityIcon,
@@ -23,12 +24,12 @@ import {
 import { cn } from "~/lib/utils";
 import { providerClients } from "../settings/providerDriverMeta";
 import { ProviderPackageIcon } from "./ProviderPackageIcon";
-import { ForkProviderCustomIcon } from "./ForkProviderCustomIcon";
 import {
   AcpRegistryAgentIcon,
   officialAcpRegistryIconUrlForAgentId,
   resolveOfficialAcpRegistryIconUrl,
 } from "../settings/AcpRegistryIcon";
+import { ForkProviderCustomIcon } from "./ForkProviderCustomIcon";
 
 const PROVIDER_ICON_BY_PROVIDER: Partial<Record<ProviderDriverKind, Icon>> = {
   [ProviderDriverKind.make("codex")]: OpenAI,

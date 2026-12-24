@@ -5,10 +5,8 @@
  * If upstream T3 Code ships sidebar filters, drop this fork version and use theirs.
  */
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
-import {
-  repositoryOwnerOf,
-  type SidebarFilterField as StoredFilterField,
-} from "@t3tools/contracts";
+import { repositoryOwnerOf } from "@t3tools/contracts/environment";
+import type { SidebarFilterField as StoredFilterField } from "@t3tools/contracts/forkSettings";
 
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import type { SidebarThreadSummary } from "../../types";

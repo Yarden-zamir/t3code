@@ -1,6 +1,7 @@
 /** Fork: the desktop app's machines from its kitshn device token (K-1617), as pure decisions. */
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
-import type { ClientMachine, EnvironmentId } from "@t3tools/contracts";
+import type { ClientMachine } from "@t3tools/contracts/machineMap";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 export interface SavedEnvironment {
   readonly environmentId: EnvironmentId;
