@@ -39,7 +39,6 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       MAC_JOB: Desktop macOS arm64
-      KITSHN_JOB: Mac app through kitshn
       # The macOS publish step of fork-release.yml uploads this manifest with the dmg and zip.
       MAC_MANIFEST: nightly-mac.yml
     steps:
