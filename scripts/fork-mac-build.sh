@@ -35,7 +35,17 @@ sdk="$(xcrun --show-sdk-version 2>/dev/null || true)"
 [[ -n "${CSC_LINK:-}" && -n "${CSC_KEY_PASSWORD:-}" ]] || unfit "the signing certificate is missing"
 
 work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+# electron-builder leaves a keychain of its own at the top of the user's search list.
+keychains=()
+while IFS= read -r line; do
+  line="${line#*\"}"
+  keychains+=("${line%\"}")
+done < <(security list-keychains -d user)
+cleanup() {
+  rm -rf "$work"
+  ((${#keychains[@]} == 0)) || security list-keychains -d user -s "${keychains[@]}"
+}
+trap cleanup EXIT
 # electron-builder signs only with a certificate that this Mac trusts.
 /usr/bin/openssl pkcs12 -in <(printf '%s' "$CSC_LINK" | base64 --decode) -nokeys -clcerts \
   -passin env:CSC_KEY_PASSWORD -out "$work/fork.pem" 2>/dev/null || unfit "the signing certificate does not open"
