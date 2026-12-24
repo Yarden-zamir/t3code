@@ -3,7 +3,7 @@ import {
   providerRuntimeModeLimitMessage,
 } from "@t3tools/client-runtime/contract-labels";
 import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
-import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { ProviderRuntimeModeLimit } from "@t3tools/contracts/server";
 import { mSource, msg } from "gt-react-native";
 

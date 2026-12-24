@@ -28,6 +28,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
+import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import {
@@ -126,6 +127,9 @@ const layerDependencies = Layer.mergeAll(
   Layer.mock(RemoteDelegation.RemoteDelegation)({}),
   Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
   ServerSettings.layerTest(),
+  ServerConfig.layerTest(process.cwd(), { prefix: "t3-orchestrator-mcp-fork-" }).pipe(
+    Layer.provide(NodeServices.layer),
+  ),
 );
 
 const layerOrchestratorService = OrchestratorMcpService.layer.pipe(

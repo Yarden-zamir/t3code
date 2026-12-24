@@ -466,6 +466,8 @@ export const PullRequestConversationFieldsCommentsNodesIssueComment = Schema.Str
   id: Shared.ID,
   /** The actor who authored the comment. */
   author: Schema.NullOr(ConversationCommentAuthorActor),
+  /** Author's association with the subject of the comment. */
+  authorAssociation: GraphQL.enumLiterals(Shared.CommentAuthorAssociation.literals),
   /** The body as Markdown. */
   body: Schema.String,
   /** Identifies the date and time when the object was created. */
@@ -1022,7 +1024,7 @@ export const PullRequestConversation = GraphQL.query("PullRequestConversation", 
       { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){pullRequest(number:$", "number", "){...", "PullRequestConversationFields", " reviews(first:100 after:$", "reviewsAfter", ")@include(if:$", "withReviews", "){pageInfo{hasNextPage endCursor}nodes{id author{__typename login}authorAssociation body state isMinimized submittedAt lastEditedAt url}}}}"] }
     ],
     fragments: [
-      { name: "PullRequestConversationFields", body: ["on PullRequest{comments(first:100 after:$", "commentsAfter", ")@include(if:$", "withComments", "){pageInfo{hasNextPage endCursor}nodes{id author{__typename login}body createdAt lastEditedAt url isMinimized}}reviewThreads(first:100 after:$", "threadsAfter", ")@include(if:$", "withThreads", "){...ConversationThreads}reviewDismissals:timelineItems(itemTypes:[REVIEW_DISMISSED_EVENT]first:100 after:$", "dismissalsAfter", ")@include(if:$", "withDismissals", "){pageInfo{hasNextPage endCursor}nodes{__typename...on ReviewDismissedEvent{dismissalMessage review{id}}}}}"] },
+      { name: "PullRequestConversationFields", body: ["on PullRequest{comments(first:100 after:$", "commentsAfter", ")@include(if:$", "withComments", "){pageInfo{hasNextPage endCursor}nodes{id author{__typename login}authorAssociation body createdAt lastEditedAt url isMinimized}}reviewThreads(first:100 after:$", "threadsAfter", ")@include(if:$", "withThreads", "){...ConversationThreads}reviewDismissals:timelineItems(itemTypes:[REVIEW_DISMISSED_EVENT]first:100 after:$", "dismissalsAfter", ")@include(if:$", "withDismissals", "){pageInfo{hasNextPage endCursor}nodes{__typename...on ReviewDismissedEvent{dismissalMessage review{id}}}}}"] },
       { name: "ConversationThreads", body: ["on PullRequestReviewThreadConnection{pageInfo{hasNextPage endCursor}nodes{id isResolved isOutdated path line diffSide comments(first:10){totalCount pageInfo{hasNextPage endCursor}nodes{...ConversationComment}}}}"] },
       { name: "ConversationComment", body: ["on PullRequestReviewComment{id author{__typename login}authorAssociation body createdAt lastEditedAt url isMinimized}"] }
     ]
@@ -1115,7 +1117,7 @@ export const PullRequestConversationLegacy = GraphQL.query("PullRequestConversat
       { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){pullRequest(number:$", "number", "){...", "PullRequestConversationFields", " reviews(first:100 after:$", "reviewsAfter", ")@include(if:$", "withReviews", "){pageInfo{hasNextPage endCursor}nodes{id author{__typename login}authorAssociation body state submittedAt lastEditedAt url}}}}"] }
     ],
     fragments: [
-      { name: "PullRequestConversationFields", body: ["on PullRequest{comments(first:100 after:$", "commentsAfter", ")@include(if:$", "withComments", "){pageInfo{hasNextPage endCursor}nodes{id author{__typename login}body createdAt lastEditedAt url isMinimized}}reviewThreads(first:100 after:$", "threadsAfter", ")@include(if:$", "withThreads", "){...ConversationThreads}reviewDismissals:timelineItems(itemTypes:[REVIEW_DISMISSED_EVENT]first:100 after:$", "dismissalsAfter", ")@include(if:$", "withDismissals", "){pageInfo{hasNextPage endCursor}nodes{__typename...on ReviewDismissedEvent{dismissalMessage review{id}}}}}"] },
+      { name: "PullRequestConversationFields", body: ["on PullRequest{comments(first:100 after:$", "commentsAfter", ")@include(if:$", "withComments", "){pageInfo{hasNextPage endCursor}nodes{id author{__typename login}authorAssociation body createdAt lastEditedAt url isMinimized}}reviewThreads(first:100 after:$", "threadsAfter", ")@include(if:$", "withThreads", "){...ConversationThreads}reviewDismissals:timelineItems(itemTypes:[REVIEW_DISMISSED_EVENT]first:100 after:$", "dismissalsAfter", ")@include(if:$", "withDismissals", "){pageInfo{hasNextPage endCursor}nodes{__typename...on ReviewDismissedEvent{dismissalMessage review{id}}}}}"] },
       { name: "ConversationThreads", body: ["on PullRequestReviewThreadConnection{pageInfo{hasNextPage endCursor}nodes{id isResolved isOutdated path line diffSide comments(first:10){totalCount pageInfo{hasNextPage endCursor}nodes{...ConversationComment}}}}"] },
       { name: "ConversationComment", body: ["on PullRequestReviewComment{id author{__typename login}authorAssociation body createdAt lastEditedAt url isMinimized}"] }
     ]

@@ -426,6 +426,7 @@ fragment PullRequestConversationFields on PullRequest {
       author {
         login
       }
+      authorAssociation
       body
       createdAt
       lastEditedAt

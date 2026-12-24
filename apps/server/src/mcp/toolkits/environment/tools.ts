@@ -7,12 +7,12 @@ import {
 } from "@t3tools/contracts/orchestratorMcp";
 import { HostPressureLevel } from "@t3tools/contracts/resourceTelemetry";
 import {
-  McpServerOAuth,
   BackgroundActivityProfile,
   BackgroundActivityProfileSelection,
   ServerSettings,
   ServerSettingsPatch,
 } from "@t3tools/contracts/settings";
+import { McpServerOAuth } from "@t3tools/contracts/agentTools";
 import * as Schema from "effect/Schema";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";

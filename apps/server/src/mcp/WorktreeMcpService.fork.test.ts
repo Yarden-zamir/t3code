@@ -161,29 +161,13 @@ describe("a thread whose worktree folder is gone", () => {
   it.effect("moves to a new worktree only while Restore worktrees on resume is on", () =>
     Effect.gen(function* () {
       const on = makeHarness({ restore: true, worktreePath: gone });
-      yield* handoffFor(
-        leadScope,
-        {
-          threadId: child,
-          branch: "feature/moved",
-          continuationPrompt: "Finish it.",
-        },
-        null,
-      ).pipe(Effect.provide(on.layer));
+      yield* handoffFor(leadScope, { threadId: child, branch: "feature/moved" }, null).pipe(
+        Effect.provide(on.layer),
+      );
       expect(on.dispatch).toHaveBeenCalledWith(
         expect.objectContaining({ threadId: child, expectedWorktreePath: gone }),
       );
-      // Sent once, by the lead, so the lead's task binds and the lead gets the result.
-      expect(on.sendToThread).toHaveBeenCalledTimes(1);
-      expect(on.sendToThread).toHaveBeenCalledWith(
-        expect.objectContaining({
-          threadId: child,
-          text: "Finish it.",
-          createdBy: "agent",
-          creationSource: "mcp",
-          senderThreadId: lead,
-        }),
-      );
+      expect(on.sendToThread).not.toHaveBeenCalled();
 
       const off = makeHarness({ restore: false, worktreePath: gone });
       const exit = yield* handoffFor(

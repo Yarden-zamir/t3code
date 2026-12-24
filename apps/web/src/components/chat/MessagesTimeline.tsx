@@ -1003,8 +1003,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     historyLoading: citationRequest !== null && citationHistory._tag === "loading",
     historyControls,
     foldInput: { timelineEntries, latestRun, runningRunId, isWorking, runlessWorkActive },
-    expandRun: (runId) =>
-      setExpandedRunIds((current) => (current.has(runId) ? current : new Set(current).add(runId))),
+    expandRun: (runId) => setRunFolds((folds) => expandRunFold(folds, runId)),
     expandAttempt: (attemptId) =>
       setExpandedAttemptIds((current) =>
         current.has(attemptId) ? current : new Set(current).add(attemptId),

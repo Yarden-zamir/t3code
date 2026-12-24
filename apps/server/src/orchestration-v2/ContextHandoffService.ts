@@ -255,56 +255,53 @@ export const readForkHistoryItems = Effect.fn(
  * chain started from, which their rows do not show. Each stored digest never changes. One walk
  * reads each thread once and stops at a `/clear`, which also retires the digests before it.
  */
-export const readForkHistory = Effect.fn("orchestrationV2.contextHandoff.readForkHistory")(
-  function* (
-    projectionStore: ForkHistoryStore,
-    source: ForkHistorySource,
-    throughRun: Pick<OrchestrationV2Run, "ordinal">,
-    fork: OrchestrationV2AppThread,
-  ) {
-    const segments: Array<ReadonlyArray<HandoffHistoryItem>> = [];
-    const digests: Array<ReadonlyArray<string>> = [];
-    const seen = new Set([fork.id]);
-    let current = source;
-    let through = throughRun;
-    let child = fork;
-    while (!seen.has(current.thread.id)) {
-      seen.add(current.thread.id);
-      const own = yield* readOwnHistoryItems(projectionStore, current, through, child);
-      segments.unshift(own.items);
-      if (own.cleared) break;
-      // Only a thread that started as a side chat has a digest to carry.
-      if (current.thread.lineage.sideChat !== undefined) {
-        const threadId = current.thread.id;
-        const { contextHandoffs } = yield* projectionStore.getThreadRecords(threadId, [
-          "contextHandoffs",
-        ]);
-        const started = contextHandoffs.find(
-          (handoff) =>
-            handoff.threadId === threadId &&
-            handoff.status === "ready" &&
-            isSideChatContextHandoff(handoff),
-        );
-        if (started !== undefined)
-          digests.unshift(sideChatOwnDigestLines(started.summaryText ?? ""));
-      }
-      const forkedFrom = current.thread.forkedFrom;
-      if (forkedFrom?.type !== "run" || seen.has(forkedFrom.threadId)) break;
-      const parent = yield* projectionStore
-        .getThreadRecords(forkedFrom.threadId, ["runs", "attempts"], {
-          throughRunId: forkedFrom.runId,
-          supersededAttemptsOnly: true,
-        })
-        .pipe(Effect.catchTags({ ProjectionStoreThreadNotFoundError: () => Effect.succeed(null) }));
-      const forkRun = parent?.runs.find((run) => run.id === forkedFrom.runId);
-      if (parent === null || forkRun === undefined) break;
-      child = current.thread;
-      current = parent;
-      through = forkRun;
+const readForkHistory = Effect.fn("orchestrationV2.contextHandoff.readForkHistory")(function* (
+  projectionStore: ForkHistoryStore,
+  source: ForkHistorySource,
+  throughRun: Pick<OrchestrationV2Run, "ordinal">,
+  fork: OrchestrationV2AppThread,
+) {
+  const segments: Array<ReadonlyArray<HandoffHistoryItem>> = [];
+  const digests: Array<ReadonlyArray<string>> = [];
+  const seen = new Set([fork.id]);
+  let current = source;
+  let through = throughRun;
+  let child = fork;
+  while (!seen.has(current.thread.id)) {
+    seen.add(current.thread.id);
+    const own = yield* readOwnHistoryItems(projectionStore, current, through, child);
+    segments.unshift(own.items);
+    if (own.cleared) break;
+    // Only a thread that started as a side chat has a digest to carry.
+    if (current.thread.lineage.sideChat !== undefined) {
+      const threadId = current.thread.id;
+      const { contextHandoffs } = yield* projectionStore.getThreadRecords(threadId, [
+        "contextHandoffs",
+      ]);
+      const started = contextHandoffs.find(
+        (handoff) =>
+          handoff.threadId === threadId &&
+          handoff.status === "ready" &&
+          isSideChatContextHandoff(handoff),
+      );
+      if (started !== undefined) digests.unshift(sideChatOwnDigestLines(started.summaryText ?? ""));
     }
-    return { items: segments.flat(), sideChatDigests: digests.flat() };
-  },
-);
+    const forkedFrom = current.thread.forkedFrom;
+    if (forkedFrom?.type !== "run" || seen.has(forkedFrom.threadId)) break;
+    const parent = yield* projectionStore
+      .getThreadRecords(forkedFrom.threadId, ["runs", "attempts"], {
+        throughRunId: forkedFrom.runId,
+        supersededAttemptsOnly: true,
+      })
+      .pipe(Effect.catchTags({ ProjectionStoreThreadNotFoundError: () => Effect.succeed(null) }));
+    const forkRun = parent?.runs.find((run) => run.id === forkedFrom.runId);
+    if (parent === null || forkRun === undefined) break;
+    child = current.thread;
+    current = parent;
+    through = forkRun;
+  }
+  return { items: segments.flat(), sideChatDigests: digests.flat() };
+});
 
 function summarizeDeltaItem(item: OrchestrationV2TurnItem): string | null {
   switch (item.type) {

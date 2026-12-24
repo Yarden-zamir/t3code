@@ -563,7 +563,10 @@ it.live("the thread move upload, the thread relay and the client pairing reach a
             getThreadShell: () => Effect.succeed(null),
           }),
           // Only the stream route reads it.
-          Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({}),
+          Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({
+            eventLogId: "machine-peers-test",
+            holdsCursor: () => true,
+          }),
         ),
       ),
       Layer.provide(theirGrants),

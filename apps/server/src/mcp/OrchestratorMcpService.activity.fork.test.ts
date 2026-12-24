@@ -7,12 +7,14 @@ import {
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "vite-plus/test";
 
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
+import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
@@ -63,6 +65,9 @@ it("scheduleTask from a client without a thread uses the project model from proj
           projectSettingsOverrides: { [projectId]: { defaultModelSelection: selection } },
         }),
         NodeCrypto.layer,
+        ServerConfig.layerTest(process.cwd(), {
+          prefix: "t3-orchestrator-mcp-activity-fork-",
+        }).pipe(Layer.provide(NodeServices.layer)),
       ),
     ),
   );

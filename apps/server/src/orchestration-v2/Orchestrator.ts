@@ -11306,7 +11306,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 new OrchestratorProjectionError({ threadId: sourceProjection.thread.id, cause }),
             ),
           );
-    const portableForkItems = portableForkHistory.items;
     const portableForkHandoff =
       !requiresPortableFork ||
       pendingForkTransfer === undefined ||

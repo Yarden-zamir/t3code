@@ -81,7 +81,6 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import type { CDPSession, Download, FileChooser, Frame, Page } from "playwright-core";
-import { constVoid } from "effect/Function";
 
 import { PENDING_ATTACHMENT_THREAD_SEGMENT } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";

@@ -51,7 +51,14 @@ const layerConnect = Layer.mock(CloudManagedEndpointRuntime)({
   inspectConnector: Effect.map(Ref.get(connectHost), (hostname) =>
     hostname === null
       ? null
-      : { pid: 1, readyConnections: 1, hostname, origin: null, protocol: "http2" },
+      : {
+          pid: 1,
+          readyConnections: 1,
+          hostname,
+          origin: null,
+          protocol: "http2",
+          connectedOrConfiguredAt: Effect.succeed(0),
+        },
   ),
 });
 const layerCleanup = Layer.mock(ResourceCleanupService.ResourceCleanupService)({

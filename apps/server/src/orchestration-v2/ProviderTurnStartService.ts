@@ -3954,7 +3954,11 @@ export const layer: Layer.Layer<
                 () => {},
                 undefined,
                 undefined,
-              ).pipe(Effect.ignoreCause({ log: true }), Effect.andThen(Effect.failCause(cause))),
+              ).pipe(
+                Effect.scoped,
+                Effect.ignoreCause({ log: true }),
+                Effect.andThen(Effect.failCause(cause)),
+              ),
           ),
           Effect.mapError((cause) =>
             isProviderTurnStartError(cause)

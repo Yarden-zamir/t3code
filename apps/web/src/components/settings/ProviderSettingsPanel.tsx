@@ -575,6 +575,8 @@ export function EnvironmentProviderSettings({
     serverEnvironment.configValueAtom(environmentId),
     (config) => config?.environment.capabilities.projectIdleCompactionOverrides === true,
   );
+  // Fork: the idle compaction row reads the first checkout and writes every one.
+  const representativeProjectId = projectIds[0];
   const refreshServerProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
   });

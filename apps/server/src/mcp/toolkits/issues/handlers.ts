@@ -1,4 +1,4 @@
-import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   IssueOperationError,
   threadIssueKeysEqual,

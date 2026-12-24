@@ -1,6 +1,5 @@
 import * as Schema from "effect/Schema";
 import { ForkSnapshotStage } from "./forkBrowserCapture.ts";
-import * as Schema from "effect/Schema";
 
 import { EnvironmentId, NonBlankString, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import {

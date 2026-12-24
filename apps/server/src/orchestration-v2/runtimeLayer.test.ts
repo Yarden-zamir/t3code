@@ -34,8 +34,6 @@ import {
   CommandId,
   EnvironmentId,
   EventId,
-  IssueOperationError,
-  IssueTrackerKind,
   MessageId,
   NodeId,
   RuntimeRequestId,
@@ -49,6 +47,8 @@ import {
   ScheduledTaskId,
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
+import { IssueOperationError } from "@t3tools/contracts/issue";
+import { IssueTrackerKind } from "@t3tools/contracts/issue";
 import { ComposerContextId } from "@t3tools/contracts/composerContext";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type {

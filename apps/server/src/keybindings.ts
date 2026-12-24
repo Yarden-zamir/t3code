@@ -4,10 +4,10 @@ import {
   KeybindingShortcut,
   KeybindingWhenNode,
   MAX_KEYBINDINGS_COUNT,
-  renameLegacySidebarTabCommands,
   ResolvedKeybindingRule,
   ResolvedKeybindingsConfig,
 } from "@t3tools/contracts/keybindings";
+import { renameLegacySidebarTabCommands } from "@t3tools/contracts/sidebarTabs";
 import {
   type ServerRemoveKeybindingInput,
   type ServerUpsertKeybindingInput,

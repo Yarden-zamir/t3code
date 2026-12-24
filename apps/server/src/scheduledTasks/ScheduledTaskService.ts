@@ -3,7 +3,7 @@ import {
   MessageId,
   ScheduledTaskId,
   ThreadId,
-  type ProjectId,
+  ProjectId,
   type RunId,
 } from "@t3tools/contracts/baseSchemas";
 import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts/chatAttachment";

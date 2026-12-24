@@ -17,7 +17,6 @@ import * as Atom from "effect/reactivity/Atom";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { mobilePreferencesAtom } from "../../state/preferences";
-import { threadKey } from "@t3tools/client-runtime/state/entities";
 import {
   useChildThreadInputs,
   useEnvironmentServerConfig,

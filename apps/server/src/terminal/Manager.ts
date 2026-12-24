@@ -41,10 +41,10 @@ import {
   type TerminalResizeInput,
   type TerminalSessionSnapshot,
   type TerminalSessionStatus,
-  type TerminalCustomShell,
   type TerminalSummary,
   type TerminalWriteInput,
 } from "@t3tools/contracts/terminal";
+import type { TerminalCustomShell } from "@t3tools/contracts/forkTerminalThreads";
 import { makeKeyedCoalescingWorker } from "@t3tools/shared/KeyedCoalescingWorker";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { AgentScope } from "@t3tools/shared/AgentScope";

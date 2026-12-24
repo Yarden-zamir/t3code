@@ -4769,7 +4769,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     expandRun: (runId) =>
       setInteractionState((current) => ({
         ...current,
-        expandedTurnIds: new Set(current.expandedTurnIds).add(runId),
+        runFolds: expandRunFold(current.runFolds, runId),
       })),
     stopEndFollow: () => setForkLinkHoldsPosition(true),
   });
