@@ -148,7 +148,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # The jobs desktop and linux share their steps through the anchor platform-steps.
+  # The jobs desktop, mac and linux share their steps through the anchor platform-steps.
   # Each platform publishes its own files, so the Mac release does not wait
   # for the slower Windows build, and a Windows failure does not stop it.
   desktop:
@@ -163,14 +163,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - label: macOS arm64
-            # macos-26 runners were often all busy, so this job got no runner. The macos-15
-            # image has Xcode 26, which builds the Apple Speech helper (step "Select Xcode 26").
-            runner: macos-15
-            platform: mac
-            target: dmg
-            arch: arm64
-            rust_target: aarch64-apple-darwin
           - label: Windows x64
             runner: windows-2025
             platform: win
@@ -395,7 +387,8 @@ jobs:
       # The release creates a tag. GITHUB_TOKEN cannot create a tag on a commit
       # whose workflow files differ from main, which happens when main moved
       # during the run. FORK_SYNC_TOKEN has the workflow scope.
-      - name: Publish to the release
+      - &publish-step
+        name: Publish to the release
         if: github.ref == 'refs/heads/main'
         shell: bash
         env:
@@ -447,6 +440,132 @@ jobs:
           path: release-cli/t3-*.tar.gz
           if-no-files-found: error
           retention-days: 1
+
+  # The Mac app, built and signed on a Mac of the owner through kitshn. Off until the variables
+  # KITSHN_SERVER and KITSHN_MACS (machine names or card ids, in order) are set. This job never
+  # gets a token that can write, and the certificate stays between kitshn and the Mac.
+  # kitshn refuses machines to pull requests and to branches other than main.
+  mac-kitshn:
+    name: Mac app through kitshn
+    needs: [prepare]
+    if: vars.KITSHN_MACS != '' && github.ref == 'refs/heads/main' && needs.prepare.outputs.released != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      built: ${{ steps.upload.outcome == 'success' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: js-bundle
+          path: ${{ runner.temp }}/js-bundle
+      # The CLI of the release that the kitshn server runs.
+      - name: Get the kitshn CLI
+        id: cli
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SERVER: ${{ vars.KITSHN_SERVER }}
+        run: |
+          set -euo pipefail
+          [[ "$SERVER" =~ ^https://[a-z0-9.-]+$ ]] || { echo "KITSHN_SERVER is not an https origin." >&2; exit 1; }
+          version="$(curl -fsSL "$SERVER/deploy/version")"
+          [[ "$version" =~ ^[0-9a-f]{12}$ ]] || { echo "The kitshn server names no release." >&2; exit 1; }
+          cd "$RUNNER_TEMP"
+          gh release download "edge-$version" -R Yarden-zamir/kitshn -p kitshn.mjs -p SHA256SUMS --clobber
+          grep ' kitshn.mjs$' SHA256SUMS | sha256sum -c -
+      # `run --sync` sends the files that git shows, so the ignored bundle folders go as one archive.
+      # Exit 255: kitshn could not start it, for example because the Mac is offline. Exit 75: the Mac
+      # cannot build now, for example on battery. Any failure leaves the build to the job "mac".
+      - name: Build on a Mac
+        id: build
+        if: steps.cli.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 30
+        env:
+          SERVER: ${{ vars.KITSHN_SERVER }}
+          MACS: ${{ vars.KITSHN_MACS }}
+          SHA: ${{ needs.prepare.outputs.sha }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          tar -czf js-bundle.tgz -C "$RUNNER_TEMP/js-bundle" .
+          for mac in $MACS; do
+            [[ "$mac" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { echo "KITSHN_MACS holds no machine name." >&2; exit 1; }
+            code=0
+            node "$RUNNER_TEMP/kitshn.mjs" run "$mac" --server "$SERVER" --sync --secrets t3-mac-signing \
+              --out release-publish -- caffeinate -i nice bash scripts/fork-mac-build.sh "$SHA" "$VERSION" || code=$?
+            [[ "$code" == 255 || "$code" == 75 ]] && continue
+            [[ "$code" == 0 ]] || exit "$code"
+            test -s release-publish/nightly-mac.yml
+            exit 0
+          done
+          echo "No Mac took the build." >&2
+          exit 1
+      - uses: actions/upload-artifact@v7
+        id: upload
+        if: steps.build.outcome == 'success'
+        with:
+          name: mac-kitshn
+          path: release-publish/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  mac-publish:
+    name: Publish the Mac app
+    needs: [prepare, mac-kitshn]
+    if: needs.mac-kitshn.outputs.built == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    strategy:
+      matrix:
+        # The publish step picks the update manifest from these.
+        include:
+          - platform: mac
+            arch: arm64
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: mac-kitshn
+          path: release-publish
+      - *publish-step
+
+  # The fallback: a GitHub runner builds the Mac app when no Mac of the owner did.
+  mac:
+    name: Desktop ${{ matrix.label }}
+    needs: [prepare, mac-kitshn]
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.released != 'true' &&
+      needs.mac-kitshn.outputs.built != 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    strategy:
+      matrix:
+        include:
+          - label: macOS arm64
+            # macos-26 runners were often all busy, so this job got no runner. The macos-15
+            # image has Xcode 26, which builds the Apple Speech helper (step "Select Xcode 26").
+            runner: macos-15
+            platform: mac
+            target: dmg
+            arch: arm64
+            rust_target: aarch64-apple-darwin
+    steps: *platform-steps
 
   # The Linux rows also build the server archives. They are a job of their own,
   # so the checksums and the server updates never wait for a starved macOS job.
@@ -528,7 +647,7 @@ jobs:
   # Off until the T3_AGENT_WEBHOOK_URL secret is set.
   notify_agent:
     name: Notify repair agent
-    needs: [prepare, desktop, linux, checksums]
+    needs: [prepare, desktop, mac-kitshn, mac-publish, mac, linux, checksums]
     if: failure() && github.event.inputs.notify_agent != 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 20

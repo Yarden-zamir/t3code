@@ -9,6 +9,7 @@ import { describe, expect, it } from "vite-plus/test";
 // nightly and waits for it. A wrong rerun replaces a release run or reruns a real failure.
 const script = NodePath.join(import.meta.dirname, "fork-release-macos-catchup.sh");
 const MAC = "Desktop macOS arm64";
+const KITSHN = "Mac app through kitshn";
 const SHA = "a".repeat(40);
 
 // Each gh call reads the next line of its file. The last line repeats.
@@ -83,6 +84,7 @@ const runScript = (scenario: Scenario) => {
       FAKE_GH_DIR: bin,
       GH_REPO: "o/r",
       MAC_JOB: MAC,
+      KITSHN_JOB: KITSHN,
       MAC_MANIFEST: "nightly-mac.yml",
       POLL_SECONDS: "0",
       BACKOFF_SECONDS: "0",
@@ -112,6 +114,22 @@ describe("fork-release-macos-catchup.sh", () => {
     expect(result.status).toBe(0);
     expect(result.calls).toEqual(["run rerun --job 11", "run rerun --job 12"]);
     expect(result.output).toContain("has its macOS files");
+  });
+
+  it.each([
+    ["the kitshn job when it ran, so a Mac that is back builds first", "success", 20],
+    ["the macOS job when the kitshn job is off", "skipped", 11],
+  ])("reruns %s", (_name, conclusion, jobId) => {
+    const starved = run(1, { conclusion: "cancelled" });
+    const kitshnJob = { databaseId: 20, name: KITSHN, status: "completed", conclusion };
+    const result = runScript({
+      "release-view": [release(false), release(true)],
+      "run-view": [
+        { ...starved, jobs: [kitshnJob, ...starved.jobs] },
+        run(2, { conclusion: "success" }),
+      ],
+    });
+    expect(result.calls).toEqual([`run rerun --job ${jobId}`]);
   });
 
   it("waits for a busy release run instead of a rerun", () => {

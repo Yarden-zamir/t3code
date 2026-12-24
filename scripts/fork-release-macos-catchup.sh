@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Reruns the starved macOS job of the newest nightly's Fork Release run and waits for it.
 # Called by .github/workflows/fork-release-macos-catchup.yml. See docs/fork/operations.md "Fork Release".
-# Env: GH_TOKEN, GH_REPO, MAC_JOB, MAC_MANIFEST. Optional: POLL_SECONDS, BACKOFF_SECONDS,
-# MAX_BACKOFF_SECONDS, DEADLINE_SECONDS.
-# It never starts a new Fork Release run, and it reruns only the macOS job.
+# Env: GH_TOKEN, GH_REPO, MAC_JOB, MAC_MANIFEST. Optional: KITSHN_JOB, POLL_SECONDS,
+# BACKOFF_SECONDS, MAX_BACKOFF_SECONDS, DEADLINE_SECONDS.
+# It never starts a new Fork Release run. It reruns only the macOS job, or KITSHN_JOB when that ran:
+# the macOS job depends on it, so GitHub reruns both, and a Mac that is back online builds first.
 set -euo pipefail
 
 : "${GH_REPO:?}" "${MAC_JOB:?}" "${MAC_MANIFEST:?}"
@@ -113,7 +114,8 @@ while true; do
   fi
 
   attempt="$(jq -r .attempt <<<"$run")"
-  job_id="$(jq -r --arg mac "$MAC_JOB" '[.jobs[] | select(.name == $mac) | .databaseId][0]' <<<"$run")"
+  job_id="$(jq -r --arg mac "$MAC_JOB" --arg kitshn "${KITSHN_JOB:-}" '
+    [(.jobs[] | select(.name == $kitshn and .conclusion != "skipped")), (.jobs[] | select(.name == $mac)) | .databaseId][0]' <<<"$run")"
   gh_retry run rerun --job "$job_id" >/dev/null
   say "Nightly $tag: started attempt $((attempt + 1)) of the job $MAC_JOB of $url."
 
