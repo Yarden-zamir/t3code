@@ -1,7 +1,5 @@
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { withRolloverRecovery } from "@t3tools/client-runtime/fork/instanceRolloverWait";
-import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
@@ -25,9 +23,9 @@ import { ProviderIcon } from "../../components/ProviderIcon";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useDeadlinePassed, useNowAfter } from "../../lib/clock";
 import { notifyClipboardWriteStart } from "../../lib/clipboardWriteObserver";
-import { serverEnvironment } from "../../state/server";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { useRolloverThread } from "./useRolloverThread";
 
 export function UsageLimitRecoveryCard({
   thread: stored,
@@ -43,8 +41,7 @@ export function UsageLimitRecoveryCard({
   const [error, setError] = useState<string | null>(null);
   const runId = stored.latestRun?.runId;
   const nowMs = useNowAfter(stored.snoozedUntil ? Date.parse(stored.snoozedUntil) : null);
-  const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
-  const thread = withRolloverRecovery(stored, settings, nowMs);
+  const thread = useRolloverThread(stored, environmentId, nowMs);
   const recovery = thread.limitRecovery;
   const resetAt = threadLimitNoticeResetAt(thread, nowMs);
   const canSchedule =

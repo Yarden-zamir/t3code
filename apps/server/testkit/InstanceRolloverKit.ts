@@ -34,7 +34,7 @@ export const FIRST = ProviderInstanceId.make("first");
 export const SECOND = ProviderInstanceId.make("second");
 export const THIRD = ProviderInstanceId.make("third");
 export const MODEL = "test-model";
-export const GROUP = {
+const GROUP = {
   id: InstanceRolloverGroupId.make("group"),
   name: "Work",
   instanceIds: [FIRST, SECOND],
