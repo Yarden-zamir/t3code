@@ -334,6 +334,24 @@ Every agent runs as a child process of the T3 server, so an update, a crash or a
   - Each stopped turn gets one message at most. After three recoveries in a row, the thread waits for you, so a restart loop stops.
   - A project that turns off "Continue threads after restarts" gets no message.
 
+### Continue on another instance
+
+At a usage limit, a thread continues on another provider instance of its group: the same thread, the same conversation, and one line such as "First is full until 18:00. Continued on Second." It goes to the first instance in the order of the group that has room, and stays there until that one is full too. While all are full, the thread waits, and continues on the first one that gets room.
+
+- **Setting:** server setting `instanceRollover` (`enabled`, off by default, and `groups`, ordered lists of instance ids). Settings > Threads > Usage limits > "Continue on another instance". A group holds instances of one provider, and an instance is in one group at most. A removed instance leaves its group.
+- **Works on:** server, for every client. Web, desktop and both mobile apps edit the groups.
+- **Shared conversations:** two Claude instances resume the same session when their `projects` folders are the same real folder, for example with a link: `ln -s ~/.claude/projects ~/.claude_second/projects`. Restart the server after you make the link. Logins, settings and limits stay separate per config directory. Codex, Cursor and OpenCode instances that already share their session store resume too. Without a shared store, the other instance starts with a copy of the messages in the thread.
+- **Which instance has room:** one that is on in the project, installed, signed in, offers the model of the thread, and has no used-up limit for that model. An instance that refused this thread stays out until its reset. When it named no reset, it stays out for 5 hours, and after 24 hours of such refusals the thread stops.
+- **Delegated threads and scheduled runs:** the parent and the task see one run that goes on. The parent gets the result after the switch, or the failure when no instance can go on.
+- **Queued messages:** stay behind the continued run, and go to the new instance too.
+- **Never continued:** a thread that you stopped, archived or settled, one with an open question, one that you moved to another model by hand, and one whose auto-resume you cancelled. A snooze delays the switch to its end.
+- **With "Resume after usage limits":** a switch comes first. While all instances are full, the thread resumes at the reset of its present instance also when that setting is off.
+- **Limits:**
+  - When you turn it on, threads that wait at a limit at that moment continue too.
+  - While all instances are full, the thread shows the reset of its present instance, also when another one gets room earlier.
+  - An instance whose sign-in state is unknown is not used. Revisit when a provider that cannot report it is worth a group.
+  - A queued message with only attachments stays on the instance that is full.
+
 ### Background work details
 
 Background work notifications name their tasks and output files. Clicking the status icon of a background work notification opens a details popover with the originating command or prompt and output file link, and markdown links in its description open. Live running background work uses upstream's inline **Details** panel.

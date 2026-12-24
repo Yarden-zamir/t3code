@@ -82,7 +82,7 @@ function InstanceGroups(props: {
   const single = editor.startable.length === 1 ? editor.startable[0] : undefined;
 
   return (
-    <div className="mt-3 flex flex-col gap-2">
+    <div className="mt-3 flex flex-col gap-2 last:pb-3.5">
       <div className="text-xs text-muted-foreground">
         {props.labelled ? `${environment.label} · ` : ""}
         {editor.groups.length === 0 && editor.startable.length === 0
