@@ -1,5 +1,8 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -12,10 +15,14 @@ import * as PlatformError from "effect/PlatformError";
 import * as Queue from "effect/Queue";
 import * as References from "effect/References";
 import * as Scheduler from "effect/Scheduler";
+import * as HttpServer from "effect/http/HttpServer";
+import * as NetAddress from "effect/net/NetAddress";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerConfig from "../../config.ts";
+import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
+import * as McpSessionRegistry from "../../mcp/McpSessionRegistry.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as KitshnAttestFiles from "./KitshnAttestFiles.ts";
 import * as KitshnConnection from "./KitshnConnection.ts";
@@ -26,14 +33,15 @@ const refused = Effect.fail(new KitshnConnection.KitshnRequestError({ message: "
 
 /**
  * A daemon that answers the n-th `attest` with `hooks.answer(n)`, and records each request.
- * `hooks.wrote` runs after each file write of the service, `hooks.removing` before each removal,
- * and `hooks.logged` after each log line. Each folder creation runs `hooks.makingFolder` first,
- * and the next `hooks.folderFailures` of them fail.
+ * `hooks.renaming` runs before the rename of a file write, `hooks.wrote` after it, `hooks.removing`
+ * before a removal, `hooks.logged` after a log line and `hooks.makingFolder` before a folder
+ * creation, of which the next `hooks.folderFailures` fail.
  */
 const harness = () => {
   const attests: Array<KitshnConnection.Request> = [];
   const hooks = {
     answer: (n: number): Effect.Effect<unknown, KitshnConnection.KitshnRequestError> => signed(n),
+    renaming: Effect.void as Effect.Effect<void>,
     wrote: (_file: string): Effect.Effect<void> => Effect.void,
     logged: (_message: string): void => undefined,
     removing: (_path: string): Effect.Effect<void> => Effect.void,
@@ -51,7 +59,11 @@ const harness = () => {
     Effect.map(FileSystem.FileSystem, (fs) =>
       FileSystem.FileSystem.of({
         ...fs,
-        rename: (from, to) => fs.rename(from, to).pipe(Effect.tap(() => hooks.wrote(to))),
+        rename: (from, to) =>
+          Effect.suspend(() => hooks.renaming).pipe(
+            Effect.andThen(fs.rename(from, to)),
+            Effect.tap(() => hooks.wrote(to)),
+          ),
         remove: (path, options) =>
           hooks.removing(path).pipe(Effect.andThen(fs.remove(path, options))),
         makeDirectory: (path, options) =>
@@ -109,6 +121,26 @@ const observe = Effect.fn("test.observe")(function* (hooks: ReturnType<typeof ha
 
 const session = { threadId: "thread-1", providerSessionId: "session-1" };
 const other = { threadId: "thread-2", providerSessionId: "session-2" };
+const newer = { threadId: "thread-1", providerSessionId: "session-3" };
+
+/** The real registry over the files of the test. */
+const makeRegistry = McpSessionRegistry.__testing.make().pipe(
+  Effect.provideService(
+    HttpServer.HttpServer,
+    HttpServer.HttpServer.of({
+      address: NetAddress.inetAddressFromIpStringUnsafe("127.0.0.1", 43123),
+      serve: (() => Effect.void) as HttpServer.HttpServer["Service"]["serve"],
+    }),
+  ),
+  Effect.provideService(
+    ServerEnvironment.ServerEnvironment,
+    ServerEnvironment.ServerEnvironment.of({
+      getEnvironmentId: Effect.succeed(EnvironmentId.make("environment-1")),
+      getDescriptor: Effect.die("unused"),
+    }),
+  ),
+  Effect.provide(NodeCrypto.layer),
+);
 
 describe("KitshnAttestFiles", () => {
   it.effect(
@@ -440,7 +472,7 @@ describe("KitshnAttestFiles", () => {
       for (let ops = 1; ops <= 60; ops++) {
         const issuing = yield* Effect.forkChild(
           files
-            .issue({ threadId: "thread-1", providerSessionId: `session-${ops}` })
+            .issue({ threadId: `thread-${ops}`, providerSessionId: `session-${ops}` })
             .pipe(Effect.provideService(Scheduler.MaxOpsBeforeYield, ops)),
           { startImmediately: true },
         );
@@ -458,14 +490,205 @@ describe("KitshnAttestFiles", () => {
     }).pipe(Effect.provide(layer));
   });
 
-  it.effect("drops a session whose `issue` is interrupted after its first attempt", () => {
+  it.effect("a process of an earlier session keeps the identity of its thread", () => {
+    const { hooks, layer } = harness();
+    return Effect.gen(function* () {
+      const registry = yield* makeRegistry;
+      const fs = yield* FileSystem.FileSystem;
+      const start = (threadId: string) =>
+        registry
+          .issue({
+            threadId: ThreadId.make(threadId),
+            providerInstanceId: ProviderInstanceId.make("codex"),
+          })
+          .pipe(Effect.map(({ config }) => ({ ...config, file: config.kitshnAttestFile! })));
+      const removed: Array<string> = [];
+      hooks.removing = (path) => Effect.sync(() => void removed.push(path));
+
+      const first = yield* start("thread-1");
+      const neighbour = yield* start("thread-2");
+      expect(neighbour.file).not.toBe(first.file);
+      yield* registry.revokeThread(first.threadId, "replacing");
+      // The old provider process can end before or after the new session starts.
+      yield* registry.revokeProviderSession(first.providerSessionId);
+      expect(yield* fs.readFileString(first.file)).toBe("token-1");
+      const second = yield* start("thread-1");
+      yield* registry.revokeProviderSession(first.providerSessionId);
+
+      expect(second.file).toBe(first.file);
+      expect(removed).not.toContain(first.file);
+      expect(yield* fs.readFileString(first.file)).toBe("token-3");
+      expect((yield* fs.stat(first.file)).mode & 0o777).toBe(0o600);
+      expect(yield* fs.readFileString(neighbour.file)).toBe("token-2");
+
+      yield* registry.revokeProviderSession(second.providerSessionId);
+      expect(yield* fs.exists(first.file)).toBe(false);
+      expect(yield* fs.exists(neighbour.file)).toBe(true);
+      // A later session, such as after an idle unload, brings the same path back.
+      expect((yield* start("thread-1")).file).toBe(first.file);
+      yield* registry.revokeThread(first.threadId);
+      expect(yield* fs.exists(first.file)).toBe(false);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("only the newest of two overlapping sessions writes and removes the file", () => {
+    const { attests, hooks, layer } = harness();
+    return Effect.gen(function* () {
+      const files = yield* KitshnAttestFiles.KitshnAttestFiles;
+      const fs = yield* FileSystem.FileSystem;
+      const signing = yield* Deferred.make<void>();
+      hooks.answer = (n) =>
+        n === 1 ? Deferred.await(signing).pipe(Effect.andThen(signed(n))) : signed(n);
+      const { asked, written } = yield* observe(hooks);
+
+      const slow = yield* Effect.forkChild(files.issue(session));
+      expect(yield* Queue.take(asked)).toBe(1);
+      const file = yield* files.issue(newer);
+      if (file === undefined) return expect.unreachable("no file");
+      yield* Deferred.succeed(signing, undefined);
+      expect(yield* Fiber.join(slow)).toBe(file);
+      expect(yield* fs.readFileString(file)).toBe("token-2");
+
+      yield* files.forget((entry) => entry.providerSessionId === session.providerSessionId);
+      expect(yield* Queue.take(written)).toBe(file);
+      yield* TestClock.adjust("30 minutes");
+      expect(yield* Queue.take(written)).toBe(file);
+      expect(yield* fs.readFileString(file)).toBe("token-3");
+      expect(attests).toHaveLength(3);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("removes the file of a replaced session when the next one never starts", () => {
+    const { attests, hooks, layer } = harness();
+    return Effect.gen(function* () {
+      const files = yield* KitshnAttestFiles.KitshnAttestFiles;
+      const fs = yield* FileSystem.FileSystem;
+      const file = yield* files.issue(session);
+      if (file === undefined) return expect.unreachable("no file");
+      const gone = yield* Queue.unbounded<string>();
+      hooks.removing = (path) => Queue.offer(gone, path).pipe(Effect.asVoid);
+
+      yield* files.endThread("thread-1", "replacing");
+      yield* TestClock.adjust("50 seconds");
+      // A second replacement that never starts does not extend the minute of the first.
+      yield* files.endThread("thread-1", "replacing");
+      expect(yield* fs.exists(file)).toBe(true);
+      yield* TestClock.adjust("10 seconds");
+      expect(yield* Queue.take(gone)).toBe(file);
+      // Waits for the file lock, so the removal is done after it.
+      yield* files.issue(other);
+      yield* files.endThread("thread-2");
+      expect(yield* fs.exists(file)).toBe(false);
+
+      // An interrupted start of the next session ends the thread's last session too.
+      yield* files.issue(session);
+      yield* files.endThread("thread-1", "replacing");
+      hooks.answer = () => Effect.never;
+      const { asked } = yield* observe(hooks);
+      const starting = yield* Effect.forkChild(files.issue(newer));
+      yield* Queue.take(asked);
+      yield* Fiber.interrupt(starting);
+      expect(yield* fs.exists(file)).toBe(false);
+      yield* TestClock.adjust("61 minutes");
+      expect(attests).toHaveLength(4);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("a removal that waits for the lock spares a session that starts meanwhile", () => {
+    const { hooks, layer } = harness();
+    return Effect.gen(function* () {
+      const files = yield* KitshnAttestFiles.KitshnAttestFiles;
+      const fs = yield* FileSystem.FileSystem;
+      yield* files.issue(session);
+      yield* files.issue(other);
+      const removing = yield* Deferred.make<void>();
+      const removed = yield* Deferred.make<void>();
+      hooks.removing = () =>
+        Deferred.succeed(removing, undefined).pipe(Effect.andThen(Deferred.await(removed)));
+      const holder = yield* Effect.forkChild(files.endThread("thread-2"));
+      yield* Deferred.await(removing);
+      const ending = yield* Effect.forkChild(files.endThread("thread-1"), {
+        startImmediately: true,
+      });
+      const starting = yield* Effect.forkChild(files.issue(newer), { startImmediately: true });
+      yield* Deferred.succeed(removed, undefined);
+      yield* Fiber.join(holder);
+      yield* Fiber.join(ending);
+      const file = yield* Fiber.join(starting);
+      if (file === undefined) return expect.unreachable("no file");
+      expect(yield* fs.readFileString(file)).toBe("token-3");
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("a write of an older session never lands after a newer session starts", () => {
+    const { hooks, layer } = harness();
+    return Effect.gen(function* () {
+      const files = yield* KitshnAttestFiles.KitshnAttestFiles;
+      const fs = yield* FileSystem.FileSystem;
+      const order: Array<string> = [];
+      hooks.answer = (n) =>
+        Effect.suspend(() => {
+          order.push(`asked ${n}`);
+          return n === 1 ? signed(n) : refused;
+        });
+      hooks.wrote = () => Effect.sync(() => void order.push("written"));
+      const renaming = yield* Deferred.make<void>();
+      const rename = yield* Deferred.make<void>();
+      hooks.renaming = Deferred.succeed(renaming, undefined).pipe(
+        Effect.andThen(Deferred.await(rename)),
+      );
+      const older = yield* Effect.forkChild(files.issue(session));
+      yield* Deferred.await(renaming);
+      const starting = yield* Effect.forkChild(files.issue(newer), { startImmediately: true });
+      yield* Deferred.succeed(rename, undefined);
+      const file = yield* Fiber.join(starting);
+      if (file === undefined) return expect.unreachable("no file");
+      expect(yield* Fiber.join(older)).toBe(file);
+      expect(order).toEqual(["asked 1", "written", "asked 2"]);
+      expect(yield* fs.readFileString(file)).toBe("token-1");
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("keeps a valid file when the daemon answers with an empty token", () => {
+    const { hooks, layer } = harness();
+    return Effect.gen(function* () {
+      const files = yield* KitshnAttestFiles.KitshnAttestFiles;
+      const fs = yield* FileSystem.FileSystem;
+      hooks.answer = (n) =>
+        n === 2 ? Effect.succeed({ token: "", exp: 0, externalId: "x" }) : signed(n);
+      const { written } = yield* observe(hooks);
+      const file = yield* files.issue(session);
+      if (file === undefined) return expect.unreachable("no file");
+      yield* Queue.take(written);
+      const contents: Array<string> = [];
+      const wrote = hooks.wrote;
+      hooks.wrote = (path) =>
+        fs.readFileString(path).pipe(
+          Effect.orDie,
+          Effect.tap((text) => Effect.sync(() => void contents.push(text))),
+          Effect.andThen(wrote(path)),
+        );
+      const failed = yield* Deferred.make<void>();
+      hooks.logged = (message) => {
+        if (message.includes("retrying")) Deferred.doneUnsafe(failed, Effect.void);
+      };
+      yield* TestClock.adjust("30 minutes");
+      yield* Effect.raceFirst(Deferred.await(failed), Queue.take(written));
+      expect(yield* fs.readFileString(file)).toBe("token-1");
+      yield* TestClock.adjust("5 seconds");
+      yield* Queue.take(written);
+      expect(contents).toEqual(["token-3"]);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("drops a session whose `issue` is interrupted while it waits for the lock", () => {
     const { attests, hooks, layer } = harness();
     return Effect.gen(function* () {
       const files = yield* KitshnAttestFiles.KitshnAttestFiles;
       const connection = yield* KitshnConnection.KitshnConnection;
       const live = yield* connection.current;
       yield* files.issue(other);
-      // A held removal keeps the file lock, so the next `issue` waits to start its loop.
+      // A held removal keeps the file lock, so the next `issue` waits for it.
       const removing = yield* Deferred.make<void>();
       const removed = yield* Deferred.make<void>();
       hooks.removing = () =>
