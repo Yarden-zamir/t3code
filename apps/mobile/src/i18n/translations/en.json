@@ -3993,6 +3993,7 @@
   "bebcd316dae945d9": "This removes only the project entries, not the files on disk.",
   "35dbd4fa0d95b57e": "Other entries in this grouped project are unaffected.",
   "0e54bead1984a4c7": "This action cannot be undone.",
+  "5be8547d8819f32d": ["The connection to ", ["host"], " was lost during the update, and its result is unknown. Check the provider version before you update again."],
   "fc2ffe5f298d89fa": "This environment session is no longer valid (invalid_credential). Refresh the page or quit and reopen T3 Code.",
   "f35ed412353e4761": "The environment did not respond to the PR request.",
   "fbd8f6c6e68baa18": "The environment was removed.",

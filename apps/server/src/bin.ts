@@ -79,6 +79,10 @@ if (
     // Single executables host the launcher here; other builds run it with `node -e`.
     const { run } = await import("@effect/platform-node-shared/NodeChildProcessProxy");
     run();
+  } else if (process.argv[2] === "__antigravity-browser-helper") {
+    // Fork: single executables cannot run the sign-in helper with `node -e` either.
+    const { run } = await import("./provider/antigravityBrowserHelperMain.ts");
+    run(process.argv[3]);
   } else {
     const { runCliCommand } = await loadCliMain();
     await runCliCommand();

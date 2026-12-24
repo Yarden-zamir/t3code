@@ -90,6 +90,7 @@ import type { RpcSession } from "../rpc/session.ts";
 import { mSource, msg, select, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 import { bumpMcpGatewayRevision, mcpGatewayRevision } from "./mcpGatewayRevision.ts";
+import { updateProviderAndAwaitResult } from "./providerUpdateResult.ts";
 
 import * as EnvironmentServers from "./environmentServers.ts";
 import {
@@ -1964,6 +1965,8 @@ export function createServerEnvironmentAtoms<R, E>(
     updateProvider: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:update-provider",
       tag: WS_METHODS.serverUpdateProvider,
+      // Fork: a lost connection does not end the update on the server.
+      execute: (input) => updateProviderAndAwaitResult(input),
     }),
     updateServer,
     stageServerUpdate: createEnvironmentRpcCommand(runtime, {

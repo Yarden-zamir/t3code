@@ -22,7 +22,6 @@ import { providerUpdateChecksEnabled } from "@t3tools/shared/serverSettings";
 import {
   NodeRuntimeUnavailableError,
   nodeRuntimeUnavailableMessage,
-  resolveNodeExecutable,
   resolveSelfInvocation,
 } from "@t3tools/shared/nodeRuntime";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
@@ -1083,20 +1082,6 @@ export const AntigravityDriver: ProviderDriver<
         pathCompatible: executable.source === "path" && executable.version !== null,
         pathMaintenance,
       };
-      // Every session's profile needs Node.js for its browser helper; see prepareAntigravityProfile.
-      yield* resolveNodeExecutable("Antigravity sign-in", processEnvironment).pipe(
-        Effect.provideService(FileSystem.FileSystem, fileSystem),
-        Effect.provideService(Path.Path, path),
-        Effect.mapError(
-          (cause) =>
-            new ProviderSetupError({
-              instanceId,
-              operation: "start",
-              detail: nodeRuntimeUnavailableMessage("Antigravity sign-in"),
-              cause,
-            }),
-        ),
-      );
       return {
         protocolVersion: 1,
         ...(invalidatedVersion === undefined ? {} : { invalidatedVersion }),

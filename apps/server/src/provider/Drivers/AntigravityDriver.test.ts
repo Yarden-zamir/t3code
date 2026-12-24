@@ -1166,7 +1166,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
   );
 
   it.effect.skipIf(windowsHost)(
-    "shows a missing Node.js runtime on the provider instead of asking for the API key",
+    "needs no Node.js on PATH in a packaged build, which runs the browser helper itself",
     () =>
       Effect.gen(function* () {
         const h = yield* makeHarness({
@@ -1174,13 +1174,20 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           environment: [{ name: "PATH", value: "/nonexistent-t3-node-free-bin" }],
         });
         yield* h.instance.snapshot.refresh;
-        const error = yield* h
+        const t3 = `${yield* h.fs.makeTempDirectoryScoped()}/t3`;
+        const path = yield* Path.Path;
+        const bin = yield* path.fromFileUrl(new URL("../../bin.ts", import.meta.url));
+        const command = [process.execPath, bin].map(shellQuote).join(" ");
+        yield* h.fs.writeFileString(t3, `#!/bin/sh\nexec ${command} "$@"\n`);
+        yield* h.fs.chmod(t3, 0o755);
+        yield* h
           .refresh()
-          .pipe(Effect.provideService(HostProcess.IsExecutable, true), Effect.flip);
-        expect(error.detail).toContain("requires Node.js");
+          .pipe(
+            Effect.provideService(HostProcess.IsExecutable, true),
+            Effect.provideService(HostProcess.ExecutablePath, t3),
+          );
         const snapshot = yield* h.instance.snapshot.getSnapshot;
-        expect(snapshot.message).toContain("requires Node.js");
-        expect(snapshot.status).toBe("error");
+        expect(snapshot.status).toBe("ready");
       }),
   );
 
