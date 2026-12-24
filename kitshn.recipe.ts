@@ -8,11 +8,12 @@ export default defineApp(
     env: { REPO: "Yarden-zamir/t3code" },
     hostname: "apk",
     subscriptions: {
-      // The signed Mac app of each CI release. See docs/fork/operations.md "Mac app".
+      // The signed Mac app of a release. See docs/fork/operations.md "Mac app".
       mac_app: subscribe({
         on: "github.tagged",
-        // The tags of CI releases end with 0000. Those of local builds do not.
-        where: { match: { tag: "v*0000" } },
+        // Only a test tag for now. The macOS job of Fork Release still builds the real releases, and
+        // the files of two builders in one release would not fit each other.
+        where: { match: { tag: "mac-test-v*" } },
         runOn: "place:os-macos",
         run: 'scripts/fork-mac-build.sh "$KITSHN_SHA" "$KITSHN_TAG"',
         // The card "T3 Code signing keys". Agents need the owner to read it.

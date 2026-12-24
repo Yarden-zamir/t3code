@@ -10,11 +10,11 @@
 set -euo pipefail
 
 sha="${1:?commit sha}" tag="${2:?release tag}"
-[[ "$sha" =~ ^[0-9a-f]{40}$ && "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+-nightly\.[0-9]{8}\.[0-9]+)$ ]] || {
+[[ "$sha" =~ ^[0-9a-f]{40}$ && "$tag" =~ ^(mac-test-)?v([0-9]+\.[0-9]+\.[0-9]+-nightly\.[0-9]{8}\.[0-9]+)$ ]] || {
   echo "Not a commit and a nightly tag." >&2
   exit 2
 }
-version="${BASH_REMATCH[1]}"
+version="${BASH_REMATCH[2]}"
 [[ "$(git rev-parse HEAD)" == "$sha" && -z "$(git status --porcelain)" ]] || {
   echo "Run this in a clean checkout of $sha: it changes the package versions." >&2
   exit 2
@@ -37,15 +37,17 @@ sdk="$(xcrun --show-sdk-version 2>/dev/null || true)"
 [[ -n "${CSC_LINK:-}" && -n "${CSC_KEY_PASSWORD:-}" ]] || unfit "the signing certificate is missing"
 
 work="$(mktemp -d)"
-# electron-builder leaves a keychain of its own at the top of the user's search list.
-keychains=()
-while IFS= read -r line; do
-  line="${line#*\"}"
-  keychains+=("${line%\"}")
-done < <(security list-keychains -d user)
+# electron-builder leaves a keychain of its own in the user's search list. Take out only that one:
+# another program can change the list during the build.
 cleanup() {
   rm -rf "$work"
-  ((${#keychains[@]} == 0)) || security list-keychains -d user -s "${keychains[@]}"
+  local line keychains=() found=""
+  while IFS= read -r line; do
+    line="${line#*\"}"
+    line="${line%\"}"
+    if [[ "$line" == */electron-builder-root-certs.keychain* ]]; then found=1; else keychains+=("$line"); fi
+  done < <(security list-keychains -d user)
+  [[ -z "$found" ]] || ((${#keychains[@]} == 0)) || security list-keychains -d user -s "${keychains[@]}"
 }
 trap cleanup EXIT
 # electron-builder signs only with a certificate that this Mac trusts.
@@ -53,7 +55,15 @@ trap cleanup EXIT
   -passin env:CSC_KEY_PASSWORD -out "$work/fork.pem" 2>/dev/null || unfit "the signing certificate does not open"
 security verify-cert -c "$work/fork.pem" -p codeSign -L -q >/dev/null 2>&1 ||
   unfit "it does not trust the signing certificate"
-# Only the signing step gets the certificate, not the install scripts of the packages.
+# The install scripts of the packages never get the certificate. The packaging step installs once
+# more by itself, so it finds this vp first.
+mkdir "$work/bin"
+cat >"$work/bin/vp" <<'VP'
+#!/bin/bash
+[[ "${1:-}" != install ]] || unset CSC_LINK CSC_KEY_PASSWORD
+exec "$FORK_VP" "$@"
+VP
+chmod +x "$work/bin/vp"
 link="$CSC_LINK" password="$CSC_KEY_PASSWORD"
 unset CSC_LINK CSC_KEY_PASSWORD
 
@@ -70,8 +80,9 @@ step() {
 
 build_app() {
   CSC_LINK="$link" CSC_KEY_PASSWORD="$password" \
+    FORK_VP="$PWD/node_modules/.bin/vp" PATH="$work/bin:$PATH" \
     T3CODE_DESKTOP_UPDATE_REPOSITORY=Yarden-zamir/t3code T3CODE_DESKTOP_MAC_SELF_SIGNED=true \
-    vp run dist:desktop:artifact --platform mac --target dmg --arch arm64 \
+    node scripts/build-desktop-artifact.ts --platform mac --target dmg --arch arm64 \
     --build-version "$version" --skip-build --signed
 }
 
@@ -83,6 +94,14 @@ verify_app() {
     [[ "$(codesign -dvv "$work"/app/*.app 2>&1)" == *"Authority=Yarden Zamir T3 Fork"* ]]
 }
 
+# Every file by its name, so a missing one fails here and an older one stays out.
+collect_files() {
+  local name="release/T3-Code-$version-arm64"
+  mkdir release-publish &&
+    mv "$name".dmg "$name".zip "$name".dmg.blockmap "$name".zip.blockmap release/nightly-mac.yml release-publish/ &&
+    grep -q "T3-Code-$version-arm64.zip" release-publish/nightly-mac.yml
+}
+
 step "Install packages" env CI=1 pnpm install --frozen-lockfile "--filter=t3..." \
   "--filter=@t3tools/web..." "--filter=@t3tools/desktop..." "--filter=@t3tools/scripts..."
 export PATH="$PWD/node_modules/.bin:$PATH"
@@ -90,5 +109,4 @@ step "Set the version" node scripts/update-release-package-versions.ts "$version
 step "Build the JS bundle" vp run build:desktop
 step "Build and sign the app" build_app
 step "Verify the signature" verify_app
-mkdir release-publish
-mv release/*.dmg release/*.zip release/*.blockmap release/nightly-mac.yml release-publish/
+step "Collect the files" collect_files

@@ -15,11 +15,15 @@ on:
         description: Tag of the release
         required: true
         type: string
+      notify_agent:
+        description: Call the agent webhook if this run fails. The agent sets false on its own retries.
+        type: boolean
+        default: true
 
-# Only the newest nightly counts, because the macOS updater offers only that one.
+# Two runs of one tag never upload at once.
 concurrency:
-  group: fork-release-mac
-  cancel-in-progress: true
+  group: fork-release-mac-${{ inputs.tag }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -53,6 +57,7 @@ jobs:
             /*
             !/.repos/
           sparse-checkout-cone-mode: false
+      # The script installs again. This install only brings the packages from the cache.
       - uses: ./.github/actions/setup-ci-deps
         with:
           install-args: --filter=t3... --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=@t3tools/scripts...
@@ -83,9 +88,10 @@ jobs:
       - name: Add the files to the release
         run: |
           set -euo pipefail
-          # Fork Release still builds the Mac app too.
-          if scripts/fork-mac-app-published.sh "$TAG"; then exit 0; fi
           cd release-publish
+          # A test tag has no release yet.
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "$TAG" --notes "Mac app only."
           gh release upload "$TAG" ./*.dmg ./*.zip ./*.blockmap --repo "$GITHUB_REPOSITORY" --clobber
           gh release upload "$TAG" nightly-mac.yml --repo "$GITHUB_REPOSITORY" --clobber
 
@@ -93,7 +99,7 @@ jobs:
   notify_agent:
     name: Notify repair agent
     needs: [mac]
-    if: failure()
+    if: failure() && github.event.inputs.notify_agent != 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:

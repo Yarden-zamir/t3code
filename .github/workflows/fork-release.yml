@@ -406,8 +406,6 @@ jobs:
           set -euo pipefail
           test -s "release-publish/$MANIFEST"
           tag="${{ needs.prepare.outputs.tag }}"
-          # A Mac of the owner builds the same app through kitshn.
-          if [[ "$MANIFEST" == nightly-mac.yml ]] && scripts/fork-mac-app-published.sh "$tag"; then exit 0; fi
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 &&
             gh release create "$tag" release-publish/* \
               --repo "$GITHUB_REPOSITORY" \

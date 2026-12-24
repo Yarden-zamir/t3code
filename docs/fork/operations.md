@@ -67,7 +67,7 @@ The fork rules for upstream's linked environments:
 - A push that changes only `docs` or `*.md` builds no release. The next release lists its commits. If the commit already has a release, the run stops early.
 - Only one release run works at a time, and no run is cancelled, so a release is never half published. GitHub keeps one waiting run, and a newer push replaces it. A burst of pushes thus builds only the running commit and the newest commit.
 - `scripts/fork-release-notes.ts` writes the release notes from the first-parent commits on main after the previous release tag. Each line names its source, upstream or fork. The fork pull requests come last, because the update popover shows the last lines first and drops headings.
-- The release builds macOS arm64 (signed), Windows x64 (unsigned), and Linux x64 and arm64 AppImages (unsigned) in parallel, on GitHub-hosted runners. A Mac of the owner builds the macOS app too, see [Mac app](#mac-app). Each platform publishes when its build is done. macOS builds on `macos-15` with Xcode 26 selected, because the `macos-26` runners were often all busy.
+- The release builds macOS arm64 (signed), Windows x64 (unsigned), and Linux x64 and arm64 AppImages (unsigned) in parallel, on GitHub-hosted runners. Each platform publishes when its build is done. macOS builds on `macos-15` with Xcode 26 selected, because the `macos-26` runners were often all busy.
 - The desktop jobs take the Rust helpers (resource monitor, Linux capture helpers) from the Actions cache while their crate sources stay the same. A new Rust version alone builds no new helpers. To force a build, delete the `resource-monitor-*` and `linux-capture-helpers-*` caches.
 - Each Linux build also publishes the server archive `t3-<version>-linux-<arch>.tar.gz`. It holds the `t3` single executable, the web client and the native packages, so `t3 serve` runs without Node.
 - When both Linux archives are on the release, the job "Server checksums" uploads `SHA256SUMS` last. It waits only for the Linux jobs, so servers can update while the macOS job waits for a runner. The server updaters (`t3 update`, `t3 service install`, "Update everything") verify the archives against it. `t3 update` skips a release without `SHA256SUMS`. For "Update everything", each server installs the newest release that has it. If the offered release has no `SHA256SUMS` yet and no other newer release has it, that server's update fails with a checksum error, so try again after the upload.
@@ -238,18 +238,16 @@ magick $T/{16,24,32,48,64,128,256}.png $N/nightly-windows.ico && cp $N/nightly-w
 
 ## Mac app
 
-GitHub sometimes has no free macOS runner for hours, so the Macs of the owner build the Mac app of each release.
+GitHub sometimes has no free macOS runner for hours, so the Macs of the owner can build the Mac app through kitshn.
 
-1. "Fork Release" publishes the release, which makes its tag. The subscription `mac_app` in `kitshn.recipe.ts` takes tags that end with `0000`. Local releases have other tags.
+**State: test only.** The subscription `mac_app` in `kitshn.recipe.ts` takes only tags that start with `mac-test-v`. The macOS job of "Fork Release" builds the real releases. The change that gives them to kitshn must take that job and the macOS catch-up out at the same time: with two builders, `nightly-mac.yml` of one build can end up beside the files of the other, and the app then refuses the update.
+
+1. For a test, push a tag such as `mac-test-v0.1.18-nightly.20261224.8830001` on a commit of main. Delete the tag and its release afterwards.
 2. kitshn starts `scripts/fork-mac-build.sh` on a Mac that is online, in a clean checkout of the commit. It gives the script the signing keys from the card "T3 Code signing keys", and only for a commit on main.
-3. After the build passed, kitshn adds the files to the release, `nightly-mac.yml` last. The commit gets a check with a link to the log.
-4. The script ends with 75 on a Mac on battery, without the macOS 26 SDK or without trust in the certificate, and also when the build fails. Then the next Mac gets the build. After the last one, kitshn starts `.github/workflows/fork-release-mac.yml`, which runs the same script on a GitHub runner. To start that by hand, give it the commit and the tag.
+3. After the build passed, kitshn adds the files to the release of the tag, `nightly-mac.yml` last. The commit gets a check with a link to the log.
+4. The script ends with 75 on a Mac on battery, without the macOS 26 SDK or without trust in the certificate, and also when the build fails. Then the next Mac gets the build. After the last one, kitshn starts `.github/workflows/fork-release-mac.yml`, which runs the same script on a GitHub runner.
 
-Only the newest tag counts: a new release stops the build of the one before.
-
-The macOS job of "Fork Release" stays until kitshn has built one real release. Both check the release before they upload, so the files of two builds do not mix.
-
-A Mac needs the certificate as a trusted root: run the `security add-trusted-cert` command [below](#trust-the-certificate-on-your-mac) once. The import is not needed. To turn the builds off, remove `subscriptions` from the recipe and merge that.
+A Mac needs the certificate as a trusted root: run the `security add-trusted-cert` command [below](#trust-the-certificate-on-your-mac) once. The import is not needed. This build has no T3 Connect config, also when the variables in [Secrets and variables](#secrets-and-variables) are set. To turn the builds off, remove `subscriptions` from the recipe and merge that.
 
 ## macOS signing
 
