@@ -15,7 +15,6 @@ import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import { routineSpan } from "@t3tools/shared/observability";
 import { ACCESS_TOKEN_PREFIX } from "@t3tools/contracts/forkCredentialPrefixes";
-import * as Option from "effect/Option";
 import * as KitshnAttestFiles from "../fork/kitshn/KitshnAttestFiles.ts";
 
 export interface McpCredentialRequest {
@@ -42,7 +41,7 @@ export interface McpSessionRegistryShape {
   ) => Effect.Effect<McpInvocationContext.McpThreadInvocationScope | undefined>;
   readonly touch: (threadId: ThreadId) => Effect.Effect<void>;
   readonly revokeProviderSession: (providerSessionId: string) => Effect.Effect<void>;
-  readonly revokeThread: (threadId: ThreadId) => Effect.Effect<void>;
+  readonly revokeThread: (threadId: ThreadId, next?: "replacing") => Effect.Effect<void>;
   readonly revokeAll: Effect.Effect<void>;
 }
 
@@ -112,9 +111,7 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
   const httpServer = yield* HttpServer.HttpServer;
   const state = yield* SynchronizedRef.make<RegistryState>({ records: new Map() });
   // Fork: the file of a kitshn attestation of the thread, for the kitshn CLI of the agent's shell.
-  const attestFiles = yield* Effect.serviceOption(KitshnAttestFiles.KitshnAttestFiles);
-  const forgetAttestFiles = (matches: (session: KitshnAttestFiles.AgentSession) => boolean) =>
-    Option.isNone(attestFiles) ? Effect.void : attestFiles.value.forget(matches);
+  const attestFiles = yield* KitshnAttestFiles.orNone;
   const { now } = options;
   const currentAliveMark: Effect.Effect<AliveMark> = now
     ? Effect.sync(() => {
@@ -168,9 +165,7 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
         next.set(tokenHash, { tokenHash, scope, lastAlive: issuedAlive, expired: false });
         return { records: next };
       });
-      const attestFile = Option.isNone(attestFiles)
-        ? undefined
-        : yield* attestFiles.value.issue({ threadId: scope.thread.threadId, providerSessionId });
+      const attestFile = yield* attestFiles.issue(scope.thread);
       return {
         config: {
           environmentId,
@@ -255,15 +250,15 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
     revokeProviderSession: Effect.fn("McpSessionRegistry.revokeProviderSession")(
       function* (providerSessionId) {
         yield* revokeWhere((record) => record.scope.thread.providerSessionId === providerSessionId);
-        yield* forgetAttestFiles((session) => session.providerSessionId === providerSessionId);
+        yield* attestFiles.forget((session) => session.providerSessionId === providerSessionId);
       },
     ),
-    revokeThread: Effect.fn("McpSessionRegistry.revokeThread")(function* (threadId) {
+    revokeThread: Effect.fn("McpSessionRegistry.revokeThread")(function* (threadId, next) {
       yield* revokeWhere((record) => record.scope.thread.threadId === threadId);
-      yield* forgetAttestFiles((session) => session.threadId === threadId);
+      yield* attestFiles.endThread(threadId, next);
     }),
     revokeAll: SynchronizedRef.set(state, { records: new Map() }).pipe(
-      Effect.andThen(forgetAttestFiles(() => true)),
+      Effect.andThen(attestFiles.forget(() => true)),
     ),
   });
 });
