@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { AuthSessionId } from "@t3tools/contracts/baseSchemas";
 import { MACHINE_LEVEL_SCOPES } from "@t3tools/contracts/machineMap";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -101,6 +102,8 @@ const harness = Effect.gen(function* () {
     Effect.map((context) => Context.get(context, KitshnGrants.KitshnGrants)),
   );
   return {
+    connection,
+    daemon,
     start,
     connect: Effect.all([connection.attach(daemon), connection.setAppCardId(TEST_APP_CARD_ID)]),
     disconnect: connection.attach(null),
@@ -133,6 +136,55 @@ const visitorOf = (result: KitshnGrants.VisitorResult) => {
 };
 
 describe("KitshnGrants", () => {
+  it.effect("trusts the pages of the newest list, also when an older event comes late", () =>
+    isolated(
+      Effect.gen(function* () {
+        const kit = yield* harness;
+        const grants = yield* kit.start;
+        const reaches = (name: string) => ({
+          ...kit.daemon,
+          registered: {
+            ...TEST_REGISTERED,
+            peers: [
+              {
+                cardId: `card-${name}`,
+                machineId: `place-${name}`,
+                address: `${name}.example.com`,
+                capabilities: ["external:t3"],
+              },
+            ],
+          },
+        });
+        yield* Ref.set(kit.holders, new Map([["sam", person("use")]]));
+        yield* kit.connect;
+        yield* grants.visitor(tunnelRequest("sam"));
+
+        // The handler of the events is busy with a check while the daemon closes and comes back.
+        const busy = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        yield* Ref.set(
+          kit.duringNextCheck,
+          Deferred.succeed(busy, undefined).pipe(Effect.andThen(Deferred.await(release))),
+        );
+        yield* kit.grantsChanged;
+        yield* Deferred.await(busy);
+        yield* kit.connection.publish({ type: "reach-changed", peers: [] });
+        yield* kit.connection.hold;
+        yield* kit.connection.attach(reaches("b"));
+        yield* Deferred.succeed(release, undefined);
+        yield* TestClock.adjust("1 second");
+        expect(grants.peerOrigins()).toEqual(["https://b.example.com"]);
+
+        // A daemon that stays away keeps them; kitshn turned off here clears them at once.
+        yield* kit.connection.hold;
+        yield* kit.connection.endHold;
+        expect(grants.trustsPeerOrigin("https://b.example.com")).toBe(true);
+        yield* kit.disconnect;
+        expect(grants.trustsPeerOrigin("https://b.example.com")).toBe(false);
+      }),
+    ),
+  );
+
   it.effect("leaves requests without a token to T3, and fails closed without a daemon", () =>
     Effect.gen(function* () {
       const test = yield* harness;

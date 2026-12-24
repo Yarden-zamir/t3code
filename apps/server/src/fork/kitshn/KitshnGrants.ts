@@ -219,7 +219,6 @@ const make = Effect.gen(function* () {
   );
   const pending = new Set<AuthSessionId>(loaded.pendingRevocations);
   let machine = loaded.machine;
-  let peerOrigins: ReadonlySet<string> = new Set();
   const cache = new Map<string, Cached>();
   const tracked = new Map<AuthSessionId, Tracked>();
   // Each re-check bumps it, so `awaitLoss` reads the cache again.
@@ -431,7 +430,6 @@ const make = Effect.gen(function* () {
       connection === null
         ? Effect.void
         : Effect.gen(function* () {
-            peerOrigins = new Set(peerOriginsOf(connection.registered.peers));
             yield* setMachine({
               id: connection.registered.machineId,
               name: connection.registered.machineName,
@@ -446,11 +444,6 @@ const make = Effect.gen(function* () {
   yield* PubSub.take(subscription).pipe(
     Effect.flatMap((event) => {
       if (event.type === "grants-changed") return rechecks.withPermits(1)(recheckAll());
-      if (event.type === "reach-changed") {
-        return Effect.sync(() => {
-          peerOrigins = new Set(peerOriginsOf(event.peers));
-        });
-      }
       // The event names no id: the id comes only from `register` or from the saved cache.
       if (event.type === "machine-changed" && machine !== null) {
         return setMachine({ id: machine.id, name: event.machineName });
@@ -484,8 +477,8 @@ const make = Effect.gen(function* () {
     machine: Effect.sync(
       () => machine && { id: machine.id, name: displayName(machine.name, machine.id) ?? null },
     ),
-    trustsPeerOrigin: (origin) => peerOrigins.has(origin),
-    peerOrigins: () => [...peerOrigins].toSorted(),
+    trustsPeerOrigin: (origin) => peerOriginsOf(kitshn.peers()).includes(origin),
+    peerOrigins: () => [...new Set(peerOriginsOf(kitshn.peers()))].toSorted(),
   });
 });
 
