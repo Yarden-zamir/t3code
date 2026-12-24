@@ -74,16 +74,16 @@ describe("deviceSyncStep", () => {
     );
   });
 
-  it("reads the list at most once per interval from the timer, and only retries pairings between", () => {
+  it("reads the list at most once per interval from the timer", () => {
     const due = { ...visible, trigger: "tick" } as const;
-    expect(deviceSyncStep({ ...due, nowMs: LIST_INTERVAL_MS - 1 })).toBe("pair");
+    expect(deviceSyncStep({ ...due, nowMs: LIST_INTERVAL_MS - 1 })).toBe("none");
     expect(deviceSyncStep({ ...due, nowMs: LIST_INTERVAL_MS })).toBe("sync");
   });
 
   it("does not read the list twice for a focus right after a visibility change", () => {
     const event = { ...visible, trigger: "event" } as const;
     expect(deviceSyncStep({ ...event, running: true, lastSyncAtMs: null, nowMs: 0 })).toBe("none");
-    expect(deviceSyncStep({ ...event, nowMs: LIST_EVENT_GAP_MS - 1 })).toBe("pair");
+    expect(deviceSyncStep({ ...event, nowMs: LIST_EVENT_GAP_MS - 1 })).toBe("none");
     expect(deviceSyncStep({ ...event, nowMs: LIST_EVENT_GAP_MS })).toBe("sync");
   });
 

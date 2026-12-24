@@ -81,13 +81,12 @@ export const PAIR_RETRY_MAX_MS = 2 * LIST_INTERVAL_MS;
 /** The wait after a pairing that did not reach the machine, doubled per failure. */
 export const PAIR_RETRY_MIN_MS = 30_000;
 
-/** `event`: the window became visible or got focus. `tick`: the timer. `refused`: a machine refused a session. */
-export type DeviceSyncTrigger = "event" | "tick" | "refused";
+/** `event`: the window became visible or got focus. `tick`: the timer. */
+export type DeviceSyncTrigger = "event" | "tick";
 
 /**
- * Decides if one trigger reads the machine list (`sync`) or only retries the waiting pairings
- * (`pair`), which contacts nothing when `pairsDue` is empty. A hidden window and a sync in flight
- * do nothing. A sync that came due while hidden runs on the next event.
+ * Decides if one sync trigger reads the machine list. A hidden window and a read in flight do
+ * nothing. A read that came due while hidden runs on the next event.
  */
 export function deviceSyncStep(input: {
   readonly trigger: DeviceSyncTrigger;
@@ -95,11 +94,11 @@ export function deviceSyncStep(input: {
   readonly running: boolean;
   readonly lastSyncAtMs: number | null;
   readonly nowMs: number;
-}): "none" | "pair" | "sync" {
+}): "none" | "sync" {
   if (input.hidden || input.running) return "none";
-  const gapMs = input.trigger === "event" ? LIST_EVENT_GAP_MS : LIST_INTERVAL_MS;
+  const gapMs = input.trigger === "tick" ? LIST_INTERVAL_MS : LIST_EVENT_GAP_MS;
   const due = input.lastSyncAtMs === null || input.nowMs - input.lastSyncAtMs >= gapMs;
-  return due ? "sync" : "pair";
+  return due ? "sync" : "none";
 }
 
 /**
