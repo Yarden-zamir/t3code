@@ -3956,10 +3956,10 @@ it.effect("SQL snapshot windows leave handoff bodies in SQLite without changing 
       `EXPLAIN QUERY PLAN ${query}`,
       params,
     );
-    // Covering: SQLite never loads the stored bodies to answer it.
+    // Fork: the window keeps the history counts, so SQLite reads the rows through the index.
     assert.include(
       plan.map((row) => row.detail).join("\n"),
-      "USING COVERING INDEX orchestration_v2_projection_context_handoffs_window_idx",
+      "USING INDEX orchestration_v2_projection_context_handoffs_window_idx",
     );
     const windowHandoffs = window.projection.contextHandoffs;
     assert.deepEqual(

@@ -558,6 +558,7 @@ it.effect("server start closes a restore row that a restart left running", () =>
               Layer.mock(ProjectionStore.ProjectionStoreV2)({
                 getRecoveryThreadIds: () => Effect.succeed([threadId]),
                 getRuntimeRecoveryProjection: () => Effect.succeed(projection),
+                endDeletedThreadProviderWork: Effect.void,
               }),
               Layer.mock(EventSink.EventSinkV2)({
                 commitCommand: (input) =>

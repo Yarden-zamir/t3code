@@ -968,7 +968,8 @@ describe("evaluatePullRequestWatch", () => {
       watching = report.next;
       return report.changes.length;
     });
-    assert.deepEqual(wakes, [1, 0, 1, 0, 1, 1]);
+    // Fork: a bot edit of its summary is not news, so only the first read wakes.
+    assert.deepEqual(wakes, [1, 0, 0, 0, 0, 0]);
   });
 
   it("keeps other replies and outcomes actionable beside CodeRabbit progress and limit notices", () => {

@@ -308,7 +308,10 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
       const tabRulesAfterSync = Effect.gen(function* () {
         yield* keybindings.syncDefaultKeybindingsOnStartup;
         const persisted = yield* readKeybindingsConfig(keybindingsConfigPath);
-        return persisted.filter((rule) => rule.key.endsWith("+tab"));
+        // Fork: its right panel tab defaults also use Ctrl+Tab, outside the terminal.
+        return persisted.filter(
+          (rule) => rule.key.endsWith("+tab") && !rule.command.startsWith("rightPanel."),
+        );
       });
       const tabRulesAfterUpgrade = Effect.fnUntraced(function* (rules: readonly KeybindingRule[]) {
         yield* writeKeybindingsConfig(keybindingsConfigPath, rules);
