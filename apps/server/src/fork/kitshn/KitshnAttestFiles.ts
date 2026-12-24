@@ -1,9 +1,12 @@
+// oxlint-disable effecttsgo/node-builtin-import -- `issue` needs the file name before it first waits.
 /**
- * Fork: the kitshn attestation of each agent session, in a 0600 file (`KITSHN_ATTEST_FILE`). The
+ * Fork: the kitshn attestation of each agent thread, in a 0600 file (`KITSHN_ATTEST_FILE`). The
  * kitshn CLI reads the file again on each call, so T3 renews the token before it expires, and the
  * token never sits in the environment of the agent's processes (kitshn
  * packages/daemon/src/v3/machine-cli.ts).
  */
+import * as NodeCrypto from "node:crypto";
+
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -11,6 +14,7 @@ import * as Effect from "effect/Effect";
 import * as FiberMap from "effect/FiberMap";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as Semaphore from "effect/Semaphore";
@@ -28,6 +32,8 @@ const RENEW_EVERY = Duration.minutes(30);
 const ATTEST_WAIT = Duration.seconds(2);
 /** After a failed write: a daemon that is still starting answers soon. The last one repeats. */
 const RETRY_AFTER = [5, 15, 30, 60].map((seconds) => Duration.seconds(seconds));
+/** How long a file waits for the session that replaces its owner; only an interrupted start gets here. */
+const REPLACE_WAIT = Duration.minutes(1);
 
 export interface AgentSession {
   readonly threadId: string;
@@ -38,14 +44,33 @@ export class KitshnAttestFiles extends Context.Service<
   KitshnAttestFiles,
   {
     /**
-     * The file of a new agent session, or undefined without the attestation folder. The file
-     * appears once the daemon signs, and T3 keeps it current until `forget`.
+     * The file of the thread of a new agent session, or undefined without the attestation folder.
+     * It appears once the daemon signs, and T3 keeps it current until `forget`. Its path never
+     * changes, because processes of an earlier session still read it. The newest session owns it.
      */
     readonly issue: (session: AgentSession) => Effect.Effect<string | undefined>;
-    /** Removes the files of the sessions that `matches` names, and stops their renewal. */
+    /** Removes the files that the sessions named by `matches` own, and stops their renewal. */
     readonly forget: (matches: (session: AgentSession) => boolean) => Effect.Effect<void>;
+    /**
+     * `forget` for one thread. With "replacing", an `issue` for the thread follows at once: the
+     * file stays for it, and goes after a minute when that `issue` never comes.
+     */
+    readonly endThread: (threadId: string, next?: "replacing") => Effect.Effect<void>;
   }
 >()("t3/fork/kitshn/KitshnAttestFiles") {}
+
+/** The service, or one without files where nothing provides it. */
+export const orNone = Effect.serviceOption(KitshnAttestFiles).pipe(
+  Effect.map(
+    Option.getOrElse(() =>
+      KitshnAttestFiles.of({
+        issue: Effect.fn("KitshnAttestFiles.issue")(() => Effect.undefined),
+        forget: Effect.fn("KitshnAttestFiles.forget")(() => Effect.void),
+        endThread: Effect.fn("KitshnAttestFiles.endThread")(() => Effect.void),
+      }),
+    ),
+  ),
+);
 
 interface Entry {
   readonly session: AgentSession;
@@ -80,11 +105,14 @@ const make = Effect.gen(function* () {
     fileSystem.remove(dir, { recursive: true, force: true }).pipe(Effect.andThen(makeFolder)),
   );
 
-  const sessions = new Map<string, Entry>();
+  /** By thread: the entry of its newest session. */
+  const owners = new Map<string, Entry>();
+  const scope = yield* Effect.scope;
+  /** By provider session, so the end of an old loop never stops the loop of a newer session. */
   const loops = yield* FiberMap.make<string>();
   // Only around file changes: a write never recreates a file that `forget` removed meanwhile.
   const files = yield* Semaphore.make(1);
-  const isCurrent = (entry: Entry) => sessions.get(entry.session.providerSessionId) === entry;
+  const isCurrent = (entry: Entry) => owners.get(entry.session.threadId) === entry;
 
   /** A new token in the file; new files are owner-only (`writeFileStringAtomically`). */
   const write = Effect.fn("KitshnAttestFiles.write")(
@@ -153,8 +181,8 @@ const make = Effect.gen(function* () {
         // Uninterruptible once it starts: a dropped session never keeps its file.
         Effect.uninterruptible(
           Effect.suspend(() => {
-            dropped.push(...[...sessions.values()].filter(matches));
-            for (const entry of dropped) sessions.delete(entry.session.providerSessionId);
+            dropped.push(...[...owners.values()].filter(matches));
+            for (const entry of dropped) owners.delete(entry.session.threadId);
             return Effect.forEach(
               dropped,
               (entry) => fileSystem.remove(entry.file, { force: true }).pipe(Effect.ignore),
@@ -181,22 +209,28 @@ const make = Effect.gen(function* () {
   return KitshnAttestFiles.of({
     issue: Effect.fn("KitshnAttestFiles.issue")(
       function* (session) {
-        const key = session.providerSessionId;
-        const entry: Entry = { session, file: path.join(dir, key), failing: false };
+        // A hash, because a thread id can hold any character.
+        const name = NodeCrypto.createHash("sha256").update(session.threadId).digest("hex");
+        const entry: Entry = { session, file: path.join(dir, name), failing: false };
+        const previous = owners.get(session.threadId);
         // First, so a `forget` during the folder creation finds it. The agent gets the path
         // before the first token: the kitshn CLI then refuses instead of acting as the machine.
-        sessions.set(key, entry);
+        owners.set(session.threadId, entry);
+        if (previous) yield* FiberMap.remove(loops, previous.session.providerSessionId);
         // Only ever set, so a concurrent failure never undoes a success.
         if (!ready && (yield* prepare(makeFolder))) ready = true;
-        if (!ready || !isCurrent(entry)) {
-          if (isCurrent(entry)) sessions.delete(key);
+        // A newer session keeps the file of the thread, so this one still gets the path.
+        if (!ready || !owners.has(session.threadId)) {
+          if (isCurrent(entry)) owners.delete(session.threadId);
           return undefined;
         }
         const outcome = yield* attempt(entry);
         // Under the lock, so `forget` either sees no loop yet or stops this one.
         yield* files.withPermit(
           Effect.suspend(() =>
-            isCurrent(entry) ? FiberMap.run(loops, key, maintain(entry, outcome)) : Effect.void,
+            isCurrent(entry)
+              ? FiberMap.run(loops, session.providerSessionId, maintain(entry, outcome))
+              : Effect.void,
           ),
         );
         return entry.file;
@@ -208,6 +242,19 @@ const make = Effect.gen(function* () {
     ),
     forget: Effect.fn("KitshnAttestFiles.forget")(function* (matches) {
       yield* drop((entry) => matches(entry.session));
+    }),
+    endThread: Effect.fn("KitshnAttestFiles.endThread")(function* (threadId, next) {
+      if (next !== "replacing") return yield* drop((entry) => entry.session.threadId === threadId);
+      const previous = owners.get(threadId);
+      if (previous === undefined) return;
+      // No provider session has this id, so the late end of the old session leaves the file.
+      const vacant = { ...previous, session: { threadId, providerSessionId: "" } };
+      owners.set(threadId, vacant);
+      yield* Effect.sleep(REPLACE_WAIT).pipe(
+        Effect.andThen(drop((entry) => entry === vacant)),
+        Effect.forkIn(scope),
+      );
+      yield* FiberMap.remove(loops, previous.session.providerSessionId);
     }),
   });
 });
