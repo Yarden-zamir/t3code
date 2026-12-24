@@ -105,8 +105,8 @@ describe("Fork spec: continue on another instance at a usage limit", () => {
       return story(
         Story.runningTurn(t1, "long work"),
         limited(t1, HOUR_MS),
-        racingSweeps,
         sweep,
+        racingSweeps,
         Story.projection(t1, (p) => {
           assert.isNull(p.thread.limitRecovery ?? null, "the switch wins over arming");
           assert.isNull(p.thread.snoozedUntil ?? null, "the switch wins over snoozing");
