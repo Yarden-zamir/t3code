@@ -54,7 +54,11 @@ export type IssueCloudflareAccessPairingCredential = (
   request: HttpServerRequest.HttpServerRequest,
   /** An S256 PKCE challenge: then only its verifier can spend the code. */
   codeChallenge?: string,
-) => Effect.Effect<AuthPairingCredentialResult | undefined, ServerAuthInternalError>;
+) => Effect.Effect<
+  /** `unavailable`: kitshn did not answer, for example right after sleep, so a retry can work. */
+  AuthPairingCredentialResult | "unavailable" | undefined,
+  ServerAuthInternalError
+>;
 
 /**
  * A PKCE challenge lives in the pairing link's `proof_key_thumbprint`, whose spend compares it
@@ -138,11 +142,11 @@ export const makeIssueCloudflareAccessPairingCredential = (input: {
     Option.isNone(kitshnGrants)
       ? Effect.undefined
       : kitshnGrants.value.visitor(request).pipe(
-          Effect.flatMap((result) =>
-            result._tag === "visitor"
-              ? kitshnCredential(result.visitor, codeChallenge)
-              : Effect.undefined,
-          ),
+          Effect.flatMap((result): ReturnType<IssueCloudflareAccessPairingCredential> => {
+            if (result._tag === "visitor") return kitshnCredential(result.visitor, codeChallenge);
+            const unavailable = result._tag === "refused" && result.code === "unavailable";
+            return Effect.succeed(unavailable ? "unavailable" : undefined);
+          }),
           Effect.withSpan("EnvironmentAuth.issueCloudflareAccessPairingCredential"),
         );
 };

@@ -1,5 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
+import {
+  ConnectionBlockedError,
+  isHostCredentialRefusal,
+} from "@t3tools/client-runtime/connection";
 import { isSiblingOfPage } from "@t3tools/client-runtime/rpc/siblingCredentials";
+import {
+  type AtomCommandResult,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import { EnvironmentAuthInvalidReason } from "@t3tools/contracts/environmentHttp";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -77,6 +85,18 @@ class SiblingPairingRefused extends Schema.TaggedError<SiblingPairingRefused>()(
   "SiblingPairingRefused",
   { message: Schema.String, reason: Schema.NullOr(EnvironmentAuthInvalidReason) },
 ) {}
+const isSiblingPairingRefused = Schema.is(SiblingPairingRefused);
+const isConnectionBlockedError = Schema.is(ConnectionBlockedError);
+/**
+ * True when the machine itself said no, to the pairing or to its credential. A tunnel error or a
+ * server that is not ready is not that.
+ */
+export const isPairingRefusal = (error: unknown): boolean =>
+  isSiblingPairingRefused(error)
+    ? error.reason !== null
+    : error instanceof Error &&
+      isConnectionBlockedError(error.cause) &&
+      isHostCredentialRefusal(error.cause);
 const decodeRefusal = Schema.decodeUnknownOption(
   Schema.Struct({ reason: EnvironmentAuthInvalidReason }),
 );
@@ -151,13 +171,17 @@ export async function pairSiblingOrigin(
   connectPairing: (input: {
     readonly host: string;
     readonly pairingCode: string;
-  }) => Promise<{ readonly _tag: string }>,
+  }) => Promise<AtomCommandResult<unknown, unknown>>,
   credentials: RequestCredentials = "include",
 ): Promise<unknown> {
   try {
     const pairingCode = await requestSiblingPairingCredential(origin, credentials);
     const result = await connectPairing({ host: origin, pairingCode });
-    if (result._tag === "Failure") throw new Error(`Pairing with ${origin} failed.`);
+    if (result._tag === "Failure") {
+      throw new Error(`Pairing with ${origin} failed.`, {
+        cause: squashAtomCommandFailure(result),
+      });
+    }
     return null;
   } catch (error) {
     return error ?? new Error(`Pairing with ${origin} failed.`);

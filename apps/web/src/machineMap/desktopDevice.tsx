@@ -17,6 +17,7 @@ import {
   readDeviceMachines,
 } from "@t3tools/client-runtime/fork/deviceInvite";
 import type { CloudflareAccessServiceToken } from "@t3tools/client-runtime/connection";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { movedKitshnUrl } from "@t3tools/contracts/machineMap";
 import * as Schema from "effect/Schema";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -27,7 +28,7 @@ import {
   readRequestHeaders as readRequestHeadersAtom,
   saveRequestHeaders as saveRequestHeadersAtom,
 } from "../connection/onboarding";
-import { pairSiblingOrigin } from "../connection/siblingEnvironments";
+import { isPairingRefusal, pairSiblingOrigin } from "../connection/siblingEnvironments";
 import { useEnvironments, usePrimaryEnvironment } from "../state/environments";
 import { useMachineMapState } from "../state/machineMap";
 import { useAtomCommand } from "../state/use-atom-command";
@@ -35,21 +36,59 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { SettingsRow } from "../components/settings/settingsLayout";
 import {
+  attemptAfterRefusal,
   deviceSyncStep,
   type DeviceSyncTrigger,
   listedOrigins,
-  type PairFailure,
+  nextPairAttempt,
+  type PairAttempt,
   pairsDue,
   planDeviceMachines,
   type SavedEnvironment,
+  signsInAgain,
 } from "./deviceMachines.logic";
+import { hostRefusesSession, setSigningInOrigins } from "./deviceSignIn";
 
 const CLIENT_KEY = "t3code:kitshn:device-client";
 const MANAGED_KEY = "t3code:kitshn:device-origins";
 /** How often the window checks if a sync is due. The check alone contacts nothing. */
 const CHECK_MS = 30_000;
 /** Per machine origin, for `pairsDue`. The join and the sync share it. */
-const pairFailures = new Map<string, PairFailure>();
+const pairAttempts = new Map<string, PairAttempt>();
+const pairsInFlight = new Map<string, Promise<void>>();
+/** The listed machines that kitshn shows offline, from the last list read. */
+let offlineOrigins: ReadonlySet<string> = new Set();
+/** The client id of the device token that kitshn refused, until a list read works or it changes. */
+let refusedClientId: string | null = null;
+/** The environments in an error state at the last look, so only a new refusal pairs at once. */
+let failedEnvironments: ReadonlySet<EnvironmentId> = new Set();
+let listReadEpoch = 0;
+
+// React Compiler reads a module `let` again where a component uses its `const` copy, also after a
+// write. So these swaps stay outside components.
+function replaceOffline(next: ReadonlySet<string>): ReadonlySet<string> {
+  const previous = offlineOrigins;
+  offlineOrigins = next;
+  return previous;
+}
+
+/** The environments that were not in an error state at the last call. */
+function newlyFailed(environmentIds: ReadonlyArray<EnvironmentId>): ReadonlySet<EnvironmentId> {
+  const previous = failedEnvironments;
+  failedEnvironments = new Set(environmentIds);
+  return new Set(environmentIds.filter((id) => !previous.has(id)));
+}
+
+/** Stops the list reads that run now: a join replaced their token, or their component is gone. */
+function stopListReads(): void {
+  listReadEpoch += 1;
+}
+
+/** True once `stopListReads` ran after this call. */
+function startListRead(): () => boolean {
+  const epoch = listReadEpoch;
+  return () => epoch !== listReadEpoch;
+}
 
 const DeviceClient = Schema.Struct({ machinesUrl: Schema.String, clientId: Schema.String });
 const decodeClient = Schema.decodeUnknownOption(Schema.fromJsonString(DeviceClient));
@@ -75,6 +114,15 @@ function readManaged(): Set<string> {
 
 function writeManaged(origins: ReadonlySet<string>): void {
   globalThis.localStorage.setItem(MANAGED_KEY, JSON.stringify([...origins]));
+}
+
+const isTokenRefused = () => refusedClientId !== null && readClient()?.clientId === refusedClientId;
+
+function publishSignIns(): void {
+  const eligible = [...readManaged()].filter(
+    (origin) => !offlineOrigins.has(origin) && signsInAgain(pairAttempts.get(origin)),
+  );
+  setSigningInOrigins(new Set(isTokenRefused() ? [] : eligible));
 }
 
 /** kitshn sends no CORS headers on its device routes, so the main process sends the request. */
@@ -110,15 +158,31 @@ function useDeviceSteps() {
     });
     if (saved._tag === "Failure") throw new Error(`Could not save the token for ${origin}.`);
   };
-  /** Pairs now and keeps the failure for `pairsDue`; throws with the reason when it fails. */
-  const pair = async (origin: string, nowMs: number) => {
+  /**
+   * Keeps the outcome for `pairsDue`; throws with the reason when it fails. A token that kitshn
+   * refused makes every failure a refusal: Access then blocks the request unreadably.
+   */
+  const pairOnce = async (origin: string) => {
     const error = await pairSiblingOrigin(origin, connectPairing, "omit");
-    if (error === null) {
-      pairFailures.delete(origin);
-      return;
+    const refused = error !== null && (isTokenRefused() || isPairingRefusal(error));
+    const outcome = error === null ? "paired" : refused ? "refused" : "failed";
+    // A machine that the list dropped meanwhile starts anew when it comes back.
+    if (readManaged().has(origin)) {
+      pairAttempts.set(origin, nextPairAttempt(pairAttempts.get(origin), outcome, Date.now()));
     }
-    pairFailures.set(origin, { count: (pairFailures.get(origin)?.count ?? 0) + 1, atMs: nowMs });
-    throw error instanceof Error ? error : new Error(String(error));
+    publishSignIns();
+    if (error !== null) throw error instanceof Error ? error : new Error(String(error));
+  };
+  /** Pairs after a pairing of the same machine that already runs, which can use an older token. */
+  const pair = (origin: string): Promise<void> => {
+    const before = pairsInFlight.get(origin)?.catch(() => undefined) ?? Promise.resolve();
+    const next = before
+      .then(() => pairOnce(origin))
+      .finally(() => {
+        if (pairsInFlight.get(origin) === next) pairsInFlight.delete(origin);
+      });
+    pairsInFlight.set(origin, next);
+    return next;
   };
   return { savedToken, tokenOf, saveToken, pair, removeEnvironment };
 }
@@ -160,12 +224,16 @@ export function useJoinWithDeviceInvite() {
     const result = await enrollWithDeviceInvite(invite, {
       exchange: (next) => exchangeDeviceInvite(next, desktopDeviceName(), desktopTransport),
       origin: requestHeaderOrigin,
-      saveToken: steps.saveToken,
+      saveToken: (origin, token) => {
+        // A list read with the old token must not write it over this one.
+        stopListReads();
+        return steps.saveToken(origin, token);
+      },
       saveClient: (client) => globalThis.localStorage.setItem(CLIENT_KEY, JSON.stringify(client)),
       pair: async (machine) => {
         managed.add(machine.origin);
         writeManaged(managed);
-        await steps.pair(machine.origin, Date.now());
+        await steps.pair(machine.origin);
       },
     }).then(
       (enrolled) => enrolled,
@@ -228,9 +296,8 @@ export function DeviceInviteSettingsRow() {
 
 /**
  * K-1617: keeps one saved environment per T3 card (`external:t3`) of the device's machine list.
- * A refused machine pairs again with a backoff, because Access can take seconds to accept a new
- * token. Each list read and pairing wakes kitshn, so they run only as `deviceSyncStep` and
- * `pairsDue` allow.
+ * A machine that refuses a session pairs again at once, held back by no list read or other
+ * machine. Each read and pairing wakes kitshn, so `deviceSyncStep` and `pairsDue` limit them.
  */
 export function DesktopDeviceMachines() {
   const primaryEnvironmentId = usePrimaryEnvironment()?.environmentId ?? null;
@@ -240,8 +307,6 @@ export function DesktopDeviceMachines() {
   const steps = useDeviceSteps();
   const running = useRef(false);
   const lastSyncAtMs = useRef<number | null>(null);
-  // The listed machines that kitshn shows offline, from the last list read.
-  const offline = useRef<ReadonlySet<string>>(new Set());
 
   const saved = environments
     .filter((environment) => environment.environmentId !== primaryEnvironmentId)
@@ -252,39 +317,57 @@ export function DesktopDeviceMachines() {
     }));
 
   // Managed machines from the last list (or a join) that are not saved, or saved and refused.
-  const pairWaiting = async (nowMs: number) => {
+  const pairWaiting = useEffectEvent(() => {
+    if (!isReady || document.visibilityState === "hidden") return;
     const managed = readManaged();
     const due = pairsDue({
       waiting: planDeviceMachines({ listed: [...managed], managed, saved }).pair,
-      offline: offline.current,
-      failures: pairFailures,
-      nowMs,
+      offline: offlineOrigins,
+      attempts: pairAttempts,
+      nowMs: Date.now(),
     });
-    if (due.length > 0) lastSyncAtMs.current = nowMs;
     for (const origin of due) {
-      await steps.pair(origin, nowMs).catch((error: unknown) => {
+      if (pairsInFlight.has(origin)) continue;
+      void steps.pair(origin).catch((error: unknown) => {
         console.warn("kitshn: could not add a machine.", origin, error);
       });
     }
-  };
+  });
 
-  const syncList = async (nowMs: number) => {
+  const syncList = async (nowMs: number, isStale: () => boolean) => {
     const stored = readClient();
     const client = stored === null ? null : await movedClient(stored, steps);
     const listOrigin = client === null ? null : requestHeaderOrigin(client.machinesUrl);
     // Until the server knows its kitshn id, its own card could look like another machine.
     if (client === null || listOrigin === null || ownMachineId === null) return;
     const token = await steps.tokenOf(listOrigin);
-    if (token === null) return;
+    if (token === null || isStale() || document.visibilityState === "hidden") return;
     lastSyncAtMs.current = nowMs;
     const list = await readDeviceMachines(client.machinesUrl, token, desktopTransport);
+    if (isStale()) return;
+    if (list._tag === "refused" && refusedClientId !== client.clientId) {
+      refusedClientId = client.clientId;
+      // The refusal explains the failures so far, so they get its backoff.
+      for (const [origin, attempt] of pairAttempts) {
+        if (attempt.outcome === "failed") {
+          pairAttempts.set(origin, nextPairAttempt(attempt, "refused", attempt.atMs));
+        }
+      }
+    }
     // A refused or unreadable list removes nothing; the token may only be new.
     if (list._tag !== "machines") return;
-    offline.current = new Set(
-      list.machines.flatMap((machine) =>
-        machine.online === false ? (requestHeaderOrigin(machine.origin) ?? []) : [],
+    refusedClientId = null;
+    const wasOffline = replaceOffline(
+      new Set(
+        list.machines.flatMap((machine) =>
+          machine.online === false ? (requestHeaderOrigin(machine.origin) ?? []) : [],
+        ),
       ),
     );
+    for (const origin of wasOffline) {
+      const back = !offlineOrigins.has(origin);
+      if (back && pairAttempts.get(origin)?.outcome === "failed") pairAttempts.delete(origin);
+    }
     const managed = readManaged();
     const plan = planDeviceMachines({
       listed: listedOrigins(list.machines, ownMachineId, requestHeaderOrigin),
@@ -292,18 +375,22 @@ export function DesktopDeviceMachines() {
       saved,
     });
     for (const { origin, environmentId } of plan.remove) {
+      if (isStale()) return;
       if (environmentId !== null) {
         const removed = await steps.removeEnvironment(environmentId);
         if (removed._tag === "Failure") continue;
       }
       await steps.saveToken(origin, null);
+      pairAttempts.delete(origin);
       managed.delete(origin);
       writeManaged(managed);
     }
     for (const origin of plan.keep) {
+      if (isStale()) return;
       managed.add(origin);
       writeManaged(managed);
       const current = await steps.tokenOf(origin);
+      if (isStale()) return;
       if (current?.clientId !== token.clientId || current.clientSecret !== token.clientSecret) {
         await steps.saveToken(origin, token);
       }
@@ -319,14 +406,17 @@ export function DesktopDeviceMachines() {
       lastSyncAtMs: lastSyncAtMs.current,
       nowMs,
     });
-    if (step === "none") return;
-    running.current = true;
-    await syncList(nowMs)
-      .then(() => pairWaiting(nowMs))
-      .catch((error: unknown) => {
+    if (step === "sync") {
+      const isStale = startListRead();
+      running.current = true;
+      await syncList(nowMs, isStale).catch((error: unknown) => {
         console.error("kitshn: could not sync the device machines.", error);
       });
-    running.current = false;
+      running.current = false;
+      if (isStale()) return;
+    }
+    publishSignIns();
+    pairWaiting();
   };
 
   const sync = useEffectEvent((trigger: DeviceSyncTrigger) => {
@@ -335,6 +425,36 @@ export function DesktopDeviceMachines() {
       console.error("kitshn: could not decide the device sync.", error);
     });
   });
+
+  const failed = saved.filter(({ phase }) => phase === "error");
+  const onRefused = useEffectEvent(() => {
+    const newFailures = newlyFailed(failed.map(({ environmentId }) => environmentId));
+    const fresh = new Set(
+      failed.flatMap(({ environmentId, origin }) =>
+        origin !== null && newFailures.has(environmentId) && hostRefusesSession(environmentId)
+          ? [origin]
+          : [],
+      ),
+    );
+    if (fresh.size === 0) return;
+    for (const origin of fresh) {
+      const attempt = attemptAfterRefusal(pairAttempts.get(origin), Date.now());
+      if (attempt === undefined) pairAttempts.delete(origin);
+    }
+    replaceOffline(new Set([...offlineOrigins].filter((origin) => !fresh.has(origin))));
+    publishSignIns();
+    pairWaiting();
+  });
+  const failedKey = failed
+    .map(({ environmentId }) => environmentId)
+    .toSorted()
+    .join(" ");
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a refused session starts a pairing with another machine, outside React.
+  useEffect(() => {
+    onRefused();
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Each newly refused machine pairs once.
+  }, [failedKey]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- syncs with kitshn on visibility, focus and a timer, outside React.
   useEffect(() => {
@@ -347,6 +467,7 @@ export function DesktopDeviceMachines() {
     globalThis.addEventListener("focus", onFocus);
     const timer = globalThis.setInterval(() => sync("tick"), CHECK_MS);
     return () => {
+      stopListReads();
       document.removeEventListener("visibilitychange", onVisibility);
       globalThis.removeEventListener("focus", onFocus);
       globalThis.clearInterval(timer);
