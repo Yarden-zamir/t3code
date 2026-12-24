@@ -10,6 +10,8 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { prepareAntigravityProfile } from "./antigravityAuthSupport.ts";
 
+const shellQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
+
 const NODE_FREE_PATH = "/nonexistent-t3-node-free-bin";
 
 /** Runs `script` as a packaged `t3` would run: one executable file, and no Node.js on PATH. */
@@ -33,7 +35,7 @@ const prepareWith = Effect.fn(function* (script: string) {
 const runsBin = Effect.gen(function* () {
   const path = yield* Path.Path;
   const bin = yield* path.fromFileUrl(new URL("../bin.ts", import.meta.url));
-  return `exec '${process.execPath}' '${bin}' "$@"`;
+  return `exec ${[process.execPath, bin].map(shellQuote).join(" ")} "$@"`;
 });
 
 it.layer(NodeServices.layer)("Antigravity browser helper in a packaged build", (it) => {

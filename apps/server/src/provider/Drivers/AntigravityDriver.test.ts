@@ -1175,8 +1175,10 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         });
         yield* h.instance.snapshot.refresh;
         const t3 = `${yield* h.fs.makeTempDirectoryScoped()}/t3`;
-        const bin = new URL("../../bin.ts", import.meta.url).pathname;
-        yield* h.fs.writeFileString(t3, `#!/bin/sh\nexec '${process.execPath}' '${bin}' "$@"\n`);
+        const path = yield* Path.Path;
+        const bin = yield* path.fromFileUrl(new URL("../../bin.ts", import.meta.url));
+        const command = [process.execPath, bin].map(shellQuote).join(" ");
+        yield* h.fs.writeFileString(t3, `#!/bin/sh\nexec ${command} "$@"\n`);
         yield* h.fs.chmod(t3, 0o755);
         yield* h
           .refresh()
