@@ -281,7 +281,9 @@ const make = Effect.gen(function* () {
 
   const abandoned = Effect.gen(function* () {
     const runs: Array<OrchestrationV2Run> = [];
-    for (const threadId of yield* projections.getRecoveryThreadIds("subagent-results")) {
+    for (const threadId of yield* projections.getRecoveryThreadIds("subagent-results", {
+      includeDeleted: true,
+    })) {
       const child = yield* projections
         .getThreadRecords(threadId, ["runs"], { latestRunLimit: RECENT_RUNS })
         .pipe(Effect.catchTags({ ProjectionStoreThreadNotFoundError: () => Effect.succeed(null) }));
