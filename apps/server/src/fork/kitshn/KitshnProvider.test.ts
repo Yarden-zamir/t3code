@@ -16,7 +16,6 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -234,7 +233,6 @@ describe("KitshnProvider", () => {
           Stream.filter((status) => status.status === "registered"),
           Stream.runHead,
         );
-        const events = yield* connection.subscribe;
         // The daemon never answers this write, and the next one waits for its lock.
         const sent = yield* Effect.forkChild(Effect.flip(provider.setSharedSettings({ a: 1 })));
         yield* Deferred.await(writing);
@@ -251,7 +249,7 @@ describe("KitshnProvider", () => {
         // No restart of the daemon: nothing of the connection stays, and no write waits for it.
         expect(yield* connection.current).toBeNull();
         expect(Option.getOrThrow(yield* Stream.runHead(provider.state)).peers).toEqual([]);
-        expect(yield* PubSub.take(events)).toEqual({ type: "reach-changed", peers: [] });
+        expect(connection.peers()).toEqual([]);
         expect(yield* Fiber.join(sent)).toMatchObject({ message: "T3 closed the plugin socket" });
         expect(yield* Fiber.join(queued)).toBeInstanceOf(KitshnConnection.KitshnRequestError);
         yield* settings
@@ -697,13 +695,21 @@ describe("KitshnProvider restart of the daemon", () => {
 
   it.effect("ends the access to a machine that the new list no longer has", () =>
     Effect.gen(function* () {
-      const { daemon, machines, callB } = yield* registeredForAMinute();
+      const { daemon, connection, machines, callB } = yield* registeredForAMinute();
       yield* daemon.stop;
       yield* TestClock.adjust("600 millis");
       const call = yield* Effect.forkChild(callB);
       yield* daemon.start(answerWith("c"));
       yield* TestClock.adjust("250 millis");
       expect(yield* Fiber.join(call)).toMatchObject({ reason: "unknown_link" });
+      expect(yield* machines).toEqual(["machine:place-c"]);
+
+      // kitshn removes a machine just after the daemon answered `register`.
+      const { data } = yield* answerWith("b", "c");
+      yield* daemon.start(Effect.succeed({ ok: true, data, reached: [peerOf("c")] }));
+      yield* daemon.close;
+      yield* TestClock.adjust("1 second");
+      expect(connection.peers()).toEqual([peerOf("c")]);
       expect(yield* machines).toEqual(["machine:place-c"]);
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
@@ -800,6 +806,12 @@ describe("KitshnProvider reconnect", () => {
   it.live("comes back over the real socket of a restarted daemon, and a call waits for it", () =>
     Effect.gen(function* () {
       const answer = (line: FakeDaemonLine, reply: (message: object) => void) => {
+        if (line.type === "register") {
+          reply({ type: "reply", id: line.id, ok: true, data: TEST_REGISTERED });
+          // Right behind the answer: this newer list wins.
+          reply({ type: "reach-changed", peers: [peerOf("c")] });
+          return true;
+        }
         if (line.type !== "attest") return false;
         const data = { token: "signed", exp: 1, externalId: "thread" };
         reply({ type: "reply", id: line.id, ok: true, data });
@@ -837,6 +849,7 @@ describe("KitshnProvider reconnect", () => {
       expect(yield* connection.request({ type: "attest", subject: "thread-1" })).toMatchObject({
         token: "signed",
       });
+      expect(connection.peers()).toEqual([peerOf("c")]);
       expect(new Set(statuses)).toEqual(new Set(["registered"]));
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );

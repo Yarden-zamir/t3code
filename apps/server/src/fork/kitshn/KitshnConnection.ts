@@ -234,6 +234,8 @@ export class KitshnRequestError extends Schema.TaggedError<KitshnRequestError>()
 const REQUEST_TIMEOUT = Duration.seconds(30);
 const CALL_OP_TIMEOUT = Duration.minutes(11);
 const OPEN_TIMEOUT = Duration.seconds(5);
+// Each `hold` starts a new one, so a daemon that keeps closing must not keep a caller waiting.
+const CONFIRM_TIMEOUT = Duration.seconds(10);
 const textEncoder = new TextEncoder();
 
 /** Opens the plugin socket of the daemon. Tests put a daemon in memory here, on their own clock. */
@@ -425,10 +427,15 @@ export class KitshnConnection extends Context.Service<
      */
     readonly settled: Effect.Effect<void>;
     /**
-     * `settled`, and the new connection named its site and its accepted origins, or the time of the
-     * hold is over. A decision about an origin waits for it; `acceptedOrigins` alone is for display.
+     * `settled`, and the new connection named its site and its accepted origins. False when that
+     * takes 10 seconds: then no origin counts. `acceptedOrigins` alone is for display.
      */
-    readonly confirmed: Effect.Effect<void>;
+    readonly confirmed: Effect.Effect<boolean>;
+    /**
+     * The peers of the last list from the daemon, also while it is away; none once kitshn is turned
+     * off here. Set as each list arrives, so an older one never replaces a newer one.
+     */
+    readonly peers: () => ReadonlyArray<Peer>;
     /**
      * Counts `grants-changed` events and new connections at the moment they arrive, so an answer
      * to a request sent before the latest count is known to be old.
@@ -471,6 +478,7 @@ export const make = Effect.gen(function* () {
   let grantsEpoch = 0;
   let appCardId: string | null = null;
   let accepted: typeof Accepted.Type = [];
+  let peers: ReadonlyArray<Peer> = [];
   let mcpOrigin: string | null = null;
   let requestedOrigins: readonly string[] = [];
   const siteOrigin = yield* SubscriptionRef.make<string | null>(null);
@@ -486,14 +494,15 @@ export const make = Effect.gen(function* () {
   const confirmed = SubscriptionRef.changes(old).pipe(
     Stream.filter(({ site, accepted }) => !site && !accepted),
     Stream.runHead,
-    Effect.asVoid,
+    Effect.timeoutOption(CONFIRM_TIMEOUT),
+    Effect.map(Option.isSome),
   );
   const settled = SubscriptionRef.changes(holding).pipe(
     Stream.filter((held) => !held),
     Stream.runHead,
     Effect.asVoid,
   );
-  const attach = Effect.fn("KitshnConnection.attach")(function* (next: LiveConnection | null) {
+  const setLive = Effect.fn("KitshnConnection.setLive")(function* (next: LiveConnection | null) {
     grantsEpoch++;
     if (next === null) yield* dropOrigins({ site: true, accepted: true });
     yield* SubscriptionRef.set(live, next);
@@ -557,7 +566,11 @@ export const make = Effect.gen(function* () {
         appCardId = cardId;
       }),
     ),
-    attach,
+    peers: () => peers,
+    attach: Effect.fn("KitshnConnection.attach")(function* (next) {
+      peers = next?.registered.peers ?? [];
+      yield* setLive(next);
+    }),
     hold: Effect.gen(function* () {
       grantsEpoch++;
       // A connection that never named them again must not pass them on to the next one.
@@ -566,7 +579,7 @@ export const make = Effect.gen(function* () {
       yield* SubscriptionRef.set(holding, true);
     }).pipe(Effect.withSpan("KitshnConnection.hold")),
     endHold: Effect.gen(function* () {
-      if (yield* SubscriptionRef.get(holding)) return yield* attach(null);
+      if (yield* SubscriptionRef.get(holding)) return yield* setLive(null);
       yield* dropOrigins(yield* SubscriptionRef.get(old));
       yield* SubscriptionRef.set(old, { site: false, accepted: false });
     }).pipe(Effect.withSpan("KitshnConnection.endHold")),
@@ -577,6 +590,7 @@ export const make = Effect.gen(function* () {
         accepted = event.accepted;
         yield* SubscriptionRef.update(old, (last) => ({ ...last, accepted: false }));
       }
+      if (event.type === "reach-changed") peers = event.peers;
       yield* PubSub.publish(events, event);
     }),
   });

@@ -108,7 +108,12 @@ export const fakeDaemon = (
 
 /** How the daemon in memory answers `register`; after a refusal it closes the socket. */
 type RegisterAnswer =
-  | { readonly ok: true; readonly data: KitshnConnection.Registered }
+  | {
+      readonly ok: true;
+      readonly data: KitshnConnection.Registered;
+      /** A newer list that the daemon pushes right behind the answer. */
+      readonly reached?: ReadonlyArray<KitshnConnection.Peer>;
+    }
   | { readonly ok: false; readonly error: string };
 
 /**
@@ -137,6 +142,7 @@ export const memoryDaemon = Effect.gen(function* () {
       const answer = yield* register ?? Effect.never;
       send({ type: "reply", id: line.id, ...answer });
       if (!answer.ok) return yield* Effect.asVoid(Queue.fail(lines, closed));
+      if (answer.reached) send({ type: "reach-changed", peers: answer.reached });
       const blob = { appCardId: TEST_APP_CARD_ID, settings: null, updateChannel: "nightly" };
       send({ type: "state", scope: "machine", rev: "1", blob });
     } else if (line.type === "expose") {
