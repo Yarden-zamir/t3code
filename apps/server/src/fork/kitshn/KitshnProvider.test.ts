@@ -1,3 +1,6 @@
+// oxlint-disable effecttsgo/node-builtin-import -- a stand-in link proxy on a real Unix socket.
+import * as NodeHttp from "node:http";
+
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
@@ -13,6 +16,7 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -187,11 +191,13 @@ describe("KitshnProvider", () => {
         const registered = yield* Deferred.make<void>();
         const registeredAgain = yield* Deferred.make<void>();
         let registers = 0;
+        const writing = yield* Deferred.make<void>();
         const daemon = yield* fakeDaemon((line) => {
           if (line.type === "register") {
             registers += 1;
             Deferred.doneUnsafe(registers === 1 ? registered : registeredAgain, Effect.void);
           }
+          if (line.type === "state-set") Deferred.doneUnsafe(writing, Effect.void);
           return false;
         });
         const { provider, settings, connection } = yield* buildProvider({
@@ -228,6 +234,13 @@ describe("KitshnProvider", () => {
           Stream.filter((status) => status.status === "registered"),
           Stream.runHead,
         );
+        const events = yield* connection.subscribe;
+        // The daemon never answers this write, and the next one waits for its lock.
+        const sent = yield* Effect.forkChild(Effect.flip(provider.setSharedSettings({ a: 1 })));
+        yield* Deferred.await(writing);
+        const queued = yield* Effect.forkChild(Effect.flip(provider.setSharedSettings({ a: 2 })), {
+          startImmediately: true,
+        });
         yield* settings
           .updateSettings({ backgroundNetworkOverrides: { kitshn: "block" } })
           .pipe(Effect.orDie);
@@ -235,8 +248,12 @@ describe("KitshnProvider", () => {
           Stream.filter((connection) => connection.status === "off"),
           Stream.runHead,
         );
-        // No restart of the daemon: nothing of the connection stays.
+        // No restart of the daemon: nothing of the connection stays, and no write waits for it.
         expect(yield* connection.current).toBeNull();
+        expect(Option.getOrThrow(yield* Stream.runHead(provider.state)).peers).toEqual([]);
+        expect(yield* PubSub.take(events)).toEqual({ type: "reach-changed", peers: [] });
+        expect(yield* Fiber.join(sent)).toMatchObject({ message: "T3 closed the plugin socket" });
+        expect(yield* Fiber.join(queued)).toBeInstanceOf(KitshnConnection.KitshnRequestError);
         yield* settings
           .updateSettings({ backgroundNetworkOverrides: { kitshn: "allow" } })
           .pipe(Effect.orDie);
@@ -566,9 +583,11 @@ const answerWith = (...names: ReadonlyArray<string>) =>
   });
 
 /** T3 on a daemon in memory that reaches `b` and `c`, registered for a minute. */
-const registeredForAMinute = Effect.gen(function* () {
+const registeredForAMinute = Effect.fn(function* (
+  first: Parameters<Effect.Success<typeof memoryDaemon>["start"]>[0] = answerWith("b", "c"),
+) {
   const daemon = yield* memoryDaemon;
-  yield* daemon.start(answerWith("b", "c"));
+  yield* daemon.start(first);
   let broken = false;
   const { provider, connection } = yield* buildProvider({
     socket: "in memory",
@@ -617,6 +636,7 @@ const registeredForAMinute = Effect.gen(function* () {
     daemon,
     provider,
     connection,
+    links,
     shown,
     breakDescriptor: () => {
       broken = true;
@@ -633,7 +653,7 @@ const SHOWN_WHILE_REGISTERED = new Set(["registered", "https://t3-studio.example
 describe("KitshnProvider restart of the daemon", () => {
   it.effect("does not show for 1.2 s, and calls in the middle wait for the new connection", () =>
     Effect.gen(function* () {
-      const { daemon, connection, shown, machines } = yield* registeredForAMinute;
+      const { daemon, connection, shown, machines } = yield* registeredForAMinute();
       yield* daemon.stop;
       yield* TestClock.adjust("600 millis");
       const listed = yield* Effect.forkChild(machines);
@@ -655,7 +675,7 @@ describe("KitshnProvider restart of the daemon", () => {
 
   it.effect("does not show when kitshn is slow or refuses first", () =>
     Effect.gen(function* () {
-      const { daemon, shown, machines } = yield* registeredForAMinute;
+      const { daemon, shown, machines } = yield* registeredForAMinute();
       yield* daemon.stop;
       yield* TestClock.adjust("1200 millis");
       yield* daemon.start(Effect.delay(answerWith("b"), "8 seconds"));
@@ -677,7 +697,7 @@ describe("KitshnProvider restart of the daemon", () => {
 
   it.effect("ends the access to a machine that the new list no longer has", () =>
     Effect.gen(function* () {
-      const { daemon, machines, callB } = yield* registeredForAMinute;
+      const { daemon, machines, callB } = yield* registeredForAMinute();
       yield* daemon.stop;
       yield* TestClock.adjust("600 millis");
       const call = yield* Effect.forkChild(callB);
@@ -688,10 +708,49 @@ describe("KitshnProvider restart of the daemon", () => {
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
+  it.effect("answers for a machine that T3 knows with the access of the new list", () =>
+    Effect.gen(function* () {
+      // The machine behind the link proxy of the daemon: it only says who it is.
+      const folder = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+      const linkSocket = `${folder}/link.sock`;
+      const server = NodeHttp.createServer((request, response) => {
+        response.setHeader("Content-Type", "application/json");
+        response.end(JSON.stringify(descriptorOf(`env-${request.url!.split("/")[1]}`, "Other")));
+      });
+      yield* Effect.acquireRelease(
+        Effect.callback<void>((resume) => {
+          server.listen(linkSocket, () => resume(Effect.void));
+        }),
+        () => Effect.sync(() => server.close()),
+      );
+      const reaches = (...peers: ReadonlyArray<KitshnConnection.Peer>) =>
+        Effect.succeed({ ok: true as const, data: { ...TEST_REGISTERED, linkSocket, peers } });
+      const envB = EnvironmentId.make("env-card-b");
+      const { daemon, links } = yield* registeredForAMinute(
+        reaches({ ...peerOf("b"), level: "use" }),
+      );
+      expect(Option.getOrThrow(yield* links.get(envB)).access).toBe("auto");
+
+      const duringRestart = Effect.fn(function* (next: ReturnType<typeof reaches>) {
+        yield* daemon.stop;
+        const asked = yield* Effect.forkChild(links.get(envB), { startImmediately: true });
+        yield* TestClock.adjust("600 millis");
+        // Names are for display only, so they do not wait.
+        expect(yield* links.names).toEqual([{ environmentId: envB, label: "b.example.com" }]);
+        yield* daemon.start(next);
+        yield* TestClock.adjust("1 second");
+        return yield* Fiber.join(asked);
+      });
+      const raised = yield* duringRestart(reaches(peerOf("b")));
+      expect(Option.getOrThrow(raised).access).toBe("full-access");
+      expect(yield* duringRestart(reaches(peerOf("c")))).toEqual(Option.none());
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
   it.effect("gives up after 10 s for a daemon that stays away, and says why", () =>
     Effect.gen(function* () {
       const { daemon, provider, connection, shown, callB, breakDescriptor } =
-        yield* registeredForAMinute;
+        yield* registeredForAMinute();
       const before = daemon.connects();
       yield* daemon.stop;
       const call = yield* Effect.forkChild(callB);
@@ -725,7 +784,7 @@ describe("KitshnProvider restart of the daemon", () => {
 
   it.effect("registers once a second at most with a daemon that drops each connection", () =>
     Effect.gen(function* () {
-      const { daemon, connection } = yield* registeredForAMinute;
+      const { daemon, connection } = yield* registeredForAMinute();
       yield* connection.live.pipe(
         Stream.runForEach(() => Effect.delay(daemon.close, "1 milli")),
         Effect.forkScoped,

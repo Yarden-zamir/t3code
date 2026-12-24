@@ -372,6 +372,8 @@ export const connectSession = Effect.fn("KitshnConnection.connectSession")(funct
     Effect.flatMap((reason) => Deferred.succeed(closed, reason)),
     Effect.forkScoped,
   );
+  // T3 can end the session too. A request that waits then ends at once, as after a close.
+  yield* Effect.addFinalizer(() => Deferred.succeed(closed, "T3 closed the plugin socket"));
 
   const request: SendRequest = (input) =>
     send(input, input.type === "call-op" ? CALL_OP_TIMEOUT : REQUEST_TIMEOUT);
@@ -423,6 +425,11 @@ export class KitshnConnection extends Context.Service<
      */
     readonly settled: Effect.Effect<void>;
     /**
+     * `settled`, and the new connection named its site and its accepted origins, or the time of the
+     * hold is over. A decision about an origin waits for it; `acceptedOrigins` alone is for display.
+     */
+    readonly confirmed: Effect.Effect<void>;
+    /**
      * Counts `grants-changed` events and new connections at the moment they arrive, so an answer
      * to a request sent before the latest count is known to be old.
      */
@@ -468,15 +475,19 @@ export const make = Effect.gen(function* () {
   let requestedOrigins: readonly string[] = [];
   const siteOrigin = yield* SubscriptionRef.make<string | null>(null);
   // What only the closed connection said. A new one names both again some calls after `register`.
-  let old = { site: false, accepted: false };
-  const dropOld = Effect.suspend(() => {
-    const { site } = old;
-    if (old.accepted) accepted = [];
-    old = { site: false, accepted: false };
-    if (!site) return Effect.void;
-    mcpOrigin = null;
-    return SubscriptionRef.set(siteOrigin, null);
-  });
+  const old = yield* SubscriptionRef.make({ site: false, accepted: false });
+  const dropOrigins = (which: { readonly site: boolean; readonly accepted: boolean }) =>
+    Effect.suspend(() => {
+      if (which.accepted) accepted = [];
+      if (!which.site) return Effect.void;
+      mcpOrigin = null;
+      return SubscriptionRef.set(siteOrigin, null);
+    });
+  const confirmed = SubscriptionRef.changes(old).pipe(
+    Stream.filter(({ site, accepted }) => !site && !accepted),
+    Stream.runHead,
+    Effect.asVoid,
+  );
   const settled = SubscriptionRef.changes(holding).pipe(
     Stream.filter((held) => !held),
     Stream.runHead,
@@ -484,12 +495,10 @@ export const make = Effect.gen(function* () {
   );
   const attach = Effect.fn("KitshnConnection.attach")(function* (next: LiveConnection | null) {
     grantsEpoch++;
-    if (next === null) {
-      old = { site: true, accepted: true };
-      yield* dropOld;
-    }
+    if (next === null) yield* dropOrigins({ site: true, accepted: true });
     yield* SubscriptionRef.set(live, next);
     yield* SubscriptionRef.set(holding, false);
+    if (next === null) yield* SubscriptionRef.set(old, { site: false, accepted: false });
   });
 
   const request = Effect.fn("KitshnConnection.request")(function* <R extends Request>(input: R) {
@@ -513,6 +522,7 @@ export const make = Effect.gen(function* () {
     live: SubscriptionRef.changes(live),
     current: SubscriptionRef.get(live),
     settled,
+    confirmed,
     grantsEpoch: Effect.sync(() => grantsEpoch),
     subscribe: PubSub.subscribe(events),
     request,
@@ -537,8 +547,8 @@ export const make = Effect.gen(function* () {
       // the provider reports its new configuration, including explicit MCP removal.
       if (origin !== null) requestedOrigins = mcp ? [origin, mcp] : [origin];
       mcpOrigin = mcp ?? null;
-      old.site = false;
       yield* SubscriptionRef.set(siteOrigin, origin);
+      yield* SubscriptionRef.update(old, (last) => ({ ...last, site: false }));
     }),
     setAppCardId: Effect.fn("KitshnConnection.setAppCardId")((cardId: string | null) =>
       Effect.sync(() => {
@@ -551,20 +561,21 @@ export const make = Effect.gen(function* () {
     hold: Effect.gen(function* () {
       grantsEpoch++;
       // A connection that never named them again must not pass them on to the next one.
-      yield* dropOld;
-      old = { site: true, accepted: true };
+      yield* dropOrigins(yield* SubscriptionRef.get(old));
+      yield* SubscriptionRef.set(old, { site: true, accepted: true });
       yield* SubscriptionRef.set(holding, true);
     }).pipe(Effect.withSpan("KitshnConnection.hold")),
-    endHold: SubscriptionRef.get(holding).pipe(
-      Effect.flatMap((held) => (held ? attach(null) : dropOld)),
-      Effect.withSpan("KitshnConnection.endHold"),
-    ),
+    endHold: Effect.gen(function* () {
+      if (yield* SubscriptionRef.get(holding)) return yield* attach(null);
+      yield* dropOrigins(yield* SubscriptionRef.get(old));
+      yield* SubscriptionRef.set(old, { site: false, accepted: false });
+    }).pipe(Effect.withSpan("KitshnConnection.endHold")),
     publish: Effect.fnUntraced(function* (event) {
       // Untraced: one span per daemon event would be noise.
       if (event.type === "grants-changed") grantsEpoch++;
       if (event.type === "exposures-changed") {
         accepted = event.accepted;
-        old.accepted = false;
+        yield* SubscriptionRef.update(old, (last) => ({ ...last, accepted: false }));
       }
       yield* PubSub.publish(events, event);
     }),

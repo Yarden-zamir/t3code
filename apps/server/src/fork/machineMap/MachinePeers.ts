@@ -446,7 +446,9 @@ const make = Effect.gen(function* () {
     } satisfies PeerLink;
   });
 
+  /** The link that a caller acts on: its access must be what the daemon says now. */
   const findLink = Effect.fn("MachinePeers.findLink")(function* (environmentId: EnvironmentId) {
+    yield* provider.settled;
     const cached = yield* looks(false);
     const found = cached.links.find((link) => link.environmentId === environmentId);
     if (found !== undefined) return { ...cached, found };
@@ -529,8 +531,6 @@ const make = Effect.gen(function* () {
       if (Option.isSome(scope) && isCliLocalUser(scope.value)) {
         return yield* linkError("incompatible", CLI_LOCAL_USER_REFUSAL);
       }
-      // Before the requests below, whose short timeouts are for the other machine.
-      yield* provider.settled;
       const unansweredMachine = machineOfUnanswered(environmentId);
       if (unansweredMachine !== undefined) {
         const fresh = yield* looks(true);

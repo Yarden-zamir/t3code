@@ -840,8 +840,18 @@ const make = Effect.gen(function* () {
       ),
       Effect.asVoid,
     );
-    // Kitshn turned off here is no restart: nothing of the connection stays.
-    yield* Effect.addFinalizer(() => kitshn.attach(null));
+    // Kitshn turned off here is no restart: nothing of the connection stays. The event tells
+    // `KitshnGrants` to forget the trusted origins, which stay while a daemon is only away.
+    yield* Effect.addFinalizer(() =>
+      Effect.all(
+        [
+          kitshn.attach(null),
+          SubscriptionRef.update(providerState, (state) => ({ ...state, peers: [] })),
+          kitshn.publish({ type: "reach-changed", peers: [] }),
+        ],
+        { discard: true },
+      ),
+    );
     while (true) {
       const { ended, registeredMs, defect } = yield* connectOnce(hold);
       const registered = registeredMs !== null;

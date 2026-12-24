@@ -90,11 +90,22 @@ it.effect(
       expect(yield* request).toBeUndefined();
       stale = false;
       // The daemon restarts: the call waits, and only the new connection decides.
-      const live = yield* connection.current;
-      yield* connection.hold;
-      const during = yield* Effect.forkChild(request, { startImmediately: true });
-      yield* connection.attach(live);
-      expect(yield* Fiber.join(during)).toMatchObject({ local: true });
+      const live = (yield* connection.current)!;
+      const duringRestart = Effect.fn(function* (next: KitshnConnection.LiveConnection) {
+        yield* connection.hold;
+        const during = yield* Effect.forkChild(request, { startImmediately: true });
+        yield* connection.attach(next);
+        return yield* Fiber.join(during);
+      });
+      const withoutGrants = Effect.succeed({ paused: false, grants: [] });
+      expect(
+        yield* duringRestart({
+          ...live,
+          request: (input) =>
+            input.type === "client-grants" ? withoutGrants : live.request(input),
+        }),
+      ).toBeUndefined();
+      expect(yield* duringRestart(live)).toMatchObject({ local: true });
       const watching = yield* Effect.forkChild(accepted!.awaitLoss);
       yield* Effect.yieldNow;
       granted = false;

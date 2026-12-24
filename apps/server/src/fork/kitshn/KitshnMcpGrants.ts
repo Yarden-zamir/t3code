@@ -96,8 +96,8 @@ export const delegation = Effect.fn("KitshnMcp.delegation")(function* (
   const mode = modes.find((m) => m.op === identity.op);
   if (!mode) return;
   const read = Effect.gen(function* () {
-    // A new connection moves the epoch, so the wait for one comes first.
-    yield* kitshn.settled;
+    // A new connection moves the epoch, so each wait comes first. `valid` reads the origins.
+    yield* "destination" in binding ? kitshn.settled : kitshn.confirmed;
     const epoch = yield* kitshn.grantsEpoch;
     const table = yield* snapshot(kitshn);
     if (!table) return;
