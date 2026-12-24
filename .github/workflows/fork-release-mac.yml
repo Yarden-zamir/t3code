@@ -1,0 +1,111 @@
+name: Fork Release Mac app
+run-name: Mac app of ${{ inputs.tag }}
+
+# The fallback for the Mac app of a release. kitshn starts it when no Mac of the owner builds the
+# app, see kitshn.recipe.ts and docs/fork/operations.md "Mac app". It can also start by hand.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit of the release
+        required: true
+        type: string
+      tag:
+        description: Tag of the release
+        required: true
+        type: string
+
+# Only the newest nightly counts, because the macOS updater offers only that one.
+concurrency:
+  group: fork-release-mac
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    name: Mac app
+    # The certificate goes only to a commit that is on main; the first step checks it.
+    if: github.ref == 'refs/heads/main'
+    # macos-26 runners were often all busy. The macos-15 image has Xcode 26 too.
+    runs-on: macos-15
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      SHA: ${{ inputs.sha }}
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check that the tag names a commit of main
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)" == "$SHA" ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/compare/$SHA...main" --jq .status)" =~ ^(ahead|identical)$ ]]
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=t3... --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=@t3tools/scripts...
+      # The default Xcode of macos-15 is 16. Limit: this fails when the image drops Xcode 26.
+      - name: Select Xcode 26
+        run: |
+          set -euo pipefail
+          xcode="$(find /Applications -maxdepth 1 -name "Xcode_26*.app" | sort -V | tail -n 1)"
+          [[ -n "$xcode" ]] || { echo "The runner image has no Xcode 26." >&2; exit 1; }
+          sudo xcode-select -s "$xcode"
+      # electron-builder only signs with a trusted identity, and the certificate is its own root.
+      - name: Trust the signing certificate
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$CSC_LINK" | base64 --decode > "$RUNNER_TEMP/fork.p12"
+          /usr/bin/openssl pkcs12 -in "$RUNNER_TEMP/fork.p12" -nokeys -clcerts -passin env:CSC_KEY_PASSWORD -out "$RUNNER_TEMP/fork.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/fork.pem"
+          rm -f "$RUNNER_TEMP/fork.p12"
+      - name: Build the app
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: scripts/fork-mac-build.sh "$SHA" "$TAG"
+      # nightly-mac.yml goes last: the apps look for it first.
+      - name: Add the files to the release
+        run: |
+          set -euo pipefail
+          cd release-publish
+          gh release upload "$TAG" ./*.dmg ./*.zip ./*.blockmap --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$TAG" nightly-mac.yml --repo "$GITHUB_REPOSITORY" --clobber
+
+  # Starts a repair agent on a T3 server. Off until the T3_AGENT_WEBHOOK_URL secret is set.
+  notify_agent:
+    name: Notify repair agent
+    needs: [mac]
+    if: failure()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: scripts/fork-notify-agent.sh
+          sparse-checkout-cone-mode: false
+      - name: Call agent webhook
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WEBHOOK_URL: ${{ secrets.T3_AGENT_WEBHOOK_URL }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: scripts/fork-notify-agent.sh
