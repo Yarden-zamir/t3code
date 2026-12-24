@@ -91,6 +91,7 @@ export function makeRolloverStory(options: {
   let commands = 0;
   let meanwhile: ((sent: number) => PersonAction) | undefined;
   let sent = 0;
+  let refusals = 0;
   let updateSettings: ServerSettings.ServerSettingsService["Service"]["updateSettings"] | undefined;
 
   const registry = Layer.effect(
@@ -135,7 +136,13 @@ export function makeRolloverStory(options: {
           (meanwhile === undefined || !("threadId" in command)
             ? Effect.void
             : act(command.threadId, meanwhile((sent += 1)))
-          ).pipe(Effect.andThen(threads.dispatch(command))),
+          ).pipe(
+            Effect.andThen(
+              refusals > 0 && (refusals -= 1) >= 0
+                ? Effect.die("the server refuses")
+                : threads.dispatch(command),
+            ),
+          ),
       });
       const scheduler = Scheduler.Scheduler.of({
         register: Effect.fnUntraced(function* (name, work) {
@@ -184,6 +191,15 @@ export function makeRolloverStory(options: {
           meanwhile = action;
         }),
       ),
+    /** The server refuses the next commands of the workers, as for work in the background. */
+    refuseNext: (count: number) =>
+      Story.run(
+        `the server refuses ${count} commands`,
+        Effect.sync(() => {
+          refusals = count;
+        }),
+      ),
+    refusalsLeft: () => refusals,
     /** Two ticks of the rollover worker at the same time, as after a slow first one. */
     racingSweeps: Story.run(
       "two rollover sweeps at once",

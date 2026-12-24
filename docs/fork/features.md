@@ -336,22 +336,21 @@ Every agent runs as a child process of the T3 server, so an update, a crash or a
 
 ### Continue on another instance
 
-At a usage limit, a thread continues on another provider instance of its group: the same thread, the same conversation, and one line such as "First is full until 18:00. Continued on Second." It goes to the first instance in the order of the group that has room, and stays there until that one is full too. While all are full, the thread waits, and continues on the first one that gets room, also when that is the one it is on.
+At a usage limit, a thread continues on another provider instance of its group: the same thread, the same conversation, and one line such as "First is full until 18:00. Continued on Second." It goes to the first other instance in the order of the group that has room, and stays there until that one is full too. While all are full, the thread waits as it does without this setting, and moves as soon as another instance gets room.
 
 - **Setting:** server setting `instanceRollover` (`enabled`, off by default, and `groups`: each has a stable `id`, a `name` and its ordered `instanceIds`). Settings > Threads > Usage limits > "Continue on another instance". A group holds instances of one provider, and an instance is in one group at most. A removed instance leaves its group. A group with one instance is allowed and never switches. The name shows only in the settings.
 - **Works on:** server, for every client. Web, desktop and both mobile apps edit the groups.
 - **Shared conversations:** two Claude instances resume the same session when their `projects` folders are the same real folder, for example with a link: `ln -s ~/.claude/projects ~/.claude_second/projects`. This also applies when you switch the instance by hand, and while the setting is off. Restart the server after you make the link. Logins, settings and limits stay separate per config directory. Codex, Cursor and OpenCode instances that already share their session store resume too. Without a shared store, the other instance starts with a copy of the messages in the thread.
 - **Which instance has room:** one that is on in the project, installed, signed in, offers the model of the thread, and has no used-up limit for that model in its usage report. An instance that refused this thread stays out until its reset. When it named no reset, or one in the past, it stays out for 5 hours.
-- **When it stops trying:** 24 hours after the first refusal without a reset time, and 24 hours after a known reset that nobody used, for example because the server was off.
-- **What you see and can cancel:** a waiting thread shows "Resumes" with the time of its present instance, and **Cancel auto-resume**. Nothing is stored in the thread, so it stops waiting when you turn the setting off.
-- **Your own actions win:** a thread that you stopped, archived or settled, one with an open question, one that you moved to another model by hand, and one whose auto-resume you cancelled does not continue. A snooze holds the thread until its end. The server checks this again right before the thread continues.
-- **Delegated threads and scheduled runs:** the parent and the task see one run that goes on. They get the result after the switch, or one failure when the thread no longer goes on by itself.
+- **While all are full:** "Resume after usage limits", "Snooze until limits reset" and the buttons of the thread decide about its present instance, as without this setting. The switch looks for another instance until the reset of the present one. Without a reset time it looks for 24 hours after the first refusal.
+- **Your own actions win:** a thread that you stopped, archived or settled, one with an open question, one that you moved to another model by hand, one that you snoozed, and one whose auto-resume you cancelled does not switch. A snooze that the limit itself set ends with the switch. The server checks this again right before the thread continues.
+- **Delegated threads and scheduled runs:** the parent and the task see one run that goes on when another instance has room at that moment. Otherwise they get the failure at once, and the thread does not switch later.
 - **Queued messages:** stay behind the continued run, and move to the new instance as they are.
-- **With "Resume after usage limits" and "Snooze until limits reset":** while the setting is on, those two do not apply to threads in a group of two or more. A thread there resumes also when "Resume after usage limits" is off, and it is not snoozed by itself.
 - **Limits:**
-  - When you turn it on, threads continue that wait at a limit at that moment, or whose limit reset in the last 24 hours. A thread whose auto-resume was off before stays as it is.
-  - While all instances are full, the thread shows the time of its present instance, also when another one gets room earlier.
+  - When you turn it on, threads that wait at a limit at that moment switch too.
   - An instance whose sign-in state is unknown is not used. Revisit when a provider that cannot report it is worth a group.
+  - After a server crash during a switch, the queue of the thread waits for you, as after any crash of a turn that starts.
+  - With "Snooze until limits reset" on, a snooze that you set in the seconds before the limit sets its own is replaced by that one, so it does not hold the switch.
 
 ### Background work details
 

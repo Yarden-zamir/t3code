@@ -12933,7 +12933,7 @@
   "b59cd5e9511ea0a9": "Desactivado, recomendado",
   "dc1b9591f0a2ac2c": "Desactivado",
   "ac6cfb8e969b4e46": "Continuar en otra instancia",
-  "0c8f53dff2eaa2e0": "Al llegar a un límite de uso, un hilo continúa en la primera instancia de su grupo con cupo disponible y sigue ahí hasta que esa también se llena.",
+  "afd8950d92237c14": "Al llegar a un límite de uso, un hilo continúa en la primera otra instancia de su grupo con cupo disponible y sigue ahí hasta que esa también se llena. Si todas están llenas, espera igual que sin este ajuste.",
   "2fa24802dcd5b6ab": "Grupos de instancias",
   "5a501026876c42cb": "Las instancias de un grupo se reemplazan entre sí, en este orden. Cada instancia puede estar en un solo grupo.",
   "dfd3330cd9715cb7": "Inicia sesión en una segunda instancia del mismo proveedor para crear un grupo.",

@@ -187,9 +187,7 @@ function RecoveryActions({ runId, resetAt, recovery, snoozedUntil, onChange }: R
       await onChange({
         runId,
         resetAt,
-        ...(action === "resume"
-          ? { autoResume: !scheduled }
-          : { autoResume: scheduled === true, snooze: !snoozed }),
+        ...(action === "resume" ? { autoResume: !scheduled } : { snooze: !snoozed }),
       });
     } catch (cause) {
       toastManager.add({

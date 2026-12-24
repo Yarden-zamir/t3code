@@ -25,10 +25,9 @@ import { useDeadlinePassed, useNowAfter } from "../../lib/clock";
 import { notifyClipboardWriteStart } from "../../lib/clipboardWriteObserver";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { useRolloverThread } from "./useRolloverThread";
 
 export function UsageLimitRecoveryCard({
-  thread: stored,
+  thread,
   environmentId,
 }: {
   thread: EnvironmentThreadShell;
@@ -39,10 +38,9 @@ export function UsageLimitRecoveryCard({
   const updateMetadata = useAtomCommand(threadEnvironment.updateMetadata);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const runId = stored.latestRun?.runId;
-  const nowMs = useNowAfter(stored.snoozedUntil ? Date.parse(stored.snoozedUntil) : null);
-  const thread = useRolloverThread(stored, environmentId, nowMs);
+  const runId = thread.latestRun?.runId;
   const recovery = thread.limitRecovery;
+  const nowMs = useNowAfter(thread.snoozedUntil ? Date.parse(thread.snoozedUntil) : null);
   const resetAt = threadLimitNoticeResetAt(thread, nowMs);
   const canSchedule =
     thread.settledOverride !== "settled" &&
@@ -120,9 +118,7 @@ export function UsageLimitRecoveryCard({
         limitRecovery: {
           runId,
           resetAt,
-          ...(action === "resume"
-            ? { autoResume: !scheduled }
-            : { autoResume: scheduled === true, snooze: !snoozed }),
+          ...(action === "resume" ? { autoResume: !scheduled } : { snooze: !snoozed }),
         },
       },
     });

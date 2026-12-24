@@ -13,7 +13,7 @@ import { msg } from "gt-i18n";
 export const INSTANCE_ROLLOVER_COPY = {
   title: msg("Continue on another instance"),
   description: msg(
-    "At a usage limit, a thread continues on the first instance of its group that has room, and stays there until that one is full too.",
+    "At a usage limit, a thread continues on the first other instance of its group that has room, and stays there until that one is full too. While all are full, it waits as it does without this setting.",
   ),
   groups: msg("Instance groups"),
   groupsDescription: msg(

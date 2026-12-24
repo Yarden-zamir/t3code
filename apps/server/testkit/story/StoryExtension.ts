@@ -3,6 +3,7 @@ import type * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 import type * as Scope from "effect/Scope";
+import type * as SqlClient from "effect/sql/SqlClient";
 
 import type * as Orchestrator from "../../src/orchestration-v2/Orchestrator.ts";
 import type * as ProjectionStore from "../../src/orchestration-v2/ProjectionStore.ts";
@@ -22,6 +23,7 @@ export interface StoryExtension {
       | Orchestrator.OrchestratorV2
       | ProjectionStore.ProjectionStoreV2
       | ServerSettingsService.ServerSettingsService
+      | SqlClient.SqlClient
       | ThreadCommandExecutor.ThreadCommandExecutor
       | ThreadManagementService.ThreadManagementService
     >,

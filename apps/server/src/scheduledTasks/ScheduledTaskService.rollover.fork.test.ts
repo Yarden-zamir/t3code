@@ -63,11 +63,13 @@ const layerRollover = Layer.fresh(InstanceRollover.layer).pipe(
 );
 
 it.effect.each([
-  [true, "Second instance failed"],
-  [false, "Usage limit reached"],
+  ["continues later", "Second instance failed"],
+  // The watch of the task reads the first run when the second one is there already.
+  ["has continued", "Second instance failed"],
+  ["does not continue", "Usage limit reached"],
 ] as const)(
-  "with the switch on %s, the first failure that a task shows is: %s",
-  ([enabled, expected]) =>
+  "the first failure that a task shows when its limited run %s is: %s",
+  ([outcome, expected]) =>
     Effect.gen(function* () {
       yield* TestClock.setTime(Date.parse("2026-11-01T07:00:00.000Z"));
       const sql = yield* SqlClient.SqlClient;
@@ -81,7 +83,7 @@ it.effect.each([
         yield* (yield* ServerSettings.ServerSettingsService).updateSettings({
           providerInstances: { [first]: { driver }, [second]: { driver } },
           instanceRollover: {
-            enabled,
+            enabled: outcome !== "does not continue",
             groups: [
               {
                 id: InstanceRolloverGroupId.make("group"),
@@ -161,29 +163,29 @@ it.effect.each([
             failedAt,
           ),
         ];
+        const limited = fails(source, { class: "usage_limit", message: "Usage limit reached" });
+        const continued: OrchestrationV2Run = {
+          ...source,
+          id: RunId.make("run:rollover:second"),
+          ordinal: source.ordinal + 1,
+          providerInstanceId: second,
+          manualContinuationOfRunId: source.id,
+          status: "running",
+          startedAt: failedAt,
+          completedAt: null,
+        };
+        const secondRun = [
+          runEvent("event:rollover:continued", "run.created", continued, failedAt),
+          ...fails(continued, { class: "provider_error", message: "Second instance failed" }),
+        ];
         yield* eventSink.write({
-          events: fails(source, { class: "usage_limit", message: "Usage limit reached" }),
+          events: outcome === "has continued" ? [...limited, ...secondRun] : limited,
         });
-        if (enabled) {
-          const continued: OrchestrationV2Run = {
-            ...source,
-            id: RunId.make("run:rollover:second"),
-            ordinal: source.ordinal + 1,
-            providerInstanceId: second,
-            manualContinuationOfRunId: source.id,
-            status: "running",
-            startedAt: failedAt,
-            completedAt: null,
-          };
+        if (outcome === "continues later") {
           // The task still waits for the first run here, and must not have shown its failure.
           yield* TestClock.adjust("10 seconds");
           assert.equal((yield* service.list()).tasks[0]?.lastRunStatus, "succeeded");
-          yield* eventSink.write({
-            events: [
-              runEvent("event:rollover:continued", "run.created", continued, failedAt),
-              ...fails(continued, { class: "provider_error", message: "Second instance failed" }),
-            ],
-          });
+          yield* eventSink.write({ events: secondRun });
         }
         yield* TestClock.adjust("15 seconds").pipe(
           Effect.andThen(Effect.yieldNow),

@@ -289,8 +289,6 @@
     "./fork/cacheWarmup": "./src/fork/cacheWarmup.ts",
     "./fork/deviceInvite": "./src/fork/deviceInvite.ts",
     "./fork/instanceRolloverGroups": "./src/fork/instanceRolloverGroups.ts",
-    "./fork/instanceRolloverWait": "./src/fork/instanceRolloverWait.ts",
-    "./fork/sideChatSummary": "./src/fork/sideChatSummary.ts",
     "./fork/instanceRolloverNotice": "./src/fork/instanceRolloverNotice.ts",
     "./fork/sharedClientSettings": "./src/fork/sharedClientSettings.ts",
     "./fork/syncTimings": "./src/fork/syncTimings.ts",

@@ -1,10 +1,10 @@
 /**
- * Fork: which threads that stopped at a usage limit continue on an instance of their group. It
+ * Fork: which threads that stopped at a usage limit switch to another instance of their group. It
  * applies `instanceRolloverRule.ts` to the stored state. The worker only proposes: the
  * Orchestrator asks again under the thread lock, right before it accepts the continuation.
  */
 import type { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { rolloverGroupOf, unknownResetRetryAt } from "@t3tools/contracts/forkInstanceRollover";
+import { rolloverGroupOf } from "@t3tools/contracts/forkInstanceRollover";
 import type {
   OrchestrationV2AppThread,
   OrchestrationV2Command,
@@ -16,74 +16,69 @@ import type {
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { resolveProjectProviderInstanceEnabled } from "@t3tools/contracts/settings";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
-import {
-  latestExecutedRun,
-  latestRootProviderFailure,
-  usageLimitRecoveryResetAt,
-} from "@t3tools/shared/orchestrationV2ThreadError";
+import { latestExecutedRun } from "@t3tools/shared/orchestrationV2ThreadError";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
-  decideRollover,
-  firstUnknownRefusalAt,
+  continuationsOf,
+  continuedRuns,
   mayRollOver,
-  type RolloverDecision,
-  rolloverRefusals,
-  unsentContinuations,
+  refusalOf,
+  refusalsByRun,
+  switchTarget,
+  UNKNOWN_RESET_WATCH_MS,
+  watchedUntil,
 } from "./instanceRolloverRule.ts";
 
 type MessageDispatch = Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>;
+type RunUpdated = Extract<OrchestrationV2DomainEvent, { readonly type: "run.updated" }>;
+type DispatchProjection = Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "messages">;
 
 /** A crash loop cancels each continuation before it starts; after this many the thread waits. */
 const MAX_UNSENT_CONTINUATIONS = 3;
-/** The store lists active limits; from here on that is every limit, also one that has reset. */
-const BEFORE_EVERY_LIMIT = DateTime.makeUnsafe("1900-01-01T00:00:00.000Z");
-const FAILURES = { turnItemTypes: ["error"], turnItemStatuses: ["failed"] } as const;
+/** More than the runs that a day of refusals can add to a thread. */
+const RECENT_RUNS = 100;
 
-export interface RolloverCandidate {
+export interface DueSwitch {
   readonly thread: OrchestrationV2AppThread;
   readonly run: OrchestrationV2Run;
-  readonly decision: Exclude<RolloverDecision, { type: "nothing" }>;
+  readonly instanceId: ProviderInstanceId;
   /** Continuations of this run that a restart cancelled before they started. */
   readonly unsent: number;
 }
 
-/** What the worker found is no longer so; nothing went wrong. */
 export class InstanceRolloverStaleError extends Schema.TaggedError<InstanceRolloverStaleError>()(
   "InstanceRolloverStaleError",
   {},
 ) {
   override get message(): string {
-    return "The thread no longer continues on this instance by itself.";
+    return "The thread no longer switches to this instance by itself.";
   }
 }
-
-type RunUpdated = Extract<OrchestrationV2DomainEvent, { readonly type: "run.updated" }>;
-type DispatchProjection = Pick<OrchestrationV2ThreadProjection, "runs" | "messages">;
 
 export class InstanceRollover extends Context.Service<
   InstanceRollover,
   {
-    /** The limited threads that continue now, or wait for the first instance with room. */
-    readonly candidates: Effect.Effect<
-      ReadonlyArray<RolloverCandidate>,
-      ProjectionStore.ProjectionStoreV2Error
-    >;
-    /** Whether the failed `run` still goes on by itself, so that nobody hears of a failure. */
-    readonly holds: (
+    /** The limited threads that switch now. */
+    readonly due: Effect.Effect<ReadonlyArray<DueSwitch>, ProjectionStore.ProjectionStoreV2Error>;
+    /**
+     * Whether the failed `run` is about to continue on another instance, or did already. A caller
+     * reports the failure on false, so from then on the run is never switched.
+     */
+    readonly goesOn: (
       run: OrchestrationV2Run,
     ) => Effect.Effect<boolean, ProjectionStore.ProjectionStoreV2Error>;
-    /** Waits while `holds(run)`. False when it never did. */
-    readonly awaitContinuation: (
+    /** `goesOn`, with a pause before true for a caller that asks again. */
+    readonly pauseWhileItGoesOn: (
       run: OrchestrationV2Run,
     ) => Effect.Effect<boolean, ProjectionStore.ProjectionStoreV2Error>;
     /** Delegated threads that ended at a limit and do not go on, while their task is open. */
@@ -92,8 +87,8 @@ export class InstanceRollover extends Context.Service<
       ProjectionStore.ProjectionStoreV2Error
     >;
     /**
-     * Checks a continuation of the worker under the thread lock, and moves the messages queued on
-     * the full instance along. `continues` is the run whose delegated task the new run takes over.
+     * Checks a switch of the worker under the thread lock, and moves the messages queued on the
+     * full instance along. `continues` is the run whose delegated task the new run takes over.
      */
     readonly accept: <Projection extends DispatchProjection, E>(
       command: MessageDispatch,
@@ -103,39 +98,43 @@ export class InstanceRollover extends Context.Service<
       { readonly projection: Projection; readonly continues: RunId | undefined },
       E | InstanceRolloverStaleError | ProjectionStore.ProjectionStoreV2Error
     >;
-    /**
-     * When the limited `run` is tried again: the time that clients show and a person can cancel.
-     * In a group that is also so after a limit without a reset time.
-     */
-    readonly recoveryResetAt: (
-      run: OrchestrationV2Run | null,
-      projection: Pick<OrchestrationV2ThreadProjection, "runs" | "turnItems">,
-    ) => Effect.Effect<string | null>;
+    /** The server did not continue this run after all. */
+    readonly refused: (runId: RunId) => Effect.Effect<void>;
     /** The timeline line of a resumed run, which tells when and to where the switch moved it. */
     readonly resumeNotice: (
       command: MessageDispatch,
       projection: Pick<OrchestrationV2ThreadProjection, "runs" | "turnItems">,
     ) => Effect.Effect<OrchestrationV2Notification>;
-    /** The server refused to continue this run, so it ends as a limited run does without a group. */
-    readonly giveUp: (runId: RunId) => Effect.Effect<void>;
   }
 >()("t3/fork/InstanceRollover") {}
 
 const make = Effect.gen(function* () {
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const settings = yield* ServerSettings.ServerSettingsService;
+  const sql = yield* SqlClient.SqlClient;
   // Test servers without providers run without it. In production the worker requires it.
   const registry = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
   const getProviders = Option.match(registry, {
     onNone: () => Effect.succeed([]),
     onSome: ({ getProviders }) => getProviders,
   });
-  const refusedByServer = new Set<RunId>();
+  // Who came first decides: a run that somebody heard fail never switches, and the reverse. The
+  // stored result says the same after a restart.
+  const reported = new Set<RunId>();
+  const switched = new Set<RunId>();
   // Settings that cannot be read leave the switch off.
   const readSettings = settings.getSettings.pipe(Effect.option, Effect.map(Option.getOrUndefined));
 
-  /** "ended" when the parent already has the result of this run, or stopped waiting for it. */
-  const parentTask = Effect.fnUntraced(function* (
+  const inGroup = (run: OrchestrationV2Run) =>
+    readSettings.pipe(
+      Effect.map(
+        (current) =>
+          current !== undefined && rolloverGroupOf(current, run.providerInstanceId) !== undefined,
+      ),
+    );
+
+  /** Whether a parent already has the result of this run, or stopped waiting for it. */
+  const parentIsDone = Effect.fnUntraced(function* (
     thread: OrchestrationV2AppThread,
     run: OrchestrationV2Run,
   ) {
@@ -147,7 +146,7 @@ const make = Effect.gen(function* () {
       lineage.parentThreadId === null ||
       taskId === undefined
     )
-      return "none";
+      return false;
     const parent = yield* projections
       .getThreadRecords(lineage.parentThreadId, ["subagents"], { subagentIds: [taskId] })
       .pipe(Effect.catchTags({ ProjectionStoreThreadNotFoundError: () => Effect.succeed(null) }));
@@ -161,13 +160,26 @@ const make = Effect.gen(function* () {
       task.cancelledRunId !== undefined ||
       task.completionDelivery?.state === "disposed"
     )
-      return "ended";
-    if (task.result === null) return "waiting";
+      return true;
     // A task that ended before this run was sent does not own it.
-    return task.completedAt !== null && DateTime.isLessThan(task.completedAt, run.requestedAt)
-      ? "none"
-      : "ended";
+    return (
+      task.result !== null &&
+      !(task.completedAt !== null && DateTime.isLessThan(task.completedAt, run.requestedAt))
+    );
   });
+
+  /** Whether a scheduled task already shows the failure of one of these runs. */
+  const taskShowsFailure = Effect.fnUntraced(
+    function* (runs: ReadonlyArray<OrchestrationV2Run>) {
+      const rows = yield* sql`
+        SELECT 1 FROM scheduled_tasks
+        WHERE last_run_status = 'failed'
+          AND pending_outcome_message_id IN ${sql.in(runs.map((run) => run.userMessageId))}
+      `;
+      return rows.length > 0;
+    },
+    Effect.mapError((cause) => new ProjectionStore.ProjectionStoreSetupError({ cause })),
+  );
 
   const evaluate = Effect.fn("InstanceRollover.evaluate")(function* (threadId?: ThreadId) {
     const current = yield* readSettings;
@@ -176,112 +188,106 @@ const make = Effect.gen(function* () {
     const nowMs = DateTime.toEpochMillis(now);
     const limited = yield* projections.getLimitRecoveryCandidates({
       ...(threadId === undefined ? {} : { threadId }),
-      now: BEFORE_EVERY_LIMIT,
+      // It lists limits that are active then, and a refusal can name a reset that had passed.
+      now: DateTime.subtract(now, { days: 2 }),
       autoResume: false,
       snooze: false,
       activeLimitsOnly: true,
       includeMoved: true,
     });
-    if (limited.length === 0) return [];
-    const providers = yield* getProviders;
-    const candidates: Array<RolloverCandidate> = [];
+    const due: Array<DueSwitch> = [];
     for (const row of limited) {
+      const endedAt = DateTime.toEpochMillis(row.latestRunCompletedAt ?? row.updatedAt);
+      const resetAt = Date.parse(row.usageLimitResetAt ?? "");
       if (
         row.latestRunId === null ||
-        refusedByServer.has(row.latestRunId) ||
+        reported.has(row.latestRunId) ||
+        nowMs >= (resetAt > endedAt ? resetAt : endedAt + UNKNOWN_RESET_WATCH_MS) ||
         rolloverGroupOf(current, row.providerInstanceId) === undefined
       )
         continue;
-      const { thread, runs, turnItems, runtimeRequests } = yield* projections.getThreadRecords(
+      const { thread, runs, runtimeRequests } = yield* projections.getThreadRecords(
         row.id,
-        ["runs", "turnItems", "runtimeRequests"],
-        { ...FAILURES, runtimeRequestStatuses: ["pending"] },
+        ["runs", "runtimeRequests"],
+        { latestRunLimit: RECENT_RUNS, runtimeRequestStatuses: ["pending"] },
       );
       const run = runs.find((candidate) => candidate.id === row.latestRunId);
-      if (run === undefined) continue;
-      const group = rolloverGroupOf(current, run.providerInstanceId);
-      const unsent = unsentContinuations(run, runs);
+      const group = run && rolloverGroupOf(current, run.providerInstanceId);
+      if (run === undefined || group === undefined || runtimeRequests.length > 0) continue;
+      const { unsent } = continuationsOf(run, runs);
       if (
-        group === undefined ||
         unsent.length >= MAX_UNSENT_CONTINUATIONS ||
-        !mayRollOver({ thread, run, unsent, hasPendingRequest: runtimeRequests.length > 0 })
+        !mayRollOver({ thread, run, unsent, now: nowMs })
       )
         continue;
-      const { model } = run.modelSelection;
-      const snoozedUntil =
-        thread.snoozedUntil == null ? 0 : DateTime.toEpochMillis(thread.snoozedUntil);
-      const decided = decideRollover({
+      const refusals = refusalsByRun(runs, yield* failuresOf(row.id, runs));
+      const chain = continuedRuns(run, runs);
+      if (nowMs >= watchedUntil(chain, refusals)) continue;
+      const instanceId = switchTarget({
         group: group.instanceIds,
-        present: run.providerInstanceId,
-        model,
-        refusals: rolloverRefusals(runs, turnItems, model),
-        firstUnknownRefusalAt: firstUnknownRefusalAt(run, runs, turnItems),
-        providers,
-        isEnabled: (instanceId) =>
-          resolveProjectProviderInstanceEnabled(current, thread.projectId, instanceId),
-        // `mayRollOver` refused a recovery that a person switched off.
-        armed: thread.limitRecovery?.runId === run.id,
-        snoozedUntil,
+        run,
+        runs,
+        refusals,
+        providers: yield* getProviders,
+        isEnabled: (candidate) =>
+          resolveProjectProviderInstanceEnabled(current, thread.projectId, candidate),
         now: nowMs,
       });
-      if (decided.type === "nothing") continue;
-      const stopped = Option.isSome(
-        yield* Effect.findFirst([run, ...unsent], (candidate) =>
-          projections.hasRunInterruptRequest(thread.id, candidate.id),
-        ),
+      if (instanceId === undefined) continue;
+      const stopped = yield* Effect.findFirst([run, ...unsent], (candidate) =>
+        projections.hasRunInterruptRequest(row.id, candidate.id),
       );
-      if (stopped || (yield* parentTask(thread, run)) === "ended") continue;
-      candidates.push({
-        thread,
-        run,
-        // A snooze holds the thread, whoever has room.
-        decision:
-          snoozedUntil > nowMs
-            ? {
-                type: "wait",
-                until: Math.max(snoozedUntil, decided.type === "wait" ? decided.until : 0),
-              }
-            : decided,
-        unsent: unsent.length,
-      });
+      if (
+        Option.isSome(stopped) ||
+        (yield* parentIsDone(thread, run)) ||
+        (yield* taskShowsFailure(chain))
+      )
+        continue;
+      due.push({ thread, run, instanceId, unsent: unsent.length });
     }
-    return candidates;
+    return due.filter(({ run }) => !reported.has(run.id));
   });
 
-  const holds: InstanceRollover["Service"]["holds"] = Effect.fn("InstanceRollover.holds")(
-    function* (run) {
-      return (
-        run.status === "failed" &&
-        (yield* evaluate(run.threadId)).some((candidate) => candidate.run.id === run.id)
-      );
-    },
-  );
+  const failuresOf = (threadId: ThreadId, runs: ReadonlyArray<OrchestrationV2Run>) =>
+    projections
+      .getThreadRecords(threadId, ["turnItems"], {
+        turnItemTypes: ["error"],
+        turnItemStatuses: ["failed"],
+        turnItemRunIds: runs.flatMap((run) => (run.status === "failed" ? [run.id] : [])),
+      })
+      .pipe(Effect.map(({ turnItems }) => turnItems));
 
-  const awaitContinuation = Effect.fn("InstanceRollover.awaitContinuation")(function* (
+  const goesOn = Effect.fn("InstanceRollover.goesOn")(function* (run: OrchestrationV2Run) {
+    if (run.status !== "failed" || reported.has(run.id)) return false;
+    if (yield* inGroup(run)) {
+      const due = (yield* evaluate(run.threadId)).some((candidate) => candidate.run.id === run.id);
+      if (due) return true;
+      const { runs } = yield* projections.getThreadRecords(run.threadId, ["runs"], {
+        latestRunLimit: RECENT_RUNS,
+      });
+      if (switched.has(run.id) || continuationsOf(run, runs).exists) return true;
+    }
+    reported.add(run.id);
+    return false;
+  });
+
+  const pauseWhileItGoesOn = Effect.fn("InstanceRollover.pauseWhileItGoesOn")(function* (
     run: OrchestrationV2Run,
   ) {
-    if (!(yield* holds(run))) return false;
-    // Time, settings and provider reports end it as well as events do, so it asks again.
-    yield* holds(run).pipe(
-      Effect.delay("15 seconds"),
-      Effect.repeat({ while: (goesOn) => goesOn, schedule: Schedule.forever }),
-    );
-    return true;
+    const on = yield* goesOn(run);
+    if (on) yield* Effect.sleep("5 seconds");
+    return on;
   });
 
   const abandoned = Effect.gen(function* () {
     const runs: Array<OrchestrationV2Run> = [];
     for (const threadId of yield* projections.getRecoveryThreadIds("subagent-results")) {
       const child = yield* projections
-        .getThreadRecords(threadId, ["runs", "turnItems"], FAILURES)
+        .getThreadRecords(threadId, ["runs"], { latestRunLimit: RECENT_RUNS })
         .pipe(Effect.catchTags({ ProjectionStoreThreadNotFoundError: () => Effect.succeed(null) }));
       const run = child === null ? null : latestExecutedRun(child.runs);
-      if (
-        run !== null &&
-        latestRootProviderFailure(run, child?.turnItems ?? [])?.class === "usage_limit" &&
-        !(yield* holds(run))
-      )
-        runs.push(run);
+      if (run === null || refusalOf(run, yield* failuresOf(threadId, [run])) === null) continue;
+      if (!(yield* goesOn(run))) runs.push(run);
     }
     return runs;
   }).pipe(Effect.withSpan("InstanceRollover.abandoned"));
@@ -290,21 +296,27 @@ const make = Effect.gen(function* () {
     function* (command, projection, emit) {
       const run = projection.runs.find((row) => row.id === command.manualContinuationOfRunId);
       if (run === undefined) return { projection, continues: undefined };
-      // A person's own Resume, and an agent's, goes ahead whatever the rule says.
+      // A person's own Resume, and an agent's, goes ahead whatever the rule says. It takes over the
+      // task too, unless somebody heard the failure already.
       if (command.creationSource !== "server") {
-        return { projection, continues: (yield* holds(run)) ? run.id : undefined };
+        const heard =
+          reported.has(run.id) ||
+          !(yield* inGroup(run)) ||
+          (yield* parentIsDone(projection.thread, run));
+        return { projection, continues: heard ? undefined : run.id };
       }
-      const candidate = (yield* evaluate(run.threadId)).find((row) => row.run.id === run.id);
+      const due = (yield* evaluate(run.threadId)).find((row) => row.run.id === run.id);
       const selection = command.modelSelection;
       if (
-        candidate?.decision.type !== "continue" ||
+        due === undefined ||
         selection === undefined ||
         !modelSelectionsEqual(selection, {
-          ...candidate.thread.modelSelection,
-          instanceId: candidate.decision.instanceId,
+          ...due.thread.modelSelection,
+          instanceId: due.instanceId,
         })
       )
         return yield* new InstanceRolloverStaleError();
+      switched.add(run.id);
       const occurredAt = yield* DateTime.now;
       const moved = new Map<RunId, OrchestrationV2Run>();
       for (const queued of projection.runs) {
@@ -312,7 +324,6 @@ const make = Effect.gen(function* () {
         if (
           queued.status !== "queued" ||
           queued.providerInstanceId !== run.providerInstanceId ||
-          selection.instanceId === run.providerInstanceId ||
           // The server's own deliveries follow the thread, or drain what their provider sent.
           message?.notification !== undefined ||
           message?.delegatedCompletion !== undefined
@@ -343,17 +354,6 @@ const make = Effect.gen(function* () {
     },
   );
 
-  const recoveryResetAt: InstanceRollover["Service"]["recoveryResetAt"] = Effect.fn(
-    "InstanceRollover.recoveryResetAt",
-  )(function* (run, { runs, turnItems }) {
-    const resetAt = usageLimitRecoveryResetAt(run, runs, turnItems);
-    if (run === null || resetAt !== null) return resetAt;
-    const current = yield* readSettings;
-    return current !== undefined && rolloverGroupOf(current, run.providerInstanceId) !== undefined
-      ? unknownResetRetryAt(run.completedAt ?? run.requestedAt)
-      : null;
-  });
-
   const resumeNotice: InstanceRollover["Service"]["resumeNotice"] = Effect.fn(
     "InstanceRollover.resumeNotice",
   )(function* (command, { runs, turnItems }) {
@@ -374,9 +374,7 @@ const make = Effect.gen(function* () {
     const providers = yield* getProviders;
     const nameOf = (instanceId: ProviderInstanceId) =>
       providers.find((provider) => provider.instanceId === instanceId)?.displayName ?? instanceId;
-    const refusal = rolloverRefusals(runs, turnItems, run.modelSelection.model).get(
-      run.providerInstanceId,
-    );
+    const refusal = refusalOf(run, turnItems);
     const fullUntil =
       refusal?.resetAt == null ? null : DateTime.formatIso(DateTime.makeUnsafe(refusal.resetAt));
     const notice = {
@@ -393,16 +391,15 @@ const make = Effect.gen(function* () {
   });
 
   return InstanceRollover.of({
-    resumeNotice,
-    candidates: evaluate(),
-    holds,
-    awaitContinuation,
+    due: evaluate(),
+    goesOn,
+    pauseWhileItGoesOn,
     abandoned,
     accept,
-    recoveryResetAt,
-    giveUp: Effect.fn("InstanceRollover.giveUp")((runId) =>
-      Effect.sync(() => void refusedByServer.add(runId)),
+    refused: Effect.fn("InstanceRollover.refused")((runId) =>
+      Effect.sync(() => void switched.delete(runId)),
     ),
+    resumeNotice,
   });
 });
 

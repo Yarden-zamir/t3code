@@ -12399,7 +12399,7 @@
   "b59cd5e9511ea0a9": "Off, recommended",
   "dc1b9591f0a2ac2c": "Off",
   "ac6cfb8e969b4e46": "Continue on another instance",
-  "0c8f53dff2eaa2e0": "At a usage limit, a thread continues on the first instance of its group that has room, and stays there until that one is full too.",
+  "afd8950d92237c14": "At a usage limit, a thread continues on the first other instance of its group that has room, and stays there until that one is full too. While all are full, it waits as it does without this setting.",
   "2fa24802dcd5b6ab": "Instance groups",
   "5a501026876c42cb": "The instances of a group replace each other, in this order. Each instance can be in one group.",
   "dfd3330cd9715cb7": "Sign in to a second instance of the same provider to make a group.",

@@ -8015,7 +8015,7 @@
   "b59cd5e9511ea0a9": "Desligado, recomendado",
   "dc1b9591f0a2ac2c": "Desligado",
   "ac6cfb8e969b4e46": "Continuar em outra instância",
-  "0c8f53dff2eaa2e0": "Ao atingir um limite de uso, uma thread continua na primeira instância do grupo com cota disponível e fica nela até que ela também se esgote.",
+  "afd8950d92237c14": "Ao atingir um limite de uso, uma thread continua na primeira outra instância do grupo com cota disponível e fica nela até que ela também se esgote. Enquanto todas estiverem esgotadas, ela espera como sem esta configuração.",
   "2fa24802dcd5b6ab": "Grupos de instâncias",
   "5a501026876c42cb": "As instâncias de um grupo substituem umas às outras, nesta ordem. Cada instância pode estar em um grupo.",
   "dfd3330cd9715cb7": "Entre em uma segunda instância do mesmo provedor para criar um grupo.",

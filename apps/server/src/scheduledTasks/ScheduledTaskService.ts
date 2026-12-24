@@ -1336,8 +1336,8 @@ export const layer = Layer.effect(
         }
         if ((yield* readMessageRunId) !== messageRunId) continue;
         if (run.id !== messageRunId && isUnsentCancelledRetry(run)) continue;
-        // Fork: no failure shows while the run goes on by itself at a usage limit.
-        if (Option.isSome(rollover) && (yield* rollover.value.awaitContinuation(run))) continue;
+        // Fork: no failure shows while the run is about to continue on another instance.
+        if (Option.isSome(rollover) && (yield* rollover.value.pauseWhileItGoesOn(run))) continue;
         // A message steered into another run's turn is settled only once its delivery is. A
         // late fallback moves it to its own run, which this watch then follows.
         let undelivered = false;

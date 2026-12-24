@@ -12992,7 +12992,7 @@
   "b59cd5e9511ea0a9": "Désactivé, recommandé",
   "dc1b9591f0a2ac2c": "Désactivé",
   "ac6cfb8e969b4e46": "Continuer sur une autre instance",
-  "0c8f53dff2eaa2e0": "À une limite d’utilisation, un fil continue sur la première instance de son groupe qui a encore du quota et y reste jusqu’à ce qu’elle soit pleine aussi.",
+  "afd8950d92237c14": "À une limite d’utilisation, un fil continue sur la première autre instance de son groupe qui a encore du quota et y reste jusqu’à ce qu’elle soit pleine aussi. Si toutes sont pleines, il attend comme sans ce réglage.",
   "2fa24802dcd5b6ab": "Groupes d’instances",
   "5a501026876c42cb": "Les instances d’un groupe se remplacent dans cet ordre. Chaque instance ne peut être que dans un groupe.",
   "dfd3330cd9715cb7": "Connectez-vous à une deuxième instance du même fournisseur pour créer un groupe.",

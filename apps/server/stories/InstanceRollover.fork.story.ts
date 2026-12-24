@@ -59,31 +59,13 @@ const unloads = (thread: ThreadRef, from: Ops) => [
   Story.succeed(from.unloadThread),
 ];
 
-/** `instanceId` reports a used-up window that resets `hours` after the story began. */
-const fullFor = (instanceId: typeof FIRST, hours: number) =>
-  instanceSnapshot(instanceId, {
-    usageLimits: {
-      checkedAt: "1970-01-01T00:00:00.000Z",
-      windows: [
-        {
-          id: "five_hour",
-          kind: "session",
-          label: "Session",
-          usedPercent: 100,
-          resetsAt: `1970-01-01T0${hours}:00:00.000Z`,
-        },
-      ],
-    },
-  });
 const signedOut = instanceSnapshot(SECOND, { auth: { status: "unauthenticated" } });
 
 const resetAt = (hours: number) => `1970-01-01T0${hours}:00:00.000Z`;
-const limitRecovery =
-  (choice: { readonly autoResume?: boolean; readonly snooze?: boolean }, hours = 1): ThreadAction =>
-  (thread) => ({
-    type: "thread.metadata.update",
-    limitRecovery: { runId: latestRunId(thread), resetAt: resetAt(hours), ...choice },
-  });
+const cancelAutoResume: ThreadAction = (thread) => ({
+  type: "thread.metadata.update",
+  limitRecovery: { runId: latestRunId(thread), resetAt: resetAt(1), autoResume: false },
+});
 
 const instancesOf = (projection: OrchestrationV2ThreadProjection) =>
   projection.runs.map((run) => run.providerInstanceId);
@@ -136,10 +118,9 @@ describe("Fork spec: continue on another instance at a usage limit", () => {
         limited(t1, HOUR_MS),
         sweep,
         racingSweeps,
-        Story.projection(t1, (p) => {
-          assert.isNull(p.thread.limitRecovery ?? null, "the switch wins over arming");
-          assert.isNull(p.thread.snoozedUntil ?? null, "the switch wins over snoozing");
-        }),
+        Story.projection(t1, (p) =>
+          assert.isNull(p.thread.snoozedUntil ?? null, "the switch ends the snooze of the limit"),
+        ),
         Story.runs(t1, ["failed", "starting"]),
 
         // The server dies before the provider took the continuation, so the run is still owed one.
@@ -178,21 +159,6 @@ describe("Fork spec: continue on another instance at a usage limit", () => {
       sweep,
       resumesOn(t1, first),
       Story.runs(t1, ["failed", "failed", "running"]),
-    );
-  });
-
-  it.effect("resumes the present instance at its reset when it has room first", () => {
-    const { story, first, sweep, providersReport } = setup("rollover-present");
-    const t1 = Thread.ref("present");
-    return story(
-      providersReport(fullFor(SECOND, 9)),
-      Story.runningTurn(t1, "long work"),
-      limited(t1, HOUR_MS),
-      sweep,
-      Story.advance("1 hour"),
-      sweep,
-      resumesOn(t1, first),
-      Story.projection(t1, (p) => assert.deepEqual(instancesOf(p), [FIRST, FIRST])),
     );
   });
 
@@ -242,7 +208,7 @@ describe("Fork spec: continue on another instance at a usage limit", () => {
     ["archives it", () => ({ type: "thread.archive" })],
     ["settles it", () => ({ type: "thread.settle" })],
     ["snoozes it", () => ({ type: "thread.snooze", snoozedUntil: resetAt(9) })],
-    ["cancels auto-resume", limitRecovery({ autoResume: false })],
+    ["cancels auto-resume", cancelAutoResume],
     [
       "picks another model",
       () => ({ type: "thread.model-selection.set", modelSelection: { ...model, model: "other" } }),
@@ -284,44 +250,6 @@ describe("Fork spec: continue on another instance at a usage limit", () => {
     );
   });
 
-  it.effect("leaves nothing behind when the setting goes off", () => {
-    const { story, sweep, providersReport, setRollover } = setup("rollover-switched-off");
-    const t1 = Thread.ref("switched-off");
-    return story(
-      providersReport(signedOut),
-      Story.runningTurn(t1, "long work"),
-      limited(t1, HOUR_MS),
-      sweep,
-      Story.projection(t1, (p) => assert.isNull(p.thread.limitRecovery ?? null)),
-      setRollover({ enabled: false }),
-      sweep,
-      Story.advance("2 hours"),
-      sweep,
-      Story.runs(t1, ["failed"]),
-    );
-  });
-
-  it.effect(
-    "does not resume the present instance after a person picked another model there",
-    () => {
-      const { story, sweep, person, providersReport } = setup("rollover-other-model");
-      const t1 = Thread.ref("other-model");
-      return story(
-        providersReport(signedOut),
-        Story.runningTurn(t1, "long work"),
-        limited(t1, HOUR_MS),
-        sweep,
-        person(t1, "picks another model", () => ({
-          type: "thread.model-selection.set",
-          modelSelection: { ...model, model: "other" },
-        })),
-        Story.advance("2 hours"),
-        sweep,
-        Story.runs(t1, ["failed"]),
-      );
-    },
-  );
-
   it.effect("stops trying a day after the first refusal without a reset time", () => {
     const { story, first, second, sweep } = setup("rollover-give-up");
     const t1 = Thread.ref("give-up");
@@ -349,16 +277,90 @@ describe("Fork spec: continue on another instance at a usage limit", () => {
     );
   });
 
-  it.effect("a person's snooze holds the switch until its end, and upstream's does not", () => {
-    const { story, second, sweep, person } = setup("rollover-snooze", { snooze: true });
-    const t1 = Thread.ref("snooze");
+  it.effect("leaves a thread to upstream while no other instance has room", () => {
+    const { story, first, sweep, providersReport } = setup("rollover-upstream", {
+      autoResume: true,
+      snooze: true,
+    });
+    const t1 = Thread.ref("armed");
     return story(
+      providersReport(signedOut),
       Story.runningTurn(t1, "long work"),
       limited(t1, HOUR_MS),
+      sweep,
+      Story.projection(t1, (p) => {
+        assert.isTrue(p.thread.limitRecovery?.autoResume);
+        assert.isNotNull(p.thread.snoozedUntil);
+      }),
+      Story.advance("1 hour"),
+      sweep,
+      Story.call(first.resumeThread, { threadId: t1 }),
+      Story.succeed(first.resumeThread),
+      Story.turnStarts(t1, /Continue where you left off/, { provider: first }),
+    );
+  });
+
+  it.effect("neither arms nor resumes a thread that upstream leaves alone", () => {
+    const { story, sweep, providersReport } = setup("rollover-only-switches");
+    const t1 = Thread.ref("only-switches");
+    return story(
+      providersReport(signedOut),
+      Story.runningTurn(t1, "long work"),
+      limited(t1, HOUR_MS),
+      sweep,
+      Story.advance("2 hours"),
+      sweep,
+      // The reset has passed, so upstream's setting and the person decide.
+      providersReport(instanceSnapshot(SECOND)),
+      sweep,
+      Story.runs(t1, ["failed"]),
+      Story.projection(t1, (p) => assert.isNull(p.thread.limitRecovery ?? null)),
+    );
+  });
+
+  const waits = (name: string, autoResume: boolean) => {
+    const kit = setup(name, { autoResume, snooze: true });
+    const t1 = Thread.ref(name);
+    const snoozedByLimit = [
+      kit.providersReport(signedOut),
+      Story.runningTurn(t1, "long work"),
+      limited(t1, HOUR_MS),
+      kit.sweep,
+      Story.projection(t1, (p) => assert.isTrue(p.thread.limitRecovery?.snooze)),
+    ].flat();
+    return { ...kit, t1, snoozedByLimit, room: kit.providersReport(instanceSnapshot(SECOND)) };
+  };
+
+  it.effect.each([true, false])(
+    "switches out of a snooze that the limit set, with auto-resume at %s",
+    (autoResume) => {
+      const { story, first, second, sweep, t1, snoozedByLimit, room } = waits(
+        `rollover-limit-snooze-${autoResume}`,
+        autoResume,
+      );
+      return story(
+        snoozedByLimit,
+        room,
+        sweep,
+        unloads(t1, first),
+        resumesOn(t1, second),
+        Story.projection(t1, (p) => assert.isNull(p.thread.snoozedUntil ?? null)),
+      );
+    },
+  );
+
+  it.effect("a person's own snooze holds the switch until its end", () => {
+    const { story, second, sweep, person, t1, snoozedByLimit, room } = waits(
+      "rollover-own-snooze",
+      true,
+    );
+    return story(
+      snoozedByLimit,
       person(t1, "snoozes for half an hour", () => ({
         type: "thread.snooze",
         snoozedUntil: "1970-01-01T00:30:00.000Z",
       })),
+      room,
       sweep,
       Story.runs(t1, ["failed"]),
       Story.advance("30 minutes"),
@@ -367,36 +369,40 @@ describe("Fork spec: continue on another instance at a usage limit", () => {
     );
   });
 
-  it.effect("does not continue a thread whose auto-resume a person cancelled in its snooze", () => {
-    const { story, sweep, person, providersReport } = setup("rollover-cancel");
-    const t1 = Thread.ref("cancel");
-    return story(
-      providersReport(signedOut),
-      Story.runningTurn(t1, "long work"),
-      limited(t1, HOUR_MS),
-      sweep,
-      person(t1, "snoozes until the reset", limitRecovery({ autoResume: true, snooze: true })),
-      person(t1, "cancels auto-resume", limitRecovery({ autoResume: false })),
-      providersReport(instanceSnapshot(SECOND)),
-      sweep,
-      Story.advance("2 hours"),
-      sweep,
-      Story.runs(t1, ["failed"]),
-    );
-  });
+  it.effect(
+    "does not switch after a person cancelled auto-resume in the snooze of the limit",
+    () => {
+      const { story, sweep, person, t1, snoozedByLimit, room } = waits("rollover-cancel", true);
+      return story(
+        snoozedByLimit,
+        person(t1, "cancels auto-resume", cancelAutoResume),
+        Story.projection(t1, (p) => assert.isTrue(p.thread.limitRecovery?.snooze)),
+        room,
+        sweep,
+        Story.advance("2 hours"),
+        sweep,
+        Story.runs(t1, ["failed"]),
+      );
+    },
+  );
 
-  it.effect("a person can cancel the retry of a limit that named no reset time", () => {
-    const { story, sweep, person, providersReport } = setup("rollover-cancel-unknown");
-    const t1 = Thread.ref("cancel-unknown");
+  it.effect("tries a refused switch again with a growing pause, and never gives up", () => {
+    const { story, second, sweep, refuseNext, refusalsLeft } = setup("rollover-refused");
+    const t1 = Thread.ref("refused");
     return story(
-      providersReport(signedOut),
       Story.runningTurn(t1, "long work"),
-      limited(t1),
-      sweep,
-      person(t1, "cancels the retry", limitRecovery({ autoResume: false }, 5)),
-      Story.advance("6 hours"),
-      sweep,
+      limited(t1, 9 * HOUR_MS),
+      refuseNext(1000),
+      Array.from({ length: 60 }, () => [sweep, Story.advance("1 minute")]).flat(2),
+      Story.projection(t1, () => {
+        assert.isAtLeast(1000 - refusalsLeft(), 10, "tries in an hour");
+        assert.isAtMost(1000 - refusalsLeft(), 20, "tries in an hour");
+      }),
       Story.runs(t1, ["failed"]),
+      refuseNext(0),
+      Story.advance("5 minutes"),
+      sweep,
+      resumesOn(t1, second),
     );
   });
 
@@ -436,40 +442,6 @@ describe("Fork spec: continue on another instance at a usage limit", () => {
       limited(t1, -1000),
       sweep,
       unloads(t1, first),
-      resumesOn(t1, second),
-    );
-  });
-
-  it.effect("a continuation that a crash cancelled goes on after the reset too", () => {
-    const { story, first, sweep } = setup("rollover-crash");
-    const t1 = Thread.ref("crash");
-    return story(
-      Story.runningTurn(t1, "long work"),
-      limited(t1, HOUR_MS),
-      sweep,
-      Story.call(first.unloadThread, { threadId: t1 }),
-      Story.reconcile("startup", { abortInFlightCalls: true }),
-      Story.runs(t1, ["failed", "cancelled"]),
-      Story.advance("2 hours"),
-      sweep,
-      resumesOn(t1, first),
-      Story.runs(t1, ["failed", "cancelled", "running"]),
-    );
-  });
-
-  it.effect("waits on the present instance while its usage report still says full", () => {
-    const { story, second, sweep, providersReport } = setup("rollover-report");
-    const t1 = Thread.ref("report");
-    return story(
-      providersReport(fullFor(FIRST, 6), fullFor(SECOND, 2)),
-      Story.runningTurn(t1, "long work"),
-      limited(t1, HOUR_MS),
-      sweep,
-      Story.advance("1 hour"),
-      sweep,
-      Story.runs(t1, ["failed"]),
-      Story.advance("1 hour"),
-      sweep,
       resumesOn(t1, second),
     );
   });
@@ -542,14 +514,12 @@ describe("Fork spec: continue on another instance at a usage limit", () => {
         Story.emit(Provider.turnCompleted(parent)),
         limited(child, HOUR_MS),
       ].flat();
-      const parentHears = (status: string, result: string) =>
+      const parentHears = (results: number) =>
         Story.projection(parent, (p) => {
           assert.lengthOf(p.subagents, 1);
-          assert.equal(p.subagents[0]?.status, status);
-          assert.equal(p.subagents[0]?.result, result);
           assert.lengthOf(
             p.messages.filter((message) => message.delegatedCompletion !== undefined),
-            1,
+            results,
           );
         });
       return { ...kit, parent, child, waits, childLimited, parentHears };
@@ -569,32 +539,44 @@ describe("Fork spec: continue on another instance at a usage limit", () => {
         Story.emit(Provider.assistantMessage(child, "THE_ANSWER")),
         Story.emit(Provider.turnCompleted(child)),
         Story.turnStarts(parent, /THE_ANSWER/),
-        parentHears("completed", "THE_ANSWER"),
+        parentHears(1),
       );
     });
 
-    it.effect("the parent hears one result when the child resumes at its reset", () => {
-      const { story, first, second, sweep, parent, child, waits, childLimited, parentHears } =
-        delegated("rollover-child-present");
+    it.effect(
+      "the parent hears a failure at once with no room, and the child never switches",
+      () => {
+        const { story, sweep, parent, child, childLimited, parentHears, providersReport } =
+          delegated("rollover-child-no-room");
+        return story(
+          providersReport(signedOut),
+          childLimited,
+          Story.turnStarts(parent, /Usage limit reached/),
+          providersReport(instanceSnapshot(SECOND)),
+          sweep,
+          Story.advance("30 minutes"),
+          sweep,
+          Story.runs(child, ["failed"]),
+          Story.projection(parent, (p) => assert.equal(p.subagents[0]?.status, "failed")),
+          parentHears(1),
+        );
+      },
+    );
+
+    it.effect("the parent waits while the server refuses a switch that is due", () => {
+      const { story, first, second, sweep, parent, child, waits, childLimited, refuseNext } =
+        delegated("rollover-child-refused");
       return story(
         childLimited,
-        sweep,
-        unloads(child, first),
-        resumesOn(child, second),
-        // Both are full, and the second one, where the child is now, has room first.
-        limited(child, HOUR_MS / 2),
-        sweep,
-        waits,
-        Story.advance("30 minutes"),
+        refuseNext(3),
+        Array.from({ length: 3 }, () => [sweep, waits, Story.advance("1 minute")]).flat(2),
         sweep,
         resumesOn(child, second),
-        waits,
         Story.emit(Provider.assistantMessage(child, "THE_ANSWER")),
         Story.emit(Provider.turnCompleted(child)),
         Story.call(first.resumeThread, { threadId: parent }),
         Story.succeed(first.resumeThread),
         Story.turnStarts(parent, /THE_ANSWER/),
-        parentHears("completed", "THE_ANSWER"),
       );
     });
 
@@ -646,40 +628,33 @@ describe("Fork spec: continue on another instance at a usage limit", () => {
       ],
       [
         "a person cancels auto-resume",
-        ({ person, child }) => [person(child, "cancels", limitRecovery({ autoResume: false }))],
+        ({ person, child }) => [person(child, "cancels", cancelAutoResume)],
       ],
       ["a person settles the child", ({ child }) => [Story.when(Thread.settle(child))]],
       ["a person deletes the child", ({ child }) => [Story.when(Thread.delete(child))]],
+      ["the other instance fills up", ({ providersReport }) => [providersReport(signedOut)]],
     ];
-    it.effect.each(
-      releases.flatMap(([label, steps]) => [
-        [label, "before the first sweep", steps, false] as const,
-        [label, "while the child waits", steps, true] as const,
-      ]),
-    )("the parent hears one failure when %s, %s", ([label, when, steps, swept]) => {
-      const kit = delegated(`rollover-release-${label}-${when}`.replaceAll(" ", "-"));
-      const { story, sweep, parent, child, waits, childLimited, providersReport } = kit;
-      return story(
-        // Signed out, the second one cannot take over, but the first one has room at its reset.
-        providersReport(signedOut),
-        childLimited,
-        swept ? sweep : [],
-        waits,
-        ...steps(kit),
-        sweep,
-        Story.turnStarts(parent),
-        Story.projection(parent, (p) => {
-          assert.equal(p.subagents[0]?.status, "failed");
-          assert.lengthOf(
-            p.messages.filter((message) => message.delegatedCompletion !== undefined),
-            1,
-          );
-        }),
-        Story.emit(Provider.turnCompleted(parent)),
-        Story.advance("2 hours"),
-        sweep,
-        label.includes("deletes") ? [] : Story.runs(child, ["failed"]),
-      );
-    });
+    it.effect.each(releases)(
+      "the parent hears one failure when %s before the switch",
+      ([label, steps]) => {
+        const kit = delegated(`rollover-release-${label}`.replaceAll(" ", "-"));
+        const { story, sweep, parent, child, waits, childLimited, parentHears } = kit;
+        return story(
+          childLimited,
+          waits,
+          ...steps(kit),
+          sweep,
+          Story.turnStarts(parent),
+          Story.projection(parent, (p) => assert.equal(p.subagents[0]?.status, "failed")),
+          parentHears(1),
+          Story.emit(Provider.turnCompleted(parent)),
+          kit.providersReport(instanceSnapshot(SECOND)),
+          sweep,
+          Story.advance("2 hours"),
+          sweep,
+          label.includes("deletes") ? [] : Story.runs(child, ["failed"]),
+        );
+      },
+    );
   });
 });

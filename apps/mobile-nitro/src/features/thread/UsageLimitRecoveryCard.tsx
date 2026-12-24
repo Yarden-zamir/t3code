@@ -1,6 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { withRolloverRecovery } from "@t3tools/client-runtime/fork/instanceRolloverWait";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
@@ -22,7 +20,6 @@ import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import { copyText, t3Platform } from "../../platform/native.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { useDeadlinePassed, useNowAfter } from "../../state/threadList.ts";
-import { serverEnvironment } from "../../state/server.ts";
 import { threadEnvironment } from "../../state/threads.ts";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { colorWithAlpha, useTheme } from "../../ui/theme.ts";
@@ -44,10 +41,8 @@ export function UsageLimitRecoveryCard(props: {
   readonly thread: EnvironmentThreadShell;
   readonly environmentId: EnvironmentId;
 }) {
-  const settings = useAtomValue(serverEnvironment.settingsValueAtom(props.environmentId));
-  const thread = withRolloverRecovery(props.thread, settings, useNowAfter(null));
   if (props.thread.runtime?.status !== "failed" || !props.thread.latestRun?.runId) return null;
-  return <UsageLimitRecoveryCardContent {...props} thread={thread} />;
+  return <UsageLimitRecoveryCardContent {...props} />;
 }
 
 function UsageLimitRecoveryCardContent(props: {
@@ -129,9 +124,7 @@ function UsageLimitRecoveryCardContent(props: {
         limitRecovery: {
           runId,
           resetAt,
-          ...(action === "resume"
-            ? { autoResume: !scheduled }
-            : { autoResume: scheduled === true, snooze: !snoozed }),
+          ...(action === "resume" ? { autoResume: !scheduled } : { snooze: !snoozed }),
         },
       },
     });

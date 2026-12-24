@@ -1,4 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
+import { MessageId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2Run,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import * as DateTime from "effect/DateTime";
 
@@ -9,183 +15,194 @@ import {
   SECOND,
   THIRD,
 } from "../../testkit/InstanceRolloverKit.ts";
-import { decideRollover, UNKNOWN_RESET_GIVE_UP_MS } from "./instanceRolloverRule.ts";
+import {
+  continuedRuns,
+  refusalsByRun,
+  ROLLOVER_MESSAGE_PREFIX,
+  switchTarget,
+  UNKNOWN_RESET_WATCH_MS,
+  watchedUntil,
+} from "./instanceRolloverRule.ts";
 
 const HOUR = 60 * 60_000;
 const NOW = 100 * HOUR;
-const iso = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms));
+const at = (ms: number) => DateTime.makeUnsafe(ms);
+const iso = (ms: number) => DateTime.formatIso(at(ms));
 
-const full = (id: string, resetsAt: number | undefined, more: object = {}) =>
+interface RunSpec {
+  readonly on: ProviderInstanceId;
+  readonly endedAt: number;
+  /** Absent for a completed run, null for a refusal without a reset time. */
+  readonly resetAt?: number | null;
+  readonly model?: string;
+  readonly by?: "person" | "rollover" | "upstream";
+}
+
+/** Each run continues the one before it. */
+function history(specs: ReadonlyArray<RunSpec>) {
+  const threadId = ThreadId.make("thread");
+  const runs = specs.map((spec, index): OrchestrationV2Run => {
+    const source = index === 0 ? undefined : RunId.make(`run:${index - 1}`);
+    return {
+      id: RunId.make(`run:${index}`),
+      threadId,
+      ordinal: index,
+      providerInstanceId: spec.on,
+      modelSelection: { instanceId: spec.on, model: spec.model ?? MODEL },
+      providerThreadId: null,
+      userMessageId: MessageId.make(
+        `${spec.by === "rollover" ? ROLLOVER_MESSAGE_PREFIX : "message:"}${index}`,
+      ),
+      rootNodeId: null,
+      activeAttemptId: null,
+      status: spec.resetAt === undefined ? "completed" : "failed",
+      requestedAt: at(spec.endedAt - 1),
+      startedAt: at(spec.endedAt - 1),
+      completedAt: at(spec.endedAt),
+      checkpointId: null,
+      contextHandoffId: null,
+      ...(source === undefined
+        ? {}
+        : spec.by === "upstream"
+          ? { usageLimitContinuationOfRunId: source }
+          : { manualContinuationOfRunId: source }),
+    };
+  });
+  const items = specs.flatMap((spec, index): ReadonlyArray<OrchestrationV2TurnItem> =>
+    spec.resetAt === undefined
+      ? []
+      : [
+          {
+            id: TurnItemId.make(`item:${index}`),
+            threadId,
+            runId: RunId.make(`run:${index}`),
+            nodeId: null,
+            providerThreadId: null,
+            providerTurnId: null,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal: index,
+            status: "failed",
+            title: null,
+            startedAt: at(spec.endedAt),
+            completedAt: at(spec.endedAt),
+            updatedAt: at(spec.endedAt),
+            type: "error",
+            failure: {
+              class: "usage_limit",
+              message: "Usage limit reached",
+              code: null,
+              retryable: false,
+              ...(spec.resetAt === null ? {} : { resetAt: iso(spec.resetAt) }),
+            },
+          },
+        ],
+  );
+  return { runs, run: runs.at(-1)!, refusals: refusalsByRun(runs, items) };
+}
+
+const full = (id: string, resetsAt: number) =>
   ({
     usageLimits: {
       checkedAt: iso(NOW - HOUR),
-      windows: [
-        {
-          id,
-          kind: "weekly",
-          label: id,
-          usedPercent: 100,
-          ...(resetsAt === undefined ? {} : { resetsAt: iso(resetsAt) }),
-          ...more,
-        },
-      ],
+      windows: [{ id, kind: "weekly", label: id, usedPercent: 100, resetsAt: iso(resetsAt) }],
     },
   }) satisfies Partial<ServerProvider>;
-
-const refusal = (until: number, known = true) => ({
-  until,
-  resetAt: known ? until : null,
-  endedAt: NOW - HOUR,
-});
-
-const decide = (input: {
-  readonly first?: Partial<ServerProvider>;
-  readonly second?: Partial<ServerProvider>;
-  readonly third?: Partial<ServerProvider>;
-  readonly refusals?: Parameters<typeof decideRollover>[0]["refusals"];
-  readonly disabled?: ReadonlyArray<string>;
-  readonly model?: string;
-  readonly now?: number;
-  readonly armed?: boolean;
-  readonly snoozedUntil?: number;
-  readonly firstUnknownRefusalAt?: number | null;
-}) =>
-  decideRollover({
-    group: [FIRST, SECOND, THIRD],
-    present: FIRST,
-    model: input.model ?? MODEL,
-    refusals: input.refusals ?? new Map([[FIRST, refusal(NOW + 4 * HOUR)]]),
-    providers: [
-      instanceSnapshot(FIRST, input.first),
-      instanceSnapshot(SECOND, input.second),
-      instanceSnapshot(THIRD, input.third),
-    ],
-    isEnabled: (instanceId) => !(input.disabled ?? []).includes(instanceId),
-    armed: input.armed ?? false,
-    snoozedUntil: input.snoozedUntil ?? 0,
-    firstUnknownRefusalAt: input.firstUnknownRefusalAt ?? null,
-    now: input.now ?? NOW,
-  });
-
-const toFirst = { type: "continue", instanceId: FIRST } as const;
-const toSecond = { type: "continue", instanceId: SECOND } as const;
-const toThird = { type: "continue", instanceId: THIRD } as const;
 const opus = {
   models: [{ slug: "claude-opus-5", name: "Opus", isCustom: false, capabilities: null }],
 };
 
-const unknown = (first: Refused, second: Refused = first) =>
-  new Map([
-    [FIRST, first],
-    [SECOND, second],
-  ]);
-type Refused = ReturnType<typeof refusal>;
+const REFUSED: RunSpec = { on: FIRST, endedAt: NOW - HOUR, resetAt: NOW + 4 * HOUR };
+const target = (input: {
+  readonly runs?: ReadonlyArray<RunSpec>;
+  readonly second?: Partial<ServerProvider>;
+  readonly third?: Partial<ServerProvider>;
+  readonly disabled?: ReadonlyArray<string>;
+}) =>
+  switchTarget({
+    ...history(input.runs ?? [REFUSED]),
+    group: [FIRST, SECOND, THIRD],
+    providers: [
+      instanceSnapshot(FIRST),
+      instanceSnapshot(SECOND, input.second),
+      instanceSnapshot(THIRD, input.third),
+    ],
+    isEnabled: (instanceId) => !(input.disabled ?? []).includes(instanceId),
+    now: NOW,
+  });
 
 describe("instance rollover rule", () => {
   it.each([
-    ["the first of the group with room", {}, toSecond],
-    ["not a disabled one", { disabled: [SECOND] }, toThird],
-    ["not a signed-out one", { second: { auth: { status: "unauthenticated" } } }, toThird],
-    ["not one of unknown sign-in", { second: { auth: { status: "unknown" } } }, toThird],
-    ["not one without the model", { second: { models: [] } }, toThird],
-    ["not a full one", { second: full("five_hour", NOW + HOUR) }, toThird],
-    ["one whose full window has reset", { second: full("five_hour", NOW - 1) }, toSecond],
+    ["the first of the others with room", {}, SECOND],
+    ["not a disabled one", { disabled: [SECOND] }, THIRD],
+    ["not a signed-out one", { second: { auth: { status: "unauthenticated" } } }, THIRD],
+    ["not one of unknown sign-in", { second: { auth: { status: "unknown" } } }, THIRD],
+    ["not one without the model", { second: { models: [] } }, THIRD],
+    ["not a full one", { second: full("five_hour", NOW + HOUR) }, THIRD],
+    ["one whose full window has reset", { second: full("five_hour", NOW - 1) }, SECOND],
     [
-      "not one that refused this thread, whatever its windows say",
+      "not one that refused this thread, whatever its report says",
+      { runs: [{ on: SECOND, endedAt: NOW - 2 * HOUR, resetAt: null }, REFUSED] },
+      THIRD,
+    ],
+    [
+      "one that refused this thread more than five hours ago without a reset",
+      { runs: [{ on: SECOND, endedAt: NOW - 5 * HOUR, resetAt: null }, REFUSED] },
+      SECOND,
+    ],
+    [
+      "one that answered this thread after it had refused it",
       {
-        refusals: new Map([
-          [FIRST, refusal(NOW + 4 * HOUR)],
-          [SECOND, refusal(NOW + HOUR, false)],
-        ]),
+        runs: [
+          { on: SECOND, endedAt: NOW - 3 * HOUR, resetAt: NOW + HOUR },
+          { on: SECOND, endedAt: NOW - 2 * HOUR },
+          REFUSED,
+        ],
       },
-      toThird,
+      SECOND,
     ],
     [
       "one whose limit is for another model",
-      { model: "claude-opus-5", second: { ...opus, ...full("seven_day_sonnet", NOW + HOUR) } },
-      toSecond,
+      {
+        runs: [{ ...REFUSED, model: "claude-opus-5" }],
+        second: { ...opus, ...full("seven_day_sonnet", NOW + HOUR) },
+      },
+      SECOND,
     ],
     [
       "not one whose limit is for this model",
       {
-        model: "claude-opus-5",
+        runs: [{ ...REFUSED, model: "claude-opus-5" }],
         second: { ...opus, ...full("seven_day_opus", NOW + HOUR) },
         third: opus,
       },
-      toThird,
+      THIRD,
     ],
-    [
-      "its own instance once that has reset",
-      { now: NOW + 4 * HOUR, disabled: [SECOND, THIRD] },
-      toFirst,
-    ],
-    [
-      "its own instance a day late when a person asked for it",
-      { now: NOW + 28 * HOUR, armed: true, disabled: [SECOND, THIRD] },
-      toFirst,
-    ],
-    [
-      "its own instance after a snooze that ended long after the reset",
-      { now: NOW + 40 * HOUR, snoozedUntil: NOW + 39 * HOUR, disabled: [SECOND, THIRD] },
-      toFirst,
-    ],
-    [
-      "its own instance less than a day after the reset, whatever its report says",
-      {
-        now: NOW + 27 * HOUR,
-        first: full("seven_day", NOW + 99 * HOUR),
-        disabled: [SECOND, THIRD],
-      },
-      toFirst,
-    ],
-  ] as const)("continues on %s", (_name, input, expected) => {
-    expect(decide(input)).toEqual(expected);
+    ["never its own instance", { disabled: [SECOND, THIRD] }, undefined],
+  ] as const)("switches to %s", (_name, input, expected) => {
+    expect(target(input)).toBe(expected);
   });
 
-  it.each([
-    [
-      "until the first of the others has room",
-      { second: full("five_hour", NOW + 2 * HOUR), third: full("five_hour", NOW + HOUR) },
-      { type: "wait", until: NOW + HOUR },
-    ],
-    [
-      "until its own instance has room",
-      { disabled: [SECOND, THIRD] },
-      { type: "wait", until: NOW + 4 * HOUR },
-    ],
-    [
-      "while the report of its own instance still says full",
-      { now: NOW + 4 * HOUR, first: full("five_hour", NOW + 6 * HOUR), disabled: [SECOND, THIRD] },
-      { type: "wait", until: NOW + 6 * HOUR },
-    ],
-    [
-      "five hours from the reading of a full window without a reset",
-      { second: full("five_hour", undefined), disabled: [THIRD] },
-      { type: "wait", until: NOW + 4 * HOUR },
-    ],
-  ] as const)("waits %s", (_name, input, expected) => {
-    expect(decide(input)).toEqual(expected);
+  const first: RunSpec = { on: FIRST, endedAt: NOW, resetAt: null };
+  const next = (by: RunSpec["by"], resetAt: number | null = null): RunSpec => ({
+    on: SECOND,
+    endedAt: NOW + HOUR,
+    resetAt,
+    ...(by === undefined ? {} : { by }),
   });
-
   it.each([
-    ["its own instance never refused it", { refusals: new Map() }],
-    ["its reset is a day ago", { now: NOW + 28 * HOUR }],
+    ["the reset of the present instance", [first, next("rollover", NOW + 9 * HOUR)], 9 * HOUR],
+    ["a day after a refusal without a reset", [first], UNKNOWN_RESET_WATCH_MS],
     [
-      "the first refusal without a reset is a day old",
-      {
-        firstUnknownRefusalAt: NOW - UNKNOWN_RESET_GIVE_UP_MS,
-        refusals: unknown(refusal(NOW + 4 * HOUR, false)),
-      },
+      "a day after it when the reset had passed",
+      [{ ...first, resetAt: NOW - 1 }],
+      UNKNOWN_RESET_WATCH_MS,
     ],
-    [
-      "every instance would be tried later than that",
-      {
-        firstUnknownRefusalAt: NOW - 20 * HOUR,
-        disabled: [THIRD],
-        refusals: unknown(refusal(NOW + 4 * HOUR, false)),
-      },
-    ],
-  ] as const)("does nothing when %s", (_name, input) => {
-    expect(decide(input)).toEqual({ type: "nothing" });
+    ["a day after the first of a chain", [first, next("rollover")], UNKNOWN_RESET_WATCH_MS],
+    ["the same through upstream's retry", [first, next("upstream")], UNKNOWN_RESET_WATCH_MS],
+    ["a day after a person's own Resume", [first, next("person")], HOUR + UNKNOWN_RESET_WATCH_MS],
+  ] as const)("looks until %s", (_name, specs, expected) => {
+    const { run, runs, refusals } = history(specs);
+    expect(watchedUntil(continuedRuns(run, runs), refusals)).toBe(NOW + expected);
   });
 });

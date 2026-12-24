@@ -8211,7 +8211,7 @@
   "b59cd5e9511ea0a9": "Aus, empfohlen",
   "dc1b9591f0a2ac2c": "Aus",
   "ac6cfb8e969b4e46": "Auf einer anderen Instanz fortsetzen",
-  "0c8f53dff2eaa2e0": "Bei einem Nutzungslimit läuft ein Thread auf der ersten Instanz seiner Gruppe mit freiem Kontingent weiter und bleibt dort, bis auch diese voll ist.",
+  "afd8950d92237c14": "Bei einem Nutzungslimit läuft ein Thread auf der ersten anderen Instanz seiner Gruppe mit freiem Kontingent weiter und bleibt dort, bis auch diese voll ist. Sind alle voll, wartet er wie ohne diese Einstellung.",
   "2fa24802dcd5b6ab": "Instanzgruppen",
   "5a501026876c42cb": "Die Instanzen einer Gruppe ersetzen einander in dieser Reihenfolge. Jede Instanz kann in einer Gruppe sein.",
   "dfd3330cd9715cb7": "Melde dich bei einer zweiten Instanz desselben Anbieters an, um eine Gruppe zu bilden.",

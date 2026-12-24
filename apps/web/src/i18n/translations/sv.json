@@ -12673,7 +12673,7 @@
   "b59cd5e9511ea0a9": "Av, rekommenderas",
   "dc1b9591f0a2ac2c": "Av",
   "ac6cfb8e969b4e46": "Fortsätt på en annan instans",
-  "0c8f53dff2eaa2e0": "Vid en användningsgräns fortsätter en tråd på den första instansen i sin grupp som har utrymme, och stannar där tills även den är full.",
+  "afd8950d92237c14": "Vid en användningsgräns fortsätter en tråd på den första andra instansen i sin grupp som har utrymme, och stannar där tills även den är full. När alla är fulla väntar den som utan den här inställningen.",
   "2fa24802dcd5b6ab": "Instansgrupper",
   "5a501026876c42cb": "Instanserna i en grupp ersätter varandra i den här ordningen. Varje instans kan vara i en grupp.",
   "dfd3330cd9715cb7": "Logga in på en andra instans av samma leverantör för att skapa en grupp.",
