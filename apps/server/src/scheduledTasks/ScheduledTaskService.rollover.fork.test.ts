@@ -41,31 +41,43 @@ const driver = ProviderDriverKind.make("codex");
 const modelSelection = { instanceId: first, model: "gpt-5.4" };
 
 // The harness builds its own for the Orchestrator, with no providers.
-const layerRollover = Layer.fresh(InstanceRollover.layer).pipe(
-  Layer.provide(ProjectionStore.layer),
-  Layer.provide(
-    Layer.effect(
-      ProviderRegistry.ProviderRegistry,
-      Effect.map(ProviderRegistry.ProviderRegistry, (empty) =>
-        ProviderRegistry.ProviderRegistry.of({
-          ...empty,
-          getProviders: Effect.succeed([
-            instanceSnapshot(first, { driver }),
-            instanceSnapshot(second, {
-              driver,
-              models: [{ slug: "gpt-5.4", name: "GPT-5.4", isCustom: false, capabilities: null }],
-            }),
-          ]),
-        }),
+const layerRollover = (whenAsked: Effect.Effect<void>) =>
+  Layer.fresh(InstanceRollover.layer).pipe(
+    Layer.provide(ProjectionStore.layer),
+    Layer.provide(
+      Layer.effect(
+        ServerSettings.ServerSettingsService,
+        Effect.map(ServerSettings.ServerSettingsService, (settings) =>
+          ServerSettings.ServerSettingsService.of({
+            ...settings,
+            getSettings: Effect.andThen(whenAsked, settings.getSettings),
+          }),
+        ),
       ),
-    ).pipe(Layer.provide(ProviderRegistry.layerEmpty)),
-  ),
-);
+    ),
+    Layer.provide(
+      Layer.effect(
+        ProviderRegistry.ProviderRegistry,
+        Effect.map(ProviderRegistry.ProviderRegistry, (empty) =>
+          ProviderRegistry.ProviderRegistry.of({
+            ...empty,
+            getProviders: Effect.succeed([
+              instanceSnapshot(first, { driver }),
+              instanceSnapshot(second, {
+                driver,
+                models: [{ slug: "gpt-5.4", name: "GPT-5.4", isCustom: false, capabilities: null }],
+              }),
+            ]),
+          }),
+        ),
+      ).pipe(Layer.provide(ProviderRegistry.layerEmpty)),
+    ),
+  );
 
 it.effect.each([
   ["continues later", "Second instance failed"],
-  // The watch of the task reads the first run when the second one is there already.
-  ["has continued", "Second instance failed"],
+  // The watch of the task read the first run, and the second one is there when it asks about it.
+  ["continues at that moment", "Second instance failed"],
   ["does not continue", "Usage limit reached"],
 ] as const)(
   "the first failure that a task shows when its limited run %s is: %s",
@@ -76,6 +88,7 @@ it.effect.each([
       const layerSql = Layer.succeed(SqlClient.SqlClient, sql);
       const projectId = ProjectId.make("project:test");
       const threadId = ThreadId.make("thread:rollover");
+      let whenAsked: Effect.Effect<void> = Effect.void;
       yield* Effect.gen(function* () {
         const eventSink = yield* EventSink.EventSinkV2;
         const threads = yield* ThreadManagementService.ThreadManagementService;
@@ -178,9 +191,12 @@ it.effect.each([
           runEvent("event:rollover:continued", "run.created", continued, failedAt),
           ...fails(continued, { class: "provider_error", message: "Second instance failed" }),
         ];
-        yield* eventSink.write({
-          events: outcome === "has continued" ? [...limited, ...secondRun] : limited,
-        });
+        if (outcome === "continues at that moment")
+          whenAsked = Effect.suspend(() => {
+            whenAsked = Effect.void;
+            return eventSink.write({ events: secondRun }).pipe(Effect.orDie, Effect.asVoid);
+          });
+        yield* eventSink.write({ events: limited });
         if (outcome === "continues later") {
           // The task still waits for the first run here, and must not have shown its failure.
           yield* TestClock.adjust("10 seconds");
@@ -198,7 +214,7 @@ it.effect.each([
       }).pipe(
         Effect.provide(
           ScheduledTaskService.layer.pipe(
-            Layer.provide(layerRollover),
+            Layer.provide(layerRollover(Effect.suspend(() => whenAsked))),
             Layer.provideMerge(makeScheduledTaskDepsLayer({ sql })),
             Layer.provide(layerSql),
           ),
