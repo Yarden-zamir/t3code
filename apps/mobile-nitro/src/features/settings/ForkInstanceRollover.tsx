@@ -7,6 +7,7 @@ import {
   rolloverEditor,
   rolloverMemberActions,
   rolloverMemberEdit,
+  rolloverSwitchValue,
 } from "@t3tools/client-runtime/fork/instanceRolloverGroups";
 import type { ServerSettingsPatch } from "@t3tools/contracts/settings";
 import { msg } from "gt-i18n";
@@ -32,12 +33,11 @@ export function ForkInstanceRolloverSwitch(props: {
   readonly write: (patch: ServerSettingsPatch) => void;
 }) {
   const m = useMessages();
-  const values = new Set(props.targets.map((target) => target.settings.instanceRollover.enabled));
   return (
     <ToggleRow
       title={m(COPY.title)}
       description={m(COPY.description)}
-      value={values.size === 1 ? values.has(true) : null}
+      value={rolloverSwitchValue(props.targets)}
       disabled={props.disabled}
       onChange={(enabled) => props.write({ instanceRollover: { enabled } })}
     />

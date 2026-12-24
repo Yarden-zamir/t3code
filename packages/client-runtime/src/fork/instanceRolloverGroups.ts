@@ -25,6 +25,14 @@ export const INSTANCE_ROLLOVER_COPY = {
   addInstance: msg("Add instance"),
 } as const;
 
+/** The switch for several machines: null while they differ. Their groups always do. */
+export const rolloverSwitchValue = (
+  machines: ReadonlyArray<{ readonly settings: Pick<ServerSettings, "instanceRollover"> }>,
+): boolean | null => {
+  const values = new Set(machines.map(({ settings }) => settings.instanceRollover.enabled));
+  return values.size === 1 ? values.has(true) : null;
+};
+
 interface RolloverMember {
   readonly instanceId: ProviderInstanceId;
   readonly name: string;

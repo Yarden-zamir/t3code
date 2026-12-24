@@ -39,12 +39,16 @@ const refusal = (until: number, known = true) => ({
 });
 
 const decide = (input: {
+  readonly first?: Partial<ServerProvider>;
   readonly second?: Partial<ServerProvider>;
   readonly third?: Partial<ServerProvider>;
   readonly refusals?: Parameters<typeof decideRollover>[0]["refusals"];
   readonly disabled?: ReadonlyArray<string>;
   readonly model?: string;
   readonly now?: number;
+  readonly armed?: boolean;
+  readonly snoozedUntil?: number;
+  readonly firstUnknownRefusalAt?: number | null;
 }) =>
   decideRollover({
     group: [FIRST, SECOND, THIRD],
@@ -52,19 +56,30 @@ const decide = (input: {
     model: input.model ?? MODEL,
     refusals: input.refusals ?? new Map([[FIRST, refusal(NOW + 4 * HOUR)]]),
     providers: [
-      instanceSnapshot(FIRST),
+      instanceSnapshot(FIRST, input.first),
       instanceSnapshot(SECOND, input.second),
       instanceSnapshot(THIRD, input.third),
     ],
     isEnabled: (instanceId) => !(input.disabled ?? []).includes(instanceId),
+    armed: input.armed ?? false,
+    snoozedUntil: input.snoozedUntil ?? 0,
+    firstUnknownRefusalAt: input.firstUnknownRefusalAt ?? null,
     now: input.now ?? NOW,
   });
 
-const toSecond = { type: "switch", instanceId: SECOND } as const;
-const toThird = { type: "switch", instanceId: THIRD } as const;
+const toFirst = { type: "continue", instanceId: FIRST } as const;
+const toSecond = { type: "continue", instanceId: SECOND } as const;
+const toThird = { type: "continue", instanceId: THIRD } as const;
 const opus = {
   models: [{ slug: "claude-opus-5", name: "Opus", isCustom: false, capabilities: null }],
 };
+
+const unknown = (first: Refused, second: Refused = first) =>
+  new Map([
+    [FIRST, first],
+    [SECOND, second],
+  ]);
+type Refused = ReturnType<typeof refusal>;
 
 describe("instance rollover rule", () => {
   it.each([
@@ -99,7 +114,31 @@ describe("instance rollover rule", () => {
       },
       toThird,
     ],
-  ] as const)("switches to %s", (_name, input, expected) => {
+    [
+      "its own instance once that has reset",
+      { now: NOW + 4 * HOUR, disabled: [SECOND, THIRD] },
+      toFirst,
+    ],
+    [
+      "its own instance a day late when a person asked for it",
+      { now: NOW + 28 * HOUR, armed: true, disabled: [SECOND, THIRD] },
+      toFirst,
+    ],
+    [
+      "its own instance after a snooze that ended long after the reset",
+      { now: NOW + 40 * HOUR, snoozedUntil: NOW + 39 * HOUR, disabled: [SECOND, THIRD] },
+      toFirst,
+    ],
+    [
+      "its own instance less than a day after the reset, whatever its report says",
+      {
+        now: NOW + 27 * HOUR,
+        first: full("seven_day", NOW + 99 * HOUR),
+        disabled: [SECOND, THIRD],
+      },
+      toFirst,
+    ],
+  ] as const)("continues on %s", (_name, input, expected) => {
     expect(decide(input)).toEqual(expected);
   });
 
@@ -115,6 +154,11 @@ describe("instance rollover rule", () => {
       { type: "wait", until: NOW + 4 * HOUR },
     ],
     [
+      "while the report of its own instance still says full",
+      { now: NOW + 4 * HOUR, first: full("five_hour", NOW + 6 * HOUR), disabled: [SECOND, THIRD] },
+      { type: "wait", until: NOW + 6 * HOUR },
+    ],
+    [
       "five hours from the reading of a full window without a reset",
       { second: full("five_hour", undefined), disabled: [THIRD] },
       { type: "wait", until: NOW + 4 * HOUR },
@@ -124,17 +168,21 @@ describe("instance rollover rule", () => {
   });
 
   it.each([
-    ["its own instance has room again", { now: NOW + 4 * HOUR }],
     ["its own instance never refused it", { refusals: new Map() }],
+    ["its reset is a day ago", { now: NOW + 28 * HOUR }],
     [
-      "no instance names a time",
-      { disabled: [SECOND, THIRD], refusals: new Map([[FIRST, refusal(NOW + HOUR, false)]]) },
+      "the first refusal without a reset is a day old",
+      {
+        firstUnknownRefusalAt: NOW - UNKNOWN_RESET_GIVE_UP_MS,
+        refusals: unknown(refusal(NOW + 4 * HOUR, false)),
+      },
     ],
     [
-      "a limit without a reset is a day old",
+      "every instance would be tried later than that",
       {
-        now: NOW - HOUR + UNKNOWN_RESET_GIVE_UP_MS,
-        refusals: new Map([[FIRST, refusal(NOW + HOUR, false)]]),
+        firstUnknownRefusalAt: NOW - 20 * HOUR,
+        disabled: [THIRD],
+        refusals: unknown(refusal(NOW + 4 * HOUR, false)),
       },
     ],
   ] as const)("does nothing when %s", (_name, input) => {

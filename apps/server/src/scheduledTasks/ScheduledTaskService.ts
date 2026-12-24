@@ -119,6 +119,8 @@ import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThre
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as ServerSettings from "../serverSettings.ts";
 import { getAutoBootstrapThreadModelSelection } from "../serverRuntimeStartup.ts";
+import * as InstanceRollover from "../fork/InstanceRollover.ts";
+import { makeScheduledTaskLaunchModel } from "../fork/scheduledTaskLaunchModel.ts";
 
 export const WEBHOOK_ROUTE_PREFIX = "/api/hooks";
 
@@ -636,6 +638,8 @@ export const layer = Layer.effect(
             getAutoBootstrapThreadModelSelection(),
       ),
     );
+    const scheduledTaskLaunchModel = makeScheduledTaskLaunchModel(serverSettings);
+    const rollover = yield* Effect.serviceOption(InstanceRollover.InstanceRollover);
     const managedPolicy = yield* ManagedPolicy.ManagedPolicy;
     const processRunner = yield* Effect.serviceOption(ProcessRunner.ProcessRunner);
     // Scratch, and a plain folder holding no repository, cannot hold a worktree; a plain
@@ -1332,6 +1336,8 @@ export const layer = Layer.effect(
         }
         if ((yield* readMessageRunId) !== messageRunId) continue;
         if (run.id !== messageRunId && isUnsentCancelledRetry(run)) continue;
+        // Fork: no failure shows while the run goes on by itself at a usage limit.
+        if (Option.isSome(rollover) && (yield* rollover.value.awaitContinuation(run))) continue;
         // A message steered into another run's turn is settled only once its delivery is. A
         // late fallback moves it to its own run, which this watch then follows.
         let undelivered = false;
@@ -1782,33 +1788,11 @@ export const layer = Layer.effect(
             );
 
         // Capture defects and interrupts too so dispatch failures still reach markCompleted.
-        // A project-default task resolves its model when the run starts, the
-        // same way a new composer thread does: the project, then the app default.
-        const launchModelSelection = Effect.gen(function* () {
-          if (active.useProjectDefaultModel !== true) {
-            return active.modelSelection;
-          }
-          const settings = yield* serverSettings.getSettings;
-          const selection = resolveProjectSettings(settings, active.projectId).settings
-            .defaultModelSelection;
-          if (selection === null) {
-            return yield* taskError("Neither the project nor the app has a default model.", {
-              taskId: active.id,
-            });
-          }
-          // Fork: the project default can be the terminal, which types the text into a shell.
-          if (webhook !== undefined && selection.instanceId === TERMINAL_THREAD_INSTANCE_ID) {
-            return yield* taskError("A webhook task cannot run in a terminal thread.", {
-              taskId: active.id,
-            });
-          }
-          return selection;
-        });
         const dispatch =
           boundThreadId === null
             ? yield* Effect.exit(
                 Effect.all([
-                  launchModelSelection,
+                  scheduledTaskLaunchModel(active, webhook !== undefined),
                   resolveWorkspaceStrategy(active.projectId, active.workspaceStrategy),
                 ]).pipe(
                   Effect.flatMap(([modelSelection, workspaceStrategy]) =>

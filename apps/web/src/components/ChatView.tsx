@@ -403,11 +403,9 @@ import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
 import { useSideChat } from "./chat/useSideChat";
-import {
-  sideThreadComposer,
-  sideThreadKindOf,
-  forkSummaryOmittedItems,
-} from "@t3tools/client-runtime/side-thread";
+import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
+import { forkSideChatSummary } from "@t3tools/client-runtime/fork/sideChatSummary";
+import { withRolloverRecovery } from "@t3tools/client-runtime/fork/instanceRolloverWait";
 import { useOpenSurfaceInMainView } from "../hooks/useOpenSurfaceInMainView";
 import { useRemoteOpenState } from "~/remoteOpen";
 import { shouldShowOpenInPicker } from "./chat/OpenInPicker.logic";
@@ -1289,7 +1287,7 @@ export default function ChatView(props: ChatViewProps) {
     activeThreadRef?.environmentId ?? null,
   );
   const browserAvailable = isPreviewSupportedInRuntime() || activeEnvironmentServerBrowser;
-  const activeThreadShell = serverThread;
+  const activeThreadShell = withRolloverRecovery(serverThread, settings, draftModelNowMs);
   const limitRecoveryRun =
     serverRuntime?.status === "failed" && serverRuntime.lastErrorClass === "usage_limit"
       ? (activeThreadShell?.latestRun ?? null)
@@ -3086,13 +3084,6 @@ export default function ChatView(props: ChatViewProps) {
     };
   })();
   const openOriginStable = useStableCallback(() => originLink?.open?.());
-  // Fork: a side chat's origin row says how much of the parent its summary left out.
-  const forkSideChatSummaryOmittedItems =
-    serverProjection === null ? null : forkSummaryOmittedItems(serverProjection);
-  const forkSideChatSummary =
-    forkSideChatSummaryOmittedItems === null
-      ? {}
-      : { summaryOmittedItems: forkSideChatSummaryOmittedItems };
   // A fork names its source where it branched off, and a launch in its first message.
   const timelineOriginLink =
     originLink === null || originLink.kind === "fork" || originLink.kind === "launched"
@@ -3100,7 +3091,7 @@ export default function ChatView(props: ChatViewProps) {
       : {
           title: originLink.title,
           sideChat: originLink.kind === "side-chat",
-          ...(originLink.kind === "side-chat" ? forkSideChatSummary : {}),
+          ...(originLink.kind === "side-chat" ? forkSideChatSummary(serverProjection) : {}),
           ...("environmentLabel" in originLink
             ? { environmentLabel: originLink.environmentLabel }
             : {}),

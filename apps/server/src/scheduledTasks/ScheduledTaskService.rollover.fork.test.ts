@@ -6,142 +6,201 @@ import {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
+import { InstanceRolloverGroupId } from "@t3tools/contracts/forkInstanceRollover";
 import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
+import { instanceSnapshot } from "../../testkit/InstanceRolloverKit.ts";
 import {
   makeThread,
   runEvent,
   threadCreatedEvent,
   turnItemUpdatedEvent,
 } from "../../testkit/PersistenceFixtures.ts";
-import { makeScheduledTaskServiceLayer } from "../../testkit/ScheduledTaskHarness.ts";
+import { makeScheduledTaskDepsLayer } from "../../testkit/ScheduledTaskHarness.ts";
+import * as InstanceRollover from "../fork/InstanceRollover.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as ScheduledTaskService from "./ScheduledTaskService.ts";
 
-it.effect("a scheduled run that switches to another instance is one run of its task", () =>
-  Effect.gen(function* () {
-    yield* TestClock.setTime(Date.parse("2026-11-01T07:00:00.000Z"));
-    const sql = yield* SqlClient.SqlClient;
-    const projectId = ProjectId.make("project:test");
-    const threadId = ThreadId.make("thread:rollover");
-    const codex = ProviderInstanceId.make("codex");
-    yield* Effect.gen(function* () {
-      const eventSink = yield* EventSink.EventSinkV2;
-      const threads = yield* ThreadManagementService.ThreadManagementService;
-      const service = yield* ScheduledTaskService.ScheduledTaskService;
-      const createdAt = yield* DateTime.now;
-      yield* eventSink.write({
-        events: [
-          threadCreatedEvent(
-            "event:rollover:thread",
-            makeThread(threadId, createdAt, { projectId }),
-            createdAt,
-          ),
-        ],
-      });
-      const { task } = yield* service.upsert({
-        id: ScheduledTaskId.make("task:rollover"),
-        title: "Report",
-        prompt: "Write the report",
-        enabled: true,
-        schedule: { type: "interval", everyMs: 24 * 60 * 60_000 },
-        projectId,
-        threadId,
-        workspaceStrategy: { type: "root" },
-        modelSelection: { instanceId: codex, model: "gpt-5.4" },
-        runtimeMode: "full-access",
-        interactionMode: "default",
-      });
-      const nextStatus = (status: string) =>
-        service.subscribeList().pipe(
+const first = ProviderInstanceId.make("codex");
+const second = ProviderInstanceId.make("codex_second");
+const driver = ProviderDriverKind.make("codex");
+const modelSelection = { instanceId: first, model: "gpt-5.4" };
+
+// The harness builds its own for the Orchestrator, with no providers.
+const layerRollover = Layer.fresh(InstanceRollover.layer).pipe(
+  Layer.provide(ProjectionStore.layer),
+  Layer.provide(
+    Layer.effect(
+      ProviderRegistry.ProviderRegistry,
+      Effect.map(ProviderRegistry.ProviderRegistry, (empty) =>
+        ProviderRegistry.ProviderRegistry.of({
+          ...empty,
+          getProviders: Effect.succeed([
+            instanceSnapshot(first, { driver }),
+            instanceSnapshot(second, {
+              driver,
+              models: [{ slug: "gpt-5.4", name: "GPT-5.4", isCustom: false, capabilities: null }],
+            }),
+          ]),
+        }),
+      ),
+    ).pipe(Layer.provide(ProviderRegistry.layerEmpty)),
+  ),
+);
+
+it.effect.each([
+  [true, "Second instance failed"],
+  [false, "Usage limit reached"],
+] as const)(
+  "with the switch on %s, the first failure that a task shows is: %s",
+  ([enabled, expected]) =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(Date.parse("2026-11-01T07:00:00.000Z"));
+      const sql = yield* SqlClient.SqlClient;
+      const layerSql = Layer.succeed(SqlClient.SqlClient, sql);
+      const projectId = ProjectId.make("project:test");
+      const threadId = ThreadId.make("thread:rollover");
+      yield* Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const threads = yield* ThreadManagementService.ThreadManagementService;
+        const service = yield* ScheduledTaskService.ScheduledTaskService;
+        yield* (yield* ServerSettings.ServerSettingsService).updateSettings({
+          providerInstances: { [first]: { driver }, [second]: { driver } },
+          instanceRollover: {
+            enabled,
+            groups: [
+              {
+                id: InstanceRolloverGroupId.make("group"),
+                name: "Work",
+                instanceIds: [first, second],
+              },
+            ],
+          },
+        });
+        const createdAt = yield* DateTime.now;
+        yield* eventSink.write({
+          events: [
+            threadCreatedEvent(
+              "event:rollover:thread",
+              makeThread(threadId, createdAt, {
+                projectId,
+                providerInstanceId: first,
+                modelSelection,
+              }),
+              createdAt,
+            ),
+          ],
+        });
+        const { task } = yield* service.upsert({
+          id: ScheduledTaskId.make("task:rollover"),
+          title: "Report",
+          prompt: "Write the report",
+          enabled: true,
+          schedule: { type: "interval", everyMs: 24 * 60 * 60_000 },
+          projectId,
+          threadId,
+          workspaceStrategy: { type: "root" },
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+        });
+        const firstFailure = yield* service.subscribeList().pipe(
           Stream.map(({ tasks }) => tasks.find((candidate) => candidate.id === task.id)),
-          Stream.filter((current) => current?.lastRunStatus === status),
+          Stream.filter((current) => current?.lastRunStatus === "failed"),
           Stream.runHead,
           Effect.forkChild,
         );
-      yield* service.runNow({ id: task.id });
-      const source = (yield* threads.getThreadRecords(threadId, ["runs"])).runs[0]!;
+        yield* service.runNow({ id: task.id });
+        const source = (yield* threads.getThreadRecords(threadId, ["runs"])).runs[0]!;
 
-      const limited = yield* nextStatus("failed");
-      const failedAt = yield* DateTime.now;
-      yield* eventSink.write({
-        events: [
+        const failedAt = yield* DateTime.now;
+        const fails = (
+          run: OrchestrationV2Run,
+          failure: { readonly class: "usage_limit" | "provider_error"; readonly message: string },
+        ) => [
           turnItemUpdatedEvent(
-            "event:rollover:error",
+            `event:rollover:error:${run.id}`,
             {
-              id: TurnItemId.make("item:rollover:error"),
+              id: TurnItemId.make(`item:rollover:error:${run.id}`),
               threadId,
-              runId: source.id,
-              nodeId: source.rootNodeId,
-              providerThreadId: source.providerThreadId,
+              runId: run.id,
+              nodeId: run.rootNodeId,
+              providerThreadId: run.providerThreadId,
               providerTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
-              ordinal: 99,
-              status: "failed",
+              ordinal: 99 + run.ordinal,
+              status: "failed" as const,
               title: null,
               startedAt: failedAt,
               completedAt: failedAt,
               updatedAt: failedAt,
-              type: "error",
-              failure: {
-                class: "usage_limit",
-                message: "Usage limit reached",
-                code: null,
-                retryable: false,
-              },
+              type: "error" as const,
+              failure: { ...failure, code: null, retryable: false },
             },
             failedAt,
           ),
           runEvent(
-            "event:rollover:failed",
+            `event:rollover:failed:${run.id}`,
             "run.updated",
-            { ...source, status: "failed", completedAt: failedAt },
+            { ...run, status: "failed", completedAt: failedAt },
             failedAt,
           ),
-        ],
-      });
-      yield* Fiber.join(limited);
-
-      const succeeded = yield* nextStatus("succeeded");
-      const continued: OrchestrationV2Run = {
-        ...source,
-        id: RunId.make("run:rollover:second"),
-        ordinal: source.ordinal + 1,
-        providerInstanceId: ProviderInstanceId.make("codex_second"),
-        manualContinuationOfRunId: source.id,
-        status: "running",
-        startedAt: failedAt,
-        completedAt: null,
-      };
-      yield* eventSink.write({
-        events: [runEvent("event:rollover:continued", "run.created", continued, failedAt)],
-      });
-      yield* Fiber.join(succeeded);
-      yield* eventSink.write({
-        events: [
-          runEvent(
-            "event:rollover:completed",
-            "run.updated",
-            { ...continued, status: "completed", completedAt: failedAt },
-            failedAt,
+        ];
+        yield* eventSink.write({
+          events: fails(source, { class: "usage_limit", message: "Usage limit reached" }),
+        });
+        if (enabled) {
+          const continued: OrchestrationV2Run = {
+            ...source,
+            id: RunId.make("run:rollover:second"),
+            ordinal: source.ordinal + 1,
+            providerInstanceId: second,
+            manualContinuationOfRunId: source.id,
+            status: "running",
+            startedAt: failedAt,
+            completedAt: null,
+          };
+          // The task still waits for the first run here, and must not have shown its failure.
+          yield* TestClock.adjust("10 seconds");
+          assert.equal((yield* service.list()).tasks[0]?.lastRunStatus, "succeeded");
+          yield* eventSink.write({
+            events: [
+              runEvent("event:rollover:continued", "run.created", continued, failedAt),
+              ...fails(continued, { class: "provider_error", message: "Second instance failed" }),
+            ],
+          });
+        }
+        yield* TestClock.adjust("15 seconds").pipe(
+          Effect.andThen(Effect.yieldNow),
+          Effect.forever,
+          Effect.forkChild,
+        );
+        const shown = yield* Fiber.join(firstFailure);
+        assert.equal(Option.getOrUndefined(shown)?.lastRunError, expected);
+        assert.equal((yield* service.list()).tasks[0]?.runCount, 1);
+      }).pipe(
+        Effect.provide(
+          ScheduledTaskService.layer.pipe(
+            Layer.provide(layerRollover),
+            Layer.provideMerge(makeScheduledTaskDepsLayer({ sql })),
+            Layer.provide(layerSql),
           ),
-        ],
-      });
-
-      const [row] = (yield* service.list()).tasks;
-      assert.equal(row?.lastRunStatus, "succeeded");
-      assert.isNull(row?.lastRunError ?? null);
-      assert.equal(row?.runCount, 1);
-    }).pipe(Effect.provide(makeScheduledTaskServiceLayer({ sql })));
-  }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+        ),
+      );
+    }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );

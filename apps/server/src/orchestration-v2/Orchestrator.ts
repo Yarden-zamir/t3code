@@ -293,10 +293,7 @@ import {
 import { canShareGroup, newGroupFor } from "./threadGroups.ts";
 import { planThreadDeletion } from "./ThreadDeletion.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import {
-  changesThreadKind,
-  THREAD_KIND_CHANGE_MESSAGE,
-} from "@t3tools/contracts/forkTerminalThreads";
+import { makeRefuseThreadKindChange } from "../fork/refuseThreadKindChange.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
 import { resolveForkSourcePoint } from "./forkNativeSource.ts";
@@ -344,24 +341,10 @@ export class OrchestratorDispatchError extends Schema.TaggedError<OrchestratorDi
   }
 }
 
-/**
- * Fork: every model selection that a command carries for an existing thread passes here: the
- * selection commands and the messages of users, agents, schedules and Settings edits.
- */
-const refuseThreadKindChange = (
-  command: { readonly commandId: CommandId; readonly type: string },
-  thread: { readonly providerInstanceId: string },
-  selection: ModelSelection | undefined,
-) =>
-  selection !== undefined && changesThreadKind(thread, selection)
-    ? Effect.fail(
-        new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause: THREAD_KIND_CHANGE_MESSAGE,
-        }),
-      )
-    : Effect.void;
+const refuseThreadKindChange = makeRefuseThreadKindChange(
+  ({ commandId, type }, cause) =>
+    new OrchestratorDispatchError({ commandId, commandType: type, cause }),
+);
 export class OrchestratorThreadAlreadyExistsError extends Schema.TaggedError<OrchestratorThreadAlreadyExistsError>()(
   "OrchestratorThreadAlreadyExistsError",
   { commandId: CommandId, threadId: ThreadId },
@@ -6321,7 +6304,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         { turnItemTypes: ["error"] },
       );
       const run = usageLimitBlockedRun(projection.runs, projection.turnItems, null);
-      const resetAt = usageLimitRecoveryResetAt(run, projection.runs, projection.turnItems);
+      const resetAt = yield* rollover.recoveryResetAt(run, projection);
       const resetMs = Date.parse(command.limitRecovery.resetAt);
       if (command.limitRecovery.snooze === true && resetMs <= DateTime.toEpochMillis(now)) {
         return yield* new OrchestratorDispatchError({
@@ -9370,9 +9353,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
     // Ordinary steers follow their target. A delegated wake belongs to the task that
     // spawned the work, which delegatedTaskRuns traces through its delivery message.
+    const rolled = yield* rollover
+      .accept(command, projection, emit(events, command))
+      .pipe(mapDispatchError(command));
+    projection = rolled.projection;
     const taskSourceRunId =
       command.restartContinuationOfRunId ??
-      (yield* rollover.continuedRun(command, projection.runs).pipe(mapDispatchError(command))) ??
+      rolled.continues ??
       (command.delegatedCompletion === undefined ? command.steerFollowUpOfRunId : undefined);
     const taskSourceRun = projection.runs.find((run) =>
       taskSourceRunId === undefined

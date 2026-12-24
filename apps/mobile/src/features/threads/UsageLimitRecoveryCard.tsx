@@ -1,5 +1,7 @@
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { withRolloverRecovery } from "@t3tools/client-runtime/fork/instanceRolloverWait";
+import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
@@ -23,11 +25,12 @@ import { ProviderIcon } from "../../components/ProviderIcon";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useDeadlinePassed, useNowAfter } from "../../lib/clock";
 import { notifyClipboardWriteStart } from "../../lib/clipboardWriteObserver";
+import { serverEnvironment } from "../../state/server";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 
 export function UsageLimitRecoveryCard({
-  thread,
+  thread: stored,
   environmentId,
 }: {
   thread: EnvironmentThreadShell;
@@ -38,9 +41,11 @@ export function UsageLimitRecoveryCard({
   const updateMetadata = useAtomCommand(threadEnvironment.updateMetadata);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const runId = thread.latestRun?.runId;
+  const runId = stored.latestRun?.runId;
+  const nowMs = useNowAfter(stored.snoozedUntil ? Date.parse(stored.snoozedUntil) : null);
+  const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
+  const thread = withRolloverRecovery(stored, settings, nowMs);
   const recovery = thread.limitRecovery;
-  const nowMs = useNowAfter(thread.snoozedUntil ? Date.parse(thread.snoozedUntil) : null);
   const resetAt = threadLimitNoticeResetAt(thread, nowMs);
   const canSchedule =
     thread.settledOverride !== "settled" &&
@@ -118,7 +123,9 @@ export function UsageLimitRecoveryCard({
         limitRecovery: {
           runId,
           resetAt,
-          ...(action === "resume" ? { autoResume: !scheduled } : { snooze: !snoozed }),
+          ...(action === "resume"
+            ? { autoResume: !scheduled }
+            : { autoResume: scheduled === true, snooze: !snoozed }),
         },
       },
     });

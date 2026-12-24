@@ -3,6 +3,7 @@ import {
   INSTANCE_ROLLOVER_COPY as COPY,
   type RolloverEdit,
   rolloverEditor,
+  rolloverSwitchValue,
 } from "@t3tools/client-runtime/fork/instanceRolloverGroups";
 import { useAtomValue } from "@effect/atom-react";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
@@ -17,17 +18,17 @@ import { randomUUID } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
-import { ScopedSwitch } from "./ScopedSwitch";
-import { useOptionalSettingsScope } from "./SettingsScopeContext";
+import { Switch } from "../ui/switch";
+import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
 import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
-import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
+import { useUpdateScopedSettings } from "./useScopedSettings";
 
 /** Fork: `instanceRollover`. The switch follows the scope; the groups belong to one machine. */
 export function InstanceRolloverSettingsRow() {
   const m = useMessages();
   const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
+  const enabled = rolloverSwitchValue(useSettingsScope().targets);
   const updateSettings = useUpdateScopedSettings();
   const environments = useOptionalSettingsScope()?.connectedEnvironments ?? [];
   const writable = useEnvironmentsWithScope(environments, AuthSettingsWriteScope);
@@ -39,9 +40,9 @@ export function InstanceRolloverSettingsRow() {
       settingKeys={["instanceRollover"]}
       description={m(COPY.description)}
       control={
-        <ScopedSwitch
-          settingKeys={["instanceRollover"]}
-          checked={settings.instanceRollover.enabled}
+        <Switch
+          mixed={enabled === null}
+          checked={enabled ?? false}
           onCheckedChange={(checked) =>
             updateSettings({ instanceRollover: { enabled: Boolean(checked) } })
           }

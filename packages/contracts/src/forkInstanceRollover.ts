@@ -3,6 +3,7 @@
  * "Continue on another instance"). The groups are stored as a plain list, and
  * `instanceRolloverGroups` is the one place that repairs them, so every reader calls it.
  */
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -98,6 +99,16 @@ export function rolloverGroupOf(
   );
   return group === undefined || group.instanceIds.length < 2 ? undefined : group;
 }
+
+/**
+ * How long an instance counts as full when it named no reset time. Five hours is the shortest
+ * plan window of the providers, so an earlier try would meet the same limit.
+ */
+export const UNKNOWN_RESET_HOLD_MS = 5 * 60 * 60 * 1000;
+
+/** When a run that ended at `endedAt` without a reset time is tried again. */
+export const unknownResetRetryAt = (endedAt: DateTime.Utc) =>
+  DateTime.formatIso(DateTime.add(endedAt, { milliseconds: UNKNOWN_RESET_HOLD_MS }));
 
 /** The settings without a removed instance, so a new instance with its id starts in no group. */
 export const withoutRolloverInstance = (

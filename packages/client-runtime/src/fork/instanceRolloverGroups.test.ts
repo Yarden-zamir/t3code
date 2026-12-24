@@ -3,7 +3,11 @@ import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/provi
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { describe, expect, it } from "vite-plus/test";
 
-import { editRolloverGroups, rolloverEditor } from "./instanceRolloverGroups.ts";
+import {
+  editRolloverGroups,
+  rolloverEditor,
+  rolloverSwitchValue,
+} from "./instanceRolloverGroups.ts";
 
 const claude = ProviderDriverKind.make("claudeAgent");
 const id = (value: string) => ProviderInstanceId.make(value);
@@ -77,5 +81,23 @@ describe("instance rollover editor", () => {
     const taken = editor([["first"]]);
     const claudeTaken = { ...taken, groups: taken.groups.map((g) => ({ ...g, name: "Claude" })) };
     expect(editRolloverGroups(claudeTaken, start)[1]?.name).toBe("Claude 2");
+  });
+
+  it.each([
+    [[true, true], true],
+    [[false, false], false],
+    [[true, false], null],
+  ] as const)("the switch of machines at %j with their own groups is %s", (machines, expected) => {
+    const settings = machines.map((enabled, index) => ({
+      settings: {
+        instanceRollover: {
+          enabled,
+          groups: [
+            { id: InstanceRolloverGroupId.make(`g${index}`), name: "Work", instanceIds: [] },
+          ],
+        },
+      },
+    }));
+    expect(rolloverSwitchValue(settings)).toBe(expected);
   });
 });

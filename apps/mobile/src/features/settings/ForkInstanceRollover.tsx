@@ -5,6 +5,7 @@ import {
   rolloverEditor,
   rolloverMemberActions,
   rolloverMemberEdit,
+  rolloverSwitchValue,
 } from "@t3tools/client-runtime/fork/instanceRolloverGroups";
 import { useAtomValue } from "@effect/atom-react";
 import { useMessages } from "gt-react-native";
@@ -59,13 +60,12 @@ export function Switch() {
   const { targets, disabled } = useRolloverTargets();
   const m = useMessages();
   const save = useSave();
-  const values = new Set(targets.map((target) => target.settings.instanceRollover.enabled));
   return (
     <SettingsSwitchRow
       icon="arrow.left.arrow.right"
       label={m(COPY.title)}
       subtitle={m(COPY.description)}
-      value={values.size === 1 ? values.has(true) : null}
+      value={rolloverSwitchValue(targets)}
       disabled={disabled}
       onValueChange={(enabled) => {
         for (const target of targets) save(target, { enabled });
