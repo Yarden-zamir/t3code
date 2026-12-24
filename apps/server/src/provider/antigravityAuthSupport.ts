@@ -5,7 +5,6 @@ import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { AntigravityAuthMethod } from "@t3tools/contracts/settings";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { resolveNodeExecutable, nodeRuntimeUnavailableMessage } from "@t3tools/shared/nodeRuntime";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
@@ -25,6 +24,7 @@ import {
   antigravityUserSkillDirectories,
   resolveAntigravityUserHome,
 } from "./Drivers/AntigravitySkills.ts";
+import { browserHelperArguments } from "./antigravityBrowserHelper.ts";
 
 export const ANTIGRAVITY_AUTH_STDOUT_PREFIX =
   "Open the following link to authenticate the ACP server: ";
@@ -654,20 +654,11 @@ export const prepareAntigravityProfile = Effect.fn("prepareAntigravityProfile")(
       input.baseEnv ?? process.env,
       yield* HostProcess.HomeDirectory,
     );
-  const runtimeExecutablePath =
-    input.runtimeExecutablePath ??
-    (yield* resolveNodeExecutable("Antigravity sign-in", input.baseEnv).pipe(
-      Effect.mapError(
-        (cause) =>
-          new AcpErrors.AcpTransportError({
-            detail: nodeRuntimeUnavailableMessage("Antigravity sign-in"),
-            cause,
-          }),
-      ),
-    ));
+  const runtimeExecutablePath = input.runtimeExecutablePath ?? (yield* HostProcess.ExecutablePath);
   const helperExecutable =
     platform === "win32" ? runtimeExecutablePath.replaceAll("\\", "/") : runtimeExecutablePath;
-  const browserArguments = [helperExecutable, "-e", browserHelperSource, "--", "%s"];
+  const browserHelperCommandArguments = yield* browserHelperArguments(browserHelperSource);
+  const browserArguments = [helperExecutable, ...browserHelperCommandArguments, "%s"];
   const browserCommand = browserArguments.map(quoteBrowserArgument).join(" ");
   if (
     browserCommand.includes(platform === "win32" ? ";" : ":") ||
@@ -698,7 +689,7 @@ export const prepareAntigravityProfile = Effect.fn("prepareAntigravityProfile")(
       .spawn(
         ChildProcess.make(
           helperExecutable,
-          ["-e", browserHelperSource, "--", browserPreflightUrl],
+          [...browserHelperCommandArguments, browserPreflightUrl],
           { env: environment, extendEnv: false, shell: false },
         ),
       )
