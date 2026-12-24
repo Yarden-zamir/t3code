@@ -12860,7 +12860,7 @@
   "b1108819b667817d": "armazenamento banco de dados disco tamanho histórico retenção excluir limpar comando ferramenta saída dias",
   "180f0e78e652168b": "Limpar todas as saídas antigas de ferramentas",
   "f2604e820f98107e": "Retenção de saídas de ferramentas",
-  "bf59379e1f481740": ["Instâncias do ", ["provider"], ", a preferida primeiro"],
+  "6b9200b4ad251cb6": ["Instâncias de ", ["group"], ", a preferida primeiro"],
   "8466347497d21871": "armazenamento banco de dados disco tamanho histórico excluir limpar todas saídas antigas ferramentas agora",
   "eef5f3d7b67a2365": "armazenamento banco de dados uso histórico registros retenção dias ilimitado",
   "9aafb374b5174eee": [["shortened"], " encurtadas, ", ["cleared"], " limpas, ", ["size"], " removidos do banco de dados."],

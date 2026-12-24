@@ -3,16 +3,20 @@ import {
   editRolloverGroups,
   INSTANCE_ROLLOVER_COPY as COPY,
   type RolloverEdit,
+  type RolloverGroupView,
   rolloverEditor,
   rolloverMemberActions,
   rolloverMemberEdit,
 } from "@t3tools/client-runtime/fork/instanceRolloverGroups";
 import type { ServerSettingsPatch } from "@t3tools/contracts/settings";
+import { msg } from "gt-i18n";
 
 import { useMessages } from "../../i18n/messages.ts";
+import { randomUUID } from "../../platform/native.ts";
 import { serverEnvironment } from "../../state/server.ts";
 import { GroupedSection } from "../../ui/Grouped.tsx";
 import { type MenuItem, MenuOverlay } from "../../ui/MenuButton.tsx";
+import { prompt } from "../../ui/uikit.ts";
 import { ToggleRow, ValueRow } from "./controls.tsx";
 import type { SettingsTarget } from "./EnvironmentPicker.tsx";
 import type { ScopedMobileSettingsTarget } from "./scopedServerSettings.ts";
@@ -76,6 +80,14 @@ function MachineGroups(props: {
   const editor = rolloverEditor(target.settings, providers);
   const edit = (change: RolloverEdit) =>
     props.save(target, { groups: editRolloverGroups(editor, change) });
+  const rename = async (group: RolloverGroupView) => {
+    const name = await prompt({
+      title: m(COPY.groupName),
+      initialValue: group.name,
+      confirmText: m(msg("Save")),
+    });
+    if (name !== undefined) edit({ type: "rename", group: group.id, name });
+  };
   const empty = editor.groups.length === 0 && editor.startable.length === 0;
   const title = m(COPY.groups);
 
@@ -85,12 +97,20 @@ function MachineGroups(props: {
       footer={m(empty ? COPY.noGroups : COPY.groupsDescription)}
       separated
     >
-      {editor.groups.flatMap((group, index) => [
+      {editor.groups.flatMap((group) => [
+        <ValueRow
+          key={`name:${group.id}`}
+          label={m(COPY.groupName)}
+          value={group.name}
+          chevron="right"
+          disabled={disabled}
+          onPress={() => void rename(group)}
+        />,
         ...group.members.map(({ instanceId, name }, position) => (
           <ValueRow
             key={instanceId}
             label={name}
-            value={`${group.provider} ${position + 1}`}
+            value={`${position + 1}`}
             chevron="down"
             disabled={disabled}
             menu={
@@ -112,7 +132,7 @@ function MachineGroups(props: {
           ? []
           : [
               <ValueRow
-                key={`add:${group.members[0]?.instanceId}`}
+                key={`add:${group.id}`}
                 label={m(COPY.addInstance)}
                 value=""
                 chevron="down"
@@ -125,7 +145,8 @@ function MachineGroups(props: {
                     )}
                     onSelect={(id) => {
                       const added = group.addable.find((member) => member.instanceId === id);
-                      if (added) edit({ type: "add", group: index, instanceId: added.instanceId });
+                      if (added)
+                        edit({ type: "add", group: group.id, instanceId: added.instanceId });
                     }}
                   />
                 }
@@ -146,7 +167,7 @@ function MachineGroups(props: {
               )}
               onSelect={(id) => {
                 const started = editor.startable.find((group) => group.driver === id);
-                if (started) edit({ type: "start", driver: started.driver });
+                if (started) edit({ type: "start", driver: started.driver, id: randomUUID() });
               }}
             />
           }

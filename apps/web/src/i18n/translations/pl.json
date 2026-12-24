@@ -13674,7 +13674,7 @@
   "b1108819b667817d": "pamięć baza danych dysk rozmiar historia przechowywanie usuwanie czyszczenie polecenie narzędzie wyniki dni",
   "180f0e78e652168b": "Wyczyść wszystkie dawne wyniki narzędzi",
   "f2604e820f98107e": "Przechowywanie wyników narzędzi",
-  "bf59379e1f481740": ["Instancje ", ["provider"], ", preferowana pierwsza"],
+  "6b9200b4ad251cb6": ["Instancje: ", ["group"], ", preferowana pierwsza"],
   "8466347497d21871": "pamięć baza danych dysk rozmiar historia usuń wyczyść wszystkie dawne wyniki narzędzi teraz",
   "eef5f3d7b67a2365": "pamięć baza danych użycie historia dane przechowywanie dni bez limitu",
   "9aafb374b5174eee": ["skrócone ", ["shortened"], ", wyczyszczone ", ["cleared"], ", usunięto ", ["size"], " z bazy danych."],

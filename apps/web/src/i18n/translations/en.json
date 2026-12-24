@@ -12366,7 +12366,7 @@
   "b1108819b667817d": "storage database disk size history retention delete clear prune command tool output days",
   "180f0e78e652168b": "Clear all past tool outputs",
   "f2604e820f98107e": "Tool output retention",
-  "bf59379e1f481740": [["provider"], " instances, preferred first"],
+  "6b9200b4ad251cb6": ["Instances of ", ["group"], ", preferred first"],
   "8466347497d21871": "storage database disk size history delete clear prune all past tool output now",
   "eef5f3d7b67a2365": "storage database usage history records retention days unlimited",
   "9aafb374b5174eee": [["shortened"], " shortened, ", ["cleared"], " cleared, ", ["size"], " removed from the database."],

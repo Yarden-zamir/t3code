@@ -8,10 +8,13 @@ import {
 } from "@t3tools/client-runtime/fork/instanceRolloverGroups";
 import { useAtomValue } from "@effect/atom-react";
 import { useMessages } from "gt-react-native";
+import { useState } from "react";
 import { Pressable } from "react-native";
 
+import { ListInputRow } from "../../components/ui/ListInputRow";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
 import { Menu } from "../../components/ui/Menu";
+import { uuidv4 } from "../../lib/uuid";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "./components/SettingsSection";
@@ -85,6 +88,28 @@ export function Groups() {
   ));
 }
 
+function GroupName(props: {
+  readonly name: string;
+  readonly disabled: boolean;
+  readonly onRename: (name: string) => void;
+}) {
+  const m = useMessages();
+  const [draft, setDraft] = useState(props.name);
+  return (
+    <ListInputRow
+      label={m(COPY.groupName)}
+      value={draft}
+      disabled={props.disabled}
+      returnKeyType="done"
+      onChangeText={setDraft}
+      onEndEditing={(name) => {
+        if (name.trim() === "") setDraft(props.name);
+        else if (name.trim() !== props.name) props.onRename(name);
+      }}
+    />
+  );
+}
+
 function MachineGroups(props: {
   readonly target: ScopedMobileSettingsTarget;
   readonly labelled: boolean;
@@ -120,12 +145,18 @@ function MachineGroups(props: {
       footer={m(empty ? COPY.noGroups : COPY.groupsDescription)}
       separated
     >
-      {editor.groups.flatMap((group, index) => [
+      {editor.groups.flatMap((group) => [
+        <GroupName
+          key={`name:${group.id}:${group.name}`}
+          name={group.name}
+          disabled={disabled}
+          onRename={(name) => edit({ type: "rename", group: group.id, name })}
+        />,
         ...group.members.map(({ instanceId, name }, position) => (
           <SettingsSelectRow
             key={instanceId}
             label={name}
-            value={`${group.provider} ${position + 1}`}
+            value={`${position + 1}`}
             actions={
               disabled
                 ? []
@@ -142,11 +173,11 @@ function MachineGroups(props: {
           ? []
           : [
               adds(
-                `add:${group.members[0]?.instanceId}`,
+                `add:${group.id}`,
                 group.addable.map((member) => ({ id: member.instanceId, title: member.name })),
               )(m(COPY.addInstance), (id) => {
                 const added = group.addable.find((member) => member.instanceId === id);
-                if (added) edit({ type: "add", group: index, instanceId: added.instanceId });
+                if (added) edit({ type: "add", group: group.id, instanceId: added.instanceId });
               }),
             ]),
       ])}
@@ -157,7 +188,7 @@ function MachineGroups(props: {
             editor.startable.map((group) => ({ id: group.driver, title: group.provider })),
           )(m(COPY.addGroup), (id) => {
             const started = editor.startable.find((group) => group.driver === id);
-            if (started) edit({ type: "start", driver: started.driver });
+            if (started) edit({ type: "start", driver: started.driver, id: uuidv4() });
           })}
     </SettingsSection>
   );

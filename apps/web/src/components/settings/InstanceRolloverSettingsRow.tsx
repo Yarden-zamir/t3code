@@ -13,7 +13,9 @@ import type { EnvironmentPresentation } from "../../state/environments";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { useEnvironmentsWithScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { randomUUID } from "../../lib/utils";
 import { Button } from "../ui/button";
+import { DraftInput } from "../ui/draft-input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { useOptionalSettingsScope } from "./SettingsScopeContext";
@@ -89,13 +91,17 @@ function InstanceGroups(props: {
           ? m(COPY.noGroups)
           : m(COPY.groupsDescription)}
       </div>
-      {editor.groups.map((group, index) => (
-        <div
-          key={group.members[0]?.instanceId}
-          className="overflow-hidden rounded-lg border border-border/60"
-        >
-          <div className="flex min-h-8 items-center justify-between gap-2 border-b border-border/60 bg-muted/40 ps-3 pe-1.5 text-xs font-medium text-muted-foreground">
-            {group.provider}
+      {editor.groups.map((group) => (
+        <div key={group.id} className="overflow-hidden rounded-lg border border-border/60">
+          <div className="flex min-h-8 items-center justify-between gap-2 border-b border-border/60 bg-muted/40 p-1.5">
+            <DraftInput
+              size="compact"
+              className="max-w-56"
+              value={group.name}
+              disabled={disabled}
+              aria-label={m(COPY.groupName)}
+              onCommit={(name) => save({ type: "rename", group: group.id, name })}
+            />
             {group.addable.length === 0 ? null : (
               <Menu>
                 <MenuTrigger
@@ -109,7 +115,7 @@ function InstanceGroups(props: {
                   {group.addable.map(({ instanceId, name }) => (
                     <MenuItem
                       key={instanceId}
-                      onClick={() => save({ type: "add", group: index, instanceId })}
+                      onClick={() => save({ type: "add", group: group.id, instanceId })}
                     >
                       {name}
                     </MenuItem>
@@ -119,7 +125,7 @@ function InstanceGroups(props: {
             )}
           </div>
           <ol
-            aria-label={gt`${{ provider: group.provider }} instances, preferred first`}
+            aria-label={gt`Instances of ${{ group: group.name }}, preferred first`}
             className="divide-y divide-border/60"
           >
             {group.members.map(({ instanceId, name }, position) => (
@@ -170,7 +176,7 @@ function InstanceGroups(props: {
           variant="outline"
           className="self-start"
           disabled={disabled}
-          onClick={() => save({ type: "start", driver: single.driver })}
+          onClick={() => save({ type: "start", driver: single.driver, id: randomUUID() })}
         >
           <PlusIcon />
           {gt`Group the ${{ provider: single.provider }} instances`}
@@ -186,7 +192,10 @@ function InstanceGroups(props: {
           </MenuTrigger>
           <MenuPopup align="start">
             {editor.startable.map(({ driver, provider }) => (
-              <MenuItem key={driver} onClick={() => save({ type: "start", driver })}>
+              <MenuItem
+                key={driver}
+                onClick={() => save({ type: "start", driver, id: randomUUID() })}
+              >
                 {provider}
               </MenuItem>
             ))}

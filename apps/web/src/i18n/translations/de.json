@@ -13154,7 +13154,7 @@
   "b1108819b667817d": "speicher datenbank festplatte größe verlauf aufbewahrung löschen leeren befehl tool ausgabe tage",
   "180f0e78e652168b": "Alle bisherigen Tool-Ausgaben leeren",
   "f2604e820f98107e": "Aufbewahrung der Tool-Ausgaben",
-  "bf59379e1f481740": [["provider"], "-Instanzen, bevorzugte zuerst"],
+  "6b9200b4ad251cb6": ["Instanzen von ", ["group"], ", bevorzugte zuerst"],
   "8466347497d21871": "speicher datenbank festplatte größe verlauf löschen leeren alle bisherigen tool ausgaben jetzt",
   "eef5f3d7b67a2365": "speicher datenbank nutzung verlauf daten aufbewahrung tage unbegrenzt",
   "9aafb374b5174eee": [["shortened"], " gekürzt, ", ["cleared"], " geleert, ", ["size"], " aus der Datenbank entfernt."],

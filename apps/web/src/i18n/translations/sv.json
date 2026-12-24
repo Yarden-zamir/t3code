@@ -12640,7 +12640,7 @@
   "b1108819b667817d": "lagring databas disk storlek historik lagring radera rensa kommando verktyg utdata dagar",
   "180f0e78e652168b": "Rensa all tidigare verktygsutdata",
   "f2604e820f98107e": "Lagring av verktygsutdata",
-  "bf59379e1f481740": [["provider"], "-instanser, föredragen först"],
+  "6b9200b4ad251cb6": ["Instanser i ", ["group"], ", föredragen först"],
   "8466347497d21871": "lagring databas disk storlek historik radera rensa all tidigare verktygsutdata nu",
   "eef5f3d7b67a2365": "lagring databas användning historik poster lagring dagar obegränsad",
   "9aafb374b5174eee": [["shortened"], " förkortade, ", ["cleared"], " rensade, ", ["size"], " borttaget ur databasen."],

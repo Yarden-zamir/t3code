@@ -1,4 +1,7 @@
-import type { InstanceRolloverSettings } from "@t3tools/contracts/forkInstanceRollover";
+import {
+  InstanceRolloverGroupId,
+  type InstanceRolloverSettings,
+} from "@t3tools/contracts/forkInstanceRollover";
 import {
   ProviderDriverKind,
   ProviderInstanceId,
@@ -22,6 +25,11 @@ export const FIRST = ProviderInstanceId.make("first");
 export const SECOND = ProviderInstanceId.make("second");
 export const THIRD = ProviderInstanceId.make("third");
 export const MODEL = "test-model";
+const GROUP = {
+  id: InstanceRolloverGroupId.make("group"),
+  name: "Work",
+  instanceIds: [FIRST, SECOND],
+};
 const CLAUDE = ProviderDriverKind.make("claudeAgent");
 
 /** A signed-in instance that offers `MODEL` and reports no limits, unless `overrides` say so. */
@@ -75,7 +83,7 @@ export function makeRolloverStory(options: {
   const extension: StoryExtension = {
     settings: {
       providerInstances: instanceConfigs,
-      instanceRollover: { enabled: true, groups: [[FIRST, SECOND]], ...options.rollover },
+      instanceRollover: { enabled: true, groups: [GROUP], ...options.rollover },
       autoResumeLimitedThreads: options.autoResume ?? false,
       snoozeLimitedThreads: options.snooze ?? false,
     },

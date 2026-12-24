@@ -12959,7 +12959,7 @@
   "b1108819b667817d": "stockage base de données disque taille historique conservation supprimer effacer commande outil sortie jours",
   "180f0e78e652168b": "Effacer toutes les anciennes sorties d’outils",
   "f2604e820f98107e": "Conservation des sorties d’outils",
-  "bf59379e1f481740": ["Instances ", ["provider"], ", la préférée en premier"],
+  "6b9200b4ad251cb6": ["Instances de ", ["group"], ", la préférée en premier"],
   "8466347497d21871": "stockage base de données disque taille historique supprimer effacer toutes anciennes sorties outils maintenant",
   "eef5f3d7b67a2365": "stockage base de données utilisation historique données conservation jours illimité",
   "9aafb374b5174eee": [["shortened"], " raccourcies, ", ["cleared"], " effacées, ", ["size"], " retirés de la base de données."],

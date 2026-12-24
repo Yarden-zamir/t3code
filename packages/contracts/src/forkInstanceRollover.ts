@@ -1,11 +1,12 @@
 /**
  * Fork: provider instances that replace each other at a usage limit (docs/fork/features.md,
- * "Continue on another instance"). The groups are stored as plain lists, and
+ * "Continue on another instance"). The groups are stored as a plain list, and
  * `instanceRolloverGroups` is the one place that repairs them, so every reader calls it.
  */
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { PROVIDER_DISPLAY_NAMES } from "./model.ts";
 import {
   ProviderDriverKind,
@@ -13,9 +14,21 @@ import {
   type ProviderInstanceConfigMap,
 } from "./providerInstance.ts";
 
-const RolloverGroups = Schema.Array(Schema.Array(ProviderInstanceId));
+export const InstanceRolloverGroupId = TrimmedNonEmptyString.pipe(
+  Schema.brand("InstanceRolloverGroupId"),
+);
+export type InstanceRolloverGroupId = typeof InstanceRolloverGroupId.Type;
 
-/** `groups` holds the instances of each group in the order of preference. */
+const StoredRolloverGroup = Schema.Struct({
+  /** Stays the same while the name and the instances change. */
+  id: InstanceRolloverGroupId,
+  name: TrimmedNonEmptyString,
+  /** In the order of preference. */
+  instanceIds: Schema.Array(ProviderInstanceId),
+});
+export type StoredRolloverGroup = typeof StoredRolloverGroup.Type;
+const RolloverGroups = Schema.Array(StoredRolloverGroup);
+
 export const InstanceRolloverSettings = Schema.Struct({
   enabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   groups: RolloverGroups.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
@@ -28,9 +41,8 @@ export const InstanceRolloverSettingsPatch = Schema.Struct({
   groups: Schema.optionalKey(RolloverGroups),
 });
 
-export interface InstanceRolloverGroup {
+export interface InstanceRolloverGroup extends StoredRolloverGroup {
   readonly driver: ProviderDriverKind;
-  readonly instanceIds: ReadonlyArray<ProviderInstanceId>;
 }
 
 interface RolloverSettingsSource {
@@ -50,23 +62,28 @@ const driverOfInstance = (
 
 /**
  * The stored groups, repaired: an instance that no longer exists is out, an instance is only in
- * the first group that names it, and a group keeps only the driver of its first instance.
+ * the first group that names it, a group keeps only the driver of its first instance, and only the
+ * first group with an id counts.
  */
 export function instanceRolloverGroups(
   settings: RolloverSettingsSource,
 ): ReadonlyArray<InstanceRolloverGroup> {
   const taken = new Set<ProviderInstanceId>();
+  const groupIds = new Set<InstanceRolloverGroupId>();
   return settings.instanceRollover.groups.flatMap((stored) => {
+    if (groupIds.has(stored.id)) return [];
     let driver: ProviderDriverKind | undefined;
     const instanceIds: Array<ProviderInstanceId> = [];
-    for (const instanceId of stored) {
+    for (const instanceId of stored.instanceIds) {
       const own = driverOfInstance(settings.providerInstances, instanceId);
       if (own === undefined || taken.has(instanceId) || (driver ?? own) !== own) continue;
       driver = own;
       taken.add(instanceId);
       instanceIds.push(instanceId);
     }
-    return driver === undefined ? [] : [{ driver, instanceIds }];
+    if (driver === undefined) return [];
+    groupIds.add(stored.id);
+    return [{ ...stored, driver, instanceIds }];
   });
 }
 
@@ -89,6 +106,9 @@ export const withoutRolloverInstance = (
 ): InstanceRolloverSettings => ({
   enabled,
   groups: groups
-    .map((group) => group.filter((instanceId) => instanceId !== removed))
-    .filter((group) => group.length > 0),
+    .map((group) => ({
+      ...group,
+      instanceIds: group.instanceIds.filter((instanceId) => instanceId !== removed),
+    }))
+    .filter((group) => group.instanceIds.length > 0),
 });
