@@ -83,6 +83,8 @@ jobs:
       - name: Add the files to the release
         run: |
           set -euo pipefail
+          # Fork Release still builds the Mac app too.
+          if scripts/fork-mac-app-published.sh "$TAG"; then exit 0; fi
           cd release-publish
           gh release upload "$TAG" ./*.dmg ./*.zip ./*.blockmap --repo "$GITHUB_REPOSITORY" --clobber
           gh release upload "$TAG" nightly-mac.yml --repo "$GITHUB_REPOSITORY" --clobber

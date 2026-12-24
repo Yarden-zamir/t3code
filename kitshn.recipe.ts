@@ -25,7 +25,7 @@ export default defineApp(
           "release-publish/nightly-mac.yml",
         ],
         // The macOS updater offers only the newest nightly.
-        concurrency: "cancel-previous",
+        concurrency: { mode: "cancel-previous" },
         timeout: "1h",
         fallback: "fork-release-mac.yml",
       }),
