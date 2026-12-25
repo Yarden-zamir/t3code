@@ -338,8 +338,6 @@ const make = Effect.gen(function* () {
     }
     // The links come before the instance: Claude Code makes real folders in their place when it
     // starts or signs in, and T3 Code starts it as soon as the instance is saved.
-    yield* onDisk(() => ClaudeFolder.makeAccountFolder(folder));
-    yield* onDisk(() => ClaudeFolder.resolveAccountFolder(folder.path, home));
     yield* onDisk(() => ClaudeFolder.shareAccountParts(firstHome, folder.path));
     const newGroupId = yield* random.uuidV4();
     let instanceId = DEFAULT_CLAUDE;

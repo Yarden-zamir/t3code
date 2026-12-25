@@ -316,8 +316,8 @@ it.layer(NodeServices.layer)("accounts", (it) => {
           await shareAccountParts(from, to);
           return failed;
         });
-        // rmdir, link, two reservations with a rename and a link each: the last run has no crash.
-        expect(crashed).toBe(crashAt <= 8);
+        // mkdir, rmdir, link, two reservations with a rename and a link each: the last run has no crash.
+        expect(crashed).toBe(crashAt <= 9);
         expect(yield* read(".claude_second/projects/app/session.jsonl")).toContain("session");
         expect(yield* read(".claude_second/settings.json")).toBe("{}");
         const names = NodeFS.readdirSync(to).map(
@@ -367,6 +367,8 @@ it.layer(NodeServices.layer)("accounts", (it) => {
         yield* accounts.edit({ type: "start", instanceId: first });
         const group = (yield* settingsNow).instanceRollover.groups[0]!.id;
         yield* accounts.edit({ type: "place", instanceId: work, group });
+        // Its folder can be gone. A repeated call finds nothing to do.
+        yield* Effect.promise(() => NodeFSP.rm(at(".claude_work"), { recursive: true }));
         yield* accounts.share(work);
         yield* accounts.share(work);
         expect(rebuilt).toEqual([work]);

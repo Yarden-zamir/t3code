@@ -157,16 +157,10 @@ export async function accountParts(
   return parts;
 }
 
-/** Makes the folder, readable only by its owner. An existing one stays as it is. */
-export const makeAccountFolder = (folder: AccountFolder, fs: FolderFs = NodeFSP) =>
-  fs.mkdir(folder.real, { mode: 0o700 }).catch((cause: unknown) => {
-    if (errorCode(cause) !== "EEXIST") throw cause;
-  });
-
 /**
- * Makes the links that are missing, and returns their parts. Own conversations and links to
- * another place stay. `rmdir` takes only an empty folder, and a file or folder in the way moves
- * onto a name that this call reserved, so neither can replace anything.
+ * Makes the folder, for its owner only, and the missing links, and returns the linked parts. Own
+ * conversations and links to another place stay. `rmdir` takes only an empty folder, and what is
+ * in the way moves onto a name that this call reserved, so neither can replace anything.
  */
 export async function shareAccountParts(
   first: string,
@@ -174,6 +168,9 @@ export async function shareAccountParts(
   fs: FolderFs = NodeFSP,
 ): Promise<ReadonlyArray<AccountPart>> {
   const linked: Array<AccountPart> = [];
+  await fs.mkdir(folder, { mode: 0o700 }).catch((cause: unknown) => {
+    if (errorCode(cause) !== "EEXIST") throw cause;
+  });
   const [realFirst, realFolder] = [await fs.realpath(first), await fs.realpath(folder)];
   for (const part of ACCOUNT_PARTS) {
     const status = await partStatus(realFirst, realFolder, part, fs);
