@@ -113,6 +113,7 @@ function makeHarness(options: HarnessOptions = {}) {
       renameBranch: (input) => Effect.succeed({ branch: input.newBranch }),
       fetchWorktreeBaseCommit: () =>
         Effect.succeed({ commitSha: "remote-main-sha", remoteRefName: "origin/main" }),
+      prepareWorktreeCheckout: () => Effect.succeed(Effect.succeed(null)),
       hasCommit: options.hasCommit ?? (() => Effect.succeed(false)),
       isOutsideRepository: () => Effect.succeed(false),
       repositoryRoot: () => Effect.succeed(project.workspaceRoot),

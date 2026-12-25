@@ -24,6 +24,7 @@ import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import * as CommandOutputHub from "./CommandOutputHub.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
+import * as AgentPullRequestEnds from "./AgentPullRequestEnds.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as ThreadViewers from "./ThreadViewers.ts";
@@ -156,6 +157,7 @@ it.effect.each(["gateway routing", "agent scope cleanup"] as const)(
                 ProviderInstallationGate.layer,
                 ThreadCommandExecutor.layer,
                 ThreadViewers.layer,
+                AgentPullRequestEnds.layer,
               ),
             ),
             Layer.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)),

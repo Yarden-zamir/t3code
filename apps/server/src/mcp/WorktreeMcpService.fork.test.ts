@@ -111,8 +111,9 @@ const makeHarness = (options: {
     Layer.mock(GitWorkflowService.GitWorkflowService)({
       createWorktree,
       fetchWorktreeBaseCommit,
-      localStatus: () =>
-        Effect.succeed({ isRepo: true, refName: "main", hasPrimaryRemote: true } as never),
+      repositoryRoot: (cwd) => Effect.succeed(cwd),
+      currentBranch: () => Effect.succeed("main"),
+      prepareWorktreeCheckout: () => Effect.succeed(Effect.succeed(null)),
       listLocalBranchNames: () =>
         Effect.succeed([
           "main",
@@ -232,7 +233,10 @@ describe("a thread whose worktree folder is gone", () => {
       Effect.gen(function* () {
         const harness = makeHarness({ restore: true, worktreePath: gone, branchExists });
         yield* harness.recreate(failedRun);
-        expect(harness.createWorktree).toHaveBeenCalledWith(expect.objectContaining({ refName }));
+        expect(harness.createWorktree).toHaveBeenCalledWith(
+          expect.objectContaining({ refName }),
+          expect.anything(),
+        );
         expect(harness.fetchWorktreeBaseCommit.mock.calls.map(([input]) => input.refName)).toEqual(
           fetched,
         );
