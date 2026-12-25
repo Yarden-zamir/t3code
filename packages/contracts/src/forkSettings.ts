@@ -13,6 +13,7 @@ import {
   TrimmedNonEmptyString,
   TrimmedString,
 } from "./baseSchemas.ts";
+import { InstanceRolloverSettings, InstanceRolloverSettingsPatch } from "./forkInstanceRollover.ts";
 import {
   managedPolicyAllowsConnect,
   type ManagedPolicyClient,
@@ -686,6 +687,11 @@ export const ForkServerSettingsFields = {
   terminalHistoryMegabytes: TerminalHistoryMegabytes.pipe(
     Schema.withDecodingDefault(Effect.succeed(8)),
   ),
+  /**
+   * Fork: a thread at a usage limit continues on another instance of its group. Off by default,
+   * because it sends a prompt on another account. Read it through `forkInstanceRollover.ts`.
+   */
+  instanceRollover: InstanceRolloverSettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
 };
 
 export const ForkServerSettingsPatchFields = {
@@ -739,6 +745,7 @@ export const ForkServerSettingsPatchFields = {
   terminalThreads: Schema.optionalKey(Schema.Boolean),
   terminalHistoryLines: Schema.optionalKey(TerminalHistoryLines),
   terminalHistoryMegabytes: Schema.optionalKey(TerminalHistoryMegabytes),
+  instanceRollover: Schema.optionalKey(InstanceRolloverSettingsPatch),
   /** Replaces the saved tabs whole: a merge would keep deleted tabs and assignments. */
   sidebarTabs: Schema.optionalKey(SidebarTabs),
   /** Per surface: a patched layout replaces the saved one, and `null` restores the built-in card. */

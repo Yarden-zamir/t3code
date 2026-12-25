@@ -1,10 +1,10 @@
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2NotificationTask } from "@t3tools/contracts/forkNotifications";
 import type {
   OrchestrationV2ConversationMessage,
   OrchestrationV2Notification,
   OrchestrationV2NotificationSource,
-  OrchestrationV2NotificationTask,
   OrchestrationV2Subagent,
   OrchestrationV2ThreadReference,
   OrchestrationV2TurnItem,

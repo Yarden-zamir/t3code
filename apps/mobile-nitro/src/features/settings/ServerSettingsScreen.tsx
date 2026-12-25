@@ -1,3 +1,4 @@
+import { useEnvironmentSymbol } from "../../state/environmentSymbol.ts";
 import {
   T3_TOOLS_TITLE,
   alwaysAllowedCount,
@@ -41,14 +42,13 @@ import {
 import { Button } from "../../ui/Button.tsx";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { Icon } from "../../ui/Icon.tsx";
-import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { prompt } from "../../ui/uikit.ts";
 import { ChoiceRow, Note, SETTINGS_SECTION_GAP, SettingsPage, ToggleRow } from "./controls.tsx";
 import {
   type SettingsTarget,
-  useSettingsEnvironmentMenu,
+  SettingsFilterBar,
   useSettingsScopeFilter,
 } from "./EnvironmentPicker.tsx";
 import {
@@ -62,6 +62,7 @@ import {
   uniformMobileSetting,
 } from "./scopedServerSettings.ts";
 import { DatabaseStorageNotice } from "./DatabaseStorageNotice.tsx";
+import { ForkInstanceRolloverGroups, ForkInstanceRolloverSwitch } from "./ForkInstanceRollover.tsx";
 import { SourceControlSections } from "./SourceControlScreens.tsx";
 
 export const SERVER_SETTINGS_TITLES: Record<ServerSettingsPage, string | Msg> = {
@@ -444,7 +445,6 @@ export function ServerSettingsScreen() {
   const navigation = useNavigation<StackNavigationProp<SettingsRoutes>>();
   const theme = useTheme();
   const m = useMessages();
-  const environmentMenu = useSettingsEnvironmentMenu();
   const { selectedTargets, scopeConfigPending, projectGroups, selectedProjectKey } =
     useSettingsScopeFilter();
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
@@ -548,13 +548,7 @@ export function ServerSettingsScreen() {
     });
   };
 
-  const navBar = (
-    <NavigationBar
-      itemStyle="standard"
-      title={{ text: m(SERVER_SETTINGS_TITLES[page]) }}
-      {...(environmentMenu.filters === null ? {} : { filters: environmentMenu.filters })}
-    />
-  );
+  const navBar = <SettingsFilterBar title={m(SERVER_SETTINGS_TITLES[page])} />;
 
   if (reference === null) {
     return (
@@ -766,8 +760,27 @@ export function ServerSettingsScreen() {
                     ),
                   ),
                 )}
+                <ForkInstanceRolloverSwitch
+                  targets={displayTargets}
+                  disabled={disabledFor("instanceRollover")}
+                  write={write}
+                />
               </GroupedSection>
             ) : null}
+            {projectSelected ? null : (
+              <ForkInstanceRolloverGroups
+                targets={displayTargets}
+                disabled={disabledFor("instanceRollover")}
+                save={(target, instanceRollover) =>
+                  executeWrites([
+                    {
+                      environmentId: target.environment.environmentId,
+                      patch: { instanceRollover },
+                    },
+                  ])
+                }
+              />
+            )}
             {autoSettleRef !== null ? (
               <GroupedSection title={m(msg("Auto-settle"))}>
                 <ToggleRow
@@ -984,6 +997,7 @@ function MaintenanceSections(props: {
   readonly onOpenEnvironment: (environmentId: SettingsTarget["environmentId"]) => void;
 }) {
   const m = useMessages();
+  const symbolOf = useEnvironmentSymbol();
   const feedback = props.projectSelected
     ? []
     : props.targets.filter(
@@ -1003,7 +1017,7 @@ function MaintenanceSections(props: {
           {props.targets.map((target) => (
             <GroupedRow
               key={target.environmentId}
-              icon="server.rack"
+              icon={symbolOf(target.environmentId)}
               title={target.label}
               detail={m(msg("Server and provider updates"))}
               chevron

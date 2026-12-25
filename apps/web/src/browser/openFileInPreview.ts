@@ -24,6 +24,7 @@ import { browserMiniPlayerSource, usePreviewMiniPlayerStore } from "~/previewMin
 import {
   rightPanelHostRef,
   selectSelectedRightPanelSurface,
+  startPanelOpen,
   useRightPanelStore,
 } from "~/rightPanelStore";
 
@@ -66,9 +67,12 @@ export async function openUrlInPreview<E>(input: {
   readonly background?: boolean;
   /** Show the tab in the right panel, or float it over the thread. The right panel when omitted. */
   readonly presentation?: "panel" | "floating";
+  /** From `startPanelOpen`, when the open began before this call. */
+  readonly openPanel?: ReturnType<typeof startPanelOpen>;
 }): Promise<AtomCommandResult<void, E | BrowserSettingsReadError>> {
   // Read before any await: a side chat pane that unmounts meanwhile drops its host mapping.
   const threadRef = rightPanelHostRef(input.threadRef);
+  const openPanel = input.openPanel ?? startPanelOpen();
   const defaults = await resolveBrowserDefaults().catch(
     (cause: unknown) => new BrowserSettingsReadError({ cause }),
   );
@@ -113,7 +117,7 @@ export async function openUrlInPreview<E>(input: {
       usePreviewMiniPlayerStore.getState().open(threadRef, browserMiniPlayerSource(snapshot.tabId));
       return;
     }
-    useRightPanelStore.getState().openBrowser(threadRef, snapshot.tabId);
+    openPanel(() => useRightPanelStore.getState().openBrowser(threadRef, snapshot.tabId));
   });
 }
 
@@ -145,6 +149,7 @@ export async function openFileInPreview<AssetError, PreviewError>(input: {
     );
   }
   const hostRef = rightPanelHostRef(input.threadRef);
+  const openPanel = startPanelOpen();
   const insideWorkspace =
     mediaFileReference(input.filePath, input.workspaceRoot).relativePath !== undefined;
   const assetResult = await input.createAssetUrl({
@@ -170,5 +175,6 @@ export async function openFileInPreview<AssetError, PreviewError>(input: {
     threadRef: hostRef,
     url: assetUrl,
     openPreview: input.openPreview,
+    openPanel,
   });
 }

@@ -1328,18 +1328,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Fork: a scope that the owner filter hides finds no group, so every visible project shows.
   // Hidden projects ("is_not") are no scope: `useSidebarFilters` drops them from the groups.
   const scopeGroups = pickableProjectGroups(projectGroups);
-  const chosenScope =
+  const resolveProjectScope = (keys: readonly string[]) =>
     projectScopeOperator === "is"
       ? resolveSidebarProjectScope({
           groups: visibleProjectGroups,
-          keys: persistedProjectScopeKeys,
+          keys,
           settings: projectGroupingSettings,
           canClearMissingScope: allProjectSnapshotsReady && allProjectConfigsReady,
         })
       : null;
-  const chosenProjectScopeKeys = chosenScope?.projectScopeKeys ?? [];
-  const chosenProjectGroups = chosenScope?.projectGroups ?? [];
-  const chosenScopeProjectKeys = chosenScope?.scopedProjectKeys ?? null;
+  const chosenScope = resolveProjectScope(persistedProjectScopeKeys);
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const showRecentSearches = searchFocused && !isSearchingThreads && recentSearches.length > 0;
   const showThreadList = !isSearchingThreads && !showRecentSearches;
@@ -1384,14 +1382,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // scrolled away; a remount starts at the top, so each mount scrolls to the open
   // thread once. Render decides the widening, so the first frame of the new route
   // already lists the row; the active row's ref callback scrolls to it.
-  const { widensScope: revealWidensScope } = resolveSidebarRouteReveal({
+  const { hiddenThread: revealHiddenThread } = resolveSidebarRouteReveal({
     reveal: routeReveal,
     routeKey: routeRevealKey,
     routeKeyInPlace,
     isSearching: !showThreadList,
-    // Fork: a thread in a hidden project widens too, which clears the hidden projects.
+    // Fork: a thread in a hidden project widens too.
     scopedProjectKeys:
-      chosenScopeProjectKeys ??
+      chosenScope?.scopedProjectKeys ??
       (projectScopeOperator === "is_not" && persistedProjectScopeKeys.length > 0
         ? sidebarProjectGroupMemberKeys(
             projectGroups.filter(
@@ -1406,7 +1404,31 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ? threads.find((candidate) => threadShellKey(candidate) === key)
         : undefined,
   });
-  const projectScopeKeys = revealWidensScope ? [] : chosenProjectScopeKeys;
+  const revealProjectGroup =
+    revealHiddenThread === null
+      ? undefined
+      : scopeGroups.find((group) =>
+          group.memberProjectRefs.some(
+            (ref) =>
+              ref.environmentId === revealHiddenThread.environmentId &&
+              ref.projectId === revealHiddenThread.projectId,
+          ),
+        );
+  // A thread of an archived or missing project has no scope to add, so all projects show.
+  // Fork: under "is_not" the thread's project stops being hidden instead.
+  const widenedProjectScopeKeys =
+    revealHiddenThread === null
+      ? null
+      : revealProjectGroup === undefined
+        ? []
+        : projectScopeOperator === "is"
+          ? [...persistedProjectScopeKeys, revealProjectGroup.projectKey]
+          : persistedProjectScopeKeys.filter((key) => key !== revealProjectGroup.projectKey);
+  const scope =
+    widenedProjectScopeKeys === null ? chosenScope : resolveProjectScope(widenedProjectScopeKeys);
+  const projectScopeKeys = scope?.projectScopeKeys ?? [];
+  const scopedProjectGroups = scope?.projectGroups ?? [];
+  const scopedProjectKeys = scope?.scopedProjectKeys ?? null;
   const projectScopeKey = projectScopeKeys.length === 0 ? null : projectScopeKeys.join("\n");
   // The widened scope outlives the reveal, so it is written back to the persisted
   // scope. Route changes arrive from history, links and the palette, and only this
@@ -1414,10 +1436,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // navigation handler can make the write.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- writes a route reveal's widened project scope back to the persisted sidebar scope and clears selection
   useEffect(() => {
-    if (!revealWidensScope) return;
+    if (widenedProjectScopeKeys === null) return;
     clearSelection();
-    setPersistedProjectScopeKeys([]);
-  }, [clearSelection, revealWidensScope, setPersistedProjectScopeKeys]);
+    setPersistedProjectScopeKeys(widenedProjectScopeKeys);
+  }, [clearSelection, widenedProjectScopeKeys, setPersistedProjectScopeKeys]);
   const revealActiveRow = useActiveRowReveal(routeReveal, routeRevealKey, routeKeyInPlace);
   const [departingThreadKey, setDepartingThreadKey] = useState<string | null>(null);
   if (departingThreadKey !== null && departingThreadKey !== routeThreadKey) {
@@ -1428,9 +1450,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     setDepartingThreadKey((current) => (current === threadKey ? null : current));
   const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
   const rowLayout = resolveSidebarRowLayout(storedRowLayout);
-  const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
-  const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
   // The scope lies inside the group filters, so the scope wins when both are set.
   const draftProjectKeys = scopedProjectKeys ?? groupVisibleProjectKeys;
   const searchEnvironmentLabels =

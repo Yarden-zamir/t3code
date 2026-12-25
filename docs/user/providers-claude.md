@@ -22,7 +22,7 @@ CLAUDE_CONFIG_DIR=~/.claude_personal claude auth login
 
 Add a second Claude instance with **Add provider** in **Settings → Providers**, pointing **CLAUDE_CONFIG_DIR path** to `~/.claude_personal` (leave empty for the default directory). Always use `CLAUDE_CONFIG_DIR` rather than `HOME` so system keychain paths stay intact.
 
-- Existing threads can only switch between Claude instances sharing the same config directory.
+- Existing threads can only switch between Claude instances sharing the same config directory, or the same `projects` folder in it (for example through a link).
 - Put API keys and endpoint overrides in **Environment variables** (not **Launch arguments**).
 - Paths in `--settings` and `--append-system-prompt-file` expand `~` to the server's home directory; other relative paths resolve from the thread's workspace.
 
@@ -35,7 +35,7 @@ Add a second Claude instance with **Add provider** in **Settings → Providers**
   - **When you return** (default): Shows a **Compact** chip next to Send once Claude's prompt cache expires (~1 hour on subscriptions, 5 min on API/Bedrock/Vertex). Click it to switch to **Keep** if you want full history. `composer.toggleCompactBeforeSend` (`mod+alt+shift+k`) switches the chip from the keyboard.
   - **Before the cache expires (beta)**: Automatically sends `/compact` shortly before the cache expires while history is still cached (falls back to **When you return** if missed).
   - **Never**: Disables idle compaction prompts.
-  - **Scheduled tasks**: A task that continues the same thread sends `/compact` right after its run when its next run comes after the cache expires. **Never** turns this off.
+  - **Scheduled tasks**: A task that continues the same thread sends `/compact` right after its run when neither it nor another task continues the thread before the cache expires. **Never** turns this off.
 - **Prompt cache details**: On web and desktop, turn on **Prompt cache** in **Settings → Appearance → Thread details**. Hover the **Cache** row to see when the prompt cache expires, which mode applies and where it is set, and when an idle compaction runs. The row also has **Compact now** and **Change for this project…**. On mobile, open **Usage** from the thread's info menu to see the same cache state.
 
 ## Steering, usage limits, and tasks

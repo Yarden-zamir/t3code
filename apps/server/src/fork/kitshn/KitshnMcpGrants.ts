@@ -62,6 +62,7 @@ export interface Delegation {
 }
 
 type Connection = KitshnConnection.KitshnConnection["Service"];
+/** Its callers waited for `settled` or `confirmed`, so one call never waits twice. */
 export const snapshot = Effect.fn("KitshnMcp.snapshot")(function* (kitshn: Connection) {
   const epoch = yield* kitshn.grantsEpoch;
   const cardId = yield* kitshn.appCardId;
@@ -95,6 +96,9 @@ export const delegation = Effect.fn("KitshnMcp.delegation")(function* (
   const mode = modes.find((m) => m.op === identity.op);
   if (!mode) return;
   const read = Effect.gen(function* () {
+    // A new connection moves the epoch, so each wait comes first. `valid` reads the origins.
+    if ("destination" in binding) yield* kitshn.settled;
+    else if (!(yield* kitshn.confirmed)) return;
     const epoch = yield* kitshn.grantsEpoch;
     const table = yield* snapshot(kitshn);
     if (!table) return;

@@ -276,7 +276,12 @@ it.effect("lists the kitshn tools to a thread only while kitshn is registered", 
       ).pipe(
         Layer.provide(ServerSettings.layerTest()),
         Layer.provide(McpToolAccessTestkit.liveThreadsLayer),
-        Layer.provide(Layer.mock(KitshnConnection.KitshnConnection)({ current: Ref.get(live) })),
+        Layer.provide(
+          Layer.mock(KitshnConnection.KitshnConnection)({
+            current: Ref.get(live),
+            peers: () => [],
+          }),
+        ),
         Layer.provide(
           Layer.mock(McpSessionRegistry.McpSessionRegistry)({
             resolve: (presented) =>

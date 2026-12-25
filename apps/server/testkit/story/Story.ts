@@ -11,6 +11,7 @@ export type { StoryProviderConfig } from "./StubAdapter.ts";
 export const Story = {
   make: Runner.make,
   when: Step.when,
+  whenBeforeEffects: Step.whenBeforeEffects,
   rejected: Step.rejected,
   call: Step.call,
   tag: Step.tag,
@@ -25,6 +26,7 @@ export const Story = {
   browserFocus: Step.browserFocus,
   resumeQueuedRuns: Step.resumeQueuedRuns,
   advance: Step.advance,
+  run: Step.run,
   reconcile: Step.reconcile,
   runningTurn: Step.runningTurn,
   turnStarts: Step.turnStarts,

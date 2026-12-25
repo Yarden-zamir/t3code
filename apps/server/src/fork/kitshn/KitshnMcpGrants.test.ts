@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -89,6 +90,23 @@ it.effect(
       stale = true;
       expect(yield* request).toBeUndefined();
       stale = false;
+      // The daemon restarts: the call waits, and only the new connection decides.
+      const live = (yield* connection.current)!;
+      const duringRestart = Effect.fn(function* (next: KitshnConnection.LiveConnection) {
+        yield* connection.hold;
+        const during = yield* Effect.forkChild(request, { startImmediately: true });
+        yield* connection.attach(next);
+        return yield* Fiber.join(during);
+      });
+      const withoutGrants = Effect.succeed({ paused: false, grants: [] });
+      expect(
+        yield* duringRestart({
+          ...live,
+          request: (input) =>
+            input.type === "client-grants" ? withoutGrants : live.request(input),
+        }),
+      ).toBeUndefined();
+      expect(yield* duringRestart(live)).toMatchObject({ local: true });
       const watching = yield* Effect.forkChild(accepted!.awaitLoss);
       yield* Effect.yieldNow;
       granted = false;
@@ -98,5 +116,58 @@ it.effect(
       granted = true;
       yield* TestClock.adjust("5 seconds");
       expect(yield* request).toBeUndefined();
+    }),
+);
+
+it.effect(
+  "refuses an app after 10 s when a daemon that keeps closing never confirms the site",
+  () =>
+    Effect.gen(function* () {
+      const connection = yield* KitshnConnection.make;
+      const identity = {
+        connectionId: "app",
+        memberId: "member",
+        entryPlaceId: TEST_REGISTERED.machineId,
+        op: "t3.mcp.auto",
+      };
+      const live: KitshnConnection.LiveConnection = {
+        registered: TEST_REGISTERED,
+        answerOp: () => Effect.void,
+        endStream: () => Effect.void,
+        request: () =>
+          Effect.succeed({
+            paused: false,
+            grants: [
+              {
+                ...identity,
+                cardId: "local",
+                placeId: identity.entryPlaceId,
+                level: "use",
+                endsAt: null,
+              },
+            ],
+          }),
+      };
+      yield* connection.setAppCardId("local");
+      yield* connection.attach(live);
+      const ask = delegation(connection, identity, {
+        cardId: "local",
+        cardIds: ["local"],
+        endsAt: Number.MAX_SAFE_INTEGER,
+        valid: Effect.succeed(true),
+      });
+      expect(yield* ask).toMatchObject({ local: true });
+
+      yield* connection.hold;
+      const asked = yield* Effect.forkChild(ask, { startImmediately: true });
+      for (const _close of [1, 2]) {
+        yield* TestClock.adjust("4 seconds");
+        yield* connection.attach(live);
+        yield* connection.hold;
+      }
+      yield* connection.attach(live);
+      expect(asked.pollUnsafe()).toBeUndefined();
+      yield* TestClock.adjust("2 seconds");
+      expect(asked.pollUnsafe()).toEqual(Exit.succeed(undefined));
     }),
 );

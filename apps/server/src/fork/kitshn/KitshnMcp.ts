@@ -225,17 +225,21 @@ const make = Effect.gen(function* () {
     kitshn
       .request({ type: "call-op", op, input })
       .pipe(Effect.timeout("15 seconds"), Effect.mapError(unavailable));
-  const enabled = (origin: string) =>
-    kitshn.acceptedOrigins.pipe(Effect.map((origins) => origins.includes(origin)));
+  // An address that kitshn never served, such as localhost, does not wait for the daemon.
+  const enabled = Effect.fn("KitshnMcp.enabled")(function* (origin: string) {
+    if (!(yield* kitshn.ownsOrigin(origin)) || !(yield* kitshn.confirmed)) return false;
+    return (yield* kitshn.acceptedOrigins).includes(origin);
+  });
   // A standalone T3 can also sit behind Access. With Kitshn attached, refuse
   // an unconfirmed tunnel instead of offering the standalone approval there.
   const handles = kitshn.ownsOrigin;
   const person = Effect.fn("KitshnMcp.person")(function* (request: Request, issuer: string) {
+    const token = request.headers["cf-access-jwt-assertion"];
+    // `enabled` waits for a restarted daemon, so it comes before each read of the connection.
+    if (!token || !(yield* enabled(issuer))) return yield* unavailable();
     const cardId = yield* kitshn.appCardId;
     const entryPlaceId = (yield* kitshn.current)?.registered.machineId;
-    const token = request.headers["cf-access-jwt-assertion"];
-    if (!token || !cardId || !entryPlaceId || !(yield* enabled(issuer)))
-      return yield* unavailable();
+    if (!cardId || !entryPlaceId) return yield* unavailable();
     const epoch = yield* kitshn.grantsEpoch;
     const { allowed, visitor } = yield* kitshn
       .request({

@@ -15,6 +15,7 @@ import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
+import type * as Socket from "effect/socket/Socket";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
@@ -167,7 +168,12 @@ const REPLIES = {
     reason: Schema.NullOr(Schema.String),
   }),
   link: Schema.Struct({ socket: Schema.String, path: Schema.String }),
-  attest: Schema.Struct({ token: Schema.String, exp: Schema.Number, externalId: Schema.String }),
+  // Without a token the kitshn CLI could act as the machine, so an empty one is a failure.
+  attest: Schema.Struct({
+    token: Schema.NonEmptyString,
+    exp: Schema.Number,
+    externalId: Schema.String,
+  }),
   "state-set": Schema.Unknown,
   "call-op": Schema.Unknown,
   expose: Schema.Unknown,
@@ -228,12 +234,21 @@ export class KitshnRequestError extends Schema.TaggedError<KitshnRequestError>()
   },
 ) {}
 
-// The daemon answers local requests itself; a `call-op` waits for kitshn, whose machine ops take
-// up to 10 minutes.
+// The daemon answers local requests itself, but `register` and `state-set` can wait 10 seconds for
+// kitshn. A `call-op` waits for kitshn too, whose machine ops take up to 10 minutes.
 const REQUEST_TIMEOUT = Duration.seconds(30);
 const CALL_OP_TIMEOUT = Duration.minutes(11);
 const OPEN_TIMEOUT = Duration.seconds(5);
+// Each `hold` starts a new one, so a daemon that keeps closing must not keep a caller waiting.
+const CONFIRM_TIMEOUT = Duration.seconds(10);
 const textEncoder = new TextEncoder();
+
+/** Opens the plugin socket of the daemon. Tests put a daemon in memory here, on their own clock. */
+export const PluginSocket = Context.Reference<
+  (path: string) => Effect.Effect<Socket.Socket, never, Scope.Scope>
+>("t3/fork/kitshn/PluginSocket", {
+  defaultValue: () => (path) => NodeSocket.makeNet({ path, openTimeout: OPEN_TIMEOUT }),
+});
 
 /** The raw request of a session: its reply data, before the decode of its type. */
 type SendRequest = (request: Request) => Effect.Effect<unknown, KitshnRequestError>;
@@ -277,7 +292,7 @@ export const connectSession = Effect.fn("KitshnConnection.connectSession")(funct
   register: RegisterInput,
   onEvent: (event: DaemonEvent, answers: Answers) => Effect.Effect<void>,
 ) {
-  const socket = yield* NodeSocket.makeNet({ path, openTimeout: OPEN_TIMEOUT });
+  const socket = yield* (yield* PluginSocket)(path);
   // `makeNet` connects only when the reader opens, and a write before that waits for an open that
   // a failed connect never gives. Opening here fails at once with the socket error.
   const reader = yield* socket.reader;
@@ -364,6 +379,8 @@ export const connectSession = Effect.fn("KitshnConnection.connectSession")(funct
     Effect.flatMap((reason) => Deferred.succeed(closed, reason)),
     Effect.forkScoped,
   );
+  // T3 can end the session too. A request that waits then ends at once, as after a close.
+  yield* Effect.addFinalizer(() => Deferred.succeed(closed, "T3 closed the plugin socket"));
 
   const request: SendRequest = (input) =>
     send(input, input.type === "call-op" ? CALL_OP_TIMEOUT : REQUEST_TIMEOUT);
@@ -403,9 +420,27 @@ const NOT_CONNECTED = `This server has no connection to kitshn. It needs kitshn 
 export class KitshnConnection extends Context.Service<
   KitshnConnection,
   {
-    /** The registered connection now, then each change; null while none is open. */
+    /**
+     * The registered connection now, then each change; null while there is none. After a close it
+     * stays for the `hold`: display and tool lists keep it, and a call waits for `settled` first.
+     */
     readonly live: Stream.Stream<LiveConnection | null>;
     readonly current: Effect.Effect<LiveConnection | null>;
+    /**
+     * Ends at once, or during a `hold` when the next connection registers or the hold ends. A
+     * decision about access reads the connection after it, so it never uses what a closed one said.
+     */
+    readonly settled: Effect.Effect<void>;
+    /**
+     * `settled`, and the new connection named its site and its accepted origins. False when that
+     * takes 10 seconds: then no origin counts. `acceptedOrigins` alone is for display.
+     */
+    readonly confirmed: Effect.Effect<boolean>;
+    /**
+     * The peers of the last list from the daemon, also while it is away; none once kitshn is turned
+     * off here. Set as each list arrives, so an older one never replaces a newer one.
+     */
+    readonly peers: () => ReadonlyArray<Peer>;
     /**
      * Counts `grants-changed` events and new connections at the moment they arrive, so an answer
      * to a request sent before the latest count is known to be old.
@@ -413,7 +448,7 @@ export class KitshnConnection extends Context.Service<
     readonly grantsEpoch: Effect.Effect<number>;
     /** The daemon's pushes from now on, so a caller subscribes before it sends its request. */
     readonly subscribe: Effect.Effect<PubSub.Subscription<DaemonEvent>, never, Scope.Scope>;
-    /** One request over the live connection, with its reply decoded. */
+    /** One request over the live connection, after `settled`, with its reply decoded. */
     readonly request: <R extends Request>(
       input: R,
     ) => Effect.Effect<ReplyOf<R["type"]>, KitshnRequestError>;
@@ -424,8 +459,12 @@ export class KitshnConnection extends Context.Service<
      * change; null while the daemon has no exposure of T3.
      */
     readonly siteOrigin: Stream.Stream<string | null>;
-    /** `KitshnProvider` only: the connection that registered, or null when it closed. */
+    /** `KitshnProvider` only: the connection that registered, or null to drop all of the last one. */
     readonly attach: (live: LiveConnection | null) => Effect.Effect<void>;
+    /** `KitshnProvider` only: the connection closed, and a restarted daemon can be back soon. */
+    readonly hold: Effect.Effect<void>;
+    /** `KitshnProvider` only: drops what the closed connection said and no later one said again. */
+    readonly endHold: Effect.Effect<void>;
     /** `KitshnProvider` only. */
     readonly setAppCardId: (cardId: string | null) => Effect.Effect<void>;
     /** Use Kitshn approval even while a configured tunnel is reconnecting. */
@@ -439,15 +478,45 @@ export class KitshnConnection extends Context.Service<
 
 export const make = Effect.gen(function* () {
   const live = yield* SubscriptionRef.make<LiveConnection | null>(null);
+  const holding = yield* SubscriptionRef.make(false);
   const events = yield* PubSub.unbounded<DaemonEvent>();
   let grantsEpoch = 0;
   let appCardId: string | null = null;
   let accepted: typeof Accepted.Type = [];
+  let peers: ReadonlyArray<Peer> = [];
   let mcpOrigin: string | null = null;
   let requestedOrigins: readonly string[] = [];
   const siteOrigin = yield* SubscriptionRef.make<string | null>(null);
+  // What only the closed connection said. A new one names both again some calls after `register`.
+  const old = yield* SubscriptionRef.make({ site: false, accepted: false });
+  const dropOrigins = (which: { readonly site: boolean; readonly accepted: boolean }) =>
+    Effect.suspend(() => {
+      if (which.accepted) accepted = [];
+      if (!which.site) return Effect.void;
+      mcpOrigin = null;
+      return SubscriptionRef.set(siteOrigin, null);
+    });
+  const confirmed = SubscriptionRef.changes(old).pipe(
+    Stream.filter(({ site, accepted }) => !site && !accepted),
+    Stream.runHead,
+    Effect.timeoutOption(CONFIRM_TIMEOUT),
+    Effect.map(Option.isSome),
+  );
+  const settled = SubscriptionRef.changes(holding).pipe(
+    Stream.filter((held) => !held),
+    Stream.runHead,
+    Effect.asVoid,
+  );
+  const setLive = Effect.fn("KitshnConnection.setLive")(function* (next: LiveConnection | null) {
+    grantsEpoch++;
+    if (next === null) yield* dropOrigins({ site: true, accepted: true });
+    yield* SubscriptionRef.set(live, next);
+    yield* SubscriptionRef.set(holding, false);
+    if (next === null) yield* SubscriptionRef.set(old, { site: false, accepted: false });
+  });
 
   const request = Effect.fn("KitshnConnection.request")(function* <R extends Request>(input: R) {
+    yield* settled;
     const connection = yield* SubscriptionRef.get(live);
     if (connection === null) return yield* new KitshnRequestError({ message: NOT_CONNECTED });
     const data = yield* connection.request(input);
@@ -466,6 +535,8 @@ export const make = Effect.gen(function* () {
   return KitshnConnection.of({
     live: SubscriptionRef.changes(live),
     current: SubscriptionRef.get(live),
+    settled,
+    confirmed,
     grantsEpoch: Effect.sync(() => grantsEpoch),
     subscribe: PubSub.subscribe(events),
     request,
@@ -491,6 +562,7 @@ export const make = Effect.gen(function* () {
       if (origin !== null) requestedOrigins = mcp ? [origin, mcp] : [origin];
       mcpOrigin = mcp ?? null;
       yield* SubscriptionRef.set(siteOrigin, origin);
+      yield* SubscriptionRef.update(old, (last) => ({ ...last, site: false }));
     }),
     setAppCardId: Effect.fn("KitshnConnection.setAppCardId")((cardId: string | null) =>
       Effect.sync(() => {
@@ -499,15 +571,31 @@ export const make = Effect.gen(function* () {
         appCardId = cardId;
       }),
     ),
+    peers: () => peers,
     attach: Effect.fn("KitshnConnection.attach")(function* (next) {
-      grantsEpoch++;
-      if (next === null) accepted = [];
-      yield* SubscriptionRef.set(live, next);
+      peers = next?.registered.peers ?? [];
+      yield* setLive(next);
     }),
+    hold: Effect.gen(function* () {
+      grantsEpoch++;
+      // A connection that never named them again must not pass them on to the next one.
+      yield* dropOrigins(yield* SubscriptionRef.get(old));
+      yield* SubscriptionRef.set(old, { site: true, accepted: true });
+      yield* SubscriptionRef.set(holding, true);
+    }).pipe(Effect.withSpan("KitshnConnection.hold")),
+    endHold: Effect.gen(function* () {
+      if (yield* SubscriptionRef.get(holding)) return yield* setLive(null);
+      yield* dropOrigins(yield* SubscriptionRef.get(old));
+      yield* SubscriptionRef.set(old, { site: false, accepted: false });
+    }).pipe(Effect.withSpan("KitshnConnection.endHold")),
     publish: Effect.fnUntraced(function* (event) {
       // Untraced: one span per daemon event would be noise.
       if (event.type === "grants-changed") grantsEpoch++;
-      if (event.type === "exposures-changed") accepted = event.accepted;
+      if (event.type === "exposures-changed") {
+        accepted = event.accepted;
+        yield* SubscriptionRef.update(old, (last) => ({ ...last, accepted: false }));
+      }
+      if (event.type === "reach-changed") peers = event.peers;
       yield* PubSub.publish(events, event);
     }),
   });

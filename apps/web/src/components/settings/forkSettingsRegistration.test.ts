@@ -72,6 +72,7 @@ const FORK_PAGE_ROWS: Record<
   recoverInterruptedTurns: "recover-interrupted-turns",
   recoverInterruptedTurnsMessage: "recover-interrupted-turns",
   recoverInterruptedTurnsSubagentMessage: "recover-interrupted-turns",
+  instanceRollover: "instance-rollover",
   forkUpdateMode: "fork-update-mode",
   blockBackgroundNetwork: "block-background-network",
   backgroundNetworkOverrides: "block-background-network",
@@ -113,6 +114,8 @@ const KEPT_BY_RESTORE: Partial<Record<ForkSettingKey, string>> = {
   pinnedGlobalScriptIds: "User data, like project scripts.",
   pinnedProjectScriptIds: "User data, like project scripts.",
   pinnedMessages: "User data, like project scripts.",
+  instanceRollover:
+    "The groups are content that the user built, and name instances of one machine.",
   sidebarTabs: "Content that the user built, like keybindings.",
   threadCardLayouts: "Content that the user built, like keybindings.",
   kitshnMcpOAuthAddress: "Access, like tunnel pairing: the owner sets up its Access bypass.",

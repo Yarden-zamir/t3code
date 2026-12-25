@@ -97,9 +97,10 @@ class KeyedRead<A> implements Equal.Equal {
 }
 
 /** One issue as one tracker account sees it; the host's credential is the server's own. */
-function detailCacheKey(project: ProjectTrackerBinding, key: string): string {
+function detailCacheKey(project: ProjectTrackerBinding, key: string, brief: boolean): string {
   return [project.tracker, project.host, project.accountId ?? "", project.scope, key]
     .map((part) => part.toLowerCase())
+    .concat(brief ? "brief" : [])
     .join(" ");
 }
 
@@ -231,7 +232,10 @@ export class IssueService extends Context.Service<
     readonly summaries: (
       input: IssueSummariesInput,
     ) => Effect.Effect<ReadonlyArray<IssueSummary>, IssueError>;
-    readonly detail: (input: IssueDetailInput) => Effect.Effect<IssueDetail, IssueError>;
+    /** A `brief` detail may lack reactions, events and permissions, for a faster answer. */
+    readonly detail: (
+      input: IssueDetailInput & { readonly brief?: boolean },
+    ) => Effect.Effect<IssueDetail, IssueError>;
     readonly linkMetadata: (input: IssueRef) => Effect.Effect<TrackerIssueLink, IssueError>;
     readonly comments: (
       input: IssueCommentsPageInput,
@@ -302,7 +306,12 @@ const make = Effect.gen(function* () {
   );
   /** After a write, the next read must see it. */
   const invalidateDetail = (project: ProjectTrackerBinding, key: string) =>
-    Cache.invalidate(details, new KeyedRead(detailCacheKey(project, key), Effect.never));
+    Effect.forEach(
+      [false, true],
+      (brief) =>
+        Cache.invalidate(details, new KeyedRead(detailCacheKey(project, key, brief), Effect.never)),
+      { discard: true },
+    );
 
   const resolveStandaloneBindings = Effect.fn("IssueService.resolveStandaloneBindings")(function* (
     binding: IssueTrackerProjectBinding | undefined,
@@ -741,22 +750,27 @@ const make = Effect.gen(function* () {
       Effect.tap((project) =>
         input.refresh === true ? invalidateDetail(project, input.key) : Effect.void,
       ),
-      Effect.flatMap((project) =>
-        Cache.get(
-          details,
+      Effect.flatMap((project) => {
+        const read = (brief: boolean) =>
           new KeyedRead(
-            detailCacheKey(project, input.key),
+            detailCacheKey(project, input.key, brief),
             project.api
               .getIssue({
                 cwd: project.project.workspaceRoot,
                 host: project.host,
                 scope: project.scope,
                 key: input.key,
+                brief,
               })
               .pipe(Effect.mapError(toIssueError("detail"))),
-          ),
-        ).pipe(Effect.map((issue) => toDetail(project, issue))),
-      ),
+          );
+        const whole = read(false);
+        // A whole detail already here serves a brief one too.
+        return (input.brief === true ? Cache.has(details, whole) : Effect.succeed(true)).pipe(
+          Effect.flatMap((useWhole) => Cache.get(details, useWhole ? whole : read(true))),
+          Effect.map((issue) => toDetail(project, issue)),
+        );
+      }),
     );
 
   const changedWithin: IssueService["Service"]["changedWithin"] = (input) =>
@@ -833,9 +847,10 @@ const make = Effect.gen(function* () {
     }).pipe(Effect.mapError(toIssueError("candidates")));
     // A people search is typed by one user, so only the unfiltered answer is shared.
     return query === undefined
-      ? Cache.get(candidateReads, new KeyedRead(detailCacheKey(project, "candidates"), read)).pipe(
-          Effect.flatten,
-        )
+      ? Cache.get(
+          candidateReads,
+          new KeyedRead(detailCacheKey(project, "candidates", false), read),
+        ).pipe(Effect.flatten)
       : read;
   };
 
