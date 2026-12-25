@@ -51,7 +51,7 @@ const MAX_UNSENT_CONTINUATIONS = 3;
 /** More than the runs that a day of refusals can add to a thread. */
 const RECENT_RUNS = 100;
 /** Before every limit, for a query that `limitedSince` bounds. */
-const LONG_AGO = DateTime.makeUnsafe("1900-01-01T00:00:00.000Z");
+const LONG_AGO = DateTime.makeUnsafe("0000-01-01T00:00:00.000Z");
 
 export interface DueSwitch {
   readonly thread: OrchestrationV2AppThread;

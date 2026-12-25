@@ -507,6 +507,8 @@ describe("Fork spec: continue on another instance at a usage limit", () => {
   it.effect.each([
     ["a second", 1000],
     ["a year", 365 * 24 * HOUR_MS],
+    // The empty date of some programs is 0001-01-01.
+    ["1968 years", 1968 * 365.2425 * 24 * HOUR_MS],
   ] as const)("a reset time %s in the past counts as no reset time", ([, ms]) => {
     const { story, first, second, sweep } = setup(`rollover-past-reset-${ms}`);
     const t1 = Thread.ref("past-reset");
