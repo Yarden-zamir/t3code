@@ -51,7 +51,7 @@ interface RolloverSettingsSource {
 }
 
 /** A built-in instance has the id of its driver, also without an entry in the settings. */
-const driverOfInstance = (
+export const driverOfInstance = (
   instances: ProviderInstanceConfigMap,
   instanceId: ProviderInstanceId,
 ): ProviderDriverKind | undefined => {
@@ -219,6 +219,17 @@ export const AddAccountInput = Schema.Struct({
 });
 export type AddAccountInput = typeof AddAccountInput.Type;
 
+/** `~/.claude_<name>` in letters that every shell takes as they are. */
+export const proposedAccountFolder = (name: string): string => {
+  const slug = name
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+  return `~/.claude_${slug || "account"}`;
+};
+
 /** What "Add account" found and will do. Nothing is changed yet. */
 export const AccountPlan = Schema.Struct({
   folder: TrimmedNonEmptyString,
@@ -246,6 +257,8 @@ export const AccountSharing = Schema.Struct({
   instanceId: ProviderInstanceId,
   firstName: TrimmedNonEmptyString,
   parts: Schema.Array(AccountPartStatus),
+  /** Why this account could not be read or started again. The other accounts have their answer. */
+  failed: Schema.optionalKey(Schema.String),
 });
 export type AccountSharing = typeof AccountSharing.Type;
 
@@ -259,6 +272,7 @@ export class AccountError extends Schema.TaggedError<AccountError>()("AccountErr
     "parent-missing",
     "unknown-account",
     "claude-only",
+    "first-unused",
     "windows",
     "failed",
   ]),

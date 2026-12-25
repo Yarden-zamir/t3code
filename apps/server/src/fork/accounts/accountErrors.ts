@@ -10,6 +10,8 @@ const MESSAGES: Record<AccountError["reason"], (detail: string) => string> = {
   "parent-missing": (path) => `The folder ${path} does not exist.`,
   "unknown-account": (id) => `No account or group fits ${id}.`,
   "claude-only": () => "Only Claude accounts can be added here. Use Settings > Providers.",
+  "first-unused": (name) =>
+    `The account "${name}" has no folder yet. Sign in to it first, then add another one.`,
   windows: () => "Shared Claude folders need macOS or Linux. Use Settings > Providers.",
   failed: (detail) => detail,
 };

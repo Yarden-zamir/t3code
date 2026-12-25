@@ -44,17 +44,6 @@ const isOurs = (entry: string) =>
   entry === ".DS_Store" ||
   ACCOUNT_PARTS.some((part) => entry === part || entry.startsWith(`${part}${KEPT_SUFFIX}`));
 
-/** `~/.claude_<name>` in letters that every shell takes as they are. */
-export const proposedAccountFolder = (name: string): string => {
-  const slug = name
-    .normalize("NFKD")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48);
-  return `~/.claude_${slug || "account"}`;
-};
-
 export interface AccountFolder {
   /** As written below the home folder. On macOS, Claude Code names its Keychain entry by it. */
   readonly path: string;
@@ -67,11 +56,7 @@ export interface AccountFolder {
 }
 
 /** Accepts only a folder below `home`, also after every link, that can hold a Claude account. */
-export async function resolveAccountFolder(
-  input: string,
-  home: string,
-  fs: FolderFs = NodeFSP,
-): Promise<AccountFolder> {
+export async function resolveAccountFolder(input: string, home: string): Promise<AccountFolder> {
   const outside = accountError("outside-home", input);
   const written = /^~[\\/]/.test(input) ? NodePath.join(home, input.slice(2)) : input;
   if (
@@ -83,36 +68,38 @@ export async function resolveAccountFolder(
     throw outside;
   const path = NodePath.resolve(written);
   const shown = `~/${NodePath.relative(home, path)}`;
-  const realHome = await fs.realpath(home);
-  if ((await ifThere(fs.lstat(path))) === undefined) {
-    const parent = await ifThere(fs.realpath(NodePath.dirname(path)));
+  const realHome = await NodeFSP.realpath(home);
+  if ((await ifThere(NodeFSP.lstat(path))) === undefined) {
+    const parent = await ifThere(NodeFSP.realpath(NodePath.dirname(path)));
     if (parent === undefined) throw accountError("parent-missing", NodePath.dirname(shown));
     const real = NodePath.join(parent, NodePath.basename(path));
     if (!isInside(realHome, real)) throw outside;
     return { path, shown, real, exists: false, used: false };
   }
   // A link without a target counts as outside: nobody can say where it leads.
-  const real = await ifThere(fs.realpath(path));
+  const real = await ifThere(NodeFSP.realpath(path));
   if (real === undefined || !isInside(realHome, real)) throw outside;
-  if (!(await fs.stat(real)).isDirectory()) throw accountError("not-a-folder", shown);
-  const entries = await fs.readdir(real);
+  if (!(await NodeFSP.stat(real)).isDirectory()) throw accountError("not-a-folder", shown);
+  const entries = await NodeFSP.readdir(real);
   const used = CLAUDE_FILES.some((file) => entries.includes(file));
   if (!used && !entries.every(isOurs)) throw accountError("other-files", shown);
   return { path, shown, real, exists: true, used };
 }
 
-/** Refuses a folder that an account uses, or one inside another. */
-export async function assertUnusedFolder(
-  folder: AccountFolder,
-  accounts: ReadonlyArray<{ readonly name: string; readonly home: string }>,
-  fs: FolderFs = NodeFSP,
-): Promise<void> {
-  for (const { name, home } of accounts) {
-    const real = (await ifThere(fs.realpath(home))) ?? home;
-    if (real === folder.real) throw accountError("folder-in-use", name);
+export const isFolder = (path: string): Promise<boolean> =>
+  ifThere(NodeFSP.stat(path)).then((stat) => stat?.isDirectory() === true);
+
+/** The account that uses this very folder. Refuses one inside the folder of another account. */
+export async function accountOfFolder<
+  Account extends { readonly name: string; readonly home: string },
+>(folder: AccountFolder, accounts: ReadonlyArray<Account>): Promise<Account | undefined> {
+  for (const account of accounts) {
+    const real = (await ifThere(NodeFSP.realpath(account.home))) ?? account.home;
+    if (real === folder.real) return account;
     if (isInside(real, folder.real) || isInside(folder.real, real))
-      throw accountError("folder-inside-account", name);
+      throw accountError("folder-inside-account", account.name);
   }
+  return undefined;
 }
 
 /** The first free name for the file or folder that a link replaces. */
@@ -147,27 +134,26 @@ async function partStatus(
 export async function accountParts(
   first: string,
   folder: string,
-  fs: FolderFs = NodeFSP,
 ): Promise<ReadonlyArray<AccountPartStatus>> {
   const parts: Array<AccountPartStatus> = [];
   for (const part of ACCOUNT_PARTS) {
-    const status = await partStatus(first, folder, part, fs);
+    const status = await partStatus(first, folder, part, NodeFSP);
     if (status !== undefined) parts.push(status);
   }
   return parts;
 }
 
 /**
- * Makes the folder, for its owner only, and the missing links, and returns the linked parts. Own
+ * Makes the folder, for its owner only, and the missing links, each with a call of `linked`. Own
  * conversations and links to another place stay. `rmdir` takes only an empty folder, and what is
  * in the way moves onto a name that this call reserved, so neither can replace anything.
  */
 export async function shareAccountParts(
   first: string,
   folder: string,
+  linked: (part: AccountPart) => void = () => {},
   fs: FolderFs = NodeFSP,
-): Promise<ReadonlyArray<AccountPart>> {
-  const linked: Array<AccountPart> = [];
+): Promise<void> {
   await fs.mkdir(folder, { mode: 0o700 }).catch((cause: unknown) => {
     if (errorCode(cause) !== "EEXIST") throw cause;
   });
@@ -185,7 +171,6 @@ export async function shareAccountParts(
       await fs.rmdir(target);
     }
     await fs.symlink(NodePath.relative(realFolder, NodePath.join(realFirst, part)), target);
-    linked.push(part);
+    linked(part);
   }
-  return linked;
 }

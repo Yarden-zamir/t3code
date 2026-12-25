@@ -11,6 +11,7 @@ import {
 } from "@t3tools/contracts/forkInstanceRollover";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
+import type { ServerSettings as ServerSettingsValue } from "@t3tools/contracts/settings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -62,8 +63,20 @@ const setup = Effect.gen(function* () {
   );
   yield* fs.chmod(binary, 0o755);
   const rebuilt: Array<ProviderInstanceId> = [];
+  /** What a test bends: a read that is older than the stored settings, and a failed rebuild. */
+  const host: { readSettings?: ServerSettingsValue; failRebuild?: boolean } = {};
+  const layerSettings = Layer.effect(
+    ServerSettings.ServerSettingsService,
+    Effect.map(ServerSettings.ServerSettingsService, (service) => ({
+      ...service,
+      getSettings: Effect.suspend(() =>
+        host.readSettings === undefined ? service.getSettings : Effect.succeed(host.readSettings),
+      ),
+    })),
+  );
   const layer = Accounts.layer.pipe(
-    Layer.provideMerge(
+    Layer.provideMerge(layerSettings),
+    Layer.provide(
       ServerSettings.layerTest({
         providerInstances: {
           [first]: {
@@ -95,7 +108,10 @@ const setup = Effect.gen(function* () {
           reconcile: () => Effect.void,
           reloadSecrets: () => Effect.void,
           applySecret: () => Effect.succeed([]),
-          rebuild: (ids) => Effect.sync(() => void rebuilt.push(...ids)),
+          rebuild: (ids) =>
+            host.failRebuild === true
+              ? Effect.die("rebuild failed")
+              : Effect.sync(() => void rebuilt.push(...ids)),
         }),
         NodeCrypto.layerSecureRandom,
         Layer.succeed(HostProcess.HomeDirectory, home),
@@ -103,7 +119,7 @@ const setup = Effect.gen(function* () {
       ),
     ),
   );
-  return { home, at, write, read, layer, rebuilt };
+  return { home, at, write, read, layer, rebuilt, host };
 });
 
 const settingsNow = Effect.flatMap(
@@ -275,6 +291,12 @@ it.layer(NodeServices.layer)("accounts", (it) => {
         expect(yield* reasonOf(accounts.add({ with: gone, name: "Second" }))).toBe(
           "unknown-account",
         );
+        // Nothing to share yet: the look and the call agree, and no folder is made.
+        yield* Effect.promise(() => NodeFSP.rm(at(".claude"), { recursive: true }));
+        const input = { with: first, name: "Second" };
+        expect(yield* reasonOf(accounts.inspect(input))).toBe("first-unused");
+        expect(yield* reasonOf(accounts.add(input))).toBe("first-unused");
+        expect(NodeFS.existsSync(at(".claude_second"))).toBe(false);
         expect(yield* groupsNow).toEqual([]);
         const left = yield* Effect.promise(() =>
           NodeFSP.readdir(NodePath.join(home, "../outside")),
@@ -309,7 +331,7 @@ it.layer(NodeServices.layer)("accounts", (it) => {
         } as FolderFs;
         const [from, to] = [at(".claude"), at(".claude_second")];
         crashed = yield* Effect.promise(async () => {
-          const failed = await shareAccountParts(from, to, crashing).then(
+          const failed = await shareAccountParts(from, to, undefined, crashing).then(
             () => false,
             () => true,
           );
@@ -383,6 +405,77 @@ it.layer(NodeServices.layer)("accounts", (it) => {
         yield* accounts.share(work);
         expect(yield* read(".claude_work/settings.json.before-t3")).toBe("changed there");
         expect(rebuilt).toEqual([work, work]);
+      }).pipe(Effect.provide(layer));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("links to the group of the moment, not to the one of an earlier read", () =>
+    Effect.gen(function* () {
+      const { at, layer, write, read, host } = yield* setup;
+      yield* write(".claude_work/projects/app/work.jsonl", "work conversation");
+      yield* Effect.gen(function* () {
+        const accounts = yield* Accounts.Accounts;
+        yield* accounts.edit({ type: "start", instanceId: first });
+        const { instanceId: third } = yield* accounts.add({ with: first, name: "New" });
+        const before = yield* settingsNow;
+        // The third account moves to the group of "Work" after a call read the settings.
+        yield* accounts.edit({ type: "leave", instanceId: third });
+        yield* accounts.edit({ type: "start", instanceId: work });
+        const group = (yield* settingsNow).instanceRollover.groups.at(-1)!.id;
+        yield* accounts.edit({ type: "place", instanceId: third, group });
+        host.readSettings = before;
+        yield* accounts.add({ with: third, name: "Fourth" });
+        expect(yield* read(".claude_fourth/projects/app/work.jsonl")).toBe("work conversation");
+        yield* Effect.promise(() => NodeFSP.rm(at(".claude_new"), { recursive: true }));
+        yield* accounts.share(third);
+        expect(yield* read(".claude_new/projects/app/work.jsonl")).toBe("work conversation");
+      }).pipe(Effect.provide(layer));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("does not bring back an account that somebody removed", () =>
+    Effect.gen(function* () {
+      const { layer } = yield* setup;
+      yield* Effect.gen(function* () {
+        const accounts = yield* Accounts.Accounts;
+        const settings = yield* ServerSettings.ServerSettingsService;
+        yield* settings.updateProviderInstance({ operation: "remove", instanceId: work });
+        // The registry still lists it for a moment.
+        const rename = { type: "rename", instanceId: work, name: "Office" } as const;
+        expect(yield* reasonOf(accounts.edit(rename))).toBe("unknown-account");
+        expect((yield* settingsNow).providerInstances).not.toHaveProperty(work);
+      }).pipe(Effect.provide(layer));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("creates an account again after any new link, also when a later step fails", () =>
+    Effect.gen(function* () {
+      const { at, layer, rebuilt, write, host } = yield* setup;
+      yield* Effect.gen(function* () {
+        const accounts = yield* Accounts.Accounts;
+        yield* accounts.edit({ type: "start", instanceId: first });
+        const group = (yield* settingsNow).instanceRollover.groups[0]!.id;
+        yield* accounts.edit({ type: "place", instanceId: work, group });
+        // Nobody can read a link to itself, so the second part fails after the first is linked.
+        yield* Effect.promise(async () => {
+          await NodeFSP.rm(at(".claude/settings.json"));
+          await NodeFSP.symlink("settings.json", at(".claude/settings.json"));
+        });
+        expect(yield* reasonOf(accounts.share(work))).toBe("failed");
+        expect(NodeFS.readlinkSync(at(".claude_work/projects"))).toBe("../.claude/projects");
+        expect(rebuilt).toEqual([work]);
+
+        yield* Effect.promise(() => NodeFSP.rm(at(".claude/settings.json")));
+        yield* write(".claude/settings.json", "{}");
+        host.failRebuild = true;
+        expect(yield* reasonOf(accounts.share(work))).toBe("failed");
+        expect((yield* accounts.sharing)[0]?.failed).toContain("could not start");
+        host.failRebuild = false;
+        // Every link is there, and the account still has to be created again.
+        yield* accounts.share(work);
+        yield* accounts.share(work);
+        expect(rebuilt).toEqual([work, work]);
+        expect((yield* accounts.sharing)[0]).not.toHaveProperty("failed");
       }).pipe(Effect.provide(layer));
     }).pipe(Effect.scoped),
   );

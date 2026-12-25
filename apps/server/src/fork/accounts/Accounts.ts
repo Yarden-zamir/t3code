@@ -9,8 +9,10 @@ import {
   type AccountPlan,
   type AccountSharing,
   type AddAccountInput,
+  driverOfInstance,
   editAccountGroups,
   instanceRolloverGroups,
+  proposedAccountFolder,
 } from "@t3tools/contracts/forkInstanceRollover";
 import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
 import {
@@ -34,8 +36,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -54,6 +56,7 @@ import * as ClaudeFolder from "./claudeAccountFolder.ts";
 
 const CLAUDE = ProviderDriverKind.make("claudeAgent");
 const DEFAULT_CLAUDE = defaultInstanceIdForDriver(CLAUDE);
+const NOT_RENEWED = "T3 Code could not start this account again with its shared files.";
 
 export class Accounts extends Context.Service<
   Accounts,
@@ -81,10 +84,13 @@ const AuthStatus = Schema.fromJsonString(
 );
 const decodeAuthStatus = Schema.decodeUnknownOption(AuthStatus);
 
+/** A built-in account has no entry in the settings until something changes it. */
+const builtInInstance = (instanceId: ProviderInstanceId): ProviderInstanceConfig | undefined => {
+  const driver = driverOfInstance({}, instanceId);
+  return driver === undefined ? undefined : { driver };
+};
 const instanceOf = (settings: ServerSettings, instanceId: ProviderInstanceId) =>
-  settings.providerInstances[instanceId] ??
-  // The built-in account has no entry in the settings until something changes it.
-  (instanceId === DEFAULT_CLAUDE ? { driver: CLAUDE } : undefined);
+  settings.providerInstances[instanceId] ?? builtInInstance(instanceId);
 
 const nameOf = (settings: ServerSettings, instanceId: ProviderInstanceId): string => {
   const instance = instanceOf(settings, instanceId);
@@ -177,12 +183,15 @@ const make = Effect.gen(function* () {
       Effect.provideService(HostProcess.Platform, platform),
       Effect.provideService(HostProcess.Environment, hostEnvironment),
     );
-  // One change of account folders at a time. The settings lock guards what is saved.
-  const folders = yield* Semaphore.make(1);
+  // Linked since their instance was created. An instance reads its folder only then.
+  const outdated = new Set<ProviderInstanceId>();
 
   const readSettings = settings.getSettings.pipe(Effect.mapError(toAccountError));
 
-  /** Saves what `decide` makes of the settings of that moment, or fails with its reason. */
+  /**
+   * Saves what `decide` makes of the settings of that moment, or fails with its reason. Links are
+   * made in here too, so they lead to the group that the account is saved in.
+   */
   const save = Effect.fnUntraced(function* (
     decide: (current: ServerSettings) => Effect.Effect<ServerSettings, AccountError>,
   ) {
@@ -228,6 +237,17 @@ const make = Effect.gen(function* () {
       },
     ).pipe(Effect.map((accounts) => accounts.flat()));
 
+  /** The folder that the others of a group link to, which Claude Code makes at the first start. */
+  const firstHomeOf = Effect.fnUntraced(function* (
+    current: ServerSettings,
+    first: ProviderInstanceConfig,
+    firstId: ProviderInstanceId,
+  ) {
+    const firstHome = yield* claudeHome(first);
+    if (yield* onDisk(() => ClaudeFolder.isFolder(firstHome))) return firstHome;
+    return yield* accountError("first-unused", nameOf(current, firstId));
+  });
+
   /** The folder that `input` names and the account it shares with, from the given settings. */
   const look = Effect.fnUntraced(function* (current: ServerSettings, input: AddAccountInput) {
     if (platform === "win32") return yield* accountError("windows");
@@ -236,12 +256,9 @@ const make = Effect.gen(function* () {
     if (first === undefined) return yield* accountError("unknown-account", input.with);
     if (first.driver !== CLAUDE) return yield* accountError("claude-only");
     const folder = yield* onDisk(() =>
-      ClaudeFolder.resolveAccountFolder(
-        input.folder ?? ClaudeFolder.proposedAccountFolder(input.name),
-        home,
-      ),
+      ClaudeFolder.resolveAccountFolder(input.folder ?? proposedAccountFolder(input.name), home),
     );
-    return { firstId, first, firstHome: yield* claudeHome(first), folder };
+    return { firstId, first, firstHome: yield* firstHomeOf(current, first, firstId), folder };
   });
 
   /** Who the folder is signed in as. Only for one that Claude Code used: the question writes files. */
@@ -288,7 +305,8 @@ const make = Effect.gen(function* () {
     const current = yield* readSettings;
     const { firstId, first, firstHome, folder } = yield* look(current, input);
     const accounts = yield* claudeAccounts(current);
-    yield* onDisk(() => ClaudeFolder.assertUnusedFolder(folder, accounts));
+    const present = yield* onDisk(() => ClaudeFolder.accountOfFolder(folder, accounts));
+    if (present !== undefined) return yield* accountError("folder-in-use", present.name);
     const signedIn = yield* signedInAs(first, folder).pipe(
       Effect.scoped,
       Effect.timeoutOption("20 seconds"),
@@ -314,71 +332,8 @@ const make = Effect.gen(function* () {
     };
   });
 
-  const add: Accounts["Service"]["add"] = Effect.fn("Accounts.add")(function* (input) {
-    const current = yield* readSettings;
-    const { firstHome, folder } = yield* look(current, input);
-    const accounts = yield* claudeAccounts(current);
-    // A repeated call finds the account that the first one saved, and completes it.
-    const saved = yield* Effect.findFirst(accounts, (account) =>
-      onDisk(() => ClaudeFolder.assertUnusedFolder(folder, [account])).pipe(
-        Effect.as(false),
-        Effect.catchIf(
-          (error) => error.reason === "folder-in-use",
-          () => Effect.succeed(true),
-        ),
-      ),
-    );
-    if (Option.isSome(saved)) {
-      const { instanceId, name } = saved.value;
-      const group = groupOf(current, instanceId);
-      if (group === undefined || group.id !== groupOf(current, input.with)?.id)
-        return yield* accountError("folder-in-use", name);
-      yield* shareNow(current, instanceId);
-      return { instanceId, folder: folder.shown };
-    }
-    // The links come before the instance: Claude Code makes real folders in their place when it
-    // starts or signs in, and T3 Code starts it as soon as the instance is saved.
-    yield* onDisk(() => ClaudeFolder.shareAccountParts(firstHome, folder.path));
-    const newGroupId = yield* random.uuidV4();
-    let instanceId = DEFAULT_CLAUDE;
-    yield* save(
-      Effect.fnUntraced(function* (latest) {
-        const present = yield* look(latest, input);
-        const used = yield* claudeAccounts(latest);
-        yield* onDisk(() => ClaudeFolder.assertUnusedFolder(present.folder, used));
-        instanceId = freeInstanceId(latest, input.name);
-        const withInstance: ServerSettings = {
-          ...latest,
-          providerInstances: {
-            ...latest.providerInstances,
-            [instanceId]: accountLike(present.first, input.name, folder.shown),
-          },
-          projectSettingsOverrides: offWhereFirstIsOff(
-            latest.projectSettingsOverrides,
-            present.firstId,
-            instanceId,
-          ),
-        };
-        const started =
-          groupOf(latest, input.with) === undefined
-            ? editAccountGroups(withInstance, { type: "start", instanceId: input.with }, newGroupId)
-            : latest.instanceRollover.groups;
-        const grouped: ServerSettings = {
-          ...withInstance,
-          instanceRollover: { ...latest.instanceRollover, groups: started ?? [] },
-        };
-        const group = groupOf(grouped, input.with);
-        const groups =
-          group && editAccountGroups(grouped, { type: "place", instanceId, group: group.id }, "");
-        if (groups === undefined) return yield* accountError("unknown-account", input.with);
-        return { ...grouped, instanceRollover: { ...grouped.instanceRollover, groups } };
-      }),
-    );
-    return { instanceId, folder: folder.shown };
-  }, folders.withPermits(1));
-
-  /** Shares what `instanceId` lacks. Its instance reads its folder only when it is created. */
-  const shareNow = Effect.fnUntraced(function* (
+  /** Makes the links that `instanceId` lacks, in the settings lock. `renew` belongs after it. */
+  const link = Effect.fnUntraced(function* (
     current: ServerSettings,
     instanceId: ProviderInstanceId,
   ) {
@@ -389,14 +344,96 @@ const make = Effect.gen(function* () {
       return yield* accountError("unknown-account", instanceId);
     if (instance.driver !== CLAUDE) return yield* accountError("claude-only");
     if (firstId === instanceId) return;
-    const [from, to] = [yield* claudeHome(first), yield* claudeHome(instance)];
-    const linked = yield* onDisk(() => ClaudeFolder.shareAccountParts(from, to));
-    if (linked.length > 0) yield* mutator.rebuild([instanceId]);
+    const [from, to] = [yield* firstHomeOf(current, first, firstId), yield* claudeHome(instance)];
+    yield* onDisk(() =>
+      ClaudeFolder.shareAccountParts(from, to, () => void outdated.add(instanceId)),
+    );
   });
 
-  const share: Accounts["Service"]["share"] = Effect.fn("Accounts.share")(function* (instanceId) {
-    yield* shareNow(yield* readSettings, instanceId);
-  }, folders.withPermits(1));
+  /** Creates the instance again when it got a link, until that worked once. */
+  const renew = (instanceId: ProviderInstanceId) =>
+    Effect.suspend(() =>
+      outdated.has(instanceId) ? mutator.rebuild([instanceId]) : Effect.void,
+    ).pipe(
+      Effect.tap(() => Effect.sync(() => outdated.delete(instanceId))),
+      Effect.catchCause((cause) =>
+        Effect.logError("An account could not be created again", cause).pipe(
+          Effect.andThen(Effect.fail(accountError("failed", NOT_RENEWED))),
+        ),
+      ),
+    );
+
+  /** Runs `step`, then `renew`, also after a failure of `step`, which stays the answer. */
+  const thenRenew = Effect.fnUntraced(function* (
+    step: Effect.Effect<unknown, AccountError>,
+    instanceIdOf: () => ProviderInstanceId,
+  ) {
+    const result = yield* Effect.result(step);
+    const renewed = yield* Effect.result(renew(instanceIdOf()));
+    yield* Effect.fromResult(result);
+    yield* Effect.fromResult(renewed);
+  }, Effect.uninterruptible);
+
+  const add: Accounts["Service"]["add"] = Effect.fn("Accounts.add")(function* (input) {
+    const newGroupId = yield* random.uuidV4();
+    let added = { instanceId: DEFAULT_CLAUDE, folder: "" };
+    const addNow = Effect.fnUntraced(function* (latest: ServerSettings) {
+      const { firstId, first, firstHome, folder } = yield* look(latest, input);
+      const accounts = yield* claudeAccounts(latest);
+      const present = yield* onDisk(() => ClaudeFolder.accountOfFolder(folder, accounts));
+      if (present !== undefined) {
+        // A repeated call finds the account that the first one saved, and completes it.
+        const { instanceId, name } = present;
+        const group = groupOf(latest, instanceId);
+        if (group === undefined || group.id !== groupOf(latest, input.with)?.id)
+          return yield* accountError("folder-in-use", name);
+        added = { instanceId, folder: folder.shown };
+        yield* link(latest, instanceId);
+        return latest;
+      }
+      const instanceId = freeInstanceId(latest, input.name);
+      const withInstance: ServerSettings = {
+        ...latest,
+        providerInstances: {
+          ...latest.providerInstances,
+          [instanceId]: accountLike(first, input.name, folder.shown),
+        },
+        projectSettingsOverrides: offWhereFirstIsOff(
+          latest.projectSettingsOverrides,
+          firstId,
+          instanceId,
+        ),
+      };
+      const started =
+        groupOf(latest, input.with) === undefined
+          ? editAccountGroups(withInstance, { type: "start", instanceId: input.with }, newGroupId)
+          : latest.instanceRollover.groups;
+      const grouped: ServerSettings = {
+        ...withInstance,
+        instanceRollover: { ...latest.instanceRollover, groups: started ?? [] },
+      };
+      const group = groupOf(grouped, input.with);
+      const groups =
+        group && editAccountGroups(grouped, { type: "place", instanceId, group: group.id }, "");
+      if (groups === undefined) return yield* accountError("unknown-account", input.with);
+      // The links come before the instance: Claude Code makes real folders in their place when it
+      // starts or signs in, and T3 Code starts it as soon as the instance is saved.
+      yield* onDisk(() => ClaudeFolder.shareAccountParts(firstHome, folder.path));
+      added = { instanceId, folder: folder.shown };
+      return { ...grouped, instanceRollover: { ...grouped.instanceRollover, groups } };
+    });
+    yield* thenRenew(save(addNow), () => added.instanceId);
+    return added;
+  });
+
+  const share: Accounts["Service"]["share"] = Effect.fn("Accounts.share")((instanceId) =>
+    thenRenew(
+      settings
+        .withSettingsSnapshot((current) => link(current, instanceId))
+        .pipe(Effect.mapError(toAccountError)),
+      () => instanceId,
+    ),
+  );
 
   const sharing = Effect.gen(function* () {
     if (platform === "win32") return [];
@@ -412,10 +449,17 @@ const make = Effect.gen(function* () {
           claudeHome(instanceOf(current, first)!),
           claudeHome(instanceOf(current, instanceId)!),
         ]);
+        const parts = yield* Effect.result(onDisk(() => ClaudeFolder.accountParts(from, to)));
+        const failed = Result.isFailure(parts)
+          ? parts.failure.message
+          : outdated.has(instanceId)
+            ? NOT_RENEWED
+            : undefined;
         return {
           instanceId,
           firstName: nameOf(current, first),
-          parts: yield* onDisk(() => ClaudeFolder.accountParts(from, to)),
+          parts: Result.isSuccess(parts) ? parts.success : [],
+          ...(failed === undefined ? {} : { failed }),
         };
       }),
     );
@@ -423,18 +467,10 @@ const make = Effect.gen(function* () {
 
   const edit: Accounts["Service"]["edit"] = Effect.fn("Accounts.edit")(function* (change) {
     const newGroupId = yield* random.uuidV4();
-    // The built-in accounts have no settings entry, so their driver comes from the registry.
-    const driver =
-      change.type === "rename"
-        ? (yield* registry.getProviders).find(
-            (provider) => provider.instanceId === change.instanceId,
-          )?.driver
-        : undefined;
     yield* save((current) => {
       if (change.type === "rename") {
         const instance =
-          current.providerInstances[change.instanceId] ??
-          (driver === undefined ? undefined : { driver });
+          current.providerInstances[change.instanceId] ?? builtInInstance(change.instanceId);
         return instance === undefined
           ? Effect.fail(accountError("unknown-account", change.instanceId))
           : Effect.succeed({
