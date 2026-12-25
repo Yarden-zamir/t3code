@@ -217,6 +217,7 @@
     "./turnFoldReplies": "./src/turnFoldReplies.ts",
     "./webPush": "./src/webPush.ts",
     "./fcmPush": "./src/fcmPush.ts",
+    "./forkAccounts": "./src/forkAccounts.ts",
     "./forkPairingLink": "./src/forkPairingLink.ts",
     "./forkPaletteQuery": "./src/forkPaletteQuery.ts",
     "./forkPublishedThemeRegistry": "./src/forkPublishedThemeRegistry.ts",

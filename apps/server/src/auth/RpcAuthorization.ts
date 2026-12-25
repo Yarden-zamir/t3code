@@ -43,7 +43,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Layer from "effect/Layer";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
-import { FORK_RPC_READ_SCOPES } from "@t3tools/contracts/forkRpc";
+import { FORK_RPC_READ_SCOPES, isAccountsWrite } from "@t3tools/contracts/forkRpc";
 import { isProviderSignOutPrompt } from "../orchestration-v2/CommandPolicy.ts";
 
 type WsRpcMethod = RpcGroup.Rpcs<typeof WsRpcGroup>["_tag"];
@@ -370,6 +370,7 @@ const requiredScopesForRpcCall = (
   if (method === WS_METHODS.threadRecreateWorktree) {
     return [AuthSourceControlWriteScope, AuthOrchestrationOperateScope];
   }
+  if (isAccountsWrite(method)) return [AuthProvidersManageScope, AuthSettingsWriteScope];
   if (method === WS_METHODS.serverUpdateSettings) return requiredScopesForSettingsUpdate(payload);
   // These send the credential they are given to a URL the caller names, as a saved setting would.
   if (

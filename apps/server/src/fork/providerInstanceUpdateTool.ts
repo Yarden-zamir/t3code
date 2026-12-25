@@ -27,6 +27,7 @@ import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecuto
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as Settings from "../serverSettings.ts";
+import { registerAccounts } from "./accounts/accountsTool.ts";
 
 const IMAGE_FILE_TYPES = {
   svg: "image/svg+xml",
@@ -164,7 +165,11 @@ export const providerInstanceUpdateHandlers = McpToolAccess.toLayer(ProviderInst
   t3_provider_instance_update: updateHandler,
 });
 
+/** The tools for provider instances: how one looks, and the accounts with their groups. */
 export const registerProviderInstanceUpdate = (register: typeof toolkitRegistration) =>
-  register(ProviderInstanceUpdateToolkit, providerInstanceUpdateHandlers).pipe(
-    Layer.provide(ThreadCommandExecutor.layer),
+  Layer.merge(
+    register(ProviderInstanceUpdateToolkit, providerInstanceUpdateHandlers).pipe(
+      Layer.provide(ThreadCommandExecutor.layer),
+    ),
+    registerAccounts(register),
   );

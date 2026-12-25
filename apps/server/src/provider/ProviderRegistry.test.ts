@@ -465,6 +465,7 @@ function makeMutableServerSettingsService(
           yield* PubSub.publish(changes, next);
           return next;
         }),
+      updateWith: () => Effect.die("Unexpected settings update"),
       updateProjectMcpServer: () => Effect.die("Unexpected MCP server update"),
       updateProjectSettingsOverrides: () => Effect.die("Unexpected project settings update"),
       withSettingsSnapshot: (use) => Ref.get(settingsRef).pipe(Effect.flatMap(use)),
@@ -2507,18 +2508,14 @@ it.layer(
           h.registry.runtimeModeLimits({ instanceId: id, scanCwd: "/workspace" });
         assert.deepEqual(yield* limitsOf(h.first.instance.instanceId), []);
         assert.deepEqual(yield* limitsOf(ProviderInstanceId.make("removed")), []);
+        const auto = { mode: "auto", reason: "project-settings" } as const;
         yield* Ref.set(h.instances, [
           {
             ...h.first.instance,
-            runtimeModeLimitsForCwd: (cwd) =>
-              Effect.succeed(
-                cwd === "/workspace" ? [{ mode: "auto", reason: "project-settings" }] : [],
-              ),
+            runtimeModeLimitsForCwd: (cwd) => Effect.succeed(cwd === "/workspace" ? [auto] : []),
           },
         ]);
-        assert.deepEqual(yield* limitsOf(h.first.instance.instanceId), [
-          { mode: "auto", reason: "project-settings" },
-        ]);
+        assert.deepEqual(yield* limitsOf(h.first.instance.instanceId), [auto]);
       }),
     );
 

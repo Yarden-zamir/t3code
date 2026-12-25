@@ -61,9 +61,7 @@ import {
   deriveLegacyProjectOverrides,
   fallbackTextGenerationModelSelection,
   isModelSelectionProviderEnabled,
-  resolveBackgroundNetworkKindPatch,
 } from "@t3tools/shared/serverSettings";
-import { BLOCK_EVERY_BACKGROUND_CONTACT } from "@t3tools/contracts/forkSettings";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
 import { secretProviderDefinitions } from "./secrets/secretProviderDefinitions.ts";
@@ -90,6 +88,7 @@ import {
 } from "./settingsSecrets.ts";
 import { moveLegacySidebarTabSettings } from "./fork/sidebarTabsSettings.ts";
 import { withoutUnreadableFileRetention } from "./fork/unreadableFileRetention.ts";
+import * as ForkSettingsWrites from "./fork/forkSettingsWrites.ts";
 import { withoutRolloverInstance } from "@t3tools/contracts/forkInstanceRollover";
 
 export {
@@ -424,6 +423,11 @@ export class ServerSettingsService extends Context.Service<
       patch?: ServerSettingsPatch,
     ) => Effect.Effect<ServerSettings, ServerSettingsError>;
 
+    /** Fork: a change decided on the stored settings of that moment, under the write lock. */
+    readonly updateWith: (
+      update: (current: ServerSettings) => Effect.Effect<ServerSettings, ServerSettingsError>,
+    ) => Effect.Effect<ServerSettings, ServerSettingsError>;
+
     /** One MCP server in a project's overrides, set on the latest settings so no other change is lost. */
     readonly updateProjectMcpServer: (
       projectId: ProjectId,
@@ -460,11 +464,7 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
 ) {
   const { automaticGitFetchInterval, providerHealthRefreshInterval, ...overridesForMerge } =
     overrides;
-  // Fork: tests run with background network contact allowed, as upstream; guard tests opt in.
-  const merged = deepMerge(
-    { ...DEFAULT_SERVER_SETTINGS, blockBackgroundNetwork: false },
-    overridesForMerge,
-  );
+  const merged = deepMerge(ForkSettingsWrites.TEST_DEFAULTS, overridesForMerge);
   const initialSettings = yield* normalizeServerSettings({
     ...merged,
     ...(automaticGitFetchInterval !== undefined
@@ -514,6 +514,7 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
           return applyProviderInstanceMutation(patched, mutation);
         }),
       ),
+    updateWith: updateTestSettings,
     updateProjectMcpServer: (projectId, name, server) =>
       updateTestSettings((currentSettings) =>
         Effect.succeed(setProjectMcpServer(currentSettings, projectId, name, server)),
@@ -865,10 +866,7 @@ const unreadableSettings = (
   sidebarAutoSettleOnMerge: false,
   promptSuggestionsEnabled: false,
   telemetryTier: "off",
-  ...BLOCK_EVERY_BACKGROUND_CONTACT,
-  // Fork: history retention deletes output, so it waits for a readable choice.
-  toolOutputTruncateAfterDays: null,
-  toolOutputClearAfterDays: null,
+  ...ForkSettingsWrites.UNREADABLE_SETTINGS,
 });
 
 /**
@@ -2041,13 +2039,7 @@ const make = Effect.gen(function* () {
         patch,
         (current) =>
           ensureSecretProviderWritesAllowed(patch, settingsPath).pipe(
-            Effect.as(
-              applyServerSettingsPatch(
-                current,
-                // Fork: one background network kind against the main switch a lock enforces.
-                resolveBackgroundNetworkKindPatch(patch, current, managed.applyLocks(current)),
-              ),
-            ),
+            Effect.as(ForkSettingsWrites.applyPatch(current, patch, managed.applyLocks)),
           ),
         guard,
       ),
@@ -2060,6 +2052,7 @@ const make = Effect.gen(function* () {
           return applyProviderInstanceMutation(patched, mutation);
         }),
       ),
+    updateWith: (update) => updateAndPersistSettings({}, update),
     updateProjectMcpServer: (projectId, name, server) =>
       updateAndPersistSettings({}, (current) =>
         Effect.succeed(setProjectMcpServer(current, projectId, name, server)),

@@ -9,6 +9,7 @@ import {
   AuthAccessReadScope,
   AuthEnvironmentMaintainScope,
   AuthOrchestrationReadScope,
+  AuthProvidersManageScope,
   AuthSettingsWriteScope,
   AuthSourceControlWriteScope,
   AuthTerminalOperateScope,
@@ -26,6 +27,15 @@ import {
   ForkReleaseList,
   ForkUpstreamPending,
 } from "./forkChangelog.ts";
+import {
+  AccountAdded,
+  AccountEdit,
+  AccountError,
+  AccountInput,
+  AccountPlan,
+  AccountSharing,
+  AddAccountInput,
+} from "./forkInstanceRollover.ts";
 import { ForkLocalListenerList } from "./forkPreview.ts";
 import {
   ForkMoveTerminalToThreadError,
@@ -107,6 +117,13 @@ export const FORK_WS_METHODS = {
   // Fork: history retention dry runs and runs (ForkToolOutputRetention.ts)
   storageRetentionPreview: "storageRetention.preview",
   storageRetentionRun: "storageRetention.run",
+
+  // Fork: the accounts of a provider and their groups (forkInstanceRollover.ts)
+  accountsSharing: "accounts.sharing",
+  accountsInspect: "accounts.inspect",
+  accountsAdd: "accounts.add",
+  accountsShare: "accounts.share",
+  accountsEdit: "accounts.edit",
 } as const;
 
 const forkChangelogError = Schema.Union([ForkChangelogError, EnvironmentAuthorizationError]);
@@ -256,6 +273,35 @@ const WsStorageRetentionRunRpc = Rpc.make(FORK_WS_METHODS.storageRetentionRun, {
   error: Schema.Union([StorageRetentionError, EnvironmentAuthorizationError]),
 });
 
+const accountsError = Schema.Union([AccountError, EnvironmentAuthorizationError]);
+const WsAccountsSharingRpc = Rpc.make(FORK_WS_METHODS.accountsSharing, {
+  payload: Schema.Struct({}),
+  success: Schema.Array(AccountSharing),
+  error: accountsError,
+});
+/** Fork: looks only. It can ask Claude Code who a folder is signed in as. */
+const WsAccountsInspectRpc = Rpc.make(FORK_WS_METHODS.accountsInspect, {
+  payload: AddAccountInput,
+  success: AccountPlan,
+  error: accountsError,
+});
+const WsAccountsAddRpc = Rpc.make(FORK_WS_METHODS.accountsAdd, {
+  payload: AddAccountInput,
+  success: AccountAdded,
+  error: accountsError,
+});
+/** Fork: makes the links that an account of a group lacks, and creates its instance again. */
+const WsAccountsShareRpc = Rpc.make(FORK_WS_METHODS.accountsShare, {
+  payload: AccountInput,
+  success: Schema.Struct({}),
+  error: accountsError,
+});
+const WsAccountsEditRpc = Rpc.make(FORK_WS_METHODS.accountsEdit, {
+  payload: AccountEdit,
+  success: Schema.Struct({}),
+  error: accountsError,
+});
+
 export const ForkWsRpcGroup = RpcGroup.make(
   WsForkChangelogListReleasesRpc,
   WsForkChangelogReleaseChangesRpc,
@@ -279,7 +325,16 @@ export const ForkWsRpcGroup = RpcGroup.make(
   WsExtensionSubscribeAttachedRpc,
   WsStorageRetentionPreviewRpc,
   WsStorageRetentionRunRpc,
+  WsAccountsSharingRpc,
+  WsAccountsInspectRpc,
+  WsAccountsAddRpc,
+  WsAccountsShareRpc,
+  WsAccountsEditRpc,
 );
+
+/** Accounts are provider instances and their groups are a setting, so a write needs both scopes. */
+export const isAccountsWrite = (method: string): boolean =>
+  method.startsWith("accounts.") && method !== FORK_WS_METHODS.accountsSharing;
 
 /** The fork part of `CLIENT_GUARDED_RPC_SCOPES`. */
 export const FORK_CLIENT_GUARDED_RPC_SCOPES = {
@@ -297,6 +352,11 @@ export const FORK_CLIENT_GUARDED_RPC_SCOPES = {
   [FORK_WS_METHODS.extensionUpdateSettings]: AuthSettingsWriteScope,
   // Fork: rewrites stored tool output, as Delete now (`server.runStorageCleanup`) does.
   [FORK_WS_METHODS.storageRetentionRun]: AuthSettingsWriteScope,
+  // Fork: as a change of provider instances. See `isAccountsWrite` for the second scope.
+  [FORK_WS_METHODS.accountsInspect]: AuthProvidersManageScope,
+  [FORK_WS_METHODS.accountsAdd]: AuthProvidersManageScope,
+  [FORK_WS_METHODS.accountsShare]: AuthProvidersManageScope,
+  [FORK_WS_METHODS.accountsEdit]: AuthProvidersManageScope,
 } as const;
 
 /** The fork RPCs that the server's `RPC_REQUIRED_SCOPES` adds to `CLIENT_GUARDED_RPC_SCOPES`. */
@@ -325,4 +385,6 @@ export const FORK_RPC_READ_SCOPES = {
   [FORK_WS_METHODS.extensionSubscribeAttached]: AuthAccessReadScope,
   // Fork: counts only, the same data class as the storage cleanup report.
   [FORK_WS_METHODS.storageRetentionPreview]: AuthOrchestrationReadScope,
+  // Fork: names of accounts and which files they share, no content.
+  [FORK_WS_METHODS.accountsSharing]: AuthOrchestrationReadScope,
 } as const;
