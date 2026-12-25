@@ -13,7 +13,7 @@ import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
   defaultInstanceIdForDriver,
-  type ProviderDriverKind,
+  ProviderDriverKind,
   type ProviderInstanceId,
 } from "@t3tools/contracts/providerInstance";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
@@ -23,11 +23,12 @@ import {
   type AccountState,
   accountState,
   hasRoom,
-  isListedAccount,
+  ungroupedAccounts,
 } from "@t3tools/shared/forkAccounts";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import * as Effect from "effect/Effect";
 import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { type Msg, msg } from "gt-i18n";
 
 import type * as EnvironmentRegistry from "../connection/registry.ts";
@@ -38,6 +39,7 @@ import {
 import { ACCOUNTS_COPY as COPY } from "./accountsCopy.ts";
 
 type Text = string | Msg;
+const CLAUDE = ProviderDriverKind.make("claudeAgent");
 type AccountSettings = Pick<
   ServerSettings,
   "instanceRollover" | "providerInstances" | "defaultModelSelection" | "fallbackModelSelection"
@@ -274,7 +276,9 @@ export function accountsView(input: {
             ? msg("New threads start here, so sign in first")
             : msg("Not used until you sign in");
         case "unknown-sign-in":
-          return msg("No thread goes on here by itself");
+          return starts
+            ? msg("New threads start here now")
+            : msg("No thread goes on here by itself");
         case "checking":
           return msg("T3 Code asks the provider");
         case "not-installed":
@@ -285,13 +289,6 @@ export function accountsView(input: {
       }
     };
     const canAuthenticate = provider?.setup?.canAuthenticate === true;
-    const shareable =
-      problem?.repairable === true ||
-      sharing.some(
-        (entry) =>
-          entry.instanceId === instanceId &&
-          entry.parts.some((part) => part.state === "free" || part.state === "own"),
-      );
     const place = (position: number): AccountEdit | undefined =>
       group === null ? undefined : { type: "place", instanceId, group, position };
     const action = (
@@ -337,7 +334,8 @@ export function accountsView(input: {
           type: "leave",
           instanceId,
         }),
-        ...action(shareable, "share", COPY.shareAgain),
+        // In every state: it is also the way back for an account that did not start again.
+        ...action(position > 0 && driver === CLAUDE, "share", COPY.shareAgain),
         ...action(true, "rename", msg("Rename…")),
         ...action(true, "settings", msg("Open its settings")),
         ...action(
@@ -352,7 +350,6 @@ export function accountsView(input: {
     };
   };
 
-  const grouped = new Set(stored.flatMap(({ instanceIds }) => instanceIds));
   return {
     groups: stored.map(({ id, name, driver, instanceIds }) => {
       const rows = instanceIds.map((instanceId) => row(instanceId, driver, instanceIds, id));
@@ -366,11 +363,8 @@ export function accountsView(input: {
         ),
       };
     }),
-    ungrouped: providers.flatMap((provider) =>
-      !grouped.has(provider.instanceId) &&
-      isListedAccount(provider, Object.hasOwn(settings.providerInstances, provider.instanceId))
-        ? [row(provider.instanceId, provider.driver, [provider.instanceId], null)]
-        : [],
+    ungrouped: ungroupedAccounts(settings, providers).map(([instanceId, driver]) =>
+      row(instanceId, driver, [instanceId], null),
     ),
   };
 }
@@ -399,6 +393,12 @@ export function createAccountsAtoms<R, ER>(
     refreshTrigger: ({ environmentId }) => inputs(environmentId),
   });
 
+  // Also after a failure, which can leave some links.
+  const readSharing = (
+    { environmentId }: { readonly environmentId: EnvironmentId },
+    registry: AtomRegistry.AtomRegistry,
+  ) => Effect.sync(() => registry.refresh(sharing({ environmentId, input: {} })));
+
   return {
     accountsSharing: sharing,
     inspectAccount: createEnvironmentRpcCommand(runtime, {
@@ -408,12 +408,12 @@ export function createAccountsAtoms<R, ER>(
     addAccount: createEnvironmentRpcCommand(runtime, {
       label: "fork:accounts:add",
       tag: WS_METHODS.accountsAdd,
+      onSettled: readSharing,
     }),
     shareAccount: createEnvironmentRpcCommand(runtime, {
       label: "fork:accounts:share",
       tag: WS_METHODS.accountsShare,
-      onSuccess: ({ environmentId }, registry) =>
-        Effect.sync(() => registry.refresh(sharing({ environmentId, input: {} }))),
+      onSettled: readSharing,
     }),
     editAccounts: createEnvironmentRpcCommand(runtime, {
       label: "fork:accounts:edit",

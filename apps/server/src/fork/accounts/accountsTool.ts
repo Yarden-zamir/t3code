@@ -12,16 +12,14 @@ import {
   defaultInstanceIdForDriver,
   ProviderInstanceId,
 } from "@t3tools/contracts/providerInstance";
-import { accountState, isListedAccount } from "@t3tools/shared/forkAccounts";
+import { accountState, ungroupedAccounts } from "@t3tools/shared/forkAccounts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Tool from "effect/ai/Tool";
-import * as Toolkit from "effect/ai/Toolkit";
 
 import * as Environment from "../../environment/ServerEnvironment.ts";
 import * as McpClientInput from "../../mcp/McpClientInput.ts";
-import type { toolkitRegistration } from "../../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../../mcp/McpInvocationContext.ts";
 import * as McpToolAccess from "../../mcp/McpToolAccess.ts";
 import * as ThreadManagementService from "../../orchestration-v2/ThreadManagementService.ts";
@@ -40,7 +38,7 @@ const Account = Schema.Struct({
   sharingFailed: Schema.optionalKey(Schema.String),
 });
 
-const AccountsTool = Tool.make("t3_accounts", {
+export const AccountsTool = Tool.make("t3_accounts", {
   failure: OrchestratorMcpFailure,
   failureMode: "return",
   description:
@@ -112,28 +110,22 @@ const read = Effect.gen(function* () {
     );
     return {
       instanceId,
-      name: provider?.displayName ?? instanceId,
+      name:
+        provider?.displayName ?? settings.providerInstances[instanceId]?.displayName ?? instanceId,
       state: state.kind,
       ...(state.kind === "full" && state.until !== undefined ? { until: state.until } : {}),
       ...(notShared === undefined || notShared.length === 0 ? {} : { notShared }),
       ...(shared?.failed === undefined ? {} : { sharingFailed: shared.failed }),
     };
   };
-  const groups = instanceRolloverGroups(settings);
-  const grouped = new Set(groups.flatMap(({ instanceIds }) => instanceIds));
   return {
     switching: settings.instanceRollover.enabled,
-    groups: groups.map(({ id, name, instanceIds }) => ({
+    groups: instanceRolloverGroups(settings).map(({ id, name, instanceIds }) => ({
       groupId: id,
       name,
       accounts: instanceIds.map(account),
     })),
-    ungrouped: providers.flatMap((provider) =>
-      !grouped.has(provider.instanceId) &&
-      isListedAccount(provider, Object.hasOwn(settings.providerInstances, provider.instanceId))
-        ? [account(provider.instanceId)]
-        : [],
-    ),
+    ungrouped: ungroupedAccounts(settings, providers).map(([instanceId]) => account(instanceId)),
   };
 });
 
@@ -240,14 +232,8 @@ const change = Effect.fn("AccountsTool.change")(function* <E, R>(
   return yield* readAfter;
 });
 
-export const AccountsToolkit = Toolkit.make(AccountsTool);
-export const accountsHandlers = McpToolAccess.toLayer(AccountsToolkit, {
-  t3_accounts: McpToolAccess.either(
-    (input: Input) => input.action === "read",
-    McpToolAccess.reads((_input: Input) => read),
-    McpToolAccess.writesEnvironment((input: Input, check) => change(input, check)),
-  ),
-});
-
-export const registerAccounts = (register: typeof toolkitRegistration) =>
-  register(AccountsToolkit, accountsHandlers);
+export const accountsHandler = McpToolAccess.either(
+  (input: Input) => input.action === "read",
+  McpToolAccess.reads((_input: Input) => read),
+  McpToolAccess.writesEnvironment((input: Input, check) => change(input, check)),
+);

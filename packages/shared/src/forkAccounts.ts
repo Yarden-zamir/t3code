@@ -1,11 +1,22 @@
 /** Fork: whether an account can take a thread now. The same answer for clients and agents. */
+import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThreads";
+import {
+  type InstanceRolloverSettings,
+  instanceRolloverGroups,
+} from "@t3tools/contracts/forkInstanceRollover";
+import {
+  defaultInstanceIdForDriver,
+  type ProviderDriverKind,
+  type ProviderInstanceConfigMap,
+  ProviderInstanceId,
+} from "@t3tools/contracts/providerInstance";
 import { isProviderAvailable, type ServerProvider } from "@t3tools/contracts/server";
 
 import { exhaustedUsageWindow } from "./usageLimits.ts";
 
 export type AccountState =
   | { readonly kind: "ready" }
-  /** `windowId` is the limit that is used up. Without `until` the provider named no reset. */
+  /** `windowId` is the used-up limit that resets last. Without `until`, one of them names no reset. */
   | { readonly kind: "full"; readonly windowId: string; readonly until?: string }
   | { readonly kind: "signed-out" }
   /** The provider does not say whether it is signed in. */
@@ -14,6 +25,25 @@ export type AccountState =
   | { readonly kind: "not-installed" }
   | { readonly kind: "unavailable" }
   | { readonly kind: "off" };
+
+/** Asks again at each reset, because the account stays full while another limit is used up. */
+function fullState(
+  provider: ServerProvider,
+  now: number,
+  model: string | null,
+): Extract<AccountState, { readonly kind: "full" }> | undefined {
+  let full: Extract<AccountState, { readonly kind: "full" }> | undefined;
+  for (let at = now; ;) {
+    const window = exhaustedUsageWindow(provider, at, model);
+    if (window === undefined) return full;
+    const reset = Date.parse(window.resetsAt ?? "");
+    if (window.resetsAt === undefined || !(reset > at)) {
+      return { kind: "full", windowId: window.id };
+    }
+    full = { kind: "full", windowId: window.id, until: window.resetsAt };
+    at = reset;
+  }
+}
 
 /** Without a model, only the limits count that stop the whole account. */
 export function accountState(
@@ -29,16 +59,8 @@ export function accountState(
     return { kind: pending ? "checking" : "not-installed" };
   }
   if (provider.auth.status === "unauthenticated") return { kind: "signed-out" };
-  const blocking = exhaustedUsageWindow(provider, now, model);
-  if (blocking !== undefined) {
-    // Several limits can be used up. This one names the last to reset.
-    const window = exhaustedUsageWindow(provider, now, null) ?? blocking;
-    return {
-      kind: "full",
-      windowId: window.id,
-      ...(window.resetsAt === undefined ? {} : { until: window.resetsAt }),
-    };
-  }
+  const full = fullState(provider, now, model);
+  if (full !== undefined) return full;
   return { kind: provider.auth.status === "authenticated" ? "ready" : "unknown-sign-in" };
 }
 
@@ -55,9 +77,48 @@ export function hasRoom(provider: ServerProvider | undefined, model: string, now
 }
 
 /**
- * Whether the accounts page lists it without a group: a provider that one signs in to. One that is
- * off counts only when somebody set it up. A provider without any sign-in has no account.
+ * Whether the id names an account: one with its own settings entry, or the built-in one of a
+ * provider that this server has. A terminal thread runs on no account.
  */
-export const isListedAccount = (provider: ServerProvider, configured: boolean): boolean =>
-  (provider.enabled || configured) &&
-  (provider.setup?.canAuthenticate === true || provider.auth.status !== "unknown");
+export const isAccount = (
+  instanceId: ProviderInstanceId,
+  instances: ProviderInstanceConfigMap,
+  providers: ReadonlyArray<ServerProvider>,
+): boolean =>
+  instanceId !== TERMINAL_THREAD_INSTANCE_ID &&
+  (Object.hasOwn(instances, instanceId) ||
+    providers.some(
+      (provider) =>
+        provider.instanceId === instanceId &&
+        defaultInstanceIdForDriver(provider.driver) === instanceId,
+    ));
+
+/**
+ * The accounts outside every group, for the page and for agents: each with its own settings entry,
+ * and each that is on and installed. Those that are off come last.
+ */
+export function ungroupedAccounts(
+  settings: {
+    readonly instanceRollover: InstanceRolloverSettings;
+    readonly providerInstances: ProviderInstanceConfigMap;
+  },
+  providers: ReadonlyArray<ServerProvider>,
+): ReadonlyArray<readonly [ProviderInstanceId, ProviderDriverKind]> {
+  const instances = settings.providerInstances;
+  const grouped = new Set(instanceRolloverGroups(settings).flatMap((group) => group.instanceIds));
+  const accounts = new Map<ProviderInstanceId, ProviderDriverKind>();
+  const off = new Map<ProviderInstanceId, ProviderDriverKind>();
+  for (const provider of providers) {
+    const { instanceId, driver } = provider;
+    if (Object.hasOwn(instances, instanceId) || (provider.enabled && provider.installed))
+      (accountState(provider, 0).kind === "off" ? off : accounts).set(instanceId, driver);
+  }
+  // An entry whose provider has not answered yet is an account too.
+  for (const [id, { driver }] of Object.entries(instances)) {
+    const instanceId = ProviderInstanceId.make(id);
+    if (!off.has(instanceId)) accounts.set(instanceId, driver);
+  }
+  return [...accounts, ...off].filter(
+    ([instanceId]) => instanceId !== TERMINAL_THREAD_INSTANCE_ID && !grouped.has(instanceId),
+  );
+}

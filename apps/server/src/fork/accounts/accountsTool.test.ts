@@ -1,6 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThreads";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import * as Effect from "effect/Effect";
@@ -8,6 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import * as McpSchema from "effect/ai/McpSchema";
+import * as Toolkit from "effect/ai/Toolkit";
 
 import * as Environment from "../../environment/ServerEnvironment.ts";
 import * as McpClientInput from "../../mcp/McpClientInput.ts";
@@ -20,13 +22,24 @@ import * as ProviderRegistry from "../../provider/ProviderRegistry.ts";
 import * as Settings from "../../serverSettings.ts";
 import { accountError } from "./accountErrors.ts";
 import * as Accounts from "./Accounts.ts";
-import { accountsHandlers, AccountsToolkit } from "./accountsTool.ts";
+import { accountsHandler, AccountsTool } from "./accountsTool.ts";
 
+const AccountsToolkit = Toolkit.make(AccountsTool);
+const accountsHandlers = McpToolAccess.toLayer(AccountsToolkit, { t3_accounts: accountsHandler });
 const environmentId = EnvironmentId.make("environment:accounts");
 const threadId = ThreadId.make("thread:accounts");
 const claude = ProviderDriverKind.make("claudeAgent");
 const second = ProviderInstanceId.make("claudeAgent_second");
 const caller = ProviderInstanceId.make("codex");
+const kiroDriver = ProviderDriverKind.make("kiro");
+const kiro = ProviderInstanceId.make("kiro");
+const offProvider = {
+  enabled: false,
+  installed: false,
+  status: "disabled",
+  auth: { status: "unknown" },
+  models: [],
+} as unknown as ServerProvider;
 
 /** Calls the tool as a thread in `runtimeMode`; `answer` is what the person said to its request. */
 const harness = (
@@ -39,7 +52,10 @@ const harness = (
       Layer.mergeAll(
         NodeServices.layer,
         Settings.layerTest({
-          providerInstances: { [second]: { driver: claude, displayName: "Second" } },
+          providerInstances: {
+            [kiro]: { driver: kiroDriver, displayName: "Kiro", enabled: false },
+            [second]: { driver: claude, displayName: "Second" },
+          },
         }),
         Layer.succeed(McpInvocationContext.McpInvocationContext, {
           environmentId,
@@ -70,6 +86,17 @@ const harness = (
         }),
         Layer.mock(ProviderRegistry.ProviderRegistry)({
           getProviders: Effect.succeed([
+            // Set up and off, never set up and off, and the shell of the terminal threads.
+            { ...offProvider, instanceId: kiro, driver: kiroDriver, displayName: "Kiro" },
+            { ...offProvider, instanceId: caller, driver: ProviderDriverKind.make("codex") },
+            {
+              ...offProvider,
+              instanceId: TERMINAL_THREAD_INSTANCE_ID,
+              driver: ProviderDriverKind.make("terminal"),
+              enabled: true,
+              installed: true,
+              status: "ready",
+            },
             {
               instanceId: second,
               driver: claude,
@@ -148,7 +175,7 @@ it.effect("removes and signs out only after a person said yes to exactly that", 
     ]) {
       expect((yield* call(remove, answer)).result).toMatchObject({ code: "capability_denied" });
     }
-    expect(yield* accountsLeft).toEqual([second]);
+    expect(yield* accountsLeft).toEqual([kiro, second]);
     expect(signedOut).toEqual([]);
 
     yield* call(
@@ -157,7 +184,7 @@ it.effect("removes and signs out only after a person said yes to exactly that", 
     );
     expect(signedOut).toEqual([second]);
     yield* call(remove, { action: "accept", state });
-    expect(yield* accountsLeft).toEqual([]);
+    expect(yield* accountsLeft).toEqual([kiro]);
   }).pipe(Effect.provide(layer));
 });
 
@@ -176,12 +203,15 @@ it.effect("lets a thread below full access read, without addresses, and change n
     expect(result).toEqual({
       switching: false,
       groups: [],
-      ungrouped: [{ instanceId: second, name: "Second", state: "ready" }],
+      ungrouped: [
+        { instanceId: second, name: "Second", state: "ready" },
+        { instanceId: kiro, name: "Kiro", state: "off" },
+      ],
     });
     for (const action of ["add", "share", "rename", "move", "leave", "sign_out", "remove"]) {
       const params = { action, instanceId: second, name: "Other" };
       expect((yield* call(params, "can-ask")).result).toHaveProperty("code");
     }
-    expect(yield* accountsLeft).toEqual([second]);
+    expect(yield* accountsLeft).toEqual([kiro, second]);
   }).pipe(Effect.provide(layer));
 });

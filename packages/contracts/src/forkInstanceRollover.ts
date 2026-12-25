@@ -257,7 +257,7 @@ export const AccountSharing = Schema.Struct({
   instanceId: ProviderInstanceId,
   firstName: TrimmedNonEmptyString,
   parts: Schema.Array(AccountPartStatus),
-  /** Why this account could not be read or started again. The other accounts have their answer. */
+  /** Why the folder of this account could not be read. The other accounts have their answer. */
   failed: Schema.optionalKey(Schema.String),
 });
 export type AccountSharing = typeof AccountSharing.Type;

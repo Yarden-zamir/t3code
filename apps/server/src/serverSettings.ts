@@ -423,9 +423,9 @@ export class ServerSettingsService extends Context.Service<
       patch?: ServerSettingsPatch,
     ) => Effect.Effect<ServerSettings, ServerSettingsError>;
 
-    /** Fork: a change decided on the stored settings of that moment, under the write lock. */
+    /** Fork: a change of `stored`, under the write lock. `effective` holds secrets: never save it. */
     readonly updateWith: (
-      update: (current: ServerSettings) => Effect.Effect<ServerSettings, ServerSettingsError>,
+      update: ForkSettingsWrites.UpdateWith,
     ) => Effect.Effect<ServerSettings, ServerSettingsError>;
 
     /** One MCP server in a project's overrides, set on the latest settings so no other change is lost. */
@@ -514,7 +514,7 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
           return applyProviderInstanceMutation(patched, mutation);
         }),
       ),
-    updateWith: updateTestSettings,
+    updateWith: (update) => updateTestSettings((current) => update(current, current)),
     updateProjectMcpServer: (projectId, name, server) =>
       updateTestSettings((currentSettings) =>
         Effect.succeed(setProjectMcpServer(currentSettings, projectId, name, server)),
@@ -2052,7 +2052,11 @@ const make = Effect.gen(function* () {
           return applyProviderInstanceMutation(patched, mutation);
         }),
       ),
-    updateWith: (update) => updateAndPersistSettings({}, update),
+    updateWith: (update) =>
+      updateAndPersistSettings(
+        {},
+        ForkSettingsWrites.withEffective(getMaterializedSettings, update),
+      ),
     updateProjectMcpServer: (projectId, name, server) =>
       updateAndPersistSettings({}, (current) =>
         Effect.succeed(setProjectMcpServer(current, projectId, name, server)),

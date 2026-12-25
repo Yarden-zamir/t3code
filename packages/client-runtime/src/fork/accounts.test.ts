@@ -70,7 +70,7 @@ const rows = (
     sharing: options.sharing ?? [],
     start: options.starts === undefined ? null : { instanceId: id(options.starts), model: "opus" },
     now,
-    timeOf: () => "18:00",
+    timeOf: (iso) => iso.slice(11, 16),
   }).groups[0]!.rows.map((row) => [row.name, mSource(row.status), mSource(row.hint)].join(" | "));
 
 describe("the accounts page", () => {
@@ -110,6 +110,29 @@ describe("the accounts page", () => {
     expect(rows([opusOut, provider("second")], { starts: "first" })).toEqual([
       "FIRST | Full until 18:00 | Its limit for opus is used up",
       "SECOND | Ready | Takes new threads while FIRST is full",
+    ]);
+    // It stays full until the last of them resets, and nobody knows when while one names no time.
+    const session = {
+      id: "five_hour",
+      kind: "session",
+      label: "Session",
+      usedPercent: 100,
+    } as const;
+    const both = (resetsAt?: string) => ({
+      ...opusOut,
+      usageLimits: {
+        checkedAt: until,
+        windows: [
+          { ...session, resetsAt: until },
+          { ...opus, ...(resetsAt === undefined ? {} : { resetsAt }) },
+        ],
+      },
+    });
+    expect(rows([both("2026-01-01T21:30:00.000Z")], { starts: "first" })).toEqual([
+      "FIRST | Full until 21:30 | New threads start here and wait",
+    ]);
+    expect(rows([both()], { starts: "first" })).toEqual([
+      "FIRST | Full | New threads start here and wait",
     ]);
   });
 

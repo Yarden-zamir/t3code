@@ -10,6 +10,7 @@ import {
   InstanceRolloverGroupId,
 } from "@t3tools/contracts/forkInstanceRollover";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { SecretProviderId } from "@t3tools/contracts/secretReference";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type { ServerSettings as ServerSettingsValue } from "@t3tools/contracts/settings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -17,6 +18,10 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 
+import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
+import * as ServerConfig from "../../config.ts";
+import * as SqlitePersistence from "../../persistence/Sqlite.ts";
+import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import * as ProviderInstanceRegistryMutator from "../../provider/ProviderInstanceRegistryMutator.ts";
 import * as ProviderRegistry from "../../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../../serverSettings.ts";
@@ -63,8 +68,8 @@ const setup = Effect.gen(function* () {
   );
   yield* fs.chmod(binary, 0o755);
   const rebuilt: Array<ProviderInstanceId> = [];
-  /** What a test bends: a read that is older than the stored settings, and a failed rebuild. */
-  const host: { readSettings?: ServerSettingsValue; failRebuild?: boolean } = {};
+  /** What a test bends: a read that is older than the stored settings. */
+  const host: { readSettings?: ServerSettingsValue } = {};
   const layerSettings = Layer.effect(
     ServerSettings.ServerSettingsService,
     Effect.map(ServerSettings.ServerSettingsService, (service) => ({
@@ -74,52 +79,62 @@ const setup = Effect.gen(function* () {
       ),
     })),
   );
-  const layer = Accounts.layer.pipe(
-    Layer.provideMerge(layerSettings),
-    Layer.provide(
-      ServerSettings.layerTest({
-        providerInstances: {
-          [first]: {
-            driver: claude,
-            displayName: "First",
-            environment: [
-              { name: "DISABLE_TELEMETRY", value: "1", sensitive: false },
-              { name: "ANTHROPIC_API_KEY", value: "a", sensitive: false },
-              { name: "OTHER", value: "b", sensitive: true },
-            ],
-            config: { binaryPath: binary, launchArgs: "--chrome" },
-          },
-          [work]: { driver: claude, displayName: "Work", config: { homePath: "~/.claude_work" } },
-          [codex]: { driver: codexDriver },
-        },
-      }),
-    ),
-    Layer.provide(
-      Layer.mergeAll(
-        // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- the service reads only the list; everything else here is real
-        Layer.mock(ProviderRegistry.ProviderRegistry)({
-          getProviders: Effect.succeed([
-            provider(first, "first@example.com"),
-            provider(work, "Second@example.com"),
-            provider(codex),
-          ]),
-        }),
-        Layer.succeed(ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator, {
-          reconcile: () => Effect.void,
-          reloadSecrets: () => Effect.void,
-          applySecret: () => Effect.succeed([]),
-          rebuild: (ids) =>
-            host.failRebuild === true
-              ? Effect.die("rebuild failed")
-              : Effect.sync(() => void rebuilt.push(...ids)),
-        }),
-        NodeCrypto.layerSecureRandom,
-        Layer.succeed(HostProcess.HomeDirectory, home),
-        Layer.succeed(HostProcess.Environment, { PATH: "/usr/bin:/bin" }),
+  const layerWith = <E, R>(stored: Layer.Layer<ServerSettings.ServerSettingsService, E, R>) =>
+    Accounts.layer.pipe(
+      Layer.provideMerge(layerSettings),
+      Layer.provide(stored),
+      Layer.provide(
+        Layer.mergeAll(
+          // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- the service reads only the list; everything else here is real
+          Layer.mock(ProviderRegistry.ProviderRegistry)({
+            getProviders: Effect.succeed([
+              provider(first, "first@example.com"),
+              provider(work, "Second@example.com"),
+              provider(codex),
+            ]),
+          }),
+          Layer.succeed(ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator, {
+            reconcile: () => Effect.void,
+            reloadSecrets: () => Effect.void,
+            applySecret: () => Effect.succeed([]),
+            rebuild: (ids) => Effect.sync(() => void rebuilt.push(...ids)),
+          }),
+          NodeCrypto.layerSecureRandom,
+          Layer.succeed(HostProcess.HomeDirectory, home),
+          Layer.succeed(HostProcess.Environment, { PATH: "/usr/bin:/bin" }),
+        ),
       ),
+    );
+  const layer = layerWith(
+    ServerSettings.layerTest({
+      providerInstances: {
+        [first]: {
+          driver: claude,
+          displayName: "First",
+          environment: [
+            { name: "DISABLE_TELEMETRY", value: "1", sensitive: false },
+            { name: "ANTHROPIC_API_KEY", value: "a", sensitive: false },
+            { name: "OTHER", value: "b", sensitive: true },
+          ],
+          config: { binaryPath: binary, launchArgs: "--chrome" },
+        },
+        [work]: { driver: claude, displayName: "Work", config: { homePath: "~/.claude_work" } },
+        [codex]: { driver: codexDriver },
+      },
+    }),
+  );
+  /** Settings in a real file, with the sensitive values beside it. */
+  const layerInFiles = layerWith(
+    ServerSettings.layer.pipe(
+      Layer.provide(ServerSecretStore.layer),
+      Layer.provide(ManagedPolicy.layerTest()),
+      Layer.provide(SqlitePersistence.layerMemory),
+      Layer.provideMerge(ServerConfig.layerTest(root, NodePath.join(root, "t3"))),
+      Layer.provide(NodeCrypto.layer),
+      Layer.fresh,
     ),
   );
-  return { home, at, write, read, layer, rebuilt, host };
+  return { home, root, at, write, read, layer, layerInFiles, rebuilt, host };
 });
 
 const settingsNow = Effect.flatMap(
@@ -381,7 +396,66 @@ it.layer(NodeServices.layer)("accounts", (it) => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("shares again with an account in use, and creates its instance again once", () =>
+  it.effect(
+    "finds the folder that a sensitive variable names, and keeps its value out of the file",
+    () =>
+      Effect.gen(function* () {
+        const { at, root, layerInFiles, write, read } = yield* setup;
+        yield* write("vault/projects/app/vault.jsonl", "vault conversation");
+        yield* Effect.gen(function* () {
+          const accounts = yield* Accounts.Accounts;
+          const settings = yield* ServerSettings.ServerSettingsService;
+          const variable = { name: "CLAUDE_CONFIG_DIR", value: at("vault"), sensitive: true };
+          yield* settings.updateProviderInstance({
+            operation: "upsert",
+            instanceId: first,
+            instance: { driver: claude, displayName: "First", environment: [variable] },
+          });
+          const input = { with: first, name: "Second" };
+          const plan = yield* accounts.inspect(input);
+          expect(plan.parts.map(({ part }) => part)).toEqual(["projects"]);
+          const { instanceId } = yield* accounts.add(input);
+          expect(yield* read(".claude_second/projects/app/vault.jsonl")).toBe("vault conversation");
+          expect((yield* accounts.sharing)[0]).toMatchObject({
+            instanceId,
+            parts: plan.parts.map(({ part }) => ({ part, state: "shared" })),
+          });
+          const files = NodeFS.readdirSync(root, { recursive: true, encoding: "utf8" });
+          const stored = files.filter(
+            (file) => NodePath.basename(file) === "settings.json" && file.startsWith("t3"),
+          );
+          expect(stored).toHaveLength(1);
+          const text = NodeFS.readFileSync(NodePath.join(root, stored[0]!), "utf8");
+          expect(text).toContain(instanceId);
+          expect(text).not.toContain(at("vault"));
+
+          // A folder that only a secret provider knows is never guessed.
+          yield* settings.updateProviderInstance({
+            operation: "upsert",
+            instanceId: work,
+            instance: {
+              driver: claude,
+              displayName: "Work",
+              environment: [
+                {
+                  name: "CLAUDE_CONFIG_DIR",
+                  value: {
+                    provider: SecretProviderId.make("onepassword"),
+                    reference: "op://vault/claude/folder",
+                  },
+                  sensitive: true,
+                },
+              ],
+            },
+          });
+          const refused = yield* accounts.add({ with: work, name: "Third" }).pipe(Effect.flip);
+          expect(refused.message).toContain('"Work"');
+          expect(NodeFS.existsSync(at(".claude_third"))).toBe(false);
+        }).pipe(Effect.provide(layerInFiles));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("shares again with an account in use, and creates its instance again each time", () =>
     Effect.gen(function* () {
       const { at, layer, rebuilt, write, read } = yield* setup;
       yield* Effect.gen(function* () {
@@ -389,11 +463,15 @@ it.layer(NodeServices.layer)("accounts", (it) => {
         yield* accounts.edit({ type: "start", instanceId: first });
         const group = (yield* settingsNow).instanceRollover.groups[0]!.id;
         yield* accounts.edit({ type: "place", instanceId: work, group });
-        // Its folder can be gone. A repeated call finds nothing to do.
+        // The first account has nothing to share with itself.
+        yield* accounts.share(first);
+        expect(rebuilt).toEqual([]);
+        // Its folder can be gone.
         yield* Effect.promise(() => NodeFSP.rm(at(".claude_work"), { recursive: true }));
         yield* accounts.share(work);
+        // The links are there, and nobody knows whether the instance came back: a secret can lock it.
         yield* accounts.share(work);
-        expect(rebuilt).toEqual([work]);
+        expect(rebuilt).toEqual([work, work]);
         // Something replaced the link with a file.
         yield* Effect.promise(() => NodeFSP.rm(at(".claude_work/settings.json")));
         yield* write(".claude_work/settings.json", "changed there");
@@ -404,7 +482,7 @@ it.layer(NodeServices.layer)("accounts", (it) => {
         });
         yield* accounts.share(work);
         expect(yield* read(".claude_work/settings.json.before-t3")).toBe("changed there");
-        expect(rebuilt).toEqual([work, work]);
+        expect(rebuilt).toEqual([work, work, work]);
       }).pipe(Effect.provide(layer));
     }).pipe(Effect.scoped),
   );
@@ -433,7 +511,7 @@ it.layer(NodeServices.layer)("accounts", (it) => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("does not bring back an account that somebody removed", () =>
+  it.effect("renames no account that is not there, and puts none into a group", () =>
     Effect.gen(function* () {
       const { layer } = yield* setup;
       yield* Effect.gen(function* () {
@@ -443,14 +521,30 @@ it.layer(NodeServices.layer)("accounts", (it) => {
         // The registry still lists it for a moment.
         const rename = { type: "rename", instanceId: work, name: "Office" } as const;
         expect(yield* reasonOf(accounts.edit(rename))).toBe("unknown-account");
-        expect((yield* settingsNow).providerInstances).not.toHaveProperty(work);
+        // Known names of a driver without an account of its own, and of one that is retired.
+        for (const id of ["acpRegistry", "grok"]) {
+          const instanceId = ProviderInstanceId.make(id);
+          for (const edit of [
+            { type: "rename", instanceId, name: "Office" },
+            { type: "start", instanceId },
+          ] as const)
+            expect([id, yield* reasonOf(accounts.edit(edit))]).toEqual([id, "unknown-account"]);
+        }
+        expect(Object.keys((yield* settingsNow).providerInstances)).toEqual([first, codex]);
+        // Built in, and without an entry until now.
+        yield* settings.updateProviderInstance({ operation: "remove", instanceId: codex });
+        yield* accounts.edit({ type: "rename", instanceId: codex, name: "Codex two" });
+        expect((yield* settingsNow).providerInstances[codex]).toEqual({
+          driver: codexDriver,
+          displayName: "Codex two",
+        });
       }).pipe(Effect.provide(layer));
     }).pipe(Effect.scoped),
   );
 
   it.effect("creates an account again after any new link, also when a later step fails", () =>
     Effect.gen(function* () {
-      const { at, layer, rebuilt, write, host } = yield* setup;
+      const { at, layer, rebuilt, write } = yield* setup;
       yield* Effect.gen(function* () {
         const accounts = yield* Accounts.Accounts;
         yield* accounts.edit({ type: "start", instanceId: first });
@@ -467,15 +561,11 @@ it.layer(NodeServices.layer)("accounts", (it) => {
 
         yield* Effect.promise(() => NodeFSP.rm(at(".claude/settings.json")));
         yield* write(".claude/settings.json", "{}");
-        host.failRebuild = true;
-        expect(yield* reasonOf(accounts.share(work))).toBe("failed");
-        expect((yield* accounts.sharing)[0]?.failed).toContain("could not start");
-        host.failRebuild = false;
-        // Every link is there, and the account still has to be created again.
-        yield* accounts.share(work);
-        yield* accounts.share(work);
+        // "Add account" with the folder of a saved account completes it, and stops it only for a link.
+        const again = { with: first, name: "Work", folder: "~/.claude_work" };
+        yield* accounts.add(again);
+        yield* accounts.add(again);
         expect(rebuilt).toEqual([work, work]);
-        expect((yield* accounts.sharing)[0]).not.toHaveProperty("failed");
       }).pipe(Effect.provide(layer));
     }).pipe(Effect.scoped),
   );
