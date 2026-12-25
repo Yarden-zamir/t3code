@@ -12,7 +12,7 @@ set -euo pipefail
 sha="${1:?commit sha}" tag="${2:?release tag}"
 if [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+-nightly\.[0-9]{8}\.[0-9]+)$ ]]; then
   version="${BASH_REMATCH[1]}"
-elif [[ "$tag" =~ ^mac-test-([0-9]+)$ ]]; then
+elif [[ "$tag" =~ ^mac-test-([1-9][0-9]*)$ ]]; then
   # A test build is older than every release, so no app updates to it.
   version="0.0.0-nightly.20200101.${BASH_REMATCH[1]}"
 else

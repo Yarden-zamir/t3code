@@ -47,10 +47,11 @@ jobs:
         run: |
           set -euo pipefail
           # The macOS job of Fork Release builds the real releases for now, see "Mac app" in the docs.
-          [[ "$TAG" =~ ^mac-test-[0-9]+$ ]]
-          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
-          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)" == "$SHA" ]]
-          [[ "$(gh api "repos/$GITHUB_REPOSITORY/compare/$SHA...main" --jq .status)" =~ ^(ahead|identical)$ ]]
+          # Each line needs its own exit: the bash 3.2 of macOS goes on after a failed [[ ]].
+          [[ "$TAG" =~ ^mac-test-[1-9][0-9]*$ ]] || exit 1
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)" == "$SHA" ]] || exit 1
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/compare/$SHA...main" --jq .status)" =~ ^(ahead|identical)$ ]] || exit 1
       - uses: actions/checkout@v6
         with:
           ref: ${{ inputs.sha }}
