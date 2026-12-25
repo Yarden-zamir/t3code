@@ -9,6 +9,7 @@ import { useSettingsRestore } from "../components/settings/SettingsPanels";
 import { AppRouteModal, AppRouteModalClose } from "../components/AppRouteModal";
 import { SettingsBreadcrumb } from "../components/settings/SettingsBreadcrumb";
 import { ForkSettingsFind } from "../components/settings/ForkSettingsFind";
+import { isForkMachinePage } from "../components/settings/forkSettingsPages";
 import { SettingsSidebarNav } from "../components/settings/SettingsSidebarNav";
 import {
   SettingsScopeProvider,
@@ -171,7 +172,7 @@ function SettingsContentLayout() {
   const contentScopeKey =
     pathname === "/settings/diagnostics" ||
     pathname === "/settings/providers" ||
-    pathname === "/settings/machines" ||
+    isForkMachinePage(pathname) ||
     pathname === "/settings/tools"
       ? environment?.environmentId
       : // Only the scope remounts the page; page params such as `command` keep its state.
@@ -214,11 +215,10 @@ function SettingsRouteLayout() {
   return (
     <SettingsScopeProvider
       search={rawSearch}
-      // Fork: each environment joins the machine map on its own.
       singleEnvironment={
         pathname === "/settings/providers" ||
         pathname === "/settings/secrets" ||
-        pathname === "/settings/machines" ||
+        isForkMachinePage(pathname) ||
         pathname === "/settings/tools"
       }
       deviceOnly={SETTINGS_DEVICE_ONLY_PATHS.has(pathname)}

@@ -64,7 +64,6 @@ export interface SettingsSearchItem {
   readonly searchTerms?: ReadonlyArray<string | Msg>;
   readonly scope?: SettingsSearchScope;
   readonly desktopOnly?: boolean;
-  // Fork: its row renders only outside the desktop app.
   readonly webOnly?: boolean;
   readonly macOnly?: boolean;
   readonly windowsOnly?: boolean;
@@ -173,6 +172,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     heading: msg("Agents"),
     paths: [
       "/settings/providers",
+      "/settings/accounts",
       "/settings/tools",
       "/settings/threads",
       "/settings/browser",

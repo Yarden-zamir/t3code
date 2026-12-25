@@ -91,6 +91,7 @@ import { mSource, msg, select, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 import { bumpMcpGatewayRevision, mcpGatewayRevision } from "./mcpGatewayRevision.ts";
 import { updateProviderAndAwaitResult } from "./providerUpdateResult.ts";
+import { createAccountsAtoms } from "../fork/accounts.ts";
 
 import * as EnvironmentServers from "./environmentServers.ts";
 import {
@@ -1543,6 +1544,7 @@ export function createServerEnvironmentAtoms<R, E>(
   );
 
   return {
+    ...createAccountsAtoms(runtime, settingsValueAtom),
     configValueAtom,
     skillMentionsAtom,
     runStorageCleanup: createEnvironmentRpcCommand(runtime, {

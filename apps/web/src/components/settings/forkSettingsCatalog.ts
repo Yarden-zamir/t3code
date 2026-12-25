@@ -26,7 +26,7 @@ export const FORK_SETTING_PLACES = {
     section: "Global scripts",
     forkSection: true,
   },
-  "threads-usage-limits": { to: "/settings/threads", section: "Usage limits" },
+  "accounts-switch": { to: "/settings/accounts", section: null },
   "threads-auto-settle": { to: "/settings/threads", section: "Auto-settle" },
   "maintenance-updates": { to: "/settings/maintenance", section: "Updates" },
   "maintenance-history": {
@@ -152,7 +152,7 @@ const FORK_SETTING_GROUPS = [
   {
     title: "Agents",
     entries: [
-      { ids: ["instance-rollover"], place: "threads-usage-limits" },
+      { ids: ["instance-rollover"], place: "accounts-switch" },
       { ids: ["recover-interrupted-turns"], place: "maintenance-updates" },
       {
         ids: ["continue-threads-after-server-update"],

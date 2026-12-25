@@ -37,7 +37,7 @@ import { RestoreWorktreesSettingsRow, WorktreeArtifactSettingsRows } from "./For
 import { GlobalScriptsSettingsRows } from "./GlobalScriptsSettings";
 import { InAppNotificationSettingsRows } from "./InAppNotificationSettingsRows";
 import { InstalledAppSettingsRow } from "./InstalledAppSettingsRow";
-import { InstanceRolloverSettingsRow } from "./InstanceRolloverSettingsRow";
+import { AccountsSwitchRow } from "./accounts/AccountsSwitchRow";
 import { KeybindingSyncSettingsRow } from "./KeybindingSyncSettingsRow";
 import { KitshnMcpOAuthAddressSettingsRow } from "./KitshnMcpOAuthAddressSettingsRow";
 import { MachineMapSettingsRows } from "./MachineMapSettingsRows";
@@ -104,7 +104,7 @@ export const FORK_SETTING_ROWS: Readonly<Record<ForkSettingRowId, ComponentType>
   "fork-update-mode": ForkUpdateModeSettingsRow,
   "fork-changelog": ForkChangelogSettingsRow,
   "recover-interrupted-turns": RecoverInterruptedTurnsSettings,
-  "instance-rollover": InstanceRolloverSettingsRow,
+  "instance-rollover": AccountsSwitchRow,
   "background-work-details": BackgroundWorkDetailsSettingsRow,
   "message-pins": MessagePinsSettingsRow,
   "prefer-origin-remote": PreferOriginRemoteSettingsRow,
