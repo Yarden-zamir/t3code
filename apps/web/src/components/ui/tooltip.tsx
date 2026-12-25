@@ -185,6 +185,8 @@ function TooltipPath({ children }: { children: string }) {
   );
 }
 
+const TOOLTIP_CONTROLS = "button, a[href], input, select, textarea, [tabindex]";
+
 function TooltipPopup({
   className,
   align = "center",
@@ -215,10 +217,15 @@ function TooltipPopup({
 }) {
   const generatedId = useId();
   const popupId = id ?? generatedId;
+  // Fork: a popup with action rows stays in the accessibility tree, so its buttons can be reached.
+  const [hasControls, setHasControls] = useState(false);
   return (
     // Read through the trigger's aria-describedby. Hiding only the popup would leave this
     // container at the end of the page as an empty "clickable" in NVDA.
-    <TooltipPrimitive.Portal container={usePortalContainer()} aria-hidden="true">
+    <TooltipPrimitive.Portal
+      container={usePortalContainer()}
+      aria-hidden={hasControls ? undefined : "true"}
+    >
       <TooltipPositioner
         align={align}
         collisionAvoidance={collisionAvoidance}
@@ -253,6 +260,7 @@ function TooltipPopup({
               !props.dir && variant !== "code" && "[unicode-bidi:plaintext]",
             )}
             data-slot="tooltip-viewport"
+            ref={(node) => setHasControls(node?.querySelector(TOOLTIP_CONTROLS) != null)}
           >
             {variant === "path" && typeof children === "string" ? (
               <TooltipPath>{children}</TooltipPath>
