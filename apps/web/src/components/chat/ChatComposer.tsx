@@ -466,10 +466,10 @@ export interface ChatComposerHandle {
     clipboardData: DataTransfer,
     options: { bypassAutoAttachment: boolean; trusted: boolean },
   ) => boolean;
-  /** A null `sourceAnchor` cites without opening the note editor. */
+  /** Without a `sourceAnchor` the citation skips the note editor. */
   citeAssistantText: (
     citation: AssistantCitation,
-    sourceAnchor: AssistantCitationSourceAnchor | null,
+    sourceAnchor?: AssistantCitationSourceAnchor | null,
   ) => boolean;
   replyToResponse: (response: ResponseContextRecord) => boolean;
   openModelPicker: () => void;

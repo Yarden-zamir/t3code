@@ -34,6 +34,7 @@ import * as ProviderRuntimeRecovery from "../orchestration-v2/ProviderRuntimeRec
 import * as Projects from "../project/ProjectService.ts";
 import * as Setup from "../project/ProjectSetupScriptRunner.ts";
 import * as Settings from "../serverSettings.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as Git from "../vcs/GitVcsDriver.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as Resume from "./ForkWorktreeResume.ts";
@@ -568,6 +569,7 @@ it.effect("server start closes a restore row that a restart left running", () =>
                   }),
               }),
               IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
+              SqlitePersistence.layerMemory,
               Layer.mock(EffectWorker.OrchestrationEffectWorkerV2)({
                 runRecoveryOnce: Effect.succeed(false),
               }),
