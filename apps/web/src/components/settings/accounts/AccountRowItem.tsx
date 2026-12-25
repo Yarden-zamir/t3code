@@ -50,7 +50,7 @@ export function AccountRowItem(props: {
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
-        "grid min-h-16 grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-3 @min-[34rem]/accounts:grid-cols-[2.25rem_minmax(0,12rem)_minmax(0,1fr)_auto]",
+        "grid min-h-16 grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-3 @min-[34rem]/accounts:grid-cols-[2.25rem_minmax(0,12rem)_minmax(0,1fr)_auto_auto]",
         isDragging && "relative z-10 rounded-lg bg-card shadow-md",
       )}
     >
@@ -108,7 +108,8 @@ export function AccountRowItem(props: {
           <span className="block text-xs text-muted-foreground">{m(row.hint)}</span>
         </span>
       </span>
-      <span className="col-start-3 row-span-2 row-start-1 flex flex-wrap items-center justify-end gap-1.5 self-center @min-[34rem]/accounts:col-start-auto @min-[34rem]/accounts:row-span-1">
+      {/* Phones put the button below the state, so neither squeezes the other. */}
+      <span className="col-start-2 @min-[34rem]/accounts:col-start-4 @min-[34rem]/accounts:row-start-1">
         {row.button === undefined ? null : (
           <Button
             type="button"
@@ -120,6 +121,8 @@ export function AccountRowItem(props: {
             {m(row.button === "share" ? COPY.shareAgain : COPY.signIn)}
           </Button>
         )}
+      </span>
+      <span className="col-start-3 row-start-1 @min-[34rem]/accounts:col-start-5">
         <Menu>
           <MenuTrigger
             disabled={disabled}
