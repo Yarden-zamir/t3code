@@ -212,7 +212,12 @@ export function claudeUsageResponseToLimits(input: {
     limits: {
       ...makeUsageLimits({ checkedAt, windows }),
       ...(extra?.is_enabled && extra.monthly_limit === 0 ? { zeroSpendCap: true } : {}),
-      ...(extra?.is_enabled && extra.monthly_limit !== 0 ? { extraUsage: true } : {}),
+      // Fork: without plan windows this spend is the budget itself, and nothing goes on after it.
+      ...(extra?.is_enabled &&
+      extra.monthly_limit !== 0 &&
+      windows.some((w) => w.kind !== "monthly")
+        ? { extraUsage: true }
+        : {}),
     },
     names: { overageIncluded },
   };

@@ -1,6 +1,6 @@
 /**
  * Fork: provider instances that replace each other at a usage limit (docs/fork/features.md,
- * "Continue on another instance"). The groups are stored as a plain list, and
+ * "Accounts"). The groups are stored as a plain list, and
  * `instanceRolloverGroups` is the one place that repairs them, so every reader calls it.
  */
 import * as Effect from "effect/Effect";

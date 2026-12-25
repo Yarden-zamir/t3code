@@ -334,13 +334,34 @@ Every agent runs as a child process of the T3 server, so an update, a crash or a
   - Each stopped turn gets one message at most. After three recoveries in a row, the thread waits for you, so a restart loop stops.
   - A project that turns off "Continue threads after restarts" gets no message.
 
-### Continue on another instance
+### Accounts
 
-At a usage limit, a thread continues on another provider instance of its group: the same thread, the same conversation, and one line such as "First is full until 18:00. Continued on Second." It goes to the first other instance in the order of the group that has room, and stays there until that one is full too. While all are full, the thread waits as it does without this setting, and moves as soon as another instance gets room.
+Settings > Accounts shows each account of a machine, whether it can take a thread now, and the groups in which accounts replace each other. A row says one state and one hint, for example "Full until 18:00" or "New threads start here now".
 
-- **Setting:** server setting `instanceRollover` (`enabled`, off by default, and `groups`: each has a stable `id`, a `name` and its ordered `instanceIds`). Settings > Threads > Usage limits > "Continue on another instance". A group holds instances of one provider, and an instance is in one group at most. A removed instance leaves its group. A group with one instance is allowed and never switches. The name shows only in the settings.
-- **Works on:** server, for every client. Web, desktop and both mobile apps edit the groups.
-- **Shared conversations:** two Claude instances resume the same session when their `projects` folders are the same real folder, for example with a link: `ln -s ~/.claude/projects ~/.claude_second/projects`. This also applies when you switch the instance by hand, and while the setting is off. Restart the server after you make the link. Logins, settings and limits stay separate per config directory. Codex, Cursor and OpenCode instances that already share their session store resume too. Without a shared store, the other instance starts with a copy of the messages in the thread.
+- **Setting:** server setting `instanceRollover.groups`. Each group has a stable `id`, a `name` and its ordered `instanceIds`. A group holds accounts of one provider, and an account is in one group at most. An account outside a group shows under "Not in a group".
+- **Works on:** web and desktop in Settings > Accounts, both mobile apps at the top of Settings > Providers. Addresses are hidden on web until "Show addresses". The mobile apps show no address there.
+- **Add account (Claude):** takes a name and proposes the folder `~/.claude_<name>`. It looks first and shows what it found and what it will do. Then it makes the folder with mode 700 and relative links to the first account of the group, saves the instance in the group, and asks for the sign-in when the folder has none. The links come before the sign-in, because Claude Code makes real folders in their place.
+  - **Shared:** `projects`, `settings.json`, `CLAUDE.md`, `keybindings.json`, `skills`, `plugins`, `hooks`, `agents` and `commands`, each only when the first account has it. So hooks and permissions are the same in a group.
+  - **Separate:** the sign-in, `.claude.json` with your own MCP servers, and what Claude Code writes for itself.
+  - **Copied from the first account:** the program path, launch arguments, compaction, custom models, variables whose name does not look like a credential, and "off in this project".
+  - **A folder that exists** is taken over with its sign-in. A `projects` folder with content is never touched. Another file or folder in the way stays as `<name>.before-t3`, and an older one is never replaced. A link to another place stays.
+  - Each step can run again after a failure. "Add account" again with the same folder goes on where it stopped.
+- **Share again:** a row says when an account has its own settings or conversations. "Share again" makes the missing links and creates the instance again, which stops a thread that runs on it. No server restart is needed.
+- **Who may change accounts:** a session with `providers:manage` and `settings:write`. A guest link reaches none of it. The server accepts only a folder below the home folder of its user, also after every link.
+- **Agents:** `t3_accounts` reads, adds, shares, renames, moves and takes out of a group. A change needs a full-access caller, as for `t3_provider_instance_update`. `sign_out` and `remove` wait for the approval of a person. A sign-in always needs a person. The tool never shows an address.
+- **Limits:**
+  - The hint about new threads follows the default model of the machine, or else the model last used on this device. A project with its own default can start elsewhere. Revisit when a group shows as one entry in the model picker.
+  - "Add account" is for Claude on macOS and Linux. Add other providers in Settings > Providers and move them into a group. Revisit when Codex accounts need the same.
+  - A variable or launch argument that holds a credential under an unusual name is copied. Mark it as sensitive to keep it out.
+
+### Continue on the next account
+
+At a usage limit, a thread continues on another account (provider instance) of its group: the same thread, the same conversation, and one line such as "First is full until 18:00. Continued on Second." It goes to the first other instance in the order of the group that has room, and stays there until that one is full too. While all are full, the thread waits as it does without this setting, and moves as soon as another instance gets room.
+
+- **Setting:** server setting `instanceRollover.enabled` (off by default). Settings > Accounts > "Continue on the next account". A removed instance leaves its group. A group with one instance is allowed and never switches.
+- **Works on:** server, for every client.
+- **Cost of a switch:** the new account cannot use the thinking of the earlier one, and it reads much of the conversation again, once, from its own limit. Claude Code adds its own line "Claude can't use thinking from another organization" to the thread. Revisit when Claude Code marks that line, so that it can join the line of the switch.
+- **Shared conversations:** two Claude instances resume the same session when their `projects` folders are the same real folder, for example with the link that [Accounts](#accounts) makes. This also applies when you switch the instance by hand, and while the setting is off. A link that you make by hand counts after a restart of the server. Logins, settings and limits stay separate per config directory. Codex, Cursor and OpenCode instances that already share their session store resume too. Without a shared store, the other instance starts with a copy of the messages in the thread.
 - **Which instance has room:** one that is on in the project, installed, signed in, offers the model of the thread, and has no used-up limit for that model in its usage report. An instance that refused this thread stays out until its reset. When it named no reset, or one in the past, it stays out for 5 hours.
 - **While all are full:** "Resume after usage limits", "Snooze until limits reset" and the buttons of the thread decide about its present instance, as without this setting. The switch looks for another instance until the reset of the present one. Without a reset time it looks for 24 hours after the first refusal.
 - **Your own actions win:** a thread that you stopped, archived or settled, one with an open question, one that you moved to another model by hand, one that you snoozed (until it wakes), and one whose auto-resume you cancelled does not switch. A snooze that the limit itself set ends with the switch. The server checks this again right before the thread continues.
