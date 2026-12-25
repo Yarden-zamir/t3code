@@ -310,10 +310,7 @@ import {
 } from "./forkDelegatedWork.ts";
 import { ISSUE_WATCH_MESSAGE_PREFIX, issueWatchPaused } from "./issueWatch.ts";
 import * as InstanceRollover from "../fork/InstanceRollover.ts";
-import {
-  OrchestratorIssueWakeHeldError,
-  OrchestratorPullRequestWakeHeldError,
-} from "../fork/wakeHeldErrors.ts";
+import * as WakeHeldErrors from "../fork/wakeHeldErrors.ts";
 
 const isMessageQuestionAnswer = Schema.is(
   Schema.Union([TrimmedNonEmptyString, Schema.NonEmptyArray(TrimmedNonEmptyString)]),
@@ -545,8 +542,8 @@ export const OrchestratorV2Error = Schema.Union([
   OrchestratorSubagentThreadReadOnlyError,
   OrchestratorThreadMovedError,
   OrchestratorThreadAboveModeLimitError,
-  OrchestratorPullRequestWakeHeldError,
-  OrchestratorIssueWakeHeldError,
+  WakeHeldErrors.OrchestratorPullRequestWakeHeldError,
+  WakeHeldErrors.OrchestratorIssueWakeHeldError,
   OrchestratorProviderSelectionBusyError,
   OrchestratorRuntimeModeAboveCeilingError,
   OrchestratorSteerBlockedByQuestionError,
@@ -5442,7 +5439,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         !(wake.notification.source.kind === "monitor" && wake.notification.source.approvalBatch) &&
         entries.some(({ entry }, index) => entry.watch !== null && queued[index]!.runs.length > 0)
       ) {
-        return yield* new OrchestratorPullRequestWakeHeldError({
+        return yield* new WakeHeldErrors.OrchestratorPullRequestWakeHeldError({
           commandId: command.commandId,
           threadId: command.threadId,
         });
@@ -5530,7 +5527,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             run.status === "queued" && run.userMessageId.startsWith(ISSUE_WATCH_MESSAGE_PREFIX),
         )
       ) {
-        return yield* new OrchestratorIssueWakeHeldError({
+        return yield* new WakeHeldErrors.OrchestratorIssueWakeHeldError({
           commandId: command.commandId,
           threadId: command.threadId,
         });
@@ -6675,6 +6672,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                       command.limitRecovery.autoResume ?? previousRecovery?.autoResume ?? false,
                     snooze: command.limitRecovery.snooze ?? previousRecovery?.snooze ?? false,
                     requestId: command.commandId,
+                    ...InstanceRollover.recoveryChoice(command.limitRecovery, previousRecovery),
                   };
           return {
             ...thread,

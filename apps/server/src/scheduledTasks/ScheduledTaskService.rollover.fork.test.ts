@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import {
+  MessageId,
   ProjectId,
   RunId,
   ScheduledTaskId,
@@ -27,6 +28,7 @@ import {
 } from "../../testkit/PersistenceFixtures.ts";
 import { makeScheduledTaskDepsLayer } from "../../testkit/ScheduledTaskHarness.ts";
 import * as InstanceRollover from "../fork/InstanceRollover.ts";
+import { ROLLOVER_MESSAGE_PREFIX } from "../fork/instanceRolloverRule.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
@@ -78,7 +80,12 @@ it.effect.each([
   ["continues later", "Second instance failed"],
   // The watch of the task read the first run, and the second one is there when it asks about it.
   ["continues at that moment", "Second instance failed"],
+  ["continues before the setting goes off", "Second instance failed"],
+  ["is resumed by hand with the setting off", "Usage limit reached"],
   ["does not continue", "Usage limit reached"],
+  // The task's prompt joined a turn that another message had started.
+  ["was a joined turn and does not continue", "Usage limit reached"],
+  ["was a joined turn and continues later", "Second instance failed"],
 ] as const)(
   "the first failure that a task shows when its limited run %s is: %s",
   ([outcome, expected]) =>
@@ -93,10 +100,11 @@ it.effect.each([
         const eventSink = yield* EventSink.EventSinkV2;
         const threads = yield* ThreadManagementService.ThreadManagementService;
         const service = yield* ScheduledTaskService.ScheduledTaskService;
-        yield* (yield* ServerSettings.ServerSettingsService).updateSettings({
+        const settings = yield* ServerSettings.ServerSettingsService;
+        yield* settings.updateSettings({
           providerInstances: { [first]: { driver }, [second]: { driver } },
           instanceRollover: {
-            enabled: outcome !== "does not continue",
+            enabled: expected !== "Usage limit reached",
             groups: [
               {
                 id: InstanceRolloverGroupId.make("group"),
@@ -106,6 +114,10 @@ it.effect.each([
             ],
           },
         });
+        const dueAfterRestart = InstanceRollover.InstanceRollover.pipe(
+          Effect.flatMap((rollover) => rollover.due),
+          Effect.provide(layerRollover(Effect.void)),
+        );
         const createdAt = yield* DateTime.now;
         yield* eventSink.write({
           events: [
@@ -140,7 +152,11 @@ it.effect.each([
           Effect.forkChild,
         );
         yield* service.runNow({ id: task.id });
-        const source = (yield* threads.getThreadRecords(threadId, ["runs"])).runs[0]!;
+        const [started] = (yield* threads.getThreadRecords(threadId, ["runs"])).runs;
+        const source = {
+          ...started!,
+          ...(outcome.includes("joined") && { userMessageId: MessageId.make("message:person") }),
+        };
 
         const failedAt = yield* DateTime.now;
         const fails = (
@@ -181,6 +197,9 @@ it.effect.each([
           ...source,
           id: RunId.make("run:rollover:second"),
           ordinal: source.ordinal + 1,
+          userMessageId: MessageId.make(
+            outcome.includes("by hand") ? "message:resume" : `${ROLLOVER_MESSAGE_PREFIX}second`,
+          ),
           providerInstanceId: second,
           manualContinuationOfRunId: source.id,
           status: "running",
@@ -191,16 +210,28 @@ it.effect.each([
           runEvent("event:rollover:continued", "run.created", continued, failedAt),
           ...fails(continued, { class: "provider_error", message: "Second instance failed" }),
         ];
-        if (outcome === "continues at that moment")
+        if (outcome === "continues at that moment" || outcome.includes("by hand"))
           whenAsked = Effect.suspend(() => {
             whenAsked = Effect.void;
             return eventSink.write({ events: secondRun }).pipe(Effect.orDie, Effect.asVoid);
           });
+        if (outcome === "continues before the setting goes off")
+          whenAsked = Effect.suspend(() => {
+            whenAsked = Effect.void;
+            return eventSink
+              .write({ events: secondRun })
+              .pipe(
+                Effect.andThen(settings.updateSettings({ instanceRollover: { enabled: false } })),
+                Effect.orDie,
+                Effect.asVoid,
+              );
+          });
         yield* eventSink.write({ events: limited });
-        if (outcome === "continues later") {
+        if (outcome.endsWith("continues later")) {
           // The task still waits for the first run here, and must not have shown its failure.
           yield* TestClock.adjust("10 seconds");
           assert.equal((yield* service.list()).tasks[0]?.lastRunStatus, "succeeded");
+          assert.lengthOf(yield* dueAfterRestart, 1, "the task still waits");
           yield* eventSink.write({ events: secondRun });
         }
         yield* TestClock.adjust("15 seconds").pipe(
@@ -211,6 +242,12 @@ it.effect.each([
         const shown = yield* Fiber.join(firstFailure);
         assert.equal(Option.getOrUndefined(shown)?.lastRunError, expected);
         assert.equal((yield* service.list()).tasks[0]?.runCount, 1);
+        if (outcome.endsWith("does not continue")) {
+          yield* settings.updateSettings({ instanceRollover: { enabled: true } });
+          assert.lengthOf(yield* dueAfterRestart, 0, "the task showed the failure");
+          yield* service.delete({ id: task.id });
+          assert.lengthOf(yield* dueAfterRestart, 0, "the task is gone");
+        }
       }).pipe(
         Effect.provide(
           ScheduledTaskService.layer.pipe(

@@ -66,6 +66,13 @@ const cancelAutoResume: ThreadAction = (thread) => ({
   type: "thread.metadata.update",
   limitRecovery: { runId: latestRunId(thread), resetAt: resetAt(1), autoResume: false },
 });
+/** What "Snooze until reset" and "Wake now" send. */
+const snoozeUntilReset =
+  (snooze: boolean): ThreadAction =>
+  (thread) => ({
+    type: "thread.metadata.update",
+    limitRecovery: { runId: latestRunId(thread), resetAt: resetAt(1), snooze },
+  });
 
 const instancesOf = (projection: OrchestrationV2ThreadProjection) =>
   projection.runs.map((run) => run.providerInstanceId);
@@ -349,25 +356,88 @@ describe("Fork spec: continue on another instance at a usage limit", () => {
     },
   );
 
-  it.effect("a person's own snooze holds the switch until its end", () => {
-    const { story, second, sweep, person, t1, snoozedByLimit, room } = waits(
-      "rollover-own-snooze",
-      true,
-    );
+  it.effect("a person's Snooze until reset holds the switch until Wake now", () => {
+    const { story, first, second, sweep, person, providersReport } = setup("rollover-wake");
+    const t1 = Thread.ref("wake");
     return story(
-      snoozedByLimit,
-      person(t1, "snoozes for half an hour", () => ({
-        type: "thread.snooze",
-        snoozedUntil: "1970-01-01T00:30:00.000Z",
-      })),
-      room,
+      providersReport(signedOut),
+      Story.runningTurn(t1, "long work"),
+      limited(t1, HOUR_MS),
+      sweep,
+      person(t1, "snoozes until the reset", snoozeUntilReset(true)),
+      providersReport(instanceSnapshot(SECOND)),
       sweep,
       Story.runs(t1, ["failed"]),
-      Story.advance("30 minutes"),
+      person(t1, "wakes it", snoozeUntilReset(false)),
       sweep,
+      unloads(t1, first),
       resumesOn(t1, second),
     );
   });
+
+  it.effect("a person who cancelled auto-resume still wins after a snooze and a wake", () => {
+    const { story, sweep, person, t1, snoozedByLimit, room } = waits("rollover-cancel-wake", true);
+    return story(
+      snoozedByLimit,
+      person(t1, "cancels auto-resume", cancelAutoResume),
+      person(t1, "wakes it", snoozeUntilReset(false)),
+      person(t1, "snoozes until the reset", snoozeUntilReset(true)),
+      person(t1, "wakes it again", snoozeUntilReset(false)),
+      room,
+      sweep,
+      Story.runs(t1, ["failed"]),
+    );
+  });
+
+  it.effect("a person who snoozes again after the snooze of the limit holds the switch", () => {
+    const { story, sweep, person, t1, snoozedByLimit, room } = waits(
+      "rollover-snooze-twice",
+      false,
+    );
+    return story(
+      snoozedByLimit,
+      person(t1, "wakes it", snoozeUntilReset(false)),
+      person(t1, "snoozes until the reset", snoozeUntilReset(true)),
+      room,
+      sweep,
+      Story.runs(t1, ["failed"]),
+    );
+  });
+
+  it.effect("a person who woke a thread and then stopped it wins", () => {
+    const { story, sweep, person, t1, snoozedByLimit, room } = waits("rollover-wake-stop", false);
+    return story(
+      snoozedByLimit,
+      person(t1, "wakes it", snoozeUntilReset(false)),
+      Story.when(Thread.stop(t1)),
+      room,
+      sweep,
+      Story.runs(t1, ["failed"]),
+    );
+  });
+
+  it.effect.each([true, false])(
+    "a person's own snooze holds the switch until its end, with auto-resume at %s",
+    (autoResume) => {
+      const { story, second, sweep, person, t1, snoozedByLimit, room } = waits(
+        `rollover-own-snooze-${autoResume}`,
+        autoResume,
+      );
+      return story(
+        snoozedByLimit,
+        person(t1, "snoozes for half an hour", () => ({
+          type: "thread.snooze",
+          snoozedUntil: "1970-01-01T00:30:00.000Z",
+        })),
+        room,
+        sweep,
+        Story.runs(t1, ["failed"]),
+        Story.advance("30 minutes"),
+        sweep,
+        resumesOn(t1, second),
+      );
+    },
+  );
 
   it.effect(
     "does not switch after a person cancelled auto-resume in the snooze of the limit",
@@ -434,15 +504,35 @@ describe("Fork spec: continue on another instance at a usage limit", () => {
     );
   });
 
-  it.effect("a reset time in the past counts as no reset time", () => {
-    const { story, first, second, sweep } = setup("rollover-past-reset");
+  it.effect.each([
+    ["a second", 1000],
+    ["a year", 365 * 24 * HOUR_MS],
+    // The empty date of some programs is 0001-01-01.
+    ["1968 years", 1968 * 365.2425 * 24 * HOUR_MS],
+  ] as const)("a reset time %s in the past counts as no reset time", ([, ms]) => {
+    const { story, first, second, sweep } = setup(`rollover-past-reset-${ms}`);
     const t1 = Thread.ref("past-reset");
     return story(
       Story.runningTurn(t1, "long work"),
-      limited(t1, -1000),
+      limited(t1, -ms),
       sweep,
       unloads(t1, first),
       resumesOn(t1, second),
+    );
+  });
+
+  it.effect("stops trying a day after a refusal whose reset time was a week in the past", () => {
+    const { story, sweep, providersReport } = setup("rollover-past-reset-late");
+    const t1 = Thread.ref("past-reset-late");
+    return story(
+      providersReport(signedOut),
+      Story.runningTurn(t1, "long work"),
+      limited(t1, -7 * 24 * HOUR_MS),
+      sweep,
+      Story.advance("24 hours"),
+      providersReport(instanceSnapshot(SECOND)),
+      sweep,
+      Story.runs(t1, ["failed"]),
     );
   });
 

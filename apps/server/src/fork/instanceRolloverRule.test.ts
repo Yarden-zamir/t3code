@@ -199,6 +199,11 @@ describe("instance rollover rule", () => {
       UNKNOWN_RESET_WATCH_MS,
     ],
     ["a day after the first of a chain", [first, next("rollover")], UNKNOWN_RESET_WATCH_MS],
+    [
+      "a day after the first of a chain that named a reset",
+      [{ ...first, resetAt: NOW + 5 * HOUR }, next("rollover")],
+      UNKNOWN_RESET_WATCH_MS,
+    ],
     ["the same through upstream's retry", [first, next("upstream")], UNKNOWN_RESET_WATCH_MS],
     ["a day after a person's own Resume", [first, next("person")], HOUR + UNKNOWN_RESET_WATCH_MS],
   ] as const)("looks until %s", (_name, specs, expected) => {

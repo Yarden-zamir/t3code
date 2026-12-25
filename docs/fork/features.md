@@ -343,7 +343,7 @@ At a usage limit, a thread continues on another provider instance of its group: 
 - **Shared conversations:** two Claude instances resume the same session when their `projects` folders are the same real folder, for example with a link: `ln -s ~/.claude/projects ~/.claude_second/projects`. This also applies when you switch the instance by hand, and while the setting is off. Restart the server after you make the link. Logins, settings and limits stay separate per config directory. Codex, Cursor and OpenCode instances that already share their session store resume too. Without a shared store, the other instance starts with a copy of the messages in the thread.
 - **Which instance has room:** one that is on in the project, installed, signed in, offers the model of the thread, and has no used-up limit for that model in its usage report. An instance that refused this thread stays out until its reset. When it named no reset, or one in the past, it stays out for 5 hours.
 - **While all are full:** "Resume after usage limits", "Snooze until limits reset" and the buttons of the thread decide about its present instance, as without this setting. The switch looks for another instance until the reset of the present one. Without a reset time it looks for 24 hours after the first refusal.
-- **Your own actions win:** a thread that you stopped, archived or settled, one with an open question, one that you moved to another model by hand, one that you snoozed, and one whose auto-resume you cancelled does not switch. A snooze that the limit itself set ends with the switch. The server checks this again right before the thread continues.
+- **Your own actions win:** a thread that you stopped, archived or settled, one with an open question, one that you moved to another model by hand, one that you snoozed (until it wakes), and one whose auto-resume you cancelled does not switch. A snooze that the limit itself set ends with the switch. The server checks this again right before the thread continues.
 - **Delegated threads and scheduled runs:** the parent and the task see one run that goes on when another instance has room at that moment. Otherwise they get the failure at once, and the thread does not switch later.
 - **Queued messages:** stay behind the continued run, and move to the new instance as they are.
 - **Limits:**
@@ -351,9 +351,7 @@ At a usage limit, a thread continues on another provider instance of its group: 
   - An instance whose sign-in state is unknown is not used. Revisit when a provider that cannot report it is worth a group.
   - After a server crash during a switch, the queue of the thread waits for you, as after any crash of a turn that starts.
   - With "Snooze until limits reset" on, a snooze that you set in the seconds before the limit sets its own is replaced by that one, so it does not hold the switch.
-  - After "Snooze until reset" and then "Wake now", the thread no longer switches by itself. It waits as it does without this setting.
-  - A scheduled run can show the limit for a moment when you turn the setting off while it switches. A failed scheduled run can go on later when you delete its task and the server restarts.
-  - Instances that name a reset time and instances that name none can together stretch the 24 hours. A reset time that lies days in the past stops the switch.
+  - A scheduled run that waits at a limit when the server restarts switches only while its task still waits for it, not after you deleted the task or it ran again.
 
 ### Background work details
 
