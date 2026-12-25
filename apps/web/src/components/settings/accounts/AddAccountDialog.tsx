@@ -1,6 +1,12 @@
 import {
+  accountInput,
+  type AccountLook,
+  addedAccount,
+  createAccountLooker,
+  NO_LOOK,
+} from "@t3tools/client-runtime/fork/accounts";
+import {
   ACCOUNTS_COPY as COPY,
-  accountErrorText,
   type AccountLine,
   planHeadline,
   planWarning,
@@ -9,14 +15,10 @@ import {
   sharedTitle,
 } from "@t3tools/client-runtime/fork/accountsCopy";
 import { MULTIPLE_ACCOUNTS_FAQ_URL } from "@t3tools/client-runtime/new-provider";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { AccountPlan, AddAccountInput } from "@t3tools/contracts/forkInstanceRollover";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { T, useMessages, Var } from "gt-react";
 import {
   CheckIcon,
   FolderIcon,
@@ -25,11 +27,11 @@ import {
   LockIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import { cn } from "../../../lib/utils";
+import { appAtomRegistry } from "../../../rpc/atomRegistry";
 import { serverEnvironment } from "../../../state/server";
-import { useAtomCommand } from "../../../state/use-atom-command";
 import { Alert, AlertDescription, AlertTitle } from "../../ui/alert";
 import { Button } from "../../ui/button";
 import { Dialog } from "../../ui/dialog";
@@ -38,6 +40,9 @@ import { Label } from "../../ui/label";
 import { WizardFooter, WizardHeader, WizardPanel, WizardPopup } from "../../ui/wizard";
 import { ProviderWizardAuthenticationStep } from "../ProviderWizardAuthenticationStep";
 import { SettingsGroup } from "../SettingsGroup";
+
+/** The dialog shows its failures itself. */
+const SILENT = { reportFailure: false, reportDefect: false } as const;
 
 const LINE_ICONS = {
   done: <CheckIcon className="text-success" />,
@@ -72,16 +77,6 @@ function Lines(props: { readonly title: string; readonly lines: ReadonlyArray<Ac
     </section>
   );
 }
-
-/** What stands below the fields: the answer to the last look at the folder. */
-type Look =
-  | { readonly kind: "none" }
-  | { readonly kind: "looking"; readonly previous: AccountPlan | null }
-  | { readonly kind: "plan"; readonly plan: AccountPlan }
-  | { readonly kind: "error"; readonly text: string };
-
-/** Long enough that a name is not looked up at each letter. */
-const LOOK_DELAY_MS = 350;
 
 /** Fork: looks at the folder first, says what it will do, then does it and signs in. */
 export function AddAccountDialog(props: {
@@ -148,65 +143,44 @@ function AddAccountForm(props: {
     signedIn: boolean,
   ) => void;
 }) {
-  const gt = useGT();
   const m = useMessages();
   const { environmentId } = props;
-  const silent = { reportFailure: false, reportDefect: false };
-  const inspect = useAtomCommand(serverEnvironment.inspectAccount, silent);
-  const add = useAtomCommand(serverEnvironment.addAccount, silent);
   const [name, setName] = useState("");
   const [folder, setFolder] = useState<string | null>(null);
-  const [look, setLook] = useState<Look>({ kind: "none" });
+  const [look, setLook] = useState<AccountLook>(NO_LOOK);
   const [adding, setAdding] = useState(false);
-  const lookId = useRef(0);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const plan = look.kind === "plan" ? look.plan : look.kind === "looking" ? look.previous : null;
+  const [lookAt] = useState(() =>
+    createAccountLooker({
+      inspect: (input) =>
+        runAtomCommand(
+          appAtomRegistry,
+          serverEnvironment.inspectAccount,
+          { environmentId, input },
+          SILENT,
+        ),
+      show: setLook,
+    }),
+  );
+  const plan = look.kind === "plan" || look.kind === "looking" ? look.plan : null;
 
-  const inputOf = (nextName: string, nextFolder: string | null): AddAccountInput => ({
-    with: props.beside,
-    name: nextName.trim(),
-    ...(nextFolder?.trim() ? { folder: nextFolder.trim() } : {}),
-  });
-  const failure = (result: Parameters<typeof squashAtomCommandFailure>[0]) => {
-    const error = squashAtomCommandFailure(result);
-    const text = accountErrorText(error);
-    return text !== undefined
-      ? m(text)
-      : error instanceof Error
-        ? error.message
-        : gt`The machine did not answer. Try again.`;
-  };
-  const lookAt = (nextName: string, nextFolder: string | null) => {
-    clearTimeout(timer.current);
-    const id = ++lookId.current;
-    if (nextName.trim() === "") return setLook({ kind: "none" });
-    setLook({ kind: "looking", previous: plan });
-    timer.current = setTimeout(async () => {
-      const result = await inspect({ environmentId, input: inputOf(nextName, nextFolder) });
-      if (id !== lookId.current || isAtomCommandInterrupted(result)) return;
-      setLook(
-        result._tag === "Success"
-          ? { kind: "plan", plan: result.value }
-          : { kind: "error", text: failure(result) },
-      );
-    }, LOOK_DELAY_MS);
-  };
   const submit = async () => {
     if (look.kind !== "plan" || adding) return;
     setAdding(true);
-    const result = await add({
-      environmentId,
-      input: { ...inputOf(name, folder), folder: look.plan.folder },
-    });
+    const result = await runAtomCommand(
+      appAtomRegistry,
+      serverEnvironment.addAccount,
+      { environmentId, input: accountInput(props.beside, name, look.plan.folder) },
+      SILENT,
+    );
     setAdding(false);
-    if (result._tag === "Success") {
+    const added = addedAccount(result, m);
+    if (added === null) return;
+    if ("error" in added) setLook({ kind: "error", text: added.error });
+    else
       props.onAdded(
-        { instanceId: result.value.instanceId, name: name.trim() },
+        { instanceId: added.instanceId, name: name.trim() },
         look.plan.signedIn !== null,
       );
-    } else if (!isAtomCommandInterrupted(result)) {
-      setLook({ kind: "error", text: failure(result) });
-    }
   };
   const headline = plan === null ? null : planHeadline(plan);
   const warning = plan === null ? undefined : planWarning(plan);
@@ -233,7 +207,7 @@ function AddAccountForm(props: {
                 disabled={adding}
                 onChange={(event) => {
                   setName(event.target.value);
-                  lookAt(event.target.value, folder);
+                  lookAt(accountInput(props.beside, event.target.value, folder), m);
                 }}
               />
             </div>
@@ -252,7 +226,7 @@ function AddAccountForm(props: {
                 disabled={adding || name.trim() === ""}
                 onChange={(event) => {
                   setFolder(event.target.value);
-                  lookAt(name, event.target.value);
+                  lookAt(accountInput(props.beside, name, event.target.value), m);
                 }}
               />
             </div>

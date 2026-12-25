@@ -11,24 +11,24 @@ import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { useAtomValue } from "@effect/atom-react";
 import {
   type AccountAction,
+  accountFailureText,
   type AccountGroup,
   type AccountRow,
   accountsView,
   newThreadAccount,
 } from "@t3tools/client-runtime/fork/accounts";
-import { accountErrorText, ACCOUNTS_COPY as COPY } from "@t3tools/client-runtime/fork/accountsCopy";
+import { accountQuestion, ACCOUNTS_COPY as COPY } from "@t3tools/client-runtime/fork/accountsCopy";
 import { providerSignOutNote } from "@t3tools/client-runtime/provider-sign-in";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
-  squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { AuthProvidersManageScope, AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { AccountEdit } from "@t3tools/contracts/forkInstanceRollover";
 import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { useNavigate } from "@tanstack/react-router";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { EllipsisIcon, EyeIcon, EyeOffIcon, PlusIcon, TriangleAlertIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
@@ -104,7 +104,8 @@ function MachineAccounts(props: {
   const sharing = useEnvironmentQueryData(
     serverEnvironment.accountsSharing({ environmentId, input: {} }),
   );
-  const now = Date.parse(useNowMinute());
+  // The tick is UTC without saying so.
+  const now = Date.parse(`${useNowMinute()}:00Z`);
   const timestampFormat = usePrimarySettings((current) => current.timestampFormat);
   const lastUsed = useComposerDraftStore((state) => state.stickyActiveProvider);
   const canManage = useEnvironmentScope(environmentId, AuthProvidersManageScope);
@@ -139,14 +140,11 @@ function MachineAccounts(props: {
   const run = async (call: Promise<AtomCommandResult<unknown, unknown>>) => {
     const result = await call;
     if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
-    const error = squashAtomCommandFailure(result);
-    const text = accountErrorText(error);
     toastManager.add(
       stackedThreadToast({
         type: "error",
         title: gt`The accounts did not change`,
-        description:
-          text === undefined ? (error instanceof Error ? error.message : undefined) : m(text),
+        description: accountFailureText(result, m),
       }),
     );
   };
@@ -163,29 +161,22 @@ function MachineAccounts(props: {
         return setEditing({ kind: "rename", id: instanceId });
       case "settings":
         return navigate({ to: "/settings/providers", search: { instanceId } });
-      case "share": {
-        const confirmed = await dialogs.confirm(
-          gt`Share the files of its group with ${{ name }} on ${{ machine: label }}? A thread that runs on it right now stops. Files of its own stay beside the shared ones, with ".before-t3" in their name.`,
-        );
-        return confirmed ? run(shareAccount({ environmentId, input: { instanceId } })) : undefined;
-      }
-      case "sign-out": {
-        const provider = providers.find((entry) => entry.instanceId === instanceId);
-        const note = provider === undefined ? null : providerSignOutNote(provider, label);
-        const question = gt`Sign out of ${{ provider: name }} on ${{ environment: label }}? This stops running threads that share this sign-in. Thread history is kept.`;
-        const confirmed = await dialogs.confirm(
-          note === null ? question : `${question} ${m(note)}`,
-        );
-        return confirmed ? run(signOut({ environmentId, input: { instanceId } })) : undefined;
-      }
-      case "remove": {
-        const confirmed = await dialogs.confirm(
-          gt`Remove ${{ name }} from T3 Code on ${{ machine: label }}? Its folder, its sign-in and its conversations stay on that machine.`,
-          { variant: "destructive" },
-        );
-        return confirmed ? run(mutateInstance({ operation: "remove", instanceId })) : undefined;
-      }
     }
+    const question = accountQuestion(action.id, row, label);
+    if (question === undefined) return;
+    const provider = providers.find((entry) => entry.instanceId === instanceId);
+    const note = action.id === "sign-out" && provider ? providerSignOutNote(provider, label) : null;
+    const text = [question.title, question.message, note].flatMap((line) =>
+      line === null ? [] : [m(line)],
+    );
+    const confirmed = await dialogs.confirm(text.join("\n"), {
+      variant: action.destructive ? "destructive" : "default",
+    });
+    if (!confirmed) return;
+    const target = { environmentId, input: { instanceId } };
+    if (action.id === "share") return run(shareAccount(target));
+    if (action.id === "sign-out") return run(signOut(target));
+    return run(mutateInstance({ operation: "remove", instanceId }));
   };
   const rowOf = (row: AccountRow, position: number | null, count: number) => (
     <AccountRowItem
@@ -427,7 +418,7 @@ function GroupCard(props: {
             </h3>
           )
         }
-        detail={rows.length === 1 ? gt`1 account` : gt`${{ count: rows.length }} accounts`}
+        detail={gt`${plural({ count: rows.length }, { one: part`${{ count: rows.length }} account`, other: part`${{ count: rows.length }} accounts` })}`}
         actions={
           <>
             <AddButton locked={locked} onClick={props.onAdd} />

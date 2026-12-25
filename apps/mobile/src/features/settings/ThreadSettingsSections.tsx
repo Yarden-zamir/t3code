@@ -23,7 +23,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { SettingsScreen } from "./components/SettingsScreen";
-import * as Rollover from "./ForkInstanceRollover";
+import * as ForkAccounts from "./ForkAccounts";
 import { planAutoSettleSettingsSync, type AutoSettleSettings } from "./autoSettleSettingsSync";
 import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import {
@@ -211,10 +211,9 @@ export function AutoSettleSettingsRows(props: {
             disabled={disabledFor("snoozeLimitedThreads")}
             onValueChange={(value) => writeToAll({ snoozeLimitedThreads: value })}
           />
-          <Rollover.Switch />
+          <ForkAccounts.LinkRow />
         </SettingsSection>
       ) : null}
-      <Rollover.Groups />
       <SettingsSection title={gt`Auto-settle`}>
         <SettingsSwitchRow
           icon="arrow.triangle.branch"
@@ -337,7 +336,7 @@ function MachineBetaSection({
 }: {
   readonly title: string;
   readonly icon: ComponentProps<typeof SettingsSwitchRow>["icon"];
-  readonly capability?: Rollover.MachineBetaCapability;
+  readonly capability?: ForkAccounts.MachineBetaCapability;
   readonly setting: MachineBetaSetting;
   readonly description: string;
 }) {

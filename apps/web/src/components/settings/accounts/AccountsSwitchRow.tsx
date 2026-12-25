@@ -1,7 +1,7 @@
 import { rolloverSwitchValue } from "@t3tools/client-runtime/fork/accounts";
 import { ACCOUNTS_COPY as COPY } from "@t3tools/client-runtime/fork/accountsCopy";
 import { Link } from "@tanstack/react-router";
-import { T, useMessages } from "gt-react";
+import { useMessages } from "gt-react";
 
 import { Button } from "../../ui/button";
 import { Switch } from "../../ui/switch";
@@ -42,9 +42,7 @@ export function AccountsLinkRow() {
   return (
     <SettingsRow
       title={m(COPY.switch)}
-      description={
-        <T>When an account is full, its threads can go on with another one of its group.</T>
-      }
+      description={m(COPY.linkDescription)}
       control={
         <Button size="sm" variant="outline" render={<Link to="/settings/accounts" />}>
           {m(COPY.title)}

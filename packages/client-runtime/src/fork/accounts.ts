@@ -125,7 +125,6 @@ function sharingProblem(
   const stateOf = (name: string) => sharing.parts.find(({ part }) => part === name)?.state;
   const repairable = sharing.parts.some(({ state }) => state === "free" || state === "own");
   const conversations = stateOf("projects");
-  const first = { account: sharing.firstName };
   if (conversations === "own-conversations" || conversations === "elsewhere") {
     return {
       status: msg("Ready, with its own conversations"),
@@ -136,7 +135,7 @@ function sharingProblem(
   if (conversations === "free") {
     return {
       status: msg("Ready, but not shared yet"),
-      hint: msg`It does not know the conversations of ${first} yet`,
+      hint: msg`It does not know the conversations of ${{ account: sharing.firstName }} yet`,
       repairable,
     };
   }
@@ -144,14 +143,14 @@ function sharingProblem(
   if (settings !== undefined && settings !== "shared") {
     return {
       status: msg("Ready, with its own settings"),
-      hint: msg`Hooks and permissions can differ from ${first}`,
+      hint: msg`Hooks and permissions can differ from ${{ account: sharing.firstName }}`,
       repairable,
     };
   }
   return repairable
     ? {
         status: msg("Ready, with some files of its own"),
-        hint: msg`Its skills or instructions can differ from ${first}`,
+        hint: msg`Its skills or instructions can differ from ${{ account: sharing.firstName }}`,
         repairable,
       }
     : undefined;
@@ -405,3 +404,13 @@ export function createAccountsAtoms<R, ER>(
     }),
   };
 }
+
+export {
+  accountFailureText,
+  accountInput,
+  type AccountLook,
+  addedAccount,
+  createAccountLooker,
+  NO_LOOK,
+} from "./accountLooker.ts";
+export { resetTimeText } from "./instanceRolloverNotice.ts";

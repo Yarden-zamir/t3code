@@ -1,0 +1,148 @@
+import {
+  type AccountPlan,
+  type AccountSharing,
+  InstanceRolloverGroupId,
+} from "@t3tools/contracts/forkInstanceRollover";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { mSource } from "gt-i18n";
+import { describe, expect, it, vi } from "vite-plus/test";
+
+import { type AccountLook, accountsView, createAccountLooker } from "./accounts.ts";
+
+const id = (value: string) => ProviderInstanceId.make(value);
+const claude = ProviderDriverKind.make("claudeAgent");
+const now = Date.parse("2026-01-01T12:00:00Z");
+const until = "2026-01-01T18:00:00.000Z";
+const provider = (name: string, state: "ready" | "full" | "signed-out" = "ready") =>
+  ({
+    instanceId: id(name),
+    driver: claude,
+    displayName: name.toUpperCase(),
+    enabled: true,
+    installed: true,
+    status: "ready",
+    auth: { status: state === "signed-out" ? "unauthenticated" : "authenticated" },
+    models: [],
+    usageLimits: {
+      checkedAt: until,
+      windows: [
+        {
+          id: "five_hour",
+          kind: "session",
+          label: "Session",
+          usedPercent: state === "full" ? 100 : 5,
+          resetsAt: until,
+        },
+      ],
+    },
+  }) as unknown as ServerProvider;
+
+/** Each row as "name | status | hint", as a person reads it. */
+const rows = (
+  providers: ReadonlyArray<ServerProvider>,
+  options: {
+    readonly on?: boolean;
+    readonly starts?: string;
+    readonly sharing?: ReadonlyArray<AccountSharing>;
+  } = {},
+) =>
+  accountsView({
+    settings: {
+      ...DEFAULT_SERVER_SETTINGS,
+      instanceRollover: {
+        enabled: options.on ?? true,
+        groups: [
+          {
+            id: InstanceRolloverGroupId.make("g"),
+            name: "Claude",
+            instanceIds: providers.map(({ instanceId }) => instanceId),
+          },
+        ],
+      },
+      providerInstances: Object.fromEntries(
+        providers.map(({ instanceId }) => [instanceId, { driver: claude }]),
+      ),
+    },
+    providers,
+    sharing: options.sharing ?? [],
+    startsOn: options.starts === undefined ? null : id(options.starts),
+    now,
+    timeOf: () => "18:00",
+  }).groups[0]!.rows.map((row) => [row.name, mSource(row.status), mSource(row.hint)].join(" | "));
+
+describe("the accounts page", () => {
+  it("says where new threads go now, which account is full and until when", () => {
+    const providers = [
+      provider("first", "full"),
+      provider("second", "signed-out"),
+      provider("third"),
+    ];
+    expect(rows(providers, { starts: "first" })).toEqual([
+      "FIRST | Full until 18:00 | 5-hour limit used up",
+      "SECOND | Signed out | Not used until you sign in",
+      "THIRD | Ready | New threads go on here now",
+    ]);
+    // Nothing takes over while the switch is off, and the page must not say so.
+    expect(rows(providers, { starts: "first", on: false })).toEqual([
+      "FIRST | Full until 18:00 | New threads start here and wait",
+      "SECOND | Signed out | Not used until you sign in",
+      "THIRD | Ready | Used when you choose it for a thread",
+    ]);
+    expect(rows([provider("first"), provider("second")], { starts: "first" })).toEqual([
+      "FIRST | Ready | New threads start here now",
+      "SECOND | Ready | Takes over when another account is full",
+    ]);
+  });
+
+  it("warns when an account does not share what a switch needs", () => {
+    const sharing = (
+      ...parts: ReadonlyArray<AccountSharing["parts"][number]>
+    ): ReadonlyArray<AccountSharing> => [{ instanceId: id("second"), firstName: "FIRST", parts }];
+    const second = (parts: ReadonlyArray<AccountSharing>) =>
+      rows([provider("first"), provider("second")], { sharing: parts })[1];
+    expect(second(sharing({ part: "projects", state: "shared" }))).toContain("| Ready |");
+    expect(second(sharing({ part: "projects", state: "own-conversations" }))).toBe(
+      "SECOND | Ready, with its own conversations | A thread that moves here gets a copy of its messages",
+    );
+    expect(
+      second(
+        sharing(
+          { part: "projects", state: "shared" },
+          { part: "settings.json", state: "own", keptAs: "settings.json.before-t3" },
+        ),
+      ),
+    ).toBe("SECOND | Ready, with its own settings | Hooks and permissions can differ from FIRST");
+  });
+});
+
+it("shows only the answer to the last text that was typed", async () => {
+  vi.useFakeTimers();
+  const looks: Array<AccountLook> = [];
+  const answers: Array<(plan: AccountPlan) => void> = [];
+  const look = createAccountLooker({
+    inspect: () =>
+      new Promise((resolve) => {
+        answers.push((plan) => resolve(AsyncResult.success(plan)));
+      }),
+    show: (next) => looks.push(next),
+  });
+  const plan = (folder: string): AccountPlan => ({
+    folder,
+    exists: false,
+    firstName: "First",
+    signedIn: null,
+    parts: [],
+  });
+  look({ with: id("first"), name: "Wo" }, mSource);
+  await vi.advanceTimersByTimeAsync(1000);
+  look({ with: id("first"), name: "Work" }, mSource);
+  await vi.advanceTimersByTimeAsync(1000);
+  answers[1]!(plan("~/.claude_work"));
+  answers[0]!(plan("~/.claude_wo"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(looks.at(-1)).toEqual({ kind: "plan", plan: plan("~/.claude_work") });
+  vi.useRealTimers();
+});

@@ -16,6 +16,9 @@ export const ACCOUNTS_COPY = {
   switchDescription: msg(
     "When an account is full, its threads go on with the next account in the group that has room. The new account first reads much of the conversation again, which uses some of its limit once.",
   ),
+  linkDescription: msg(
+    "When an account is full, its threads can go on with another one of its group.",
+  ),
   groups: msg("Groups"),
   groupsDescription: msg("The accounts of a group replace each other, in this order."),
   groupsDescriptionOff: msg(
@@ -27,7 +30,6 @@ export const ACCOUNTS_COPY = {
   hideAddresses: msg("Hide addresses"),
   addAccount: msg("Add account"),
   addGroup: msg("Add group"),
-  addGroupDescription: msg("Choose the first account of the new group."),
   signIn: msg("Sign in"),
   shareAgain: msg("Share again"),
   groupName: msg("Group name"),
@@ -36,7 +38,6 @@ export const ACCOUNTS_COPY = {
   readOnly: msg("Your session on this machine cannot change its accounts."),
   name: msg("Name"),
   folder: msg("Folder for this account"),
-  machine: msg("Machine"),
   separate: msg("Separate for each account"),
   looking: msg("Looking at the folder…"),
   adding: msg("Adding…"),
@@ -175,5 +176,43 @@ export function accountErrorText(error: unknown): Text | undefined {
       return msg("Shared Claude folders need macOS or Linux. Add the account in Providers.");
     case "failed":
       return msg`Nothing was lost, and you can try again. The machine said: ${{ detail }}`;
+  }
+}
+
+export interface AccountQuestion {
+  readonly title: Text;
+  readonly message: Text;
+  readonly confirm: Text;
+}
+
+/** What a person confirms before an action of a row, or undefined when it needs no question. */
+export function accountQuestion(
+  actionId: string,
+  { name }: { readonly name: string },
+  machine: string,
+): AccountQuestion | undefined {
+  switch (actionId) {
+    case "share":
+      return {
+        title: msg`Share the files of its group with ${{ name }} on ${{ machine }}?`,
+        message: msg(
+          'A thread that runs on it right now stops. Files of its own stay beside the shared ones, with ".before-t3" in their name.',
+        ),
+        confirm: ACCOUNTS_COPY.shareAgain,
+      };
+    case "sign-out":
+      return {
+        title: msg`Sign out of ${{ name }} on ${{ machine }}?`,
+        message: msg("This stops running threads that share this sign-in. Thread history is kept."),
+        confirm: msg("Sign out"),
+      };
+    case "remove":
+      return {
+        title: msg`Remove ${{ name }} from T3 Code on ${{ machine }}?`,
+        message: msg("Its folder, its sign-in and its conversations stay on that machine."),
+        confirm: msg({ context: "verb, removes an account" })`Remove`,
+      };
+    default:
+      return undefined;
   }
 }
