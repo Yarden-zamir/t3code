@@ -39,6 +39,8 @@ import {
   watchedUntil,
 } from "./instanceRolloverRule.ts";
 
+export { recoveryChoice } from "./instanceRolloverRule.ts";
+
 type MessageDispatch = Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>;
 type RunUpdated = Extract<OrchestrationV2DomainEvent, { readonly type: "run.updated" }>;
 type DispatchProjection = Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "messages">;
@@ -47,6 +49,8 @@ type DispatchProjection = Pick<OrchestrationV2ThreadProjection, "thread" | "runs
 const MAX_UNSENT_CONTINUATIONS = 3;
 /** More than the runs that a day of refusals can add to a thread. */
 const RECENT_RUNS = 100;
+/** `ScheduledTaskService` gives the message of each scheduled run an id that starts with this. */
+const SCHEDULED_MESSAGE_PREFIX = "scheduled-task-message:";
 
 export interface DueSwitch {
   readonly thread: OrchestrationV2AppThread;
@@ -122,6 +126,7 @@ const make = Effect.gen(function* () {
   // stored result says the same after a restart.
   const reported = new Set<RunId>();
   const switched = new Set<RunId>();
+  const startedAt = yield* DateTime.now;
   // Settings that cannot be read leave the switch off.
   const readSettings = settings.getSettings.pipe(Effect.option, Effect.map(Option.getOrUndefined));
 
@@ -168,15 +173,22 @@ const make = Effect.gen(function* () {
     );
   });
 
-  /** Whether a scheduled task already shows the failure of one of these runs. */
-  const taskShowsFailure = Effect.fnUntraced(
-    function* (runs: ReadonlyArray<OrchestrationV2Run>) {
-      const rows = yield* sql`
-        SELECT 1 FROM scheduled_tasks
-        WHERE last_run_status = 'failed'
-          AND pending_outcome_message_id IN ${sql.in(runs.map((run) => run.userMessageId))}
+  /**
+   * Whether a scheduled task was told that the chain failed. `reported` knows it for a run of this
+   * server process. For an earlier run, only a task that still waits proves the opposite.
+   */
+  const taskIsDone = Effect.fnUntraced(
+    function* (run: OrchestrationV2Run, chain: ReadonlyArray<OrchestrationV2Run>) {
+      const scheduled = chain.filter((row) =>
+        row.userMessageId.startsWith(SCHEDULED_MESSAGE_PREFIX),
+      );
+      if (scheduled.length === 0) return false;
+      const rows = yield* sql<{ readonly status: string }>`
+        SELECT last_run_status AS status FROM scheduled_tasks
+        WHERE pending_outcome_message_id IN ${sql.in(scheduled.map((row) => row.userMessageId))}
       `;
-      return rows.length > 0;
+      if (rows.length > 0) return rows.some(({ status }) => status === "failed");
+      return DateTime.isLessThan(run.completedAt ?? run.requestedAt, startedAt);
     },
     Effect.mapError((cause) => new ProjectionStore.ProjectionStoreSetupError({ cause })),
   );
@@ -189,7 +201,7 @@ const make = Effect.gen(function* () {
     const limited = yield* projections.getLimitRecoveryCandidates({
       ...(threadId === undefined ? {} : { threadId }),
       // It lists limits that are active then, and a refusal can name a reset that had passed.
-      now: DateTime.subtract(now, { days: 2 }),
+      now: DateTime.subtract(now, { days: 30 }),
       autoResume: false,
       snooze: false,
       activeLimitsOnly: true,
@@ -240,7 +252,7 @@ const make = Effect.gen(function* () {
       if (
         Option.isSome(stopped) ||
         (yield* parentIsDone(thread, run)) ||
-        (yield* taskShowsFailure(chain))
+        (yield* taskIsDone(run, chain))
       )
         continue;
       due.push({ thread, run, instanceId, unsent: unsent.length });
@@ -259,14 +271,13 @@ const make = Effect.gen(function* () {
 
   const goesOn = Effect.fn("InstanceRollover.goesOn")(function* (run: OrchestrationV2Run) {
     if (run.status !== "failed" || reported.has(run.id)) return false;
-    if (yield* inGroup(run)) {
-      const due = (yield* evaluate(run.threadId)).some((candidate) => candidate.run.id === run.id);
-      if (due) return true;
-      const { runs } = yield* projections.getThreadRecords(run.threadId, ["runs"], {
-        latestRunLimit: RECENT_RUNS,
-      });
-      if (switched.has(run.id) || continuationsOf(run, runs).exists) return true;
-    }
+    const due = (yield* evaluate(run.threadId)).some((candidate) => candidate.run.id === run.id);
+    if (due) return true;
+    // Also with the setting off or the group gone: a stored continuation goes on.
+    const { runs } = yield* projections.getThreadRecords(run.threadId, ["runs"], {
+      latestRunLimit: RECENT_RUNS,
+    });
+    if (switched.has(run.id) || continuationsOf(run, runs).exists) return true;
     reported.add(run.id);
     return false;
   });

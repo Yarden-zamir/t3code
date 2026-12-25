@@ -3,10 +3,12 @@
  * is pure: `InstanceRollover.ts` reads the thread and the provider snapshots and asks it. Waiting
  * for the reset stays with upstream's own usage-limit recovery.
  */
-import type { RunId } from "@t3tools/contracts/baseSchemas";
+import type { CommandId, RunId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type {
   OrchestrationV2AppThread,
+  OrchestrationV2LimitRecovery,
+  OrchestrationV2LimitRecoveryUpdate,
   OrchestrationV2Run,
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
@@ -20,7 +22,7 @@ import * as DateTime from "effect/DateTime";
  * plan window of the providers, so an earlier try would meet the same limit.
  */
 const UNKNOWN_RESET_HOLD_MS = 5 * 60 * 60 * 1000;
-/** Without a reset time, another instance is looked for this long after the first such refusal. */
+/** Without a reset time, another instance is looked for this long after the first refusal. */
 export const UNKNOWN_RESET_WATCH_MS = 24 * 60 * 60 * 1000;
 
 interface Refusal {
@@ -80,8 +82,8 @@ export function continuedRuns(
 }
 
 /**
- * Until when the rule looks for another instance: the reset of the present one, or a day after the
- * first refusal without a reset time. A person's own Resume starts a new count.
+ * Until when the rule looks for another instance: the reset of the present one, or without one a
+ * day after the first refusal of the chain. A person's own Resume starts a new count.
  */
 export function watchedUntil(
   chain: ReadonlyArray<OrchestrationV2Run>,
@@ -94,7 +96,7 @@ export function watchedUntil(
   for (const run of chain) {
     const refusal = refusals.get(run.id);
     if (refusal === undefined) break;
-    if (refusal.resetAt === null) first = refusal.endedAt;
+    first = refusal.endedAt;
     const automatic =
       run.userMessageId.startsWith(ROLLOVER_MESSAGE_PREFIX) ||
       run.usageLimitContinuationOfRunId !== undefined;
@@ -160,12 +162,37 @@ export function switchTarget(input: {
   });
 }
 
-/** The runs that resumed `run`. A restart cancels one as `unsent` before the provider got it. */
+/**
+ * The runs that resumed `run`. A restart cancels one as `unsent` before the provider got it. One
+ * `exists` only when it took over the delegated task, so its result still reaches the parent.
+ */
 export function continuationsOf(run: OrchestrationV2Run, runs: ReadonlyArray<OrchestrationV2Run>) {
   const all = runs.filter((candidate) => candidate.manualContinuationOfRunId === run.id);
   const isUnsent = ({ status, startedAt }: OrchestrationV2Run) =>
     status === "cancelled" && startedAt === null;
-  return { unsent: all.filter(isUnsent), exists: !all.every(isUnsent) };
+  return {
+    unsent: all.filter(isUnsent),
+    exists: all.some(
+      (candidate) => !isUnsent(candidate) && candidate.delegatedTaskId === run.delegatedTaskId,
+    ),
+  };
+}
+
+/** Whether upstream's own recovery chose, and no person. `limitRecoveryCommand` makes this id. */
+const isLimitChoice = (requestId: CommandId | undefined) =>
+  requestId?.startsWith("limit-arm:") === true;
+
+/**
+ * Keeps in `requestId` who decided about auto-resume: a snooze or a wake takes over the earlier
+ * decision, and names nobody when no person made one. While auto-resume is on, upstream needs each
+ * new id to send the resume again.
+ */
+export function recoveryChoice(
+  update: OrchestrationV2LimitRecoveryUpdate,
+  previous: OrchestrationV2LimitRecovery | null | undefined,
+): Pick<OrchestrationV2LimitRecovery, "requestId"> {
+  if (update.autoResume !== undefined || previous?.autoResume === true) return {};
+  return { requestId: isLimitChoice(previous?.requestId) ? undefined : previous?.requestId };
 }
 
 /** Whether what a person did to the thread leaves a switch open. */
@@ -177,9 +204,11 @@ export function mayRollOver(input: {
 }): boolean {
   const { thread, run } = input;
   const recovery = thread.limitRecovery?.runId === run.id ? thread.limitRecovery : null;
-  // `limitRecoveryCommand` arms and snoozes with this id. Any later choice replaces it.
-  const limitSnoozes =
-    recovery?.snooze === true && recovery.requestId?.startsWith("limit-arm:") === true;
+  const limitSnoozes = recovery?.snooze === true && isLimitChoice(recovery.requestId);
+  const cancelled =
+    recovery?.autoResume === false &&
+    recovery.requestId !== undefined &&
+    !isLimitChoice(recovery.requestId);
   return (
     thread.archivedAt === null &&
     thread.settledOverride !== "settled" &&
@@ -189,8 +218,7 @@ export function mayRollOver(input: {
       (candidate) => candidate.providerInstanceId === thread.modelSelection.instanceId,
     ) &&
     thread.modelSelection.model === run.modelSelection.model &&
-    // Upstream also stores a snooze without auto-resume, which nobody cancelled.
-    (recovery === null || recovery.autoResume || limitSnoozes) &&
+    !cancelled &&
     (thread.snoozedUntil == null ||
       limitSnoozes ||
       DateTime.toEpochMillis(thread.snoozedUntil) <= input.now)

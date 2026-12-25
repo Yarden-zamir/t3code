@@ -78,6 +78,7 @@ it.effect.each([
   ["continues later", "Second instance failed"],
   // The watch of the task read the first run, and the second one is there when it asks about it.
   ["continues at that moment", "Second instance failed"],
+  ["continues before the setting goes off", "Second instance failed"],
   ["does not continue", "Usage limit reached"],
 ] as const)(
   "the first failure that a task shows when its limited run %s is: %s",
@@ -93,7 +94,8 @@ it.effect.each([
         const eventSink = yield* EventSink.EventSinkV2;
         const threads = yield* ThreadManagementService.ThreadManagementService;
         const service = yield* ScheduledTaskService.ScheduledTaskService;
-        yield* (yield* ServerSettings.ServerSettingsService).updateSettings({
+        const settings = yield* ServerSettings.ServerSettingsService;
+        yield* settings.updateSettings({
           providerInstances: { [first]: { driver }, [second]: { driver } },
           instanceRollover: {
             enabled: outcome !== "does not continue",
@@ -106,6 +108,10 @@ it.effect.each([
             ],
           },
         });
+        const dueAfterRestart = InstanceRollover.InstanceRollover.pipe(
+          Effect.flatMap((rollover) => rollover.due),
+          Effect.provide(layerRollover(Effect.void)),
+        );
         const createdAt = yield* DateTime.now;
         yield* eventSink.write({
           events: [
@@ -196,11 +202,23 @@ it.effect.each([
             whenAsked = Effect.void;
             return eventSink.write({ events: secondRun }).pipe(Effect.orDie, Effect.asVoid);
           });
+        if (outcome === "continues before the setting goes off")
+          whenAsked = Effect.suspend(() => {
+            whenAsked = Effect.void;
+            return eventSink
+              .write({ events: secondRun })
+              .pipe(
+                Effect.andThen(settings.updateSettings({ instanceRollover: { enabled: false } })),
+                Effect.orDie,
+                Effect.asVoid,
+              );
+          });
         yield* eventSink.write({ events: limited });
         if (outcome === "continues later") {
           // The task still waits for the first run here, and must not have shown its failure.
           yield* TestClock.adjust("10 seconds");
           assert.equal((yield* service.list()).tasks[0]?.lastRunStatus, "succeeded");
+          assert.lengthOf(yield* dueAfterRestart, 1, "the task still waits");
           yield* eventSink.write({ events: secondRun });
         }
         yield* TestClock.adjust("15 seconds").pipe(
@@ -211,6 +229,12 @@ it.effect.each([
         const shown = yield* Fiber.join(firstFailure);
         assert.equal(Option.getOrUndefined(shown)?.lastRunError, expected);
         assert.equal((yield* service.list()).tasks[0]?.runCount, 1);
+        if (outcome === "does not continue") {
+          yield* settings.updateSettings({ instanceRollover: { enabled: true } });
+          assert.lengthOf(yield* dueAfterRestart, 0, "the task showed the failure");
+          yield* service.delete({ id: task.id });
+          assert.lengthOf(yield* dueAfterRestart, 0, "the task is gone");
+        }
       }).pipe(
         Effect.provide(
           ScheduledTaskService.layer.pipe(
