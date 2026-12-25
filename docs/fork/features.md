@@ -352,7 +352,6 @@ At a usage limit, a thread continues on another provider instance of its group: 
   - After a server crash during a switch, the queue of the thread waits for you, as after any crash of a turn that starts.
   - With "Snooze until limits reset" on, a snooze that you set in the seconds before the limit sets its own is replaced by that one, so it does not hold the switch.
   - A scheduled run that waits at a limit when the server restarts switches only while its task still waits for it, not after you deleted the task or it ran again.
-  - A reset time more than 30 days in the past stops the switch.
 
 ### Background work details
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { MessageId, NodeId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { MessageId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2Run,
   OrchestrationV2TurnItem,
@@ -16,7 +16,6 @@ import {
   THIRD,
 } from "../../testkit/InstanceRolloverKit.ts";
 import {
-  continuationsOf,
   continuedRuns,
   refusalsByRun,
   ROLLOVER_MESSAGE_PREFIX,
@@ -210,17 +209,5 @@ describe("instance rollover rule", () => {
   ] as const)("looks until %s", (_name, specs, expected) => {
     const { run, runs, refusals } = history(specs);
     expect(watchedUntil(continuedRuns(run, runs), refusals)).toBe(NOW + expected);
-  });
-
-  it.each([
-    ["took over its task", "task", true],
-    ["left its task alone", undefined, false],
-  ] as const)("tells whether a run goes on in one that %s", (_name, taskId, expected) => {
-    const { runs } = history([first, next("person")]);
-    const [source, continuation] = runs.map((run, index) => ({
-      ...run,
-      delegatedTaskId: index === 0 ? NodeId.make("task") : taskId && NodeId.make(taskId),
-    }));
-    expect(continuationsOf(source!, [source!, continuation!]).exists).toBe(expected);
   });
 });

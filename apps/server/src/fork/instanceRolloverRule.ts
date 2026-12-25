@@ -62,6 +62,10 @@ export function refusalsByRun(
 /** The ids of the messages that switch a thread, so a later look can tell them from a person's. */
 export const ROLLOVER_MESSAGE_PREFIX = "instance-rollover:";
 
+/** Whether the rollover made this run, and not a person's Resume. */
+export const isSwitch = (run: OrchestrationV2Run) =>
+  run.userMessageId.startsWith(ROLLOVER_MESSAGE_PREFIX);
+
 /** `run`, the run it continues, and so on. */
 export function continuedRuns(
   run: OrchestrationV2Run,
@@ -97,10 +101,7 @@ export function watchedUntil(
     const refusal = refusals.get(run.id);
     if (refusal === undefined) break;
     first = refusal.endedAt;
-    const automatic =
-      run.userMessageId.startsWith(ROLLOVER_MESSAGE_PREFIX) ||
-      run.usageLimitContinuationOfRunId !== undefined;
-    if (!automatic) break;
+    if (!isSwitch(run) && run.usageLimitContinuationOfRunId === undefined) break;
   }
   return first + UNKNOWN_RESET_WATCH_MS;
 }
@@ -162,20 +163,12 @@ export function switchTarget(input: {
   });
 }
 
-/**
- * The runs that resumed `run`. A restart cancels one as `unsent` before the provider got it. One
- * `exists` only when it took over the delegated task, so its result still reaches the parent.
- */
+/** The runs that resumed `run`. A restart cancels one as `unsent` before the provider got it. */
 export function continuationsOf(run: OrchestrationV2Run, runs: ReadonlyArray<OrchestrationV2Run>) {
   const all = runs.filter((candidate) => candidate.manualContinuationOfRunId === run.id);
   const isUnsent = ({ status, startedAt }: OrchestrationV2Run) =>
     status === "cancelled" && startedAt === null;
-  return {
-    unsent: all.filter(isUnsent),
-    exists: all.some(
-      (candidate) => !isUnsent(candidate) && candidate.delegatedTaskId === run.delegatedTaskId,
-    ),
-  };
+  return { unsent: all.filter(isUnsent), sent: all.filter((candidate) => !isUnsent(candidate)) };
 }
 
 /** Whether upstream's own recovery chose, and no person. `limitRecoveryCommand` makes this id. */
