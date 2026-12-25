@@ -16,7 +16,7 @@ const id = (value: string) => ProviderInstanceId.make(value);
 const claude = ProviderDriverKind.make("claudeAgent");
 const now = Date.parse("2026-01-01T12:00:00Z");
 const until = "2026-01-01T18:00:00.000Z";
-const provider = (name: string, state: "ready" | "full" | "signed-out" = "ready") =>
+const provider = (name: string, state: "ready" | "full" | "signed-out" = "ready", model = "opus") =>
   ({
     instanceId: id(name),
     driver: claude,
@@ -25,7 +25,7 @@ const provider = (name: string, state: "ready" | "full" | "signed-out" = "ready"
     installed: true,
     status: "ready",
     auth: { status: state === "signed-out" ? "unauthenticated" : "authenticated" },
-    models: [],
+    models: [{ slug: model }],
     usageLimits: {
       checkedAt: until,
       windows: [
@@ -68,7 +68,7 @@ const rows = (
     },
     providers,
     sharing: options.sharing ?? [],
-    startsOn: options.starts === undefined ? null : id(options.starts),
+    start: options.starts === undefined ? null : { instanceId: id(options.starts), model: "opus" },
     now,
     timeOf: () => "18:00",
   }).groups[0]!.rows.map((row) => [row.name, mSource(row.status), mSource(row.hint)].join(" | "));
@@ -83,7 +83,7 @@ describe("the accounts page", () => {
     expect(rows(providers, { starts: "first" })).toEqual([
       "FIRST | Full until 18:00 | 5-hour limit used up",
       "SECOND | Signed out | Not used until you sign in",
-      "THIRD | Ready | New threads go on here now",
+      "THIRD | Ready | Takes new threads while FIRST is full",
     ]);
     // Nothing takes over while the switch is off, and the page must not say so.
     expect(rows(providers, { starts: "first", on: false })).toEqual([
@@ -97,6 +97,22 @@ describe("the accounts page", () => {
     ]);
   });
 
+  it("names the account that the switch takes, by the model of new threads", () => {
+    const [first, second] = [provider("first", "full"), provider("second", "ready", "haiku")];
+    expect(rows([first, second, provider("third")], { starts: "first" }).slice(1)).toEqual([
+      "SECOND | Ready | Takes over when another account is full",
+      "THIRD | Ready | Takes new threads while FIRST is full",
+    ]);
+    // A limit of one model stops new threads on it, while the account still has room for others.
+    const opus = { id: "seven_day_opus", kind: "weekly", label: "Opus", usedPercent: 100 } as const;
+    const usageLimits = { checkedAt: until, windows: [{ ...opus, resetsAt: until }] };
+    const opusOut = { ...provider("first"), usageLimits };
+    expect(rows([opusOut, provider("second")], { starts: "first" })).toEqual([
+      "FIRST | Full until 18:00 | Its limit for opus is used up",
+      "SECOND | Ready | Takes new threads while FIRST is full",
+    ]);
+  });
+
   it("warns when an account does not share what a switch needs", () => {
     const sharing = (
       ...parts: ReadonlyArray<AccountSharing["parts"][number]>
@@ -104,6 +120,9 @@ describe("the accounts page", () => {
     const second = (parts: ReadonlyArray<AccountSharing>) =>
       rows([provider("first"), provider("second")], { sharing: parts })[1];
     expect(second(sharing({ part: "projects", state: "shared" }))).toContain("| Ready |");
+    expect(second([{ ...sharing()[0]!, failed: "No access." }])).toBe(
+      "SECOND | Ready, but its files could not be shared | No access.",
+    );
     expect(second(sharing({ part: "projects", state: "own-conversations" }))).toBe(
       "SECOND | Ready, with its own conversations | A thread that moves here gets a copy of its messages",
     );

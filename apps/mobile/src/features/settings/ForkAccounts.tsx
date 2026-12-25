@@ -9,7 +9,7 @@ import {
   accountsView,
   addedAccount,
   createAccountLooker,
-  newThreadAccount,
+  newThreadStart,
   NO_LOOK,
   resetTimeText,
   rolloverSwitchValue,
@@ -30,7 +30,7 @@ import {
   isAtomCommandInterrupted,
   runAtomCommand,
 } from "@t3tools/client-runtime/state/runtime";
-import type { AccountEdit } from "@t3tools/contracts/forkInstanceRollover";
+import { type AccountEdit, proposedAccountFolder } from "@t3tools/contracts/forkInstanceRollover";
 import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -151,10 +151,10 @@ function MachineAccounts(props: {
     settings,
     providers,
     sharing: AsyncResult.getOrElse(sharing, () => []),
-    startsOn: newThreadAccount({
+    start: newThreadStart({
       settings,
       providers,
-      lastUsed: lastUsed?.instanceId ?? null,
+      lastUsed,
       now,
     }),
     now,
@@ -392,7 +392,7 @@ function AddAccount(props: {
       />
       <ListInputRow
         label={m(COPY.folder)}
-        value={folder ?? plan?.folder ?? ""}
+        value={folder ?? (name.trim() === "" ? "" : proposedAccountFolder(name))}
         placeholder="~/.claude_name"
         keyboard="verbatim"
         disabled={adding || name.trim() === ""}
@@ -423,15 +423,15 @@ function AddAccount(props: {
             icon="link"
             label={m(sharedTitle(plan))}
             description={sharedLines(plan)
-              .map((line) => `${m(line.title)}: ${m(line.text)}`)
+              .map((line) => `${m(line.title)}: ${line.texts.map((text) => m(text)).join(" ")}`)
               .join("\n")}
           />
           <ListRowLayout
             icon="lock"
             label={m(COPY.separate)}
-            description={SEPARATE_LINES.map((line) => `${m(line.title)}: ${m(line.text)}`).join(
-              "\n",
-            )}
+            description={SEPARATE_LINES.map(
+              (line) => `${m(line.title)}: ${line.texts.map((text) => m(text)).join(" ")}`,
+            ).join("\n")}
           />
         </>
       )}

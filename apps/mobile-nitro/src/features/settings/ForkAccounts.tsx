@@ -9,7 +9,7 @@ import {
   accountsView,
   addedAccount,
   createAccountLooker,
-  newThreadAccount,
+  newThreadStart,
   NO_LOOK,
   resetTimeText,
   rolloverSwitchValue,
@@ -30,7 +30,7 @@ import {
   isAtomCommandInterrupted,
   runAtomCommand,
 } from "@t3tools/client-runtime/state/runtime";
-import type { AccountEdit } from "@t3tools/contracts/forkInstanceRollover";
+import { type AccountEdit, proposedAccountFolder } from "@t3tools/contracts/forkInstanceRollover";
 import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -150,11 +150,10 @@ function MachineAccounts(props: {
     settings,
     providers,
     sharing: AsyncResult.getOrElse(sharing, () => []),
-    startsOn: newThreadAccount({
+    start: newThreadStart({
       settings,
       providers,
-      lastUsed:
-        defaultNewThreadModel({ ...config, providers: [...providers] }, null)?.instanceId ?? null,
+      lastUsed: defaultNewThreadModel({ ...config, providers: [...providers] }, null),
       now,
     }),
     now,
@@ -388,7 +387,7 @@ function AddAccount(props: {
       />
       <FieldRow
         label={m(COPY.folder)}
-        placeholder={plan?.folder ?? "~/.claude_name"}
+        placeholder={name.trim() === "" ? "~/.claude_name" : proposedAccountFolder(name)}
         defaultValue=""
         verbatim
         disabled={adding || name.trim() === ""}
@@ -412,11 +411,15 @@ function AddAccount(props: {
           />
           <TextBlock
             title={m(sharedTitle(plan))}
-            lines={sharedLines(plan).map((line) => `${m(line.title)}: ${m(line.text)}`)}
+            lines={sharedLines(plan).map(
+              (line) => `${m(line.title)}: ${line.texts.map((text) => m(text)).join(" ")}`,
+            )}
           />
           <TextBlock
             title={m(COPY.separate)}
-            lines={SEPARATE_LINES.map((line) => `${m(line.title)}: ${m(line.text)}`)}
+            lines={SEPARATE_LINES.map(
+              (line) => `${m(line.title)}: ${line.texts.map((text) => m(text)).join(" ")}`,
+            )}
           />
         </>
       )}

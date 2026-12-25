@@ -18,6 +18,7 @@ import * as ThreadManagement from "../../orchestration-v2/ThreadManagementServic
 import * as ProviderAuthService from "../../provider/ProviderAuthService.ts";
 import * as ProviderRegistry from "../../provider/ProviderRegistry.ts";
 import * as Settings from "../../serverSettings.ts";
+import { accountError } from "./accountErrors.ts";
 import * as Accounts from "./Accounts.ts";
 import { accountsHandlers, AccountsToolkit } from "./accountsTool.ts";
 
@@ -30,7 +31,7 @@ const caller = ProviderInstanceId.make("codex");
 /** Calls the tool as a thread in `runtimeMode`; `answer` is what the person said to its request. */
 const harness = (
   runtimeMode: "full-access" | "approval-required",
-  options: { readonly signedOut?: Array<string>; readonly label?: string } = {},
+  options: { readonly signedOut?: Array<string>; readonly unreadable?: boolean } = {},
 ) => {
   const layer = McpToolAccess.HandlersLayer.layer(accountsHandlers).pipe(
     Layer.provideMerge(
@@ -81,7 +82,14 @@ const harness = (
             } as unknown as ServerProvider,
           ]),
         }),
-        Layer.mock(Accounts.Accounts)({ sharing: Effect.succeed([]) }),
+        Layer.mock(Accounts.Accounts)({
+          edit: () => Effect.void,
+          sharing: Effect.suspend(() =>
+            options.unreadable === true
+              ? Effect.fail(accountError("failed", "No answer."))
+              : Effect.succeed([]),
+          ),
+        }),
       ),
       /* oxlint-enable t3code/no-mock-soup-in-tests */
     ),
@@ -150,6 +158,14 @@ it.effect("removes and signs out only after a person said yes to exactly that", 
     expect(signedOut).toEqual([second]);
     yield* call(remove, { action: "accept", state });
     expect(yield* accountsLeft).toEqual([]);
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("reports a saved change as saved when the list after it cannot be read", () => {
+  const { layer, call } = harness("full-access", { unreadable: true });
+  return Effect.gen(function* () {
+    const { result } = yield* call({ action: "rename", instanceId: second, name: "Other" });
+    expect(result).toEqual({ readFailed: "No answer." });
   }).pipe(Effect.provide(layer));
 });
 

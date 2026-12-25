@@ -9,7 +9,6 @@ import {
   type InstanceRolloverGroupId,
   instanceRolloverGroups,
 } from "@t3tools/contracts/forkInstanceRollover";
-import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThreads";
 import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
@@ -20,7 +19,12 @@ import {
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type { ServerSettings } from "@t3tools/contracts/settings";
-import { type AccountState, accountState, firstWithRoom } from "@t3tools/shared/forkAccounts";
+import {
+  type AccountState,
+  accountState,
+  hasRoom,
+  isListedAccount,
+} from "@t3tools/shared/forkAccounts";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import * as Effect from "effect/Effect";
 import * as Atom from "effect/reactivity/Atom";
@@ -47,28 +51,26 @@ export const rolloverSwitchValue = (
   return values.size === 1 ? values.has(true) : null;
 };
 
+type Start = Pick<ModelSelection, "instanceId" | "model">;
+
 /**
- * The account that a new thread on this machine starts on. `lastUsed` is what this device would
- * take without a default model on the machine. A project can have a default of its own.
+ * Where a new thread on this machine starts. `lastUsed` is what this device would take without a
+ * default model on the machine. A project can have a default of its own.
  */
-export function newThreadAccount(input: {
+export const newThreadStart = (input: {
   readonly settings: AccountSettings;
   readonly providers: ReadonlyArray<ServerProvider>;
-  readonly lastUsed: ProviderInstanceId | null;
+  readonly lastUsed: Start | null;
   readonly now: number;
-}): ProviderInstanceId | null {
-  const { settings, providers, now } = input;
-  const configured: ModelSelection | null = settings.defaultModelSelection ?? null;
-  if (configured === null) return input.lastUsed;
-  return (
-    resolveNewThreadModelSelection({
-      defaultSelection: configured,
-      fallbackSelection: settings.fallbackModelSelection ?? null,
-      providers,
-      now,
-    }).selection?.instanceId ?? null
-  );
-}
+}): Start | null =>
+  input.settings.defaultModelSelection == null
+    ? input.lastUsed
+    : resolveNewThreadModelSelection({
+        defaultSelection: input.settings.defaultModelSelection,
+        fallbackSelection: input.settings.fallbackModelSelection ?? null,
+        providers: input.providers,
+        now: input.now,
+      }).selection;
 
 export type AccountTone = "ready" | "waiting" | "attention" | "muted";
 
@@ -122,6 +124,13 @@ function sharingProblem(
   sharing: AccountSharing | undefined,
 ): { readonly status: Text; readonly hint: Text; readonly repairable: boolean } | undefined {
   if (sharing === undefined) return undefined;
+  if (sharing.failed !== undefined) {
+    return {
+      status: msg("Ready, but its files could not be shared"),
+      hint: sharing.failed,
+      repairable: true,
+    };
+  }
   const stateOf = (name: string) => sharing.parts.find(({ part }) => part === name)?.state;
   const repairable = sharing.parts.some(({ state }) => state === "free" || state === "own");
   const conversations = stateOf("projects");
@@ -195,16 +204,27 @@ export function accountsView(input: {
   readonly settings: AccountSettings;
   readonly providers: ReadonlyArray<ServerProvider>;
   readonly sharing: ReadonlyArray<AccountSharing>;
-  /** From `newThreadAccount`. */
-  readonly startsOn: ProviderInstanceId | null;
+  readonly start: Start | null;
   readonly now: number;
   readonly timeOf: (iso: string) => string;
 }): AccountsView {
-  const { settings, providers, sharing, startsOn, now, timeOf } = input;
+  const { settings, providers, sharing, start, now, timeOf } = input;
   const switching = settings.instanceRollover.enabled;
   const stored = instanceRolloverGroups(settings);
   const providerOf = (instanceId: ProviderInstanceId) =>
     providers.find((provider) => provider.instanceId === instanceId);
+  const nameOf = (instanceId: ProviderInstanceId, driver: ProviderDriverKind) =>
+    providerOf(instanceId)?.displayName ??
+    settings.providerInstances[instanceId]?.displayName ??
+    PROVIDER_DISPLAY_NAMES[driver] ??
+    driver;
+  // The limits of the model count for the account that new threads start on.
+  const stateOf = (instanceId: ProviderInstanceId) =>
+    accountState(
+      providerOf(instanceId),
+      now,
+      instanceId === start?.instanceId ? start.model : null,
+    );
 
   const row = (
     instanceId: ProviderInstanceId,
@@ -213,34 +233,42 @@ export function accountsView(input: {
     group: InstanceRolloverGroupId | null,
   ): AccountRow => {
     const provider = providerOf(instanceId);
-    const state = accountState(provider, now);
+    const state = stateOf(instanceId);
     const position = members.indexOf(instanceId);
-    const startsInGroup = startsOn !== null && members.includes(startsOn);
-    // Where the threads of a full account go, in the order of the group.
+    // Where the threads of a full account go, by the rule and in the order of the switch.
     const takesOver =
       switching &&
-      startsInGroup &&
-      startsOn !== null &&
-      accountState(providerOf(startsOn), now).kind === "full"
-        ? firstWithRoom(members, providers, now)
+      start !== null &&
+      members.includes(start.instanceId) &&
+      stateOf(start.instanceId).kind === "full"
+        ? members.find(
+            (member) =>
+              member !== start.instanceId && hasRoom(providerOf(member), start.model, now),
+          )
         : undefined;
     const problem =
       state.kind === "ready"
         ? sharingProblem(sharing.find((entry) => entry.instanceId === instanceId))
         : undefined;
     const hint = (): Text => {
-      const starts = instanceId === startsOn;
+      const starts = instanceId === start?.instanceId;
       switch (state.kind) {
         case "ready":
           if (starts) return msg("New threads start here now");
-          if (takesOver === instanceId) return msg("New threads go on here now");
+          if (takesOver === instanceId && start !== null)
+            return msg`Takes new threads while ${{ account: nameOf(start.instanceId, driver) }} is full`;
           if (problem !== undefined) return problem.hint;
           return switching && members.length > 1
             ? msg("Takes over when another account is full")
             : msg("Used when you choose it for a thread");
         case "full":
           if (starts && takesOver === undefined) return msg("New threads start here and wait");
-          return LIMIT_HINTS[state.windowId] ?? msg("Its limit is used up");
+          return (
+            LIMIT_HINTS[state.windowId] ??
+            (starts
+              ? msg`Its limit for ${{ model: start.model }} is used up`
+              : msg("Its limit is used up"))
+          );
         case "signed-out":
           return starts
             ? msg("New threads start here, so sign in first")
@@ -276,11 +304,7 @@ export function accountsView(input: {
     return {
       instanceId,
       driver,
-      name:
-        provider?.displayName ??
-        settings.providerInstances[instanceId]?.displayName ??
-        PROVIDER_DISPLAY_NAMES[driver] ??
-        driver,
+      name: nameOf(instanceId, driver),
       email: state.kind === "signed-out" ? undefined : provider?.auth.email?.trim() || undefined,
       state,
       tone: problem === undefined ? TONES[state.kind] : "attention",
@@ -329,10 +353,6 @@ export function accountsView(input: {
   };
 
   const grouped = new Set(stored.flatMap(({ instanceIds }) => instanceIds));
-  const perDriver = Map.groupBy(
-    providers.filter(({ enabled }) => enabled),
-    ({ driver }) => driver,
-  );
   return {
     groups: stored.map(({ id, name, driver, instanceIds }) => {
       const rows = instanceIds.map((instanceId) => row(instanceId, driver, instanceIds, id));
@@ -346,13 +366,10 @@ export function accountsView(input: {
         ),
       };
     }),
-    ungrouped: providers.flatMap(({ instanceId, driver, enabled, auth }) =>
-      enabled &&
-      !grouped.has(instanceId) &&
-      instanceId !== TERMINAL_THREAD_INSTANCE_ID &&
-      // A provider without a sign-in has no account to show, unless there are several of it.
-      (auth.status !== "unknown" || (perDriver.get(driver)?.length ?? 0) > 1)
-        ? [row(instanceId, driver, [instanceId], null)]
+    ungrouped: providers.flatMap((provider) =>
+      !grouped.has(provider.instanceId) &&
+      isListedAccount(provider, Object.hasOwn(settings.providerInstances, provider.instanceId))
+        ? [row(provider.instanceId, provider.driver, [provider.instanceId], null)]
         : [],
     ),
   };

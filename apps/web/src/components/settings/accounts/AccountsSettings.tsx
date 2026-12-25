@@ -15,7 +15,7 @@ import {
   type AccountGroup,
   type AccountRow,
   accountsView,
-  newThreadAccount,
+  newThreadStart,
 } from "@t3tools/client-runtime/fork/accounts";
 import { accountQuestion, ACCOUNTS_COPY as COPY } from "@t3tools/client-runtime/fork/accountsCopy";
 import { providerSignOutNote } from "@t3tools/client-runtime/provider-sign-in";
@@ -107,7 +107,11 @@ function MachineAccounts(props: {
   // The tick is UTC without saying so.
   const now = Date.parse(`${useNowMinute()}:00Z`);
   const timestampFormat = usePrimarySettings((current) => current.timestampFormat);
-  const lastUsed = useComposerDraftStore((state) => state.stickyActiveProvider);
+  const lastUsed = useComposerDraftStore((state) =>
+    state.stickyActiveProvider === null
+      ? null
+      : (state.stickyModelSelectionByProvider[state.stickyActiveProvider] ?? null),
+  );
   const canManage = useEnvironmentScope(environmentId, AuthProvidersManageScope);
   const canWrite = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const silent = { reportFailure: false, reportDefect: false };
@@ -123,13 +127,10 @@ function MachineAccounts(props: {
     settings,
     providers,
     sharing: sharing ?? [],
-    startsOn: newThreadAccount({
+    start: newThreadStart({
       settings,
       providers,
-      lastUsed:
-        lastUsed ??
-        resolveProjectDefaultProviderModelSelection(providers, settings, null)?.instanceId ??
-        null,
+      lastUsed: lastUsed ?? resolveProjectDefaultProviderModelSelection(providers, settings, null),
       now,
     }),
     now,
@@ -309,6 +310,7 @@ function MachineAccounts(props: {
           machine={label}
           group={editing.group}
           beside={editing.beside}
+          showAddresses={showAddresses}
           onClose={() => setEditing(null)}
         />
       ) : null}

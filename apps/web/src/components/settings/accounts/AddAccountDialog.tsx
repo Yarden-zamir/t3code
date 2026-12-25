@@ -17,6 +17,7 @@ import {
 import { MULTIPLE_ACCOUNTS_FAQ_URL } from "@t3tools/client-runtime/new-provider";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { proposedAccountFolder } from "@t3tools/contracts/forkInstanceRollover";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { T, useMessages, Var } from "gt-react";
 import {
@@ -69,7 +70,11 @@ function Lines(props: { readonly title: string; readonly lines: ReadonlyArray<Ac
                 line.kind !== "change" && "text-muted-foreground",
               )}
             >
-              {m(line.text)}
+              {line.texts.map((text) => (
+                <span key={m(text)} className="block">
+                  {m(text)}
+                </span>
+              ))}
             </span>
           </div>
         ))}
@@ -85,6 +90,7 @@ export function AddAccountDialog(props: {
   readonly group: string;
   /** An account of the group, or the one that starts a group with the new account. */
   readonly beside: ProviderInstanceId;
+  readonly showAddresses: boolean;
   readonly onClose: () => void;
 }) {
   const { environmentId, machine, group } = props;
@@ -137,6 +143,7 @@ export function AddAccountDialog(props: {
 function AddAccountForm(props: {
   readonly environmentId: EnvironmentId;
   readonly beside: ProviderInstanceId;
+  readonly showAddresses: boolean;
   readonly onClose: () => void;
   readonly onAdded: (
     account: { readonly instanceId: ProviderInstanceId; readonly name: string },
@@ -182,7 +189,7 @@ function AddAccountForm(props: {
         look.plan.signedIn !== null,
       );
   };
-  const headline = plan === null ? null : planHeadline(plan);
+  const headline = plan === null ? null : planHeadline(plan, props.showAddresses);
   const warning = plan === null ? undefined : planWarning(plan);
 
   return (
@@ -222,7 +229,7 @@ function AddAccountForm(props: {
                 autoComplete="off"
                 spellCheck={false}
                 placeholder="~/.claude_name"
-                value={folder ?? plan?.folder ?? ""}
+                value={folder ?? (name.trim() === "" ? "" : proposedAccountFolder(name))}
                 disabled={adding || name.trim() === ""}
                 onChange={(event) => {
                   setFolder(event.target.value);

@@ -12,7 +12,7 @@ import {
   defaultInstanceIdForDriver,
   ProviderInstanceId,
 } from "@t3tools/contracts/providerInstance";
-import { accountState, firstWithRoom } from "@t3tools/shared/forkAccounts";
+import { accountState, isListedAccount } from "@t3tools/shared/forkAccounts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -37,6 +37,7 @@ const Account = Schema.Struct({
   until: Schema.optionalKey(Schema.String),
   /** Parts that this account does not share with the first one of its group. */
   notShared: Schema.optionalKey(Schema.Array(Schema.String)),
+  sharingFailed: Schema.optionalKey(Schema.String),
 });
 
 const AccountsTool = Tool.make("t3_accounts", {
@@ -64,17 +65,19 @@ const AccountsTool = Tool.make("t3_accounts", {
   }),
   success: Schema.Struct({
     /** Whether threads change their account by themselves. */
-    switching: Schema.Boolean,
-    groups: Schema.Array(
-      Schema.Struct({
-        groupId: InstanceRolloverGroupId,
-        name: Schema.String,
-        /** The first account with room, in the order of the group. */
-        next: Schema.NullOr(ProviderInstanceId),
-        accounts: Schema.Array(Account),
-      }),
+    switching: Schema.optionalKey(Schema.Boolean),
+    groups: Schema.optionalKey(
+      Schema.Array(
+        Schema.Struct({
+          groupId: InstanceRolloverGroupId,
+          name: Schema.String,
+          accounts: Schema.Array(Account),
+        }),
+      ),
     ),
-    ungrouped: Schema.Array(Account),
+    ungrouped: Schema.optionalKey(Schema.Array(Account)),
+    /** The change is saved, and only the list after it is missing. */
+    readFailed: Schema.optionalKey(Schema.String),
     added: Schema.optionalKey(ProviderInstanceId),
   }),
   dependencies: [
@@ -103,15 +106,17 @@ const read = Effect.gen(function* () {
   const account = (instanceId: ProviderInstanceId) => {
     const provider = providers.find((candidate) => candidate.instanceId === instanceId);
     const state = accountState(provider, now);
-    const notShared = sharing
-      .find((entry) => entry.instanceId === instanceId)
-      ?.parts.flatMap(({ part, state }) => (state === "shared" ? [] : [part]));
+    const shared = sharing.find((entry) => entry.instanceId === instanceId);
+    const notShared = shared?.parts.flatMap(({ part, state }) =>
+      state === "shared" ? [] : [part],
+    );
     return {
       instanceId,
       name: provider?.displayName ?? instanceId,
       state: state.kind,
       ...(state.kind === "full" && state.until !== undefined ? { until: state.until } : {}),
       ...(notShared === undefined || notShared.length === 0 ? {} : { notShared }),
+      ...(shared?.failed === undefined ? {} : { sharingFailed: shared.failed }),
     };
   };
   const groups = instanceRolloverGroups(settings);
@@ -121,14 +126,19 @@ const read = Effect.gen(function* () {
     groups: groups.map(({ id, name, instanceIds }) => ({
       groupId: id,
       name,
-      next: firstWithRoom(instanceIds, providers, now) ?? null,
       accounts: instanceIds.map(account),
     })),
-    ungrouped: providers.flatMap(({ instanceId, enabled }) =>
-      enabled && !grouped.has(instanceId) ? [account(instanceId)] : [],
+    ungrouped: providers.flatMap((provider) =>
+      !grouped.has(provider.instanceId) &&
+      isListedAccount(provider, Object.hasOwn(settings.providerInstances, provider.instanceId))
+        ? [account(provider.instanceId)]
+        : [],
     ),
   };
 });
+
+/** What an agent sees after a change that is saved, whatever the list says then. */
+const readAfter = read.pipe(Effect.catch((error) => Effect.succeed({ readFailed: error.message })));
 
 const editOf = (input: Input): AccountEdit | string => {
   const { action, instanceId, groupId, name, position } = input;
@@ -196,7 +206,7 @@ const change = Effect.fn("AccountsTool.change")(function* <E, R>(
     const edit = editOf(input);
     if (typeof edit === "string") return yield* invalid(edit);
     yield* orInvalid(accounts.edit(edit));
-    return yield* read;
+    return yield* readAfter;
   }
   if (instanceId === undefined) return yield* invalid(`${action} needs an instanceId.`);
   if (action === "add") {
@@ -204,11 +214,11 @@ const change = Effect.fn("AccountsTool.change")(function* <E, R>(
     const added = yield* orInvalid(
       accounts.add({ with: instanceId, name, ...(folder === undefined ? {} : { folder }) }),
     );
-    return { ...(yield* read), added: added.instanceId };
+    return { ...(yield* readAfter), added: added.instanceId };
   }
   if (action === "share") {
     yield* orInvalid(accounts.share(instanceId));
-    return yield* read;
+    return yield* readAfter;
   }
   const settings = yield* ServerSettings.ServerSettingsService;
   if (action === "sign_out") {
@@ -217,7 +227,7 @@ const change = Effect.fn("AccountsTool.change")(function* <E, R>(
     yield* check;
     const auth = yield* ProviderAuthService.ProviderAuthService;
     yield* auth.logout({ instanceId }).pipe(Effect.mapError((error) => invalid(error.detail)));
-    return yield* read;
+    return yield* readAfter;
   }
   const entry = (yield* orInvalid(settings.getSettings)).providerInstances[instanceId];
   if (entry === undefined || defaultInstanceIdForDriver(entry.driver) === instanceId)
@@ -227,7 +237,7 @@ const change = Effect.fn("AccountsTool.change")(function* <E, R>(
   yield* askPerson("remove", instanceId);
   yield* check;
   yield* orInvalid(settings.updateProviderInstance({ operation: "remove", instanceId }));
-  return yield* read;
+  return yield* readAfter;
 });
 
 export const AccountsToolkit = Toolkit.make(AccountsTool);

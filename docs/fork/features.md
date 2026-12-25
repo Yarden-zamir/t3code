@@ -336,16 +336,17 @@ Every agent runs as a child process of the T3 server, so an update, a crash or a
 
 ### Accounts
 
-Settings > Accounts shows each account of a machine, whether it can take a thread now, and the groups in which accounts replace each other. A row says one state and one hint, for example "Full until 18:00" or "New threads start here now".
+Settings > Accounts shows each account of a machine, whether it can take a thread now, and the groups in which accounts replace each other. A row says one state and one hint, for example "Full until 18:00" or "Takes new threads while First is full".
 
-- **Setting:** server setting `instanceRollover.groups`. Each group has a stable `id`, a `name` and its ordered `instanceIds`. A group holds accounts of one provider, and an account is in one group at most. An account outside a group shows under "Not in a group".
-- **Works on:** web and desktop in Settings > Accounts, both mobile apps at the top of Settings > Providers. Addresses are hidden on web until "Show addresses". The mobile apps show no address there.
+- **Setting:** server setting `instanceRollover.groups`. Each group has a stable `id`, a `name` and its ordered `instanceIds`. A group holds accounts of one provider, and an account is in one group at most. An account outside a group shows under "Not in a group", also when it is off or its sign-in is not known. A provider without any sign-in does not show.
+- **Works on:** web and desktop in Settings > Accounts, both mobile apps at the top of Settings > Providers. Addresses are hidden on web until "Show addresses", also in "Add account". The mobile apps show no address there.
 - **Add account (Claude):** takes a name and proposes the folder `~/.claude_<name>`. It looks first and shows what it found and what it will do. Then it makes the folder with mode 700 and relative links to the first account of the group, saves the instance in the group, and asks for the sign-in when the folder has none. The links come before the sign-in, because Claude Code makes real folders in their place.
   - **Shared:** `projects`, `settings.json`, `CLAUDE.md`, `keybindings.json`, `skills`, `plugins`, `hooks`, `agents` and `commands`, each only when the first account has it. So hooks and permissions are the same in a group.
   - **Separate:** the sign-in, `.claude.json` with your own MCP servers, and what Claude Code writes for itself.
   - **Copied from the first account:** the program path, launch arguments, compaction, custom models, variables whose name does not look like a credential, and "off in this project".
   - **A folder that exists** is taken over with its sign-in. A `projects` folder with content is never touched. Another file or folder in the way stays as `<name>.before-t3`, and an older one is never replaced. A link to another place stays.
-  - Each step can run again after a failure. "Add account" again with the same folder goes on where it stopped.
+  - The first account needs a folder, which Claude Code makes at its first sign-in. Without one, "Add account" refuses before it makes anything.
+  - The links and the saved account come from the same settings, under one lock. Each step can run again after a failure. "Add account" again with the same folder goes on where it stopped.
 - **Share again:** a row says when an account has its own settings or conversations. "Share again" makes the missing links and creates the instance again, which stops a thread that runs on it. No server restart is needed.
 - **Who may change accounts:** a session with `providers:manage` and `settings:write`. A guest link reaches none of it. The server accepts only a folder below the home folder of its user, also after every link.
 - **Agents:** `t3_accounts` reads, adds, shares, renames, moves and takes out of a group. A change needs a full-access caller, as for `t3_provider_instance_update`. `sign_out` and `remove` wait for the approval of a person. A sign-in always needs a person. The tool never shows an address.

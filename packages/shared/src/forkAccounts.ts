@@ -1,5 +1,4 @@
 /** Fork: whether an account can take a thread now. The same answer for clients and agents. */
-import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { isProviderAvailable, type ServerProvider } from "@t3tools/contracts/server";
 
 import { exhaustedUsageWindow } from "./usageLimits.ts";
@@ -16,7 +15,12 @@ export type AccountState =
   | { readonly kind: "unavailable" }
   | { readonly kind: "off" };
 
-export function accountState(provider: ServerProvider | undefined, now: number): AccountState {
+/** Without a model, only the limits count that stop the whole account. */
+export function accountState(
+  provider: ServerProvider | undefined,
+  now: number,
+  model: string | null = null,
+): AccountState {
   if (provider === undefined) return { kind: "checking" };
   if (!provider.enabled || provider.status === "disabled") return { kind: "off" };
   if (!isProviderAvailable(provider)) return { kind: "unavailable" };
@@ -25,8 +29,10 @@ export function accountState(provider: ServerProvider | undefined, now: number):
     return { kind: pending ? "checking" : "not-installed" };
   }
   if (provider.auth.status === "unauthenticated") return { kind: "signed-out" };
-  const window = exhaustedUsageWindow(provider, now, null);
-  if (window !== undefined) {
+  const blocking = exhaustedUsageWindow(provider, now, model);
+  if (blocking !== undefined) {
+    // Several limits can be used up. This one names the last to reset.
+    const window = exhaustedUsageWindow(provider, now, null) ?? blocking;
     return {
       kind: "full",
       windowId: window.id,
@@ -36,16 +42,22 @@ export function accountState(provider: ServerProvider | undefined, now: number):
   return { kind: provider.auth.status === "authenticated" ? "ready" : "unknown-sign-in" };
 }
 
-/** The first account of a group, in its order, that can take a thread now. */
-export const firstWithRoom = (
-  instanceIds: ReadonlyArray<ProviderInstanceId>,
-  providers: ReadonlyArray<ServerProvider>,
-  now: number,
-): ProviderInstanceId | undefined =>
-  instanceIds.find(
-    (instanceId) =>
-      accountState(
-        providers.find((provider) => provider.instanceId === instanceId),
-        now,
-      ).kind === "ready",
+/** Whether `provider` can take a thread on `model` now, by its own report. The switch asks this too. */
+export function hasRoom(provider: ServerProvider | undefined, model: string, now: number): boolean {
+  return (
+    accountState(provider, now, model).kind === "ready" &&
+    provider?.models.some(
+      (entry) =>
+        entry.unavailableReason === undefined &&
+        (entry.slug === model || entry.aliases?.includes(model) === true),
+    ) === true
   );
+}
+
+/**
+ * Whether the accounts page lists it without a group: a provider that one signs in to. One that is
+ * off counts only when somebody set it up. A provider without any sign-in has no account.
+ */
+export const isListedAccount = (provider: ServerProvider, configured: boolean): boolean =>
+  (provider.enabled || configured) &&
+  (provider.setup?.canAuthenticate === true || provider.auth.status !== "unknown");

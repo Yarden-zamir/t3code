@@ -48,7 +48,8 @@ export interface AccountLine {
   /** `done`: true already. `change`: T3 Code does it now. `keep`: stays as it is. */
   readonly kind: "done" | "change" | "keep";
   readonly title: Text;
-  readonly text: Text;
+  /** Whole sentences, one for each part of the answer. */
+  readonly texts: ReadonlyArray<Text>;
 }
 
 const SHARED: ReadonlyArray<{ readonly title: Text; readonly parts: ReadonlyArray<AccountPart> }> =
@@ -63,61 +64,75 @@ const SHARED: ReadonlyArray<{ readonly title: Text; readonly parts: ReadonlyArra
     { title: msg("Claude Code keyboard shortcuts"), parts: ["keybindings.json"] },
   ];
 
-const sharedText = (parts: ReadonlyArray<AccountPartStatus>): Omit<AccountLine, "title"> => {
-  if (parts.some(({ state }) => state === "own-conversations")) {
-    return {
-      kind: "keep",
-      text: msg(
-        "Not shared. This folder has its own conversations, and T3 Code never touches them. A thread that moves here gets a copy of its messages.",
-      ),
-    };
+const NOT_TOUCHED = msg(
+  "Not shared. This folder has its own conversations, and T3 Code never touches them. A thread that moves here gets a copy of its messages.",
+);
+
+/** One short answer when all parts end the same way, else a sentence for each way with its parts. */
+const sharedTexts = (parts: ReadonlyArray<AccountPartStatus>): Omit<AccountLine, "title"> => {
+  const named = (...states: ReadonlyArray<AccountPartStatus["state"]>) =>
+    parts.flatMap(({ part, state }) => (states.includes(state) ? [part] : [])).join(", ");
+  const [now, already, elsewhere] = [named("free", "own"), named("shared"), named("elsewhere")];
+  const kept = parts.flatMap(({ keptAs }) => (keptAs === undefined ? [] : [keptAs])).join(", ");
+  if (named("own-conversations") !== "") return { kind: "keep", texts: [NOT_TOUCHED] };
+  const kind = now !== "" ? "change" : already !== "" ? "done" : "keep";
+  if (kept === "" && [now, already, elsewhere].filter(Boolean).length === 1) {
+    const text = {
+      change: msg("Shared from now on"),
+      done: msg("Shared already"),
+      keep: msg("Not shared. A link in this folder leads to another place."),
+    }[kind];
+    return { kind, texts: [text] };
   }
-  const kept = parts.flatMap(({ keptAs }) => (keptAs === undefined ? [] : [keptAs]));
-  if (kept.length > 0) {
-    return {
-      kind: "change",
-      text: msg`Shared from now on. What the folder has now stays as ${{ files: kept.join(", ") }}.`,
-    };
-  }
-  if (parts.some(({ state }) => state === "free")) {
-    return { kind: "change", text: msg("Shared from now on") };
-  }
-  return parts.some(({ state }) => state === "elsewhere")
-    ? { kind: "keep", text: msg("Not shared. A link in this folder leads to another place.") }
-    : { kind: "done", text: msg("Shared already") };
+  return {
+    kind,
+    texts: [
+      ...(now === "" ? [] : [msg`Shared from now on: ${{ parts: now }}.`]),
+      ...(kept === "" ? [] : [msg`What the folder has now stays as ${{ files: kept }}.`]),
+      ...(already === "" ? [] : [msg`Shared already: ${{ parts: already }}.`]),
+      ...(elsewhere === ""
+        ? []
+        : [msg`Not shared, because a link leads to another place: ${{ parts: elsewhere }}.`]),
+    ],
+  };
 };
 
 /** What a new account shares with the first one, in the words of the dialog. */
 export const sharedLines = ({ parts, firstName }: AccountPlan): ReadonlyArray<AccountLine> =>
   SHARED.flatMap(({ title, parts: names }) => {
     const present = parts.filter(({ part }) => names.includes(part));
-    if (present.length > 0) return [{ title, ...sharedText(present) }];
+    if (present.length > 0) return [{ title, ...sharedTexts(present) }];
     // Without its conversations, an account does not do what people add it for.
     return names.includes("projects")
       ? [
           {
             kind: "keep",
             title,
-            text: msg`Not shared yet: ${{ account: firstName }} has no conversations. Use "Share again" later.`,
+            texts: [
+              msg`Not shared yet: ${{ account: firstName }} has no conversations. Use "Share again" later.`,
+            ],
           },
         ]
       : [];
   });
 
 export const SEPARATE_LINES: ReadonlyArray<AccountLine> = [
-  { kind: "keep", title: msg("Sign-in and limits"), text: msg("Never shared") },
+  { kind: "keep", title: msg("Sign-in and limits"), texts: [msg("Never shared")] },
   {
     kind: "keep",
     title: msg("Your own MCP servers"),
-    text: msg("Never shared. T3 Code's own tools work on every account."),
+    texts: [msg("Never shared. T3 Code's own tools work on every account.")],
   },
 ];
 
-/** The first thing the dialog says: what the folder is, and whether a sign-in follows. */
-export function planHeadline({ exists, signedIn }: AccountPlan): {
-  readonly title: Text;
-  readonly text: Text;
-} {
+/**
+ * The first thing the dialog says: what the folder is, and whether a sign-in follows. It names the
+ * address only where the page shows addresses now.
+ */
+export function planHeadline(
+  { exists, signedIn }: AccountPlan,
+  showAddress = false,
+): { readonly title: Text; readonly text: Text } {
   if (!exists) {
     return {
       title: msg("T3 Code makes this folder."),
@@ -132,7 +147,7 @@ export function planHeadline({ exists, signedIn }: AccountPlan): {
   }
   return {
     title:
-      signedIn.email === undefined
+      signedIn.email === undefined || !showAddress
         ? msg("This folder exists and is signed in.")
         : msg`This folder exists and is signed in as ${{ address: signedIn.email }}.`,
     text: msg("T3 Code keeps its sign-in. You do not sign in again."),
@@ -172,6 +187,8 @@ export function accountErrorText(error: unknown): Text | undefined {
       return msg("This account or group is gone. The page now shows what is there.");
     case "claude-only":
       return msg("Only Claude accounts can be added here. Add others in Providers.");
+    case "first-unused":
+      return msg`${{ account: detail }} has no folder yet. Sign in to it first, then add another account.`;
     case "windows":
       return msg("Shared Claude folders need macOS or Linux. Add the account in Providers.");
     case "failed":
