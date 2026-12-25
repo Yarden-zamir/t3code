@@ -2,6 +2,7 @@
  * Fork settings search items. `settingsSearch.ts` spreads each group at the place of its rows, so
  * search results keep their order and the upstream array keeps one line per group.
  */
+import { INSTANCE_ROLLOVER_COPY } from "@t3tools/client-runtime/fork/instanceRolloverGroups";
 import { msg } from "gt-react";
 import type { SettingsSearchItem, SettingsSearchScope } from "./settingsSearch";
 
@@ -281,6 +282,13 @@ export const NOTIFICATION_ITEMS = [
 ] as const satisfies ReadonlyArray<SettingsSearchItem>;
 
 export const BEHAVIOR_ITEMS = [
+  {
+    id: "instance-rollover",
+    title: INSTANCE_ROLLOVER_COPY.title,
+    to: "/settings/threads",
+    scope: "environment-defaults",
+    searchTerms: [msg("usage limit quota switch account provider instance group order rollover")],
+  },
   {
     id: "recover-interrupted-turns",
     title: "Recover interrupted agents",

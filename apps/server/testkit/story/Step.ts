@@ -72,6 +72,7 @@ export type Step =
     }
   | { readonly _tag: "ResumeQueuedRuns" }
   | { readonly _tag: "Advance"; readonly by: Duration.Input }
+  | { readonly _tag: "Do"; readonly label: string; readonly effect: Effect.Effect<void> }
   | {
       readonly _tag: "Reconcile";
       readonly trigger: "startup" | "shutdown";
@@ -173,6 +174,13 @@ export const browserFocus = (threadId: ThreadId, expected: boolean): Step => ({
 });
 
 export const resumeQueuedRuns = (): Step => ({ _tag: "ResumeQueuedRuns" });
+
+/** Runs work of a `StoryExtension`, such as one sweep of a worker. */
+export const run = (label: string, effect: Effect.Effect<void>): Step => ({
+  _tag: "Do",
+  label,
+  effect,
+});
 
 export const advance = (by: Duration.Input): Step => ({ _tag: "Advance", by });
 

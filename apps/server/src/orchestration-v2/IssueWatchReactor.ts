@@ -21,7 +21,6 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
-import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
@@ -35,6 +34,7 @@ import {
   issueWatchPaused,
   type IssueWatchSection,
 } from "./issueWatch.ts";
+import { isIssueWakeHeldError } from "../fork/wakeHeldErrors.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 
 const SWEEP_MINUTES = 2;
@@ -66,7 +66,6 @@ const readKey = (link: ThreadIssueLink) => `${link.projectId} ${threadIssueKeyOf
 const groupKey = (link: ThreadIssueLink) =>
   `${link.projectId} ${link.tracker} ${link.host.toLowerCase()}`;
 
-const isWakeHeld = Schema.is(Orchestrator.OrchestratorIssueWakeHeldError);
 const isRateLimited = (error: IssueError) =>
   error._tag === "IssueOperationError" && error.reason === "rate-limited";
 const rateLimited = (cause: Cause.Cause<IssueError>) =>
@@ -303,7 +302,7 @@ export const makeWithSource = Effect.fn("IssueWatchReactor.makeWithSource")(func
             const fields = { threadId: threadUpdates[0]!.target.thread.id };
             return Option.match(Cause.findErrorOption(cause), {
               onNone: () => false,
-              onSome: isWakeHeld,
+              onSome: isIssueWakeHeldError,
             })
               ? Effect.logDebug("issue watch wake held behind a queued wake", fields)
               : logFailure("issue watch update failed", fields)(cause);

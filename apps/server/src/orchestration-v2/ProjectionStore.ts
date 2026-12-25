@@ -1079,6 +1079,8 @@ export interface ProjectionStoreV2Shape {
     readonly threadId?: ThreadId;
     readonly includePendingResumes?: boolean;
     readonly activeLimitsOnly?: boolean;
+    /** Fork: also threads that moved to another instance after the failed run. */
+    readonly includeMoved?: boolean;
     readonly now: DateTime.Utc;
     readonly autoResume: boolean;
     readonly snooze: boolean;
@@ -1359,6 +1361,7 @@ export interface ProjectionStoreV2Shape {
     projects?: {
       readonly include?: ReadonlyArray<string>;
       readonly exclude?: ReadonlyArray<string>;
+      readonly includeDeleted?: boolean;
     },
   ) => Effect.Effect<ReadonlyArray<ThreadId>, ProjectionStoreV2Error>;
   /**
@@ -7589,7 +7592,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           ${refusedSourceOf("c3", "c2")}
           WHERE t.deleted_at IS NULL
             AND ${options.threadId === undefined ? sql`1` : sql`t.thread_id = ${options.threadId}`}
-            AND t.provider_instance_id = r.provider_instance_id
+            AND (t.provider_instance_id = r.provider_instance_id OR ${booleanInt(options.includeMoved === true)})
             -- The sweep runs every scheduler tick. Without this list the latest-run
             -- lookup above sorts every run of every thread, tens of milliseconds
             -- for one long thread; only threads with a usage-limit failure qualify.
@@ -7774,6 +7777,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         projects?: {
           readonly include?: ReadonlyArray<string>;
           readonly exclude?: ReadonlyArray<string>;
+          readonly includeDeleted?: boolean;
         },
       ) {
         // The outer IN deduplicates candidates before ordering threads for recovery.
@@ -7985,7 +7989,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         })();
         const rows = yield* sql<{ readonly thread_id: string }>`
           SELECT thread_id FROM orchestration_v2_projection_threads
-          WHERE deleted_at IS NULL
+          WHERE (deleted_at IS NULL OR ${booleanInt(projects?.includeDeleted === true)})
             AND thread_id IN (${candidates})
             ${projects?.include === undefined ? sql`` : sql`AND project_id IN (SELECT value FROM json_each(${encodeIdList(projects.include)}))`}
             ${projects?.exclude === undefined ? sql`` : sql`AND project_id NOT IN (SELECT value FROM json_each(${encodeIdList(projects.exclude)}))`}

@@ -113,5 +113,8 @@ Traps that have broken multiple adapters:
   settle open tool calls, subagents, and pending requests.
 - **Usage limits.** Classify quota/rate-limit errors as `usage_limit` (with reset time when
   available) rather than generic failures.
+- **Conversation and login are different identities.** Instances can share a session store and still have
+  their own logins and limits. Derive `continuationGroupKey` from the store and `credentialKey` from the
+  login: delegate launches and usage limits treat one credential key as one account.
 - **Symlinked workspaces.** Test symlinked paths (such as macOS `/tmp`); providers that compare
   canonical paths break if cwd handling disagrees.

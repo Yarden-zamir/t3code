@@ -13269,5 +13269,17 @@
   "3d676c57727e61b3": "Show only this machine",
   "bae5c042a74cc56c": "Show only this model",
   "509a9c76494bfdba": "Wake thread now",
-  "d532946d98533fa8": "Installs when the running agents finish. Click to change."
+  "d532946d98533fa8": "Installs when the running agents finish. Click to change.",
+  "3d4c5f024a9e383e": ["Quitar ", ["name"], " del grupo"],
+  "cf1de038542cbac4": ["Agrupar las instancias de ", ["provider"]],
+  "7d9bcecb6a6ac0ad": [["from"], " está llena. Continúa en ", ["to"], "."],
+  "5d56a7c965cd6b79": [["from"], " está llena hasta: ", ["time"], ". Continúa en ", ["to"], "."],
+  "6b9200b4ad251cb6": ["Instancias de ", ["group"], ", la preferida primero"],
+  "ed5f6a35a5bd8543": "límite de uso cuota cambiar cuenta proveedor instancia grupo orden",
+  "ac6cfb8e969b4e46": "Continuar en otra instancia",
+  "afd8950d92237c14": "Al llegar a un límite de uso, un hilo continúa en la primera otra instancia de su grupo con cupo disponible y sigue ahí hasta que esa también se llena. Si todas están llenas, espera igual que sin este ajuste.",
+  "2fa24802dcd5b6ab": "Grupos de instancias",
+  "5a501026876c42cb": "Las instancias de un grupo se reemplazan entre sí, en este orden. Cada instancia puede estar en un solo grupo.",
+  "dfd3330cd9715cb7": "Inicia sesión en una segunda instancia del mismo proveedor para crear un grupo.",
+  "c266dc0057320c24": "Añadir grupo"
 }

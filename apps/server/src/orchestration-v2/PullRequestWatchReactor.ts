@@ -53,6 +53,7 @@ import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as AgentPullRequestEnds from "./AgentPullRequestEnds.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import { isWakeHeldError } from "../fork/wakeHeldErrors.ts";
 import { isTerminalRunStatus } from "./ThreadManagementService.ts";
 import {
   combinePullRequestWatchWakes,
@@ -110,7 +111,6 @@ const providerFailureReason = (cause: Cause.Cause<PullRequestService.PullRequest
         : null,
   });
 
-const isWakeHeldError = Schema.is(Orchestrator.OrchestratorPullRequestWakeHeldError);
 const isWakeHeld = <E>(cause: Cause.Cause<E>) =>
   Option.match(Cause.findErrorOption(cause), { onNone: () => false, onSome: isWakeHeldError });
 

@@ -89,6 +89,8 @@ import {
   type SettingsSecret,
 } from "./settingsSecrets.ts";
 import { moveLegacySidebarTabSettings } from "./fork/sidebarTabsSettings.ts";
+import { withoutUnreadableFileRetention } from "./fork/unreadableFileRetention.ts";
+import { withoutRolloverInstance } from "@t3tools/contracts/forkInstanceRollover";
 
 export {
   resolveReviewGuideModelSelection,
@@ -304,6 +306,7 @@ export function applyProviderInstanceMutation(
     ...settings,
     ...cleared,
     providerInstances,
+    instanceRollover: withoutRolloverInstance(settings.instanceRollover, mutation.instanceId),
     projectSettingsOverrides,
     favorites:
       settings.favorites?.filter((favorite) => favorite.provider !== mutation.instanceId) ?? null,
@@ -867,19 +870,6 @@ const unreadableSettings = (
   toolOutputTruncateAfterDays: null,
   toolOutputClearAfterDays: null,
 });
-
-/**
- * Fork: history retention deletes stored output, so it waits while settings.json does not decode,
- * even under a managed policy that locks an age: the file may hold the owner's choice to keep it.
- */
-function withoutUnreadableFileRetention(
-  settings: ServerSettings,
-  unreadable: boolean,
-): ServerSettings {
-  return unreadable
-    ? { ...settings, toolOutputTruncateAfterDays: null, toolOutputClearAfterDays: null }
-    : settings;
-}
 
 /**
  * A settings file as the server reads it: its settings, or the defaults when the file or its

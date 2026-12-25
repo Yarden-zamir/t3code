@@ -34,6 +34,7 @@
       "value": [],
       "locked": true
     },
+    "instanceRollover": { "value": { "enabled": false, "groups": [] }, "locked": true },
     "keybindingSync": {
       "value": false,
       "locked": true

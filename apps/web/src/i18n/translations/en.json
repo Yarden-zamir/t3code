@@ -12735,5 +12735,17 @@
   "3d676c57727e61b3": "Show only this machine",
   "bae5c042a74cc56c": "Show only this model",
   "509a9c76494bfdba": "Wake thread now",
-  "d532946d98533fa8": "Installs when the running agents finish. Click to change."
+  "d532946d98533fa8": "Installs when the running agents finish. Click to change.",
+  "3d4c5f024a9e383e": ["Remove ", ["name"], " from the group"],
+  "cf1de038542cbac4": ["Group the ", ["provider"], " instances"],
+  "7d9bcecb6a6ac0ad": [["from"], " is full. Continued on ", ["to"], "."],
+  "5d56a7c965cd6b79": [["from"], " is full until ", ["time"], ". Continued on ", ["to"], "."],
+  "6b9200b4ad251cb6": ["Instances of ", ["group"], ", preferred first"],
+  "ed5f6a35a5bd8543": "usage limit quota switch account provider instance group order rollover",
+  "ac6cfb8e969b4e46": "Continue on another instance",
+  "afd8950d92237c14": "At a usage limit, a thread continues on the first other instance of its group that has room, and stays there until that one is full too. While all are full, it waits as it does without this setting.",
+  "2fa24802dcd5b6ab": "Instance groups",
+  "5a501026876c42cb": "The instances of a group replace each other, in this order. Each instance can be in one group.",
+  "dfd3330cd9715cb7": "Sign in to a second instance of the same provider to make a group.",
+  "c266dc0057320c24": "Add group"
 }

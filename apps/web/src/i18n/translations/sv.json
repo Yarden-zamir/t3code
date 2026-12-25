@@ -13009,5 +13009,17 @@
   "3d676c57727e61b3": "Show only this machine",
   "bae5c042a74cc56c": "Show only this model",
   "509a9c76494bfdba": "Wake thread now",
-  "d532946d98533fa8": "Installs when the running agents finish. Click to change."
+  "d532946d98533fa8": "Installs when the running agents finish. Click to change.",
+  "3d4c5f024a9e383e": ["Ta bort ", ["name"], " från gruppen"],
+  "cf1de038542cbac4": ["Gruppera ", ["provider"], "-instanserna"],
+  "7d9bcecb6a6ac0ad": [["from"], " är full. Fortsatte på ", ["to"], "."],
+  "5d56a7c965cd6b79": [["from"], " är full till ", ["time"], ". Fortsatte på ", ["to"], "."],
+  "6b9200b4ad251cb6": ["Instanser i ", ["group"], ", föredragen först"],
+  "ed5f6a35a5bd8543": "användningsgräns kvot byt konto leverantör instans grupp ordning",
+  "ac6cfb8e969b4e46": "Fortsätt på en annan instans",
+  "afd8950d92237c14": "Vid en användningsgräns fortsätter en tråd på den första andra instansen i sin grupp som har utrymme, och stannar där tills även den är full. När alla är fulla väntar den som utan den här inställningen.",
+  "2fa24802dcd5b6ab": "Instansgrupper",
+  "5a501026876c42cb": "Instanserna i en grupp ersätter varandra i den här ordningen. Varje instans kan vara i en grupp.",
+  "dfd3330cd9715cb7": "Logga in på en andra instans av samma leverantör för att skapa en grupp.",
+  "c266dc0057320c24": "Lägg till grupp"
 }

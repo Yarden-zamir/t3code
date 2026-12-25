@@ -12296,5 +12296,17 @@
   "3d676c57727e61b3": "Show only this machine",
   "bae5c042a74cc56c": "Show only this model",
   "509a9c76494bfdba": "Wake thread now",
-  "d532946d98533fa8": "Installs when the running agents finish. Click to change."
+  "d532946d98533fa8": "Installs when the running agents finish. Click to change.",
+  "3d4c5f024a9e383e": ["将 ", ["name"], " 从分组中移除"],
+  "cf1de038542cbac4": ["将 ", ["provider"], " 实例分为一组"],
+  "7d9bcecb6a6ac0ad": [["from"], " 已用满。已在 ", ["to"], " 上继续。"],
+  "5d56a7c965cd6b79": [["from"], " 已用满，", ["time"], " 恢复。已在 ", ["to"], " 上继续。"],
+  "6b9200b4ad251cb6": [["group"], " 的实例，首选在前"],
+  "ed5f6a35a5bd8543": "用量限制 配额 切换 账号 提供商 实例 分组 顺序",
+  "ac6cfb8e969b4e46": "在另一个实例上继续",
+  "afd8950d92237c14": "达到用量限制时，会话会在其分组中第一个仍有余量的其他实例上继续，并一直留在那里，直到该实例也用满。全部用满时，它会像没有此设置时一样等待。",
+  "2fa24802dcd5b6ab": "实例分组",
+  "5a501026876c42cb": "分组中的实例按此顺序相互替代。每个实例只能属于一个分组。",
+  "dfd3330cd9715cb7": "登录同一提供商的第二个实例即可创建分组。",
+  "c266dc0057320c24": "添加分组"
 }

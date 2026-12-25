@@ -1,6 +1,7 @@
 import { assert, describe, it, vi } from "@effect/vitest";
 
 import * as Cause from "effect/Cause";
+import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -8,7 +9,7 @@ import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
-import type * as ThreadCommandExecutor from "../src/orchestration-v2/ThreadCommandExecutor.ts";
+import * as ThreadCommandExecutor from "../src/orchestration-v2/ThreadCommandExecutor.ts";
 import type { CommandBuilder, CommandContext } from "../testkit/story/ThreadCommands.ts";
 
 describe("Fork spec: side chats in side chats", () => {
@@ -476,17 +477,19 @@ describe("Fork spec: side chats in side chats", () => {
         name: "nested-side-chats-race",
         settings: { nestedSideChatsEnabled: true },
         // Only the fork asks for the parent's lock while the archive holds it.
-        onThreadCommandExecutor: (executor) => {
-          const { withLock } = executor;
-          const observeLock: ThreadCommandExecutor.ThreadCommandExecutor["Service"]["withLock"] = (
-            key,
-            effect,
-          ) =>
-            (forking && key === parent
-              ? Deferred.succeed(forkAsksForParentLock, undefined)
-              : Effect.void
-            ).pipe(Effect.andThen(withLock(key, effect)));
-          vi.spyOn(executor, "withLock").mockImplementation(observeLock);
+        extension: {
+          start: (runtime) =>
+            Effect.sync(() => {
+              const executor = Context.get(runtime, ThreadCommandExecutor.ThreadCommandExecutor);
+              const { withLock } = executor;
+              const observeLock: ThreadCommandExecutor.ThreadCommandExecutor["Service"]["withLock"] =
+                (key, effect) =>
+                  (forking && key === parent
+                    ? Deferred.succeed(forkAsksForParentLock, undefined)
+                    : Effect.void
+                  ).pipe(Effect.andThen(withLock(key, effect)));
+              vi.spyOn(executor, "withLock").mockImplementation(observeLock);
+            }),
         },
         // The archive reads its side chats under the parent's lock only; the fork starts right
         // after and either finishes there or waits for that lock.

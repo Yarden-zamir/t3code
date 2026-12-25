@@ -185,9 +185,10 @@ jobs:
       # The clone has the commits but not their files, so noop negotiation offers none of them.
       # Otherwise upstream sends deltas against files that the clone lacks, and the fetch fails.
       # --no-filter, because git remembers the filter of the step above for this URL.
+      # The + replaces the commit of that step: with depth 1, git cannot see that a newer one follows it.
       - name: Check the migration registry against upstream main
         run: |
-          git -c fetch.negotiationAlgorithm=noop fetch --depth=1 --no-filter --no-recurse-submodules --no-tags https://github.com/pingdotgg/t3code.git main:refs/remotes/upstream/main
+          git -c fetch.negotiationAlgorithm=noop fetch --depth=1 --no-filter --no-recurse-submodules --no-tags https://github.com/pingdotgg/t3code.git +main:refs/remotes/upstream/main
           node scripts/fork-check-migrations.ts
 
   typecheck:

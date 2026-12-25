@@ -13523,5 +13523,17 @@
   "3d676c57727e61b3": "Show only this machine",
   "bae5c042a74cc56c": "Show only this model",
   "509a9c76494bfdba": "Wake thread now",
-  "d532946d98533fa8": "Installs when the running agents finish. Click to change."
+  "d532946d98533fa8": "Installs when the running agents finish. Click to change.",
+  "3d4c5f024a9e383e": [["name"], " aus der Gruppe entfernen"],
+  "cf1de038542cbac4": [["provider"], "-Instanzen gruppieren"],
+  "7d9bcecb6a6ac0ad": [["from"], " ist voll. Weiter auf ", ["to"], "."],
+  "5d56a7c965cd6b79": [["from"], " ist voll bis ", ["time"], ". Weiter auf ", ["to"], "."],
+  "6b9200b4ad251cb6": ["Instanzen von ", ["group"], ", bevorzugte zuerst"],
+  "ed5f6a35a5bd8543": "nutzungslimit kontingent wechseln konto anbieter instanz gruppe reihenfolge",
+  "ac6cfb8e969b4e46": "Auf einer anderen Instanz fortsetzen",
+  "afd8950d92237c14": "Bei einem Nutzungslimit läuft ein Thread auf der ersten anderen Instanz seiner Gruppe mit freiem Kontingent weiter und bleibt dort, bis auch diese voll ist. Sind alle voll, wartet er wie ohne diese Einstellung.",
+  "2fa24802dcd5b6ab": "Instanzgruppen",
+  "5a501026876c42cb": "Die Instanzen einer Gruppe ersetzen einander in dieser Reihenfolge. Jede Instanz kann in einer Gruppe sein.",
+  "dfd3330cd9715cb7": "Melde dich bei einer zweiten Instanz desselben Anbieters an, um eine Gruppe zu bilden.",
+  "c266dc0057320c24": "Gruppe hinzufügen"
 }

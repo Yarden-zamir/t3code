@@ -13229,5 +13229,17 @@
   "3d676c57727e61b3": "Show only this machine",
   "bae5c042a74cc56c": "Show only this model",
   "509a9c76494bfdba": "Wake thread now",
-  "d532946d98533fa8": "Installs when the running agents finish. Click to change."
+  "d532946d98533fa8": "Installs when the running agents finish. Click to change.",
+  "3d4c5f024a9e383e": ["Remover ", ["name"], " do grupo"],
+  "cf1de038542cbac4": ["Agrupar as instâncias do ", ["provider"]],
+  "7d9bcecb6a6ac0ad": [["from"], " está sem cota. Continuou em ", ["to"], "."],
+  "5d56a7c965cd6b79": [["from"], " está sem cota até ", ["time"], ". Continuou em ", ["to"], "."],
+  "6b9200b4ad251cb6": ["Instâncias de ", ["group"], ", a preferida primeiro"],
+  "ed5f6a35a5bd8543": "limite de uso cota trocar conta provedor instância grupo ordem",
+  "ac6cfb8e969b4e46": "Continuar em outra instância",
+  "afd8950d92237c14": "Ao atingir um limite de uso, uma thread continua na primeira outra instância do grupo com cota disponível e fica nela até que ela também se esgote. Enquanto todas estiverem esgotadas, ela espera como sem esta configuração.",
+  "2fa24802dcd5b6ab": "Grupos de instâncias",
+  "5a501026876c42cb": "As instâncias de um grupo substituem umas às outras, nesta ordem. Cada instância pode estar em um grupo.",
+  "dfd3330cd9715cb7": "Entre em uma segunda instância do mesmo provedor para criar um grupo.",
+  "c266dc0057320c24": "Adicionar grupo"
 }

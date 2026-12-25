@@ -67,6 +67,7 @@ import {
   OrchestrationGetTurnDiffResult,
 } from "./checkpointDiff.ts";
 import { ModelSelection } from "./modelSelection.ts";
+import { InstanceRolloverNotice, OrchestrationV2NotificationTask } from "./forkNotifications.ts";
 import {
   ThreadIssueKey,
   ThreadIssueLink,
@@ -1775,22 +1776,13 @@ export const OrchestrationV2NotificationSource = kindUnionWithFallback(
     Schema.Struct({
       kind: Schema.Literal("system"),
       launchedThreadId: Schema.optional(ThreadId),
+      instanceRollover: Schema.optional(InstanceRolloverNotice),
     }),
   ],
   (kind) => Schema.Struct({ kind }),
   () => ({ kind: "background_task" }),
 );
 export type OrchestrationV2NotificationSource = typeof OrchestrationV2NotificationSource.Type;
-
-/** One provider task a notification reports, as far as the provider names it. */
-export const OrchestrationV2NotificationTask = Schema.Struct({
-  taskId: TrimmedNonEmptyString,
-  /** The provider tool call that started the task. */
-  toolUseId: Schema.optional(TrimmedNonEmptyString),
-  /** The file the provider wrote the task's output to. */
-  outputFile: Schema.optional(TrimmedNonEmptyString),
-});
-export type OrchestrationV2NotificationTask = typeof OrchestrationV2NotificationTask.Type;
 
 export const OrchestrationV2Notification = Schema.Struct({
   source: OrchestrationV2NotificationSource,

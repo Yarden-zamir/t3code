@@ -13328,5 +13328,17 @@
   "3d676c57727e61b3": "Show only this machine",
   "bae5c042a74cc56c": "Show only this model",
   "509a9c76494bfdba": "Wake thread now",
-  "d532946d98533fa8": "Installs when the running agents finish. Click to change."
+  "d532946d98533fa8": "Installs when the running agents finish. Click to change.",
+  "3d4c5f024a9e383e": ["Retirer ", ["name"], " du groupe"],
+  "cf1de038542cbac4": ["Grouper les instances ", ["provider"]],
+  "7d9bcecb6a6ac0ad": [["from"], " est pleine. Suite sur ", ["to"], "."],
+  "5d56a7c965cd6b79": [["from"], " est pleine jusqu’à ", ["time"], ". Suite sur ", ["to"], "."],
+  "6b9200b4ad251cb6": ["Instances de ", ["group"], ", la préférée en premier"],
+  "ed5f6a35a5bd8543": "limite d’utilisation quota changer compte fournisseur instance groupe ordre",
+  "ac6cfb8e969b4e46": "Continuer sur une autre instance",
+  "afd8950d92237c14": "À une limite d’utilisation, un fil continue sur la première autre instance de son groupe qui a encore du quota et y reste jusqu’à ce qu’elle soit pleine aussi. Si toutes sont pleines, il attend comme sans ce réglage.",
+  "2fa24802dcd5b6ab": "Groupes d’instances",
+  "5a501026876c42cb": "Les instances d’un groupe se remplacent dans cet ordre. Chaque instance ne peut être que dans un groupe.",
+  "dfd3330cd9715cb7": "Connectez-vous à une deuxième instance du même fournisseur pour créer un groupe.",
+  "c266dc0057320c24": "Ajouter un groupe"
 }
