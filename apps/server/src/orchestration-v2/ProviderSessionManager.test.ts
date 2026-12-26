@@ -3313,6 +3313,7 @@ it.effect("ProviderSessionManagerV2 refreshes a pinned idle session on command_o
   Effect.gen(function* () {
     const state = yield* Ref.make(emptyState);
     const probes = yield* Queue.unbounded<boolean>();
+    let serverScans = 0;
     const appended = yield* Queue.unbounded<string>();
     const eventStreamsEnded = yield* Queue.unbounded<ProviderSessionId>();
     const hasPendingBackgroundWork = Queue.offer(probes, true).pipe(Effect.as(true));
@@ -3370,6 +3371,8 @@ it.effect("ProviderSessionManagerV2 refreshes a pinned idle session on command_o
         assert.equal(yield* nextIdleCheck, "probed");
         assert.equal(yield* emitDelta(chunk), chunk);
       }
+      // The pending work already holds the session, so nothing looks for a dev server.
+      assert.equal(serverScans, 0);
       assert.isTrue(yield* manager.isLive(providerSessionId));
 
       // Once silent for maxIdlePinMs, the pin expires and releases the session.
@@ -3378,6 +3381,7 @@ it.effect("ProviderSessionManagerV2 refreshes a pinned idle session on command_o
       assert.equal(yield* nextIdleCheck, "probed");
       assert.equal(yield* Queue.take(eventStreamsEnded), providerSessionId);
       assert.isFalse(yield* manager.isLive(providerSessionId));
+      assert.equal(serverScans, 1);
     }).pipe(
       Effect.provide(
         layerTest({
@@ -3389,6 +3393,9 @@ it.effect("ProviderSessionManagerV2 refreshes a pinned idle session on command_o
           hasPendingBackgroundWork,
           eventStreamsEnded,
           commandOutputLayer,
+          portDiscoveryLayer: PortScanner.layerTestWith({
+            hasAgentServerForThreads: () => Effect.sync(() => ++serverScans < 0),
+          }),
         }),
       ),
       Effect.scoped,

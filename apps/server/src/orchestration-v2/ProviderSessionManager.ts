@@ -79,6 +79,7 @@ import {
 } from "../mcp/mcpEnvironmentReferences.ts";
 import { readLoginShellVariables } from "../os-jank.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { beforeIdleServerScan } from "../fork/idleServerScan.ts";
 import * as KitshnConnection from "../fork/kitshn/KitshnConnection.ts";
 import { withKitshnFlag } from "../fork/kitshn/kitshnTurnFlag.ts";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
@@ -2219,11 +2220,11 @@ export const layerWithOptions = (
             hasPendingRuntimeWork && probedRuntime.backgroundTasksEndWithProcess === true;
           // Closing a session stops its agent scope and descendant tracker, which would kill a
           // dev server the agent started while its thread is still active.
-          const hasListeningAgentServer = runtimeProcessBound
+          const before = yield* beforeIdleServerScan(entry, hasPendingRuntimeWork, maxIdlePinMs);
+          const { now, holdsSkillHooks, moot } = before;
+          const hasListeningAgentServer = moot
             ? false
             : yield* hasListeningAgentServerFor(entry.attachedThreadIds);
-          const holdsSkillHooks =
-            probedRuntime.holdsSkillHooks !== undefined && (yield* probedRuntime.holdsSkillHooks);
           const hasPendingWork =
             hasPendingRuntimeWork ||
             hasListeningAgentServer ||
@@ -2240,7 +2241,6 @@ export const layerWithOptions = (
               ),
             );
           if (hasPendingWork) {
-            const now = yield* Clock.currentTimeMillis;
             const pinnedSinceMs = entry.pinnedSinceMs ?? now;
             // Closing the process would kill work that ends with it, so only cap pins it would survive.
             const processBound = runtimeProcessBound || hasListeningAgentServer || holdsSkillHooks;
@@ -4297,13 +4297,13 @@ export const layerWithOptions = (
               );
               const preparingCompactions = yield* Ref.make(0);
               const readyCompactions = yield* Ref.make<ReadonlySet<string>>(new Set());
-              const decorated = decorateRuntime(
+              const exposedRuntime = decorateRuntime(
                 runtime,
                 eventSubscribers,
                 preparingCompactions,
                 readyCompactions,
               );
-              const exposedRuntime = withKitshnFlag(decorated, kitshnConnection);
+              withKitshnFlag(exposedRuntime, kitshnConnection);
               const shared =
                 runtime.providerSession.capabilities.sessions
                   .supportsMultipleProviderThreadsPerSession;
