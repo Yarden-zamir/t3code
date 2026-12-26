@@ -418,4 +418,5 @@ export {
   createAccountLooker,
   NO_LOOK,
 } from "./accountLooker.ts";
+export { accountMenu, accountRow } from "./accountRow.ts";
 export { resetTimeText } from "./instanceRolloverNotice.ts";

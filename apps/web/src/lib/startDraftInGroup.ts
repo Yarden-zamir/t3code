@@ -4,7 +4,7 @@ import { startSelection } from "@t3tools/shared/forkAccounts";
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { resolveProjectDefaultProviderModelSelection } from "../providerInstances";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { serverEnvironment } from "../state/server";
+import { environmentServerConfigsAtom } from "../state/server";
 import { hasExplicitComposerModelSelection } from "./chatThreadActions";
 
 /** Fork: moves the first value of a new draft to the account where its group starts. */
@@ -14,7 +14,7 @@ export function startDraftInGroup(
 ): void {
   const store = useComposerDraftStore.getState();
   const draft = store.getComposerDraft(draftId);
-  const config = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
+  const config = appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId);
   if (!config?.settings?.instanceRollover?.groups.length) return;
   if (hasExplicitComposerModelSelection(draft)) return;
   const { settings, providers } = config;

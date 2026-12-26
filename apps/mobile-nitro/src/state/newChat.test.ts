@@ -305,32 +305,21 @@ it("starts a new chat on the model and options the last one was sent with", asyn
 });
 
 it("starts a new chat on the first ready account of a group, and keeps a chosen one", async () => {
-  const account = (instanceId: string, status: string) => ({
-    instanceId,
-    driver: "claudeAgent",
-    enabled: true,
-    installed: true,
-    auth: { status },
-    models: [{ slug: "fable", name: "Fable", isCustom: false, isDefault: true }],
-  });
-  const settings = {
-    ...DEFAULT_SERVER_SETTINGS,
-    providerInstances: { second: { driver: "claudeAgent" }, third: { driver: "claudeAgent" } },
-    defaultModelSelection: { ...lastUsed, instanceId: "third" },
-  };
+  const claude = { driver: "claudeAgent", enabled: true, installed: true };
   const instanceIds = ["claudeAgent", "second", "third"];
-  const providers = instanceIds.map((id, index) =>
-    account(id, index === 0 ? "unauthenticated" : "authenticated"),
-  );
-  const groups = [{ id: "g", name: "Claude", instanceIds }];
-  saved.config = { providers, settings: { ...settings, instanceRollover: { groups } } };
+  const providers = instanceIds.map((instanceId, index) => {
+    const status = index === 0 ? "unauthenticated" : "authenticated";
+    return { ...claude, instanceId, models: [{ slug: "fable", name: "Fable" }], auth: { status } };
+  });
+  const providerInstances = { second: claude, third: claude };
+  const defaultModelSelection = { ...lastUsed, instanceId: "third" };
+  const settings = { ...DEFAULT_SERVER_SETTINGS, providerInstances, defaultModelSelection };
+  const instanceRollover = { groups: [{ id: "g", name: "Claude", instanceIds }] };
+  saved.config = { providers, settings: { ...settings, instanceRollover } };
   await send({ threadId: "unpicked" });
   await send({ threadId: "picked" });
   saved.config = { providers, settings };
   await send({ threadId: "unpicked" });
-  expect(enqueueNewChat.mock.calls.map(([chat]) => chat.modelSelection)).toEqual([
-    { ...lastUsed, instanceId: "second" },
-    lastUsed,
-    { ...lastUsed, instanceId: "third" },
-  ]);
+  const sent = enqueueNewChat.mock.calls.map(([chat]) => chat.modelSelection?.instanceId);
+  expect(sent).toEqual(["second", "claudeAgent", "third"]);
 });

@@ -1,4 +1,4 @@
-import { accountRow } from "@t3tools/client-runtime/fork/accountRow";
+import { accountRow } from "@t3tools/client-runtime/fork/accounts";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { useMessages } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";

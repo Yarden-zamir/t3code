@@ -1,4 +1,4 @@
-import { accountMenu } from "@t3tools/client-runtime/fork/accountRow";
+import { accountMenu } from "@t3tools/client-runtime/fork/accounts";
 import { useMessages } from "gt-react-native";
 
 import { useFormattingLocale } from "../../i18n/formattingLocale";

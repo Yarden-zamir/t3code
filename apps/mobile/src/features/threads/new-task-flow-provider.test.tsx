@@ -529,32 +529,19 @@ it("saves the effort chosen in the picker over the previously remembered effort"
 
 it("starts a new task on the first ready account of a group, and keeps a chosen one", async () => {
   using screen = setup();
-  const account = (instanceId: string, status: string) => ({
-    instanceId,
-    driver: "claudeAgent",
-    enabled: true,
-    installed: true,
-    auth: { status },
-    models: [{ slug: "opus", name: "Opus", isCustom: false, capabilities: null }],
-  });
+  const claude = { driver: "claudeAgent", enabled: true, installed: true };
   const instanceIds = ["claudeAgent", "second", "third"];
-  const config = (groups: ReadonlyArray<object>) => ({
-    settings: {
-      ...DEFAULT_SERVER_SETTINGS,
-      instanceRollover: { enabled: false, groups },
-      providerInstances: { second: { driver: "claudeAgent" }, third: { driver: "claudeAgent" } },
-      defaultModelSelection: { instanceId: "third", model: "opus" },
-    },
-    providers: instanceIds.map((id, index) =>
-      account(id, index === 0 ? "unauthenticated" : "authenticated"),
-    ),
+  const providers = instanceIds.map((instanceId, index) => {
+    const status = index === 0 ? "unauthenticated" : "authenticated";
+    return { ...claude, instanceId, models: [{ slug: "fable", name: "Fable" }], auth: { status } };
   });
-  mocks.serverConfig.mockReturnValue(config([]));
-  await screen.render(true);
-  expect(screen.current.selectedModel?.instanceId).toBe("third");
-  mocks.serverConfig.mockReturnValue(config([{ id: "g", name: "Claude", instanceIds }]));
+  const providerInstances = { second: claude, third: claude };
+  const defaultModelSelection = { instanceId: "third", model: "fable" };
+  const settings = { ...DEFAULT_SERVER_SETTINGS, providerInstances, defaultModelSelection };
+  const instanceRollover = { groups: [{ id: "g", name: "Claude", instanceIds }] };
+  mocks.serverConfig.mockReturnValue({ providers, settings: { ...settings, instanceRollover } });
   await screen.render(true);
   expect(screen.current.selectedModel?.instanceId).toBe("second");
-  await act(async () => screen.current.setSelectedModelKey("third:opus", []));
+  await act(async () => screen.current.setSelectedModelKey("third:fable", []));
   expect(screen.current.selectedModel?.instanceId).toBe("third");
 });

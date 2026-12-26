@@ -1,5 +1,5 @@
 import { minuteTick } from "@t3tools/client-runtime/clock";
-import { accountMenu } from "@t3tools/client-runtime/fork/accountRow";
+import { accountMenu } from "@t3tools/client-runtime/fork/accounts";
 import { useSyncExternalStore } from "react";
 
 import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
