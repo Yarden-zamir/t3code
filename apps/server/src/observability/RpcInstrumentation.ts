@@ -9,6 +9,7 @@ import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
 import * as RpcSchema from "effect/rpc/RpcSchema";
 
 import { rpcRequestDuration, rpcRequestsTotal, withMetrics } from "./Metrics.ts";
+import { FORK_RPC_AGGREGATES } from "../fork/forkRpcAggregates.ts";
 
 type WsRpcMethod = RpcGroup.Rpcs<typeof WsRpcGroup>["_tag"];
 
@@ -298,28 +299,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.subscribeServerConfig]: "server",
   [WS_METHODS.subscribeServerLifecycle]: "server",
   [WS_METHODS.subscribeAuthAccess]: "auth",
-  [WS_METHODS.forkChangelogListReleases]: "forkChangelog",
-  [WS_METHODS.forkChangelogReleaseChanges]: "forkChangelog",
-  [WS_METHODS.forkChangelogUpstreamPending]: "forkChangelog",
-  [WS_METHODS.machineMapSubscribe]: "machineMap",
-  [WS_METHODS.machineMapShareSettings]: "machineMap",
-  [WS_METHODS.machineMapReadableEnvironments]: "machineMap",
-  [WS_METHODS.webPushPublicKey]: "webPush",
-  [WS_METHODS.webPushSubscribe]: "webPush",
-  [WS_METHODS.webPushTest]: "webPush",
-  [WS_METHODS.nativePushRegister]: "nativePush",
-  [WS_METHODS.nativePushUnregister]: "nativePush",
-  [WS_METHODS.nativePushTest]: "nativePush",
-  [WS_METHODS.forkPreviewSubscribeLocalListeners]: "preview",
-  [WS_METHODS.vcsPrepareDraftWorktree]: "vcs",
-  [WS_METHODS.terminalMoveToThread]: "terminal",
-  [WS_METHODS.forkUpdatesTerminalHold]: "forkUpdates",
-  [WS_METHODS.threadRecreateWorktree]: "vcs",
-  [WS_METHODS.extensionListAttached]: "extension",
-  [WS_METHODS.extensionUpdateSettings]: "extension",
-  [WS_METHODS.extensionSubscribeAttached]: "extension",
-  [WS_METHODS.storageRetentionPreview]: "server",
-  [WS_METHODS.storageRetentionRun]: "server",
+  ...FORK_RPC_AGGREGATES,
 } as const satisfies Readonly<Record<WsRpcMethod, string>>;
 
 /** Every RPC method name. A method tag outside this set is not a name from the code. */

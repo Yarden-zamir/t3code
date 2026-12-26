@@ -74,6 +74,7 @@ import { ActionRow, FieldRow, Note, SettingsPage, TextBlock } from "./controls.t
 import { EllipsisMenu, type EllipsisMenuItem } from "./EllipsisMenu.tsx";
 import { EnvironmentMatrix, MatrixListRow } from "./EnvironmentMatrix.tsx";
 import { SettingsFilterBar, useSettingsScopeFilter } from "./EnvironmentPicker.tsx";
+import { ForkAccounts } from "./ForkAccounts.tsx";
 import { ProblemRow } from "./ProblemRow.tsx";
 import type { ProviderSignInKeyRow } from "./ProviderFields.tsx";
 import { ProvidersAdvancedSection } from "./ProvidersAdvancedSection.tsx";
@@ -118,6 +119,7 @@ export function ProvidersScreen() {
     <>
       <SettingsFilterBar title={m(msg("Providers"))} />
       <SettingsPage lazy>
+        {projectSelected ? null : <ForkAccounts key="fork-accounts" online={online} />}
         {online.length === 0 || projectSelected ? null : (
           <UpdateAllProviders
             // A failure belongs to the environments it ran on.

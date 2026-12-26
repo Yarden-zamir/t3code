@@ -2,7 +2,7 @@
  * Fork settings search items. `settingsSearch.ts` spreads each group at the place of its rows, so
  * search results keep their order and the upstream array keeps one line per group.
  */
-import { INSTANCE_ROLLOVER_COPY } from "@t3tools/client-runtime/fork/instanceRolloverGroups";
+import { ACCOUNTS_COPY } from "@t3tools/client-runtime/fork/accountsCopy";
 import { msg } from "gt-react";
 import type { SettingsSearchItem, SettingsSearchScope } from "./settingsSearch";
 
@@ -13,15 +13,21 @@ import type { SettingsSearchItem, SettingsSearchScope } from "./settingsSearch";
  */
 export const SHOWS_DESKTOP_UPDATE_TRACK = false;
 
-export type ForkSettingsPath = "/settings/terminal" | "/settings/machines" | "/settings/fork";
+export type ForkSettingsPath =
+  | "/settings/accounts"
+  | "/settings/terminal"
+  | "/settings/machines"
+  | "/settings/fork";
 
 export const SECTION_LABELS: Readonly<Record<ForkSettingsPath, string>> = {
+  "/settings/accounts": ACCOUNTS_COPY.title,
   "/settings/terminal": "Terminal",
   "/settings/machines": "Machines",
   "/settings/fork": "Fork",
 };
 
 export const CATEGORY_SCOPES: Readonly<Record<ForkSettingsPath, SettingsSearchScope | null>> = {
+  "/settings/accounts": null,
   // Client and server settings share the Terminal page, so each row keeps its own scope.
   "/settings/terminal": null,
   "/settings/machines": null,
@@ -284,10 +290,19 @@ export const NOTIFICATION_ITEMS = [
 export const BEHAVIOR_ITEMS = [
   {
     id: "instance-rollover",
-    title: INSTANCE_ROLLOVER_COPY.title,
-    to: "/settings/threads",
+    title: ACCOUNTS_COPY.switch,
+    to: "/settings/accounts",
     scope: "environment-defaults",
     searchTerms: [msg("usage limit quota switch account provider instance group order rollover")],
+  },
+  {
+    id: "account-groups",
+    title: msg("Accounts and their groups"),
+    to: "/settings/accounts",
+    environmentOnly: true,
+    searchTerms: [
+      msg("add account second Claude login sign in sign out limit full until order rename share"),
+    ],
   },
   {
     id: "recover-interrupted-turns",
