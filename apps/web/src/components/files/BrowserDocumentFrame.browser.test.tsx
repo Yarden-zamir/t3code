@@ -51,10 +51,15 @@ const sizeChanged = (height: number) => ({
 describe("HtmlRenderDocument", () => {
   it("offers the same selection toolbar for preview text as for replies", async () => {
     const html = injectHtmlRenderBootstrap(
-      '<!doctype html><html><body style="margin:0;height:1500px"><span style="position:absolute;top:276px">Revenue</span></body></html>',
+      '<!doctype html><html><body style="margin:0;height:1500px"><span style="position:absolute;top:276px">Revenue</span><p></p></body></html>',
     );
+    // Fork: the page says when it may forward the chord. A key before that is lost (Fork CI).
+    const reportsChord = `<script>addEventListener("message", ({ data }) => {
+      const allowed = data?.params?.shortcuts?.some(({ key }) => key === "u");
+      if (allowed !== undefined) document.querySelector("p").textContent = allowed ? "Chord on" : "";
+    })</script>`;
     const src = URL.createObjectURL(
-      new Blob([html, HTML_RENDER_SELECTION_SCRIPT], { type: "text/html" }),
+      new Blob([html, HTML_RENDER_SELECTION_SCRIPT, reportsChord], { type: "text/html" }),
     );
     using _url = { [Symbol.dispose]: () => URL.revokeObjectURL(src) };
     const onCite = vi.fn(() => true);
@@ -73,6 +78,7 @@ describe("HtmlRenderDocument", () => {
       </div>,
     );
     const revenue = page.frameLocator(screen.getByTitle("Chart")).getByText("Revenue");
+    const chordOn = page.frameLocator(screen.getByTitle("Chart")).getByText("Chord on");
     await revenue.dblClick();
     const cite = screen.getByRole("button", { name: "Cite selection in composer" });
     await expect.element(cite).toBeVisible();
@@ -94,7 +100,7 @@ describe("HtmlRenderDocument", () => {
     await expect.element(cite).not.toBeInTheDocument();
 
     await revenue.dblClick();
-    await expect.element(cite).toBeVisible();
+    await chordOn.hover();
     const chord = { modifiers: 10, key: "U", code: "KeyU", windowsVirtualKeyCode: 85 };
     await cdp().send("Input.dispatchKeyEvent", { ...chord, type: "rawKeyDown" });
     await expect.element(menu).toHaveFocus();
@@ -106,7 +112,7 @@ describe("HtmlRenderDocument", () => {
     // Fork: else the check below can match the toolbar still open from the last round (Fork CI).
     await expect.element(cite).not.toBeInTheDocument();
     await revenue.dblClick();
-    await expect.element(cite).toBeVisible();
+    await chordOn.hover();
     await cdp().send("Input.dispatchKeyEvent", { ...chord, type: "rawKeyDown" });
     await expect.element(menu).toHaveFocus();
     await cdp().send("Input.dispatchKeyEvent", { ...chord, type: "keyUp" });
@@ -114,7 +120,7 @@ describe("HtmlRenderDocument", () => {
     await expect.element(cite).not.toBeInTheDocument();
 
     await revenue.dblClick();
-    await expect.element(cite).toBeVisible();
+    await chordOn.hover();
     await userEvent.keyboard("{Control>}{Shift>}{u>}");
     await expect.element(menu).toHaveFocus();
     await userEvent.keyboard("{/Shift}{/Control}");
