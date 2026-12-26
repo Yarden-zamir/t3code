@@ -25,7 +25,8 @@ import {
   trimMessageText,
 } from "@t3tools/shared/model";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
-import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+import { resolveNewThreadModelSelection } from "@t3tools/client-runtime/fork/accountPicker";
+import { startSelection } from "@t3tools/shared/forkAccounts";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 
@@ -374,15 +375,18 @@ export function projectSettingsOf(config: ServerConfig | null, project: Environm
 export function defaultNewThreadModel(
   config: ServerConfig | null,
   project: EnvironmentProject | null,
-  lastUsed: ModelSelection | null,
+  remembered: ModelSelection | null,
 ): ModelSelection | null {
   const settings = projectSettingsOf(config, project);
   const options = buildModelOptions(config, null, project?.id ?? null);
-  const projectDefault = settings.defaultModelSelection ?? null;
+  const startOf = (selection: ModelSelection | null) =>
+    startSelection(config, project?.id, selection);
+  const projectDefault = startOf(settings.defaultModelSelection ?? null);
   const usableDefault =
     projectDefault !== null && findModelOption(config, options, projectDefault) !== null
       ? projectDefault
       : null;
+  const lastUsed = startOf(remembered);
   const lastOption = findModelOption(config, options, lastUsed);
   const usableLast =
     lastUsed !== null &&

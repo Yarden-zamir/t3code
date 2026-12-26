@@ -45,6 +45,7 @@ import {
   threadHasStarted,
 } from "../lib/chatThreadActions";
 import { requestDraftOpensAsThread, setDraftTerminalMode } from "../forkDraftTerminalStore";
+import { startDraftInGroup } from "../lib/startDraftInGroup";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { trackPendingWorkspaceDefault } from "../lib/draftWorkspaceDefaults";
 import { peekT3ProjectFile, readT3ProjectFile } from "../lib/t3ProjectFileDefaults";
@@ -61,7 +62,7 @@ import { defaultProjectFallbackReadyAtom } from "../state/projects";
 import { useThreadRouteTarget } from "./useThreadRouteTarget";
 import { readUnloadedThreadCount } from "../state/olderSettledShelf";
 import { resolveProjectDefaultProviderModelSelection } from "../providerInstances";
-import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+import { resolveNewThreadModelSelection } from "@t3tools/client-runtime/fork/accountPicker";
 
 export const LAST_USED_PROJECT_STORAGE_KEY = "t3code:last-used-project:v1";
 export const lastUsedProjectKeySchema = Schema.NullOr(Schema.String);
@@ -114,9 +115,7 @@ export function createNewThreadHandler(router: AnyRouter) {
       envMode?: DraftThreadEnvMode;
       startFromOrigin?: boolean;
       replace?: boolean;
-      /** Fork: "terminal" opens the draft in Terminal mode (`forkDraftTerminalStore.ts`). */
       kind?: NewThreadKind;
-      /** Fork: a draft in Terminal mode becomes a terminal thread at once. */
       terminalOpensAsThread?: boolean;
       /** Composer text for the draft, set before it shows. A draft with user text keeps it. */
       prompt?: string;
@@ -127,12 +126,11 @@ export function createNewThreadHandler(router: AnyRouter) {
       group?: ThreadGroup;
     },
   ): Promise<{ draftId: DraftId; threadId: ThreadId } | null> => {
-    // Fork: every way to open a draft sets its mode, before the draft renders.
+    // Fork: every way to open a draft sets its mode and its account, before the draft renders.
     const applyDraftKind = (draftId: DraftId) => {
       setDraftTerminalMode(draftId, projectRef.environmentId, options?.kind === "terminal");
-      if (options?.kind === "terminal" && options.terminalOpensAsThread === true) {
-        requestDraftOpensAsThread(draftId);
-      }
+      if (options?.terminalOpensAsThread) requestDraftOpensAsThread(draftId);
+      startDraftInGroup(draftId, projectRef);
     };
     const projects = readProjects();
     const projectGroupingSettings = selectProjectGroupingSettings(getClientSettings());

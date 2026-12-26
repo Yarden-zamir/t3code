@@ -14,7 +14,7 @@ import {
 } from "./chat/runtimeModeConfig";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+import { resolveNewThreadModelSelection } from "@t3tools/client-runtime/fork/accountPicker";
 import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
 import { ScrollToEndButton, WorkspaceFileDropOverlay } from "./chat/TimelineOverlays";
 import { usePasteToFocusComposer } from "./chat/usePasteToFocusComposer";
@@ -1129,7 +1129,7 @@ export default function ChatView(props: ChatViewProps) {
     ? buildLocalDraftThread(
         threadId,
         draftThread,
-        (draftFallback ? draftFallback.selection : draftDefaultModelSelection) ??
+        ((draftFallback || draftDefaultModelSelection) && draftModelResolution?.selection) ??
           NO_PROVIDER_MODEL_SELECTION,
         messages,
       )
@@ -2212,16 +2212,11 @@ export default function ChatView(props: ChatViewProps) {
           providerSubagentModels,
           reportedModelSelection,
         );
-  // Fork: a draft in Terminal mode shows a shell in place of the prompt
-  // (`ForkDraftTerminalComposer`); its shell runs in the workspace that the draft picks.
+  // Fork: a draft in Terminal mode shows a shell, in the workspace that the draft picks.
   const forkTerminalModeAvailable = useTerminalModeAvailable(draftThread?.environmentId ?? null);
-  // Availability only offers the toggle: a draft that is in Terminal mode keeps its shell while a
-  // reconnect briefly reads the grants as missing.
+  // Only the toggle needs this: a Terminal draft keeps its shell while a reconnect reads no grants.
   const forkDraftTerminal =
-    draftId !== null &&
-    draftThread !== null &&
-    draftThread !== undefined &&
-    forkDraftTerminalShell !== undefined
+    draftId !== null && draftThread && forkDraftTerminalShell !== undefined
       ? { draftId, draft: draftThread, shell: forkDraftTerminalShell }
       : null;
   // Fork: a terminal draft keeps its workspace controls after a worktree setup card appears,

@@ -336,10 +336,14 @@ Every agent runs as a child process of the T3 server, so an update, a crash or a
 
 ### Accounts
 
-Settings > Accounts shows each account of a machine, whether it can take a thread now, and the groups in which accounts replace each other. A row says one state and one hint, for example "Full until 18:00" or "Takes new threads while First is full".
+Settings > Accounts shows each account of a machine, whether it can take a thread now, and the groups in which accounts replace each other. A row says one state and one hint, for example "Full until 18:00" or "New threads start here".
 
 - **Setting:** server setting `instanceRollover.groups`. Each group has a stable `id`, a `name` and its ordered `instanceIds`. A group holds accounts of one provider, and an account is in one group at most. "Not in a group" lists every other account that has its own settings entry, or that is on and installed. Those that are off come last.
 - **Works on:** web and desktop in Settings > Accounts, both mobile apps at the top of Settings > Providers. Addresses are hidden on web until "Show addresses", also in "Add account". The mobile apps show no address there.
+- **In the model picker:** a group is one entry with its name. Picking it selects the first account of the group, in its order, that is on in the project, installed and signed in. Limits, models and options do not count for this. If none is ready, the first account is selected. When the draft or thread is already on an account of the group, picking the group keeps that account.
+  - **New drafts:** a default model or the model used last means its group, so each new draft starts on that same first account. A draft that has a choice keeps it, also when the account is full or signed out later.
+  - **The row "Account"** shows the account in use and its state. With "Continue on the next account" on, it also says "Goes on with the next account when full." Its menu lists the accounts of the group with their state. Choosing one is the same as picking that provider instance, in drafts and in started threads. An account that is off or signed out is disabled.
+  - **The server knows nothing of this.** A selection is an account, and the server uses the one that it gets. Only the switch at a limit moves a thread by itself. Scheduled tasks and agents use the account that they name.
 - **Add account (Claude):** takes a name and proposes the folder `~/.claude_<name>`. It looks first and shows what it found and what it will do. Then it makes the folder with mode 700 and relative links to the first account of the group, saves the instance in the group, and asks for the sign-in when the folder has none. The links come before the sign-in, because Claude Code makes real folders in their place.
   - **Shared:** `projects`, `settings.json`, `CLAUDE.md`, `keybindings.json`, `skills`, `plugins`, `hooks`, `agents` and `commands`, each only when the first account has it. So hooks and permissions are the same in a group.
   - **Separate:** the sign-in, `.claude.json` with your own MCP servers, and what Claude Code writes for itself.
@@ -351,7 +355,10 @@ Settings > Accounts shows each account of a machine, whether it can take a threa
 - **Who may change accounts:** a session with `providers:manage` and `settings:write`. A guest link reaches none of it. The server accepts only a folder below the home folder of its user, also after every link.
 - **Agents:** `t3_accounts` reads, adds, shares, renames, moves and takes out of a group. A change needs a full-access caller, as for `t3_provider_instance_update`. `sign_out` and `remove` wait for the approval of a person. A sign-in always needs a person. The tool never shows an address.
 - **Limits:**
-  - The hint about new threads follows the default model of the machine, or else the model last used on this device. A project with its own default can start elsewhere. Revisit when a group shows as one entry in the model picker.
+  - The hint about new threads follows the default model of the machine, or else the model last used on this device. A project with its own default can start elsewhere.
+  - A new draft can start on a full account, because limits do not count. Turn on "Continue on the next account" to have it go on. Revisit when people start on full accounts often and leave the switch off.
+  - A favorite model belongs to one account. Its star is missing while the picker shows another account of the group. Revisit when people with groups ask for shared stars.
+  - The default and the fallback model have no row "Account", because a new draft starts on the first ready account anyway.
   - "Add account" is for Claude on macOS and Linux. Add other providers in Settings > Providers and move them into a group. Revisit when Codex accounts need the same.
   - A variable or launch argument that holds a credential under an unusual name is copied. Mark it as sensitive to keep it out.
 

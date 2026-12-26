@@ -1,3 +1,5 @@
+import { onePhoneListPerGroup } from "@t3tools/client-runtime/fork/accountPicker";
+import { useAccountMenu } from "./useAccountMenu";
 import {
   getPromptControlledTraits,
   getTraitSelectChange,
@@ -337,6 +339,7 @@ type ThreadSettingsSessionValue = {
   readonly toggleProvider: (providerKey: string) => void;
   /** The provider whose catalog for this folder the picker keeps fresh. */
   readonly workspaceScan: { readonly instanceId: ProviderInstanceId; readonly cwd: string } | null;
+  readonly accountMenu: ReturnType<typeof useAccountMenu>;
 };
 
 const ThreadSettingsSessionContext = createContext<ThreadSettingsSessionValue | null>(null);
@@ -363,7 +366,7 @@ function ThreadSettingsSessionProvider(
     option.selection.model === props.selectedModel.model;
   const needsHiddenSelection =
     props.selectedModel && !props.providerGroups.some((group) => group.models.some(isApplied));
-  const providerGroups =
+  const allProviderGroups =
     needsHiddenSelection && config
       ? groupByProvider(
           buildModelOptions(
@@ -375,6 +378,12 @@ function ThreadSettingsSessionProvider(
           ).filter((model) => !model.isHidden || isApplied(model)),
         )
       : props.providerGroups;
+  const place = { settings, providers: config?.providers ?? [], projectId: props.projectId };
+  const providerGroups = onePhoneListPerGroup(
+    place,
+    allProviderGroups,
+    props.selectedModel?.instanceId,
+  );
   const legacyFavorites = AsyncResult.isSuccess(preferences)
     ? (preferences.value.modelFavorites ?? EMPTY_MODEL_FAVORITES)
     : EMPTY_MODEL_FAVORITES;
@@ -569,6 +578,10 @@ function ThreadSettingsSessionProvider(
     props.onClose();
   };
 
+  const accountMenu = useAccountMenu(
+    { ...place, selection: props.selectedModel, lists: props.providerGroups },
+    pressModel,
+  );
   const environmentId = props.environmentId;
   // Like the web picker's open tab: scanning every provider would spawn a probe per provider.
   const providerInstanceId = props.selectedModel?.instanceId;
@@ -602,6 +615,7 @@ function ThreadSettingsSessionProvider(
     toggleProvider,
     toggleFavorite,
     workspaceScan,
+    accountMenu,
   } satisfies ThreadSettingsSessionValue;
 
   return (
@@ -909,6 +923,7 @@ function ThreadSettingsOptionsItem(props: {
             </Animated.View>
           );
         })}
+        {session.accountMenu ? <OptionMenu {...session.accountMenu} /> : null}
         <Animated.View layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}>
           <OptionMenu
             isLast

@@ -2,7 +2,8 @@ import { ActiveNewTaskContext, ActiveNewTaskEnvironmentContext } from "../../sta
 import { orderPinnedEnvironmentsFirst } from "@t3tools/client-runtime/state/presentation";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { mSource, msg, useMessages } from "gt-react-native";
-import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+import { resolveNewThreadModelSelection } from "@t3tools/client-runtime/fork/accountPicker";
+import { startSelection } from "@t3tools/shared/forkAccounts";
 import { normalizeSelectionOptions, trimMessageText } from "@t3tools/shared/model";
 import { subscribeAppActive } from "../../lib/appState";
 import { useNowMinuteMs } from "../../lib/clock";
@@ -473,12 +474,20 @@ export function NewTaskFlowProvider(
   );
   const projectDefaultModelSelection = resolveDefaultableModelSelection(
     selectedEnvironmentServerConfig,
-    projectSettings.settings.defaultModelSelection,
+    startSelection(
+      selectedEnvironmentServerConfig,
+      selectedProject?.id,
+      projectSettings.settings.defaultModelSelection,
+    ),
     selectedProject?.id ?? null,
   );
   const stickyModelSelection = resolveDefaultableModelSelection(
     selectedEnvironmentServerConfig,
-    storedStickyModelSelection,
+    startSelection(
+      selectedEnvironmentServerConfig,
+      selectedProject?.id,
+      storedStickyModelSelection,
+    ),
     selectedProject?.id ?? null,
   );
   const modelOptions = buildModelOptions(

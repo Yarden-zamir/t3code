@@ -2,21 +2,30 @@ import appCss from "~/index.css?inline";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { NodeId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { AppRoot } from "~/AppRoot";
+import { useComposerDraftStore } from "~/composerDraftStore";
+import { createNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { getRouter } from "~/router";
 import {
+  answerRpc,
+  CLAUDE_PROVIDER,
   ENVIRONMENT_ID,
   dispatchedCommands,
   installFakeEnvironment,
+  PROJECT_ID,
+  publishFakeServerConfig,
   threadWithHistory,
 } from "../../test/fakeEnvironment";
+import { openApp } from "../../test/openApp";
 import { act, render } from "../../test/render";
 
 it("restores Subagents when switching threads and shows each row's hover details", async () => {
@@ -189,4 +198,80 @@ it("a nested side chat in a panel opens its parent as a tab, and the host's side
   await pane.getByRole("button", { name: "Open parent thread" }).click();
   await expect.element(pane.getByText(`Answer 0 for ${sideChat.id}.`)).toBeVisible();
   expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${parent.id}`);
+});
+
+it("starts each new draft on the first ready account of a group, and sends the account that was chosen", async () => {
+  const ids = ["claudeAgent", "claude_second", "claude_third"];
+  const names = ["First", "Second", "Third"];
+  const groups = [{ id: "g", name: "Claude", instanceIds: ids }];
+  const model = CLAUDE_PROVIDER.models[0]!.slug;
+  // A thread that started on an account which cannot start one now.
+  const started = threadWithHistory("started", 1, {
+    instanceId: ProviderInstanceId.make(ids[0]!),
+    model,
+  });
+  using _environment = installFakeEnvironment([started], {
+    providers: ids.map((instanceId, index) => ({
+      ...CLAUDE_PROVIDER,
+      instanceId,
+      displayName: names[index],
+      auth: { status: index === 0 ? "unauthenticated" : "authenticated" },
+    })),
+    settings: {
+      providerInstances: Object.fromEntries(
+        ids.map((id) => [id, { driver: "claudeAgent", enabled: true }]),
+      ),
+      defaultModelSelection: { instanceId: ids[0], model },
+      // Without one, the draft waits for the t3.json of the project before it sends.
+      defaultThreadEnvMode: "local",
+      instanceRollover: { enabled: false, groups },
+    },
+  });
+  const sent: Array<string> = [];
+  using _launch = answerRpc(
+    ORCHESTRATION_V2_WS_METHODS.launchThread,
+    (input: { readonly modelSelection: { readonly instanceId: string } }) => {
+      sent.push(input.modelSelection.instanceId);
+      return Effect.never;
+    },
+  );
+  await using app = await openApp(`/${ENVIRONMENT_ID}/${started.id}`);
+  await expect.element(page.getByText("Answer 0 for started.")).toBeVisible();
+  const newDraft = async () => {
+    const opened = await act(() =>
+      createNewThreadHandler(app.router)({ environmentId: ENVIRONMENT_ID, projectId: PROJECT_ID }),
+    );
+    const { draftId } = opened!;
+    return {
+      draftId,
+      account: () =>
+        useComposerDraftStore.getState().getComposerDraft(draftId)?.activeProvider ?? null,
+    };
+  };
+  const first = await newDraft();
+  expect(first.account()).toBe("claude_second");
+
+  await page
+    .getByRole("button", { name: /Choose model|Claude/ })
+    .first()
+    .click();
+  await page.getByRole("button", { name: /Account.*Second.*Ready/ }).click();
+  const signedOut = page.getByRole("menuitemradio", { name: /First/ });
+  await expect.element(signedOut).toHaveAttribute("aria-disabled", "true");
+  await page.getByRole("menuitemradio", { name: /Third/ }).click();
+  await expect.poll(first.account).toBe("claude_third");
+  // It stays when the group changes, and it is what the draft sends.
+  await act(async () => publishFakeServerConfig({ settings: {} }));
+  expect(first.account()).toBe("claude_third");
+  act(() => useComposerDraftStore.getState().setPrompt(first.draftId, "hello"));
+  await page.getByPlaceholder("Search models...").click();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByPlaceholder("Search models...")).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Submit message" }).click();
+  await expect.poll(() => sent).toEqual(["claude_third"]);
+
+  const next = await newDraft();
+  expect(next.draftId).not.toBe(first.draftId);
+  expect(next.account()).toBe("claude_second");
+  expect(dispatchedCommands().map(({ type }) => type)).not.toContain("provider.switch");
 });

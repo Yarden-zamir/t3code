@@ -81,9 +81,9 @@ describe("the accounts page", () => {
       provider("third"),
     ];
     expect(rows(providers, { starts: "first" })).toEqual([
-      "FIRST | Full until 18:00 | 5-hour limit used up",
+      "FIRST | Full until 18:00 | New threads start here",
       "SECOND | Signed out | Not used until you sign in",
-      "THIRD | Ready | Takes new threads while FIRST is full",
+      "THIRD | Ready | Takes over when another account is full",
     ]);
     // Nothing takes over while the switch is off, and the page must not say so.
     expect(rows(providers, { starts: "first", on: false })).toEqual([
@@ -97,19 +97,13 @@ describe("the accounts page", () => {
     ]);
   });
 
-  it("names the account that the switch takes, by the model of new threads", () => {
-    const [first, second] = [provider("first", "full"), provider("second", "ready", "haiku")];
-    expect(rows([first, second, provider("third")], { starts: "first" }).slice(1)).toEqual([
-      "SECOND | Ready | Takes over when another account is full",
-      "THIRD | Ready | Takes new threads while FIRST is full",
-    ]);
-    // A limit of one model stops new threads on it, while the account still has room for others.
+  it("counts the limits of the model that new threads use", () => {
     const opus = { id: "seven_day_opus", kind: "weekly", label: "Opus", usedPercent: 100 } as const;
     const usageLimits = { checkedAt: until, windows: [{ ...opus, resetsAt: until }] };
     const opusOut = { ...provider("first"), usageLimits };
     expect(rows([opusOut, provider("second")], { starts: "first" })).toEqual([
-      "FIRST | Full until 18:00 | Its limit for opus is used up",
-      "SECOND | Ready | Takes new threads while FIRST is full",
+      "FIRST | Full until 18:00 | New threads start here",
+      "SECOND | Ready | Takes over when another account is full",
     ]);
     // It stays full until the last of them resets, and nobody knows when while one names no time.
     const session = {

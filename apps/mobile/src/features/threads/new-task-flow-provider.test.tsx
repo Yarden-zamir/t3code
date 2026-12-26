@@ -526,3 +526,35 @@ it("saves the effort chosen in the picker over the previously remembered effort"
     options,
   });
 });
+
+it("starts a new task on the first ready account of a group, and keeps a chosen one", async () => {
+  using screen = setup();
+  const account = (instanceId: string, status: string) => ({
+    instanceId,
+    driver: "claudeAgent",
+    enabled: true,
+    installed: true,
+    auth: { status },
+    models: [{ slug: "opus", name: "Opus", isCustom: false, capabilities: null }],
+  });
+  const instanceIds = ["claudeAgent", "second", "third"];
+  const config = (groups: ReadonlyArray<object>) => ({
+    settings: {
+      ...DEFAULT_SERVER_SETTINGS,
+      instanceRollover: { enabled: false, groups },
+      providerInstances: { second: { driver: "claudeAgent" }, third: { driver: "claudeAgent" } },
+      defaultModelSelection: { instanceId: "third", model: "opus" },
+    },
+    providers: instanceIds.map((id, index) =>
+      account(id, index === 0 ? "unauthenticated" : "authenticated"),
+    ),
+  });
+  mocks.serverConfig.mockReturnValue(config([]));
+  await screen.render(true);
+  expect(screen.current.selectedModel?.instanceId).toBe("third");
+  mocks.serverConfig.mockReturnValue(config([{ id: "g", name: "Claude", instanceIds }]));
+  await screen.render(true);
+  expect(screen.current.selectedModel?.instanceId).toBe("second");
+  await act(async () => screen.current.setSelectedModelKey("third:opus", []));
+  expect(screen.current.selectedModel?.instanceId).toBe("third");
+});

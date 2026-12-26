@@ -1,6 +1,9 @@
 /** Fork: whether an account can take a thread now. The same answer for clients and agents. */
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThreads";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
+  type InstanceRolloverGroup,
   type InstanceRolloverSettings,
   instanceRolloverGroups,
 } from "@t3tools/contracts/forkInstanceRollover";
@@ -11,6 +14,7 @@ import {
   ProviderInstanceId,
 } from "@t3tools/contracts/providerInstance";
 import { isProviderAvailable, type ServerProvider } from "@t3tools/contracts/server";
+import { resolveReportedProviderEnabled, type ServerSettings } from "@t3tools/contracts/settings";
 
 import { exhaustedUsageWindow } from "./usageLimits.ts";
 
@@ -121,4 +125,64 @@ export function ungroupedAccounts(
   return [...accounts, ...off].filter(
     ([instanceId]) => instanceId !== TERMINAL_THREAD_INSTANCE_ID && !grouped.has(instanceId),
   );
+}
+
+/** Where a client looks at a group. */
+export interface GroupPlace {
+  readonly settings:
+    | Pick<ServerSettings, "instanceRollover" | "providerInstances" | "projectSettingsOverrides">
+    | null
+    | undefined;
+  readonly providers: ReadonlyArray<ServerProvider>;
+  /** Left out where `enabled` of the providers is already the one of the project. */
+  readonly projectId?: ProjectId | null;
+}
+
+export const accountGroupOf = (
+  settings: GroupPlace["settings"],
+  instanceId: ProviderInstanceId,
+): InstanceRolloverGroup | undefined =>
+  // An older server sends no groups.
+  settings?.instanceRollover?.groups.length
+    ? instanceRolloverGroups(settings).find(({ instanceIds }) => instanceIds.includes(instanceId))
+    : undefined;
+
+/** The state of an account in the project. */
+export function accountStateIn(
+  { settings, providers, projectId }: GroupPlace,
+  instanceId: ProviderInstanceId,
+  now: number,
+  model: string | null = null,
+): AccountState {
+  const provider = providers.find((candidate) => candidate.instanceId === instanceId);
+  const isOff =
+    settings &&
+    provider &&
+    projectId !== undefined &&
+    !resolveReportedProviderEnabled(settings, projectId, provider);
+  return isOff ? { kind: "off" } : accountState(provider, now, model);
+}
+
+const STARTS: ReadonlyArray<AccountState["kind"]> = ["ready", "full", "unknown-sign-in"];
+
+/**
+ * Where a thread of a group starts: its first account that is on in the project, installed and
+ * signed in, else `instanceId`. Only for a pick of the group and the first value of a new draft.
+ */
+export const groupStart = (place: GroupPlace, instanceId: ProviderInstanceId): ProviderInstanceId =>
+  accountGroupOf(place.settings, instanceId)?.instanceIds.find((id) =>
+    STARTS.includes(accountStateIn(place, id, 0).kind),
+  ) ?? instanceId;
+
+/** A remembered or default selection as a new draft takes it. */
+export function startSelection<
+  Selection extends Pick<ModelSelection, "instanceId"> | null | undefined,
+>(
+  config: Omit<GroupPlace, "projectId"> | null | undefined,
+  projectId: ProjectId | null | undefined,
+  selection: Selection,
+): Selection {
+  if (!config || !selection) return selection;
+  const instanceId = groupStart({ ...config, projectId: projectId ?? null }, selection.instanceId);
+  return instanceId === selection.instanceId ? selection : { ...selection, instanceId };
 }
