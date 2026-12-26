@@ -608,12 +608,17 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const normalizedFindQuery = findQuery.trim();
   const findActive = findExpanded;
 
-  const preserveDisclosurePosition = (anchorKey: string, pauseLiveFollow = false) => {
-    const list = listRef.current;
-    if (!list || (!pauseLiveFollow && isWorking && list.getState().isFollowingEnd)) return;
-    list.cancelScroll();
-    list.anchorVisibleContent({ key: anchorKey });
-  };
+  const preserveDisclosurePosition = useStableCallback(
+    (anchorKey: string, pauseLiveFollow = false) => {
+      const list = listRef.current;
+      if (!list || (!pauseLiveFollow && isWorking && list.getState().isFollowingEnd)) return;
+      list.cancelScroll();
+      list.anchorVisibleContent({ key: anchorKey });
+    },
+  );
+  const onToggleWorkEntry = useStableCallback((anchorKey: string) => {
+    preserveDisclosurePosition(anchorKey, true);
+  });
 
   // Turn and attempt folds reveal later rows rather than growing their own row.
   const onToggleTurnFold = (runId: RunId) => {
@@ -1392,8 +1397,15 @@ const ConversationTimeline = memo(function ConversationTimeline({
     if (settledSameThread) handleScrollStable();
   }, [citationPositioning, handleScrollStable, listIdentityKey]);
 
-  const measureTimelineGutter = (viewportElement: HTMLElement) => {
-    const lane = viewportElement.querySelector<HTMLElement>("[data-timeline-root]");
+  const laneProbeRef = useRef<HTMLDivElement | null>(null);
+  const measureTimelineGutter = (
+    viewportElement: HTMLElement,
+    observedLane?: HTMLElement | null,
+  ) => {
+    const lane =
+      observedLane ??
+      laneProbeRef.current ??
+      viewportElement.querySelector<HTMLElement>("[data-timeline-root]");
     // ChatCanvas can shift the lane off center, so measure the gutter the minimap sits in.
     const sideGutter = lane
       ? lane.getBoundingClientRect().left - viewportElement.getBoundingClientRect().left
@@ -1498,6 +1510,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   // streamed content; measuring per content frame would force a layout on every chunk.
   const measuredLaneWidthRef = useRef<string | null>(null);
   const observeLaneWidth = (lane: HTMLDivElement | null) => {
+    laneProbeRef.current = lane;
     const frame = lane?.parentElement;
     if (!lane || !frame) return;
     return observeResize([frame, lane], () => {
@@ -1513,7 +1526,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       if (widths === measuredLaneWidthRef.current) return;
       measuredLaneWidthRef.current = widths;
       const viewportElement = lane.closest<HTMLElement>("[data-assistant-citation-viewport]");
-      if (viewportElement) measureTimelineGutter(viewportElement);
+      if (viewportElement) measureTimelineGutter(viewportElement, lane);
     });
   };
   const attachTimelineViewportElement = (viewportElement: HTMLDivElement | null) => {
@@ -1578,7 +1591,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     onToggleTurnFold,
     onToggleAttemptFold,
     onToggleWorkGroup,
-    onToggleWorkEntry: (anchorKey) => preserveDisclosurePosition(anchorKey, true),
+    onToggleWorkEntry,
     onCancelWorktreeSetup: onCancelWorktreeSetup ?? null,
     retryableWorkspacePreparationRunIds,
     onRetryWorkspacePreparation: onRetryWorkspacePreparation ?? null,
@@ -1879,7 +1892,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
         onEndedCapture={(event) => onAudioPlaybackChange(item.id, event)}
       >
         <div
-          ref={observeLaneWidth}
           // An HTML preview can run wider than this lane, which stays the chat column's width.
           className={cn("chat-content-lane", item.kind !== "html-render" && "overflow-x-clip")}
           data-timeline-root="true"
@@ -1893,7 +1905,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
   );
   const listExtraData = {
     identity: listIdentityKey,
-    rowCount: rows.length,
     sharedState,
     gapRowsKey,
     gapLoading: gapSeamsByRow.size > 0 && historyLoading,
@@ -1904,6 +1915,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
       onGrow={onFooterGrow}
       status={footerStatus}
     >
+      {/* Zero-height probe inside the scroll container observes width changes without firing on streamed line wraps. */}
+      <div
+        className="messages-timeline-row-frame pointer-events-none h-0 overflow-hidden"
+        aria-hidden="true"
+      >
+        <div ref={observeLaneWidth} className="chat-content-lane h-0" />
+      </div>
       {gapControls(null)}
       {footer}
       {unmatchedPendingApprovals.length > 0 ? (
