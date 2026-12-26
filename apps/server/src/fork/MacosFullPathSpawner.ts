@@ -12,15 +12,16 @@ import { childPath } from "../process/NonBlockingSpawner.ts";
 // Only programs that ignore the folder in argv[0], which a full path changes.
 const PROGRAMS = new Set(["git", "gh", "ps", "lsof"]);
 const APPLE_GIT_SHIM = "/usr/bin/git";
-// `.`, `..` and control characters: what they name is left to the kernel.
+// `.`, `..` and control characters: what they name is left to the kernel. Entries behind the
+// folder that decides are never searched, so only those before it count.
 const UNUSUAL_ENTRY = /(?:^|\/)\.\.?(?:\/|$)|\p{Cc}/u;
 
 /** The file that a bare `program` starts, or undefined where only the real start can tell. */
 function fullPath(program: string, pathValue: string | undefined): string | undefined {
   const entries = pathValue?.split(":") ?? [];
-  if (entries.some((entry) => !entry.startsWith("/") || UNUSUAL_ENTRY.test(entry))) return;
   try {
     for (const entry of entries) {
+      if (!entry.startsWith("/") || UNUSUAL_ENTRY.test(entry)) return;
       const file = `${entry}/${program}`;
       if (NodeFS.lstatSync(file, { throwIfNoEntry: false }) === undefined) continue;
       if (!NodeFS.statSync(file).isFile()) return;

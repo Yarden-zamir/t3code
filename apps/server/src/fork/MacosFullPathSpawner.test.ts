@@ -19,7 +19,9 @@ it.live("macOS starts the file that the bare name starts, also when that file ca
     for (const [name, path, ...starts] of [
       ["gh", "$/none:$/a:$/b", "$/a/gh"],
       ["gh", "$/no:$/b", "$/no/gh", "gh"],
-      ...["$/off:$/b", "$/a/../b", ":$/b", "$/b:", "$/b:~/c"].map((value) => ["gh", value, "gh"]),
+      ...["$/off:$/b", "$/a/../b", ":$/b", "rel:$/b"].map((value) => ["gh", value, "gh"]),
+      // Nothing behind the folder that decides is searched.
+      ...["$/b:", "$/b:~/c", "$/b:rel", "$/b:$/a/.."].map((value) => ["gh", value, "$/b/gh"]),
       ["git", "$/shim:$/b", "git"],
     ].map((row) => row.map((value) => value.replaceAll("$", cwd)))) {
       const command = ChildProcess.make(name!, [], { cwd, env: { PATH: path } });
