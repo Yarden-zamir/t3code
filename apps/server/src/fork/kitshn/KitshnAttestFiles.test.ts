@@ -203,6 +203,11 @@ describe("KitshnAttestFiles", () => {
       expect(subjects[1]).toMatch(/^thread-sha256:[0-9a-f]{64}$/);
       expect(subjects[2]).toMatch(/^thread-sha256:[0-9a-f]{64}$/);
       expect(subjects[2]).not.toBe(subjects[1]);
+      // An id that spells the name of another thread does not get it.
+      const spelled = String(subjects[1]).slice("thread-".length);
+      yield* files.issue({ threadId: spelled, providerSessionId: spelled });
+      yield* Queue.take(written);
+      expect(attests.at(-1)).not.toMatchObject({ subject: subjects[1] });
     }).pipe(Effect.provide(layer));
   });
 

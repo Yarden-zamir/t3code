@@ -9,11 +9,12 @@ import * as KitshnConnection from "./KitshnConnection.ts";
 
 /**
  * The name of the thread for kitshn, which takes 128 characters at most. The id of a delegated
- * thread can be longer: it holds the ids above it. A short id stays, because grants name it.
+ * thread can be longer: it holds the ids above it. A short id stays, because grants name it, but
+ * not one that looks like a hash: two threads must never share a name.
  */
 const threadSubject = (threadId: string) => {
   const subject = `thread-${threadId}`;
-  return subject.length <= 128
+  return subject.length <= 128 && !threadId.startsWith("sha256:")
     ? subject
     : `thread-sha256:${NodeCrypto.createHash("sha256").update(threadId).digest("hex")}`;
 };
