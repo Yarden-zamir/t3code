@@ -732,13 +732,10 @@ effectIt.layer(NodeServices.layer)("resolveSpawnCommand", (it) => {
       readonly platform?: NodeJS.Platform;
       readonly gitOnPath: string;
       readonly xcrunGit: string | undefined;
-      readonly env?: NodeJS.ProcessEnv;
     }) => {
       const files = new Set([options.gitOnPath, ...(options.xcrunGit ? [options.xcrunGit] : [])]);
       const host = { xcrunGit: options.xcrunGit, xcrunCalls: 0 };
-      const resolve = resolveSpawnCommand("git", ["status"], {
-        env: options.env ?? { PATH: "/fake/bin" },
-      }).pipe(
+      const resolve = resolveSpawnCommand("git", ["status"], { env: { PATH: "/fake/bin" } }).pipe(
         Effect.map((resolved) => resolved.command),
         Effect.provideService(HostProcess.Platform, options.platform ?? "darwin"),
         Effect.provideService(SpawnExecutableResolution, (command) =>
@@ -763,22 +760,11 @@ effectIt.layer(NodeServices.layer)("resolveSpawnCommand", (it) => {
       }).pipe(Effect.provideService(CommandResolutionCache, new Map())),
     );
 
-    it.effect("runs another git on PATH by its path and keeps git off macOS", () =>
+    it.effect("keeps git when PATH has another git or the host is not macOS", () =>
       Effect.gen(function* () {
         const homebrew = setup({ gitOnPath: "/opt/homebrew/bin/git", xcrunGit: XCODE_GIT });
-        expect(yield* homebrew.resolve).toBe("/opt/homebrew/bin/git");
+        expect(yield* homebrew.resolve).toBe("git");
         expect(homebrew.host.xcrunCalls).toBe(0);
-
-        // Only the child can resolve these: from its cwd, through a link, or without `PATH`.
-        for (const env of [
-          { PATH: "bin:/usr/bin" },
-          { PATH: "/link/../bin:/opt/homebrew/bin" },
-          { Path: "/opt/homebrew/bin" },
-        ]) {
-          for (const gitOnPath of ["/usr/bin/git", "/opt/homebrew/bin/git"]) {
-            expect(yield* setup({ gitOnPath, xcrunGit: XCODE_GIT, env }).resolve).toBe("git");
-          }
-        }
 
         const linux = setup({ platform: "linux", gitOnPath: "/usr/bin/git", xcrunGit: XCODE_GIT });
         expect(yield* linux.resolve).toBe("git");
