@@ -188,6 +188,24 @@ describe("KitshnAttestFiles", () => {
     },
   );
 
+  it.effect("names a thread whose id is too long for kitshn by its hash", () => {
+    const { attests, hooks, layer } = harness();
+    return Effect.gen(function* () {
+      const files = yield* KitshnAttestFiles.KitshnAttestFiles;
+      const { written } = yield* observe(hooks);
+      const fits = "a".repeat(121);
+      for (const threadId of [fits, `${fits}b`, `${fits}c`]) {
+        yield* files.issue({ threadId, providerSessionId: threadId });
+        yield* Queue.take(written);
+      }
+      const subjects = attests.map((attest) => ("subject" in attest ? attest.subject : undefined));
+      expect(subjects[0]).toBe(`thread-${fits}`);
+      expect(subjects[1]).toMatch(/^thread-sha256:[0-9a-f]{64}$/);
+      expect(subjects[2]).toMatch(/^thread-sha256:[0-9a-f]{64}$/);
+      expect(subjects[2]).not.toBe(subjects[1]);
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect("uses the explicit task name only for the matching child", () => {
     const { attests, layer } = harness();
     return Effect.gen(function* () {
