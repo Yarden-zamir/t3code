@@ -1,5 +1,6 @@
 import * as Cache from "effect/Cache";
 import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Hash from "effect/Hash";
@@ -90,18 +91,23 @@ export const watchInclude = <M extends Miss>(
   return { holds, read };
 };
 
+/** Off in tests that wait for less than a period: the turn depends on their random folder. */
+export const ExpireInTurns = Context.Reference<boolean>(
+  "t3/fork/repositoryIdentity/ExpireInTurns",
+  {
+    defaultValue: () => true,
+  },
+);
+
 /**
- * How long an answer may live, at most `period`. Each key has its own turn in every period, so
- * entries that one sweep filled together do not expire together again. After every cold fill, such
- * as a server start or a long sleep of the computer, the way to that turn costs extra reads.
- */
+ * Life of an answer, up to the turn that its key has in every period, so one sweep's entries spread.
+ * After every cold fill (a start, a long sleep) that costs one extra read. A turn is never skipped,
+ * however soon: folders of one repository would expire minutes apart and disagree. */
 export const makeTurns = (period: Duration.Duration) =>
-  Effect.map(Clock.Clock, (clock) => (key: unknown) => {
+  Effect.map(Effect.all([Clock.Clock, ExpireInTurns]), ([clock, inTurns]) => (key: unknown) => {
     const length = Duration.toMillis(period);
-    const untilTurn =
-      length - ((clock.currentTimeMillisUnsafe() + Math.abs(Hash.hash(key))) % length);
-    // A turn that comes too soon would read a new answer again at once, so it waits longer.
-    return Duration.millis(untilTurn < length / 3 ? untilTurn + length / 3 : untilTurn);
+    const sinceTurn = (clock.currentTimeMillisUnsafe() + Math.abs(Hash.hash(key))) % length;
+    return inTurns ? Duration.millis(length - sinceTurn) : period;
   });
 
 /** One cache per remote order, so turning the setting on or off never reads a stale identity. */

@@ -1,10 +1,13 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it, vi } from "@effect/vitest";
+import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as TestClock from "effect/testing/TestClock";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import * as IdentityConfig from "../fork/repositoryIdentityConfig.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as RepositoryIdentityResolver from "./RepositoryIdentityResolver.ts";
 
@@ -94,12 +97,25 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
         const perMinute = new Map<number, number>();
         for (const minutes of reads.values()) {
           const gaps = minutes.slice(1).map((at, index) => at - (minutes[index] ?? 0));
-          // The first reads lead to the turn of the folder. After that a period is a full one.
+          // The first answer lives until the turn of the folder. After that every period is a full one.
           expect(Math.max(...gaps)).toBeLessThanOrEqual(15);
-          expect(gaps.slice(2).every((gap) => gap === 15)).toBe(true);
+          expect(gaps.slice(1).every((gap) => gap === 15)).toBe(true);
           for (const at of minutes.slice(1)) perMinute.set(at, (perMinute.get(at) ?? 0) + 1);
         }
         expect(Math.max(...perMinute.values())).toBeLessThan(folders.length);
+
+        // Two folders of one repository, read a second apart, expire together or one second apart.
+        const turns = yield* IdentityConfig.makeTurns(Duration.minutes(15));
+        const now = Effect.map(Clock.currentTimeMillis, (at) => [
+          at,
+          Duration.toMillis(turns("/")),
+        ]);
+        for (let second = 0; second < 900; second += 1) {
+          const [first = 0, firstLife = 0] = yield* now;
+          yield* TestClock.adjust("1 second");
+          const [next = 0, nextLife = 0] = yield* now;
+          expect(firstLife <= 1_000 || first + firstLife === next + nextLife).toBe(true);
+        }
       }),
   );
 
@@ -148,6 +164,7 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
                 return result;
               }),
           }),
+          Effect.provideService(IdentityConfig.ExpireInTurns, false),
         );
         // Two minutes outlast the one minute that a miss lives without a stamp.
         const nextSweep = Effect.gen(function* () {

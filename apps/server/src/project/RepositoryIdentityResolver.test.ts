@@ -9,6 +9,7 @@ import * as Path from "effect/Path";
 import * as TestClock from "effect/testing/TestClock";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import * as IdentityConfig from "../fork/repositoryIdentityConfig.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as RepositoryIdentityResolver from "./RepositoryIdentityResolver.ts";
 
@@ -260,6 +261,7 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
               });
             }),
         }),
+        Effect.provideService(IdentityConfig.ExpireInTurns, false),
       );
       const repositories = [localDir, worktreeConfigDir, globalDir, includedDir];
       const sweep = Effect.forEach(repositories, (dir) => resolver.resolve(dir));
