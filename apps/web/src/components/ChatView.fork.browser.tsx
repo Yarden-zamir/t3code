@@ -13,7 +13,6 @@ import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import {
   ORCHESTRATION_V2_WS_METHODS,
   type OrchestrationV2ShellStreamItem,
-  type OrchestrationV2ThreadShell,
 } from "@t3tools/contracts/orchestrationV2";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import {
@@ -471,6 +470,42 @@ it("Enter bound to send and go to next goes past a thread while the composer is 
   expect(router.state.location.pathname).toBe(pathOf(busy.id));
 });
 
+// The app keeps one shell connection for all tests, so this wraps it before the first one opens.
+const subscribeShell = handlers[ORCHESTRATION_V2_WS_METHODS.subscribeShell]!;
+const shellUpdates = Effect.runSync(Queue.unbounded<OrchestrationV2ShellStreamItem>());
+let shell: Extract<OrchestrationV2ShellStreamItem, { kind: "snapshot" }> | null = null;
+handlers[ORCHESTRATION_V2_WS_METHODS.subscribeShell] = (input, environmentId) => {
+  const items = subscribeShell(input, environmentId);
+  if (environmentId !== ENVIRONMENT_ID) return items;
+  return (items as Stream.Stream<OrchestrationV2ShellStreamItem>).pipe(
+    Stream.tap((item) =>
+      Effect.sync(() => {
+        if (item.kind === "snapshot") shell = item;
+      }),
+    ),
+    Stream.merge(Stream.fromQueue(shellUpdates)),
+  );
+};
+
+/** Lists an approval of the thread, which its details do not hold, or drops it again. */
+const listApproval = (id: ThreadId, pending: boolean) => {
+  const { snapshot } = shell!;
+  const threads = snapshot.threads.map((thread) =>
+    thread.id === id && pending
+      ? {
+          ...thread,
+          pendingRuntimeRequest: {
+            id: RuntimeRequestId.make(`${id}-request`),
+            kind: "command" as const,
+            createdAt: thread.createdAt,
+          },
+        }
+      : thread,
+  );
+  Queue.offerUnsafe(shellUpdates, { kind: "snapshot", snapshot: { ...snapshot, threads } });
+  Queue.offerUnsafe(shellUpdates, { kind: "synchronized" });
+};
+
 it("fast Enter presses skip no draft and no approval that loads late", async () => {
   await using stack = new AsyncDisposableStack();
   const { innerWidth, innerHeight } = window;
@@ -495,40 +530,6 @@ it("fast Enter presses skip no draft and no approval that loads late", async () 
         }),
       ),
   );
-  // The thread list can show a request that the details of the thread do not hold yet.
-  const subscribeShell = handlers[ORCHESTRATION_V2_WS_METHODS.subscribeShell]!;
-  const shellUpdates = Effect.runSync(Queue.unbounded<OrchestrationV2ShellStreamItem>());
-  let lastShell: OrchestrationV2ThreadShell | undefined;
-  using _shell = answerRpc(
-    ORCHESTRATION_V2_WS_METHODS.subscribeShell,
-    (input: never, environmentId) =>
-      (subscribeShell(input, environmentId) as Stream.Stream<OrchestrationV2ShellStreamItem>).pipe(
-        Stream.tap((item) =>
-          Effect.sync(() => {
-            if (item.kind === "snapshot")
-              lastShell = item.snapshot.threads.find(({ id }) => id === last.id);
-          }),
-        ),
-        Stream.merge(Stream.fromQueue(shellUpdates)),
-      ),
-  );
-  let shellSequence = 1_000;
-  const listRequest = (pending: boolean) =>
-    Queue.offerUnsafe(shellUpdates, {
-      kind: "thread.updated",
-      sequence: ++shellSequence,
-      location: "active",
-      thread: {
-        ...lastShell!,
-        pendingRuntimeRequest: pending
-          ? {
-              id: RuntimeRequestId.make("fast-4-request"),
-              kind: "command",
-              createdAt: lastShell!.createdAt,
-            }
-          : null,
-      },
-    });
   useComposerDraftStore
     .getState()
     .setPrompt(scopeThreadRef(ENVIRONMENT_ID, drafted.id), "saved draft");
@@ -602,7 +603,7 @@ it("fast Enter presses skip no draft and no approval that loads late", async () 
   await expect.element(page.getByText(`Answer 0 for ${busy.id}.`)).toBeVisible();
   const lastRef = scopeThreadRef(ENVIRONMENT_ID, last.id);
   useComposerDraftStore.getState().setPrompt(lastRef, "");
-  listRequest(true);
+  listApproval(last.id, true);
   await vi.waitFor(() => expect(readThreadShell(lastRef)?.hasPendingApprovals).toBe(true));
   await router.navigate({ to: pathOf(last.id) });
   await expect.element(page.getByText(`Answer 0 for ${last.id}.`)).toBeVisible();
@@ -610,7 +611,7 @@ it("fast Enter presses skip no draft and no approval that loads late", async () 
   await pressFast(20);
   expect(router.state.location.pathname).toBe(pathOf(last.id));
   // An answered request holds the key only until the list drops it.
-  listRequest(false);
+  listApproval(last.id, false);
   await vi.waitFor(() => expect(readThreadShell(lastRef)?.hasPendingApprovals).toBe(false));
   await pressFast(20);
   expect(router.state.location.pathname).toMatch(/^\/draft\//);
