@@ -58,6 +58,10 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
         const globalConfig = `${cwd}/home.gitconfig`;
         const included = `${cwd}/included.gitconfig`;
         const includedPath = written === "~/" ? "~/included.gitconfig" : included;
+        // Git follows the link and then goes up, to `real/included.gitconfig`.
+        const linkedPath = `${written === "~/" ? "~" : cwd}/link/../included.gitconfig`;
+        yield* fs.makeDirectory(`${cwd}/real/folder`, { recursive: true });
+        yield* fs.symlink(`${cwd}/real/folder`, `${cwd}/link`);
         yield* Effect.acquireRelease(
           Effect.sync(() => vi.stubEnv("HOME", cwd)),
           () => Effect.sync(() => vi.unstubAllEnvs()),
@@ -80,7 +84,8 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
                 });
                 if (input.args.includes("--get-regexp")) {
                   configReads += 1;
-                  yield* duringRead;
+                  // The second read is the one whose answer is kept.
+                  if (configReads === 2) yield* duringRead;
                 }
                 return result;
               }),
@@ -109,6 +114,8 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
         for (const lines of [
           `[include]\n\tpath = included.gitconfig\n`,
           `[include]\n\tpath = "${includedPath}\\nmore"\n`,
+          `[include]\n\tpath = "${includedPath}\\n"\n`,
+          `[include]\n\tpath = ${linkedPath}\n`,
           `[includeIf "gitdir:/nowhere/"]\n\tpath = ${includedPath}\n`,
           `[include]\n\tpath = ${includedPath}\n\tpath = ${includedPath}\n`,
         ]) {

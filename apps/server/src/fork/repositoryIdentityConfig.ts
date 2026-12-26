@@ -9,53 +9,79 @@ export const PREFERRED_REMOTE_NAMES = {
   "origin-first": ["origin", "upstream"],
 } as const satisfies Record<RemoteOrder, ReadonlyArray<string>>;
 
-/** What a read of a repository's remotes needs from its resolver. */
-export type RemoteReader = { readonly order: RemoteOrder } & ReturnType<typeof makeIncludedFiles>;
+/** A repository without a usable remote, as the identity cache keeps it. */
+export interface Miss {
+  readonly stamp: string | undefined;
+  /** The `include` and `remote` lines that Git printed. */
+  readonly config?: string;
+  /** The included file that `stamp` holds next to the repository's own files. */
+  readonly include?: string;
+}
 
 /**
- * The one file each repository's Git config includes, as its last read without a remote named it.
- * Git names the file only while it reads, so the next read is the first whose stamp, taken before
- * Git starts, holds it. A change during a read is then seen like any later change.
+ * The one file that `config` includes, when it is written in the simple way. Everything else gives
+ * undefined, and T3 then asks Git again every minute: several includes (a nested one also prints),
+ * `includeIf`, a relative path, a `..`, which Git follows through links, or a line break.
  */
-export const makeIncludedFiles = (
-  statStamp: (file: string) => Effect.Effect<string | undefined>,
-  path: Path.Path,
-) => {
-  const files = new Map<string, string>();
+export function onlyInclude(
+  config: string,
+  home: string | undefined,
+  isAbsolute: (file: string) => boolean,
+): string | undefined {
+  const lines = config.replace(/\n$/u, "").split("\n");
+  const [include = "", ...others] = lines.filter((line) => !line.startsWith("remote."));
+  const written = /^include\.path (.+)$/u.exec(include)?.[1] ?? "";
+  const file = written.startsWith("~/") && home ? `${home}${written.slice(1)}` : written;
+  const simple = others.length === 0 && isAbsolute(file) && !file.split(/[\\/]/u).includes("..");
+  return simple ? file : undefined;
+}
 
-  /** The stamp of a repository's config file, followed by the one of the file it includes. */
-  const stampConfig = Effect.fnUntraced(function* (rootPath: string, gitDir: string) {
-    const config = yield* statStamp(path.join(gitDir, "config"));
-    const file = files.get(rootPath);
-    if (config === undefined || file === undefined) return config;
-    return `${config}|${file}=${yield* statStamp(file)}`;
+/** Lets a miss hold until the one file that the repository's Git config includes changes. */
+export const watchInclude = <M extends Miss>(
+  MissClass: new (fields: Miss) => M,
+  statStamp: (file: string) => Effect.Effect<string | undefined>,
+  path: Pick<Path.Path, "isAbsolute">,
+) => {
+  // HOME, XDG_CONFIG_HOME and GIT_CONFIG_* cannot change while the server runs: startup fills in
+  // HOME before any service exists, and later refreshes write only LOGIN_SHELL_ENV_NAMES.
+  const includeOf = (miss: Miss) =>
+    onlyInclude(miss.config ?? "", process.env.HOME, path.isAbsolute);
+
+  /** The stamp of the repository's own files with that of the included file, if both exist. */
+  const stamp = Effect.fnUntraced(function* (
+    own: Effect.Effect<string | undefined>,
+    include: string | undefined,
+  ) {
+    const files = yield* own;
+    if (files === undefined || include === undefined) return files;
+    const included = yield* statStamp(include);
+    return included?.startsWith("File:") ? `${files}|${included}` : undefined;
   });
 
   /**
-   * Whether `stamp` holds all that `config`, as Git printed it, includes. No for several includes
-   * (a nested one also prints), `includeIf`, a relative path, a line break or a missing file.
+   * Git names the included file only while it reads. A second read then starts with that file in
+   * its stamp, so a change during it is seen like any later change.
    */
-  const covers = (
-    rootPath: string,
-    config: string,
-    stamp: string | undefined,
-    includeLine: RegExp,
-  ): boolean => {
-    const lines = config.split("\n").filter((line) => line !== "");
-    const [include, ...others] = lines.filter((line) => includeLine.test(line));
-    const written = /^include\.path (.+)$/u.exec(include ?? "")?.[1] ?? "";
-    // HOME, XDG_CONFIG_HOME and GIT_CONFIG_* cannot change while the server runs: startup fills in
-    // HOME before any service exists, and later refreshes write only LOGIN_SHELL_ENV_NAMES.
-    const home = process.env.HOME;
-    const file = written.startsWith("~/") && home ? path.join(home, written.slice(2)) : written;
-    const wholeLines = lines.every((line) => includeLine.test(line) || line.startsWith("remote."));
-    if (others.length > 0 || !wholeLines || !path.isAbsolute(file)) {
-      files.delete(rootPath);
-      return include === undefined;
-    }
-    files.set(rootPath, file);
-    return stamp?.includes(`|${file}=File:`) === true;
-  };
+  const read =
+    <A, E, R>(readGit: (stamp: string | undefined) => Effect.Effect<A | M, E, R>) =>
+    (own: Effect.Effect<string | undefined>) =>
+      Effect.gen(function* () {
+        const first = yield* Effect.flatMap(own, readGit);
+        if (!(first instanceof MissClass)) return first;
+        const include = includeOf(first);
+        const watched = include === undefined ? undefined : yield* stamp(own, include);
+        if (include === undefined || watched === undefined)
+          return new MissClass({ stamp: first.stamp });
+        const second = yield* readGit(watched);
+        if (!(second instanceof MissClass)) return second;
+        return new MissClass(
+          includeOf(second) === include ? { stamp: watched, include } : { stamp: undefined },
+        );
+      });
 
-  return { stampConfig, covers };
+  /** Whether nothing that the miss was read from has changed. */
+  const holds = (miss: Miss, own: Effect.Effect<string | undefined>) =>
+    Effect.map(stamp(own, miss.include), (current) => current === miss.stamp);
+
+  return { holds, read };
 };
