@@ -15,47 +15,33 @@ export const KITSHN_ATTEST_ENV = "KITSHN_ATTEST";
 /** A 0600 file that holds the attestation; T3 renews it before it expires, and the CLI reads it on each call. */
 export const KITSHN_ATTEST_FILE_ENV = "KITSHN_ATTEST_FILE";
 
-/** Blanks the names in a child whose environment extends the server's; every reader skips "". */
-export const NO_THREAD_CREDENTIAL = {
-  [THREAD_CREDENTIAL_ENDPOINT_ENV]: "",
-  [THREAD_CREDENTIAL_AUTHORIZATION_ENV]: "",
-  [KITSHN_ATTEST_ENV]: "",
-  [KITSHN_ATTEST_FILE_ENV]: "",
-} as const;
+/**
+ * The file of a shell with no thread of its own. No such path can exist, so the kitshn CLI refuses.
+ * An empty name would make it use the `kitshn login` of the person who runs this machine.
+ */
+export const NO_KITSHN_IDENTITY_FILE = "/dev/null/t3-shell-has-no-kitshn-identity";
 
 type ThreadCredential = Pick<
   McpProviderSessionConfig,
   "endpoint" | "authorizationHeader" | "kitshnAttestFile"
 >;
 
+/**
+ * Names every credential, so it also replaces one that this server inherited from the agent shell
+ * that started it. Without a session, as in a process that several threads share, no shell gets one.
+ */
 export function threadCredentialEnvironment(
   session: ThreadCredential | undefined,
 ): Readonly<Record<string, string>> {
-  return session === undefined
-    ? {}
-    : {
-        [THREAD_CREDENTIAL_ENDPOINT_ENV]: session.endpoint,
-        [THREAD_CREDENTIAL_AUTHORIZATION_ENV]: session.authorizationHeader,
-        // "" without an attestation, so an inherited one never applies.
-        [KITSHN_ATTEST_ENV]: "",
-        [KITSHN_ATTEST_FILE_ENV]: session.kitshnAttestFile ?? "",
-      };
+  return {
+    [THREAD_CREDENTIAL_ENDPOINT_ENV]: session?.endpoint ?? "",
+    [THREAD_CREDENTIAL_AUTHORIZATION_ENV]: session?.authorizationHeader ?? "",
+    [KITSHN_ATTEST_ENV]: "",
+    [KITSHN_ATTEST_FILE_ENV]: session?.kitshnAttestFile ?? NO_KITSHN_IDENTITY_FILE,
+  };
 }
 
-/**
- * Without a session it removes the names instead: a server that an agent shell started inherits
- * that agent's credential, and its own agents must not act as that other thread.
- */
-export function withThreadCredential(
+export const withThreadCredential = (
   environment: NodeJS.ProcessEnv,
   session: ThreadCredential | undefined,
-): NodeJS.ProcessEnv {
-  const {
-    [THREAD_CREDENTIAL_ENDPOINT_ENV]: _endpoint,
-    [THREAD_CREDENTIAL_AUTHORIZATION_ENV]: _authorization,
-    [KITSHN_ATTEST_ENV]: _attest,
-    [KITSHN_ATTEST_FILE_ENV]: _attestFile,
-    ...rest
-  } = environment;
-  return { ...rest, ...threadCredentialEnvironment(session) };
-}
+): NodeJS.ProcessEnv => ({ ...environment, ...threadCredentialEnvironment(session) });

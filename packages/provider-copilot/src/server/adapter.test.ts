@@ -1,9 +1,10 @@
 import { CopilotClient } from "@microsoft/copilot-sdk";
 import { assert, describe, it, vi } from "@effect/vitest";
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import { ProviderContinuationRequests } from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as AdapterHarness from "@t3tools/provider-testing/adapterHarness";
@@ -232,13 +233,26 @@ describe("CopilotAdapter", () => {
             COPILOT_GITHUB_TOKEN: "server-token",
           }),
         );
+        const threadId = ThreadId.make("thread-copilot-environment");
+        yield* (yield* McpProviderSessions.McpProviderSessions).set({
+          environmentId: EnvironmentId.make("environment-copilot-test"),
+          threadId,
+          providerSessionId: "mcp-session",
+          providerInstanceId: MODEL.instanceId,
+          endpoint: "http://t3.invalid/mcp",
+          authorizationHeader: "Bearer thread-token",
+          kitshnAttestFile: "/kitshn-attest/this-thread",
+          browserToolsAvailable: false,
+        });
         yield* AdapterHarness.open(yield* makeFakeCopilotAdapter(copilot, instance), {
+          threadId,
           cwd: CWD,
           runtimePolicy: { environment: { GH_TOKEN: Redacted.make("repository-token") } },
         });
         assert.strictEqual(copilot.environment.GH_TOKEN, expected);
         assert.strictEqual(copilot.environment.COPILOT_GITHUB_TOKEN, token);
         assert.isUndefined(copilot.environment.GITHUB_TOKEN);
+        assert.strictEqual(copilot.environment.KITSHN_ATTEST_FILE, "/kitshn-attest/this-thread");
       }),
     );
 

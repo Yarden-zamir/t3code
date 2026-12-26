@@ -7,6 +7,7 @@ import {
   type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import * as NodeCrypto from "node:crypto";
+import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -847,7 +848,13 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
       orchestration +
       "\n\n" +
       piMcpConfig.PULL_REQUEST_LINKING_INSTRUCTIONS +
-      (env(piMcpConfig.BROWSER_TOOLS_ENV) === "1" ? "\n\n" + piMcpConfig.BROWSER_INSTRUCTIONS : "");
+      (env(piMcpConfig.BROWSER_TOOLS_ENV) === "1"
+        ? "\n\n" + piMcpConfig.BROWSER_INSTRUCTIONS
+        : "") +
+      // Fork: the file exists once kitshn signed for this thread, so its shell acts as the thread.
+      (NodeFS.existsSync(env(piMcpConfig.KITSHN_ATTEST_FILE_ENV) ?? "")
+        ? "\n\n" + piMcpConfig.KITSHN_INSTRUCTIONS
+        : "");
     const sections = event.systemPromptOptions?.sections;
     if (
       sections &&

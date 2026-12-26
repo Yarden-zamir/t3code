@@ -15,10 +15,7 @@ import * as NodeBuffer from "node:buffer";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { gitForWindowsBash, SpawnExecutableResolution } from "@t3tools/shared/shell";
 
-import {
-  KITSHN_ATTEST_ENV,
-  KITSHN_ATTEST_FILE_ENV,
-} from "@t3tools/provider-core/server/forkThreadCredential";
+import { threadCredentialEnvironment } from "@t3tools/provider-core/server/forkThreadCredential";
 
 const MAX_LIVE_TERMINALS = 16;
 const MAX_UNRELEASED_TERMINALS = 64;
@@ -264,10 +261,7 @@ export const makeAcpClientTerminals = Effect.fn("makeAcpClientTerminals")(functi
             Object.entries(options.environment ?? (yield* HostProcess.Environment)).filter(
               ([name]) =>
                 !name.toUpperCase().startsWith("T3_ACP_MCP_") &&
-                name.toUpperCase() !== "T3CODE_THREAD_ID" &&
-                // Fork: the kitshn attestation is a thread credential too.
-                name.toUpperCase() !== KITSHN_ATTEST_ENV &&
-                name.toUpperCase() !== KITSHN_ATTEST_FILE_ENV,
+                name.toUpperCase() !== "T3CODE_THREAD_ID",
             ),
           );
           const sessionEnvironment = options.environmentForSession?.(request.sessionId);
@@ -275,6 +269,11 @@ export const makeAcpClientTerminals = Effect.fn("makeAcpClientTerminals")(functi
             Object.entries(inheritedEnvironment),
             Object.entries(sessionEnvironment ?? {}),
             (request.env ?? []).map((variable) => [variable.name, variable.value] as const),
+            // Fork: last, so a request cannot blank or replace the kitshn identity of its thread.
+            Object.entries({
+              ...threadCredentialEnvironment(undefined),
+              ...sessionEnvironment,
+            }).filter(([name]) => name.startsWith("KITSHN_ATTEST")),
           ]);
           // Agents that send shell source write bash; Node's shell on Windows is cmd.exe.
           const gitExecutable =

@@ -245,7 +245,6 @@ describe("KitshnAttestFiles", () => {
       const { written } = yield* observe(hooks);
       yield* setThreadTitle("  First\nname\u0085here  ", { titleRenamed: true });
       const file = yield* files.issue(session);
-      if (file === undefined) return expect.unreachable("no file");
       expect(yield* fs.readFileString(file)).toBe("token-1");
       expect((yield* fs.stat(file)).mode & 0o777).toBe(0o600);
       expect(attests[0]).toMatchObject({
@@ -289,7 +288,6 @@ describe("KitshnAttestFiles", () => {
       expect(yield* Queue.take(asked)).toBe(1);
       yield* TestClock.adjust("2 seconds");
       const file = yield* Fiber.join(issuing);
-      if (file === undefined) return expect.unreachable("no file");
       expect(yield* failed).toBe(true);
       expect(yield* fs.exists(file)).toBe(false);
 
@@ -321,7 +319,6 @@ describe("KitshnAttestFiles", () => {
       yield* connection.attach(null);
 
       const file = yield* files.issue(session);
-      if (file === undefined) return expect.unreachable("no file");
       yield* TestClock.adjust("2 hours");
       expect(attests).toHaveLength(0);
       expect(yield* fs.exists(file)).toBe(false);
@@ -339,7 +336,6 @@ describe("KitshnAttestFiles", () => {
       const fs = yield* FileSystem.FileSystem;
       hooks.answer = () => refused;
       const file = yield* files.issue(session);
-      if (file === undefined) return expect.unreachable("no file");
       yield* files.forget((entry) => entry.threadId === "thread-1");
       hooks.answer = signed;
       yield* TestClock.adjust("2 hours");
@@ -362,7 +358,6 @@ describe("KitshnAttestFiles", () => {
       yield* files.forget((entry) => entry.threadId === "thread-1");
       yield* Deferred.succeed(signing, undefined);
       const file = yield* Fiber.join(issuing);
-      if (file === undefined) return expect.unreachable("no file");
       yield* TestClock.adjust("2 hours");
       expect(attests).toHaveLength(1);
       expect(yield* fs.exists(file)).toBe(false);
@@ -380,7 +375,6 @@ describe("KitshnAttestFiles", () => {
       const slow = yield* Effect.forkChild(files.issue(session));
       expect(yield* Queue.take(asked)).toBe(1);
       const file = yield* files.issue(other);
-      if (file === undefined) return expect.unreachable("no file");
       expect(yield* fs.readFileString(file)).toBe("token-2");
       yield* files.forget((entry) => entry.threadId === "thread-2");
       expect(yield* fs.exists(file)).toBe(false);
@@ -390,15 +384,19 @@ describe("KitshnAttestFiles", () => {
     }).pipe(Effect.provide(layer));
   });
 
-  it.effect("creates the folder on a later issue after a failure at startup", () => {
+  it.effect("names the missing file of a thread whose folder fails, and writes it later", () => {
     const { hooks, layer } = harness();
     hooks.folderFailures = 2;
     return Effect.gen(function* () {
       const files = yield* KitshnAttestFiles.KitshnAttestFiles;
       const fs = yield* FileSystem.FileSystem;
-      expect(yield* files.issue(session)).toBeUndefined();
+      // The kitshn CLI refuses a missing file; without a path it would use the user's own login.
       const file = yield* files.issue(session);
-      if (file === undefined) return expect.unreachable("no file");
+      expect(yield* fs.exists(file)).toBe(false);
+      const wrote = yield* Deferred.make<void>();
+      hooks.wrote = () => Deferred.succeed(wrote, undefined).pipe(Effect.asVoid);
+      yield* TestClock.adjust("5 seconds");
+      yield* Deferred.await(wrote);
       expect(yield* fs.readFileString(file)).toBe("token-1");
       const path = yield* Path.Path;
       expect((yield* fs.stat(path.dirname(file))).mode & 0o777).toBe(0o700);
@@ -411,7 +409,6 @@ describe("KitshnAttestFiles", () => {
       const files = yield* KitshnAttestFiles.KitshnAttestFiles;
       const fs = yield* FileSystem.FileSystem;
       const file = yield* files.issue(session);
-      if (file === undefined) return expect.unreachable("no file");
       const removing = yield* Deferred.make<void>();
       const removed = yield* Deferred.make<void>();
       hooks.removing = () =>
@@ -452,7 +449,8 @@ describe("KitshnAttestFiles", () => {
       yield* Deferred.await(making);
       yield* files.forget((entry) => entry.threadId === "thread-1");
       yield* Deferred.succeed(made, undefined);
-      expect(yield* Fiber.join(issuing)).toBeUndefined();
+      const fs = yield* FileSystem.FileSystem;
+      expect(yield* fs.exists(yield* Fiber.join(issuing))).toBe(false);
 
       yield* TestClock.adjust("61 minutes");
       expect(attests).toHaveLength(0);
@@ -567,7 +565,6 @@ describe("KitshnAttestFiles", () => {
       const slow = yield* Effect.forkChild(files.issue(session));
       expect(yield* Queue.take(asked)).toBe(1);
       const file = yield* files.issue(newer);
-      if (file === undefined) return expect.unreachable("no file");
       yield* Deferred.succeed(signing, undefined);
       expect(yield* Fiber.join(slow)).toBe(file);
       expect(yield* fs.readFileString(file)).toBe("token-2");
@@ -587,7 +584,6 @@ describe("KitshnAttestFiles", () => {
       const files = yield* KitshnAttestFiles.KitshnAttestFiles;
       const fs = yield* FileSystem.FileSystem;
       const file = yield* files.issue(session);
-      if (file === undefined) return expect.unreachable("no file");
       const gone = yield* Queue.unbounded<string>();
       hooks.removing = (path) => Queue.offer(gone, path).pipe(Effect.asVoid);
 
@@ -638,7 +634,6 @@ describe("KitshnAttestFiles", () => {
       yield* Fiber.join(holder);
       yield* Fiber.join(ending);
       const file = yield* Fiber.join(starting);
-      if (file === undefined) return expect.unreachable("no file");
       expect(yield* fs.readFileString(file)).toBe("token-3");
     }).pipe(Effect.provide(layer));
   });
@@ -665,7 +660,6 @@ describe("KitshnAttestFiles", () => {
       const starting = yield* Effect.forkChild(files.issue(newer), { startImmediately: true });
       yield* Deferred.succeed(rename, undefined);
       const file = yield* Fiber.join(starting);
-      if (file === undefined) return expect.unreachable("no file");
       expect(yield* Fiber.join(older)).toBe(file);
       expect(order).toEqual(["asked 1", "written", "asked 2"]);
       expect(yield* fs.readFileString(file)).toBe("token-1");
@@ -681,7 +675,6 @@ describe("KitshnAttestFiles", () => {
         n === 2 ? Effect.succeed({ token: "", exp: 0, externalId: "x" }) : signed(n);
       const { written } = yield* observe(hooks);
       const file = yield* files.issue(session);
-      if (file === undefined) return expect.unreachable("no file");
       yield* Queue.take(written);
       const contents: Array<string> = [];
       const wrote = hooks.wrote;

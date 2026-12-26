@@ -1,3 +1,4 @@
+import { withThreadCredential } from "@t3tools/provider-core/server/forkThreadCredential";
 import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
 import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import type { ServerProviderModel } from "@t3tools/contracts/server";
@@ -397,7 +398,8 @@ export const OpenCodeDriver: ProviderDriver<
       serverUrl: effectiveConfig.serverUrl,
       serverPassword: effectiveConfig.serverPassword,
       directory: host.paths.cwd,
-      environment: processEnv,
+      // Fork: one server runs the shells of every thread, so it acts as none of them.
+      environment: withThreadCredential(processEnv, undefined),
       // Read at spawn, including after idle expiry. A shared server keeps its
       // setting until it exits so a toggle cannot interrupt another thread.
       disableBackgroundCompaction: Effect.gen(function* () {

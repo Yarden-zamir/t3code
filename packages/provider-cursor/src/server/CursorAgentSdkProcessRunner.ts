@@ -1,4 +1,5 @@
 import type { AgentMessage, InteractionUpdate, RunResult, SteerAckOutcome } from "@cursor/sdk";
+import { threadCredentialEnvironment } from "@t3tools/provider-core/server/forkThreadCredential";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import { trackAgentProcess, AgentScope } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -173,6 +174,8 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
         const env: NodeJS.ProcessEnv = {
           ...hostEnvironment,
           ...launch.env,
+          // Fork: one worker runs the shells of every thread, so it acts as none of them.
+          ...threadCredentialEnvironment(undefined),
           ELECTRON_RUN_AS_NODE: "1",
         };
         const wrapped = yield* agentScope.wrap({
