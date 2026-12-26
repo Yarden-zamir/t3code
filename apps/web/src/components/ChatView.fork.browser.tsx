@@ -382,7 +382,7 @@ it("starts each new draft on the first ready account of a group, and sends the a
   // It stays when the group changes, and it is what the draft sends.
   await act(async () => publishFakeServerConfig({ settings: {} }));
   expect(accountOf(first)).toBe("claude_third");
-  act(() => useComposerDraftStore.getState().setPrompt(first, "hello"));
+  await act(() => useComposerDraftStore.getState().setPrompt(first, "hello"));
   await page.getByPlaceholder("Search models...").click();
   await userEvent.keyboard("{Escape}");
   await expect.element(page.getByPlaceholder("Search models...")).not.toBeInTheDocument();
@@ -399,29 +399,33 @@ it("the limit banner names, takes and waits for the account where the group star
   const session = { id: "five_hour", kind: "session", label: "session", usedPercent: 100 };
   const checkedAt = new Date().toISOString();
   const resetsAt = new Date(Date.now() + 4_000).toISOString();
-  using _environment = installAccounts([], {
+  const other = threadWithHistory("beside-the-draft", 1);
+  using _environment = installAccounts([other], {
     usageLimits: { checkedAt, windows: [{ ...session, resetsAt }] },
   });
-  await using app = await openApp("/");
+  await using app = await openApp(`/${ENVIRONMENT_ID}/${other.id}`);
+  await expect.element(page.getByText(`Answer 0 for ${other.id}.`)).toBeVisible();
   const banner = page.getByText(/^Second is out of usage/);
   const taken = await openNewDraft(app.router);
   await expect.element(banner).toBeVisible();
   await page.getByRole("button", { name: /^Use / }).click();
   expect(accountOf(taken)).toBe("claude_second");
   // The next draft has no choice, so its banner goes when that account has room again.
-  act(() => useComposerDraftStore.getState().setPrompt(taken, "keeps this draft"));
+  await act(() => useComposerDraftStore.getState().setPrompt(taken, "keeps this draft"));
   await openNewDraft(app.router);
   await expect.element(banner).toBeVisible();
   await expect.poll(() => banner.elements().length, { timeout: 6_000 }).toBe(0);
 });
 
 it("a remembered account that is gone gives way to the default, on the start of its group", async () => {
-  using _environment = installAccounts([]);
-  await using app = await openApp("/");
+  const other = threadWithHistory("beside-the-draft", 1);
+  using _environment = installAccounts([other]);
+  await using app = await openApp(`/${ENVIRONMENT_ID}/${other.id}`);
+  await expect.element(page.getByText(`Answer 0 for ${other.id}.`)).toBeVisible();
   const draftId = await openNewDraft(app.router);
   const gone = { instanceId: ProviderInstanceId.make("claude_gone"), model: accountModel };
   const project = { environmentId: ENVIRONMENT_ID, projectId: PROJECT_ID };
-  act(() => useComposerDraftStore.getState().setModelSelection(draftId, gone));
-  act(() => startDraftInGroup(draftId, project));
+  await act(() => useComposerDraftStore.getState().setModelSelection(draftId, gone));
+  await act(() => startDraftInGroup(draftId, project));
   expect(accountOf(draftId)).toBe("claude_second");
 });
