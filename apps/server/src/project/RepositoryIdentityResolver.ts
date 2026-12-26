@@ -18,6 +18,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
+import * as IdentityConfig from "../fork/repositoryIdentityConfig.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import { gitVersionAtLeast } from "../vcs/GitVcsDriverCore.ts";
@@ -62,14 +63,6 @@ export interface RepositoryIdentityResolverOptions {
   /** Fork setting `preferOriginRemote`, read on each resolve. Off when omitted. */
   readonly preferOriginRemote?: Effect.Effect<boolean>;
 }
-
-/** Which remote names a checkout's repository first. `origin` first only with `preferOriginRemote`. */
-type RemoteOrder = "upstream-first" | "origin-first";
-
-const PREFERRED_REMOTE_NAMES = {
-  "upstream-first": ["upstream", "origin"],
-  "origin-first": ["origin", "upstream"],
-} as const satisfies Record<RemoteOrder, ReadonlyArray<string>>;
 
 export class RepositoryIdentityResolver extends Context.Service<
   RepositoryIdentityResolver,
@@ -185,7 +178,7 @@ function pickMarkedRemote(
 
 function pickPrimaryRemote(
   remotes: ReadonlyMap<string, string>,
-  order: RemoteOrder,
+  order: IdentityConfig.RemoteOrder,
   resolved: string,
 ): { readonly remoteName: string; readonly remoteUrl: string } | null {
   // The fork's "prefer origin remote" setting is an explicit choice, so it outranks gh's default.
@@ -194,7 +187,7 @@ function pickPrimaryRemote(
     if (marked) return marked;
   }
 
-  for (const preferredRemoteName of PREFERRED_REMOTE_NAMES[order]) {
+  for (const preferredRemoteName of IdentityConfig.PREFERRED_REMOTE_NAMES[order]) {
     const remoteUrl = remotes.get(preferredRemoteName);
     if (remoteUrl) {
       return { remoteName: preferredRemoteName, remoteUrl };
@@ -421,7 +414,7 @@ const resolveRepositoryIdentityFromCacheKey = Effect.fn(
   "RepositoryIdentityResolver.resolveFromCacheKey",
 )(function* (
   cacheKey: RepositoryIdentityCacheKey,
-  order: RemoteOrder,
+  order: IdentityConfig.RemoteOrder,
   configStamp: string | undefined,
 ): Effect.fn.Return<
   RepositoryIdentity | Unresolved,
@@ -461,11 +454,12 @@ const resolveRepositoryIdentityFromCacheKey = Effect.fn(
   );
   const remote = pickPrimaryRemote(remotes, order, resolved);
   if (!remote) {
-    // The stamp cannot see a file that an include pulls in, so a config with one keeps retrying.
+    // The stamp cannot see a file that an include pulls in, unless it holds that one file too.
     const stampCoversConfig =
       configResult._tag === "Some" &&
       (configResult.value.code === 0 || configResult.value.code === 1) &&
-      !resolved.split("\n").some((line) => INCLUDE_CONFIG_LINE.test(line));
+      (!resolved.split("\n").some((line) => INCLUDE_CONFIG_LINE.test(line)) ||
+        IdentityConfig.coversInclude(cacheKey.rootPath, resolved, configStamp, env.HOME));
     return new Unresolved({ stamp: stampCoversConfig ? configStamp : undefined });
   }
   const originUrl = remotes.get("origin");
@@ -563,7 +557,7 @@ export const make = Effect.fn("RepositoryIdentityResolver.make")(function* (
     isBare,
   }: RepositoryIdentityCacheKey) {
     const gitDir = isBare ? rootPath : path.join(rootPath, ".git");
-    const config = yield* statStamp(fileSystem, path.join(gitDir, "config"));
+    const config = yield* IdentityConfig.stampConfig(statStamp, fileSystem, rootPath, gitDir);
     if (!config?.startsWith("File:")) return undefined;
     const shared = yield* sharedConfigFiles;
     if (shared === undefined) return undefined;
@@ -576,7 +570,7 @@ export const make = Effect.fn("RepositoryIdentityResolver.make")(function* (
 
   const preferOriginRemote = options.preferOriginRemote ?? Effect.succeed(false);
   // One cache per remote order, so turning the setting on or off never reads a stale identity.
-  const makeIdentityCache = (order: RemoteOrder) =>
+  const makeIdentityCache = (order: IdentityConfig.RemoteOrder) =>
     Cache.makeWith(
       (cacheKey: RepositoryIdentityCacheKey) =>
         // Stamped before Git reads the files, so a write in between changes the next comparison.
@@ -593,7 +587,7 @@ export const make = Effect.fn("RepositoryIdentityResolver.make")(function* (
   const repositoryIdentityCaches = {
     "upstream-first": yield* makeIdentityCache("upstream-first"),
     "origin-first": yield* makeIdentityCache("origin-first"),
-  } satisfies Record<RemoteOrder, unknown>;
+  } satisfies Record<IdentityConfig.RemoteOrder, unknown>;
 
   const resolve: RepositoryIdentityResolver["Service"]["resolve"] = Effect.fnUntraced(
     function* (cwd, options) {
