@@ -243,7 +243,7 @@ The Macs of the owner build the signed Mac app of each release through kitshn. G
 2. kitshn starts `scripts/fork-release-mac.sh` on a Mac that is online, in a clean checkout of the commit. It gives the script the signing keys from the card "T3 Code signing keys".
 3. After the build passed, kitshn adds the files to the release, `nightly-mac.yml` last. The commit gets the check `kitshn / mac_app` with a link to the log.
 4. The script ends with 75 on a Mac on battery, without the macOS 26 SDK or without trust in the certificate, and also when the build fails, because a Mac can fail for reasons of its own. Then the next Mac gets the build. After the last one, or when no Mac is online, kitshn starts `.github/workflows/fork-release-mac.yml`, which runs the same script on a GitHub runner.
-5. When the GitHub build fails too, the check on the commit turns red. The same happens when a build takes longer than an hour or when an upload fails. The orchestrator checks new releases for their Mac app.
+5. When the GitHub build fails too, the check on the commit turns red. The same happens when a build takes longer than an hour or when an upload fails. The people who control the app card then get a push from kitshn (`notify` in the recipe).
 
 Rules:
 

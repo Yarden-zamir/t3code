@@ -20,6 +20,8 @@ const macApp = (tag: string) =>
     ],
     timeout: "1h",
     fallback: "fork-release-mac.yml",
+    // A push to the people who control the card. Without it, only the commit shows the failure.
+    notify: "on-fail",
   });
 
 // Fork: the Android APK mirror on apk.<zone> (scripts/apk-mirror/worker.js), public.
