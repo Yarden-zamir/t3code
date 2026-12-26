@@ -319,13 +319,14 @@ layer("CommandOutputHub", (it) => {
       const threadId = yield* seedThread;
       yield* writeCommandItem(threadId, { status: "running" });
       const target = { threadId, itemId: ITEM_ID };
-      yield* hub.append({ ...target, chunk: "start", replace: true });
+      // Fork: no trailing "t", which the hub holds back as a possible credential prefix.
+      yield* hub.append({ ...target, chunk: "begin", replace: true });
       const existing = yield* subscribeFrames(threadId);
-      assert.equal((yield* takeFrame(existing)).text, "start");
+      assert.equal((yield* takeFrame(existing)).text, "begin");
       let reads = 0;
       const snapshot = () => {
         reads++;
-        return "start middle end";
+        return "begin middle end";
       };
       yield* hub.append({ ...target, chunk: " middle", snapshot });
       assert.equal(reads, 0);
@@ -334,9 +335,9 @@ layer("CommandOutputHub", (it) => {
       }
       yield* hub.append({ ...target, chunk: " end", snapshot });
       yield* TestClock.adjust("1 second");
-      assert.equal((yield* takeFrame(existing)).text, "start middle end");
+      assert.equal((yield* takeFrame(existing)).text, "begin middle end");
       const late = yield* subscribeFrames(threadId);
-      assert.equal((yield* takeFrame(late)).text, "start middle end");
+      assert.equal((yield* takeFrame(late)).text, "begin middle end");
       assert.equal(reads, 1);
     }),
   );

@@ -1,4 +1,5 @@
 import { assert, it } from "@effect/vitest";
+import { ACCESS_TOKEN_PREFIX } from "@t3tools/contracts/forkCredentialPrefixes";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type {
   OrchestrationV2AppThread,
@@ -177,6 +178,22 @@ layer("CommandOutputHub", (it) => {
       yield* writeCommandItem(threadId, { status: "interrupted" });
       const final = yield* takeFrame(frames);
       assert.deepInclude(final, { kind: "replace", text: "build output", running: false });
+    }),
+  );
+
+  it.effect("a tail rebuilt from a snapshot masks its credentials", () =>
+    Effect.gen(function* () {
+      const hub = yield* CommandOutputHub.CommandOutputHub;
+      const threadId = yield* seedThread;
+      yield* writeCommandItem(threadId, { status: "running" });
+      const target = { threadId, itemId: ITEM_ID };
+      yield* hub.append({
+        ...target,
+        chunk: "done\n",
+        snapshot: () => `token ${ACCESS_TOKEN_PREFIX}abcdefgh12345678\ndone\n`,
+      });
+      const frames = yield* subscribeFrames(threadId);
+      assert.equal((yield* takeFrame(frames)).text, `token ${ACCESS_TOKEN_PREFIX}REDACTED\ndone\n`);
     }),
   );
 });
