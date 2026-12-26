@@ -1,0 +1,87 @@
+import * as Effect from "effect/Effect";
+import type * as Path from "effect/Path";
+
+/** Which remote names a checkout's repository first. `origin` first only with `preferOriginRemote`. */
+export type RemoteOrder = "upstream-first" | "origin-first";
+
+export const PREFERRED_REMOTE_NAMES = {
+  "upstream-first": ["upstream", "origin"],
+  "origin-first": ["origin", "upstream"],
+} as const satisfies Record<RemoteOrder, ReadonlyArray<string>>;
+
+/** A repository without a usable remote, as the identity cache keeps it. */
+export interface Miss {
+  readonly stamp: string | undefined;
+  /** The `include` and `remote` lines that Git printed. */
+  readonly config?: string;
+  /** The included file that `stamp` holds next to the repository's own files. */
+  readonly include?: string;
+}
+
+/**
+ * The one file that `config` includes, when it is written in the simple way. Everything else gives
+ * undefined, and T3 then asks Git again every minute: several includes (a nested one also prints),
+ * `includeIf`, a relative path, a `..`, which Git follows through links, or a line break.
+ */
+function onlyInclude(
+  config: string,
+  home: string | undefined,
+  isAbsolute: (file: string) => boolean,
+): string | undefined {
+  const lines = config.replace(/\n$/u, "").split("\n");
+  const [include = "", ...others] = lines.filter((line) => !line.startsWith("remote."));
+  const written = /^include\.path (.+)$/u.exec(include)?.[1] ?? "";
+  const file = written.startsWith("~/") && home ? `${home}${written.slice(1)}` : written;
+  const simple = others.length === 0 && isAbsolute(file) && !file.split(/[\\/]/u).includes("..");
+  return simple ? file : undefined;
+}
+
+/** Lets a miss hold until the one file that the repository's Git config includes changes. */
+export const watchInclude = <M extends Miss>(
+  MissClass: new (fields: Miss) => M,
+  statStamp: (file: string) => Effect.Effect<string | undefined>,
+  path: Pick<Path.Path, "isAbsolute">,
+) => {
+  // HOME, XDG_CONFIG_HOME and GIT_CONFIG_* cannot change while the server runs: startup fills in
+  // HOME before any service exists, and later refreshes write only LOGIN_SHELL_ENV_NAMES.
+  const includeOf = (miss: Miss) =>
+    onlyInclude(miss.config ?? "", process.env.HOME, path.isAbsolute);
+
+  /** The stamp of the repository's own files with that of the included file, if both exist. */
+  const stamp = Effect.fnUntraced(function* (
+    own: Effect.Effect<string | undefined>,
+    include: string | undefined,
+  ) {
+    const files = yield* own;
+    if (files === undefined || include === undefined) return files;
+    const included = yield* statStamp(include);
+    return included?.startsWith("File:") ? `${files}|${included}` : undefined;
+  });
+
+  /**
+   * Git names the included file only while it reads. A second read then starts with that file in
+   * its stamp, so a change during it is seen like any later change.
+   */
+  const read =
+    <A, E, R>(readGit: (stamp: string | undefined) => Effect.Effect<A | M, E, R>) =>
+    (own: Effect.Effect<string | undefined>) =>
+      Effect.gen(function* () {
+        const first = yield* Effect.flatMap(own, readGit);
+        if (!(first instanceof MissClass)) return first;
+        const include = includeOf(first);
+        const watched = include === undefined ? undefined : yield* stamp(own, include);
+        if (include === undefined || watched === undefined)
+          return new MissClass({ stamp: first.stamp });
+        const second = yield* readGit(watched);
+        if (!(second instanceof MissClass)) return second;
+        return new MissClass(
+          includeOf(second) === include ? { stamp: watched, include } : { stamp: undefined },
+        );
+      });
+
+  /** Whether nothing that the miss was read from has changed. */
+  const holds = (miss: Miss, own: Effect.Effect<string | undefined>) =>
+    Effect.map(stamp(own, miss.include), (current) => current === miss.stamp);
+
+  return { holds, read };
+};

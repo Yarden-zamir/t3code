@@ -1736,6 +1736,7 @@ export const make = Effect.gen(function* () {
       };
       return effect.pipe(
         Effect.provideService(prLookupGitReads, shared),
+        Effect.provideService(SourceControlProvider.LookupReads, new Map()),
         Effect.ensuring(
           Effect.sync(() => {
             shared.open = false;

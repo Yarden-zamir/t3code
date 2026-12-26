@@ -18,6 +18,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
+import * as IdentityConfig from "../fork/repositoryIdentityConfig.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import { gitVersionAtLeast } from "../vcs/GitVcsDriverCore.ts";
@@ -36,7 +37,7 @@ const GIT_CHECKS_PER_FOLDER = 5;
 
 // A repository without a usable remote. With a stamp of the config files that said so, the miss
 // keeps the positive TTL until one of them changes, so sweeps stop re-running Git for it.
-class Unresolved extends Data.Class<{ readonly stamp: string | undefined }> {}
+class Unresolved extends Data.Class<IdentityConfig.Miss> {}
 
 const REMOTE_CONFIG_PATTERN = "^(remote\\..*\\.(url|gh-resolved)|include(if\\..*)?\\.path)$";
 const INCLUDE_CONFIG_LINE = /^include(?:if\..*)?\.path(?: |$)/u;
@@ -62,14 +63,6 @@ export interface RepositoryIdentityResolverOptions {
   /** Fork setting `preferOriginRemote`, read on each resolve. Off when omitted. */
   readonly preferOriginRemote?: Effect.Effect<boolean>;
 }
-
-/** Which remote names a checkout's repository first. `origin` first only with `preferOriginRemote`. */
-type RemoteOrder = "upstream-first" | "origin-first";
-
-const PREFERRED_REMOTE_NAMES = {
-  "upstream-first": ["upstream", "origin"],
-  "origin-first": ["origin", "upstream"],
-} as const satisfies Record<RemoteOrder, ReadonlyArray<string>>;
 
 export class RepositoryIdentityResolver extends Context.Service<
   RepositoryIdentityResolver,
@@ -185,7 +178,7 @@ function pickMarkedRemote(
 
 function pickPrimaryRemote(
   remotes: ReadonlyMap<string, string>,
-  order: RemoteOrder,
+  order: IdentityConfig.RemoteOrder,
   resolved: string,
 ): { readonly remoteName: string; readonly remoteUrl: string } | null {
   // The fork's "prefer origin remote" setting is an explicit choice, so it outranks gh's default.
@@ -194,7 +187,7 @@ function pickPrimaryRemote(
     if (marked) return marked;
   }
 
-  for (const preferredRemoteName of PREFERRED_REMOTE_NAMES[order]) {
+  for (const preferredRemoteName of IdentityConfig.PREFERRED_REMOTE_NAMES[order]) {
     const remoteUrl = remotes.get(preferredRemoteName);
     if (remoteUrl) {
       return { remoteName: preferredRemoteName, remoteUrl };
@@ -421,7 +414,7 @@ const resolveRepositoryIdentityFromCacheKey = Effect.fn(
   "RepositoryIdentityResolver.resolveFromCacheKey",
 )(function* (
   cacheKey: RepositoryIdentityCacheKey,
-  order: RemoteOrder,
+  order: IdentityConfig.RemoteOrder,
   configStamp: string | undefined,
 ): Effect.fn.Return<
   RepositoryIdentity | Unresolved,
@@ -466,7 +459,7 @@ const resolveRepositoryIdentityFromCacheKey = Effect.fn(
       configResult._tag === "Some" &&
       (configResult.value.code === 0 || configResult.value.code === 1) &&
       !resolved.split("\n").some((line) => INCLUDE_CONFIG_LINE.test(line));
-    return new Unresolved({ stamp: stampCoversConfig ? configStamp : undefined });
+    return new Unresolved({ stamp: stampCoversConfig ? configStamp : undefined, config: resolved });
   }
   const originUrl = remotes.get("origin");
   const keyUrl = yield* sshResolvedRemoteUrl(remote.remoteUrl);
@@ -574,14 +567,15 @@ export const make = Effect.fn("RepositoryIdentityResolver.make")(function* (
     return stamps.includes(undefined) ? undefined : [config, ...stamps].join("|");
   });
 
+  const watch = IdentityConfig.watchInclude(Unresolved, (f) => statStamp(fileSystem, f), path);
   const preferOriginRemote = options.preferOriginRemote ?? Effect.succeed(false);
   // One cache per remote order, so turning the setting on or off never reads a stale identity.
-  const makeIdentityCache = (order: RemoteOrder) =>
+  const makeIdentityCache = (order: IdentityConfig.RemoteOrder) =>
     Cache.makeWith(
       (cacheKey: RepositoryIdentityCacheKey) =>
         // Stamped before Git reads the files, so a write in between changes the next comparison.
         configStamp(cacheKey).pipe(
-          Effect.flatMap((stamp) => resolveRepositoryIdentityFromCacheKey(cacheKey, order, stamp)),
+          watch.read((stamp) => resolveRepositoryIdentityFromCacheKey(cacheKey, order, stamp)),
           Effect.provideService(ProcessRunner.ProcessRunner, processRunner),
           Effect.filterOrElse(
             (identity): identity is Unresolved => identity instanceof Unresolved,
@@ -593,7 +587,7 @@ export const make = Effect.fn("RepositoryIdentityResolver.make")(function* (
   const repositoryIdentityCaches = {
     "upstream-first": yield* makeIdentityCache("upstream-first"),
     "origin-first": yield* makeIdentityCache("origin-first"),
-  } satisfies Record<RemoteOrder, unknown>;
+  } satisfies Record<IdentityConfig.RemoteOrder, unknown>;
 
   const resolve: RepositoryIdentityResolver["Service"]["resolve"] = Effect.fnUntraced(
     function* (cwd, options) {
@@ -607,7 +601,7 @@ export const make = Effect.fn("RepositoryIdentityResolver.make")(function* (
         yield* Cache.getOption(repositoryIdentityCache, cacheKey),
       );
       if (cached instanceof Unresolved && cached.stamp !== undefined) {
-        if (cached.stamp === (yield* configStamp(cacheKey))) return null;
+        if (yield* watch.holds(cached, configStamp(cacheKey))) return null;
         // Drops only the entry read above; a concurrent caller may have replaced it already.
         yield* Cache.invalidateWhen(repositoryIdentityCache, cacheKey, (entry) => entry === cached);
       }

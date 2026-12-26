@@ -36,6 +36,12 @@ export interface SourceControlRefSelector {
   readonly repository?: string;
 }
 
+/** Fork: what one pull request lookup already read from Git; null outside a lookup. */
+export const LookupReads = Context.Reference<Map<string, unknown> | null>(
+  "t3/source-control/LookupReads",
+  { defaultValue: () => null },
+);
+
 const MAX_ERROR_TRANSPORT_VALUE_LENGTH = 256;
 
 /**
