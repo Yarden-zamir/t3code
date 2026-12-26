@@ -13,7 +13,10 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as TestClock from "effect/testing/TestClock";
-import { userFacingSourceControlDetail } from "@t3tools/source-control-core/server/SourceControlProvider";
+import {
+  LookupReads,
+  userFacingSourceControlDetail,
+} from "@t3tools/source-control-core/server/SourceControlProvider";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 
 import type * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
@@ -164,6 +167,7 @@ function harness(input: {
   >;
   readonly localBranches?: ReadonlyArray<string>;
   readonly resolved?: string;
+  readonly resolvedExit?: number;
   readonly gitFailure?: unknown;
   readonly originUrls?: string;
 }) {
@@ -209,7 +213,7 @@ function harness(input: {
         Effect.succeed(
           args.args[0] === "remote"
             ? processOutput(input.remotes)
-            : processOutput(input.resolved ?? "", input.resolved ? 0 : 1),
+            : processOutput(input.resolved ?? "", input.resolvedExit ?? (input.resolved ? 0 : 1)),
         ),
     },
   });
@@ -295,6 +299,18 @@ describe("GitHubSourceControlProvider repository resolution", () => {
           provider: SourceControlProviderKind.make(expected),
         });
       }),
+  );
+
+  it.effect.each([1, 128])("a lookup keeps only complete reads (config exit %s)", (resolvedExit) =>
+    Effect.gen(function* () {
+      const remotes = remotesOutput(["origin", "git@github.com:acme/web.git"]);
+      const { layer } = harness({ remotes, resolvedExit });
+      const provider = yield* GitHubSourceControlProvider.make.pipe(Effect.provide(layer));
+      const input = { cwd: "/repo", context: githubContext("github.com"), repository: "acme/web" };
+      const reads = new Map<string, unknown>();
+      yield* Effect.provideService(provider.createsChangeRequestsIn!(input), LookupReads, reads);
+      assert.strictEqual(reads.has("/repo"), resolvedExit === 1);
+    }),
   );
 
   it.effect("reads the repository gh would pick from the remotes", () => {

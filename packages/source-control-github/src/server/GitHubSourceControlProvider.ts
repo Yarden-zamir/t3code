@@ -628,7 +628,7 @@ export const make = Effect.gen(function* () {
     const kept = reads?.get(cwd) as Effect.Success<ReturnType<typeof readRemotesFromGit>>;
     if (kept !== undefined) return kept;
     const read = yield* readRemotesFromGit(cwd);
-    if (read.remotes !== "") reads?.set(cwd, read);
+    if (read.complete) reads?.set(cwd, read);
     return read;
   });
   const readRemotesFromGit = (cwd: string) =>
@@ -640,6 +640,8 @@ export const make = Effect.gen(function* () {
       Effect.map(([remotes, resolved]) => ({
         remotes: remotes?.exitCode === 0 ? remotes.stdout : "",
         resolved: resolved?.exitCode === 0 ? resolved.stdout : "",
+        // Git exits 1 when no key matches.
+        complete: remotes?.exitCode === 0 && resolved !== null && resolved.exitCode <= 1,
       })),
     );
 
