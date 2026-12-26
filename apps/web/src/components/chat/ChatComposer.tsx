@@ -140,6 +140,7 @@ import {
   extendReplacementRangeForTrailingSpace,
   replaceTextRange,
 } from "../../composer-logic";
+import { advanceFromEmptyComposer } from "./emptyComposerAdvance";
 import { DEFAULT_COMPOSER_PLACEHOLDER } from "../../composerPlaceholder";
 import { deriveComposerSendState, getAntigravitySendBlockReason } from "../ChatView.logic";
 import { threadHasStarted } from "../../lib/chatThreadActions";
@@ -3040,6 +3041,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       readonly staysInThread?: boolean;
     },
   ) => {
+    if (advanceFromEmptyComposer(submissionIntent, getShortcutContext, routeThreadRef, m))
+      return true;
     const sendIntent = options?.staysInThread ? "foreground" : submissionIntent;
     if (voiceInputActive && !options?.afterDictation) {
       event?.preventDefault();
@@ -3241,10 +3244,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   });
   const handleSubmitMessage = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
+    const running = phase === "running" || phase === "connecting";
     submitComposer(
       event,
       resolveComposerDispatchMode({
-        running: phase === "running" || phase === "connecting",
+        running,
         alternateModifier: false,
         activeTurnDefault: followUpBehavior,
         canSteer,

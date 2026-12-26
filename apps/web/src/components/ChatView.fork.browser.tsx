@@ -1,7 +1,14 @@
 import appCss from "~/index.css?inline";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { MessageId, NodeId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
+  MessageId,
+  NodeId,
+  ProviderSessionId,
+  RunId,
+  RuntimeRequestId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
 import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import {
@@ -305,4 +312,135 @@ it("Ctrl+Enter on Linux sends the draft and goes to the next thread, not a queue
   const types = dispatchedCommands().map((command) => command.type);
   expect(types).not.toContain("queued-message.promote-to-steer");
   expect(types).not.toContain("queued-run.start");
+});
+
+it("Enter bound to send and go to next goes past a thread while the composer is empty", async () => {
+  await using stack = new AsyncDisposableStack();
+  const { innerWidth, innerHeight } = window;
+  stack.defer(() => page.viewport(innerWidth, innerHeight));
+  const working = (name: string, queued: boolean) => {
+    const history = threadWithHistory(name, 1);
+    const run = history.runs[0]!;
+    return {
+      ...history,
+      runs: [
+        { ...run, status: "running" as const, completedAt: null },
+        ...(queued
+          ? [
+              {
+                ...run,
+                id: RunId.make(`${name}-queued`),
+                ordinal: 2,
+                userMessageId: MessageId.make(`${name}-queued-user`),
+                status: "queued" as const,
+                startedAt: null,
+                completedAt: null,
+              },
+            ]
+          : []),
+      ],
+    };
+  };
+  const busy = working("past-1-busy", true);
+  const heldHistory = threadWithHistory("past-2-held", 1);
+  const held = {
+    ...heldHistory,
+    runs: [
+      { ...heldHistory.runs[0]!, status: "interrupted" as const },
+      { ...working("past-2-held", true).runs[1]!, queueHeld: true },
+    ],
+  };
+  const asking = {
+    ...working("past-3-approval", false),
+    runtimeRequests: [
+      {
+        id: RuntimeRequestId.make("past-3-approval-request"),
+        nodeId: NodeId.make("past-3-approval-node"),
+        providerTurnId: null,
+        nativeRequestRef: null,
+        kind: "command" as const,
+        status: "pending" as const,
+        responseCapability: {
+          type: "live" as const,
+          providerSessionId: ProviderSessionId.make("past-3-approval-session"),
+        },
+        createdAt: heldHistory.runs[0]!.requestedAt,
+        resolvedAt: null,
+      },
+    ],
+  };
+  // The sidebar lists them by id.
+  const last = threadWithHistory("past-4-last", 1);
+  using _environment = installFakeEnvironment([busy, held, asking, last], {
+    acceptCommands: true,
+    keybindings: mergeWithDefaultKeybindings(
+      compileResolvedKeybindingsConfig([
+        {
+          key: "enter",
+          command: "composer.sendAndNextThread",
+          when: "composerFocus && !draftThreadRoute && (!turnRunning || composerEmpty)",
+        },
+      ]),
+    ),
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  await page.viewport(1400, 900);
+  const pathOf = (id: ThreadId) => `/${ENVIRONMENT_ID}/${id}`;
+  const router = getRouter(createMemoryHistory({ initialEntries: [pathOf(busy.id)] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const editor = page.getByTestId("composer-editor");
+  const open = async (id: ThreadId) => {
+    await expect.element(page.getByText(`Answer 0 for ${id}.`)).toBeVisible();
+    expect(router.state.location.pathname).toBe(pathOf(id));
+    await userEvent.click(editor);
+  };
+  const types = () => dispatchedCommands().map((command) => command.type);
+  const actions = () =>
+    types().filter((type) => /^(message|queued-|run\.|runtime-request)/.test(type));
+
+  await open(busy.id);
+  await expect.element(page.getByLabelText("Edit queued message")).toBeVisible();
+  // A held key and a composition do not go on.
+  for (const init of [{ repeat: true }, { isComposing: true }]) {
+    editor.element().dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        code: "Enter",
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      }),
+    );
+  }
+  expect(router.state.location.pathname).toBe(pathOf(busy.id));
+  await userEvent.keyboard("{Enter}");
+  await open(held.id);
+  await userEvent.keyboard("{Enter}");
+  await open(asking.id);
+  await expect.element(page.getByRole("button", { name: /approve/i }).first()).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  expect(router.state.location.pathname).toBe(pathOf(asking.id));
+
+  await router.navigate({ to: pathOf(last.id) });
+  await open(last.id);
+  await userEvent.keyboard("{ControlOrMeta>}{Alt>}{Shift>}{Enter}{/Shift}{/Alt}{/ControlOrMeta}");
+  await expect.element(page.getByText("No unread threads in view")).toBeVisible();
+  expect(router.state.location.pathname).toBe(pathOf(last.id));
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(router.state.location.pathname).toMatch(/^\/draft\//));
+  const draftPath = router.state.location.pathname;
+  await userEvent.click(editor);
+  await userEvent.keyboard("{Enter}");
+  expect(router.state.location.pathname).toBe(draftPath);
+  expect(actions()).toEqual([]);
+
+  await router.navigate({ to: pathOf(busy.id) });
+  await open(busy.id);
+  await userEvent.keyboard("later{Enter}");
+  await vi.waitFor(() => expect(actions()).toEqual(["message.dispatch"]));
+  expect(router.state.location.pathname).toBe(pathOf(busy.id));
 });

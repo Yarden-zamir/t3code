@@ -676,6 +676,14 @@ The composer submit menu has **Send and go to next unread thread**. It sends, th
 - **Works on:** web, desktop. On macOS, hold Ctrl and click the send button.
 - **Limits:** not on the new thread screen. Unread threads in collapsed folders or other sidebar tabs are skipped. With none, the thread stays open and "No unread threads in view" shows.
 
+### Go past a thread with an empty composer
+
+With an empty composer, `composer.sendAndNextThread` sends nothing and opens the thread that a send would open next. `composer.sendAndNextUnread` does the same with the next unread thread. A working turn continues, and queued messages stay as they are. User guide: [Start in the background and multi-model runs](../user/thread-sidebar.md#start-in-the-background-and-multi-model-runs).
+
+- **Setting:** none, it is part of the two commands. The default key of `composer.sendAndNextThread` applies only in an idle thread. For a working thread, give your rule `(!turnRunning || composerEmpty)`.
+- **Works on:** web, desktop. The mobile apps do not have these commands.
+- **Limits:** a pending approval keeps you in the thread. A question, an attachment, an edit of a queued message or dictation counts as content. In a stopped thread, a key for these commands goes on and does not resume the thread. When sending needs `mod+Enter`, `mod+Shift+Enter` in an empty composer of an idle thread also goes on and does not send a queued message; use `Ctrl+Enter` or the button on the message.
+
 ### Clear the project from the new thread heading
 
 An x next to the project name in "What should we build in <project>?" starts a draft without a project. It does the same as "or start without a project" below it, with the same `chat.newWithoutProject` key.
