@@ -7,6 +7,7 @@ import { CommandId } from "@t3tools/contracts/baseSchemas";
 import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
 import { FORK_WS_METHODS, ForkWsRpcGroup } from "@t3tools/contracts/forkRpc";
 import { OrchestrationV2ThreadLaunchError } from "@t3tools/contracts/orchestrationV2";
+import type { AccountError } from "@t3tools/contracts/forkInstanceRollover";
 import { StorageRetentionError } from "@t3tools/contracts/forkStorageCleanup";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -26,6 +27,8 @@ import * as ForkUpdates from "./ForkUpdates.ts";
 import { isMachineSubject } from "./machineMap/machineAccess.ts";
 import * as KitshnProvider from "./kitshn/KitshnProvider.ts";
 import * as KitshnSettingsSync from "./kitshn/KitshnSettingsSync.ts";
+import * as Accounts from "./accounts/Accounts.ts";
+import { accountError } from "./accounts/accountErrors.ts";
 import * as MachinePeers from "./machineMap/MachinePeers.ts";
 import * as PreviewServerGroups from "./PreviewServerGroups.ts";
 import * as TerminalThreadMove from "./TerminalThreadMove.ts";
@@ -124,6 +127,15 @@ export const layerForkWsRpc = (currentSession: EnvironmentAuth.AuthenticatedSess
       );
       // The server provides it; bare RPC layers in tests omit storage cleanup.
       const storageCleanup = yield* Effect.serviceOption(StorageCleanup.StorageCleanup);
+      // The server provides it; bare RPC layers in tests omit the accounts.
+      const accounts = yield* Effect.serviceOption(Accounts.Accounts);
+      const withAccounts = <A>(
+        use: (service: Accounts.Accounts["Service"]) => Effect.Effect<A, AccountError>,
+      ) =>
+        Option.match(accounts, {
+          onNone: () => Effect.fail(accountError("failed", "Accounts are not available.")),
+          onSome: use,
+        });
       const policy = Option.getOrUndefined(
         yield* Effect.serviceOption(ManagedPolicy.ManagedPolicy),
       );
@@ -209,6 +221,13 @@ export const layerForkWsRpc = (currentSession: EnvironmentAuth.AuthenticatedSess
           Option.isSome(storageCleanup)
             ? runStorageRetention(storageCleanup.value, policy, input.mode)
             : storageUnavailable,
+        [FORK_WS_METHODS.accountsSharing]: (_input) => withAccounts(({ sharing }) => sharing),
+        [FORK_WS_METHODS.accountsInspect]: (input) => withAccounts(({ inspect }) => inspect(input)),
+        [FORK_WS_METHODS.accountsAdd]: (input) => withAccounts(({ add }) => add(input)),
+        [FORK_WS_METHODS.accountsShare]: ({ instanceId }) =>
+          withAccounts(({ share }) => share(instanceId)).pipe(Effect.as({})),
+        [FORK_WS_METHODS.accountsEdit]: (input) =>
+          withAccounts(({ edit }) => edit(input)).pipe(Effect.as({})),
       });
     }),
   );

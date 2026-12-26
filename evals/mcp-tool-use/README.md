@@ -441,7 +441,7 @@ Limits: the shell is simulated, so a CLI's output is the simulator's reading of 
 
 ## Fork tool cases
 
-`cases/fork-tools.ndjson` covers the fork's own tools and the kitshn instruction line (`kitshn run`): `kitshn_publish`, `watch_issue`, `unwatch_issue`, `t3_environment_preferences_update` and `t3_provider_instance_update`. The kitshn cases set `setup.kitshn`. All data is authored Acme data.
+`cases/fork-tools.ndjson` covers the fork's own tools and the kitshn instruction line (`kitshn run`): `kitshn_publish`, `watch_issue`, `unwatch_issue`, `t3_environment_preferences_update`, `t3_provider_instance_update` and `t3_accounts`. The kitshn cases set `setup.kitshn`. All data is authored Acme data.
 
 ### Results
 

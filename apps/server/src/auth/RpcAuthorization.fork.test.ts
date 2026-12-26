@@ -1,11 +1,13 @@
 import {
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
+  AuthProvidersManageScope,
+  AuthSettingsWriteScope,
   AuthSourceControlWriteScope,
   AuthTerminalOperateScope,
 } from "@t3tools/contracts/auth";
 import { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { WS_METHODS, WsRpcGroup } from "@t3tools/contracts/rpc";
+import { RpcScopeAuthorization, WS_METHODS, WsRpcGroup } from "@t3tools/contracts/rpc";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -124,4 +126,36 @@ it.effect.each([
     });
     expect(handled).toEqual([]);
   }).pipe(Effect.scoped),
+);
+
+const accountMethods = [
+  WS_METHODS.accountsInspect,
+  WS_METHODS.accountsAdd,
+  WS_METHODS.accountsShare,
+  WS_METHODS.accountsEdit,
+] as const;
+
+// Accounts are provider instances and their groups are a setting: neither scope alone is enough.
+it.effect.each([
+  {
+    scopes: [AuthOrchestrationReadScope, AuthProvidersManageScope],
+    missing: AuthSettingsWriteScope,
+  },
+  {
+    scopes: [AuthOrchestrationReadScope, AuthSettingsWriteScope],
+    missing: AuthProvidersManageScope,
+  },
+  { scopes: [AuthOrchestrationOperateScope], missing: AuthProvidersManageScope },
+])("rejects a change of accounts without $missing", ({ scopes, missing }) =>
+  Effect.gen(function* () {
+    const refused = Effect.fail("handled" as const);
+    const layer = RpcAuthorization.layer(scopes);
+    const authorize = yield* Effect.provide(RpcScopeAuthorization, layer);
+    for (const method of accountMethods) {
+      const error = yield* Effect.flip(
+        authorize(refused as never, { rpc: { _tag: method }, payload: {} } as never),
+      );
+      expect(error).toMatchObject({ requiredPermission: missing });
+    }
+  }),
 );

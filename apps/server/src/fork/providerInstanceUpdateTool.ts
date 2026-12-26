@@ -7,6 +7,7 @@ import {
   ProviderInstanceCustomIcon,
 } from "@t3tools/contracts/projectIcon";
 import {
+  defaultInstanceIdForDriver,
   ProviderAccentColor,
   ProviderInstanceConfig,
   ProviderInstanceId,
@@ -27,6 +28,7 @@ import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecuto
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as Settings from "../serverSettings.ts";
+import { accountsHandler, AccountsTool } from "./accounts/accountsTool.ts";
 
 const IMAGE_FILE_TYPES = {
   svg: "image/svg+xml",
@@ -131,7 +133,9 @@ const updateHandler = McpToolAccess.writesEnvironment((input: Input, check) =>
       const driver = Object.hasOwn(current.providerInstances, input.instanceId)
         ? current.providerInstances[input.instanceId]!.driver
         : (yield* (yield* ProviderRegistry.ProviderRegistry).getProviders).find(
-            (provider) => provider.instanceId === input.instanceId,
+            // Not an added one that was just removed, which would come back.
+            ({ instanceId, driver }) =>
+              instanceId === input.instanceId && defaultInstanceIdForDriver(driver) === instanceId,
           )?.driver;
       if (driver === undefined)
         return yield* invalid(`No provider instance has the id ${input.instanceId}.`);
@@ -159,9 +163,11 @@ const updateHandler = McpToolAccess.writesEnvironment((input: Input, check) =>
   }),
 );
 
-export const ProviderInstanceUpdateToolkit = Toolkit.make(ProviderInstanceUpdateTool);
+/** The tools for provider instances: how one looks, and the accounts with their groups. */
+export const ProviderInstanceUpdateToolkit = Toolkit.make(ProviderInstanceUpdateTool, AccountsTool);
 export const providerInstanceUpdateHandlers = McpToolAccess.toLayer(ProviderInstanceUpdateToolkit, {
   t3_provider_instance_update: updateHandler,
+  t3_accounts: accountsHandler,
 });
 
 export const registerProviderInstanceUpdate = (register: typeof toolkitRegistration) =>

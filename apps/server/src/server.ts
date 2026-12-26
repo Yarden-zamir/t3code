@@ -269,6 +269,7 @@ import * as CursorUsageAccounts from "@t3tools/provider-cursor/server/CursorUsag
 import * as UsageService from "./usage/UsageService.ts";
 import * as AbandonedTerminalDrafts from "./fork/AbandonedTerminalDrafts.ts";
 import * as TerminalThreadMove from "./fork/TerminalThreadMove.ts";
+import * as Accounts from "./fork/accounts/Accounts.ts";
 import * as ForkChangelog from "./fork/ForkChangelog.ts";
 import * as ForkPreviewServerGroups from "./fork/PreviewServerGroups.ts";
 import * as ForkUpdates from "./fork/ForkUpdates.ts";
@@ -971,9 +972,8 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   WebPush.layerWorker.pipe(Layer.provideMerge(WebPush.layer)),
   // Fork: native push to the fork Android APK, through FCM.
   NativePush.layerWorker.pipe(Layer.provideMerge(NativePush.layer)),
-  // Fork: closes the shells of terminal thread drafts that their client left.
+  Accounts.layer,
   AbandonedTerminalDrafts.layer,
-  // Fork: a drawer terminal becomes a terminal thread (`terminal.moveToThread`).
   TerminalThreadMove.layer,
   // Fork: a thread whose worktree folder is gone moves to a new one (`thread.recreateWorktree`).
   ForkWorktreeRecreate.layer.pipe(Layer.provide(WorktreeMcpService.layer)),
