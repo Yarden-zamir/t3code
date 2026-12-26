@@ -30,22 +30,27 @@ fi
 export PATH="$PATH:/opt/homebrew/bin"
 
 # kitshn shows this file as the reason.
-tell_kitshn() { [[ -z "${KITSHN_WHY:-}" ]] || echo "$1" >"$KITSHN_WHY"; }
+tell_kitshn() { [[ -z "${KITSHN_WHY:-}" ]] || echo "$1" >"$KITSHN_WHY" || :; }
 unfit() {
   echo "Not on this Mac: $1." >&2
   tell_kitshn "$1"
   exit 75
 }
 # A second build has other contents under the same names, so it must not replace the files of a
-# finished one. GitHub answers 302 for a file of a release and 404 without it. No answer: build.
-if curl -fsI --retry 2 --max-time 20 -o /dev/null \
-  "https://github.com/Yarden-zamir/t3code/releases/download/$tag/nightly-mac.yml"; then
-  echo "::notice::Nothing to do: the release has its Mac app already."
-  # In kitshn, 0 fails because the files are missing, and 75 starts the fallback. 1 only ends the run.
-  [[ -n "${KITSHN_TAG:-}" ]] || exit 0
-  tell_kitshn "nothing to do, the release has its Mac app already"
-  exit 1
-fi
+# finished one. GitHub answers 302 for a file of a release and 404 without it.
+manifest="$(curl -sI --retry 5 --max-time 20 -o /dev/null -w '%{http_code}' \
+  "https://github.com/Yarden-zamir/t3code/releases/download/$tag/nightly-mac.yml" || :)"
+case "$manifest" in
+  404) ;;
+  200 | 302)
+    echo "::notice::Nothing to do: the release has its Mac app already."
+    # In kitshn, 0 fails because the files are missing, and 75 starts the fallback. 1 only ends the run.
+    [[ -n "${KITSHN_TAG:-}" ]] || exit 0
+    tell_kitshn "nothing to do, the release has its Mac app already"
+    exit 1
+    ;;
+  *) unfit "GitHub does not say whether the release has its Mac app" ;;
+esac
 # This test tag proves the fallback: no Mac of the owner takes it. Only kitshn sets KITSHN_TAG.
 [[ -z "${KITSHN_TAG:-}" || "$tag" != *-github ]] || unfit "the tag asks for GitHub"
 [[ "$(uname -sm)" == "Darwin arm64" ]] || unfit "it has no Apple silicon"
