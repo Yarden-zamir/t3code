@@ -79,6 +79,7 @@ import {
 } from "../mcp/mcpEnvironmentReferences.ts";
 import { readLoginShellVariables } from "../os-jank.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { idleServerScanIsMoot } from "../fork/idleServerScan.ts";
 import * as KitshnConnection from "../fork/kitshn/KitshnConnection.ts";
 import { withKitshnFlag } from "../fork/kitshn/kitshnTurnFlag.ts";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
@@ -2219,7 +2220,9 @@ export const layerWithOptions = (
             hasPendingRuntimeWork && probedRuntime.backgroundTasksEndWithProcess === true;
           // Closing a session stops its agent scope and descendant tracker, which would kill a
           // dev server the agent started while its thread is still active.
-          const hasListeningAgentServer = runtimeProcessBound
+          const now = yield* Clock.currentTimeMillis;
+          const moot = yield* idleServerScanIsMoot(entry, hasPendingRuntimeWork, now, maxIdlePinMs);
+          const hasListeningAgentServer = moot
             ? false
             : yield* hasListeningAgentServerFor(entry.attachedThreadIds);
           const holdsSkillHooks =
@@ -2240,7 +2243,6 @@ export const layerWithOptions = (
               ),
             );
           if (hasPendingWork) {
-            const now = yield* Clock.currentTimeMillis;
             const pinnedSinceMs = entry.pinnedSinceMs ?? now;
             // Closing the process would kill work that ends with it, so only cap pins it would survive.
             const processBound = runtimeProcessBound || hasListeningAgentServer || holdsSkillHooks;
