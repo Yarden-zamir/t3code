@@ -1,7 +1,8 @@
 name: Fork Release
 
-# Builds the desktop apps and the headless server archives from fork main and
-# publishes a nightly-channel release. The desktop apps update from it with
+# Builds the Windows and Linux apps and the headless server archives from fork main and
+# publishes a nightly-channel release. The tag of the release starts the build of the Mac
+# app, see kitshn.recipe.ts. The desktop apps update from the release with
 # electron-updater. Servers update from it with the upstream boot-service
 # updater (`t3 update`, "Update everything"), which reads the server archives
 # t3-<version>-linux-<arch>.tar.gz and SHA256SUMS. SHA256SUMS is uploaded
@@ -161,8 +162,7 @@ jobs:
           retention-days: 1
 
   # The jobs desktop and linux share their steps through the anchor platform-steps.
-  # Each platform publishes its own files, so the Mac release does not wait
-  # for the slower Windows build, and a Windows failure does not stop it.
+  # Each platform publishes its own files, so a Windows failure stops no other platform.
   desktop:
     name: Desktop ${{ matrix.label }}
     needs: [prepare]
@@ -175,14 +175,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - label: macOS arm64
-            # macos-26 runners were often all busy, so this job got no runner. The macos-15
-            # image has Xcode 26, which builds the Apple Speech helper (step "Select Xcode 26").
-            runner: macos-15
-            platform: mac
-            target: dmg
-            arch: arm64
-            rust_target: aarch64-apple-darwin
           - label: Windows x64
             runner: windows-2025
             platform: win
@@ -197,9 +189,9 @@ jobs:
             /*
             !/.repos/
           sparse-checkout-cone-mode: false
-      # macOS and Linux arm64 save their own store. Linux x64 only restores the store
-      # of Fork CI (see prepare). Upstream runs setup-ci-deps on Linux and macOS
-      # only, so Windows keeps setup-vp with no cache.
+      # Linux arm64 saves its own store. Linux x64 only restores the store of Fork CI
+      # (see prepare). Upstream runs setup-ci-deps on Linux and macOS only, so Windows
+      # keeps setup-vp with no cache.
       - if: matrix.platform != 'win'
         uses: ./.github/actions/setup-ci-deps
         with:
@@ -305,64 +297,17 @@ jobs:
         shell: bash
         run: cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target "${{ matrix.rust_target }}"
 
-      # The default Xcode of macos-15 is 16. Limit: the step fails when the image drops Xcode 26.
-      # Then move the job back to macos-26.
-      - name: Select Xcode 26
-        if: matrix.platform == 'mac'
-        run: |
-          set -euo pipefail
-          xcode="$(find /Applications -maxdepth 1 -name "Xcode_26*.app" | sort -V | tail -n 1)"
-          [[ -n "$xcode" ]] || { echo "The runner image has no Xcode 26." >&2; exit 1; }
-          sudo xcode-select -s "$xcode"
-          xcodebuild -version
-
-      # electron-builder only signs with a trusted identity. The self-made
-      # certificate is its own root, so trust it on the runner for code signing.
-      - name: Trust fork signing certificate
-        if: matrix.platform == 'mac'
-        env:
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          if [[ -z "$CSC_LINK" || -z "$CSC_KEY_PASSWORD" ]]; then
-            echo "CSC_LINK and CSC_KEY_PASSWORD are required. Squirrel.Mac rejects updates with another signature." >&2
-            exit 1
-          fi
-          printf '%s' "$CSC_LINK" | base64 --decode > "$RUNNER_TEMP/fork.p12"
-          /usr/bin/openssl pkcs12 -in "$RUNNER_TEMP/fork.p12" -nokeys -clcerts -passin env:CSC_KEY_PASSWORD -out "$RUNNER_TEMP/fork.pem"
-          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/fork.pem"
-          rm -f "$RUNNER_TEMP/fork.p12"
-
       - name: Build desktop artifact
         shell: bash
         env:
           T3CODE_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
-          T3CODE_DESKTOP_MAC_SELF_SIGNED: "true"
           T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: "true"
           T3CODE_DESKTOP_REUSE_LINUX_CAPTURE_HELPERS: ${{ steps.capture_helper_cache.outputs.cache-hit == 'true' }}
-          CSC_LINK: ${{ matrix.platform == 'mac' && secrets.CSC_LINK || '' }}
-          CSC_KEY_PASSWORD: ${{ matrix.platform == 'mac' && secrets.CSC_KEY_PASSWORD || '' }}
         run: |
           set -euo pipefail
-          args=(--platform "${{ matrix.platform }}" --target "${{ matrix.target }}" --arch "${{ matrix.arch }}"
-            --build-version "${{ needs.prepare.outputs.version }}" --skip-build --verbose)
-          # Windows stays unsigned. No Apple API key is set, so macOS is not notarized.
-          if [[ "${{ matrix.platform }}" == "mac" ]]; then
-            args+=(--signed)
-          fi
-          vp run dist:desktop:artifact "${args[@]}"
-
-      - name: Verify macOS signature
-        if: matrix.platform == 'mac'
-        run: |
-          set -euo pipefail
-          # The build script keeps only the dmg and zip, so check the app inside the zip.
-          ditto -x -k release/*-arm64.zip "$RUNNER_TEMP/verify"
-          app="$(ls -d "$RUNNER_TEMP"/verify/*.app)"
-          codesign -dvv "$app" 2>&1 | tee "$RUNNER_TEMP/codesign.txt"
-          codesign --verify --deep --strict --verbose=2 "$app"
-          grep -q "Yarden Zamir T3 Fork" "$RUNNER_TEMP/codesign.txt"
+          # The Windows app stays unsigned.
+          vp run dist:desktop:artifact --platform "${{ matrix.platform }}" --target "${{ matrix.target }}" \
+            --arch "${{ matrix.arch }}" --build-version "${{ needs.prepare.outputs.version }}" --skip-build --verbose
 
       # The headless server: upstream's self-contained CLI archive with the `t3`
       # single-executable, the web client and the native packages. It needs no
@@ -395,25 +340,24 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           mkdir -p release-publish
-          for file in release/*.dmg release/*.zip release/*.exe release/*.AppImage release/*.blockmap release/*.yml release-cli/*; do
+          for file in release/*.exe release/*.AppImage release/*.blockmap release/*.yml release-cli/*; do
             [[ "$file" == */builder-debug.yml ]] && continue
             cp "$file" release-publish/
           done
           ls -la release-publish
 
       # The first platform to finish creates the release, the others add their files.
-      # Each platform has its own updater manifest: nightly-mac.yml, nightly.yml
-      # (Windows), nightly-linux.yml (x64) and nightly-linux-arm64.yml.
-      # The release creates a tag. GITHUB_TOKEN cannot create a tag on a commit
-      # whose workflow files differ from main, which happens when main moved
-      # during the run. FORK_SYNC_TOKEN has the workflow scope.
+      # The tag starts the Mac build. GitHub makes it when the release goes from draft to
+      # published, so the release always exists before it. Never push the tag by itself.
       - name: Publish to the release
         if: github.ref == 'refs/heads/main'
         shell: bash
         env:
+          # GITHUB_TOKEN cannot create a tag on a commit whose workflow files differ from main,
+          # which happens when main moved during the run. FORK_SYNC_TOKEN has the workflow scope.
           GH_TOKEN: ${{ secrets.FORK_SYNC_TOKEN || github.token }}
           NOTES: ${{ needs.prepare.outputs.notes }}
-          MANIFEST: ${{ matrix.platform == 'mac' && 'nightly-mac.yml' || matrix.platform == 'win' && 'nightly.yml' || matrix.arch == 'arm64' && 'nightly-linux-arm64.yml' || 'nightly-linux.yml' }}
+          MANIFEST: ${{ matrix.platform == 'win' && 'nightly.yml' || matrix.arch == 'arm64' && 'nightly-linux-arm64.yml' || 'nightly-linux.yml' }}
         run: |
           set -euo pipefail
           test -s "release-publish/$MANIFEST"
@@ -461,7 +405,7 @@ jobs:
           retention-days: 1
 
   # The Linux rows also build the server archives. They are a job of their own,
-  # so the checksums and the server updates never wait for a starved macOS job.
+  # so the checksums and the server updates never wait for the slower Windows build.
   linux:
     name: Desktop ${{ matrix.label }}
     needs: [prepare]
