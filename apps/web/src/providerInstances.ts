@@ -26,10 +26,9 @@ import {
 export { normalizeProviderAccentColor, resolveProviderInstanceInitials };
 
 /** Fork: the accounts of a group are one entry, so they need no badge among each other. */
-export const shouldShowInstanceBadge = (
-  entry: ProviderInstanceEntry,
-  entries: ReadonlyArray<ProviderInstanceEntry>,
-) => shouldShowBadge(entry, onePerGroup(entries, [entry.instanceId]));
+type BadgeEntry = Parameters<typeof shouldShowBadge>[0] & Pick<ProviderInstanceEntry, "instanceId">;
+export const shouldShowInstanceBadge = (entry: BadgeEntry, entries: Iterable<BadgeEntry>) =>
+  shouldShowBadge(entry, onePerGroup([...entries], [entry.instanceId]));
 export { withOneEntryPerGroup } from "./lib/accountGroups";
 
 /** Placeholder for untargetable drafts. Never persist or dispatch it; disable send until replaced. */
