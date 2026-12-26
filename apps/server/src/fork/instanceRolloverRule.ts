@@ -12,8 +12,7 @@ import type {
   OrchestrationV2Run,
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
-import type { ServerProvider } from "@t3tools/contracts/server";
-import { hasRoom } from "@t3tools/shared/forkAccounts";
+import type { AccountFit } from "@t3tools/shared/forkAccounts";
 import { latestRootProviderFailure, runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import * as DateTime from "effect/DateTime";
 
@@ -111,13 +110,11 @@ export function watchedUntil(
  * instance whose last answer to this thread was a refusal stays out until its reset.
  */
 export function switchTarget(input: {
-  /** The instance ids of the group, in the order of preference. */
-  readonly group: ReadonlyArray<ProviderInstanceId>;
+  /** The accounts of the group, in its order, for the model and options that the thread has. */
+  readonly fits: ReadonlyArray<AccountFit>;
   readonly run: OrchestrationV2Run;
   readonly runs: ReadonlyArray<OrchestrationV2Run>;
   readonly refusals: ReadonlyMap<RunId, Refusal>;
-  readonly providers: ReadonlyArray<ServerProvider>;
-  readonly isEnabled: (instanceId: ProviderInstanceId) => boolean;
   readonly now: number;
 }): ProviderInstanceId | undefined {
   const { now, refusals } = input;
@@ -131,19 +128,14 @@ export function switchTarget(input: {
       answered.set(run.providerInstanceId, run);
     }
   }
-  return input.group.find((instanceId) => {
+  return input.fits.find(({ instanceId, hasRoom }) => {
     const last = answered.get(instanceId);
     return (
+      hasRoom &&
       instanceId !== input.run.providerInstanceId &&
-      input.isEnabled(instanceId) &&
-      (last === undefined || (refusals.get(last.id)?.until ?? 0) <= now) &&
-      hasRoom(
-        input.providers.find((provider) => provider.instanceId === instanceId),
-        model,
-        now,
-      )
+      (last === undefined || (refusals.get(last.id)?.until ?? 0) <= now)
     );
-  });
+  })?.instanceId;
 }
 
 /** The runs that resumed `run`. A restart cancels one as `unsent` before the provider got it. */

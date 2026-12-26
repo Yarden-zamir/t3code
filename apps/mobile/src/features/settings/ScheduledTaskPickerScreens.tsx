@@ -1,3 +1,4 @@
+import { pickerConfig } from "@t3tools/client-runtime/fork/accountPicker";
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { LegendList } from "@legendapp/list/react-native";
@@ -43,9 +44,10 @@ function MissingTaskDraft() {
 export function ScheduledTaskModelPickerRouteScreen() {
   const navigation = useNavigation();
   const { editor, setEditor } = useScheduledTaskEditor();
-  const config = useEnvironmentServerConfig(editor?.environmentId ?? null);
+  const serverConfig = useEnvironmentServerConfig(editor?.environmentId ?? null);
   const selectedModel = editor?.draft.modelSelection ?? null;
   const projectId = editor?.draft.projectId ?? null;
+  const config = pickerConfig(serverConfig, { projectId });
   const models = useMemo(
     () => buildModelOptions(config, selectedModel, undefined, projectId),
     [config, selectedModel, projectId],

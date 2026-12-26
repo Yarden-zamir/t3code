@@ -13,6 +13,7 @@ import {
   ProviderInstanceId,
 } from "@t3tools/contracts/providerInstance";
 import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+import { type ServerSettings, ServerSettingsError } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -126,35 +127,56 @@ const updateHandler = McpToolAccess.writesEnvironment((input: Input, check) =>
         });
       const icon = yield* resolveIcon(input);
       const settings = yield* Settings.ServerSettingsService;
-      const current = yield* settings.getSettings.pipe(
-        Effect.mapError(() => invalid("The settings could not be read.")),
-      );
-      // A built-in instance has no settings entry until something changes it.
-      const driver = Object.hasOwn(current.providerInstances, input.instanceId)
-        ? current.providerInstances[input.instanceId]!.driver
-        : (yield* (yield* ProviderRegistry.ProviderRegistry).getProviders).find(
-            // Not an added one that was just removed, which would come back.
-            ({ instanceId, driver }) =>
-              instanceId === input.instanceId && defaultInstanceIdForDriver(driver) === instanceId,
-          )?.driver;
-      if (driver === undefined)
-        return yield* invalid(`No provider instance has the id ${input.instanceId}.`);
-      const instance = yield* decodeConfig(
-        withFields(current.providerInstances[input.instanceId] ?? { driver }, {
-          displayName: input.displayName,
-          accentColor: input.accentColor,
-          customIcon: icon,
-        }),
-      ).pipe(Effect.mapError((issue) => invalid(issue.message)));
+      const providers = yield* (yield* ProviderRegistry.ProviderRegistry).getProviders;
+      let instance: ProviderInstanceConfig | undefined;
+      let refused: OrchestratorMcpFailure | undefined;
+      // One step on the stored settings: an account removed since the call must not come back.
+      const change = Effect.fnUntraced(function* (stored: ServerSettings) {
+        const { providerInstances } = stored;
+        // A built-in instance has no settings entry until something changes it.
+        const entry = Object.hasOwn(providerInstances, input.instanceId)
+          ? providerInstances[input.instanceId]
+          : providers
+              .filter(
+                ({ instanceId, driver }) =>
+                  instanceId === input.instanceId &&
+                  defaultInstanceIdForDriver(driver) === instanceId,
+              )
+              .map(({ driver }): ProviderInstanceConfig => ({ driver }))[0];
+        if (entry === undefined)
+          return yield* invalid(`No provider instance has the id ${input.instanceId}.`);
+        instance = yield* decodeConfig(
+          withFields(entry, {
+            displayName: input.displayName,
+            accentColor: input.accentColor,
+            customIcon: icon,
+          }),
+        ).pipe(Effect.mapError((issue) => invalid(issue.message)));
+        return {
+          ...stored,
+          providerInstances: { ...providerInstances, [input.instanceId]: instance },
+        };
+      });
       // Name, color and icon are presentation, so the registry keeps the instance running.
       yield* settings
-        .updateProviderInstance({ operation: "upsert", instanceId: input.instanceId, instance })
-        .pipe(Effect.mapError(() => invalid("The settings could not be saved.")));
+        .updateWith((stored) =>
+          change(stored).pipe(
+            Effect.mapError((error) => {
+              refused = error;
+              return new ServerSettingsError({
+                settingsPath: "",
+                operation: "normalize",
+                cause: error,
+              });
+            }),
+          ),
+        )
+        .pipe(Effect.mapError(() => refused ?? invalid("The settings could not be saved.")));
       return {
         instanceId: input.instanceId,
-        displayName: instance.displayName ?? null,
-        accentColor: instance.accentColor ?? null,
-        icon: instance.customIcon?.kind ?? null,
+        displayName: instance?.displayName ?? null,
+        accentColor: instance?.accentColor ?? null,
+        icon: instance?.customIcon?.kind ?? null,
       };
     });
     return yield* scope.thread === undefined

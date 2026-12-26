@@ -13,7 +13,7 @@ import {
   defaultModelSelectionsAreMixed,
   getCustomModelOptionsByInstance,
 } from "../../modelSelection";
-import { providerInstanceEntriesFor } from "../../providerInstances";
+import { useAccountGroupEntries } from "../../hooks/useAccountGroupEntries";
 import {
   useEnvironmentProvidersIgnoringCheckedAt,
   useEnvironments,
@@ -72,7 +72,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
       ? providersByEnvironment.get(representative.environmentId)
       : undefined) ?? EMPTY_SERVER_PROVIDERS,
   );
-  const entries = providerInstanceEntriesFor(providers, settings, target?.projectId ?? null);
+  const entries = useAccountGroupEntries(providers, settings, target?.projectId ?? null);
   const presentation = resolveDefaultModelSettingsPresentation(
     {
       entries,

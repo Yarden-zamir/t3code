@@ -23,6 +23,7 @@ import {
 
 import * as DateTime from "effect/DateTime";
 
+import { startingProvider } from "./forkAccounts.ts";
 import { isLocalLoopbackHost, isWildcardHost } from "./hostClassification.ts";
 
 const MINUTE = 60_000;
@@ -165,11 +166,9 @@ export function resolveNewThreadModelSelection(input: {
   const selection = input.explicitSelection ?? input.defaultSelection;
   const unchanged = { selection, fallback: null };
   if (input.explicitSelection || !selection || !input.fallbackSelection) return unchanged;
-  const provider = input.providers.find((entry) => entry.instanceId === selection.instanceId);
+  const provider = startingProvider(input, selection);
   const window = exhaustedUsageWindow(provider, input.now, selection.model);
-  const fallback = input.providers.find(
-    (entry) => entry.instanceId === input.fallbackSelection?.instanceId,
-  );
+  const fallback = startingProvider(input, input.fallbackSelection);
   if (
     !provider ||
     !window ||

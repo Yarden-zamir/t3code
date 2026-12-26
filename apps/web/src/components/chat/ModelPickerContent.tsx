@@ -40,7 +40,6 @@ import {
   parseModelPickerModelKey,
 } from "./modelPickerKeys";
 import { rankModelPickerSearch } from "@t3tools/client-runtime/model-search";
-import type { ProviderInstanceCustomIcon } from "@t3tools/contracts/projectIcon";
 import {
   Combobox,
   ComboboxEmpty,
@@ -74,6 +73,7 @@ import {
   isProviderInstancePickerVisible,
   resolveProviderInstanceInitials,
   shouldShowInstanceBadge,
+  withOneEntryPerGroup,
   type ProviderInstanceEntry,
 } from "../../providerInstances";
 import { providerModelKey, sortProviderModelItems } from "@t3tools/client-runtime/model-ordering";
@@ -91,7 +91,7 @@ type ModelPickerItem = {
   instanceAccentColor?: string | undefined;
   acpRegistryAgentId?: string | undefined;
   acpRegistryIconUrl?: string | undefined;
-  customIcon?: ProviderInstanceCustomIcon | null | undefined;
+  customIcon?: ProviderInstanceEntry["customIcon"];
   continuationGroupKey?: string | undefined;
   isLegacy?: boolean | undefined;
   notice?: string;
@@ -393,7 +393,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     onToggleModel,
     onRequestClose,
     onOpenProviderSetup,
-  } = props;
+  } = withOneEntryPerGroup(props);
   const [searchQuery, setSearchQuery] = useState("");
   const modelListRef = useRef<LegendListRef | null>(null);
   const pickerContentRef = useRef<HTMLDivElement>(null);

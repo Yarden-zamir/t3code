@@ -96,7 +96,7 @@ import {
 
 import { useClientSettings, useEnvironmentSettings } from "../../hooks/useSettings";
 import { getCustomModelOptionsByInstance, selectsPlanAgent } from "../../modelSelection";
-import { providerInstanceEntriesFor } from "../../providerInstances";
+import { useAccountGroupEntries } from "../../hooks/useAccountGroupEntries";
 import { usePrimaryCloudLinkState } from "../../cloud/cloudLinkState";
 import { requestConfirmDialog } from "../../confirmDialog";
 import { webhookAddress } from "@t3tools/client-runtime/webhook-address";
@@ -200,6 +200,7 @@ import {
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { objectMenuEntriesProps } from "../../objectMenu";
 import { ObjectMenuEntryItems } from "../ObjectMenuEntryItems";
+import { ScheduledTaskProjectModelSwitch } from "./ScheduledTaskProjectModelSwitch";
 
 const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
 const WEEKDAY_SHORT = [
@@ -1798,11 +1799,7 @@ function ScheduledTaskEditorForm({
     selectedProject !== undefined &&
     automaticBaseRefs.data === null &&
     automaticBaseRefs.error === null;
-  const instanceEntries = providerInstanceEntriesFor(
-    providers,
-    settings,
-    selectedProject?.id ?? null,
-  );
+  const instanceEntries = useAccountGroupEntries(providers, settings, selectedProject?.id ?? null);
 
   const firstInstance = instanceEntries[0];
   const draftSelection = draft.modelSelection;
@@ -2241,26 +2238,12 @@ function ScheduledTaskEditorForm({
 
           <Field label={gt`Model`}>
             <div className="space-y-3">
-              <div className="flex items-center justify-between gap-4">
-                <div className="min-w-0 space-y-1">
-                  <Label htmlFor="scheduled-task-project-default-model">
-                    <T>Use project default model</T>
-                  </Label>
-                  <p className="text-sm text-muted-foreground">
-                    <T>
-                      Each run uses the project default model at that time. A run that posts into a
-                      thread keeps that thread's model.
-                    </T>
-                  </p>
-                </div>
-                <Switch
-                  id="scheduled-task-project-default-model"
-                  checked={draft.useProjectDefaultModel}
-                  onCheckedChange={(useProjectDefaultModel) =>
-                    setDraft((current) => ({ ...current, useProjectDefaultModel }))
-                  }
-                />
-              </div>
+              <ScheduledTaskProjectModelSwitch
+                checked={draft.useProjectDefaultModel}
+                onChange={(useProjectDefaultModel) =>
+                  setDraft((current) => ({ ...current, useProjectDefaultModel }))
+                }
+              />
               <div className="flex flex-wrap items-center gap-1.5">
                 <ProviderModelPicker
                   environmentId={environmentId}

@@ -748,3 +748,86 @@ describe("Fork spec: continue on another instance at a usage limit", () => {
     );
   });
 });
+
+describe("Fork spec: a group is chosen, and not one account", () => {
+  const full = (instanceId: typeof FIRST) =>
+    instanceSnapshot(instanceId, {
+      usageLimits: {
+        checkedAt: resetAt(0),
+        windows: [
+          {
+            id: "five_hour",
+            kind: "session",
+            label: "Session",
+            usedPercent: 100,
+            resetsAt: resetAt(5),
+          },
+        ],
+      },
+    });
+  const runsOn = (thread: ThreadRef, ...instances: ReadonlyArray<typeof FIRST>) =>
+    Story.projection(thread, (p) => {
+      assert.deepEqual(instancesOf(p), instances);
+      assert.equal(p.thread.providerInstanceId, instances.at(-1));
+      assert.deepEqual(p.thread.modelSelection, { instanceId: instances.at(-1)!, model: MODEL });
+    });
+  const turn = (thread: ThreadRef, provider: Ops) => [
+    ...Story.turnStarts(thread, undefined, { provider }),
+    Story.emit(Provider.turnCompleted(thread)),
+  ];
+
+  const moveTo = (thread: ThreadRef, instanceId: typeof FIRST) =>
+    Thread.switchProvider(thread, { ...model, instanceId });
+  const refused = (thread: ThreadRef, instanceId: typeof FIRST, reason: RegExp) => [
+    Story.when(moveTo(thread, instanceId)),
+    Story.rejected("OrchestratorDispatchError", reason),
+  ];
+
+  it.effect("starts on the first account with room, keeps it, and moves by a command", () => {
+    const { story, first, second, providersReport } = setup("account-group", {
+      rollover: { enabled: false },
+    });
+    const t1 = Thread.ref("group");
+    return story(
+      providersReport(full(FIRST)),
+      Story.when(Thread.create(t1)),
+      Story.when(Thread.send(t1, "hello")),
+      Story.turnStarts(t1, "hello", { provider: second }),
+      Story.when(moveTo(t1, FIRST)),
+      Story.rejected("OrchestratorProviderSelectionBusyError"),
+
+      // An old client still sends the first one, now and for later. The thread stays.
+      Story.when(Thread.queue(t1, "one", { modelSelection: model })),
+      Story.when(Thread.queue(t1, "two", { modelSelection: model })),
+      Story.emit(Provider.turnCompleted(t1)),
+      turn(t1, second),
+      turn(t1, second),
+      runsOn(t1, SECOND, SECOND, SECOND),
+
+      providersReport(instanceSnapshot(FIRST, { auth: { status: "unauthenticated" } })),
+      refused(t1, FIRST, /"first" is signed out\. Sign in/),
+      providersReport(instanceSnapshot(FIRST, { enabled: false })),
+      refused(t1, FIRST, /"first" is off\./),
+      providersReport(
+        instanceSnapshot(FIRST, {
+          models: [{ slug: "other", name: "other", isCustom: false, capabilities: null }],
+        }),
+      ),
+      refused(t1, FIRST, /does not offer the model/),
+      providersReport(instanceSnapshot(FIRST, { models: [] })),
+      refused(t1, FIRST, /still checking/),
+
+      // A full account is allowed on purpose, and the message of an old client follows the move.
+      providersReport(full(FIRST)),
+      Story.when(moveTo(t1, FIRST)),
+      Story.when(
+        Thread.send(t1, "over there", { modelSelection: { ...model, instanceId: SECOND } }),
+      ),
+      unloads(t1, second),
+      Story.call(first.resumeThread, { threadId: t1 }),
+      Story.succeed(first.resumeThread),
+      turn(t1, first),
+      runsOn(t1, SECOND, SECOND, SECOND, FIRST),
+    );
+  });
+});

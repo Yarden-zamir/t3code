@@ -25,6 +25,7 @@ import {
   MenuTrigger,
 } from "../ui/menu";
 import { Switch } from "../ui/switch";
+import { ComposerAccountRow } from "./ComposerAccountRow";
 import type { ComposerControlSize } from "./ComposerControl";
 import { ComposerPermissionsSection, type RuntimeModeOption } from "./ComposerFooterControls";
 import { composerFloatingLayerProps, focusCheckedPermission } from "./composerEventScope";
@@ -382,7 +383,7 @@ function EffortRows(props: { control: ColumnControl; traits: TraitsSelection; lo
   );
 }
 
-const OPTION_ROW = cn(COLUMN_ROW, "h-auto py-1");
+export const OPTION_ROW = cn(COLUMN_ROW, "h-auto py-1");
 
 /** An option's name over its current value. */
 function OptionRowText(props: { label: string; value: string }) {
@@ -588,6 +589,9 @@ export function ComposerEffortColumn(props: { traits: TraitsSelectionInput | nul
         onKeyDownCapture={moveBetweenRows}
       >
         {props.traits ? <EffortLevels traits={props.traits} /> : <NoEffortRow />}
+        {props.traits && !props.traits.onModelOptionsChange ? (
+          <ComposerAccountRow {...props.traits} />
+        ) : null}
       </div>
     </>
   );

@@ -101,6 +101,9 @@ import { ThreadWorktreeRestore } from "../workspace/restoreMissingWorktree.ts";
 import { checkOutput, outputRequestProblem } from "./runOutput.ts";
 import { routineSpan } from "@t3tools/shared/observability";
 import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThreads";
+import { isAccountOn, type OwnAccount } from "@t3tools/shared/forkAccounts";
+import { ownAccount } from "../fork/accounts/threadAccounts.ts";
+import { ThreadManagementTerminalThreadRefusedError } from "../fork/terminalThreadRefusedError.ts";
 
 /** The run without lost work of runs the wait is not for, which is only recorded on it. */
 function withOwnLostWork(
@@ -439,18 +442,6 @@ export class ThreadManagementProviderInstanceDisabledError extends Schema.Tagged
   }
 }
 
-/** Fork: see `ThreadManagementSendInput.refuseTerminalThread`. */
-export class ThreadManagementTerminalThreadRefusedError extends Schema.TaggedError<ThreadManagementTerminalThreadRefusedError>()(
-  "ThreadManagementTerminalThreadRefusedError",
-  {
-    threadId: ThreadId,
-  },
-) {
-  override get message(): string {
-    return `Thread ${this.threadId} is a terminal thread, and this message would be typed into its shell.`;
-  }
-}
-
 export class ThreadManagementBackgroundWaitError extends Schema.TaggedError<ThreadManagementBackgroundWaitError>()(
   "ThreadManagementBackgroundWaitError",
   {
@@ -625,6 +616,7 @@ export interface ThreadManagementServiceShape {
     readonly projectId: ProjectId;
     readonly commandId: CommandId;
     readonly instanceId: ProviderInstanceId;
+    readonly own?: OwnAccount;
   }) => Effect.Effect<void, ThreadManagementProviderInstanceDisabledError>;
   readonly isProviderInstanceEnabledForProject: (input: {
     readonly projectId: ProjectId;
@@ -812,7 +804,7 @@ const make = Effect.gen(function* () {
             : serverSettings.getSettings.pipe(
                 Effect.orDie,
                 Effect.flatMap((current) =>
-                  resolveProjectProviderInstanceEnabled(current, input.projectId, input.instanceId)
+                  isAccountOn(current, input.projectId, input.instanceId, input.own)
                     ? Effect.void
                     : new ThreadManagementProviderInstanceDisabledError({
                         projectId: input.projectId,
@@ -977,6 +969,7 @@ const make = Effect.gen(function* () {
               projectId: projection.thread.projectId,
               commandId: command.commandId,
               instanceId: (command.modelSelection ?? projection.thread.modelSelection).instanceId,
+              own: ownAccount(projection.thread),
             }),
           ),
         );

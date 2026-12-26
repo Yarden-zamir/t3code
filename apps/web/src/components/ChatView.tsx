@@ -288,7 +288,6 @@ import {
 import { useThreadPopoutStore } from "~/threadPopoutStore";
 import {
   NO_PROVIDER_MODEL_SELECTION,
-  providerInstanceEntriesFor,
   resolveProjectDefaultProviderModelSelection,
   shouldShowInstanceBadge,
 } from "../providerInstances";
@@ -520,6 +519,7 @@ import {
   ForkTerminalModeToggle,
 } from "./chat/ForkDraftTerminalComposer";
 import { withoutTerminalProvider } from "../lib/forkTerminalProviders";
+import { useAccountGroupEntries } from "../hooks/useAccountGroupEntries";
 import { setDraftTerminalMode, useDraftTerminalShell } from "../forkDraftTerminalStore";
 import { useTerminalModeAvailable } from "../hooks/useForkTerminalThreads";
 
@@ -1689,10 +1689,11 @@ export default function ChatView(props: ChatViewProps) {
     automaticEnvironment,
     autoUpdateEnvironments,
   });
-  const providerInstanceEntries = providerInstanceEntriesFor(
+  const providerInstanceEntries = useAccountGroupEntries(
     providerStatuses,
     settings,
     activeProject?.id ?? null,
+    (threadHasStarted(activeThread) && activeThread?.modelSelection.instanceId) || null,
   );
   const activeThreadModelInstanceId = activeThread?.modelSelection.instanceId;
   const { selectedProviderEntry, requestedDriverKind } = resolveComposerProviderSelection({
@@ -2212,16 +2213,11 @@ export default function ChatView(props: ChatViewProps) {
           providerSubagentModels,
           reportedModelSelection,
         );
-  // Fork: a draft in Terminal mode shows a shell in place of the prompt
-  // (`ForkDraftTerminalComposer`); its shell runs in the workspace that the draft picks.
+  // Fork: a draft in Terminal mode shows a shell, in the workspace that the draft picks.
   const forkTerminalModeAvailable = useTerminalModeAvailable(draftThread?.environmentId ?? null);
-  // Availability only offers the toggle: a draft that is in Terminal mode keeps its shell while a
-  // reconnect briefly reads the grants as missing.
+  // Only the toggle needs this: a Terminal draft keeps its shell while a reconnect reads no grants.
   const forkDraftTerminal =
-    draftId !== null &&
-    draftThread !== null &&
-    draftThread !== undefined &&
-    forkDraftTerminalShell !== undefined
+    draftId !== null && draftThread && forkDraftTerminalShell !== undefined
       ? { draftId, draft: draftThread, shell: forkDraftTerminalShell }
       : null;
   // Fork: a terminal draft keeps its workspace controls after a worktree setup card appears,

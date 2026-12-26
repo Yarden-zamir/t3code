@@ -20,9 +20,11 @@ export const ACCOUNTS_COPY = {
     "When an account is full, its threads can go on with another one of its group.",
   ),
   groups: msg("Groups"),
-  groupsDescription: msg("The accounts of a group replace each other, in this order."),
+  groupsDescription: msg(
+    "You choose a group for a thread. The thread starts on its first account that has room.",
+  ),
   groupsDescriptionOff: msg(
-    "The switch above is off: a thread stays on its account and waits when it is full.",
+    "You choose a group for a thread. The thread starts on its first account that has room, and stays there: the switch above is off.",
   ),
   ungrouped: msg("Not in a group"),
   ungroupedDescription: msg("A thread on one of these waits when its account is full."),

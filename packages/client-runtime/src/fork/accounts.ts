@@ -3,13 +3,13 @@
  * for each account with its state and one hint, and what a person can do there.
  */
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ExecutionEnvironmentPlatformOs } from "@t3tools/contracts/environment";
 import {
   type AccountEdit,
   type AccountSharing,
   type InstanceRolloverGroupId,
   instanceRolloverGroups,
 } from "@t3tools/contracts/forkInstanceRollover";
-import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
   defaultInstanceIdForDriver,
@@ -20,9 +20,10 @@ import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type { ServerSettings } from "@t3tools/contracts/settings";
 import {
+  accountFits,
   type AccountState,
   accountState,
-  hasRoom,
+  startingFit,
   ungroupedAccounts,
 } from "@t3tools/shared/forkAccounts";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
@@ -36,13 +37,18 @@ import {
   createEnvironmentRpcCommand,
   createEnvironmentRpcQueryAtomFamily,
 } from "../state/runtime.ts";
+import { accountNameOf, accountStatus } from "./accountPicker.ts";
 import { ACCOUNTS_COPY as COPY } from "./accountsCopy.ts";
 
 type Text = string | Msg;
 const CLAUDE = ProviderDriverKind.make("claudeAgent");
 type AccountSettings = Pick<
   ServerSettings,
-  "instanceRollover" | "providerInstances" | "defaultModelSelection" | "fallbackModelSelection"
+  | "instanceRollover"
+  | "providerInstances"
+  | "projectSettingsOverrides"
+  | "defaultModelSelection"
+  | "fallbackModelSelection"
 >;
 
 /** The switch for several machines: null while they differ. */
@@ -60,7 +66,7 @@ type Start = Pick<ModelSelection, "instanceId" | "model">;
  * default model on the machine. A project can have a default of its own.
  */
 export const newThreadStart = (input: {
-  readonly settings: AccountSettings;
+  readonly settings: ServerSettings;
   readonly providers: ReadonlyArray<ServerProvider>;
   readonly lastUsed: Start | null;
   readonly now: number;
@@ -71,6 +77,7 @@ export const newThreadStart = (input: {
         defaultSelection: input.settings.defaultModelSelection,
         fallbackSelection: input.settings.fallbackModelSelection ?? null,
         providers: input.providers,
+        settings: input.settings,
         now: input.now,
       }).selection;
 
@@ -167,29 +174,6 @@ function sharingProblem(
     : undefined;
 }
 
-const status = (state: AccountState, timeOf: (iso: string) => string): Text => {
-  switch (state.kind) {
-    case "ready":
-      return msg({ context: "an account that can take a thread" })`Ready`;
-    case "full":
-      return state.until === undefined
-        ? msg({ context: "an account that reached its limit" })`Full`
-        : msg`Full until ${{ time: timeOf(state.until) }}`;
-    case "signed-out":
-      return msg("Signed out");
-    case "unknown-sign-in":
-      return msg("Sign-in not known");
-    case "checking":
-      return msg("Checking…");
-    case "not-installed":
-      return msg("Not installed");
-    case "unavailable":
-      return msg("Not available");
-    case "off":
-      return msg({ context: "an account that is turned off" })`Off`;
-  }
-};
-
 const TONES: Readonly<Record<AccountState["kind"], AccountTone>> = {
   ready: "ready",
   full: "waiting",
@@ -209,25 +193,16 @@ export function accountsView(input: {
   readonly start: Start | null;
   readonly now: number;
   readonly timeOf: (iso: string) => string;
+  /** The system of the machine. Windows shares no folders. */
+  readonly os: ExecutionEnvironmentPlatformOs;
 }): AccountsView {
-  const { settings, providers, sharing, start, now, timeOf } = input;
+  const { settings, providers, sharing, start, now, timeOf, os } = input;
   const switching = settings.instanceRollover.enabled;
   const stored = instanceRolloverGroups(settings);
   const providerOf = (instanceId: ProviderInstanceId) =>
     providers.find((provider) => provider.instanceId === instanceId);
   const nameOf = (instanceId: ProviderInstanceId, driver: ProviderDriverKind) =>
-    providerOf(instanceId)?.displayName ??
-    settings.providerInstances[instanceId]?.displayName ??
-    PROVIDER_DISPLAY_NAMES[driver] ??
-    driver;
-  // The limits of the model count for the account that new threads start on.
-  const stateOf = (instanceId: ProviderInstanceId) =>
-    accountState(
-      providerOf(instanceId),
-      now,
-      instanceId === start?.instanceId ? start.model : null,
-    );
-
+    accountNameOf(input, instanceId, driver);
   const row = (
     instanceId: ProviderInstanceId,
     driver: ProviderDriverKind,
@@ -235,41 +210,45 @@ export function accountsView(input: {
     group: InstanceRolloverGroupId | null,
   ): AccountRow => {
     const provider = providerOf(instanceId);
-    const state = stateOf(instanceId);
     const position = members.indexOf(instanceId);
-    // Where the threads of a full account go, by the rule and in the order of the switch.
-    const takesOver =
-      switching &&
-      start !== null &&
-      members.includes(start.instanceId) &&
-      stateOf(start.instanceId).kind === "full"
-        ? members.find(
-            (member) =>
-              member !== start.instanceId && hasRoom(providerOf(member), start.model, now),
-          )
-        : undefined;
+    // The limits of the model count in the group that new threads start in.
+    const model = start !== null && members.includes(start.instanceId) ? start.model : null;
+    const state = accountState(provider, now, model);
+    const fits =
+      group === null
+        ? []
+        : accountFits(
+            {
+              settings,
+              providers,
+              projectId: null,
+              cwd: null,
+              selection: model === null ? null : start,
+              now,
+            },
+            members,
+          );
+    const starts = instanceId === (fits.length === 0 ? start : startingFit(fits))?.instanceId;
     const problem =
       state.kind === "ready"
         ? sharingProblem(sharing.find((entry) => entry.instanceId === instanceId))
         : undefined;
     const hint = (): Text => {
-      const starts = instanceId === start?.instanceId;
       switch (state.kind) {
         case "ready":
           if (starts) return msg("New threads start here now");
-          if (takesOver === instanceId && start !== null)
-            return msg`Takes new threads while ${{ account: nameOf(start.instanceId, driver) }} is full`;
           if (problem !== undefined) return problem.hint;
-          return switching && members.length > 1
+          if (members.length < 2) return msg("Used when you choose it for a thread");
+          return switching
             ? msg("Takes over when another account is full")
-            : msg("Used when you choose it for a thread");
+            : msg("Takes new threads when the accounts before it are full");
         case "full":
-          if (starts && takesOver === undefined) return msg("New threads start here and wait");
+          if (starts) return msg("New threads start here and wait");
           return (
             LIMIT_HINTS[state.windowId] ??
-            (starts
-              ? msg`Its limit for ${{ model: start.model }} is used up`
-              : msg("Its limit is used up"))
+            (model === null
+              ? msg("Its limit is used up")
+              : msg`Its limit for ${{ model }} is used up`)
           );
         case "signed-out":
           return starts
@@ -305,7 +284,7 @@ export function accountsView(input: {
       email: state.kind === "signed-out" ? undefined : provider?.auth.email?.trim() || undefined,
       state,
       tone: problem === undefined ? TONES[state.kind] : "attention",
-      status: problem?.status ?? status(state, timeOf),
+      status: problem?.status ?? accountStatus(state, timeOf),
       hint: hint(),
       button:
         state.kind === "signed-out" && canAuthenticate
@@ -335,7 +314,7 @@ export function accountsView(input: {
           instanceId,
         }),
         // In every state: it is also the way back for an account that did not start again.
-        ...action(position > 0 && driver === CLAUDE, "share", COPY.shareAgain),
+        ...action(position > 0 && driver === CLAUDE && os !== "windows", "share", COPY.shareAgain),
         ...action(true, "rename", msg("Rename…")),
         ...action(true, "settings", msg("Open its settings")),
         ...action(

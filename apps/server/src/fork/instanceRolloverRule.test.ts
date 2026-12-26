@@ -6,6 +6,9 @@ import type {
 } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { accountFits } from "@t3tools/shared/forkAccounts";
 import * as DateTime from "effect/DateTime";
 
 import {
@@ -121,13 +124,32 @@ const target = (input: {
 }) =>
   switchTarget({
     ...history(input.runs ?? [REFUSED]),
-    group: [FIRST, SECOND, THIRD],
-    providers: [
-      instanceSnapshot(FIRST),
-      instanceSnapshot(SECOND, input.second),
-      instanceSnapshot(THIRD, input.third),
-    ],
-    isEnabled: (instanceId) => !(input.disabled ?? []).includes(instanceId),
+    fits: accountFits(
+      {
+        settings: {
+          ...DEFAULT_SERVER_SETTINGS,
+          providerInstances: Object.fromEntries(
+            [FIRST, SECOND, THIRD].map((id) => [
+              id,
+              {
+                driver: ProviderDriverKind.make("claudeAgent"),
+                enabled: !(input.disabled ?? []).includes(id),
+              },
+            ]),
+          ),
+        },
+        providers: [
+          instanceSnapshot(FIRST),
+          instanceSnapshot(SECOND, input.second),
+          instanceSnapshot(THIRD, input.third),
+        ],
+        projectId: null,
+        cwd: null,
+        selection: { model: input.runs?.at(-1)?.model ?? MODEL },
+        now: NOW,
+      },
+      [FIRST, SECOND, THIRD],
+    ),
     now: NOW,
   });
 

@@ -71,6 +71,7 @@ const rows = (
     start: options.starts === undefined ? null : { instanceId: id(options.starts), model: "opus" },
     now,
     timeOf: (iso) => iso.slice(11, 16),
+    os: "linux",
   }).groups[0]!.rows.map((row) => [row.name, mSource(row.status), mSource(row.hint)].join(" | "));
 
 describe("the accounts page", () => {
@@ -83,13 +84,19 @@ describe("the accounts page", () => {
     expect(rows(providers, { starts: "first" })).toEqual([
       "FIRST | Full until 18:00 | 5-hour limit used up",
       "SECOND | Signed out | Not used until you sign in",
-      "THIRD | Ready | Takes new threads while FIRST is full",
+      "THIRD | Ready | New threads start here now",
     ]);
-    // Nothing takes over while the switch is off, and the page must not say so.
-    expect(rows(providers, { starts: "first", on: false })).toEqual([
+    // A new thread needs no switch. Only a running one stays while it is off.
+    const off = [...providers, provider("fourth")];
+    expect(rows(off, { starts: "first", on: false }).slice(2)).toEqual([
+      "THIRD | Ready | New threads start here now",
+      "FOURTH | Ready | Takes new threads when the accounts before it are full",
+    ]);
+    // Each group says so, because a person can choose it, also when it is not the default.
+    expect(rows([provider("first")])).toEqual(["FIRST | Ready | New threads start here now"]);
+    expect(rows([provider("first", "full"), provider("second", "full")])).toEqual([
       "FIRST | Full until 18:00 | New threads start here and wait",
-      "SECOND | Signed out | Not used until you sign in",
-      "THIRD | Ready | Used when you choose it for a thread",
+      "SECOND | Full until 18:00 | 5-hour limit used up",
     ]);
     expect(rows([provider("first"), provider("second")], { starts: "first" })).toEqual([
       "FIRST | Ready | New threads start here now",
@@ -97,11 +104,11 @@ describe("the accounts page", () => {
     ]);
   });
 
-  it("names the account that the switch takes, by the model of new threads", () => {
+  it("names the account that takes new threads, by their model", () => {
     const [first, second] = [provider("first", "full"), provider("second", "ready", "haiku")];
     expect(rows([first, second, provider("third")], { starts: "first" }).slice(1)).toEqual([
       "SECOND | Ready | Takes over when another account is full",
-      "THIRD | Ready | Takes new threads while FIRST is full",
+      "THIRD | Ready | New threads start here now",
     ]);
     // A limit of one model stops new threads on it, while the account still has room for others.
     const opus = { id: "seven_day_opus", kind: "weekly", label: "Opus", usedPercent: 100 } as const;
@@ -109,7 +116,7 @@ describe("the accounts page", () => {
     const opusOut = { ...provider("first"), usageLimits };
     expect(rows([opusOut, provider("second")], { starts: "first" })).toEqual([
       "FIRST | Full until 18:00 | Its limit for opus is used up",
-      "SECOND | Ready | Takes new threads while FIRST is full",
+      "SECOND | Ready | New threads start here now",
     ]);
     // It stays full until the last of them resets, and nobody knows when while one names no time.
     const session = {

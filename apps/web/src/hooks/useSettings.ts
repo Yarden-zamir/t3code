@@ -35,9 +35,10 @@ import {
   themeAllowsSidebarArtwork,
 } from "~/themePalette";
 import {
+  modelFavoriteChanges,
   modelPreferencesMigrationPatch,
   resolveModelPreferences,
-} from "@t3tools/shared/serverSettings";
+} from "@t3tools/client-runtime/fork/accountPicker";
 import * as Equal from "effect/Equal";
 import * as Struct from "effect/Struct";
 import * as Option from "effect/Option";
@@ -515,7 +516,7 @@ export function useToggleEnvironmentModelFavorite(environmentId: EnvironmentId |
     };
     pendingFavorites.current.set(key, pending);
     const result = await save({
-      setModelFavorites: [{ provider, model, favorite: pending.favorite }],
+      setModelFavorites: modelFavoriteChanges([], favorites, { provider, model }, pending.favorite),
     });
     if (
       result &&
