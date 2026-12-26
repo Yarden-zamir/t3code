@@ -92,12 +92,24 @@ jobs:
       # releases (scripts/fork-deploy-local.sh). The app needs one integer here.
       - id: version
         name: Resolve release version
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+          SHA: ${{ steps.commit.outputs.sha }}
         run: |
-          node scripts/resolve-nightly-release.ts \
-            --date "$(date -u +%Y%m%d)" \
-            --run-number "$(( ${{ github.run_number }} * 10000 ))" \
-            --sha "${{ steps.commit.outputs.sha }}" \
-            --github-output
+          node -e '
+            const { appendFileSync, readFileSync } = require("node:fs");
+            const { prereleaseVersion } = require("./.github/scripts/release-version.cjs");
+            const release = prereleaseVersion({
+              channel: "nightly",
+              desktopVersion: JSON.parse(readFileSync("apps/desktop/package.json", "utf8")).version,
+              date: new Date().toISOString(),
+              runNumber: Number(process.env.RUN_NUMBER) * 10000,
+              sha: process.env.SHA,
+            });
+            for (const key of ["version", "tag", "name"]) {
+              appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${release[key]}\n`);
+            }
+          '
 
       # The commits after the previous release tag, from git. See scripts/fork-release-notes.ts.
       # A failed builder never stops the release: it warns and falls back to a one-line note.
