@@ -45,6 +45,8 @@ options.
 - `fork_tests.py` selects the fork tests that [Fork merge](../../../docs/fork/operations.md#fork-merge) describes. It removes
   `T3_SERVICE_LAUNCHER_CONTEXT` from the test environment. It installs the Electron binary and
   Playwright Chromium when the selected tests need them.
+- In a sync, also run `fork_tests.py --base origin/main`. It selects the tests that upstream
+  changed, which the default selection leaves out. They can fail on a fork rule in the same file.
 - On the VPS, the `apps/server/` fork tests stop the agent session. There, run
   `--exclude apps/server/` and leave those files to Fork CI. A foreground command also stops
   after 10 minutes. If a run takes longer, run `--only apps/web/` and `--exclude apps/web/`
