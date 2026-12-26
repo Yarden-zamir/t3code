@@ -410,6 +410,32 @@ const delegatedChildWithResult = (name: string) =>
     return { parentThreadId, childThreadId, originalId: original.id, apply, now };
   });
 
+/** The child watches its own PR, and T3 wakes it on a failed check. */
+const watchedPullRequestWake = (childThreadId: ThreadId) =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    yield* orchestrator.dispatch({
+      type: "thread.pull-request.watch",
+      commandId: CommandId.make(`watch:${childThreadId}`),
+      threadId: childThreadId,
+      host: "github.com",
+      repository: "acme/app",
+      number: 7,
+      watching: true,
+      link: { url: "https://github.com/acme/app/pull/7", source: "agent" },
+    });
+    return yield* send(childThreadId, "Checks failed on pull request #7", {
+      createdBy: "agent",
+      creationSource: "server",
+      dispatchMode: { type: "queue_after_active" },
+      notification: {
+        source: { kind: "monitor" },
+        outcome: "failed",
+        summary: "#7: checks failed",
+      },
+    });
+  });
+
 const nestedDelegatedCompletion = (childThreadId: ThreadId, name: string) =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -479,19 +505,24 @@ const nestedDelegatedCompletion = (childThreadId: ThreadId, name: string) =>
   });
 
 // The third is t3_worktree_handoff with threadId: the lead restarts a delegate in a new worktree.
-it.effect.each(["a background command", "a nested delegated task", "the lead's continuation"])(
-  "a delegated child's later run from %s reaches the parent once, as its own task",
-  (source) =>
-    Effect.gen(function* () {
-      const orchestrator = yield* Orchestrator.OrchestratorV2;
-      const { parentThreadId, childThreadId, originalId, apply, now } =
-        yield* delegatedChildWithResult(source);
-      const originalBefore = (yield* orchestrator.getThreadProjection(
-        parentThreadId,
-      )).subagents.find((task) => task.id === originalId);
+it.effect.each([
+  "a background command",
+  "a watched pull request",
+  "a nested delegated task",
+  "the lead's continuation",
+])("a delegated child's later run from %s reaches the parent once, as its own task", (source) =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const { parentThreadId, childThreadId, originalId, apply, now } =
+      yield* delegatedChildWithResult(source);
+    const originalBefore = (yield* orchestrator.getThreadProjection(parentThreadId)).subagents.find(
+      (task) => task.id === originalId,
+    );
 
-      const messageId =
-        source === "a background command"
+    const messageId =
+      source === "a watched pull request"
+        ? yield* watchedPullRequestWake(childThreadId)
+        : source === "a background command"
           ? yield* send(childThreadId, "background command finished", {
               createdBy: "agent",
               creationSource: "provider",
@@ -511,39 +542,39 @@ it.effect.each(["a background command", "a nested delegated task", "the lead's c
                 senderThreadId: parentThreadId,
               });
 
-      const wakeRun = (yield* orchestrator.getThreadProjection(childThreadId)).runs.find(
-        (run) => run.userMessageId === messageId,
-      );
-      assert.isDefined(wakeRun?.delegatedTaskId);
-      if (wakeRun?.delegatedTaskId === undefined) return;
-      yield* apply({
-        type: "run.updated",
-        threadId: childThreadId,
-        occurredAt: now,
-        payload: { ...wakeRun, status: "completed", startedAt: now, completedAt: now },
-      });
-      yield* orchestrator.recoverDelegatedTasks;
-      yield* orchestrator.recoverDelegatedTasks;
+    const wakeRun = (yield* orchestrator.getThreadProjection(childThreadId)).runs.find(
+      (run) => run.userMessageId === messageId,
+    );
+    assert.isDefined(wakeRun?.delegatedTaskId);
+    if (wakeRun?.delegatedTaskId === undefined) return;
+    yield* apply({
+      type: "run.updated",
+      threadId: childThreadId,
+      occurredAt: now,
+      payload: { ...wakeRun, status: "completed", startedAt: now, completedAt: now },
+    });
+    yield* orchestrator.recoverDelegatedTasks;
+    yield* orchestrator.recoverDelegatedTasks;
 
-      const parent = yield* orchestrator.getThreadProjection(parentThreadId);
-      const followup = parent.subagents.find((task) => task.id === wakeRun.delegatedTaskId);
-      assert.equal(followup?.status, "completed");
-      assert.equal(followup?.completionDelivery?.state, "claimed");
-      assert.deepEqual(parent.runs[0]?.delegatedCompletion?.delivery?.taskIds, [
-        wakeRun.delegatedTaskId,
-      ]);
-      assert.equal(
-        parent.contextTransfers.filter(
-          (transfer) =>
-            transfer.type === "subagent_result" && transfer.sourceThreadId === childThreadId,
-        ).length,
-        2,
-      );
-      assert.deepEqual(
-        parent.subagents.find((task) => task.id === originalId),
-        originalBefore,
-      );
-    }).pipe(Effect.provide(layerTest)),
+    const parent = yield* orchestrator.getThreadProjection(parentThreadId);
+    const followup = parent.subagents.find((task) => task.id === wakeRun.delegatedTaskId);
+    assert.equal(followup?.status, "completed");
+    assert.equal(followup?.completionDelivery?.state, "claimed");
+    assert.deepEqual(parent.runs[0]?.delegatedCompletion?.delivery?.taskIds, [
+      wakeRun.delegatedTaskId,
+    ]);
+    assert.equal(
+      parent.contextTransfers.filter(
+        (transfer) =>
+          transfer.type === "subagent_result" && transfer.sourceThreadId === childThreadId,
+      ).length,
+      2,
+    );
+    assert.deepEqual(
+      parent.subagents.find((task) => task.id === originalId),
+      originalBefore,
+    );
+  }).pipe(Effect.provide(layerTest)),
 );
 
 it.effect("a delegated child's own wake does not report to a parent that cancelled it", () =>
