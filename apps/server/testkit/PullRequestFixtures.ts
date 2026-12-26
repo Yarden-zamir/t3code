@@ -94,6 +94,7 @@ export function gitManagerTestLayer(
     readNonDefaultBranch: unused("GitManager.readNonDefaultBranch"),
     remoteStatus: unused("GitManager.remoteStatus"),
     branchPullRequest: () => Effect.succeed(null),
+    isDefaultBranch: () => Effect.succeed(false),
     commitPullRequest: () => Effect.succeed(null),
     checkedOutPullRequest: () => Effect.succeed(false),
     pullRequestDetail: unused("GitManager.pullRequestDetail"),

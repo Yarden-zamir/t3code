@@ -330,19 +330,23 @@ export const make = Effect.gen(function* () {
           const project = projects.get(first.projectId);
           if (project === undefined) return finishBackfill(group);
           if (scheduled.has(key) && !scheduledLookups.has(key)) return;
+          const cwd = lookupCwds.get(first.id) ?? project.workspaceRoot;
+          // The default branch rarely has its own pull request, so its cached answer is enough.
+          const refresh =
+            request.refresh &&
+            (first.branch === null || !(yield* git.isDefaultBranch(cwd, first.branch)));
           const { project: resolvedProject, repository } =
             yield* resolveProjectForPullRequestDiscovery(project, repositoryIdentities, {
-              refresh: request.refresh,
+              refresh,
             });
           if (first.branch !== null && repository === null) return finishBackfill(group);
-          const cwd = lookupCwds.get(first.id) ?? project.workspaceRoot;
           // A detected PR is confirmed against fresh git state before it is saved.
           const detected =
             first.branch === null
               ? null
               : yield* git.branchPullRequest(
                   { cwd, branch: first.branch },
-                  { refresh: request.refresh, confirmTerminal: false },
+                  { refresh, confirmTerminal: false },
                 );
           if (first.branch !== null) noPullRequestRechecks.record(key, nowMs, detected !== null);
           if (detected !== null && !pullRequestMatchesProject(detected, resolvedProject)) {

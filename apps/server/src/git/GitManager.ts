@@ -102,6 +102,7 @@ import { extractBranchNameFromRemoteRef } from "./remoteRefs.ts";
 import { detachStackFrame } from "./detachStackFrame.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { graphemePrefix } from "@t3tools/shared/graphemes";
+import { isKnownDefaultBranch } from "../fork/knownDefaultBranch.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { isAliasOfUpstreamHead, isNonRepositoryGitStderr } from "../vcs/GitVcsDriverCore.ts";
 import * as SourceControlProvider from "@t3tools/source-control-core/server/SourceControlProvider";
@@ -245,6 +246,8 @@ export class GitManager extends Context.Service<
         readonly includeHeadRepository?: boolean;
       },
     ) => Effect.Effect<GitBranchPullRequest | null, GitManagerServiceError>;
+    /** Fork: by what earlier lookups read, without starting Git (fork/knownDefaultBranch.ts). */
+    readonly isDefaultBranch: (cwd: string, branch: string) => Effect.Effect<boolean>;
     /**
      * The pull request whose head the primary remote publishes at this commit, for a checkout
      * that is on no branch. Null when the host publishes no such ref or none is at the commit.
@@ -5326,6 +5329,13 @@ export const make = Effect.gen(function* () {
     remoteStatus,
     status,
     branchPullRequest,
+    isDefaultBranch: Effect.fn("GitManager.isDefaultBranch")(function* (cwd, branch) {
+      return isKnownDefaultBranch(
+        prLookupGitStateByKey,
+        yield* normalizeStatusCacheKey(cwd),
+        branch,
+      );
+    }),
     commitPullRequest,
     checkedOutPullRequest,
     pullRequestDetail,

@@ -378,10 +378,17 @@ describe("ThreadPullRequestServiceV2 reads", () => {
       settlesFirst: false,
       requestedAt: DateTime.subtract(NOW, { hours: 1 }),
     },
-  ])("$name", ({ settlesFirst, requestedAt }) =>
+    {
+      name: "does not force the lookup of a finished turn on the default branch",
+      settlesFirst: true,
+      requestedAt: NOW,
+      branch: "develop",
+      refreshed: [],
+    },
+  ])("$name", ({ settlesFirst, requestedAt, branch = "feature/finished", refreshed = [branch] }) =>
     Effect.gen(function* () {
       yield* TestClock.setTime(DateTime.toEpochMillis(NOW));
-      const thread = makeThread("finished-turn-thread", { branch: "feature/finished" });
+      const thread = makeThread("finished-turn-thread", { branch });
       const project = defaultProject({ id: thread.projectId });
       const completionHandled = yield* Deferred.make<void>();
       const captureCheckpoint = yield* Deferred.make<void>();
@@ -425,6 +432,7 @@ describe("ThreadPullRequestServiceV2 reads", () => {
           Stream.concat(Stream.never),
         ),
         gitManager: {
+          isDefaultBranch: (_cwd, name) => Effect.succeed(name === "develop"),
           branchPullRequest: (input, options) =>
             Effect.sync(() => {
               if (options?.refresh) refreshedBranches.push(input.branch);
@@ -443,7 +451,7 @@ describe("ThreadPullRequestServiceV2 reads", () => {
         yield* service.drain;
       }).pipe(Effect.provide(dependencies));
 
-      expect(refreshedBranches).toEqual(["feature/finished"]);
+      expect(refreshedBranches).toEqual(refreshed);
     }),
   );
 
