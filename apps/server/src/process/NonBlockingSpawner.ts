@@ -220,7 +220,7 @@ const check = (directory: string, path: string, mode: number, cwd?: string) =>
   );
 
 // The PATH the child searches, from the environment Effect's Node spawner gives it.
-export const childPath = ({ env, extendEnv }: ChildProcess.CommandOptions) => {
+const childPath = ({ env, extendEnv }: ChildProcess.CommandOptions) => {
   if (env === undefined) return process.env.PATH;
   if (!Object.hasOwn(env, "PATH")) return extendEnv === true ? process.env.PATH : undefined;
   const value = env.PATH;

@@ -1,15 +1,9 @@
-// oxlint-disable effecttsgo/node-builtin-import -- The lookup must see the files just before the spawn, as libuv does on the same thread.
+// oxlint-disable effecttsgo/node-builtin-import -- This is the spawn callback of Effect's Node spawner.
+import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as ChildProcess from "effect/process/ChildProcess";
-import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as NodeChildProcessSpawner from "@effect/platform-node-shared/NodeChildProcessSpawner";
 
-import { childPath } from "../process/NonBlockingSpawner.ts";
-
-// Only programs that ignore the folder in argv[0], which a full path changes.
 const PROGRAMS = new Set(["git", "gh", "ps", "lsof"]);
 const APPLE_GIT_SHIM = "/usr/bin/git";
 // `.`, `..` and control characters: what they name is left to the kernel. Entries behind the
@@ -34,27 +28,40 @@ function fullPath(program: string, pathValue: string | undefined): string | unde
   return;
 }
 
-const make = Effect.gen(function* () {
-  const native = yield* ChildProcessSpawner.ChildProcessSpawner;
-  if ((yield* HostProcess.Platform) !== "darwin") return native;
-  return ChildProcessSpawner.make((command) => {
-    if (command._tag !== "StandardCommand" || command.options.shell) return native.spawn(command);
-    if (!PROGRAMS.has(command.command)) return native.spawn(command);
-    const file = fullPath(command.command, childPath(command.options));
-    if (file === undefined) return native.spawn(command);
-    return native.spawn(ChildProcess.make(file, command.args, command.options)).pipe(
-      // Nothing started, for example a script without its interpreter: the bare name goes on to
-      // later folders, and otherwise reports the same error as without this layer.
-      Effect.catchIf(
-        (error) => error.reason.method === "spawn",
-        () => native.spawn(command),
-      ),
-    );
-  });
-});
+const start = (
+  command: string,
+  args: ReadonlyArray<string>,
+  options: NodeChildProcess.SpawnOptions,
+) => {
+  const file =
+    PROGRAMS.has(command) && !options.shell
+      ? fullPath(command, (options.env ?? process.env).PATH)
+      : undefined;
+  if (file !== undefined) {
+    try {
+      // The kernel gets the same path and argv[0] as when libuv finds the file on PATH.
+      const child = NodeChildProcess.spawn(file, args, { ...options, argv0: command });
+      if (child.pid !== undefined) return child;
+      child.on("error", () => {});
+    } catch {}
+    // No process exists, for example for a script without its interpreter: the bare name goes on
+    // to later folders, or reports the error.
+  }
+  return NodeChildProcess.spawn(command, args, options);
+};
 
 /**
  * macOS starts a short-lived process for each PATH folder without the program, and each one
  * inherits the server's open files. Starting the file itself skips them; the child keeps its PATH.
  */
-export const layer = Layer.effect(ChildProcessSpawner.ChildProcessSpawner, make);
+export const layer = NodeChildProcessSpawner.layerWithSpawn(
+  (command, args, options, halfOpen: ReadonlyArray<number> = []) => {
+    const child = start(command, args, options);
+    // As Effect's own callback does; the type of `layerWithSpawn` leaves the argument out.
+    for (const fd of halfOpen) {
+      const stream = child.stdio[fd];
+      if (stream && "allowHalfOpen" in stream) stream.allowHalfOpen = true;
+    }
+    return child;
+  },
+);

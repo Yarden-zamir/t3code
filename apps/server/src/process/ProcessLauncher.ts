@@ -7,7 +7,6 @@ import * as Option from "effect/Option";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
-import * as MacosFullPathSpawner from "../fork/MacosFullPathSpawner.ts";
 import * as NonBlockingSpawner from "./NonBlockingSpawner.ts";
 
 /**
@@ -71,6 +70,5 @@ const make = Effect.fn("ProcessLauncher.make")(function* (responseTimeout?: Dura
  * spawner stays the fallback when the launcher cannot start.
  */
 export const layerServer = Layer.effectContext(make()).pipe(
-  Layer.provide(MacosFullPathSpawner.layer),
   Layer.provide(NonBlockingSpawner.layer),
 );
