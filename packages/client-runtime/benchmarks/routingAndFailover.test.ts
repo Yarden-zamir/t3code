@@ -699,18 +699,81 @@ const measureReconnectPastSilentLan = Effect.fn("routingBenchmark.reconnectPastS
 );
 
 describe("client multi-route failover, anti-flapping & connection hygiene benchmark", () => {
-  it.effect("measures routing failover, anti-flapping, resume, and disposal ceilings", () =>
-    Effect.gen(function* () {
-      const tier3 = yield* measureThreeTierFailover();
-      const flappingDrops = yield* measureFlappingLanOver10m();
-      const refusedLanHttp = yield* measureRefusedLanProbesIn30m();
-      const silentDirectProbes = yield* measureSilentDirectProbesIn30m();
-      const relayRefused = yield* measureRelayRefusedDeadDirectAttempt();
-      const mobileResume = yield* measureMobileLongResumeDeadSocket();
-      const coldStart = yield* measureColdStartRouteMemory();
-      const silentLanMs = yield* measureReconnectPastSilentLan();
-      const disposal = yield* measureDisposalHygiene();
-
+  // Fork: one test per scenario. Together they took 4.8 s of one test's 5 s on CI runners.
+  let tier3!: Effect.Success<ReturnType<typeof measureThreeTierFailover>>;
+  let flappingDrops!: Effect.Success<ReturnType<typeof measureFlappingLanOver10m>>;
+  let refusedLanHttp!: Effect.Success<ReturnType<typeof measureRefusedLanProbesIn30m>>;
+  let silentDirectProbes!: Effect.Success<ReturnType<typeof measureSilentDirectProbesIn30m>>;
+  let relayRefused!: Effect.Success<ReturnType<typeof measureRelayRefusedDeadDirectAttempt>>;
+  let mobileResume!: Effect.Success<ReturnType<typeof measureMobileLongResumeDeadSocket>>;
+  let coldStart!: Effect.Success<ReturnType<typeof measureColdStartRouteMemory>>;
+  let silentLanMs!: Effect.Success<ReturnType<typeof measureReconnectPastSilentLan>>;
+  let disposal!: Effect.Success<ReturnType<typeof measureDisposalHygiene>>;
+  it.effect("measures three-tier failover", () =>
+    measureThreeTierFailover().pipe(
+      Effect.map((value) => {
+        tier3 = value;
+      }),
+    ),
+  );
+  it.effect("measures flapping LAN over 10 minutes", () =>
+    measureFlappingLanOver10m().pipe(
+      Effect.map((value) => {
+        flappingDrops = value;
+      }),
+    ),
+  );
+  it.effect("measures refused LAN probes over 30 minutes", () =>
+    measureRefusedLanProbesIn30m().pipe(
+      Effect.map((value) => {
+        refusedLanHttp = value;
+      }),
+    ),
+  );
+  it.effect("measures silent direct probes over 30 minutes", () =>
+    measureSilentDirectProbesIn30m().pipe(
+      Effect.map((value) => {
+        silentDirectProbes = value;
+      }),
+    ),
+  );
+  it.effect("measures refused relay with dead direct routes", () =>
+    measureRelayRefusedDeadDirectAttempt().pipe(
+      Effect.map((value) => {
+        relayRefused = value;
+      }),
+    ),
+  );
+  it.effect("measures mobile long resume on a dead socket", () =>
+    measureMobileLongResumeDeadSocket().pipe(
+      Effect.map((value) => {
+        mobileResume = value;
+      }),
+    ),
+  );
+  it.effect("measures cold start route memory", () =>
+    measureColdStartRouteMemory().pipe(
+      Effect.map((value) => {
+        coldStart = value;
+      }),
+    ),
+  );
+  it.effect("measures reconnect past a silent LAN", () =>
+    measureReconnectPastSilentLan().pipe(
+      Effect.map((value) => {
+        silentLanMs = value;
+      }),
+    ),
+  );
+  it.effect("measures disposal hygiene", () =>
+    measureDisposalHygiene().pipe(
+      Effect.map((value) => {
+        disposal = value;
+      }),
+    ),
+  );
+  it("measures routing failover, anti-flapping, resume, and disposal ceilings", () => {
+    {
       const metrics: ReadonlyArray<RoutingBenchmarkMetric> = [
         {
           id: "failover-lan-to-tailnet-ms",
@@ -828,6 +891,6 @@ describe("client multi-route failover, anti-flapping & connection hygiene benchm
             `${m.id}: observed ${formatValue(m.observed, m.unit)} > ceiling ${formatValue(m.ceiling, m.unit)}`,
         );
       expect(violations).toEqual([]);
-    }),
-  );
+    }
+  });
 });

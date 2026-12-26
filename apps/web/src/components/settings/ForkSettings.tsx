@@ -68,7 +68,7 @@ export function ForkSettingsPanel() {
                         variant="outline"
                         render={<Link {...placeLinkProps(item)} />}
                       >
-                        Open in {SETTINGS_SECTION_LABELS[item.to]}
+                        Open in {messages(SETTINGS_SECTION_LABELS[item.to])}
                       </Button>
                     }
                   />
@@ -81,8 +81,8 @@ export function ForkSettingsPanel() {
               const section = "place" in entry ? FORK_SETTING_PLACES[entry.place].section : null;
               const placeLabel =
                 section === null
-                  ? SETTINGS_SECTION_LABELS[item.to]
-                  : `${SETTINGS_SECTION_LABELS[item.to]} › ${messages(section)}`;
+                  ? messages(SETTINGS_SECTION_LABELS[item.to])
+                  : `${messages(SETTINGS_SECTION_LABELS[item.to])} › ${messages(section)}`;
               return (
                 <div key={item.id} className={HIDE_WITHOUT_ROWS}>
                   <Row />

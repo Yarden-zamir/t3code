@@ -528,7 +528,7 @@ it.effect("server start closes a restore row that a restart left running", () =>
     const runId = RunId.make("restart-run");
     const restoreId = ids.derive.runSignalTurnItem({ runId, signal: "fork-worktree-restore" });
     const projection = {
-      thread: { id: threadId, providerInstanceId: ProviderInstanceId.make("codex") },
+      thread: { id: threadId, providerInstanceId: ProviderInstanceId.make("codex"), lineage: {} },
       runtimeRequests: [],
       providerSessions: [],
       providerThreads: [],
