@@ -2,7 +2,7 @@ name: Fork Release Mac app
 run-name: Mac app of ${{ inputs.tag }}
 
 # The fallback for the Mac app of a release. kitshn starts it when no Mac of the owner builds the
-# app, see kitshn.recipe.ts and docs/fork/operations.md "Mac app". It can also start by hand.
+# app, and takes over its result. See kitshn.recipe.ts and docs/fork/operations.md "Mac app".
 
 on:
   workflow_dispatch:
@@ -15,10 +15,6 @@ on:
         description: Tag of the release
         required: true
         type: string
-      notify_agent:
-        description: Call the agent webhook if this run fails. The agent sets false on its own retries.
-        type: boolean
-        default: true
 
 # Two runs of one tag never upload at once.
 concurrency:
@@ -46,12 +42,14 @@ jobs:
       - name: Check that the tag names a commit of main
         run: |
           set -euo pipefail
-          # The macOS job of Fork Release builds the real releases for now, see "Mac app" in the docs.
+          # The number of a real release ends with 0000. A local build has another number.
           # Each line needs its own exit: the bash 3.2 of macOS goes on after a failed [[ ]].
-          [[ "$TAG" =~ ^mac-test-[1-9][0-9]*(-github)?$ ]] || exit 1
+          [[ "$TAG" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+-nightly\.[0-9]{8}\.[1-9][0-9]*0000|mac-test-[1-9][0-9]*(-github)?)$ ]] || exit 1
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)" == "$SHA" ]] || exit 1
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/compare/$SHA...main" --jq .status)" =~ ^(ahead|identical)$ ]] || exit 1
+          # Only a test tag has no release yet: Fork Release makes the real ones.
+          [[ "$TAG" == mac-test-* ]] || gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null || exit 1
       - uses: actions/checkout@v6
         with:
           ref: ${{ inputs.sha }}
@@ -86,37 +84,15 @@ jobs:
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-        run: scripts/fork-mac-build.sh "$SHA" "$TAG"
+        run: scripts/fork-release-mac.sh "$SHA" "$TAG"
       # nightly-mac.yml goes last: the apps look for it first.
       - name: Add the files to the release
         run: |
           set -euo pipefail
+          # The script built nothing, because the release has its Mac app already.
+          [[ -d release-publish ]] || exit 0
           cd release-publish
-          # A test tag has no release yet.
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+          [[ "$TAG" != mac-test-* ]] || gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "$TAG" --notes "Mac app only."
           gh release upload "$TAG" ./*.dmg ./*.zip ./*.blockmap --repo "$GITHUB_REPOSITORY" --clobber
           gh release upload "$TAG" nightly-mac.yml --repo "$GITHUB_REPOSITORY" --clobber
-
-  # Starts a repair agent on a T3 server. Off until the T3_AGENT_WEBHOOK_URL secret is set.
-  notify_agent:
-    name: Notify repair agent
-    needs: [mac]
-    if: failure() && github.event.inputs.notify_agent != 'false'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      actions: read
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          sparse-checkout: scripts/fork-notify-agent.sh
-          sparse-checkout-cone-mode: false
-      - name: Call agent webhook
-        env:
-          GH_TOKEN: ${{ github.token }}
-          WEBHOOK_URL: ${{ secrets.T3_AGENT_WEBHOOK_URL }}
-          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
-          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-          NEEDS_JSON: ${{ toJSON(needs) }}
-        run: scripts/fork-notify-agent.sh

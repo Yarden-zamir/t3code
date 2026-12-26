@@ -11,6 +11,7 @@ import {
   type UpstreamChange,
   renderNotes,
   groupDailyChanges,
+  pickNightly,
   withPullRequestBreaking,
 } from "./fork-daily-release-data.ts";
 
@@ -442,4 +443,29 @@ it("puts breaking changes at the top and fails when one has no line", () => {
       renderNotes(changes, plan([{ section: "fork", change: "#1", line: "Not breaking." }]), range),
     /"#1" names no breaking change/,
   );
+});
+
+it("prefers a nightly with its Mac app, and promotes one without it when no other exists", () => {
+  const files = ["SHA256SUMS", "nightly.yml", "nightly-linux.yml", "nightly-linux-arm64.yml"];
+  const release = (tag: string, assets: ReadonlyArray<string>) => ({
+    tag_name: tag,
+    html_url: "",
+    draft: false,
+    prerelease: true,
+    assets: assets.map((name) => ({ name })),
+  });
+  const building = release("v1.0.0-nightly.20261226.40000", ["nightly.yml"]);
+  const withoutMac = release("v1.0.0-nightly.20261226.30000", files);
+  const withMac = release("v1.0.0-nightly.20261226.20000", [...files, "nightly-mac.yml"]);
+  const releases = [building, withoutMac, withMac];
+  assert.strictEqual(
+    pickNightly(releases, () => true),
+    withMac,
+  );
+  // The one with a Mac app is part of the previous daily release already.
+  assert.strictEqual(
+    pickNightly(releases, (tag) => tag !== withMac.tag_name),
+    withoutMac,
+  );
+  assert.isUndefined(pickNightly([building], () => true));
 });

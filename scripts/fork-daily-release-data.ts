@@ -4,7 +4,7 @@
 //
 //   node scripts/fork-daily-release-data.ts [--release <tag>] [--since <ref>] [--notes <plan.json>]
 //
-// It picks the newest complete nightly on fork main after the previous stable release, and
+// It picks a complete nightly on fork main after the previous stable release (pickNightly), and
 // prints JSON with the changes since that stable release, in three groups: fork changes,
 // upstream changes and the integration of upstream into the fork. An agent writes the notes
 // from it and promotes the nightly. Without a stable release, the range starts where the fork
@@ -21,18 +21,14 @@ import { classifyFirstParentCommit, escapeText } from "./fork-release-notes.ts";
 
 const FORK_REPOSITORY = "Yarden-zamir/t3code";
 const UPSTREAM_REPOSITORY = "pingdotgg/t3code";
-/**
- * A nightly is complete when every desktop platform uploaded its update manifest and the
- * checksums are up. The checksums job runs even when a desktop job never got a runner, so
- * SHA256SUMS alone does not prove a macOS build. See .github/workflows/fork-release.yml.
- */
+/** What .github/workflows/fork-release.yml uploads. The Mac app comes later, or never. */
 const COMPLETE_RELEASE_ASSETS = [
   "SHA256SUMS",
   "nightly.yml",
-  "nightly-mac.yml",
   "nightly-linux.yml",
   "nightly-linux-arm64.yml",
 ];
+const MAC_ASSET = "nightly-mac.yml";
 
 export interface GitCommit {
   readonly sha: string;
@@ -972,7 +968,7 @@ function fetchBranch(remote: string, branch: string, tags: boolean): string {
   return git(["rev-parse", "FETCH_HEAD"]).trim();
 }
 
-interface GitHubRelease {
+export interface GitHubRelease {
   readonly tag_name: string;
   readonly html_url: string;
   readonly draft: boolean;
@@ -990,6 +986,27 @@ function isGitHubRelease(value: unknown): value is GitHubRelease {
     typeof release["prerelease"] === "boolean" &&
     Array.isArray(release["assets"])
   );
+}
+
+const hasAsset = (release: GitHubRelease, name: string) =>
+  release.assets.some((asset) => asset.name === name);
+
+/**
+ * The newest complete nightly with its Mac app. Without one, the newest complete nightly: servers
+ * and the other apps do not wait for a Mac, and the Mac app can still join the promoted release.
+ */
+export function pickNightly(
+  releases: ReadonlyArray<GitHubRelease>,
+  isCandidate: (tag: string) => boolean,
+): GitHubRelease | undefined {
+  const complete = releases.filter(
+    (release) =>
+      release.prerelease &&
+      release.tag_name.includes("-nightly.") &&
+      COMPLETE_RELEASE_ASSETS.every((name) => hasAsset(release, name)) &&
+      isCandidate(release.tag_name),
+  );
+  return complete.find((release) => hasAsset(release, MAC_ASSET)) ?? complete[0];
 }
 
 /** Newest created first, like the GitHub API. */
@@ -1167,25 +1184,11 @@ function main(args: ReadonlyArray<string>): void {
   const upstreamHead = fetchBranch(`https://github.com/${UPSTREAM_REPOSITORY}.git`, "main", false);
   const releases = readReleases();
 
-  // The newest nightly first. Its build may still run or miss a platform: then an older complete one wins.
   const releaseFlag = readFlag(args, "--release");
-  const targetIndex = releaseFlag
-    ? releases.findIndex((release) => release.tag_name === releaseFlag)
-    : releases.findIndex(
-        (release) =>
-          release.prerelease &&
-          release.tag_name.includes("-nightly.") &&
-          COMPLETE_RELEASE_ASSETS.every((name) =>
-            release.assets.some((asset) => asset.name === name),
-          ) &&
-          isAncestor(tagCommit(release.tag_name), mainHead),
-      );
-  if (releaseFlag && targetIndex === -1) throw new Error(`The fork has no release ${releaseFlag}.`);
-  const target = releases[targetIndex];
+  const givenIndex = releases.findIndex((release) => release.tag_name === releaseFlag);
+  if (releaseFlag && givenIndex === -1) throw new Error(`The fork has no release ${releaseFlag}.`);
   // Releases come newest first. Of a given release, the previous stable release comes after it.
-  const previousStable = releases
-    .slice(releaseFlag ? targetIndex + 1 : 0)
-    .find((release) => !release.prerelease);
+  const previousStable = releases.slice(givenIndex + 1).find((release) => !release.prerelease);
   const sinceFlag = readFlag(args, "--since");
   const since = sinceFlag
     ? {
@@ -1202,6 +1205,12 @@ function main(args: ReadonlyArray<string>): void {
       : { tag: null, ref: "fork base", sha: findForkBase(mainHead, upstreamHead) };
   const firstRelease = previousStable === undefined;
 
+  const target = releaseFlag
+    ? releases[givenIndex]
+    : pickNightly(releases, (tag) => {
+        const sha = tagCommit(tag);
+        return isAncestor(sha, mainHead) && !isAncestor(sha, since.sha);
+      });
   const nightly =
     target === undefined ? undefined : { release: target, sha: tagCommit(target.tag_name) };
 

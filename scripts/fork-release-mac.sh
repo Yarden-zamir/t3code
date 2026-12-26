@@ -2,7 +2,7 @@
 # Builds the signed Mac app of one release into release-publish/. It uploads nothing.
 # kitshn runs it on a Mac of the owner (kitshn.recipe.ts), and .github/workflows/fork-release-mac.yml
 # runs it on a GitHub runner. See docs/fork/operations.md "Mac app".
-# Usage, in a clean checkout of the commit: scripts/fork-mac-build.sh <commit sha> <release tag>
+# Usage, in a clean checkout of the commit: scripts/fork-release-mac.sh <commit sha> <release tag>
 # Env: CSC_LINK, CSC_KEY_PASSWORD.
 # Exit 75: not on this Mac, so the next Mac or GitHub builds it. A failed build also ends with 75,
 # because a Mac of the owner can fail for reasons of its own. The GitHub runner decides then.
@@ -10,7 +10,7 @@
 set -euo pipefail
 
 sha="${1:?commit sha}" tag="${2:?release tag}"
-if [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+-nightly\.[0-9]{8}\.[0-9]+)$ ]]; then
+if [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+-nightly\.[0-9]{8}\.[1-9][0-9]*0000)$ ]]; then
   version="${BASH_REMATCH[1]}"
 elif [[ "$tag" =~ ^mac-test-([1-9][0-9]*)(-github)?$ ]]; then
   # A test build is older than every release, so no app updates to it.
@@ -29,12 +29,28 @@ fi
 # The kitshn service of a Mac starts with the bare system PATH.
 export PATH="$PATH:/opt/homebrew/bin"
 
+# kitshn shows this file as the reason.
+tell_kitshn() { [[ -z "${KITSHN_WHY:-}" ]] || echo "$1" >"$KITSHN_WHY" || :; }
 unfit() {
   echo "Not on this Mac: $1." >&2
-  # kitshn shows this file as the reason.
-  [[ -z "${KITSHN_WHY:-}" ]] || echo "$1" >"$KITSHN_WHY" || :
+  tell_kitshn "$1"
   exit 75
 }
+# A second build has other contents under the same names, so it must not replace the files of a
+# finished one. GitHub answers 302 for a file of a release and 404 without it.
+manifest="$(curl -sI --retry 5 --max-time 20 -o /dev/null -w '%{http_code}' \
+  "https://github.com/Yarden-zamir/t3code/releases/download/$tag/nightly-mac.yml" || :)"
+case "$manifest" in
+  404) ;;
+  200 | 302)
+    echo "::notice::Nothing to do: the release has its Mac app already."
+    # In kitshn, 0 fails because the files are missing, and 75 starts the fallback. 1 only ends the run.
+    [[ -n "${KITSHN_TAG:-}" ]] || exit 0
+    tell_kitshn "nothing to do, the release has its Mac app already"
+    exit 1
+    ;;
+  *) unfit "GitHub does not say whether the release has its Mac app" ;;
+esac
 # This test tag proves the fallback: no Mac of the owner takes it. Only kitshn sets KITSHN_TAG.
 [[ -z "${KITSHN_TAG:-}" || "$tag" != *-github ]] || unfit "the tag asks for GitHub"
 [[ "$(uname -sm)" == "Darwin arm64" ]] || unfit "it has no Apple silicon"
@@ -89,6 +105,7 @@ step() {
   if ! "$@" >"$work/step.log" 2>&1 </dev/null; then
     echo "::error::Failed: $name. The log has its last lines." >&2
     tail -n 60 "$work/step.log" | sed "s|$HOME|~|g" >&2
+    tell_kitshn "the build failed: $name"
     exit 75
   fi
   echo "$name: $((SECONDS - start))s"
