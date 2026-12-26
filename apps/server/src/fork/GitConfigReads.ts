@@ -42,6 +42,10 @@ interface GitRunOutput {
   readonly stdoutTruncated?: boolean | undefined;
 }
 
+interface GitExitOutput extends GitRunOutput {
+  readonly exitCode: number;
+}
+
 const LOCATION_READS = new Set([
   "rev-parse --show-toplevel",
   "rev-parse --is-inside-work-tree --show-toplevel --git-common-dir",
@@ -287,3 +291,11 @@ export const make = Effect.fn("GitConfigReads.make")(function* () {
 
   return { keep, forget };
 });
+
+/** `VcsProcess` with its config reads kept. */
+export const keepRun = <I extends GitRunInput, O extends GitExitOutput, E, E1, R, R1>(
+  service: Effect.Effect<{ readonly run: (input: I) => Effect.Effect<O, E, R> }, E1, R1>,
+) =>
+  Effect.map(Effect.all([service, make()]), ([{ run }, reads]) => ({
+    run: reads.keep(run, (output) => output.exitCode),
+  }));

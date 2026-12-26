@@ -1,8 +1,10 @@
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 
 import * as ProcessRunner from "../processRunner.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import type * as ServerSettings from "../serverSettings.ts";
+import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as GitConfigReads from "./GitConfigReads.ts";
 
 /** A settings read that fails keeps upstream's order. */
@@ -34,3 +36,14 @@ export const makeRepositoryIdentity = Effect.fn("keptGitReads.makeRepositoryIden
     });
   return RepositoryIdentityResolver.RepositoryIdentityResolver.of({ resolve });
 });
+
+/** Fork: the Git driver with its config reads kept, for a service that often asks for remotes. */
+export const layerGitVcsDriver = Layer.effect(
+  GitVcsDriver.GitVcsDriver,
+  Effect.gen(function* () {
+    const driver = yield* GitVcsDriver.GitVcsDriver;
+    const reads = yield* GitConfigReads.make();
+    const execute = reads.keep(driver.execute, (output) => output.exitCode);
+    return GitVcsDriver.GitVcsDriver.of({ ...driver, execute });
+  }),
+);

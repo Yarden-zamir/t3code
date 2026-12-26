@@ -1,5 +1,12 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 
+import * as ProcessRunner from "../processRunner.ts";
+import * as VcsProcess from "../vcs/VcsProcess.ts";
+import * as GitConfigReads from "./GitConfigReads.ts";
 import {
   gitConfigReadFolder,
   includedConfigPaths,
@@ -51,4 +58,52 @@ it("keeps only commands whose answer is in the compared files", () => {
     expect(folderOf(args)).toBeUndefined();
   }
   expect(folderOf(["remote"], { GIT_DIR: "/elsewhere" })).toBeUndefined();
+});
+
+it.layer(NodeServices.layer)("VcsProcess", (it) => {
+  it.effect("asks Git for a repository's remotes again as soon as they change", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-config-reads-test-" });
+      const env = { GIT_CONFIG_GLOBAL: path.join(cwd, "none"), GIT_CONFIG_NOSYSTEM: "1" };
+      const runner = yield* ProcessRunner.ProcessRunner;
+      let remoteReads = 0;
+      const vcs = yield* GitConfigReads.keepRun(VcsProcess.make).pipe(
+        Effect.provideService(ProcessRunner.ProcessRunner, {
+          run: (input) =>
+            Effect.suspend(() => {
+              if (input.args.join(" ") === "remote -v") remoteReads++;
+              return runner.run(input);
+            }),
+        }),
+      );
+      const git = (...args: ReadonlyArray<string>) =>
+        vcs
+          .run({ operation: "test", command: "git", args, cwd, env })
+          .pipe(Effect.map((output) => output.stdout));
+
+      yield* git("init");
+      expect(yield* git("remote", "-v")).toBe("");
+      yield* git("remote", "add", "origin", "https://github.com/owner/one.git");
+      expect(yield* git("remote", "-v")).toContain("owner/one.git (fetch)");
+      expect(yield* git("remote", "-v")).toContain("owner/one.git (fetch)");
+      expect(remoteReads).toBe(2);
+      // Same length and most likely the same clock tick: only the content differs.
+      yield* git("remote", "set-url", "origin", "https://github.com/owner/two.git");
+      expect(yield* git("remote", "-v")).toContain("owner/two.git (fetch)");
+      yield* git("config", "url.https://mirror.example/.insteadOf", "https://github.com/");
+      expect(yield* git("remote", "-v")).toContain("https://mirror.example/owner/two.git");
+
+      const marked = {
+        operation: "test",
+        command: "git",
+        args: ["config", "--get-regexp", "^remote\\..*\\.gh-resolved$"],
+        cwd,
+        env,
+      };
+      expect((yield* vcs.run({ ...marked, allowNonZeroExit: true })).exitCode).toBe(1);
+      expect((yield* Effect.flip(vcs.run(marked)))._tag).toBe("VcsProcessExitError");
+    }).pipe(Effect.provide(ProcessRunner.layer)),
+  );
 });
