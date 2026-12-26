@@ -4,6 +4,7 @@ import type { BranchToolbarHandle } from "../BranchToolbar";
 import { COMPOSER_EDITOR_SELECTOR } from "../focusLevels/focusLevels";
 import { closeOpenPopups } from "../ui/open-popups";
 import type { ChatComposerHandle } from "./ChatComposer";
+import { isPlainEnter } from "./plainEnter";
 import type { ChatShortcutCommands, ChatShortcutHandler } from "./useChatShortcuts";
 
 const COMPOSER_SHORTCUT_KEYS = [
@@ -35,14 +36,11 @@ const openControl =
     if (!event.repeat) composerRef.current?.openControl(control);
   };
 
-/**
- * A `composer.send*` command, from its key or a click on its row. A send that does not apply goes
- * on to the editor, and so does Enter: a menu, a code block or a software keyboard can need it.
- */
+/** A `composer.send*` command, from its key or a row click. A key it does not take goes on to the editor. */
 const submit =
   (composerRef: ComposerHandleRef, command: Parameters<ChatComposerHandle["submitCommand"]>[0]) =>
   ({ event }: { readonly event: KeyboardEvent }) => {
-    if (event.isComposing || event.keyCode === 229) return false;
+    if (event.isComposing || event.keyCode === 229 || isPlainEnter(event)) return false;
     // A key outside the editor, such as in a rename field, does not send. A synthetic run has no target.
     if (
       event.target !== null &&
@@ -50,7 +48,7 @@ const submit =
     )
       return false;
     if (event.repeat) return;
-    if (event.key === "Enter" || !composerRef.current?.submitCommand(command)) return false;
+    if (composerRef.current?.submitCommand(command) !== true) return false;
   };
 
 /** Chords that open or step the composer's controls and its branch toolbar. Held keys do not repeat them. */

@@ -34,9 +34,12 @@ import type { MessageResolver } from "~/i18n/messages";
 import { formatContextWindowTokens } from "~/lib/contextWindow";
 
 import { cn, isMacPlatform } from "~/lib/utils";
-import { composerSendVariantForModifiers, type ComposerSendVariantCommand } from "~/composer-logic";
+import {
+  COMPOSER_SEND_VARIANT_COMMANDS,
+  composerSendVariantForModifiers,
+  type ComposerSendVariantCommand,
+} from "~/composer-logic";
 import { primaryServerKeybindingsAtom } from "~/state/server";
-import { composerSendRows } from "./composerSendRows";
 
 import { useShortcutModifierState } from "../../shortcutModifierState";
 
@@ -380,16 +383,16 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   const sendContext = {
     ...sendShortcutContext,
     composerFocus: true,
-    turnRunning: isRunning,
+    turnRunning: isRunning && !isEditingQueuedMessage && canSteer,
   };
-  const takesEverySend = isEditingQueuedMessage || showResume;
   // The variant that Enter with the held modifiers runs; a click runs it too.
-  const heldVariant = takesEverySend
-    ? null
-    : composerSendVariantForModifiers(shortcutModifiers, keybindings, {
-        platform: navigator.platform,
-        context: sendContext,
-      });
+  const heldVariant =
+    isEditingQueuedMessage || showResume
+      ? null
+      : composerSendVariantForModifiers(shortcutModifiers, keybindings, {
+          platform: navigator.platform,
+          context: sendContext,
+        });
   const isQueuing =
     !isEditingQueuedMessage &&
     resolveComposerDispatchMode({
@@ -557,7 +560,11 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         {isRunning && !isEditingQueuedMessage && canSteer ? dispatchTooltip : submitLabel}
         <ShortcutCommandRows
           commands={[
-            ...composerSendRows(sendVariants, onSubmitCommand, { takesEverySend, canSteer }),
+            ...COMPOSER_SEND_VARIANT_COMMANDS.map((command) => ({
+              command,
+              name: sendVariants[command].name,
+              run: () => void onSubmitCommand(command),
+            })),
             {
               command: "composer.stash",
               name: gt({ context: "verb, set the prompt aside for later" })`Stash`,
