@@ -222,6 +222,11 @@ export const ForkClientSettingsFields = {
   backgroundWorkDetails: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** Fork: pin buttons on messages, and the lists of pins in thread details and the sidebar. */
   messagePins: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /**
+   * Fork, Labs: a link to a kitshn Site of the same zone, alone on a line of a message, shows as a
+   * card that opens the live Site inside the chat (`kitchenSiteLink`). Off keeps the plain link.
+   */
+  kitchenSiteCards: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Fork: a changelog of fork releases, upstream changes and the merge agent pull request from the update UI. */
   forkChangelogEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /**
@@ -337,6 +342,7 @@ export const ForkClientSettingsPatchFields = {
   appToggleShortcuts: Schema.optionalKey(Schema.Array(TrimmedNonEmptyString)),
   backgroundWorkDetails: Schema.optionalKey(Schema.Boolean),
   messagePins: Schema.optionalKey(Schema.Boolean),
+  kitchenSiteCards: Schema.optionalKey(Schema.Boolean),
   forkChangelogEnabled: Schema.optionalKey(Schema.Boolean),
   installedAppEnabled: Schema.optionalKey(Schema.Boolean),
   webPushEnabled: Schema.optionalKey(Schema.Boolean),

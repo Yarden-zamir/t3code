@@ -326,6 +326,12 @@ export const BEHAVIOR_ITEMS = [
     searchTerms: ["pin unpin pinned message bookmark save list sidebar thread details"],
   },
   {
+    id: "kitchen-site-cards",
+    title: "Kitchen Sites in chats",
+    to: "/settings/labs",
+    searchTerms: ["kitshn kitchen site card live inline frame embed link play"],
+  },
+  {
     id: "remember-back-forward-history",
     title: "Remember back and forward history",
     to: "/settings/general",

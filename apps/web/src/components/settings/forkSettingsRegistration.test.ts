@@ -51,6 +51,7 @@ const FORK_PAGE_ROWS: Record<
   appToggleShortcuts: "app-toggle-shortcuts",
   backgroundWorkDetails: "background-work-details",
   messagePins: "message-pins",
+  kitchenSiteCards: "kitchen-site-cards",
   forkChangelogEnabled: "fork-changelog",
   installedAppEnabled: "installed-app",
   webPushEnabled: "web-push",

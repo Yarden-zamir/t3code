@@ -1,1 +1,7 @@
-[]
+[
+  {
+    "path": "apps/web/src/components/ChatMarkdown.tsx",
+    "lines": 39,
+    "reason": "Kitchen Site cards (prototype, Labs): one import and one changed return in the paragraph renderer. The file was at its limit of 36 before."
+  }
+]

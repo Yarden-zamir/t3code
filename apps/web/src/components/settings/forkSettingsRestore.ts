@@ -28,6 +28,7 @@ const FORK_RESTORED_SETTINGS = [
   ["recoverInterruptedTurnsSubagentMessage", "Recover interrupted subagents message"],
   ["backgroundWorkDetails", "Background work details"],
   ["messagePins", "Message pins"],
+  ["kitchenSiteCards", "Kitchen Sites in chats"],
   ["preferOriginRemote", "Prefer origin remote"],
   ["threadAddressing", "Thread addressing"],
   ["previewLocalServerGroups", "All local servers in the browser"],

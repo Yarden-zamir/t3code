@@ -250,6 +250,36 @@ export function MessagePinsSettingsRow() {
   );
 }
 
+/** Fork, Labs: `kitchenSiteCards`. */
+export function KitchenSiteCardsSettingsRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  return (
+    <SettingsRow
+      {...searchableSetting("kitchen-site-cards")}
+      description="A link to your kitshn Site, alone on a line, opens the live Site in the chat with your own kitshn login. Only on the web app at a T3 address of the same domain; elsewhere it stays a link."
+      resetAction={
+        settings.kitchenSiteCards !== DEFAULT_UNIFIED_SETTINGS.kitchenSiteCards ? (
+          <SettingResetButton
+            ariaLabel="Reset Kitchen Sites in chats to default"
+            onClick={() =>
+              updateSettings({ kitchenSiteCards: DEFAULT_UNIFIED_SETTINGS.kitchenSiteCards })
+            }
+          />
+        ) : null
+      }
+      control={
+        <Switch
+          checked={settings.kitchenSiteCards}
+          onCheckedChange={(checked) => updateSettings({ kitchenSiteCards: Boolean(checked) })}
+          aria-label="Kitchen Sites in chats"
+        />
+      }
+    />
+  );
+}
+
 /** Fork: `backgroundWorkDetails`. */
 export function BackgroundWorkDetailsSettingsRow() {
   const searchableSetting = useSearchableSetting();
