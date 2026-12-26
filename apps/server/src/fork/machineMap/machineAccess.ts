@@ -3,11 +3,9 @@
  * must not cross machines. kitshn grants decide what another machine may do (K-706, K-1609).
  */
 import { MachineId } from "@t3tools/contracts/machineMap";
-import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
-import * as Fiber from "effect/Fiber";
 
-import { McpInvocationContext, type McpInvocationScope } from "../../mcp/McpInvocationContext.ts";
+import type { McpInvocationScope } from "../../mcp/McpInvocationContext.ts";
 
 const MACHINE_SUBJECT_PREFIX = "machine:";
 const CLIENT_SUBJECT_PREFIX = "client:";
@@ -36,9 +34,9 @@ const MACHINE_REQUEST_NAMESPACE_PREFIX = "machine-session:";
 export const MACHINE_MCP_CAPABILITIES = ["orchestration", "worktree", "pull-requests"] as const;
 
 /**
- * The MCP request namespace of a machine session. The kitshn tools refuse such callers, so an
- * agent on another machine cannot ask kitshn as this machine or use its links. It names the
- * source machine for terminal thread checks (MM-1923). The id is URI-encoded, so it holds no `:`.
+ * The MCP request namespace of a machine session. T3 never lends such a caller the links of this
+ * machine. It names the source machine for terminal thread checks (MM-1923). The id is URI-encoded,
+ * so it holds no `:`.
  */
 export const machineRequestNamespace = (client: {
   readonly machineId: MachineId;
@@ -69,16 +67,6 @@ export const CLI_LOCAL_USER_REFUSAL =
 /** MM-1920: the local-user session of the CLI works on this machine only. */
 export const isCliLocalUser = (scope: McpInvocationScope) =>
   scope.thread === undefined && scope.client?.label === CLI_LOCAL_USER_LABEL;
-
-/**
- * `McpSchema.EnabledWhen` of the kitshn tools: a thread sees them only while a kitshn daemon is
- * registered here. Outside clients, such as the `t3` CLI, always see them.
- */
-export const hiddenWithoutKitshn = (): boolean => {
-  const fiber = Fiber.getCurrent();
-  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
-  return scope?.thread === undefined || scope.kitshn !== false;
-};
 
 /** MM-1921: the answer to a manual link or unlink, from the CLI, Connections or an agent. */
 export const MANUAL_LINK_REFUSAL =

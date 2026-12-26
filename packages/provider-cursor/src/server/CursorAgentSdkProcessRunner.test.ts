@@ -22,6 +22,8 @@ import { isCursorSdkError, tagCursorSdkError } from "./sdk.ts";
 
 // Minimal fake worker script implementing the NDJSON worker protocol in a real child Node process.
 const FAKE_WORKER_SCRIPT = `
+// Fork: the worker is shared, so its shells must hold a kitshn identity file that cannot exist.
+if (!process.env.KITSHN_ATTEST_FILE?.startsWith("/dev/null/")) process.exit(1);
 const readline = require("node:readline");
 const rawWrite = process.stdout.write.bind(process.stdout);
 const send = (msg) => rawWrite(JSON.stringify(msg) + "\\n");

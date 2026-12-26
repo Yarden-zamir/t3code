@@ -55,6 +55,7 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as AdapterHarness from "@t3tools/provider-testing/adapterHarness";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import { NO_KITSHN_IDENTITY_FILE } from "@t3tools/provider-core/server/forkThreadCredential";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
@@ -2129,7 +2130,7 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
         "shell_environment_policy.set.T3_ACP_MCP_ENDPOINT": "http://127.0.0.1:43123/mcp",
         "shell_environment_policy.set.T3_ACP_MCP_AUTHORIZATION": "Bearer secret-codex-token",
         "shell_environment_policy.set.KITSHN_ATTEST": "",
-        "shell_environment_policy.set.KITSHN_ATTEST_FILE": "",
+        "shell_environment_policy.set.KITSHN_ATTEST_FILE": NO_KITSHN_IDENTITY_FILE,
       });
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );

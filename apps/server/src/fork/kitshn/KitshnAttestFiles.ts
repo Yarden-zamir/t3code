@@ -7,6 +7,7 @@
  */
 import * as NodeCrypto from "node:crypto";
 
+import { NO_KITSHN_IDENTITY_FILE } from "@t3tools/provider-core/server/forkThreadCredential";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -16,7 +17,6 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-import type * as PlatformError from "effect/PlatformError";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
@@ -44,11 +44,11 @@ export class KitshnAttestFiles extends Context.Service<
   KitshnAttestFiles,
   {
     /**
-     * The file of the thread of a new agent session, or undefined without the attestation folder.
-     * It appears once the daemon signs, and T3 keeps it current until `forget`. Its path never
-     * changes, because processes of an earlier session still read it. The newest session owns it.
+     * The file of the thread of a new agent session. The kitshn CLI refuses until the daemon signs
+     * and the file appears; T3 keeps it current until `forget`. Its path never changes, because
+     * processes of an earlier session still read it. The newest session owns it.
      */
-    readonly issue: (session: AgentSession) => Effect.Effect<string | undefined>;
+    readonly issue: (session: AgentSession) => Effect.Effect<string>;
     /** Removes the files that the sessions named by `matches` own, and stops their renewal. */
     readonly forget: (matches: (session: AgentSession) => boolean) => Effect.Effect<void>;
     /**
@@ -64,7 +64,7 @@ export const orNone = Effect.serviceOption(KitshnAttestFiles).pipe(
   Effect.map(
     Option.getOrElse(() =>
       KitshnAttestFiles.of({
-        issue: Effect.fn("KitshnAttestFiles.issue")(() => Effect.undefined),
+        issue: Effect.fn("KitshnAttestFiles.issue")(() => Effect.succeed(NO_KITSHN_IDENTITY_FILE)),
         forget: Effect.fn("KitshnAttestFiles.forget")(() => Effect.void),
         endThread: Effect.fn("KitshnAttestFiles.endThread")(() => Effect.void),
       }),
@@ -88,21 +88,17 @@ const make = Effect.gen(function* () {
   const kitshn = yield* KitshnConnection.KitshnConnection;
   const attestThread = yield* makeAttestThread;
   const dir = path.join(config.stateDir, "kitshn-attest");
-  // Without the folder, `issue` answers undefined: agents get no kitshn identity.
-  const prepare = (folder: Effect.Effect<void, PlatformError.PlatformError>) =>
-    folder.pipe(
-      Effect.as(true),
-      Effect.catch((error) =>
-        Effect.logWarning("kitshn: no folder for agent attestations.", {
-          cause: error.message,
-        }).pipe(Effect.as(false)),
-      ),
-    );
   const makeFolder = fileSystem.makeDirectory(dir, { recursive: true, mode: 0o700 });
-  // The files of an earlier run name sessions that no longer exist. A later `issue` only creates
+  // The files of an earlier run name sessions that no longer exist. A later write only creates
   // the folder, so it never removes the files of live sessions.
-  let ready = yield* prepare(
-    fileSystem.remove(dir, { recursive: true, force: true }).pipe(Effect.andThen(makeFolder)),
+  let ready = yield* fileSystem.remove(dir, { recursive: true, force: true }).pipe(
+    Effect.andThen(makeFolder),
+    Effect.as(true),
+    Effect.catch((error) =>
+      Effect.logWarning("kitshn: no folder for agent attestations.", {
+        cause: error.message,
+      }).pipe(Effect.as(false)),
+    ),
   );
 
   /**
@@ -119,6 +115,12 @@ const make = Effect.gen(function* () {
   /** A new token in the file; new files are owner-only (`writeFileStringAtomically`). */
   const write = Effect.fn("KitshnAttestFiles.write")(
     function* (entry: Entry) {
+      if (!ready) {
+        yield* makeFolder;
+        ready = true;
+      }
+      // A `forget` during the folder creation ended this session.
+      if (!isCurrent(entry)) return;
       const { token } = yield* attestThread(
         entry.session.threadId,
         Duration.toMillis(ATTEST_TTL),
@@ -211,19 +213,12 @@ const make = Effect.gen(function* () {
         const name = NodeCrypto.createHash("sha256").update(session.threadId).digest("hex");
         const entry: Entry = { session, file: path.join(dir, name), failing: false };
         const previous = owners.get(session.threadId);
-        // First, so a `forget` during the folder creation finds it. The agent gets the path
-        // before the first token: the kitshn CLI then refuses instead of acting as the machine.
+        // First, so a `forget` during the first write finds it. The agent gets the path whatever
+        // happens here: the kitshn CLI refuses a missing file, and never acts as someone else.
         owners.set(session.threadId, entry);
         if (previous) yield* FiberMap.remove(loops, previous.session.providerSessionId);
         // A write of an earlier session that already runs lands before this session's first one.
         yield* files.withPermit(Effect.void);
-        // Only ever set, so a concurrent failure never undoes a success.
-        if (!ready && (yield* prepare(makeFolder))) ready = true;
-        // A newer session keeps the file of the thread, so this one still gets the path.
-        if (!ready || !owners.has(session.threadId)) {
-          if (isCurrent(entry)) owners.delete(session.threadId);
-          return undefined;
-        }
         const outcome = yield* attempt(entry);
         if (isCurrent(entry))
           yield* FiberMap.run(loops, session.providerSessionId, maintain(entry, outcome));

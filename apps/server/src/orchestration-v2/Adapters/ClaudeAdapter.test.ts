@@ -51,6 +51,7 @@ import {
 import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { ClaudeSettings } from "@t3tools/contracts/settings";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import { NO_KITSHN_IDENTITY_FILE } from "@t3tools/provider-core/server/forkThreadCredential";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
@@ -2419,11 +2420,10 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
         assert.deepStrictEqual((yield* opened()).env, {
           PATH: "/usr/bin",
           CLAUDE_CODE_ENABLE_CFC: "1",
-          // Fork: the agent shell gets its thread credential (forkThreadCredential.ts).
           T3_ACP_MCP_ENDPOINT: "http://127.0.0.1:43123/mcp",
           T3_ACP_MCP_AUTHORIZATION: "Bearer secret-claude-token",
           KITSHN_ATTEST: "",
-          KITSHN_ATTEST_FILE: "",
+          KITSHN_ATTEST_FILE: NO_KITSHN_IDENTITY_FILE,
         });
         assert.deepStrictEqual(sharedEnv, { PATH: "/usr/bin" });
 

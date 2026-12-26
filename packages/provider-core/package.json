@@ -28,6 +28,7 @@
     "./server/ModelCatalog": "./src/server/ModelCatalog.ts",
     "./server/nativeProtocolLogging": "./src/server/nativeProtocolLogging.ts",
     "./server/notification": "./src/server/notification.ts",
+    "./server/forkKitshnInstructions": "./src/server/forkKitshnInstructions.ts",
     "./server/forkThreadCredential": "./src/server/forkThreadCredential.ts",
     "./server/forkThreadLinkInstructions": "./src/server/forkThreadLinkInstructions.ts",
     "./server/orchestrationInstructions": "./src/server/orchestrationInstructions.ts",

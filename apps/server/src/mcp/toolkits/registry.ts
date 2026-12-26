@@ -12,7 +12,6 @@ import { FeedbackToolkit } from "./feedback/tools.ts";
 import { HomeWidgetToolkit } from "./homeWidgets/tools.ts";
 import { HtmlToolkit } from "./html/tools.ts";
 import { IssuesToolkit } from "./issues/tools.ts";
-import { KitshnToolkit } from "./kitshn/tools.ts";
 import { MessageToolkit } from "./message/tools.ts";
 import { OrchestratorToolkit } from "./orchestrator/tools.ts";
 import { PreviewToolkit } from "./preview/tools.ts";
@@ -61,8 +60,6 @@ export const McpToolkits = {
   issues: IssuesToolkit,
   html: HtmlToolkit,
   message: MessageToolkit,
-  // Fork: kitshn publishing.
-  kitshn: KitshnToolkit,
   usageSources: UsageSourceToolkit,
   // Fork: provider instance name, color and icon.
   providerInstances: ProviderInstanceUpdateToolkit,

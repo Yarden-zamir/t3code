@@ -275,7 +275,6 @@ import * as ForkPreviewServerGroups from "./fork/PreviewServerGroups.ts";
 import * as ForkUpdates from "./fork/ForkUpdates.ts";
 import * as BackgroundNetwork from "./fork/BackgroundNetwork.ts";
 import * as KitshnAttestFiles from "./fork/kitshn/KitshnAttestFiles.ts";
-import * as KitshnCli from "./fork/kitshn/KitshnCli.ts";
 import * as KitshnMcp from "./fork/kitshn/KitshnMcp.ts";
 import * as KitshnGrants from "./fork/kitshn/KitshnGrants.ts";
 import * as KitshnConnection from "./fork/kitshn/KitshnConnection.ts";
@@ -724,7 +723,6 @@ const layerMachineMap = KitshnSettingsSync.layer.pipe(
   Layer.provideMerge(MachinePeers.layer),
   // The plugin socket connection of this server's kitshn plugin.
   Layer.provideMerge(KitshnProvider.layer),
-  Layer.provideMerge(KitshnCli.layer),
   Layer.provideMerge(MachineHost.layer),
   // Fork: updates from the fork releases.
   Layer.provideMerge(ForkUpdates.layer.pipe(Layer.provide(layerServerSelfUpdate))),

@@ -3,6 +3,7 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import * as NodeOS from "node:os";
 import * as NodeModule from "node:module";
+import * as NodeURL from "node:url";
 import * as NodeVM from "node:vm";
 import { assert, describe, it } from "@effect/vitest";
 import { t3CodeOrchestrationSections } from "@t3tools/provider-core/server/orchestrationInstructions";
@@ -116,6 +117,19 @@ describe("Pi orchestration prompt section", () => {
       );
       assert.include(JSON.stringify(sections), "## T3 Code browser");
     }
+  });
+
+  // Fork: the file exists only while kitshn signs for this thread.
+  it.each([
+    { kitshnAttestFile: NodeURL.fileURLToPath(import.meta.url), told: true },
+    { kitshnAttestFile: "/dev/null/missing", told: false },
+  ])("names kitshn only to a thread that kitshn knows: $told", async ({ told, ...options }) => {
+    const bridge = await loadMcpBridge(options);
+    const result = await bridge.handlers.get("before_agent_start")!(
+      { systemPrompt: "base" },
+      { ui: { notify: assert.fail } },
+    );
+    assert.strictEqual(result!.systemPrompt.includes("kitshn publish"), told);
   });
 
   it("routes delegation according to the active Pi tools on each turn", async () => {
