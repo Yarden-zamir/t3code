@@ -1,7 +1,7 @@
 /**
  * Fork: the kitshn v3 plugin socket (`plugins.sock`, kitshn `packages/daemon/src/v3/protocol.ts`).
  * `connectSession` speaks the newline-delimited JSON of one connection. `KitshnConnection` shares
- * the live session: `KitshnProvider` owns it, and `KitshnGrants`, `MachinePeers` and `KitshnCli`
+ * the live session: `KitshnProvider` owns it, and `KitshnGrants` and `MachinePeers`
  * read it without a dependency on the provider.
  */
 import * as NodeSocket from "@effect/platform-node/NodeSocket";

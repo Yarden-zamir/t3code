@@ -136,8 +136,6 @@ import {
 import { TERMINAL_THREAD_USAGE } from "../../apps/server/src/fork/terminalProvider/agentUsage.ts";
 import { UsageSourceToolkit } from "../../apps/server/src/fork/usageSourceTool.ts";
 import { ProviderInstanceUpdateToolkit } from "../../apps/server/src/fork/providerInstanceUpdateTool.ts";
-import { hiddenWithoutKitshn as kitshnGate } from "../../apps/server/src/fork/machineMap/machineAccess.ts";
-import { KitshnToolkit } from "../../apps/server/src/mcp/toolkits/kitshn/tools.ts";
 import {
   INLINE_PATCH_MAX_CHARS,
   patchFileName,
@@ -427,7 +425,7 @@ export const McpToolUseCase = Schema.Struct({
     harness: Schema.optional(Schema.Literals(["claude", "codex"])),
     /** false: the project is on no forge T3 reads, so T3 hides its forge tools. */
     forge: Schema.optional(Schema.Boolean),
-    /** Fork: a kitshn daemon is registered here, so T3 lists its kitshn tools. */
+    /** Fork: a kitshn daemon is registered here, so T3 sends the kitshn instruction line. */
     kitshn: Schema.optional(Schema.Boolean),
     /** delegate_task `role` for a delegated child. T3 builds the child's first message from it. */
     delegateRole: Schema.optional(OrchestratorMcpTaskRole),
@@ -634,7 +632,6 @@ const t3SourceTools: ReadonlyArray<Tool.Any> = [
   HtmlToolkit,
   MessageToolkit,
   ProviderInstanceUpdateToolkit,
-  KitshnToolkit,
 ].flatMap((toolkit): ReadonlyArray<Tool.Any> => Object.values(toolkit.tools));
 // McpHttpServer decodes arguments with each tool's JSON codec, which drops undeclared keys.
 const t3InputDecoders = new Map(
@@ -695,8 +692,6 @@ const hiddenWhileFeedbackOff = enabledWhen(McpInvocationContext.hiddenWhileFeedb
 const hiddenWithoutForge = enabledWhen(McpInvocationContext.hiddenWithoutForge);
 // No thread is offered these: only outside clients such as the `t3` CLI.
 const hiddenFromThreads = enabledWhen(McpInvocationContext.hiddenFromThreads);
-// Fork: T3 lists the kitshn tools only while a kitshn daemon is registered.
-const hiddenWithoutKitshn = enabledWhen(kitshnGate);
 /**
  * `tools` is T3 as shipped. `raw` takes away T3's PR, CI and issue tools and their instructions,
  * so the agent works the forge with CLIs alone, to measure what the tools save.
@@ -714,14 +709,12 @@ const forArm = (value: string, arm: Arm | undefined) =>
 const visibleT3Tools = (options: {
   readonly subagent?: boolean;
   readonly forge?: boolean;
-  readonly kitshn?: boolean;
   readonly agentFeedback?: AgentFeedbackMode;
   readonly arm?: Arm;
 }) =>
   t3Tools.filter(
     (tool) =>
       !hiddenFromThreads.has(tool.name) &&
-      (options.kitshn === true || !hiddenWithoutKitshn.has(tool.name)) &&
       !(options.arm === "raw" && forgeToolNames.has(tool.name)) &&
       ((options.agentFeedback ?? defaultAgentFeedback) !== "off" ||
         !hiddenWhileFeedbackOff.has(tool.name)) &&

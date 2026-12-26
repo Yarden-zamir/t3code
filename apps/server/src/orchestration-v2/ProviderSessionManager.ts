@@ -642,7 +642,7 @@ export const layerWithOptions = (
             Effect.map((settings) => settings.agentFeedback.mode),
             Effect.orElseSucceed(() => "off" as const),
           );
-      // Fork: read per turn, like the kitshn tool gate in McpHttpServer.
+      // Fork: read per turn, so a daemon that registers or stops counts from the next turn.
       const kitshnRegistered = Option.isNone(kitshnConnection)
         ? Effect.succeed(false)
         : kitshnConnection.value.current.pipe(Effect.map((live) => live !== null));
