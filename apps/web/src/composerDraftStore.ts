@@ -70,6 +70,7 @@ import {
   normalizeCustomModelSlug,
   normalizeModelSlug,
 } from "@t3tools/shared/model";
+import { withoutNamedAccounts } from "@t3tools/shared/forkAccountOption";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
@@ -3537,7 +3538,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             const stickyActiveProvider = state.stickyActiveProvider;
             const existing = state.draftsByThreadKey[threadKey];
             const base = existing ?? createEmptyThreadDraft();
-            const nextMap = compactModelSelectionByProvider(stickyMap);
+            const nextMap = withoutNamedAccounts(compactModelSelectionByProvider(stickyMap));
             if (
               Equal.equals(base.modelSelectionByProvider, nextMap) &&
               base.activeProvider === stickyActiveProvider &&

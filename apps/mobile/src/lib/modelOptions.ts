@@ -19,6 +19,7 @@ import { withStoredModelOptions } from "@t3tools/client-runtime/model-option-mem
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import { resolveUnstartedThreadModelSelection } from "@t3tools/client-runtime/state/unstarted-thread-model";
+import { onePerGroup } from "@t3tools/client-runtime/fork/accountPicker";
 import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThreads";
 
 /** The contracts `disallowedProviderMessage` English, as translatable sentences. */
@@ -416,7 +417,8 @@ function computeModelOptions(
         ? agentId.trim() || undefined
         : undefined;
   };
-  const badgeEntries = (config?.providers ?? []).map((provider) => ({
+  const listed = onePerGroup(config?.providers ?? [], [fallbackModelSelection?.instanceId]);
+  const badgeEntries = listed.map((provider) => ({
     instanceId: provider.instanceId,
     displayName: resolveProviderInstanceDisplayName(provider),
     driverKind: provider.driver,
@@ -434,6 +436,7 @@ function computeModelOptions(
     const entry = {
       instanceId,
       displayName: resolveProviderInstanceDisplayName({
+        ...snapshot,
         instanceId,
         driver,
         displayName: snapshot?.displayName ?? instance?.displayName,
@@ -451,7 +454,7 @@ function computeModelOptions(
     };
   };
 
-  for (const provider of config?.providers ?? []) {
+  for (const provider of listed) {
     if (
       !matchesLockedProvider(provider) ||
       // Fork: the terminal lists shells, not agent models. The New terminal thread sheet offers them.

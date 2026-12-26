@@ -74,6 +74,7 @@ import {
   isProviderInstancePickerVisible,
   resolveProviderInstanceInitials,
   shouldShowInstanceBadge,
+  withOneEntryPerGroup,
   type ProviderInstanceEntry,
 } from "../../providerInstances";
 import { providerModelKey, sortProviderModelItems } from "@t3tools/client-runtime/model-ordering";
@@ -202,8 +203,8 @@ function modelJumpLabelsByKey(
   for (const [index, modelKey] of modelKeys.entries()) {
     const command = modelPickerJumpCommandForIndex(index);
     const label = command && shortcutLabelForCommand(keybindings, command, shortcutLabelOptions);
-    if (command && label) {
-      mapping.set(modelKey, { label, command });
+    if (label) {
+      mapping.set(modelKey, { label, command: command! });
     }
   }
   return mapping.size > 0 ? mapping : EMPTY_MODEL_JUMP_LABELS;
@@ -393,7 +394,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     onToggleModel,
     onRequestClose,
     onOpenProviderSetup,
-  } = props;
+  } = withOneEntryPerGroup(props);
   const [searchQuery, setSearchQuery] = useState("");
   const modelListRef = useRef<LegendListRef | null>(null);
   const pickerContentRef = useRef<HTMLDivElement>(null);

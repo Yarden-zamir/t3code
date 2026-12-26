@@ -10,6 +10,7 @@ import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/provi
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { copySorted } from "./Array.ts";
+import { isDefaultAccount, onNamedAccount, withStoredAccount } from "./forkAccountOption.ts";
 
 const DEFAULT_PROVIDER_DRIVER_KIND = ProviderDriverKind.make("codex");
 
@@ -122,7 +123,7 @@ export function draftModelPickMatchesThread(pick: ModelSelection, thread: ModelS
       ...(fastMode !== undefined && fastMode.value !== false ? [fastMode] : []),
     ]);
   };
-  return modelSelectionsEqual(withoutFastModeOff(pick), withoutFastModeOff(thread));
+  return modelSelectionsEqual(withoutFastModeOff(onNamedAccount(pick)), withoutFastModeOff(thread));
 }
 
 /** Cursor ACP can default Fast to true; T3 requires a user selection. */
@@ -361,6 +362,7 @@ export function buildProviderOptionSelectionsFromDescriptors(
 
   for (const descriptor of descriptors) {
     const value = getProviderOptionCurrentValue(descriptor);
+    if (isDefaultAccount(descriptor, value)) continue;
     if (typeof value === "string" || typeof value === "boolean") {
       nextSelections.push({ id: descriptor.id, value });
     }
@@ -382,7 +384,7 @@ export function buildExplicitProviderOptionSelectionsFromDescriptors(
   const normalized = buildProviderOptionSelectionsFromDescriptors(descriptors)?.filter(
     (selection) => explicitIds.has(selection.id),
   );
-  return normalized && normalized.length > 0 ? normalized : undefined;
+  return withStoredAccount(normalized, descriptors, selections);
 }
 
 export function isClaudeUltrathinkPrompt(text: string | null | undefined): boolean {

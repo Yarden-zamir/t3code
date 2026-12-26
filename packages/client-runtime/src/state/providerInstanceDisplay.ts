@@ -5,6 +5,7 @@ import {
   isProviderAccentColor,
 } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
+import { pickerGroupOf } from "../fork/pickerGroup.ts";
 import { graphemeCutIndex } from "@t3tools/shared/String";
 
 function humanizeSlug(slug: string): string {
@@ -18,6 +19,8 @@ function humanizeSlug(slug: string): string {
 export function resolveProviderInstanceDisplayName(
   snapshot: Pick<ServerProvider, "instanceId" | "driver" | "displayName">,
 ): string {
+  const group = pickerGroupOf(snapshot);
+  if (group !== undefined) return group.name;
   const trimmedSnapshotName = snapshot.displayName?.trim();
   const kindLabel = PROVIDER_DISPLAY_NAMES[snapshot.driver] ?? humanizeSlug(snapshot.driver);
   if (trimmedSnapshotName && trimmedSnapshotName !== kindLabel) return trimmedSnapshotName;

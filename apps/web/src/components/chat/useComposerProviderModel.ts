@@ -9,14 +9,11 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
-import {
-  NO_PROVIDER_MODEL_SELECTION,
-  providerInstanceEntriesFor,
-  type ProviderInstanceEntry,
-} from "../../providerInstances";
+import { NO_PROVIDER_MODEL_SELECTION, type ProviderInstanceEntry } from "../../providerInstances";
 import { type UnifiedSettings } from "@t3tools/contracts/settings";
 import { getComposerPromptInjectionState, getComposerProviderState } from "./composerProviderState";
 import { resolveComposerProviderSelection } from "../ChatView.logic";
+import { useAccountGroupEntries } from "../../hooks/useAccountGroupEntries";
 
 const NO_PROVIDER_MODELS: ServerProvider["models"] = [];
 
@@ -51,10 +48,11 @@ export function useComposerProviderModel(
     threadStarted,
   } = input;
   const draftModelState = useComposerDraftModelState(threadRef);
-  const providerInstanceEntries: ReadonlyArray<ProviderInstanceEntry> = providerInstanceEntriesFor(
+  const providerInstanceEntries: ReadonlyArray<ProviderInstanceEntry> = useAccountGroupEntries(
     providerStatuses,
     settings,
     activeProjectId,
+    (threadStarted && threadModelSelection?.instanceId) || null,
   );
   const selection = resolveComposerProviderSelection({
     entries: providerInstanceEntries,

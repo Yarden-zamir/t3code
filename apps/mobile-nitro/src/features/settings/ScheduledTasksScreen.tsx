@@ -1,3 +1,4 @@
+import { accountPickerConfig } from "../modelPicker/accountPickerConfig.ts";
 import { useAtomValue } from "@effect/atom-react";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import {
@@ -562,7 +563,8 @@ function ScheduledTaskEditor(props: {
   // Bound runs use the thread's current model, so the locked row shows that one.
   const shownSelection =
     draft.threadId === null ? draft.modelSelection : (boundThread?.modelSelection ?? null);
-  const modelOptions = buildModelOptions(config, shownSelection, draft.projectId);
+  const pickerConfig = accountPickerConfig(config, draft.projectId, null);
+  const modelOptions = buildModelOptions(pickerConfig, shownSelection, draft.projectId);
   const modelLabel =
     findModelOption(config, modelOptions, shownSelection)?.label ??
     shownSelection?.model ??

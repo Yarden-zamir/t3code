@@ -26,7 +26,7 @@ import {
   modelFavoriteChanges,
   resolveModelFavoriteSlug,
   resolveModelPreferences,
-} from "@t3tools/shared/serverSettings";
+} from "@t3tools/client-runtime/fork/accountPicker";
 import { T3UIKit } from "app-t3uikit";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
@@ -86,6 +86,7 @@ import {
   optionDescriptors,
   withOption,
 } from "./modelOptions.ts";
+import { accountPickerConfig } from "./accountPickerConfig.ts";
 import { ProviderIcon } from "./ProviderIcon.tsx";
 
 type ThreadRef = { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
@@ -127,13 +128,14 @@ const railAtom = Atom.make<Rail | null>(null).pipe(Atom.keepAlive);
 export function useThreadPicks(ref: ThreadRef | null) {
   const shell = useAtomValue(ref ? environmentThreadShells.threadShellAtom(ref) : NO_SHELL);
   const settings = useAtomValue(ref ? composerSettingsAtom(ref) : NO_SETTINGS);
-  const config = useAtomValue(serverEnvironment.configValueAtom(ref?.environmentId ?? null));
+  const serverConfig = useAtomValue(serverEnvironment.configValueAtom(ref?.environmentId ?? null));
   // A new-thread draft has no shell yet: its project and defaults stand in.
   const draft = useAtomValue(newChatDraftAtom);
   const lastModel = useAtomValue(preferencesAtom, lastModelSelectionOf);
   const draftProjectId =
     shell === null && draft !== null && draft.threadId === ref?.threadId ? draft.projectId : null;
   const projectId = shell?.projectId ?? draftProjectId;
+  const config = accountPickerConfig(serverConfig, projectId, shell);
   const project = useAtomValue(
     ref && projectId
       ? environmentProjects.projectAtom({ environmentId: ref.environmentId, projectId })
@@ -684,9 +686,10 @@ function ModelPickerContent() {
   const threadTarget = isDraftTarget(target) ? null : target;
   const draftTarget = isDraftTarget(target) ? target : null;
   const threadPicks = useThreadPicks(threadTarget);
-  const draftConfig = useAtomValue(
+  const draftServerConfig = useAtomValue(
     serverEnvironment.configValueAtom(draftTarget?.environmentId ?? null),
   );
+  const draftConfig = accountPickerConfig(draftServerConfig, draftTarget?.projectId ?? null, null);
   const draftOptions = draftTarget
     ? buildModelOptions(draftConfig, draftTarget.selection, draftTarget.projectId)
     : [];

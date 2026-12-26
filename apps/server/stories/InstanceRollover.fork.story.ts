@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
+import { ACCOUNT_OPTION_ID } from "@t3tools/shared/forkAccountOption";
 
 import {
   FIRST,
@@ -745,6 +746,78 @@ describe("Fork spec: continue on another instance at a usage limit", () => {
           label.includes("deletes") ? [] : Story.runs(child, ["failed"]),
         );
       },
+    );
+  });
+});
+
+describe("Fork spec: a group is chosen, and not one account", () => {
+  const full = (instanceId: typeof FIRST) =>
+    instanceSnapshot(instanceId, {
+      usageLimits: {
+        checkedAt: resetAt(0),
+        windows: [
+          {
+            id: "five_hour",
+            kind: "session",
+            label: "Session",
+            usedPercent: 100,
+            resetsAt: resetAt(5),
+          },
+        ],
+      },
+    });
+  const onPurpose = (instanceId: typeof FIRST) => [{ id: ACCOUNT_OPTION_ID, value: instanceId }];
+  const runsOn = (thread: ThreadRef, ...instances: ReadonlyArray<typeof FIRST>) =>
+    Story.projection(thread, (p) => {
+      assert.deepEqual(instancesOf(p), instances);
+      assert.equal(p.thread.providerInstanceId, instances.at(-1));
+      assert.deepEqual(p.thread.modelSelection, { instanceId: instances.at(-1)!, model: MODEL });
+    });
+  const turn = (thread: ThreadRef, provider: Ops) => [
+    ...Story.turnStarts(thread, undefined, { provider }),
+    Story.emit(Provider.turnCompleted(thread)),
+  ];
+
+  it.effect("starts on the first account with room, keeps it, and moves only on purpose", () => {
+    const { story, first, second, client, providersReport } = setup("account-group", {
+      rollover: { enabled: false },
+    });
+    const t1 = Thread.ref("group");
+    return story(
+      providersReport(full(FIRST)),
+      client(Thread.create(t1)),
+      client(Thread.send(t1, "hello")),
+      turn(t1, second),
+      runsOn(t1, SECOND),
+
+      // The first one has room again, and the thread stays where it is.
+      providersReport(instanceSnapshot(FIRST), full(SECOND)),
+      client(Thread.send(t1, "again", { modelSelection: { ...model, instanceId: SECOND } })),
+      turn(t1, second),
+      runsOn(t1, SECOND, SECOND),
+
+      client(
+        Thread.send(t1, "over there", {
+          modelSelection: { instanceId: SECOND, model: MODEL, options: onPurpose(FIRST) },
+        }),
+      ),
+      unloads(t1, second),
+      Story.call(first.resumeThread, { threadId: t1 }),
+      Story.succeed(first.resumeThread),
+      turn(t1, first),
+      runsOn(t1, SECOND, SECOND, FIRST),
+    );
+  });
+
+  it.effect("waits on the account that a person named, and stores no trace of the option", () => {
+    const { story, first, client, providersReport } = setup("account-named");
+    const t1 = Thread.ref("named");
+    return story(
+      providersReport(full(FIRST)),
+      client(Thread.create(t1, { modelSelection: { ...model, options: onPurpose(FIRST) } })),
+      client(Thread.send(t1, "hello")),
+      turn(t1, first),
+      runsOn(t1, FIRST),
     );
   });
 });

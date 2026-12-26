@@ -28,7 +28,7 @@ import * as Scheduler from "../src/scheduling/Scheduler.ts";
 import * as ServerSettings from "../src/serverSettings.ts";
 import { Story, type Steps } from "./story/Story.ts";
 import type { StoryExtension } from "./story/StoryExtension.ts";
-import { projectionOf } from "./story/ThreadCommands.ts";
+import { type CommandBuilder, projectionOf } from "./story/ThreadCommands.ts";
 
 export const FIRST = ProviderInstanceId.make("first");
 export const SECOND = ProviderInstanceId.make("second");
@@ -88,6 +88,7 @@ export function makeRolloverStory(options: {
   let snapshots = [FIRST, SECOND, THIRD].map((instanceId) => instanceSnapshot(instanceId));
   const changes = Effect.runSync(PubSub.unbounded<ReadonlyArray<ServerProvider>>());
   let orchestrator: Orchestrator.OrchestratorV2["Service"] | undefined;
+  let gateway: ThreadManagement.ThreadManagementService["Service"] | undefined;
   let commands = 0;
   let meanwhile: ((sent: number) => PersonAction) | undefined;
   let sent = 0;
@@ -129,6 +130,7 @@ export function makeRolloverStory(options: {
       )).updateSettings;
       orchestrator = Context.get(runtime, Orchestrator.OrchestratorV2);
       const threads = Context.get(runtime, ThreadManagement.ThreadManagementService);
+      gateway = threads;
       // A person can act between what a worker reads and what it sends.
       const interrupted = ThreadManagement.ThreadManagementService.of({
         ...threads,
@@ -183,6 +185,16 @@ export function makeRolloverStory(options: {
             Effect.map((thread) => commandOf(id, action(thread))),
           ),
       }),
+    /** `command` through the service that every client reaches, and not the orchestrator alone. */
+    client: (command: CommandBuilder): Steps =>
+      Story.when({
+        ...command,
+        // The story then sends the same command again, which only replays its receipt.
+        build: (...args: Parameters<Extract<CommandBuilder, { peerId?: undefined }>["build"]>) =>
+          (command as Extract<CommandBuilder, { peerId?: undefined }>)
+            .build(...args)
+            .pipe(Effect.tap((built) => Effect.orDie(gateway!.dispatch(built)))),
+      } as CommandBuilder),
     /** From here on, a person acts right before each command that a worker sends. */
     meanwhile: (label: string, action: (sent: number) => PersonAction) =>
       Story.run(

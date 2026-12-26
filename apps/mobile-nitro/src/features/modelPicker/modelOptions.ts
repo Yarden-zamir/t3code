@@ -1,3 +1,4 @@
+import { onePerGroup } from "@t3tools/client-runtime/fork/accountPicker";
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
 import type { ProjectId } from "@t3tools/contracts/baseSchemas";
@@ -128,9 +129,10 @@ function computeModelOptions(
     provider.auth.status !== "unauthenticated" &&
     !(provider.driver === "antigravity" && provider.availability === "unavailable");
 
-  for (const provider of config?.providers ?? []) {
+  for (const provider of onePerGroup(config?.providers ?? [], [current?.instanceId])) {
     if (!usable(provider)) continue;
     const providerLabel = resolveProviderInstanceDisplayName({
+      ...provider,
       instanceId: provider.instanceId,
       driver: provider.driver,
       displayName: provider.displayName,

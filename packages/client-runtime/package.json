@@ -314,6 +314,7 @@
     "./fork/cacheWarmup": "./src/fork/cacheWarmup.ts",
     "./fork/deviceInvite": "./src/fork/deviceInvite.ts",
     "./fork/accounts": "./src/fork/accounts.ts",
+    "./fork/accountPicker": "./src/fork/accountPicker.ts",
     "./fork/accountsCopy": "./src/fork/accountsCopy.ts",
     "./fork/instanceRolloverNotice": "./src/fork/instanceRolloverNotice.ts",
     "./fork/sharedClientSettings": "./src/fork/sharedClientSettings.ts",

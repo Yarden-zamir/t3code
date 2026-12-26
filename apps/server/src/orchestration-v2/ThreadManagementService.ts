@@ -100,7 +100,8 @@ import * as ServerSettings from "../serverSettings.ts";
 import { ThreadWorktreeRestore } from "../workspace/restoreMissingWorktree.ts";
 import { checkOutput, outputRequestProblem } from "./runOutput.ts";
 import { routineSpan } from "@t3tools/shared/observability";
-import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThreads";
+import * as TerminalRefusal from "../fork/terminalThreadRefusal.ts";
+import { makeAccountStarts } from "../fork/accounts/accountStarts.ts";
 
 /** The run without lost work of runs the wait is not for, which is only recorded on it. */
 function withOwnLostWork(
@@ -439,18 +440,6 @@ export class ThreadManagementProviderInstanceDisabledError extends Schema.Tagged
   }
 }
 
-/** Fork: see `ThreadManagementSendInput.refuseTerminalThread`. */
-export class ThreadManagementTerminalThreadRefusedError extends Schema.TaggedError<ThreadManagementTerminalThreadRefusedError>()(
-  "ThreadManagementTerminalThreadRefusedError",
-  {
-    threadId: ThreadId,
-  },
-) {
-  override get message(): string {
-    return `Thread ${this.threadId} is a terminal thread, and this message would be typed into its shell.`;
-  }
-}
-
 export class ThreadManagementBackgroundWaitError extends Schema.TaggedError<ThreadManagementBackgroundWaitError>()(
   "ThreadManagementBackgroundWaitError",
   {
@@ -500,7 +489,7 @@ export const ThreadManagementError = Schema.Union([
   ThreadManagementProjectThreadsListError,
   ThreadManagementDurableRunProjectionError,
   ThreadManagementProviderInstanceDisabledError,
-  ThreadManagementTerminalThreadRefusedError,
+  TerminalRefusal.ThreadManagementTerminalThreadRefusedError,
   ThreadManagementWorktreeRestoreError,
 ]);
 export type ThreadManagementError = typeof ThreadManagementError.Type;
@@ -1011,10 +1000,12 @@ const make = Effect.gen(function* () {
     }
   };
 
+  const accounts = yield* makeAccountStarts(serverSettings, orchestrator.getThreadRecords);
   const dispatch: ThreadManagementServiceShape["dispatch"] = (command) => {
     const result = ensureCommandTranscripts(command).pipe(
-      Effect.andThen(assertDispatchTargetEnabled(command)),
-      Effect.andThen(orchestrator.dispatch(command)),
+      Effect.andThen(accounts.resolveCommand(command)),
+      Effect.tap(assertDispatchTargetEnabled),
+      Effect.flatMap(orchestrator.dispatch),
     );
     if (!observe || command.type !== "thread.visit" || !command.opened) return result;
     return result.pipe(
@@ -1096,12 +1087,7 @@ const make = Effect.gen(function* () {
         threadId: input.threadId,
       });
     }
-    if (
-      input.refuseTerminalThread === true &&
-      target.thread.modelSelection.instanceId === TERMINAL_THREAD_INSTANCE_ID
-    ) {
-      return yield* new ThreadManagementTerminalThreadRefusedError({ threadId: input.threadId });
-    }
+    yield* TerminalRefusal.refuseTerminalThread(input, target.thread);
     const schemaProblem =
       input.outputSchema === undefined ? null : outputRequestProblem(input.outputSchema, input);
     if (schemaProblem !== null) {
@@ -2791,7 +2777,7 @@ const make = Effect.gen(function* () {
     sendToThread,
     steerQueuedRun,
     submitRunOutput,
-    assertProviderInstanceEnabled,
+    assertProviderInstanceEnabled: accounts.checkStart(assertProviderInstanceEnabled),
     isProviderInstanceEnabledForProject,
     hasReceipt,
     hasAcceptedReceipt,

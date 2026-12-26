@@ -6,6 +6,7 @@ import { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import { createModelSelection, normalizeSelectionOptions } from "@t3tools/shared/model";
+import { withoutAccountOption, withSameAccount } from "@t3tools/shared/forkAccountOption";
 import { useMessages } from "gt-react";
 import type { Dispatch } from "react";
 import type { ComposerThreadTarget, DraftSessionState } from "../../composerDraftStore";
@@ -60,7 +61,8 @@ interface ComposerSelectionInput {
 }
 
 export function rememberedModelOptions(instanceId: ProviderInstanceId, model: string) {
-  return useComposerDraftStore.getState().stickyOptionsByModelByProvider[instanceId]?.[model];
+  const remembered = useComposerDraftStore.getState().stickyOptionsByModelByProvider;
+  return withoutAccountOption(remembered[instanceId]?.[model]);
 }
 
 /**
@@ -219,7 +221,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
           ? threadSelection.options
           : undefined;
     const nextModelSelection = normalizeSelectionOptions(
-      createModelSelection(instanceId, resolvedModel, pickOptions),
+      withSameAccount(createModelSelection(instanceId, resolvedModel, pickOptions), shownSelection),
       entry?.driver,
       entry?.models.find((candidate) => candidate.slug === resolvedModel)?.capabilities,
     );

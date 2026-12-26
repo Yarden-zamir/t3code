@@ -336,10 +336,16 @@ Every agent runs as a child process of the T3 server, so an update, a crash or a
 
 ### Accounts
 
-Settings > Accounts shows each account of a machine, whether it can take a thread now, and the groups in which accounts replace each other. A row says one state and one hint, for example "Full until 18:00" or "Takes new threads while First is full".
+Settings > Accounts shows each account of a machine, whether it can take a thread now, and the groups in which accounts replace each other. A row says one state and one hint, for example "Full until 18:00" or "New threads start here now".
 
 - **Setting:** server setting `instanceRollover.groups`. Each group has a stable `id`, a `name` and its ordered `instanceIds`. A group holds accounts of one provider, and an account is in one group at most. "Not in a group" lists every other account that has its own settings entry, or that is on and installed. Those that are off come last.
 - **Works on:** web and desktop in Settings > Accounts, both mobile apps at the top of Settings > Providers. Addresses are hidden on web until "Show addresses", also in "Add account". The mobile apps show no address there.
+- **In the model picker:** a group is one entry with its name, also while "Continue on the next account" is off. A new thread starts on the first account of the group that is on in the project, signed in, offers the model and has room. When none has room, it starts on the first one that can take it later, and the picker says so.
+  - **Account:** this model option names one account on purpose, for this thread only. It is not remembered for later threads. "Any" is the default. In a thread that runs, it names the account of the thread. Another choice takes over with your next message.
+  - A thread that started keeps its account when you pick its group again or another model of it. Only the switch or the option "Account" moves it.
+  - **What is stored** is an account, not a group. Any stored account means its group, so a default model, a scheduled task or a draft from before works the same. When the group is renamed, the choice stays. When the group is gone, the stored account counts alone.
+  - **Agents:** a delegated task or a new thread from an agent stays on the account that the agent named, or on its own, while that one has room. Else it follows the group. `orchestrator_capabilities` still lists each account.
+  - The server chooses the account when the thread starts, so each machine uses its own groups. A favorite model counts for the whole group.
 - **Add account (Claude):** takes a name and proposes the folder `~/.claude_<name>`. It looks first and shows what it found and what it will do. Then it makes the folder with mode 700 and relative links to the first account of the group, saves the instance in the group, and asks for the sign-in when the folder has none. The links come before the sign-in, because Claude Code makes real folders in their place.
   - **Shared:** `projects`, `settings.json`, `CLAUDE.md`, `keybindings.json`, `skills`, `plugins`, `hooks`, `agents` and `commands`, each only when the first account has it. So hooks and permissions are the same in a group.
   - **Separate:** the sign-in, `.claude.json` with your own MCP servers, and what Claude Code writes for itself.
@@ -347,11 +353,13 @@ Settings > Accounts shows each account of a machine, whether it can take a threa
   - **A folder that exists** is taken over with its sign-in. A `projects` folder with content is never touched. Another file or folder in the way stays as `<name>.before-t3`, and an older one is never replaced. A link to another place stays.
   - The first account needs a folder, which Claude Code makes at its first sign-in. Without one, "Add account" refuses before it makes anything.
   - The links and the saved account come from the same settings, under one lock. Each step can run again after a failure. "Add account" again with the same folder goes on where it stopped. An account whose `CLAUDE_CONFIG_DIR` comes from a secret provider is refused, because its folder is not in the settings.
-- **Share again:** a row says when an account has its own settings or conversations. "Share again" makes the missing links and always creates the instance again, which stops a thread that runs on it. No server restart is needed. The menu of the row offers it in every state, also for an account that did not start again.
+- **Share again:** a row says when an account has its own settings or conversations. "Share again" makes the missing links and always creates the instance again, which stops a thread that runs on it. No server restart is needed. The menu of the row offers it in every state, also for an account that did not start again. A Windows server shares no folders, so the menu leaves it out there.
 - **Who may change accounts:** a session with `providers:manage` and `settings:write`. A guest link reaches none of it. The server accepts only a folder below the home folder of its user, also after every link.
 - **Agents:** `t3_accounts` reads, adds, shares, renames, moves and takes out of a group. A change needs a full-access caller, as for `t3_provider_instance_update`. `sign_out` and `remove` wait for the approval of a person. A sign-in always needs a person. The tool never shows an address.
 - **Limits:**
-  - The hint about new threads follows the default model of the machine, or else the model last used on this device. A project with its own default can start elsewhere. Revisit when a group shows as one entry in the model picker.
+  - The hint "New threads start here now" uses the default model of the machine, or else the model last used on this device. Another model can start on another account of the group.
+  - The picker lists the models of one account of the group. A model that only another account offers is not listed.
+  - The model settings for titles, commit messages and voice still list each account, because they start no thread.
   - "Add account" is for Claude on macOS and Linux. Add other providers in Settings > Providers and move them into a group. Revisit when Codex accounts need the same.
   - A variable or launch argument that holds a credential under an unusual name is copied. Mark it as sensitive to keep it out.
 

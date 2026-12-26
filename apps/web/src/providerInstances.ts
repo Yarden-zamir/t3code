@@ -12,6 +12,7 @@ import type {
   ServerProviderModel,
   ServerProviderState,
 } from "@t3tools/contracts/server";
+import { onePerGroup } from "@t3tools/client-runtime/fork/accountPicker";
 import { resolveReportedProviderEnabled, type ServerSettings } from "@t3tools/contracts/settings";
 import {
   isProviderSnapshotHealthy,
@@ -19,10 +20,17 @@ import {
   normalizeProviderAccentColor,
   resolveProviderInstanceDisplayName,
   resolveProviderInstanceInitials,
-  shouldShowInstanceBadge,
+  shouldShowInstanceBadge as shouldShowBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 
-export { normalizeProviderAccentColor, resolveProviderInstanceInitials, shouldShowInstanceBadge };
+export { normalizeProviderAccentColor, resolveProviderInstanceInitials };
+
+/** Fork: the accounts of a group are one entry, so they need no badge among each other. */
+export const shouldShowInstanceBadge = (
+  entry: ProviderInstanceEntry,
+  entries: ReadonlyArray<ProviderInstanceEntry>,
+) => shouldShowBadge(entry, onePerGroup(entries, [entry.instanceId]));
+export { withOneEntryPerGroup } from "./lib/accountGroups";
 
 /** Placeholder for untargetable drafts. Never persist or dispatch it; disable send until replaced. */
 export const NO_PROVIDER_MODEL_SELECTION: ModelSelection = {

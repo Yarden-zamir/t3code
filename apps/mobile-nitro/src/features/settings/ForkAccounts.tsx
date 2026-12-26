@@ -160,6 +160,7 @@ function MachineAccounts(props: {
     }),
     now,
     timeOf: (iso) => resetTimeText(iso, now, locale),
+    os: config.environment.platform.os,
   });
   const run = async (call: Promise<AtomCommandResult<unknown, unknown>>) => {
     const result = await call;

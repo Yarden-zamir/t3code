@@ -1,3 +1,4 @@
+import { type PickerThread, useAccountPickerConfig } from "../../lib/useAccountPickerConfig";
 import {
   getPromptControlledTraits,
   getTraitSelectChange,
@@ -18,7 +19,7 @@ import {
   modelPreferencesMigrationPatch,
   resolveModelFavoriteSlug,
   resolveModelPreferences,
-} from "@t3tools/shared/serverSettings";
+} from "@t3tools/client-runtime/fork/accountPicker";
 import type { LegendListRenderItemProps } from "@legendapp/list/react-native";
 import { RegistryContext, useAtomMount, useAtomValue } from "@effect/atom-react";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
@@ -302,6 +303,7 @@ type ThreadSettingsSessionProps = {
   readonly onUpdateOptionSelections: (selections: ReadonlyArray<ProviderOptionSelection>) => void;
   readonly runtimeMode: RuntimeMode;
   readonly onUpdateRuntimeMode: (mode: RuntimeMode) => void;
+  readonly thread?: PickerThread;
 };
 
 /** The composer draft the sheet edits: the thread's own, or a queued message being edited. */
@@ -355,6 +357,7 @@ function ThreadSettingsSessionProvider(
     props.environmentId ? environmentCatalog.stateAtom(props.environmentId) : null,
   ).data;
   const connectionGeneration = connection?.phase === "connected" ? connection.generation : null;
+  const pickerConfig = useAccountPickerConfig(serverConfigForCwd(config, props.cwd), props);
   const pendingFavorites = useRef(
     new Map<string, { favorite: boolean; settings: ServerSettings; pending: boolean }>(),
   );
@@ -367,7 +370,7 @@ function ThreadSettingsSessionProvider(
     needsHiddenSelection && config
       ? groupByProvider(
           buildModelOptions(
-            serverConfigForCwd(config, props.cwd),
+            pickerConfig,
             props.selectedModel,
             props.lockedProviderInstanceId,
             props.projectId,
@@ -1296,14 +1299,14 @@ export function ExistingThreadSettingsRouteScreen({
   const threadDraftSettings = useComposerDraftSettings(threadKey);
   const prompt = useComposerDraft(draftKey).text;
 
+  const serverConfig = useAccountPickerConfig(
+    serverConfigForCwd(selectedEnvironmentRuntime?.serverConfig ?? null, selectedThreadCwd),
+    { projectId: selectedThread?.projectId ?? null, thread: selectedThread },
+  );
   if (!selectedThread) {
     return <View className="flex-1 bg-sheet" />;
   }
 
-  const serverConfig = serverConfigForCwd(
-    selectedEnvironmentRuntime?.serverConfig ?? null,
-    selectedThreadCwd,
-  );
   const modelSelection = draftSettings.modelSelection ?? selectedThread.modelSelection;
   const lockedProviderInstanceId = threadAllowsProviderSwitch({
     thread: selectedThread,
@@ -1326,6 +1329,7 @@ export function ExistingThreadSettingsRouteScreen({
       environmentId={selectedThread.environmentId}
       projectId={selectedThread.projectId}
       cwd={selectedThreadCwd}
+      thread={selectedThread}
       {...(lockedProviderInstanceId ? { lockedProviderInstanceId } : {})}
       providerGroups={groupByProvider(modelOptions)}
       selectedModel={modelSelection}
