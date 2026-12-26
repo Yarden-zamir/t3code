@@ -2058,10 +2058,9 @@ function codexThreadRuntimeParams(input: {
       ...mcpServerConfig,
       // Fork (MM-1920): next to the thread's MCP config, so its shells carry the same token.
       ...Object.fromEntries(
-        Object.entries(threadCredentialEnvironment(mcpSession)).map(([name, value]) => [
-          `shell_environment_policy.set.${name}`,
-          value,
-        ]),
+        Object.entries(mcpSession ? threadCredentialEnvironment(mcpSession) : {}).map(
+          ([name, value]) => [`shell_environment_policy.set.${name}`, value],
+        ),
       ),
       // A partial entry for a server Codex has no definition of fails the thread, so only the
       // names its config defines are switched off.
@@ -2466,6 +2465,8 @@ export const openCodexAppServerClient: (
   const environment = {
     ...codexAppServerEnvironment(input.environment),
     ...(input.settings.homePath ? { CODEX_HOME: input.settings.homePath } : {}),
+    // Fork: a thread sets its own identity in its config; a shell without one is refused by kitshn.
+    ...threadCredentialEnvironment(undefined),
   };
   const binaryPath = input.settings.binaryPath || "codex";
   const args = yield* resolveCodexAppServerArgs({
