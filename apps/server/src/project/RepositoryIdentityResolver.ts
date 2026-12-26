@@ -414,7 +414,7 @@ const resolveRepositoryIdentityFromCacheKey = Effect.fn(
   "RepositoryIdentityResolver.resolveFromCacheKey",
 )(function* (
   cacheKey: RepositoryIdentityCacheKey,
-  order: IdentityConfig.RemoteOrder,
+  reader: IdentityConfig.RemoteReader,
   configStamp: string | undefined,
 ): Effect.fn.Return<
   RepositoryIdentity | Unresolved,
@@ -452,14 +452,13 @@ const resolveRepositoryIdentityFromCacheKey = Effect.fn(
     remoteResult.stdout,
     parseConfiguredRemoteUrls(resolved, emptyClears),
   );
-  const remote = pickPrimaryRemote(remotes, order, resolved);
+  const remote = pickPrimaryRemote(remotes, reader.order, resolved);
   if (!remote) {
     // The stamp cannot see a file that an include pulls in, unless it holds that one file too.
     const stampCoversConfig =
       configResult._tag === "Some" &&
       (configResult.value.code === 0 || configResult.value.code === 1) &&
-      (!resolved.split("\n").some((line) => INCLUDE_CONFIG_LINE.test(line)) ||
-        IdentityConfig.coversInclude(cacheKey.rootPath, resolved, configStamp, env.HOME));
+      reader.covers(cacheKey.rootPath, resolved, configStamp, INCLUDE_CONFIG_LINE);
     return new Unresolved({ stamp: stampCoversConfig ? configStamp : undefined });
   }
   const originUrl = remotes.get("origin");
@@ -550,6 +549,7 @@ export const make = Effect.fn("RepositoryIdentityResolver.make")(function* (
     }),
   );
 
+  const included = IdentityConfig.makeIncludedFiles((file) => statStamp(fileSystem, file), path);
   // `git config --worktree` writes `config.worktree` once extensions.worktreeConfig is on. A
   // linked worktree's `.git` is a file, so it has no stamp and keeps the short TTL.
   const configStamp = Effect.fnUntraced(function* ({
@@ -557,7 +557,7 @@ export const make = Effect.fn("RepositoryIdentityResolver.make")(function* (
     isBare,
   }: RepositoryIdentityCacheKey) {
     const gitDir = isBare ? rootPath : path.join(rootPath, ".git");
-    const config = yield* IdentityConfig.stampConfig(statStamp, fileSystem, rootPath, gitDir);
+    const config = yield* included.stampConfig(rootPath, gitDir);
     if (!config?.startsWith("File:")) return undefined;
     const shared = yield* sharedConfigFiles;
     if (shared === undefined) return undefined;
@@ -570,12 +570,12 @@ export const make = Effect.fn("RepositoryIdentityResolver.make")(function* (
 
   const preferOriginRemote = options.preferOriginRemote ?? Effect.succeed(false);
   // One cache per remote order, so turning the setting on or off never reads a stale identity.
-  const makeIdentityCache = (order: IdentityConfig.RemoteOrder) =>
+  const makeIdentityCache = (reader: IdentityConfig.RemoteReader) =>
     Cache.makeWith(
       (cacheKey: RepositoryIdentityCacheKey) =>
         // Stamped before Git reads the files, so a write in between changes the next comparison.
         configStamp(cacheKey).pipe(
-          Effect.flatMap((stamp) => resolveRepositoryIdentityFromCacheKey(cacheKey, order, stamp)),
+          Effect.flatMap((stamp) => resolveRepositoryIdentityFromCacheKey(cacheKey, reader, stamp)),
           Effect.provideService(ProcessRunner.ProcessRunner, processRunner),
           Effect.filterOrElse(
             (identity): identity is Unresolved => identity instanceof Unresolved,
@@ -585,8 +585,8 @@ export const make = Effect.fn("RepositoryIdentityResolver.make")(function* (
       { capacity: cacheCapacity, timeToLive },
     );
   const repositoryIdentityCaches = {
-    "upstream-first": yield* makeIdentityCache("upstream-first"),
-    "origin-first": yield* makeIdentityCache("origin-first"),
+    "upstream-first": yield* makeIdentityCache({ order: "upstream-first", ...included }),
+    "origin-first": yield* makeIdentityCache({ order: "origin-first", ...included }),
   } satisfies Record<IdentityConfig.RemoteOrder, unknown>;
 
   const resolve: RepositoryIdentityResolver["Service"]["resolve"] = Effect.fnUntraced(
