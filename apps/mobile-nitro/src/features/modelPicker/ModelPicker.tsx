@@ -58,7 +58,6 @@ import { preferencesAtom, readPreferences } from "../../state/preferences.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import {
   defaultNewThreadModel,
-  newChatModel,
   defaultNewThreadRuntimeMode,
   newChatDraftAtom,
   rememberModelPick,
@@ -149,7 +148,8 @@ export function useThreadPicks(ref: ThreadRef | null) {
           defaultNewThreadModel(config, project, null),
         )
       : null) ??
-    (ref && draftProjectId ? newChatModel(ref.threadId, config, project, lastModel) : null);
+    (draftProjectId ? draft?.firstModel : null) ??
+    (draftProjectId ? defaultNewThreadModel(config, project, lastModel) : null);
   const options = buildModelOptions(config, selection, projectId);
   const current = findModelOption(config, options, selection);
   return {

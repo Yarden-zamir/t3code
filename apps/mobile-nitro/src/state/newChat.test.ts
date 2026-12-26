@@ -118,6 +118,7 @@ import {
   startNewChat,
   updateNewChat,
 } from "./newChat.ts";
+import { newChatAccountCases } from "./newChat.cases.ts";
 import { appAtomRegistry } from "./registry.ts";
 import { addPullRequestContext } from "./reviewComments.ts";
 
@@ -304,22 +305,10 @@ it("starts a new chat on the model and options the last one was sent with", asyn
   expect(enqueueNewChat.mock.calls[1]?.[0].modelSelection).toEqual(lastUsed);
 });
 
-it("starts a new chat on the first ready account of a group, and keeps a chosen one", async () => {
-  const claude = { driver: "claudeAgent", enabled: true, installed: true };
-  const instanceIds = ["claudeAgent", "second", "third"];
-  const providers = instanceIds.map((instanceId, index) => {
-    const status = index === 0 ? "unauthenticated" : "authenticated";
-    return { ...claude, instanceId, models: [{ slug: "fable", name: "Fable" }], auth: { status } };
-  });
-  const providerInstances = { second: claude, third: claude };
-  const defaultModelSelection = { ...lastUsed, instanceId: "third" };
-  const settings = { ...DEFAULT_SERVER_SETTINGS, providerInstances, defaultModelSelection };
-  const instanceRollover = { groups: [{ id: "g", name: "Claude", instanceIds }] };
-  saved.config = { providers, settings: { ...settings, instanceRollover } };
-  await send({ threadId: "unpicked" });
-  await send({ threadId: "picked" });
-  saved.config = { providers, settings };
-  await send({ threadId: "unpicked" });
-  const sent = enqueueNewChat.mock.calls.map(([chat]) => chat.modelSelection?.instanceId);
-  expect(sent).toEqual(["second", "claudeAgent", "third"]);
-});
+newChatAccountCases(
+  (config) => (saved.config = config),
+  async (threadId) => {
+    await send({ threadId });
+    return enqueueNewChat.mock.lastCall![0].modelSelection!;
+  },
+);

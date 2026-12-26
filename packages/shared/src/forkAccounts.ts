@@ -130,7 +130,8 @@ export function ungroupedAccounts(
 /** Where a client looks at a group. */
 export interface GroupPlace {
   readonly settings:
-    | Pick<ServerSettings, "instanceRollover" | "providerInstances" | "projectSettingsOverrides">
+    | (Pick<ServerSettings, "instanceRollover" | "providerInstances" | "projectSettingsOverrides"> &
+        Partial<Pick<ServerSettings, "providerModelPreferences">>)
     | null
     | undefined;
   readonly providers: ReadonlyArray<ServerProvider>;
@@ -147,21 +148,41 @@ export const accountGroupOf = (
     ? instanceRolloverGroups(settings).find(({ instanceIds }) => instanceIds.includes(instanceId))
     : undefined;
 
+const isOnIn = ({ settings, projectId }: GroupPlace, provider: ServerProvider): boolean =>
+  provider.enabled &&
+  provider.status !== "disabled" &&
+  (!settings ||
+    projectId === undefined ||
+    resolveReportedProviderEnabled(settings, projectId, provider));
+
+/** The accounts of a list that are on in the project, in its order. */
+export const accountsOn = (place: GroupPlace, instanceIds: ReadonlyArray<ProviderInstanceId>) =>
+  instanceIds.flatMap((id) =>
+    place.providers.filter((provider) => provider.instanceId === id && isOnIn(place, provider)),
+  );
+
 /** The state of an account in the project. */
 export function accountStateIn(
-  { settings, providers, projectId }: GroupPlace,
+  place: GroupPlace,
   instanceId: ProviderInstanceId,
   now: number,
-  model: string | null = null,
+  model: string,
 ): AccountState {
-  const provider = providers.find((candidate) => candidate.instanceId === instanceId);
-  const isOff =
-    settings &&
-    provider &&
-    projectId !== undefined &&
-    !resolveReportedProviderEnabled(settings, projectId, provider);
-  return isOff ? { kind: "off" } : accountState(provider, now, model);
+  const provider = place.providers.find((candidate) => candidate.instanceId === instanceId);
+  return provider && !isOnIn(place, provider)
+    ? { kind: "off" }
+    : accountState(provider, now, model);
 }
+
+/** Whether a grouped account has no program to run, so that a send says so before it leaves. */
+export const isAccountMissing = (
+  { settings, providers }: Omit<GroupPlace, "projectId">,
+  id: ProviderInstanceId,
+): boolean =>
+  accountGroupOf(settings, id) !== undefined &&
+  providers.some(
+    (entry) => entry.instanceId === id && accountState(entry, 0).kind.startsWith("not-"),
+  );
 
 /**
  * Where a thread of a group starts: its first account that is on in the project, installed and
@@ -169,24 +190,39 @@ export function accountStateIn(
  * of the group and the first value of a new draft.
  */
 export function groupStart(place: GroupPlace, instanceId: ProviderInstanceId): ProviderInstanceId {
-  const states = (accountGroupOf(place.settings, instanceId)?.instanceIds ?? [])
-    .filter((id) => place.providers.some((provider) => provider.instanceId === id))
-    .map((id) => ({ id, kind: accountStateIn(place, id, 0).kind }));
+  const usable = accountsOn(
+    place,
+    accountGroupOf(place.settings, instanceId)?.instanceIds ?? [],
+  ).filter((provider) => provider.installed && isProviderAvailable(provider));
   const start =
-    states.find(({ kind }) => kind === "ready" || kind === "full") ??
-    states.find(({ kind }) => kind === "unknown-sign-in" || kind === "checking");
-  return start?.id ?? instanceId;
+    usable.find(({ auth }) => auth.status === "authenticated") ??
+    usable.find(({ auth }) => auth.status !== "unauthenticated");
+  return start?.instanceId ?? instanceId;
 }
 
-/** A remembered or default selection as a new draft takes it. */
+/**
+ * A remembered or default selection as a new draft takes it. A model that the account does not
+ * list gives way to its own default one.
+ */
 export function startSelection<
-  Selection extends Pick<ModelSelection, "instanceId"> | null | undefined,
+  Selection extends Pick<ModelSelection, "instanceId" | "model"> | null | undefined,
 >(
   config: Omit<GroupPlace, "projectId"> | null | undefined,
   projectId: ProjectId | null | undefined,
   selection: Selection,
 ): Selection {
-  if (!config || !selection) return selection;
+  if (!config || !selection || !accountGroupOf(config.settings, selection.instanceId))
+    return selection;
   const instanceId = groupStart({ ...config, projectId: projectId ?? null }, selection.instanceId);
+  const provider = config.providers.find((candidate) => candidate.instanceId === instanceId);
+  const hidden = config.settings?.providerModelPreferences?.[instanceId]?.hiddenModels ?? [];
+  const listed = [provider, ...(provider?.workspaceSnapshots ?? [])]
+    .flatMap((source) => source?.models ?? [])
+    .filter((model) => model.isCustom || !hidden.includes(model.slug));
+  const offers = ({ slug, aliases }: (typeof listed)[number]) =>
+    slug === selection.model || aliases?.includes(selection.model) === true;
+  const own = listed.find(({ isDefault }) => isDefault) ?? listed[0];
+  if (own && !listed.some(offers))
+    return { ...selection, instanceId, model: own.slug, options: [] };
   return instanceId === selection.instanceId ? selection : { ...selection, instanceId };
 }

@@ -3,7 +3,7 @@ import { orderPinnedEnvironmentsFirst } from "@t3tools/client-runtime/state/pres
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { mSource, msg, useMessages } from "gt-react-native";
 import { resolveNewThreadModelSelection } from "@t3tools/client-runtime/fork/accountPicker";
-import { startSelection } from "@t3tools/shared/forkAccounts";
+import { heldDraftModel, startSelection, useKeepFirstAccount } from "./draftAccount";
 import { normalizeSelectionOptions, trimMessageText } from "@t3tools/shared/model";
 import { subscribeAppActive } from "../../lib/appState";
 import { useNowMinuteMs } from "../../lib/clock";
@@ -467,27 +467,21 @@ export function NewTaskFlowProvider(
 
   // Antigravity keeps unavailable selections so sign-out or a catalog change
   // cannot switch the user's model.
-  const draftModelSelection = resolveSelectableModelSelection(
+  const draftModelSelection = heldDraftModel(
     selectedEnvironmentServerConfig,
-    selectedProjectDraft.modelSelection ?? null,
+    selectedProjectDraft,
     selectedProject?.id ?? null,
   );
+  const startOf = (selection: ModelSelection | null) =>
+    startSelection(selectedEnvironmentServerConfig, selectedProject?.id, selection);
   const projectDefaultModelSelection = resolveDefaultableModelSelection(
     selectedEnvironmentServerConfig,
-    startSelection(
-      selectedEnvironmentServerConfig,
-      selectedProject?.id,
-      projectSettings.settings.defaultModelSelection,
-    ),
+    startOf(projectSettings.settings.defaultModelSelection),
     selectedProject?.id ?? null,
   );
   const stickyModelSelection = resolveDefaultableModelSelection(
     selectedEnvironmentServerConfig,
-    startSelection(
-      selectedEnvironmentServerConfig,
-      selectedProject?.id,
-      storedStickyModelSelection,
-    ),
+    startOf(storedStickyModelSelection),
     selectedProject?.id ?? null,
   );
   const modelOptions = buildModelOptions(
@@ -515,6 +509,13 @@ export function NewTaskFlowProvider(
     projectId: selectedProject?.id ?? null,
     now: modelSelectionNow,
   }).selection;
+  useKeepFirstAccount(
+    selectedEnvironmentServerConfig,
+    props.active === false ? null : selectedProjectDraftKey,
+    selectedProjectDraft,
+    selectedProject,
+    selectedModel,
+  );
   const selectedModelKey = selectedModel
     ? `${selectedModel.instanceId}:${selectedModel.model}`
     : null;

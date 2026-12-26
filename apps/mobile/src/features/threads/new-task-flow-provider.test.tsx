@@ -125,6 +125,7 @@ vi.mock("../../state/use-worktree-repository-choices", () => ({
 }));
 
 import { scopedProjectKey } from "../../lib/scopedEntities";
+import { draftAccountCases } from "./draftAccount.cases";
 import { NewTaskFlowProvider, useNewTaskFlow } from "./new-task-flow-provider";
 
 function project(environment: string, id: string): EnvironmentProject {
@@ -527,21 +528,9 @@ it("saves the effort chosen in the picker over the previously remembered effort"
   });
 });
 
-it("starts a new task on the first ready account of a group, and keeps a chosen one", async () => {
-  using screen = setup();
-  const claude = { driver: "claudeAgent", enabled: true, installed: true };
-  const instanceIds = ["claudeAgent", "second", "third"];
-  const providers = instanceIds.map((instanceId, index) => {
-    const status = index === 0 ? "unauthenticated" : "authenticated";
-    return { ...claude, instanceId, models: [{ slug: "fable", name: "Fable" }], auth: { status } };
-  });
-  const providerInstances = { second: claude, third: claude };
-  const defaultModelSelection = { instanceId: "third", model: "fable" };
-  const settings = { ...DEFAULT_SERVER_SETTINGS, providerInstances, defaultModelSelection };
-  const instanceRollover = { groups: [{ id: "g", name: "Claude", instanceIds }] };
-  mocks.serverConfig.mockReturnValue({ providers, settings: { ...settings, instanceRollover } });
-  await screen.render(true);
-  expect(screen.current.selectedModel?.instanceId).toBe("second");
-  await act(async () => screen.current.setSelectedModelKey("third:fable", []));
-  expect(screen.current.selectedModel?.instanceId).toBe("third");
+draftAccountCases(setup, (config) => mocks.serverConfig.mockReturnValue(config), {
+  background: async (screen) => {
+    await screen.render(false);
+    for (const onActive of mocks.appActive) onActive();
+  },
 });

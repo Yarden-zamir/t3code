@@ -6,7 +6,7 @@ import {
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
-  accountStateIn,
+  accountsOn,
   type GroupPlace,
   groupStart,
   startSelection,
@@ -26,9 +26,9 @@ export function onePerGroup<Item>(
   const shown = new Map<string, InstanceRolloverGroup | null>();
   for (const group of instanceRolloverGroups(place.settings)) {
     const { instanceIds } = group;
-    const on = instanceIds.filter(
-      (id) => ids.has(id) && accountStateIn(place, id, 0).kind !== "off",
-    );
+    const on = accountsOn(place, instanceIds)
+      .map(({ instanceId }) => instanceId)
+      .filter((id) => ids.has(id));
     const chosen = on.filter((id) => selected.includes(id));
     const start = groupStart(place, on[0] ?? instanceIds[0]!);
     const entries = chosen.length > 0 ? chosen : [on.includes(start) ? start : on[0]];

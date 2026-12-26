@@ -67,7 +67,6 @@ import {
   startThreadOutbox,
   threadPendingMessageAtom,
 } from "./threadOutbox.ts";
-import { firstModel } from "./forkFirstModel.ts";
 import { composerSettingsAtom, environmentProjects, environmentThreadShells } from "./threads.ts";
 
 /**
@@ -89,6 +88,7 @@ export type NewChatDraft = {
   readonly repositories: ReadonlyArray<string> | null;
   /** A pull request the thread starts from, in its own worktree at the PR's head. */
   readonly pullRequestReference?: string;
+  readonly firstModel?: ModelSelection; // Fork: see `newChatAccount.ts`.
   /** The group the thread joins; it stays when the draft moves to another project. */
   readonly group?: ThreadGroup;
 };
@@ -263,8 +263,10 @@ export async function moveUnsentNewChats(
   const unsent = readUnsent();
   Atom.batch(() => {
     for (const { key, newChat, picks } of unsent) {
+      const { firstModel, ...chat } = newChat;
       const moved = {
-        ...newChat,
+        ...chat,
+        ...(sameMachine && firstModel ? { firstModel } : {}),
         ...to,
         // Another machine may lack the branch.
         baseBranch: sameMachine ? newChat.baseBranch : null,
@@ -347,7 +349,7 @@ export function beginNewChatInGroup(projectRef: ScopedProjectRef, group: ThreadG
 export function updateNewChat(patch: Partial<Omit<NewChatDraft, "threadId">>): void {
   const current = appAtomRegistry.get(newChatDraftAtom);
   if (current === null) return;
-  const { pullRequestReference, ...rest } = current;
+  const { pullRequestReference, firstModel, ...rest } = current;
   // A pull request belongs to the project it was opened on.
   const sameProject =
     (patch.environmentId === undefined || patch.environmentId === current.environmentId) &&
@@ -355,6 +357,7 @@ export function updateNewChat(patch: Partial<Omit<NewChatDraft, "threadId">>): v
   appAtomRegistry.set(newChatDraftAtom, {
     ...rest,
     ...(sameProject && pullRequestReference !== undefined ? { pullRequestReference } : {}),
+    ...(sameProject && firstModel !== undefined ? { firstModel } : {}),
     ...patch,
   });
 }
@@ -376,7 +379,7 @@ export function projectSettingsOf(config: ServerConfig | null, project: Environm
 export function defaultNewThreadModel(
   config: ServerConfig | null,
   project: EnvironmentProject | null,
-  remembered: ModelSelection | null,
+  lastUsed: ModelSelection | null,
 ): ModelSelection | null {
   const settings = projectSettingsOf(config, project);
   const options = buildModelOptions(config, null, project?.id ?? null);
@@ -387,7 +390,7 @@ export function defaultNewThreadModel(
     projectDefault !== null && findModelOption(config, options, projectDefault) !== null
       ? projectDefault
       : null;
-  const lastUsed = startOf(remembered);
+  lastUsed = startOf(lastUsed);
   const lastOption = findModelOption(config, options, lastUsed);
   const usableLast =
     lastUsed !== null &&
@@ -410,12 +413,6 @@ export function defaultNewThreadModel(
     projectId: project?.id ?? null,
   }).selection;
 }
-
-/** Fork: `defaultNewThreadModel` for a new chat, the same for its composer and its send. */
-export const newChatModel = (
-  threadId: ThreadId,
-  ...input: Parameters<typeof defaultNewThreadModel>
-) => firstModel(threadId, input[0], input[1], () => defaultNewThreadModel(...input));
 
 /** Keeps a pick's options for its model and, in a new chat, the pick for the next new chat. */
 export function rememberModelPick(threadId: ThreadId, pick: ModelSelection): void {
@@ -478,7 +475,9 @@ export async function startNewChat(input: {
   );
   const lastModel = readPreferences().lastModelSelection;
   const modelSelection =
-    settings.modelSelection ?? newChatModel(draft.threadId, config, project, lastModel);
+    settings.modelSelection ??
+    draft.firstModel ??
+    defaultNewThreadModel(config, project, lastModel);
   if (modelSelection === null) {
     return { failure: mNow(msg("No model is available on this environment.")) };
   }

@@ -552,6 +552,8 @@ export interface ComposerDraftProject {
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId;
   readonly createdAt: string;
+  /** Fork: the draft's first account of a group, until a pick or another project replaces it. */
+  readonly firstModel?: ModelSelection;
 }
 
 export interface ComposerDraftContent {
@@ -605,6 +607,7 @@ const ComposerDraftProjectSchema = Schema.Struct({
   environmentId: EnvironmentIdSchema,
   projectId: ProjectIdSchema,
   createdAt: Schema.String,
+  firstModel: Schema.optional(ModelSelectionSchema),
 });
 
 // Recovery can exceed send limits; keep payloads reloadable and let send guards request trimming.
