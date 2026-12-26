@@ -48,11 +48,8 @@ jobs:
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)" == "$SHA" ]] || exit 1
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/compare/$SHA...main" --jq .status)" =~ ^(ahead|identical)$ ]] || exit 1
-          # Two builds of one version have the same file names, so their files must never mix.
           # Only a test tag has no release yet: Fork Release makes the real ones.
-          done="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq 'any(.assets[]; .name == "nightly-mac.yml")')" ||
-            [[ "$TAG" == mac-test-* ]] || exit 1
-          [[ "$done" != true ]] || { echo "The release has its Mac app already." >&2; exit 1; }
+          [[ "$TAG" == mac-test-* ]] || gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null || exit 1
       - uses: actions/checkout@v6
         with:
           ref: ${{ inputs.sha }}
@@ -92,6 +89,8 @@ jobs:
       - name: Add the files to the release
         run: |
           set -euo pipefail
+          # The script built nothing, because the release has its Mac app already.
+          [[ -d release-publish ]] || exit 0
           cd release-publish
           [[ "$TAG" != mac-test-* ]] || gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "$TAG" --notes "Mac app only."

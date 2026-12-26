@@ -29,15 +29,23 @@ fi
 # The kitshn service of a Mac starts with the bare system PATH.
 export PATH="$PATH:/opt/homebrew/bin"
 
-give_back() {
-  # kitshn shows this file as the reason.
-  [[ -z "${KITSHN_WHY:-}" ]] || echo "$1" >"$KITSHN_WHY"
-  exit 75
-}
+# kitshn shows this file as the reason.
+tell_kitshn() { [[ -z "${KITSHN_WHY:-}" ]] || echo "$1" >"$KITSHN_WHY"; }
 unfit() {
   echo "Not on this Mac: $1." >&2
-  give_back "$1"
+  tell_kitshn "$1"
+  exit 75
 }
+# A second build has other contents under the same names, so it must not replace the files of a
+# finished one. GitHub answers 302 for a file of a release and 404 without it. No answer: build.
+if curl -fsI --retry 2 --max-time 20 -o /dev/null \
+  "https://github.com/Yarden-zamir/t3code/releases/download/$tag/nightly-mac.yml"; then
+  echo "::notice::Nothing to do: the release has its Mac app already."
+  # In kitshn, 0 fails because the files are missing, and 75 starts the fallback. 1 only ends the run.
+  [[ -n "${KITSHN_TAG:-}" ]] || exit 0
+  tell_kitshn "nothing to do, the release has its Mac app already"
+  exit 1
+fi
 # This test tag proves the fallback: no Mac of the owner takes it. Only kitshn sets KITSHN_TAG.
 [[ -z "${KITSHN_TAG:-}" || "$tag" != *-github ]] || unfit "the tag asks for GitHub"
 [[ "$(uname -sm)" == "Darwin arm64" ]] || unfit "it has no Apple silicon"
@@ -92,7 +100,8 @@ step() {
   if ! "$@" >"$work/step.log" 2>&1 </dev/null; then
     echo "::error::Failed: $name. The log has its last lines." >&2
     tail -n 60 "$work/step.log" | sed "s|$HOME|~|g" >&2
-    give_back "the build failed: $name"
+    tell_kitshn "the build failed: $name"
+    exit 75
   fi
   echo "$name: $((SECONDS - start))s"
 }

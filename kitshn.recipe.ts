@@ -10,15 +10,14 @@ const macApp = (tag: string) =>
     run: 'scripts/fork-release-mac.sh "$KITSHN_SHA" "$KITSHN_TAG"',
     // The card "T3 Code signing keys". Agents need the owner to read it.
     secrets: ["51be6bb5-1683-42d4-b12b-fd067b7831ad"],
-    // In this order. The apps look for nightly-mac.yml first, so it goes last.
+    // In this order. The apps look for nightly-mac.yml first, so it goes last. With files, kitshn
+    // runs one build at a time for each tag, and a tag never cancels the build of another one.
     files: [
       "release-publish/*.dmg",
       "release-publish/*.zip",
       "release-publish/*.blockmap",
       "release-publish/nightly-mac.yml",
     ],
-    // The macOS updater offers only the newest nightly.
-    concurrency: { mode: "cancel-previous" },
     timeout: "1h",
     fallback: "fork-release-mac.yml",
   });
@@ -31,7 +30,7 @@ export default defineApp(
     env: { REPO: "Yarden-zamir/t3code" },
     hostname: "apk",
     subscriptions: {
-      // A test build is a subscription of its own, so it never cancels the build of a release.
+      // Two subscriptions, because one pattern cannot match both kinds of tags.
       mac_app: macApp("v*-nightly.*0000"),
       mac_app_test: macApp("mac-test-*"),
     },
