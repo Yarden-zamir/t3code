@@ -12,7 +12,7 @@ set -euo pipefail
 sha="${1:?commit sha}" tag="${2:?release tag}"
 if [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+-nightly\.[0-9]{8}\.[0-9]+)$ ]]; then
   version="${BASH_REMATCH[1]}"
-elif [[ "$tag" =~ ^mac-test-([1-9][0-9]*)$ ]]; then
+elif [[ "$tag" =~ ^mac-test-([1-9][0-9]*)(-github)?$ ]]; then
   # A test build is older than every release, so no app updates to it.
   version="0.0.0-nightly.20200101.${BASH_REMATCH[1]}"
 else
@@ -31,8 +31,12 @@ export PATH="$PATH:/opt/homebrew/bin"
 
 unfit() {
   echo "Not on this Mac: $1." >&2
+  # kitshn shows this file as the reason.
+  [[ -z "${KITSHN_WHY:-}" ]] || echo "$1" >"$KITSHN_WHY" || :
   exit 75
 }
+# This test tag proves the fallback: no Mac of the owner takes it. Only kitshn sets KITSHN_TAG.
+[[ -z "${KITSHN_TAG:-}" || "$tag" != *-github ]] || unfit "the tag asks for GitHub"
 [[ "$(uname -sm)" == "Darwin arm64" ]] || unfit "it has no Apple silicon"
 # A closed lid on battery sleeps in the middle of the build.
 [[ "$(pmset -g ps)" != *"Battery Power"* ]] || unfit "it runs on battery"

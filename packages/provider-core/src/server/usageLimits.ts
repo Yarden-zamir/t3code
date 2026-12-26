@@ -136,6 +136,7 @@ export function applyUsageLimitsUpdate(input: {
     ...limits,
     ...(previous?.resetCredits !== undefined ? { resetCredits: previous.resetCredits } : {}),
     ...(previous?.zeroSpendCap ? { zeroSpendCap: true } : {}),
+    ...(previous?.extraUsage ? { extraUsage: true } : {}),
     ...(unavailable !== undefined ? { unavailable } : {}),
   };
 }

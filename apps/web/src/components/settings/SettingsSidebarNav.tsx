@@ -35,9 +35,6 @@ import {
   SmartphoneIcon,
   WrenchIcon,
   XIcon,
-  GitForkIcon,
-  NetworkIcon,
-  SquareTerminalIcon,
 } from "lucide-react";
 import { resolveEventKeys } from "@t3tools/shared/keybindings";
 import { useLocation, useNavigate } from "@tanstack/react-router";
@@ -78,6 +75,7 @@ import { handleSettingsSectionKeyDown } from "./settingsSectionNavigation";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { FORK_FEATURES_DOC_URL, forkSettingsSearchItems } from "./forkSettingsCatalog";
 import { ForkSettingMarker } from "./ForkSettingMarker";
+import { FORK_SETTINGS_ICONS } from "./forkSettingsPages";
 // Fork: the pages that the fork adds, from the labels of its search categories.
 import { SECTION_LABELS as FORK_SETTINGS_PAGES } from "./forkSettingsSearch";
 
@@ -126,9 +124,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/worktrees": FolderTreeIcon,
   "/settings/connections": ServerIcon,
   "/settings/access": ShieldCheckIcon,
-  "/settings/terminal": SquareTerminalIcon,
-  "/settings/machines": NetworkIcon,
-  "/settings/fork": GitForkIcon,
+  ...FORK_SETTINGS_ICONS,
   "/settings/secrets": KeyRoundIcon,
   "/settings/maintenance": WrenchIcon,
   "/settings/labs": FlaskConicalIcon,

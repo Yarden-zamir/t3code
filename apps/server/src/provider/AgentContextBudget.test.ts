@@ -90,6 +90,7 @@ import * as SourceControlRepositoryService from "../sourceControl/SourceControlR
 import * as AnalyticsService from "../telemetry/AnalyticsService.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
+import * as Accounts from "../fork/accounts/Accounts.ts";
 import * as UsageLimitSources from "../usage/UsageLimitSources.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
@@ -185,16 +186,8 @@ const layerRoot = Layer.mergeAll(
   layerCloudManagedEndpointRuntime,
   Layer.succeed(WorkflowForge.WorkflowForge, WorkflowForge.unavailable),
   // Fork: registration only stores tool definitions, so these services are never called.
-  Layer.succeed(
-    UsageLimitSources.UsageLimitSources,
-    UsageLimitSources.UsageLimitSources.of({
-      current: Effect.succeed([]),
-      streamChanges: Stream.empty,
-      refresh: Effect.void,
-      consumeResetCredit: () => Effect.die("unused"),
-      add: () => Effect.die("unused"),
-    }),
-  ),
+  Layer.mock(UsageLimitSources.UsageLimitSources)({}),
+  Layer.mock(Accounts.Accounts)({}),
 );
 
 const layerBase = Layer.mergeAll(
