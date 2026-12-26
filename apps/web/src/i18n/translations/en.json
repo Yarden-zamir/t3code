@@ -12890,5 +12890,6 @@
   "2fa24802dcd5b6ab": "Instance groups",
   "5a501026876c42cb": "The instances of a group replace each other, in this order. Each instance can be in one group.",
   "dfd3330cd9715cb7": "Sign in to a second instance of the same provider to make a group.",
-  "c266dc0057320c24": "Add group"
+  "c266dc0057320c24": "Add group",
+  "8e7ed4a9fd24edb6": "Add instance"
 }

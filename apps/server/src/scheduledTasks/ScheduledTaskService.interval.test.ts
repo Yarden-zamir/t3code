@@ -198,7 +198,7 @@ it.effect("a task turned on while its interrupted Run now is recorded keeps its 
           ScheduledTaskService.ScheduledTaskWebhookOrigin,
           Ref.getAndSet(duringRelease, Effect.void).pipe(
             Effect.flatten,
-            Effect.as({ relayHookBaseUrl: null }),
+            Effect.as({ relayHookBaseUrl: null, kitshnSiteOrigin: null }),
           ),
         ),
       ),

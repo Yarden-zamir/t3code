@@ -15,7 +15,6 @@ import type { SidebarProjectSnapshot } from "../sidebarProjectGrouping";
 import {
   ADDON_ICON_CLASS,
   type CommandPaletteActionItem,
-  type CommandPaletteProject,
   type CommandPaletteSubmenuItem,
   type CommandPaletteView,
   enumerateCommandPaletteItems,
@@ -47,7 +46,7 @@ export function forkTerminalNewThreadInView(
 }
 
 export function useForkTerminalThreadPaletteItems(input: {
-  readonly pickerProjects: ReadonlyArray<CommandPaletteProject>;
+  readonly projectPickerEntries: Parameters<typeof buildNewThreadInProjectItems>[0]["entries"];
   readonly currentProjectKey: string | null;
   readonly projectGroupByTargetKey: ReadonlyMap<string, SidebarProjectSnapshot>;
   readonly locationByEnvironmentId: ReadonlyMap<EnvironmentId, CommandPaletteProjectLocation>;
@@ -69,11 +68,12 @@ export function useForkTerminalThreadPaletteItems(input: {
 
   const projectItems = enumerateCommandPaletteItems(
     buildNewThreadInProjectItems({
-      projects: input.pickerProjects.filter(
-        (project) =>
-          !isScratchProject(project, input.scratchWorkspaceRootFor(project.environmentId)) &&
-          terminalThreadEnvironmentIds.has(project.environmentId),
+      entries: input.projectPickerEntries.filter((entry) =>
+        terminalThreadEnvironmentIds.has(entry.targetProject.environmentId),
       ),
+      isScratch: (project) =>
+        isScratchProject(project, input.scratchWorkspaceRootFor(project.environmentId)),
+      noProject: null,
       currentProjectKey: input.currentProjectKey,
       projectGroupByTargetKey,
       locationByEnvironmentId: input.locationByEnvironmentId,

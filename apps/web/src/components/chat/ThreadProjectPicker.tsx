@@ -166,7 +166,7 @@ export function ThreadProjectPicker(props: {
           <CommandPaletteResults
             groups={shownGroups}
             highlightedItemValue={active?.value ?? null}
-            isActionsOnly={false}
+            queryFilter={null}
             keybindings={keybindings}
             onExecuteItem={(item) => {
               if (item.kind !== "action") return;

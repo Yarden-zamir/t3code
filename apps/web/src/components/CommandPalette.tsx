@@ -1199,7 +1199,7 @@ function OpenCommandPaletteDialog(props: {
     (item) => projectJumpItems.get(item.value) ?? item,
   );
   const forkTerminal = useForkTerminalThreadPaletteItems({
-    pickerProjects,
+    projectPickerEntries,
     currentProjectKey,
     projectGroupByTargetKey,
     locationByEnvironmentId: projectEnvironmentLocationById,
