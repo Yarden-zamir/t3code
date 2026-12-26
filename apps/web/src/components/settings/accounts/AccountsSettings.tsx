@@ -135,6 +135,7 @@ function MachineAccounts(props: {
     }),
     now,
     timeOf: (iso) => formatUpcomingTimestamp(iso, timestampFormat, now, undefined, m),
+    os: serverConfig.environment.platform.os,
   });
   const switching = settings.instanceRollover.enabled;
 

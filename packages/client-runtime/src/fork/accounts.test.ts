@@ -40,13 +40,13 @@ const provider = (name: string, state: "ready" | "full" | "signed-out" = "ready"
     },
   }) as unknown as ServerProvider;
 
-/** Each row as "name | status | hint", as a person reads it. */
-const rows = (
+const accounts = (
   providers: ReadonlyArray<ServerProvider>,
   options: {
     readonly on?: boolean;
     readonly starts?: string;
     readonly sharing?: ReadonlyArray<AccountSharing>;
+    readonly os?: "linux" | "windows";
   } = {},
 ) =>
   accountsView({
@@ -71,7 +71,11 @@ const rows = (
     start: options.starts === undefined ? null : { instanceId: id(options.starts), model: "opus" },
     now,
     timeOf: (iso) => iso.slice(11, 16),
-  }).groups[0]!.rows.map((row) => [row.name, mSource(row.status), mSource(row.hint)].join(" | "));
+    os: options.os ?? "linux",
+  }).groups[0]!.rows;
+/** Each row as "name | status | hint", as a person reads it. */
+const rows = (...input: Parameters<typeof accounts>) =>
+  accounts(...input).map((row) => [row.name, mSource(row.status), mSource(row.hint)].join(" | "));
 
 describe("the accounts page", () => {
   it("says where new threads go now, which account is full and until when", () => {
@@ -128,6 +132,15 @@ describe("the accounts page", () => {
     expect(rows([both()], { starts: "first" })).toEqual([
       "FIRST | Full | New threads start here and wait",
     ]);
+  });
+
+  it("offers to share files again, but not on Windows, which shares none", () => {
+    const shares = (os: "linux" | "windows") =>
+      accounts([provider("first"), provider("second")], { os }).map(({ actions }) =>
+        actions.some((action) => action.id === "share"),
+      );
+    expect(shares("linux")).toEqual([false, true]);
+    expect(shares("windows")).toEqual([false, false]);
   });
 
   it("warns when an account does not share what a switch needs", () => {

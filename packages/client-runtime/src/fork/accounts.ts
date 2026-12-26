@@ -3,6 +3,7 @@
  * for each account with its state and one hint, and what a person can do there.
  */
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ExecutionEnvironmentPlatformOs } from "@t3tools/contracts/environment";
 import {
   type AccountEdit,
   type AccountSharing,
@@ -210,8 +211,10 @@ export function accountsView(input: {
   readonly start: Start | null;
   readonly now: number;
   readonly timeOf: (iso: string) => string;
+  /** The system of the machine. Windows shares no folders. */
+  readonly os: ExecutionEnvironmentPlatformOs;
 }): AccountsView {
-  const { settings, providers, sharing, start, now, timeOf } = input;
+  const { settings, providers, sharing, start, now, timeOf, os } = input;
   const switching = settings.instanceRollover.enabled;
   const stored = instanceRolloverGroups(settings);
   const providerOf = (instanceId: ProviderInstanceId) =>
@@ -320,7 +323,7 @@ export function accountsView(input: {
           instanceId,
         }),
         // In every state: it is also the way back for an account that did not start again.
-        ...action(position > 0 && driver === CLAUDE, "share", COPY.shareAgain),
+        ...action(position > 0 && driver === CLAUDE && os !== "windows", "share", COPY.shareAgain),
         ...action(true, "rename", msg("Rename…")),
         ...action(true, "settings", msg("Open its settings")),
         ...action(
