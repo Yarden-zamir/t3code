@@ -2,7 +2,13 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { parseKnownThreadAddress, type ThreadAddress } from "@t3tools/shared/threadAddress";
+import {
+  parseKnownThreadAddress,
+  parseThreadAddress,
+  type ThreadAddress,
+} from "@t3tools/shared/threadAddress";
+import type { Element as HastElement } from "hast";
+import type { ReactElement, ReactNode } from "react";
 import type { ThreadLink } from "@t3tools/shared/threadLinks";
 import { threadLinkMessageId } from "@t3tools/shared/threadMessageLinks";
 import {
@@ -17,7 +23,9 @@ import { useThreadShell } from "../../state/entities";
 import { environmentSummaries } from "../../state/presentation";
 import { environmentThreadDetails } from "../../state/threads";
 import { ThreadContextChip } from "../ThreadContextChip";
-import { forkThreadAddressingAtom } from "./ForkMessageLinkTarget";
+import { forkThreadAddressingAtom, useForkThreadAddressing } from "./ForkMessageLinkTarget";
+import { hastPlainTextDeep } from "./markdownHast.logic";
+import { safeUrl } from "./markdownUrlTransform";
 import { MarkdownThreadLink } from "./MarkdownThreadLink";
 
 /** Fork: a `t3-thread://` link in chat, which opens the thread at the message of its fragment. */
@@ -58,7 +66,7 @@ const NO_ENVIRONMENT_ATOM = Atom.make<ReadonlyArray<EnvironmentId> | null>(null)
  * environment has `threadAddressing` on and this client knows the thread's environment. Null for
  * every other link, which then renders as usual. With the setting off it returns before it parses.
  */
-export function useForkKnownThreadAddress(
+function useForkKnownThreadAddress(
   href: string | undefined,
   environmentId: EnvironmentId | null | undefined,
 ): ThreadAddress | null {
@@ -70,7 +78,7 @@ export function useForkKnownThreadAddress(
 }
 
 /** Fork: the attached-thread chip for a thread web address that `useForkKnownThreadAddress` found. */
-export function ForkThreadAddressChip(props: {
+function ForkThreadAddressChip(props: {
   readonly address: ThreadAddress;
   readonly href: string;
   readonly label: string;
@@ -87,6 +95,27 @@ export function ForkThreadAddressChip(props: {
       copyMarkdown={`[${title.replace(/[[\]\\\r\n]/g, " ")}](${props.href})`}
     />
   );
+}
+
+/**
+ * Fork: what a thread web address renders as, or null for the usual link. A known thread is the
+ * attached-thread chip. With `threadAddressing` off, an app thread link is text, as `safeUrl` makes it.
+ */
+export function useForkThreadAddressLink(
+  href: string | undefined,
+  node: HastElement | undefined,
+  children: ReactNode,
+  environmentId: EnvironmentId | null | undefined,
+): ReactElement | null {
+  const address = useForkKnownThreadAddress(href, environmentId);
+  const keepAppLinks = useForkThreadAddressing(environmentId);
+  if (address && href) {
+    return <ForkThreadAddressChip address={address} href={href} label={hastPlainTextDeep(node)} />;
+  }
+  if (!keepAppLinks && href && safeUrl(href) === "" && parseThreadAddress(href)) {
+    return <span>{children}</span>;
+  }
+  return null;
 }
 
 const NO_MARKER_TARGETS: ThreadMarkerTargets = new Map();

@@ -98,17 +98,14 @@ import React, {
 import { parseAssistantCitationHref } from "@t3tools/shared/assistantCitations";
 import { parseComposerContextHref } from "@t3tools/shared/composerContextReferences";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
-import { parseThreadAddress } from "@t3tools/shared/threadAddress";
 import { parseWorkflowRunHref } from "@t3tools/shared/workflowRunLinks";
 import { Link } from "@tanstack/react-router";
 import { AssistantCitationEmbed } from "./chat/AssistantCitationChip";
 import {
-  ForkThreadAddressChip,
   ForkThreadLink,
-  useForkKnownThreadAddress,
+  useForkThreadAddressLink,
   useForkThreadMarkers,
 } from "./chat/ForkThreadLink";
-import { useForkThreadAddressing } from "./chat/ForkMessageLinkTarget";
 import { threadLinkOrigins } from "./chat/MarkdownThreadLink";
 import { artifactTemplateFromHastProperties } from "@t3tools/shared/codexArtifactTemplates";
 import {
@@ -267,7 +264,7 @@ import { MarkdownFileLink } from "./chat/MarkdownFileLink";
 import { canUseMarkdownFileShellActions } from "./chat/MarkdownFileLink.logic";
 import { markdownFileChips, type MarkdownLinkBase } from "./chat/markdownFileChips";
 import { handleMarkdownFragmentClick } from "./chat/markdownFragments";
-import { markdownUrlTransform, safeUrl } from "./chat/markdownUrlTransform";
+import { markdownUrlTransform } from "./chat/markdownUrlTransform";
 import { hastHasText, hastPlainTextDeep, hastUrls, plainHastText } from "./chat/markdownHast.logic";
 import {
   extractCodeBlock,
@@ -1663,8 +1660,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       renderContextReference,
       windowsDrivePaths,
     } = use(ChatMarkdownRendererContext);
-    const forkThreadAddress = useForkKnownThreadAddress(href, environmentId);
-    const keepThreadAppLinks = useForkThreadAddressing(environmentId);
+    const forkThreadAddressLink = useForkThreadAddressLink(href, node, children, environmentId);
     const text = use(ChatMarkdownTextContext);
     const citation = href ? parseAssistantCitationHref(href) : null;
     const before = node?.position?.start.offset;
@@ -1696,19 +1692,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
         <span>{label ?? gt`Thread`}</span>
       );
     }
-    if (forkThreadAddress && href) {
-      return (
-        <ForkThreadAddressChip
-          address={forkThreadAddress}
-          href={href}
-          label={hastPlainTextDeep(node)}
-        />
-      );
-    }
-    // Fork: with `threadAddressing` off, an app thread link is text, as `safeUrl` makes it.
-    if (!keepThreadAppLinks && href && safeUrl(href) === "" && parseThreadAddress(href)) {
-      return <span>{children}</span>;
-    }
+    if (forkThreadAddressLink) return forkThreadAddressLink;
     const contextReference = href ? parseComposerContextHref(href) : null;
     if (contextReference) {
       const label = hastPlainTextDeep(node) || contextReference.contextId;
