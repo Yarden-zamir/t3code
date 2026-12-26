@@ -12,8 +12,6 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
-import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { nameAccount } from "@t3tools/shared/forkAccountOption";
 import { describe, expect, it, vi } from "vite-plus/test";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
@@ -44,7 +42,6 @@ import {
   type ApprovalResponder,
   type ThreadRequestsResolved,
   type ThreadPendingApproval,
-  questionAnswerModel,
 } from "./threadRequests.ts";
 
 const requestId = RuntimeRequestId.make("async-question");
@@ -615,12 +612,4 @@ it("shows the beginning and the end of approval text that passes its limit", () 
     expect(hiddenLength > 0).toBe(text.length > limit.length);
     expect(`${read(parts)}|${read(tail)}`).not.toMatch(/\p{Cs}/u);
   }
-});
-
-it("sends a named account with an answer that starts a turn", () => {
-  const saved = { instanceId: ProviderInstanceId.make("first"), model: "opus" };
-  const named = nameAccount(saved, ProviderInstanceId.make("second"));
-  const request = { responseCapability: "message" } as Parameters<typeof questionAnswerModel>[0];
-  expect(questionAnswerModel(request, saved, named)).toEqual({ modelSelection: named });
-  expect(questionAnswerModel(request, saved, { ...saved })).toEqual({});
 });

@@ -17,7 +17,6 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
-import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 
 import * as InstanceRolloverWorker from "../src/fork/InstanceRolloverWorker.ts";
@@ -29,7 +28,7 @@ import * as Scheduler from "../src/scheduling/Scheduler.ts";
 import * as ServerSettings from "../src/serverSettings.ts";
 import { Story, type Steps } from "./story/Story.ts";
 import type { StoryExtension } from "./story/StoryExtension.ts";
-import { type CommandBuilder, projectionOf } from "./story/ThreadCommands.ts";
+import { projectionOf } from "./story/ThreadCommands.ts";
 
 export const FIRST = ProviderInstanceId.make("first");
 export const SECOND = ProviderInstanceId.make("second");
@@ -89,7 +88,6 @@ export function makeRolloverStory(options: {
   let snapshots = [FIRST, SECOND, THIRD].map((instanceId) => instanceSnapshot(instanceId));
   const changes = Effect.runSync(PubSub.unbounded<ReadonlyArray<ServerProvider>>());
   let orchestrator: Orchestrator.OrchestratorV2["Service"] | undefined;
-  let gateway: ThreadManagement.ThreadManagementService["Service"] | undefined;
   let commands = 0;
   let meanwhile: ((sent: number) => PersonAction) | undefined;
   let sent = 0;
@@ -131,7 +129,6 @@ export function makeRolloverStory(options: {
       )).updateSettings;
       orchestrator = Context.get(runtime, Orchestrator.OrchestratorV2);
       const threads = Context.get(runtime, ThreadManagement.ThreadManagementService);
-      gateway = threads;
       // A person can act between what a worker reads and what it sends.
       const interrupted = ThreadManagement.ThreadManagementService.of({
         ...threads,
@@ -186,30 +183,6 @@ export function makeRolloverStory(options: {
             Effect.map((thread) => commandOf(id, action(thread))),
           ),
       }),
-    /**
-     * `command` through the service that every client reaches, and not the orchestrator alone.
-     * With `refused`, the server refuses it with this text, and `command` then runs on `FIRST`.
-     */
-    client: (command: CommandBuilder, how: { byAgent?: true; refused?: RegExp } = {}): Steps => {
-      const inner = command as Extract<CommandBuilder, { peerId?: undefined }>;
-      return Story.when({
-        ...inner,
-        build: Effect.fnUntraced(function* (ctx, threadId) {
-          const asked = yield* inner.build(ctx, threadId);
-          const built = (
-            how.byAgent === true ? { ...asked, createdBy: "agent" } : asked
-          ) as typeof asked;
-          const sent = yield* Effect.result(gateway!.dispatch(built));
-          if (how.refused === undefined) {
-            // The story then sends the same command again, which only replays its receipt.
-            return yield* Effect.as(Effect.orDie(Effect.fromResult(sent)), built);
-          }
-          const message = Result.isFailure(sent) ? sent.failure.message : "not refused";
-          if (!how.refused.test(message)) return yield* Effect.die(message);
-          return { ...built, modelSelection: { instanceId: FIRST, model: MODEL } } as typeof built;
-        }),
-      });
-    },
     /** From here on, a person acts right before each command that a worker sends. */
     meanwhile: (label: string, action: (sent: number) => PersonAction) =>
       Story.run(

@@ -1,4 +1,3 @@
-import { withoutNamedAccount } from "@t3tools/shared/forkAccountOption";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { managedRuntimeModeDenial } from "@t3tools/client-runtime/contract-labels";
 import { rememberModelOptions } from "@t3tools/client-runtime/model-option-memory";
@@ -412,7 +411,7 @@ export function rememberModelPick(threadId: ThreadId, pick: ModelSelection): voi
   void savePreferences({
     modelOptionMemory: rememberModelOptions(readPreferences().modelOptionMemory, pick),
     ...(appAtomRegistry.get(newChatDraftAtom)?.threadId === threadId
-      ? { lastModelSelection: withoutNamedAccount(pick) }
+      ? { lastModelSelection: pick }
       : {}),
   });
 }
@@ -540,7 +539,7 @@ export async function startNewChat(input: {
     projectTitle: project.title,
   });
   // The last pick can belong to another draft than the one sent.
-  const picked = settings.modelSelection && withoutNamedAccount(settings.modelSelection);
+  const picked = settings.modelSelection;
   if (picked && !(lastModel && modelSelectionsEqual(lastModel, picked))) {
     void savePreferences({ lastModelSelection: picked });
   }

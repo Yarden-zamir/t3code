@@ -10,7 +10,6 @@ import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/provi
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { copySorted } from "./Array.ts";
-import { isDefaultAccount, onNamedAccount, withMissingAccount } from "./forkAccountOption.ts";
 
 const DEFAULT_PROVIDER_DRIVER_KIND = ProviderDriverKind.make("codex");
 
@@ -123,7 +122,7 @@ export function draftModelPickMatchesThread(pick: ModelSelection, thread: ModelS
       ...(fastMode !== undefined && fastMode.value !== false ? [fastMode] : []),
     ]);
   };
-  return modelSelectionsEqual(withoutFastModeOff(onNamedAccount(pick)), withoutFastModeOff(thread));
+  return modelSelectionsEqual(withoutFastModeOff(pick), withoutFastModeOff(thread));
 }
 
 /** Cursor ACP can default Fast to true; T3 requires a user selection. */
@@ -257,7 +256,7 @@ export function getProviderOptionDescriptors(input: {
 
   return baseDescriptors.map((descriptor) =>
     withDescriptorCurrentValue(
-      withMissingAccount(descriptor, selections),
+      descriptor,
       getRawSelectionValueById(selections, descriptor.id) ?? descriptor.currentValue,
     ),
   );
@@ -362,7 +361,6 @@ export function buildProviderOptionSelectionsFromDescriptors(
 
   for (const descriptor of descriptors) {
     const value = getProviderOptionCurrentValue(descriptor);
-    if (isDefaultAccount(descriptor, value)) continue;
     if (typeof value === "string" || typeof value === "boolean") {
       nextSelections.push({ id: descriptor.id, value });
     }

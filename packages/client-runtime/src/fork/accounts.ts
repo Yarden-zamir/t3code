@@ -20,9 +20,9 @@ import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type { ServerSettings } from "@t3tools/contracts/settings";
 import {
+  accountFits,
   type AccountState,
   accountState,
-  groupFits,
   startingFit,
   ungroupedAccounts,
 } from "@t3tools/shared/forkAccounts";
@@ -217,14 +217,18 @@ export function accountsView(input: {
     const fits =
       group === null
         ? []
-        : groupFits(
-            { settings, providers, projectId: null, now },
+        : accountFits(
+            {
+              settings,
+              providers,
+              projectId: null,
+              cwd: null,
+              selection: model === null ? null : start,
+              now,
+            },
             members,
-            model === null ? null : start,
           );
-    const starts =
-      instanceId ===
-      (fits.length === 0 ? start : startingFit(fits, start?.instanceId ?? members[0]!))?.instanceId;
+    const starts = instanceId === (fits.length === 0 ? start : startingFit(fits))?.instanceId;
     const problem =
       state.kind === "ready"
         ? sharingProblem(sharing.find((entry) => entry.instanceId === instanceId))

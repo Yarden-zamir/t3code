@@ -24,6 +24,7 @@ import {
 import { themeColorWithAlpha } from "@t3tools/shared/mobileTheme";
 import {
   modelFavoriteChanges,
+  pickerConfig,
   resolveModelFavoriteSlug,
   resolveModelPreferences,
 } from "@t3tools/client-runtime/fork/accountPicker";
@@ -86,7 +87,7 @@ import {
   optionDescriptors,
   withOption,
 } from "./modelOptions.ts";
-import { accountPickerConfig, refusesChoice } from "./accountPickerConfig.ts";
+import { useAccountMenu } from "./useAccountMenu.ts";
 import { ProviderIcon } from "./ProviderIcon.tsx";
 
 type ThreadRef = { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
@@ -135,7 +136,7 @@ export function useThreadPicks(ref: ThreadRef | null) {
   const draftProjectId =
     shell === null && draft !== null && draft.threadId === ref?.threadId ? draft.projectId : null;
   const projectId = shell?.projectId ?? draftProjectId;
-  const config = accountPickerConfig(serverConfig, projectId, shell);
+  const config = pickerConfig(serverConfig, { projectId, thread: shell });
   const project = useAtomValue(
     ref && projectId
       ? environmentProjects.projectAtom({ environmentId: ref.environmentId, projectId })
@@ -145,10 +146,10 @@ export function useThreadPicks(ref: ThreadRef | null) {
     settings.modelSelection ??
     (shell
       ? resolveUnstartedThreadModelSelection(shell, config?.providers ?? [], () =>
-          defaultNewThreadModel(config, project, null),
+          defaultNewThreadModel(serverConfig, project, null),
         )
       : null) ??
-    (draftProjectId ? defaultNewThreadModel(config, project, lastModel) : null);
+    (draftProjectId ? defaultNewThreadModel(serverConfig, project, lastModel) : null);
   const options = buildModelOptions(config, selection, projectId);
   const current = findModelOption(config, options, selection);
   return {
@@ -234,6 +235,7 @@ type OptionsState = {
   readonly runtimeModes: ReadonlyArray<{ readonly mode: RuntimeMode; readonly label: string }>;
   readonly currentModelLabel: string | null;
   readonly showModelSubtitle: boolean;
+  readonly account: ReturnType<typeof useAccountMenu>;
 };
 
 const ActionsContext = createContext<React.RefObject<PickerActions> | null>(null);
@@ -585,6 +587,7 @@ function OptionsCardView(props: { readonly state: OptionsState; readonly bottomI
       });
     }
   }
+  if (state.account) rows.push({ key: "account", node: <OptionMenuRow {...state.account} /> });
   rows.push({
     key: "runtime",
     node: (
@@ -686,10 +689,11 @@ function ModelPickerContent() {
   const threadTarget = isDraftTarget(target) ? null : target;
   const draftTarget = isDraftTarget(target) ? target : null;
   const threadPicks = useThreadPicks(threadTarget);
+  const account = useAccountMenu(threadTarget, threadPicks);
   const draftServerConfig = useAtomValue(
     serverEnvironment.configValueAtom(draftTarget?.environmentId ?? null),
   );
-  const draftConfig = accountPickerConfig(draftServerConfig, draftTarget?.projectId ?? null);
+  const draftConfig = pickerConfig(draftServerConfig, draftTarget);
   const draftOptions = draftTarget
     ? buildModelOptions(draftConfig, draftTarget.selection, draftTarget.projectId)
     : [];
@@ -821,8 +825,6 @@ function ModelPickerContent() {
         });
       },
       setOption: (id, value) => {
-        const choice = descriptors.find((item) => item.id === id);
-        if (refusesChoice(choice, value)) return;
         if (selection) applySelection(withOption(selection, id, value));
       },
       setRuntimeMode: (mode) => {
@@ -890,6 +892,7 @@ function ModelPickerContent() {
     currentInVisibleRail ? "1" : "0",
     runtimeMode,
     runtimeModes.map((choice) => choice.mode).join(","),
+    account?.value,
     descriptors
       .map((item) => `${item.id}=${String(getProviderOptionCurrentValue(item, selection) ?? "")}`)
       .join("|"),
@@ -904,6 +907,7 @@ function ModelPickerContent() {
     runtimeModes,
     currentModelLabel: current?.shortName ?? selection?.model ?? null,
     showModelSubtitle: !currentInVisibleRail,
+    account,
   };
 
   const railItems = [

@@ -1,5 +1,4 @@
-import { isDisabledChoice } from "@t3tools/shared/forkAccountOption";
-import { type PickerThread, useAccountPickerConfig } from "../../lib/useAccountPickerConfig";
+import { type AccountMenuThread, useThreadAccountMenu } from "./useThreadAccountMenu";
 import {
   getPromptControlledTraits,
   getTraitSelectChange,
@@ -18,6 +17,7 @@ import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@t3tools/contracts
 import {
   modelFavoriteChanges,
   modelPreferencesMigrationPatch,
+  pickerConfig,
   resolveModelFavoriteSlug,
   resolveModelPreferences,
 } from "@t3tools/client-runtime/fork/accountPicker";
@@ -304,7 +304,7 @@ type ThreadSettingsSessionProps = {
   readonly onUpdateOptionSelections: (selections: ReadonlyArray<ProviderOptionSelection>) => void;
   readonly runtimeMode: RuntimeMode;
   readonly onUpdateRuntimeMode: (mode: RuntimeMode) => void;
-  readonly thread?: PickerThread;
+  readonly thread?: AccountMenuThread;
 };
 
 /** The composer draft the sheet edits: the thread's own, or a queued message being edited. */
@@ -340,6 +340,7 @@ type ThreadSettingsSessionValue = {
   readonly toggleProvider: (providerKey: string) => void;
   /** The provider whose catalog for this folder the picker keeps fresh. */
   readonly workspaceScan: { readonly instanceId: ProviderInstanceId; readonly cwd: string } | null;
+  readonly accountMenu: ReturnType<typeof useThreadAccountMenu>;
 };
 
 const ThreadSettingsSessionContext = createContext<ThreadSettingsSessionValue | null>(null);
@@ -358,7 +359,7 @@ function ThreadSettingsSessionProvider(
     props.environmentId ? environmentCatalog.stateAtom(props.environmentId) : null,
   ).data;
   const connectionGeneration = connection?.phase === "connected" ? connection.generation : null;
-  const pickerConfig = useAccountPickerConfig(serverConfigForCwd(config, props.cwd), props);
+  const accountMenu = useThreadAccountMenu(props);
   const pendingFavorites = useRef(
     new Map<string, { favorite: boolean; settings: ServerSettings; pending: boolean }>(),
   );
@@ -371,7 +372,7 @@ function ThreadSettingsSessionProvider(
     needsHiddenSelection && config
       ? groupByProvider(
           buildModelOptions(
-            pickerConfig,
+            pickerConfig(serverConfigForCwd(config, props.cwd), props),
             props.selectedModel,
             props.lockedProviderInstanceId,
             props.projectId,
@@ -606,6 +607,7 @@ function ThreadSettingsSessionProvider(
     toggleProvider,
     toggleFavorite,
     workspaceScan,
+    accountMenu,
   } satisfies ThreadSettingsSessionValue;
 
   return (
@@ -882,7 +884,6 @@ function ThreadSettingsOptionsItem(props: {
                     id: choice.id,
                     label: choice.label,
                     description: choice.description,
-                    disabled: isDisabledChoice(choice),
                     selected: choice.id === selected,
                     onPress: () => {
                       if (primary && session.promptTraits.ultrathinkInBodyText) {
@@ -914,6 +915,7 @@ function ThreadSettingsOptionsItem(props: {
             </Animated.View>
           );
         })}
+        {session.accountMenu ? <OptionMenu {...session.accountMenu} /> : null}
         <Animated.View layout={THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION}>
           <OptionMenu
             isLast
@@ -1301,14 +1303,14 @@ export function ExistingThreadSettingsRouteScreen({
   const threadDraftSettings = useComposerDraftSettings(threadKey);
   const prompt = useComposerDraft(draftKey).text;
 
-  const serverConfig = useAccountPickerConfig(
-    serverConfigForCwd(selectedEnvironmentRuntime?.serverConfig ?? null, selectedThreadCwd),
-    { projectId: selectedThread?.projectId ?? null, thread: selectedThread },
-  );
   if (!selectedThread) {
     return <View className="flex-1 bg-sheet" />;
   }
 
+  const serverConfig = pickerConfig(
+    serverConfigForCwd(selectedEnvironmentRuntime?.serverConfig ?? null, selectedThreadCwd),
+    { projectId: selectedThread.projectId, thread: selectedThread },
+  );
   const modelSelection = draftSettings.modelSelection ?? selectedThread.modelSelection;
   const lockedProviderInstanceId = threadAllowsProviderSwitch({
     thread: selectedThread,
@@ -1364,7 +1366,6 @@ export function NewTaskThreadSettingsRouteScreen() {
     <ThreadSettingsPickerScreen
       environmentId={flow.selectedEnvironmentId}
       projectId={flow.selectedProject?.id ?? null}
-      thread={null}
       cwd={flow.workspaceCwd}
       providerGroups={flow.providerGroups}
       selectedModel={flow.selectedModel}

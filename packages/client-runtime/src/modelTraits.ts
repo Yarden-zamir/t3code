@@ -1,11 +1,6 @@
 import type { ProviderOptionChoice, ProviderOptionDescriptor } from "@t3tools/contracts/model";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
-  accountOnlyLabel,
-  isDefaultAccount,
-  isDisabledChoice,
-} from "@t3tools/shared/forkAccountOption";
-import {
   buildProviderOptionSelectionsFromDescriptors,
   getProviderOptionCurrentLabel,
   getProviderOptionCurrentValue,
@@ -88,7 +83,6 @@ export function getTraitSelectChange(
   value: string,
 ) {
   if (!value || descriptor.promptInjectedValues?.includes(value)) return null;
-  if (isDisabledChoice(descriptor.options.find(({ id }) => id === value))) return null;
   const isPrimary = descriptor.id === selected.primarySelectDescriptor?.id;
   if (isPrimary && selected.ultrathinkInBodyText) return null;
   return {
@@ -132,7 +126,6 @@ export function buildTraitsTriggerDisplay(
   let ultracodeLabelIndex = -1;
   const labels: Array<string> = [];
   for (const descriptor of input.descriptors) {
-    if (isDefaultAccount(descriptor, getProviderOptionCurrentValue(descriptor))) continue;
     if (descriptor.id === "fastMode" && descriptor.type === "boolean") {
       speedIcon = descriptor.currentValue === true ? "fast" : null;
       speedLabel = speedIcon ? "Fast" : resolve(msg({ context: "model speed tier" })`Normal`);
@@ -186,6 +179,5 @@ export function buildTraitsTriggerDisplay(
       labels.push(speedLabel);
     }
   }
-  const label = labels.join(" · ") || accountOnlyLabel(input.descriptors);
-  return { label, speedIcon, ultracode };
+  return { label: labels.join(" · "), speedIcon, ultracode };
 }

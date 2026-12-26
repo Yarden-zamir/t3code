@@ -8,7 +8,6 @@ import {
 import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { EffortDisplay } from "@t3tools/contracts/settings";
-import { isDisabledChoice } from "@t3tools/shared/forkAccountOption";
 import { getProviderOptionCurrentLabel } from "@t3tools/shared/model";
 import { mSource, msg, T, useGT, useMessages } from "gt-react";
 import { CheckIcon, ChevronRightIcon, ChevronUpIcon, WorkflowIcon } from "lucide-react";
@@ -26,6 +25,7 @@ import {
   MenuTrigger,
 } from "../ui/menu";
 import { Switch } from "../ui/switch";
+import { ComposerAccountRow } from "./ComposerAccountRow";
 import type { ComposerControlSize } from "./ComposerControl";
 import { ComposerPermissionsSection, type RuntimeModeOption } from "./ComposerFooterControls";
 import { composerFloatingLayerProps, focusCheckedPermission } from "./composerEventScope";
@@ -383,7 +383,7 @@ function EffortRows(props: { control: ColumnControl; traits: TraitsSelection; lo
   );
 }
 
-const OPTION_ROW = cn(COLUMN_ROW, "h-auto py-1");
+export const OPTION_ROW = cn(COLUMN_ROW, "h-auto py-1");
 
 /** An option's name over its current value. */
 function OptionRowText(props: { label: string; value: string }) {
@@ -490,12 +490,7 @@ function OptionMenuRow(props: {
           }}
         >
           {choices.map((choice) => (
-            <MenuRadioItem
-              key={choice.id}
-              value={choice.id}
-              closeOnClick
-              disabled={isDisabledChoice(choice)}
-            >
+            <MenuRadioItem key={choice.id} value={choice.id} closeOnClick>
               <span className="flex items-center gap-3">
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span dir="auto" className="truncate">
@@ -594,6 +589,9 @@ export function ComposerEffortColumn(props: { traits: TraitsSelectionInput | nul
         onKeyDownCapture={moveBetweenRows}
       >
         {props.traits ? <EffortLevels traits={props.traits} /> : <NoEffortRow />}
+        {props.traits && !props.traits.onModelOptionsChange ? (
+          <ComposerAccountRow {...props.traits} />
+        ) : null}
       </div>
     </>
   );

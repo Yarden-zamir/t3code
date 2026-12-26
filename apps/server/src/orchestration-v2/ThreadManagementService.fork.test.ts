@@ -23,7 +23,7 @@ import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
-import { ThreadManagementTerminalThreadRefusedError } from "../fork/terminalThreadRefusal.ts";
+import { ThreadManagementTerminalThreadRefusedError } from "../fork/terminalThreadRefusedError.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";

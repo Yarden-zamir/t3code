@@ -1,19 +1,19 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { InstanceRolloverGroupId } from "@t3tools/contracts/forkInstanceRollover";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
-import { ACCOUNT_OPTION_ID, isDisabledChoice } from "@t3tools/shared/forkAccountOption";
-import { draftModelPickMatchesThread } from "@t3tools/shared/model";
 import { mSource } from "gt-i18n";
 import { describe, expect, it } from "vite-plus/test";
 
-import { rememberModelOptions } from "../modelOptionMemory.ts";
 import {
   modelFavoriteChanges,
   onePerGroup,
   pickerProviders,
   resolveModelPreferences,
 } from "./accountPicker.ts";
+import { accountRow } from "./accountRow.ts";
+import type { EnvironmentThreadShell } from "../state/models.ts";
 
 const id = (value: string) => ProviderInstanceId.make(value);
 const claude = ProviderDriverKind.make("claudeAgent");
@@ -59,84 +59,116 @@ const settings = {
   ),
 };
 
-/** The entries of the picker, each with the choices of "Account" as "name: state". */
-const pickerFor = (
-  providers: ReadonlyArray<ServerProvider>,
-  selected: string,
-  running: string | null | undefined,
-) =>
-  onePerGroup(
-    pickerProviders({
-      settings,
-      providers,
-      projectId: null,
-      running: running == null ? running : id(running),
-      now: Date.parse("2026-01-01T12:00:00Z"),
-      resolve: mSource,
-      timeOf: (iso) => iso.slice(11, 16),
-    }),
-    [id(selected)],
-  ).map(({ instanceId, displayName, models }) => [
-    displayName,
-    instanceId,
-    ...(models[0]?.capabilities?.optionDescriptors ?? []).flatMap((option) =>
-      option.type === "select"
-        ? option.options.map(
-            (choice) =>
-              `${choice.label}: ${choice.description}${isDisabledChoice(choice) ? " (disabled)" : ""}`,
-          )
-        : [],
-    ),
-  ]);
-
+const now = Date.parse("2026-01-01T12:00:00Z");
+const shownFor = (providers: ReadonlyArray<ServerProvider>, running: string | null) =>
+  pickerProviders({
+    settings,
+    providers,
+    projectId: null,
+    running: running === null ? null : id(running),
+    now,
+  });
 const picker = (
   providers: ReadonlyArray<ServerProvider>,
   selected: string,
   running: string | null = null,
-) => pickerFor(providers, selected, running);
+) =>
+  onePerGroup(shownFor(providers, running), [id(selected)]).map(({ instanceId, displayName }) => [
+    displayName,
+    instanceId,
+  ]);
+
+/** The row "Account": its value, then each account, with "*" for its own and "->" for a move. */
+const row = (
+  providers: ReadonlyArray<ServerProvider>,
+  selected: string,
+  running?: { readonly on: string; readonly status?: "running" },
+) => {
+  const shown = accountRow({
+    config: { settings, providers },
+    projectId: null,
+    cwd: null,
+    selection: { instanceId: id(selected), model: "opus" },
+    thread:
+      running === undefined
+        ? null
+        : {
+            environmentId: EnvironmentId.make("environment"),
+            id: ThreadId.make("thread"),
+            modelSelection: { instanceId: id(running.on), model: "opus" },
+            latestRun: null,
+            itemCount: 1,
+            forkedFrom: null,
+            activeProviderThreadId: null,
+            worktreePath: null,
+            runtime:
+              running.status === undefined
+                ? null
+                : ({ status: running.status } as unknown as EnvironmentThreadShell["runtime"]),
+          },
+    now,
+    timeOf: (iso) => iso.slice(11, 16),
+    resolve: mSource,
+    move: () => Promise.reject(new Error("not asked")),
+    onFailure: () => {},
+  });
+  return (
+    shown && [
+      shown.value,
+      ...shown.accounts.map(
+        ({ name, status, isOwn, onMove }) =>
+          `${onMove ? "-> " : ""}${name}${isOwn ? "*" : ""}: ${status}`,
+      ),
+    ]
+  );
+};
 
 describe("a group in the model picker", () => {
-  it("is one entry that says where a thread starts, and in what state each account is", () => {
-    const [first, second, third] = [
-      account("first", "full"),
-      account("second"),
-      account("third", "signed-out"),
-    ];
-    const providers = [first, second, third, account("office"), account("alone")];
-    const choices = [
-      "Any: Starts on SECOND now",
-      "FIRST: Full until 18:00",
-      "SECOND: Ready",
-      "THIRD: Signed out (disabled)",
-    ];
-    expect(picker(providers, "alone")).toEqual([
-      ["Claude", "first", ...choices],
+  const providers = [
+    account("first", "full"),
+    account("second"),
+    account("third", "signed-out"),
+    account("office"),
+    account("alone"),
+  ];
+
+  it("is one entry, whichever account of it is stored", () => {
+    const others = [
       ["Work", "office"],
       ["ALONE", "alone"],
-    ]);
-    // Whichever account of the group is stored, the picker finds it and lists the group once.
-    expect(picker(providers, "third")[0]).toEqual(["Claude", "third", ...choices]);
-    // A default or a schedule means the group, so it cannot name an account.
-    expect(pickerFor(providers, "first", undefined)[0]).toEqual(["Claude", "first"]);
+    ];
+    expect(picker(providers, "alone")).toEqual([["Claude", "second"], ...others]);
+    expect(picker(providers, "third")).toEqual([["Claude", "third"], ...others]);
+    const once = onePerGroup(shownFor(providers, null), [id("first")]);
+    expect(onePerGroup(once, [id("office")])).toBe(once);
+    expect(picker(providers, "alone", "second")).toEqual([["Claude", "second"], ...others]);
   });
 
-  it("says that no account has room, and names the account of a thread that runs", () => {
+  it("says where a new thread starts, and offers no choice", () => {
+    const states = ["FIRST: Full until 18:00", "SECOND: Ready", "THIRD: Signed out"];
+    expect(row(providers, "first")).toEqual(["Starts on SECOND now", ...states]);
+    expect(row(providers, "office")).toBeUndefined();
+    expect(row(providers, "alone")).toBeUndefined();
     const full = ["first", "second", "third", "office"].map((name) => account(name, "full"));
-    const none = "Any, no room now: Starts on FIRST and waits until 18:00";
-    expect(picker(full, "first").map((entry) => entry[2])).toEqual([
-      none,
-      "Any, no room now: Starts on OFFICE and waits until 18:00",
+    expect(row(full, "office")).toEqual([
+      "No room now, waits until 18:00",
+      "OFFICE: Full until 18:00",
     ]);
-    expect(picker(full, "second", "second")).toEqual([
-      [
-        "Claude",
-        "second",
-        "SECOND: This thread runs here",
-        "FIRST: Full until 18:00",
-        "THIRD: Full until 18:00",
-      ],
-      ["Work", "office", expect.any(String), expect.any(String)],
+  });
+
+  it("offers a started thread the accounts that can take it, while no turn runs", () => {
+    const accounts = [account("first"), ...providers.slice(1)];
+    const on = "second";
+    expect(row(accounts, "first", { on })).toEqual([
+      "SECOND",
+      "-> FIRST: Ready",
+      "SECOND*: Ready",
+      "THIRD: Signed out",
     ]);
+    const busy = row(accounts, "first", { on, status: "running" });
+    expect(busy?.[1]).toBe("FIRST: Ready");
+    // Another group is a new start there.
+    expect(row(accounts, "first", { on: "alone" })?.[0]).toBe("Starts on FIRST now");
   });
 
   it("shares a favorite between the accounts of a group, and removes it from all", () => {
@@ -147,18 +179,5 @@ describe("a group in the model picker", () => {
     const changes = modelFavoriteChanges([], favorites, row, false);
     expect(changes.map(({ provider }) => provider)).toEqual(["first", "second", "third"]);
     expect(modelFavoriteChanges([], favorites, row, true)).toEqual([{ ...row, favorite: true }]);
-  });
-
-  it("keeps a named account for its own thread only", () => {
-    const named = [{ id: ACCOUNT_OPTION_ID, value: "second" }];
-    const pick = { instanceId: id("first"), model: "opus", options: named };
-    expect(rememberModelOptions({}, pick)).toEqual({});
-    // Once the message is sent, the thread stores the account itself, and the draft is done.
-    expect(draftModelPickMatchesThread(pick, { instanceId: id("second"), model: "opus" })).toBe(
-      true,
-    );
-    expect(draftModelPickMatchesThread(pick, { instanceId: id("first"), model: "opus" })).toBe(
-      false,
-    );
   });
 });

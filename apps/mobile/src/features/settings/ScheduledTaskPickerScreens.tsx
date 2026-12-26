@@ -1,4 +1,4 @@
-import { useAccountPickerConfig } from "../../lib/useAccountPickerConfig";
+import { pickerConfig } from "@t3tools/client-runtime/fork/accountPicker";
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { LegendList } from "@legendapp/list/react-native";
@@ -47,7 +47,7 @@ export function ScheduledTaskModelPickerRouteScreen() {
   const serverConfig = useEnvironmentServerConfig(editor?.environmentId ?? null);
   const selectedModel = editor?.draft.modelSelection ?? null;
   const projectId = editor?.draft.projectId ?? null;
-  const config = useAccountPickerConfig(serverConfig, { projectId });
+  const config = pickerConfig(serverConfig, { projectId });
   const models = useMemo(
     () => buildModelOptions(config, selectedModel, undefined, projectId),
     [config, selectedModel, projectId],

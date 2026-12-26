@@ -300,10 +300,7 @@ import {
 import { canShareGroup, newGroupFor } from "./threadGroups.ts";
 import { planThreadDeletion } from "./ThreadDeletion.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import {
-  changesThreadKind,
-  THREAD_KIND_CHANGE_MESSAGE,
-} from "@t3tools/contracts/forkTerminalThreads";
+import { refuseThreadKindChange } from "../fork/threadKindChange.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
 import { resolveForkSourcePoint } from "./forkNativeSource.ts";
@@ -348,24 +345,6 @@ export class OrchestratorDispatchError extends Schema.TaggedError<OrchestratorDi
   }
 }
 
-/**
- * Fork: every model selection that a command carries for an existing thread passes here: the
- * selection commands and the messages of users, agents, schedules and Settings edits.
- */
-const refuseThreadKindChange = (
-  command: { readonly commandId: CommandId; readonly type: string },
-  thread: { readonly providerInstanceId: string },
-  selection: ModelSelection | undefined,
-) =>
-  selection !== undefined && changesThreadKind(thread, selection)
-    ? Effect.fail(
-        new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause: THREAD_KIND_CHANGE_MESSAGE,
-        }),
-      )
-    : Effect.void;
 export class OrchestratorThreadAlreadyExistsError extends Schema.TaggedError<OrchestratorThreadAlreadyExistsError>()(
   "OrchestratorThreadAlreadyExistsError",
   { commandId: CommandId, threadId: ThreadId },
@@ -3306,7 +3285,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const queuedMessage = projection.messages.find(
         (candidate) => candidate.id === storedQueuedRun.userMessageId,
       );
-      const modelSelection = queuedRunModelSelection(projection, storedQueuedRun);
+      const modelSelection = yield* rollover.accounts.atDelivery(
+        projection.thread,
+        queuedRunModelSelection(projection, storedQueuedRun),
+      );
       const queuedRun = {
         ...storedQueuedRun,
         modelSelection,
@@ -15065,7 +15047,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const now = yield* DateTime.now;
     const emitEvent = emit(events, command);
     // A scheduled delivery steers on the thread's current pick, so /goal must suit that provider.
-    const modelSelection = queuedRunModelSelection(projection, queuedRun);
+    const modelSelection = yield* rollover.accounts.atDelivery(
+      projection.thread,
+      queuedRunModelSelection(projection, queuedRun),
+    );
     const parsedGoalCommand = parseGoalCommand(queuedMessage);
     const goalCommand =
       parsedGoalCommand === null ||
@@ -20312,7 +20297,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         const nextInstanceId =
           nextRun === undefined
             ? projection.thread.providerInstanceId
-            : queuedRunModelSelection(projection, nextRun).instanceId;
+            : (yield* rollover.accounts.atDelivery(
+                projection.thread,
+                queuedRunModelSelection(projection, nextRun),
+              )).instanceId;
         // A manual start only honors a usage limit on the latest executed run.
         const latest = latestExecutedRun(runs);
         if (latest?.status === "failed" && latest.providerInstanceId === nextInstanceId) {
@@ -20658,7 +20646,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       );
     }
 
-    const plan = yield* dispatchOnce(command, cascadeIds, pendingRestartStop).pipe(
+    const resolved = yield* rollover.accounts.resolveCommand(command);
+    const plan = yield* dispatchOnce(resolved, cascadeIds, pendingRestartStop).pipe(
       Effect.tap((planned) => refuseAboveRuntimeModeCeiling(command, planned.events)),
       Effect.filterOrFail(
         (planned) =>

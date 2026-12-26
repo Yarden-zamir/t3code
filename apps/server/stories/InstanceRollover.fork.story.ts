@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
-import { ACCOUNT_OPTION_ID } from "@t3tools/shared/forkAccountOption";
 
 import {
   FIRST,
@@ -766,7 +765,6 @@ describe("Fork spec: a group is chosen, and not one account", () => {
         ],
       },
     });
-  const onPurpose = (instanceId: typeof FIRST) => [{ id: ACCOUNT_OPTION_ID, value: instanceId }];
   const runsOn = (thread: ThreadRef, ...instances: ReadonlyArray<typeof FIRST>) =>
     Story.projection(thread, (p) => {
       assert.deepEqual(instancesOf(p), instances);
@@ -778,73 +776,58 @@ describe("Fork spec: a group is chosen, and not one account", () => {
     Story.emit(Provider.turnCompleted(thread)),
   ];
 
-  it.effect("starts on the first account with room, keeps it, and moves only on purpose", () => {
-    const { story, first, second, client, providersReport } = setup("account-group", {
+  const moveTo = (thread: ThreadRef, instanceId: typeof FIRST) =>
+    Thread.switchProvider(thread, { ...model, instanceId });
+  const refused = (thread: ThreadRef, instanceId: typeof FIRST, reason: RegExp) => [
+    Story.when(moveTo(thread, instanceId)),
+    Story.rejected("OrchestratorDispatchError", reason),
+  ];
+
+  it.effect("starts on the first account with room, keeps it, and moves by a command", () => {
+    const { story, first, second, providersReport } = setup("account-group", {
       rollover: { enabled: false },
     });
     const t1 = Thread.ref("group");
     return story(
       providersReport(full(FIRST)),
-      client(Thread.create(t1)),
-      client(Thread.send(t1, "hello")),
-      turn(t1, second),
-      runsOn(t1, SECOND),
+      Story.when(Thread.create(t1)),
+      Story.when(Thread.send(t1, "hello")),
+      Story.turnStarts(t1, "hello", { provider: second }),
+      Story.when(moveTo(t1, FIRST)),
+      Story.rejected("OrchestratorProviderSelectionBusyError"),
 
-      // The first one has room again, and an old client still sends it. The thread stays.
-      providersReport(instanceSnapshot(FIRST), full(SECOND)),
-      client(Thread.send(t1, "again", { modelSelection: model })),
+      // An old client still sends the first one, now and for later. The thread stays.
+      Story.when(Thread.queue(t1, "one", { modelSelection: model })),
+      Story.when(Thread.queue(t1, "two", { modelSelection: model })),
+      Story.emit(Provider.turnCompleted(t1)),
       turn(t1, second),
-      runsOn(t1, SECOND, SECOND),
+      turn(t1, second),
+      runsOn(t1, SECOND, SECOND, SECOND),
 
-      client(
-        Thread.send(t1, "over there", {
-          modelSelection: { instanceId: SECOND, model: MODEL, options: onPurpose(FIRST) },
+      providersReport(instanceSnapshot(FIRST, { auth: { status: "unauthenticated" } })),
+      refused(t1, FIRST, /"first" is signed out\. Sign in/),
+      providersReport(instanceSnapshot(FIRST, { enabled: false })),
+      refused(t1, FIRST, /"first" is off\./),
+      providersReport(
+        instanceSnapshot(FIRST, {
+          models: [{ slug: "other", name: "other", isCustom: false, capabilities: null }],
         }),
+      ),
+      refused(t1, FIRST, /does not offer the model/),
+      providersReport(instanceSnapshot(FIRST, { models: [] })),
+      refused(t1, FIRST, /still checking/),
+
+      // A full account is allowed on purpose, and the message of an old client follows the move.
+      providersReport(full(FIRST)),
+      Story.when(moveTo(t1, FIRST)),
+      Story.when(
+        Thread.send(t1, "over there", { modelSelection: { ...model, instanceId: SECOND } }),
       ),
       unloads(t1, second),
       Story.call(first.resumeThread, { threadId: t1 }),
       Story.succeed(first.resumeThread),
       turn(t1, first),
-      runsOn(t1, SECOND, SECOND, FIRST),
-    );
-  });
-
-  it.effect("refuses a named account that cannot run it, before a thread is made", () => {
-    const { story, first, client, providersReport } = setup("account-refused");
-    const t1 = Thread.ref("refused-account");
-    return story(
-      providersReport(signedOut),
-      client(Thread.create(t1, { modelSelection: { ...model, options: onPurpose(SECOND) } }), {
-        refused: /"second" is signed out\. Sign in/,
-      }),
-      client(Thread.send(t1, "hello")),
-      turn(t1, first),
-      runsOn(t1, FIRST),
-    );
-  });
-
-  it.effect("starts an empty thread of an agent on the account that the agent named", () => {
-    const { story, second, client } = setup("account-agent");
-    const t1 = Thread.ref("agent");
-    return story(
-      client(Thread.create(t1, { modelSelection: { ...model, instanceId: SECOND } }), {
-        byAgent: true,
-      }),
-      client(Thread.send(t1, "hello")),
-      turn(t1, second),
-      runsOn(t1, SECOND),
-    );
-  });
-
-  it.effect("waits on the account that a person named, and stores no trace of the option", () => {
-    const { story, first, client, providersReport } = setup("account-named");
-    const t1 = Thread.ref("named");
-    return story(
-      providersReport(full(FIRST)),
-      client(Thread.create(t1)),
-      client(Thread.send(t1, "hello", { modelSelection: { ...model, options: onPurpose(FIRST) } })),
-      turn(t1, first),
-      runsOn(t1, FIRST),
+      runsOn(t1, SECOND, SECOND, SECOND, FIRST),
     );
   });
 });

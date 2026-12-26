@@ -14,7 +14,6 @@ import type {
   OrchestrationV2ThreadProjection,
 } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { resolveProjectProviderInstanceEnabled } from "@t3tools/contracts/settings";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { latestExecutedRun } from "@t3tools/shared/orchestrationV2ThreadError";
 import * as Context from "effect/Context";
@@ -26,8 +25,10 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { makeThreadAccounts } from "./accounts/threadAccounts.ts";
 import {
   continuationsOf,
   continuedRuns,
@@ -103,6 +104,8 @@ export class InstanceRollover extends Context.Service<
       { readonly projection: Projection; readonly continues: RunId | undefined },
       E | InstanceRolloverStaleError | ProjectionStore.ProjectionStoreV2Error
     >;
+    /** Which account runs a command, and a queued message when it is delivered. */
+    readonly accounts: ReturnType<typeof makeThreadAccounts>;
     /** The server did not continue this run after all. */
     readonly refused: (runId: RunId) => Effect.Effect<void>;
     /** The timeline line of a resumed run, which tells when and to where the switch moved it. */
@@ -130,6 +133,19 @@ const make = Effect.gen(function* () {
   const startedAt = yield* DateTime.now;
   // Settings that cannot be read leave the switch off.
   const readSettings = settings.getSettings.pipe(Effect.option, Effect.map(Option.getOrUndefined));
+  const scope = yield* Effect.scope;
+  const accounts = makeThreadAccounts({
+    projections,
+    projects: yield* ProjectStore.ProjectStoreV2,
+    getSettings: readSettings,
+    getProviders,
+    ask: Effect.fnUntraced(function* (instanceId, cwd) {
+      if (Option.isNone(registry)) return;
+      yield* registry.value.refreshInstance(instanceId);
+      if (cwd !== null)
+        yield* registry.value.refreshWorkspaceSnapshot({ instanceId, cwd, scanCwd: cwd });
+    }, Effect.forkIn(scope)),
+  });
 
   const inGroup = (run: OrchestrationV2Run) =>
     readSettings.pipe(
@@ -240,13 +256,10 @@ const make = Effect.gen(function* () {
       const chain = continuedRuns(run, runs);
       if (nowMs >= watchedUntil(chain, refusals)) continue;
       const instanceId = switchTarget({
-        group: group.instanceIds,
         run,
         runs,
         refusals,
-        providers: yield* getProviders,
-        isEnabled: (candidate) =>
-          resolveProjectProviderInstanceEnabled(current, thread.projectId, candidate),
+        fits: yield* accounts.fitsOf(current, thread, group.instanceIds),
         now: nowMs,
       });
       if (instanceId === undefined) continue;
@@ -410,6 +423,7 @@ const make = Effect.gen(function* () {
   });
 
   return InstanceRollover.of({
+    accounts,
     due: evaluate(),
     goesOn,
     pauseWhileItGoesOn,
@@ -422,4 +436,4 @@ const make = Effect.gen(function* () {
   });
 });
 
-export const layer = Layer.effect(InstanceRollover, make);
+export const layer = Layer.effect(InstanceRollover, make).pipe(Layer.provide(ProjectStore.layer));

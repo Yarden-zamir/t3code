@@ -70,7 +70,6 @@ import {
   normalizeCustomModelSlug,
   normalizeModelSlug,
 } from "@t3tools/shared/model";
-import { withoutNamedAccount } from "@t3tools/shared/forkAccountOption";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
@@ -3502,9 +3501,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           });
         },
         setStickyModelSelection: (modelSelection) => {
-          const normalized = normalizeModelSelection(
-            modelSelection && withoutNamedAccount(modelSelection),
-          );
+          const normalized = normalizeModelSelection(modelSelection);
           set((state) => {
             if (!normalized) {
               return state;
@@ -3702,9 +3699,8 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             normalizeCustomModelSlug(options?.model) ??
             DEFAULT_MODEL_BY_PROVIDER[normalizedProvider] ??
             DEFAULT_MODEL;
-          const draftOpts =
+          const providerOpts =
             nextProviderOptions && nextProviderOptions.length > 0 ? nextProviderOptions : undefined;
-          const providerOpts = draftOpts && withoutNamedAccount({ options: draftOpts }).options;
 
           set((state) => {
             const existing = state.draftsByThreadKey[threadKey];
@@ -3718,7 +3714,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               normalizeCustomModelSlug(options?.model) ??
                 nextMap[instanceKey]?.model ??
                 fallbackModel,
-              draftOpts,
+              providerOpts,
             );
 
             let nextStickyMap = state.stickyModelSelectionByProvider;

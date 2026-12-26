@@ -6,7 +6,6 @@ import { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import { createModelSelection, normalizeSelectionOptions } from "@t3tools/shared/model";
-import { withSameAccount } from "@t3tools/shared/forkAccountOption";
 import { useMessages } from "gt-react";
 import type { Dispatch } from "react";
 import type { ComposerThreadTarget, DraftSessionState } from "../../composerDraftStore";
@@ -219,12 +218,11 @@ export function useComposerSelection(input: ComposerSelectionInput) {
             )
           ? threadSelection.options
           : undefined;
-    const nextPick = normalizeSelectionOptions(
+    const nextModelSelection = normalizeSelectionOptions(
       createModelSelection(instanceId, resolvedModel, pickOptions),
       entry?.driver,
       entry?.models.find((candidate) => candidate.slug === resolvedModel)?.capabilities,
     );
-    const nextModelSelection = withSameAccount(nextPick, shownSelection);
     const modelChangeBlockReason = getStartedThreadModelChangeBlockReason(
       {
         hasStartedSession: activeRuntime !== null,

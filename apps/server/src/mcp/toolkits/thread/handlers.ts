@@ -17,8 +17,6 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { modelSelectionCommandType } from "@t3tools/shared/model";
-import { nameAccount } from "@t3tools/shared/forkAccountOption";
-import { writesThreadMetadata, writesThreadQueue } from "../../../fork/threadWrites.ts";
 import { topOfPinnedRunOrderKey } from "@t3tools/shared/pinOrderKey";
 
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -175,6 +173,22 @@ const required = <A>(value: A | undefined, name: string) =>
 const writesThread = <P extends { readonly threadId?: ThreadId | undefined }, A, E, R>(
   handle: (params: P) => Effect.Effect<A, E, R>,
 ) => McpToolAccess.writesThreads((params: P) => [params.threadId], handle);
+// Fork (MM-1923): a metadata write neither runs nor stops code, so a terminal thread takes it
+// without exec. In the queue, a cancel or a reorder sends nothing, unlike an edit or a promote.
+const writesThreadMetadata = <P extends { readonly threadId?: ThreadId | undefined }, A, E, R>(
+  handle: (params: P) => Effect.Effect<A, E, R>,
+) => McpToolAccess.writesThreads((params: P) => [params.threadId], handle, { metadataOnly: true });
+const writesThreadQueue = <
+  P extends { readonly threadId?: ThreadId | undefined; readonly action: string },
+  A,
+  E,
+  R,
+>(
+  handle: (params: P) => Effect.Effect<A, E, R>,
+) =>
+  McpToolAccess.writesThreads((params: P) => [params.threadId], handle, {
+    metadataOnly: (input) => input.action === "cancel" || input.action === "reorder",
+  });
 
 // The tool is hidden while the setting is off. A call that still arrives is refused here too.
 const threadGroupsOn = McpInvocationContext.McpInvocationContext.pipe(
@@ -330,8 +344,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
     ),
     writesThread((input) =>
       Effect.gen(function* () {
-        const asked = yield* required(input.modelSelection, "modelSelection");
-        const modelSelection = nameAccount(asked, asked.instanceId);
+        const modelSelection = yield* required(input.modelSelection, "modelSelection");
         const {
           threads,
           projection: { thread },

@@ -5,9 +5,7 @@ import type { ServerProvider } from "@t3tools/contracts/server";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { describe, expect, it } from "vite-plus/test";
 
-import { ACCOUNT_OPTION_ID, onNamedAccount, withoutNamedAccount } from "./forkAccountOption.ts";
-import { resolveAccountSelection } from "./forkAccounts.ts";
-import { normalizeSelectionOptions } from "./model.ts";
+import { accountFits, accountFor } from "./forkAccounts.ts";
 
 const id = (value: string) => ProviderInstanceId.make(value);
 const claude = ProviderDriverKind.make("claudeAgent");
@@ -50,140 +48,94 @@ const account = (name: string, state: State, model = "opus", levels = ["high", "
 const [ready, full] = [account("a", "ready"), account("a", "full")];
 const [b, c] = [account("b", "ready"), account("c", "ready")];
 const signedOut = account("b", "signed-out");
-const haiku = account("b", "ready", "haiku");
-const noMax = account("b", "ready", "opus", ["high"]);
+const FOLDER = "/work";
+/** `provider` with the models that it offers in the folder of the thread. */
+const inFolder = (provider: ServerProvider, model: string): ServerProvider => ({
+  ...provider,
+  workspaceSnapshots: [
+    { cwd: FOLDER, models: account("x", "ready", model).models },
+  ] as unknown as NonNullable<ServerProvider["workspaceSnapshots"]>,
+});
 
 interface Case {
   readonly selected?: string;
-  readonly named?: string;
-  readonly own?: string;
-  readonly started?: boolean;
   readonly model?: string;
   readonly effort?: string;
   readonly off?: string;
-  readonly ungrouped?: true;
 }
-/** Where a selection of the group "a, b, c" runs, or "account: obstacle" when it is refused. */
-const resolve = (providers: ReadonlyArray<ServerProvider>, input: Case) => {
-  const resolved = resolveAccountSelection({
-    settings: {
-      ...DEFAULT_SERVER_SETTINGS,
-      instanceRollover: {
-        enabled: false,
-        groups:
-          input.ungrouped === true
-            ? []
-            : [
-                {
-                  id: InstanceRolloverGroupId.make("g"),
-                  name: "Claude",
-                  instanceIds: providers.map(({ instanceId }) => instanceId),
-                },
-              ],
-      },
-      providerInstances: Object.fromEntries(
-        ["a", "b", "c", "other"].map((name) => [id(name), { driver: claude, enabled: true }]),
-      ),
-      projectSettingsOverrides:
-        input.off === undefined
-          ? {}
-          : { [project]: { providerInstances: { [id(input.off)]: { enabled: false } } } },
-    },
-    providers,
-    projectId: project,
-    now,
-    ...(input.own === undefined
-      ? {}
-      : { own: { instanceId: id(input.own), started: input.started === true } }),
-    selection: {
-      instanceId: id(input.selected ?? "a"),
-      model: input.model ?? "opus",
-      options: [
-        { id: "effort", value: input.effort ?? "high" },
-        // An option that no account offers is a stale one and stops nobody.
-        { id: "stale", value: "x" },
-        ...(input.named === undefined ? [] : [{ id: ACCOUNT_OPTION_ID, value: input.named }]),
+const inputOf = (providers: ReadonlyArray<ServerProvider>, input: Case) => ({
+  settings: {
+    ...DEFAULT_SERVER_SETTINGS,
+    instanceRollover: {
+      enabled: false,
+      groups: [
+        {
+          id: InstanceRolloverGroupId.make("g"),
+          name: "Claude",
+          instanceIds: providers.map(({ instanceId }) => instanceId),
+        },
       ],
     },
-  });
-  if ("refused" in resolved) return `${resolved.refused}: ${resolved.obstacle}`;
-  expect(resolved.selection.options?.map(({ id }) => id)).toEqual(["effort", "stale"]);
-  return resolved.selection.instanceId;
-};
-
-describe("the account that a selection runs on", () => {
-  it.each<[string, ReadonlyArray<ServerProvider>, Case, string]>([
-    ["A new thread takes the first account with room", [ready, b, c], { selected: "b" }, "a"],
-    ["A new thread passes a full and a signed-out one", [full, signedOut, c], {}, "c"],
-    ["A new thread passes one that is off here", [ready, b], { off: "a" }, "b"],
-    ["none has room: the first full one", [full, account("b", "full")], { selected: "b" }, "a"],
-    [
-      "none has room: not a signed-out one",
-      [account("a", "signed-out"), account("b", "full")],
-      {},
-      "b",
+    providerInstances: Object.fromEntries(
+      ["a", "b", "c", "other"].map((name) => [id(name), { driver: claude, enabled: true }]),
+    ),
+    projectSettingsOverrides:
+      input.off === undefined
+        ? {}
+        : { [project]: { providerInstances: { [id(input.off)]: { enabled: false } } } },
+  },
+  providers,
+  projectId: project,
+  cwd: FOLDER,
+  now,
+  selection: {
+    instanceId: id(input.selected ?? "a"),
+    model: input.model ?? "opus",
+    // An option that no account offers is an outdated one and stops nobody.
+    options: [
+      { id: "effort", value: input.effort ?? "high" },
+      { id: "outdated", value: "x" },
     ],
+  },
+});
+
+describe("the account that a new thread takes", () => {
+  it.each<[string, ReadonlyArray<ServerProvider>, Case, string]>([
+    ["the first with room, whatever is stored", [ready, b, c], { selected: "b" }, "a"],
+    ["not a full, a signed-out or a disabled one", [full, signedOut, b, c], { off: "b" }, "c"],
     [
-      "an unknown sign-in goes before a signed-out one",
+      "new: the first full one when none has room",
+      [signedOut, full, account("c", "full")],
+      {},
+      "a",
+    ],
+    ["only one with the model", [full, account("b", "ready", "haiku"), c], {}, "c"],
+    [
+      "new: only one with the options",
+      [full, account("b", "ready", "opus", ["high"]), c],
+      { effort: "max" },
+      "c",
+    ],
+    ["a model that nobody lists hinders none", [ready, b], { model: "custom" }, "a"],
+    ["a model of the folder", [ready, inFolder(b, "local")], { model: "local" }, "b"],
+    ["a known one before one without a catalog", [{ ...ready, models: [] }, b], {}, "b"],
+    [
+      "new: one of unknown sign-in when no other can",
       [signedOut, account("a", "unknown")],
       {},
       "a",
     ],
-    ["nobody lists the model: the stored one", [ready, b], { selected: "b", model: "custom" }, "b"],
-
-    ["A: a started thread keeps its account", [ready, b], { own: "b", started: true }, "b"],
-    ["A: also a full one", [ready, account("b", "full")], { own: "b", started: true }, "b"],
-    ["A: a named account moves it", [ready, b], { own: "b", started: true, named: "a" }, "a"],
-    ["A: another group moves it", [full, b], { own: "other", started: true }, "b"],
-    ["A: one without a turn stays while it has room", [ready, b], { own: "b" }, "b"],
-    ["A: and else follows its group", [ready, account("b", "full")], { own: "b" }, "a"],
-
-    ["C: a named account wins", [ready, b, c], { named: "c" }, "c"],
-    ["C: a full one is allowed on purpose", [full, b], { named: "a" }, "a"],
-    ["C: not a signed-out one", [ready, signedOut], { named: "b" }, "b: signed-out"],
-    ["C: not one that is off here", [ready, b], { named: "b", off: "b" }, "b: off"],
-    ["C: not one without the model", [ready, haiku], { named: "b" }, "b: model"],
-    ["C: not one that left the group", [ready, b], { named: "other" }, "other: not-in-group"],
-    [
-      "C: not when the group is gone",
-      [ready, b],
-      { named: "b", ungrouped: true },
-      "b: not-in-group",
-    ],
-    [
-      "C: its own account asks for nothing",
-      [ready, signedOut],
-      { own: "b", started: true, named: "b" },
-      "b",
-    ],
-
-    ["D: only one with the model", [full, haiku, c], {}, "c"],
-    ["D: only one with the options", [full, noMax, c], { effort: "max" }, "c"],
-    ["D: also a named one", [full, noMax], { named: "b", effort: "max" }, "b: options"],
-    [
-      "without a group, an account is only itself",
-      [ready, b],
-      { selected: "b", ungrouped: true },
-      "b",
-    ],
   ])("%s", (_name, providers, input, expected) => {
-    expect(resolve(providers, input)).toBe(expected);
+    expect(accountFor(inputOf(providers, input)).instanceId).toBe(expected);
   });
 
-  it("B: a named account is dropped by all that remembers a selection", () => {
-    const pick = {
-      instanceId: id("a"),
-      model: "opus",
-      options: [
-        { id: "effort", value: "max" },
-        { id: ACCOUNT_OPTION_ID, value: "b" },
-      ],
-    };
-    const stored = { ...pick, options: [{ id: "effort", value: "max" }] };
-    expect(withoutNamedAccount(pick)).toEqual(stored);
-    expect(onNamedAccount(pick)).toEqual({ ...stored, instanceId: "b" });
-    // A list of models without the option, as defaults and schedules have, drops it too.
-    const capabilities = ready.models[0]!.capabilities;
-    expect(normalizeSelectionOptions(pick, claude, capabilities)).toEqual(stored);
+  it("does not exclude an account whose models are not known yet", () => {
+    const providers = [inFolder(ready, "local"), b, { ...c, models: [] }];
+    const fits = accountFits(inputOf(providers, { model: "local" }), [id("a"), id("b"), id("c")]);
+    expect(fits.map(({ obstacle, isUnknown }) => [obstacle, isUnknown])).toEqual([
+      [undefined, false],
+      [undefined, true],
+      [undefined, true],
+    ]);
   });
 });

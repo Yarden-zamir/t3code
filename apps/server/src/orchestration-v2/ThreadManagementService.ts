@@ -100,8 +100,10 @@ import * as ServerSettings from "../serverSettings.ts";
 import { ThreadWorktreeRestore } from "../workspace/restoreMissingWorktree.ts";
 import { checkOutput, outputRequestProblem } from "./runOutput.ts";
 import { routineSpan } from "@t3tools/shared/observability";
-import * as TerminalRefusal from "../fork/terminalThreadRefusal.ts";
-import { makeAccountStarts } from "../fork/accounts/accountStarts.ts";
+import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThreads";
+import { isAccountOn, type OwnAccount } from "@t3tools/shared/forkAccounts";
+import { ownAccount } from "../fork/accounts/threadAccounts.ts";
+import { ThreadManagementTerminalThreadRefusedError } from "../fork/terminalThreadRefusedError.ts";
 
 /** The run without lost work of runs the wait is not for, which is only recorded on it. */
 function withOwnLostWork(
@@ -433,11 +435,9 @@ export class ThreadManagementProviderInstanceDisabledError extends Schema.Tagged
   {
     projectId: ProjectId,
     instanceId: ProviderInstanceId,
-    reason: Schema.optional(Schema.String),
   },
 ) {
   override get message(): string {
-    if (this.reason !== undefined) return this.reason;
     return `Provider instance "${this.instanceId}" is disabled for project ${this.projectId}.`;
   }
 }
@@ -491,7 +491,7 @@ export const ThreadManagementError = Schema.Union([
   ThreadManagementProjectThreadsListError,
   ThreadManagementDurableRunProjectionError,
   ThreadManagementProviderInstanceDisabledError,
-  TerminalRefusal.ThreadManagementTerminalThreadRefusedError,
+  ThreadManagementTerminalThreadRefusedError,
   ThreadManagementWorktreeRestoreError,
 ]);
 export type ThreadManagementError = typeof ThreadManagementError.Type;
@@ -616,9 +616,7 @@ export interface ThreadManagementServiceShape {
     readonly projectId: ProjectId;
     readonly commandId: CommandId;
     readonly instanceId: ProviderInstanceId;
-    /** Fork: checks a named account too, before anything is made for the thread. */
-    readonly model?: ModelSelection["model"];
-    readonly options?: ModelSelection["options"];
+    readonly own?: OwnAccount;
   }) => Effect.Effect<void, ThreadManagementProviderInstanceDisabledError>;
   readonly isProviderInstanceEnabledForProject: (input: {
     readonly projectId: ProjectId;
@@ -806,7 +804,7 @@ const make = Effect.gen(function* () {
             : serverSettings.getSettings.pipe(
                 Effect.orDie,
                 Effect.flatMap((current) =>
-                  resolveProjectProviderInstanceEnabled(current, input.projectId, input.instanceId)
+                  isAccountOn(current, input.projectId, input.instanceId, input.own)
                     ? Effect.void
                     : new ThreadManagementProviderInstanceDisabledError({
                         projectId: input.projectId,
@@ -971,6 +969,7 @@ const make = Effect.gen(function* () {
               projectId: projection.thread.projectId,
               commandId: command.commandId,
               instanceId: (command.modelSelection ?? projection.thread.modelSelection).instanceId,
+              own: ownAccount(projection.thread),
             }),
           ),
         );
@@ -1005,12 +1004,10 @@ const make = Effect.gen(function* () {
     }
   };
 
-  const accounts = yield* makeAccountStarts(serverSettings, orchestrator, hasReceipt);
   const dispatch: ThreadManagementServiceShape["dispatch"] = (command) => {
     const result = ensureCommandTranscripts(command).pipe(
-      Effect.andThen(accounts.resolveCommand(command)),
-      Effect.tap(assertDispatchTargetEnabled),
-      Effect.flatMap(orchestrator.dispatch),
+      Effect.andThen(assertDispatchTargetEnabled(command)),
+      Effect.andThen(orchestrator.dispatch(command)),
     );
     if (!observe || command.type !== "thread.visit" || !command.opened) return result;
     return result.pipe(
@@ -1092,7 +1089,12 @@ const make = Effect.gen(function* () {
         threadId: input.threadId,
       });
     }
-    yield* TerminalRefusal.refuseTerminalThread(input, target.thread);
+    if (
+      input.refuseTerminalThread === true &&
+      target.thread.modelSelection.instanceId === TERMINAL_THREAD_INSTANCE_ID
+    ) {
+      return yield* new ThreadManagementTerminalThreadRefusedError({ threadId: input.threadId });
+    }
     const schemaProblem =
       input.outputSchema === undefined ? null : outputRequestProblem(input.outputSchema, input);
     if (schemaProblem !== null) {
@@ -2782,7 +2784,7 @@ const make = Effect.gen(function* () {
     sendToThread,
     steerQueuedRun,
     submitRunOutput,
-    assertProviderInstanceEnabled: accounts.checkStart(assertProviderInstanceEnabled),
+    assertProviderInstanceEnabled,
     isProviderInstanceEnabledForProject,
     hasReceipt,
     hasAcceptedReceipt,

@@ -79,6 +79,7 @@ import {
   withCommandDispatch,
   watchThreadPullRequest,
 } from "../operations/commands.ts";
+import { moveThreadToAccount } from "../fork/accountRow.ts";
 import { connectionProjectionPhase } from "../connection/model.ts";
 import type { EnvironmentNotRegisteredError, EnvironmentRegistry } from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
@@ -276,6 +277,7 @@ export function createThreadEnvironmentAtoms<R, E>(
     archive: threadCommand("archive", archiveThread),
     unarchive: threadCommand("unarchive", unarchiveThread),
     promoteSideChat: threadCommand("promote-side-chat", promoteSideChat),
+    moveToAccount: threadCommand("move-to-account", moveThreadToAccount),
     settle: threadCommand("settle", settleThread),
     unsettle: threadCommand("unsettle", unsettleThread),
     snooze: threadCommand("snooze", snoozeThread),
