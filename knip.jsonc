@@ -39,6 +39,7 @@
         "fixtures/*/*.js",
         // kitshn bundles the Worker that kitshn.recipe.ts names.
         "apk-mirror/worker.js",
+        "generate-mobile-wrapped.ts",
         "knip-schemas.ts",
         "linux-after-pack.ts",
         "macos-after-pack.ts",
@@ -142,6 +143,8 @@
       // Fork: the browser loads the service worker by URL (src/installedApp.ts).
       "entry": [
         "src/epubPreviewMain.tsx!",
+        "src/components/wrapped/mobileWrappedEntry.tsx!",
+        "src/components/wrapped/mobileWrappedUtilsShim.ts!",
         "scripts/warm-dep-cache.ts",
         "test/fixtures/**/*.mjs",
         "public/sw.js",

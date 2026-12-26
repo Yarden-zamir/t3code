@@ -42,6 +42,7 @@ import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
 import { openUrl } from "../../platform/native.ts";
 import type { SettingsRoutes } from "../../routes.ts";
 import { defaultNewThreadModel } from "../../state/newChat.ts";
+import { preferencesAtom } from "../../state/preferences.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { serverEnvironment } from "../../state/server.ts";
 import { GroupedSection } from "../../ui/Grouped.tsx";
@@ -141,6 +142,7 @@ function MachineAccounts(props: {
   const { environmentId, label, providers } = environment;
   const { settings } = config;
   const sharing = useAtomValue(serverEnvironment.accountsSharing({ environmentId, input: {} }));
+  const lastModel = useAtomValue(preferencesAtom, (preferences) => preferences.lastModelSelection);
   const [addingTo, setAddingTo] = useState<string | null>(null);
   const disabled =
     !environment.canManage ||
@@ -153,7 +155,7 @@ function MachineAccounts(props: {
     start: newThreadStart({
       settings,
       providers,
-      lastUsed: defaultNewThreadModel({ ...config, providers: [...providers] }, null),
+      lastUsed: defaultNewThreadModel({ ...config, providers: [...providers] }, null, lastModel),
       now,
     }),
     now,

@@ -10,6 +10,7 @@ const CHAT_ROUTER = {
       { routeId: "__root__", pathname: "/", params: {} },
       { routeId: "/_chat", pathname: "/", params: {} },
     ],
+    location: { pathname: "/" },
   },
 } as unknown as AnyRouter;
 

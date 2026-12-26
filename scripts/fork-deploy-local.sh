@@ -72,9 +72,17 @@ ci_field() {
 ci_number="$(ci_field any number)"
 [[ "$ci_number" =~ ^[0-9]+$ ]] || { echo "Could not read the newest CI build number." >&2; exit 1; }
 minute_of_day=$((10#$(date -u +%H) * 60 + 10#$(date -u +%M) + 1))
-version="$(node scripts/resolve-nightly-release.ts \
-  --date "$(date -u +%Y%m%d)" --run-number "$((ci_number + minute_of_day))" --sha "$sha" |
-  sed -n 's/^version=//p')"
+version="$(node -e '
+  const { readFileSync } = require("node:fs");
+  const { prereleaseVersion } = require("./.github/scripts/release-version.cjs");
+  console.log(prereleaseVersion({
+    channel: "nightly",
+    desktopVersion: JSON.parse(readFileSync("apps/desktop/package.json", "utf8")).version,
+    date: new Date().toISOString(),
+    runNumber: Number(process.argv[1]),
+    sha: process.argv[2],
+  }).version);
+' "$((ci_number + minute_of_day))" "$sha")"
 [[ -n "$version" ]] || { echo "Could not resolve the build version." >&2; exit 1; }
 
 # Mac app ----------------------------------------------------------------------------------------

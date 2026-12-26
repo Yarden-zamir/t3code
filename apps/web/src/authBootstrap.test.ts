@@ -154,6 +154,7 @@ describe("resolveInitialServerAuthGateState", () => {
     testWindow.desktopBridge = {
       // Fork: the session read resolves the server address for the browser key proof (MM-917).
       getLocalEnvironmentEnabled: () => true,
+      getLocalEnvironmentBearerToken: async () => null,
       getLocalEnvironmentBootstraps: () => [
         {
           id: "primary",
@@ -202,6 +203,7 @@ describe("resolveInitialServerAuthGateState", () => {
     testWindow.desktopBridge = {
       // Fork: the session read resolves the server address for the browser key proof (MM-917).
       getLocalEnvironmentEnabled: () => true,
+      getLocalEnvironmentBearerToken: async () => null,
       getLocalEnvironmentBootstraps: () => [
         {
           id: "primary",

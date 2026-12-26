@@ -103,6 +103,8 @@ describe("HtmlRenderDocument", () => {
     expect(onCite).toHaveBeenCalledTimes(1);
 
     await revenue.click();
+    // Fork: else the check below can match the toolbar still open from the last round (Fork CI).
+    await expect.element(cite).not.toBeInTheDocument();
     await revenue.dblClick();
     await expect.element(cite).toBeVisible();
     await cdp().send("Input.dispatchKeyEvent", { ...chord, type: "rawKeyDown" });
