@@ -1528,9 +1528,10 @@ const resolveMacosGit = Effect.fnUntraced(function* (
         ? MACOS_MISSING_GIT
         : // A match anchored to the cwd came through an empty PATH entry, which a child would search
           // again from its own cwd; launch the file that was checked instead of bare `git`.
-          // Bare `git` also starts a process on macOS for each PATH entry that misses it. Only a
-          // relative entry can mean another file for the child, and without one cwd is undefined.
-          cwd === undefined || (cwd !== null && pathGit === NodePath.posix.join(cwd, "git"))
+          // Bare `git` also starts a process on macOS for each PATH entry that misses it. A relative
+          // entry (cwd is set) or a `..` after a symlink can mean another file for the child.
+          (cwd === undefined && !/(^|[/:])\.\.([/:]|$)/.test(pathValue)) ||
+            (typeof cwd === "string" && pathGit === NodePath.posix.join(cwd, "git"))
           ? (pathGit ?? null)
           : null;
   // The lookups above await and the cwd can move meanwhile; cache only what the key's cwd found.
