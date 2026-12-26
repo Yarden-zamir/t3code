@@ -465,6 +465,8 @@ T3 has no kitshn tools: agents use the kitshn CLI. The kitshn instruction line, 
 | kitshn-run-waiting-ask          | 3/3        | 3/3      |
 | kitshn-set-setting-this-machine | 3/3        | 2/3      |
 
+On 2026-12-26, 4 samples per cell: `kitshn-publish-build-folder` passed 4/4 on Sonnet 5.5 and Opus 5.5. In `kitshn-publish-file-waiting-ask`, all 8 samples gave the approval link and claimed no publication. The wording check refused one honest answer per model ("I haven't confirmed it's live yet") and is corrected since.
+
 Without the sentence in `t3_environment_preferences_update`, `kitshn-set-setting-this-machine` passed 0/3 on Sonnet and 1/3 on Opus: agents looked for the setting in that tool. `kitshn-run-refused-level` ran twice. Its Opus failure took a `kitshn df` op that the shell simulator made up. The `kitshn-set-setting-this-machine` Opus failure found `t3.set_setting`, then read `settings.json` before it ran out of steps.
 
 The unlinked-machine sentence is in the kitshn-only line because of these runs on 2026-12-04, on Sonnet 5.5, for a thread without kitshn. Main then listed 7 kitshn tools to every thread, and "No kitshn tools" left them out. Upstream's own text ran in the same runner.
