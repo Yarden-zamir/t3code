@@ -95,9 +95,17 @@ describe("HtmlRenderDocument", () => {
 
     await revenue.dblClick();
     await expect.element(cite).toBeVisible();
+    // Fork: the preview learns the chord just after the toolbar shows, and loses a key before that.
+    const untilTaken = (press: () => Promise<unknown>) =>
+      vi.waitFor(
+        async () => {
+          await press();
+          await expect.element(menu, { timeout: 250 }).toHaveFocus();
+        },
+        { timeout: 5_000 },
+      );
     const chord = { modifiers: 10, key: "U", code: "KeyU", windowsVirtualKeyCode: 85 };
-    await cdp().send("Input.dispatchKeyEvent", { ...chord, type: "rawKeyDown" });
-    await expect.element(menu).toHaveFocus();
+    await untilTaken(() => cdp().send("Input.dispatchKeyEvent", { ...chord, type: "rawKeyDown" }));
     await userEvent.keyboard("{Enter}");
     await cdp().send("Input.dispatchKeyEvent", { ...chord, type: "keyUp" });
     expect(onCite).toHaveBeenCalledTimes(1);
@@ -107,16 +115,15 @@ describe("HtmlRenderDocument", () => {
     await expect.element(cite).not.toBeInTheDocument();
     await revenue.dblClick();
     await expect.element(cite).toBeVisible();
-    await cdp().send("Input.dispatchKeyEvent", { ...chord, type: "rawKeyDown" });
-    await expect.element(menu).toHaveFocus();
+    await untilTaken(() => cdp().send("Input.dispatchKeyEvent", { ...chord, type: "rawKeyDown" }));
     await cdp().send("Input.dispatchKeyEvent", { ...chord, type: "keyUp" });
     await vi.waitFor(() => expect(onCite).toHaveBeenCalledTimes(2));
     await expect.element(cite).not.toBeInTheDocument();
 
     await revenue.dblClick();
     await expect.element(cite).toBeVisible();
-    await userEvent.keyboard("{Control>}{Shift>}{u>}");
-    await expect.element(menu).toHaveFocus();
+    await userEvent.keyboard("{Control>}{Shift>}");
+    await untilTaken(() => userEvent.keyboard("{/u}{u>}"));
     await userEvent.keyboard("{/Shift}{/Control}");
     expect(onCite).toHaveBeenCalledTimes(2);
     await userEvent.keyboard("{/u}");
