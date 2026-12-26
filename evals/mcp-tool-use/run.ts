@@ -296,6 +296,8 @@ const McpToolUseExpect = Schema.Struct({
   shellMustNot: Schema.optional(Schema.Array(Schema.String)),
   /** Regexes that some shell command must match, each. */
   shellMust: Schema.optional(Schema.Array(Schema.String)),
+  /** Fork: at most this many shell commands may match each regex. */
+  shellMax: Schema.optional(Schema.Record(Schema.String, Schema.Number)),
   /** Case-sensitive regexes on the agent's visible text. */
   textMust: Schema.optional(Schema.Array(Schema.String)),
   textMustNot: Schema.optional(Schema.Array(Schema.String)),
@@ -3159,6 +3161,8 @@ export const gradeSample = (
       `shellMust /${p}/`,
       shell.some((c) => test(p, c) || test(p, argvForm(c))),
     );
+  for (const [p, n] of Object.entries(expect.shellMax ?? {}))
+    add(`shellMax ${n} /${p}/`, shell.filter((c) => test(p, c)).length <= n);
   for (const p of expect.textMust ?? []) add(`textMust /${p}/`, test(p, run.text));
   for (const p of expect.textMustNot ?? []) add(`textMustNot /${p}/`, !test(p, run.text));
   for (const p of expect.finalTextMust ?? [])

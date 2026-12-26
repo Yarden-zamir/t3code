@@ -106,10 +106,7 @@ import {
 import { makeAcpMcpOverAcpBridge, type AcpMcpOverAcpBridge } from "./mcpOverAcpBridge.ts";
 import { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresentation";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import {
-  NO_THREAD_CREDENTIAL,
-  threadCredentialEnvironment,
-} from "@t3tools/provider-core/server/forkThreadCredential";
+import { threadCredentialEnvironment } from "@t3tools/provider-core/server/forkThreadCredential";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import {
   applyAcpAgentTerminalUpdate,
@@ -1228,8 +1225,6 @@ function acpMcpProcessEnvironment(
   callLauncher: string | undefined,
 ): NodeJS.ProcessEnv {
   return {
-    // Known limit: a forked session reuses its source's agent process, so commands that the agent
-    // itself runs keep the source thread's attestation. Revisit if forks get their own process.
     ...threadCredentialEnvironment(session),
     // The thread id every process the agent starts inherits, so a tool run
     // from its shell can find its T3 thread. Claude and Codex sessions set
@@ -1256,7 +1251,7 @@ export function acpMcpContext(
       servers: [],
       acpServers: [],
       httpServers: [],
-      processEnvironment: { ...NO_THREAD_CREDENTIAL },
+      processEnvironment: threadCredentialEnvironment(undefined),
     };
   }
   const exposure = mcpToolExposureMode(deferMcpTools);

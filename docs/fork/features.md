@@ -170,7 +170,7 @@ Anyone who can see a thread’s kitshn Member can see its name. T3 sends a chose
 
 - **Setting:** on kitshn, the owner gives the thread (`<placeId>/t3:thread-<threadId>`) the level control on the other machine. An agent's thread holds no grants of the machine. Each thread is in the Member set `<placeId>/t3:agents`, so one grant to that set reaches all agents of the machine.
 - **Approval:** when kitshn makes an Ask, `kitshn run` prints the `/ask/<id>` link and exits with code 3. The agent tells the user and runs the same command again after the approval.
-- While kitshn is registered, the agent instructions get one line: work on another machine that the user names goes through `kitshn run`, `kitshn publish <path>` puts a file or folder online, and a machine that is not linked needs a kitshn link.
+- While kitshn is registered, the agent instructions get one line: work on another machine that the user names goes through `kitshn run`, `kitshn publish <path>` puts a file or folder online, and a machine that is not linked needs a kitshn link. Agents of Cursor, OpenCode 2 and external OpenCode servers do not get the line, see [kitshn provider](#kitshn-provider).
 
 ### Thread mentions across machines
 
@@ -445,7 +445,12 @@ The server is the plugin `t3` of the kitshn 3 daemon (kitshn `docs/v3/architectu
 - **Agent tools:** none. Agents use the kitshn CLI in their shell: `kitshn state`, `kitshn run`, `kitshn op`, `kitshn publish` and `kitshn address`. The owner joins machines with `kitshn join`.
 - **Diagnostics:** kitshn gets redacted diagnostics. Each process shows only its program name, never its arguments. Secrets in error texts become `REDACTED`.
 - **Instance:** the daemon accepts the first live `t3` connection and refuses a second one. A dev server never registers, and `T3CODE_KITSHN=off` keeps a server off kitshn.
-- **Limits:** while the server is stopped, the attestation files are not renewed, and agent calls get kitshn refusals after 1 hour.
+- **No other identity:** an agent shell acts as its own thread, or the kitshn CLI refuses. When T3 cannot write the file, or the shell belongs to no single thread, `KITSHN_ATTEST_FILE` names a missing file, so the CLI never uses the `kitshn login` of the machine's user.
+- **Limits:**
+  - While the server is stopped, the attestation files are not renewed, and agent calls get kitshn refusals after 1 hour.
+  - Cursor and OpenCode 2 run the shells of all their threads in one process, so kitshn refuses there. Revisit when the Cursor SDK takes an environment for each local agent, or when the shell hook of OpenCode plugins gets the session as a documented field.
+  - An external OpenCode server keeps the environment that it was started with, so T3 cannot set or blank the identity of its shells. Revisit when OpenCode takes an environment for each session.
+  - A terminal thread is the user's own shell. It holds no thread identity, and kitshn there uses the login of the user.
 
 ### Scheduled task model
 

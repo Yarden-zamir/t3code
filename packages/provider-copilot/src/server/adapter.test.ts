@@ -239,6 +239,8 @@ describe("CopilotAdapter", () => {
         assert.strictEqual(copilot.environment.GH_TOKEN, expected);
         assert.strictEqual(copilot.environment.COPILOT_GITHUB_TOKEN, token);
         assert.isUndefined(copilot.environment.GITHUB_TOKEN);
+        // Fork: without a file name, kitshn in the agent's shell uses the login of the user.
+        assert.match(copilot.environment.KITSHN_ATTEST_FILE ?? "", /./);
       }),
     );
 

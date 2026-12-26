@@ -226,7 +226,11 @@ it.layer(layer)("OpenCodeDriver runtime selection", (it) => {
             runOpenCodeCommand: () =>
               Effect.succeed({ stdout: `opencode v${version}\n`, stderr: "", code: 0 }),
             startOpenCodeServerProcess: ({ environment }) =>
-              Deferred.succeed(started, environment?.OPENCODE_CONFIG_CONTENT).pipe(
+              // Fork: the server is shared, so its shells hold a kitshn identity that cannot exist.
+              Effect.sync(() =>
+                assert.match(environment?.KITSHN_ATTEST_FILE ?? "", /^\/dev\/null\//),
+              ).pipe(
+                Effect.andThen(Deferred.succeed(started, environment?.OPENCODE_CONFIG_CONTENT)),
                 Effect.andThen(reachedServer("start")),
               ),
           }),

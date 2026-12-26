@@ -26,6 +26,7 @@ import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
+import { threadCredentialEnvironment } from "@t3tools/provider-core/server/forkThreadCredential";
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
 import type { ManagedServerProvider } from "@t3tools/provider-core/server/snapshot";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
@@ -284,6 +285,8 @@ interface ThreadState {
     agent: string | undefined | null;
   };
   policy: ProviderAdapter.ProviderAdapterRuntimePolicy;
+  /** Fork: a kitshn daemon was registered when the last turn began. */
+  kitshn?: boolean;
   turn: ActiveTurn | null;
   wake: CopilotWake | null;
   /** Work T3 gave up on is still winding down; its output belongs to no run. */
@@ -629,6 +632,7 @@ export const makeCopilotAdapter = Effect.fn("makeCopilotAdapter")(function* (
         ...workspaceEnvironment(input.runtimePolicy, options.environment),
         // PortScanner.AGENT_THREAD_ENV, as a literal because this package cannot reach apps/server.
         T3CODE_THREAD_ID: input.threadId,
+        ...threadCredentialEnvironment(yield* mcpSessions.read(input.threadId)),
       };
       const client = yield* sdk
         .open({ binaryPath: options.binaryPath, environment, cwd, threadId: input.threadId })
@@ -2271,6 +2275,7 @@ export const makeCopilotAdapter = Effect.fn("makeCopilotAdapter")(function* (
             buildRuntimeInstructions({
               harness: "GitHub Copilot CLI",
               agentFeedback: mcp === undefined ? "off" : agentFeedback,
+              kitshn: mcp !== undefined && state.kitshn === true,
               runtimePolicy: policy,
             }),
           ]
@@ -2587,6 +2592,7 @@ export const makeCopilotAdapter = Effect.fn("makeCopilotAdapter")(function* (
             { reason: "previous_turn_active" },
           );
         }
+        state.kitshn = turnInput.kitshn === true;
         const session = yield* load(state, turnInput.modelSelection, turnInput.runtimePolicy);
         const { message } = turnInput;
         const instructions = turnInput.resume === true ? undefined : compactInstructions(message);
