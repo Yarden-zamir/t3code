@@ -176,8 +176,7 @@ const seedProjects = (projects: ReadonlyArray<Project>) =>
   ).pipe(Layer.provide(ProjectStore.layer));
 
 /** What each test runs on: a test HTTP server, git, and Node. */
-const layerTestHost = VcsProcess.layer.pipe(
-  Layer.provideMerge(NodeHttpServer.layerTest),
+const layerTestHost = Layer.mergeAll(NodeHttpServer.layerTest, VcsProcess.layer).pipe(
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 

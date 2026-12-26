@@ -1,11 +1,13 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as TestClock from "effect/testing/TestClock";
 
-import * as KeptGitReads from "../fork/keptGitReads.ts";
+import * as ForkRepositoryIdentity from "../fork/repositoryIdentity.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as RepositoryIdentityResolver from "./RepositoryIdentityResolver.ts";
 
@@ -47,11 +49,13 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
     }),
   );
 
-  it.effect("starts no Git across expiries until a config file behind a checkout changes", () =>
+  it.effect("reuses Git's answers after expiry only while an ordinary checkout is unchanged", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const base = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-kept-identity-test-" });
+      const base = yield* fileSystem
+        .makeTempDirectoryScoped({ prefix: "t3-fork-identity-test-" })
+        .pipe(Effect.flatMap(fileSystem.realPath));
       const globalConfig = path.join(base, "home.gitconfig");
       const includedConfig = path.join(base, "included.gitconfig");
       yield* fileSystem.writeFileString(globalConfig, `[include]\n\tpath = ${includedConfig}\n`);
@@ -63,90 +67,84 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
           .run({ command: "git", args: ["-C", cwd, ...args], env })
           .pipe(Effect.tap((result) => Effect.sync(() => expect(result.code).toBe(0))));
       const starts: Array<string> = [];
-      const resolver = yield* KeptGitReads.makeRepositoryIdentity().pipe(
+      let afterRemoteRead = Effect.void as Effect.Effect<unknown, ProcessRunner.ProcessRunError>;
+      const resolver = yield* ForkRepositoryIdentity.make().pipe(
+        Effect.provideService(HostProcess.Environment, {}),
         Effect.provideService(ProcessRunner.ProcessRunner, {
-          run: (input) =>
-            Effect.suspend(() => {
-              starts.push(input.args.join(" "));
-              return runner.run({ ...input, env: { ...input.env, ...env } });
-            }),
+          run: Effect.fnUntraced(function* (input) {
+            const [, folder = "", command = ""] = input.args;
+            starts.push(`${path.basename(folder)} ${command}`);
+            const output = yield* runner.run({ ...input, env: { ...input.env, ...env } });
+            if (command === "remote") yield* afterRemoteRead;
+            return output;
+          }),
         }),
       );
-
+      const url = (name: string) => `https://github.com/owner/${name}.git`;
+      const clone = Effect.fnUntraced(function* (folder: string, name: string) {
+        yield* run(base, "init", folder);
+        yield* run(folder, "remote", "add", "origin", url(name));
+      });
       const main = path.join(base, "main");
       const linked = path.join(base, "linked");
-      const nested = path.join(linked, "packages");
       const other = path.join(base, "other");
-      const plain = path.join(base, "plain");
-      const clone = Effect.fnUntraced(function* (folder: string, repository: string) {
-        yield* run(base, "init", folder);
-        yield* run(folder, "remote", "add", "origin", `https://github.com/${repository}.git`);
-      });
-      yield* clone(main, "owner/one");
-      yield* clone(other, "owner/two");
+      yield* clone(main, "one");
+      yield* clone(other, "two");
       yield* run(main, "config", "extensions.worktreeConfig", "true");
-      const identity = ["-c", "user.name=T", "-c", "user.email=t@example.com"];
-      yield* run(main, ...identity, "commit", "--allow-empty", "-m", "first");
+      const author = ["-c", "user.name=T", "-c", "user.email=t@example.com"];
+      yield* run(main, ...author, "commit", "--allow-empty", "-m", "first");
       yield* run(main, "worktree", "add", linked);
-      yield* fileSystem.makeDirectory(nested);
-      yield* fileSystem.makeDirectory(plain);
-      const sweep = Effect.forEach([main, linked, nested, other, plain], (cwd) =>
+
+      const sweep = Effect.forEach([main, linked, other], (cwd) =>
         resolver
           .resolve(cwd)
-          .pipe(Effect.map((resolved) => resolved?.canonicalKey.split("/").at(-1) ?? null)),
+          .pipe(Effect.map((identity) => identity?.canonicalKey.split("/").at(-1))),
       );
-      // Past the resolver's own 15 minutes, so each sweep would ask Git again.
+      // Past the resolver's own 15 minutes, so each sweep looks again.
       const nextSweep = Effect.gen(function* () {
         starts.length = 0;
         yield* TestClock.adjust("16 minutes");
         return yield* sweep;
       });
 
-      expect(yield* sweep).toEqual(["one", "one", "one", "two", null]);
-      expect(yield* nextSweep).toEqual(["one", "one", "one", "two", null]);
+      expect(yield* sweep).toEqual(["one", "one", "two"]);
+      // The first round learns the include, so the second still asks for some folders.
+      yield* nextSweep;
+      expect(yield* nextSweep).toEqual(["one", "one", "two"]);
       expect(starts).toEqual([]);
-      // Every new branch writes to the shared config.
-      yield* run(main, "config", "branch.topic.merge", "refs/heads/topic");
-      expect(yield* nextSweep).toEqual(["one", "one", "one", "two", null]);
-      expect(starts).toEqual([]);
+      yield* resolver.resolve(main, { refresh: true });
+      expect(starts.toSorted()).toEqual(["main config", "main remote", "main rev-parse"]);
+      yield* TestClock.adjust("1 hour");
+      starts.length = 0;
+      yield* sweep;
+      expect(starts).toHaveLength(9);
 
-      // Asked for in one worktree, a changed remote shows in all of them.
-      yield* run(linked, "remote", "set-url", "origin", "https://github.com/owner/moved.git");
-      expect(yield* nextSweep).toEqual(["moved", "moved", "moved", "two", null]);
-      yield* run(main, "remote", "add", "upstream", "https://github.com/owner/parent.git");
-      expect(yield* nextSweep).toEqual(["parent", "parent", "parent", "two", null]);
-      yield* run(linked, "remote", "remove", "upstream");
-      expect(yield* nextSweep).toEqual(["moved", "moved", "moved", "two", null]);
-      yield* run(
-        linked,
-        "config",
-        "--worktree",
-        "remote.upstream.url",
-        "https://github.com/owner/mine.git",
-      );
-      expect(yield* nextSweep).toEqual(["moved", "mine", "mine", "two", null]);
-      yield* run(linked, "config", "--worktree", "--unset", "remote.upstream.url");
-
+      yield* run(linked, "remote", "set-url", "origin", url("moved"));
+      expect(yield* nextSweep).toEqual(["moved", "moved", "two"]);
+      yield* run(linked, "config", "--worktree", "remote.upstream.url", url("mine"));
+      expect(yield* nextSweep).toEqual(["moved", "mine", "two"]);
       yield* fileSystem.remove(other, { recursive: true });
-      yield* clone(other, "owner/again");
-      yield* run(base, "init", plain);
-      yield* run(plain, "remote", "add", "origin", "https://github.com/owner/new.git");
-      expect(yield* nextSweep).toEqual(["moved", "moved", "moved", "again", "new"]);
+      yield* clone(other, "again");
+      expect(yield* nextSweep).toEqual(["moved", "mine", "again"]);
+
+      // Git has read the old remote when the new one is written.
+      yield* run(other, "remote", "set-url", "origin", url("first"));
+      afterRemoteRead = Effect.suspend(() => {
+        afterRemoteRead = Effect.void;
+        return run(main, "remote", "set-url", "origin", url("late"));
+      });
+      yield* resolver.resolve(main, { refresh: true });
+      expect(yield* nextSweep).toEqual(["late", "mine", "first"]);
 
       // The included file did not exist until now.
-      yield* fileSystem.writeFileString(
-        includedConfig,
-        '[remote "upstream"]\n\turl = https://github.com/owner/global.git\n',
-      );
-      expect(yield* nextSweep).toEqual(["global", "global", "global", "global", "global"]);
+      const remote = (name: string) => `[remote "upstream"]\n\turl = ${url(name)}\n`;
+      yield* fileSystem.writeFileString(includedConfig, remote("global"));
+      expect(yield* nextSweep).toEqual(["global", "global", "global"]);
 
-      starts.length = 0;
-      yield* resolver.resolve(nested, { refresh: true });
-      expect(starts.map((args) => args.split(" ")[2]).toSorted()).toEqual([
-        "config",
-        "remote",
-        "rev-parse",
-      ]);
-    }).pipe(Effect.provide(ProcessRunner.layer)),
+      yield* run(other, "config", `includeIf.gitdir:${other}/.path`, path.join(base, "if"));
+      yield* nextSweep;
+      yield* nextSweep;
+      expect(starts.toSorted()).toEqual(["other config", "other remote", "other rev-parse"]);
+    }).pipe(Effect.provide([ProcessRunner.layer, NodeCrypto.layer])),
   );
 });
