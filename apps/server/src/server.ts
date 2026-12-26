@@ -272,6 +272,7 @@ import * as TerminalThreadMove from "./fork/TerminalThreadMove.ts";
 import * as ForkChangelog from "./fork/ForkChangelog.ts";
 import * as ForkPreviewServerGroups from "./fork/PreviewServerGroups.ts";
 import * as ForkUpdates from "./fork/ForkUpdates.ts";
+import * as KeptGitReads from "./fork/keptGitReads.ts";
 import * as BackgroundNetwork from "./fork/BackgroundNetwork.ts";
 import * as KitshnAttestFiles from "./fork/kitshn/KitshnAttestFiles.ts";
 import * as KitshnCli from "./fork/kitshn/KitshnCli.ts";
@@ -518,12 +519,8 @@ const layerRepositoryIdentityResolver = Layer.effect(
   Effect.gen(function* () {
     const registry = yield* SourceControlProviderRegistry.SourceControlProviderRegistry;
     const serverSettings = yield* ServerSettings.ServerSettingsService;
-    return yield* RepositoryIdentityResolver.make({
-      // A settings read that fails keeps upstream's order.
-      preferOriginRemote: serverSettings.getSettings.pipe(
-        Effect.map((settings) => settings.preferOriginRemote),
-        Effect.orElseSucceed(() => false),
-      ),
+    return yield* KeptGitReads.makeRepositoryIdentity({
+      preferOriginRemote: KeptGitReads.preferOriginRemote(serverSettings),
       refine: Effect.fn(function* (identity: RepositoryIdentity) {
         const claimed = identity.provider !== undefined && identity.provider !== "unknown";
         for (const { kind } of sourceControlDefinitions.definitions) {
