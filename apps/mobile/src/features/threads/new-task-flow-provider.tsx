@@ -509,13 +509,6 @@ export function NewTaskFlowProvider(
     projectId: selectedProject?.id ?? null,
     now: modelSelectionNow,
   }).selection;
-  useKeepFirstAccount(
-    selectedEnvironmentServerConfig,
-    props.active === false ? null : selectedProjectDraftKey,
-    selectedProjectDraft,
-    selectedProject,
-    selectedModel,
-  );
   const selectedModelKey = selectedModel
     ? `${selectedModel.instanceId}:${selectedModel.model}`
     : null;
@@ -672,6 +665,13 @@ export function NewTaskFlowProvider(
     });
   };
 
+  useKeepFirstAccount(
+    selectedEnvironmentServerConfig,
+    props.active === false ? null : selectedProjectDraftKey,
+    selectedProjectDraft,
+    selectedProject,
+    selectedModel,
+  );
   const openScratch = useAtomCommand(projectEnvironment.openScratch, { reportFailure: false });
   const prepareTriage = usePrepareTriage();
   const [switchingToEnvironmentId, setSwitchingToEnvironmentId] = useState<EnvironmentId | null>(
