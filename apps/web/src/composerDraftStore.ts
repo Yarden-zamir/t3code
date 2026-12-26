@@ -70,7 +70,7 @@ import {
   normalizeCustomModelSlug,
   normalizeModelSlug,
 } from "@t3tools/shared/model";
-import { withoutNamedAccounts } from "@t3tools/shared/forkAccountOption";
+import { withoutNamedAccount } from "@t3tools/shared/forkAccountOption";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
@@ -3502,7 +3502,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           });
         },
         setStickyModelSelection: (modelSelection) => {
-          const normalized = normalizeModelSelection(modelSelection);
+          const normalized = normalizeModelSelection(
+            modelSelection && withoutNamedAccount(modelSelection),
+          );
           set((state) => {
             if (!normalized) {
               return state;
@@ -3538,7 +3540,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             const stickyActiveProvider = state.stickyActiveProvider;
             const existing = state.draftsByThreadKey[threadKey];
             const base = existing ?? createEmptyThreadDraft();
-            const nextMap = withoutNamedAccounts(compactModelSelectionByProvider(stickyMap));
+            const nextMap = compactModelSelectionByProvider(stickyMap);
             if (
               Equal.equals(base.modelSelectionByProvider, nextMap) &&
               base.activeProvider === stickyActiveProvider &&
@@ -3700,8 +3702,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             normalizeCustomModelSlug(options?.model) ??
             DEFAULT_MODEL_BY_PROVIDER[normalizedProvider] ??
             DEFAULT_MODEL;
-          const providerOpts =
+          const draftOpts =
             nextProviderOptions && nextProviderOptions.length > 0 ? nextProviderOptions : undefined;
+          const providerOpts = draftOpts && withoutNamedAccount({ options: draftOpts }).options;
 
           set((state) => {
             const existing = state.draftsByThreadKey[threadKey];
@@ -3715,7 +3718,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               normalizeCustomModelSlug(options?.model) ??
                 nextMap[instanceKey]?.model ??
                 fallbackModel,
-              providerOpts,
+              draftOpts,
             );
 
             let nextStickyMap = state.stickyModelSelectionByProvider;

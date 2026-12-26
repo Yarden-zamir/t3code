@@ -8,6 +8,7 @@ import {
 import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { EffortDisplay } from "@t3tools/contracts/settings";
+import { isDisabledChoice } from "@t3tools/shared/forkAccountOption";
 import { getProviderOptionCurrentLabel } from "@t3tools/shared/model";
 import { mSource, msg, T, useGT, useMessages } from "gt-react";
 import { CheckIcon, ChevronRightIcon, ChevronUpIcon, WorkflowIcon } from "lucide-react";
@@ -489,7 +490,12 @@ function OptionMenuRow(props: {
           }}
         >
           {choices.map((choice) => (
-            <MenuRadioItem key={choice.id} value={choice.id} closeOnClick>
+            <MenuRadioItem
+              key={choice.id}
+              value={choice.id}
+              closeOnClick
+              disabled={isDisabledChoice(choice)}
+            >
               <span className="flex items-center gap-3">
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span dir="auto" className="truncate">

@@ -1,4 +1,4 @@
-import { namesAccount } from "@t3tools/shared/forkAccountOption";
+import { namedAccount } from "@t3tools/shared/forkAccountOption";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
@@ -47,7 +47,7 @@ export function selectThreadModel(
   // still waits for a sent message.
   if (
     thread?.modelSelection.instanceId !== modelSelection.instanceId ||
-    namesAccount(modelSelection) ||
+    namedAccount(modelSelection) !== undefined ||
     !readEnvironmentScope(ref.environmentId, AuthOrchestrationOperateScope)
   ) {
     return;

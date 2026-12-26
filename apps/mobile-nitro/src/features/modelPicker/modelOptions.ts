@@ -84,7 +84,7 @@ export function buildModelOptions(
     byArguments = new Map();
     modelOptionsCache.set(config, byArguments);
   }
-  const key = JSON.stringify([hiddenSelection(config, current), projectId]);
+  const key = JSON.stringify([hiddenSelection(config, current), projectId, current?.instanceId]);
   let options = byArguments.get(key);
   if (!options) {
     options = computeModelOptions(config, current, projectId);

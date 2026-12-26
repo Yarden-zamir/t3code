@@ -1,6 +1,10 @@
 import type { ProviderOptionChoice, ProviderOptionDescriptor } from "@t3tools/contracts/model";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import { isDefaultAccount } from "@t3tools/shared/forkAccountOption";
+import {
+  accountOnlyLabel,
+  isDefaultAccount,
+  isDisabledChoice,
+} from "@t3tools/shared/forkAccountOption";
 import {
   buildProviderOptionSelectionsFromDescriptors,
   getProviderOptionCurrentLabel,
@@ -84,6 +88,7 @@ export function getTraitSelectChange(
   value: string,
 ) {
   if (!value || descriptor.promptInjectedValues?.includes(value)) return null;
+  if (isDisabledChoice(descriptor.options.find(({ id }) => id === value))) return null;
   const isPrimary = descriptor.id === selected.primarySelectDescriptor?.id;
   if (isPrimary && selected.ultrathinkInBodyText) return null;
   return {
@@ -181,5 +186,6 @@ export function buildTraitsTriggerDisplay(
       labels.push(speedLabel);
     }
   }
-  return { label: labels.join(" · "), speedIcon, ultracode };
+  const label = labels.join(" · ") || accountOnlyLabel(input.descriptors);
+  return { label, speedIcon, ultracode };
 }

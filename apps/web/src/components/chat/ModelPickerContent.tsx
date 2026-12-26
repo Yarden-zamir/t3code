@@ -40,7 +40,6 @@ import {
   parseModelPickerModelKey,
 } from "./modelPickerKeys";
 import { rankModelPickerSearch } from "@t3tools/client-runtime/model-search";
-import type { ProviderInstanceCustomIcon } from "@t3tools/contracts/projectIcon";
 import {
   Combobox,
   ComboboxEmpty,
@@ -92,7 +91,7 @@ type ModelPickerItem = {
   instanceAccentColor?: string | undefined;
   acpRegistryAgentId?: string | undefined;
   acpRegistryIconUrl?: string | undefined;
-  customIcon?: ProviderInstanceCustomIcon | null | undefined;
+  customIcon?: ProviderInstanceEntry["customIcon"];
   continuationGroupKey?: string | undefined;
   isLegacy?: boolean | undefined;
   notice?: string;
@@ -203,8 +202,8 @@ function modelJumpLabelsByKey(
   for (const [index, modelKey] of modelKeys.entries()) {
     const command = modelPickerJumpCommandForIndex(index);
     const label = command && shortcutLabelForCommand(keybindings, command, shortcutLabelOptions);
-    if (label) {
-      mapping.set(modelKey, { label, command: command! });
+    if (command && label) {
+      mapping.set(modelKey, { label, command });
     }
   }
   return mapping.size > 0 ? mapping : EMPTY_MODEL_JUMP_LABELS;

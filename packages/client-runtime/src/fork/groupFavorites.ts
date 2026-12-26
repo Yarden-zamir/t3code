@@ -39,6 +39,7 @@ export function resolveModelPreferences(
   legacy?: Parameters<typeof Shared.resolveModelPreferences>[1],
 ): Preferences {
   const preferences = Shared.resolveModelPreferences(settings, legacy);
+  if (!settings.instanceRollover?.groups.length) return preferences;
   const cached = expanded.get(preferences.favorites);
   if (cached !== undefined && cached.groups === settings.instanceRollover) {
     return { ...preferences, favorites: cached.favorites };

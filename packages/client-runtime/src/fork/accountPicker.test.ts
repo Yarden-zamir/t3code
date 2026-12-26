@@ -2,8 +2,8 @@ import { InstanceRolloverGroupId } from "@t3tools/contracts/forkInstanceRollover
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
-import { ACCOUNT_OPTION_ID } from "@t3tools/shared/forkAccountOption";
-import { draftModelPickMatchesThread, normalizeSelectionOptions } from "@t3tools/shared/model";
+import { ACCOUNT_OPTION_ID, isDisabledChoice } from "@t3tools/shared/forkAccountOption";
+import { draftModelPickMatchesThread } from "@t3tools/shared/model";
 import { mSource } from "gt-i18n";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -60,17 +60,17 @@ const settings = {
 };
 
 /** The entries of the picker, each with the choices of "Account" as "name: state". */
-const picker = (
+const pickerFor = (
   providers: ReadonlyArray<ServerProvider>,
   selected: string,
-  running: string | null = null,
+  running: string | null | undefined,
 ) =>
   onePerGroup(
     pickerProviders({
       settings,
       providers,
       projectId: null,
-      running: running === null ? null : id(running),
+      running: running == null ? running : id(running),
       now: Date.parse("2026-01-01T12:00:00Z"),
       resolve: mSource,
       timeOf: (iso) => iso.slice(11, 16),
@@ -81,10 +81,19 @@ const picker = (
     instanceId,
     ...(models[0]?.capabilities?.optionDescriptors ?? []).flatMap((option) =>
       option.type === "select"
-        ? option.options.map((choice) => `${choice.label}: ${choice.description}`)
+        ? option.options.map(
+            (choice) =>
+              `${choice.label}: ${choice.description}${isDisabledChoice(choice) ? " (disabled)" : ""}`,
+          )
         : [],
     ),
   ]);
+
+const picker = (
+  providers: ReadonlyArray<ServerProvider>,
+  selected: string,
+  running: string | null = null,
+) => pickerFor(providers, selected, running);
 
 describe("a group in the model picker", () => {
   it("is one entry that says where a thread starts, and in what state each account is", () => {
@@ -98,7 +107,7 @@ describe("a group in the model picker", () => {
       "Any: Starts on SECOND now",
       "FIRST: Full until 18:00",
       "SECOND: Ready",
-      "THIRD: Signed out",
+      "THIRD: Signed out (disabled)",
     ];
     expect(picker(providers, "alone")).toEqual([
       ["Claude", "first", ...choices],
@@ -107,6 +116,8 @@ describe("a group in the model picker", () => {
     ]);
     // Whichever account of the group is stored, the picker finds it and lists the group once.
     expect(picker(providers, "third")[0]).toEqual(["Claude", "third", ...choices]);
+    // A default or a schedule means the group, so it cannot name an account.
+    expect(pickerFor(providers, "first", undefined)[0]).toEqual(["Claude", "first"]);
   });
 
   it("says that no account has room, and names the account of a thread that runs", () => {
@@ -141,8 +152,6 @@ describe("a group in the model picker", () => {
   it("keeps a named account for its own thread only", () => {
     const named = [{ id: ACCOUNT_OPTION_ID, value: "second" }];
     const pick = { instanceId: id("first"), model: "opus", options: named };
-    // A list of models that does not know the option leaves it alone.
-    expect(normalizeSelectionOptions(pick, claude, { optionDescriptors: [] })).toEqual(pick);
     expect(rememberModelOptions({}, pick)).toEqual({});
     // Once the message is sent, the thread stores the account itself, and the draft is done.
     expect(draftModelPickMatchesThread(pick, { instanceId: id("second"), model: "opus" })).toBe(

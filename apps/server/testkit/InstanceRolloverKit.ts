@@ -17,6 +17,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
+import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 
 import * as InstanceRolloverWorker from "../src/fork/InstanceRolloverWorker.ts";
@@ -185,16 +186,30 @@ export function makeRolloverStory(options: {
             Effect.map((thread) => commandOf(id, action(thread))),
           ),
       }),
-    /** `command` through the service that every client reaches, and not the orchestrator alone. */
-    client: (command: CommandBuilder): Steps =>
-      Story.when({
-        ...command,
-        // The story then sends the same command again, which only replays its receipt.
-        build: (...args: Parameters<Extract<CommandBuilder, { peerId?: undefined }>["build"]>) =>
-          (command as Extract<CommandBuilder, { peerId?: undefined }>)
-            .build(...args)
-            .pipe(Effect.tap((built) => Effect.orDie(gateway!.dispatch(built)))),
-      } as CommandBuilder),
+    /**
+     * `command` through the service that every client reaches, and not the orchestrator alone.
+     * With `refused`, the server refuses it with this text, and `command` then runs on `FIRST`.
+     */
+    client: (command: CommandBuilder, how: { byAgent?: true; refused?: RegExp } = {}): Steps => {
+      const inner = command as Extract<CommandBuilder, { peerId?: undefined }>;
+      return Story.when({
+        ...inner,
+        build: Effect.fnUntraced(function* (ctx, threadId) {
+          const asked = yield* inner.build(ctx, threadId);
+          const built = (
+            how.byAgent === true ? { ...asked, createdBy: "agent" } : asked
+          ) as typeof asked;
+          const sent = yield* Effect.result(gateway!.dispatch(built));
+          if (how.refused === undefined) {
+            // The story then sends the same command again, which only replays its receipt.
+            return yield* Effect.as(Effect.orDie(Effect.fromResult(sent)), built);
+          }
+          const message = Result.isFailure(sent) ? sent.failure.message : "not refused";
+          if (!how.refused.test(message)) return yield* Effect.die(message);
+          return { ...built, modelSelection: { instanceId: FIRST, model: MODEL } } as typeof built;
+        }),
+      });
+    },
     /** From here on, a person acts right before each command that a worker sends. */
     meanwhile: (label: string, action: (sent: number) => PersonAction) =>
       Story.run(

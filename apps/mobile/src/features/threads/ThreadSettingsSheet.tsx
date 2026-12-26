@@ -1,3 +1,4 @@
+import { isDisabledChoice } from "@t3tools/shared/forkAccountOption";
 import { type PickerThread, useAccountPickerConfig } from "../../lib/useAccountPickerConfig";
 import {
   getPromptControlledTraits,
@@ -881,6 +882,7 @@ function ThreadSettingsOptionsItem(props: {
                     id: choice.id,
                     label: choice.label,
                     description: choice.description,
+                    disabled: isDisabledChoice(choice),
                     selected: choice.id === selected,
                     onPress: () => {
                       if (primary && session.promptTraits.ultrathinkInBodyText) {
@@ -1362,6 +1364,7 @@ export function NewTaskThreadSettingsRouteScreen() {
     <ThreadSettingsPickerScreen
       environmentId={flow.selectedEnvironmentId}
       projectId={flow.selectedProject?.id ?? null}
+      thread={null}
       cwd={flow.workspaceCwd}
       providerGroups={flow.providerGroups}
       selectedModel={flow.selectedModel}

@@ -1,64 +1,67 @@
 /**
- * Fork: the model option "Account". Its value names one account of the group on purpose. Without
- * it, a stored account means any account of its group. A thread that started never stores it.
+ * Fork: the model option "Account". Its value names one account of the group on purpose, for one
+ * start or one change. The server applies it and stores only the account. The composer of that
+ * thread holds it until then, and everything that remembers a selection drops it here.
  */
-import type { ProviderOptionDescriptor, ProviderOptionSelection } from "@t3tools/contracts/model";
+import type {
+  ProviderOptionChoice,
+  ProviderOptionDescriptor,
+  ProviderOptionSelection,
+} from "@t3tools/contracts/model";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
 export const ACCOUNT_OPTION_ID = "t3:account";
 export const ANY_ACCOUNT = "any";
 
-/** Options to remember for later threads: a named account is for one thread. */
-export function withoutAccountOption<
-  Options extends ReadonlyArray<ProviderOptionSelection> | undefined,
->(options: Options): Options | Array<ProviderOptionSelection> {
-  return options?.some(({ id }) => id === ACCOUNT_OPTION_ID)
-    ? options.filter(({ id }) => id !== ACCOUNT_OPTION_ID)
-    : options;
+export const namedAccount = ({
+  options,
+}: Pick<ModelSelection, "options">): ProviderInstanceId | undefined => {
+  const value = options?.find(({ id }) => id === ACCOUNT_OPTION_ID)?.value;
+  return typeof value === "string" && value !== ANY_ACCOUNT
+    ? ProviderInstanceId.make(value)
+    : undefined;
+};
+
+/** `selection` with `account` named on purpose, for a caller that knows no option. */
+export const nameAccount = (
+  selection: ModelSelection,
+  account: ProviderInstanceId,
+): ModelSelection => ({
+  ...selection,
+  options: [
+    ...(withoutNamedAccount(selection).options ?? []),
+    { id: ACCOUNT_OPTION_ID, value: account },
+  ],
+});
+
+/** What may be remembered, stored or taken along to another thread. */
+export function withoutNamedAccount<Selection extends Pick<ModelSelection, "options">>(
+  selection: Selection,
+): Selection {
+  if (!selection.options?.some(({ id }) => id === ACCOUNT_OPTION_ID)) return selection;
+  const { options: _, ...rest } = selection;
+  const options = selection.options.filter(({ id }) => id !== ACCOUNT_OPTION_ID);
+  return (options.length === 0 ? rest : { ...rest, options }) as Selection;
 }
 
-export const namesAccount = ({ options }: Pick<ModelSelection, "options">): boolean =>
-  options?.some(({ id }) => id === ACCOUNT_OPTION_ID) === true;
+/** `selection` as the thread stores it once the server applied the named account. */
+export const onNamedAccount = (selection: ModelSelection): ModelSelection => ({
+  ...withoutNamedAccount(selection),
+  instanceId: namedAccount(selection) ?? selection.instanceId,
+});
 
-/** Drops the named account of each selection that a new draft starts with. */
-export const withoutNamedAccounts = <Selections extends Partial<Record<string, ModelSelection>>>(
-  selections: Selections,
-): Selections =>
-  Object.values(selections).some((selection) => selection && namesAccount(selection))
-    ? (Object.fromEntries(
-        Object.entries(selections).map(([key, selection]) => {
-          if (selection === undefined) return [key, selection];
-          const { options, ...rest } = selection;
-          const others = withoutAccountOption(options ?? []);
-          return [key, others.length === 0 ? rest : { ...rest, options: others }];
-        }),
-      ) as Selections)
-    : selections;
-
-/** `selection` on the account that it names, as the server stores it once the message is sent. */
-export function onNamedAccount(selection: ModelSelection): ModelSelection {
-  const named = selection.options?.find(({ id }) => id === ACCOUNT_OPTION_ID)?.value;
-  if (named === undefined) return selection;
-  const { options, instanceId, ...rest } = selection;
-  const others = withoutAccountOption(options ?? []);
-  return {
-    ...rest,
-    instanceId:
-      typeof named === "string" && named !== ANY_ACCOUNT
-        ? ProviderInstanceId.make(named)
-        : instanceId,
-    ...(others.length === 0 ? {} : { options: others }),
-  };
-}
-
-/** Another model of the same group keeps the account that a person named. */
+/** Another model in the same composer keeps the account that a person named there. */
 export function withSameAccount(next: ModelSelection, previous: ModelSelection): ModelSelection {
-  const named = previous.options?.find(({ id }) => id === ACCOUNT_OPTION_ID);
-  return named === undefined || next.instanceId !== previous.instanceId || namesAccount(next)
+  const named = namedAccount(previous);
+  return named === undefined || next.instanceId !== previous.instanceId
     ? next
-    : { ...next, options: [...(next.options ?? []), named] };
+    : nameAccount(next, named);
 }
+
+type Account = ProviderOptionChoice & { readonly disabled?: boolean };
+/** An account that a person cannot name now. Its description, or its name, says why. */
+export const isDisabledChoice = (choice: Account | undefined): boolean => choice?.disabled === true;
 
 /** Whether `value` is the first choice of "Account": what happens without one, so nobody stores it. */
 export const isDefaultAccount = (
@@ -69,16 +72,22 @@ export const isDefaultAccount = (
   descriptor.type === "select" &&
   descriptor.options[0]?.id === value;
 
-/** Keeps a stored choice where the models are listed without the option, so nothing drops it. */
-export function withStoredAccount(
-  normalized: Array<ProviderOptionSelection> | undefined,
-  descriptors: ReadonlyArray<ProviderOptionDescriptor> | null | undefined,
-  stored: ReadonlyArray<ProviderOptionSelection>,
-): Array<ProviderOptionSelection> | undefined {
-  const isListed = descriptors?.some(({ id }) => id === ACCOUNT_OPTION_ID) === true;
-  const options = [
-    ...(normalized ?? []),
-    ...(isListed ? [] : stored.filter(({ id }) => id === ACCOUNT_OPTION_ID)),
-  ];
-  return options.length > 0 ? options : undefined;
+/** What a control says for a model that has no other option, so that its label is never empty. */
+export const accountOnlyLabel = (descriptors: ReadonlyArray<ProviderOptionDescriptor>): string => {
+  const [only, ...others] = descriptors;
+  return only?.id === ACCOUNT_OPTION_ID && only.type === "select" && others.length === 0
+    ? (only.options[0]?.label ?? "")
+    : "";
+};
+
+/** An account that left the group stays the choice until a person makes another, never silently. */
+export function withMissingAccount(
+  descriptor: ProviderOptionDescriptor,
+  selections: ReadonlyArray<ProviderOptionSelection> | null | undefined,
+): ProviderOptionDescriptor {
+  if (descriptor.id !== ACCOUNT_OPTION_ID || descriptor.type !== "select") return descriptor;
+  const named = namedAccount({ options: selections ?? [] });
+  if (named === undefined || descriptor.options.some(({ id }) => id === named)) return descriptor;
+  const missing: Account = { id: named, label: named, disabled: true };
+  return { ...descriptor, options: [...descriptor.options, missing] };
 }

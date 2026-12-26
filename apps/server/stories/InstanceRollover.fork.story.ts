@@ -790,9 +790,9 @@ describe("Fork spec: a group is chosen, and not one account", () => {
       turn(t1, second),
       runsOn(t1, SECOND),
 
-      // The first one has room again, and the thread stays where it is.
+      // The first one has room again, and an old client still sends it. The thread stays.
       providersReport(instanceSnapshot(FIRST), full(SECOND)),
-      client(Thread.send(t1, "again", { modelSelection: { ...model, instanceId: SECOND } })),
+      client(Thread.send(t1, "again", { modelSelection: model })),
       turn(t1, second),
       runsOn(t1, SECOND, SECOND),
 
@@ -809,13 +809,40 @@ describe("Fork spec: a group is chosen, and not one account", () => {
     );
   });
 
+  it.effect("refuses a named account that cannot run it, before a thread is made", () => {
+    const { story, first, client, providersReport } = setup("account-refused");
+    const t1 = Thread.ref("refused-account");
+    return story(
+      providersReport(signedOut),
+      client(Thread.create(t1, { modelSelection: { ...model, options: onPurpose(SECOND) } }), {
+        refused: /"second" is signed out\. Sign in/,
+      }),
+      client(Thread.send(t1, "hello")),
+      turn(t1, first),
+      runsOn(t1, FIRST),
+    );
+  });
+
+  it.effect("starts an empty thread of an agent on the account that the agent named", () => {
+    const { story, second, client } = setup("account-agent");
+    const t1 = Thread.ref("agent");
+    return story(
+      client(Thread.create(t1, { modelSelection: { ...model, instanceId: SECOND } }), {
+        byAgent: true,
+      }),
+      client(Thread.send(t1, "hello")),
+      turn(t1, second),
+      runsOn(t1, SECOND),
+    );
+  });
+
   it.effect("waits on the account that a person named, and stores no trace of the option", () => {
     const { story, first, client, providersReport } = setup("account-named");
     const t1 = Thread.ref("named");
     return story(
       providersReport(full(FIRST)),
-      client(Thread.create(t1, { modelSelection: { ...model, options: onPurpose(FIRST) } })),
-      client(Thread.send(t1, "hello")),
+      client(Thread.create(t1)),
+      client(Thread.send(t1, "hello", { modelSelection: { ...model, options: onPurpose(FIRST) } })),
       turn(t1, first),
       runsOn(t1, FIRST),
     );

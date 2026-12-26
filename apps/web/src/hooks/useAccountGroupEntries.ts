@@ -18,7 +18,7 @@ function accountGroupEntries(
   providers: ReadonlyArray<ServerProvider>,
   settings: UnifiedSettings,
   projectId: ProjectId | null,
-  running: ProviderInstanceId | null,
+  running: ProviderInstanceId | null | undefined,
   now: number,
   resolve: MessageResolver,
 ): ReadonlyArray<ProviderInstanceEntry> {
@@ -43,13 +43,14 @@ function accountGroupEntries(
 
 /**
  * Fork: `providerInstanceEntriesFor` for what starts a thread, with each group of accounts as one
- * choice. `running` is the account of a thread that started, which it keeps.
+ * choice. `running` is the account of a thread that started, which it
+ * keeps, and null for a draft. A default or a schedule leaves it out.
  */
 export function useAccountGroupEntries(
   providers: ReadonlyArray<ServerProvider>,
   settings: UnifiedSettings,
   projectId: ProjectId | null,
-  running: ProviderInstanceId | null,
+  running?: ProviderInstanceId | null,
 ): ReadonlyArray<ProviderInstanceEntry> {
   const resolve = useMessages();
   const now = useNowAfterDeadlines(accountResets(settings, providers));

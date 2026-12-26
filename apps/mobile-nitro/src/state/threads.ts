@@ -1,4 +1,4 @@
-import { namesAccount } from "@t3tools/shared/forkAccountOption";
+import { namedAccount } from "@t3tools/shared/forkAccountOption";
 import {
   type ActiveTurnComposerAction,
   resolveComposerDispatchMode,
@@ -308,7 +308,7 @@ export function selectThreadModel(ref: ThreadRef, modelSelection: ModelSelection
   const pick = { ...modelSelection };
   updateComposerSettings(ref, (current) => ({ ...current, modelSelection: pick }));
   const thread = appAtomRegistry.get(environmentThreadShells.threadShellAtom(ref));
-  if (thread?.modelSelection.instanceId !== pick.instanceId || namesAccount(pick)) return;
+  if (thread?.modelSelection.instanceId !== pick.instanceId || namedAccount(pick)) return;
   void runAtomCommand(appAtomRegistry, threadEnvironment.setModelSelection, {
     environmentId: ref.environmentId,
     input: { threadId: ref.threadId, modelSelection: pick },

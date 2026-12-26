@@ -72,7 +72,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
       ? providersByEnvironment.get(representative.environmentId)
       : undefined) ?? EMPTY_SERVER_PROVIDERS,
   );
-  const entries = useAccountGroupEntries(providers, settings, target?.projectId ?? null, null);
+  const entries = useAccountGroupEntries(providers, settings, target?.projectId ?? null);
   const presentation = resolveDefaultModelSettingsPresentation(
     {
       entries,

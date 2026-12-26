@@ -86,7 +86,7 @@ import {
   optionDescriptors,
   withOption,
 } from "./modelOptions.ts";
-import { accountPickerConfig } from "./accountPickerConfig.ts";
+import { accountPickerConfig, refusesChoice } from "./accountPickerConfig.ts";
 import { ProviderIcon } from "./ProviderIcon.tsx";
 
 type ThreadRef = { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
@@ -689,7 +689,7 @@ function ModelPickerContent() {
   const draftServerConfig = useAtomValue(
     serverEnvironment.configValueAtom(draftTarget?.environmentId ?? null),
   );
-  const draftConfig = accountPickerConfig(draftServerConfig, draftTarget?.projectId ?? null, null);
+  const draftConfig = accountPickerConfig(draftServerConfig, draftTarget?.projectId ?? null);
   const draftOptions = draftTarget
     ? buildModelOptions(draftConfig, draftTarget.selection, draftTarget.projectId)
     : [];
@@ -821,6 +821,8 @@ function ModelPickerContent() {
         });
       },
       setOption: (id, value) => {
+        const choice = descriptors.find((item) => item.id === id);
+        if (refusesChoice(choice, value)) return;
         if (selection) applySelection(withOption(selection, id, value));
       },
       setRuntimeMode: (mode) => {

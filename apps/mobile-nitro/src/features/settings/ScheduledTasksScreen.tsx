@@ -563,7 +563,7 @@ function ScheduledTaskEditor(props: {
   // Bound runs use the thread's current model, so the locked row shows that one.
   const shownSelection =
     draft.threadId === null ? draft.modelSelection : (boundThread?.modelSelection ?? null);
-  const pickerConfig = accountPickerConfig(config, draft.projectId, null);
+  const pickerConfig = accountPickerConfig(config, draft.projectId);
   const modelOptions = buildModelOptions(pickerConfig, shownSelection, draft.projectId);
   const modelLabel =
     findModelOption(config, modelOptions, shownSelection)?.label ??

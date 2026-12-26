@@ -22,7 +22,8 @@ import type { ServerSettings } from "@t3tools/contracts/settings";
 import {
   type AccountState,
   accountState,
-  accountStart,
+  groupFits,
+  startingFit,
   ungroupedAccounts,
 } from "@t3tools/shared/forkAccounts";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
@@ -213,19 +214,17 @@ export function accountsView(input: {
     // The limits of the model count in the group that new threads start in.
     const model = start !== null && members.includes(start.instanceId) ? start.model : null;
     const state = accountState(provider, now, model);
+    const fits =
+      group === null
+        ? []
+        : groupFits(
+            { settings, providers, projectId: null, now },
+            members,
+            model === null ? null : start,
+          );
     const starts =
       instanceId ===
-      (group === null
-        ? start?.instanceId
-        : accountStart({
-            settings,
-            providers,
-            projectId: null,
-            group: { instanceIds: members },
-            selected: model === null ? members[0]! : start!.instanceId,
-            model,
-            now,
-          }).instanceId);
+      (fits.length === 0 ? start : startingFit(fits, start?.instanceId ?? members[0]!))?.instanceId;
     const problem =
       state.kind === "ready"
         ? sharingProblem(sharing.find((entry) => entry.instanceId === instanceId))

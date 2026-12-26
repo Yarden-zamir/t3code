@@ -11,12 +11,14 @@ import {
 import { PROVIDER_DISPLAY_NAMES, type ProviderOptionDescriptor } from "@t3tools/contracts/model";
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider, ServerProviderModel } from "@t3tools/contracts/server";
-import {
-  resolveProjectProviderInstanceEnabled,
-  type ServerSettings,
-} from "@t3tools/contracts/settings";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import { ACCOUNT_OPTION_ID, ANY_ACCOUNT } from "@t3tools/shared/forkAccountOption";
-import { accountStart, type AccountState, accountState } from "@t3tools/shared/forkAccounts";
+import {
+  type AccountFit,
+  type AccountState,
+  groupFits,
+  startingFit,
+} from "@t3tools/shared/forkAccounts";
 import { type M, type Msg, msg } from "gt-i18n";
 
 import type { EnvironmentThreadShell } from "../state/shell.ts";
@@ -73,8 +75,11 @@ interface PickerInput {
   >;
   readonly providers: ReadonlyArray<ServerProvider>;
   readonly projectId: ProjectId | null;
-  /** The account of a thread that started, or null while the thread can start anywhere. */
-  readonly running: ProviderInstanceId | null;
+  /**
+   * The account of a thread that started, or null while it can start anywhere. Undefined for a
+   * default or a schedule: those mean the group, so they offer no option "Account".
+   */
+  readonly running: ProviderInstanceId | null | undefined;
   readonly now: number;
   readonly resolve: M;
   readonly timeOf: (iso: string) => string;
@@ -86,96 +91,88 @@ type AccountOption = Extract<ProviderOptionDescriptor, { readonly type: "select"
 
 /** The model option "Account". Its first choice is what happens without a choice. */
 function accountOption(input: PickerInput, group: InstanceRolloverGroup, model: string) {
-  const { providers, running, now, resolve, timeOf } = input;
-  const stateOf = (id: ProviderInstanceId) =>
-    accountState(
-      providers.find(({ instanceId }) => instanceId === id),
-      now,
-      model,
-    );
+  const { running, resolve, timeOf } = input;
+  const fits = groupFits(input, group.instanceIds, { model });
   const nameOf = (id: ProviderInstanceId) => accountNameOf(input, id, group.driver);
-  const choice = (id: string, name: string, description: string) =>
-    input.inline === true
-      ? { id, label: resolve(msg`${{ name }} (${{ state: description }})`) }
-      : { id, label: name, description };
-  const account = (id: ProviderInstanceId) =>
-    choice(
-      id,
-      nameOf(id),
-      id === running
-        ? resolve(msg("This thread runs here"))
-        : resolve(accountStatus(stateOf(id), timeOf)),
-    );
-  const { instanceIds } = group;
-  const isRunning = running !== null && instanceIds.includes(running);
+  const choice = (id: string, name: string, description: string, disabled = false) => ({
+    id,
+    ...(input.inline === true
+      ? { label: resolve(msg`${{ name }} (${{ state: description }})`) }
+      : { label: name, description }),
+    ...(disabled ? { disabled } : {}),
+  });
+  const account = ({ instanceId, state, obstacle }: AccountFit) => {
+    const status =
+      instanceId === running
+        ? msg("This thread runs here")
+        : obstacle === "model"
+          ? msg("Does not offer this model")
+          : obstacle === "off" && state.kind !== "off"
+            ? msg("Off in this project")
+            : accountStatus(state, timeOf);
+    const isDisabled = obstacle !== undefined && instanceId !== running;
+    return choice(instanceId, nameOf(instanceId), resolve(status), isDisabled);
+  };
+  const own = fits.find(({ instanceId }) => instanceId === running);
   const any = () => {
-    const start = accountStart({ ...input, group, selected: instanceIds[0]!, model });
-    const name = nameOf(start.instanceId);
-    const state = stateOf(start.instanceId);
-    if (start.hasRoom) {
+    const { instanceId, hasRoom, state, obstacle } = startingFit(fits, group.instanceIds[0]!);
+    const name = nameOf(instanceId);
+    if (hasRoom) {
       return choice(
         ANY_ACCOUNT,
         resolve(msg({ context: "any account of a group" })`Any`),
         resolve(msg`Starts on ${{ account: name }} now`),
       );
     }
+    const waits = state.kind === "full" && obstacle === undefined;
     return choice(
       ANY_ACCOUNT,
       resolve(msg("Any, no room now")),
       resolve(
-        state.kind === "full"
-          ? state.until === undefined
+        !waits
+          ? msg`Starts on ${{ account: name }}`
+          : state.until === undefined
             ? msg`Starts on ${{ account: name }} and waits`
-            : msg`Starts on ${{ account: name }} and waits until ${{ time: timeOf(state.until) }}`
-          : msg`Starts on ${{ account: name }}`,
+            : msg`Starts on ${{ account: name }} and waits until ${{ time: timeOf(state.until) }}`,
       ),
     );
   };
-  const options = isRunning
-    ? [account(running), ...instanceIds.filter((id) => id !== running).map(account)]
-    : [any(), ...instanceIds.map(account)];
-  return {
-    id: ACCOUNT_OPTION_ID,
-    label: resolve(msg({ context: "model option: which account runs the thread" })`Account`),
-    type: "select",
-    options,
-    currentValue: options[0]!.id,
-  } satisfies AccountOption;
+  const options = own
+    ? [account(own), ...fits.filter((fit) => fit !== own).map(account)]
+    : [any(), ...fits.map(account)];
+  // One account leaves nothing to choose, but the picker still says when it has no room.
+  return fits.length > 1 || (!own && !fits.some(({ hasRoom }) => hasRoom))
+    ? ({
+        id: ACCOUNT_OPTION_ID,
+        label: resolve(msg({ context: "model option: which account runs the thread" })`Account`),
+        type: "select",
+        options,
+        currentValue: options[0]!.id,
+      } satisfies AccountOption)
+    : undefined;
 }
 
 /** The providers of a picker: the accounts of a group look like the group. */
 export function pickerProviders(input: PickerInput): ReadonlyArray<ServerProvider> {
-  const { settings, providers, projectId, running } = input;
+  const { settings, providers, running } = input;
+  if (settings.instanceRollover.groups.length === 0) return providers;
   const views = new Map<ProviderInstanceId, PickerProvider>();
   const find = (id: ProviderInstanceId) => providers.find(({ instanceId }) => instanceId === id);
   for (const group of instanceRolloverGroups(settings)) {
     const { instanceIds } = group;
     const first = instanceIds[0]!;
     const own = instanceIds.find((id) => id === running);
-    const start = accountStart({ ...input, group, selected: first, model: null });
-    const shown = find(own ?? start.instanceId) ?? find(first);
+    const fits = groupFits(input, instanceIds, null);
+    const shown = find(own ?? startingFit(fits, first).instanceId) ?? find(first);
     if (shown === undefined) continue;
-    const on = instanceIds.filter((id) =>
-      resolveProjectProviderInstanceEnabled(settings, projectId, id),
-    );
+    const on = fits.flatMap(({ instanceId, obstacle }) => (obstacle === "off" ? [] : [instanceId]));
     const pickerGroup = { name: group.name, instanceIds: on, entry: own ?? on[0] ?? first };
-    // One account leaves nothing to choose, but the picker still says when it has no room.
-    const needsOption = (model: string) =>
-      instanceIds.length > 1 ||
-      (own === undefined && !accountStart({ ...input, group, selected: first, model }).hasRoom);
-    const withOption = (model: ServerProviderModel): ServerProviderModel =>
-      needsOption(model.slug)
-        ? {
-            ...model,
-            capabilities: {
-              ...model.capabilities,
-              optionDescriptors: [
-                ...(model.capabilities?.optionDescriptors ?? []),
-                accountOption(input, group, model.slug),
-              ],
-            },
-          }
-        : model;
+    const withOption = (model: ServerProviderModel): ServerProviderModel => {
+      const option = running === undefined ? undefined : accountOption(input, group, model.slug);
+      if (option === undefined) return model;
+      const optionDescriptors = [...(model.capabilities?.optionDescriptors ?? []), option];
+      return { ...model, capabilities: { ...model.capabilities, optionDescriptors } };
+    };
     for (const instanceId of instanceIds) {
       const provider = find(instanceId);
       if (provider === undefined) continue;
@@ -217,6 +214,7 @@ export const accountResets = (
   settings: Pick<ServerSettings, "instanceRollover" | "providerInstances">,
   providers: ReadonlyArray<ServerProvider>,
 ): ReadonlyArray<number> => {
+  if (settings.instanceRollover.groups.length === 0) return [];
   const grouped = new Set(instanceRolloverGroups(settings).flatMap((group) => group.instanceIds));
   return providers
     .filter(({ instanceId }) => grouped.has(instanceId))
@@ -250,7 +248,7 @@ export function pickerConfig<
   const now = Date.now();
   const { projectId, running, locale } = input;
   const passed = accountResets(config.settings, config.providers).filter((reset) => reset <= now);
-  const key = JSON.stringify([projectId, running, locale, passed.length]);
+  const key = JSON.stringify([projectId, String(running), locale, passed.length]);
   let views = pickerConfigs.get(config);
   if (views === undefined) pickerConfigs.set(config, (views = new Map()));
   let view = views.get(key);
@@ -266,7 +264,7 @@ export function pickerConfig<
   return view as Config;
 }
 
-/** The account that a thread keeps, or null for a draft and for a thread without a first message. */
+/** `PickerInput.running` of a thread: null for a draft, undefined where no thread is meant. */
 export const runningAccount = (
   thread:
     | (Pick<EnvironmentThreadShell, "modelSelection" | "latestRun" | "itemCount"> & {
@@ -274,7 +272,9 @@ export const runningAccount = (
       })
     | null
     | undefined,
-): ProviderInstanceId | null =>
+): ProviderInstanceId | null | undefined =>
   thread && (thread.latestRun !== null || thread.itemCount > 0 || thread.runtime)
     ? thread.modelSelection.instanceId
-    : null;
+    : thread === undefined
+      ? undefined
+      : null;

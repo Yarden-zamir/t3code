@@ -363,10 +363,8 @@ export class ThreadLaunchService extends Context.Service<
     >;
     readonly prepareRun: (input: ThreadLaunchPreparationInput) => Effect.Effect<void>;
     /**
-     * Fork: prepares a new worktree as a launch does: fetch, branch name, setup script and
-     * progress under the draft's thread id. Succeeds once the setup script started, or ended
-     * for a script that is not async. The client records the worktree in the draft, so a
-     * failure or a cancel before that removes it.
+     * Fork: prepares a new worktree as a launch does, under the draft's thread id, until the
+     * setup script started (async) or ended. A failure or a cancel before that removes it.
      */
     readonly prepareDraftWorktree: (
       input: ThreadLaunchDraftWorktreeInput,
@@ -1784,7 +1782,7 @@ const make = Effect.gen(function* () {
       yield* threads.assertProviderInstanceEnabled({
         projectId: input.projectId,
         commandId: input.commandId,
-        instanceId: input.modelSelection.instanceId,
+        ...input.modelSelection,
       });
       // Recover ids from accepted launch receipts before allocating; retries have no client id and new ids collide with receipts.
       const reusableLaunchReceipt =

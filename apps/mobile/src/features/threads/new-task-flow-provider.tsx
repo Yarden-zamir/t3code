@@ -444,7 +444,7 @@ export function NewTaskFlowProvider(
       : (selectedWorktreePath ?? selectedProject?.workspaceRoot)) || null;
   const selectedEnvironmentServerConfig = useAccountPickerConfig(
     serverConfigForCwd(projectDefaults.serverConfig, workspaceCwd),
-    { projectId: selectedProject?.id ?? null },
+    { projectId: selectedProject?.id ?? null, thread: null },
   );
   // Keep the user's explicit choice separate from the resolved display value:
   // only the explicit flag is ever written back to the draft, so the resolved

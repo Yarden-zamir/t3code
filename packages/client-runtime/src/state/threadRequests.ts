@@ -1,3 +1,4 @@
+import { namedAccount } from "@t3tools/shared/forkAccountOption";
 import type { EnvironmentId, ThreadId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
@@ -360,7 +361,7 @@ export function questionAnswerModel(
   return request.responseCapability === "message" &&
     saved &&
     pick &&
-    pick.instanceId !== saved.instanceId
+    (pick.instanceId !== saved.instanceId || namedAccount(pick) !== undefined)
     ? { modelSelection: pick }
     : {};
 }

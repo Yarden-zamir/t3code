@@ -1799,12 +1799,7 @@ function ScheduledTaskEditorForm({
     selectedProject !== undefined &&
     automaticBaseRefs.data === null &&
     automaticBaseRefs.error === null;
-  const instanceEntries = useAccountGroupEntries(
-    providers,
-    settings,
-    selectedProject?.id ?? null,
-    null,
-  );
+  const instanceEntries = useAccountGroupEntries(providers, settings, selectedProject?.id ?? null);
 
   const firstInstance = instanceEntries[0];
   const draftSelection = draft.modelSelection;

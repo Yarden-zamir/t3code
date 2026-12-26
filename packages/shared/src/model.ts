@@ -10,7 +10,7 @@ import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/provi
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { copySorted } from "./Array.ts";
-import { isDefaultAccount, onNamedAccount, withStoredAccount } from "./forkAccountOption.ts";
+import { isDefaultAccount, onNamedAccount, withMissingAccount } from "./forkAccountOption.ts";
 
 const DEFAULT_PROVIDER_DRIVER_KIND = ProviderDriverKind.make("codex");
 
@@ -257,7 +257,7 @@ export function getProviderOptionDescriptors(input: {
 
   return baseDescriptors.map((descriptor) =>
     withDescriptorCurrentValue(
-      descriptor,
+      withMissingAccount(descriptor, selections),
       getRawSelectionValueById(selections, descriptor.id) ?? descriptor.currentValue,
     ),
   );
@@ -384,7 +384,7 @@ export function buildExplicitProviderOptionSelectionsFromDescriptors(
   const normalized = buildProviderOptionSelectionsFromDescriptors(descriptors)?.filter(
     (selection) => explicitIds.has(selection.id),
   );
-  return withStoredAccount(normalized, descriptors, selections);
+  return normalized && normalized.length > 0 ? normalized : undefined;
 }
 
 export function isClaudeUltrathinkPrompt(text: string | null | undefined): boolean {

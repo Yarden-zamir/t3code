@@ -9,6 +9,7 @@ import {
   type InstanceRolloverSettings,
   instanceRolloverGroups,
 } from "@t3tools/contracts/forkInstanceRollover";
+import type { ProviderOptionSelection } from "@t3tools/contracts/model";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
   defaultInstanceIdForDriver,
@@ -22,7 +23,7 @@ import {
   type ServerSettings,
 } from "@t3tools/contracts/settings";
 
-import { ACCOUNT_OPTION_ID, withoutAccountOption } from "./forkAccountOption.ts";
+import { namedAccount, withoutNamedAccount } from "./forkAccountOption.ts";
 import { exhaustedUsageWindow } from "./usageLimits.ts";
 
 export type AccountState =
@@ -73,22 +74,6 @@ export function accountState(
   const full = fullState(provider, now, model);
   if (full !== undefined) return full;
   return { kind: provider.auth.status === "authenticated" ? "ready" : "unknown-sign-in" };
-}
-
-const offersModel = (provider: ServerProvider, model: string): boolean =>
-  provider.models.some(
-    (entry) =>
-      entry.unavailableReason === undefined &&
-      (entry.slug === model || entry.aliases?.includes(model) === true),
-  );
-
-/** Whether `provider` can take a thread on `model` now, by its own report. The switch asks this too. */
-export function hasRoom(provider: ServerProvider | undefined, model: string, now: number): boolean {
-  return (
-    provider !== undefined &&
-    accountState(provider, now, model).kind === "ready" &&
-    offersModel(provider, model)
-  );
 }
 
 /**
@@ -150,97 +135,185 @@ export const accountGroupOf = (
 ): InstanceRolloverGroup | undefined =>
   instanceRolloverGroups(settings).find(({ instanceIds }) => instanceIds.includes(instanceId));
 
-export interface AccountStart {
+/** Why an account can take no thread with this selection, now or later. */
+export type AccountObstacle =
+  | "off"
+  | "signed-out"
+  | "not-installed"
+  | "unavailable"
+  | "model"
+  | "options";
+
+export interface AccountFit {
   readonly instanceId: ProviderInstanceId;
-  /** False when no account of the group can take the thread now. */
+  readonly state: AccountState;
+  /** Absent for a full account: it takes the thread later. */
+  readonly obstacle: AccountObstacle | undefined;
+  /** Whether it takes the thread now, by its own report. */
   readonly hasRoom: boolean;
 }
+type Wanted = Pick<ModelSelection, "model" | "options">;
+
+const modelOf = (provider: ServerProvider | undefined, model: string) =>
+  provider?.models.find(
+    (entry) =>
+      entry.unavailableReason === undefined &&
+      (entry.slug === model || entry.aliases?.includes(model) === true),
+  );
+
+const offersOption = (
+  provider: ServerProvider | undefined,
+  model: string,
+  { id, value }: ProviderOptionSelection,
+): boolean => {
+  const option = modelOf(provider, model)?.capabilities?.optionDescriptors?.find(
+    (descriptor) => descriptor.id === id,
+  );
+  return option?.type === "select"
+    ? option.options.some((choice) => choice.id === value)
+    : option !== undefined;
+};
 
 /**
- * Where a new thread on this group starts: the first account in its order with room for `model`.
- * Else the first that takes the thread later, because a signed-out one never would. An account
- * that is off in the project is never chosen. Without a model, only the limits of the account count.
+ * What each account of a group can do for `wanted`, in the order of the group. A new thread, the
+ * switch at a limit, an account named on purpose and the picker all ask this. An option that no
+ * account offers is a stale one and hinders none. Without `wanted`, only the account counts.
  */
-export function accountStart(input: {
-  readonly settings: AccountSettings;
+export function accountFits(input: {
+  readonly instanceIds: ReadonlyArray<ProviderInstanceId>;
   readonly providers: ReadonlyArray<ServerProvider>;
-  readonly projectId: ProjectId | null;
-  readonly group: Pick<InstanceRolloverGroup, "instanceIds">;
-  readonly selected: ProviderInstanceId;
-  readonly model: string | null;
+  readonly isOn: (instanceId: ProviderInstanceId) => boolean;
+  readonly wanted: Wanted | null;
   readonly now: number;
-}): AccountStart {
-  const { settings, model, now, selected } = input;
-  const accounts = input.group.instanceIds
-    .filter((id) => resolveProjectProviderInstanceEnabled(settings, input.projectId, id))
-    .map((instanceId) => {
-      const provider = input.providers.find((entry) => entry.instanceId === instanceId);
-      return { instanceId, provider, state: accountState(provider, now, model).kind };
-    });
-  const free = accounts.find(({ provider, state }) =>
-    model === null ? state === "ready" : hasRoom(provider, model, now),
+}): ReadonlyArray<AccountFit> {
+  const { wanted, now } = input;
+  const accounts = input.instanceIds.map((instanceId) => ({
+    instanceId,
+    provider: input.providers.find((entry) => entry.instanceId === instanceId),
+  }));
+  const options = (wanted?.options ?? []).filter(
+    (option) =>
+      option.value !== false &&
+      accounts.some(({ provider }) => offersOption(provider, wanted!.model, option)),
   );
-  if (free !== undefined) return { instanceId: free.instanceId, hasRoom: true };
-  const later = accounts.find(
-    ({ provider, state }) =>
-      (state === "full" || state === "checking" || state === "unknown-sign-in") &&
-      (model === null || !provider?.models.length || offersModel(provider, model)),
-  );
-  const isOn = accounts.some(({ instanceId }) => instanceId === selected);
-  return {
-    instanceId: later?.instanceId ?? (isOn ? selected : accounts[0]?.instanceId) ?? selected,
-    hasRoom: false,
-  };
+  return accounts.map(({ instanceId, provider }) => {
+    const state = accountState(provider, now, wanted?.model ?? null);
+    const offered = wanted === null || modelOf(provider, wanted.model) !== undefined;
+    const obstacle = ((): AccountObstacle | undefined => {
+      if (!input.isOn(instanceId)) return "off";
+      switch (state.kind) {
+        case "off":
+        case "signed-out":
+        case "not-installed":
+        case "unavailable":
+          return state.kind;
+      }
+      // Before its first answer, an account lists no model.
+      if (wanted === null || !provider?.models.length) return undefined;
+      if (!offered) return "model";
+      return options.every((option) => offersOption(provider, wanted.model, option))
+        ? undefined
+        : "options";
+    })();
+    const hasRoom = obstacle === undefined && offered && state.kind === "ready";
+    return { instanceId, state, obstacle, hasRoom };
+  });
 }
 
-/**
- * The account that `selection` runs on, without the option "Account". The server asks this once,
- * when a thread or a turn starts. A thread that started keeps its account unless one is named.
- */
-export function resolveAccountSelection(input: {
+interface StartInput {
   readonly settings: AccountSettings;
   readonly providers: ReadonlyArray<ServerProvider>;
   readonly projectId: ProjectId | null;
-  readonly selection: ModelSelection;
-  /** `prefer`: like `new`, and stays on the selected account while that one has room. */
-  readonly thread: "new" | "prefer" | "started";
   readonly now: number;
-}): ModelSelection {
-  const { selection, thread, now } = input;
-  const { instanceId: selected, model } = selection;
-  const named = selection.options?.find(({ id }) => id === ACCOUNT_OPTION_ID)?.value;
-  const group = accountGroupOf(input.settings, selected);
-  const provider = input.providers.find((entry) => entry.instanceId === selected);
-  const keeps =
-    group === undefined ||
-    thread === "started" ||
-    (thread === "prefer" &&
-      resolveProjectProviderInstanceEnabled(input.settings, input.projectId, selected) &&
-      hasRoom(provider, model, now));
-  const instanceId =
-    group?.instanceIds.find((id) => id === named) ??
-    (keeps ? selected : accountStart({ ...input, group, selected, model }).instanceId);
-  if (named === undefined)
-    return instanceId === selected ? selection : { ...selection, instanceId };
-  const { options: _, ...rest } = selection;
-  const options = withoutAccountOption(selection.options ?? []);
-  return { ...rest, instanceId, ...(options.length === 0 ? {} : { options }) };
+}
+
+export const groupFits = (
+  { settings, providers, projectId, now }: StartInput,
+  instanceIds: ReadonlyArray<ProviderInstanceId>,
+  wanted: Wanted | null,
+): ReadonlyArray<AccountFit> =>
+  accountFits({
+    instanceIds,
+    providers,
+    isOn: (id) => resolveProjectProviderInstanceEnabled(settings, projectId, id),
+    wanted,
+    now,
+  });
+
+/**
+ * Where a new thread starts: the first account of the group with room. Else the first that takes
+ * it later, because a signed-out one never would. Else `selected`, which then says what is wrong.
+ */
+export const startingFit = (
+  fits: ReadonlyArray<AccountFit>,
+  selected: ProviderInstanceId,
+): AccountFit =>
+  fits.find((fit) => fit.hasRoom) ??
+  fits.find((fit) => fit.obstacle === undefined) ??
+  fits.find((fit) => fit.instanceId === selected && fit.obstacle !== "off") ??
+  fits.find((fit) => fit.obstacle !== "off") ??
+  fits[0]!;
+
+export type AccountResolution =
+  | { readonly selection: ModelSelection }
+  | {
+      readonly refused: ProviderInstanceId;
+      readonly obstacle: AccountObstacle | "not-in-group";
+    };
+
+/**
+ * The account that a start or a change runs on. A named one is used or refused, and a full one
+ * waits. Without one, a started thread keeps its `own`, and another thread does while that has
+ * room. Everything else means the group. Its cases are the table in `forkAccounts.test.ts`.
+ */
+export function resolveAccountSelection(
+  input: StartInput & {
+    readonly selection: ModelSelection;
+    readonly own?: { readonly instanceId: ProviderInstanceId; readonly started: boolean };
+  },
+): AccountResolution {
+  const { own } = input;
+  const named = namedAccount(input.selection);
+  const selection = withoutNamedAccount(input.selection);
+  const selected = selection.instanceId;
+  const group = accountGroupOf(input.settings, selected)?.instanceIds;
+  // Naming the account that it has anyway asks for nothing.
+  const isAsked =
+    named !== undefined &&
+    !(own?.started === true && named === own.instanceId) &&
+    !(group === undefined && named === selected);
+  if (isAsked) {
+    const fit = groupFits(input, group ?? [selected], selection).find(
+      ({ instanceId }) => instanceId === named,
+    );
+    const obstacle = fit === undefined ? "not-in-group" : fit.obstacle;
+    return obstacle === undefined
+      ? { selection: { ...selection, instanceId: named } }
+      : { refused: named, obstacle };
+  }
+  if (group === undefined) return { selection };
+  const isOwn = own !== undefined && group.includes(own.instanceId);
+  const fits = isOwn && own.started ? [] : groupFits(input, group, selection);
+  const stays =
+    isOwn && (own.started || fits.some((fit) => fit.hasRoom && fit.instanceId === own.instanceId));
+  const instanceId = stays ? own.instanceId : startingFit(fits, selected).instanceId;
+  return { selection: instanceId === selected ? selection : { ...selection, instanceId } };
 }
 
 /** The provider that a new thread on `selection` starts on, for the limits that it would meet. */
 export function startingProvider(
-  input: {
-    readonly providers: ReadonlyArray<ServerProvider>;
-    readonly now: number;
+  input: Omit<StartInput, "settings" | "projectId"> & {
     readonly settings?: AccountSettings;
     readonly projectId?: ProjectId | null;
   },
   selection: ModelSelection,
 ): ServerProvider | undefined {
-  const { settings, providers, now, projectId = null } = input;
-  const { instanceId } =
+  const { settings, projectId = null, providers, now } = input;
+  const plain = withoutNamedAccount(selection);
+  const resolved =
     settings === undefined
-      ? selection
-      : resolveAccountSelection({ settings, providers, now, projectId, selection, thread: "new" });
+      ? undefined
+      : resolveAccountSelection({ settings, projectId, providers, now, selection: plain });
+  const { instanceId } = resolved && "selection" in resolved ? resolved.selection : plain;
   return providers.find((provider) => provider.instanceId === instanceId);
 }

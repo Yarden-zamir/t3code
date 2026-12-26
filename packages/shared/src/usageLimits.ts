@@ -168,9 +168,7 @@ export function resolveNewThreadModelSelection(input: {
   if (input.explicitSelection || !selection || !input.fallbackSelection) return unchanged;
   const provider = startingProvider(input, selection);
   const window = exhaustedUsageWindow(provider, input.now, selection.model);
-  const fallback = input.providers.find(
-    (entry) => entry.instanceId === input.fallbackSelection?.instanceId,
-  );
+  const fallback = startingProvider(input, input.fallbackSelection);
   if (
     !provider ||
     !window ||

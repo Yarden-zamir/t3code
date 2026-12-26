@@ -433,9 +433,11 @@ export class ThreadManagementProviderInstanceDisabledError extends Schema.Tagged
   {
     projectId: ProjectId,
     instanceId: ProviderInstanceId,
+    reason: Schema.optional(Schema.String),
   },
 ) {
   override get message(): string {
+    if (this.reason !== undefined) return this.reason;
     return `Provider instance "${this.instanceId}" is disabled for project ${this.projectId}.`;
   }
 }
@@ -614,6 +616,9 @@ export interface ThreadManagementServiceShape {
     readonly projectId: ProjectId;
     readonly commandId: CommandId;
     readonly instanceId: ProviderInstanceId;
+    /** Fork: checks a named account too, before anything is made for the thread. */
+    readonly model?: ModelSelection["model"];
+    readonly options?: ModelSelection["options"];
   }) => Effect.Effect<void, ThreadManagementProviderInstanceDisabledError>;
   readonly isProviderInstanceEnabledForProject: (input: {
     readonly projectId: ProjectId;
@@ -1000,7 +1005,7 @@ const make = Effect.gen(function* () {
     }
   };
 
-  const accounts = yield* makeAccountStarts(serverSettings, orchestrator.getThreadRecords);
+  const accounts = yield* makeAccountStarts(serverSettings, orchestrator, hasReceipt);
   const dispatch: ThreadManagementServiceShape["dispatch"] = (command) => {
     const result = ensureCommandTranscripts(command).pipe(
       Effect.andThen(accounts.resolveCommand(command)),
