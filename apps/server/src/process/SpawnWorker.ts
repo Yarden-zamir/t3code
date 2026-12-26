@@ -10,6 +10,7 @@ import * as Layer from "effect/Layer";
 import { supportsEnvChdir } from "@t3tools/shared/envTrampoline";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
+import * as MacosFullPathSpawner from "../fork/MacosFullPathSpawner.ts";
 import { rawAsset } from "../rawAsset.ts";
 
 // Windows runs CreateProcess synchronously on the calling thread, and antivirus or a busy disk can
@@ -483,6 +484,7 @@ export const layerServer = Layer.unwrap(
     const platform = yield* HostProcess.Platform;
     if (platform === "win32") return layer;
     if (platform === "linux" && !(yield* Effect.promise(supportsEnvChdir))) return layer;
+    if (platform === "darwin") return MacosFullPathSpawner.layer;
     return NodeChildProcessSpawner.layer;
   }),
 ).pipe(Layer.provide(NodeServices.layer));
