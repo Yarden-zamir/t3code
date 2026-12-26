@@ -3,7 +3,6 @@ import { accountMenu } from "@t3tools/client-runtime/fork/accounts";
 import { useSyncExternalStore } from "react";
 
 import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
-import { alert } from "../../ui/uikit.ts";
 import type { ModelOption } from "./modelOptions.ts";
 
 const { subscribe, getSnapshot } = minuteTick;
@@ -21,17 +20,16 @@ export function useAccountMenu(
   return {
     label,
     value,
-    // The native menu has no second line, so an account names its state.
-    items: choices.map((choice) => ({
-      id: choice.id,
-      title: `${choice.label} (${choice.description})`,
-      on: choice.selected,
-    })),
-    onSelect: (id: string) => {
-      const choice = choices.find((candidate) => candidate.id === id)!;
-      // It cannot disable an item either, so a tap on one says why.
-      if (choice.disabled) alert(choice.label, choice.description);
-      else choice.onPress();
-    },
+    items: choices.map(({ id, disabled, ...choice }) => {
+      return {
+        id,
+        disabled,
+        title: choice.label,
+        subtitle: choice.description,
+        on: choice.selected,
+      };
+    }),
+    // The menu can still be open when an account is removed.
+    onSelect: (id: string) => choices.find((choice) => choice.id === id)?.onPress(),
   };
 }

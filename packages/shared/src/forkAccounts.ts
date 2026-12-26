@@ -163,16 +163,20 @@ export function accountStateIn(
   return isOff ? { kind: "off" } : accountState(provider, now, model);
 }
 
-const STARTS: ReadonlyArray<AccountState["kind"]> = ["ready", "full", "unknown-sign-in"];
-
 /**
  * Where a thread of a group starts: its first account that is on in the project, installed and
- * signed in, else `instanceId`. Only for a pick of the group and the first value of a new draft.
+ * signed in for certain. Else the first that may be signed in, else `instanceId`. Only for a pick
+ * of the group and the first value of a new draft.
  */
-export const groupStart = (place: GroupPlace, instanceId: ProviderInstanceId): ProviderInstanceId =>
-  accountGroupOf(place.settings, instanceId)?.instanceIds.find((id) =>
-    STARTS.includes(accountStateIn(place, id, 0).kind),
-  ) ?? instanceId;
+export function groupStart(place: GroupPlace, instanceId: ProviderInstanceId): ProviderInstanceId {
+  const states = (accountGroupOf(place.settings, instanceId)?.instanceIds ?? [])
+    .filter((id) => place.providers.some((provider) => provider.instanceId === id))
+    .map((id) => ({ id, kind: accountStateIn(place, id, 0).kind }));
+  const start =
+    states.find(({ kind }) => kind === "ready" || kind === "full") ??
+    states.find(({ kind }) => kind === "unknown-sign-in" || kind === "checking");
+  return start?.id ?? instanceId;
+}
 
 /** A remembered or default selection as a new draft takes it. */
 export function startSelection<

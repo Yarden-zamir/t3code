@@ -10,7 +10,7 @@ import { groupStart, startSelection } from "./forkAccounts.ts";
 const id = (value: string) => ProviderInstanceId.make(value);
 const claude = ProviderDriverKind.make("claudeAgent");
 const projectId = ProjectId.make("project");
-type State = "ready" | "full" | "signed out" | "off" | "off here" | "not installed";
+type State = "ready" | "full" | "unknown" | "signed out" | "off" | "off here" | "not installed";
 const account = (name: string, state: State) =>
   ({
     instanceId: id(name),
@@ -18,7 +18,10 @@ const account = (name: string, state: State) =>
     enabled: state !== "off",
     installed: state !== "not installed",
     status: "ready",
-    auth: { status: state === "signed out" ? "unauthenticated" : "authenticated" },
+    auth: {
+      status:
+        { "signed out": "unauthenticated", unknown: "unknown" }[state as string] ?? "authenticated",
+    },
     models: [],
     usageLimits: {
       checkedAt: "2026-01-01T12:00:00.000Z",
@@ -65,6 +68,8 @@ it.each<[string, ReturnType<typeof machine>, string, string]>([
   ["the next after one that is off here", machine({ a: "off here", b: "ready" }), "a", "b"],
   ["the next after a signed-out one", machine({ a: "signed out", b: "ready" }), "a", "b"],
   ["the next after one not installed", machine({ a: "not installed", b: "ready" }), "a", "b"],
+  ["one signed in for certain first", machine({ a: "unknown", b: "ready" }), "a", "b"],
+  ["one that may be signed in next", machine({ a: "signed out", b: "unknown" }), "a", "b"],
   ["itself while none is ready", machine({ a: "signed out", b: "off" }), "b", "b"],
   ["itself outside every group", machine({ a: "ready", b: "ready" }, ["a"]), "b", "b"],
   ["itself without any group", machine({ a: "ready", b: "ready" }, []), "b", "b"],

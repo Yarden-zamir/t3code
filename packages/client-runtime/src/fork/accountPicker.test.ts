@@ -72,7 +72,17 @@ it("lists a group once, under its name and the account in use", () => {
   // A thread on another account of the group keeps it when the group is picked again.
   expect(listed("second")).toEqual(["Claude: second", "OFFICE: office"]);
   const ungrouped = { ...place(), settings: DEFAULT_SERVER_SETTINGS };
-  expect(onePhoneListPerGroup(ungrouped, lists, id("second"))).toEqual(lists);
+  expect(onePhoneListPerGroup(ungrouped, lists, id("second"))).toBe(lists);
+});
+
+it("still lists a group whose saved account is off", () => {
+  const off = providers.map((provider) =>
+    provider.instanceId === "second" ? { ...provider, enabled: false } : provider,
+  );
+  // The entries of a web picker follow the project already, so the place names none.
+  const { settings } = place();
+  const listed = onePhoneListPerGroup({ settings, providers: off }, lists, id("second"));
+  expect(listed.map(({ providerKey }) => providerKey)).toEqual(["first", "office"]);
 });
 
 it("shows the state of each account, and a choice picks that provider instance", () => {

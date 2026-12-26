@@ -58,6 +58,7 @@ import { preferencesAtom, readPreferences } from "../../state/preferences.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import {
   defaultNewThreadModel,
+  newChatModel,
   defaultNewThreadRuntimeMode,
   newChatDraftAtom,
   rememberModelPick,
@@ -148,7 +149,7 @@ export function useThreadPicks(ref: ThreadRef | null) {
           defaultNewThreadModel(config, project, null),
         )
       : null) ??
-    (draftProjectId ? defaultNewThreadModel(config, project, lastModel) : null);
+    (ref && draftProjectId ? newChatModel(ref.threadId, config, project, lastModel) : null);
   const options = buildModelOptions(config, selection, projectId);
   const current = findModelOption(config, options, selection);
   return {
@@ -455,6 +456,8 @@ function OptionMenuRow(props: {
     readonly id: string;
     readonly title: string;
     readonly on: boolean;
+    readonly subtitle?: string;
+    readonly disabled?: boolean;
   }>;
   readonly onSelect: (id: string) => void;
 }) {
@@ -712,9 +715,8 @@ function ModelPickerContent() {
       (favorite) => `${favorite.provider}:${resolveModelFavoriteSlug(providers, favorite)}`,
     ),
   );
-  const projectId = draftTarget ? draftTarget.projectId : threadPicks.projectId;
   const allGroups = groupByProvider(allOptions);
-  const place = { settings: config?.settings, providers, projectId };
+  const place = { ...(draftTarget ?? threadPicks), settings: config?.settings, providers };
   const groups = onePhoneListPerGroup(place, allGroups, selection?.instanceId);
   const options = groups.flatMap(({ models }) => models);
   const validRailChoice =

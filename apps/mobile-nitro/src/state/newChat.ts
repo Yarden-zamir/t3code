@@ -67,6 +67,7 @@ import {
   startThreadOutbox,
   threadPendingMessageAtom,
 } from "./threadOutbox.ts";
+import { firstModel } from "./forkFirstModel.ts";
 import { composerSettingsAtom, environmentProjects, environmentThreadShells } from "./threads.ts";
 
 /**
@@ -410,6 +411,12 @@ export function defaultNewThreadModel(
   }).selection;
 }
 
+/** Fork: `defaultNewThreadModel` for a new chat, the same for its composer and its send. */
+export const newChatModel = (
+  threadId: ThreadId,
+  ...input: Parameters<typeof defaultNewThreadModel>
+) => firstModel(threadId, input[0], input[1], () => defaultNewThreadModel(...input));
+
 /** Keeps a pick's options for its model and, in a new chat, the pick for the next new chat. */
 export function rememberModelPick(threadId: ThreadId, pick: ModelSelection): void {
   void savePreferences({
@@ -471,7 +478,7 @@ export async function startNewChat(input: {
   );
   const lastModel = readPreferences().lastModelSelection;
   const modelSelection =
-    settings.modelSelection ?? defaultNewThreadModel(config, project, lastModel);
+    settings.modelSelection ?? newChatModel(draft.threadId, config, project, lastModel);
   if (modelSelection === null) {
     return { failure: mNow(msg("No model is available on this environment.")) };
   }

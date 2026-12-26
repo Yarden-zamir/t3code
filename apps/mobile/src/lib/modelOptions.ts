@@ -20,6 +20,7 @@ import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients"
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import { resolveUnstartedThreadModelSelection } from "@t3tools/client-runtime/state/unstarted-thread-model";
 import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThreads";
+import { accountGroupOf } from "@t3tools/shared/forkAccounts";
 
 /** The contracts `disallowedProviderMessage` English, as translatable sentences. */
 function disallowedProviderText(m: M, organization: string | undefined, label: string): string {
@@ -279,7 +280,9 @@ export function resolveSelectableModelSelection(
   return provider &&
     isProviderEnabledForProject(config, provider, projectId) &&
     provider.installed &&
-    provider.auth.status !== "unauthenticated"
+    // Fork: a chosen account of a group stays when it signs out, and the send says why it fails.
+    (provider.auth.status !== "unauthenticated" ||
+      accountGroupOf(config.settings, selection.instanceId) !== undefined)
     ? normalizeSelectionOptions(selection, driver, model?.capabilities)
     : null;
 }
@@ -295,7 +298,10 @@ export function resolveDefaultableModelSelection(
   }
   const provider = config.providers.find((candidate) => candidate.instanceId === usable.instanceId);
   const model = provider?.models.find((candidate) => candidate.slug === usable.model);
-  return provider?.driver !== "antigravity" && model?.isLegacy === true ? null : usable;
+  return provider?.driver !== "antigravity" &&
+    (model?.isLegacy === true || provider?.auth.status === "unauthenticated")
+    ? null
+    : usable;
 }
 
 export function resolveNewTaskModelSelection(input: {

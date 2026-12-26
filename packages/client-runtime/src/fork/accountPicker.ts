@@ -1,32 +1,44 @@
 /** Fork: a group of accounts as one entry of the model picker, the same on every client. */
-import type { InstanceRolloverGroup } from "@t3tools/contracts/forkInstanceRollover";
+import {
+  type InstanceRolloverGroup,
+  instanceRolloverGroups,
+} from "@t3tools/contracts/forkInstanceRollover";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
-  accountGroupOf,
+  accountStateIn,
   type GroupPlace,
   groupStart,
   startSelection,
 } from "@t3tools/shared/forkAccounts";
 import * as UsageLimits from "@t3tools/shared/usageLimits";
 
-/** One item for each group: that of the selected account, else that where a pick starts. */
-export const onePerGroup = <Item>(
+/** One item for each group: that of the selected account while it is on, else where a pick starts. */
+export function onePerGroup<Item>(
   place: GroupPlace,
   items: ReadonlyArray<Item>,
   selected: ReadonlyArray<ProviderInstanceId | undefined>,
   idOf: (item: Item) => string,
   named: (item: Item, group: InstanceRolloverGroup) => Item,
-): ReadonlyArray<Item> =>
-  items.flatMap((item) => {
-    const id = idOf(item) as ProviderInstanceId;
-    const group = accountGroupOf(place.settings, id);
-    if (group === undefined) return [item];
-    const isEntry = group.instanceIds.some((account) => selected.includes(account))
-      ? selected.includes(id)
-      : id === groupStart(place, group.instanceIds[0]!);
-    return isEntry ? [named(item, group)] : [];
+): ReadonlyArray<Item> {
+  if (!place.settings?.instanceRollover?.groups.length) return items;
+  const ids = new Set(items.map(idOf));
+  const shown = new Map<string, InstanceRolloverGroup | null>();
+  for (const group of instanceRolloverGroups(place.settings)) {
+    const { instanceIds } = group;
+    const on = instanceIds.filter(
+      (id) => ids.has(id) && accountStateIn(place, id, 0).kind !== "off",
+    );
+    const chosen = on.filter((id) => selected.includes(id));
+    const start = groupStart(place, on[0] ?? instanceIds[0]!);
+    const entries = chosen.length > 0 ? chosen : [on.includes(start) ? start : on[0]];
+    for (const id of instanceIds) shown.set(id, entries.includes(id) ? group : null);
+  }
+  return items.flatMap((item) => {
+    const group = shown.get(idOf(item));
+    return group === undefined ? [item] : group === null ? [] : [named(item, group)];
   });
+}
 
 export interface PhoneList<Model> {
   readonly providerKey: string;
