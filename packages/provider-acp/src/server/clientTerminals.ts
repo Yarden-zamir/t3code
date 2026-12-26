@@ -267,8 +267,13 @@ export const makeAcpClientTerminals = Effect.fn("makeAcpClientTerminals")(functi
           const sessionEnvironment = options.environmentForSession?.(request.sessionId);
           const environment = mergeEnvironments(isWindows, [
             Object.entries(inheritedEnvironment),
-            Object.entries(sessionEnvironment ?? threadCredentialEnvironment(undefined)),
+            Object.entries(sessionEnvironment ?? {}),
             (request.env ?? []).map((variable) => [variable.name, variable.value] as const),
+            // Fork: last, so a request cannot blank or replace the kitshn identity of its thread.
+            Object.entries({
+              ...threadCredentialEnvironment(undefined),
+              ...sessionEnvironment,
+            }).filter(([name]) => name.startsWith("KITSHN_ATTEST")),
           ]);
           // Agents that send shell source write bash; Node's shell on Windows is cmd.exe.
           const gitExecutable =

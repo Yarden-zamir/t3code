@@ -445,7 +445,7 @@ The server is the plugin `t3` of the kitshn 3 daemon (kitshn `docs/v3/architectu
 - **Agent tools:** none. Agents use the kitshn CLI in their shell: `kitshn state`, `kitshn run`, `kitshn op`, `kitshn publish` and `kitshn address`. The owner joins machines with `kitshn join`.
 - **Diagnostics:** kitshn gets redacted diagnostics. Each process shows only its program name, never its arguments. Secrets in error texts become `REDACTED`.
 - **Instance:** the daemon accepts the first live `t3` connection and refuses a second one. A dev server never registers, and `T3CODE_KITSHN=off` keeps a server off kitshn.
-- **No other identity:** an agent shell acts as its own thread, or the kitshn CLI refuses. When T3 cannot write the file, or the shell belongs to no single thread, `KITSHN_ATTEST_FILE` names a missing file, so the CLI never uses the `kitshn login` of the machine's user.
+- **No other identity:** an agent shell acts as its own thread, or the kitshn CLI refuses. When T3 cannot write the file, or the shell belongs to no single thread, `KITSHN_ATTEST_FILE` names a missing file, so the CLI never uses the `kitshn login` of the machine's user. T3 sets the identity, it does not lock it: an agent with a shell runs as the user of the machine and can change its own environment, so this prevents mistakes, not a hostile agent.
 - **Limits:**
   - While the server is stopped, the attestation files are not renewed, and agent calls get kitshn refusals after 1 hour.
   - Cursor and OpenCode 2 run the shells of all their threads in one process, so kitshn refuses there. Revisit when the Cursor SDK takes an environment for each local agent, or when the shell hook of OpenCode plugins gets the session as a documented field.

@@ -289,6 +289,7 @@ const setMcpSession = Effect.fn("setMcpSession")(function* (opts: {
     providerInstanceId: opts.instanceId,
     endpoint: opts.endpoint ?? "http://127.0.0.1:43123/mcp",
     authorizationHeader: opts.token ?? `Bearer ${opts.id}-token`,
+    kitshnAttestFile: `/kitshn-attest/${opts.id}`,
     browserToolsAvailable: opts.browserToolsAvailable ?? true,
     ...(opts.capabilities === undefined ? {} : { capabilities: opts.capabilities }),
     ...(opts.tools === undefined ? {} : { tools: opts.tools }),
@@ -4236,6 +4237,10 @@ describe("AcpAdapter", () => {
       assert.equal(
         acp.runtimeInputs[1]?.processEnvironment?.T3CODE_THREAD_ID,
         "thread-acp-rollback-session-target",
+      );
+      assert.match(
+        acp.runtimeInputs[1]?.processEnvironment?.KITSHN_ATTEST_FILE ?? "",
+        /^\/kitshn-attest\/.*target/,
       );
       const mcp = acp.runtimeInputs[1]?.mcpServers?.[0];
       assert.equal(

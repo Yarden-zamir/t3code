@@ -10,6 +10,8 @@ import * as Stream from "effect/Stream";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
+import { NO_KITSHN_IDENTITY_FILE } from "@t3tools/provider-core/server/forkThreadCredential";
+
 import {
   makeAcpClientTerminals,
   resolveEmbeddedTerminalContent,
@@ -62,27 +64,31 @@ describe("AcpClientTerminals", () => {
             : {
                 T3_ACP_MCP_AUTHORIZATION: sessionId === "session-a" ? "token-a" : "token-b",
                 T3CODE_THREAD_ID: sessionId,
+                KITSHN_ATTEST_FILE: `/attest/${sessionId}`,
               },
       });
       yield* Effect.addFinalizer(() => terminals.disposeAll);
       inheritedEnvironment.T3_TEST_INHERITED = "refreshed";
 
       for (const [sessionId, expected] of [
-        ["session-a", "token-a||session-a|refreshed|T3_TEST_OVERRIDE=request"],
-        ["session-b", "token-b||session-b|refreshed|T3_TEST_OVERRIDE=request"],
-        ["unknown", "|||refreshed|T3_TEST_OVERRIDE=inherited"],
+        ["session-a", "token-a||session-a|/attest/session-a|refreshed|T3_TEST_OVERRIDE=request"],
+        ["session-b", "token-b||session-b|/attest/session-b|refreshed|T3_TEST_OVERRIDE=request"],
+        ["unknown", `|||${NO_KITSHN_IDENTITY_FILE}|refreshed|T3_TEST_OVERRIDE=inherited`],
       ] as const) {
         const created = yield* terminals.create({
           sessionId,
           command: process.execPath,
           args: [
             "-e",
-            "const env = process.env; process.stdout.write([env.T3_ACP_MCP_AUTHORIZATION ?? '', env.t3_Acp_Mcp_Endpoint ?? '', env.T3CODE_THREAD_ID ?? '', env.T3_TEST_INHERITED, ...Object.keys(env).filter((name) => name.toUpperCase() === 'T3_TEST_OVERRIDE').map((name) => name + '=' + env[name])].join('|'))",
+            "const env = process.env; process.stdout.write([env.T3_ACP_MCP_AUTHORIZATION ?? '', env.t3_Acp_Mcp_Endpoint ?? '', env.T3CODE_THREAD_ID ?? '', (env.KITSHN_ATTEST ?? '-') + env.KITSHN_ATTEST_FILE, env.T3_TEST_INHERITED, ...Object.keys(env).filter((name) => name.toUpperCase() === 'T3_TEST_OVERRIDE').map((name) => name + '=' + env[name])].join('|'))",
           ],
           ...(sessionId === "unknown"
-            ? {}
+            ? { env: [{ name: "KITSHN_ATTEST_FILE", value: "" }] }
             : {
                 env: [
+                  // Fork: a request never takes the identity of the thread away or changes it.
+                  { name: "KITSHN_ATTEST", value: "other-thread" },
+                  { name: "Kitshn_Attest_File", value: "/attest/other" },
                   { name: "T3_TEST_OVERRIDE", value: "first" },
                   { name: "t3_Test_Override", value: "second" },
                   { name: "T3_TEST_OVERRIDE", value: "request" },

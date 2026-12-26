@@ -1,6 +1,5 @@
-// oxlint-disable effecttsgo/node-builtin-import -- the guard reads the adapter sources of this checkout.
+// oxlint-disable effecttsgo/node-builtin-import -- checks the real file system for the path that must not exist.
 import * as NodeFS from "node:fs";
-import * as NodePath from "node:path";
 
 import { assert, it } from "@effect/vitest";
 
@@ -45,22 +44,4 @@ it("gives a shell without a thread a file that cannot exist, never an inherited 
     T3_ACP_MCP_AUTHORIZATION: "Bearer thread-a",
     ...refused,
   });
-});
-
-// A shell that is told to use kitshn must hold its thread's identity, or kitshn refuses each call.
-it("gives the kitshn line only where the same adapter gives the thread credential", () => {
-  const root = NodePath.resolve(import.meta.dirname, "../../../..");
-  const adapters = NodeFS.globSync(
-    ["packages/provider-*/src/server/**/*.ts", "apps/server/src/orchestration-v2/Adapters/*.ts"],
-    { cwd: root },
-  ).filter((file) => !/\.(test|testkit)\.ts$/.test(file));
-  const source = (file: string) => NodeFS.readFileSync(NodePath.join(root, file), "utf8");
-  const withLine = adapters.filter((file) => /\bkitshn: .*\.kitshn\b/.test(source(file)));
-  assert.isAtLeast(withLine.length, 6);
-  assert.deepStrictEqual(
-    withLine.filter(
-      (file) => !/\b(withThreadCredential|threadCredentialEnvironment)\(/.test(source(file)),
-    ),
-    [],
-  );
 });

@@ -80,6 +80,7 @@ import {
 import { readLoginShellVariables } from "../os-jank.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as KitshnConnection from "../fork/kitshn/KitshnConnection.ts";
+import { withKitshnFlag } from "../fork/kitshn/kitshnTurnFlag.ts";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import * as AgentPullRequestEnds from "./AgentPullRequestEnds.ts";
@@ -642,10 +643,6 @@ export const layerWithOptions = (
             Effect.map((settings) => settings.agentFeedback.mode),
             Effect.orElseSucceed(() => "off" as const),
           );
-      // Fork: read per turn, so a daemon that registers or stops counts from the next turn.
-      const kitshnRegistered = Option.isNone(kitshnConnection)
-        ? Effect.succeed(false)
-        : kitshnConnection.value.current.pipe(Effect.map((live) => live !== null));
       const mcpProjectFor = (settings: ServerSettingsValue, thread: OrchestrationV2AppThread) => ({
         id: thread.projectId,
         servers: new Set(
@@ -3353,10 +3350,8 @@ export const layerWithOptions = (
           startTurn: (input) =>
             busyTurn(input, () =>
               prepareTextCache(input.message.attachments).pipe(
-                Effect.andThen(Effect.all([agentFeedbackMode, kitshnRegistered])),
-                Effect.flatMap(([agentFeedback, kitshn]) =>
-                  runtime.startTurn({ ...input, agentFeedback, kitshn }),
-                ),
+                Effect.andThen(agentFeedbackMode),
+                Effect.flatMap((agentFeedback) => runtime.startTurn({ ...input, agentFeedback })),
                 turnMetrics("send", input.modelSelection.model),
               ),
             ),
@@ -4302,12 +4297,13 @@ export const layerWithOptions = (
               );
               const preparingCompactions = yield* Ref.make(0);
               const readyCompactions = yield* Ref.make<ReadonlySet<string>>(new Set());
-              const exposedRuntime = decorateRuntime(
+              const decorated = decorateRuntime(
                 runtime,
                 eventSubscribers,
                 preparingCompactions,
                 readyCompactions,
               );
+              const exposedRuntime = withKitshnFlag(decorated, kitshnConnection);
               const shared =
                 runtime.providerSession.capabilities.sessions
                   .supportsMultipleProviderThreadsPerSession;

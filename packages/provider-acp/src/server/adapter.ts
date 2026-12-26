@@ -2833,7 +2833,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             : readMcpContext(threadId, sessionCwd, workspaceEnvironment).pipe(
                 Effect.map((context): AcpMcpContext => ({
                   ...context,
-                  processEnvironment: { ...context.processEnvironment, ...workspaceEnvironment },
+                  processEnvironment: { ...workspaceEnvironment, ...context.processEnvironment },
                 })),
               );
         const readSessionTerminalEnvironment = (threadId: ThreadId | null) =>
@@ -2843,7 +2843,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 Effect.map((environment) =>
                   environment === undefined
                     ? undefined
-                    : { ...environment, ...workspaceEnvironment },
+                    : { ...workspaceEnvironment, ...environment },
                 ),
               );
         const sessionScope = yield* Effect.scope;
