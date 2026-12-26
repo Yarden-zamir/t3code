@@ -1,4 +1,5 @@
 import type { ClientSettings } from "@t3tools/contracts/settings";
+import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -29,6 +30,8 @@ import {
 import { focusLevelOf } from "./focusLevels";
 import { registerFocusLevelCommands } from "./useFocusLevelShortcuts";
 
+const selectRequiresModifier = (settings: ClientSettings) =>
+  composerRequiresModifier(settings.sendShortcut, "");
 const selectFocusLevels = (settings: ClientSettings) => settings.keyboardFocusLevels;
 
 /**
@@ -42,6 +45,7 @@ export function KeyboardCheatSheet() {
   const [query, setQuery] = useState("");
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const focusLevels = useClientSettings(selectFocusLevels);
+  const requiresModifier = useClientSettings(selectRequiresModifier);
   const navigate = useNavigate();
 
   useEffect(
@@ -61,7 +65,13 @@ export function KeyboardCheatSheet() {
 
   if (!open) return null;
   const areas = filterCheatSheet(
-    buildCheatSheet({ keybindings, platform: navigator.platform, isDesktop: isElectron, here }),
+    buildCheatSheet({
+      keybindings,
+      platform: navigator.platform,
+      isDesktop: isElectron,
+      here,
+      composerRequiresModifier: requiresModifier,
+    }),
     query,
   );
 
