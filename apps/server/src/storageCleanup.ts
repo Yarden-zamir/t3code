@@ -453,7 +453,6 @@ const make = Effect.gen(function* () {
   }).pipe(Effect.provide(ForkWorktreeArtifacts.layerDefault));
   const cleanWorktreeBranches = yield* ForkWorktreeBranches.makeSweep;
   const retention = yield* ForkToolOutputRetention.makeRetention;
-  const pruneToolOutputs = retention.sweep;
 
   // Most stored worktree paths are long gone, and off Windows realPath lstats every ancestor
   // before it fails, so one lookup settles those first. Untraced: it runs for every thread.
@@ -2777,6 +2776,7 @@ const make = Effect.gen(function* () {
               seen.add(parent.id);
               child = parent;
               if (parent.branch === null || parent.branch === thread.branch) continue;
+              if (Object.is(parent.branch, branch)) continue; // Its lookup returns no merged one.
               const pullRequest = yield* gitManager.branchPullRequest(
                 { cwd: worktreePath, branch: parent.branch },
                 { refresh: true, retryFailure: trigger === "manual", includeHeadRepository: true },
@@ -3348,7 +3348,7 @@ const make = Effect.gen(function* () {
     sweptDeletions = deletionsAtStart;
     yield* cleanWorktreeArtifacts(serverSettings, now, entries);
     yield* cleanWorktreeBranches(serverSettings, entries);
-    const toolOutputs = yield* pruneToolOutputs(serverSettings, now, {
+    const toolOutputs = yield* retention.sweep(serverSettings, now, {
       betweenPages: yield* ForkToolOutputRetention.dutyCycle(trigger === "manual" ? 1 : 9),
       withSettings: settingsService.withSettingsSnapshot,
       rescan: trigger === "manual",
