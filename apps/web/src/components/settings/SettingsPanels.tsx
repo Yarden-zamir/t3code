@@ -2313,7 +2313,7 @@ export function ThreadsSettingsPanel() {
             />
           }
         />
-        <Fork.ForkSettingsSlot place="threads-usage-limits" />
+        <Fork.AccountsLinkRow />
       </SettingsSection>
 
       {hasServerTargets ? (

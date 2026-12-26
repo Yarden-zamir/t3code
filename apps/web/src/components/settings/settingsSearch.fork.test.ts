@@ -3,10 +3,16 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   filterAvailableSettingsSearchItems,
   getSettingsSearchTargetScope,
+  movedSettingsPath,
   searchSettings,
 } from "./settingsSearch";
 
 describe("searchSettings", () => {
+  it("leads an old link to the account switch to its new page", () => {
+    expect(movedSettingsPath("/settings/threads", "instance-rollover")).toBe("/settings/accounts");
+    expect(movedSettingsPath("/settings/threads", "text-generation")).toBeNull();
+  });
+
   it.each(["kitshn", "machine map", "join"])("finds the kitshn settings for %s", (query) => {
     expect(searchSettings(query)).toContainEqual(
       expect.objectContaining({ id: "machine-map", to: "/settings/machines" }),

@@ -12,9 +12,9 @@ import type {
   OrchestrationV2Run,
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
-import { isProviderAvailable, type ServerProvider } from "@t3tools/contracts/server";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { hasRoom } from "@t3tools/shared/forkAccounts";
 import { latestRootProviderFailure, runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
-import { exhaustedUsageWindow } from "@t3tools/shared/usageLimits";
 import * as DateTime from "effect/DateTime";
 
 /**
@@ -104,23 +104,6 @@ export function watchedUntil(
     if (!isSwitch(run) && run.usageLimitContinuationOfRunId === undefined) break;
   }
   return first + UNKNOWN_RESET_WATCH_MS;
-}
-
-/** Whether `provider` can run `model` now, by its own report. */
-function hasRoom(provider: ServerProvider | undefined, model: string, now: number): boolean {
-  return (
-    provider !== undefined &&
-    provider.enabled &&
-    provider.installed &&
-    isProviderAvailable(provider) &&
-    provider.auth.status === "authenticated" &&
-    provider.models.some(
-      (entry) =>
-        entry.unavailableReason === undefined &&
-        (entry.slug === model || entry.aliases?.includes(model) === true),
-    ) &&
-    exhaustedUsageWindow(provider, now, model) === undefined
-  );
 }
 
 /**

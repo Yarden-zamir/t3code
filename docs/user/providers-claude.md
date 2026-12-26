@@ -13,16 +13,11 @@ Click **Set up** next to Claude Code on the Welcome page, or open Claude Code in
 
 ## Multiple accounts and presets
 
-Isolate separate Claude accounts or router presets with distinct `CLAUDE_CONFIG_DIR` directories:
+To add another Claude account, open **Settings → Accounts** and select **Add account**. T3 Code makes a folder for it, shares your conversations, settings and skills with it, and starts the sign-in. It also takes over a folder that you already use, such as `~/.claude_personal`, with its sign-in. On mobile, the accounts are at the top of **Settings → Providers**.
 
-```bash
-mkdir -p ~/.claude_personal
-CLAUDE_CONFIG_DIR=~/.claude_personal claude auth login
-```
+For a router preset, or an account that shares nothing, use a separate `CLAUDE_CONFIG_DIR`: add a Claude instance with **Add provider** in **Settings → Providers** and point **Config folder** to its own folder (leave empty for the default directory). Always use `CLAUDE_CONFIG_DIR` rather than `HOME` so system keychain paths stay intact.
 
-Add a second Claude instance with **Add provider** in **Settings → Providers**, pointing **Config folder** to `~/.claude_personal` (leave empty for the default directory). Always use `CLAUDE_CONFIG_DIR` rather than `HOME` so system keychain paths stay intact.
-
-- Existing threads can only switch between Claude instances sharing the same config directory, or the same `projects` folder in it (for example through a link).
+- Existing threads can only switch between Claude instances sharing the same config directory, or the same `projects` folder in it. **Add account** shares that folder.
 - Put API keys and endpoint overrides in **Environment variables** (not **Launch arguments**).
 - Paths in `--settings` and `--append-system-prompt-file` expand `~` to the server's home directory; other relative paths resolve from the thread's workspace.
 
