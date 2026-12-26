@@ -2,7 +2,7 @@
 # Builds the signed Mac app of one release into release-publish/. It uploads nothing.
 # kitshn runs it on a Mac of the owner (kitshn.recipe.ts), and .github/workflows/fork-release-mac.yml
 # runs it on a GitHub runner. See docs/fork/operations.md "Mac app".
-# Usage, in a clean checkout of the commit: scripts/fork-mac-build.sh <commit sha> <release tag>
+# Usage, in a clean checkout of the commit: scripts/fork-release-mac.sh <commit sha> <release tag>
 # Env: CSC_LINK, CSC_KEY_PASSWORD.
 # Exit 75: not on this Mac, so the next Mac or GitHub builds it. A failed build also ends with 75,
 # because a Mac of the owner can fail for reasons of its own. The GitHub runner decides then.
@@ -10,7 +10,7 @@
 set -euo pipefail
 
 sha="${1:?commit sha}" tag="${2:?release tag}"
-if [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+-nightly\.[0-9]{8}\.[0-9]+)$ ]]; then
+if [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+-nightly\.[0-9]{8}\.[1-9][0-9]*0000)$ ]]; then
   version="${BASH_REMATCH[1]}"
 elif [[ "$tag" =~ ^mac-test-([1-9][0-9]*)(-github)?$ ]]; then
   # A test build is older than every release, so no app updates to it.
@@ -29,11 +29,14 @@ fi
 # The kitshn service of a Mac starts with the bare system PATH.
 export PATH="$PATH:/opt/homebrew/bin"
 
-unfit() {
-  echo "Not on this Mac: $1." >&2
+give_back() {
   # kitshn shows this file as the reason.
   [[ -z "${KITSHN_WHY:-}" ]] || echo "$1" >"$KITSHN_WHY"
   exit 75
+}
+unfit() {
+  echo "Not on this Mac: $1." >&2
+  give_back "$1"
 }
 # This test tag proves the fallback: no Mac of the owner takes it. Only kitshn sets KITSHN_TAG.
 [[ -z "${KITSHN_TAG:-}" || "$tag" != *-github ]] || unfit "the tag asks for GitHub"
@@ -89,7 +92,7 @@ step() {
   if ! "$@" >"$work/step.log" 2>&1 </dev/null; then
     echo "::error::Failed: $name. The log has its last lines." >&2
     tail -n 60 "$work/step.log" | sed "s|$HOME|~|g" >&2
-    exit 75
+    give_back "the build failed: $name"
   fi
   echo "$name: $((SECONDS - start))s"
 }
