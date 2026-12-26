@@ -32,7 +32,7 @@ export PATH="$PATH:/opt/homebrew/bin"
 unfit() {
   echo "Not on this Mac: $1." >&2
   # kitshn shows this file as the reason.
-  [[ -z "${KITSHN_WHY:-}" ]] || echo "$1" >"$KITSHN_WHY"
+  [[ -z "${KITSHN_WHY:-}" ]] || echo "$1" >"$KITSHN_WHY" || :
   exit 75
 }
 # This test tag proves the fallback: no Mac of the owner takes it. Only kitshn sets KITSHN_TAG.
