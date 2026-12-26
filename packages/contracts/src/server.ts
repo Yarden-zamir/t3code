@@ -105,6 +105,8 @@ export const ServerProviderModel = Schema.Struct({
   isLegacy: Schema.optional(Schema.Boolean),
   /** Fork: why the model cannot run on this server, such as a custom shell without its executable. */
   unavailableReason: Schema.optionalKey(TrimmedNonEmptyString),
+  /** What the provider wants users to know before they pick this model, in plain text. */
+  notice: Schema.optional(TrimmedNonEmptyString),
   // False when the provider can run this model in sessions but not for
   // application text generation. Absent means supported.
   supportsTextGeneration: Schema.optional(Schema.Boolean),
