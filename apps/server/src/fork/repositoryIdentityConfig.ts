@@ -92,14 +92,15 @@ export const watchInclude = <M extends Miss>(
 
 /**
  * How long an answer may live, at most `period`. Each key has its own turn in every period, so
- * entries that one sweep filled together do not expire together again.
+ * entries that one sweep filled together do not expire together again. After every cold fill, such
+ * as a server start or a long sleep of the computer, the way to that turn costs extra reads.
  */
 export const makeTurns = (period: Duration.Duration) =>
   Effect.map(Clock.Clock, (clock) => (key: unknown) => {
     const length = Duration.toMillis(period);
     const untilTurn =
       length - ((clock.currentTimeMillisUnsafe() + Math.abs(Hash.hash(key))) % length);
-    // A turn that comes too soon would read a new answer again at once.
+    // A turn that comes too soon would read a new answer again at once, so it waits longer.
     return Duration.millis(untilTurn < length / 3 ? untilTurn + length / 3 : untilTurn);
   });
 

@@ -88,6 +88,9 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
         }
 
         expect(reads.size).toBe(2 * folders.length);
+        // Apart, a nested checkout that lost its `.git` would show its folder with the outer remote.
+        for (const folder of folders)
+          expect(reads.get(`root ${folder}`)).toEqual(reads.get(`remotes ${folder}`));
         const perMinute = new Map<number, number>();
         for (const minutes of reads.values()) {
           const gaps = minutes.slice(1).map((at, index) => at - (minutes[index] ?? 0));

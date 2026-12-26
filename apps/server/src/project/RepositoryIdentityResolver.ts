@@ -505,7 +505,7 @@ export const make = Effect.fn("RepositoryIdentityResolver.make")(function* (
       onSuccess: (value) =>
         value === null || (value instanceof Unresolved && value.stamp === undefined)
           ? DEFAULT_NEGATIVE_CACHE_TTL
-          : positiveTimeToLive(key),
+          : positiveTimeToLive(value instanceof RepositoryIdentityCacheKey ? value : key),
       onFailure: () => Duration.zero,
     });
 
