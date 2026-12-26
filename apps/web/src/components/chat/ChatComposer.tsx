@@ -128,7 +128,6 @@ import {
   type ComposerTrigger,
   type ComposerSubmissionIntent,
   collapseExpandedComposerCursor,
-  composerSubmissionIntentForCommand,
   composerSubmissionIntentForKey,
   sendAndNextChordMeanings,
   composerStateAtPromptEnd,
@@ -140,7 +139,7 @@ import {
   extendReplacementRangeForTrailingSpace,
   replaceTextRange,
 } from "../../composer-logic";
-import { advanceFromEmptyComposer } from "./emptyComposerAdvance";
+import { advanceFromEmptyComposer, submitComposerCommand } from "./emptyComposerAdvance";
 import { DEFAULT_COMPOSER_PLACEHOLDER } from "../../composerPlaceholder";
 import { deriveComposerSendState, getAntigravitySendBlockReason } from "../ChatView.logic";
 import { threadHasStarted } from "../../lib/chatThreadActions";
@@ -487,7 +486,7 @@ export interface ChatComposerHandle {
   compactContext: () => void;
   canCompactContext: () => boolean;
   /** Sends as a `composer.send*` command does from its key; false when it does not apply now. */
-  submitCommand: (command: KeybindingCommand) => boolean;
+  submitCommand: (command: KeybindingCommand, key?: KeyboardEvent) => boolean;
   /** Whether the composer shows the "Compact before send" toggle. */
   isCompactBeforeSendShown: () => boolean;
   toggleCompactBeforeSend: () => void;
@@ -3041,7 +3040,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       readonly staysInThread?: boolean;
     },
   ) => {
-    if (advanceFromEmptyComposer(submissionIntent, getShortcutContext, routeThreadRef, m))
+    if (advanceFromEmptyComposer(submissionIntent, getShortcutContext, routeThreadRef, m, options))
       return true;
     const sendIntent = options?.staysInThread ? "foreground" : submissionIntent;
     if (voiceInputActive && !options?.afterDictation) {
@@ -3244,11 +3243,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   });
   const handleSubmitMessage = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
-    const running = phase === "running" || phase === "connecting";
     submitComposer(
       event,
       resolveComposerDispatchMode({
-        running,
+        running: phase === "running" || phase === "connecting",
         alternateModifier: false,
         activeTurnDefault: followUpBehavior,
         canSteer,
@@ -3256,26 +3254,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     );
   };
   const handleSubmitMessageStable = useStableCallback(handleSubmitMessage);
-  const submitCommandStable = useStableCallback((command: KeybindingCommand) => {
-    const running = phase === "running" || phase === "connecting";
-    const intent = composerSubmissionIntentForCommand(command, {
+  const submitCommandStable = useStableCallback((command: KeybindingCommand, key?: KeyboardEvent) =>
+    submitComposerCommand({
+      command,
       isDraftThread: routeKind === "draft",
-      isRunning: running,
-    });
-    if (intent === null) return false;
-    submitComposer(
-      undefined,
-      resolveComposerDispatchMode({
-        running,
-        alternateModifier: intent === "alternate",
-        activeTurnDefault: followUpBehavior,
-        canSteer,
-      }),
-      intent,
-      { fromShortcut: true },
-    );
-    return true;
-  });
+      phase,
+      canSteer,
+      followUpBehavior,
+      sharesSendNow: () => key !== undefined && readSendAndNextChord(key).sendsQueuedMessage,
+      getShortcutContext,
+      submit: submitComposer,
+    }),
+  );
   const submitCitationAndSend = () => {
     return submitComposer(
       undefined,

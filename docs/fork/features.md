@@ -682,7 +682,7 @@ With an empty composer, `composer.sendAndNextThread` sends nothing and opens the
 
 - **Setting:** none, it is part of the two commands. The default key of `composer.sendAndNextThread` applies only in an idle thread. For a working thread, give your rule `(!turnRunning || composerEmpty)`.
 - **Works on:** web, desktop. The mobile apps do not have these commands.
-- **Limits:** a pending approval keeps you in the thread. A question, an attachment, an edit of a queued message or dictation counts as content. In a stopped thread, a key for these commands goes on and does not resume the thread. When sending needs `mod+Enter`, `mod+Shift+Enter` in an empty composer of an idle thread also goes on and does not send a queued message; use `Ctrl+Enter` or the button on the message.
+- **Limits:** a pending approval keeps you in the thread. A question, an attachment, an edit of a queued message or dictation counts as content. In a stopped thread, a key for these commands goes on and does not resume the thread. The key does nothing until the thread has loaded, and a thread that fails to load keeps you there; use the sidebar or a thread key. A key that is also Send now, such as `Ctrl+Enter` on Windows and Linux, sends a queued message.
 
 ### Clear the project from the new thread heading
 

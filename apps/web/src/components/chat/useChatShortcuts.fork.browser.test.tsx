@@ -59,5 +59,5 @@ it("sends from a send key only in the composer editor, not in another field", as
   expect(submitCommand).not.toHaveBeenCalled();
   await userEvent.click(screen.getByLabelText("Composer"));
   await userEvent.keyboard("{Control>}y{/Control}");
-  expect(submitCommand).toHaveBeenCalledWith("composer.sendBackground");
+  expect(submitCommand).toHaveBeenCalledWith("composer.sendBackground", expect.any(KeyboardEvent));
 });
