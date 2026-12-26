@@ -732,12 +732,12 @@ effectIt.layer(NodeServices.layer)("resolveSpawnCommand", (it) => {
       readonly platform?: NodeJS.Platform;
       readonly gitOnPath: string;
       readonly xcrunGit: string | undefined;
-      readonly path?: string;
+      readonly env?: NodeJS.ProcessEnv;
     }) => {
       const files = new Set([options.gitOnPath, ...(options.xcrunGit ? [options.xcrunGit] : [])]);
       const host = { xcrunGit: options.xcrunGit, xcrunCalls: 0 };
       const resolve = resolveSpawnCommand("git", ["status"], {
-        env: { PATH: options.path ?? "/fake/bin" },
+        env: options.env ?? { PATH: "/fake/bin" },
       }).pipe(
         Effect.map((resolved) => resolved.command),
         Effect.provideService(HostProcess.Platform, options.platform ?? "darwin"),
@@ -769,9 +769,16 @@ effectIt.layer(NodeServices.layer)("resolveSpawnCommand", (it) => {
         expect(yield* homebrew.resolve).toBe("/opt/homebrew/bin/git");
         expect(homebrew.host.xcrunCalls).toBe(0);
 
-        // Joining the path drops `link/..`, which can be another folder than the kernel opens.
-        const dotted = setup({ gitOnPath: "/bin/git", xcrunGit: undefined, path: "/link/../bin" });
-        expect(yield* dotted.resolve).toBe("git");
+        // Only the child can resolve these: from its cwd, through a link, or without `PATH`.
+        for (const env of [
+          { PATH: "bin:/usr/bin" },
+          { PATH: "/link/../bin:/opt/homebrew/bin" },
+          { Path: "/opt/homebrew/bin" },
+        ]) {
+          for (const gitOnPath of ["/usr/bin/git", "/opt/homebrew/bin/git"]) {
+            expect(yield* setup({ gitOnPath, xcrunGit: XCODE_GIT, env }).resolve).toBe("git");
+          }
+        }
 
         const linux = setup({ platform: "linux", gitOnPath: "/usr/bin/git", xcrunGit: XCODE_GIT });
         expect(yield* linux.resolve).toBe("git");
