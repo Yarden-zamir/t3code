@@ -445,6 +445,16 @@ export function resolveShortcutForComposerModifier(
   composerRequiresModifier: boolean,
 ): KeybindingShortcut {
   const { shortcut } = binding;
+  // Fork: a send bound to plain Enter follows the send key, so Enter alone stays a new line.
+  if (
+    composerRequiresModifier &&
+    binding.command.startsWith("composer.send") &&
+    shortcut.key === "enter" &&
+    !(shortcut.modKey || shortcut.metaKey || shortcut.ctrlKey) &&
+    !(shortcut.altKey || shortcut.shiftKey)
+  ) {
+    return { ...shortcut, modKey: true };
+  }
   // Resolve persisted Mod+Enter against send preference without rewriting saved shortcuts.
   if (
     composerRequiresModifier &&

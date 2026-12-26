@@ -4,6 +4,7 @@ import type { BranchToolbarHandle } from "../BranchToolbar";
 import { COMPOSER_EDITOR_SELECTOR } from "../focusLevels/focusLevels";
 import { closeOpenPopups } from "../ui/open-popups";
 import type { ChatComposerHandle } from "./ChatComposer";
+import { isPlainEnter } from "./plainEnter";
 import type { ChatShortcutCommands, ChatShortcutHandler } from "./useChatShortcuts";
 
 const COMPOSER_SHORTCUT_KEYS = [
@@ -35,14 +36,11 @@ const openControl =
     if (!event.repeat) composerRef.current?.openControl(control);
   };
 
-/**
- * A `composer.send*` command, from its key or a click on its row. A key the composer does not
- * take now (an IME composition, a send that does not apply) goes on to the editor.
- */
+/** A `composer.send*` command, from its key or a row click. A key it does not take goes on to the editor. */
 const submit =
   (composerRef: ComposerHandleRef, command: Parameters<ChatComposerHandle["submitCommand"]>[0]) =>
   ({ event }: { readonly event: KeyboardEvent }) => {
-    if (event.isComposing || event.keyCode === 229) return false;
+    if (event.isComposing || event.keyCode === 229 || isPlainEnter(event)) return false;
     // A key outside the editor, such as in a rename field, does not send. A synthetic run has no target.
     if (
       event.target !== null &&
