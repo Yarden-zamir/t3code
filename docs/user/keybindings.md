@@ -11,7 +11,7 @@ its tooltip or next to it. A menu item without a shortcut shows a faint dash. Ri
 control, or press Shift+F10 or the context menu key on it, and choose **Keybindings…**. A menu
 stays open behind it. This also works on an item that is disabled now, and on rows of the
 keyboard cheat sheet. The page opens with that action filtered and a new binding for it ready to
-record.
+record. If you bind plain `Enter` to a send action, it still picks an item in an open menu and adds a line in a code block. When **Send shortcut** requires `mod+Enter`, that action runs on `mod+Enter`.
 
 To free a default shortcut, choose **Unassign** from its row menu (**Reset to default** restores it).
 

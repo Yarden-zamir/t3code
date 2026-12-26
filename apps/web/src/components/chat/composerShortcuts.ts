@@ -36,8 +36,8 @@ const openControl =
   };
 
 /**
- * A `composer.send*` command, from its key or a click on its row. A key the composer does not
- * take now (an IME composition, a send that does not apply) goes on to the editor.
+ * A `composer.send*` command, from its key or a click on its row. A send that does not apply goes
+ * on to the editor, and so does Enter: a menu, a code block or a software keyboard can need it.
  */
 const submit =
   (composerRef: ComposerHandleRef, command: Parameters<ChatComposerHandle["submitCommand"]>[0]) =>
@@ -50,7 +50,7 @@ const submit =
     )
       return false;
     if (event.repeat) return;
-    if (composerRef.current?.submitCommand(command) !== true) return false;
+    if (event.key === "Enter" || !composerRef.current?.submitCommand(command)) return false;
   };
 
 /** Chords that open or step the composer's controls and its branch toolbar. Held keys do not repeat them. */

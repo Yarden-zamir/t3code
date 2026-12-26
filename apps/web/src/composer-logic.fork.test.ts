@@ -76,4 +76,29 @@ describe("composerSubmissionIntentForKey", () => {
     expect(composerSubmissionIntentForKey({ ...input, event })).toBe("nextUnread");
     expect(composerSubmissionIntentForKey({ ...input, isDraftThread: true, event })).toBe(null);
   });
+
+  it.each([
+    ["enter", "one line", false, "next"],
+    ["enter", "one line", true, "foreground"],
+    ["mod-enter", "one line", false, null],
+    ["mod-enter", "one line", true, "next"],
+    ["mod-enter-multiline", "two\nlines", false, null],
+  ] as const)(
+    "with plain Enter bound to send and next, %s and %j (Ctrl: %s) gives %s",
+    (sendShortcut, prompt, ctrlKey, expected) => {
+      const keybindings = mergeWithDefaultKeybindings(
+        compileResolvedKeybindingsConfig([
+          {
+            key: "enter",
+            command: "composer.sendAndNextThread",
+            when: "composerFocus && !draftThreadRoute && !turnRunning",
+          },
+        ]),
+      );
+      const event = { ...enter, ctrlKey };
+      expect(
+        composerSubmissionIntentForKey({ ...input, keybindings, sendShortcut, prompt, event }),
+      ).toBe(expected);
+    },
+  );
 });

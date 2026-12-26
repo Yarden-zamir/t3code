@@ -284,8 +284,8 @@ export function composerCommandKeyHandler(input: {
     if (
       menuIsActive &&
       !event.shiftKey &&
-      (submissionIntent === null ||
-        (submissionIntent === "foreground" && !event.metaKey && !event.ctrlKey))
+      // Whatever plain Enter is bound to, it picks the item.
+      (submissionIntent === null || !(event.metaKey || event.ctrlKey || event.altKey))
     ) {
       const currentItems = composerMenuItemsRef.current;
       const selectedItem = activeComposerMenuItemRef.current ?? currentItems[0];

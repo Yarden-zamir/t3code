@@ -288,8 +288,14 @@ export function buildCheatSheet(input: {
   readonly platform: string;
   readonly isDesktop: boolean;
   readonly here: CheatSheetAreaId | null;
+  /** The "Send shortcut" setting moves the send keys. */
+  readonly composerRequiresModifier: boolean;
 }): CheatSheetArea[] {
-  const base = { isDesktop: input.isDesktop, isWeb: !input.isDesktop };
+  const base = {
+    isDesktop: input.isDesktop,
+    isWeb: !input.isDesktop,
+    composerRequiresModifier: input.composerRequiresModifier,
+  };
   const areas = AREAS.map((area) => {
     const rows: CheatSheetRow[] = [];
     for (const command of STATIC_KEYBINDING_COMMANDS) {
