@@ -37,9 +37,8 @@ it("reports the running Nightly app, not the custom frontend's Stable build vers
   const { AboutSettingsPanel } = await import("./SettingsPanels");
   await using screen = await render(<AboutSettingsPanel />);
 
-  await expect
-    .element(screen.getByRole("combobox", { name: "Update track" }))
-    .toHaveTextContent("Nightly");
-  expect.soft(screen.container.textContent).toContain(upToDateNightly.currentVersion);
+  // Fork: one release track, so the panel shows the running version without a track switch.
+  await expect.element(screen.getByText(upToDateNightly.currentVersion)).toBeVisible();
+  expect.soft(screen.getByRole("combobox", { name: "Update track" }).query()).toBeNull();
   expect.soft(screen.container.textContent).not.toContain("still runs Stable");
 });

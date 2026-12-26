@@ -3853,6 +3853,37 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
             ...key,
             watching: false,
           });
+          // The wake stays queued so a resumed watch still tells its news, and drops at its turn.
+          assert.lengthOf(yield* queuedWakes, 1);
+          const eventSink = yield* EventSink.EventSinkV2;
+          const busy = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!;
+          const beforeEnd = yield* eventSink.latestSequence({ threadId });
+          const now = yield* DateTime.now;
+          yield* eventSink.commitCommand({
+            commandId: CommandId.make(`${threadId}-busy-end`),
+            threadId,
+            commandType: "provider-runtime.reconcile",
+            acceptedAt: now,
+            events: [
+              {
+                id: EventId.make(`${threadId}-busy-end`),
+                type: "run.updated",
+                threadId,
+                runId: busy.id,
+                occurredAt: now,
+                payload: { ...busy, status: "completed", completedAt: now },
+              },
+            ],
+            effects: [],
+          });
+          const wakeStatus = yield* eventSink.stream({ threadId, afterSequence: beforeEnd }).pipe(
+            Stream.map(({ event }) =>
+              event.type === "run.updated" && event.runId !== busy.id ? event.payload.status : null,
+            ),
+            Stream.filter((status) => status !== null),
+            Stream.runHead,
+          );
+          assert.deepEqual(wakeStatus, Option.some("cancelled"));
         }
         assert.deepEqual(yield* queuedWakes, []);
       }),

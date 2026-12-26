@@ -5410,10 +5410,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     command: Extract<
       OrchestrationV2ServerCommand,
       {
-        readonly type:
-          | "thread.pull-request.watch"
-          | "thread.pull-request.unlink"
-          | "thread.pull-request-watch.sync";
+        readonly type: "thread.pull-request.unlink" | "thread.pull-request-watch.sync";
       }
     >,
     key = normalizeThreadPullRequestKey(command),
@@ -20101,6 +20098,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "thread.pull-request-link.sync":
       case "thread.issue.link":
       case "thread.issue.unlink":
+      case "thread.pull-request.watch":
       case "thread.issue.watch":
       case "thread.pull-request.sync":
       case "thread.title.regeneration.complete":
@@ -20112,14 +20110,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "thread.side-chat.promote":
         yield* dispatchThreadMutation(command, events, effects);
         break;
-      case "thread.pull-request.unlink":
-      case "thread.pull-request.watch":
+      case "thread.pull-request.unlink": {
         yield* dispatchThreadMutation(command, events, effects);
-        if (command.type === "thread.pull-request.unlink" || !command.watching) {
-          const queued = yield* queuedPullRequestWakes(command);
-          yield* cancelQueuedPullRequestWakes(command, queued.runs, events);
-        }
+        const queued = yield* queuedPullRequestWakes(command);
+        yield* cancelQueuedPullRequestWakes(command, queued.runs, events);
         break;
+      }
       case "thread.metadata.update": {
         let continuation = metadataUpdateContinuation(command);
         if (command.continuation !== undefined) {
