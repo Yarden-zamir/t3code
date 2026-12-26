@@ -23,7 +23,7 @@ export interface Miss {
  * undefined, and T3 then asks Git again every minute: several includes (a nested one also prints),
  * `includeIf`, a relative path, a `..`, which Git follows through links, or a line break.
  */
-export function onlyInclude(
+function onlyInclude(
   config: string,
   home: string | undefined,
   isAbsolute: (file: string) => boolean,
