@@ -1,9 +1,13 @@
 import appCss from "~/index.css?inline";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { NodeId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { MessageId, NodeId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import {
+  compileResolvedKeybindingsConfig,
+  mergeWithDefaultKeybindings,
+} from "@t3tools/shared/keybindings";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -189,4 +193,116 @@ it("a nested side chat in a panel opens its parent as a tab, and the host's side
   await pane.getByRole("button", { name: "Open parent thread" }).click();
   await expect.element(pane.getByText(`Answer 0 for ${sideChat.id}.`)).toBeVisible();
   expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${parent.id}`);
+});
+
+it("plain Enter bound to send and go to next still breaks a code line and picks a menu item", async () => {
+  await using stack = new AsyncDisposableStack();
+  const { innerWidth, innerHeight } = window;
+  stack.defer(() => page.viewport(innerWidth, innerHeight));
+  const thread = threadWithHistory("enter-next", 1);
+  const next = threadWithHistory("enter-next-other", 1);
+  using _environment = installFakeEnvironment([thread, next], {
+    acceptCommands: true,
+    keybindings: mergeWithDefaultKeybindings(
+      compileResolvedKeybindingsConfig([
+        {
+          key: "enter",
+          command: "composer.sendAndNextThread",
+          when: "composerFocus && !draftThreadRoute && !turnRunning",
+        },
+      ]),
+    ),
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  await page.viewport(1400, 900);
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
+  const sent = () => dispatchedCommands().filter((command) => command.type === "message.dispatch");
+
+  const editor = page.getByTestId("composer-editor");
+  await userEvent.click(editor);
+  await userEvent.keyboard("```{Enter}one{Enter}two");
+  await vi.waitFor(() => expect(editor.element().textContent).toMatch(/one\s*two$/));
+  for (let held = 0; held < 2; held++) {
+    editor.element().dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        code: "Enter",
+        repeat: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await userEvent.keyboard("held");
+  }
+  await vi.waitFor(() => expect(editor.element().textContent).toMatch(/two\s+held\s+held$/));
+  expect(sent()).toEqual([]);
+
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}{Backspace}done{Enter}");
+  await vi.waitFor(() => expect(sent()).toHaveLength(1));
+  await expect.element(page.getByText(`Answer 0 for ${next.id}.`)).toBeVisible();
+  expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${next.id}`);
+
+  await userEvent.click(editor);
+  await userEvent.keyboard("/mod");
+  await expect.element(page.getByRole("option").first()).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(editor.element().textContent).not.toContain("/mod"));
+  expect(sent()).toHaveLength(1);
+});
+
+it("Ctrl+Enter on Linux sends the draft and goes to the next thread, not a queued message", async () => {
+  await using stack = new AsyncDisposableStack();
+  const platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
+  stack.defer(() => platform.mockRestore());
+  const { innerWidth, innerHeight } = window;
+  stack.defer(() => page.viewport(innerWidth, innerHeight));
+  const history = threadWithHistory("ctrl-enter", 1);
+  const queuedRun = {
+    ...history.runs[0]!,
+    id: RunId.make("ctrl-enter-queued"),
+    ordinal: 2,
+    userMessageId: MessageId.make("ctrl-enter-queued-user"),
+    status: "queued" as const,
+    queueHeld: true,
+    startedAt: null,
+    completedAt: null,
+  };
+  // A stop holds the queued message, so the thread is idle.
+  const stoppedRun = { ...history.runs[0]!, status: "interrupted" as const };
+  const thread = { ...history, runs: [stoppedRun, queuedRun] };
+  const next = threadWithHistory("ctrl-enter-other", 1);
+  using _environment = installFakeEnvironment([thread, next], { acceptCommands: true });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  await page.viewport(1400, 900);
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
+  await expect.element(page.getByLabelText("Edit queued message")).toBeVisible();
+
+  await userEvent.click(page.getByTestId("composer-editor"));
+  const text = "my draft";
+  await userEvent.keyboard(`${text}{Control>}{Enter}{/Control}`);
+  await vi.waitFor(() =>
+    expect(dispatchedCommands()).toContainEqual(
+      expect.objectContaining({ type: "message.dispatch", text }),
+    ),
+  );
+  await expect.element(page.getByText(`Answer 0 for ${next.id}.`)).toBeVisible();
+  const types = dispatchedCommands().map((command) => command.type);
+  expect(types).not.toContain("queued-message.promote-to-steer");
+  expect(types).not.toContain("queued-run.start");
 });
