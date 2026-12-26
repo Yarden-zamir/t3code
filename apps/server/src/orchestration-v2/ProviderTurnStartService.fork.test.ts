@@ -129,6 +129,16 @@ function startWithMissingWorktree(
         IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
         Layer.succeed(FileSystem.FileSystem, {
           exists: () => Effect.succeed(worktreeExists),
+          // Not a git-annex worktree: its `.git` is no symlink.
+          readLink: (target: string) =>
+            Effect.fail(
+              PlatformError.systemError({
+                _tag: "InvalidData",
+                module: "FileSystem",
+                method: "readLink",
+                pathOrDescriptor: target,
+              }),
+            ),
           // No `.git` file to read, so no pending-submodules mark.
           readFileString: (target: string) =>
             Effect.fail(
