@@ -11,7 +11,7 @@ const APPLE_GIT_SHIM = "/usr/bin/git";
 const UNUSUAL_ENTRY = /(?:^|\/)\.\.?(?:\/|$)|\p{Cc}/u;
 
 /** The file that a bare `program` starts, or undefined where only the real start can tell. */
-function fullPath(program: string, pathValue: string | undefined): string | undefined {
+export function fullPath(program: string, pathValue: string | undefined): string | undefined {
   const entries = pathValue?.split(":") ?? [];
   try {
     for (const entry of entries) {
@@ -42,7 +42,9 @@ const start = (
       // The kernel gets the same path and argv[0] as when libuv finds the file on PATH.
       const child = NodeChildProcess.spawn(file, args, { ...options, argv0: command });
       if (child.pid !== undefined) return child;
-      child.on("error", () => {});
+      child.once("error", () => {});
+      // Its pipes would stay open until that error, and the retry could run out of descriptors.
+      for (const stream of child.stdio ?? []) stream?.destroy();
     } catch {}
     // No process exists, for example for a script without its interpreter: the bare name goes on
     // to later folders, or reports the error.

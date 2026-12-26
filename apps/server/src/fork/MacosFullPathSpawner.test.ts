@@ -2,6 +2,7 @@ import * as NodeDiagnosticsChannel from "node:diagnostics_channel";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -18,12 +19,12 @@ const output = (command: ChildProcess.Command) =>
 const makePrograms = Effect.gen(function* () {
   const cwd = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
   const files = `mkdir a b no off shim killed; for d in a b no off killed .; do printf '#!/bin/sh\necho '$d >$d/gh; chmod +x $d/gh; done
-    echo '#!/none' >no/gh; chmod -x off/gh; printf '\nkill -9 $$' >>killed/gh; cp b/gh b/git; ln -s /usr/bin/git shim/git`;
+    echo '#!/none' >no/gh; chmod -x off/gh; printf '\nkill -9 $$' >>killed/gh; cp b/gh b/git; cp b/gh shim/gh; ln -s /usr/bin/git shim/git`;
   yield* output(ChildProcess.make(files, [], { cwd, shell: true }));
   return cwd;
 });
 
-describe("MacosFullPathSpawner", () => {
+describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("MacosFullPathSpawner", () => {
   it.live("starts the file that the bare name starts, also when that file cannot run", () =>
     Effect.gen(function* () {
       const cwd = yield* makePrograms;
@@ -42,7 +43,6 @@ describe("MacosFullPathSpawner", () => {
         ...["$/off:$/b", "$/a/../b", ":$/b", "rel:$/b"].map((value) => ["gh", value, "gh"]),
         // Nothing behind the folder that decides is searched.
         ...["$/b:", "$/b:~/c", "$/b:rel", "$/b:$/a/.."].map((value) => ["gh", value, "$/b/gh"]),
-        ["git", "$/shim:$/b", "git"],
       ].map((row) => row.map((value) => value.replaceAll("$", cwd)))) {
         const command = ChildProcess.make(name!, [], { cwd, env: { PATH: path } });
         const native = yield* output(command);
@@ -50,6 +50,16 @@ describe("MacosFullPathSpawner", () => {
         expect(yield* output(command).pipe(fullPath), path).toBe(native);
         expect(started, path).toEqual(starts);
       }
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  // Only looked up: without developer tools, a start of the shim opens an install dialog.
+  it.live("leaves a link to Apple's git shim to the bare name", () =>
+    Effect.gen(function* () {
+      const cwd = yield* makePrograms;
+      const path = `${cwd}/shim:${cwd}/b`;
+      expect(MacosFullPathSpawner.fullPath("gh", path)).toBe(`${cwd}/shim/gh`);
+      expect(MacosFullPathSpawner.fullPath("git", path)).toBeUndefined();
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
