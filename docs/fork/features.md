@@ -369,6 +369,13 @@ A fork checkout lists, reads and watches the pull requests of its fork, not of u
 - **Works on:** server, so every client.
 - **Limits:** pull request creation and the pull request of the current branch follow gh's default repository, then `upstream`. Run `gh repo set-default <owner>/<fork>` in each fork checkout. Revisit if a fork checkout without a gh default creates a pull request on upstream.
 
+### Repository identity checks
+
+The server looks again at the remotes of each checkout after 15 minutes. It starts Git for that only when the checkout's own config changed, or when Git's last answer is older than an hour. This saves many process starts on a machine with many projects.
+
+- **Works on:** server, so every client.
+- **Limits:** a remote that comes from the global or system Git config or from an included file, and a moved `core.worktree`, can take up to 75 minutes to show. A remote changed in the repository itself shows within 15 minutes. A refresh shows both at once.
+
 ### Pull request watch remark filter
 
 Selects which comments and reviews wake an agent that watches a pull request.

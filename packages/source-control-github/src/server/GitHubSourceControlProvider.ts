@@ -635,20 +635,11 @@ export const make = Effect.gen(function* () {
       })),
     );
 
-  // Fork: a lookup by branch asks `createsChangeRequestsIn`, which always reads Git, and then
-  // lists. The list reuses that read instead of starting the same two processes again.
-  const lookupRemotes = yield* Cache.makeWith(readRemotes, {
-    capacity: 256,
-    timeToLive: (exit) =>
-      Exit.isSuccess(exit) && exit.value.remotes !== "" ? Duration.seconds(2) : Duration.zero,
-  });
-
   const resolveRepository = Effect.fn("GitHubSourceControlProvider.resolveRepository")(
     function* (input: {
       readonly cwd: string;
       readonly host?: string | undefined;
       readonly context?: SourceControlProvider.SourceControlProviderContext | undefined;
-      readonly afterLookup?: boolean;
     }) {
       const envRepository = environment.GH_REPO?.trim();
       const hostHint = input.host ?? contextHost(input.context);
@@ -658,9 +649,7 @@ export const make = Effect.gen(function* () {
         if (locator !== null) return locator;
       }
       const { host, locator } = resolveGitHubRepository({
-        ...(yield* input.afterLookup
-          ? Cache.get(lookupRemotes, input.cwd)
-          : readRemotes(input.cwd)),
+        ...(yield* readRemotes(input.cwd)),
         hostHint,
         defaultHost,
       });
@@ -735,7 +724,7 @@ export const make = Effect.gen(function* () {
     readonly repository?: string | undefined;
     readonly allowReserve: boolean;
   }) {
-    const base = yield* resolveRepository({ ...input, afterLookup: true });
+    const base = yield* resolveRepository(input);
     const locator =
       input.repository === undefined
         ? base
@@ -1198,7 +1187,7 @@ export const make = Effect.gen(function* () {
           return selected === target || (yield* sameRepository(host, selected, target));
         }
         const { locator } = resolveGitHubRepository({
-          ...(yield* Cache.refresh(lookupRemotes, cwd)),
+          ...(yield* readRemotes(cwd)),
           hostHint: host ?? undefined,
           defaultHost: host ?? "github.com",
         });

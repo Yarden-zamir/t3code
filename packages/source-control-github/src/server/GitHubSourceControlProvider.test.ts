@@ -1106,23 +1106,3 @@ it.effect.each([{ host: "github.com", resolved: "", envRepository: "", expected:
     );
   },
 );
-
-it.effect("a listing reuses the remotes that the check just before it read", () => {
-  let reads = 0;
-  const { layer } = harness({
-    get remotes() {
-      reads++;
-      return remotesOutput(["origin", "git@github.com:acme/web.git"]);
-    },
-  });
-  return Effect.gen(function* () {
-    const gh = yield* GitHubSourceControlProvider.make;
-    const input = { cwd: "/repo", context: githubContext("github.com"), repository: "acme/web" };
-    const list = gh.listChangeRequests({ ...input, headSelector: "me:a", state: "all" });
-    yield* Effect.exit(Effect.andThen(gh.createsChangeRequestsIn!(input), list));
-    assert.strictEqual(reads, 1);
-    yield* TestClock.adjust("3 seconds");
-    yield* Effect.exit(list);
-    assert.strictEqual(reads, 2);
-  }).pipe(Effect.provide(layer), Effect.provideService(HostProcess.Environment, {}));
-});
