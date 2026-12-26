@@ -2,8 +2,11 @@ import * as Cache from "effect/Cache";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Hash from "effect/Hash";
-import type * as Path from "effect/Path";
+import * as Path from "effect/Path";
+
+import * as ProcessRunner from "../processRunner.ts";
 
 /** Which remote names a checkout's repository first. `origin` first only with `preferOriginRemote`. */
 export type RemoteOrder = "upstream-first" | "origin-first";
@@ -89,6 +92,87 @@ export const watchInclude = <M extends Miss>(
 
   return { holds, read };
 };
+
+const KEPT_FOLDERS = 512;
+
+/**
+ * Lets the lookup of an expired identity use Git's last answers about the remotes while the text
+ * of all config that Git read for them is the same. Whatever is not certain asks Git again.
+ */
+export const keepAnswers = Effect.fnUntraced(function* (
+  runner: ProcessRunner.ProcessRunner["Service"],
+  env: NodeJS.ProcessEnv,
+  sharedConfigFiles: Effect.Effect<ReadonlyArray<string> | undefined>,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  type Answers = ReadonlyMap<string, ProcessRunner.ProcessRunOutput>;
+  const kept = new Map<string, { readonly source: string; readonly answers: Answers }>();
+
+  // The config outside any repository, with every included file. The folders of one sweep share
+  // it. An `includeIf` can read another file in each repository.
+  const machine = yield* Cache.make({
+    capacity: 1,
+    timeToLive: "1 second",
+    lookup: (_: "config") =>
+      Effect.map(
+        runner.run({ command: "git", args: ["--git-dir=/dev/null", "config", "--list"], env }),
+        ({ code, stdout }) => (code === 0 && !/^includeif\./imu.test(stdout) ? stdout : undefined),
+      ),
+  });
+
+  const sourceOf = Effect.fnUntraced(
+    function* (rootPath: string) {
+      // Undefined for a relative global config file, which Git reads from each repository.
+      const shared = (yield* sharedConfigFiles) && (yield* Cache.get(machine, "config"));
+      const read = (file: string) => Effect.orElseSucceed(fs.readFileString(file), () => "");
+      const dotGit = path.join(rootPath, ".git");
+      // The `.git` file of a linked worktree names its folder, and `commondir` there the main one.
+      const link = (yield* read(dotGit)).slice("gitdir: ".length).trimEnd();
+      const gitDir = link ? path.resolve(rootPath, link) : dotGit;
+      const common = path.resolve(gitDir, (yield* read(path.join(gitDir, "commondir"))).trimEnd());
+      const config = yield* fs.readFileString(path.join(common, "config"));
+      const own = `${config}\0${yield* read(path.join(gitDir, "config.worktree"))}`;
+      return shared === undefined || /\[\s*include/iu.test(own) ? undefined : `${shared}\0${own}`;
+    },
+    Effect.orElseSucceed(() => undefined),
+  );
+
+  const read =
+    (rootPath: string) =>
+    <A extends object, E, R>(lookup: Effect.Effect<A, E, R>) =>
+      Effect.gen(function* () {
+        // Read before Git starts, so a change in between shows at the next lookup.
+        const source = yield* sourceOf(rootPath);
+        const last = kept.get(rootPath);
+        const known = last?.source === source ? last?.answers : undefined;
+        const answers = new Map(known);
+        const run: ProcessRunner.ProcessRunner["Service"]["run"] = (input) => {
+          const key = input.args.join("\0");
+          const answer = known?.get(key);
+          if (answer || input.command !== "git")
+            return answer ? Effect.succeed(answer) : runner.run(input);
+          return Effect.tap(runner.run(input), (result) =>
+            Effect.sync(() => answers.set(key, result)),
+          );
+        };
+        const result = yield* Effect.provideService(lookup, ProcessRunner.ProcessRunner, { run });
+        kept.delete(rootPath);
+        // T3 asks for the version when the answer depends on it, and no file shows a new Git.
+        const usable = [...answers].every(
+          ([key, { code }]) => code === 0 && !key.endsWith("version"),
+        );
+        // A miss has no root and keeps its own rules.
+        if (source === undefined || !usable || !("rootPath" in result)) return result;
+        const [oldest] = kept.size < KEPT_FOLDERS ? [] : kept.keys();
+        if (oldest !== undefined) kept.delete(oldest);
+        kept.set(rootPath, { source, answers });
+        return result;
+      });
+
+  /** A refresh asks Git, whatever the files say. */
+  return { read, forget: (rootPath: string) => kept.delete(rootPath) };
+});
 
 /**
  * How long an answer may live, at most `period`. Each key has its own turn in every period, so

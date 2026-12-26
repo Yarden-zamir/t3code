@@ -568,6 +568,8 @@ export const make = Effect.fn("RepositoryIdentityResolver.make")(function* (
     return stamps.includes(undefined) ? undefined : [config, ...stamps].join("|");
   });
 
+  const env = gitEnv(yield* HostProcess.Platform);
+  const keep = yield* IdentityConfig.keepAnswers(processRunner, env, sharedConfigFiles);
   const watch = IdentityConfig.watchInclude(Unresolved, (f) => statStamp(fileSystem, f), path);
   const preferOriginRemote = options.preferOriginRemote ?? Effect.succeed(false);
   const repositoryIdentityCaches = yield* IdentityConfig.makeCachePerOrder(
@@ -575,6 +577,7 @@ export const make = Effect.fn("RepositoryIdentityResolver.make")(function* (
       // Stamped before Git reads the files, so a write in between changes the next comparison.
       configStamp(cacheKey).pipe(
         watch.read((stamp) => resolveRepositoryIdentityFromCacheKey(cacheKey, order, stamp)),
+        keep.read(cacheKey.rootPath),
         Effect.provideService(ProcessRunner.ProcessRunner, processRunner),
         Effect.filterOrElse(
           (identity): identity is Unresolved => identity instanceof Unresolved,
@@ -591,6 +594,7 @@ export const make = Effect.fn("RepositoryIdentityResolver.make")(function* (
       if (cacheKey === null) return null;
       const repositoryIdentityCache =
         repositoryIdentityCaches[(yield* preferOriginRemote) ? "origin-first" : "upstream-first"];
+      if (options?.refresh) keep.forget(cacheKey.rootPath);
       if (options?.refresh) yield* Cache.invalidate(repositoryIdentityCache, cacheKey);
       const cached = Option.getOrUndefined(
         yield* Cache.getOption(repositoryIdentityCache, cacheKey),
