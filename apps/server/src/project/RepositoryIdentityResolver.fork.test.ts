@@ -1,9 +1,13 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it, vi } from "@effect/vitest";
+import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as TestClock from "effect/testing/TestClock";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import * as IdentityConfig from "../fork/repositoryIdentityConfig.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as RepositoryIdentityResolver from "./RepositoryIdentityResolver.ts";
 
@@ -43,6 +47,76 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
       preferOrigin = false;
       expect((yield* resolver.resolve(cwd))?.canonicalKey).toBe("github.com/t3tools/t3code");
     }),
+  );
+
+  it.effect(
+    "spreads the reads of folders that one sweep filled together, none later than before",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const parent = yield* fs.makeTempDirectoryScoped({
+          prefix: "t3-repository-identity-turns-",
+        });
+        const folders = Array.from({ length: 60 }, (_, index) => `${parent}/${index}`);
+        yield* Effect.forEach(folders, (folder) => fs.makeDirectory(folder));
+        let minute = 0;
+        const reads = new Map<string, Array<number>>();
+        const resolver = yield* RepositoryIdentityResolver.make().pipe(
+          Effect.provideService(ProcessRunner.ProcessRunner, {
+            run: ({ args }) =>
+              Effect.sync(() => {
+                const folder = args[1] ?? "";
+                if (args.includes("rev-parse") || args.includes("-v")) {
+                  const key = `${args.includes("-v") ? "remotes" : "root"} ${folder}`;
+                  reads.set(key, [...(reads.get(key) ?? []), minute]);
+                }
+                return {
+                  stdout: args.includes("rev-parse")
+                    ? `${folder}\n`
+                    : "origin\tgit@github.com:acme/web.git (fetch)\n",
+                  stderr: "",
+                  code: ChildProcessSpawner.ExitCode(0),
+                  timedOut: false,
+                  stdoutTruncated: false,
+                  stderrTruncated: false,
+                  stdoutInvalidUtf8: false,
+                  stderrInvalidUtf8: false,
+                };
+              }),
+          }),
+        );
+        for (; minute <= 75; minute += 1) {
+          yield* Effect.forEach(folders, (folder) => resolver.resolve(folder));
+          yield* TestClock.adjust("1 minute");
+        }
+
+        expect(reads.size).toBe(2 * folders.length);
+        // Apart, a nested checkout that lost its `.git` would show its folder with the outer remote.
+        for (const folder of folders)
+          expect(reads.get(`root ${folder}`)).toEqual(reads.get(`remotes ${folder}`));
+        const perMinute = new Map<number, number>();
+        for (const minutes of reads.values()) {
+          const gaps = minutes.slice(1).map((at, index) => at - (minutes[index] ?? 0));
+          // The first answer lives until the turn of the folder. After that every period is a full one.
+          expect(Math.max(...gaps)).toBeLessThanOrEqual(15);
+          expect(gaps.slice(1).every((gap) => gap === 15)).toBe(true);
+          for (const at of minutes.slice(1)) perMinute.set(at, (perMinute.get(at) ?? 0) + 1);
+        }
+        expect(Math.max(...perMinute.values())).toBeLessThan(folders.length);
+
+        // Two folders of one repository, read a second apart, expire together or one second apart.
+        const turns = yield* IdentityConfig.makeTurns(Duration.minutes(15));
+        const now = Effect.map(Clock.currentTimeMillis, (at) => [
+          at,
+          Duration.toMillis(turns("/")),
+        ]);
+        for (let second = 0; second < 900; second += 1) {
+          const [first = 0, firstLife = 0] = yield* now;
+          yield* TestClock.adjust("1 second");
+          const [next = 0, nextLife = 0] = yield* now;
+          expect(firstLife <= 1_000 || first + firstLife === next + nextLife).toBe(true);
+        }
+      }),
   );
 
   // `~/` reads the HOME of the server, which its Git processes inherit.
@@ -90,6 +164,7 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
                 return result;
               }),
           }),
+          Effect.provideService(IdentityConfig.ExpireInTurns, false),
         );
         // Two minutes outlast the one minute that a miss lives without a stamp.
         const nextSweep = Effect.gen(function* () {

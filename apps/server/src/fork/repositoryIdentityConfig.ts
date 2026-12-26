@@ -1,4 +1,9 @@
+import * as Cache from "effect/Cache";
+import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Hash from "effect/Hash";
 import type * as Path from "effect/Path";
 
 /** Which remote names a checkout's repository first. `origin` first only with `preferOriginRemote`. */
@@ -84,4 +89,35 @@ export const watchInclude = <M extends Miss>(
     Effect.map(stamp(own, miss.include), (current) => current === miss.stamp);
 
   return { holds, read };
+};
+
+/** Off in tests that wait for less than a period: the turn depends on their random folder. */
+export const ExpireInTurns = Context.Reference<boolean>(
+  "t3/fork/repositoryIdentity/ExpireInTurns",
+  {
+    defaultValue: () => true,
+  },
+);
+
+/**
+ * Life of an answer, up to the turn that its key has in every period, so one sweep's entries spread.
+ * After every cold fill (a start, a long sleep) that costs one extra read. A turn is never skipped,
+ * however soon: folders of one repository would expire minutes apart and disagree. */
+export const makeTurns = (period: Duration.Duration) =>
+  Effect.map(Effect.all([Clock.Clock, ExpireInTurns]), ([clock, inTurns]) => (key: unknown) => {
+    const length = Duration.toMillis(period);
+    const sinceTurn = (clock.currentTimeMillisUnsafe() + Math.abs(Hash.hash(key))) % length;
+    return inTurns ? Duration.millis(length - sinceTurn) : period;
+  });
+
+/** One cache per remote order, so turning the setting on or off never reads a stale identity. */
+export const makeCachePerOrder = <Key, A, E, R>(
+  lookup: (key: Key, order: RemoteOrder) => Effect.Effect<A, E, R>,
+  options: Pick<Parameters<typeof Cache.makeWith<Key, A, E, R>>[1], "capacity" | "timeToLive">,
+) => {
+  const make = (order: RemoteOrder) => Cache.makeWith((key: Key) => lookup(key, order), options);
+  return Effect.all({
+    "upstream-first": make("upstream-first"),
+    "origin-first": make("origin-first"),
+  });
 };
