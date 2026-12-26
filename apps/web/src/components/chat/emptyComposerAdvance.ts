@@ -38,11 +38,11 @@ function threadIsKnownEmpty(threadRef: ScopedThreadRef): boolean {
   if (Option.isNone(data)) return status === "deleted";
   const requests = appAtomRegistry.get(environmentThreadDetails.pendingRequestsAtom(threadRef));
   if (requests !== null && requests.approvals.length + requests.userInputs.length > 0) return false;
-  // Cached details can predate a request that the thread list already shows.
-  if (status !== "live") {
-    const shell = readThreadShell(threadRef);
-    if (shell?.hasPendingApprovals || shell?.hasPendingUserInput) return false;
-  }
+  // Details can predate a request that the thread list already shows; a reopened thread is `live`
+  // before its new subscription catches up. The shell's flags also count a sign-in in a background
+  // command, which has nothing to answer here, so this reads the request itself.
+  const listed = readThreadShell(threadRef)?.source.pendingRuntimeRequest?.kind;
+  if (listed && listed !== "auth_refresh" && listed !== "dynamic_tool_call") return false;
   const drafts = useComposerDraftStore.getState();
   if (composerDraftHasUserContent(drafts.getComposerDraft(threadRef))) return false;
   // As in `useQueuedRunEdit`: only an edit whose message is loaded reopens.
