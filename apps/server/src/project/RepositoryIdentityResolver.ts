@@ -499,12 +499,13 @@ export const make = Effect.fn("RepositoryIdentityResolver.make")(function* (
       return yield* unboundedRunner.run({ ...input, pollSemaphore });
     }, gitProcesses.withPermits(1)),
   });
-  const timeToLive = (exit: Exit.Exit<unknown, unknown>) =>
+  const positiveTimeToLive = yield* IdentityConfig.makeTurns(DEFAULT_POSITIVE_CACHE_TTL);
+  const timeToLive = (exit: Exit.Exit<unknown, unknown>, key: unknown) =>
     Exit.match(exit, {
       onSuccess: (value) =>
         value === null || (value instanceof Unresolved && value.stamp === undefined)
           ? DEFAULT_NEGATIVE_CACHE_TTL
-          : DEFAULT_POSITIVE_CACHE_TTL,
+          : positiveTimeToLive(key),
       onFailure: () => Duration.zero,
     });
 
@@ -569,25 +570,19 @@ export const make = Effect.fn("RepositoryIdentityResolver.make")(function* (
 
   const watch = IdentityConfig.watchInclude(Unresolved, (f) => statStamp(fileSystem, f), path);
   const preferOriginRemote = options.preferOriginRemote ?? Effect.succeed(false);
-  // One cache per remote order, so turning the setting on or off never reads a stale identity.
-  const makeIdentityCache = (order: IdentityConfig.RemoteOrder) =>
-    Cache.makeWith(
-      (cacheKey: RepositoryIdentityCacheKey) =>
-        // Stamped before Git reads the files, so a write in between changes the next comparison.
-        configStamp(cacheKey).pipe(
-          watch.read((stamp) => resolveRepositoryIdentityFromCacheKey(cacheKey, order, stamp)),
-          Effect.provideService(ProcessRunner.ProcessRunner, processRunner),
-          Effect.filterOrElse(
-            (identity): identity is Unresolved => identity instanceof Unresolved,
-            (identity) => refine(identity).pipe(Effect.orElseSucceed(() => identity)),
-          ),
+  const repositoryIdentityCaches = yield* IdentityConfig.makeCachePerOrder(
+    (cacheKey: RepositoryIdentityCacheKey, order) =>
+      // Stamped before Git reads the files, so a write in between changes the next comparison.
+      configStamp(cacheKey).pipe(
+        watch.read((stamp) => resolveRepositoryIdentityFromCacheKey(cacheKey, order, stamp)),
+        Effect.provideService(ProcessRunner.ProcessRunner, processRunner),
+        Effect.filterOrElse(
+          (identity): identity is Unresolved => identity instanceof Unresolved,
+          (identity) => refine(identity).pipe(Effect.orElseSucceed(() => identity)),
         ),
-      { capacity: cacheCapacity, timeToLive },
-    );
-  const repositoryIdentityCaches = {
-    "upstream-first": yield* makeIdentityCache("upstream-first"),
-    "origin-first": yield* makeIdentityCache("origin-first"),
-  } satisfies Record<IdentityConfig.RemoteOrder, unknown>;
+      ),
+    { capacity: cacheCapacity, timeToLive },
+  );
 
   const resolve: RepositoryIdentityResolver["Service"]["resolve"] = Effect.fnUntraced(
     function* (cwd, options) {

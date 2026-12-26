@@ -1,4 +1,8 @@
+import * as Cache from "effect/Cache";
+import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Hash from "effect/Hash";
 import type * as Path from "effect/Path";
 
 /** Which remote names a checkout's repository first. `origin` first only with `preferOriginRemote`. */
@@ -84,4 +88,29 @@ export const watchInclude = <M extends Miss>(
     Effect.map(stamp(own, miss.include), (current) => current === miss.stamp);
 
   return { holds, read };
+};
+
+/**
+ * How long an answer may live, at most `period`. Each key has its own turn in every period, so
+ * entries that one sweep filled together do not expire together again.
+ */
+export const makeTurns = (period: Duration.Duration) =>
+  Effect.map(Clock.Clock, (clock) => (key: unknown) => {
+    const length = Duration.toMillis(period);
+    const untilTurn =
+      length - ((clock.currentTimeMillisUnsafe() + Math.abs(Hash.hash(key))) % length);
+    // A turn that comes too soon would read a new answer again at once.
+    return Duration.millis(untilTurn < length / 3 ? untilTurn + length / 3 : untilTurn);
+  });
+
+/** One cache per remote order, so turning the setting on or off never reads a stale identity. */
+export const makeCachePerOrder = <Key, A, E, R>(
+  lookup: (key: Key, order: RemoteOrder) => Effect.Effect<A, E, R>,
+  options: Pick<Parameters<typeof Cache.makeWith<Key, A, E, R>>[1], "capacity" | "timeToLive">,
+) => {
+  const make = (order: RemoteOrder) => Cache.makeWith((key: Key) => lookup(key, order), options);
+  return Effect.all({
+    "upstream-first": make("upstream-first"),
+    "origin-first": make("origin-first"),
+  });
 };

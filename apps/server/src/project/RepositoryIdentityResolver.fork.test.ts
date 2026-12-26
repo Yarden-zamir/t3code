@@ -3,6 +3,7 @@ import { expect, it, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as TestClock from "effect/testing/TestClock";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as ProcessRunner from "../processRunner.ts";
 import * as RepositoryIdentityResolver from "./RepositoryIdentityResolver.ts";
@@ -43,6 +44,60 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
       preferOrigin = false;
       expect((yield* resolver.resolve(cwd))?.canonicalKey).toBe("github.com/t3tools/t3code");
     }),
+  );
+
+  it.effect(
+    "spreads the reads of folders that one sweep filled together, none later than before",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const parent = yield* fs.makeTempDirectoryScoped({
+          prefix: "t3-repository-identity-turns-",
+        });
+        const folders = Array.from({ length: 60 }, (_, index) => `${parent}/${index}`);
+        yield* Effect.forEach(folders, (folder) => fs.makeDirectory(folder));
+        let minute = 0;
+        const reads = new Map<string, Array<number>>();
+        const resolver = yield* RepositoryIdentityResolver.make().pipe(
+          Effect.provideService(ProcessRunner.ProcessRunner, {
+            run: ({ args }) =>
+              Effect.sync(() => {
+                const folder = args[1] ?? "";
+                if (args.includes("rev-parse") || args.includes("-v")) {
+                  const key = `${args.includes("-v") ? "remotes" : "root"} ${folder}`;
+                  reads.set(key, [...(reads.get(key) ?? []), minute]);
+                }
+                return {
+                  stdout: args.includes("rev-parse")
+                    ? `${folder}\n`
+                    : "origin\tgit@github.com:acme/web.git (fetch)\n",
+                  stderr: "",
+                  code: ChildProcessSpawner.ExitCode(0),
+                  timedOut: false,
+                  stdoutTruncated: false,
+                  stderrTruncated: false,
+                  stdoutInvalidUtf8: false,
+                  stderrInvalidUtf8: false,
+                };
+              }),
+          }),
+        );
+        for (; minute <= 75; minute += 1) {
+          yield* Effect.forEach(folders, (folder) => resolver.resolve(folder));
+          yield* TestClock.adjust("1 minute");
+        }
+
+        expect(reads.size).toBe(2 * folders.length);
+        const perMinute = new Map<number, number>();
+        for (const minutes of reads.values()) {
+          const gaps = minutes.slice(1).map((at, index) => at - (minutes[index] ?? 0));
+          // The first reads lead to the turn of the folder. After that a period is a full one.
+          expect(Math.max(...gaps)).toBeLessThanOrEqual(15);
+          expect(gaps.slice(2).every((gap) => gap === 15)).toBe(true);
+          for (const at of minutes.slice(1)) perMinute.set(at, (perMinute.get(at) ?? 0) + 1);
+        }
+        expect(Math.max(...perMinute.values())).toBeLessThan(folders.length);
+      }),
   );
 
   // `~/` reads the HOME of the server, which its Git processes inherit.
