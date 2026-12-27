@@ -159,6 +159,8 @@ function testSteps(): ReadonlyArray<Step> {
   // list itself fails, the run gets all files and reports the reason.
   const list = NodeChildProcess.spawnSync("vp", ["test", "list", "--filesOnly", ...requested], {
     encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+    timeout: 60_000,
   });
   const listed = new Set(lines(list.stdout ?? "").map((line) => line.replace(/^\[.*?\] /, "")));
   const files = list.status === 0 ? requested.filter((test) => listed.has(test)) : requested;
@@ -170,7 +172,7 @@ function testSteps(): ReadonlyArray<Step> {
     // From the root, as in `check:changed`: many packages have no test script of their own.
     steps.push({
       name: "test",
-      detail: plural(files.length, "file"),
+      detail: `${plural(files.length, "file")}${list.status === 0 ? "" : " requested. `vp test list` failed, so the config can have excluded some"}`,
       command: ["vp", "test", "run", ...files],
     });
   }
