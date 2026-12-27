@@ -23,3 +23,9 @@ it("Ctrl+Enter sends the queued message on Linux", () => {
   const event = { ...press, ctrlKey: true, metaKey: false };
   expect(matchesNextKey(event, DEFAULT_RESOLVED_KEYBINDINGS, input)).toBe(false);
 });
+
+it("the key for the next unread thread follows the list too", () => {
+  const input = { ...context, isRunning: false, platform: "MacIntel" };
+  const event = { key: "Enter", altKey: true, shiftKey: true, ctrlKey: false, metaKey: true };
+  expect(matchesNextKey(event, DEFAULT_RESOLVED_KEYBINDINGS, input)).toBe(true);
+});

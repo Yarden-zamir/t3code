@@ -44,36 +44,29 @@ const readSettings = createEnvironmentRpcCommand(connectionAtomRuntime, {
 
 const ANSWER_WITHIN_MS = 10_000;
 
-/** Null after the time limit: the outcome is unknown. */
-const withinTime = <T>(answer: Promise<T>) => {
-  const { promise, resolve } = Promise.withResolvers<null>();
-  const timer = setTimeout(() => resolve(null), ANSWER_WITHIN_MS);
-  return Promise.race([answer, promise]).finally(() => clearTimeout(timer));
-};
+/** Interrupted by its time limit, so that the server can go on with the next write. */
+const inTime = () => ({ signal: AbortSignal.timeout(ANSWER_WITHIN_MS) });
 
 async function save(environmentId: EnvironmentId, key: SharedKey, value: Value) {
-  const result = await withinTime(
-    runAtomCommand(appAtomRegistry, serverEnvironment.updateSettings, {
-      environmentId,
-      input: { patch: { [key]: value } },
-    }),
-  );
-  if (result?._tag === "Success") {
+  const patch = { environmentId, input: { patch: { [key]: value } } };
+  const options = inTime();
+  const { updateSettings } = serverEnvironment;
+  const result = await runAtomCommand(appAtomRegistry, updateSettings, patch, options);
+  if (result._tag === "Success") {
     void runAtomCommand(appAtomRegistry, shareMachineMapSettings, {
       environmentId,
       input: { server: [key], client: {} },
     });
-    return result.value[key];
+    return { value: result.value[key], isConfirmed: true };
   }
-  if (result === null) {
-    void showFailure(key, null);
-    const settings = await withinTime(
-      runAtomCommand(appAtomRegistry, readSettings, { environmentId, input: {} }),
-    );
-    return settings?._tag === "Success" ? settings.value[key] : null;
+  if (!options.signal.aborted) {
+    if (!isAtomCommandInterrupted(result)) void showFailure(key, squashAtomCommandFailure(result));
+    return { value: null, isConfirmed: true };
   }
-  if (!isAtomCommandInterrupted(result)) void showFailure(key, squashAtomCommandFailure(result));
-  return null;
+  void showFailure(key, null);
+  const read = { environmentId, input: {} };
+  const settings = await runAtomCommand(appAtomRegistry, readSettings, read, inTime());
+  return { value: settings._tag === "Success" ? settings.value[key] : null, isConfirmed: false };
 }
 
 /** `error` is null when the server did not answer. */
@@ -84,7 +77,7 @@ async function showFailure(key: SharedKey, error: unknown) {
     title: error === null ? m(msg("No answer from the server")) : m(FAILED_TITLES[key]),
     description:
       error === null
-        ? m(msg("Your last change may be saved or not. Check it here."))
+        ? m(msg("Your last changes may not be saved. Check them here."))
         : error instanceof Error
           ? error.message
           : m(msg("Try reconnecting and saving again.")),

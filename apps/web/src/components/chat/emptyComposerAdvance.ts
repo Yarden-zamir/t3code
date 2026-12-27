@@ -30,7 +30,7 @@ import {
 import type { MessageResolver } from "../../i18n/messages";
 import type { ShortcutMatchContext } from "../../keybindings";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { derivePendingUserInputProgress } from "../../pendingUserInput";
+import { buildPendingUserInputAnswers } from "@t3tools/client-runtime/state/pending-user-input";
 import {
   countQuestionAttachments,
   questionAttachmentDraftId,
@@ -50,6 +50,7 @@ import type { ChatComposerProps } from "./ChatComposer";
 import { pendingDraftWork } from "./pendingDraftWork";
 import { hasPendingKeys } from "./pendingKeys";
 import { countPreparingComposerImages } from "./preparingComposerImages";
+import { heldComposerRequests } from "./useComposerTypingGuard";
 
 export function openNextUnreadThread(m: MessageResolver, threadKey: string): void {
   const goOnFromThread = goOnAfterSend(threadKey);
@@ -133,8 +134,7 @@ interface ComposerContent {
 
 /**
  * Whether the next key has something to send. A question owns the composer, so the draft and the
- * queue of the thread wait behind it. An optional question that nobody touched has no answer,
- * although it could be sent empty.
+ * queue of the thread wait behind it.
  */
 export function hasSomethingToSend(composer: {
   readonly question: ComposerContent | null;
@@ -146,28 +146,59 @@ export function hasSomethingToSend(composer: {
   return shown.hasContent || shown.isAttaching || (question === null && queuedCount > 0);
 }
 
-/** The question that the composer shows, with its picked, typed or suggested answer and files. */
-function readQuestion({ environmentId, threadId }: ScopedThreadRef): ComposerContent | null {
+/**
+ * The question that the composer shows. It has something to send with a picked, typed or suggested
+ * answer or a file of the active question, and when the whole request is answered: the user touched
+ * it, and what is left is optional.
+ */
+function readQuestion(threadRef: ScopedThreadRef): ComposerContent | null {
+  const { environmentId, threadId } = threadRef;
   const request = appAtomRegistry.get(
     environmentThreadDetails.pendingRequestsAtom({ environmentId, threadId }),
   )?.userInputs[0];
   if (request === undefined) return null;
+  // The composer holds it back while the user types.
+  if (heldComposerRequests.get(scopedThreadKey(threadRef))?.has(request.requestId)) return null;
   const { requestId, questions } = request;
   const key = userInputDraftKey(environmentId, threadId, requestId);
-  const { activeQuestion, activeDraft, customAnswer } = derivePendingUserInputProgress(
+  const stored = usePendingUserInputAnswers.getState()[key] ?? {};
+  const filesOf = (questionId: string) =>
+    questionAttachmentDraftId(environmentId, threadId, requestId, questionId);
+  return questionContent({
     questions,
-    seedUserInputDraftAnswers(questions, usePendingUserInputAnswers.getState()[key] ?? {}),
-    usePendingUserInputQuestionIndex.getState()[key] ?? 0,
-  );
-  if (activeQuestion === null) return { hasContent: false, isAttaching: false };
-  const files = questionAttachmentDraftId(environmentId, threadId, requestId, activeQuestion.id);
-  return {
-    hasContent:
-      customAnswer.trim() !== "" ||
-      (activeDraft?.selectedOptionValues?.length ?? 0) > 0 ||
-      countQuestionAttachments([files]) > 0,
-    isAttaching: isAttaching(files),
-  };
+    answers: Object.fromEntries(
+      Object.entries(seedUserInputDraftAnswers(questions, stored)).map(([id, answer]) => [
+        id,
+        { ...answer, attachmentCount: countQuestionAttachments([filesOf(id)]) },
+      ]),
+    ),
+    touchedIds: questions
+      .filter(({ id }) => id in stored || countQuestionAttachments([filesOf(id)]) > 0)
+      .map(({ id }) => id),
+    index: usePendingUserInputQuestionIndex.getState()[key] ?? 0,
+    isAttaching: (id) => isAttaching(filesOf(id)),
+  });
+}
+
+/** See `readQuestion`. */
+export function questionContent(input: {
+  readonly questions: Parameters<typeof buildPendingUserInputAnswers>[0];
+  readonly answers: Parameters<typeof buildPendingUserInputAnswers>[1];
+  readonly touchedIds: ReadonlyArray<string>;
+  readonly index: number;
+  readonly isAttaching: (questionId: string) => boolean;
+}): ComposerContent {
+  const { questions, answers, touchedIds } = input;
+  const active = questions[Math.min(input.index, questions.length - 1)];
+  if (active === undefined) return { hasContent: false, isAttaching: false };
+  const answer = answers[active.id];
+  const hasAnswer =
+    (active.allowCustomAnswer !== false && (answer?.customAnswer ?? "").trim() !== "") ||
+    (answer?.selectedOptionValues?.length ?? 0) > 0 ||
+    (answer?.attachmentCount ?? 0) > 0;
+  const isComplete =
+    touchedIds.length > 0 && buildPendingUserInputAnswers(questions, answers) !== null;
+  return { hasContent: hasAnswer || isComplete, isAttaching: input.isAttaching(active.id) };
 }
 
 const sendsQueuedMessage = (

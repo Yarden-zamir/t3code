@@ -1,5 +1,10 @@
 import { parseScopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { type LiveRequest, runtimeRequestKind } from "@t3tools/client-runtime/fork/openRequests";
+import {
+  type LiveRequest,
+  runtimeRequestKind,
+  taskRequests,
+} from "@t3tools/client-runtime/fork/openRequests";
+import { deriveThreadPendingBackgroundTasks } from "@t3tools/client-runtime/state/thread-execution";
 import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
@@ -78,7 +83,13 @@ const liveRequestsAtomFamily = Atom.family((key: string) => {
       const helperRef = scopeThreadRef(helper.environmentId, helper.id);
       return Option.toArray(get(environmentThreadDetails.stateAtom(helperRef)).data);
     });
+    // The list hides the background tasks of a thread while a run works. The chat shows them.
+    const tasks = deriveThreadPendingBackgroundTasks(data.value);
     const next = [
+      ...taskRequests({ id: ref.threadId, pendingBackgroundTasks: tasks }).map((request) => ({
+        ...request,
+        isOpen: true,
+      })),
       ...[data.value, ...helpers].flatMap(transcriptRequests),
       ...(data.value.thread.guestShare?.messages ?? []).map((message) => ({
         id: message.id as string,

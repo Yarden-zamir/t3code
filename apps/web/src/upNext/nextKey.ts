@@ -57,5 +57,7 @@ export function matchesNextKey(
   input: NextKeyContext,
 ): boolean {
   const { bindings, options } = resolve(keybindings, input);
-  return resolveShortcutCommand(event, bindings, options) === NEXT;
+  const command = resolveShortcutCommand(event, bindings, options);
+  // "Send and go to the next unread thread" follows the list too.
+  return command === NEXT || command === "composer.sendAndNextUnread";
 }

@@ -28,6 +28,22 @@ type AskingThread = Pick<EnvironmentThreadShell, "id" | "pendingBackgroundTasks"
 export const runtimeRequestKind = (kind: string): OpenRequestKind | null =>
   kind === "auth_refresh" ? null : kind === "user_input" ? "input" : "approval";
 
+/** The tasks that only the user can finish, such as a login. */
+export const taskRequests = ({
+  id,
+  pendingBackgroundTasks,
+}: Pick<AskingThread, "id" | "pendingBackgroundTasks">): ReadonlyArray<OpenRequest> =>
+  (pendingBackgroundTasks ?? []).flatMap((task) => {
+    if (task.needsUserAction !== true) return [];
+    const since = task.needsUserActionAt ?? "";
+    const at = Date.parse(since);
+    return {
+      id: `action:${id}:${task.taskId}:${since}`,
+      at: Number.isNaN(at) ? null : at,
+      kind: "action" as const,
+    };
+  });
+
 /**
  * What the thread list shows of one thread. It names one request, which can be a secret or link
  * card, and every task that waits for the user, such as a login.
@@ -39,16 +55,7 @@ function listedRequests(thread: AskingThread): ReadonlyArray<OpenRequest> {
     ...(request === null || kind === null
       ? []
       : [{ id: request.id, at: DateTime.toEpochMillis(request.createdAt), kind }]),
-    ...(thread.pendingBackgroundTasks ?? []).flatMap((task) => {
-      if (task.needsUserAction !== true) return [];
-      const since = task.needsUserActionAt ?? "";
-      const at = Date.parse(since);
-      return {
-        id: `action:${thread.id}:${task.taskId}:${since}`,
-        at: Number.isNaN(at) ? null : at,
-        kind: "action" as const,
-      };
-    }),
+    ...taskRequests(thread),
   ];
 }
 

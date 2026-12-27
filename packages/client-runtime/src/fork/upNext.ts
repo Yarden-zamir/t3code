@@ -13,6 +13,7 @@ import { isKnownThreadRule, type ThreadRule } from "@t3tools/contracts/sidebarTa
 import * as DateTime from "effect/DateTime";
 import { msg } from "gt-i18n";
 
+import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
 import type { EnvironmentThreadShell } from "../state/models.ts";
 import { forkEffectiveSnoozed, forkThreadWokeAt } from "../state/forkTerminalThreads.ts";
 import {
@@ -159,6 +160,7 @@ export interface UpNextEntry<T extends UpNextThread = UpNextThread> {
   /** The id of its event. "Later" remembers it, so news brings the thread back. */
   readonly event: string;
   readonly tabId: string;
+  readonly inOpenTab: boolean;
   /** A rule row lists it, and it is in another tab than the open one. */
   readonly elsewhere: boolean;
 }
@@ -223,6 +225,7 @@ export function buildUpNext<T extends UpNextThread>(
     const place =
       mark?.place === "top" ? "top" : mark?.place === "bottom" && !lifted ? "bottom" : null;
     if (place === null && index === -1) continue;
+    const inOpenTab = input.inOpenTab(thread);
     const entry: UpNextEntry<T> = {
       key,
       thread,
@@ -233,7 +236,8 @@ export function buildUpNext<T extends UpNextThread>(
       waitsFor: event.waitsFor,
       event: event.id,
       tabId,
-      elsewhere: place === null && input.tabs !== "all" && !input.inOpenTab(thread),
+      inOpenTab,
+      elsewhere: place === null && input.tabs !== "all" && !inOpenTab,
     };
     if (place === "top") top.push(entry);
     else if (place === "bottom") bottom.push(entry);
@@ -321,6 +325,19 @@ export interface UpNextMove {
   /** What is left for later after it. The open thread is new in it when it was left. */
   readonly left: UpNextLeft;
 }
+
+/**
+ * Whether the window knows what the open thread asks. While its machine connects, that can still
+ * come, so the key waits. A machine that is away must not hold the user.
+ */
+export const isOpenThreadKnown = (thread: {
+  readonly isListed: boolean;
+  /** Its transcript is there. */
+  readonly isLoaded: boolean;
+  readonly phase: EnvironmentConnectionPhase | null;
+}) =>
+  (thread.isListed && thread.isLoaded) ||
+  (thread.phase !== "connected" && thread.phase !== "connecting");
 
 /** The one place that decides where the user goes from the open thread. */
 export function upNextMove(

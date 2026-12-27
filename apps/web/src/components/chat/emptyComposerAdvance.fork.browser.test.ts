@@ -1,6 +1,11 @@
 import { expect, it } from "vite-plus/test";
 
-import { hasSomethingToSend, observeQuestionHeader, takesNextKey } from "./emptyComposerAdvance";
+import {
+  hasSomethingToSend,
+  questionContent,
+  observeQuestionHeader,
+  takesNextKey,
+} from "./emptyComposerAdvance";
 
 // Leaving a thread by accident hides a question, so the key must stay out of every other control.
 it("goes on only where no control owns the key", () => {
@@ -47,4 +52,47 @@ it.each([
   ["a draft behind a question", { question: none, draft: text, queuedCount: 1 }, false],
 ])("the next key and %s", (_, composer, expected) =>
   expect(hasSomethingToSend(composer)).toBe(expected),
+);
+
+const question = (id: string, required: boolean) => ({
+  id,
+  header: id,
+  question: id,
+  options: [],
+  multiSelect: false,
+  required,
+});
+const typed = { customAnswer: "yes" };
+
+it.each([
+  ["nothing touched", [question("a", false)], {}, [], 0, false],
+  [
+    "the first answer of two",
+    [question("a", true), question("b", true)],
+    { a: typed },
+    ["a"],
+    0,
+    true,
+  ],
+  [
+    "an empty required one after it",
+    [question("a", true), question("b", true)],
+    { a: typed },
+    ["a"],
+    1,
+    false,
+  ],
+  [
+    "an empty optional one after it",
+    [question("a", true), question("b", false)],
+    { a: typed },
+    ["a"],
+    1,
+    true,
+  ],
+  ["a suggested answer", [question("a", true)], { a: typed }, [], 0, true],
+])("a request has something to send: %s", (_, questions, answers, touchedIds, index, expected) =>
+  expect(
+    questionContent({ questions, answers, touchedIds, index, isAttaching: () => false }).hasContent,
+  ).toBe(expected),
 );

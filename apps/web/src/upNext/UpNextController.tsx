@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   buildUpNext,
+  isOpenThreadKnown,
   keepNext,
   upNextEvent,
   type UpNextThread,
@@ -41,6 +42,7 @@ import { useSidebarProjectGroupSnapshots } from "../hooks/useSidebarProjectGroup
 import { resolveSidebarProjectScope } from "../sidebarProjectGrouping";
 import { useDelegatedUnderParent, useProjects } from "../state/entities";
 import { useConnectedEnvironmentIds, useEnvironmentIdentities } from "../state/environments";
+import { environmentPresentations } from "../state/presentation";
 import { environmentServerConfigsAtom } from "../state/server";
 import { environmentThreadShells } from "../state/threads";
 import { buildThreadRouteParams } from "../threadRoutes";
@@ -131,6 +133,7 @@ function useTabs() {
 }
 
 const NO_NAMES: ReadonlyMap<string, string> = new Map();
+const NO_PHASE_ATOM = Atom.make(null);
 
 function ActiveUpNextController() {
   const shells = useAtomValue(upNextThreadShellsAtom);
@@ -156,6 +159,11 @@ function ActiveUpNextController() {
     routeRef === null ? null : scopedThreadKey(resolveListedAncestorThreadRef(routeRef, shells));
 
   const helpers = useAtomValue(upNextHelpersAtom);
+  const phase = useAtomValue(
+    routeRef === null
+      ? NO_PHASE_ATOM
+      : environmentPresentations.connectionPhaseAtom(routeRef.environmentId),
+  );
   const live = useAtomValue(upNextLiveRequestsAtom(routeRef === null ? null : routeKey));
   const tabIdOf = (thread: UpNextThread) =>
     tabs === null
@@ -224,7 +232,13 @@ function ActiveUpNextController() {
     routeKey,
     route: routeRef ?? draftId,
     open: open ?? null,
-    isKnown: routeRef === null || (open !== undefined && live !== null),
+    isKnown:
+      routeRef === null ||
+      isOpenThreadKnown({
+        isListed: open !== undefined,
+        isLoaded: live !== null,
+        phase: phase ?? null,
+      }),
     threads,
     tabNames: tabs?.names ?? NO_NAMES,
     workingCount: listed.filter(

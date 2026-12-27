@@ -15,10 +15,16 @@ const rename = (from: string, to: string) => (current: Tabs) =>
 function setup(...initial: string[]) {
   let shown = tabs(...initial);
   let waiting: WaitingEdits<Tabs> = { edits: [], base: null };
-  const saves: Array<{ readonly value: Tabs; readonly answer: (value: Tabs | null) => void }> = [];
+  const saves: Array<{
+    readonly value: Tabs;
+    readonly answer: (value: Tabs | null, isConfirmed: boolean) => void;
+  }> = [];
   const queue = createEditQueue<Tabs>({
     read: () => shown,
-    save: (value) => new Promise((answer) => saves.push({ value, answer })),
+    save: (value) =>
+      new Promise((resolve) =>
+        saves.push({ value, answer: (next, isConfirmed) => resolve({ value: next, isConfirmed }) }),
+      ),
     publish: (next) => (waiting = next),
   });
   return {
@@ -30,57 +36,51 @@ function setup(...initial: string[]) {
       queue.follow();
     },
     /** Answers the save `index` once it was sent. */
-    answer: async (index: number, value?: Tabs | null) => {
+    answer: async (index: number, value?: Tabs | null, isConfirmed = true) => {
       await expect.poll(() => saves.length).toBeGreaterThan(index);
-      saves[index]!.answer(value === undefined ? saves[index]!.value : value);
+      saves[index]!.answer(value === undefined ? saves[index]!.value : value, isConfirmed);
       await Promise.resolve();
     },
   };
 }
 
-it("goes on from the answer while the subscription still shows the value before it", async () => {
-  const { edit, saves, screen, push, answer } = setup("a", "b", "c");
+const swap = (current: Tabs) => current.toReversed();
+
+it("moves back and forth on its own answers, whatever the subscription still brings", async () => {
+  const { edit, saves, screen, push, answer } = setup("a", "b");
+  for (let n = 0; n < 4; n += 1) edit(swap);
   edit(remove("b"));
-  edit(rename("a", "A"));
-  expect(screen()).toBe("A,c");
-  await answer(0);
-  await answer(1);
-  expect(names(saves[1]!.value)).toBe("A,c");
-  await expect.poll(screen).toBe("A,c");
-  // A late update of the first save, and one that repeats the value before it, are older.
-  push(tabs("a", "b", "c"));
+  expect(screen()).toBe("a");
+  for (let n = 0; n < 4; n += 1) {
+    await answer(n);
+    push(n % 2 === 0 ? tabs("a", "b") : tabs("b", "a"));
+    expect(screen()).toBe("a");
+  }
+  await answer(4);
+  expect(saves.map(({ value }) => names(value))).toEqual(["b,a", "a,b", "b,a", "a,b", "a"]);
+  await expect.poll(screen).toBe("a");
+  // No edit is left, so the subscription counts again.
   push(tabs("a", "c"));
-  expect(screen()).toBe("A,c");
-  push(tabs("A", "c"));
-  push(tabs("A"));
-  expect(screen()).toBe("A");
+  expect(screen()).toBe("a,c");
 });
 
-it("shows an edit once when the update comes before the answer", async () => {
-  const { edit, screen, push, answer } = setup("a");
+it("drops a failed edit and goes on with the others", async () => {
+  const { edit, saves, screen, answer } = setup("a");
+  edit(rename("a", "A"));
   edit(add("b"));
-  push(tabs("a", "b"));
-  expect(screen()).toBe("a,b");
-  await answer(0);
+  await answer(0, null);
+  await answer(1);
+  expect(names(saves[1]!.value)).toBe("a,b");
   await expect.poll(screen).toBe("a,b");
 });
 
-it("drops a failed edit, and one whose tab another device removed", async () => {
-  const { edit, saves, screen, push, answer } = setup("a", "b");
-  edit(rename("a", "A"));
-  edit(rename("b", "B"));
-  push(tabs("a"));
-  await answer(0, null);
-  await expect.poll(screen).toBe("a");
-  expect(saves).toHaveLength(1);
-});
-
-it("goes on with the value that it read again after a save without an answer", async () => {
-  const { edit, saves, answer } = setup("a", "b");
+it("drops the edits that wait after a save without an answer, and shows what it read", async () => {
+  const { edit, saves, screen, answer } = setup("a", "b");
   edit(remove("a"));
   edit(rename("b", "B"));
+  edit(add("c"));
   // The save arrived, and only its answer was lost.
-  await answer(0, tabs("b"));
-  await expect.poll(() => saves.length).toBe(2);
-  expect(names(saves[1]!.value)).toBe("B");
+  await answer(0, tabs("b"), false);
+  await expect.poll(screen).toBe("b");
+  expect(saves).toHaveLength(1);
 });

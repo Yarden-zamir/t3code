@@ -90,6 +90,7 @@ type FromHere =
   | { readonly kind: "later"; readonly key: string };
 
 let visit = 0;
+let isVisitNew = true;
 let keyRepeats = false;
 
 export const readUpNext = () => getState().snapshot;
@@ -147,11 +148,15 @@ export function openUpNextEntry(key: string): void {
 }
 
 export function publishUpNext(snapshot: UpNextSnapshot): void {
-  if (snapshot.routeKey === getState().snapshot?.routeKey) return setState({ snapshot });
-  visit += 1;
-  // Each visit asks again, also after "Later".
+  if (snapshot.routeKey !== getState().snapshot?.routeKey) {
+    visit += 1;
+    isVisitNew = true;
+  }
+  // Each visit asks again, also after "Later". Its thread can still load when the visit starts.
+  if (!isVisitNew || snapshot.open === null) return setState({ snapshot });
+  isVisitNew = false;
   const left = new Map(getState().left);
-  left.delete(snapshot.open?.key ?? "");
+  left.delete(snapshot.open.key);
   setState({ snapshot, left });
 }
 

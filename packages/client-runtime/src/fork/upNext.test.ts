@@ -7,6 +7,7 @@ import { type LiveRequest, openRequests } from "./openRequests.ts";
 import { buildThreadRuleContext } from "./threadRules.ts";
 import {
   buildUpNext,
+  isOpenThreadKnown,
   isUpNextNews,
   keepNext,
   upNextEvent,
@@ -454,3 +455,17 @@ describe("upNextMove", () => {
     expect(keepNext(list([approval("a", 1)]), null, left).next?.thread.id).toBe("a");
   });
 });
+
+it.each([
+  ["listed and loaded", { isListed: true, isLoaded: true, phase: "connected" }, true],
+  ["still loading after a reload", { isListed: true, isLoaded: false, phase: "connected" }, false],
+  ["not listed yet", { isListed: false, isLoaded: true, phase: "connecting" }, false],
+  ["loaded on a machine that is away", { isListed: true, isLoaded: true, phase: "offline" }, true],
+  [
+    "never loaded, on a machine that is away",
+    { isListed: false, isLoaded: false, phase: "reconnecting" },
+    true,
+  ],
+] as const)("knows the open thread: %s", (_, thread, expected) =>
+  expect(isOpenThreadKnown(thread)).toBe(expected),
+);

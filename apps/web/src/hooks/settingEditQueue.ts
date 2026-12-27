@@ -8,60 +8,48 @@ export interface WaitingEdits<Value> {
   readonly base: Value | null;
 }
 
-/** What the screen shows: the newest known value of the server with the waiting edits. */
+/** What the screen shows: the value of the server with the waiting edits. */
 export const withWaitingEdits = <Value>(saved: Value, waiting: WaitingEdits<Value> | undefined) =>
   waiting === undefined
     ? saved
     : waiting.edits.reduce((value, edit) => edit(value), waiting.base ?? saved);
 
 /**
- * Fork: saves edits of a setting that each write replaces whole. An edit runs on the newest known
- * value of the server, one after the other, so it never brings back what another device removed. It
- * is gone once its save is answered. That answer is the newest value until the subscription has it.
+ * Fork: saves edits of a setting that each write replaces whole, one after the other. Each edit runs
+ * on the answer of the save before it, and the subscription counts again once no edit is left. An
+ * edit of another device in the same burst loses. After a save without an answer nobody knows what
+ * the server has, so the edits that wait are dropped too.
  */
 export function createEditQueue<Value>(server: {
   readonly read: () => Value | null;
-  /** The value of the server after it, or null when nothing changed. It reports every failure. */
-  readonly save: (value: Value) => Promise<Value | null>;
+  /** The value that the server has now, or null when nothing changed. It reports every failure. */
+  readonly save: (value: Value) => Promise<{ value: Value | null; isConfirmed: boolean }>;
   readonly publish: (waiting: WaitingEdits<Value>) => void;
 }) {
   let edits: ReadonlyArray<SettingEdit<Value>> = [];
   let base: Value | null = null;
-  // The values before `base`. The subscription can still bring them.
-  const older: Value[] = [];
-  let isSaving = false;
   const publish = () => server.publish({ edits, base });
   const run = async () => {
+    base ??= server.read();
     for (let edit = edits[0]; edit !== undefined; edit = edits[0]) {
-      const answered = base;
-      const current = answered ?? server.read();
-      const next = current === null ? null : edit(current);
-      if (current !== null && next !== null && !Equal.equals(next, current)) {
-        base = current;
-        isSaving = true;
-        publish();
-        const answer = await server.save(next);
-        isSaving = false;
-        base = answer ?? answered;
-        if (answer !== null) older.push(current);
+      publish();
+      const next = base === null ? null : edit(base);
+      if (next !== null && !Equal.equals(next, base)) {
+        const { value, isConfirmed } = await server.save(next);
+        base = value ?? base;
+        if (!isConfirmed) edits = [];
       }
       edits = edits.slice(1);
-      follow();
-      publish();
     }
-  };
-  /** Call it for each update of the subscription. */
-  const follow = () => {
-    const value = server.read();
-    if (base === null || isSaving || value === null) return;
-    const isOlder = !Equal.equals(value, base) && older.some((old) => Equal.equals(old, value));
-    if (isOlder) return;
-    base = null;
-    older.length = 0;
     publish();
   };
   return {
-    follow,
+    /** Call it for each update of the subscription. */
+    follow: () => {
+      if (edits.length > 0 || base === null) return;
+      base = null;
+      publish();
+    },
     edit: (edit: SettingEdit<Value>) => {
       edits = [...edits, edit];
       if (edits.length > 1) publish();
