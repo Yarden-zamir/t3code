@@ -34,6 +34,7 @@ it.effect("a late remote target snapshot keeps a newer environment label", () =>
       { resolve: () => Effect.succeed([]) },
       Effect.succeed("renamed"),
       Effect.succeedNone,
+      Stream.empty,
     ).pipe(
       Stream.tap((event) =>
         event.type === "snapshot" ? Deferred.succeed(labelSent, undefined) : Effect.void,
@@ -73,6 +74,7 @@ it.effect("a label update keeps the newer settings that arrived before it", () =
       { resolve: () => Effect.succeed([]) },
       Effect.succeed("initial"),
       Effect.succeedNone,
+      Stream.empty,
     ).pipe(Stream.runCollect);
 
     const last = Array.from(events).findLast((event) => event.type === "snapshot");

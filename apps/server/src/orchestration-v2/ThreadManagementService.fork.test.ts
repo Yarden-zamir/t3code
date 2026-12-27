@@ -126,7 +126,7 @@ it.effect("waitForThread can wait past an ended run for the thread's delegated w
       Layer.provide(layerReceiptsTest),
     );
     const service = yield* ThreadManagementService.ThreadManagementService.pipe(
-      Effect.provide(layerTest),
+      Effect.provide(yield* Layer.build(layerTest)),
     );
     // Without the option, the ended run is the answer, as before.
     expect(

@@ -46,6 +46,7 @@ const DETAIL_RESPONSE = JSON.stringify({
               id: "IC_1",
               author: { __typename: "User", login: "julius", avatarUrl: "https://avatars/julius" },
               body: "Repro attached.",
+              isMinimized: false,
               createdAt: "2026-07-02T00:00:00Z",
               url: "https://github.com/acme/web/issues/42#issuecomment-1",
               reactionGroups: [

@@ -30,6 +30,7 @@ import * as PeerLinks from "../../peer/PeerLinks.ts";
 import * as HandoffImport from "../../peer/handoff/HandoffImport.ts";
 import * as ThreadHandoff from "../../peer/handoff/ThreadHandoff.ts";
 import * as RemoteDelegation from "../../peer/RemoteDelegation.ts";
+import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as ProjectService from "../../project/ProjectService.ts";
 import * as ProviderRegistry from "../../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../../scheduledTasks/ScheduledTaskService.ts";
@@ -141,6 +142,7 @@ const layerTools = Layer.mergeAll(
   Layer.provide(Layer.mock(ThreadLaunchService.ThreadLaunchService)({})),
   Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)({})),
   Layer.provide(Layer.mock(ThreadSearch.ThreadSearch)({})),
+  Layer.provide(SqlitePersistence.layerMemory.pipe(Layer.provide(NodeServices.layer))),
   Layer.provide(ServerSettings.layerTest()),
   Layer.provide(
     ServerConfig.layerTest(process.cwd(), { prefix: "t3-terminal-thread-exec-" }).pipe(

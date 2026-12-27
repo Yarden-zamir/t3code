@@ -191,6 +191,8 @@ it.effect("keeps interactive Git slots available during background work and revi
         if (args.includes("--show-toplevel")) {
           return makeSuccessfulHandle(`.git\n${process.cwd()}\n${process.cwd()}/.git\n`);
         }
+        // Fork: this repository has a .gitmodules, so a preview of it also reads this setting.
+        if (args.includes("diff.ignoreSubmodules")) return makeSuccessfulHandle("");
         yield* Queue.offer(starts, args.includes("diff") ? "diff" : String(args[0]));
         return ChildProcessSpawner.makeHandle({
           ...makeSuccessfulHandle(""),

@@ -346,6 +346,7 @@ function NewWorktreePanel(props: {
       {setupCard !== null ? (
         <div className="w-full text-start">
           <WorktreeSetupCard
+            environmentId={environmentId}
             snapshot={setupCard}
             onCancel={() => void cancel()}
             onWorkLocally={
