@@ -227,6 +227,8 @@ fi
 
 node scripts/update-release-package-versions.ts "$version"
 vp run --filter t3 build
+# The build leaves the development icons in the web client. The release puts the nightly ones there too.
+node scripts/apply-web-brand-assets.ts nightly apps/server/dist/client
 PATH="$node_dir/bin:$PATH" node apps/server/scripts/cli.ts build-exe --target "$platform"
 
 base_archive="t3-$release_version-$platform.tar.gz"

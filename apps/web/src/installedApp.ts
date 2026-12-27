@@ -54,7 +54,9 @@ export async function showInstalledAppNotification(
     body: options.body,
     tag: options.tag,
     silent: true,
-    icon: "/icon-192.png",
+    // public/ also keeps icon-192.png and icon-512.png: an open app and a push worker from an older
+    // build still ask for them.
+    icon: "/icon-192x192.png",
     data: options.url,
   });
   const [shown] = await registration.getNotifications({ tag: options.tag });
