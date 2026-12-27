@@ -22,14 +22,7 @@ import {
 import { ProjectScript } from "./project.ts";
 import { PullRequestAuthorAssociation } from "./pullRequest.ts";
 import { moveLegacySidebarTabKeys, SidebarTabs } from "./sidebarTabs.ts";
-import {
-  UP_NEXT_MARKS_MAX,
-  UpNextMark,
-  UpNextMarks,
-  UpNextRules,
-  UpNextTabs,
-  UpNextThreadKeys,
-} from "./forkUpNext.ts";
+import { UpNextMarks, UpNextRules, UpNextTabs, UpNextThreadKeys } from "./forkUpNext.ts";
 import { StoredThreadCardLayout, ThreadCardLayouts } from "./slotLayout.ts";
 
 /** Fork: the most pinned messages that one environment keeps. */
@@ -779,12 +772,6 @@ export const ForkServerSettingsPatchFields = {
   sidebarTabs: Schema.optionalKey(SidebarTabs),
   /** Replaces the rows whole, like `sidebarTabs`. */
   upNextRules: Schema.optionalKey(UpNextRules),
-  /** Per-thread entry replacement: an entry sets that mark and `null` removes it. */
-  upNextMarks: Schema.optionalKey(
-    Schema.Record(Schema.String, Schema.NullOr(UpNextMark)).check(
-      Schema.isMaxProperties(UP_NEXT_MARKS_MAX * 2),
-    ),
-  ),
   /** Per surface: a patched layout replaces the saved one, and `null` restores the built-in card. */
   threadCardLayouts: Schema.optionalKey(
     Schema.Struct({

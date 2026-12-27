@@ -1,3 +1,4 @@
+import { answerSentByNextKey } from "../../upNext/upNextStore";
 import { useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
@@ -415,6 +416,7 @@ export function usePendingThreadRequests(input: {
     const responseKey = JSON.stringify([environmentId, activeThreadId, requestId]);
     if (userInputResponsesInFlight.current.has(responseKey)) return;
     userInputResponsesInFlight.current.add(responseKey);
+    const goOnToNextThread = answerSentByNextKey(requestId);
     const answerDraftKey = userInputDraftKey(environmentId, activeThreadId, requestId);
     const answerDraftBeforePreparation = usePendingUserInputAnswers.getState()[answerDraftKey];
     setRespondingUserInputRequestIds((existing) =>
@@ -508,6 +510,7 @@ export function usePendingThreadRequests(input: {
             : {}),
         },
       });
+      if (result._tag === "Success") goOnToNextThread?.();
       if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
         setThreadError(

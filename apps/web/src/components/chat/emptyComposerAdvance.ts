@@ -1,6 +1,8 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { invocableSkills, pinnedSkillPrompt } from "@t3tools/client-runtime/fork/pinnedSkills";
 import { resolveComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
+import { isInSideChatPane } from "../../lib/sideChatPane";
+import { hasActiveVoiceInputMatching } from "../../speech/voiceInputSession";
 import { userInputDraftKey } from "@t3tools/client-runtime/state/thread-requests";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -12,14 +14,7 @@ import { getMessages, type Msg, msg } from "gt-react";
 import * as Option from "effect/Option";
 
 import { planAdvanceToNextThread } from "../../advanceToNextThread";
-import {
-  advanceUpNextAfterSend,
-  alternateSendGoesOn,
-  goOnAfterAnswer,
-  isNextKey,
-  pressUpNext,
-  readUpNext,
-} from "../../upNext/upNextStore";
+import { goOn, isNextKey, readUpNext } from "../../upNext/upNextStore";
 import {
   type ComposerSubmissionIntent,
   composerSubmissionIntentForCommand,
@@ -43,9 +38,10 @@ import {
 } from "../../state/threads";
 import { toastManager } from "../ui/toast";
 import type { ChatComposerProps } from "./ChatComposer";
+import { isEmptyDraft } from "./draftSendWait";
 
 export function openNextUnreadThread(m: MessageResolver): void {
-  if (readUpNext() !== null) return advanceUpNextAfterSend();
+  if (readUpNext() !== null) return goOn({ kind: "sent" });
   // The sidebar runs it; without a sidebar no thread is in view.
   if (runKeybindingCommand("thread.nextUnread")) return;
   toastManager.add({ type: "info", title: m(msg("No unread threads in view")) });
@@ -141,29 +137,58 @@ const sendsQueuedMessage = (
   options?.sendsQueuedMessage === true &&
   appAtomRegistry.get(environmentThreadDetails.queuedCountAtom(threadRef)) > 0;
 
+// The user moved the focus to the header of the question, so Enter folds it as on any button.
+let choseQuestionHeader = false;
+const QUESTION_HEADER = "[data-pending-user-input-toggle]";
+
+/** Notes whether the focus of a question header came from the user or from opening the thread. */
+export function observeQuestionHeader(event: KeyboardEvent | PointerEvent): void {
+  const onHeader =
+    event.target instanceof Element && event.target.closest(QUESTION_HEADER) !== null;
+  if (event instanceof KeyboardEvent ? event.key === "Tab" : true) {
+    choseQuestionHeader = event instanceof KeyboardEvent || onHeader;
+  }
+}
+
 /**
- * Whether the next key means "go on" where it was pressed. A question with fixed choices makes the
- * composer read-only and moves the focus to its header, and a click on Approve leaves the focus
- * nowhere. Every other place keeps the key: a terminal, a menu, a dialog, a field, a button.
+ * Whether the next key means "go on" where it was pressed: in the composer of the main chat, and
+ * where opening a thread or a click on Approve leaves the focus. Every other place keeps the key: a
+ * terminal, a menu, a dialog, a field, a button, a side chat.
  */
 export function takesNextKey(target: EventTarget | null, hasModifier: boolean): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target === document.body || target.matches("[data-pending-user-input-toggle]")) return true;
+  if (!(target instanceof HTMLElement) || isInSideChatPane(target)) return false;
+  if (target === document.body || target.closest('[data-testid="composer-editor"]')) return true;
+  if (target.matches(QUESTION_HEADER)) return !choseQuestionHeader;
   // Plain Enter presses a button of Up next, which goes on by itself.
   if (hasModifier && target.closest("[data-up-next], [data-up-next-line]") !== null) return true;
   // A click into the chat focuses the box around the timeline and the composer.
   return target.querySelector("[data-slot=composer-shell]") !== null;
 }
 
-/** Fork: the next key of Up next while the composer has no focus, so the key arrives at the window. */
-export function advanceWithoutComposerFocus(event: KeyboardEvent): void {
-  const threadRef = readUpNext()?.routeRef;
-  if (!threadRef || event.defaultPrevented || !isNextKey(event)) return;
+/**
+ * Fork: the next key of Up next, before the composer sees it. It goes on when there is nothing to
+ * send: an empty composer, also of a new thread, and a question that has no answer yet. With text,
+ * an answer or a queued message the key belongs to the composer, which sends that.
+ */
+export function takeNextKey(event: KeyboardEvent): void {
+  const { route, routeKey } = readUpNext() ?? {};
+  if (!route || !routeKey || event.defaultPrevented || event.isComposing || !isNextKey(event))
+    return;
   if (!takesNextKey(event.target, event.metaKey || event.ctrlKey)) return;
-  const requests = appAtomRegistry.get(environmentThreadDetails.pendingRequestsAtom(threadRef));
-  if (requests?.userInputs.length && !hasOnlyUnansweredQuestions(threadRef)) return;
+  if (hasActiveVoiceInputMatching(() => true)) return;
+  if (typeof route === "string") {
+    if (!isEmptyDraft(route, "")) return;
+  } else {
+    if (composerDraftHasUserContent(useComposerDraftStore.getState().getComposerDraft(route)))
+      return;
+    const requests = appAtomRegistry.get(environmentThreadDetails.pendingRequestsAtom(route));
+    if (requests?.userInputs.length && !hasOnlyUnansweredQuestions(route)) return;
+    if (appAtomRegistry.get(environmentThreadDetails.queuedCountAtom(route)) > 0) return;
+  }
   event.preventDefault();
-  if (threadIsKnownEmpty(threadRef, true)) pressUpNext();
+  event.stopImmediatePropagation();
+  // A thread that is still loading cannot say yet that it is empty.
+  if (typeof route === "string" || threadIsKnownEmpty(route, true)) goOn({ kind: "press" });
 }
 
 /**
@@ -179,22 +204,15 @@ export function advanceFromEmptyComposer(
   options: { readonly sendsQueuedMessage?: boolean } | undefined,
 ): boolean {
   const goesOn = intent === "next" || intent === "nextUnread";
-  if (readUpNext()?.routeKey === scopedThreadKey(threadRef)) {
-    goOnAfterAnswer(false);
-    if (!goesOn && !(intent === "alternate" && alternateSendGoesOn())) return false;
-    const { composerEmpty, dictating } = readContext(null);
-    if (!composerEmpty && (dictating || !hasOnlyUnansweredQuestions(threadRef))) {
-      goOnAfterAnswer(true);
-      return false;
-    }
-    if (!threadIsKnownEmpty(threadRef, true)) return true;
-    if (sendsQueuedMessage(threadRef, options)) return false;
-    pressUpNext();
-    return true;
-  }
   if (!goesOn) return false;
   const context = readContext(null);
   if (!context.composerEmpty) return false;
+  // The key passes `takeNextKey` first. A click on a send button and a queued message come here.
+  if (readUpNext()?.routeKey === scopedThreadKey(threadRef)) {
+    if (sendsQueuedMessage(threadRef, options)) return false;
+    if (threadIsKnownEmpty(threadRef, true)) goOn({ kind: "press" });
+    return true;
+  }
   if (context.approvalPending || !threadIsKnownEmpty(threadRef)) return true;
   if (childApprovalHolds(threadRef)) return true;
   if (intent === "nextUnread") {
@@ -268,15 +286,6 @@ export function submitComposerCommand(input: {
   const skill = skillNameFromCommand(input.command);
   if (skill !== null) {
     submitPinnedSkill(input, skill);
-    return true;
-  }
-  const goesOn =
-    input.command === "composer.sendAndNextThread" ||
-    input.command === "composer.sendAndNextUnread";
-  if (goesOn && input.composer.routeKind === "draft" && readUpNext()?.routeKey === null) {
-    // A new thread without text sends nothing, so the key goes on.
-    if (getShortcutContext(null).composerEmpty !== true) return false;
-    pressUpNext();
     return true;
   }
   const intent = composerSubmissionIntentForCommand(input.command, {

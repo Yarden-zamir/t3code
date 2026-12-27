@@ -6,7 +6,6 @@ import {
   buildUpNext,
   keepNext,
   upNextEvent,
-  upNextHelperRequests,
   type UpNextThread,
   upNextThreadKey,
 } from "@t3tools/client-runtime/fork/upNext";
@@ -29,7 +28,7 @@ import type { UpNextMark } from "@t3tools/contracts/forkUpNext";
 import * as Atom from "effect/reactivity/Atom";
 import { useEffect, useState } from "react";
 
-import { advanceWithoutComposerFocus } from "../components/chat/emptyComposerAdvance";
+import { observeQuestionHeader, takeNextKey } from "../components/chat/emptyComposerAdvance";
 import { filterSidebarThreads } from "../components/filters/sidebarFilters.logic";
 import { useSnoozeWakeClock } from "../components/Sidebar.logic";
 import { useSidebarFilters } from "../components/sidebar/useSidebarFilters";
@@ -41,12 +40,12 @@ import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
 import { useSidebarProjectGroupSnapshots } from "../hooks/useSidebarProjectGroups";
 import { resolveSidebarProjectScope } from "../sidebarProjectGrouping";
 import { useDelegatedUnderParent, useProjects } from "../state/entities";
-import { useEnvironmentIdentities } from "../state/environments";
+import { useConnectedEnvironmentIds, useEnvironmentIdentities } from "../state/environments";
 import { environmentServerConfigsAtom } from "../state/server";
 import { environmentThreadShells } from "../state/threads";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { useUiStateStore } from "../uiStateStore";
-import { observeUpNextKey, publishUpNext, readUpNext, useUpNextStore } from "./upNextStore";
+import { observeUpNextInput, publishUpNext, readUpNext, useUpNextStore } from "./upNextStore";
 
 // Streaming ticks do not reach it. It follows recorded opens, because opening a thread on any
 // device uses up its mark.
@@ -63,6 +62,17 @@ const upNextMarksAtom = Atom.make((get): ReadonlyMap<string, UpNextMark> => {
     }
   }
   return marks;
+});
+
+/** The helper threads that ask through a listed thread. The shells say which threads have some. */
+const upNextHelpersAtom = Atom.make((get) => {
+  const helpers = new Map<string, ReadonlyArray<EnvironmentThreadShell>>();
+  for (const thread of get(upNextThreadShellsAtom)) {
+    if (thread.pendingSubagentRequest == null) continue;
+    const ref = scopeThreadRef(thread.environmentId, thread.id);
+    helpers.set(upNextThreadKey(thread), get(environmentThreadShells.childThreadInputsAtom(ref)));
+  }
+  return helpers;
 });
 
 /** The threads that the sidebar may list: its filters and project scope apply here too. */
@@ -119,9 +129,6 @@ function useTabs() {
   };
 }
 
-const isOnline = (thread: Pick<EnvironmentThreadShell, "connectionPhase">) =>
-  thread.connectionPhase === undefined || thread.connectionPhase === "connected";
-
 const NO_NAMES: ReadonlyMap<string, string> = new Map();
 
 function ActiveUpNextController() {
@@ -131,19 +138,23 @@ function ActiveUpNextController() {
   const tabsMode = useClientSettings((settings) => settings.upNextTabs);
   const left = useUpNextStore((state) => state.left);
   const machines = useEnvironmentIdentities();
+  const connected = new Set(useConnectedEnvironmentIds());
+  const isOnline = (thread: EnvironmentThreadShell) => connected.has(thread.environmentId);
+  const projects = useProjects();
   const listed = useListedThreads(shells);
   const tabs = useTabs();
-  const context = sidebarTabRuleContext(useProjects(), useSnoozeWakeClock(listed));
+  const context = sidebarTabRuleContext(projects, useSnoozeWakeClock(listed));
   const navigate = useNavigate();
 
   // A Settings or Usage page keeps the thread behind it open.
   const target = useShownThreadRouteTarget().shownTarget;
   const routeRef = target?.kind === "server" ? target.threadRef : null;
-  const routeKey = routeRef === null ? null : scopedThreadKey(routeRef);
+  const draftId = target?.kind === "draft" ? target.draftId : null;
+  const routeKey = routeRef === null ? draftId : scopedThreadKey(routeRef);
   const openKey =
     routeRef === null ? null : scopedThreadKey(resolveListedAncestorThreadRef(routeRef, shells));
 
-  const helperRequests = upNextHelperRequests(shells);
+  const helpers = useAtomValue(upNextHelpersAtom);
   const tabIdOf = (thread: UpNextThread) =>
     tabs === null
       ? DEFAULT_SIDEBAR_TAB_ID
@@ -152,7 +163,7 @@ function ActiveUpNextController() {
     buildUpNext({
       threads,
       marks,
-      helperRequests,
+      helpers,
       rules,
       context,
       tabs: tabsMode,
@@ -172,13 +183,13 @@ function ActiveUpNextController() {
   const offline = list(listed.filter((thread) => !isOnline(thread)));
 
   // "Kept next" ends when the user opens a thread, puts one on top, or changes the tab or rules.
-  const topOrder = Math.max(
+  const topPlacedAt = Math.max(
     0,
     ...entries.map(({ mark }) =>
-      mark?.place === "top" && mark.agent === undefined ? mark.order : 0,
+      mark?.place === "top" && mark.agent === undefined ? mark.placedAt : 0,
     ),
   );
-  const keepFor = JSON.stringify([openKey, tabs?.tabId, tabsMode, rules, topOrder]);
+  const keepFor = JSON.stringify([openKey, tabs?.tabId, tabsMode, rules, topPlacedAt]);
   const [kept, setKept] = useState<{ readonly for: string; readonly key: string | null }>({
     for: keepFor,
     key: null,
@@ -193,40 +204,34 @@ function ActiveUpNextController() {
     setVisit({ key: openKey, fromList: before.some((entry) => entry.key === openKey) });
   }
 
-  const threads = new Map(listed.map((thread) => [upNextThreadKey(thread), thread]));
+  // The open thread and its request count also when a filter hides it from the list.
+  const threads = new Map(shells.map((thread) => [upNextThreadKey(thread), thread]));
   const openThread = openKey === null ? undefined : threads.get(openKey);
-  const event =
-    openThread === undefined
-      ? null
-      : upNextEvent(openThread, helperRequests.get(openKey!) ?? [], context.now);
-  const machineNames = new Map(machines.map((machine) => [machine.environmentId, machine.label]));
+  const open = openThread && {
+    key: upNextThreadKey(openThread),
+    thread: openThread,
+    asks: asksUser(openThread),
+    event: upNextEvent(openThread, helpers.get(upNextThreadKey(openThread)) ?? [], context.now).id,
+    fromList: visit.key === openKey && visit.fromList,
+  };
   const snapshot = {
     view,
     tabs: tabsMode,
     routeKey,
-    routeRef,
-    open:
-      openThread === undefined || event === null
-        ? null
-        : {
-            key: openKey!,
-            thread: openThread,
-            asks: asksUser(openThread),
-            wait: `${openKey}|${event.id}`,
-            event: event.id,
-            fromList: visit.key === openKey && visit.fromList,
-          },
+    route: routeRef ?? draftId,
+    open: open ?? null,
     threads,
     tabNames: tabs?.names ?? NO_NAMES,
     workingCount: listed.filter(
       (thread) => isOnline(thread) && threadRuleRowStatus(thread) === "working",
     ).length,
-    offline: {
-      count: offline.length,
-      machines: [
-        ...new Set(offline.map(({ thread }) => machineNames.get(thread.environmentId) ?? "")),
-      ],
-    },
+    offline,
+    names: new Map<string, string>([
+      ...machines.map((machine) => [machine.environmentId, machine.label] as const),
+      ...projects.map(
+        (project) => [`${project.environmentId}:${project.id}`, project.title] as const,
+      ),
+    ]),
     navigate: (ref: ReturnType<typeof scopeThreadRef>) =>
       void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) }),
   };
@@ -235,12 +240,17 @@ function ActiveUpNextController() {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- watches window keys before the composer, and empties the store when the setting goes off
   useEffect(() => {
-    window.addEventListener("keydown", observeUpNextKey, true);
-    window.addEventListener("keydown", advanceWithoutComposerFocus);
+    const abort = new AbortController();
+    const options = { capture: true, signal: abort.signal };
+    for (const type of ["keydown", "pointerdown"] as const) {
+      window.addEventListener(type, observeUpNextInput, options);
+      window.addEventListener(type, observeQuestionHeader, options);
+    }
+    window.addEventListener("keyup", observeUpNextInput, options);
+    window.addEventListener("keydown", takeNextKey, options);
     return () => {
-      window.removeEventListener("keydown", observeUpNextKey, true);
-      window.removeEventListener("keydown", advanceWithoutComposerFocus);
-      useUpNextStore.setState({ snapshot: null, left: new Set(), stop: null });
+      abort.abort();
+      useUpNextStore.setState({ snapshot: null, left: new Map(), stop: null });
     };
   }, []);
   return null;

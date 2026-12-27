@@ -2,13 +2,18 @@
  * Fork: the Up next list. Each client works it out from the thread shells, the rules and the
  * marks, so it needs no home server. See `docs/fork/features.md`, "Up next".
  */
-import type { UpNextMark, UpNextRow, UpNextRules, UpNextTabs } from "@t3tools/contracts/forkUpNext";
+import {
+  isUpNextPlaceOver,
+  type UpNextMark,
+  type UpNextRow,
+  type UpNextRules,
+  type UpNextTabs,
+} from "@t3tools/contracts/forkUpNext";
 import { isKnownThreadRule, type ThreadRule } from "@t3tools/contracts/sidebarTabs";
 import * as DateTime from "effect/DateTime";
 import { msg } from "gt-i18n";
 
 import type { EnvironmentThreadShell } from "../state/models.ts";
-import { resolveListedAncestorThreadRef } from "../state/threadShell.ts";
 import { forkEffectiveSnoozed, forkThreadWokeAt } from "../state/forkTerminalThreads.ts";
 import {
   threadRuleMatches,
@@ -53,15 +58,9 @@ export const DEFAULT_UP_NEXT_ROWS: ReadonlyArray<UpNextRow> = [
 export const upNextThreadKey = (thread: { readonly environmentId: string; readonly id: string }) =>
   `${thread.environmentId}:${thread.id}`;
 
-/** A request that a helper thread of the thread waits on. The thread itself is the entry. */
-export interface UpNextHelperRequest {
-  readonly id: string;
-  readonly at: number;
-}
-
 /**
  * The latest thing that happened to a thread. `since` is the start of the wait: with several
- * requests it is the oldest one, while `id` names the newest.
+ * requests it is the oldest one, while `id` names all of them.
  */
 interface UpNextEvent {
   readonly id: string;
@@ -70,32 +69,20 @@ interface UpNextEvent {
   readonly urgent: boolean;
 }
 
-type HelperShell = Pick<
-  EnvironmentThreadShell,
-  "environmentId" | "id" | "lineage" | "delegatedFrom" | "archivedAt" | "source"
->;
+type RequestingThread = { readonly source: Pick<UpNextThread["source"], "pendingRuntimeRequest"> };
 
-/**
- * The open requests of helper threads, by the key of the listed thread that stands for them. The
- * thread list only rolls up the kind, and a second request of the same kind is news too.
- */
-export function upNextHelperRequests(
-  threads: ReadonlyArray<HelperShell>,
-): ReadonlyMap<string, ReadonlyArray<UpNextHelperRequest>> {
-  const byParent = new Map<string, UpNextHelperRequest[]>();
-  for (const thread of threads) {
-    const request = thread.source.pendingRuntimeRequest;
-    if (request === null || request.kind === "auth_refresh") continue;
-    const ref = { environmentId: thread.environmentId, threadId: thread.id };
-    const parent = resolveListedAncestorThreadRef(ref, threads);
-    if (parent === ref) continue;
-    const key = `${parent.environmentId}:${parent.threadId}`;
-    byParent.set(key, [
-      ...(byParent.get(key) ?? []),
-      { id: request.id, at: DateTime.toEpochMillis(request.createdAt) },
-    ]);
-  }
-  return byParent;
+const REQUESTS = "requests:";
+// Ids are long and end with a UUID. Each mark keeps its event, and settings go to every client whole.
+const shortId = (id: string) => id.slice(-36);
+
+/** Whether `now` is news after `before`. An answered request is none, a new one is. */
+export function isUpNextNews(now: string, before: string): boolean {
+  if (!now.startsWith(REQUESTS) || !before.startsWith(REQUESTS)) return now !== before;
+  const known = new Set(before.slice(REQUESTS.length).split(","));
+  return now
+    .slice(REQUESTS.length)
+    .split(",")
+    .some((id) => !known.has(id));
 }
 
 const timeOf = (iso: string | null | undefined) => {
@@ -109,62 +96,49 @@ export const asksUser = (thread: UpNextThread) => {
   return status === "approval" || status === "input" || (thread.pendingGuestMessageCount ?? 0) > 0;
 };
 
+/** `helpers` are the helper threads that ask through this thread. */
 export function upNextEvent(
   thread: UpNextThread,
-  helperRequests: ReadonlyArray<UpNextHelperRequest>,
+  helpers: ReadonlyArray<RequestingThread>,
   now: string,
 ): UpNextEvent {
-  const attentionAt = thread.terminal?.attention?.at ?? thread.terminal?.failedAt;
   const asks = asksUser(thread);
-  const ownRequest = thread.source.pendingRuntimeRequest;
-  // A bell asks too, but it has no request: the time of the bell names it below.
-  const hasRequest =
-    ownRequest !== null || helperRequests.length > 0 || thread.pendingUserInputAt != null;
-  if (asks && (hasRequest || attentionAt == null)) {
-    const own = ownRequest;
-    const requests = [
-      ...(own === null ? [] : [{ id: own.id, at: DateTime.toEpochMillis(own.createdAt) }]),
-      ...helperRequests,
-    ].sort((left, right) => left.at - right.at);
-    const newest = requests.at(-1);
+  const requests = [thread, ...helpers].flatMap(({ source }) => source.pendingRuntimeRequest ?? []);
+  if (asks && (requests.length > 0 || thread.pendingUserInputAt != null)) {
+    const ids = requests.map(({ id }) => shortId(id)).sort();
+    const times = requests.map(({ createdAt }) => DateTime.toEpochMillis(createdAt));
     return {
-      id: newest === undefined ? `asks:${thread.pendingUserInputAt ?? ""}` : `request:${newest.id}`,
-      since: requests[0]?.at ?? timeOf(thread.pendingUserInputAt),
+      id: `${REQUESTS}${ids.join(",") || thread.pendingUserInputAt}`,
+      since: times.length > 0 ? Math.min(...times) : timeOf(thread.pendingUserInputAt),
       urgent: true,
     };
   }
-  const status = threadRuleRowStatus(thread);
-  const urgent = asks || status === "failed";
-  const ended =
-    attentionAt == null
-      ? {
-          id: `run:${thread.latestRun?.runId ?? ""}:${thread.latestRun?.completedAt ?? ""}`,
-          since: timeOf(thread.latestRun?.completedAt ?? thread.latestRun?.requestedAt),
-          urgent,
-        }
-      : { id: `terminal:${attentionAt}`, since: timeOf(attentionAt), urgent };
-  const wokeAt = forkThreadWokeAt(thread, { now });
-  return wokeAt !== null && timeOf(wokeAt) >= ended.since
-    ? { id: `woke:${wokeAt}`, since: timeOf(wokeAt), urgent }
-    : ended;
+  const { latestRunQuiet, lastResultAt } = thread.source;
+  // A scheduled check that said nothing is no news, so the result before it keeps its place.
+  const resultAt =
+    latestRunQuiet === true && lastResultAt != null
+      ? DateTime.toEpochMillis(lastResultAt)
+      : timeOf(thread.latestRun?.completedAt ?? thread.latestRun?.requestedAt);
+  // A bell asks too, without a request: its time names it.
+  const attentionAt = thread.terminal?.attention?.at ?? thread.terminal?.failedAt;
+  const since = attentionAt == null ? resultAt : timeOf(attentionAt);
+  const wokeAt = timeOf(forkThreadWokeAt(thread, { now }));
+  const urgent = asks || threadRuleRowStatus(thread) === "failed";
+  return wokeAt >= since && wokeAt > 0
+    ? { id: `woke:${wokeAt}`, since: wokeAt, urgent }
+    : { id: `ended:${since}`, since, urgent };
 }
 
-/**
- * The mark that still counts, or null. A place at the top or the bottom ends when the thread is
- * opened after it, on any device. "Removed" ends with news of the thread, not with a visit.
- */
-export function liveUpNextMark(
+/** The mark that still counts, or null. "Removed" ends with news of the thread, not with a visit. */
+function liveMark(
   mark: UpNextMark | undefined,
   thread: UpNextThread,
   event: UpNextEvent,
 ): UpNextMark | null {
   if (mark === undefined) return null;
-  // A client shows its own mark before the server stamps it.
-  const { placedAt } = mark;
-  const isAfter = (time: number) => placedAt > 0 && time > placedAt;
-  if (isAfter(timeOf(thread.snoozedAt)) || isAfter(timeOf(thread.settledAt))) return null;
-  if (mark.place === "removed") return mark.event === event.id ? mark : null;
-  return isAfter(thread.opens?.openedAt ?? 0) ? null : mark;
+  const parkedAt = Math.max(timeOf(thread.snoozedAt), timeOf(thread.settledAt));
+  if (isUpNextPlaceOver(mark, { openedAt: thread.opens?.openedAt ?? 0, parkedAt })) return null;
+  return mark.place === "removed" && isUpNextNews(event.id, mark.event) ? null : mark;
 }
 
 export interface UpNextEntry<T extends UpNextThread = UpNextThread> {
@@ -176,8 +150,8 @@ export interface UpNextEntry<T extends UpNextThread = UpNextThread> {
   readonly mark: UpNextMark | null;
   readonly since: number;
   readonly asks: boolean;
-  /** Identifies this wait of the thread. "Later" remembers it, so news brings the thread back. */
-  readonly wait: string;
+  /** The id of its event. "Later" remembers it, so news brings the thread back. */
+  readonly event: string;
   readonly tabId: string;
   /** A rule row lists it, and it is in another tab than the open one. */
   readonly elsewhere: boolean;
@@ -187,7 +161,8 @@ export interface UpNextInput<T extends UpNextThread = UpNextThread> {
   /** The threads that a list may show: no helper threads, no hidden or offline ones. */
   readonly threads: ReadonlyArray<T>;
   readonly marks: ReadonlyMap<string, UpNextMark>;
-  readonly helperRequests: ReadonlyMap<string, ReadonlyArray<UpNextHelperRequest>>;
+  /** The helper threads that ask through a thread, by the key of that thread. */
+  readonly helpers: ReadonlyMap<string, ReadonlyArray<RequestingThread>>;
   readonly rules: UpNextRules;
   readonly context: ThreadRuleContext;
   readonly tabs: UpNextTabs;
@@ -231,11 +206,14 @@ export function buildUpNext<T extends UpNextThread>(
     const stored = input.marks.get(key);
     // Most threads are in no row and have no mark, so they stop here.
     if (index === -1 && stored === undefined) continue;
-    const event = upNextEvent(thread, input.helperRequests.get(key) ?? [], context.now);
-    const mark = liveUpNextMark(stored, thread, event);
+    const event = upNextEvent(thread, input.helpers.get(key) ?? [], context.now);
+    const mark = liveMark(stored, thread, event);
     if (mark?.place === "removed") continue;
     const lifted =
-      mark?.place === "bottom" && index !== -1 && event.urgent && mark.event !== event.id;
+      mark?.place === "bottom" &&
+      index !== -1 &&
+      event.urgent &&
+      isUpNextNews(event.id, mark.event);
     const place =
       mark?.place === "top" ? "top" : mark?.place === "bottom" && !lifted ? "bottom" : null;
     if (place === null && index === -1) continue;
@@ -247,7 +225,7 @@ export function buildUpNext<T extends UpNextThread>(
       mark,
       since: event.since,
       asks: asksUser(thread),
-      wait: `${key}|${event.id}`,
+      event: event.id,
       tabId,
       elsewhere: place === null && input.tabs !== "all" && !input.inOpenTab(thread),
     };
@@ -257,10 +235,10 @@ export function buildUpNext<T extends UpNextThread>(
   }
   const byKey = (left: UpNextEntry<T>, right: UpNextEntry<T>) =>
     left.key < right.key ? -1 : left.key > right.key ? 1 : 0;
-  const order = (entry: UpNextEntry<T>) => entry.mark?.order ?? 0;
+  const placedAt = (entry: UpNextEntry<T>) => entry.mark?.placedAt ?? 0;
   const byAgent = (entry: UpNextEntry<T>) => (entry.mark?.agent === undefined ? 0 : 1);
-  top.sort((a, b) => byAgent(a) - byAgent(b) || order(b) - order(a) || byKey(a, b));
-  bottom.sort((a, b) => order(a) - order(b) || byKey(a, b));
+  top.sort((a, b) => byAgent(a) - byAgent(b) || placedAt(b) - placedAt(a) || byKey(a, b));
+  bottom.sort((a, b) => placedAt(a) - placedAt(b) || byKey(a, b));
   ruled.sort(
     (a, b) =>
       Number(a.entry.elsewhere) - Number(b.entry.elsewhere) ||
@@ -271,10 +249,13 @@ export function buildUpNext<T extends UpNextThread>(
   return [...top, ...ruled.map(({ entry }) => entry), ...bottom];
 }
 
+/** What was left for later in this round: the event of each thread by its key. */
+export type UpNextLeft = ReadonlyMap<string, string>;
+
 export interface UpNextView<T extends UpNextThread = UpNextThread> {
   /** The list as it shows, with the next thread first. */
   readonly entries: ReadonlyArray<UpNextEntry<T>>;
-  /** Where the next key goes, or null at the end of the list. */
+  /** The next thread, or null at the end of the list. */
   readonly next: UpNextEntry<T> | null;
   /** Something else would be first by now. The row says "kept next". */
   readonly kept: boolean;
@@ -282,16 +263,18 @@ export interface UpNextView<T extends UpNextThread = UpNextThread> {
   readonly leftCount: number;
 }
 
-/**
- * Keeps the thread that the user already saw as next in the first place, whatever arrives. The
- * waits in `left` were left for later in this round, so they are not next.
- */
+export const isLeftForLater = (entry: Pick<UpNextEntry, "key" | "event">, left: UpNextLeft) => {
+  const event = left.get(entry.key);
+  return event !== undefined && !isUpNextNews(entry.event, event);
+};
+
+/** Keeps the thread that the user already saw as next in the first place, whatever arrives. */
 export function keepNext<T extends UpNextThread>(
   entries: ReadonlyArray<UpNextEntry<T>>,
   keptKey: string | null,
-  left: ReadonlySet<string>,
+  left: UpNextLeft,
 ): UpNextView<T> {
-  const open = entries.filter((entry) => !left.has(entry.wait));
+  const open = entries.filter((entry) => !isLeftForLater(entry, left));
   const next = open.find((entry) => entry.key === keptKey) ?? open[0] ?? null;
   const kept = next !== null && next !== open[0];
   return {
@@ -302,39 +285,88 @@ export function keepNext<T extends UpNextThread>(
   };
 }
 
-/** Why the next key stays for one press, and what a second press does. */
+/** Why the user goes on from the open thread. Every key, click and menu names its reason. */
+export type UpNextReason =
+  /** The next key with nothing to send, or a click on the line. `confirms`: the second press. */
+  | { readonly kind: "press"; readonly confirms: boolean }
+  /** The next key sent a message. */
+  | { readonly kind: "sent" }
+  /** The next key sent the answer to this request, and the server took it. */
+  | { readonly kind: "answered"; readonly requestId: string }
+  /** The open thread was settled or snoozed, together with these threads. */
+  | { readonly kind: "parked"; readonly keys: ReadonlySet<string> }
+  /** "Later" for this thread, as its button showed it. */
+  | { readonly kind: "later"; readonly key: string };
+
+/** Why the key stays, and what a second press does. */
 export type UpNextStop =
   | { readonly kind: "later" }
   | { readonly kind: "tab"; readonly key: string; readonly tabId: string }
-  | { readonly kind: "again"; readonly count: number }
+  | { readonly kind: "again" }
   | { readonly kind: "newThread" };
 
-export type UpNextStep =
-  | { readonly kind: "open"; readonly key: string }
-  | { readonly kind: "stop"; readonly stop: UpNextStop }
-  | { readonly kind: "nothing" };
+export interface UpNextMove {
+  readonly to:
+    | { readonly kind: "thread"; readonly key: string }
+    | { readonly kind: "newThread" }
+    | { readonly kind: "stay"; readonly stop: UpNextStop | null };
+  /** What is left for later after it. The open thread is new in it when it was left. */
+  readonly left: UpNextLeft;
+}
 
-/** What the next key does with an empty composer. The caller handles text and a loading thread. */
-export function upNextStep(input: {
-  readonly view: Pick<UpNextView, "next" | "leftCount">;
-  readonly tabs: UpNextTabs;
-  /** The open thread, or null in a new thread that has no message yet. */
-  readonly open: { readonly asks: boolean } | null;
-}): UpNextStep {
-  const { view, open } = input;
-  if (open?.asks) return { kind: "stop", stop: { kind: "later" } };
-  if (view.next !== null) {
-    return input.tabs === "one" && open !== null && view.next.elsewhere
-      ? { kind: "stop", stop: { kind: "tab", key: view.next.key, tabId: view.next.tabId } }
-      : { kind: "open", key: view.next.key };
+/** The one place that decides where the user goes from the open thread. */
+export function upNextMove(
+  reason: UpNextReason,
+  state: {
+    readonly view: UpNextView;
+    readonly left: UpNextLeft;
+    readonly tabs: UpNextTabs;
+    /** The open thread. Null in a new thread that has no message yet. */
+    readonly open: Pick<UpNextEntry, "key" | "event" | "asks"> | null;
+  },
+): UpNextMove {
+  const { open, view, tabs } = state;
+  const stay = (stop: UpNextStop | null): UpNextMove => ({
+    to: { kind: "stay", stop },
+    left: state.left,
+  });
+  const confirms = reason.kind === "press" && reason.confirms;
+  // Left on this visit, so the key does not ask about it again.
+  const asks = open?.asks === true && !isLeftForLater(open, state.left);
+  if (reason.kind === "press" && asks && !confirms) return stay({ kind: "later" });
+  if (reason.kind === "later" && open?.key !== reason.key) return stay(null);
+  // Another request is still open: the user must see it.
+  if (
+    reason.kind === "answered" &&
+    asks &&
+    isUpNextNews(open.event, `${REQUESTS}${shortId(reason.requestId)}`)
+  ) {
+    return stay(null);
   }
-  if (view.leftCount > 0) return { kind: "stop", stop: { kind: "again", count: view.leftCount } };
-  return open === null ? { kind: "nothing" } : { kind: "stop", stop: { kind: "newThread" } };
+  const leaves = open !== null && (reason.kind === "later" || (confirms && asks));
+  const left = leaves ? new Map(state.left).set(open.key, open.event) : state.left;
+  const parked = reason.kind === "parked" ? reason.keys : null;
+  const entries = view.entries.filter(({ key }) => parked?.has(key) !== true);
+  const { next, leftCount } = keepNext(entries, view.next?.key ?? null, left);
+  const wasSent = reason.kind === "sent" || reason.kind === "answered";
+  if (next !== null) {
+    const isBorder = tabs === "one" && open !== null && next.elsewhere;
+    return isBorder && (wasSent || (reason.kind === "press" && !confirms))
+      ? stay({ kind: "tab", key: next.key, tabId: next.tabId })
+      : { to: { kind: "thread", key: next.key }, left };
+  }
+  if (parked !== null) return { to: { kind: "newThread" }, left };
+  if (wasSent) return stay(null);
+  if (leftCount > 0) {
+    return confirms && !leaves
+      ? { to: { kind: "thread", key: entries[0]!.key }, left: new Map() }
+      : { to: { kind: "stay", stop: { kind: "again" } }, left };
+  }
+  if (open === null) return stay(null);
+  return confirms && !leaves
+    ? { to: { kind: "newThread" }, left }
+    : { to: { kind: "stay", stop: { kind: "newThread" } }, left };
 }
 
 /** The pause before a second press counts, so that fast presses never pass a stop. */
-const UP_NEXT_SECOND_PRESS_MS = 500;
-
-/** Whether this press confirms the stop that `lastPressAt` reached, both in milliseconds. */
-export const confirmsUpNextStop = (lastPressAt: number | null, now: number) =>
-  lastPressAt !== null && now - lastPressAt >= UP_NEXT_SECOND_PRESS_MS;
+export const UP_NEXT_SECOND_PRESS_MS = 500;

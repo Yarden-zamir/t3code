@@ -1,286 +1,232 @@
 /**
  * Fork: the Up next state of this window. `UpNextController` works out the list and publishes it
  * here. The sidebar section, the line under the composer and the next key read it, so none of them
- * depends on the sidebar being there.
+ * depends on the sidebar being there. `upNextMove` decides where each of them goes.
  */
-import { UP_NEXT_MARKS_MAX, type UpNextTabs } from "@t3tools/contracts/forkUpNext";
-import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
-  confirmsUpNextStop,
-  liveUpNextMark,
+  UP_NEXT_SECOND_PRESS_MS,
+  type UpNextEntry,
+  type UpNextLeft,
+  type UpNextMove,
+  upNextMove,
+  type UpNextReason,
   type UpNextStop,
   type UpNextThread,
-  type UpNextStep,
   type UpNextView,
-  keepNext,
-  upNextEvent,
-  upNextStep,
 } from "@t3tools/client-runtime/fork/upNext";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import {
+  createEnvironmentRpcCommand,
+  runAtomCommand,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { UpNextPlaceError, type UpNextTabs } from "@t3tools/contracts/forkUpNext";
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
-import type { ServerSettingsPatch } from "@t3tools/contracts/settings";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import * as Schema from "effect/Schema";
 import { getMessages, msg } from "gt-react";
 import { create } from "zustand";
 
+import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
+import type { DraftId } from "../composerDraftStore";
 import { toastManager } from "../components/ui/toast";
-import { appAtomRegistry } from "../rpc/atomRegistry";
+import { connectionAtomRuntime } from "../connection/runtime";
+import { getClientSettings } from "../hooks/useSettings";
 import { resolveShortcutCommand, shortcutLabelForCommand } from "../keybindings";
+import { appAtomRegistry } from "../rpc/atomRegistry";
 import { runKeybindingCommand } from "../shortcuts/commandRunner";
-import {
-  environmentServerConfigsAtom,
-  primaryServerKeybindingsAtom,
-  serverEnvironment,
-} from "../state/server";
-import { readEnvironmentScope } from "../state/session";
+import { primaryServerKeybindingsAtom } from "../state/server";
+import { useThreadSelectionStore } from "../threadSelectionStore";
 
 /** The open thread, or the listed thread that stands for an open helper thread. */
-export interface UpNextOpenThread {
-  readonly key: string;
-  readonly thread: UpNextThread;
-  readonly asks: boolean;
-  readonly wait: string;
-  readonly event: string;
+export type UpNextOpenThread = Pick<UpNextEntry, "key" | "thread" | "asks" | "event"> & {
   /** It was in the list when it was opened, so "Later" makes sense for it. */
   readonly fromList: boolean;
-}
+};
 
 export interface UpNextSnapshot {
   readonly view: UpNextView;
   readonly tabs: UpNextTabs;
-  /** The thread of the route, also a helper thread. Null in a new thread. */
+  /** The thread of the route, also a helper thread, or the draft. */
+  readonly route: ScopedThreadRef | DraftId | null;
   readonly routeKey: string | null;
-  readonly routeRef: ScopedThreadRef | null;
   readonly open: UpNextOpenThread | null;
   readonly threads: ReadonlyMap<string, UpNextThread>;
   readonly tabNames: ReadonlyMap<string, string>;
   readonly workingCount: number;
-  /** Threads of offline machines that the list would hold, and those machines. */
-  readonly offline: { readonly count: number; readonly machines: ReadonlyArray<string> };
+  /** The entries that offline machines would add. */
+  readonly offline: ReadonlyArray<UpNextEntry>;
+  /** The names of projects and machines, by `environmentId:projectId` and by environment id. */
+  readonly names: ReadonlyMap<string, string>;
   readonly navigate: (ref: ScopedThreadRef) => void;
 }
 
 interface UpNextState {
   readonly snapshot: UpNextSnapshot | null;
-  /** The waits that the user left for later in this round. */
-  readonly left: ReadonlySet<string>;
-  /** What the next key said when it stayed, for the thread that was open then. */
-  readonly stop: { readonly stop: UpNextStop; readonly routeKey: string | null } | null;
+  readonly left: UpNextLeft;
+  /**
+   * What the next key said when it stayed. A second press counts only for the same visit, the same
+   * request and the same stop, which `for` names.
+   */
+  readonly stop: { readonly stop: UpNextStop; readonly for: string; readonly at: number } | null;
 }
 
 export const useUpNextStore = create<UpNextState>(() => ({
   snapshot: null,
-  left: new Set(),
+  left: new Map(),
   stop: null,
 }));
 
 const { getState, setState } = useUpNextStore;
 
-/** The stop that still holds: an answered request needs no "later" any more. */
-export function currentUpNextStop({ snapshot, stop }: UpNextState): UpNextStop | null {
-  if (snapshot === null || stop === null || stop.routeKey !== snapshot.routeKey) return null;
-  return stop.stop.kind === "later" && snapshot.open?.asks !== true ? null : stop.stop;
-}
-
-let lastPressAt: number | null = null;
+let visit = 0;
 let keyRepeats = false;
+let lastInputWasNextKey = false;
 
 export const readUpNext = () => getState().snapshot;
 
-interface NextKeyState {
-  readonly isDraft: boolean;
-  readonly isRunning: boolean;
+const moveFor = (reason: UpNextReason, state: UpNextState): UpNextMove | null =>
+  state.snapshot === null ? null : upNextMove(reason, { ...state.snapshot, left: state.left });
+
+const stopKey = (stop: UpNextStop, snapshot: UpNextSnapshot) =>
+  JSON.stringify([visit, snapshot.open?.event, stop]);
+
+/** The stop that a second press would confirm now. */
+export function currentUpNextStop(state: UpNextState): UpNextStop | null {
+  const { snapshot, stop } = state;
+  if (snapshot === null || stop === null) return null;
+  const to = moveFor({ kind: "press", confirms: false }, state)?.to;
+  const now = to?.kind === "stay" ? to.stop : null;
+  return now !== null && stop.for === stopKey(now, snapshot) ? stop.stop : null;
 }
 
-const nextKeyContext = ({ isDraft, isRunning }: NextKeyState) => ({
-  composerFocus: true,
-  composerEmpty: true,
-  draftThreadRoute: isDraft,
-  turnRunning: isRunning,
-});
-
-/** The key of "Send and go to the next thread" in the composer of a thread, as the user bound it. */
-export const nextKeyLabel = (keybindings: ResolvedKeybindingsConfig, state: NextKeyState) =>
-  shortcutLabelForCommand(keybindings, "composer.sendAndNextThread", {
-    context: nextKeyContext(state),
-  });
-
-/** Whether the pressed key is the next key of an idle or a running thread. */
-export const isNextKey = (event: KeyboardEvent) =>
-  [true, false].some(
-    (isRunning) =>
-      resolveShortcutCommand(event, appAtomRegistry.get(primaryServerKeybindingsAtom), {
-        context: nextKeyContext({ isDraft: false, isRunning }),
-      }) === "composer.sendAndNextThread",
+/** The one way from the open thread to the next one. A click on the line is a press too. */
+export function goOn(
+  reason: { readonly kind: "press" } | Exclude<UpNextReason, { kind: "press" }>,
+) {
+  const state = getState();
+  const { snapshot, stop } = state;
+  if (snapshot === null || (reason.kind === "press" && keyRepeats)) return;
+  const at = performance.now();
+  const pending = reason.kind === "press" ? currentUpNextStop(state) : null;
+  if (stop !== null && pending !== null && at - stop.at < UP_NEXT_SECOND_PRESS_MS) {
+    return setState({ stop: { ...stop, at } });
+  }
+  const move = moveFor(
+    reason.kind === "press" ? { kind: "press", confirms: pending !== null } : reason,
+    state,
   );
-
-/**
- * The default next key does not work while a turn runs, and a thread that asks something runs. Its
- * key is then the other send, which has nothing to send from an empty composer, so it goes on.
- */
-export const alternateSendGoesOn = () =>
-  nextKeyLabel(appAtomRegistry.get(primaryServerKeybindingsAtom), {
-    isDraft: false,
-    isRunning: true,
-  }) === null;
-
-/** Sees each key before the composer: a held key is no second press, and typing ends a stop. */
-export function observeUpNextKey(event: KeyboardEvent): void {
-  keyRepeats = event.repeat;
-  if (event.key.length === 1 && !event.metaKey && !event.ctrlKey) clearUpNextStop();
+  if (move === null) return;
+  if (snapshot.open !== null && move.left !== state.left && move.left.has(snapshot.open.key)) {
+    placeAtBottom(snapshot.open);
+  }
+  const { to } = move;
+  const stays = to.kind === "stay" ? to.stop : null;
+  setState({
+    left: move.left,
+    stop: stays === null ? null : { stop: stays, for: stopKey(stays, snapshot), at },
+  });
+  if (to.kind === "thread") openUpNextEntry(to.key);
+  else if (to.kind === "newThread") runKeybindingCommand("chat.newLocal");
 }
 
-function clearUpNextStop(): void {
-  lastPressAt = null;
-  if (getState().stop !== null) setState({ stop: null });
-}
-
-export function openUpNextEntry(key: string): void {
+function openUpNextEntry(key: string): void {
   const { snapshot } = getState();
   const thread = snapshot?.threads.get(key);
   if (!snapshot || !thread) return;
-  clearUpNextStop();
+  useThreadSelectionStore.getState().clearSelection();
   snapshot.navigate(scopeThreadRef(thread.environmentId, thread.id));
 }
 
-/**
- * Where the next key goes from here, with what was left for later just now. `done` is a thread
- * that needs nothing more: it was answered, settled or left for later.
- */
-function nextStep(done: boolean): UpNextStep {
-  const { snapshot, left } = getState();
-  if (snapshot === null) return { kind: "nothing" };
-  const { view, tabs, routeKey, open } = snapshot;
-  return upNextStep({
-    view: keepNext(view.entries, view.next?.key ?? null, left),
-    tabs,
-    open: routeKey === null && !done ? null : { asks: !done && open?.asks === true },
-  });
-}
-
-/** Goes to the next thread, also in another tab. */
-function crossTo(step: UpNextStep): void {
-  if (step.kind === "open") openUpNextEntry(step.key);
-  else if (step.kind === "stop" && step.stop.kind === "tab") openUpNextEntry(step.stop.key);
-}
-
-/** After settle and snooze: the next thread, or a new one at the end. */
-export function goOnFromUpNext(): void {
-  const step = nextStep(true);
-  if (step.kind === "open" || (step.kind === "stop" && step.stop.kind === "tab")) crossTo(step);
-  else runKeybindingCommand("chat.newLocal");
-}
-
-/** After a send with the next key: the next thread, and at the end or a tab border it stays. */
-export function advanceUpNextAfterSend(): void {
-  const step = nextStep(true);
-  if (step.kind === "open") return openUpNextEntry(step.key);
-  if (step.kind !== "stop" || step.stop.kind !== "tab") return;
-  // The send was the first press.
-  lastPressAt = performance.now();
-  showStop(step.stop);
-}
-
-// The question that the user answers with the next key. Its thread goes on when the answer counts.
-let answering: UpNextOpenThread | null = null;
-
-/** Whether the submission that starts now came from the next key, for a thread that asks. */
-export function goOnAfterAnswer(goesOn: boolean): void {
-  const open = getState().snapshot?.open ?? null;
-  answering = goesOn && open?.asks === true ? open : null;
-}
-
 export function publishUpNext(snapshot: UpNextSnapshot): void {
-  setState({ snapshot });
-  if (answering === null) return;
-  const { open } = snapshot;
-  if (open?.key === answering.key && open.asks) return;
-  const answered = open?.key === answering.key;
-  answering = null;
-  if (answered) advanceUpNextAfterSend();
+  if (snapshot.routeKey === getState().snapshot?.routeKey) return setState({ snapshot });
+  visit += 1;
+  // Each visit asks again, also after "Later".
+  const left = new Map(getState().left);
+  left.delete(snapshot.open?.key ?? "");
+  setState({ snapshot, left });
 }
 
-function showStop(stop: UpNextStop): void {
-  setState({ stop: { stop, routeKey: getState().snapshot?.routeKey ?? null } });
-}
-
-/** Leaves the open thread for later: the bottom of the list, then the next thread. */
-export function leaveForLater(): void {
-  const open = getState().snapshot?.open;
-  if (!open) return;
-  setState(({ left }) => ({ left: new Set(left).add(open.wait) }));
-  placeAtBottom(open);
-  const step = nextStep(true);
-  if (step.kind === "stop" && step.stop.kind !== "tab") showStop(step.stop);
-  else crossTo(step);
-}
-
-/** The next key with an empty composer. */
-export function pressUpNext(): void {
-  if (getState().snapshot === null || keyRepeats) return;
-  const shown = currentUpNextStop(getState());
-  const now = performance.now();
-  const confirms = confirmsUpNextStop(lastPressAt, now);
-  lastPressAt = now;
-  if (shown === null) {
-    const step = nextStep(false);
-    if (step.kind === "open") openUpNextEntry(step.key);
-    else if (step.kind === "stop") showStop(step.stop);
-    return;
-  }
-  if (!confirms) return;
-  switch (shown.kind) {
-    case "later":
-      return leaveForLater();
-    case "tab":
-      return openUpNextEntry(shown.key);
-    case "again":
-      setState({ left: new Set(), stop: null });
-      return crossTo(nextStep(true));
-    case "newThread":
-      clearUpNextStop();
-      runKeybindingCommand("chat.newLocal");
+/** Sees each key and click first: a held key is no second press, and typing ends a stop. */
+export function observeUpNextInput(event: KeyboardEvent | PointerEvent): void {
+  keyRepeats = event instanceof KeyboardEvent && event.type === "keydown" && event.repeat;
+  if (event.type === "keyup") return;
+  lastInputWasNextKey = event instanceof KeyboardEvent && isNextKey(event);
+  const types = event instanceof KeyboardEvent && event.key.length === 1;
+  if (types && !event.metaKey && !event.ctrlKey && getState().stop !== null) {
+    setState({ stop: null });
   }
 }
 
-const notify = (title: string, description: string) =>
-  void getMessages().then((m) =>
-    toastManager.add({ type: "error", title: m(title), description: m(description) }),
-  );
-
-/** Marks the thread on its server. The write also removes the used-up marks of that server. */
-function placeAtBottom({ thread, event }: UpNextOpenThread): void {
-  const { environmentId, id } = thread;
-  if (!readEnvironmentScope(environmentId, AuthSettingsWriteScope)) {
-    return notify(msg("Up next not changed"), msg("This connection cannot change settings."));
-  }
-  const marks = appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId)
-    ?.settings.upNextMarks;
-  const threads = getState().snapshot?.threads;
-  const now = new Date().toISOString();
-  const usedUp = Object.entries(marks ?? {}).flatMap(([threadId, mark]) => {
-    // A thread that this client does not hold can be an older one: its mark stays.
-    const marked = threads?.get(`${environmentId}:${threadId}`);
-    if (threadId === id || marked === undefined) return [];
-    return liveUpNextMark(mark, marked, upNextEvent(marked, [], now)) === null ? [threadId] : [];
-  });
-  const others = Object.keys(marks ?? {}).filter((threadId) => threadId !== id).length;
-  if (others - usedUp.length >= UP_NEXT_MARKS_MAX) {
-    return notify(
-      msg("Up next is full"),
-      msg("Open or remove some of the threads that you placed by hand first."),
-    );
-  }
-  const patch: ServerSettingsPatch["upNextMarks"] = {
-    ...Object.fromEntries(usedUp.map((threadId) => [threadId, null])),
-    [id]: { place: "bottom", placedAt: 0, order: 0, event },
+/**
+ * Called when an answer starts to leave. The result says whether the next key sent it. If so, call
+ * it once the server took the answer: the user goes on, if they are still there.
+ */
+export function answerSentByNextKey(requestId: string): (() => void) | null {
+  if (!lastInputWasNextKey || getState().snapshot === null) return null;
+  const sentIn = visit;
+  return () => {
+    if (sentIn === visit) goOn({ kind: "answered", requestId });
   };
-  void runAtomCommand(appAtomRegistry, serverEnvironment.updateSettings, {
-    environmentId,
-    input: { patch: { upNextMarks: patch } },
-  }).then((result) => {
+}
+
+const NEXT = "composer.sendAndNextThread";
+
+/** The context of an empty composer. A new thread uses the key too, whatever its `when` says. */
+const nextKeyContext = (isRunning: boolean) => ({
+  composerFocus: true,
+  composerEmpty: true,
+  draftThreadRoute: false,
+  turnRunning: isRunning,
+  composerRequiresModifier: composerRequiresModifier(getClientSettings().sendShortcut, ""),
+});
+
+/**
+ * The key that goes on from the open thread, as the user bound it. The default key does not work
+ * while a turn runs, and a thread that asks something runs. From an empty composer the same key
+ * then goes on too, because its other send has nothing to send.
+ */
+const nextKeyRuns = (keybindings: ResolvedKeybindingsConfig, isRunning: boolean) =>
+  isRunning &&
+  shortcutLabelForCommand(keybindings, NEXT, { context: nextKeyContext(true) }) !== null;
+
+export const nextKeyLabel = (keybindings: ResolvedKeybindingsConfig, isRunning: boolean) =>
+  shortcutLabelForCommand(keybindings, NEXT, {
+    context: nextKeyContext(nextKeyRuns(keybindings, isRunning)),
+  });
+
+export function isNextKey(event: KeyboardEvent): boolean {
+  const keybindings = appAtomRegistry.get(primaryServerKeybindingsAtom);
+  const isRunning = readUpNext()?.open?.thread.runtime?.status === "running";
+  const context = nextKeyContext(nextKeyRuns(keybindings, isRunning));
+  return resolveShortcutCommand(event, keybindings, { context }) === NEXT;
+}
+
+const isPlaceError = Schema.is(UpNextPlaceError);
+
+const placeUpNext = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "environment-data:up-next:place",
+  tag: WS_METHODS.upNextPlace,
+  concurrency: { mode: "serial", key: ({ environmentId }) => environmentId },
+});
+
+/** Saves the place on the server of the thread, which also cleans up its used-up marks. */
+function placeAtBottom({ thread, event }: UpNextOpenThread): void {
+  void runAtomCommand(appAtomRegistry, placeUpNext, {
+    environmentId: thread.environmentId,
+    input: { threadId: thread.id, place: "bottom", event },
+  }).then(async (result) => {
     if (result._tag === "Success") return;
-    notify(msg("Up next not changed"), msg("Try reconnecting and saving again."));
+    const error = squashAtomCommandFailure(result);
+    const isFull = isPlaceError(error) && error.reason === "full";
+    const m = await getMessages();
+    toastManager.add({
+      type: "error",
+      title: isFull ? m(msg("Up next is full")) : m(msg("Up next not changed")),
+      description: isFull
+        ? m(msg("Open or remove some of the threads that you placed by hand first."))
+        : m(msg("Try reconnecting and saving again.")),
+    });
   });
 }

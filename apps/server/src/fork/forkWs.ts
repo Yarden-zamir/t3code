@@ -33,6 +33,7 @@ import * as MachinePeers from "./machineMap/MachinePeers.ts";
 import * as PreviewServerGroups from "./PreviewServerGroups.ts";
 import * as TerminalThreadMove from "./TerminalThreadMove.ts";
 import * as ForkWorktreeRecreate from "./ForkWorktreeRecreate.ts";
+import { placeInUpNext } from "./upNextMarks.ts";
 import * as WebPush from "./webPush/WebPush.ts";
 import * as NativePush from "./nativePush/NativePush.ts";
 import * as BrowserExtensionService from "./extension/BrowserExtensionService.ts";
@@ -192,6 +193,7 @@ export const layerForkWsRpc = (currentSession: EnvironmentAuth.AuthenticatedSess
         [FORK_WS_METHODS.forkUpdatesTerminalHold]: (input) =>
           forkUpdates.terminalHold(input.heldSince),
         [FORK_WS_METHODS.threadRecreateWorktree]: (input) => worktreeRecreate.recreate(input),
+        [FORK_WS_METHODS.upNextPlace]: placeInUpNext,
         [FORK_WS_METHODS.extensionListAttached]: (_input) =>
           Option.isSome(browserExtension)
             ? browserExtension.value.listAttached(currentSession.sessionId)

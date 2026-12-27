@@ -321,6 +321,9 @@ const STATUS_LABELS: Record<ThreadRuleStatus | ExtraThreadRuleStatus, string> = 
   ready: msg("Ready"),
 };
 
+export const threadRuleStatusLabel = (status: ThreadRuleStatus, resolve: M) =>
+  resolve(STATUS_LABELS[status]);
+
 const YES_NO_LABELS = { yes: msg("Yes"), no: msg("No") };
 
 const CREATED_BY_LABELS: Record<ThreadRuleThread["source"]["createdBy"], string> = {
