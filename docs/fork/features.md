@@ -598,6 +598,7 @@ Tabs under the sidebar search hold threads. A thread lives in one tab, so the ta
   - Each tab has an icon, or a dot by default. Turn off "Show the name on the tab" to show the icon only.
   - Tabs that do not fit go to a "+N" menu. Drag a tab to move it; the first tab stays first.
   - Search covers every tab. A thread that you open from a link or a notification shows its tab.
+  - Quick changes to the tabs build on each other, also while the server still saves the first one.
 - **Limits:**
   - On mobile, "Single-thread tabs" does not apply, and a thread link does not switch to the tab of the thread. Revisit if users open threads from links on the phone often.
   - The hosted app at app.t3.codes has no primary server to keep the tabs, so it shows no tabs. Revisit if hosted clients get a place for shared settings.
@@ -608,12 +609,12 @@ Tabs under the sidebar search hold threads. A thread lives in one tab, so the ta
 
 One ordered list of the threads that want you, from every machine. The next key follows it, so you can go through 30 threads with one key.
 
-- **Setting:** client settings `upNextEnabled` (off by default), `upNextTabs` ("This tab first") and `upNextThreadKeys` ("Rows of the sidebar"). Settings > General > Sidebar > "Up next". The rows are the server setting `upNextRules` of the primary environment, and kitshn syncs them. The threads that you left for later are the server setting `upNextMarks` of their own environment, up to 200.
+- **Setting:** client settings `upNextEnabled` (off by default), `upNextTabs` ("This tab first") and `upNextThreadKeys` ("Rows of the sidebar"). Settings > General > Sidebar > "Up next". The rows are the server setting `upNextRules` of the primary environment, and kitshn syncs them. The threads that you left for later are the server setting `upNextMarks` of their own environment, up to 200. Only that server removes used-up entries, when it saves a new one, and it refuses a new one when all 200 still count.
 - **Works on:** web and desktop. The mobile apps ignore the settings. It comes to `apps/mobile-nitro` later, and `apps/mobile` gets no list.
 - **Use it:**
   - The next key is the key of "Send and go to the next thread" (`composer.sendAndNextThread`). With an empty composer it opens the next thread. With text it sends first.
   - The list shows under the sidebar tabs. The line under the composer shows where the key goes.
-  - A thread that asks you something holds the key once. Press it again after a short pause to leave the thread for later. Fast presses and a held key never pass a question.
+  - A thread that asks you something holds the key once. Press it again after a short pause to leave the thread for later. Fast presses and a held key never pass a question. The second press counts only while you stay in the thread and it asks the same thing.
   - "Later" puts the open thread at the bottom of the list. Its arrow offers the snooze times. T3 Code cannot snooze an approval, so an approval has no arrow.
   - At the end of the list the key stays. Press it again to go through the threads that you left for later, or to open a new thread. With Up next off, the key opens a new thread at once.
   - An answer that you send with the next key goes on. A click on an answer, Approve or Decline stays.
