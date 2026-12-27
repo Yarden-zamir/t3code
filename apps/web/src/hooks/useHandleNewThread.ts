@@ -44,8 +44,7 @@ import {
   resolveNewThreadModelSelectionOverride,
   threadHasStarted,
 } from "../lib/chatThreadActions";
-import { setNewDraftKind } from "../forkDraftTerminalStore";
-import { startDraftInGroup } from "../lib/startDraftInGroup";
+import { prepareOpenedDraft } from "../lib/startDraftInGroup";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { dropWorkspaceDefault, trackPendingWorkspaceDefault } from "../lib/draftWorkspaceDefaults";
 import { peekT3ProjectFile, readT3ProjectFile } from "../lib/t3ProjectFileDefaults";
@@ -129,10 +128,7 @@ export function createNewThreadHandler(router: AnyRouter) {
     },
   ): Promise<{ draftId: DraftId; threadId: ThreadId } | null> => {
     // Fork: every way to open a draft sets its mode and its account, before the draft renders.
-    const applyDraftKind = (draftId: DraftId) => {
-      setNewDraftKind(draftId, projectRef.environmentId, options);
-      startDraftInGroup(draftId, projectRef);
-    };
+    const applyDraftKind = (draftId: DraftId) => prepareOpenedDraft(draftId, projectRef, options);
     const projects = readProjects();
     const projectGroupingSettings = selectProjectGroupingSettings(getClientSettings());
     // Read at call time; status pushes replace the config map and would recreate every sidebar handler.
