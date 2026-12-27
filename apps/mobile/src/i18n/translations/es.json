@@ -8426,6 +8426,7 @@
   "ef5edd2b47698b04": "Espera tu respuesta",
   "9702d8beeca18406": "No se pudieron leer los skills de esta carpeta",
   "59fd64ab3e2ffcb3": ["Este hilo no tiene el skill ", ["name"]],
+  "e59856a251390a12": "Cargando skills…",
   "5e6ce4c67ac073f5": [["name"], " enviado a «", ["title"], "»"],
   "4267d2e7f49b7303": ["No se pudo enviar ", ["name"]],
   "a9231646633da9d7": "Browser extension read",

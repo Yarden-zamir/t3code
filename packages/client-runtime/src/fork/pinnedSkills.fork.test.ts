@@ -194,6 +194,9 @@ describe("pinned skills", () => {
     const results = Promise.all(
       Object.keys(scans).map((id) => threads.send({ environmentId, id: ThreadId.make(id) }, "a")),
     );
+    // A second click while the first one still reads the folder.
+    const again = await threads.send({ environmentId, id: ThreadId.make("idle") }, "a");
+    expect(again._tag).toBe("Refused");
     await vi.advanceTimersByTimeAsync(30_000);
     const notices = (await results).map((result) => skillSendNotice(result, "a", "Thread"));
     expect(notices.slice(0, 3)).toEqual([FOLDER_UNREADABLE, FOLDER_UNREADABLE, FOLDER_UNREADABLE]);

@@ -179,7 +179,7 @@ export function createThreadSkills(client: {
    * is read again after a scan of its folder, because an approval can arrive meanwhile. A name
    * that the thread does not have never goes out as plain text.
    */
-  const send = async (
+  const sendOnce = async (
     target: Parameters<typeof read>[0],
     name: string,
   ): Promise<SkillSendResult> => {
@@ -213,6 +213,19 @@ export function createThreadSkills(client: {
       },
       { reportFailure: false },
     );
+  };
+
+  // A scan can take half a minute, and a second click in that time must not send again.
+  const sending = new Set<string>();
+  const send: typeof sendOnce = async (target, name) => {
+    const key = JSON.stringify([target.environmentId, target.id, name]);
+    if (sending.has(key)) return { _tag: "Refused", reason: msg("Loading skills…") };
+    sending.add(key);
+    try {
+      return await sendOnce(target, name);
+    } finally {
+      sending.delete(key);
+    }
   };
 
   return { read, scan, send };

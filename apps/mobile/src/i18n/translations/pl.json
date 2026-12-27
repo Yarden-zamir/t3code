@@ -8958,6 +8958,7 @@
   "ef5edd2b47698b04": "Czeka na twoją odpowiedź",
   "9702d8beeca18406": "Nie udało się odczytać umiejętności tego folderu",
   "59fd64ab3e2ffcb3": ["Ten wątek nie ma umiejętności ", ["name"]],
+  "e59856a251390a12": "Wczytywanie umiejętności…",
   "5e6ce4c67ac073f5": ["Wysłano ", ["name"], " do „", ["title"], "”"],
   "4267d2e7f49b7303": ["Nie udało się wysłać ", ["name"]],
   "a9231646633da9d7": "Browser extension read",
