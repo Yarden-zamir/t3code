@@ -195,11 +195,15 @@ The `@` menu lists the threads of this machine and of the machines that its kits
 
 kitshn keeps a shared plugin state for all machines and one plugin state for each machine. The shared state holds the shared part of the T3 settings. The machine state holds the part of this machine. This server applies the shared part, then its own part, over its settings file. Both parts hold server and client settings.
 
+T3 waits until it knows both parts. When kitshn has no shared part yet, T3 stores an empty one. A server value then applies once, when it changes in kitshn. A local change of the same key stays, also after a restart, until the value changes in kitshn again. A key that leaves kitshn keeps its local value. T3 records what applied in `kitshn-applied-settings.json` in its state folder, so a start also applies what changed while T3 was off. When both sides changed, the kitshn value wins. The record belongs to one join of the machine. Without a record, a first start applies all settings once, but keeps a `keybindings.json` that already syncs.
+
 - Custom themes (the `themes/` folder, as `sharedThemes`), `defaultTheme` and `defaultAppearance` apply from that part too.
-- Keybindings apply from that part while `keybindingSync` is on (off by default). The value replaces the whole `keybindings.json`, and the machine keeps the file before it as `keybindings.json.bak`.
+- Keybindings apply from that part while `keybindingSync` is on (off by default). The switch of the machine decides, until its value changes in kitshn. The value replaces the whole `keybindings.json`, and the machine keeps the file before it as `keybindings.json.bak`.
 - Web, desktop and mobile apply the client settings of the machine that serves them.
 - "All environments" in T3 Settings writes the shared part.
-- `kitshn op t3.set_setting '{"cardId":"<T3 card>","scope":"server","key":"<key>","value":<value>}'` sets one value of that machine's part; without `value` it clears the key. The op needs control on the card. Only "All environments" in T3 Settings writes the shared part.
+- `kitshn op t3.set_setting '{"cardId":"<T3 card>","scope":"server","key":"<key>","value":<value>}'` sets one value of that machine's part; without `value` it clears the key. The op needs control on the card. That value then hides later changes of the shared part on this machine.
+- `kitshn op t3.set_shared_setting` takes the same input and changes the shared part, for all machines. It has the same checks and needs control on the card. It is an op of its own, so a grant or an approval for `t3.set_setting` alone does not cover it. The approval page names the setting and says "on all machines", but hides the value. The answer has a `note` when the machine of the card keeps its own value.
+- To share the keybindings of this machine, pass the file: `jq '{cardId:"<T3 card>",scope:"server",key:"keybindings",value:.}' ~/.t3/userdata/keybindings.json | kitshn op t3.set_shared_setting --input -`. Machines with `keybindingSync` off ignore the value.
 - Paths, secrets and project-keyed maps stay on each machine.
 
 ### Settings > Machines
@@ -482,7 +486,7 @@ The server is the plugin `t3` of the kitshn 3 daemon on its machine. Without kit
 - **Agent shells:** each agent shell gets `KITSHN_ATTEST_FILE`, the path of an owner-only file that proves its thread. The `kitshn` CLI reads it on each call, so kitshn sees the leaf `<placeId>/t3:thread-<threadId>` in the Member set `<placeId>/t3:agents`. That leaf has only the grants that the owner gives it, never the grants of the machine.
 - **No other identity:** without a valid file, for example before the daemon signed for the first time or in a shell that belongs to no single thread, the CLI refuses and never uses the `kitshn login` of the machine's user. This prevents mistakes, not a hostile agent: an agent with a shell runs as the user of the machine and can change its own environment.
 - **Long thread ids:** a thread whose id has more than 121 characters is `thread-sha256:<hash of its id>` on kitshn. For a grant, run `kitshn op state.read` once in its shell, and then `kitshn whoami`, which prints its Member id.
-- **Ops and tools:** the T3 card has the ops in [Cards](#cards), `t3.set_setting` and the [history retention](#history-retention) ops; `kitshn ops` lists them. Only the owner joins machines. T3 has no MCP tools for kitshn. Agents use `kitshn state`, `kitshn run`, `kitshn op`, `kitshn publish` and `kitshn address`.
+- **Ops and tools:** the T3 card has the ops in [Cards](#cards), `t3.set_setting`, `t3.set_shared_setting` and the [history retention](#history-retention) ops; `kitshn ops` lists them. Only the owner joins machines. T3 has no MCP tools for kitshn. Agents use `kitshn state`, `kitshn run`, `kitshn op`, `kitshn publish` and `kitshn address`.
 - **Diagnostics:** kitshn gets redacted diagnostics, with program names and never their arguments, and with secrets in error texts replaced.
 - **Limits:**
   - An attestation lives 1 hour, and the server renews it every 30 minutes. While the server is stopped, agent calls get refusals after at most 1 hour.
@@ -618,6 +622,21 @@ The sidebar lists threads that wait in a Waiting shelf, under the Working shelf.
 - **Works on:** web, desktop, mobile.
 - **Use it:** a thread is in the Waiting shelf when its run waits on another thread, or when background work that the agent waits on holds its completion (`forkThreadIsWaiting` in `packages/client-runtime/src/state/forkTerminalThreads.ts`). A thread is in one shelf only. Waiting wins over Working. The shelf has the count, the collapse toggle, the sort and the drag rules of the Working shelf. When no thread waits, the shelf does not show.
 - **Limits:** the boring sidebar in Labs has no Working shelf, so it has no Waiting shelf.
+
+### Pinned skills
+
+A skill as a button in the composer, a key, and an entry in thread menus. Each one sends `$<name>`, the text that a person types.
+
+- **Setting:** server setting `pinnedSkills`, a list of skill names in button order (empty by default). It has no row in Settings: the pin action sets it. Restore defaults keeps it. kitshn syncs it, and an agent changes it with `kitshn op t3.set_setting`.
+- **Works on:** web, desktop, both mobile apps. The mobile apps show and send pins. Pin and unpin on web or desktop.
+- **User page:** [Pinned skills](../user/pinned-skills.md).
+- **Pin:** type `$` in the composer and pick "Pin as button". With the keyboard, open "Skills" in a thread menu and press Shift+F10 on a skill.
+- **Button:** sends the skill with the text and attachments of the composer, as one message, by the normal send path. Text that already names the skill stays as it is. Buttons that do not fit go into the "…" menu. Right-click a button for "Keybindings…", "Insert without sending" and "Unpin".
+- **Key:** the command `skill.<name>.run`, for example `skill.tools:review.run`. It has no default key. It works from the composer and the timeline, and not while you type in another field. In a side chat it goes to the side chat. While a queued message is edited there is no button, and the key sends nothing.
+- **Thread menu:** the pinned skills, then "Skills" with every skill that a person may invoke. A pick goes to that thread without opening it and leaves its unsent draft alone. With several selected threads, only the pinned skills show, each with the number of threads that have it. The thread is read again directly before the send, so one that waits for an answer by then gets nothing.
+- **Unknown skills:** a pin that a thread lacks stays hidden. The list comes from the folder of the thread; the machine's list counts only for a provider that has no folder lists. Claude's list counts also when its command probe failed. In a folder without a scan, the menu shows the pins and "Loading skills…" until the list or "Could not read the skills of this folder" is there. A send scans first when the list is missing or older than 5 minutes, and never sends an unknown name as text. After 30 seconds without an answer that thread gets nothing, and the other selected threads still get the skill.
+- **Delivery to a working thread:** a skill waits its turn: buttons, keys and menus always queue it, whatever the follow-up setting says. The server starts it at once in an idle thread. Joining a turn can restart it, for example with an image or a changed model.
+- **Limits:** Claude runs only the last skill that a message names as a native command. If the text of the composer names another skill, that one runs natively and the pinned one is a mention. When two devices pin in the same second, the last one wins. A server from before this feature drops a pin without a message. A skill that its folder lost since the last scan goes out as a name that the agent does not know. A queued skill runs on the provider that the thread has by then.
 
 ### Thread addressing
 

@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as TestClock from "effect/testing/TestClock";
@@ -58,6 +59,91 @@ describe("DesktopUpdates", () => {
         yield* TestClock.adjust("15 seconds");
         yield* TestClock.adjust("1 hour");
         assert.equal(harness.checkCount(), 0);
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
+  it.effect("reads a missing update file as no update and keeps an offer", () => {
+    const failure = (cause: Error) =>
+      new ElectronUpdater.ElectronUpdaterCheckForUpdatesError({ channel: "nightly", cause });
+    let cause: Error = Object.assign(new Error("Cannot find latest-mac.yml"), {
+      code: "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND",
+    });
+    const harness = makeHarness({
+      // electron-updater emits the error and rejects the check.
+      checkForUpdates: Effect.suspend(() => {
+        harness.emit("error", cause);
+        return Effect.fail(failure(cause));
+      }),
+    });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        const missing = (yield* updates.check("test")).state;
+        assert.equal(missing.status, "up-to-date");
+        assert.isNull(missing.message);
+        assert.isFalse(harness.sentStates.some((state) => state.status === "error"));
+
+        harness.emit("update-available", { version: "1.2.4" });
+        yield* flushCallbacks;
+        const offered = (yield* updates.check("test")).state;
+        assert.equal(offered.status, "available");
+        assert.equal(offered.availableVersion, "1.2.4");
+
+        harness.emit("update-not-available");
+        yield* flushCallbacks;
+        cause = new Error("net::ERR_INTERNET_DISCONNECTED");
+        assert.equal((yield* updates.check("test")).state.status, "error");
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
+  it.effect("keeps the wrong-track hint when the update file is missing", () => {
+    const harness = makeHarness({
+      appVersion: "1.2.4-nightly.20261227.1",
+      savedChannel: "latest",
+      checkForUpdates: Effect.fail(
+        new ElectronUpdater.ElectronUpdaterCheckForUpdatesError({
+          channel: "nightly",
+          cause: Object.assign(new Error("Cannot find nightly-mac.yml"), {
+            code: "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND",
+          }),
+        }),
+      ),
+    });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        const { state } = yield* updates.check("test");
+        assert.deepEqual(state.trackMismatch, { buildChannel: "nightly" });
+        assert.isTrue(state.canRetry);
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
+  it.effect("leaves no endless check when a track change is withdrawn during it", () => {
+    const harness = makeHarness({
+      beforeSetUpdateChannel: Effect.void,
+      checkForUpdates: Effect.never,
+    });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        const change = yield* Effect.forkChild(updates.setChannel("nightly"));
+        yield* flushCallbacks;
+        assert.equal((yield* updates.getState).status, "checking");
+
+        yield* Fiber.interrupt(change);
+        const state = yield* updates.getState;
+        assert.equal(state.status, "idle");
+        assert.equal(state.channel, "nightly");
+        assert.isFalse(yield* updates.isActionActive);
       }),
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });

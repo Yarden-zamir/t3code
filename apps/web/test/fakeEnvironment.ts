@@ -430,17 +430,13 @@ const shellSnapshot = (): OrchestrationV2ShellStreamItem => ({
     archivedThreads: [],
   },
 });
-export function publishFakeServerConfig(patch?: {
-  readonly keybindings?: ResolvedKeybindingsConfig;
-  readonly settings?: Partial<ServerConfig["settings"]>;
-}) {
-  if (patch) {
-    baseServerConfig = {
-      ...baseServerConfig,
-      keybindings: patch.keybindings ?? baseServerConfig.keybindings,
-      settings: { ...baseServerConfig.settings, ...patch.settings },
-    };
-  }
+export function publishFakeServerConfig(
+  patch: Partial<Omit<ServerConfig, "settings">> & {
+    readonly settings?: Partial<ServerConfig["settings"]>;
+  } = {},
+) {
+  const settings = { ...baseServerConfig.settings, ...patch.settings };
+  baseServerConfig = { ...baseServerConfig, ...patch, settings };
   for (const subscriber of configSubscribers) {
     Effect.runSync(Queue.offer(subscriber, configSnapshot()));
   }
