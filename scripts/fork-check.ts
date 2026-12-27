@@ -153,7 +153,19 @@ function testSteps(): ReadonlyArray<Step> {
     });
   }
   // CI runs the tests of `.github/scripts` with `node --test`; Vitest passes a failing one.
-  const files = [...tests].filter((test) => !test.startsWith(".github/scripts/"));
+  const requested = [...tests].filter((test) => !test.startsWith(".github/scripts/"));
+  if (requested.length === 0) return steps;
+  // Vitest passes when it leaves out a file, so ask first which ones its config takes. If the
+  // list itself fails, the run gets all files and reports the reason.
+  const list = NodeChildProcess.spawnSync("vp", ["test", "list", "--filesOnly", ...requested], {
+    encoding: "utf8",
+  });
+  const listed = new Set(lines(list.stdout ?? "").map((line) => line.replace(/^\[.*?\] /, "")));
+  const files = list.status === 0 ? requested.filter((test) => listed.has(test)) : requested;
+  const excluded = requested.filter((test) => !files.includes(test));
+  if (excluded.length > 0) {
+    steps.push({ name: "test", skipped: `the test config excludes ${excluded.join(", ")}` });
+  }
   if (files.length > 0) {
     // From the root, as in `check:changed`: many packages have no test script of their own.
     steps.push({
