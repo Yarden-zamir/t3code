@@ -758,7 +758,7 @@ const make = Effect.gen(function* () {
       // The policy check comes first, so a locked key never reaches kitshn.
       const problem =
         (scope === "server" ? lockedSettingProblem(policy, key) : null) ??
-        settingChangeProblem(input.value, current[scope]);
+        settingChangeProblem(input.value, current[scope], !forAll);
       if (problem !== null) {
         return yield* live.answerOp(event.id, { ok: false, error: problem });
       }

@@ -5,6 +5,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-execution";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { isOrchestrationV2WorkActive } from "@t3tools/contracts/orchestrationV2";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { msg } from "gt-i18n";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import { MaskedView, Text, View } from "nitro-ui-renderer";
@@ -22,7 +23,7 @@ import { ReadOnlyComposerBar } from "./ReadOnlyComposerBar.tsx";
  * threads, showing model/status, an optional "Work" inspector sheet, and "Open parent".
  */
 export function ProviderSubagentBar(props: {
-  readonly provider: { readonly driver: string; readonly iconUrl?: string | undefined } | null;
+  readonly provider: ServerProvider | null;
   readonly modelLabel: string;
   readonly effortLabel: string | null;
   readonly environmentId: EnvironmentId;
@@ -50,6 +51,8 @@ export function ProviderSubagentBar(props: {
             <ProviderIcon
               driver={props.provider.driver}
               iconUrl={props.provider.iconUrl}
+              customIcon={props.provider.customIcon}
+              displayName={props.provider.displayName}
               size={16}
             />
           ) : null}

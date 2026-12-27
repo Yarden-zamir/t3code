@@ -43,6 +43,27 @@ const policy = (
 });
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("fork server settings", (it) => {
+  it.effect("keeps the accounts beside a damaged kind icon, and a newer icon after a save", () =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      const providerTypeIcons = { codex: { kind: "sticker", url: "x" }, pi: { kind: "emoji" } };
+      const providerInstances = { claude_demo: { driver: "claudeAgent", displayName: "Demo" } };
+      yield* fs.writeFileString(
+        config.settingsPath,
+        JSON.stringify({ providerInstances, providerTypeIcons }),
+      );
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const settings = yield* service.getSettings;
+      assert.include(Object.keys(settings.providerInstances), "claude_demo");
+      yield* service.updateSettings({ threadAddressing: true });
+      const raw = JSON.parse(yield* fs.readFileString(config.settingsPath)) as {
+        readonly providerTypeIcons: unknown;
+      };
+      assert.deepStrictEqual(raw.providerTypeIcons, providerTypeIcons);
+    }).pipe(Effect.provide(layerServerSettings)),
+  );
+
   it.effect(
     "stores background network kinds whole, so block all and a partial record survive a reload",
     () =>

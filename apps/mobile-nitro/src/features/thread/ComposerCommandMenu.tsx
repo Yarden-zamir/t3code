@@ -659,7 +659,13 @@ function ItemIcon(props: { readonly item: CommandItem; readonly theme: Theme }) 
   const { item, theme } = props;
   if (item.type === "model") {
     return (
-      <ProviderIcon driver={item.option.driver} iconUrl={item.option.providerIconUrl} size={16} />
+      <ProviderIcon
+        driver={item.option.driver}
+        iconUrl={item.option.providerIconUrl}
+        customIcon={item.option.customIcon}
+        displayName={item.option.providerLabel}
+        size={16}
+      />
     );
   }
   if (item.type === "pull-request") {

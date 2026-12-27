@@ -8,6 +8,7 @@ import {
   isMachineLocalSetting,
   ScopedSettingValues,
   SettingValues,
+  withoutAllMachinesSettings,
   withoutMachineLocalSettings,
 } from "@t3tools/contracts/machineMap";
 import type {
@@ -91,7 +92,7 @@ export const effectiveSettings = (state: {
   const shared = KitshnProvider.settingsPart(state.sharedSettings);
   const machine = KitshnProvider.settingsPart(state.settings);
   return {
-    server: { ...shared.server, ...machine.server },
+    server: { ...shared.server, ...withoutAllMachinesSettings(machine.server) },
     client: { ...shared.client, ...machine.client },
   };
 };

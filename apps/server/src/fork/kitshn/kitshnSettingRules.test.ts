@@ -5,6 +5,18 @@ import { describe, expect, it } from "@effect/vitest";
 import { settingChangeProblem } from "./kitshnSettingRules.ts";
 
 describe("settingChangeProblem", () => {
+  it("takes the icons of the provider kinds for all machines only, and refuses a broken one", () => {
+    const change = { scope: "server" as const, key: "providerTypeIcons" };
+    const value = { "acpRegistry:github-copilot-cli": { kind: "emoji", emoji: "🧪" } };
+    expect(settingChangeProblem({ ...change, value }, {})).toBeNull();
+    expect(settingChangeProblem({ ...change, value: { codex: { kind: "emoji" } } }, {})).toBe(
+      "providerTypeIcons does not take this value.",
+    );
+    expect(settingChangeProblem({ ...change, value }, {}, true)).toContain("t3.set_shared_setting");
+    // A value that is there all the same can go.
+    expect(settingChangeProblem(change, { providerTypeIcons: value }, true)).toBeNull();
+  });
+
   it("lets an agent set the pinned skills, and refuses a value that is no list of names", () => {
     const change = { scope: "server" as const, key: "pinnedSkills" };
     expect(settingChangeProblem({ ...change, value: ["demo", "tools:review"] }, {})).toBeNull();

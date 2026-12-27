@@ -68,7 +68,7 @@ export function ProviderInstanceRow({
     >
       {/* As wide as an icon with its initials badge, so every name starts at the same place. */}
       <span className={cn("flex w-8 shrink-0 justify-center", !enabled && "opacity-50")}>
-        <ProviderTitleIcon instance={instance} />
+        <ProviderTitleIcon instance={instance} provider={provider} />
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">

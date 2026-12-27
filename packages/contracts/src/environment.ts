@@ -233,12 +233,12 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   linkFence: Schema.optionalKey(Schema.Boolean),
   /** Checks the original machine and the delegated app against local kitshn grants. */
   kitshnMcpDelegation: Schema.optionalKey(Schema.Boolean),
-  /** Fork: reads `blockBackgroundNetwork` and `backgroundNetworkOverrides`. An upstream server
-      decodes the defaults of those settings, so clients check this before showing the switches. */
+  /** Fork: honors the background network settings. A client decodes their defaults from any server. */
   backgroundNetworkControl: Schema.optionalKey(Schema.Boolean),
-  /** Fork: the Cloudflare Access pairing route takes a PKCE `code_challenge`, and the token
-      exchange then needs its `code_verifier`. Older servers ignore the challenge. */
+  /** Fork: Cloudflare Access pairing takes a PKCE `code_challenge`; older servers ignore it. */
   pairingExchangeChallenge: Schema.optionalKey(Schema.Boolean),
+  /** Fork: honors the `providerTypeIcons` setting; older servers drop it. */
+  providerTypeIcons: Schema.optionalKey(Schema.Boolean),
   /** Serves a thread's stream, history pages and item detail to a link's session
       (`PEER_LINK_THREAD_STREAM_ROUTE`), so a client of the linking environment can read it. */
   linkThreadStream: Schema.optionalKey(Schema.Boolean),

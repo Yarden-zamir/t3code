@@ -5,12 +5,14 @@ import {
   providerInstanceTabMetrics,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 import { resolveOfficialAcpRegistryIconUrl } from "@t3tools/contracts/acpRegistry";
+import { isProviderTypeIcon, type ProviderSnapshotIcon } from "@t3tools/contracts/forkSettings";
 import { memo } from "react";
 import { Image, type ImageStyleProps, Text, View } from "nitro-ui-renderer";
 
 import { Icon } from "../../ui/Icon.tsx";
 import { imageLoaderFor, svgImageLoaderFor } from "../../ui/RemoteImage.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { ForkProviderCustomIcon } from "./ForkProviderCustomIcon.tsx";
 import { providerIcons } from "./icons/index.ts";
 
 const boxLayoutBySize = new Map<number, { readonly width: number; readonly height: number }>();
@@ -54,6 +56,9 @@ export const ProviderIcon = memo(function ProviderIcon(props: {
   readonly driver: string;
   readonly size: number;
   readonly iconUrl?: string | null | undefined;
+  /** Fork: replaces the logo. Needs `displayName`: a Lucide icon can fall back to its monogram. */
+  readonly customIcon?: ProviderSnapshotIcon | null | undefined;
+  readonly displayName?: string;
   readonly opacity?: number;
 }) {
   const theme = useTheme();
@@ -66,6 +71,10 @@ export const ProviderIcon = memo(function ProviderIcon(props: {
         : props.opacity === 0.3
           ? OPACITY_STYLE_03
           : { opacity: props.opacity };
+  if (props.customIcon && props.displayName !== undefined) {
+    const { customIcon, displayName: title, size, opacity } = props;
+    return <ForkProviderCustomIcon icon={customIcon} {...{ title, size, opacity }} />;
+  }
   const acpIconUrl =
     props.driver === "acpRegistry" ? resolveOfficialAcpRegistryIconUrl(props.iconUrl) : null;
   if (acpIconUrl !== null) {
@@ -104,6 +113,7 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   readonly driver: string;
   readonly size: number;
   readonly iconUrl?: string | null | undefined;
+  readonly customIcon?: ProviderSnapshotIcon | null | undefined;
   readonly displayName: string;
   readonly accentColor?: string | undefined;
   readonly showBadge: boolean;
@@ -111,12 +121,15 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
 }) {
   const theme = useTheme();
   const isDarkMode = theme.appearance === "dark";
-  if (!props.showBadge) {
+  const own = props.customIcon && !isProviderTypeIcon(props.customIcon);
+  if (!props.showBadge || own) {
     return (
       <ProviderIcon
         driver={props.driver}
         size={props.size}
         iconUrl={props.iconUrl}
+        customIcon={props.customIcon}
+        displayName={props.displayName}
         opacity={props.opacity}
       />
     );
@@ -130,6 +143,8 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
         driver={props.driver}
         size={props.size}
         iconUrl={props.iconUrl}
+        customIcon={props.customIcon}
+        displayName={props.displayName}
         opacity={props.opacity}
       />
       <View

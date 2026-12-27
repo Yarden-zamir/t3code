@@ -520,7 +520,7 @@ function ModelChip(props: { readonly threadRef: ScopedThreadRef; readonly compac
       }}
     >
       {summary.driver === null ? null : (
-        <ProviderIcon driver={summary.driver} iconUrl={summary.iconUrl} size={16} />
+        <ProviderIcon {...summary} driver={summary.driver} size={16} />
       )}
       {props.compact ? null : (
         <Text
@@ -1931,9 +1931,8 @@ export const Composer = memo(function Composer(props: {
       {recording || transcribing ? <DictationLevelPill levels={dictation.levels} /> : null}
       {queuedEdit !== null || redirectsApproval || props.run?.userInput ? null : (
         <PinnedSkillRow
-          environmentId={environmentId}
+          {...{ environmentId, cwd }}
           provider={local.provider}
-          cwd={cwd}
           enabled={canSendSkill}
           onSend={(name) => void send("queue", name)}
         />

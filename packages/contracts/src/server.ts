@@ -30,7 +30,7 @@ import { ModelCapabilities, ModelCapabilityProfiles, ProviderOptionDescriptor } 
 import { RuntimeMode } from "./providerPolicy.ts";
 import { HostPressure } from "./resourceTelemetry.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
-import { ReceivedProviderInstanceIcon } from "./projectIcon.ts";
+import { ReceivedProviderSnapshotIcon } from "./forkProviderTypeIcons.ts";
 import {
   ServerProviderUsageLimits,
   type UsageLimitSourceSnapshot,
@@ -302,7 +302,7 @@ export const ServerProvider = Schema.Struct({
   displayName: Schema.optional(TrimmedNonEmptyString),
   accentColor: Schema.optional(TrimmedNonEmptyString),
   /** Fork: `ProviderInstanceConfig.customIcon`, stamped by `ProviderInstanceRegistry`. */
-  customIcon: Schema.optional(ReceivedProviderInstanceIcon),
+  customIcon: Schema.optional(ReceivedProviderSnapshotIcon),
   // Validate driver-supplied remote icons against the driver's trusted origin.
   iconUrl: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(2_048))),
   badgeLabel: Schema.optional(TrimmedNonEmptyString),

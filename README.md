@@ -134,7 +134,7 @@ The fork uses the same data folder as upstream, `~/.t3`, and gets its updates fr
 - **[Thread card layouts](docs/fork/features.md#thread-card-layouts):** build the thread card from its elements, for desktop, mobile and the browser extension.
 - **[Local server groups](docs/fork/features.md#local-server-groups):** the browser Local servers list also shows servers that no T3 terminal started.
 - **[Themes](docs/fork/features.md#themes):** the theme that you select carries its shape, fonts, canvas pattern, user CSS and icons, and the phone can follow it. The fork app uses the Tick3d lightning icon.
-- **[Provider instance icons](docs/fork/features.md#provider-instance-icons):** each provider instance can have its own icon, emoji, monogram or small image.
+- **[Provider instance icons](docs/fork/features.md#provider-instance-icons):** each provider account can have its own icon, emoji, monogram or small image, and all accounts of one kind can share one.
 - **[Fork settings on mobile](docs/fork/features.md#fork-settings-on-mobile):** a Fork page in the mobile Settings.
 - **[Back and forward](docs/fork/features.md#back-and-forward):** back and forward buttons in the title bar, and a desktop back history that stays after a restart.
 - **[Hide T3 branding](docs/fork/features.md#hide-t3-branding):** a setting hides the sidebar wordmark and the build pill.

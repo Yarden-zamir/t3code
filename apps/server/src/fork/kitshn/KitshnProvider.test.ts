@@ -481,6 +481,7 @@ describe("KitshnProvider", () => {
           // A key of a removed setting still clears.
           clear: { ...card, scope: "server", key: "b" },
           local: { ...card, scope: "server", key: "mcpServers", value: [] },
+          allMachines: { ...card, scope: "server", key: "providerTypeIcons", value: {} },
           unknown: { ...card, scope: "server", key: "recoverInteruptedTurns", value: true },
           badValue: { ...card, scope: "server", key: "recoverInterruptedTurns", value: "yes" },
           badScope: { ...card, scope: "desk", key: "recoverInterruptedTurns", value: true },
@@ -606,6 +607,7 @@ describe("KitshnProvider", () => {
           clientSet: true,
           clear: true,
           local: false,
+          allMachines: false,
           unknown: false,
           badValue: false,
           badScope: false,

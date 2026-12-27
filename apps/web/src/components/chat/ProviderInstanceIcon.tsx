@@ -11,6 +11,7 @@ import {
 import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { SquareTerminalIcon } from "lucide-react";
 import type { ProviderInstanceCustomIcon } from "@t3tools/contracts/projectIcon";
+import { isProviderTypeIcon } from "@t3tools/contracts/forkSettings";
 import {
   AnthropicIcon,
   AntigravityIcon,
@@ -99,7 +100,7 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   accentColor?: string | undefined;
   acpRegistryAgentId?: string | undefined;
   acpRegistryIconUrl?: string | undefined;
-  /** Fork: the instance's chosen icon. It replaces the logo and hides the initials badge. */
+  /** Fork: replaces the logo. An own icon also hides the badge; an icon of the kind keeps it. */
   customIcon?: ProviderInstanceCustomIcon | null | undefined;
   showBadge?: boolean;
   badgeText?: string | undefined;
@@ -116,15 +117,9 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   badgeClassName?: string;
   indicatorBackground?: string;
 }) {
-  if (props.customIcon)
-    return (
-      <ForkProviderCustomIcon
-        icon={props.customIcon}
-        compact={props.size === "compact"}
-        className={props.className}
-        iconClassName={props.iconClassName}
-      />
-    );
+  const typeIcon = isProviderTypeIcon(props.customIcon) ? props.customIcon : null;
+  if (props.customIcon && !typeIcon)
+    return <ForkProviderCustomIcon {...props} icon={props.customIcon} />;
   const Icon = PROVIDER_ICON_BY_PROVIDER[props.driverKind] ?? null;
   const packageIcon = providerClients.get(props.driverKind)?.icon;
   const indicatorBackground = props.indicatorBackground ?? "var(--card)";
@@ -139,7 +134,7 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   const iconClassName = cn(props.size === "compact" && "size-3.5", props.iconClassName);
   const isAcpRegistry = props.driverKind === "acpRegistry";
   // A custom OpenAI-compatible endpoint has no brand: show its name, marked with the protocol.
-  const isCustomEndpoint = props.driverKind === "openaiCompatible";
+  const isCustomEndpoint = !typeIcon && props.driverKind === "openaiCompatible";
   const [firstGlyph, ...restGlyphs] = isCustomEndpoint
     ? providerInstanceGlyphs(providerInstanceInitials(props.displayName))
     : [];
@@ -200,7 +195,9 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
       style={accentStyle}
       data-provider-accent-color={accentColor}
     >
-      {isAcpRegistry ? (
+      {typeIcon ? (
+        <ForkProviderCustomIcon {...props} icon={typeIcon} className={undefined} />
+      ) : isAcpRegistry ? (
         <AcpRegistryAgentIcon
           className={cn("size-5 rounded-none bg-transparent", iconClassName)}
           fallbackClassName="size-full"

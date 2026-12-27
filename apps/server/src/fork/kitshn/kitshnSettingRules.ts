@@ -10,6 +10,7 @@ import {
   ServerSettingsPatch,
 } from "@t3tools/contracts/settings";
 import {
+  isAllMachinesSetting,
   isMachineLocalSetting,
   KEYBINDINGS_SETTING_KEY,
   type SettingScope,
@@ -34,6 +35,7 @@ interface SettingChange {
 export const settingChangeProblem = (
   change: SettingChange,
   part: Readonly<Record<string, unknown>>,
+  forOneMachine = false,
 ): string | null => {
   const { scope, key, value } = change;
   // A clear needs no known key, so a value of a removed or newly machine-local setting can still go.
@@ -42,6 +44,9 @@ export const settingChangeProblem = (
   }
   if (isMachineLocalSetting(scope, key)) {
     return `${key} belongs to one machine and is not set through kitshn.`;
+  }
+  if (forOneMachine && isAllMachinesSetting(scope, key)) {
+    return `${key} has one value for all machines. Set it with t3.set_shared_setting.`;
   }
   if (scope === "client") {
     if (!Object.hasOwn(ClientSettingsPatch.fields, key)) return `${key} is not a client setting.`;
