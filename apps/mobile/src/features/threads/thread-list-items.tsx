@@ -187,7 +187,7 @@ import {
   terminalThreadStatusLabel,
 } from "@t3tools/client-runtime/state/fork-terminal-threads";
 import { LongPressMenu } from "../../components/LongPressMenu";
-import { ForkThreadCardLayout } from "./forkThreadCardLayout";
+import { ForkThreadCardLayout, forkStatusStartedAt } from "./forkThreadCardLayout";
 import { useThreadTabMenu } from "./forkThreadTabMenu";
 
 interface StatusLabel {
@@ -1695,12 +1695,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     label: statusEntry.label === null ? null : m(statusEntry.label),
   };
   // Fork: the card layouts show the working or waiting timer beside the status label.
-  const statusDurationStartedAt =
-    status === "working"
-      ? resolveThreadWorkingStartedAt(thread)
-      : status === "waiting"
-        ? (thread.latestRun?.completedAt ?? null)
-        : undefined;
+  const statusDurationStartedAt = forkStatusStartedAt(status, thread);
   const statusDuration =
     statusLabel !== undefined && statusDurationStartedAt !== undefined ? (
       <ThreadListDuration
