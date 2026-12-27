@@ -284,12 +284,11 @@ const make = Effect.gen(function* () {
         const outcomes = yield* again
           ? applying.pipe(Effect.provideService(References.MinimumLogLevel, "Error"))
           : applying;
-        const server = Object.fromEntries(
-          Object.entries(values).filter(([key]) =>
-            changed.has(key) ? (outcomes.get(key) ?? "applied") === "applied" : isRecorded(key),
-          ),
-        );
-        retry = new Set([...changed].filter((key) => outcomes.get(key) === "failed"));
+        // The rules also go into the file when only the switch changed, so the outcome comes first.
+        const holds = (key: string) =>
+          outcomes.has(key) ? outcomes.get(key) === "applied" : changed.has(key) || isRecorded(key);
+        const server = Object.fromEntries(Object.entries(values).filter(([key]) => holds(key)));
+        retry = new Set([...outcomes.keys()].filter((key) => outcomes.get(key) === "failed"));
         unsaved ||= before === null || !sameValue(before, server);
         applied = { machineId, server };
         last = parts;

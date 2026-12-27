@@ -356,6 +356,27 @@ describe("run", () => {
     }).pipe(Effect.provide(machineLayer())),
   );
 
+  it.effect("rules that fail while the sync turns on go again, at a tick or a restart", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      const backup = `${keybindingsConfigPath}.bak`;
+      const freeBackup = fs.remove(backup, { recursive: true, force: true });
+      const machine = yield* makeMachine();
+      const tick = [FIRST, freeBackup, FIRST];
+      for (const lives of [[tick], [[FIRST, freeBackup], [FIRST]]]) {
+        yield* machine.live([both({}, { ...SHARED, keybindingSync: false })]);
+        yield* machine.edit("chat.new");
+        yield* freeBackup;
+        // A folder in place of the backup refuses the copy of the old rules.
+        yield* fs.makeDirectory(backup);
+        for (const steps of lives) yield* machine.live(steps);
+        expect(yield* machine.commands()).toEqual(["terminal.toggle"]);
+        expect(yield* machine.commands(".bak")).toEqual(["chat.new"]);
+      }
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
   it.effect("settings that cannot be read apply at a later tick, with one warning", () => {
     const warnings: Array<string> = [];
     const logger = Logger.make(({ logLevel, message }) => {
