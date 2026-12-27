@@ -2,6 +2,7 @@ import appCss from "~/index.css?inline";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
+  EventId,
   MessageId,
   NodeId,
   ProviderSessionId,
@@ -14,6 +15,7 @@ import {
   ORCHESTRATION_V2_WS_METHODS,
   type OrchestrationV2ShellStreamItem,
   type OrchestrationV2ThreadShell,
+  type OrchestrationV2ThreadStreamItem,
 } from "@t3tools/contracts/orchestrationV2";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import {
@@ -32,7 +34,9 @@ import { useComposerDraftStore } from "~/composerDraftStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { getRouter } from "~/router";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { readThreadShell } from "~/state/entities";
+import { environmentThreadDetails } from "~/state/threads";
 import {
   ENVIRONMENT_ID,
   answerRpc,
@@ -40,6 +44,7 @@ import {
   handlers,
   installFakeEnvironment,
   publishFakeServerConfig,
+  pushThreadEvent,
   threadWithHistory,
 } from "../../test/fakeEnvironment";
 import { act, render } from "../../test/render";
@@ -521,7 +526,8 @@ it("fast Enter presses skip no draft and no approval that loads late", async () 
   const asking = askingForApproval("fast-3-approval");
   const last = threadWithHistory("fast-4-last", 1);
   const child = { ...askingForApproval("fast-5-child"), providerSubagentOf: last.id };
-  using _environment = installFakeEnvironment([busy, drafted, asking, last, child], {
+  const warm = { ...askingForApproval("fast-6-warm"), providerSubagentOf: last.id };
+  using _environment = installFakeEnvironment([busy, drafted, asking, last, child, warm], {
     acceptCommands: true,
     keybindings: ENTER_GOES_ON,
   });
@@ -535,7 +541,18 @@ it("fast Enter presses skip no draft and no approval that loads late", async () 
       Stream.unwrap(
         Effect.promise(async () => {
           await loads.get(input.threadId)?.promise;
-          return subscribeThread(input as never, environmentId) as Stream.Stream<unknown>;
+          const items = subscribeThread(
+            input as never,
+            environmentId,
+          ) as Stream.Stream<OrchestrationV2ThreadStreamItem>;
+          if (input.threadId !== warm.id || loads.has(warm.id)) return items;
+          return items.pipe(
+            Stream.map((item) =>
+              item.kind === "snapshot"
+                ? { ...item, projection: { ...item.projection, runtimeRequests: [] } }
+                : item,
+            ),
+          );
         }),
       ),
   );
@@ -627,10 +644,10 @@ it("fast Enter presses skip no draft and no approval that loads late", async () 
   expect(sent()).toEqual(["saved draft"]);
 
   // A subagent's approval above the composer holds its parent, also while it loads.
-  const childRef = scopeThreadRef(ENVIRONMENT_ID, child.id);
-  const listChild = async (kind: Parameters<typeof listRequest>[1]) => {
+  const listChild = async (kind: Parameters<typeof listRequest>[1], id = child.id) => {
+    const childRef = scopeThreadRef(ENVIRONMENT_ID, id);
     // The fixture is a provider's own subagent; those ask in their parent's own requests.
-    listRequest(child.id, kind, { creationSource: "mcp", status: "running" });
+    listRequest(id, kind, { creationSource: "mcp", status: "running" });
     await vi.waitFor(() =>
       expect(readThreadShell(childRef)?.source.pendingRuntimeRequest?.kind ?? null).toBe(kind),
     );
@@ -659,7 +676,37 @@ it("fast Enter presses skip no draft and no approval that loads late", async () 
   await openLast();
   await pressFast(20);
   expect(router.state.location.pathname).toMatch(/^\/draft\//);
-});
+
+  // Opened before it asked: its retained details are live, without the request.
+  await router.navigate({ to: pathOf(warm.id) });
+  await expect.element(page.getByText(`Answer 0 for ${warm.id}.`)).toBeVisible();
+  loads.set(warm.id, Promise.withResolvers<void>());
+  await openLast();
+  await listChild("command", warm.id);
+  const warmState = environmentThreadDetails.stateAtom(scopeThreadRef(ENVIRONMENT_ID, warm.id));
+  expect(appAtomRegistry.get(warmState).status).toBe("live");
+  await pressFast(20);
+  expect(childApproval.elements()).toEqual([]);
+  expect(router.state.location.pathname).toBe(pathOf(last.id));
+  loads.get(warm.id)!.resolve();
+  await expect.element(childApproval).toBeVisible();
+  await pressFast(20);
+  expect(router.state.location.pathname).toBe(pathOf(last.id));
+  // Answered on another device: the details say so while the list still shows it.
+  const answered = warm.runtimeRequests[0]!;
+  pushThreadEvent({
+    id: EventId.make("fast-6-answered"),
+    type: "runtime-request.updated",
+    threadId: warm.id,
+    occurredAt: answered.createdAt,
+    payload: { ...answered, status: "resolved", resolvedAt: answered.createdAt },
+  });
+  await expect.element(childApproval).not.toBeInTheDocument();
+  const warmRef = scopeThreadRef(ENVIRONMENT_ID, warm.id);
+  expect(readThreadShell(warmRef)?.hasPendingApprovals).toBe(true);
+  await pressFast(20);
+  expect(router.state.location.pathname).toMatch(/^\/draft\//);
+}, 30_000);
 
 it("a key that is also Send now sends the held message; a key of its own goes on", async () => {
   await using stack = new AsyncDisposableStack();

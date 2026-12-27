@@ -37,26 +37,48 @@ export function openNextUnreadThread(m: MessageResolver): void {
   toastManager.add({ type: "info", title: m(msg("No unread threads in view")) });
 }
 
+/**
+ * The request that the thread list shows for a thread: "unseen" while its details are about to
+ * bring it, null once they hold its answer. Retained details of a reopened thread are `live` before
+ * the new subscription catches up, so only the request itself tells whether they are current. Not
+ * the shell's flags: they also count a background wait, which has nothing to answer here.
+ */
+function listedRequest(threadRef: ScopedThreadRef): "unseen" | "pending" | null {
+  const listed = readThreadShell(threadRef)?.source.pendingRuntimeRequest;
+  if (!listed || listed.kind === "auth_refresh" || listed.kind === "dynamic_tool_call") return null;
+  const { data, error, status } = appAtomRegistry.get(
+    environmentThreadDetails.stateAtom(threadRef),
+  );
+  if (Option.isSome(data)) {
+    const { runtimeRequests, turnItems } = data.value;
+    const request = runtimeRequests.find(({ id }) => id === listed.id);
+    if (request) return request.status === "pending" ? "pending" : null;
+    // A secret or link card is listed by its row.
+    const card = turnItems.find(({ id }) => String(id) === listed.id);
+    if (card) return card.status === "waiting" ? "pending" : null;
+  }
+  return Option.isNone(error) && status !== "deleted" ? "unseen" : "pending";
+}
+
 /** Whether `ChildThreadApprovals` shows an approval to answer above the composer, or is about to. */
 function childApprovalHolds(threadRef: ScopedThreadRef): boolean {
-  const canAnswer = (environmentId: EnvironmentId) =>
+  const canAnswer = ({ environmentId }: { readonly environmentId: EnvironmentId }) =>
     readEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
-  const shown = appAtomRegistry.get(childThreadApprovalsAtom(threadRef));
-  if (
-    shown.some(
-      ({ approval, thread }) =>
-        approval.responseCapability === "live" && canAnswer(thread.environmentId),
-    )
-  )
-    return true;
-  return appAtomRegistry
-    .get(environmentThreadShells.childThreadInputsAtom(threadRef))
-    .some((child) => {
-      if (!child.hasPendingApprovals || !canAnswer(child.environmentId)) return false;
-      const childRef = scopeThreadRef(child.environmentId, child.id);
-      const { data, error } = appAtomRegistry.get(environmentThreadDetails.stateAtom(childRef));
-      return Option.isNone(data) && Option.isNone(error);
-    });
+  return (
+    appAtomRegistry
+      .get(childThreadApprovalsAtom(threadRef))
+      .some(
+        ({ approval, thread }) => approval.responseCapability === "live" && canAnswer(thread),
+      ) ||
+    appAtomRegistry
+      .get(environmentThreadShells.childThreadInputsAtom(threadRef))
+      .some(
+        (child) =>
+          child.hasPendingApprovals &&
+          canAnswer(child) &&
+          listedRequest(scopeThreadRef(child.environmentId, child.id)) === "unseen",
+      )
+  );
 }
 
 /**
@@ -68,12 +90,7 @@ function threadIsKnownEmpty(threadRef: ScopedThreadRef): boolean {
   if (Option.isNone(data)) return status === "deleted";
   const requests = appAtomRegistry.get(environmentThreadDetails.pendingRequestsAtom(threadRef));
   if (requests !== null && requests.approvals.length + requests.userInputs.length > 0) return false;
-  // Details can predate a request that the thread list already shows; a reopened thread is `live`
-  // before its new subscription catches up. The shell's flags also count a sign-in in a background
-  // command, which has nothing to answer here, so this reads the request itself.
-  const listed = readThreadShell(threadRef)?.source.pendingRuntimeRequest?.kind;
-  if (listed && listed !== "auth_refresh" && listed !== "dynamic_tool_call") return false;
-  if (childApprovalHolds(threadRef)) return false;
+  if (listedRequest(threadRef) !== null || childApprovalHolds(threadRef)) return false;
   const drafts = useComposerDraftStore.getState();
   if (composerDraftHasUserContent(drafts.getComposerDraft(threadRef))) return false;
   // As in `useQueuedRunEdit`: only an edit whose message is loaded reopens.
