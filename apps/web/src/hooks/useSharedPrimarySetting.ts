@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   createEnvironmentRpcCommand,
   isAtomCommandInterrupted,
+  isAtomCommandOutcomeUnknown,
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
@@ -59,7 +60,7 @@ async function save(environmentId: EnvironmentId, key: SharedKey, value: Value) 
     });
     return { value: result.value[key], isConfirmed: true };
   }
-  if (!options.signal.aborted) {
+  if (!options.signal.aborted && !isAtomCommandOutcomeUnknown(result)) {
     if (!isAtomCommandInterrupted(result)) void showFailure(key, squashAtomCommandFailure(result));
     return { value: null, isConfirmed: true };
   }

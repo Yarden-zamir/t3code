@@ -14,10 +14,13 @@ export const withWaitingEdits = <Value>(saved: Value, waiting: WaitingEdits<Valu
     ? saved
     : waiting.edits.reduce((value, edit) => edit(value), waiting.base ?? saved);
 
+/** Another device can have changed the value, so the subscription never brings the last answer. */
+const CATCH_UP_MS = 10_000;
+
 /**
  * Fork: saves edits of a setting that each write replaces whole, one after the other. Each edit runs
- * on the answer of the save before it, and the subscription counts again once no edit is left. An
- * edit of another device in the same burst loses. After a save without an answer nobody knows what
+ * on the answer of the save before it. The subscription counts again once it brings the last answer:
+ * until then it can still bring older ones. An edit of another device in the same burst loses. After a save without an answer nobody knows what
  * the server has, so the edits that wait are dropped too.
  */
 export function createEditQueue<Value>(server: {
@@ -28,8 +31,18 @@ export function createEditQueue<Value>(server: {
 }) {
   let edits: ReadonlyArray<SettingEdit<Value>> = [];
   let base: Value | null = null;
+  let catchUp: ReturnType<typeof setTimeout> | undefined;
   const publish = () => server.publish({ edits, base });
+  const endBase = () => {
+    clearTimeout(catchUp);
+    base = null;
+    publish();
+  };
+  const follow = () => {
+    if (edits.length === 0 && base !== null && Equal.equals(server.read(), base)) endBase();
+  };
   const run = async () => {
+    clearTimeout(catchUp);
     base ??= server.read();
     for (let edit = edits[0]; edit !== undefined; edit = edits[0]) {
       publish();
@@ -42,14 +55,12 @@ export function createEditQueue<Value>(server: {
       edits = edits.slice(1);
     }
     publish();
+    catchUp = setTimeout(endBase, CATCH_UP_MS);
+    follow();
   };
   return {
     /** Call it for each update of the subscription. */
-    follow: () => {
-      if (edits.length > 0 || base === null) return;
-      base = null;
-      publish();
-    },
+    follow,
     edit: (edit: SettingEdit<Value>) => {
       edits = [...edits, edit];
       if (edits.length > 1) publish();

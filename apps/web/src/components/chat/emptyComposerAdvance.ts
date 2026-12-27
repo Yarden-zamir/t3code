@@ -120,6 +120,10 @@ function childApprovalHolds(threadRef: ScopedThreadRef): boolean {
   );
 }
 
+/** The next key must not answer such a question, although an optional one could be sent empty. */
+export const isUntouchedQuestion = (question: ComposerContent | null) =>
+  question !== null && !question.hasContent && !question.isAttaching;
+
 /** An attachment that is still on its way into the draft, or a pasted key that is not stored yet. */
 const isAttaching = (draftKey: string) =>
   countPreparingComposerImages(draftKey) > 0 ||
@@ -282,10 +286,16 @@ export function advanceFromEmptyComposer(
 ): boolean {
   const goesOn = intent === "next" || intent === "nextUnread";
   if (!goesOn) return false;
+  const isOnList = readUpNext()?.routeKey === scopedThreadKey(threadRef);
+  // An older key listener can come before `takeNextKey` and submit the question that is open.
+  if (isOnList && isUntouchedQuestion(readQuestion(threadRef))) {
+    goOn({ kind: "press" });
+    return true;
+  }
   const context = readContext(null);
   if (!context.composerEmpty) return false;
   // The key passes `takeNextKey` first. A click on a send button and a queued message come here.
-  if (readUpNext()?.routeKey === scopedThreadKey(threadRef)) {
+  if (isOnList) {
     if (sendsQueuedMessage(threadRef, options)) return false;
     if (threadIsKnownEmpty(threadRef, true)) goOn({ kind: "press" });
     return true;

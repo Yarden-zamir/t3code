@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import {
   hasSomethingToSend,
+  isUntouchedQuestion,
   questionContent,
   observeQuestionHeader,
   takesNextKey,
@@ -91,8 +92,15 @@ it.each([
     true,
   ],
   ["a suggested answer", [question("a", true)], { a: typed }, [], 0, true],
-])("a request has something to send: %s", (_, questions, answers, touchedIds, index, expected) =>
-  expect(
-    questionContent({ questions, answers, touchedIds, index, isAttaching: () => false }).hasContent,
-  ).toBe(expected),
-);
+])("a request has something to send: %s", (_, questions, answers, touchedIds, index, expected) => {
+  const content = questionContent({
+    questions,
+    answers,
+    touchedIds,
+    index,
+    isAttaching: () => false,
+  });
+  expect(content.hasContent).toBe(expected);
+  // A submission with a next command goes on instead of sending an empty answer.
+  expect(isUntouchedQuestion(content)).toBe(!expected);
+});
