@@ -86,6 +86,9 @@ describe("pinned skills", () => {
     expect(read("/old")).toEqual(["a", false]);
     expect(read("/pending")).toBeNull();
     expect(read("/unread")).toBeNull();
+    // Claude reads the skills of a folder although its command probe failed.
+    const claude = { ...provider, driver: "claudeAgent" } as ServerProvider;
+    expect(read("/pending", claude)).toEqual(["a", true]);
     const { catalogDigest: _, ...global } = provider;
     expect(read("/unread", global)).toEqual(["machine", true]);
   });
@@ -116,7 +119,7 @@ describe("pinned skills", () => {
     ).toBe(true);
   });
 
-  it("sends to a folder that answers, queued unless it is idle, and says why to the others", async () => {
+  it("sends to a folder that answers, always queued, and says why to the others", async () => {
     vi.useFakeTimers();
     const sent: unknown[] = [];
     const provider = {
@@ -196,7 +199,7 @@ describe("pinned skills", () => {
     expect(notices.slice(0, 3)).toEqual([FOLDER_UNREADABLE, FOLDER_UNREADABLE, FOLDER_UNREADABLE]);
     expect(sent).toEqual([
       ["working", "queue"],
-      ["idle", "auto"],
+      ["idle", "queue"],
       ["unknown", "queue"],
     ]);
   });

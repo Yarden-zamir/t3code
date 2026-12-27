@@ -15,7 +15,7 @@ import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { type Msg, msg } from "gt-i18n";
 
 import { dedupeProviderSkillsByName, isProviderSkillUserInvocable } from "../providerSkills.ts";
-import { type EnvironmentThreadShell, threadRuntimeIsActive } from "../state/models.ts";
+import type { EnvironmentThreadShell } from "../state/models.ts";
 import type { createEnvironmentPresentationAtoms } from "../state/presentation.ts";
 import type { createEnvironmentProjectAtoms } from "../state/projects.ts";
 import { type AtomCommandResult, runAtomCommand } from "../state/runtime.ts";
@@ -58,22 +58,17 @@ export function pinnedSkillPrompt(name: string, text: string): string {
 }
 
 /**
- * A skill waits its turn behind a running one, whatever the follow-up setting says: "auto" and
- * "steer" can restart that turn. Null is a thread whose state is not known.
- */
-export const skillDispatchMode = (running: boolean | null) =>
-  running === false ? ("auto" as const) : ("queue" as const);
-
-/**
  * The skills of a folder, or null while they are unknown. A provider with a `catalogDigest` lists
  * them per folder, and its machine list can name skills that the folder does not have. After a
  * failed scan the server sends that machine list as the folder's, with its commands pending.
+ * Claude has no machine list, and reads the skills of a folder without the probe that can fail.
  */
 export function folderSkills(provider: ServerProvider | undefined, cwd: string | null) {
   const folder = provider?.workspaceSnapshots?.find((snapshot) => snapshot.cwd === cwd);
   const machine = provider?.catalogDigest === undefined ? provider : undefined;
   const list = folder ?? machine;
-  if (list === undefined || folder?.slashCommandsPending === true) return null;
+  const claude = provider?.driver === "claudeAgent" && list?.skills.length !== 0;
+  if (list === undefined || (folder?.slashCommandsPending === true && !claude)) return null;
   return {
     skills: invocableSkills(list.skills),
     // oxlint-disable-next-line effecttsgo/global-date -- menus read this in plain callbacks
@@ -198,7 +193,7 @@ export function createThreadSkills(client: {
     if (state?.known === null) return refuse(FOLDER_UNREADABLE);
     if (!state?.known.skills.some((skill) => skill.name === name))
       return refuse(msg`This thread has no skill ${{ name }}`);
-    const { id: threadId, runtime, runtimeMode, interactionMode } = state.thread;
+    const { id: threadId, runtimeMode, interactionMode } = state.thread;
     const messageId = client.newMessageId();
     return runAtomCommand(
       registry,
@@ -210,7 +205,9 @@ export function createThreadSkills(client: {
           message: { messageId, role: "user", text: `$${name}`, attachments: [] },
           runtimeMode,
           interactionMode,
-          dispatchMode: skillDispatchMode(runtime && threadRuntimeIsActive(runtime)),
+          // Always queued: the server starts it at once in an idle thread, and only the server
+          // knows of work that another device started. Any other mode can restart that turn.
+          dispatchMode: "queue",
         },
       },
       { reportFailure: false },

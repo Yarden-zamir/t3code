@@ -157,7 +157,7 @@ it("a thread menu sends a skill to that thread and leaves its draft and the rout
   expect(messages()[0]).toMatchObject({
     threadId: other.id,
     text: "$tools:review",
-    deliveryIntent: "auto",
+    dispatchMode: { type: "queue_after_active" },
   });
   expect(useComposerDraftStore.getState().getComposerDraft(otherRef)?.prompt).toBe("unsent words");
   expect(app.router.state.location.pathname).toBe(pathname);
@@ -243,50 +243,64 @@ it("a skill key in a side chat sends to the side chat, not to its parent", async
   expect(messages()[2]).toMatchObject({ threadId: parent.id, text: "$release-notes" });
 });
 
-it("the skills of a thread menu load, pin by keyboard, and say why they are off", async () => {
-  // The digest marks a provider that reads folders, so its machine list says nothing of one.
-  const unscanned = {
-    ...CLAUDE_PROVIDER,
-    slashCommands: [],
-    skills: [skill("machine-only")],
-    catalogDigest: "digest",
-  };
-  const thread = threadWithHistory("skill-scan", 1, {
-    instanceId: ProviderInstanceId.make(unscanned.instanceId),
-    model: "claude-opus-4-6",
+/** Answers each scan of a Claude folder with what `read` gives, as the server does. */
+const answerScans = (provider: object, read: () => Promise<object>) =>
+  answerRpc(
+    WS_METHODS.serverRefreshProviders,
+    (input: { readonly cwd?: string; readonly instanceId?: string }) => {
+      if (input.instanceId !== CLAUDE_PROVIDER.instanceId) return Effect.never;
+      const folder = { cwd: input.cwd, checkedAt: new Date().toISOString(), slashCommands: [] };
+      return Effect.promise(read).pipe(
+        Effect.map((snapshot) => ({
+          providers: [{ ...provider, workspaceSnapshots: [{ ...folder, ...snapshot }] }],
+        })),
+      );
+    },
+  );
+/** Claude has no skills of the machine. The digest marks a provider that reads folders. */
+const CLAUDE = { ...CLAUDE_PROVIDER, slashCommands: [], skills: [], catalogDigest: "digest" };
+const CLAUDE_MODEL = {
+  instanceId: ProviderInstanceId.make(CLAUDE.instanceId),
+  model: "claude-opus-4-6",
+};
+
+it("a thread menu sends a Claude skill to an old thread although the command probe failed", async () => {
+  const open = threadWithHistory("claude-open", 1);
+  const old = threadWithHistory("claude-old", 1, CLAUDE_MODEL);
+  using _environment = installFakeEnvironment([open, old], {
+    acceptCommands: true,
+    providers: [PROVIDER, CLAUDE],
+    settings: { pinnedSkills: ["release-notes"] },
   });
+  const reads: string[] = [];
+  using _scan = answerScans(CLAUDE, async () => {
+    reads.push("read");
+    return { skills: SKILLS, slashCommandsPending: true };
+  });
+  await using _app = await openApp(open.id);
+  expect(reads).toEqual([]);
+  await userEvent.click(await row(old.id), { button: "right" });
+  await page.getByRole("menuitem", { name: "release-notes" }).click();
+  await vi.waitFor(() => expect(messages()).toHaveLength(1));
+  expect(messages()[0]).toMatchObject({
+    threadId: old.id,
+    text: "$release-notes",
+    dispatchMode: { type: "queue_after_active" },
+  });
+});
+
+it("the skills of a thread menu load, pin by keyboard, and say why they are off", async () => {
+  const thread = threadWithHistory("skill-scan", 1, CLAUDE_MODEL);
   const terminal = threadWithHistory("skill-shell", 1, {
     instanceId: ProviderInstanceId.make("terminal"),
     model: "terminal",
   });
   using _environment = installFakeEnvironment([thread, terminal], {
     acceptCommands: true,
-    providers: [CODEX_PROVIDER, unscanned],
+    providers: [CODEX_PROVIDER, CLAUDE],
   });
   let scan = Promise.withResolvers<object>();
-  using _scan = answerRpc(
-    WS_METHODS.serverRefreshProviders,
-    (input: { readonly cwd?: string; readonly instanceId?: string }) => {
-      if (input.instanceId !== unscanned.instanceId) return Effect.never;
-      return Effect.promise(() => scan.promise).pipe(
-        Effect.map((snapshot) => ({
-          providers: [
-            {
-              ...unscanned,
-              workspaceSnapshots: [
-                {
-                  cwd: input.cwd,
-                  checkedAt: new Date().toISOString(),
-                  slashCommands: [],
-                  ...snapshot,
-                },
-              ],
-            },
-          ],
-        })),
-      );
-    },
-  );
+  using _scan = answerScans(CLAUDE, () => scan.promise);
   using saved = recordSettings();
   await page.viewport(1400, 900);
   await using _app = await openAppAt("/");
@@ -298,7 +312,7 @@ it("the skills of a thread menu load, pin by keyboard, and say why they are off"
   const loading = page.getByRole("menuitem", { name: "Loading skills…" });
   await expect.element(loading).toBeVisible();
   // What the server sends after a failed scan: the machine's list, still pending.
-  scan.resolve({ skills: unscanned.skills, slashCommandsPending: true });
+  scan.resolve({ skills: CLAUDE.skills, slashCommandsPending: true });
   const unreadable = page.getByRole("menuitem", {
     name: "Could not read the skills of this folder",
   });

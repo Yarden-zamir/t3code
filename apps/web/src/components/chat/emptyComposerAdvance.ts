@@ -1,9 +1,5 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import {
-  invocableSkills,
-  pinnedSkillPrompt,
-  skillDispatchMode,
-} from "@t3tools/client-runtime/fork/pinnedSkills";
+import { invocableSkills, pinnedSkillPrompt } from "@t3tools/client-runtime/fork/pinnedSkills";
 import { resolveComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -154,8 +150,8 @@ function submitPinnedSkill(input: Parameters<typeof submitComposerCommand>[0], n
     before = prompt;
     return pinnedSkillPrompt(name, prompt);
   });
-  const { phase } = input.composer;
-  const mode = skillDispatchMode(phase === "disconnected" ? null : phase !== "ready");
+  // A new thread starts with it. Any other is queued, and the server starts it once idle.
+  const mode = input.composer.routeKind === "draft" ? "auto" : "queue";
   const options = { fromShortcut: true, sendsQueuedMessage: false } as const;
   if (input.submit(undefined, mode, "foreground", options) !== false) return;
   input.editPrompt(() => before);

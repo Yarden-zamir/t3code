@@ -1458,7 +1458,7 @@ export const Composer = memo(function Composer(props: {
     const compactFirst =
       !freshContext &&
       approvals.length === 0 &&
-      followUp === undefined &&
+      (followUp === undefined || followUp === "queue") &&
       compaction.compactsOnSend(reviewComments.text, keptFullHistory);
     setSentOverSuggestion(composerKey, props.run?.promptSuggestion?.runId ?? null);
     const result = await sendMessage({
@@ -1935,7 +1935,7 @@ export const Composer = memo(function Composer(props: {
           provider={local.provider}
           cwd={cwd}
           enabled={canSendSkill}
-          onSend={(name) => void send(controls?.busy === false ? undefined : "queue", name)}
+          onSend={(name) => void send("queue", name)}
         />
       )}
       {props.accessory}

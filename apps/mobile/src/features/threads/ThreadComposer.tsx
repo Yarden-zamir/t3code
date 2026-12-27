@@ -785,16 +785,16 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     inFlightThreadIdsRef.current.add(threadKey);
     const stillOnSourcePage = watchShownPage();
     const flushed = await inputRef.current?.flushPendingInput();
-    if (skill && flushed && ownsActiveDraft()) addSkillToDraft(composerDraftKey, skill);
     if (
       !flushed ||
       !ownsActiveDraft() ||
-      nativePasteSubmit.deferSend(followUp) ||
+      (skill ? nativePasteSubmit.isPending() : nativePasteSubmit.deferSend(followUp)) ||
       appAtomRegistry.get(composerContextImportsAtom)[composerDraftKey]
     ) {
       inFlightThreadIdsRef.current.delete(threadKey);
       return;
     }
+    if (skill) addSkillToDraft(composerDraftKey, skill);
     const draftAtSend = getComposerDraftSnapshot(composerDraftKey);
     if (
       handlesFork &&

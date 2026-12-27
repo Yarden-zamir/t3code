@@ -11,6 +11,7 @@ import {
   skillSendNotice,
 } from "@t3tools/client-runtime/fork/pinnedSkills";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { atomCommandFailureMessage } from "@t3tools/client-runtime/state/runtime";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { type EnvironmentId, MessageId } from "@t3tools/contracts/baseSchemas";
 import type { ServerProviderSkill } from "@t3tools/contracts/server";
@@ -50,6 +51,7 @@ async function sendSkill(thread: EnvironmentThreadShell, name: string, m: M): Pr
   const notice = m(skillSendNotice(result, name, thread.title));
   if (result._tag === "Success" && Platform.OS === "android")
     ToastAndroid.show(notice, ToastAndroid.SHORT);
+  else if (result._tag === "Failure") Dialog.alert(notice, atomCommandFailureMessage(result, m));
   else Dialog.alert(notice);
 }
 

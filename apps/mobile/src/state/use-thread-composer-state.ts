@@ -1008,9 +1008,8 @@ export function useThreadComposerState(input: {
         : followUpDispatchMode === null
           ? {}
           : { dispatchMode: followUpDispatchMode }),
-      // Fork: Queue holds without steering too, and before the thread's state is known (skills).
-      ...(followUpOverride === "queue" &&
-        (activeThreadBusy || selectedThreadRuntime === null) && { dispatchMode: "queue" as const }),
+      // Fork: Queue holds in a thread that looks idle too, because another device can start work.
+      ...(followUpOverride === "queue" && { dispatchMode: "queue" as const }),
       ...(freshContext ? { freshContext: true } : {}),
       createdAt: metadata.createdAt,
     });

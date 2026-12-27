@@ -10,6 +10,7 @@ import {
 } from "@t3tools/client-runtime/fork/pinnedSkills";
 import { resolveProviderSkillsForCwd } from "@t3tools/client-runtime/providerSkills";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { atomCommandFailureMessage } from "@t3tools/client-runtime/state/runtime";
 import { type EnvironmentId, MessageId } from "@t3tools/contracts/baseSchemas";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
@@ -62,8 +63,10 @@ export function handleThreadSkillEntry(thread: EnvironmentThreadShell, id: strin
   if (!id.startsWith(SKILL_PREFIX)) return false;
   const name = id.slice(SKILL_PREFIX.length);
   void threadSkills.send(thread, name).then((result) => {
+    const notice = m(skillSendNotice(result, name, thread.title));
     const hide = showToast({
-      message: m(skillSendNotice(result, name, thread.title)),
+      message:
+        result._tag === "Failure" ? `${notice}: ${atomCommandFailureMessage(result, m)}` : notice,
       actionTitle: "",
       inSidebar: true,
       onAction: () => {},
