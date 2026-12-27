@@ -38,7 +38,6 @@ import { resolveComposerControlsOwnership } from "./composerControlsOwnership";
 const MODEL_TRIGGER_STATES = "data-popup-open:bg-accent data-popup-open:text-foreground";
 
 export function ComposerControlsBar(props: {
-  forkLeadingControl: ChatComposerProps["forkLeadingControl"];
   environmentId: EnvironmentId;
   workspaceCwd: string | null;
   routeKind: ChatComposerProps["routeKind"];
@@ -88,7 +87,6 @@ export function ComposerControlsBar(props: {
   getModelDisabledReason: ChatComposerProps["getModelDisabledReason"];
 }) {
   const {
-    forkLeadingControl,
     environmentId,
     routeKind,
     routeThreadRef,
@@ -251,26 +249,22 @@ export function ComposerControlsBar(props: {
     />
   );
   return showProviderUnavailable ? (
-    <>
-      {forkLeadingControl}
-      <ComposerControl
-        type="button"
-        disabled={!providerSetupInstanceId}
-        onClick={() => {
-          if (providerSetupInstanceId) {
-            onOpenProviderSetup(providerSetupInstanceId);
-          }
-        }}
-        data-chat-provider-unavailable="true"
-        className="shrink-0"
-      >
-        <CircleAlertIcon className="size-4" />
-        {providerSetupInstanceId ? gt`Open provider settings` : gt`No provider available`}
-      </ComposerControl>
-    </>
+    <ComposerControl
+      type="button"
+      disabled={!providerSetupInstanceId}
+      onClick={() => {
+        if (providerSetupInstanceId) {
+          onOpenProviderSetup(providerSetupInstanceId);
+        }
+      }}
+      data-chat-provider-unavailable="true"
+      className="shrink-0"
+    >
+      <CircleAlertIcon className="size-4" />
+      {providerSetupInstanceId ? gt`Open provider settings` : gt`No provider available`}
+    </ComposerControl>
   ) : (
     <>
-      {forkLeadingControl}
       {composerModelPicker}
 
       <>

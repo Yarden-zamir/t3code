@@ -26,6 +26,11 @@ import type { useSidebarFilters } from "./useSidebarFilters";
 export { makeSidebarFilterLabeler } from "./sidebarFilterLabels";
 export { useSidebarFilters } from "./useSidebarFilters";
 export { useSidebarTabs } from "./useSidebarTabs";
+export {
+  showThreadActionMenu,
+  type ThreadActionPreset,
+  useSidebarKeyboard,
+} from "../focusLevels/useSidebarKeyboard";
 
 type FilterState = Pick<
   ReturnType<typeof useSidebarFilters>,

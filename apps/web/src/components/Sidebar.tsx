@@ -134,7 +134,6 @@ import {
   canTurnThreadIntoProject,
   useMarkThreadVisited,
   useThreadActions,
-  refuseBlockedArchive,
 } from "../hooks/useThreadActions";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useProjectPin } from "../hooks/useProjectGroupUpdate";
@@ -321,11 +320,7 @@ import {
   SidebarSectionHeader,
   SidebarSectionPlaceholder,
 } from "./sidebar/SidebarListMarkers";
-import {
-  showThreadActionMenu,
-  type ThreadActionPreset,
-  useSidebarKeyboard,
-} from "./focusLevels/useSidebarKeyboard";
+import { refuseBlockedArchive } from "../hooks/refuseBlockedArchive";
 import { readForkDeleteNotice, readForkThreadMenuState } from "../hooks/useForkTerminalThreadState";
 import { useSidebarProjectGroupSnapshots } from "../hooks/useSidebarProjectGroups";
 import { ForkNewTerminalThreadButton } from "./sidebar/ForkNewTerminalThreadButton";
@@ -3550,7 +3545,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       threadRef: ScopedThreadRef,
       position: { x: number; y: number },
       source: ContextMenuSource,
-      keyPreset?: ThreadActionPreset,
+      keyPreset?: ForkSidebar.ThreadActionPreset,
       fromSearch = false,
     ) => {
       void (async () => {
@@ -3593,7 +3588,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
         const wasPoppedOut = isThreadPoppedOut(threadRef);
         const clicked = await settlePromise(() =>
-          showThreadActionMenu(
+          ForkSidebar.showThreadActionMenu(
             api,
             buildSidebarThreadMenuItems(
               {
@@ -3828,7 +3823,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       })();
     },
   );
-  useSidebarKeyboard({
+  ForkSidebar.useSidebarKeyboard({
     routeThreadRef,
     searchInputRef: threadSearchInputRef,
     openFilterMenu: () => setFilterMenuOpen(true),

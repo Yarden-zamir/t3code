@@ -1,10 +1,9 @@
 import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
 import type { ComposerHandleRef } from "../../composerHandleContext";
 import type { BranchToolbarHandle } from "../BranchToolbar";
-import { COMPOSER_EDITOR_SELECTOR } from "../focusLevels/focusLevels";
 import { closeOpenPopups } from "../ui/open-popups";
 import type { ChatComposerHandle } from "./ChatComposer";
-import { isPlainEnter } from "./plainEnter";
+import { submit } from "./forkComposerShortcuts";
 import type { ChatShortcutCommands, ChatShortcutHandler } from "./useChatShortcuts";
 
 const COMPOSER_SHORTCUT_KEYS = [
@@ -34,21 +33,6 @@ const openControl =
   (composerRef: ComposerHandleRef, control: Parameters<ChatComposerHandle["openControl"]>[0]) =>
   ({ event }: { readonly event: KeyboardEvent }) => {
     if (!event.repeat) composerRef.current?.openControl(control);
-  };
-
-/** A `composer.send*` command, from its key or a row click. A key it does not take goes on to the editor. */
-const submit =
-  (composerRef: ComposerHandleRef, command: Parameters<ChatComposerHandle["submitCommand"]>[0]) =>
-  ({ event }: { readonly event: KeyboardEvent }) => {
-    if (event.isComposing || event.keyCode === 229 || isPlainEnter(event)) return false;
-    // A key outside the editor, such as in a rename field, does not send. A synthetic run has no target.
-    if (
-      event.target !== null &&
-      !(event.target instanceof Element && event.target.closest(COMPOSER_EDITOR_SELECTOR))
-    )
-      return false;
-    if (event.repeat) return;
-    if (composerRef.current?.submitCommand(command, event) !== true) return false;
   };
 
 /** Chords that open or step the composer's controls and its branch toolbar. Held keys do not repeat them. */

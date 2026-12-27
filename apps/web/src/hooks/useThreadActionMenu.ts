@@ -63,11 +63,8 @@ import { forkEffectiveSnoozed } from "@t3tools/client-runtime/state/fork-termina
 import { useCopyToClipboard } from "./useCopyToClipboard";
 import { useNewThreadHandler } from "./useHandleNewThread";
 import { useClientSettings } from "./useSettings";
-import {
-  canTurnThreadIntoProject,
-  useThreadActions,
-  refuseBlockedArchive,
-} from "./useThreadActions";
+import { canTurnThreadIntoProject, useThreadActions } from "./useThreadActions";
+import { refuseBlockedArchive } from "./refuseBlockedArchive";
 import { readForkDeleteNotice, readForkThreadMenuState } from "./useForkTerminalThreadState";
 
 function failureToast(title: string, error: unknown, m: M) {

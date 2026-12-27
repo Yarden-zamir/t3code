@@ -119,7 +119,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type ReactNode,
 } from "react";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { createPortal, flushSync } from "react-dom";
@@ -140,6 +139,7 @@ import {
   replaceTextRange,
 } from "../../composer-logic";
 import { advanceFromEmptyComposer, submitComposerCommand } from "./emptyComposerAdvance";
+import type { ForkComposerHandle, ForkComposerProps } from "./forkComposerHandle";
 import { DEFAULT_COMPOSER_PLACEHOLDER } from "../../composerPlaceholder";
 import { deriveComposerSendState, getAntigravitySendBlockReason } from "../ChatView.logic";
 import { threadHasStarted } from "../../lib/chatThreadActions";
@@ -427,7 +427,7 @@ function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
   return armed;
 }
 
-export interface ChatComposerHandle {
+export interface ChatComposerHandle extends ForkComposerHandle {
   focusAtEnd: () => void;
   focusAt: (cursor: number) => void;
   addDroppedFiles: (files: File[]) => void;
@@ -484,12 +484,6 @@ export interface ChatComposerHandle {
   requestStop: () => boolean;
   isCaretAtStart: () => boolean;
   compactContext: () => void;
-  canCompactContext: () => boolean;
-  /** Sends as a `composer.send*` command does from its key; false when it does not apply now. */
-  submitCommand: (command: KeybindingCommand, key?: KeyboardEvent) => boolean;
-  /** Whether the composer shows the "Compact before send" toggle. */
-  isCompactBeforeSendShown: () => boolean;
-  toggleCompactBeforeSend: () => void;
   readSnapshot: () => {
     value: string;
     cursor: number;
@@ -525,9 +519,7 @@ export interface ChatComposerHandle {
   setMultipleModelSelections: (selections: ReadonlyArray<ModelSelection>) => void;
 }
 
-export interface ChatComposerProps {
-  /** Fork: a control before the model picker, the Terminal mode toggle of a draft. */
-  forkLeadingControl?: ReactNode;
+export interface ChatComposerProps extends ForkComposerProps {
   /** Runs on each edit of the message, but not of an answer to a question. */
   onPromptEdit: () => void;
   composerDraftTarget: ScopedThreadRef | DraftId;
@@ -3533,8 +3525,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       : expandedControlsIconOnlyBlockCount;
   const composerControls = (
     <RuntimeModeLimitsTargetContext value={runtimeModeLimitsFor}>
+      {forkLeadingControl}
       <ComposerControlsBar
-        forkLeadingControl={forkLeadingControl}
         environmentId={environmentId}
         workspaceCwd={gitCwd}
         routeKind={typeof composerDraftTarget === "string" ? "draft" : routeKind}
@@ -5084,10 +5076,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       />
     ) : null;
   // Resolved outside the footer's JSX: inline, the prompt becomes a dependency of the whole footer and every typed character rebuilds it.
-  const sendRequiresModifier = composerRequiresModifier(settings.sendShortcut, prompt);
   const sendShortcutContext = {
     draftThreadRoute: routeKind === "draft",
-    composerRequiresModifier: sendRequiresModifier,
+    composerRequiresModifier: composerRequiresModifier(settings.sendShortcut, prompt),
   };
   const composerForm = (
     <form
