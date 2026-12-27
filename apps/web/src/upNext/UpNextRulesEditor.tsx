@@ -12,7 +12,6 @@ import { ThreadRuleSet } from "../components/filters/ThreadRuleEditor";
 import { Button } from "../components/ui/button";
 import { DraftInput } from "../components/ui/draft-input";
 import { Switch } from "../components/ui/switch";
-import { usePrimarySettings } from "../hooks/useSettings";
 import { randomUUID } from "../lib/utils";
 import { useSharedPrimarySetting } from "../hooks/useSharedPrimarySetting";
 import { useProjects, useQuietThreadShells } from "../state/entities";
@@ -22,7 +21,7 @@ export function UpNextRulesEditor() {
   const gt = useGT();
   const m = useMessages();
   const { value: rules, canEdit, edit } = useSharedPrimarySetting("upNextRules");
-  const tabs = usePrimarySettings((settings) => settings.sidebarTabs);
+  const { value: tabs } = useSharedPrimarySetting("sidebarTabs");
   const threads = useQuietThreadShells();
   const context = buildThreadRuleContext(useProjects(), "");
   const rows = rules.rows ?? DEFAULT_UP_NEXT_ROWS;
@@ -66,7 +65,12 @@ export function UpNextRulesEditor() {
         const isDefault = DEFAULT_UP_NEXT_ROWS.some(({ name }) => name === row.name);
         const name = isDefault ? m(row.name) : row.name;
         return (
-          <div key={row.id} className="flex flex-col gap-1.5 border-b border-border pb-3">
+          <div
+            key={row.id}
+            role="group"
+            aria-label={name}
+            className="flex flex-col gap-1.5 border-b border-border pb-3"
+          >
             <div className="flex items-center gap-1">
               <Switch
                 checked={row.on}
@@ -77,7 +81,7 @@ export function UpNextRulesEditor() {
               <DraftInput
                 size="sm"
                 value={name}
-                aria-label={gt`Row name`}
+                aria-label={gt`Name of ${{ name }}`}
                 onCommit={(next) => {
                   const text = next.trim();
                   if (text.length > 0 && text !== name) setRow(row.id, () => ({ name: text }));
@@ -118,7 +122,11 @@ export function UpNextRulesEditor() {
           </div>
         );
       })}
-      <div className="flex flex-col gap-1.5 border-b border-border pb-3">
+      <div
+        role="group"
+        aria-label={gt`Leave out`}
+        className="flex flex-col gap-1.5 border-b border-border pb-3"
+      >
         <span className="font-medium">
           <T>Leave out</T>
         </span>

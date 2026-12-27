@@ -1,15 +1,18 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  createEnvironmentRpcCommand,
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type { ServerSettings } from "@t3tools/contracts/settings";
 import { getMessages, msg } from "gt-react";
 import { create } from "zustand";
 
+import { connectionAtomRuntime } from "../connection/runtime";
 import { toastManager } from "../components/ui/toast";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { usePrimaryEnvironmentId } from "../state/environments";
@@ -34,64 +37,74 @@ const FAILED_TITLES: Record<SharedKey, string> = {
 
 const useWaitingEdits = create<Record<string, WaitingEdits<Value>>>(() => ({}));
 
-/** Resolves when the client shows `value`. An answer can arrive before the update it announces. */
-function whenShown(environmentId: EnvironmentId, key: SharedKey, value: Value) {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  const expected = JSON.stringify(value);
-  const stop = appAtomRegistry.subscribe(
-    serverEnvironment.settingsValueAtom(environmentId),
-    (settings) => JSON.stringify(settings?.[key]) === expected && resolve(),
-  );
-  const giveUp = setTimeout(resolve, 3_000);
-  return {
-    promise,
-    [Symbol.dispose]: () => {
-      stop();
-      clearTimeout(giveUp);
-    },
-  };
-}
+const readSettings = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "environment-data:server:read-settings",
+  tag: WS_METHODS.serverGetSettings,
+});
+
+const ANSWER_WITHIN_MS = 10_000;
+
+/** Null after the time limit: the outcome is unknown. */
+const withinTime = <T>(answer: Promise<T>) => {
+  const { promise, resolve } = Promise.withResolvers<null>();
+  const timer = setTimeout(() => resolve(null), ANSWER_WITHIN_MS);
+  return Promise.race([answer, promise]).finally(() => clearTimeout(timer));
+};
 
 async function save(environmentId: EnvironmentId, key: SharedKey, value: Value) {
-  using shown = whenShown(environmentId, key, value);
-  const result = await runAtomCommand(appAtomRegistry, serverEnvironment.updateSettings, {
-    environmentId,
-    input: { patch: { [key]: value } },
-  });
-  if (result._tag === "Success") {
-    await shown.promise;
+  const result = await withinTime(
+    runAtomCommand(appAtomRegistry, serverEnvironment.updateSettings, {
+      environmentId,
+      input: { patch: { [key]: value } },
+    }),
+  );
+  if (result?._tag === "Success") {
     void runAtomCommand(appAtomRegistry, shareMachineMapSettings, {
       environmentId,
       input: { server: [key], client: {} },
     });
-  } else if (!isAtomCommandInterrupted(result)) {
-    void showFailure(key, squashAtomCommandFailure(result));
+    return result.value[key];
   }
+  if (result === null) {
+    void showFailure(key, null);
+    const settings = await withinTime(
+      runAtomCommand(appAtomRegistry, readSettings, { environmentId, input: {} }),
+    );
+    return settings?._tag === "Success" ? settings.value[key] : null;
+  }
+  if (!isAtomCommandInterrupted(result)) void showFailure(key, squashAtomCommandFailure(result));
+  return null;
 }
 
+/** `error` is null when the server did not answer. */
 async function showFailure(key: SharedKey, error: unknown) {
   const m = await getMessages();
   toastManager.add({
     type: "error",
-    title: m(FAILED_TITLES[key]),
+    title: error === null ? m(msg("No answer from the server")) : m(FAILED_TITLES[key]),
     description:
-      error instanceof Error ? error.message : m(msg("Try reconnecting and saving again.")),
+      error === null
+        ? m(msg("Your last change may be saved or not. Check it here."))
+        : error instanceof Error
+          ? error.message
+          : m(msg("Try reconnecting and saving again.")),
   });
 }
 
-const queues = new Map<string, (edit: SettingEdit<Value>) => void>();
+const queues = new Map<string, ReturnType<typeof createEditQueue<Value>>>();
 
 // One queue per server and setting, so that every open editor sees and continues the same edits.
 function queueOf(environmentId: EnvironmentId, key: SharedKey) {
   const id = `${environmentId}:${key}`;
-  const queue =
-    queues.get(id) ??
-    createEditQueue<Value>({
-      read: () =>
-        appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId))?.[key] ?? null,
-      save: (value) => save(environmentId, key, value),
-      publish: (waiting) => useWaitingEdits.setState({ [id]: waiting }),
-    });
+  const known = queues.get(id);
+  if (known !== undefined) return known;
+  const settings = serverEnvironment.settingsValueAtom(environmentId);
+  const queue = createEditQueue<Value>({
+    read: () => appAtomRegistry.get(settings)?.[key] ?? null,
+    save: (value) => save(environmentId, key, value),
+    publish: (waiting) => useWaitingEdits.setState({ [id]: waiting }),
+  });
+  appAtomRegistry.subscribe(settings, queue.follow);
   queues.set(id, queue);
   return queue;
 }
@@ -115,7 +128,7 @@ export function useSharedPrimarySetting<Key extends SharedKey>(key: Key) {
     value: withWaitingEdits(saved, waiting),
     canEdit,
     edit: (edit: SettingEdit<Setting>) => {
-      if (canEdit) queueOf(environmentId, key)(edit as unknown as SettingEdit<Value>);
+      if (canEdit) queueOf(environmentId, key).edit(edit as unknown as SettingEdit<Value>);
     },
   };
 }

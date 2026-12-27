@@ -3,15 +3,14 @@ import type { UpNextMark, UpNextRules, UpNextTabs } from "@t3tools/contracts/for
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
+import { type LiveRequest, openRequests } from "./openRequests.ts";
 import { buildThreadRuleContext } from "./threadRules.ts";
 import {
   buildUpNext,
   isUpNextNews,
   keepNext,
-  openRequests,
   upNextEvent,
   upNextMove,
-  type UpNextLiveRequest,
   type UpNextReason,
   type UpNextInput,
   type UpNextThread,
@@ -107,13 +106,22 @@ const requests = (...open: string[]) =>
     done("a", 1),
     [],
     NOW,
-    open.map((id) => ({ id, at: ms(1), isOpen: true })),
+    open.map((id) => ({ id, at: ms(1), kind: "approval", isOpen: true })),
   ).id;
 
 describe("openRequests", () => {
-  const live = (id: string, isOpen = true): UpNextLiveRequest => ({ id, at: ms(1), isOpen });
-  const digests = (...ids: string[]) =>
-    ids.flatMap((id) => openRequests(done("a", 1), [], [live(id)]).map((request) => request.id));
+  const live = (id: string, isOpen = true): LiveRequest => ({
+    id,
+    at: ms(1),
+    kind: "input",
+    isOpen,
+  });
+  const login = (id: string, taskId: string) =>
+    done(id, 1, {
+      pendingBackgroundTasks: [
+        { kind: "command", taskId, needsUserAction: true, needsUserActionAt: at(3) },
+      ] as never,
+    });
   const guests = (count: number) => done("a", 1, { pendingGuestMessageCount: count });
   const helped = done("a", 1, { pendingSubagentRequest: "approval" });
   const listed = approval("a", 2);
@@ -135,13 +143,21 @@ describe("openRequests", () => {
     ["a helper that is not loaded", [helped, []], ["helper"]],
     ["two messages of a guest", [guests(2), []], ["guest:1", "guest:2"]],
     ["the message of a guest by its id", [guests(1), [], [live("g7")]], ["guest:1", "g7"]],
+    ["a login that only the user can finish", [login("a", "t1"), []], [`action:a:t1:${at(3)}`]],
+    ["the login of a helper", [helped, [login("h", "t2")]], [`action:h:t2:${at(3)}`]],
     [
-      "a wait on the user without a request",
-      [done("a", 1, { hasPendingUserInput: true, pendingUserInputAt: at(3) }), []],
-      [`action:${at(3)}`],
+      "a login beside a question",
+      [{ ...listed, pendingBackgroundTasks: login("a", "t1").pendingBackgroundTasks }, []],
+      ["request-a-2", `action:a:t1:${at(3)}`],
+    ],
+    // The transcript names the card by its item, and so does the list.
+    [
+      "a secret card before the list has it",
+      [done("a", 1), [], [live("item-secret")]],
+      ["item-secret"],
     ],
   ])("%s", (_, args, expected) =>
-    expect(openRequests(...args).map(({ id }) => id)).toEqual(digests(...expected)),
+    expect(openRequests(...args).map(({ id }) => id)).toEqual(expected),
   );
 
   it("tells ids apart that end the same", () => {
@@ -225,7 +241,11 @@ describe("buildUpNext", () => {
     const parent = done("parent", 500, { pendingSubagentRequest: "approval" });
     const helpers = new Map([[key("parent"), [approval("h", 7)]]]);
     const [entry] = list([parent], { helpers });
-    expect(entry).toMatchObject({ asks: true, since: ms(7), event: requests("request-h-7") });
+    expect(entry).toMatchObject({
+      waitsFor: "approval",
+      since: ms(7),
+      event: requests("request-h-7"),
+    });
   });
 
   it("lists a terminal that rings as a question, with the wait since the bell", () => {
@@ -238,7 +258,7 @@ describe("buildUpNext", () => {
       } as never,
     });
     const [entry] = list([bell, done("a", 90)]);
-    expect(entry).toMatchObject({ key: key("shell"), asks: true, since: ms(4) });
+    expect(entry).toMatchObject({ key: key("shell"), waitsFor: "input", since: ms(4) });
   });
 
   it("keeps the place of a result when a scheduled check after it says nothing", () => {
@@ -298,8 +318,8 @@ describe("upNextMove", () => {
     );
   const a = { thread: done("a", 10) };
   const elsewhere = { thread: done("far", 5), elsewhere: true };
-  const quiet = { key: key("open"), event: "ended:1", asks: false };
-  const asking = { key: key("open"), event: requests("r1"), asks: true };
+  const quiet = { key: key("open"), event: "ended:1", waitsFor: null };
+  const asking = { key: key("open"), event: requests("r1"), waitsFor: "approval" as const };
   const from = key("open");
   const press = (confirms = false): UpNextReason => ({ kind: "press", confirms, from });
   const sent = (answers: string | null = null): UpNextReason => ({ kind: "sent", answers, from });
@@ -315,7 +335,11 @@ describe("upNextMove", () => {
     reason: UpNextReason,
     open: State["open"],
     entries: State["view"]["entries"],
-    { left = new Map(), tabs = "first" }: Partial<Pick<State, "left" | "tabs">> = {},
+    {
+      left = new Map(),
+      tabs = "first",
+      isKnown = true,
+    }: Partial<Pick<State, "left" | "tabs" | "isKnown">> = {},
   ) => {
     const { to } = upNextMove(reason, {
       view: keepNext(entries, null, left),
@@ -323,6 +347,7 @@ describe("upNextMove", () => {
       tabs,
       open,
       routeKey: from,
+      isKnown,
     });
     return to.kind === "thread" ? to.key : to.kind === "stay" ? (to.stop?.kind ?? "stay") : to.kind;
   };
@@ -330,6 +355,13 @@ describe("upNextMove", () => {
   // Section 3 of the design. "later", "tab", "again" and "newThread" as a stop ask for a second press.
   it.each<[string, string, string]>([
     ["a press goes on", move(press(), quiet, listOf(a)), key("a")],
+    [
+      "no press leaves a thread that still loads",
+      move(press(true), null, listOf(a), { isKnown: false }),
+      "stay",
+    ],
+    ["nor does a sent message", move(sent(), quiet, listOf(a), { isKnown: false }), "stay"],
+    ["but settling it goes on", move(parked(), quiet, listOf(a), { isKnown: false }), key("a")],
     ["a press at a request stays", move(press(), asking, listOf(a)), "later"],
     ["the second press leaves it", move(press(true), asking, listOf(a)), key("a")],
     ["the second press at the last request stays", move(press(true), asking, []), "newThread"],

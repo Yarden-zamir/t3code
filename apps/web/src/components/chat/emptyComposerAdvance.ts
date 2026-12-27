@@ -48,6 +48,8 @@ import {
 import { toastManager } from "../ui/toast";
 import type { ChatComposerProps } from "./ChatComposer";
 import { isEmptyDraft } from "./draftSendWait";
+import { pendingDraftWork } from "./pendingDraftWork";
+import { hasPendingKeys } from "./pendingKeys";
 import { countPreparingComposerImages } from "./preparingComposerImages";
 
 export function openNextUnreadThread(m: MessageResolver, threadKey: string): void {
@@ -118,34 +120,36 @@ function childApprovalHolds(threadRef: ScopedThreadRef): boolean {
   );
 }
 
+/** An attachment that is still on its way into the draft, or a pasted key that is not stored yet. */
+const isAttaching = (draftKey: string) =>
+  countPreparingComposerImages(draftKey) > 0 ||
+  pendingDraftWork.has(draftKey) ||
+  hasPendingKeys(draftKey);
+
 /**
  * Whether the question that the composer shows has something to send: a picked, typed or suggested
- * answer, or a file. An optional question also counts once another one of the request is answered.
+ * answer, or a file. An optional question that nobody touched has none, although it could be sent
+ * empty. Null without a question.
  */
-function hasAnswer({ environmentId, threadId }: ScopedThreadRef): boolean {
+function questionHasAnswer({ environmentId, threadId }: ScopedThreadRef): boolean | null {
   const request = appAtomRegistry.get(
     environmentThreadDetails.pendingRequestsAtom({ environmentId, threadId }),
   )?.userInputs[0];
-  if (request === undefined) return false;
+  if (request === undefined) return null;
   const { requestId, questions } = request;
   const key = userInputDraftKey(environmentId, threadId, requestId);
-  const progress = derivePendingUserInputProgress(
+  const { activeQuestion, activeDraft, customAnswer } = derivePendingUserInputProgress(
     questions,
     seedUserInputDraftAnswers(questions, usePendingUserInputAnswers.getState()[key] ?? {}),
     usePendingUserInputQuestionIndex.getState()[key] ?? 0,
   );
-  if (progress.activeQuestion === null) return false;
-  const files = questionAttachmentDraftId(
-    environmentId,
-    threadId,
-    requestId,
-    progress.activeQuestion.id,
-  );
+  if (activeQuestion === null) return false;
+  const files = questionAttachmentDraftId(environmentId, threadId, requestId, activeQuestion.id);
   return (
-    progress.resolvedAnswer !== null ||
-    progress.usingCustomAnswer ||
+    customAnswer.trim() !== "" ||
+    (activeDraft?.selectedOptionValues?.length ?? 0) > 0 ||
     countQuestionAttachments([files]) > 0 ||
-    (progress.canAdvance && progress.answeredQuestionCount > 0)
+    isAttaching(files)
   );
 }
 
@@ -195,18 +199,25 @@ export function takeNextKey(event: KeyboardEvent): void {
     return;
   if (!takesNextKey(event.target, event.metaKey || event.ctrlKey)) return;
   if (hasActiveVoiceInputMatching(() => true)) return;
-  if (typeof route === "string") {
-    if (!isEmptyDraft(route, "")) return;
-  } else {
-    if (composerDraftHasUserContent(useComposerDraftStore.getState().getComposerDraft(route)))
-      return;
-    if (countPreparingComposerImages(scopedThreadKey(route)) > 0 || hasAnswer(route)) return;
-    if (appAtomRegistry.get(environmentThreadDetails.queuedCountAtom(route)) > 0) return;
+  // A question owns the composer. The draft and the queue of the thread wait behind it.
+  const hasAnswer = typeof route === "string" ? null : questionHasAnswer(route);
+  if (hasAnswer === true) return;
+  if (hasAnswer === null) {
+    if (typeof route === "string") {
+      if (!isEmptyDraft(route, "") || isAttaching(route)) return;
+    } else {
+      if (composerDraftHasUserContent(useComposerDraftStore.getState().getComposerDraft(route)))
+        return;
+      if (isAttaching(scopedThreadKey(route))) return;
+      if (appAtomRegistry.get(environmentThreadDetails.queuedCountAtom(route)) > 0) return;
+    }
   }
   event.preventDefault();
   event.stopImmediatePropagation();
-  // A thread that is still loading cannot say yet that it is empty.
-  if (typeof route === "string" || threadIsKnownEmpty(route, true)) goOn({ kind: "press" });
+  // A reopened queued message is an edit that is not in the composer yet.
+  if (hasAnswer !== null || typeof route === "string" || threadIsKnownEmpty(route, true)) {
+    goOn({ kind: "press" });
+  }
 }
 
 /**

@@ -10,6 +10,7 @@ import {
   isProviderNativeSubagentThread,
 } from "@t3tools/contracts/orchestrationV2";
 import { requestOutlivesRun } from "@t3tools/shared/agentAwareness";
+import { sameListedRequests } from "../fork/openRequests.ts";
 import { backgroundWorkNeedsUserAction } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
@@ -1114,8 +1115,7 @@ export function createEnvironmentThreadShellAtoms(input: {
             thread.environmentId === next[index]?.environmentId &&
             thread.id === next[index]?.id &&
             thread.title === next[index]?.title &&
-            thread.source.pendingRuntimeRequest?.id ===
-              next[index]?.source.pendingRuntimeRequest?.id &&
+            sameListedRequests(thread, next[index]!) &&
             thread.hasPendingApprovals === next[index]?.hasPendingApprovals,
         )
       ) {

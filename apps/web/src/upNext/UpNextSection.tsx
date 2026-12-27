@@ -58,7 +58,7 @@ function EntryRow(props: {
           }
         >
           <span className="flex w-full min-w-0 items-center gap-1.5">
-            <UpNextStatusIcon thread={entry.thread} />
+            <UpNextStatusIcon entry={entry} />
             <span className={cn("min-w-0 flex-1 truncate", isNext && "font-medium")}>
               {entry.thread.title}
             </span>
@@ -87,11 +87,10 @@ export function UpNextSection() {
   const minute = useNowMinute();
   const { setOpenMobile } = useSidebar();
   if (snapshot === null) return null;
-  const { view, offline, names } = snapshot;
+  const { view, offline, names, open: openThread } = snapshot;
   const { entries, next } = view;
   const shown = showAll ? entries : entries.slice(0, ROWS);
   const moreCount = entries.length - ROWS;
-  const firstElsewhere = shown.findIndex((entry) => entry.elsewhere);
   const offlineCount = offline.length;
   const offlineMachines = [
     ...new Set(offline.map(({ thread }) => names.get(thread.environmentId))),
@@ -112,7 +111,9 @@ export function UpNextSection() {
             {offlineCount > 0
               ? gt`${{ offlineCount }} hidden · ${{ offlineMachines }} offline`
               : entries.length === 0
-                ? gt`No thread wants you.`
+                ? openThread !== null && openThread.waitsFor !== null
+                  ? gt`Only the open thread waits.`
+                  : gt`No thread wants you.`
                 : open
                   ? null
                   : next?.thread.title}
@@ -135,9 +136,10 @@ export function UpNextSection() {
       {!open || entries.length === 0 ? null : (
         <ul className={cn("flex flex-col", showAll && "max-h-64 overflow-y-auto")}>
           {shown.map((entry, index) => [
-            index === firstElsewhere ? (
-              <li key="elsewhere" className="px-2 pt-1 text-2xs text-muted-foreground">
-                <T>Other tabs</T>
+            // A kept or placed thread can stand between the groups, so each group has its heading.
+            entry.elsewhere !== (shown[index - 1]?.elsewhere ?? false) ? (
+              <li key={`group:${entry.key}`} className="px-2 pt-1 text-2xs text-muted-foreground">
+                {entry.elsewhere ? <T>Other tabs</T> : <T>This tab</T>}
               </li>
             ) : null,
             <EntryRow

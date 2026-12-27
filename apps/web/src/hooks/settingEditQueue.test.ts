@@ -2,49 +2,85 @@ import { expect, it } from "vite-plus/test";
 
 import { createEditQueue, type WaitingEdits, withWaitingEdits } from "./settingEditQueue";
 
-type Tabs = ReadonlyArray<string>;
-const add = (tab: string) => (tabs: Tabs) => [...tabs, tab];
-const rename = (from: string, to: string) => (tabs: Tabs) =>
-  tabs.map((tab) => (tab === from ? to : tab));
+type Tab = { readonly name: string; readonly icon?: string };
+type Tabs = ReadonlyArray<Tab>;
+const tabs = (...names: string[]): Tabs => names.map((name) => ({ name }));
+const names = (value: Tabs) => value.map(({ name }) => name).join();
+const add = (name: string) => (current: Tabs) => [...current, { name }];
+const remove = (name: string) => (current: Tabs) => current.filter((tab) => tab.name !== name);
+const rename = (from: string, to: string) => (current: Tabs) =>
+  current.map((tab) => (tab.name === from ? { ...tab, name: to } : tab));
 
-it("runs each edit on the newest value of the server, and drops one that failed", async () => {
-  let server: Tabs = ["a", "b", "c"];
-  let waiting: WaitingEdits<Tabs> = { edits: [], saving: null };
-  const answers: Array<PromiseWithResolvers<"ok" | "failed">> = [];
-  const done = Promise.withResolvers<void>();
-  const edit = createEditQueue<Tabs>({
-    read: () => server,
-    save: async (value) => {
-      const answer = Promise.withResolvers<"ok" | "failed">();
-      answers.push(answer);
-      if ((await answer.promise) === "ok") server = value;
-    },
-    publish: (next) => {
-      waiting = next;
-      if (next.edits.length === 0) done.resolve();
-    },
+/** A server that answers when the test says so, and whose subscription is a separate step. */
+function setup(...initial: string[]) {
+  let shown = tabs(...initial);
+  let waiting: WaitingEdits<Tabs> = { edits: [], base: null };
+  const saves: Array<{ readonly value: Tabs; readonly answer: (value: Tabs | null) => void }> = [];
+  const queue = createEditQueue<Tabs>({
+    read: () => shown,
+    save: (value) => new Promise((answer) => saves.push({ value, answer })),
+    publish: (next) => (waiting = next),
   });
-  const shown = () => withWaitingEdits(server, waiting);
+  return {
+    edit: queue.edit,
+    saves,
+    screen: () => names(withWaitingEdits(shown, waiting)),
+    push: (value: Tabs) => {
+      shown = value;
+      queue.follow();
+    },
+    /** Answers the save `index` once it was sent. */
+    answer: async (index: number, value?: Tabs | null) => {
+      await expect.poll(() => saves.length).toBeGreaterThan(index);
+      saves[index]!.answer(value === undefined ? saves[index]!.value : value);
+      await Promise.resolve();
+    },
+  };
+}
 
+it("goes on from the answer while the subscription still shows the value before it", async () => {
+  const { edit, saves, screen, push, answer } = setup("a", "b", "c");
+  edit(remove("b"));
   edit(rename("a", "A"));
-  edit(add("d"));
-  edit(rename("b", "B"));
-  edit(add("e"));
-  expect(shown()).toEqual(["A", "B", "c", "d", "e"]);
+  expect(screen()).toBe("A,c");
+  await answer(0);
+  await answer(1);
+  expect(names(saves[1]!.value)).toBe("A,c");
+  await expect.poll(screen).toBe("A,c");
+  // A late update of the first save, and one that repeats the value before it, are older.
+  push(tabs("a", "b", "c"));
+  push(tabs("a", "c"));
+  expect(screen()).toBe("A,c");
+  push(tabs("A", "c"));
+  push(tabs("A"));
+  expect(screen()).toBe("A");
+});
 
-  // The update of the server can come before its answer: the first edit does not show twice.
-  server = ["A", "b", "c"];
-  edit(add("f"));
-  expect(shown()).toEqual(["A", "B", "c", "d", "e", "f"]);
-  answers[0]!.resolve("ok");
-  await expect.poll(() => answers.length).toBe(2);
-  answers[1]!.resolve("failed");
-  // Another device deletes "b" while the next edit still waits: renaming it must not restore it.
-  server = ["A", "c"];
-  await expect.poll(() => answers.length).toBe(3);
-  answers[2]!.resolve("ok");
-  await expect.poll(() => answers.length).toBe(4);
-  answers[3]!.resolve("ok");
-  await done.promise;
-  expect(server).toEqual(["A", "c", "e", "f"]);
+it("shows an edit once when the update comes before the answer", async () => {
+  const { edit, screen, push, answer } = setup("a");
+  edit(add("b"));
+  push(tabs("a", "b"));
+  expect(screen()).toBe("a,b");
+  await answer(0);
+  await expect.poll(screen).toBe("a,b");
+});
+
+it("drops a failed edit, and one whose tab another device removed", async () => {
+  const { edit, saves, screen, push, answer } = setup("a", "b");
+  edit(rename("a", "A"));
+  edit(rename("b", "B"));
+  push(tabs("a"));
+  await answer(0, null);
+  await expect.poll(screen).toBe("a");
+  expect(saves).toHaveLength(1);
+});
+
+it("goes on with the value that it read again after a save without an answer", async () => {
+  const { edit, saves, answer } = setup("a", "b");
+  edit(remove("a"));
+  edit(rename("b", "B"));
+  // The save arrived, and only its answer was lost.
+  await answer(0, tabs("b"));
+  await expect.poll(() => saves.length).toBe(2);
+  expect(names(saves[1]!.value)).toBe("B");
 });

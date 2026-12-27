@@ -34,7 +34,8 @@ import { useSidebarFilters } from "../components/sidebar/useSidebarFilters";
 import { useSidebarTabStore } from "../components/sidebar/sidebarTabStore";
 import { withLocalVisit } from "../components/sidebar/sidebarTabs.logic";
 import { sidebarTabRuleContext } from "../components/sidebar/useSidebarTabs";
-import { useClientSettings, usePrimarySettings } from "../hooks/useSettings";
+import { useClientSettings } from "../hooks/useSettings";
+import { useSharedPrimarySetting } from "../hooks/useSharedPrimarySetting";
 import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
 import { useSidebarProjectGroupSnapshots } from "../hooks/useSidebarProjectGroups";
 import { resolveSidebarProjectScope } from "../sidebarProjectGrouping";
@@ -113,7 +114,7 @@ function useListedThreads(shells: ReadonlyArray<EnvironmentThreadShell>) {
 /** The tab of each thread, and whether the open tab shows it. */
 function useTabs() {
   const enabled = useClientSettings((settings) => settings.sidebarTabsEnabled);
-  const settings = usePrimarySettings((primary) => primary.sidebarTabs);
+  const { value: settings } = useSharedPrimarySetting("sidebarTabs");
   const storedTabId = useSidebarTabStore((store) => store.tabId);
   if (!enabled) return null;
   const tabId = settings.tabs.some((tab) => tab.id === storedTabId)
@@ -134,7 +135,7 @@ const NO_NAMES: ReadonlyMap<string, string> = new Map();
 function ActiveUpNextController() {
   const shells = useAtomValue(upNextThreadShellsAtom);
   const marks = useAtomValue(upNextMarksAtom);
-  const rules = usePrimarySettings((settings) => settings.upNextRules);
+  const { value: rules } = useSharedPrimarySetting("upNextRules");
   const tabsMode = useClientSettings((settings) => settings.upNextTabs);
   const left = useUpNextStore((state) => state.left);
   const machines = useEnvironmentIdentities();
@@ -209,11 +210,11 @@ function ActiveUpNextController() {
   const threads = new Map(shells.map((thread) => [upNextThreadKey(thread), thread]));
   const openThread = openKey === null ? undefined : threads.get(openKey);
   const openHelpers = (openKey === null ? null : helpers.get(openKey)) ?? [];
-  const event = openThread && upNextEvent(openThread, openHelpers, context.now, live);
+  const event = openThread && upNextEvent(openThread, openHelpers, context.now, live ?? []);
   const open = openThread && {
     key: upNextThreadKey(openThread),
     thread: openThread,
-    asks: event!.asks,
+    waitsFor: event!.waitsFor,
     event: event!.id,
     fromList: visit.key === openKey && visit.fromList,
   };
@@ -223,6 +224,7 @@ function ActiveUpNextController() {
     routeKey,
     route: routeRef ?? draftId,
     open: open ?? null,
+    isKnown: routeRef === null || (open !== undefined && live !== null),
     threads,
     tabNames: tabs?.names ?? NO_NAMES,
     workingCount: listed.filter(

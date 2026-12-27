@@ -634,7 +634,7 @@ One ordered list of the threads that want you, from every machine. The next key 
 - **Order:** threads that need an answer, then woken, failed, done and usage limit. In a row the longest wait is first. The open tab comes before the other tabs. The next thread stays next when something more urgent arrives, and shows "kept next".
 - **Rows:** the sliders button of the list and the settings open the same editor. Rows use the rules of [sidebar tabs](#sidebar-tabs). "Leave out" keeps threads out of every row.
 - **Not listed:** the open, settled, archived and snoozed threads, helper threads (their parent stands for them), and threads that a sidebar filter hides. Threads of an offline machine are counted as hidden.
-- **Limits:** a row with a rule from a newer version lists nothing. A terminal thread is listed, but has no line yet. When two devices change the rows in the same moment, the last save wins. The list knows only the number of guest messages of a thread that is not open: one that replaces another does not bring back a thread that you left for later.
+- **Limits:** a row with a rule from a newer version lists nothing. A terminal thread is listed, but has no line yet. When two devices change the rows in the same moment, the last save wins. When one device leaves a thread for later in the same moment in which another one settles it, the thread can be at the bottom again after you unsettle it. The list knows only the number of guest messages of a thread that is not open: one that replaces another does not bring back a thread that you left for later.
 
 ### Waiting shelf
 

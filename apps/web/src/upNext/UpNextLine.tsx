@@ -1,5 +1,4 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { threadRuleRowStatus } from "@t3tools/client-runtime/fork/threadRules";
 import type { UpNextThread } from "@t3tools/client-runtime/fork/upNext";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
@@ -80,10 +79,13 @@ function LaterButton({ open }: { readonly open: UpNextOpenThread }) {
   const gt = useGT();
   const later = () => goOn({ kind: "later", key: open.key });
   const now = minuteIso(useNowMinute());
-  const mayTriage = !useEnvironmentScopeDenied(
+  const isDenied = useEnvironmentScopeDenied(
     open.thread.environmentId,
     AuthOrchestrationOperateScope,
   );
+  if (isDenied) return null;
+  // The list of threads can miss a request that the chat already shows.
+  const mayWait = open.waitsFor === null || open.waitsFor === "input" || open.waitsFor === "action";
   return (
     <Group>
       <Button
@@ -95,7 +97,7 @@ function LaterButton({ open }: { readonly open: UpNextOpenThread }) {
         <ClockIcon />
         <T>Later</T>
       </Button>
-      {mayTriage && canSnooze(open.thread, { now }) ? (
+      {mayWait && canSnooze(open.thread, { now }) ? (
         <Menu>
           <MenuTrigger
             render={<Button size="icon-xs" variant="outline" />}
@@ -122,8 +124,10 @@ function StopText({ snapshot }: { readonly snapshot: UpNextSnapshot }) {
   const stop = useUpNextStore(currentUpNextStop);
   const { view, workingCount, tabNames } = snapshot;
   const leftCount = view.leftCount;
+  const isWaiting = snapshot.open !== null && snapshot.open.waitsFor !== null;
   const key = nextKey ?? gt`The next key`;
   if (stop === null) {
+    if (isWaiting && leftCount === 0) return gt`This is the last thread`;
     if (leftCount > 0) return gt`End of the list · ${{ leftCount }} left for later`;
     return workingCount > 0 ? gt`Caught up · ${{ workingCount }} working` : gt`Caught up`;
   }
@@ -137,6 +141,7 @@ function StopText({ snapshot }: { readonly snapshot: UpNextSnapshot }) {
     case "again":
       return gt`End of the list. ${{ key }} again for the ${{ leftCount }} left for later`;
     case "newThread":
+      if (isWaiting) return gt`This is the last thread. ${{ key }} again for a new thread`;
       return gt`Caught up. ${{ key }} again for a new thread`;
   }
 }
@@ -150,7 +155,7 @@ export function UpNextLine() {
   if (snapshot === null) return null;
   const { open, view } = snapshot;
   const { next } = view;
-  const askCount = view.entries.filter((entry) => entry.asks).length;
+  const askCount = view.entries.filter((entry) => entry.waitsFor !== null).length;
   const elsewhereCount = view.entries.filter((entry) => entry.elsewhere).length;
   const counts = [
     askCount > 0 ? gt`${{ askCount }} need an answer` : null,
@@ -161,13 +166,13 @@ export function UpNextLine() {
       data-up-next-line=""
       className="pointer-events-auto mx-auto flex min-h-8 w-full max-w-(--chat-content-max-width) items-center gap-2 px-2 pt-1.5 text-xs text-muted-foreground"
     >
-      {open !== null && (open.asks || open.fromList) ? <LaterButton open={open} /> : null}
-      {open?.asks ? (
+      {open !== null && (open.waitsFor !== null || open.fromList) ? (
+        <LaterButton open={open} />
+      ) : null}
+      {open !== null && open.waitsFor !== null ? (
         <span className="flex shrink-0 items-center gap-1 font-medium text-foreground">
-          <UpNextStatusIcon thread={open.thread} />
-          {threadRuleRowStatus(open.thread) === "approval"
-            ? gt`Needs approval`
-            : gt`Needs an answer`}
+          <UpNextStatusIcon entry={open} />
+          {open.waitsFor === "approval" ? gt`Needs approval` : gt`Needs an answer`}
         </span>
       ) : null}
       <div className="ml-auto flex min-w-0 items-center gap-2" aria-live="polite">
@@ -187,7 +192,7 @@ export function UpNextLine() {
               aria-label={gt`Next: ${{ title: next.thread.title }}`}
               onClick={() => goOn({ kind: "press" })}
             >
-              <UpNextStatusIcon thread={next.thread} />
+              <UpNextStatusIcon entry={next} />
               <span className="min-w-0 truncate">{next.thread.title}</span>
               {nextKey === null ? <ArrowRightIcon /> : <Kbd>{nextKey}</Kbd>}
             </Button>

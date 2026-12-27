@@ -22,26 +22,26 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { UpNextPlaceError, type UpNextTabs } from "@t3tools/contracts/forkUpNext";
-import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
-import type { ClientSettings } from "@t3tools/contracts/settings";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Schema from "effect/Schema";
 import { getMessages, msg } from "gt-react";
 import { create } from "zustand";
 
-import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
 import type { DraftId } from "../composerDraftStore";
 import { toastManager } from "../components/ui/toast";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { getClientSettings } from "../hooks/useSettings";
-import { resolveShortcutCommand, shortcutLabelForCommand } from "../keybindings";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { runKeybindingCommand } from "../shortcuts/commandRunner";
 import { primaryServerKeybindingsAtom } from "../state/server";
+import { readEnvironmentScopeDenied } from "../state/session";
+import { environmentThreadDetails } from "../state/threads";
 import { useThreadSelectionStore } from "../threadSelectionStore";
+import { matchesNextKey } from "./nextKey";
 
 /** The open thread, or the listed thread that stands for an open helper thread. */
-export type UpNextOpenThread = Pick<UpNextEntry, "key" | "thread" | "asks" | "event"> & {
+export type UpNextOpenThread = Pick<UpNextEntry, "key" | "thread" | "waitsFor" | "event"> & {
   /** It was in the list when it was opened, so "Later" makes sense for it. */
   readonly fromList: boolean;
 };
@@ -53,6 +53,8 @@ export interface UpNextSnapshot {
   readonly route: ScopedThreadRef | DraftId | null;
   readonly routeKey: string | null;
   readonly open: UpNextOpenThread | null;
+  /** False while the thread of the route, or what it asks, still loads. */
+  readonly isKnown: boolean;
   readonly threads: ReadonlyMap<string, UpNextThread>;
   readonly tabNames: ReadonlyMap<string, string>;
   readonly workingCount: number;
@@ -183,47 +185,17 @@ export function goOnAfterSend(
   };
 }
 
-const NEXT = "composer.sendAndNextThread";
-
-interface NextKeyContext {
-  readonly isRunning: boolean;
-  readonly sendShortcut: ClientSettings["sendShortcut"];
-  /** What the composer holds. A press with nothing to send is about an empty one. */
-  readonly prompt: string;
-}
-
-/** A new thread uses the key too, whatever its `when` says. */
-const shortcutContext = ({ isRunning, sendShortcut, prompt }: NextKeyContext) => ({
-  composerFocus: true,
-  composerEmpty: prompt === "",
-  draftThreadRoute: false,
-  turnRunning: isRunning,
-  composerRequiresModifier: composerRequiresModifier(sendShortcut, prompt),
-});
-
-/**
- * The default key does not work while a turn runs, and a thread that asks something runs. From an
- * empty composer the same key then goes on too, because its other send has nothing to send.
- */
-function nextKeyContext(keybindings: ResolvedKeybindingsConfig, input: NextKeyContext) {
-  const context = shortcutContext(input);
-  return input.prompt === "" && shortcutLabelForCommand(keybindings, NEXT, { context }) === null
-    ? shortcutContext({ ...input, isRunning: false })
-    : context;
-}
-
-/** The key that goes on from the open thread, as the user bound it. */
-export const nextKeyLabel = (keybindings: ResolvedKeybindingsConfig, input: NextKeyContext) =>
-  shortcutLabelForCommand(keybindings, NEXT, { context: nextKeyContext(keybindings, input) });
-
 export function isNextKey(event: KeyboardEvent): boolean {
-  const keybindings = appAtomRegistry.get(primaryServerKeybindingsAtom);
-  const context = nextKeyContext(keybindings, {
-    isRunning: readUpNext()?.open?.thread.runtime?.status === "running",
+  const { open, route } = readUpNext() ?? {};
+  return matchesNextKey(event, appAtomRegistry.get(primaryServerKeybindingsAtom), {
+    isRunning: open?.thread.runtime?.status === "running",
     sendShortcut: getClientSettings().sendShortcut,
     prompt: "",
+    hasQueue:
+      typeof route === "object" &&
+      route !== null &&
+      appAtomRegistry.get(environmentThreadDetails.queuedCountAtom(route)) > 0,
   });
-  return resolveShortcutCommand(event, keybindings, { context }) === NEXT;
 }
 
 const isPlaceError = Schema.is(UpNextPlaceError);
@@ -236,6 +208,8 @@ const placeUpNext = createEnvironmentRpcCommand(connectionAtomRuntime, {
 
 /** Saves the place on the server of the thread, which also cleans up its used-up marks. */
 function placeAtBottom({ thread, event }: UpNextOpenThread): void {
+  // Without the permission the thread is left for this round in this window only.
+  if (readEnvironmentScopeDenied(thread.environmentId, AuthOrchestrationOperateScope)) return;
   void runAtomCommand(appAtomRegistry, placeUpNext, {
     environmentId: thread.environmentId,
     input: { threadId: thread.id, place: "bottom", event },

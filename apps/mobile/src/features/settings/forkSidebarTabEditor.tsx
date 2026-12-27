@@ -188,16 +188,18 @@ function TabEditor(props: { readonly settings: SidebarTabs; readonly tab: Sideba
             onToggle={(value, checked) =>
               changeRules((rules) => toggleThreadRuleValue(rules, field, value, checked))
             }
-            onSetRule={(next) =>
-              changeRules((rules) =>
-                next === null
-                  ? rules.filter((rule) => !(isKnownThreadRule(rule) && rule.field === field))
-                  : rules.some((rule) => isKnownThreadRule(rule) && rule.field === field)
-                    ? rules.map((rule) =>
-                        isKnownThreadRule(rule) && rule.field === field ? next : rule,
-                      )
-                    : [...rules, next],
-              )
+            onChangeRule={(change) =>
+              changeRules((rules) => {
+                const index = rules.findIndex(
+                  (rule) => isKnownThreadRule(rule) && rule.field === field,
+                );
+                const rule = rules[index];
+                const next = change(rule !== undefined && isKnownThreadRule(rule) ? rule : null);
+                const added = next === null ? [] : [next];
+                return index === -1
+                  ? [...rules, ...added]
+                  : rules.flatMap((current, at) => (at === index ? added : [current]));
+              })
             }
           />
         ))}
@@ -260,7 +262,8 @@ function RuleFieldEditor(props: {
   readonly rule: ThreadRule | null;
   readonly options: () => ReturnType<typeof buildThreadRuleOptions>;
   readonly onToggle: (value: string | null, checked: boolean) => void;
-  readonly onSetRule: (rule: ThreadRule | null) => void;
+  /** The change runs on the saved rule, which an earlier tap can have changed. */
+  readonly onChangeRule: (change: (rule: ThreadRule | null) => ThreadRule | null) => void;
 }) {
   const { field, rule } = props;
   const m = useMessages();
@@ -292,7 +295,9 @@ function RuleFieldEditor(props: {
                   { value: "is_not", label: "Is not" },
                 ]}
                 selected={rule.operator}
-                onSelect={(operator) => props.onSetRule({ ...rule, operator })}
+                onSelect={(operator) =>
+                  props.onChangeRule((current) => current && { ...current, operator })
+                }
               />
             </View>
           ) : null}
@@ -301,7 +306,9 @@ function RuleFieldEditor(props: {
               label="Any tab (shows every thread)"
               value={anyTab}
               onValueChange={(checked) =>
-                props.onSetRule(checked ? { field: "tab", operator: "is_not", values: [] } : null)
+                props.onChangeRule(() =>
+                  checked ? { field: "tab", operator: "is_not", values: [] } : null,
+                )
               }
             />
           ) : null}
