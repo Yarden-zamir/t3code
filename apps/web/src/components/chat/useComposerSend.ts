@@ -78,9 +78,8 @@ import {
 import { newMessageId, newThreadId } from "~/lib/utils";
 import { planAdvanceToNextThread } from "../../advanceToNextThread";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
-import { isEmptyDraft, showDraftSendWait } from "./draftSendWait";
 import { openNextUnreadThread } from "./emptyComposerAdvance";
-import { readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
+import { isEmptyDraft, waitForDraftDefault as readPendingWorkspaceDefault } from "./draftSendWait";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import {
   beginBackgroundDraftSubmissionByRef,
@@ -2107,7 +2106,6 @@ export function useComposerSend(input: ComposerSendInput) {
     const workspaceDefault =
       draftId && !sendInFlightRef.current ? readPendingWorkspaceDefault(draftId) : null;
     if (workspaceDefault === null) return sendWithEnvironmentRefresh(...args);
-    showDraftSendWait(draftId, workspaceDefault);
     const { result, draftReady, sameRoute } = await waitBeforeSend(workspaceDefault);
     if (result === "moved") reportDraftChangedBeforeSend();
     if (result === false || result === "moved" || !draftReady) return;

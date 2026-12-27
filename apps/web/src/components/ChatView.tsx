@@ -1817,7 +1817,7 @@ export default function ChatView(props: ChatViewProps) {
     activePendingUserInput: activePendingUserInput?.requestId ?? null,
     threadError,
   });
-  const draftSendWaits = useDraftSendWaits(draftId);
+  const draftSendWaits = useDraftSendWaits(routeThreadKey);
   const optimisticCompactionMessage = optimisticUserMessages.at(-1);
   const latestServerUserItem = serverConversationRows.findLast(
     (row) => row.item.type === "user_message",

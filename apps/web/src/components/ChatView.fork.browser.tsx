@@ -1,7 +1,15 @@
 import appCss from "~/index.css?inline";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
+  BearerConnectionCredential,
+  BearerConnectionProfile,
+  BearerConnectionRegistration,
+  BearerConnectionTarget,
+} from "@t3tools/client-runtime/connection";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import {
+  EnvironmentId,
   EventId,
   MessageId,
   NodeId,
@@ -33,6 +41,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import { AppRoot } from "~/AppRoot";
 import { type DraftId, useComposerDraftStore } from "~/composerDraftStore";
+import { environmentCatalog } from "~/connection/catalog";
 import { createNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { startDraftInGroup } from "~/lib/startDraftInGroup";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
@@ -678,6 +687,100 @@ it("an empty Enter in a new draft does not hold back the message typed while t3.
   await userEvent.keyboard("no file needed{Enter}");
   await vi.waitFor(() => expect(sent).toHaveLength(2));
   expect(sent[1]).toMatch(/: no file needed$/);
+});
+
+it("a message that waits for t3.json is not sent once its draft moves or is emptied", async () => {
+  await using stack = new AsyncDisposableStack();
+  const { innerWidth, innerHeight } = window;
+  stack.defer(() => page.viewport(innerWidth, innerHeight));
+  await page.viewport(1400, 900);
+  const from = ProjectId.make("project-waits-here");
+  using _environment = installFakeEnvironment([], {
+    extraProjects: [
+      { id: from, title: "origin" },
+      { id: ProjectId.make("project-moved-to"), title: "docs" },
+    ],
+  });
+  const file = Promise.withResolvers<void>();
+  using _files = answerRpc(WS_METHODS.projectsReadFile, ({ cwd }: { readonly cwd: string }) =>
+    Effect.promise(async () => {
+      if (cwd.includes("origin")) await file.promise;
+      return { relativePath: "t3.json", contents: "", byteLength: 0, exists: false };
+    }),
+  );
+  const sent: string[] = [];
+  using _launch = answerRpc(
+    ORCHESTRATION_V2_WS_METHODS.launchThread,
+    (
+      input: { readonly projectId: string; readonly initialMessage?: { readonly text: string } },
+      environmentId,
+    ) => {
+      sent.push(`${environmentId} ${input.projectId}: ${input.initialMessage?.text}`);
+      return Effect.never;
+    },
+  );
+  await using app = await openApp("/");
+  const other = EnvironmentId.make("environment-send-wait-other");
+  const connectionId = "bearer:send-wait-other";
+  stack.defer(async () => {
+    await runAtomCommand(appAtomRegistry, environmentCatalog.remove, other);
+  });
+  await runAtomCommand(
+    appAtomRegistry,
+    environmentCatalog.register,
+    new BearerConnectionRegistration({
+      target: new BearerConnectionTarget({ environmentId: other, label: other, connectionId }),
+      profile: new BearerConnectionProfile({
+        connectionId,
+        environmentId: other,
+        label: other,
+        httpBaseUrl: "http://other.test",
+        wsBaseUrl: "ws://other.test",
+      }),
+      credential: new BearerConnectionCredential({ token: "token" }),
+    }),
+  );
+  const editor = page.getByTestId("composer-editor");
+  const send = page.getByRole("button", { name: "Submit message" });
+  const busy = page.getByRole("button", { name: "Submitting message" });
+  const openDraft = () =>
+    act(() =>
+      createNewThreadHandler(app.router)({ environmentId: ENVIRONMENT_ID, projectId: from }),
+    );
+  const sendAndWait = async (text: string) => {
+    await userEvent.click(editor);
+    await userEvent.keyboard(text);
+    await send.click();
+    await expect.element(busy).toBeDisabled();
+  };
+
+  // Emptied and opened again: the lock is free, so the next message waits instead of being refused.
+  const emptied = await openDraft();
+  await sendAndWait("cleared");
+  await userEvent.click(editor);
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
+  await expect.element(busy).not.toBeInTheDocument();
+  expect(await openDraft()).toEqual(emptied);
+
+  for (const machine of [other, ENVIRONMENT_ID]) {
+    await openDraft();
+    await sendAndWait(`to ${machine}`);
+    expect(page.getByText("Still sending your previous message.").query()).toBeNull();
+    await userEvent.click(page.getByRole("combobox", { name: "origin" }));
+    await userEvent.click(
+      page.getByRole("option", {
+        name: machine === other ? /docs\s*On / : /docs$/,
+      }),
+    );
+    if (machine === ENVIRONMENT_ID) file.resolve();
+    await expect.element(page.getByText(/^Draft changed while preparing/)).toBeVisible();
+    await expect.element(send).toBeEnabled();
+    await expect.element(editor).toHaveTextContent(`to ${machine}`);
+    expect(sent.filter((launch) => launch.includes(`to ${machine}`))).toEqual([]);
+    await send.click();
+    await vi.waitFor(() => expect(sent.at(-1)).toBe(`${machine} project-moved-to: to ${machine}`));
+  }
+  expect(sent).toHaveLength(2);
 });
 
 // The app keeps one shell connection for all tests, so this wraps it before the first one opens.
