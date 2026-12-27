@@ -19,10 +19,15 @@ function tryStorage<T>(use: () => T): T | null {
   }
 }
 
-const readTabId = (): string =>
-  tryStorage(() => window.sessionStorage.getItem(STORAGE_KEY)) ||
-  tryStorage(() => window.localStorage.getItem(STORAGE_KEY)) ||
-  DEFAULT_SIDEBAR_TAB_ID;
+function readTabId(): string {
+  const ofWindow = tryStorage(() => window.sessionStorage.getItem(STORAGE_KEY));
+  if (ofWindow) return ofWindow;
+  const tabId =
+    tryStorage(() => window.localStorage.getItem(STORAGE_KEY)) || DEFAULT_SIDEBAR_TAB_ID;
+  // Without this, a reload would take the tab that another window selected in the meantime.
+  tryStorage(() => window.sessionStorage.setItem(STORAGE_KEY, tabId));
+  return tabId;
+}
 
 interface SidebarTabStoreState {
   readonly tabId: string;
