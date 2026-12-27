@@ -15,8 +15,8 @@ import {
   type AccountGroup,
   type AccountRow,
   accountsView,
-  newThreadStart,
 } from "@t3tools/client-runtime/fork/accounts";
+import { resolveNewThreadModelSelection } from "@t3tools/client-runtime/fork/accountPicker";
 import { accountQuestion, ACCOUNTS_COPY as COPY } from "@t3tools/client-runtime/fork/accountsCopy";
 import { providerSignOutNote } from "@t3tools/client-runtime/provider-sign-in";
 import {
@@ -27,8 +27,9 @@ import { AuthProvidersManageScope, AuthSettingsWriteScope } from "@t3tools/contr
 import type { AccountEdit } from "@t3tools/contracts/forkInstanceRollover";
 import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { startSelection } from "@t3tools/shared/forkAccounts";
 import { useNavigate } from "@tanstack/react-router";
-import { part, plural, T, useGT, useMessages, Var } from "gt-react";
+import { msg, part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { EllipsisIcon, EyeIcon, EyeOffIcon, PlusIcon, TriangleAlertIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
@@ -127,14 +128,24 @@ function MachineAccounts(props: {
     settings,
     providers,
     sharing: sharing ?? [],
-    start: newThreadStart({
-      settings,
-      providers,
-      lastUsed: lastUsed ?? resolveProjectDefaultProviderModelSelection(providers, settings, null),
-      now,
-    }),
+    start:
+      settings.defaultModelSelection == null
+        ? startSelection(
+            { settings, providers },
+            null,
+            lastUsed ?? resolveProjectDefaultProviderModelSelection(providers, settings, null),
+          )
+        : resolveNewThreadModelSelection({
+            defaultSelection: settings.defaultModelSelection,
+            fallbackSelection: settings.fallbackModelSelection ?? null,
+            settings,
+            providers,
+            now,
+          }).selection,
+    fullStartHint: msg("New threads start here"),
     now,
     timeOf: (iso) => formatUpcomingTimestamp(iso, timestampFormat, now, undefined, m),
+    os: serverConfig.environment.platform.os,
   });
   const switching = settings.instanceRollover.enabled;
 

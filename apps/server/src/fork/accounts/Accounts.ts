@@ -50,6 +50,7 @@ import {
   mergeClaudeProcessEnvironment,
   resolveClaudeHomePath,
 } from "../../provider/Drivers/ClaudeHome.ts";
+import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import * as ProviderInstanceRegistryMutator from "../../provider/ProviderInstanceRegistryMutator.ts";
 import * as ProviderRegistry from "../../provider/ProviderRegistry.ts";
 import * as ServerSettingsService from "../../serverSettings.ts";
@@ -171,6 +172,7 @@ const make = Effect.gen(function* () {
   const settings = yield* ServerSettingsService.ServerSettingsService;
   const registry = yield* ProviderRegistry.ProviderRegistry;
   const mutator = yield* ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator;
+  const policy = yield* ManagedPolicy.ManagedPolicy;
   const random = yield* SecureRandom.SecureRandom;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const path = yield* Path.Path;
@@ -216,6 +218,33 @@ const make = Effect.gen(function* () {
       )
       .pipe(Effect.mapError((error) => refused ?? toAccountError(error)));
   });
+
+  /** Refuses what the save would refuse, for a step that changes files before the save. */
+  const checkPolicy = (current: ServerSettings, next: ServerSettings) => {
+    const locked = policy.settings.vetWrite(current, next, {});
+    const verdict = locked._tag === "Locked" ? locked : policy.providers.vetWrite(current, next);
+    if (verdict._tag === "Allowed") return Effect.void;
+    const refusal = {
+      settingsPath: "",
+      ...(policy.summary === undefined ? {} : { managedBy: policy.summary.organization }),
+    };
+    return Effect.fail(
+      toAccountError(
+        verdict._tag === "Locked"
+          ? new ServerSettingsError({
+              ...refusal,
+              operation: "write-managed-setting",
+              managedSetting: verdict.path,
+            })
+          : new ServerSettingsError({
+              ...refusal,
+              operation: "use-disallowed-provider",
+              providerInstanceId: verdict.instanceId,
+              providerLabel: verdict.label,
+            }),
+      ),
+    );
+  };
 
   /** The folder that the driver runs this account in. Fails when only the driver can know it. */
   const claudeHome = Effect.fnUntraced(function* (
@@ -430,11 +459,13 @@ const make = Effect.gen(function* () {
       const groups =
         group && editAccountGroups(grouped, { type: "place", instanceId, group: group.id }, "");
       if (groups === undefined) return yield* accountError("unknown-account", input.with);
+      const next = { ...grouped, instanceRollover: { ...grouped.instanceRollover, groups } };
+      yield* checkPolicy(latest, next);
       // The links come before the instance: Claude Code makes real folders in their place when it
       // starts or signs in, and T3 Code starts it as soon as the instance is saved.
       yield* onDisk(() => ClaudeFolder.shareAccountParts(firstHome, folder.path));
       added = { instanceId, folder: folder.shown };
-      return { ...grouped, instanceRollover: { ...grouped.instanceRollover, groups } };
+      return next;
     });
     yield* thenRenew(save(addNow), () => outdated);
     return added;

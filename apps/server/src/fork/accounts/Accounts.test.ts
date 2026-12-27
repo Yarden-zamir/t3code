@@ -79,8 +79,12 @@ const setup = Effect.gen(function* () {
       ),
     })),
   );
-  const layerWith = <E, R>(stored: Layer.Layer<ServerSettings.ServerSettingsService, E, R>) =>
+  const layerWith = <E, R>(
+    stored: Layer.Layer<ServerSettings.ServerSettingsService, E, R>,
+    policy = ManagedPolicy.layerTest(),
+  ) =>
     Accounts.layer.pipe(
+      Layer.provide(policy),
       Layer.provideMerge(layerSettings),
       Layer.provide(stored),
       Layer.provide(
@@ -123,17 +127,19 @@ const setup = Effect.gen(function* () {
       },
     }),
   );
-  /** Settings in a real file, with the sensitive values beside it. */
-  const layerInFiles = layerWith(
-    ServerSettings.layer.pipe(
-      Layer.provide(ServerSecretStore.layer),
-      Layer.provide(ManagedPolicy.layerTest()),
-      Layer.provide(SqlitePersistence.layerMemory),
-      Layer.provideMerge(ServerConfig.layerTest(root, NodePath.join(root, "t3"))),
-      Layer.provide(NodeCrypto.layer),
-      Layer.fresh,
-    ),
-  );
+  /** Settings in a real file, with the sensitive values beside it, under `policy`. */
+  const layerInFiles = (policy = ManagedPolicy.layerTest()) =>
+    layerWith(
+      ServerSettings.layer.pipe(
+        Layer.provide(ServerSecretStore.layer),
+        Layer.provide(policy),
+        Layer.provide(SqlitePersistence.layerMemory),
+        Layer.provideMerge(ServerConfig.layerTest(root, NodePath.join(root, "t3"))),
+        Layer.provide(NodeCrypto.layer),
+        Layer.fresh,
+      ),
+      policy,
+    );
   return { home, root, at, write, read, layer, layerInFiles, rebuilt, host };
 });
 
@@ -321,6 +327,36 @@ it.layer(NodeServices.layer)("accounts", (it) => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("changes no file when a policy refuses the new account", () =>
+    Effect.gen(function* () {
+      const { at, layerInFiles, write, read } = yield* setup;
+      yield* write(".claude_second/.claude.json", "{}");
+      yield* write(".claude_second/settings.json", "its own");
+      const policy = ManagedPolicy.layerTest({
+        schemaVersion: 1,
+        organization: "Acme",
+        limits: {
+          providers: {
+            instances: {
+              [claude]: {
+                locked: true,
+                environment: [{ name: "CLAUDE_CONFIG_DIR", value: at(".claude") }],
+              },
+            },
+          },
+        },
+      });
+      yield* Effect.gen(function* () {
+        const accounts = yield* Accounts.Accounts;
+        const refused = yield* accounts.add({ with: first, name: "Second" }).pipe(Effect.flip);
+        expect(refused.message).toContain("Acme");
+        expect(NodeFS.readdirSync(at(".claude_second"))).toEqual([".claude.json", "settings.json"]);
+        expect(yield* read(".claude_second/settings.json")).toBe("its own");
+        expect(yield* groupsNow).toEqual([]);
+      }).pipe(Effect.provide(layerInFiles(policy)));
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("completes after a crash at any step, with every file still there", () =>
     Effect.gen(function* () {
       let crashed = true;
@@ -451,7 +487,7 @@ it.layer(NodeServices.layer)("accounts", (it) => {
           const refused = yield* accounts.add({ with: work, name: "Third" }).pipe(Effect.flip);
           expect(refused.message).toContain('"Work"');
           expect(NodeFS.existsSync(at(".claude_third"))).toBe(false);
-        }).pipe(Effect.provide(layerInFiles));
+        }).pipe(Effect.provide(layerInFiles()));
       }).pipe(Effect.scoped),
   );
 

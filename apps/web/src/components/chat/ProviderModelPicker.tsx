@@ -33,8 +33,10 @@ import { ComposerControl, type ComposerControlSize } from "./ComposerControl";
 import { takeOpenTarget, useComposerMenuProps } from "./composerEventScope";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { ShortcutHint, ShortcutSharedTrigger, ShortcutTooltip } from "../focusLevels/ShortcutHint";
-import { composerTriggerCommands } from "./composerModelShortcuts";
+import { useOneEntryPerGroup } from "../../lib/accountGroups";
+import { ShortcutHint, ShortcutSharedTrigger } from "../focusLevels/ShortcutHint";
+import { composerTriggerTooltip } from "./ComposerTriggerTooltip";
+import { ProviderAccountRow } from "./ProviderAccountRow";
 
 /** Holds the page still behind the open picker; its lifetime is the popup element's. */
 function lockBackgroundScroll(popup: HTMLElement | null) {
@@ -137,6 +139,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
    */
   effortColumn?: ReactNode;
   footer?: ReactNode;
+  hideAccounts?: boolean;
 }) {
   const composerFloatingLayerProps = useComposerMenuProps();
   const [uncontrolledIsMenuOpen, setUncontrolledIsMenuOpen] = useState(false);
@@ -299,17 +302,6 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
     .filter(Boolean)
     .join(" · ");
 
-  // Fork: the composer trigger names the keys of each command it runs in a tooltip.
-  const composerTriggerTooltip =
-    props.isComposerOwned && props.keybindings ? (
-      <ShortcutTooltip
-        command={composerTriggerCommands(props.triggerShortcuts)}
-        label={triggerTooltipContent}
-        side="top"
-        render={<button type="button" />}
-      />
-    ) : undefined;
-
   const triggerText = props.triggerLabel ?? multipleLabel ?? triggerTitle;
   const triggerTextProps = {
     className: cn(
@@ -337,7 +329,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
         : {})}
       lockedProvider={props.lockedProvider}
       lockedContinuationGroupKey={props.lockedContinuationGroupKey ?? null}
-      instanceEntries={props.instanceEntries}
+      instanceEntries={useOneEntryPerGroup(props)}
       {...(props.keybindings ? { keybindings: props.keybindings } : {})}
       modelOptionsByInstance={props.modelOptionsByInstance}
       terminalOpen={props.terminalOpen ?? false}
@@ -398,7 +390,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
             size={size}
             data-chat-provider-model-picker="true"
             data-composer-shortcut={props.triggerShortcuts}
-            render={composerTriggerTooltip}
+            render={composerTriggerTooltip(props, triggerTooltipContent)}
             onClick={(event) => {
               if (!isMenuOpen || !docked) return;
               const target = takeOpenTarget(triggerRef.current);
@@ -537,13 +529,17 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
                   }}
                 >
                   {props.effortColumn}
+                  <ProviderAccountRow {...props} onPick={handleInstanceModelChange} />
                 </div>
               </div>
               {props.footer}
             </div>
           </DockedPickerContext>
         ) : (
-          picker
+          <>
+            {picker}
+            <ProviderAccountRow {...props} onPick={handleInstanceModelChange} />
+          </>
         )}
         {props.selectedModels === undefined && !docked ? (
           <ChatGptSharingControl provider={activeEntry?.snapshot ?? null} />
