@@ -64,6 +64,8 @@ const RETRY_IN_HOLD = Duration.millis(250);
 const REGISTER_SPACING_MS = 1000;
 const RETRY_FIRST = Duration.seconds(5);
 const RETRY_CAP = Duration.seconds(30);
+// The push of a new revision follows the answer of its write at once. The next write waits this long.
+const REVISION_LIMIT = Duration.seconds(10);
 // The card name follows the environment name; reading it this often is cheap, and kitshn gets the
 // card again only when it changed.
 const CARD_POLL = Duration.seconds(15);
@@ -92,10 +94,19 @@ const decodeUpdateChannelInput = Schema.decodeUnknownOption(UpdateChannelInput);
 
 /** K-709: `kitshn op t3.set_setting` sets or clears one key of this machine's settings part. */
 const SET_SETTING_OP = "t3.set_setting";
+/**
+ * The same change in the shared part, for every machine. Its own op, so an approval or a grant of
+ * `t3.set_setting` for one machine never covers it.
+ */
+const SET_SHARED_SETTING_OP = "t3.set_shared_setting";
+// kitshn shows an approver this text and hides the value. It shows that the input has a value.
+const SET_SHARED_SETTING_ASK = {
+  text: "Change the T3 {scope} setting {key} on all machines, through {card}. Without a value, this removes the shared value",
+};
 const SetSettingInput = Schema.Struct({
   scope: SettingScope,
   key: TrimmedNonEmptyString,
-  /** Omitted: the key goes from this machine's part. */
+  /** Omitted: the key goes from the part. */
   value: Schema.optionalKey(Schema.Unknown),
 });
 const decodeSetSettingInput = Schema.decodeUnknownOption(SetSettingInput);
@@ -172,6 +183,8 @@ const decodeCreatedCard = Schema.decodeUnknownOption(Schema.Struct({ cardId: Sch
 interface Stored<A> {
   readonly value: A;
   readonly rev: string | null;
+  /** T3 wrote `value`, and kitshn did not push its revision yet. */
+  readonly awaitsRev?: true;
 }
 
 /** The longest DNS label, less the `t3-` prefix of the site hostname. */
@@ -237,6 +250,16 @@ export interface KitshnProviderState {
   readonly peers: ReadonlyArray<KitshnConnection.Peer>;
 }
 
+/**
+ * What this connection said of the T3 settings. A missing field did not arrive yet; null is an
+ * empty part. `machineId` is random for each join, so it also tells two workspaces apart.
+ */
+export interface KitshnSettingsParts {
+  readonly machineId?: string;
+  readonly settings?: unknown;
+  readonly sharedSettings?: unknown;
+}
+
 export class KitshnProvider extends Context.Service<
   KitshnProvider,
   {
@@ -244,15 +267,17 @@ export class KitshnProvider extends Context.Service<
     readonly run: Effect.Effect<void>;
     /** The last state from kitshn, then each change. */
     readonly state: Stream.Stream<KitshnProviderState>;
+    /** The settings parts of this connection, then each change, and again at each card poll. */
+    readonly settingsParts: Stream.Stream<KitshnSettingsParts>;
     /** Path A: the link proxy of `KitshnConnection.current`, or null. */
     readonly linkSocket: Effect.Effect<string | null>;
     /** `KitshnConnection.settled`: a call reads `state` and `linkSocket` after it. */
     readonly settled: Effect.Effect<void>;
     /** The connection now, then each change. */
     readonly connection: Stream.Stream<KitshnConnectionStatus>;
-    /** Replaces the shared part of the T3 settings in the shared plugin state. */
-    readonly setSharedSettings: (
-      settings: unknown,
+    /** Changes the shared part of the T3 settings, from its last pushed value. */
+    readonly updateSharedSettings: (
+      update: (current: ScopedSettingValues) => ScopedSettingValues,
     ) => Effect.Effect<void, KitshnConnection.KitshnRequestError>;
   }
 >()("t3/fork/kitshn/KitshnProvider") {}
@@ -342,6 +367,9 @@ const make = Effect.gen(function* () {
   /** The plugin states as kitshn last pushed them; null before the first push. */
   const pluginState = yield* SubscriptionRef.make<Stored<PluginState> | null>(null);
   const sharedState = yield* SubscriptionRef.make<Stored<SharedState> | null>(null);
+  const settingsParts = yield* SubscriptionRef.make<KitshnSettingsParts>({});
+  /** The plugin states that this connection pushed, readable or not. */
+  const pushedStates = new Set<KitshnConnection.StateScope>();
   const connection = yield* SubscriptionRef.make<KitshnConnectionStatus>({
     status: "connecting",
     detail: null,
@@ -364,6 +392,12 @@ const make = Effect.gen(function* () {
       // Like the v2 app card (K-719), the server commands need the owner's level.
       level: "control" as const,
     })),
+    {
+      name: SET_SHARED_SETTING_OP,
+      mode: "call" as const,
+      level: "control" as const,
+      ask: SET_SHARED_SETTING_ASK,
+    },
     // Reads settings, the last run and a dry run; changes nothing.
     { name: STORAGE_RETENTION_STATUS_OP, mode: "call" as const, level: "view" as const },
   ];
@@ -412,6 +446,19 @@ const make = Effect.gen(function* () {
     } as const;
   });
 
+  /** Stores `value` when kitshn still has `rev`. kitshn answers first and pushes the new revision after. */
+  const storeState = Effect.fnUntraced(function* <A>(
+    scope: KitshnConnection.StateScope,
+    stored: SubscriptionRef.SubscriptionRef<Stored<A> | null>,
+    value: A,
+    rev: string | null,
+  ) {
+    yield* kitshn.request({ type: "state-set", blob: value, expectedRev: rev, scope });
+    // The push can be here before the answer is read.
+    yield* SubscriptionRef.update(stored, (now) =>
+      (now?.rev ?? null) === rev ? { value, rev, awaitsRev: true as const } : now,
+    );
+  });
   /**
    * Writes one plugin state with `update`, from the last pushed state. With no push yet, the
    * write expects no stored state, so it never replaces a state that T3 did not read.
@@ -425,20 +472,66 @@ const make = Effect.gen(function* () {
     stateWrites.withPermit(
       Effect.gen(function* () {
         yield* kitshn.settled;
-        const current = yield* SubscriptionRef.get(stored);
-        const next = update(current?.value ?? empty);
-        yield* kitshn.request({
-          type: "state-set",
-          blob: next,
-          expectedRev: current?.rev ?? null,
-          scope,
-        });
-        // kitshn pushes the new revision; until then the next write knows the value.
-        yield* SubscriptionRef.set(stored, { value: next, rev: current?.rev ?? null });
+        const current = yield* SubscriptionRef.changes(stored).pipe(
+          Stream.filter((state) => state?.awaitsRev !== true),
+          Stream.runHead,
+          Effect.timeoutOption(REVISION_LIMIT),
+          Effect.map(Option.flatten),
+        );
+        if (Option.isNone(current)) {
+          return yield* new KitshnConnection.KitshnRequestError({
+            message:
+              "kitshn did not confirm the change before this one in time, so nothing changed. Try again.",
+          });
+        }
+        const { value, rev } = current.value ?? { value: empty, rev: null };
+        yield* storeState(scope, stored, update(value), rev);
       }),
     );
   const writePluginState = (update: (current: PluginState) => PluginState) =>
     writeState("machine", pluginState, EMPTY_PLUGIN_STATE, update);
+  const updateSharedSettings = Effect.fn("KitshnProvider.updateSharedSettings")(function* (
+    update: (current: ScopedSettingValues) => ScopedSettingValues,
+  ) {
+    yield* writeState("shared", sharedState, EMPTY_SHARED_STATE, (current) => ({
+      ...current,
+      settings: update(settingsPart(current.settings)),
+    }));
+  });
+
+  /**
+   * kitshn says nothing about a state that nobody stored. So T3 stores an empty one, which kitshn
+   * refuses when there is one.
+   */
+  const claimState = <A>(
+    scope: KitshnConnection.StateScope,
+    stored: SubscriptionRef.SubscriptionRef<Stored<A> | null>,
+    empty: A,
+  ) =>
+    stateWrites
+      .withPermit(
+        Effect.suspend(() =>
+          pushedStates.has(scope) ? Effect.void : storeState(scope, stored, empty, null),
+        ),
+      )
+      .pipe(
+        Effect.catch((error) =>
+          Effect.logDebug(`kitshn provider: no empty ${scope} state stored: ${error.message}`),
+        ),
+      );
+  const claims = yield* Semaphore.make(1);
+  const settingsTick = Effect.all(
+    [
+      // On its own, so a slow answer never holds the card back.
+      claimState("machine", pluginState, EMPTY_PLUGIN_STATE).pipe(
+        Effect.andThen(claimState("shared", sharedState, EMPTY_SHARED_STATE)),
+        claims.withPermitsIfAvailable(1),
+        Effect.forkScoped,
+      ),
+      SubscriptionRef.update(settingsParts, (parts) => parts),
+    ],
+    { discard: true },
+  );
 
   const appCard = Effect.gen(function* () {
     const descriptor = yield* environment.getDescriptor;
@@ -642,28 +735,44 @@ const make = Effect.gen(function* () {
         ),
       );
     }
-    if (event.op === SET_SETTING_OP) {
+    if (event.op === SET_SETTING_OP || event.op === SET_SHARED_SETTING_OP) {
+      const forAll = event.op === SET_SHARED_SETTING_OP;
       const input = decodeSetSettingInput(event.input);
       if (Option.isNone(input)) {
         return yield* live.answerOp(event.id, { ok: false, error: SET_SETTING_USAGE });
       }
       const { scope, key } = input.value;
-      const current = settingsPart((yield* SubscriptionRef.get(pluginState))?.value.settings);
-      // The policy check comes first, so a locked key never reaches the machine part.
+      const machinePart = SubscriptionRef.get(pluginState).pipe(
+        Effect.map((state) => settingsPart(state?.value.settings)),
+      );
+      const current = forAll
+        ? settingsPart((yield* SubscriptionRef.get(sharedState))?.value.settings)
+        : yield* machinePart;
+      // The policy check comes first, so a locked key never reaches kitshn.
       const problem =
         (scope === "server" ? lockedSettingProblem(policy, key) : null) ??
         settingChangeProblem(input.value, current[scope]);
       if (problem !== null) {
         return yield* live.answerOp(event.id, { ok: false, error: problem });
       }
-      const saved = yield* writePluginState((current) => ({
-        ...current,
-        settings: withSetting(settingsPart(current.settings), input.value),
-      })).pipe(Effect.result);
+      const saved = yield* (
+        forAll
+          ? updateSharedSettings((part) => withSetting(part, input.value))
+          : writePluginState((state) => ({
+              ...state,
+              settings: withSetting(settingsPart(state.settings), input.value),
+            }))
+      ).pipe(Effect.result);
+      const note =
+        forAll && input.value.value !== undefined && Object.hasOwn((yield* machinePart)[scope], key)
+          ? {
+              note: `This machine keeps its own ${key}. To use the shared value here, clear it with ${SET_SETTING_OP}.`,
+            }
+          : {};
       return yield* live.answerOp(
         event.id,
         saved._tag === "Success"
-          ? { ok: true, data: { scope, key } }
+          ? { ok: true, data: { scope, key, ...note } }
           : { ok: false, error: saved.failure.message },
       );
     }
@@ -694,6 +803,7 @@ const make = Effect.gen(function* () {
   const onState = Effect.fn("KitshnProvider.onState")(function* (
     event: Extract<KitshnConnection.DaemonEvent, { readonly type: "state" }>,
   ) {
+    pushedStates.add(event.scope ?? "machine");
     if (event.scope === "shared") {
       const shared = decodeSharedState(event.blob);
       if (Option.isNone(shared)) {
@@ -702,6 +812,10 @@ const make = Effect.gen(function* () {
         );
       }
       yield* SubscriptionRef.set(sharedState, { value: shared.value, rev: event.rev });
+      yield* SubscriptionRef.update(settingsParts, (parts) => ({
+        ...parts,
+        sharedSettings: shared.value.settings,
+      }));
       return yield* SubscriptionRef.update(providerState, (state) => ({
         ...state,
         sharedSettings: shared.value.settings,
@@ -714,6 +828,10 @@ const make = Effect.gen(function* () {
       );
     }
     yield* SubscriptionRef.set(pluginState, { value: decoded.value, rev: event.rev });
+    yield* SubscriptionRef.update(settingsParts, (parts) => ({
+      ...parts,
+      settings: decoded.value.settings,
+    }));
     yield* SubscriptionRef.update(providerState, (state) => ({
       ...state,
       appCardId: decoded.value.appCardId,
@@ -761,6 +879,8 @@ const make = Effect.gen(function* () {
             return kitshn.publish(event);
         }
       };
+      pushedStates.clear();
+      yield* SubscriptionRef.set(settingsParts, {});
       const session = yield* KitshnConnection.connectSession(
         socketPath,
         { version: (yield* environment.getDescriptor).serverVersion, ops },
@@ -769,6 +889,10 @@ const make = Effect.gen(function* () {
       yield* SubscriptionRef.update(providerState, (state) => ({
         ...state,
         peers: session.registered.peers,
+      }));
+      yield* SubscriptionRef.update(settingsParts, (parts) => ({
+        ...parts,
+        machineId: session.registered.machineId,
       }));
       yield* kitshn.attach(session);
       const registeredAt = yield* Clock.currentTimeMillis;
@@ -783,6 +907,7 @@ const make = Effect.gen(function* () {
       yield* syncAppCard(
         Ref.get(machineChange).pipe(Effect.map((change) => ({ ...session.registered, ...change }))),
       ).pipe(
+        Effect.andThen(settingsTick),
         Effect.andThen(Queue.take(machineChanged).pipe(Effect.timeoutOption(CARD_POLL))),
         Effect.forever,
         Effect.forkScoped,
@@ -908,15 +1033,11 @@ const make = Effect.gen(function* () {
   return KitshnProvider.of({
     run,
     state: SubscriptionRef.changes(providerState),
+    settingsParts: SubscriptionRef.changes(settingsParts),
     connection: SubscriptionRef.changes(connection),
     linkSocket: kitshn.current.pipe(Effect.map((live) => live?.registered.linkSocket ?? null)),
     settled: kitshn.settled,
-    setSharedSettings: Effect.fn("KitshnProvider.setSharedSettings")(function* (settings) {
-      yield* writeState("shared", sharedState, EMPTY_SHARED_STATE, (current) => ({
-        ...current,
-        settings,
-      }));
-    }),
+    updateSharedSettings,
   });
 });
 

@@ -563,6 +563,17 @@ describe("DesktopRemoteUpdates", () => {
     );
   });
 
+  it.effect("answers a request that waits behind another one", () =>
+    runRemoteUpdatesTest(makeHarness({ checkForUpdates: Effect.never }), ({ reports, requests }) =>
+      Effect.gen(function* () {
+        yield* Queue.offerAll(requests, [request("req-active"), request("req-waiting")]);
+        yield* settle;
+        assert.isTrue(reports.some((report) => report.requestId === "req-waiting"));
+        assert.deepEqual(terminalReports(reports), []);
+      }),
+    ),
+  );
+
   it.effect("cancels an active preparation so the next request can run", () => {
     const releaseCheck = Deferred.makeUnsafe<void>();
     const harness = makeHarness({ checkForUpdates: Deferred.await(releaseCheck) });

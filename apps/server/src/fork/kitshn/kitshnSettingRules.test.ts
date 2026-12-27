@@ -1,4 +1,5 @@
 import { isMachineLocalSetting } from "@t3tools/contracts/machineMap";
+import { ServerSettings, ServerSettingsPatch } from "@t3tools/contracts/settings";
 import { describe, expect, it } from "@effect/vitest";
 
 import { settingChangeProblem } from "./kitshnSettingRules.ts";
@@ -25,5 +26,22 @@ describe("settingChangeProblem", () => {
     // Incoming sync skips the same keys, so a shared copy cannot apply again after an opt-out.
     expect(isMachineLocalSetting("server", "setBackgroundNetworkKind")).toBe(true);
     expect(isMachineLocalSetting("server", "backgroundNetworkOverrides")).toBe(true);
+  });
+
+  it("takes real settings and refuses every command of the settings patch", () => {
+    const commands = Object.keys(ServerSettingsPatch.fields).filter(
+      (key) => !Object.hasOwn(ServerSettings.fields, key),
+    );
+    expect(commands).toContain("setMcpServerEager");
+    for (const key of commands) {
+      expect(settingChangeProblem({ scope: "server", key, value: {} }, {})).toMatch(
+        /is not a server setting|belongs to one machine/,
+      );
+    }
+    const value = [{ key: "mod+j", command: "terminal.toggle" }];
+    expect(settingChangeProblem({ scope: "server", key: "keybindings", value }, {})).toBeNull();
+    expect(
+      settingChangeProblem({ scope: "server", key: "defaultTheme", value: "" }, {}),
+    ).toBeNull();
   });
 });

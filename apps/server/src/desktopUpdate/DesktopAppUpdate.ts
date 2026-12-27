@@ -17,6 +17,7 @@ import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
 import * as DesktopTelemetryReceiver from "../resourceTelemetry/DesktopTelemetryReceiver.ts";
+import { requireAnswer } from "./forkDesktopAnswer.ts";
 
 const DESKTOP_UPDATE_TIMEOUT = Duration.minutes(20);
 const DESKTOP_INSTALL_TIMEOUT = Duration.minutes(2);
@@ -29,8 +30,6 @@ function desktopUpdateProgressStage(
     case "available":
     case "downloading":
       return "downloading";
-    case "downloaded":
-      return "installing";
     default:
       return null;
   }
@@ -180,13 +179,10 @@ export const make = Effect.fn("desktopUpdate.desktopAppUpdate.make")(function* (
                 failWith("Could not reach the T3 Code desktop app on this machine.", error),
               ),
             );
-          return yield* consumeReports(
-            requestId,
-            changes,
-            reportProgress,
-            target?.channel !== undefined,
-          ).pipe(
-            Effect.onInterrupt(() => receiver.cancelDesktopUpdate(requestId).pipe(Effect.ignore)),
+          return yield* requireAnswer(requestId, changes, (reports) =>
+            consumeReports(requestId, reports, reportProgress, target?.channel !== undefined).pipe(
+              Effect.onInterrupt(() => receiver.cancelDesktopUpdate(requestId).pipe(Effect.ignore)),
+            ),
           );
         }),
       ).pipe(
