@@ -96,10 +96,12 @@ async function installOver(input: {
   readonly binDir: string;
   readonly env?: NodeJS.ProcessEnv;
   readonly cwd?: string;
+  readonly version?: string;
 }) {
-  const target = NodePath.join(input.home, "runtime", "versions", "1.2.3");
+  const version = input.version ?? "1.2.3";
+  const target = NodePath.join(input.home, "runtime", "versions", version);
   await NodeFSP.mkdir(target, { recursive: true });
-  await NodeFSP.writeFile(NodePath.join(target, ".install-complete"), "1.2.3\n");
+  await NodeFSP.writeFile(NodePath.join(target, ".install-complete"), `${version}\n`);
   const binary = input.script === "install.sh" ? "t3" : "t3.exe";
   await NodeFSP.writeFile(NodePath.join(target, binary), "", { mode: 0o755 });
   const installer = NodePath.resolve(import.meta.dirname, input.script);
@@ -255,10 +257,12 @@ echo 'v1.2.4-nightly.20261226.1'
       }
       await NodeFSP.writeFile(NodePath.join(home, "bin/t3"), desktop, { mode: 0o755 });
       await NodeFSP.symlink(NodePath.join(home, "bin/t3"), link);
-      // Answers the latest stable release lookup; the output file is curl's last argument.
+      // Fork: the default channel is nightly.
+      const version = "1.2.3-nightly.20261225.2";
+      // Answers the release lookup; the output file is curl's last argument.
       await NodeFSP.writeFile(
         NodePath.join(tools, "curl"),
-        `#!/bin/sh\nfor out; do :; done\necho '{"tag_name": "v1.2.3"}' > "$out"\nprintf 200\n`,
+        `#!/bin/sh\nfor out; do :; done\necho '[{"tag_name": "v${version}"}]' > "$out"\nprintf 200\n`,
         { mode: 0o755 },
       );
 
@@ -269,32 +273,39 @@ echo 'v1.2.4-nightly.20261226.1'
         FORCE_COLOR: "1",
         NO_COLOR: "",
       };
-      const result = await installOver({ script: "install.sh", home, binDir, env });
+      const result = await installOver({ script: "install.sh", home, binDir, env, version });
       expect(await NodeFSP.readFile(link, "utf8"), result.output).toBe(desktop);
       expect(result.code, result.output).toBe(0);
-      expect(result.output).toContain("it runs 1.2.4-nightly.20261226.1, newer than 1.2.3");
+      expect(result.output).toContain(`it runs 1.2.4-nightly.20261226.1, newer than ${version}`);
 
       const chosen = await installOver({
         script: "install.sh",
         home,
         binDir,
-        env: { ...env, T3CODE_CHANNEL: "stable" },
+        env: { ...env, T3CODE_CHANNEL: "nightly" },
+        version,
       });
       expect(await NodeFSP.readFile(link, "utf8"), chosen.output).toBe(
         launcherScript(NodePath.join(chosen.target, "t3")),
       );
 
-      // A stable release is newer than its own nightlies.
-      await NodeFSP.writeFile(
-        NodePath.join(home, "bin/t3"),
-        "#!/bin/sh\necho 't3 v1.2.3-nightly.20261226.1'\n",
-      );
-      await NodeFSP.rm(link);
-      await NodeFSP.symlink(NodePath.join(home, "bin/t3"), link);
-      const upgrade = await installOver({ script: "install.sh", home, binDir, env });
-      expect(await NodeFSP.readFile(link, "utf8"), upgrade.output).toBe(
-        launcherScript(NodePath.join(upgrade.target, "t3")),
-      );
+      // Fork: nightlies of one release compare by date, then build.
+      for (const [build, kept] of [
+        ["20261225.10", true],
+        ["20261226.1", true],
+        ["20261225.2", false],
+        ["20261224.9", false],
+      ] as const) {
+        const launcher = `#!/bin/sh\necho 't3 v1.2.3-nightly.${build}'\n`;
+        await NodeFSP.writeFile(NodePath.join(home, "bin/t3"), launcher);
+        await NodeFSP.rm(link);
+        await NodeFSP.symlink(NodePath.join(home, "bin/t3"), link);
+        const again = await installOver({ script: "install.sh", home, binDir, env, version });
+        expect(again.code, again.output).toBe(0);
+        expect(await NodeFSP.readFile(link, "utf8"), again.output).toBe(
+          kept ? launcher : launcherScript(NodePath.join(again.target, "t3")),
+        );
+      }
     } finally {
       await NodeFSP.rm(root, { recursive: true, force: true });
     }

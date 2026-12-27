@@ -1902,7 +1902,12 @@ it("the Cite shortcut quotes HTML preview text when the last input in the chat w
     ],
     {
       keybindings: [
-        ...DEFAULT_RESOLVED_KEYBINDINGS,
+        // Fork: on Linux, Mark unread has the chord below, and a frame forwards no shared chord.
+        ...DEFAULT_RESOLVED_KEYBINDINGS.map((binding) =>
+          binding.command === "thread.markUnread"
+            ? { ...binding, shortcut: { ...binding.shortcut, altKey: true } }
+            : binding,
+        ),
         {
           command: "chat.citeSelection",
           shortcut: {
