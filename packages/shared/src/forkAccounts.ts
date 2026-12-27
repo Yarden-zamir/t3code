@@ -1,6 +1,9 @@
 /** Fork: whether an account can take a thread now. The same answer for clients and agents. */
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThreads";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
+  type InstanceRolloverGroup,
   type InstanceRolloverSettings,
   instanceRolloverGroups,
 } from "@t3tools/contracts/forkInstanceRollover";
@@ -11,6 +14,7 @@ import {
   ProviderInstanceId,
 } from "@t3tools/contracts/providerInstance";
 import { isProviderAvailable, type ServerProvider } from "@t3tools/contracts/server";
+import { resolveReportedProviderEnabled, type ServerSettings } from "@t3tools/contracts/settings";
 
 import { exhaustedUsageWindow } from "./usageLimits.ts";
 
@@ -121,4 +125,94 @@ export function ungroupedAccounts(
   return [...accounts, ...off].filter(
     ([instanceId]) => instanceId !== TERMINAL_THREAD_INSTANCE_ID && !grouped.has(instanceId),
   );
+}
+
+/** Where a client looks at a group. */
+export interface GroupPlace {
+  readonly settings:
+    | (Pick<ServerSettings, "instanceRollover" | "providerInstances" | "projectSettingsOverrides"> &
+        Partial<Pick<ServerSettings, "providerModelPreferences">>)
+    | null
+    | undefined;
+  readonly providers: ReadonlyArray<ServerProvider>;
+  /** Left out where `enabled` of the providers is already the one of the project. */
+  readonly projectId?: ProjectId | null;
+}
+
+export const accountGroupOf = (
+  settings: GroupPlace["settings"],
+  instanceId: ProviderInstanceId,
+): InstanceRolloverGroup | undefined =>
+  // An older server sends no groups.
+  settings?.instanceRollover?.groups.length
+    ? instanceRolloverGroups(settings).find(({ instanceIds }) => instanceIds.includes(instanceId))
+    : undefined;
+
+const isOnIn = ({ settings, projectId }: GroupPlace, provider: ServerProvider): boolean =>
+  provider.enabled &&
+  provider.status !== "disabled" &&
+  (!settings ||
+    projectId === undefined ||
+    resolveReportedProviderEnabled(settings, projectId, provider));
+
+/** The accounts of a list that are on in the project, in its order. */
+export const accountsOn = (place: GroupPlace, instanceIds: ReadonlyArray<ProviderInstanceId>) =>
+  instanceIds.flatMap((id) =>
+    place.providers.filter((provider) => provider.instanceId === id && isOnIn(place, provider)),
+  );
+
+/** The state of an account in the project. */
+export function accountStateIn(
+  place: GroupPlace,
+  instanceId: ProviderInstanceId,
+  now: number,
+  model: string,
+): AccountState {
+  const provider = place.providers.find((candidate) => candidate.instanceId === instanceId);
+  return provider && !isOnIn(place, provider)
+    ? { kind: "off" }
+    : accountState(provider, now, model);
+}
+
+/**
+ * Where a thread of a group starts: its first account that is on in the project, installed and
+ * signed in for certain. Else the first that may be signed in, else `instanceId`. Only for a pick
+ * of the group and the first value of a new draft.
+ */
+export function groupStart(place: GroupPlace, instanceId: ProviderInstanceId): ProviderInstanceId {
+  const usable = accountsOn(
+    place,
+    accountGroupOf(place.settings, instanceId)?.instanceIds ?? [],
+  ).filter((provider) => provider.installed && isProviderAvailable(provider));
+  const start =
+    usable.find(({ auth }) => auth.status === "authenticated") ??
+    usable.find(({ auth }) => auth.status !== "unauthenticated");
+  return start?.instanceId ?? instanceId;
+}
+
+/**
+ * A remembered or default selection as a new draft takes it. A model that the account does not
+ * list gives way to its own default one.
+ */
+export function startSelection<
+  Selection extends Pick<ModelSelection, "instanceId" | "model"> | null | undefined,
+>(
+  config: Omit<GroupPlace, "projectId"> | null | undefined,
+  projectId: ProjectId | null | undefined,
+  selection: Selection,
+): Selection {
+  if (!config || !selection || !accountGroupOf(config.settings, selection.instanceId))
+    return selection;
+  const instanceId = groupStart({ ...config, projectId: projectId ?? null }, selection.instanceId);
+  const provider = config.providers.find((candidate) => candidate.instanceId === instanceId);
+  const hidden = config.settings?.providerModelPreferences?.[instanceId]?.hiddenModels ?? [];
+  const listed = [provider, ...(provider?.workspaceSnapshots ?? [])]
+    .flatMap((source) => source?.models ?? [])
+    .filter((model) => model.isCustom || !hidden.includes(model.slug));
+  const offers = ({ slug, aliases }: (typeof listed)[number]) =>
+    slug === selection.model || aliases?.includes(selection.model) === true;
+  const own = listed.find(({ isDefault }) => isDefault) ?? listed[0];
+  if (own && !listed.some(offers))
+    return { ...selection, instanceId, model: own.slug, options: [] };
+  return instanceId === selection.instanceId ? selection : { ...selection, instanceId };
 }
