@@ -72,7 +72,7 @@ After an update, macOS can ask for the keychain password, because it knows the a
 - **Where:** a key icon in the sidebar footer, and "Saved connections" in Settings > Connections. After the password, choose **Always Allow**. The notice then offers **Reload**, which loads the window again with all connections.
 - **After Deny:** the saved list stays on disk as it is, and nothing can overwrite it. **Restart and try again** asks once more. Electron asks only once per process, so this restarts the app and stops running work on this Mac.
 - **Pairing:** a pairing code, an SSH setup and a kitshn device invite are refused before their one-time code is used.
-- **Limits:** a link to a thread on another machine is not kept during the wait, so open it again after the reload. The question comes back with each new build. A quit or an update during the question ends the app at once, because Chromium would wait for the answer.
+- **Limits:** a link to a thread on another machine is not kept during the wait, so open it again after the reload. A sign-in to T3 Connect during the wait cannot save its session. Revisit when the fork gets T3 Connect. The question comes back with each new build. A quit or an update during the question ends the app at once, because Chromium would wait for the answer.
 
 ### Sync timings on mobile
 

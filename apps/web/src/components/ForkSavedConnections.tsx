@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { KeyRoundIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import {
   type SavedConnectionsState,
@@ -10,11 +11,12 @@ import { ForkSidebarPinsItem } from "./chat/ForkMessagePins";
 import { ForkSettingsSlot } from "./settings/ForkSettingsSlot";
 import { SettingsRow, SettingsSection } from "./settings/settingsLayout";
 import { Button } from "./ui/button";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "./ui/popover";
 import { SidebarMenuButton, SidebarMenuItem } from "./ui/sidebar";
 
 const NOTICES: Record<
-  Exclude<SavedConnectionsState, "ready">,
+  Exclude<SavedConnectionsState, "ready" | "loading">,
   { readonly title: string; readonly text: string }
 > = {
   waiting: {
@@ -54,14 +56,37 @@ function NoticeAction({ state }: { readonly state: SavedConnectionsState }) {
   ) : null;
 }
 
+function useNoticeState() {
+  const state = useAtomValue(savedConnectionsAtom);
+  return state === "ready" || state === "loading" ? null : state;
+}
+
+/** In place of a thread whose machine this app does not know, or only does not know yet. */
+export function LateMachineNotice({ fallback }: { readonly fallback: ReactNode }) {
+  const m = useMessages();
+  const state = useNoticeState();
+  if (state === null) return fallback;
+  return (
+    <Empty className="flex-1">
+      <EmptyHeader>
+        <EmptyTitle>{m(NOTICES[state].title)}</EmptyTitle>
+        <EmptyDescription>{m(NOTICES[state].text)}</EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <NoticeAction state={state} />
+      </EmptyContent>
+    </Empty>
+  );
+}
+
 /** The fork items in the sidebar footer. */
 export function ForkSidebarItems() {
   const m = useMessages();
-  const state = useAtomValue(savedConnectionsAtom);
+  const state = useNoticeState();
   return (
     <>
       <ForkSidebarPinsItem />
-      {state === "ready" ? null : (
+      {state === null ? null : (
         <SidebarMenuItem className="shrink-0">
           <Popover>
             <PopoverTrigger
@@ -87,10 +112,10 @@ export function ForkSidebarItems() {
 export function ForkConnectionNotices() {
   const gt = useGT();
   const m = useMessages();
-  const state = useAtomValue(savedConnectionsAtom);
+  const state = useNoticeState();
   return (
     <>
-      {state === "ready" ? null : (
+      {state === null ? null : (
         <SettingsSection title={gt`Saved connections`}>
           <SettingsRow
             title={m(NOTICES[state].title)}

@@ -14,13 +14,25 @@ import type { makeCatalogStore } from "./storage";
 
 type CatalogStore = Effect.Success<ReturnType<typeof makeCatalogStore>>;
 
-/** Of the Mac keychain: it has not answered, it refused, or it answered after the app opened. */
-export type SavedConnectionsState = "ready" | "waiting" | "unavailable" | "loaded";
+/**
+ * `loading`: the first read runs. Then of the Mac keychain: it has not answered, it refused, or it
+ * answered after the app opened. Only `ready` says that the list is complete.
+ */
+export type SavedConnectionsState = "ready" | "loading" | "waiting" | "unavailable" | "loaded";
 
-export const savedConnectionsAtom = Atom.make<SavedConnectionsState>("ready").pipe(
-  Atom.keepAlive,
-  Atom.withLabel("fork-saved-connections"),
-);
+/** Only the desktop app on a Mac reads the list from a keychain that can ask a person. */
+const readsMacKeychain = () =>
+  typeof window !== "undefined" &&
+  window.desktopBridge !== undefined &&
+  isMacPlatform(navigator.platform);
+
+export const savedConnectionsAtom = Atom.make<SavedConnectionsState>(
+  readsMacKeychain() ? "loading" : "ready",
+).pipe(Atom.keepAlive, Atom.withLabel("fork-saved-connections"));
+
+/** The catalog, which is not ready while machines are missing that are only late. */
+export const completeCatalog = <C extends { readonly isReady: boolean }>(catalog: C): C =>
+  appAtomRegistry.get(savedConnectionsAtom) === "ready" ? catalog : { ...catalog, isReady: false };
 
 /** Why the list of saved connections is unknown, for the message resolver, or null. */
 export const savedConnectionsProblem = (): string | null =>
@@ -75,8 +87,5 @@ export const openCatalogWithin = Effect.fn("web.fork.savedConnections.open")(fun
   } satisfies CatalogStore;
 });
 
-/** Only the desktop app on a Mac reads the list from a keychain that can ask a person. */
 export const openCatalog = (store: CatalogStore) =>
-  window.desktopBridge !== undefined && isMacPlatform(navigator.platform)
-    ? openCatalogWithin(store)
-    : Effect.succeed(store);
+  readsMacKeychain() ? openCatalogWithin(store) : Effect.succeed(store);

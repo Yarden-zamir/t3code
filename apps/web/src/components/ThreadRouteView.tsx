@@ -14,6 +14,7 @@ import { useEffect, useState, lazy, Suspense } from "react";
 import { isTerminalThread } from "@t3tools/contracts/forkTerminalThreads";
 
 import ChatView from "./ChatView";
+import { LateMachineNotice } from "./ForkSavedConnections";
 import { PoppedOutThreadState } from "./ThreadPopoutHost";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";
 import { BackgroundThreadContext, HiddenThreadContext } from "./chat/backgroundThread";
@@ -38,11 +39,9 @@ import {
 } from "../threadRoutes";
 import { leaveMissingRoute, useSettleNavigationTraverse } from "../forkNavigationHistory";
 
-const ForkTerminalThreadScreen = lazy(() =>
-  import("./ForkTerminalThreadScreen").then((module) => ({
-    default: module.ForkTerminalThreadScreen,
-  })),
-);
+const ForkTerminalThreadScreen = lazy(async () => ({
+  default: (await import("./ForkTerminalThreadScreen")).ForkTerminalThreadScreen,
+}));
 
 /**
  * Keeps the family of an open thread the shell leaves out (an older settled thread) in the shell
@@ -269,11 +268,10 @@ export function ThreadRouteView({
       );
     }
   } else if (renderState === "unreachable" || (offShellBlocked && environmentUnreachable)) {
-    view = <UnreachableEnvironmentState />;
+    view = <LateMachineNotice fallback={<UnreachableEnvironmentState />} />;
   } else if (hiddenByTagFilter) {
     redirect = <Navigate to="/" replace />;
   } else if (serverThreadShell !== null && isTerminalThread(serverThreadShell)) {
-    // Fork: a terminal thread has its own screen and never mounts ChatView.
     if (renderState === "ready" || renderState === "loading") {
       view = (
         <Suspense fallback={null}>

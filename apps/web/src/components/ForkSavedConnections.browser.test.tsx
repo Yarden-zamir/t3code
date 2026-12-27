@@ -6,7 +6,7 @@ import { page } from "vite-plus/test/browser";
 
 import { render } from "../../test/render";
 import { savedConnectionsAtom } from "../connection/forkSavedConnections";
-import { ForkSidebarItems } from "./ForkSavedConnections";
+import { ForkSidebarItems, LateMachineNotice } from "./ForkSavedConnections";
 import { SidebarMenu, SidebarProvider } from "./ui/sidebar";
 
 /** A desktop shell that counts the tries. */
@@ -24,6 +24,20 @@ function installBridge() {
 }
 
 describe("ForkSidebarItems", () => {
+  it("explains a thread of a machine that is only late", async () => {
+    const registry = AtomRegistry.make();
+    registry.set(savedConnectionsAtom, "loading");
+    await using _screen = await render(
+      <RegistryContext.Provider value={registry}>
+        <LateMachineNotice fallback="Thread unavailable" />
+      </RegistryContext.Provider>,
+    );
+    await expect.element(page.getByText("Thread unavailable")).toBeVisible();
+    registry.set(savedConnectionsAtom, "loaded");
+    await expect.element(page.getByRole("button", { name: "Reload" })).toBeVisible();
+    await expect.element(page.getByText("Thread unavailable")).not.toBeInTheDocument();
+  });
+
   it("says that the connections wait, and offers another try only after Deny", async () => {
     const registry = AtomRegistry.make();
     registry.set(savedConnectionsAtom, "waiting");

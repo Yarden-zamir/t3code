@@ -15,6 +15,7 @@ import {
   resolveSidebarProjectScopeKeys,
   type SidebarProjectSnapshot,
 } from "../../sidebarProjectGrouping";
+import { savedConnectionsProblem } from "../../connection/forkSavedConnections";
 import { useDelegatedUnderParent } from "../../state/entities";
 import { useThreadSelectionStore } from "../../threadSelectionStore";
 import type { SidebarThreadSummary } from "../../types";
@@ -89,7 +90,8 @@ export function useSidebarFilters<Group extends SidebarProjectSnapshot>(input: {
       ),
       keys: sidebarProjectScopeKeys,
       settings: projectGroupingSettings,
-      canClearMissingScope: true,
+      // A project of a machine that is only late is not gone.
+      canClearMissingScope: savedConnectionsProblem() === null,
     });
     if (shownKeys.length !== sidebarProjectScopeKeys.length) setSidebarProjectScopeKeys(shownKeys);
   };

@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
+import { vi } from "vite-plus/test";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import * as ForkSavedConnections from "./forkSavedConnections";
@@ -47,6 +48,21 @@ const pairs = Effect.fn("test.pairs")(function* () {
 });
 
 describe("ForkSavedConnections", () => {
+  it.effect("refuses a pairing before the first read of the list is done", () =>
+    Effect.gen(function* () {
+      vi.stubGlobal("window", { desktopBridge: {} });
+      vi.stubGlobal("navigator", { platform: "MacIntel" });
+      vi.resetModules();
+      yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllGlobals()));
+      const fresh = yield* Effect.promise(() => import("./forkSavedConnections"));
+      let exchanged = false;
+      yield* fresh.whenListed(Effect.sync(() => (exchanged = true))).pipe(Effect.exit);
+      expect(exchanged).toBe(false);
+      expect(fresh.savedConnectionsProblem()).not.toBeNull();
+      expect(fresh.completeCatalog({ isReady: true }).isReady).toBe(false);
+    }),
+  );
+
   it.effect("gives the stored list when the keychain does not ask", () =>
     Effect.gen(function* () {
       const { answer, opening } = yield* open();
