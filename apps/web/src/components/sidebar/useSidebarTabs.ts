@@ -42,7 +42,7 @@ import { useUiStateStore } from "../../uiStateStore";
 import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
 import { toastManager } from "../ui/toast";
 import { filterSidebarThreads, type SidebarFilter } from "../filters/sidebarFilters.logic";
-import { useSidebarTabStore } from "./sidebarTabStore";
+import { readHeldThread, useSidebarTabStore, writeHeldThread } from "./sidebarTabStore";
 import {
   createSidebarTab,
   DEFAULT_SIDEBAR_TAB_ID,
@@ -256,10 +256,9 @@ export function useSidebarTabs(input: {
   const openThread = routeThreadKey === null ? undefined : ruleThreadByKey.get(routeThreadKey);
   const openThreadTabId =
     routeThreadKey === null ? null : (ruleTabIdByThreadKey.get(routeThreadKey) ?? null);
-  const [storedHold, setHold] = useState<HeldThread | null>(null);
-  const held = holdOpenThread(storedHold, {
-    // Before the tabs load, every thread resolves to the default tab.
-    threadKey: enabled && ready ? routeThreadKey : null,
+  const [storedHold, setHold] = useState<HeldThread | null>(readHeldThread);
+  const nextHold = holdOpenThread(storedHold, {
+    threadKey: routeThreadKey,
     tabsKey: routeThreadKey === null ? "" : heldTabsKey(settings, routeThreadKey),
     tabId,
     isView: sidebarTabIsView(compiled, tabId),
@@ -271,7 +270,11 @@ export function useSidebarTabs(input: {
       openThreadTabId !== null &&
       rulesShowThread(tabId, routeThreadKey, openThread, openThreadTabId),
   });
+  // Before the tabs load, every thread resolves to the default tab.
+  const held = enabled && ready ? nextHold : storedHold;
   if (held !== storedHold) setHold(held);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the held row in localStorage for a reload
+  useEffect(() => writeHeldThread(held), [held]);
   const tabIdByThreadKey =
     held?.isHome === true
       ? new Map(ruleTabIdByThreadKey).set(held.threadKey, held.tabId)
@@ -315,6 +318,8 @@ export function useSidebarTabs(input: {
   // It waits for the tabs: before they load, every thread resolves to the default tab.
   const followedRouteKeyRef = useRef<string | null>(null);
   useEffect(() => {
+    // A draft or another page is open, so the next thread is opened anew, also the same one.
+    if (routeThreadKey === null) followedRouteKeyRef.current = null;
     if (!enabled || !ready || routeThreadKey === null) return;
     if (followedRouteKeyRef.current === routeThreadKey) return;
     const thread = threads.find((candidate) => sidebarTabThreadKey(candidate) === routeThreadKey);

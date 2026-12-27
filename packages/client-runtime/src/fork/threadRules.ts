@@ -108,12 +108,17 @@ export function isThreadUnread(
   );
 }
 
-/** `threadRuleStatus` with the terminal of the thread, as the row of the thread shows it. */
-export const threadRuleRowStatus = (thread: ThreadRuleThread) =>
-  terminalThreadRowStatus(
-    threadRuleStatus(thread),
-    terminalThreadStatusLabel(thread.terminal, thread.lastVisitedAt),
-  );
+/**
+ * `threadRuleStatus` with the terminal of the thread, as the row of the thread shows it. Like on
+ * the row, a failed run that the user has seen gives way to newer news of the terminal.
+ */
+export function threadRuleRowStatus(thread: ThreadRuleThread) {
+  const status = threadRuleStatus(thread);
+  const label = terminalThreadStatusLabel(thread.terminal, thread.lastVisitedAt);
+  const isSeenFailure =
+    status === "failed" && thread.latestRun?.status === "failed" && !hasUnseenRunFailure(thread);
+  return terminalThreadRowStatus(label !== null && isSeenFailure ? "ready" : status, label);
+}
 
 /**
  * Whether the thread has one of the statuses. The extra ones come beside the main status and never

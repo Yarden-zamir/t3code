@@ -4,9 +4,10 @@
  */
 import { create } from "zustand";
 
-import { DEFAULT_SIDEBAR_TAB_ID } from "./sidebarTabs.logic";
+import { DEFAULT_SIDEBAR_TAB_ID, type HeldThread } from "./sidebarTabs.logic";
 
 const STORAGE_KEY = "t3code:sidebar-tab:v1";
+const HELD_STORAGE_KEY = "t3code:sidebar-tab-held:v1";
 
 function readTabId(): string {
   if (typeof window === "undefined") return DEFAULT_SIDEBAR_TAB_ID;
@@ -29,3 +30,25 @@ export const useSidebarTabStore = create<SidebarTabStoreState>((set) => ({
     set({ tabId, selectedForThreadKey: selectedForThreadKey ?? null });
   },
 }));
+
+/** The row that the tab kept before a reload, so a thread that was read there stays in view. */
+export function readHeldThread(): HeldThread | null {
+  try {
+    const { threadKey, tabsKey, tabId, isHome } = JSON.parse(
+      window.localStorage.getItem(HELD_STORAGE_KEY) ?? "null",
+    );
+    return typeof threadKey === "string" && typeof tabsKey === "string" && typeof tabId === "string"
+      ? { threadKey, tabsKey, tabId, phase: "held", isHome: isHome === true }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeHeldThread(held: HeldThread | null): void {
+  if (held?.phase === "held") {
+    window.localStorage.setItem(HELD_STORAGE_KEY, JSON.stringify(held));
+  } else {
+    window.localStorage.removeItem(HELD_STORAGE_KEY);
+  }
+}

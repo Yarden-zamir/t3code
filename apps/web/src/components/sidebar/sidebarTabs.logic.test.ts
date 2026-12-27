@@ -157,6 +157,22 @@ describe("sidebar tab resolution", () => {
       resolveSidebarTabStatus([{ thread, isWoke: false }]),
     );
     expect(badges).toEqual(["input", "failed", "done"]);
+    // The user saw the message run fail, and the bell rang after that.
+    const afterFailure = {
+      ...terminal("bell", 0),
+      latestRun: {
+        runId: RunId.make("run-1"),
+        status: "failed" as const,
+        requestedAt: null,
+        startedAt: null,
+        completedAt: "2026-12-27T09:00:00.000Z",
+        assistantMessageId: null,
+      },
+      runtime: { status: "failed" } as unknown as NonNullable<typeof other.runtime>,
+    };
+    const onInput = { field: "status", operator: "is", values: ["input"] } as const;
+    expect(threadRuleMatches(onInput, afterFailure, context, "default")).toBe(true);
+    expect(resolveSidebarTabStatus([{ thread: afterFailure, isWoke: false }])).toBe("input");
   });
 
   it("matches the visit of this client on a server that keeps none", () => {
