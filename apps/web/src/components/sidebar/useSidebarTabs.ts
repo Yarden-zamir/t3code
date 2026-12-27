@@ -40,8 +40,6 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { SidebarThreadSummary } from "../../types";
 import { useUiStateStore } from "../../uiStateStore";
 import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
-import { hasUnseenCompletion } from "@t3tools/client-runtime/state/thread-status";
-import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { toastManager } from "../ui/toast";
 import { filterSidebarThreads, type SidebarFilter } from "../filters/sidebarFilters.logic";
 import { useSidebarTabStore } from "./sidebarTabStore";
@@ -52,7 +50,9 @@ import {
   updateSidebarDefaultTab,
   deleteSidebarTab,
   compileSidebarTabs,
+  endHold,
   type HeldThread,
+  heldTabsKey,
   holdOpenThread,
   moveSidebarTab,
   moveSidebarThreads,
@@ -61,6 +61,7 @@ import {
   resolveSidebarThreadTabId,
   sidebarTabRuleOptions,
   SIDEBAR_TAB_ATTENTION_STATUSES,
+  sidebarTabIsView,
   sidebarTabShowsThread,
   sidebarTabThreadKey,
   updateSidebarTab,
@@ -110,22 +111,19 @@ function buildSidebarTabItems(input: {
 }): readonly SidebarTabItem[] {
   const { threads, localLastVisitedAt, settings, compiled, showsThread, singleThreadOpens } = input;
   const now = new Date().toISOString();
-  const states = threads.map((thread, index) => {
-    const lastVisitedAt = resolveThreadLastVisitedAt(
-      thread.lastVisitedAt,
-      localLastVisitedAt[index],
-    );
+  const states = threads.map((shell, index) => {
+    const thread = withLocalVisit(shell, localLastVisitedAt[index]);
+    const { lastVisitedAt } = thread;
     const wokeAt = forkThreadWokeAt(thread, { now });
     const settled = thread.settledOverride === "settled";
     return {
       thread,
       settled,
       asleep: settled || forkEffectiveSnoozed(thread, { now }),
-      isUnread: hasUnseenCompletion({ ...thread, lastVisitedAt }),
       isWoke:
         wokeAt !== null &&
         !settled &&
-        (lastVisitedAt === undefined || Date.parse(lastVisitedAt) < Date.parse(wokeAt)),
+        (lastVisitedAt == null || Date.parse(lastVisitedAt) < Date.parse(wokeAt)),
     };
   });
   const describe = (
@@ -196,6 +194,7 @@ export function useSidebarTabs(input: {
   const singleThreadOpens = useClientSettings((s) => s.sidebarTabSingleThreadOpens);
   const settings = enabled ? savedSettings : EMPTY_SETTINGS;
   const storedTabId = useSidebarTabStore((s) => s.tabId);
+  const selectedForThreadKey = useSidebarTabStore((s) => s.selectedForThreadKey);
   const setTabId = useSidebarTabStore((s) => s.setTabId);
   const tabId =
     enabled && settings.tabs.some((tab) => tab.id === storedTabId)
@@ -257,12 +256,14 @@ export function useSidebarTabs(input: {
   const openThread = routeThreadKey === null ? undefined : ruleThreadByKey.get(routeThreadKey);
   const openThreadTabId =
     routeThreadKey === null ? null : (ruleTabIdByThreadKey.get(routeThreadKey) ?? null);
-  const settingsKey = JSON.stringify(settings);
   const [storedHold, setHold] = useState<HeldThread | null>(null);
   const held = holdOpenThread(storedHold, {
-    threadKey: routeThreadKey,
+    // Before the tabs load, every thread resolves to the default tab.
+    threadKey: enabled && ready ? routeThreadKey : null,
+    tabsKey: routeThreadKey === null ? "" : heldTabsKey(settings, routeThreadKey),
     tabId,
-    settingsKey,
+    isView: sidebarTabIsView(compiled, tabId),
+    autoSelected: routeThreadKey !== null && selectedForThreadKey === routeThreadKey,
     threadTabId: openThreadTabId,
     shown:
       routeThreadKey !== null &&
@@ -279,7 +280,7 @@ export function useSidebarTabs(input: {
   const showsThread = (tab: string, thread: SidebarThreadSummary) => {
     const key = sidebarTabThreadKey(thread);
     return (
-      (held?.shows === true && held.threadKey === key && held.tabId === tab) ||
+      (held?.phase === "held" && held.threadKey === key && held.tabId === tab) ||
       rulesShowThread(tab, key, thread, tabIdByThreadKey.get(key) ?? DEFAULT_SIDEBAR_TAB_ID)
     );
   };
@@ -323,7 +324,7 @@ export function useSidebarTabs(input: {
     const threadTabId = tabIdByThreadKey.get(routeThreadKey) ?? DEFAULT_SIDEBAR_TAB_ID;
     // A single-thread tab stands for its thread, so it is visible without a switch.
     if (tabs.some((tab) => tab.id === threadTabId && tab.singleThread !== null)) return;
-    setTabId(threadTabId);
+    setTabId(threadTabId, routeThreadKey);
   }, [
     enabled,
     tabIdByThreadKey,
@@ -437,6 +438,7 @@ export function useSidebarTabs(input: {
       if (target === null) return false;
       // A drop on the "more" button itself moves nothing: the open menu holds the targets.
       if (target === SIDEBAR_TAB_DROP_MORE) return true;
+      if (held !== null && threadKeys.includes(held.threadKey)) setHold(endHold(held));
       if (target === SIDEBAR_TAB_DROP_NEW) createTab(threadKeys);
       else
         update((current) =>

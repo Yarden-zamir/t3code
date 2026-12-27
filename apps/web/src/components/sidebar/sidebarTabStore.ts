@@ -16,13 +16,16 @@ function readTabId(): string {
 
 interface SidebarTabStoreState {
   readonly tabId: string;
-  readonly setTabId: (tabId: string) => void;
+  /** The thread that the tab was selected for by itself, or null after a pick by the user. */
+  readonly selectedForThreadKey: string | null;
+  readonly setTabId: (tabId: string, selectedForThreadKey?: string) => void;
 }
 
 export const useSidebarTabStore = create<SidebarTabStoreState>((set) => ({
   tabId: readTabId(),
-  setTabId: (tabId) => {
+  selectedForThreadKey: null,
+  setTabId: (tabId, selectedForThreadKey) => {
     if (typeof window !== "undefined") window.localStorage.setItem(STORAGE_KEY, tabId);
-    set({ tabId });
+    set({ tabId, selectedForThreadKey: selectedForThreadKey ?? null });
   },
 }));

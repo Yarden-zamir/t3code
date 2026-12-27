@@ -108,16 +108,20 @@ export function isThreadUnread(
   );
 }
 
+/** `threadRuleStatus` with the terminal of the thread, as the row of the thread shows it. */
+export const threadRuleRowStatus = (thread: ThreadRuleThread) =>
+  terminalThreadRowStatus(
+    threadRuleStatus(thread),
+    terminalThreadStatusLabel(thread.terminal, thread.lastVisitedAt),
+  );
+
 /**
  * Whether the thread has one of the statuses. The extra ones come beside the main status and never
  * in its place, so a rule on "Ready" keeps matching a finished thread that is also "Done". They
  * cost date parsing, so only a rule that names one works it out.
  */
 function hasStatus(thread: ThreadRuleThread, values: ThreadRule["values"]): boolean {
-  const main = terminalThreadRowStatus(
-    threadRuleStatus(thread),
-    terminalThreadStatusLabel(thread.terminal, thread.lastVisitedAt),
-  );
+  const main = threadRuleRowStatus(thread);
   return values.some((value) => {
     switch (value) {
       case "action":

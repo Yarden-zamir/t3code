@@ -8,8 +8,9 @@ import type { SidebarTab, SidebarTabs } from "@t3tools/contracts/sidebarTabs";
 import { isKnownThreadRule, type ThreadRule } from "@t3tools/contracts/sidebarTabs";
 
 import {
+  isThreadUnread,
   threadRuleMatches,
-  threadRuleStatus,
+  threadRuleRowStatus,
   type ThreadRuleContext,
   type ThreadRuleOption,
   type ThreadRuleStatus,
@@ -139,56 +140,70 @@ export function sidebarTabShowsThread(input: {
   return matchesEveryRule(tab, input.thread, input.context, input.threadTabId);
 }
 
-/** The open thread in the selected tab. See `holdOpenThread`. */
+/** The row of the open thread in the tab that it was opened in. See `holdOpenThread`. */
 export interface HeldThread {
   readonly threadKey: string;
+  /** What decides the tab of this thread. A change ends the hold, so its result shows at once. */
+  readonly tabsKey: string;
+  /** The selected tab. While it is `held`, the tab keeps the row. */
   readonly tabId: string;
-  /** The tabs at that time. An edit or a drag ends the hold, so its result shows at once. */
-  readonly settingsKey: string;
-  /** The tab that the rules gave the thread when it was opened or the tab was selected. */
-  readonly startTabId: string;
-  /** The selected tab showed the thread since then, so it keeps the row. */
-  readonly shows: boolean;
-  /** The selected tab holds the thread, and is not only a view of it. */
+  /** `waiting`: opened from outside its tab, and the automatic switch to it is still to come. */
+  readonly phase: "waiting" | "held" | "ended";
+  /** The tab holds the thread, and is not only a view of it. */
   readonly isHome: boolean;
 }
 
+/** Whether a tab only shows threads: a tab with a `tab` rule, or the first tab with every thread. */
+export const sidebarTabIsView = (compiled: CompiledSidebarTabs, tabId: string) =>
+  tabId === DEFAULT_SIDEBAR_TAB_ID
+    ? compiled.defaultShowsAll
+    : compiled.byId.get(tabId)?.isView === true;
+
+export const heldTabsKey = (settings: SidebarTabs, threadKey: string) =>
+  JSON.stringify([settings.tabs, settings.defaultTab, settings.assignments[threadKey]]);
+
 /**
- * Keeps the open thread in the tab that showed it. Reading or answering a thread changes its
- * status, and without this the row would leave under the user and the next key would lose its
- * place. It ends when the user opens another thread, switches the tab or changes the tabs.
+ * Keeps the open thread in the tab that it was opened in. Reading or answering a thread changes
+ * its status, and without this the row would leave under the user and the next key would lose its
+ * place. Opening a thread starts the hold. Another tab, a drop of the thread (`endHold`) or a
+ * change of the tabs ends it until the thread is opened again.
  */
 export function holdOpenThread(
   held: HeldThread | null,
   now: {
     readonly threadKey: string | null;
+    readonly tabsKey: string;
     readonly tabId: string;
-    readonly settingsKey: string;
+    /** The selected tab also shows threads of other tabs, so it must not take the thread. */
+    readonly isView: boolean;
+    /** The tab was selected for the open thread, and not by the user. */
+    readonly autoSelected: boolean;
     /** The tab that the rules give the open thread, or null while the thread is not listed. */
     readonly threadTabId: string | null;
     /** Whether the rules show the open thread in the selected tab. */
     readonly shown: boolean;
   },
 ): HeldThread | null {
-  const { threadKey, tabId, settingsKey, threadTabId } = now;
-  const previous =
-    held !== null && held.threadKey === threadKey && held.settingsKey === settingsKey ? held : null;
-  const same = previous?.tabId === tabId ? previous : null;
-  if (threadKey === null || threadTabId === null) return same;
-  // Opening a thread from a link selects its tab, and the visit can land before that.
-  const followed = same === null && previous?.shows === false && previous.startTabId === tabId;
-  const shows = now.shown || followed || same?.shows === true;
-  const isHome = shows && (threadTabId === tabId || followed || same?.isHome === true);
-  if (same !== null && same.shows === shows && same.isHome === isHome) return same;
-  return {
-    threadKey,
-    tabId,
-    settingsKey,
-    startTabId: same?.startTabId ?? threadTabId,
-    shows,
-    isHome,
-  };
+  const { threadKey, tabsKey, tabId, threadTabId } = now;
+  if (threadKey === null) return null;
+  if (held?.threadKey !== threadKey) {
+    if (threadTabId === null) return null;
+    const phase = now.shown ? "held" : "waiting";
+    const isHome = now.shown && !now.isView && threadTabId === tabId;
+    return { threadKey, tabsKey, tabId, phase, isHome };
+  }
+  if (held.phase === "ended" || (held.tabId === tabId && held.tabsKey === tabsKey)) return held;
+  // The visit can land before the automatic switch, so the rules may not show the thread any more.
+  return held.phase === "waiting" && now.autoSelected && held.tabsKey === tabsKey
+    ? { ...held, tabId, phase: "held", isHome: true }
+    : endHold(held);
 }
+
+export const endHold = (held: HeldThread): HeldThread => ({
+  ...held,
+  phase: "ended",
+  isHome: false,
+});
 
 /**
  * Assigns threads to a tab, by drag or by "Assign to tab". A thread that the tab already holds does not change. An
@@ -316,15 +331,14 @@ function sidebarTabTopStatus(state: {
 export function resolveSidebarTabStatus(
   states: ReadonlyArray<{
     readonly thread: ThreadRuleThread;
-    readonly isUnread: boolean;
     readonly isWoke: boolean;
   }>,
 ): SidebarTabStatusKind | null {
   let best: SidebarTabStatusKind | null = null;
   for (const state of states) {
     const kind = sidebarTabTopStatus({
-      status: threadRuleStatus(state.thread),
-      isUnread: state.isUnread,
+      status: threadRuleRowStatus(state.thread),
+      isUnread: isThreadUnread(state.thread),
       isWoke: state.isWoke,
     });
     if (kind === null) continue;

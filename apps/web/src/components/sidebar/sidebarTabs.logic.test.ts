@@ -6,12 +6,15 @@ import { makeThreadFixture } from "../../test-fixtures";
 import {
   compileSidebarTabs,
   DEFAULT_SIDEBAR_TAB_ID,
+  endHold,
   fitSidebarTabItems,
   type HeldThread,
   holdOpenThread,
   moveSidebarThreads,
   pruneSidebarTabAssignments,
   resolveSidebarThreadTabId,
+  resolveSidebarTabStatus,
+  sidebarTabIsView,
   sidebarTabShowsThread,
   sidebarTabThreadKey,
   withLocalVisit,
@@ -150,6 +153,10 @@ describe("sidebar tab resolution", () => {
       expect(threadRuleMatches(rule, thread, context, "default")).toBe(true);
       expect(isSidebarThreadUnread(thread)).toBe(true);
     }
+    const badges = [terminal("bell", 0), terminal("exit", 1), terminal("exit", 0)].map((thread) =>
+      resolveSidebarTabStatus([{ thread, isWoke: false }]),
+    );
+    expect(badges).toEqual(["input", "failed", "done"]);
   });
 
   it("matches the visit of this client on a server that keeps none", () => {
@@ -187,33 +194,54 @@ describe("sidebar tab resolution", () => {
 });
 
 describe("holdOpenThread", () => {
-  const unread = { threadKey: "b", tabId: "unread", settingsKey: "1" };
-  const seen = { ...unread, threadTabId: "default", shown: false };
-  const opened = holdOpenThread(null, { ...unread, threadTabId: "unread", shown: true });
-
-  it("keeps the row while the thread is open, and ends with the thread, the tab or an edit", () => {
-    expect(opened).toMatchObject({ shows: true, isHome: true });
-    expect(holdOpenThread(opened, seen)).toBe(opened);
-    expect(holdOpenThread(opened, { ...seen, threadKey: "c" })?.shows).toBe(false);
-    expect(holdOpenThread(opened, { ...seen, settingsKey: "2" })?.shows).toBe(false);
-    const away = holdOpenThread(opened, { ...seen, tabId: "other" });
-    expect(away?.shows).toBe(false);
-    expect(holdOpenThread(away, seen)?.shows).toBe(false);
+  // The thread "b" is unread, and the rules move it to "default" as soon as it is read.
+  const inUnread = {
+    threadKey: "b",
+    tabsKey: "1",
+    tabId: "unread",
+    isView: false,
+    autoSelected: false,
+    threadTabId: "unread",
+    shown: true,
+  };
+  const read = { threadTabId: "default", shown: false };
+  const inDefault = { tabId: "default", shown: false };
+  type Now = Parameters<typeof holdOpenThread>[1];
+  it.each<[string, ReadonlyArray<Partial<Now> | "drop">, boolean]>([
+    ["reading it keeps the row", [{}, read], true],
+    ["another thread ends it", [{}, { ...read, threadKey: "c" }], false],
+    ["a change of the tabs ends it", [{}, { ...read, tabsKey: "2" }], false],
+    ["a drop ends it, also when no setting changes", [{}, "drop", read], false],
+    [
+      "coming back by hand does not bring it back",
+      [{}, { tabId: "other", threadTabId: "unread", shown: false }, read],
+      false,
+    ],
+    ["a link holds it in its tab", [inDefault, { ...read, autoSelected: true }], true],
+    ["a pick by hand after a link does not", [inDefault, read], false],
+    [
+      "an edit in the tab of a link ends it",
+      [inDefault, { ...read, autoSelected: true }, { ...read, autoSelected: true, tabsKey: "2" }],
+      false,
+    ],
+  ])("%s", (_, steps, holds) => {
+    let held: HeldThread | null = null;
+    for (const step of steps) {
+      held = step === "drop" ? endHold(held!) : holdOpenThread(held, { ...inUnread, ...step });
+    }
+    expect(held?.phase === "held").toBe(holds);
   });
 
-  it("keeps a thread that joins the selected tab while it is open", () => {
-    const asked = holdOpenThread(holdOpenThread(null, seen), { ...seen, shown: true });
-    expect(holdOpenThread(asked, seen)).toMatchObject({ shows: true, isHome: false });
-  });
-
-  it("shows a linked thread in its tab when the visit lands before the switch", () => {
-    const linked: HeldThread | null = holdOpenThread(null, {
-      ...unread,
-      tabId: "default",
-      threadTabId: "unread",
-      shown: false,
-    });
-    expect(holdOpenThread(linked, seen)).toMatchObject({ shows: true, isHome: true });
+  it("does not take the thread from its tab when the selected tab shows every thread", () => {
+    const everything = compileSidebarTabs({ ...settings([]), defaultTab: { show: "all" } });
+    const isView = sidebarTabIsView(everything, DEFAULT_SIDEBAR_TAB_ID);
+    const home = {
+      ...inUnread,
+      tabId: DEFAULT_SIDEBAR_TAB_ID,
+      threadTabId: DEFAULT_SIDEBAR_TAB_ID,
+    };
+    expect(holdOpenThread(null, { ...home, isView })?.isHome).toBe(false);
+    expect(holdOpenThread(null, home)?.isHome).toBe(true);
   });
 });
 
