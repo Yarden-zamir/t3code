@@ -50,12 +50,6 @@ const APP_WIDE_TESTS = {
   ],
 };
 
-interface WorkspacePackage {
-  readonly dir: string;
-  readonly name: string;
-  readonly scripts: Readonly<Record<string, string>>;
-}
-
 type Step =
   | { readonly name: string; readonly skipped: string }
   | { readonly name: string; readonly detail: string; readonly command: ReadonlyArray<string> };
@@ -101,29 +95,6 @@ const changed = [
 ]
   .filter((file) => NodeFS.existsSync(file))
   .sort();
-
-/** The workspace package folders, from the `packages:` list of pnpm-workspace.yaml. */
-function workspacePackages(): ReadonlyArray<WorkspacePackage> {
-  const workspaceLines = NodeFS.readFileSync("pnpm-workspace.yaml", "utf8").split("\n");
-  const start = workspaceLines.indexOf("packages:") + 1;
-  const end = workspaceLines.findIndex((line, index) => index >= start && !line.startsWith("  - "));
-  const globs = workspaceLines.slice(start, end).map((line) => `${line.slice(4)}/package.json`);
-  return NodeFS.globSync(globs).map((manifest) => {
-    const json = JSON.parse(NodeFS.readFileSync(manifest, "utf8")) as {
-      readonly name: string;
-      readonly scripts?: Record<string, string>;
-    };
-    return { dir: NodePath.dirname(manifest), name: json.name, scripts: json.scripts ?? {} };
-  });
-}
-
-const packages = workspacePackages();
-
-function packageOf(file: string): WorkspacePackage | undefined {
-  return packages
-    .filter((candidate) => file.startsWith(`${candidate.dir}/`))
-    .toSorted((left, right) => right.dir.length - left.dir.length)[0];
-}
 
 function isDocFile(file: string): boolean {
   return file.startsWith("docs/") || file.endsWith(".md");
@@ -181,23 +152,28 @@ function testSteps(): ReadonlyArray<Step> {
       skipped: `${plural(browserTests.length, "file")}, no Playwright Chromium. Run \`node apps/web/node_modules/playwright/cli.js install --only-shell chromium\``,
     });
   }
-  const testsByPackage = Map.groupBy(tests, (test) => packageOf(test));
-  for (const [workspace, files] of testsByPackage) {
-    if (workspace === undefined || workspace.scripts.test === undefined) {
-      steps.push({ name: "test", skipped: `no package test script for ${files.join(", ")}` });
-      continue;
-    }
+  // CI runs the tests of `.github/scripts` with `node --test`; Vitest passes a failing one.
+  const requested = [...tests].filter((test) => !test.startsWith(".github/scripts/"));
+  if (requested.length === 0) return steps;
+  // Vitest passes when it leaves out a file, so ask first which ones its config takes. If the
+  // list itself fails, the run gets all files and reports the reason.
+  const list = NodeChildProcess.spawnSync("vp", ["test", "list", "--filesOnly", ...requested], {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+    timeout: 60_000,
+  });
+  const listed = new Set(lines(list.stdout ?? "").map((line) => line.replace(/^\[.*?\] /, "")));
+  const files = list.status === 0 ? requested.filter((test) => listed.has(test)) : requested;
+  const excluded = requested.filter((test) => !files.includes(test));
+  if (excluded.length > 0) {
+    steps.push({ name: "test", skipped: `the test config excludes ${excluded.join(", ")}` });
+  }
+  if (files.length > 0) {
+    // From the root, as in `check:changed`: many packages have no test script of their own.
     steps.push({
-      name: `test ${workspace.name}`,
-      detail: plural(files.length, "file"),
-      command: [
-        "vp",
-        "run",
-        "--filter",
-        workspace.name,
-        "test",
-        ...files.map((file) => NodePath.relative(workspace.dir, file)),
-      ],
+      name: "test",
+      detail: `${plural(files.length, "file")}${list.status === 0 ? "" : " requested. `vp test list` failed, so the config can have excluded some"}`,
+      command: ["vp", "test", "run", ...files],
     });
   }
   return steps;
