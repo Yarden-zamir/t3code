@@ -8,12 +8,29 @@ import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 
 import { useClosedViewStore } from "../../closedViewStore";
-import { rightPanelHostRef, useRightPanelStore, type ThreadSurface } from "../../rightPanelStore";
+import {
+  rightPanelHostRef,
+  type RightPanelSurface,
+  type ThreadSurface,
+  useRightPanelStore,
+} from "../../rightPanelStore";
 import { readThreadShell } from "../../state/entities";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { toastManager } from "../ui/toast";
+
+/** This chat when it is a side chat, else the side chat tab its right panel shows. */
+export function sideChatInView(
+  thread: { readonly lineage: { readonly sideChat?: boolean | undefined } } | undefined,
+  threadRef: ScopedThreadRef | null,
+  surface: RightPanelSurface | null,
+): ScopedThreadRef | null {
+  if (thread?.lineage.sideChat === true) return threadRef;
+  if (surface?.kind !== "thread" || threadRef === null) return null;
+  const ref = scopeThreadRef(threadRef.environmentId, surface.threadId);
+  return readThreadShell(ref)?.lineage.sideChat === true ? ref : null;
+}
 
 /**
  * Turns a side chat into a full thread, closes its tab in the parent's panel, and opens it.
