@@ -161,9 +161,11 @@ function testSteps(): ReadonlyArray<Step> {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
     timeout: 60_000,
+    killSignal: "SIGKILL",
   });
+  const hasList = !list.error && list.status === 0;
   const listed = new Set(lines(list.stdout ?? "").map((line) => line.replace(/^\[.*?\] /, "")));
-  const files = list.status === 0 ? requested.filter((test) => listed.has(test)) : requested;
+  const files = hasList ? requested.filter((test) => listed.has(test)) : requested;
   const excluded = requested.filter((test) => !files.includes(test));
   if (excluded.length > 0) {
     steps.push({ name: "test", skipped: `the test config excludes ${excluded.join(", ")}` });
@@ -172,7 +174,7 @@ function testSteps(): ReadonlyArray<Step> {
     // From the root, as in `check:changed`: many packages have no test script of their own.
     steps.push({
       name: "test",
-      detail: `${plural(files.length, "file")}${list.status === 0 ? "" : " requested. `vp test list` failed, so the config can have excluded some"}`,
+      detail: `${plural(files.length, "file")}${hasList ? "" : " requested. `vp test list` failed, so the config can have excluded some"}`,
       command: ["vp", "test", "run", ...files],
     });
   }
