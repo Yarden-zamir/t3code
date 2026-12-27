@@ -36,7 +36,6 @@ import * as ServerConfig from "../../config.ts";
 import * as EnvironmentTheme from "../../environmentTheme.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import {
-  SYNC_SETTING_KEY,
   withCurrentCommands,
   withSyncedKeybindings,
   writeSyncedKeybindings,
@@ -179,23 +178,6 @@ const make = Effect.gen(function* () {
         keys: [...failed],
       });
     }
-    // The switch of this machine decides, unless this change is the switch. Without a record, a
-    // file that already syncs can hold local changes, so it stays.
-    const syncedBefore = saved.keybindingSync;
-    const synced = changed.has(SYNC_SETTING_KEY) ? values[SYNC_SETTING_KEY] === true : syncedBefore;
-    const rulesChanged = recorded && changed.has(KEYBINDINGS_SETTING_KEY);
-    if (
-      Object.hasOwn(values, KEYBINDINGS_SETTING_KEY) &&
-      synced &&
-      (rulesChanged || !syncedBefore) &&
-      // Before the patch, so a sync that turns on does not report the old rules.
-      !(yield* writeSyncedKeybindings(
-        config.keybindingsConfigPath,
-        values[KEYBINDINGS_SETTING_KEY],
-      ))
-    ) {
-      failed.add(KEYBINDINGS_SETTING_KEY);
-    }
     if (Object.keys(patch).length > 0) {
       yield* decodePatch(patch).pipe(
         Effect.flatMap(settings.updateSettings),
@@ -206,6 +188,15 @@ const make = Effect.gen(function* () {
           });
         }),
       );
+    }
+    // The switch as it is now decides: a managed policy can refuse the one from kitshn. Without a
+    // record, a file that already syncs can hold local changes, so it stays.
+    const { keybindingSync: synced } = yield* settings.getSettings;
+    const rules = values[KEYBINDINGS_SETTING_KEY];
+    const rulesChanged = recorded && changed.has(KEYBINDINGS_SETTING_KEY);
+    if (rules !== undefined && synced && (rulesChanged || !saved.keybindingSync)) {
+      const written = yield* writeSyncedKeybindings(config.keybindingsConfigPath, rules);
+      if (!written) failed.add(KEYBINDINGS_SETTING_KEY);
     }
     // After the patch: `t3 theme set` merges into the settings file that the patch wrote.
     const failedThemes = yield* applyThemeSettings({

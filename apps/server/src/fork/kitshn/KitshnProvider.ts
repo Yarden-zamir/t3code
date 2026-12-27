@@ -64,6 +64,8 @@ const RETRY_IN_HOLD = Duration.millis(250);
 const REGISTER_SPACING_MS = 1000;
 const RETRY_FIRST = Duration.seconds(5);
 const RETRY_CAP = Duration.seconds(30);
+// The push of a new revision follows the answer of its write at once. The next write waits this long.
+const REVISION_LIMIT = Duration.seconds(10);
 // The card name follows the environment name; reading it this often is cheap, and kitshn gets the
 // card again only when it changed.
 const CARD_POLL = Duration.seconds(15);
@@ -181,6 +183,8 @@ const decodeCreatedCard = Schema.decodeUnknownOption(Schema.Struct({ cardId: Sch
 interface Stored<A> {
   readonly value: A;
   readonly rev: string | null;
+  /** T3 wrote `value`, and kitshn did not push its revision yet. */
+  readonly awaitsRev?: true;
 }
 
 /** The longest DNS label, less the `t3-` prefix of the site hostname. */
@@ -442,6 +446,19 @@ const make = Effect.gen(function* () {
     } as const;
   });
 
+  /** Stores `value` when kitshn still has `rev`. kitshn answers first and pushes the new revision after. */
+  const storeState = Effect.fnUntraced(function* <A>(
+    scope: KitshnConnection.StateScope,
+    stored: SubscriptionRef.SubscriptionRef<Stored<A> | null>,
+    value: A,
+    rev: string | null,
+  ) {
+    yield* kitshn.request({ type: "state-set", blob: value, expectedRev: rev, scope });
+    // The push can be here before the answer is read.
+    yield* SubscriptionRef.update(stored, (now) =>
+      (now?.rev ?? null) === rev ? { value, rev, awaitsRev: true as const } : now,
+    );
+  });
   /**
    * Writes one plugin state with `update`, from the last pushed state. With no push yet, the
    * write expects no stored state, so it never replaces a state that T3 did not read.
@@ -455,16 +472,20 @@ const make = Effect.gen(function* () {
     stateWrites.withPermit(
       Effect.gen(function* () {
         yield* kitshn.settled;
-        const current = yield* SubscriptionRef.get(stored);
-        const next = update(current?.value ?? empty);
-        yield* kitshn.request({
-          type: "state-set",
-          blob: next,
-          expectedRev: current?.rev ?? null,
-          scope,
-        });
-        // kitshn pushes the new revision; until then the next write knows the value.
-        yield* SubscriptionRef.set(stored, { value: next, rev: current?.rev ?? null });
+        const current = yield* SubscriptionRef.changes(stored).pipe(
+          Stream.filter((state) => state?.awaitsRev !== true),
+          Stream.runHead,
+          Effect.timeoutOption(REVISION_LIMIT),
+          Effect.map(Option.flatten),
+        );
+        if (Option.isNone(current)) {
+          return yield* new KitshnConnection.KitshnRequestError({
+            message:
+              "kitshn did not confirm the change before this one in time, so nothing changed. Try again.",
+          });
+        }
+        const { value, rev } = current.value ?? { value: empty, rev: null };
+        yield* storeState(scope, stored, update(value), rev);
       }),
     );
   const writePluginState = (update: (current: PluginState) => PluginState) =>
@@ -480,15 +501,17 @@ const make = Effect.gen(function* () {
 
   /**
    * kitshn says nothing about a state that nobody stored. So T3 stores an empty one, which kitshn
-   * refuses when there is one. In both cases kitshn then pushes the state of `scope`.
+   * refuses when there is one.
    */
-  const claimState = (scope: KitshnConnection.StateScope, blob: unknown) =>
+  const claimState = <A>(
+    scope: KitshnConnection.StateScope,
+    stored: SubscriptionRef.SubscriptionRef<Stored<A> | null>,
+    empty: A,
+  ) =>
     stateWrites
       .withPermit(
         Effect.suspend(() =>
-          pushedStates.has(scope)
-            ? Effect.void
-            : kitshn.request({ type: "state-set", blob, expectedRev: null, scope }),
+          pushedStates.has(scope) ? Effect.void : storeState(scope, stored, empty, null),
         ),
       )
       .pipe(
@@ -500,8 +523,8 @@ const make = Effect.gen(function* () {
   const settingsTick = Effect.all(
     [
       // On its own, so a slow answer never holds the card back.
-      claimState("machine", EMPTY_PLUGIN_STATE).pipe(
-        Effect.andThen(claimState("shared", EMPTY_SHARED_STATE)),
+      claimState("machine", pluginState, EMPTY_PLUGIN_STATE).pipe(
+        Effect.andThen(claimState("shared", sharedState, EMPTY_SHARED_STATE)),
         claims.withPermitsIfAvailable(1),
         Effect.forkScoped,
       ),
@@ -741,7 +764,7 @@ const make = Effect.gen(function* () {
             }))
       ).pipe(Effect.result);
       const note =
-        forAll && Object.hasOwn((yield* machinePart)[scope], key)
+        forAll && input.value.value !== undefined && Object.hasOwn((yield* machinePart)[scope], key)
           ? {
               note: `This machine keeps its own ${key}. To use the shared value here, clear it with ${SET_SETTING_OP}.`,
             }

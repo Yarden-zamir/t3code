@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
@@ -10,6 +11,9 @@ import * as Stream from "effect/Stream";
 import type { ServerSettingsError } from "@t3tools/contracts/settings";
 import * as ServerConfig from "../../config.ts";
 import * as EnvironmentTheme from "../../environmentTheme.ts";
+import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
+import * as SqlitePersistence from "../../persistence/Sqlite.ts";
+import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import * as KitshnGrants from "./KitshnGrants.ts";
 import { fixedKitshnGrants } from "./KitshnGrants.testkit.ts";
@@ -145,11 +149,10 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
   };
 });
 
-const machineLayer = () =>
-  Layer.mergeAll(
-    ServerSettings.layerTest(),
-    ServerConfig.layerTest(process.cwd(), { prefix: "kitshn-sync-" }),
-  ).pipe(Layer.provideMerge(NodeServices.layer));
+const configLayer = ServerConfig.layerTest(process.cwd(), { prefix: "kitshn-sync-" }).pipe(
+  Layer.provideMerge(NodeServices.layer),
+);
+const machineLayer = () => Layer.mergeAll(ServerSettings.layerTest(), configLayer);
 
 const FROM_KITSHN = ["diff.toggle", "kitshn"];
 const FIRST = both({}, SHARED);
@@ -263,6 +266,34 @@ describe("run", () => {
       yield* machine.live([both({}, { ...KITSHN, keybindingSync: false }), both({}, KITSHN)]);
       expect(yield* machine.commands()).toEqual(["diff.toggle"]);
     }).pipe(Effect.provide(machineLayer())),
+  );
+
+  it.effect("a switch that a managed policy refuses replaces no rules", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      yield* machine.edit("chat.new");
+      yield* machine.live([both({}, null), FIRST]);
+      expect((yield* machine.settings.getSettings).keybindingSync).toBe(false);
+      expect(yield* machine.commands()).toEqual(["chat.new"]);
+      yield* machine.live([FIRST]);
+      expect(yield* machine.commands()).toEqual(["chat.new"]);
+    }).pipe(
+      Effect.provide(
+        ServerSettings.layer.pipe(
+          Layer.provide(ServerSecretStore.layer),
+          Layer.provide(
+            ManagedPolicy.layerTest({
+              schemaVersion: 1,
+              organization: "Example Corp",
+              settings: { keybindingSync: { value: false, locked: true } },
+            }),
+          ),
+          Layer.provide(SqlitePersistence.layerMemory),
+          Layer.provideMerge(configLayer),
+          Layer.provide(NodeCrypto.layer),
+        ),
+      ),
+    ),
   );
 
   it.effect("old names of the same rules are no change, and a patch command never applies", () =>

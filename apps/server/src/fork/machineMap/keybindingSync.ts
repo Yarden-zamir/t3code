@@ -16,7 +16,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 
-export const SYNC_SETTING_KEY = "keybindingSync" satisfies keyof ServerSettings;
+const SYNC_SETTING_KEY = "keybindingSync" satisfies keyof ServerSettings;
 /** Larger than every key, command and `when` limit of the keybinding contracts. */
 const MAX_RULE_TEXT_LENGTH = 1024;
 

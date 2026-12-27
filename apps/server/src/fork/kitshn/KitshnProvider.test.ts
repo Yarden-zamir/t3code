@@ -491,6 +491,8 @@ describe("KitshnProvider", () => {
           // This machine has its own value from `clientSet`.
           shareHidden: { ...card, scope: "client", key: "inAppNotificationsEnabled", value: true },
           shareLocal: { ...card, scope: "server", key: "mcpServers", value: [] },
+          // The machine keeps its own value, but there is no shared one left to use.
+          shareGone: { ...card, scope: "server", key: "recoverInterruptedTurns" },
           shareBadRules: {
             ...card,
             scope: "server",
@@ -512,6 +514,22 @@ describe("KitshnProvider", () => {
           ],
           [otherMachine, { appCardId: "card-2", settings: null, updateChannel: "nightly" }],
         ]);
+        const revs = new Map<unknown, number>();
+        const pushes: Array<object> = [];
+        /** Like kitshn: only the current revision writes. The push waits until T3 read the answer. */
+        const storeWrite = (line: FakeDaemonLine, reply: (message: object) => void) => {
+          const { scope, blob } = line;
+          const rev = revs.get(scope) ?? 1;
+          if (line["expectedRev"] !== String(rev)) {
+            reply({ type: "reply", id: line.id, ok: false, error: `is at revision ${rev}` });
+            return true;
+          }
+          revs.set(scope, rev + 1);
+          stored.set(scope === "machine" ? TEST_MACHINE_ID : "shared", blob);
+          reply({ type: "reply", id: line.id, ok: true, data: null });
+          pushes.push({ type: "state", scope, blob, rev: String(rev + 1) });
+          return true;
+        };
         const answers: Array<FakeDaemonLine> = [];
         const results = yield* Deferred.make<ReadonlyArray<FakeDaemonLine>>();
         const caller = {
@@ -548,10 +566,9 @@ describe("KitshnProvider", () => {
               });
               return true;
             case "state-set":
-              stored.set(line["scope"] === "machine" ? TEST_MACHINE_ID : "shared", line["blob"]);
-              reply({ type: "reply", id: line.id, ok: true, data: { rev: "2" } });
-              return true;
+              return storeWrite(line, reply);
             case "result":
+              for (const push of pushes.splice(0)) reply(push);
               answers.push(line);
               if (answers.length === Object.keys({ ...ops, ...sharedOps }).length) {
                 Deferred.doneUnsafe(results, Effect.succeed(answers));
@@ -579,6 +596,10 @@ describe("KitshnProvider", () => {
         expect(lines.find((line) => line.id === "shareHidden")?.["data"]).toMatchObject({
           note: expect.stringContaining("This machine keeps its own inAppNotificationsEnabled"),
         });
+        expect(lines.find((line) => line.id === "shareGone")?.["data"]).toEqual({
+          scope: "server",
+          key: "recoverInterruptedTurns",
+        });
         expect(okById).toEqual({
           set: true,
           clientSet: true,
@@ -592,6 +613,7 @@ describe("KitshnProvider", () => {
           shareClear: true,
           shareHidden: true,
           shareLocal: false,
+          shareGone: true,
           shareBadRules: false,
           shareClearUnset: false,
         });
@@ -599,7 +621,6 @@ describe("KitshnProvider", () => {
           settings: {
             server: {
               terminalThreads: true,
-              recoverInterruptedTurns: false,
               keybindings: SHARED_RULES,
             },
             client: { inAppNotificationsEnabled: true },
@@ -733,6 +754,22 @@ describe("KitshnProvider restart of the daemon", () => {
       yield* TestClock.adjust("15 seconds");
       expect(seen.length).toBeGreaterThan(before);
       expect(seen.at(-1)).toBe(seen[before - 1]);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("a write waits for the revision of the last one, and says when it does not come", () =>
+    Effect.gen(function* () {
+      const { daemon, provider } = yield* registeredForAMinute();
+      const share = (value: number) =>
+        provider.updateSharedSettings((part) => ({ ...part, server: { ...part.server, value } }));
+      daemon.stopSharedPushes();
+      yield* share(1);
+      const next = yield* Effect.forkChild(Effect.flip(share(2)));
+      yield* TestClock.adjust("10 seconds");
+      expect(yield* Fiber.join(next)).toMatchObject({
+        message: expect.stringContaining("kitshn did not confirm the change before this one"),
+      });
+      expect(daemon.sharedWrites()).toBe(2);
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
