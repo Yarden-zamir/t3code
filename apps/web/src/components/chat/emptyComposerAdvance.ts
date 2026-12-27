@@ -1,4 +1,7 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { msg } from "gt-react";
@@ -19,7 +22,12 @@ import type { ShortcutMatchContext } from "../../keybindings";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { runKeybindingCommand } from "../../shortcuts/commandRunner";
 import { readThreadShell } from "../../state/entities";
-import { environmentThreadDetails } from "../../state/threads";
+import { readEnvironmentScope } from "../../state/session";
+import {
+  childThreadApprovalsAtom,
+  environmentThreadDetails,
+  environmentThreadShells,
+} from "../../state/threads";
 import { toastManager } from "../ui/toast";
 import type { ChatComposerProps } from "./ChatComposer";
 
@@ -56,6 +64,38 @@ function threadIsKnownEmpty(threadRef: ScopedThreadRef): boolean {
 }
 
 /**
+ * Whether the thread list shows a request that the subagent's details are about to bring. Retained
+ * details of a reopened thread are `live` before they catch up, so this looks for the request.
+ */
+function childRequestIsLoading(childRef: ScopedThreadRef): boolean {
+  const listed = readThreadShell(childRef)?.source.pendingRuntimeRequest;
+  const { data, error, status } = appAtomRegistry.get(environmentThreadDetails.stateAtom(childRef));
+  if (!listed || Option.isSome(error) || status === "deleted") return false;
+  return Option.isNone(data) || !data.value.runtimeRequests.some(({ id }) => id === listed.id);
+}
+
+/** Whether `ChildThreadApprovals` shows an approval to answer above the composer, or is about to. */
+function childApprovalHolds(threadRef: ScopedThreadRef): boolean {
+  const canAnswer = ({ environmentId }: { readonly environmentId: EnvironmentId }) =>
+    readEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  return (
+    appAtomRegistry
+      .get(childThreadApprovalsAtom(threadRef))
+      .some(
+        ({ approval, thread }) => approval.responseCapability === "live" && canAnswer(thread),
+      ) ||
+    appAtomRegistry
+      .get(environmentThreadShells.childThreadInputsAtom(threadRef))
+      .some(
+        (child) =>
+          child.hasPendingApprovals &&
+          canAnswer(child) &&
+          childRequestIsLoading(scopeThreadRef(child.environmentId, child.id)),
+      )
+  );
+}
+
+/**
  * Fork: a send that goes on to another thread only goes on when the composer is empty, whatever the
  * thread is doing. While the thread cannot say yet that it is empty, the key does nothing. False
  * leaves the submission to the normal send.
@@ -71,6 +111,7 @@ export function advanceFromEmptyComposer(
   const context = readContext(null);
   if (!context.composerEmpty) return false;
   if (context.approvalPending || !threadIsKnownEmpty(threadRef)) return true;
+  if (childApprovalHolds(threadRef)) return true;
   if (intent === "nextUnread") {
     openNextUnreadThread(m);
     return true;

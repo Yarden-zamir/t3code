@@ -2,6 +2,7 @@ import appCss from "~/index.css?inline";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
+  EventId,
   MessageId,
   NodeId,
   ProviderSessionId,
@@ -13,6 +14,8 @@ import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import {
   ORCHESTRATION_V2_WS_METHODS,
   type OrchestrationV2ShellStreamItem,
+  type OrchestrationV2ThreadShell,
+  type OrchestrationV2ThreadStreamItem,
 } from "@t3tools/contracts/orchestrationV2";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import {
@@ -31,7 +34,9 @@ import { useComposerDraftStore } from "~/composerDraftStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { getRouter } from "~/router";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { readThreadShell } from "~/state/entities";
+import { environmentThreadDetails } from "~/state/threads";
 import {
   ENVIRONMENT_ID,
   answerRpc,
@@ -39,6 +44,7 @@ import {
   handlers,
   installFakeEnvironment,
   publishFakeServerConfig,
+  pushThreadEvent,
   threadWithHistory,
 } from "../../test/fakeEnvironment";
 import { act, render } from "../../test/render";
@@ -488,7 +494,11 @@ handlers[ORCHESTRATION_V2_WS_METHODS.subscribeShell] = (input, environmentId) =>
 };
 
 /** Lists an approval of the thread, which its details do not hold, or drops it again. */
-const listApproval = (id: ThreadId, pending: boolean) => {
+const listApproval = (
+  id: ThreadId,
+  pending: boolean,
+  listed?: Partial<OrchestrationV2ThreadShell>,
+) => {
   const { snapshot } = shell!;
   const threads = snapshot.threads.map((thread) =>
     thread.id === id && pending
@@ -499,6 +509,7 @@ const listApproval = (id: ThreadId, pending: boolean) => {
             kind: "command" as const,
             createdAt: thread.createdAt,
           },
+          ...listed,
         }
       : thread,
   );
@@ -662,4 +673,143 @@ it("a key that is also Send now sends the held message; a key of its own goes on
   await userEvent.keyboard("{ControlOrMeta>}{Shift>}{Enter}{/Shift}{/ControlOrMeta}");
   await vi.waitFor(() => expect(queueActions()).toHaveLength(1));
   expect(router.state.location.pathname).toBe(pathOf(held.id));
+});
+
+it("Enter stays in a thread while a subagent's approval waits above its composer", async () => {
+  await using stack = new AsyncDisposableStack();
+  const { innerWidth, innerHeight } = window;
+  stack.defer(() => page.viewport(innerWidth, innerHeight));
+  const parent = threadWithHistory("child-0-parent", 1);
+  const cold = { ...askingForApproval("child-1-cold"), providerSubagentOf: parent.id };
+  const warm = { ...askingForApproval("child-2-warm"), providerSubagentOf: parent.id };
+  using _environment = installFakeEnvironment([parent, cold, warm], {
+    acceptCommands: true,
+    keybindings: ENTER_GOES_ON,
+  });
+  const loads = new Map([[cold.id, Promise.withResolvers<void>()]]);
+  const subscribeThread = handlers[ORCHESTRATION_V2_WS_METHODS.subscribeThread]!;
+  using _late = answerRpc(
+    ORCHESTRATION_V2_WS_METHODS.subscribeThread,
+    (input: { readonly threadId: ThreadId }, environmentId) =>
+      Stream.unwrap(
+        Effect.promise(async () => {
+          await loads.get(input.threadId)?.promise;
+          const items = subscribeThread(
+            input as never,
+            environmentId,
+          ) as Stream.Stream<OrchestrationV2ThreadStreamItem>;
+          if (input.threadId !== warm.id) return items;
+          // Its request arrives as an event.
+          return items.pipe(
+            Stream.map((item) =>
+              item.kind === "snapshot"
+                ? { ...item, projection: { ...item.projection, runtimeRequests: [] } }
+                : item,
+            ),
+          );
+        }),
+      ),
+  );
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  await page.viewport(1400, 900);
+  const pathOf = (id: ThreadId) => `/${ENVIRONMENT_ID}/${id}`;
+  const refOf = (id: ThreadId) => scopeThreadRef(ENVIRONMENT_ID, id);
+  const router = getRouter(createMemoryHistory({ initialEntries: [pathOf(parent.id)] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const approval = page.getByRole("region", { name: /^Approval from/ });
+  const open = async (id: ThreadId) => {
+    await router.navigate({ to: pathOf(id) });
+    await expect.element(page.getByText(`Answer 0 for ${id}.`)).toBeVisible();
+  };
+  const list = async (id: ThreadId, pending: boolean, kind: "command" | "user_input") => {
+    listApproval(id, pending, {
+      // The fixture is a provider's own subagent, which asks in its parent's own requests.
+      creationSource: "mcp",
+      status: "running",
+      pendingRuntimeRequest: {
+        id: RuntimeRequestId.make(`${id}-request`),
+        kind,
+        createdAt: parent.runs[0]!.requestedAt,
+      },
+    });
+    await vi.waitFor(() =>
+      expect(readThreadShell(refOf(id))?.source.pendingRuntimeRequest?.kind).toBe(
+        pending ? kind : undefined,
+      ),
+    );
+  };
+  const pressEnter = async () => {
+    await userEvent.click(page.getByTestId("composer-editor"));
+    await userEvent.keyboard("{Enter}{Enter}");
+    await new Promise(requestAnimationFrame);
+  };
+  const expectStays = async () => {
+    await pressEnter();
+    expect(router.state.location.pathname).toBe(pathOf(parent.id));
+  };
+  const expectGoesOn = async () => {
+    await pressEnter();
+    await vi.waitFor(() => expect(router.state.location.pathname).toMatch(/^\/draft\//));
+  };
+
+  // Its details load late.
+  await open(parent.id);
+  await list(cold.id, true, "command");
+  await expectStays();
+  expect(approval.elements()).toEqual([]);
+  loads.get(cold.id)!.resolve();
+  await expect.element(approval).toBeVisible();
+  await expectStays();
+  await list(cold.id, false, "command");
+  await expect.element(approval).not.toBeInTheDocument();
+  await expectGoesOn();
+
+  // Its question shows only in its own thread.
+  await open(parent.id);
+  await list(cold.id, true, "user_input");
+  await expectGoesOn();
+
+  // Opened before it asked: its retained details are live, without the request.
+  await open(warm.id);
+  await open(parent.id);
+  await list(warm.id, true, "command");
+  const { status } = appAtomRegistry.get(environmentThreadDetails.stateAtom(refOf(warm.id)));
+  expect(status).toBe("live");
+  await expectStays();
+  expect(approval.elements()).toEqual([]);
+  const first = warm.runtimeRequests[0]!;
+  const second = { ...first, id: RuntimeRequestId.make("child-2-second") };
+  const update = (request: typeof first, resolved: boolean) =>
+    pushThreadEvent({
+      id: EventId.make(`${request.id}-${resolved}`),
+      type: "runtime-request.updated",
+      threadId: warm.id,
+      occurredAt: request.createdAt,
+      payload: resolved
+        ? { ...request, status: "resolved", resolvedAt: request.createdAt }
+        : request,
+    });
+  update(first, false);
+  await expect.element(approval).toBeVisible();
+  await expectStays();
+
+  // The list still shows the first request while its details hold the answer and a second one.
+  const pendingIds = () =>
+    appAtomRegistry
+      .get(environmentThreadDetails.pendingRequestsAtom(refOf(warm.id)))
+      ?.approvals.map(({ requestId }) => requestId);
+  update(second, false);
+  update(first, true);
+  await vi.waitFor(() => expect(pendingIds()).toEqual([second.id]));
+  await expect.element(approval).toBeVisible();
+  await expectStays();
+  update(second, true);
+  await expect.element(approval).not.toBeInTheDocument();
+  expect(readThreadShell(refOf(warm.id))?.hasPendingApprovals).toBe(true);
+  await expectGoesOn();
+  expect(dispatchedCommands().map(({ type }) => type)).not.toContain("message.dispatch");
 });
