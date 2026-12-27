@@ -28,6 +28,7 @@ import { randomUUID } from "~/lib/utils";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import {
   useClientSettings,
+  useClientSettingsHydrated,
   usePrimarySettings,
   usePrimarySettingsAvailable,
 } from "../../hooks/useSettings";
@@ -185,6 +186,7 @@ export function useSidebarTabs(input: {
   const { routeThreadKey, searching, clearSearch, snoozeWakeTick } = input;
   const messages = useMessages();
   const enabledOnDevice = useClientSettings((s) => s.sidebarTabsEnabled);
+  const settingsHydrated = useClientSettingsHydrated();
   // The hosted app has no primary server to hold the tabs, so it shows none.
   const primaryAvailable = usePrimarySettingsAvailable();
   const enabled = enabledOnDevice && primaryAvailable;
@@ -271,9 +273,10 @@ export function useSidebarTabs(input: {
       rulesShowThread(tabId, routeThreadKey, openThread, openThreadTabId),
   });
   // Before the tabs load, every thread resolves to the default tab.
-  const held = enabled && ready ? nextHold : storedHold;
+  const loadedHold = enabled && ready ? nextHold : storedHold;
+  const held = settingsHydrated && !enabledOnDevice ? null : loadedHold;
   if (held !== storedHold) setHold(held);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the held row in localStorage for a reload
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the held row in sessionStorage for a reload
   useEffect(() => writeHeldThread(held), [held]);
   const tabIdByThreadKey =
     held?.isHome === true
