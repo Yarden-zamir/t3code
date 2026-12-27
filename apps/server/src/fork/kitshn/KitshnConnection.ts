@@ -277,6 +277,8 @@ export interface RegisterInput {
     readonly name: string;
     readonly mode: "call";
     readonly level: Level;
+    /** The text that an approver reads, with `{field}` of the input and `{card}`. */
+    readonly ask?: { readonly text: string };
   }>;
 }
 

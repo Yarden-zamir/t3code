@@ -7,7 +7,7 @@ import {
   KEYBINDINGS_SETTING_KEY,
   isMachineLocalSetting,
   ScopedSettingValues,
-  type SettingValues,
+  SettingValues,
   withoutMachineLocalSettings,
 } from "@t3tools/contracts/machineMap";
 import type {
@@ -20,6 +20,7 @@ import {
   type ServerSettings as ServerSettingsValue,
   ServerSettingsPatch,
 } from "@t3tools/contracts/settings";
+import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { stableStringify } from "@t3tools/shared/relaySigning";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -46,6 +47,24 @@ import * as KitshnProvider from "./KitshnProvider.ts";
 
 const decodePatch = Schema.decodeUnknownEffect(ServerSettingsPatch);
 const CLIENT_STATE_REFRESH = Duration.seconds(30);
+
+/**
+ * The server settings of both parts as they last applied here; null for a part that never came. A
+ * value applies once per change in kitshn, also over a restart. When both sides changed, kitshn wins.
+ */
+const AppliedParts = Schema.Struct({
+  shared: Schema.NullOr(SettingValues),
+  machine: Schema.NullOr(SettingValues),
+});
+type AppliedParts = typeof AppliedParts.Type;
+const NOTHING_APPLIED: AppliedParts = { shared: null, machine: null };
+const APPLIED_FILE = "kitshn-applied-settings.json";
+const AppliedPartsJson = Schema.fromJsonString(AppliedParts);
+const decodeApplied = Schema.decodeEffect(AppliedPartsJson);
+const encodeApplied = Schema.encodeEffect(AppliedPartsJson);
+const overlay = ({ shared, machine }: AppliedParts): SettingValues => ({ ...shared, ...machine });
+const without = (part: SettingValues | null, keys: ReadonlySet<string>) =>
+  part && Object.fromEntries(Object.entries(part).filter(([key]) => !keys.has(key)));
 const encodeServerSettings = Schema.encodeEffect(ServerSettingsSchema);
 
 /** K-709: the shared part, then this machine's part over it. */
@@ -130,10 +149,11 @@ const make = Effect.gen(function* () {
     );
   });
 
-  /** `previous`: the server values that applied before; at start, `values` itself. */
+  /** Applies what differs from `previous`, and returns the keys that could not apply. */
   const applyServerSettings = Effect.fn("KitshnSettingsSync.applyServerSettings")(function* (
     values: SettingValues,
-    previous: SettingValues | null,
+    previous: SettingValues,
+    previousKeybindings: SettingValues,
   ) {
     const current = yield* reportedServerSettings(yield* settings.getSettings);
     const changed: Record<string, unknown> = {};
@@ -141,6 +161,8 @@ const make = Effect.gen(function* () {
     const skipped: Array<string> = [];
     for (const [key, value] of Object.entries(values)) {
       if (key === KEYBINDINGS_SETTING_KEY) continue;
+      if (Object.hasOwn(previous, key) && stableStringify(previous[key]) === stableStringify(value))
+        continue;
       if (THEME_SETTING_KEYS.has(key)) {
         if (stableStringify(current[key]) !== stableStringify(value)) {
           changedThemeSettings[key] = value;
@@ -162,41 +184,102 @@ const make = Effect.gen(function* () {
         keys: skipped,
       });
     }
-    yield* applyKeybindingSettings({
+    const due = new Set(skipped);
+    const keybindingsApplied = yield* applyKeybindingSettings({
       keybindingsPath: config.keybindingsConfigPath,
       values,
-      previous,
+      previous: previousKeybindings,
       current,
     });
+    if (!keybindingsApplied) due.add(KEYBINDINGS_SETTING_KEY);
     if (Object.keys(changed).length > 0) {
-      yield* settings.updateSettings(yield* decodePatch(changed));
+      yield* decodePatch(changed).pipe(
+        Effect.flatMap(settings.updateSettings),
+        Effect.catch((error) => {
+          for (const key of Object.keys(changed)) due.add(key);
+          return Effect.logWarning("kitshn settings: could not save the settings.", {
+            cause: error.message,
+          });
+        }),
+      );
     }
     // After the patch: `t3 theme set` merges into the settings file that the patch wrote.
-    yield* applyThemeSettings({
+    const dueThemes = yield* applyThemeSettings({
       settingsPath: config.settingsPath,
       themesDir: config.environmentThemesDir,
       changed: changedThemeSettings,
       current,
     });
+    for (const key of dueThemes) due.add(key);
+    return due;
   });
 
+  const appliedPath = path.join(config.stateDir, APPLIED_FILE);
+  const readApplied = Effect.gen(function* () {
+    if (!(yield* fileSystem.exists(appliedPath))) return null;
+    return yield* decodeApplied(yield* fileSystem.readFileString(appliedPath));
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.logWarning("kitshn settings: could not read what applied before.", {
+        cause: error.message,
+      }).pipe(Effect.as(null)),
+    ),
+  );
+
   // Before kitshn answered, there is no state, so the settings of this server stay as they are.
-  const effective = provider.state.pipe(
-    Stream.filter((state) => state.settings !== null || state.sharedSettings !== null),
-    Stream.map(effectiveSettings),
+  const pushedParts = provider.state.pipe(
+    Stream.map((state): AppliedParts => ({
+      shared:
+        state.sharedSettings === null
+          ? null
+          : KitshnProvider.settingsPart(state.sharedSettings).server,
+      // The card id comes with the machine part, so with it, no settings means an empty part.
+      machine:
+        state.settings === null && state.appCardId === null
+          ? null
+          : KitshnProvider.settingsPart(state.settings).server,
+    })),
+    Stream.filter((parts) => parts.shared !== null || parts.machine !== null),
     Stream.changesWith((left, right) => stableStringify(left) === stableStringify(right)),
   );
 
   const run: KitshnSettingsSync["Service"]["run"] = Effect.gen(function* () {
-    let previous: SettingValues | null = null;
-    yield* effective.pipe(
-      Stream.runForEach((values) =>
-        applyServerSettings(values.server, previous ?? values.server).pipe(
-          Effect.tap(() =>
-            Effect.sync(() => {
-              previous = values.server;
-            }),
-          ),
+    const stored = yield* readApplied;
+    let applied = stored ?? NOTHING_APPLIED;
+    // Without a record, a file that already syncs can hold local changes, so the next change in
+    // kitshn is the first that replaces it.
+    const keepFile =
+      stored === null &&
+      (yield* settings.getSettings.pipe(
+        Effect.map((current) => current.keybindingSync),
+        Effect.orElseSucceed(() => true),
+      ));
+    yield* pushedParts.pipe(
+      Stream.runForEach((pushed) =>
+        Effect.gen(function* () {
+          // kitshn pushes one part after the other. A part that is not here yet is no change.
+          const next: AppliedParts = {
+            shared: pushed.shared ?? applied.shared,
+            machine: pushed.machine ?? applied.machine,
+          };
+          const values = overlay(next);
+          const previous = overlay(applied);
+          const firstPart =
+            (applied.shared === null && next.shared !== null) ||
+            (applied.machine === null && next.machine !== null);
+          const due = yield* applyServerSettings(
+            values,
+            previous,
+            keepFile && firstPart ? values : previous,
+          );
+          const before = stableStringify(applied);
+          applied = { shared: without(next.shared, due), machine: without(next.machine, due) };
+          if (stableStringify(applied) === before) return;
+          yield* writeFileStringAtomically({
+            filePath: appliedPath,
+            contents: yield* encodeApplied(applied),
+          });
+        }).pipe(
           Effect.catchCause((cause) =>
             Effect.logWarning("kitshn settings: could not apply the settings.", {
               cause: String(cause),
@@ -243,12 +326,10 @@ const make = Effect.gen(function* () {
     share: Effect.fn("KitshnSettingsSync.share")(
       function* (input) {
         if (!(yield* grants.active)) return { shared: false };
-        const state = yield* provider.state.pipe(Stream.runHead);
-        const shared = KitshnProvider.settingsPart(
-          Option.isSome(state) ? state.value.sharedSettings : null,
-        );
         const saved = yield* reportedServerSettings(yield* settings.getSettings);
-        yield* provider.setSharedSettings(sharedPartAfterShare(shared, saved, input));
+        yield* provider.updateSharedSettings((shared) =>
+          sharedPartAfterShare(shared, saved, input),
+        );
         return { shared: true };
       },
       Effect.provideService(FileSystem.FileSystem, fileSystem),

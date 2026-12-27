@@ -23,7 +23,7 @@ const layer = Layer.mergeAll(
       linkSocket: Effect.succeed(null),
       settled: Effect.void,
       connection: Stream.never,
-      setSharedSettings: () => Effect.void,
+      updateSharedSettings: () => Effect.void,
     }),
   ),
   Layer.effect(

@@ -1,5 +1,6 @@
 /**
- * Fork: the checks of `kitshn op t3.set_setting` (K-709). A value goes into the machine part only
+ * Fork: the checks of `kitshn op t3.set_setting` and `t3.set_shared_setting` (K-709). A value goes
+ * into the machine part or the shared part only
  * when this server and its clients would apply it, so a typo or a bad value fails at once instead
  * of a warning at apply time.
  */
@@ -25,7 +26,7 @@ interface SettingChange {
   readonly value?: unknown;
 }
 
-/** Why `change` cannot go into the machine part `part`, or null when it can. */
+/** Why `change` cannot go into the settings part `part`, or null when it can. */
 export const settingChangeProblem = (
   change: SettingChange,
   part: Readonly<Record<string, unknown>>,

@@ -104,60 +104,62 @@ export const keybindingsProblem = (value: unknown): string | null =>
 
 /**
  * Writes the desired `keybindings` value into the file only when it differs from the previous
- * desired value, so a default rule from start stays and reports as the machine's value (MM-404).
- * This runs before the settings patch, so the change that turns on `keybindingSync` finds the new
- * file instead of reporting the old rules as a local change.
+ * desired value (MM-404). It runs before the settings patch, so the change that turns on
+ * `keybindingSync` reports no old rules. False: the value could not apply now, so it is due again.
  */
 export const applyKeybindingSettings = Effect.fn(function* (input: {
   readonly keybindingsPath: string;
   readonly values: Readonly<Record<string, unknown>>;
-  /** The server settings of the previous desired state; at start, the saved one itself. */
-  readonly previous: Readonly<Record<string, unknown>> | null;
+  /** The server settings of the desired state that applied last. */
+  readonly previous: Readonly<Record<string, unknown>>;
   readonly current: Readonly<Record<string, unknown>>;
 }) {
-  if (!Object.hasOwn(input.values, KEYBINDINGS_SETTING_KEY)) return;
+  if (!Object.hasOwn(input.values, KEYBINDINGS_SETTING_KEY)) return true;
   if (!syncOnFor(input.values, input.current)) {
-    return yield* Effect.logWarning("Machine map skipped keybindings: keybindingSync is off.");
+    yield* Effect.logWarning("Machine map skipped keybindings: keybindingSync is off.");
+    return true;
   }
   const stored = input.values[KEYBINDINGS_SETTING_KEY];
   // A value shared before sidebar tabs were called groups gets the new command names.
   const value = Array.isArray(stored) ? (renameLegacySidebarTabCommands(stored) ?? stored) : stored;
   const previous = input.previous;
   if (
-    previous !== null &&
     Object.hasOwn(previous, KEYBINDINGS_SETTING_KEY) &&
     syncOnFor(previous, input.current) &&
     stableStringify(previous[KEYBINDINGS_SETTING_KEY]) === stableStringify(value)
   ) {
-    return;
+    return true;
   }
   const decoded = decodeSyncedKeybindings(value);
   if (decoded._tag === "Failure") {
-    return yield* Effect.logWarning("Machine map skipped keybindings: it is not a rule list.", {
+    yield* Effect.logWarning("Machine map skipped keybindings: it is not a rule list.", {
       problem: Cause.pretty(decoded.cause),
     });
+    return false;
   }
   const fs = yield* FileSystem.FileSystem;
   // Limit: a keybinding saved here while this write runs can be lost, because the keybindings
   // service holds its own lock. Revisit if a lost local save shows up in practice.
-  yield* Effect.gen(function* () {
+  return yield* Effect.gen(function* () {
     const file = yield* readKeybindingsFile(fs, input.keybindingsPath);
     if (file._tag === "NotAnArray") {
-      return yield* Effect.logWarning(
+      yield* Effect.logWarning(
         "Machine map skipped keybindings: keybindings.json is not a JSON array. Fix the file.",
       );
+      return false;
     }
     if (file._tag === "Rules") {
-      if (stableStringify(file.rules) === stableStringify(decoded.value)) return;
+      if (stableStringify(file.rules) === stableStringify(decoded.value)) return true;
       yield* fs.copyFile(input.keybindingsPath, `${input.keybindingsPath}.bak`);
     }
     const encoded = yield* encodeKeybindingsFile(decoded.value);
     yield* writeFileStringAtomically({ filePath: input.keybindingsPath, contents: `${encoded}\n` });
+    return true;
   }).pipe(
     Effect.catchCause((cause) =>
       Effect.logWarning("Machine map could not write the keybindings file.", {
         cause: Cause.pretty(cause),
-      }),
+      }).pipe(Effect.as(false)),
     ),
   );
 });
