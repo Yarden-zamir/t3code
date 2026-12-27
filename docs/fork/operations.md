@@ -371,13 +371,6 @@ EOF
 systemctl --user daemon-reload && systemctl --user restart t3code.service
 ```
 
-### Hosts of the former portal
-
-`scripts/fork-host-handover.ts` belongs to an old procedure that moved the host of a machine from the former machine map portal to kitshn. kitshn no longer has the steps that take an address and give it back, so do not run the script unless a person coordinates it.
-
-- 🔴 Never delete a handed-over machine in the old portal. The portal can then delete the DNS record that kitshn uses now.
-- The script saved the old ingress rule of each host in `~/.local/state/t3-host-handover/<host>.json` (or below `T3_HOST_HANDOVER_STATE_DIR`) on the machine that ran it. `--undo` needs that file.
-
 ## Guest links through Cloudflare Access
 
 A guest link on a tunnel host needs two Cloudflare Access applications of its own: an Allow application for the guest page and routes, and a Bypass application for the public web build files. A host from the time of the portal still has both. For a new host, make them by hand. See [Guest links over the tunnel](features.md#guest-links-over-the-tunnel).
