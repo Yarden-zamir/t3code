@@ -604,6 +604,7 @@ A skill as a button in the composer, a key, and an entry in thread menus. Each o
 
 - **Setting:** server setting `pinnedSkills`, a list of skill names in button order (empty by default). It has no row in Settings: the pin action sets it. Restore defaults keeps it. kitshn syncs it, and an agent changes it with `kitshn op t3.set_setting`.
 - **Works on:** web, desktop, both mobile apps. The mobile apps show and send pins. Pin and unpin on web or desktop.
+- **User page:** [Pinned skills](../user/pinned-skills.md).
 - **Pin:** type `$` in the composer and pick "Pin as button". With the keyboard, open "Skills" in a thread menu and press Shift+F10 on a skill.
 - **Button:** sends the skill with the text and attachments of the composer, as one message, by the normal send path. Text that already names the skill stays as it is. Buttons that do not fit go into the "…" menu. Right-click a button for "Keybindings…", "Insert without sending" and "Unpin".
 - **Key:** the command `skill.<name>.run`, for example `skill.tools:review.run`. It has no default key. It works from the composer and the timeline. In a side chat it needs focus in the composer there.
