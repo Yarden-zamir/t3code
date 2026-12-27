@@ -122,7 +122,7 @@ function childApprovalHolds(threadRef: ScopedThreadRef): boolean {
  * Whether the question that the composer shows has something to send: a picked, typed or suggested
  * answer, or a file. An optional question also counts once another one of the request is answered.
  */
-export function hasAnswer({ environmentId, threadId }: ScopedThreadRef): boolean {
+function hasAnswer({ environmentId, threadId }: ScopedThreadRef): boolean {
   const request = appAtomRegistry.get(
     environmentThreadDetails.pendingRequestsAtom({ environmentId, threadId }),
   )?.userInputs[0];

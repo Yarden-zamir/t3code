@@ -67,7 +67,7 @@ type ExtraThreadRuleStatus = "action" | "request" | "done";
  * `resolveSidebarThreadStatus`, mobile `resolveThreadListStatus`), because a rule value saved
  * on one client must match the same threads on the other.
  */
-export function threadRuleStatus(
+function threadRuleStatus(
   thread: Pick<
     EnvironmentThreadShell,
     "hasPendingApprovals" | "hasPendingUserInput" | "pendingSubagentRequest" | "runtime"
