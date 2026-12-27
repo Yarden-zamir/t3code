@@ -173,9 +173,9 @@ The helper works on macOS and Linux, not on Windows.
 ### Tool blockers
 
 Check the intended tool first each session: Device panel, browser preview or MCP tool.
-If it fails, stop and tell the owner before any workaround.
+If it fails, tell the owner at once and before any workaround. Go on with the work that does not need the tool.
 Start the reply with a red blocker line. State the cause and exact fix commands.
-Ask: "Fix it now, or work around it?" Wait for the answer; do not silently switch tools.
+Ask: "Fix it now, or work around it?" Wait for the answer with the work that needs the tool; do not silently switch tools.
 
 ## Edits in upstream files
 

@@ -163,6 +163,7 @@ The fork uses the same data folder as upstream, `~/.t3`, and gets its updates fr
 - Terminal: powerline outlines and half circles (U+E0B1 to U+E0B7) fill their whole cell, so they meet the segments next to them.
 - Device panel: a Homebrew Android SDK (`android-commandlinetools`) works without `ANDROID_HOME`, also when the `adb` on `PATH` has no emulator.
 - Server load: the server starts fewer Git, `ps` and `lsof` processes. It rereads most Git configs only after a change, spreads the refresh of repository identities over 15 minutes, and skips the dev server search while pending work keeps an idle session open. On macOS, it starts `git`, `gh`, `ps` and `lsof` by their full path when that path is certain.
+- New drafts: Enter in an empty draft no longer blocks the message that you type while `t3.json` loads. The send button shows that a message waits for the file.
 - Provider updates: after a lost connection, the app waits for the real result of the update and reports it. When the server cannot tell, the result stays unknown. Antigravity sign-in needs no Node.js on the server.
 
 ---

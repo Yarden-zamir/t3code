@@ -12,6 +12,7 @@ import {
   type ComposerThreadTarget,
   useComposerDraftStore,
 } from "../../composerDraftStore";
+import { draftMoved } from "../../lib/draftWorkspaceDefaults";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { composerDraftContentChanged } from "./composerSend.logic";
 
@@ -33,7 +34,7 @@ const NO_PREPARING_IMAGES: ReadonlyArray<PreparingComposerImage> = [];
  * screenshots take a noticeable moment to re-encode, so the strip shows these right away and
  * they hold their attachment slots until the real image joins the draft.
  */
-const usePreparingComposerImageStore = create<{
+export const usePreparingComposerImageStore = create<{
   readonly byTargetKey: Readonly<Record<string, ReadonlyArray<PreparingComposerImage>>>;
 }>(() => ({ byTargetKey: {} }));
 
@@ -259,6 +260,7 @@ export function holdComposerSend(
   if (heldSends.has(targetKey)) return Promise.resolve({ status: "cancelled" });
   return new Promise((resolve) => {
     let draft = useComposerDraftStore.getState().getComposerDraft(draftTarget);
+    const sentFrom = useComposerDraftStore.getState().getDraftThread(draftTarget);
     const settle = (result: HeldComposerSendResult) => {
       if (heldSends.get(targetKey) !== settle) return;
       heldSends.delete(targetKey);
@@ -279,6 +281,10 @@ export function holdComposerSend(
     });
     const stopWatchingDraft = useComposerDraftStore.subscribe((state) => {
       const next = state.getComposerDraft(draftTarget);
+      // Fork: the send still goes to the project and machine it was made for.
+      if (sentFrom && draftMoved(sentFrom, state.getDraftThread(draftTarget))) {
+        settle({ status: "cancelled" });
+      }
       if (
         !preparedImagesJoiningDraft &&
         (composerDraftContentChanged(draft, next) || composerSendSettingsChanged(draft, next))

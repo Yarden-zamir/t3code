@@ -26,7 +26,7 @@ Use the [delivery workflow](fork/WORKFLOW.md) for ownership, review and release.
 - Change shared server `threadCardLayouts` with "All environments" in T3 Settings or `kitshn op t3.set_shared_setting`, or for one machine with `kitshn op t3.set_setting`; backup: `_shared/thread-card-layouts.json`. Never use dotfiles settings pull scripts.
 - Harmless screenshots, T3 browser previews, read-only checks and dev servers on copied data need no permission. See [Harmless verification](fork/operations.md#harmless-verification).
 - Ask before live-state changes outside the request, publishing outside the fork, or deleting work. Never write live userdata directly.
-- A broken Device panel, browser preview or MCP tool blocks work. Tell the owner first; see [Tool blockers](fork/operations.md#tool-blockers).
+- A broken Device panel, browser preview or MCP tool blocks the work that needs it. Tell the owner first, and go on with the rest; see [Tool blockers](fork/operations.md#tool-blockers).
 - Start no session-import threads, PRs or research until the owner raises session import again.
 - Never deploy a server by hand unless the owner asks. Merge to main. A server with `forkUpdateMode` `automatic` installs the release itself.
 - Never put secrets in the repository, a commit, a pull request or a comment. Secrets stay in `_shared/`, in the folder that holds `.bare/`. `git rev-parse --git-common-dir` in a worktree prints the path of `.bare`.
