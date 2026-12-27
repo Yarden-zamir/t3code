@@ -19,6 +19,7 @@ import {
 import { markdownProseDirection } from "~/textDirection";
 
 import { isCommentSubmitShortcut } from "./commentSubmitShortcut";
+import { useUnsavedContent } from "~/unsavedContent";
 
 interface DiffCommentSecondaryAction {
   readonly label: string;
@@ -71,6 +72,7 @@ export function DiffCommentAnnotation({
   const [localDraftText, setLocalDraftText] = useState("");
   const displayedText = kind === "draft" && !onTextChange ? localDraftText : text;
   const trimmedText = displayedText.trim();
+  useUnsavedContent("a comment on a file", kind === "draft" && trimmedText !== "");
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- focuses the draft textarea on the next animation frame after mount

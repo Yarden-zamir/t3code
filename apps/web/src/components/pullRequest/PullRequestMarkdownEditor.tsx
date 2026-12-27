@@ -14,6 +14,7 @@ import {
   PullRequestMarkdownTextarea,
   type PullRequestCompletionScope,
 } from "./PullRequestMarkdownTextarea";
+import { useUnsavedContent } from "~/unsavedContent";
 
 export function PullRequestMarkdownEditor({
   value,
@@ -54,6 +55,7 @@ export function PullRequestMarkdownEditor({
     setDraft(value);
   }
   const empty = draft.trim().length === 0;
+  useUnsavedContent("a text that you edit", draft !== value);
   const saveDisabled = !canWriteSourceControl || saving || (empty && !allowEmpty);
 
   return (

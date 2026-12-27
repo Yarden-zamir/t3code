@@ -43,8 +43,7 @@ import {
   ForkMoveTerminalToThreadInput,
   ForkPrepareDraftWorktreeInput,
   ForkPrepareDraftWorktreeResult,
-  ForkUpdateTerminalHold,
-  ForkUpdateTerminalHoldInput,
+  ForkUpdateMayInstallInput,
 } from "./forkTerminalThreads.ts";
 import {
   MachineMapClientState,
@@ -107,7 +106,7 @@ export const FORK_WS_METHODS = {
   // Fork: a drawer terminal becomes a terminal thread (forkTerminalThreads.ts)
   terminalMoveToThread: "terminal.moveToThread",
   // Fork: desktop "Install when idle" waits for terminal thread programs (forkTerminalThreads.ts)
-  forkUpdatesTerminalHold: "forkUpdates.terminalHold",
+  forkUpdatesMayInstall: "forkUpdates.mayInstall",
   // Fork: a thread whose worktree folder is gone moves to a new worktree (forkWorktreeRecreate.ts)
   threadRecreateWorktree: "thread.recreateWorktree",
   // Fork: puts a thread at a place of Up next by hand (forkUpNext.ts)
@@ -234,12 +233,11 @@ const WsTerminalMoveToThreadRpc = Rpc.make(FORK_WS_METHODS.terminalMoveToThread,
   error: Schema.Union([ForkMoveTerminalToThreadError, EnvironmentAuthorizationError]),
 });
 
-/** Fork: emits again when the hold changes. The server prints the notice in held terminals. */
-const WsForkUpdatesTerminalHoldRpc = Rpc.make(FORK_WS_METHODS.forkUpdatesTerminalHold, {
-  payload: ForkUpdateTerminalHoldInput,
-  success: ForkUpdateTerminalHold,
+/** Fork: the answer holds only for this moment. The server prints the notice in held terminals. */
+const WsForkUpdatesMayInstallRpc = Rpc.make(FORK_WS_METHODS.forkUpdatesMayInstall, {
+  payload: ForkUpdateMayInstallInput,
+  success: Schema.Boolean,
   error: EnvironmentAuthorizationError,
-  stream: true,
 });
 
 const WsThreadRecreateWorktreeRpc = Rpc.make(FORK_WS_METHODS.threadRecreateWorktree, {
@@ -328,7 +326,7 @@ export const ForkWsRpcGroup = RpcGroup.make(
   WsForkPreviewSubscribeLocalListenersRpc,
   WsVcsPrepareDraftWorktreeRpc,
   WsTerminalMoveToThreadRpc,
-  WsForkUpdatesTerminalHoldRpc,
+  WsForkUpdatesMayInstallRpc,
   WsThreadRecreateWorktreeRpc,
   WsUpNextPlaceRpc,
   WsExtensionListAttachedRpc,
@@ -392,7 +390,7 @@ export const FORK_RPC_READ_SCOPES = {
   // Fork: the same data class as `subscribeDiscoveredLocalServers`.
   [FORK_WS_METHODS.forkPreviewSubscribeLocalListeners]: AuthOrchestrationReadScope,
   // Fork: prints the update notice in held terminals, as the desktop update reports need.
-  [FORK_WS_METHODS.forkUpdatesTerminalHold]: AuthEnvironmentMaintainScope,
+  [FORK_WS_METHODS.forkUpdatesMayInstall]: AuthEnvironmentMaintainScope,
   // Fork: lists attached browser extensions alongside authorized clients.
   [FORK_WS_METHODS.extensionListAttached]: AuthAccessReadScope,
   [FORK_WS_METHODS.extensionSubscribeAttached]: AuthAccessReadScope,

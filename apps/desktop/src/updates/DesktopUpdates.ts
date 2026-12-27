@@ -9,7 +9,6 @@ import {
   type DesktopUpdateActionResult,
   type DesktopUpdateChannel,
   type DesktopUpdateCheckResult,
-  type DesktopUpdateInstallCheck,
   type DesktopUpdateState,
 } from "@t3tools/contracts/ipc";
 import { errorTag } from "@t3tools/shared/observability";
@@ -54,12 +53,9 @@ import {
   releaseNotesOfOfferedVersion,
 } from "./releaseNotes.ts";
 import * as ForkUpdateInstall from "./forkUpdateInstall.ts";
+import { makePollSettings } from "./forkUpdatePolling.ts";
 import { desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
-import {
-  persistedAllowsBackgroundNetwork,
-  readPersistedServerSettings,
-} from "@t3tools/shared/serverSettings";
 import {
   createInitialDesktopUpdateState,
   reduceDesktopUpdateStateOnCheckFailure,
@@ -83,7 +79,6 @@ const AUTO_UPDATE_RETRY_DELAY = "2 minutes";
 const DOWNLOAD_RETRY_DELAY_MS = 24 * 60 * 60_000;
 const DOWNLOAD_HISTORY_LIMIT = 8;
 const UPDATE_CHECK_WAIT = Duration.seconds(90);
-const QUIT_AND_INSTALL_GRACE = Duration.seconds(30);
 // The Windows installer can take over a minute to replace the app (Defender scans the payload), and
 // an old-version launch in that window is not a failed install.
 const INSTALL_APPLY_GRACE_MS = 5 * 60_000;
@@ -261,7 +256,8 @@ export class DesktopUpdates extends Context.Service<
     readonly installPrepared: (
       expectedVersion: string,
     ) => Effect.Effect<DesktopPreparedUpdateInstallResult>;
-    readonly checkBeforeInstall: Effect.Effect<DesktopUpdateInstallCheck>;
+    readonly checkBeforeInstall: ForkUpdateInstall.InstallSteps["checkBeforeInstall"];
+    readonly installUnattended: ForkUpdateInstall.InstallSteps["installUnattended"];
   }
 >()("@t3tools/desktop/updates/DesktopUpdates") {}
 
@@ -482,8 +478,10 @@ export const make = Effect.gen(function* () {
     Effect.flatMap((state) => electronWindow.sendAll(IpcChannels.UPDATE_STATE_CHANNEL, state)),
   );
 
-  const setStateLocked = (state: DesktopUpdateState) =>
-    Ref.set(updateStateRef, state).pipe(Effect.andThen(PubSub.publish(stateChanges, state)));
+  const attempts = yield* ForkUpdateInstall.makeAttempts(fileSystem, environment, desktopSettings);
+  const setStateLocked = attempts.marking((state) =>
+    Ref.set(updateStateRef, state).pipe(Effect.andThen(PubSub.publish(stateChanges, state))),
+  );
 
   const setState = (state: DesktopUpdateState): Effect.Effect<void> =>
     stateMutex.withPermits(1)(setStateLocked(state)).pipe(Effect.andThen(emitState));
@@ -802,7 +800,7 @@ export const make = Effect.gen(function* () {
 
   // A poll already checked the feed. Only explicit downloads and missing-file recovery refresh it.
   const downloadAvailableUpdate = Effect.fn("desktop.updates.downloadAvailableUpdate")(function* (
-    source: "background" | "explicit",
+    source: "background" | "explicit" | "automatic",
     minimumVersion?: string,
   ) {
     const admission = yield* Effect.scoped(
@@ -875,7 +873,9 @@ export const make = Effect.gen(function* () {
         `desktop-update-download-${state.channel}`,
       );
       // Record before transferring bytes. A quit or crash can skip every failure handler.
-      const recorded = yield* updateDownloadAttempts(attemptPath, state.availableVersion, source);
+      // Fork: "background" gives up on a version after two failures, "automatic" does not.
+      const attempt = source === "automatic" ? "explicit" : source;
+      const recorded = yield* updateDownloadAttempts(attemptPath, state.availableVersion, attempt);
       if (!recorded && source === "background") {
         return { accepted: false, completed: false };
       }
@@ -1117,7 +1117,7 @@ export const make = Effect.gen(function* () {
   });
 
   let preparingInstall: { error: Option.Option<unknown> } | undefined;
-  const installDownloadedUpdate = (expectedVersion?: string) =>
+  const installDownloadedUpdate = (expectedVersion?: string, unattended = false) =>
     Effect.scoped(
       Effect.gen(function* () {
         const admission = yield* admitAfterCheck(
@@ -1136,7 +1136,7 @@ export const make = Effect.gen(function* () {
               return "refused" as const;
             }
             if (Option.isSome(activeAction)) {
-              return activeAction.value === "check"
+              return activeAction.value === "check" && !unattended
                 ? ("wait-for-check" as const)
                 : ("refused" as const);
             }
@@ -1168,6 +1168,7 @@ export const make = Effect.gen(function* () {
               );
             }
             yield* writeInstallRecord(state.downloadedVersion);
+            yield* attempts.record(state.downloadedVersion, unattended);
           }
           // Stop pooled backends and SSH tunnels before quitAndInstall can outrun their scope finalizers.
           const instances = yield* pool.list;
@@ -1208,14 +1209,7 @@ export const make = Effect.gen(function* () {
             isSilent: true,
             isForceRunAfter: true,
           });
-          // Squirrel.Mac can reject the build without an error. The app then runs on without backends.
-          const notQuitMessage =
-            "The app did not restart to install the update. The server runs again.";
-          yield* Effect.sleep(QUIT_AND_INSTALL_GRACE).pipe(
-            Effect.andThen(recoverFailedInstall(notQuitMessage)),
-            Effect.andThen(logUpdaterError(notQuitMessage)),
-            Effect.forkDetach,
-          );
+          yield* ForkUpdateInstall.recoverWithoutQuit(recoverFailedInstall, logUpdaterError);
           return { accepted: true, completed: false, failed: false };
         }).pipe(
           Effect.catchTags({
@@ -1334,40 +1328,25 @@ export const make = Effect.gen(function* () {
     };
   });
 
+  const pollSettings = makePollSettings(fileSystem, environment, policy, attempts);
+
   // A check can fire before the network is back, as right after a wake. It gets one retry.
   const pollForUpdates = Effect.fn("desktop.updates.pollForUpdates")(function* (
     poller: DesktopUpdatePollerError["poller"],
   ) {
-    // Fork: pollers are background contact; a check from the user does not pass here. Read again
-    // before each later contact: the setting can change during the retry wait.
-    const blocked = Effect.gen(function* () {
-      const settingsFile = yield* readPersistedServerSettings(
-        fileSystem,
-        environment.serverSettingsPath,
-      );
-      // A policy with updates off already turns the updater off through DesktopUpdatePolicy.
-      if (
-        persistedAllowsBackgroundNetwork(settingsFile, "appUpdates", policy.backgroundNetworkPolicy)
-      ) {
-        return false;
-      }
-      yield* logUpdaterInfo("update poll skipped: background network contact is blocked", {
-        poller,
-      });
-      return true;
-    });
-    if (yield* blocked) return;
+    if (yield* pollSettings.isBlocked(poller)) return;
     if (!(yield* checkForUpdates(poller))) return;
     if (yield* Ref.get(lastCheckFailedRef)) {
       yield* Effect.sleep(AUTO_UPDATE_RETRY_DELAY);
-      if (!(yield* Ref.get(lastCheckFailedRef)) || (yield* blocked)) return;
+      if (!(yield* Ref.get(lastCheckFailedRef)) || (yield* pollSettings.isBlocked(poller))) return;
       if (!(yield* checkForUpdates(`${poller}-retry`)) || (yield* Ref.get(lastCheckFailedRef)))
         return;
     }
     const state = yield* Ref.get(updateStateRef);
     if (state.status !== "available" || state.availableVersion === previousInstallTarget) return;
     // The offer stays on screen, so the user can still download it by hand.
-    if (!(yield* alwaysOn.isAlwaysOn())) {
+    const automatic = yield* pollSettings.isAutomatic;
+    if (!automatic && !(yield* alwaysOn.isAlwaysOn())) {
       yield* logUpdaterInfo("skipping background download on a machine that is not always on", {
         version: state.availableVersion,
       });
@@ -1379,8 +1358,8 @@ export const make = Effect.gen(function* () {
       });
       return;
     }
-    if (yield* blocked) return;
-    yield* downloadAvailableUpdate("background");
+    if (yield* pollSettings.isBlocked(poller)) return;
+    yield* downloadAvailableUpdate(automatic ? "automatic" : "background");
   });
 
   const forkPoller = (
@@ -1880,12 +1859,17 @@ export const make = Effect.gen(function* () {
     installPrepared: Effect.fn("DesktopUpdates.installPrepared")(function (expectedVersion) {
       return installWithExpectedVersion(expectedVersion);
     }),
-    checkBeforeInstall: ForkUpdateInstall.makeCheckBeforeInstall({
+    ...ForkUpdateInstall.makeInstallSteps({
       getState: Ref.get(updateStateRef),
       updateState,
       check: Effect.suspend(() => checkForUpdates("install")),
       stateChanges,
       checkWait: UPDATE_CHECK_WAIT,
+      downloadedFileMissing,
+      poll: Effect.suspend(() => pollForUpdates("poll")),
+      electronUpdater,
+      attempts,
+      install: (version) => installDownloadedUpdate(version, true),
     }),
   });
 });

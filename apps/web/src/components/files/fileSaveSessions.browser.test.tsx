@@ -49,6 +49,7 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import {
   changeFileSaveSession,
   dropFileDraft,
+  hasUnfinishedFileSave,
   saveOverChangedFile,
   useFileSaveSession,
 } from "./fileSaveSessions";
@@ -164,6 +165,8 @@ describe("file save sessions in React", () => {
     expect(asksBeforeLeaving()).toBe(true);
     expect(runAtomCommand).toHaveBeenCalledOnce();
     await vi.runAllTimersAsync();
+    // An automatic update waits for the same files.
+    expect(hasUnfinishedFileSave()).toBe(true);
     expect(asksBeforeLeaving()).toBe(true);
     await vi.runAllTimersAsync();
 
@@ -187,6 +190,7 @@ describe("file save sessions in React", () => {
     runAtomCommand.mockResolvedValue(AsyncResult.success(undefined));
     edit("read, mine again", "read");
     await vi.runAllTimersAsync();
+    expect(hasUnfinishedFileSave()).toBe(false);
     expect(asksBeforeLeaving()).toBe(false);
   });
 

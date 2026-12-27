@@ -2,10 +2,11 @@
  * Fork: installs fork releases through the upstream self-update of a `t3 service install` server.
  * With `forkUpdateMode` "automatic", a check every 5 minutes installs when no turn, background shell or
  * terminal thread program runs. A program holds it at most TERMINAL_HOLD_MAX, gets a notice, and
- * the update installs TERMINAL_HOLD_NOTICE_LEAD later. Desktop "Install when idle": `terminalHold`.
+ * the update installs TERMINAL_HOLD_NOTICE_LEAD later. The desktop app asks with `mayInstall`.
  */
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  type ForkUpdateTerminalHold,
+  type ForkUpdateMayInstallInput,
   TERMINAL_THREAD_INSTANCE_ID,
   TERMINAL_UPDATE_HOLD_MAX_HOURS,
 } from "@t3tools/contracts/forkTerminalThreads";
@@ -26,6 +27,7 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
@@ -56,9 +58,6 @@ const CHECK_INTERVAL = Duration.minutes(5);
 export const TERMINAL_HOLD_MAX = Duration.hours(TERMINAL_UPDATE_HOLD_MAX_HOURS);
 /** The time between the notice in each held terminal and the update. */
 export const TERMINAL_HOLD_NOTICE_LEAD = Duration.minutes(10);
-// The desktop install waits in front of the user, so it checks more often than the headless one.
-// Only a running program makes a check read the thread snapshot.
-export const DESKTOP_TERMINAL_HOLD_CHECK_INTERVAL = Duration.seconds(30);
 
 const TERMINAL_HOLD_NOTICE =
   "\r\n[T3 Code] A newer T3 Code waits for this program. In about 10 minutes it installs, " +
@@ -118,10 +117,10 @@ export class ForkUpdates extends Context.Service<
       readonly whenIdle: boolean;
     }) => Effect.Effect<{ readonly version: string; readonly whenIdle: boolean }, ForkUpdateError>;
     /**
-     * The terminal thread programs that hold a desktop "Install when idle", which started at
-     * `heldSince` (epoch ms). The headless hold rules apply, and the stream prints the notice.
+     * Whether the desktop app may restart this server now, with the rules of the headless update.
+     * It prints the notice in held terminals.
      */
-    readonly terminalHold: (heldSince: number) => Stream.Stream<ForkUpdateTerminalHold>;
+    readonly mayInstall: (input: ForkUpdateMayInstallInput) => Effect.Effect<boolean>;
     /** K-717: the release feed that updates follow, from the T3 card. Nightly until kitshn says. */
     readonly setChannel: (channel: ForkUpdateChannel) => Effect.Effect<void>;
   }
@@ -141,6 +140,7 @@ const make = Effect.gen(function* () {
   const platform = yield* HostProcess.Platform;
   const lifecycle = yield* ServerLifecycleEvents.ServerLifecycleEvents;
   const scope = yield* Effect.scope;
+  const sql = yield* SqlClient.SqlClient;
 
   const available = config.mode !== "desktop" && launcher.managed;
   // The machine map asked for an install at the next idle check.
@@ -186,26 +186,44 @@ const make = Effect.gen(function* () {
       ),
     ),
   );
-  const inTerminalThreads = (
-    programs: ReadonlyArray<TerminalSummary>,
-    shells: ReadonlyArray<{ readonly id: string; readonly providerInstanceId: string }>,
-  ) => {
-    const terminalThreadIds = new Set(
-      shells
+  // Every thread that can have a running turn or background shell, from partial indexes. The
+  // shells of only these threads decide, so a question costs the same with a long history.
+  const candidateThreadIds = sql<{ readonly thread_id: ThreadId }>`
+    SELECT thread_id FROM orchestration_v2_projection_runs
+    WHERE status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
+    UNION
+    SELECT thread_id FROM orchestration_v2_projection_turn_items
+      INDEXED BY orchestration_v2_projection_turn_items_shell_pending_idx
+    WHERE type IN ('command_execution', 'dynamic_tool', 'subagent')
+      AND status NOT IN ('completed', 'interrupted', 'failed', 'cancelled')
+    UNION
+    SELECT provider_thread.thread_id
+    FROM orchestration_v2_projection_provider_threads provider_thread
+    WHERE provider_thread.thread_id IS NOT NULL
+      AND CASE WHEN json_valid(provider_thread.payload_json)
+        THEN json_array_length(provider_thread.payload_json, '$.pendingBackgroundTasks') > 0
+        ELSE 0 END
+  `;
+  const runningWork = Effect.gen(function* () {
+    const programs = yield* busyPrograms;
+    const candidates = new Set([
+      ...(yield* candidateThreadIds).map((row) => row.thread_id),
+      ...programs.map((terminal) => ThreadId.make(terminal.threadId)),
+    ]);
+    if (candidates.size === 0) return { agents: false, terminalPrograms: [] };
+    const snapshot = yield* threads.getShellSnapshot({ threadIds: [...candidates] });
+    const terminalThreadIds = new Set<string>(
+      snapshot.threads
         .filter((thread) => thread.providerInstanceId === TERMINAL_THREAD_INSTANCE_ID)
         .map((thread) => thread.id),
     );
-    return programs.filter((terminal) => terminalThreadIds.has(terminal.threadId));
-  };
-  const runningWork = Effect.gen(function* () {
-    const snapshot = yield* threads.getShellSnapshot();
     return {
       agents: snapshot.threads.some(
         (thread) =>
           thread.activeRunId !== null ||
           (thread.pendingBackgroundTasks ?? []).some((task) => task.kind === "command"),
       ),
-      terminalPrograms: inTerminalThreads(yield* busyPrograms, snapshot.threads),
+      terminalPrograms: programs.filter((terminal) => terminalThreadIds.has(terminal.threadId)),
     };
   }).pipe(Effect.orElseSucceed(() => ({ agents: true, terminalPrograms: [] })));
   const printHoldNotices = (programs: ReadonlyArray<TerminalSummary>) =>
@@ -319,45 +337,35 @@ const make = Effect.gen(function* () {
     return { version, whenIdle };
   });
 
-  const terminalHold: ForkUpdates["Service"]["terminalHold"] = (heldSince) =>
-    Stream.unwrap(
-      Effect.gen(function* () {
-        // The hold keeps counting from `heldSince` when programs stop and start again.
-        const started: TerminalHold = { since: heldSince, noticedAt: null };
-        const hold = yield* Ref.make(started);
-        const check = Effect.gen(function* () {
-          const busy = yield* busyPrograms;
-          const programs =
-            busy.length === 0
-              ? []
-              : inTerminalThreads(busy, (yield* threads.getShellSnapshot()).threads);
-          const step = nextTerminalHold(
-            yield* Ref.get(hold),
-            programs.length > 0,
-            yield* Clock.currentTimeMillis,
-          );
-          yield* Ref.set(hold, step.hold ?? started);
-          if (step.action === "notify") yield* printHoldNotices(programs);
-          return { ready: step.action === "install" };
-        }).pipe(
-          // A failed check holds, as `runningWork` does: an update must not end a program.
-          Effect.catchCause((cause) =>
-            Effect.logWarning("Fork desktop update hold check failed.", { cause }).pipe(
-              Effect.as({ ready: false }),
-            ),
-          ),
-        );
-        return Stream.tick(DESKTOP_TERMINAL_HOLD_CHECK_INTERVAL).pipe(
-          Stream.mapEffect(() => check),
-          Stream.changesWith((left, right) => left.ready === right.ready),
-        );
-      }),
-    );
+  const desktopHold = yield* Ref.make<TerminalHold>(null);
+  const mayInstall: ForkUpdates["Service"]["mayInstall"] = Effect.fn("ForkUpdates.mayInstall")(
+    function* ({ heldSince, automatic }) {
+      if (automatic) {
+        if ((yield* settings.getSettings).forkUpdateMode !== "automatic") return false;
+        if (!(yield* backgroundNetwork.allows("appUpdates"))) return false;
+      }
+      const work = yield* runningWork;
+      if (work.agents) return false;
+      const programsRun = work.terminalPrograms.length > 0;
+      // The hold keeps counting from `heldSince` when programs stop and start again.
+      const started: TerminalHold = { since: heldSince, noticedAt: null };
+      const current = yield* Ref.get(desktopHold);
+      const hold = programsRun && current?.since === heldSince ? current : started;
+      const step = nextTerminalHold(hold, programsRun, yield* Clock.currentTimeMillis);
+      yield* Ref.set(desktopHold, step.hold ?? hold);
+      if (step.action === "notify") yield* printHoldNotices(work.terminalPrograms);
+      return step.action === "install";
+    },
+    // A failed check holds, as `runningWork` does: an update must not end a program.
+    Effect.catchCause((cause) =>
+      Effect.logWarning("Fork desktop update check failed.", { cause }).pipe(Effect.as(false)),
+    ),
+  );
 
   return ForkUpdates.of({
     available,
     install,
-    terminalHold,
+    mayInstall,
     setChannel: Effect.fn("ForkUpdates.setChannel")(function* (next) {
       yield* Ref.set(channel, next);
     }),

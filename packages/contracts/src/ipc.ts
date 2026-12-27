@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import type { DesktopUpdateInstallCheck } from "./forkTerminalThreads.ts";
 import type { ForkBrowserCaptureBridge } from "./forkBrowserCapture.ts";
 import type { DatabaseMigrationProgress } from "./server.ts";
 import type { PreviewCaptureFailureEncoded } from "./previewCapture.ts";
@@ -272,6 +273,7 @@ export interface DesktopUpdateState {
   errorContext: "check" | "download" | "install" | null;
   canRetry: boolean;
   notAppliedVersion?: string;
+  installNeedsClick?: "failed" | "wsl";
   /** Off only because a managed policy rules out this channel; switching channels turns it on. */
   channelBlockedByPolicy?: true;
   /** The check failed only because this build's track differs from the saved `channel`. */
@@ -319,6 +321,7 @@ export const DesktopUpdateStateSchema = Schema.Struct({
   errorContext: Schema.NullOr(Schema.Literals(["check", "download", "install"])),
   canRetry: Schema.Boolean,
   notAppliedVersion: Schema.optionalKey(Schema.String),
+  installNeedsClick: Schema.optionalKey(Schema.Literals(["failed", "wsl"])),
   channelBlockedByPolicy: Schema.optionalKey(Schema.Literal(true)),
   trackMismatch: Schema.optionalKey(Schema.Struct({ buildChannel: DesktopUpdateChannelSchema })),
 });
@@ -360,11 +363,6 @@ export const DesktopUpdateCheckResultSchema = Schema.Struct({
 });
 
 // Fork: a release newer than the downloaded one, found by a check right before an install.
-export const DesktopUpdateInstallCheckSchema = Schema.Struct({
-  newerVersion: Schema.NullOr(Schema.String),
-});
-export type DesktopUpdateInstallCheck = typeof DesktopUpdateInstallCheckSchema.Type;
-
 export const PRIMARY_LOCAL_ENVIRONMENT_ID = "primary";
 
 export interface DesktopEnvironmentBootstrap {
@@ -1328,7 +1326,8 @@ export interface DesktopBridge {
   /** With a version, installs only that downloaded build. */
   installUpdate: (expectedVersion?: string) => Promise<DesktopUpdateActionResult>;
   retrySavedConnections?: () => Promise<void>;
-  checkBeforeUpdateInstall: () => Promise<DesktopUpdateInstallCheck>;
+  checkBeforeUpdateInstall: (automatic?: boolean) => Promise<DesktopUpdateInstallCheck>;
+  installUpdateUnattended: (version: string) => Promise<DesktopUpdateActionResult>;
   onUpdateState: (listener: (state: DesktopUpdateState) => void) => () => void;
   cliCommand: {
     getState: () => Promise<DesktopCliCommandState>;

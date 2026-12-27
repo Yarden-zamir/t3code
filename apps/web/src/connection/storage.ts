@@ -55,7 +55,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { projectFaviconCache } from "../assets/projectFaviconCache";
-import { openCatalog } from "./forkSavedConnections";
+import { openCatalog, requestHeadersOf } from "./forkSavedConnections";
 import { browserThreadTriageOutboxStore } from "./threadTriageOutboxStore";
 
 const DATABASE_NAME = "t3code:connection-runtime";
@@ -653,7 +653,7 @@ export const makeCatalogStore = Effect.fn("web.connectionStorage.makeCatalogStor
     }
     const raw = yield* backend.read;
     let catalog = EMPTY_CONNECTION_CATALOG_DOCUMENT;
-    if (raw !== null && raw.trim() !== "") {
+    if (raw !== null && (raw.trim() !== "" || backend.quarantine === undefined)) {
       catalog = yield* decodeCatalog(raw).pipe(
         Effect.catch((error) =>
           Effect.gen(function* () {
@@ -1307,10 +1307,7 @@ export const layer = Layer.effectContext(
         RequestHeaderStore,
         RequestHeaderStore.of({
           get: Effect.fn("RequestHeaderStore.get")(function (origin) {
-            return Effect.map(
-              catalog.read,
-              (doc) => doc.requestHeaders.find((value) => value.origin === origin)?.headers ?? [],
-            );
+            return Effect.map(catalog.read, (doc) => requestHeadersOf(doc, origin));
           }),
           set: Effect.fn("RequestHeaderStore.set")(function (origin, headers) {
             return catalog.update((doc) => setRequestHeadersInCatalog(doc, origin, headers));

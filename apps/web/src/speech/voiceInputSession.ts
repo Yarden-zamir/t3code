@@ -41,6 +41,7 @@ import {
 } from "./voiceConsent";
 import { getMessages, msg, useMessages } from "gt-react";
 import { translatableError } from "@t3tools/client-runtime/errors";
+import { joinUnsavedContent } from "~/unsavedContent";
 
 const isEnvironmentInternalError = Schema.is(EnvironmentInternalError);
 
@@ -474,6 +475,8 @@ export function hasActiveVoiceInputMatching(predicate: (ownerKey: string) => boo
   }
   return false;
 }
+
+joinUnsavedContent("a dictation", () => hasActiveVoiceInputMatching(() => true));
 
 function sameKey(session: VoiceInputSession, key: SessionKey): boolean {
   return (

@@ -135,6 +135,7 @@ import { UnifiedSettings } from "@t3tools/contracts/settings";
 
 const isElementContextDetails = Schema.is(ElementContextDetails);
 import { ReviewCommentContextSchema, type ReviewCommentContext } from "./reviewCommentContext";
+import { joinUnsavedContent } from "~/unsavedContent";
 const isRuntimeMode = Schema.is(RuntimeMode);
 const isProviderDriverKind = Schema.is(ProviderDriverKind);
 const isReviewCommentContext = Schema.is(ReviewCommentContextSchema);
@@ -4963,6 +4964,21 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
 composerDraftLoadedState = partializeComposerDraftStoreState(composerDraftStore.getState());
 
 export const useComposerDraftStore = composerDraftStore;
+/** An attachment that has neither an upload nor stored bytes. A file without bytes is lost already. */
+export const hasLosableAttachment = (
+  draft: Pick<
+    ComposerThreadDraftState,
+    "images" | "files" | "nonPersistedImageIds" | "persistedAttachments"
+  >,
+): boolean =>
+  draft.images.some(
+    ({ id }) =>
+      draft.nonPersistedImageIds.includes(id) ||
+      !draft.persistedAttachments.some((stored) => stored.id === id),
+  ) || draft.files.some((file) => file.file !== null && file.uploadedAttachmentId === undefined);
+joinUnsavedContent("an attachment that is not stored", () =>
+  Object.values(composerDraftStore.getState().draftsByThreadKey).some(hasLosableAttachment),
+);
 
 export function subscribeComposerDraftModelReconciliation(input: {
   readonly registry: AtomRegistry.AtomRegistry;
