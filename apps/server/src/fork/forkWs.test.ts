@@ -20,10 +20,11 @@ const layer = Layer.mergeAll(
     KitshnProvider.KitshnProvider.of({
       run: Effect.void,
       state: Stream.never,
+      settingsParts: Stream.never,
       linkSocket: Effect.succeed(null),
       settled: Effect.void,
       connection: Stream.never,
-      setSharedSettings: () => Effect.void,
+      updateSharedSettings: () => Effect.void,
     }),
   ),
   Layer.effect(

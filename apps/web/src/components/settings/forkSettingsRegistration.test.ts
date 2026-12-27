@@ -78,6 +78,7 @@ const FORK_PAGE_ROWS: Record<
   backgroundNetworkOverrides: "block-background-network",
   globalScripts: "global-scripts",
   pinnedGlobalScriptIds: { notListed: "The pin buttons of the scripts set it." },
+  pinnedSkills: { notListed: "The pin action in the composer's `$` menu sets it." },
   pinnedProjectScriptIds: { notListed: "The pin buttons of the scripts set it." },
   pinnedMessages: { notListed: "The pin buttons of messages set it." },
   agentSessionImportWindowDays: "agent-session-import-window",
@@ -112,6 +113,7 @@ const KEPT_BY_RESTORE: Partial<Record<ForkSettingKey, string>> = {
     "It deletes output. Restore sends defaults to every selected machine, so it would turn deletion on where the owner turned it off.",
   globalScripts: "User data, like project scripts.",
   pinnedGlobalScriptIds: "User data, like project scripts.",
+  pinnedSkills: "User data, like project scripts.",
   pinnedProjectScriptIds: "User data, like project scripts.",
   pinnedMessages: "User data, like project scripts.",
   instanceRollover:

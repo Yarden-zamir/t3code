@@ -1,5 +1,10 @@
 import type { ContextMenuItem } from "@t3tools/contracts/ipc";
 
+/** Fork: an item whose own menu (right-click or Shift+F10) has one more entry. */
+export type ForkContextMenuItem = ContextMenuItem & {
+  readonly itemAction?: () => { label: string; icon: string; run: () => void } | null;
+};
+
 /**
  * Fork: the open request of the app's own context menu, drawn by `ForkContextMenuHost`.
  * Upstream https://github.com/pingdotgg/t3code/pull/18103 adds a desktop toggle to the web
@@ -100,6 +105,14 @@ export function settleForkContextMenu(key: number, id: string | null): void {
     if (focusInMenu && returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
     resolve(id);
   });
+}
+
+/** Shows other items in the menu that opened with `shown`, if it is still open. */
+export function replaceForkContextMenuItems(
+  shown: readonly ContextMenuItem[],
+  items: readonly ContextMenuItem[],
+): void {
+  if (active?.items === shown) publish({ ...active, items });
 }
 
 export function dismissForkContextMenu(): void {

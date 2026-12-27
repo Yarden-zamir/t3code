@@ -1,4 +1,4 @@
-import type { ContextMenuItem, ContextMenuSource, LocalApi } from "@t3tools/contracts/ipc";
+import type { ContextMenuItem, ContextMenuSource } from "@t3tools/contracts/ipc";
 import {
   type ForkKeybindingCommand,
   SIDEBAR_TAB_JUMP_KEYBINDING_COMMANDS,
@@ -7,6 +7,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { THREAD_ACTION_KEYBINDINGS, type ThreadActionMenuId } from "../threadActionMenu.logic";
+import { showThreadMenu, type ThreadMenuTarget } from "../sidebar/threadSkillMenu";
 import { focusLevel, focusLevelElement, focusLevelOf, SIDEBAR_ROW_SELECTOR } from "./focusLevels";
 import {
   type FocusLevelCommandHandler,
@@ -37,18 +38,18 @@ function findEnabledItem(
  * so a key follows the same rules as the menu.
  */
 export function showThreadActionMenu(
-  api: LocalApi,
+  target: ThreadMenuTarget,
   items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>>,
   position: { x: number; y: number },
   source: ContextMenuSource,
   preset: ThreadActionPreset | undefined,
   options?: { minWidth: number },
 ): Promise<ThreadActionMenuId | null> {
-  if (!preset) return api.contextMenu.show(items, position, source, options);
+  if (!preset) return showThreadMenu(target, items, position, source, options);
   for (const id of preset) {
     const item = findEnabledItem(items, id);
     if (!item) continue;
-    if (item.children) return api.contextMenu.show(item.children, position, source);
+    if (item.children) return target.api.contextMenu.show(item.children, position, source);
     return Promise.resolve(item.id);
   }
   return Promise.resolve(null);

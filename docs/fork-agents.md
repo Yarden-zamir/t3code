@@ -23,7 +23,7 @@ Use the [delivery workflow](fork/WORKFLOW.md) for ownership, review and release.
 - Set the values of the owner's machines through the kitshn settings state (`kitshn op t3.set_setting`), not through the code default.
 - "Block background network contact" is on by default, but allows kitshn and both kinds of updates. If a machine blocks kitshn, first read `backgroundNetworkOverrides` there with `t3_environment_read`. Then call `t3_environment_preferences_update` with all its entries plus `"kitshn": "allow"`: the call replaces the whole record, so an entry that you leave out is lost. The values are machine-local, so kitshn cannot set them.
 - Enable requested features for the owner unless told otherwise. Report this; keep code defaults separate.
-- Change shared server `threadCardLayouts` with "All environments" in T3 Settings, or for one machine with `kitshn op t3.set_setting`; backup: `_shared/thread-card-layouts.json`. Never use dotfiles settings pull scripts.
+- Change shared server `threadCardLayouts` with "All environments" in T3 Settings or `kitshn op t3.set_shared_setting`, or for one machine with `kitshn op t3.set_setting`; backup: `_shared/thread-card-layouts.json`. Never use dotfiles settings pull scripts.
 - Harmless screenshots, T3 browser previews, read-only checks and dev servers on copied data need no permission. See [Harmless verification](fork/operations.md#harmless-verification).
 - Ask before live-state changes outside the request, publishing outside the fork, or deleting work. Never write live userdata directly.
 - A broken Device panel, browser preview or MCP tool blocks work. Tell the owner first; see [Tool blockers](fork/operations.md#tool-blockers).
@@ -67,7 +67,8 @@ Each machine is one T3 server and a provider on the kitshn map. kitshn is the on
 | Run a tool on another machine         | The tool itself with `environmentId` from `t3_environment_links`.                                                                                                                                                                                                                                              |
 | Run a command on another machine      | `kitshn run <machine> -- <command>`. `kitshn run --help` lists `--cwd`, `--detach` and the other flags.                                                                                                                                                                                                        |
 | Start work on another machine         | `delegate_task` with `target.environmentId`, or `t3_thread_launch` with `environmentId`.                                                                                                                                                                                                                       |
-| Change a setting on one machine       | `kitshn op t3.set_setting '{"cardId":"<T3 card>","scope":"server","key":"<key>","value":<value>}'`. No `value` clears the key. Machine-local keys are refused. The shared part is the owner's, in T3 Settings.                                                                                                 |
+| Change a setting on one machine       | `kitshn op t3.set_setting '{"cardId":"<T3 card>","scope":"server","key":"<key>","value":<value>}'`. No `value` clears the key. Machine-local keys are refused. The value hides later shared changes on that machine.                                                                                           |
+| Change a setting on all machines      | `kitshn op t3.set_shared_setting` with the same input. When kitshn makes an Ask, the CLI exits with code 3 and prints the link. For a long value, pass a file with `--input <file>`; see [Settings and theme sync](fork/features.md#settings-and-theme-sync).                                                  |
 | Restart a server, collect diagnostics | `kitshn op t3.restart_server '{"cardId":"<T3 card>"}'`, or `t3.collect_diagnostics`. When kitshn makes an Ask, the CLI exits with code 3 and prints the link.                                                                                                                                                  |
 | Check or clear stored history         | `kitshn op t3.storage_retention_status '{"cardId":"<T3 card>","mode":"clear-all"}'` shows the retention settings, the last run and a dry run. `t3.storage_retention_run` with `"mode"` and `"confirm": true` runs it; it needs the level control. See [History retention](fork/features.md#history-retention). |
 | Stop the agents on one machine        | `kitshn op t3.stop_all_agents '{"cardId":"<T3 card>"}'`.                                                                                                                                                                                                                                                       |
@@ -149,15 +150,13 @@ Working rules:
 
 To pause the merge agent, call `schedule_task` with the `scheduledTaskId` of "Fork merge" and `enabled: false`.
 
-## Repair agent
+## Repair a failed run
 
-Today nobody is called when Fork CI or Fork Release fails on main. The scheduled task "Fork repair" is off, so the "Notify repair agent" job of a failed run also ends red. Look at the failed run yourself, or wait for the owner to assign it. Never turn the task on without the owner.
+A failed Fork CI or Fork Release run on main calls nobody. It shows only as a red check on the commit and in the Actions tab of the repository. The [merge agent](#merge-agent) watches only the release run after its own merge. If you find a failed run, tell the owner, and repair it when the owner assigns it to you.
 
 For any repair, use the scripts of the [fork-repair skill](../.agents/skills/fork-repair/SKILL.md):
 
 - Work in a worktree from `worktree.py create fix <topic>`, and deliver a pull request.
-- Watch the next run of the same workflow. On a retry, run the workflow with `notify_agent=false`. Leave a cancelled run alone.
+- Watch the next run of the same workflow. Leave a cancelled run alone.
 - An agent that repeats a manual step adds a script to the skill, in the pull request it works on.
 - Do not merge upstream. If an upstream change caused the failure, send your notes to the [merge agent](#merge-agent) thread.
-
-How the call works: [Failure webhook](fork/operations.md#failure-webhook).

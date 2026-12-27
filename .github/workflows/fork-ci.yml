@@ -3,7 +3,7 @@ name: Fork CI
 # The commands of ci.yml on GitHub-hosted runners. ci.yml uses upstream's
 # Blacksmith runners, which this fork does not have, so the fork disables it.
 # Limit: this file copies the ci.yml commands by hand. When upstream changes
-# them, update this file. A failure on main calls the repair agent. See docs/fork/operations.md "Fork CI".
+# them, update this file. A failed run on main calls nobody. See docs/fork/operations.md "Fork CI".
 #
 # The changes job runs upstream's .github/scripts/ci-changes.cjs, which maps the
 # changed files to the jobs they can affect. It compares a push with the last green
@@ -18,11 +18,6 @@ on:
     branches:
       - main
   workflow_dispatch:
-    inputs:
-      notify_agent:
-        description: Call the agent webhook if this run fails. The agent sets false on its own retries.
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -377,28 +372,3 @@ jobs:
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS_JSON"
           exit 1
-
-  # Posts the failure to a scheduled-task webhook, like Fork Release. The task is off today, so
-  # this job fails and calls nobody. See docs/fork/operations.md "Failure webhook".
-  # A pull request never calls it: its author sees the failed check.
-  notify_agent:
-    name: Notify repair agent
-    needs: [changes, lint, typecheck, build, test, test_web, test_server, rust]
-    if: failure() && github.event_name != 'pull_request' && github.event.inputs.notify_agent != 'false'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      actions: read
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          sparse-checkout: scripts/fork-notify-agent.sh
-          sparse-checkout-cone-mode: false
-      - name: Call agent webhook
-        env:
-          GH_TOKEN: ${{ github.token }}
-          WEBHOOK_URL: ${{ secrets.T3_AGENT_WEBHOOK_URL }}
-          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
-          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-          NEEDS_JSON: ${{ toJSON(needs) }}
-        run: scripts/fork-notify-agent.sh

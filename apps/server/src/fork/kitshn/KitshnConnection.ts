@@ -277,6 +277,8 @@ export interface RegisterInput {
     readonly name: string;
     readonly mode: "call";
     readonly level: Level;
+    /** The text that an approver reads, with `{field}` of the input and `{card}`. */
+    readonly ask?: { readonly text: string };
   }>;
 }
 
@@ -413,7 +415,7 @@ export const connectSession = Effect.fn("KitshnConnection.connectSession")(funct
  * daemon gives its socket a group, and T3 runs as a member of that group.
  */
 export const SOCKET_GROUP_HINT =
-  "When the kitshn daemon runs as another OS user, set KITSHN_PLUGINS_SOCKET_GROUP on the daemon to a group of the T3 user, and set KITSHN_PLUGINS_SOCKET for both to the same path, in a folder of the daemon outside its data folder that the group can enter.";
+  "When the kitshn daemon runs as another OS user, set KITSHN_PLUGINS_SOCKET_GROUP on the daemon to a group of the T3 user, and set KITSHN_PLUGINS_SOCKET for both to the same path, in a folder outside the daemon's data folder, with mode 0750, that belongs to the daemon's user and to that group.";
 
 const NOT_CONNECTED = `This server has no connection to kitshn. It needs kitshn 3 on this machine, joined to kitshn, with its daemon running. ${SOCKET_GROUP_HINT}`;
 

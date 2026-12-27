@@ -51,6 +51,7 @@ import {
   normalizeServerBackgroundActivitySettings,
   resolveBackgroundActivitySettings,
 } from "./backgroundActivitySettings.ts";
+import { forkListSettingsPatch } from "./forkListSettings.ts";
 import { applyMessagePinsPatch } from "./messagePins.ts";
 
 // Only observability: a value the server migrates on load elsewhere in the file must not drop it.
@@ -863,10 +864,7 @@ export function applyServerSettingsPatch(
       ? { defaultProjectScripts: patch.defaultProjectScripts }
       : {}),
     // Arrays replace whole: deepMerge would merge them index by index.
-    ...(patch.globalScripts !== undefined ? { globalScripts: patch.globalScripts } : {}),
-    ...(patch.pinnedGlobalScriptIds !== undefined
-      ? { pinnedGlobalScriptIds: patch.pinnedGlobalScriptIds }
-      : {}),
+    ...forkListSettingsPatch(patch),
     ...(pinnedProjectScriptIdsPatch !== undefined
       ? {
           pinnedProjectScriptIds: Object.fromEntries(

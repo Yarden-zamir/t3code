@@ -188,6 +188,7 @@ import {
 } from "./AssistantCitationSheet.tsx";
 import { CompactBeforeSendControl, useCompactBeforeSend } from "./CompactBeforeSend.tsx";
 import { composerChips } from "./composerChips.ts";
+import { PinnedSkillRow, pinnedSkillPrompt } from "./forkPinnedSkills.tsx";
 import { nextComposerTextSize } from "./composerTextSize.logic.ts";
 import {
   ComposerCommandMenu,
@@ -1457,7 +1458,7 @@ export const Composer = memo(function Composer(props: {
     const compactFirst =
       !freshContext &&
       approvals.length === 0 &&
-      followUp === undefined &&
+      (followUp === undefined || followUp === "queue") &&
       compaction.compactsOnSend(reviewComments.text, keptFullHistory);
     setSentOverSuggestion(composerKey, props.run?.promptSuggestion?.runId ?? null);
     const result = await sendMessage({
@@ -1497,8 +1498,11 @@ export const Composer = memo(function Composer(props: {
     }
     settle(failure, failure !== null ? reviewComments.restore : undefined);
   };
-  const send = async (followUp?: ActiveTurnComposerAction) => {
-    if (!canSend || sendInFlightRef.current || !attachmentsCurrent()) return;
+  const canSendSkill = sendOpen && !dictating && !redirectsApproval;
+  const send = async (followUp?: ActiveTurnComposerAction, skill?: string) => {
+    if (!(skill === undefined ? canSend : canSendSkill)) return;
+    if (sendInFlightRef.current || !attachmentsCurrent()) return;
+    if (skill !== undefined) replaceDraft(pinnedSkillPrompt(skill, draftRef.current));
     const sending = attachments;
     const typed = draftRef.current;
     const text = trimMessageText(typed);
@@ -1925,6 +1929,15 @@ export const Composer = memo(function Composer(props: {
         onAddSecret={canAddSecret ? addSecret : null}
       />
       {recording || transcribing ? <DictationLevelPill levels={dictation.levels} /> : null}
+      {queuedEdit !== null || redirectsApproval || props.run?.userInput ? null : (
+        <PinnedSkillRow
+          environmentId={environmentId}
+          provider={local.provider}
+          cwd={cwd}
+          enabled={canSendSkill}
+          onSend={(name) => void send("queue", name)}
+        />
+      )}
       {props.accessory}
       {props.run?.userInput ? (
         <PendingUserInputCard

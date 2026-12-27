@@ -440,7 +440,17 @@ export const listen: Effect.Effect<
       ),
     );
 
-  yield* Stream.runForEach(publisher.updateRequests, handleRequest).pipe(Effect.forkScoped);
+  // Fork: the server gives up after a minute without an answer (forkDesktopAnswer.ts). The buffer
+  // answers a request that waits behind another one too.
+  const answeredRequests = publisher.updateRequests.pipe(
+    Stream.tap((request) =>
+      updates.getState.pipe(
+        Effect.flatMap((state) => publishReport(state, undefined, request.requestId)),
+      ),
+    ),
+    Stream.buffer({ capacity: "unbounded" }),
+  );
+  yield* Stream.runForEach(answeredRequests, handleRequest).pipe(Effect.forkScoped);
 
   yield* Stream.runForEach(publisher.updateCancellations, (cancellation) =>
     Effect.gen(function* () {

@@ -71,7 +71,7 @@ The fork rules for upstream's linked environments, which upstream merged:
 - The desktop jobs take the Rust helpers (resource monitor, Linux capture helpers) from the Actions cache while their crate sources stay the same. A new Rust version alone builds no new helpers. To force a build, delete the `resource-monitor-*` and `linux-capture-helpers-*` caches.
 - Each Linux build also publishes the server archive `t3-<version>-linux-<arch>.tar.gz`. It holds the `t3` single executable, the web client and the native packages, so `t3 serve` runs without Node.
 - When both Linux archives are on the release, the job "Server checksums" uploads `SHA256SUMS` last. It waits only for the Linux jobs, so servers can update before the Windows and Mac apps are there. The server updaters (`t3 update`, `t3 service install`, "Update everything") verify the archives against it. `t3 update` skips a release without `SHA256SUMS`. For "Update everything", each server installs the newest release that has it. If the offered release has no `SHA256SUMS` yet and no other newer release has it, that server's update fails with a checksum error, so try again after the upload.
-- The release carries `nightly.yml` (Windows), `nightly-linux.yml` (x64) and `nightly-linux-arm64.yml` for electron-updater, and `nightly-mac.yml` as soon as the Mac app is there. Until a platform adds its file, a check of its apps fails and they stay on their version, also when an older release has a build that they lack. The app checks again after two minutes and then each hour. An update that it already found or downloaded stays. Revisit when a Mac stays behind because the newest release got no Mac app.
+- The release carries `nightly.yml` (Windows), `nightly-linux.yml` (x64) and `nightly-linux-arm64.yml` for electron-updater, and `nightly-mac.yml` as soon as the Mac app is there. Until a platform adds its file, its apps report no new update, also when an older release has a build that they lack. Each app checks again every hour. An update that it already found or downloaded stays. A release that never gets the file is repaired by the next one.
 - A manual run from a branch other than main publishes no release. It uploads the files of each platform as workflow artifacts. It has its own concurrency group, so it never waits for or replaces a run of main.
 - `CLI_RELEASE_REPOSITORY` in `packages/shared/src/cliRelease.ts` points the server updaters at the fork releases.
 
@@ -108,16 +108,8 @@ Each day, the T3 scheduled task "Fork daily release" promotes a nightly to a rel
 - The Lint job also runs `scripts/fork-check-doc-links.ts`. It fails on a relative link or an anchor that does not resolve in `README.md`, `docs/fork*` or `docs/fork/`.
 - The Lint job also fetches upstream main and runs `scripts/fork-check-migrations.ts`. See [Migrations](#migrations).
 - The Lint job also fetches the commits of HEAD without their files and runs `node scripts/fork-adopted-prs.ts check`. See [Adopted upstream pull requests](#adopted-upstream-pull-requests).
+- A failed Fork CI or Fork Release run on main calls nobody. It shows only as a red check on the commit and in the Actions tab of the repository, so look there. To repair it, see [Repair a failed run](../fork-agents.md#repair-a-failed-run).
 - Fork runs skip the upstream tests in `apps/server/src/fork/excludedUpstreamTests.ts` and `apps/web/src/forkExcludedUpstreamTests.ts`, each with its reason.
-
-### Failure webhook
-
-A failed Fork Release or Fork CI run on main runs its job "Notify repair agent" (`scripts/fork-notify-agent.sh`). A pull request never does. The script posts the run to the secret `T3_AGENT_WEBHOOK_URL`, the webhook of the scheduled task "Fork repair".
-
-- Today the task is off, so nobody is called. The job then ends red too, because only an answer 202 with a delivery id counts as a call. The upstream merge has its own agent, see [Fork merge](#fork-merge).
-- If you turn the task on: the script retries for 15 minutes, so a server restart does not lose the call. A manual run with `notify_agent=false` does not post. A failure right after a failure of the same workflow does not post either, when the first notify job succeeded and the first failure started less than 90 minutes before.
-- To end the calls and the red jobs, delete the secret `T3_AGENT_WEBHOOK_URL`. Without it, the job ends green and calls nobody.
-- How to repair a run: [Repair agent](../fork-agents.md#repair-agent).
 
 ## Change the fork
 
@@ -223,15 +215,19 @@ The version is `<upstream base version>-nightly.<UTC date>.<build number>`.
 
 ## App icon
 
-The fork replaces the nightly icons with the Tick3d lightning icon from `assets/fork/tick3d-macos.svg`, except `nightly-ios-1024.png` and the two `nightly-web-icon-*.png` files, which still have the upstream icon. The desktop app, its notifications and the bundled web page use these files. The Android APK uses the layers `assets/fork/tick3d-android-{foreground,background,monochrome}.svg`, as PNG files in `apps/mobile/assets/fork/`. `apps/mobile/src/lib/forkAndroidIcon.ts` applies them when `T3CODE_ANDROID_PACKAGE` is set, which only `scripts/fork-android-apk.sh` does. To change the icon, edit the SVG and run:
+The fork replaces the nightly icons with the Tick3d lightning icon from `assets/fork/tick3d-macos.svg`. The desktop app, its notifications, the bundled web page and the installed web app use these files. iOS and the maskable web icon need a tile without transparent corners, so they come from `assets/fork/tick3d-full-bleed.svg`. A release and a local server build copy the nightly web files into the built client, `apps/server/dist/client`. `apps/web/public` keeps the development icons, and development and production builds keep their own regular icons. Three files in `apps/web/public` always show the fork icon, in every build: `icon-maskable-512.png`, and `icon-192.png` and `icon-512.png`, which only an installed app from an older build still asks for. The Android APK uses the layers `assets/fork/tick3d-android-{foreground,background,monochrome}.svg`, as PNG files in `apps/mobile/assets/fork/`. `apps/mobile/src/lib/forkAndroidIcon.ts` applies them when `T3CODE_ANDROID_PACKAGE` is set, which only `scripts/fork-android-apk.sh` does. To change the icon, edit the SVG and run:
 
 ```sh
 S=assets/fork/tick3d-macos.svg N=assets/nightly T=$(mktemp -d)
 rsvg-convert -w 1024 -h 1024 $S -o $N/nightly-macos-1024.png && cp $N/nightly-macos-1024.png $N/nightly-universal-1024.png
 rsvg-convert -w 180 -h 180 $S -o $N/nightly-web-apple-touch-180.png
+for s in 192 512; do rsvg-convert -w $s -h $s $S -o $N/nightly-web-icon-${s}x${s}.png && cp $N/nightly-web-icon-${s}x${s}.png apps/web/public/icon-$s.png; done
 for s in 16 32; do rsvg-convert -w $s -h $s $S -o $N/nightly-web-favicon-${s}x${s}.png; done
 for s in 16 24 32 48 64 128 256; do rsvg-convert -w $s -h $s $S -o $T/$s.png; done
 magick $T/{16,24,32,48,64,128,256}.png $N/nightly-windows.ico && cp $N/nightly-windows.ico $N/nightly-web-favicon.ico
+F=assets/fork/tick3d-full-bleed.svg
+rsvg-convert -w 1024 -h 1024 $F -o $T/ios.png && magick $T/ios.png -alpha off $N/nightly-ios-1024.png
+rsvg-convert -w 512 -h 512 $F -o $T/maskable.png && magick $T/maskable.png -alpha off apps/web/public/icon-maskable-512.png
 ```
 
 ## Mac app
@@ -371,13 +367,6 @@ EOF
 systemctl --user daemon-reload && systemctl --user restart t3code.service
 ```
 
-### Hosts of the former portal
-
-`scripts/fork-host-handover.ts` belongs to an old procedure that moved the host of a machine from the former machine map portal to kitshn. kitshn no longer has the steps that take an address and give it back, so do not run the script unless a person coordinates it.
-
-- 🔴 Never delete a handed-over machine in the old portal. The portal can then delete the DNS record that kitshn uses now.
-- The script saved the old ingress rule of each host in `~/.local/state/t3-host-handover/<host>.json` (or below `T3_HOST_HANDOVER_STATE_DIR`) on the machine that ran it. `--undo` needs that file.
-
 ## Guest links through Cloudflare Access
 
 A guest link on a tunnel host needs two Cloudflare Access applications of its own: an Allow application for the guest page and routes, and a Bypass application for the public web build files. A host from the time of the portal still has both. For a new host, make them by hand. See [Guest links over the tunnel](features.md#guest-links-over-the-tunnel).
@@ -451,7 +440,7 @@ Vite holds a PID lock for the tool process. Gradle holds one from app configurat
 - It builds only when the app changed since the newest earlier release with an APK: `apps/mobile/`, `packages/`, `pnpm-lock.yaml`, `patches/`, `scripts/fork-android-apk.sh` or the workflow. Otherwise it skips and names that release in a notice. A skipped release cancels no build.
 - To force a build for a release, run Fork Android by hand on main with the input `release_tag`, for example `gh workflow run fork-android.yml -R Yarden-zamir/t3code --ref main -f release_tag=<tag>`.
 - After each main run of Fork CI, Fork Release or Fork Android, `.github/workflows/fork-actions-cache-prune.yml` deletes the caches that a newer entry of the same key prefix replaces. Without it, the caches pass GitHub's 10 GB limit, and eviction drops Gradle entries that the build still restores ("Could not find kotlin-stdlib").
-- It only uploads to an existing release, and never creates one. A failure marks only Fork Android and does not call the repair agent. A run from a branch uploads the APK as a workflow artifact.
+- It only uploads to an existing release, and never creates one. A failure marks only Fork Android. A run from a branch uploads the APK as a workflow artifact.
 - The APK is the nightly ("Preview") app with the package `com.yardenzamir.t3code`. It holds arm64 code only.
 - The version name is the fork release version. The version code is the commit time in minutes since 2026-01-01, so it only grows along main.
 - The secret `FORK_ANDROID_GOOGLE_SERVICES_JSON` holds the `google-services.json` of the fork's Firebase project. The build step writes it to a temporary file for [Native push](features.md#native-push). If the secret is empty, the APK builds without push, and the run shows a warning.
@@ -506,7 +495,6 @@ Use these raw-emulator steps only after the owner approves a workaround:
 | `CSC_LINK`, `CSC_KEY_PASSWORD`                                                          | secret                                 | macOS signing certificate. See [macOS signing](#macos-signing).                                                                                                                                                    |
 | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`             | secret                                 | Android signing key. See [Android APK build](#android-apk-build).                                                                                                                                                  |
 | `FORK_SYNC_TOKEN`                                                                       | secret                                 | Fine-grained token for this repository with Contents and Workflows read and write. Fork Release uses it for the release tag: `GITHUB_TOKEN` cannot create a tag on a commit whose workflow files differ from main. |
-| `T3_AGENT_WEBHOOK_URL`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`                | secret, optional                       | The [failure webhook](#failure-webhook), and the Cloudflare Access service token that the call needs.                                                                                                              |
 | `KITSHN_GITHUB_TOKEN`                                                                   | secret, optional                       | Lifts GitHub's request limit for the [APK mirror](features.md#android-apk).                                                                                                                                        |
 | `CLERK_PUBLISHABLE_KEY`, `CLERK_JWT_TEMPLATE`, `CLERK_CLI_OAUTH_CLIENT_ID`, `RELAY_URL` | variable, optional                     | T3 Connect config. Without them, the build has no T3 Connect.                                                                                                                                                      |
 | `T3_FORK_CENTRAL_BUILD_CACHE`, `XDG_CACHE_HOME`                                         | environment of a local build, optional | Opt in to [central build caches](#central-build-caches), and choose their base directory.                                                                                                                          |
