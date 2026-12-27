@@ -1,5 +1,5 @@
 import { Image } from "expo-image";
-import { Defs, LinearGradient, Path, Stop, Svg, SvgXml } from "react-native-svg";
+import { Defs, LinearGradient, Path, Stop, Svg } from "react-native-svg";
 import { View } from "react-native";
 import {
   normalizeProviderAccentColor,
@@ -7,16 +7,13 @@ import {
   providerInstanceInitials,
   providerInstanceTabMetrics,
 } from "@t3tools/client-runtime/state/provider-instance-display";
-import { useId, useState, useMemo } from "react";
+import { useId, useState } from "react";
 
 export { providerInstanceNameLabel } from "@t3tools/client-runtime/state/thread-provider-instance";
-import {
-  providerInstanceImageIconSrc,
-  type ProviderInstanceCustomIcon,
-  type ProviderInstanceImageIcon,
-} from "@t3tools/contracts/projectIcon";
+import type { ProviderInstanceCustomIcon } from "@t3tools/contracts/projectIcon";
+import { isProviderTypeIcon } from "@t3tools/contracts/forkSettings";
 import { resolveOfficialAcpRegistryIconUrl } from "@t3tools/contracts/acpRegistry";
-import { ChosenIconView } from "./ProjectFavicon";
+import { ForkProviderCustomIcon } from "./ForkProviderCustomIcon";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { AppText as Text } from "./ui/AppText";
 import {
@@ -172,29 +169,6 @@ export function ProviderIcon(props: ProviderIconProps) {
   );
 }
 
-/** Fork: React Native Image draws no SVG, so an SVG icon goes through SvgXml. */
-function ProviderImageIconView(props: {
-  readonly icon: ProviderInstanceImageIcon;
-  readonly size: number;
-}) {
-  const { mimeType, data } = props.icon;
-  const xml = useMemo(
-    () =>
-      mimeType === "image/svg+xml"
-        ? new TextDecoder().decode(Uint8Array.from(atob(data), (char) => char.charCodeAt(0)))
-        : null,
-    [mimeType, data],
-  );
-  if (xml !== null) return <SvgXml xml={xml} width={props.size} height={props.size} />;
-  return (
-    <Image
-      source={{ uri: providerInstanceImageIconSrc(props.icon) }}
-      style={{ width: props.size, height: props.size }}
-      contentFit="contain"
-    />
-  );
-}
-
 export function ProviderInstanceIcon(props: {
   readonly iconUrl?: string | null;
   readonly provider: string | null | undefined;
@@ -207,18 +181,17 @@ export function ProviderInstanceIcon(props: {
   /** "corner" keeps the logo centered in a fixed slot; the tab then hangs outside it. */
   readonly badgePlacement?: "inline" | "corner";
   readonly surfaceClassName?: string;
-  /** Fork: the instance's chosen icon. It replaces the logo and hides the initials badge. */
+  /** Fork: replaces the logo. An own icon also hides the badge; an icon of the kind keeps it. */
   readonly customIcon?: ProviderInstanceCustomIcon | null | undefined;
 }) {
   const { themeAppearance } = useAppearancePreferences();
   const isDarkMode = themeAppearance === "dark";
   const size = props.size ?? 16;
   const accentColor = normalizeProviderAccentColor(props.accentColor);
-  if (props.customIcon?.kind === "image")
-    return <ProviderImageIconView icon={props.customIcon} size={size} />;
-  if (props.customIcon) {
-    return <ChosenIconView icon={props.customIcon} title={props.displayName} size={size} />;
-  }
+  const chosen = props.customIcon ? (
+    <ForkProviderCustomIcon icon={props.customIcon} title={props.displayName} size={size} />
+  ) : null;
+  if (chosen && !isProviderTypeIcon(props.customIcon)) return chosen;
   const tab = providerInstanceTabMetrics(size);
   const corner = props.badgePlacement === "corner";
   const badge = props.showBadge ? (
@@ -258,7 +231,7 @@ export function ProviderInstanceIcon(props: {
   ) : null;
   return (
     <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
-      <ProviderIcon iconUrl={props.iconUrl} provider={props.provider} size={size} />
+      {chosen ?? <ProviderIcon iconUrl={props.iconUrl} provider={props.provider} size={size} />}
       {corner && badge ? (
         // An absolute view is capped at the logo width, so a wider anchor holds the tab.
         <View

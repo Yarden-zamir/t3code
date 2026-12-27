@@ -86,6 +86,7 @@ const FORK_PAGE_ROWS: Record<
   preferOriginRemote: "prefer-origin-remote",
   threadAddressing: "thread-addressing",
   threadCardLayouts: "thread-card-layout",
+  providerTypeIcons: { notListed: "The icon picker of a provider account sets it." },
   sidebarTabs: { notListed: "Content that the user builds in the sidebar." },
   keybindingSync: "keybinding-sync",
   environmentLabelFromMachineMap: "environment-label-from-machine-map",
@@ -118,6 +119,7 @@ const KEPT_BY_RESTORE: Partial<Record<ForkSettingKey, string>> = {
     "The groups are content that the user built, and name instances of one machine.",
   sidebarTabs: "Content that the user built, like keybindings.",
   threadCardLayouts: "Content that the user built, like keybindings.",
+  providerTypeIcons: "Content that the user chose, like the icon of an account.",
   kitshnMcpOAuthAddress: "Access, like tunnel pairing: the owner sets up its Access bypass.",
 };
 

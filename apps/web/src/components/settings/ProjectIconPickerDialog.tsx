@@ -5,12 +5,11 @@ import { T, useGT, useMessages } from "gt-react";
 import { SearchIcon } from "lucide-react";
 import { createElement, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
-  PROVIDER_INSTANCE_IMAGE_ICON_MAX_BYTES,
   PROVIDER_INSTANCE_IMAGE_ICON_MIME_TYPES,
   providerInstanceImageIconSrc,
   type ProviderInstanceCustomIcon,
-  type ProviderInstanceImageIcon,
 } from "@t3tools/contracts/projectIcon";
+import { IMAGE_MAX_KB, type ImageReadError, readImageIcon } from "./providerIconImageFile";
 import {
   filterProjectIconNames,
   firstEmoji,
@@ -102,27 +101,6 @@ type PickerTarget =
       readonly onSelect: (icon: ProviderInstanceCustomIcon) => void;
       readonly allowImage: true;
     };
-
-const isImageMimeType = (type: string): type is ProviderInstanceImageIcon["mimeType"] =>
-  (PROVIDER_INSTANCE_IMAGE_ICON_MIME_TYPES as ReadonlyArray<string>).includes(type);
-
-const IMAGE_MAX_KB = PROVIDER_INSTANCE_IMAGE_ICON_MAX_BYTES / 1024;
-type ImageReadError = "type" | "size" | "read";
-
-const readImageIcon = (file: File): Promise<ProviderInstanceImageIcon | ImageReadError> => {
-  const mimeType = file.type;
-  if (!isImageMimeType(mimeType)) return Promise.resolve("type");
-  if (file.size > PROVIDER_INSTANCE_IMAGE_ICON_MAX_BYTES) return Promise.resolve("size");
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.addEventListener("load", () => {
-      const url = String(reader.result);
-      resolve({ kind: "image", mimeType, data: url.slice(url.indexOf(",") + 1) });
-    });
-    reader.addEventListener("error", () => resolve("read"));
-    reader.readAsDataURL(file);
-  });
-};
 
 /** Fork: the Image mode of the picker, for provider instance icons. */
 interface PickerImageMode {
@@ -496,11 +474,13 @@ export function ProjectIconPickerDialog({
   title,
   open,
   onOpenChange,
+  children,
   ...target
 }: PickerTarget & {
   readonly projectName: string;
   /** Fork: provider instances reuse this picker for their icon. */
   readonly title?: ReactNode;
+  readonly children?: ReactNode;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
@@ -512,6 +492,7 @@ export function ProjectIconPickerDialog({
           target={target}
           projectName={projectName}
           title={title}
+          header={children}
           onClose={() => onOpenChange(false)}
         />
       </DialogPopup>
@@ -523,11 +504,13 @@ function ProjectIconPickerBody({
   target,
   projectName,
   title,
+  header,
   onClose,
 }: {
   readonly target: PickerTarget;
   readonly projectName: string;
   readonly title: ReactNode | undefined;
+  readonly header: ReactNode;
   readonly onClose: () => void;
 }) {
   const current = target.current;
@@ -578,6 +561,7 @@ function ProjectIconPickerBody({
         </DialogDescription>
       </DialogHeader>
       <DialogPanel>
+        {header}
         <ProjectIconPicker
           draft={draft}
           savedIcon={current?.kind === "lucide" ? current.name : null}

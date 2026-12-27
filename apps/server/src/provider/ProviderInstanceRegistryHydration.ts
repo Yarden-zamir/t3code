@@ -21,6 +21,7 @@ import type * as SqlClient from "effect/sql/SqlClient";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 
+import { withProviderTypeIcons } from "../fork/providerInstanceCustomIcon.ts";
 import * as ManagedProviders from "../policy/managedProviders.ts";
 import * as Settings from "../serverSettings.ts";
 import * as SecretResolver from "../secrets/SecretResolver.ts";
@@ -88,7 +89,8 @@ export const deriveProviderInstanceConfigMap = (
     }
   }
 
-  return merged as ProviderInstanceConfigMap;
+  // Fork: the icon of the kind, for an instance without its own.
+  return withProviderTypeIcons(merged, settings.providerTypeIcons) as ProviderInstanceConfigMap;
 };
 
 const DEV_REPLAY_INSTANCE_ID = ProviderInstanceId.make("devReplay");

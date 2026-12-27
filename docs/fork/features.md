@@ -987,13 +987,22 @@ Build the thread card from its elements, for desktop and web, for mobile and for
 
 ### Provider instance icons
 
-Give each provider instance its own icon, so instances of the same driver are easy to tell apart. Open Settings > Providers, then click "Choose icon" on the instance card. The picker is the project icon picker: a Lucide icon, an emoji or a monogram. Its Image tab takes an SVG, PNG or WebP file of at most 16 KB. The setting keeps the image itself, so remote and mobile clients get it with the other settings. A chosen icon replaces the driver logo and its initials badge everywhere the instance shows. The reset button brings back the driver logo.
+Give each provider account its own icon, or give all accounts of one kind the same icon. Open Settings > Providers, then click "Choose icon" on the instance card. The picker is the project icon picker: a Lucide icon, an emoji or a monogram. Its Image tab takes an SVG, PNG or WebP file of at most 16 KB. The setting keeps the image itself, so remote and mobile clients get it with the other settings. At the top of the picker, choose who gets the icon:
 
-- **Works on:** web, desktop, mobile. Mobile shows the icon but has no picker, the same as the accent color.
+- **This account:** the icon replaces the driver logo and its initials badge everywhere the account shows.
+- **All <kind> accounts:** every account of this kind without its own icon shows it. It keeps the initials badge, so the accounts stay apart.
+
+The own icon comes first, then the icon of the kind, then the driver logo. "Reset" in the picker clears the selected one. A change shows at once and restarts no session.
+
+- **Setting:** server setting `providerTypeIcons` holds the icons of the kinds. The key is the driver, such as `claudeAgent` or `codex`. For an agent of the ACP Registry it is `acpRegistry:<agent id>`, such as `acpRegistry:github-copilot-cli`. An agent that runs by its own command has no kind. kitshn shares the setting between machines. The icon of one account stays on its machine.
+- **Works on:** web, desktop, mobile, browser extension. Mobile shows the icon but has no picker, the same as the accent color.
 - **Limits:**
+  - An older app shows the icon of the kind without the initials badge.
+  - A server leaves out an icon type that only a newer version knows. If that server then shares its icons, the left out icon goes on the other machines too.
+  - At most 32 kinds can have an icon.
   - Mobile has no Lucide icons, so it shows a Lucide choice as a monogram of the instance name in the chosen color. Project icons do the same.
   - Project icons have no Image tab: projects go in every thread list snapshot, so images there cost more.
-- **Agents:** `t3_provider_instance_update` changes the display name, the accent color and the icon of one instance on its server. Omitted fields stay. The icon is an icon, SVG text or the path of an image file on that server, which it reads once. A change does not restart the instance.
+- **Agents:** `t3_provider_instance_update` changes the display name, the accent color and the icon of one instance on its server. Omitted fields stay. The icon is an icon, SVG text or the path of an image file on that server, which it reads once. A change does not restart the instance. For the icon of a kind, set the whole map: `kitshn op t3.set_setting '{"cardId":"<T3 card>","scope":"server","key":"providerTypeIcons","value":{"claudeAgent":{"kind":"emoji","emoji":"🧪"}}}'`.
 
 ### Fork settings on mobile
 

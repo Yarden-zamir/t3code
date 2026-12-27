@@ -16,7 +16,7 @@ import {
 } from "@t3tools/contracts/forkExtension";
 import { AuthSessionId, IsoDateTime, type ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
-import { ProviderInstanceCustomIcon } from "@t3tools/contracts/projectIcon";
+import { ProviderSnapshotIcon } from "@t3tools/contracts/forkSettings";
 import { threadIssueKeysEqual } from "@t3tools/contracts/issue";
 import {
   threadPullRequestKeysEqual,
@@ -94,7 +94,7 @@ type SavedState = typeof SavedState.Type;
 
 const decodeSavedState = Schema.decodeUnknownEffect(fromLenientJson(SavedState));
 const encodeSavedState = Schema.encodeEffect(fromJsonStringPretty(SavedState));
-const isValidCustomIcon = Schema.is(ProviderInstanceCustomIcon);
+const isValidCustomIcon = Schema.is(ProviderSnapshotIcon);
 
 function mimeTypeForImagePath(filePath: string): string | null {
   const lower = filePath.toLowerCase();

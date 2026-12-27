@@ -1195,6 +1195,7 @@ function defaultThreadCard(
               driver={provider.instance.driverKind}
               size={14}
               iconUrl={provider.iconUrl}
+              customIcon={provider.instance.customIcon}
               displayName={provider.instance.displayName}
               accentColor={provider.instance.accentColor}
               showBadge={provider.instance.showBadge}

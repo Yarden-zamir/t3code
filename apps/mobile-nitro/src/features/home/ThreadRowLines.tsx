@@ -414,6 +414,7 @@ export function renderThreadRowToken(
             driver={instance.driverKind}
             size={14}
             iconUrl={iconUrl}
+            customIcon={instance.customIcon}
             displayName={instance.displayName}
             accentColor={instance.accentColor}
             showBadge={instance.showBadge}

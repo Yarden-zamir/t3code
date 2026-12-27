@@ -111,6 +111,10 @@
       "value": false,
       "locked": true
     },
+    "providerTypeIcons": {
+      "value": {},
+      "locked": true
+    },
     "sidebarTabs": {
       "value": {
         "tabs": [],

@@ -54,6 +54,16 @@ describe("serverSettings helpers", () => {
     });
   });
 
+  it("replaces the icons of the provider kinds whole, so a reset icon stays gone", () => {
+    const icon = { kind: "emoji", emoji: "🧪" } as const;
+    const saved = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      providerTypeIcons: { claudeAgent: icon, codex: icon },
+    });
+    const next = applyServerSettingsPatch(saved, { providerTypeIcons: { codex: icon } });
+    expect(next.providerTypeIcons).toEqual({ codex: icon });
+    expect(applyServerSettingsPatch(next, {}).providerTypeIcons).toEqual({ codex: icon });
+  });
+
   it("sets one background network kind on the server's own record, so quick switches keep each other", () => {
     const kind = (contact: "telemetry" | "kitshn", blocked: boolean) => ({
       setBackgroundNetworkKind: { contact, blocked },

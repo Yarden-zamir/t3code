@@ -4,6 +4,15 @@ import { describe, expect, it } from "@effect/vitest";
 import { settingChangeProblem } from "./kitshnSettingRules.ts";
 
 describe("settingChangeProblem", () => {
+  it("lets an agent set the icons of the provider kinds, and refuses a broken icon", () => {
+    const change = { scope: "server" as const, key: "providerTypeIcons" };
+    const value = { "acpRegistry:github-copilot-cli": { kind: "emoji", emoji: "🧪" } };
+    expect(settingChangeProblem({ ...change, value }, {})).toBeNull();
+    expect(settingChangeProblem({ ...change, value: { codex: { kind: "emoji" } } }, {})).toBe(
+      "providerTypeIcons does not take this value.",
+    );
+  });
+
   it("keeps the per-kind background network command out of kitshn, like the settings it changes", () => {
     const change = {
       scope: "server" as const,
