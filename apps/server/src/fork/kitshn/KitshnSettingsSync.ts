@@ -156,7 +156,8 @@ const make = Effect.gen(function* () {
   const applyServerSettings = Effect.fn("KitshnSettingsSync.applyServerSettings")(function* (
     values: SettingValues,
     changed: ReadonlySet<string>,
-    recorded: boolean,
+    /** The values that applied last; null without a record. */
+    before: SettingValues | null,
   ) {
     const failed = new Set<string>();
     if (changed.size === 0) return failed;
@@ -178,23 +179,37 @@ const make = Effect.gen(function* () {
         keys: [...failed],
       });
     }
-    if (Object.keys(patch).length > 0) {
-      yield* decodePatch(patch).pipe(
+    // A locked key refuses the whole write, so the others go again without it. Only the service
+    // knows whether a value under a lock of one nested field is still allowed.
+    let unsaved = Object.keys(patch);
+    while (unsaved.length > 0) {
+      const saving = yield* decodePatch(patch).pipe(
         Effect.flatMap(settings.updateSettings),
-        Effect.catch((error) => {
-          for (const key of Object.keys(patch)) failed.add(key);
-          return Effect.logWarning("kitshn settings: could not save the settings.", {
-            cause: error.message,
-          });
-        }),
+        Effect.result,
       );
+      if (saving._tag === "Success") break;
+      const error = saving.failure;
+      const locked =
+        error._tag === "ServerSettingsError" ? error.managedSetting?.split(".")[0] : undefined;
+      const refused = locked !== undefined && Object.hasOwn(patch, locked) ? [locked] : unsaved;
+      for (const key of refused) {
+        failed.add(key);
+        delete patch[key];
+      }
+      unsaved = Object.keys(patch);
+      yield* Effect.logWarning("kitshn settings: could not save the settings.", {
+        keys: refused,
+        cause: error.message,
+      });
     }
     // The switch as it is now decides: a managed policy can refuse the one from kitshn. Without a
     // record, a file that already syncs can hold local changes, so it stays.
     const { keybindingSync: synced } = yield* settings.getSettings;
     const rules = values[KEYBINDINGS_SETTING_KEY];
-    const rulesChanged = recorded && changed.has(KEYBINDINGS_SETTING_KEY);
-    if (rules !== undefined && synced && (rulesChanged || !saved.keybindingSync)) {
+    const rulesChanged = before !== null && changed.has(KEYBINDINGS_SETTING_KEY);
+    // "All environments" saves here before it shares, so there the local switch is on already.
+    const turnedOn = before?.["keybindingSync"] === false && changed.has("keybindingSync");
+    if (rules !== undefined && synced && (rulesChanged || turnedOn || !saved.keybindingSync)) {
       const written = yield* writeSyncedKeybindings(config.keybindingsConfigPath, rules);
       if (!written) failed.add(KEYBINDINGS_SETTING_KEY);
     }
@@ -224,6 +239,7 @@ const make = Effect.gen(function* () {
   const run: KitshnSettingsSync["Service"]["run"] = Effect.gen(function* () {
     let applied = yield* readApplied;
     let last: KitshnProvider.KitshnSettingsParts | null = null;
+    let warned: KitshnProvider.KitshnSettingsParts | null = null;
     let unsaved = false;
 
     const apply = Effect.fnUntraced(function* (parts: KitshnProvider.KitshnSettingsParts) {
@@ -231,7 +247,6 @@ const make = Effect.gen(function* () {
       // Half a state looks like a change of every key in the missing half.
       if (machineId === undefined || machine === undefined || shared === undefined) return;
       if (parts !== last) {
-        last = parts;
         const values = withRenamedRules(
           effectiveSettings({ settings: machine, sharedSettings: shared }).server,
         );
@@ -244,12 +259,13 @@ const make = Effect.gen(function* () {
               !sameValue(before[key], values[key]),
           ),
         );
-        const failed = yield* applyServerSettings(values, changed, before !== null);
+        const failed = yield* applyServerSettings(values, changed, before);
         const server = Object.fromEntries(
           Object.entries(values).filter(([key]) => !failed.has(key)),
         );
         unsaved ||= before === null || !sameValue(before, server);
         applied = { machineId, server };
+        last = parts;
       }
       if (!unsaved || applied === null) return;
       const contents = yield* encodeApplied(applied);
@@ -260,11 +276,14 @@ const make = Effect.gen(function* () {
     yield* provider.settingsParts.pipe(
       Stream.runForEach((parts) =>
         apply(parts).pipe(
-          Effect.catchCause((cause) =>
-            Effect.logWarning("kitshn settings: could not apply or record the settings.", {
+          Effect.catchCause((cause) => {
+            // Each tick brings the same parts and tries again. It warns once for them.
+            if (parts === warned) return Effect.void;
+            warned = parts;
+            return Effect.logWarning("kitshn settings: could not apply or record the settings.", {
               cause: String(cause),
-            }),
-          ),
+            });
+          }),
         ),
       ),
     );

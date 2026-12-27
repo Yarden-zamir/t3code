@@ -503,6 +503,7 @@ const make = Effect.gen(function* () {
    * kitshn says nothing about a state that nobody stored. So T3 stores an empty one, which kitshn
    * refuses when there is one.
    */
+  const claimWarnings = new Set<string>();
   const claimState = <A>(
     scope: KitshnConnection.StateScope,
     stored: SubscriptionRef.SubscriptionRef<Stored<A> | null>,
@@ -515,9 +516,15 @@ const make = Effect.gen(function* () {
         ),
       )
       .pipe(
-        Effect.catch((error) =>
-          Effect.logDebug(`kitshn provider: no empty ${scope} state stored: ${error.message}`),
-        ),
+        Effect.catch(({ message }) => {
+          const text = `kitshn provider: no empty ${scope} state stored, so the settings from kitshn do not apply here yet: ${message}`;
+          // kitshn gives a revision conflict no code. It means that the state exists and comes.
+          if (message.includes("is at revision") || claimWarnings.has(text)) {
+            return Effect.logDebug(text);
+          }
+          claimWarnings.add(text);
+          return Effect.logWarning(text);
+        }),
       );
   const claims = yield* Semaphore.make(1);
   const settingsTick = Effect.all(

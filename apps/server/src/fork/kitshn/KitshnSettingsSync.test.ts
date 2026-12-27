@@ -6,9 +6,10 @@ import * as Effect from "effect/Effect";
 import type * as PlatformError from "effect/PlatformError";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Stream from "effect/Stream";
 
-import type { ServerSettingsError } from "@t3tools/contracts/settings";
+import { ServerSettingsError } from "@t3tools/contracts/settings";
 import * as ServerConfig from "../../config.ts";
 import * as EnvironmentTheme from "../../environmentTheme.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
@@ -268,13 +269,59 @@ describe("run", () => {
     }).pipe(Effect.provide(machineLayer())),
   );
 
-  it.effect("a switch that a managed policy refuses replaces no rules", () =>
+  it.effect("a switch turned on for all machines also takes the list where that was done", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      yield* machine.live([both({}, { ...SHARED, keybindingSync: false })]);
+      yield* machine.edit("chat.new");
+      // "All environments" saves on this machine first, then shares.
+      yield* machine.settings.updateSettings({ keybindingSync: true });
+      yield* machine.live([FIRST]);
+      expect(yield* machine.commands()).toEqual(["terminal.toggle"]);
+      expect(yield* machine.commands(".bak")).toEqual(["chat.new"]);
+      yield* machine.edit("chat.new");
+      yield* machine.live([FIRST]);
+      expect(yield* machine.commands()).toEqual(["chat.new"]);
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
+  it.effect("settings that cannot be read apply at a later tick, with one warning", () => {
+    const warnings: Array<string> = [];
+    const logger = Logger.make(({ logLevel, message }) => {
+      if (logLevel === "Warn") warnings.push(String(message));
+    });
+    return Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      let readable = true;
+      const settings = ServerSettings.ServerSettingsService.of({
+        ...machine.settings,
+        getSettings: Effect.suspend(() =>
+          readable
+            ? machine.settings.getSettings
+            : Effect.fail(
+                new ServerSettingsError({ settingsPath: "/test", operation: "read-file" }),
+              ),
+        ),
+      });
+      const setReadable = (next: boolean) =>
+        Effect.sync(() => {
+          readable = next;
+        });
+      yield* machine
+        .live([setReadable(false), FIRST, FIRST, FIRST, setReadable(true), FIRST])
+        .pipe(Effect.provideService(ServerSettings.ServerSettingsService, settings));
+      expect(yield* machine.holds).toEqual(["terminal.toggle", "shared"]);
+      expect(warnings.filter((text) => text.includes("could not apply"))).toHaveLength(1);
+    }).pipe(Effect.provide(Layer.merge(machineLayer(), Logger.layer([logger]))));
+  });
+
+  it.effect("a switch that a managed policy refuses replaces no rules and blocks no setting", () =>
     Effect.gen(function* () {
       const machine = yield* makeMachine();
       yield* machine.edit("chat.new");
       yield* machine.live([both({}, null), FIRST]);
       expect((yield* machine.settings.getSettings).keybindingSync).toBe(false);
-      expect(yield* machine.commands()).toEqual(["chat.new"]);
+      expect(yield* machine.holds).toEqual(["chat.new", "shared"]);
       yield* machine.live([FIRST]);
       expect(yield* machine.commands()).toEqual(["chat.new"]);
     }).pipe(
