@@ -4,16 +4,23 @@
  * environment, and the machine map owns their sync: a change saves on the primary, then becomes
  * the shared value of the map (MM-411), which every machine applies.
  */
-import type { SidebarTab, SidebarTabRuleField, SidebarTabs } from "@t3tools/contracts/sidebarTabs";
+import type { SidebarTab, SidebarTabs } from "@t3tools/contracts/sidebarTabs";
+import type { ThreadRuleField } from "@t3tools/contracts/threadRules";
 import {
   forkEffectiveSnoozed,
   forkThreadWokeAt,
 } from "@t3tools/client-runtime/state/fork-terminal-threads";
 import {
+  buildThreadRuleContext,
+  buildThreadRuleOptions,
+  type ThreadRuleContext,
+} from "@t3tools/client-runtime/state/threadRules";
+import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
+import { useMessages } from "gt-react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 
@@ -39,8 +46,6 @@ import { toastManager } from "../ui/toast";
 import { filterSidebarThreads, type SidebarFilter } from "../filters/sidebarFilters.logic";
 import { useSidebarTabStore } from "./sidebarTabStore";
 import {
-  buildSidebarTabProjectFacts,
-  buildSidebarTabRuleOptions,
   createSidebarTab,
   DEFAULT_SIDEBAR_TAB_ID,
   sidebarDefaultTabName,
@@ -52,6 +57,7 @@ import {
   pruneSidebarTabAssignments,
   resolveSidebarTabStatus,
   resolveSidebarThreadTabId,
+  sidebarTabRuleOptions,
   SIDEBAR_TAB_ATTENTION_STATUSES,
   sidebarTabShowsThread,
   sidebarTabThreadKey,
@@ -147,6 +153,14 @@ function buildSidebarTabItems(input: {
   ];
 }
 
+/** Reads the clock like `buildSidebarTabItems`, so rules on "Woke up" see each snooze wake. */
+function sidebarTabRuleContext(
+  projects: ReadonlyArray<EnvironmentProject>,
+  _clockKey: number,
+): ThreadRuleContext {
+  return buildThreadRuleContext(projects, new Date().toISOString());
+}
+
 export function useSidebarTabs(input: {
   /** Every thread shell, before any filter. */
   readonly threads: ReadonlyArray<SidebarThreadSummary>;
@@ -168,6 +182,7 @@ export function useSidebarTabs(input: {
   readonly snoozeWakeTick: number;
 }) {
   const { routeThreadKey, searching, clearSearch, snoozeWakeTick } = input;
+  const messages = useMessages();
   const enabledOnDevice = useClientSettings((s) => s.sidebarTabsEnabled);
   // The hosted app has no primary server to hold the tabs, so it shows none.
   const primaryAvailable = usePrimarySettingsAvailable();
@@ -184,7 +199,7 @@ export function useSidebarTabs(input: {
       ? storedTabId
       : DEFAULT_SIDEBAR_TAB_ID;
 
-  const projects = buildSidebarTabProjectFacts(input.projects);
+  const ruleContext = sidebarTabRuleContext(input.projects, snoozeWakeTick);
   // Non-archived sidebar threads: what the tabs hold and what an assignment can name.
   const liveThreads = filterVisibleThreadListThreads(input.threads, {
     delegatedUnderParent: input.delegatedUnderParent,
@@ -202,7 +217,7 @@ export function useSidebarTabs(input: {
   const tabIdByThreadKey = new Map(
     threads.map((thread) => [
       sidebarTabThreadKey(thread),
-      resolveSidebarThreadTabId(thread, compiled, projects),
+      resolveSidebarThreadTabId(thread, compiled, ruleContext),
     ]),
   );
 
@@ -212,7 +227,7 @@ export function useSidebarTabs(input: {
       thread,
       threadTabId: tabIdByThreadKey.get(sidebarTabThreadKey(thread)) ?? DEFAULT_SIDEBAR_TAB_ID,
       compiled,
-      projects,
+      context: ruleContext,
     });
 
   /** The threads of the open tab. Search and a disabled feature see every thread. */
@@ -328,7 +343,12 @@ export function useSidebarTabs(input: {
     if (!ready) return null;
     const id = randomUUID();
     update((current) =>
-      moveSidebarThreads(createSidebarTab(current, id), threadsForRefs(threadKeys), id, projects),
+      moveSidebarThreads(
+        createSidebarTab(current, id),
+        threadsForRefs(threadKeys),
+        id,
+        ruleContext,
+      ),
     );
     setTabId(id);
     return id;
@@ -371,7 +391,7 @@ export function useSidebarTabs(input: {
       if (target === SIDEBAR_TAB_DROP_NEW) createTab(threadKeys);
       else
         update((current) =>
-          moveSidebarThreads(current, threadsForRefs(threadKeys), target, projects),
+          moveSidebarThreads(current, threadsForRefs(threadKeys), target, ruleContext),
         );
       return true;
     },
@@ -387,8 +407,14 @@ export function useSidebarTabs(input: {
         ? "No threads match the rules"
         : "Drag threads onto this tab";
 
-  const ruleOptions = (field: Exclude<SidebarTabRuleField, "title">, id: string) =>
-    buildSidebarTabRuleOptions({ field, tabId: id, threads, projects, settings });
+  const ruleOptions = (field: Exclude<ThreadRuleField, "title">, id: string) =>
+    buildThreadRuleOptions({
+      field,
+      threads,
+      context: ruleContext,
+      tabs: sidebarTabRuleOptions(settings, id),
+      resolve: messages,
+    });
 
   const renameTab = (id: string, name: string) => {
     const trimmed = name.trim();

@@ -10,7 +10,6 @@ import type {
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
 import {
-  buildSidebarTabProjectFacts,
   compileSidebarTabs,
   deleteSidebarTab,
   moveSidebarTab,
@@ -22,6 +21,7 @@ import {
   sidebarTabThreadKey,
   type SidebarTabStatusKind,
 } from "@t3tools/client-runtime/state/sidebarTabs";
+import { buildThreadRuleContext } from "@t3tools/client-runtime/state/threadRules";
 import {
   forkEffectiveSnoozed,
   forkThreadWokeAt,
@@ -128,7 +128,7 @@ export function useHomeSidebarTabs(input: {
     () => (settings === null ? null : compileSidebarTabs(settings)),
     [settings],
   );
-  const facts = useMemo(() => buildSidebarTabProjectFacts(projects), [projects]);
+  const facts = useMemo(() => buildThreadRuleContext(projects, now), [now, projects]);
   const tabIdByThreadKey = useMemo(() => {
     if (compiled === null) return null;
     return new Map(
@@ -148,7 +148,7 @@ export function useHomeSidebarTabs(input: {
         thread,
         threadTabId: tabIdByThreadKey.get(sidebarTabThreadKey(thread)) ?? DEFAULT_SIDEBAR_TAB_ID,
         compiled,
-        projects: facts,
+        context: facts,
       }),
     [compiled, facts, tabIdByThreadKey],
   );

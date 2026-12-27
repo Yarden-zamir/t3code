@@ -3,18 +3,19 @@
  * rules over the same threads. Drop a thread on a tab to assign it there, or on the empty end of
  * the bar to make a new tab.
  */
-import {
-  isKnownSidebarTabRule,
-  type SidebarTab,
-  type SidebarTabRule,
-  type SidebarTabRuleField,
-  type SidebarTabStoredRule,
-  type SidebarTabs,
-} from "@t3tools/contracts/sidebarTabs";
+import type { SidebarTab, SidebarTabs } from "@t3tools/contracts/sidebarTabs";
+import { isKnownThreadRule } from "@t3tools/contracts/threadRules";
 import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
 import { SIDEBAR_TAB_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts/forkKeybindings";
 import { BanIcon, PlusIcon } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 
 import { AppIcon, SidebarTabIcon, TAB_ICON_IDS } from "../AppIcon";
 import { DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
@@ -27,21 +28,12 @@ import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { SidebarThreadSummary } from "../../types";
-import { FilterChip, flipFilterOperator } from "../filters/FilterChip";
+import { AddThreadRule, ThreadRuleChips } from "../filters/ThreadRuleEditor";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
-import {
-  Menu,
-  MenuCheckboxItem,
-  MenuItem,
-  MenuPopup,
-  MenuSub,
-  MenuSubPopup,
-  MenuSubTrigger,
-  MenuTrigger,
-} from "../ui/menu";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Popover, PopoverPopup } from "../ui/popover";
 import { useSidebar } from "../ui/sidebar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -51,11 +43,6 @@ import {
   DEFAULT_SIDEBAR_TAB_ID,
   DEFAULT_SIDEBAR_TAB_NAME,
   fitSidebarTabItems,
-  isAnyTabRule,
-  SIDEBAR_TAB_RULE_FIELDS,
-  sidebarTabRuleFieldLabel,
-  toggleSidebarTabRuleValue,
-  type SidebarTabRuleOption,
 } from "./sidebarTabs.logic";
 import { THREAD_CARD_TITLE_CLASS } from "./threadCardParts";
 import {
@@ -590,72 +577,11 @@ export function SidebarTabBar(props: {
   );
 }
 
-function ruleValueLabel(rule: SidebarTabRule, options: readonly SidebarTabRuleOption[]) {
-  return rule.values
-    .map((value) =>
-      rule.field === "title"
-        ? `"${value ?? ""}"`
-        : (options.find((option) => option.value === value)?.label ?? value ?? "None"),
-    )
-    .join(", ");
-}
-
-/** React keys for rules, which have no id. Equal rules get a counter. */
-function ruleKeys(rules: readonly SidebarTabStoredRule[]): string[] {
-  const seen = new Map<string, number>();
-  return rules.map((rule) => {
-    const base = `${rule.field}:${rule.operator}:${rule.values.map((value) => value ?? "").join("|")}`;
-    const count = seen.get(base) ?? 0;
-    seen.set(base, count + 1);
-    return `${base}#${count}`;
-  });
-}
-
-function RuleChip(props: {
-  rule: SidebarTabStoredRule;
-  ruleOptions: (field: Exclude<SidebarTabRuleField, "title">) => SidebarTabRuleOption[];
-  onChange: (rule: SidebarTabRule) => void;
-  onRemove: () => void;
-}) {
-  const { rule, onRemove } = props;
-  // A rule from a newer T3 version: this version skips it, and it can only go.
-  if (!isKnownSidebarTabRule(rule)) {
-    return (
-      <FilterChip field="Rule" operator={null} value="from a newer version" onRemove={onRemove} />
-    );
-  }
-  const field = sidebarTabRuleFieldLabel(rule.field);
-  if (isAnyTabRule(rule)) {
-    return <FilterChip field={field} operator={null} value="any" onRemove={onRemove} />;
-  }
-  if (rule.field === "title") {
-    // A title rule reads as a sentence of its own: "Title: contains "fork"".
-    const verb = rule.operator === "is" ? "contains" : "does not contain";
-    return (
-      <FilterChip
-        field={field}
-        operator={null}
-        value={`${verb} ${ruleValueLabel(rule, [])}`}
-        onRemove={onRemove}
-      />
-    );
-  }
-  return (
-    <FilterChip
-      field={field}
-      operator={rule.operator}
-      value={ruleValueLabel(rule, props.ruleOptions(rule.field))}
-      onFlip={() => props.onChange({ ...rule, operator: flipFilterOperator(rule.operator) })}
-      onRemove={onRemove}
-    />
-  );
-}
-
 function SidebarTabEditor(props: {
   tab: SidebarTab;
   index: number;
   tabCount: number;
-  ruleOptions: (field: Exclude<SidebarTabRuleField, "title">) => SidebarTabRuleOption[];
+  ruleOptions: ComponentProps<typeof ThreadRuleChips>["ruleOptions"];
   onRename: (name: string) => void;
   onSetLook: (look: TabLook) => void;
   onSetRules: (rules: SidebarTab["rules"]) => void;
@@ -665,9 +591,6 @@ function SidebarTabEditor(props: {
 }) {
   const { tab } = props;
   const [name, setName] = useState(tab.name);
-  const [titleText, setTitleText] = useState("");
-  const toggleValue = (field: SidebarTabRuleField, value: string | null, checked: boolean) =>
-    props.onSetRules(toggleSidebarTabRuleValue(tab.rules, field, value, checked));
   // The name the editor saved last, so a blur and the close that follows save once.
   const savedName = useRef(tab.name);
   const deleted = useRef(false);
@@ -680,9 +603,8 @@ function SidebarTabEditor(props: {
   // Closing the popover unmounts the input without a blur, so the name also saves on close.
   const commitNameOnClose = useEffectEvent(commitName);
   useEffect(() => () => commitNameOnClose(), []);
-  const knownRules = tab.rules.filter(isKnownSidebarTabRule);
+  const knownRules = tab.rules.filter(isKnownThreadRule);
   const isView = knownRules.some((rule) => rule.field === "tab");
-  const keys = ruleKeys(tab.rules);
   return (
     <div className="flex flex-col gap-3 text-sm">
       <Input
@@ -705,84 +627,17 @@ function SidebarTabEditor(props: {
               ? "A view: it shows the threads of other tabs that match every rule."
               : "Holds every thread that matches every rule, and the threads that you drag into it."}
         </span>
-        <div className="flex flex-wrap gap-1">
-          {tab.rules.map((rule, index) => (
-            <RuleChip
-              key={keys[index]}
-              rule={rule}
-              ruleOptions={props.ruleOptions}
-              onChange={(next) =>
-                props.onSetRules(
-                  tab.rules.map((current, candidate) => (candidate === index ? next : current)),
-                )
-              }
-              onRemove={() =>
-                props.onSetRules(tab.rules.filter((_, candidate) => candidate !== index))
-              }
-            />
-          ))}
-        </div>
+        <ThreadRuleChips
+          rules={tab.rules}
+          ruleOptions={props.ruleOptions}
+          onSetRules={props.onSetRules}
+        />
       </div>
-      <div className="flex items-center gap-1.5">
-        <Menu>
-          <MenuTrigger render={<Button variant="outline" size="xs" />}>
-            <PlusIcon />
-            Add rule
-          </MenuTrigger>
-          <MenuPopup align="start">
-            {SIDEBAR_TAB_RULE_FIELDS.filter(
-              (field): field is Exclude<SidebarTabRuleField, "title"> => field !== "title",
-            ).map((field) => (
-              <MenuSub key={field}>
-                <MenuSubTrigger>{sidebarTabRuleFieldLabel(field)}</MenuSubTrigger>
-                <MenuSubPopup className="max-h-80 max-w-64 overflow-y-auto">
-                  {field === "tab" ? (
-                    <MenuItem
-                      onClick={() =>
-                        props.onSetRules([
-                          ...tab.rules.filter((rule) => rule.field !== "tab"),
-                          { field: "tab", operator: "is_not", values: [] },
-                        ])
-                      }
-                    >
-                      Any tab (shows every thread)
-                    </MenuItem>
-                  ) : null}
-                  {props.ruleOptions(field).map((option) => (
-                    <MenuCheckboxItem
-                      key={option.value ?? ""}
-                      checked={knownRules.some(
-                        (rule) => rule.field === field && rule.values.includes(option.value),
-                      )}
-                      onCheckedChange={(checked) => toggleValue(field, option.value, checked)}
-                    >
-                      <span className="min-w-0 truncate">{option.label}</span>
-                    </MenuCheckboxItem>
-                  ))}
-                </MenuSubPopup>
-              </MenuSub>
-            ))}
-          </MenuPopup>
-        </Menu>
-        <form
-          className="flex min-w-0 flex-1 items-center gap-1"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const text = titleText.trim();
-            if (text.length === 0) return;
-            toggleValue("title", text, true);
-            setTitleText("");
-          }}
-        >
-          <Input
-            size="sm"
-            value={titleText}
-            placeholder="Title contains…"
-            aria-label="Add a title rule"
-            onChange={(event) => setTitleText(event.target.value)}
-          />
-        </form>
-      </div>
+      <AddThreadRule
+        rules={tab.rules}
+        ruleOptions={props.ruleOptions}
+        onSetRules={props.onSetRules}
+      />
       <div className="flex gap-1">
         <Button
           variant="ghost"

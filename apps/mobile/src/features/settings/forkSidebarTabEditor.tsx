@@ -6,25 +6,27 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
 import {
-  buildSidebarTabProjectFacts,
-  buildSidebarTabRuleOptions,
   DEFAULT_SIDEBAR_TAB_ID,
   DEFAULT_SIDEBAR_TAB_NAME,
   deleteSidebarTab,
-  isAnyTabRule,
-  SIDEBAR_TAB_RULE_FIELDS,
-  sidebarTabRuleFieldLabel,
-  toggleSidebarTabRuleValue,
+  sidebarTabRuleOptions,
   updateSidebarDefaultTab,
   updateSidebarTab,
 } from "@t3tools/client-runtime/state/sidebarTabs";
 import {
-  isKnownSidebarTabRule,
-  type SidebarTab,
-  type SidebarTabRule,
-  type SidebarTabRuleField,
-  type SidebarTabs,
-} from "@t3tools/contracts/sidebarTabs";
+  buildThreadRuleContext,
+  buildThreadRuleOptions,
+  isAnyTabRule,
+  THREAD_RULE_FIELDS,
+  threadRuleFieldLabel,
+  toggleThreadRuleValue,
+} from "@t3tools/client-runtime/state/threadRules";
+import type { SidebarTab, SidebarTabs } from "@t3tools/contracts/sidebarTabs";
+import {
+  isKnownThreadRule,
+  type ThreadRule,
+  type ThreadRuleField,
+} from "@t3tools/contracts/threadRules";
 import { useMemo, useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -51,10 +53,8 @@ import { TAB_ICON_IDS, SidebarTabIcon } from "../home/forkTabIcons";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 
-type ValueField = Exclude<SidebarTabRuleField, "title">;
-const VALUE_FIELDS = SIDEBAR_TAB_RULE_FIELDS.filter(
-  (field): field is ValueField => field !== "title",
-);
+type ValueField = Exclude<ThreadRuleField, "title">;
+const VALUE_FIELDS = THREAD_RULE_FIELDS.filter((field): field is ValueField => field !== "title");
 
 export function SettingsSidebarTabRouteScreen() {
   const insets = useSafeAreaInsets();
@@ -128,14 +128,15 @@ function TabEditor(props: { readonly settings: SidebarTabs; readonly tab: Sideba
   const update = (change: (tab: SidebarTab) => SidebarTab) =>
     editSidebarTabs((current) => updateSidebarTab(current, tab.id, change));
   const setRules = (rules: SidebarTab["rules"]) => update((current) => ({ ...current, rules }));
-  const knownRules = tab.rules.filter(isKnownSidebarTabRule);
+  const knownRules = tab.rules.filter(isKnownThreadRule);
   const isView = knownRules.some((rule) => rule.field === "tab");
   const unknownCount = tab.rules.length - knownRules.length;
 
   // Options come from every live thread, once per change of the threads or the projects.
   const threads = useThreadShells();
   const projects = useProjects();
-  const facts = useMemo(() => buildSidebarTabProjectFacts(projects), [projects]);
+  // Only the option lists read the context here, and they need no clock.
+  const context = useMemo(() => buildThreadRuleContext(projects, ""), [projects]);
   const liveThreads = useMemo(
     () => threads.filter((thread) => thread.archivedAt === null),
     [threads],
@@ -173,26 +174,23 @@ function TabEditor(props: { readonly settings: SidebarTabs; readonly tab: Sideba
             separated={index > 0}
             rule={knownRules.find((rule) => rule.field === field) ?? null}
             options={() =>
-              buildSidebarTabRuleOptions({
+              buildThreadRuleOptions({
                 field,
-                tabId: tab.id,
                 threads: liveThreads,
-                projects: facts,
-                settings,
+                context,
+                tabs: sidebarTabRuleOptions(settings, tab.id),
               })
             }
             onToggle={(value, checked) =>
-              setRules(toggleSidebarTabRuleValue(tab.rules, field, value, checked))
+              setRules(toggleThreadRuleValue(tab.rules, field, value, checked))
             }
             onSetRule={(next) =>
               setRules(
                 next === null
-                  ? tab.rules.filter(
-                      (rule) => !(isKnownSidebarTabRule(rule) && rule.field === field),
-                    )
-                  : tab.rules.some((rule) => isKnownSidebarTabRule(rule) && rule.field === field)
+                  ? tab.rules.filter((rule) => !(isKnownThreadRule(rule) && rule.field === field))
+                  : tab.rules.some((rule) => isKnownThreadRule(rule) && rule.field === field)
                     ? tab.rules.map((rule) =>
-                        isKnownSidebarTabRule(rule) && rule.field === field ? next : rule,
+                        isKnownThreadRule(rule) && rule.field === field ? next : rule,
                       )
                     : [...tab.rules, next],
               )
@@ -206,7 +204,7 @@ function TabEditor(props: { readonly settings: SidebarTabs; readonly tab: Sideba
             key={value ?? ""}
             label={value ?? ""}
             detail="Remove"
-            onPress={() => setRules(toggleSidebarTabRuleValue(tab.rules, "title", value, false))}
+            onPress={() => setRules(toggleThreadRuleValue(tab.rules, "title", value, false))}
           />
         ))}
         <View className="px-4 py-3">
@@ -218,7 +216,7 @@ function TabEditor(props: { readonly settings: SidebarTabs; readonly tab: Sideba
             onSubmitEditing={() => {
               const text = titleText.trim();
               if (text.length === 0) return;
-              setRules(toggleSidebarTabRuleValue(tab.rules, "title", text, true));
+              setRules(toggleThreadRuleValue(tab.rules, "title", text, true));
               setTitleText("");
             }}
             placeholder="Add text, then press Done"
@@ -253,10 +251,10 @@ function TabEditor(props: { readonly settings: SidebarTabs; readonly tab: Sideba
 function RuleFieldEditor(props: {
   readonly field: ValueField;
   readonly separated: boolean;
-  readonly rule: SidebarTabRule | null;
-  readonly options: () => ReturnType<typeof buildSidebarTabRuleOptions>;
+  readonly rule: ThreadRule | null;
+  readonly options: () => ReturnType<typeof buildThreadRuleOptions>;
   readonly onToggle: (value: string | null, checked: boolean) => void;
-  readonly onSetRule: (rule: SidebarTabRule | null) => void;
+  readonly onSetRule: (rule: ThreadRule | null) => void;
 }) {
   const { field, rule } = props;
   const [open, setOpen] = useState(false);
@@ -272,7 +270,7 @@ function RuleFieldEditor(props: {
   return (
     <View className={cn(props.separated && "border-t border-border-subtle")}>
       <ListActionRow
-        label={sidebarTabRuleFieldLabel(field)}
+        label={threadRuleFieldLabel(field)}
         detail={summary}
         onPress={() => setOpen((current) => !current)}
       />

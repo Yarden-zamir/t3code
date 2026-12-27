@@ -323,6 +323,7 @@
     "./fork/threadSyncActivity": "./src/fork/threadSyncActivity.ts",
     "./fork/worktreeRecreate": "./src/fork/worktreeRecreate.ts",
     "./state/sidebarTabs": "./src/state/sidebarTabs.ts",
+    "./state/threadRules": "./src/state/threadRules.ts",
     "./state/fork-terminal-threads": "./src/state/forkTerminalThreads.ts",
     "./state/fork-terminal-thread-creation": "./src/state/forkTerminalThreadCreation.ts",
     "./thread-card-info": "./src/threadCardInfo.ts"
