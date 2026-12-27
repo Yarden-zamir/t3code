@@ -13593,8 +13593,6 @@
   "4b212ee79863c985": ["Alle ", ["provider"], "-Konten"],
   "00755140101bd92b": "Erscheint mit Initialen bei jedem Konto ohne eigenes Symbol. kitshn teilt es mit deinen anderen Geräten.",
   "4d31850ddac12ade": "Erscheint mit Initialen bei jedem Konto ohne eigenes Symbol. Es bleibt auf diesem Gerät.",
-  "d0ab47f6f11fa10b": "Dieses Gerät hat eigene Symbole für alle Konten. Um die gemeinsamen zu verwenden, lösche providerTypeIcons mit kitshn op t3.set_setting.",
-  "678828a56f0563ca": "Für ein Symbol für alle Konten muss kitshn zuerst antworten.",
   "08c36284da6c5572": "Nur für dieses Konto. Die Initialen werden ausgeblendet.",
   "3221e9fcf840858d": "Anbieter-Symbol wählen",
   "00ea4a67bed26ff5": "Dieses Konto",

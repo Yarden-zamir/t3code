@@ -102,7 +102,6 @@ type PickerTarget =
       readonly onSelect: (icon: ProviderInstanceCustomIcon) => void;
       readonly allowImage: true;
       readonly imageMaxKb?: number | undefined;
-      readonly saveBlocked?: boolean;
       readonly header?: ReactNode;
       /** A new key starts again from `current`. */
       readonly draftKey?: string;
@@ -539,10 +538,8 @@ function ProjectIconPickerBody({
     text: deriveProjectIdentity(projectName).monogram,
     color: draft.color,
   };
-  const blocked = target.allowImage === true && target.saveBlocked === true;
-  const canSave = !blocked && (showImage ? image !== null : icon !== null);
+  const canSave = showImage ? image !== null : icon !== null;
   const save = () => {
-    if (!canSave) return;
     if (showImage) {
       if (!image || !target.allowImage) return;
       target.onSelect(image);

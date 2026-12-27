@@ -50,11 +50,7 @@ export function ForkProviderInstanceIconRow(props: {
   const typeKey = config?.environment.capabilities.providerTypeIcons
     ? providerTypeKey(props.instance)
     : null;
-  // A save shares the map of this machine, so its own value would replace the shared icons.
   const { state: kitshn } = useMachineMapState(typeKey === null ? null : props.environmentId);
-  const ownKeys = kitshn?.ownServerKeys;
-  const hasOwnMap = ownKeys?.includes("providerTypeIcons") === true;
-  const mayShare = ownKeys !== undefined && !hasOwnMap;
   const { driver } = props.instance;
   const typeName = typeKey?.split(":")[1] ?? providerClients.get(driver)?.label ?? driver;
   const ownIcon = props.instance.customIcon ?? null;
@@ -74,7 +70,6 @@ export function ForkProviderInstanceIconRow(props: {
     );
   };
   const save = (next: ProviderInstanceCustomIcon | null) => {
-    if (forType && !mayShare) return;
     (forType ? updateType : updateOwn)(next);
     setPickerOpen(false);
   };
@@ -135,7 +130,6 @@ export function ForkProviderInstanceIconRow(props: {
           <ProjectIconPickerDialog
             allowImage
             current={scopeIcon}
-            saveBlocked={forType && !mayShare}
             draftKey={forType ? "type" : "account"}
             imageMaxKb={forType ? PROVIDER_TYPE_IMAGE_MAX_BYTES / 1024 : undefined}
             projectName={props.displayName}
@@ -158,34 +152,21 @@ export function ForkProviderInstanceIconRow(props: {
                     <Toggle value="account" autoFocus={!forType}>
                       <T>This account</T>
                     </Toggle>
-                    <Toggle
-                      value="type"
-                      autoFocus={forType}
-                      disabled={!props.canWriteSettings || !mayShare}
-                    >
+                    <Toggle value="type" autoFocus={forType} disabled={!props.canWriteSettings}>
                       {gt`All ${{ provider: typeName }} accounts`}
                     </Toggle>
                   </ToggleGroup>
                   <div className="flex min-h-7 items-center gap-2 text-xs text-muted-foreground">
                     {scopeIcon ? <ForkProviderCustomIcon icon={scopeIcon} /> : null}
                     <span className="min-w-0 flex-1">
-                      {hasOwnMap
-                        ? gt`This machine has its own icons for all accounts. To use the shared ones, clear providerTypeIcons with kitshn op t3.set_setting.`
-                        : !mayShare
-                          ? gt`An icon for all accounts needs an answer from kitshn first.`
-                          : !forType
-                            ? gt`Only for this account. It hides the initials.`
-                            : kitshn?.joined
-                              ? gt`Shown with initials on each account without its own icon. kitshn shares it with your other machines.`
-                              : gt`Shown with initials on each account without its own icon. It stays on this machine.`}
+                      {!forType
+                        ? gt`Only for this account. It hides the initials.`
+                        : kitshn?.joined === false
+                          ? gt`Shown with initials on each account without its own icon. It stays on this machine.`
+                          : gt`Shown with initials on each account without its own icon. kitshn shares it with your other machines.`}
                     </span>
                     {scopeIcon ? (
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        disabled={forType && !mayShare}
-                        onClick={() => save(null)}
-                      >
+                      <Button size="xs" variant="outline" onClick={() => save(null)}>
                         <T>Reset</T>
                       </Button>
                     ) : null}

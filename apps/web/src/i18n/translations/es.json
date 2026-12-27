@@ -13339,8 +13339,6 @@
   "4b212ee79863c985": ["Todas las cuentas de ", ["provider"]],
   "00755140101bd92b": "Se muestra con iniciales en cada cuenta sin icono propio. kitshn lo comparte con tus otras máquinas.",
   "4d31850ddac12ade": "Se muestra con iniciales en cada cuenta sin icono propio. Se queda en esta máquina.",
-  "d0ab47f6f11fa10b": "Esta máquina tiene sus propios iconos para todas las cuentas. Para usar los compartidos, borra providerTypeIcons con kitshn op t3.set_setting.",
-  "678828a56f0563ca": "Un icono para todas las cuentas necesita primero una respuesta de kitshn.",
   "08c36284da6c5572": "Solo para esta cuenta. Oculta las iniciales.",
   "3221e9fcf840858d": "Elegir icono del proveedor",
   "00ea4a67bed26ff5": "Esta cuenta",

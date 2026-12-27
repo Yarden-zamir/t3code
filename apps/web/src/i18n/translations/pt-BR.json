@@ -13299,8 +13299,6 @@
   "4b212ee79863c985": ["Todas as contas ", ["provider"]],
   "00755140101bd92b": "Exibido com iniciais em cada conta sem ícone próprio. O kitshn o compartilha com suas outras máquinas.",
   "4d31850ddac12ade": "Exibido com iniciais em cada conta sem ícone próprio. Fica nesta máquina.",
-  "d0ab47f6f11fa10b": "Esta máquina tem ícones próprios para todas as contas. Para usar os compartilhados, limpe providerTypeIcons com kitshn op t3.set_setting.",
-  "678828a56f0563ca": "Um ícone para todas as contas precisa primeiro de uma resposta do kitshn.",
   "08c36284da6c5572": "Somente para esta conta. Oculta as iniciais.",
   "3221e9fcf840858d": "Escolher ícone do provedor",
   "00ea4a67bed26ff5": "Esta conta",

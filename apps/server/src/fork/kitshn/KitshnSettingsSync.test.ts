@@ -27,13 +27,19 @@ import * as KitshnSettingsSync from "./KitshnSettingsSync.ts";
 const { effectiveSettings, sharedPartAfterShare } = KitshnSettingsSync;
 
 describe("effectiveSettings", () => {
-  it("applies the machine part over the shared part, and reads a broken part as empty", () => {
+  it("applies the machine part over the shared part, and ignores what only the shared part holds", () => {
     expect(
       effectiveSettings({
         sharedSettings: { server: { a: 1, b: 1 }, client: { c: 1 } },
         settings: { server: { b: 2 }, client: {} },
       }),
     ).toEqual({ server: { a: 1, b: 2 }, client: { c: 1 } });
+    expect(
+      effectiveSettings({
+        sharedSettings: null,
+        settings: { server: { providerTypeIcons: {}, b: 2 }, client: {} },
+      }).server,
+    ).toEqual({ b: 2 });
     expect(effectiveSettings({ sharedSettings: "broken", settings: null })).toEqual({
       server: {},
       client: {},
@@ -66,8 +72,6 @@ const SHARED: Values = {
 const LOCAL = ["chat.new", "local"];
 const KITSHN = { ...SHARED, keybindings: rules("diff.toggle"), branchNamePrefix: "kitshn" };
 type Parts = KitshnProvider.KitshnSettingsParts;
-const SHARED_ICONS = { codex: { kind: "emoji", emoji: "🧪" } };
-const OWN_ICONS = { claudeAgent: { kind: "emoji", emoji: "💼" } };
 
 /** The two parts as kitshn stores them, for one join of this machine. */
 const both = (machine: Values | null, shared: Values | null, machineId = "place-self") => ({
@@ -107,8 +111,6 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
           (JSON.parse(text) as ReturnType<typeof rules>).map(({ command }) => command),
         ),
       );
-  /** What this machine put in the shared part. */
-  const shares: Array<unknown> = [];
   const start = (settingsParts: Stream.Stream<Parts>) =>
     Layer.build(
       KitshnSettingsSync.layer.pipe(
@@ -125,12 +127,7 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
                 connection: Stream.make({ status: "connecting" as const, detail: null }).pipe(
                   Stream.concat(Stream.never),
                 ),
-                updateSharedSettings: (update) =>
-                  Effect.sync(() => {
-                    shares.push(
-                      update({ server: { providerTypeIcons: SHARED_ICONS }, client: {} }),
-                    );
-                  }),
+                updateSharedSettings: () => Effect.void,
               }),
             ),
             Layer.succeed(KitshnGrants.KitshnGrants, fixedKitshnGrants(false)),
@@ -140,12 +137,8 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
       ),
     ).pipe(Effect.map(Context.get(KitshnSettingsSync.KitshnSettingsSync)));
   const edit = (command: string) => fs.writeFileString(file, JSON.stringify(rules(command)));
-  /** A T3 that knows `parts` and gets nothing more. */
-  const knows = (parts: Parts) => start(Stream.make(parts).pipe(Stream.concat(Stream.never)));
   return {
     settings,
-    shares,
-    knows,
     commands,
     edit,
     recordPath: `${config.stateDir}/kitshn-applied-settings.json`,
@@ -173,7 +166,7 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
       }).pipe(Effect.scoped),
     /** The client settings that a client gets first from a T3 that starts and knows `parts`. */
     clientAfterStart: (parts: Parts) =>
-      knows(parts).pipe(
+      start(Stream.make(parts).pipe(Stream.concat(Stream.never))).pipe(
         Effect.flatMap((sync) => Stream.runHead(sync.clientState)),
         Effect.map((state) => Option.getOrThrow(state).settings.client),
         Effect.scoped,
@@ -268,77 +261,6 @@ describe("run", () => {
         yield* machine.live(arrive(arrival, FIRST));
         expect(yield* machine.holds).toEqual(LOCAL);
       }
-    }).pipe(Effect.provide(machineLayer())),
-  );
-
-  it.effect("names the own keys only when the part of this machine arrived and can be read", () =>
-    Effect.gen(function* () {
-      const machine = yield* makeMachine();
-      const own = (parts: Parts) =>
-        machine.knows(parts).pipe(
-          Effect.flatMap((sync) => Stream.runHead(sync.clientState)),
-          Effect.map((state) => Option.getOrThrow(state).ownServerKeys),
-          Effect.scoped,
-        );
-      expect(yield* own({})).toBeUndefined();
-      expect(yield* own({ ...both(null, SHARED), settings: "broken" })).toBeUndefined();
-      expect(yield* own(both(null, SHARED))).toEqual([]);
-      expect(yield* own(both({ providerTypeIcons: OWN_ICONS }, null))).toEqual([
-        "providerTypeIcons",
-      ]);
-    }).pipe(Effect.provide(machineLayer())),
-  );
-
-  it.effect("shares the kind icons only from a machine that has none of its own", () =>
-    Effect.gen(function* () {
-      const machine = yield* makeMachine();
-      yield* machine.settings.updateSettings({
-        providerTypeIcons: OWN_ICONS,
-        branchNamePrefix: "saved",
-      });
-      const share = (parts: Parts, server: ReadonlyArray<string>) =>
-        machine.knows(parts).pipe(
-          Effect.flatMap((sync) => sync.share({ server, client: {} })),
-          Effect.scoped,
-        );
-      const icons = ["providerTypeIcons"];
-      const own = both({ providerTypeIcons: OWN_ICONS }, null);
-      expect(yield* share(own, icons)).toEqual({ shared: false });
-      expect(yield* share({}, icons)).toEqual({ shared: false });
-      expect(machine.shares).toEqual([]);
-      // A change of another setting in the same share still goes out.
-      expect(yield* share(own, [...icons, "branchNamePrefix"])).toEqual({ shared: true });
-      expect(yield* share(both({}, null), icons)).toEqual({ shared: true });
-      expect(machine.shares).toEqual([
-        { server: { providerTypeIcons: SHARED_ICONS, branchNamePrefix: "saved" }, client: {} },
-        { server: { providerTypeIcons: OWN_ICONS }, client: {} },
-      ]);
-    }).pipe(Effect.provide(machineLayer())),
-  );
-
-  it.effect("removes the own kind icons when kitshn drops them, and keeps newer local ones", () =>
-    Effect.gen(function* () {
-      const machine = yield* makeMachine();
-      const icons = machine.settings.getSettings.pipe(
-        Effect.map(({ providerTypeIcons }) => providerTypeIcons),
-      );
-      const own = both({ providerTypeIcons: OWN_ICONS }, {});
-      yield* machine.live([own]);
-      expect(yield* icons).toEqual(OWN_ICONS);
-      // Removed while T3 was off.
-      yield* machine.live([both({}, {})]);
-      expect(yield* icons).toEqual({});
-
-      yield* machine.live([own, both({}, { providerTypeIcons: SHARED_ICONS })]);
-      expect(yield* icons).toEqual(SHARED_ICONS);
-
-      const local = { pi: SHARED_ICONS.codex };
-      yield* machine.live([
-        own,
-        machine.settings.updateSettings({ providerTypeIcons: local }),
-        both({}, {}),
-      ]);
-      expect(yield* icons).toEqual(local);
     }).pipe(Effect.provide(machineLayer())),
   );
 

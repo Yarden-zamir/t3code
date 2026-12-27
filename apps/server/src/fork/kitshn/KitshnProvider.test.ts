@@ -170,11 +170,7 @@ const reloadMachine = Effect.fn("test.reloadMachine")(
     expect(state.joined).toBe(true);
     expect(saved.terminalThreads).toBe(true);
     expect(applied.recoverInterruptedTurns).toBe(saved.recoverInterruptedTurns);
-    return {
-      persisted: saved.recoverInterruptedTurns,
-      client: state.settings.client,
-      own: state.ownServerKeys,
-    };
+    return { persisted: saved.recoverInterruptedTurns, client: state.settings.client };
   },
   Effect.scoped,
   Effect.provide(
@@ -485,6 +481,7 @@ describe("KitshnProvider", () => {
           // A key of a removed setting still clears.
           clear: { ...card, scope: "server", key: "b" },
           local: { ...card, scope: "server", key: "mcpServers", value: [] },
+          allMachines: { ...card, scope: "server", key: "providerTypeIcons", value: {} },
           unknown: { ...card, scope: "server", key: "recoverInteruptedTurns", value: true },
           badValue: { ...card, scope: "server", key: "recoverInterruptedTurns", value: "yes" },
           badScope: { ...card, scope: "desk", key: "recoverInterruptedTurns", value: true },
@@ -610,6 +607,7 @@ describe("KitshnProvider", () => {
           clientSet: true,
           clear: true,
           local: false,
+          allMachines: false,
           unknown: false,
           badValue: false,
           badScope: false,
@@ -642,12 +640,10 @@ describe("KitshnProvider", () => {
         expect(yield* reloadMachine(TEST_MACHINE_ID, stored)).toEqual({
           persisted: true,
           client: { inAppNotificationsEnabled: false },
-          own: ["a", "recoverInterruptedTurns"],
         });
         expect(yield* reloadMachine(otherMachine, stored)).toEqual({
           persisted: false,
           client: { inAppNotificationsEnabled: true },
-          own: [],
         });
       }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );

@@ -132,7 +132,7 @@ const decodeStorageRetentionRunInput = Schema.decodeUnknownOption(StorageRetenti
 const STORAGE_RETENTION_USAGE =
   'The input is {"cardId": "<T3 card>", "mode": "configured" | "clear-all"} for status, plus "confirm": true to run.';
 
-export const decodeSettingsPart = Schema.decodeUnknownOption(ScopedSettingValues);
+const decodeSettingsPart = Schema.decodeUnknownOption(ScopedSettingValues);
 const EMPTY_SETTINGS_PART: ScopedSettingValues = { server: {}, client: {} };
 
 /** One part of the settings in a plugin state. A part that does not decode is empty. */
@@ -758,7 +758,7 @@ const make = Effect.gen(function* () {
       // The policy check comes first, so a locked key never reaches kitshn.
       const problem =
         (scope === "server" ? lockedSettingProblem(policy, key) : null) ??
-        settingChangeProblem(input.value, current[scope]);
+        settingChangeProblem(input.value, current[scope], !forAll);
       if (problem !== null) {
         return yield* live.answerOp(event.id, { ok: false, error: problem });
       }

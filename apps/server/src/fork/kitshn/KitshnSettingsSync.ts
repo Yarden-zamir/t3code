@@ -8,6 +8,7 @@ import {
   isMachineLocalSetting,
   ScopedSettingValues,
   SettingValues,
+  withoutAllMachinesSettings,
   withoutMachineLocalSettings,
 } from "@t3tools/contracts/machineMap";
 import type {
@@ -82,7 +83,6 @@ const POLICY_REFUSALS: ReadonlySet<ServerSettingsError["operation"]> = new Set([
   "use-disallowed-provider",
 ]);
 const encodeServerSettings = Schema.encodeEffect(ServerSettingsSchema);
-const TYPE_ICONS_KEY = "providerTypeIcons";
 
 /** K-709: the shared part, then this machine's part over it. */
 export const effectiveSettings = (state: {
@@ -92,7 +92,7 @@ export const effectiveSettings = (state: {
   const shared = KitshnProvider.settingsPart(state.sharedSettings);
   const machine = KitshnProvider.settingsPart(state.settings);
   return {
-    server: { ...shared.server, ...machine.server },
+    server: { ...shared.server, ...withoutAllMachinesSettings(machine.server) },
     client: { ...shared.client, ...machine.client },
   };
 };
@@ -113,19 +113,6 @@ export const sharedPartAfterShare = (
     server,
     client: { ...shared.client, ...withoutMachineLocalSettings("client", input.client) },
   };
-};
-
-/** The keys of this machine's own part, or null while it did not arrive or cannot be read. */
-const ownServerKeys = ({ settings: part }: KitshnProvider.KitshnSettingsParts) =>
-  part === null
-    ? []
-    : Option.getOrNull(
-        Option.map(KitshnProvider.decodeSettingsPart(part), ({ server }) => Object.keys(server)),
-      );
-/** A machine that never joined kitshn has no own part. */
-const ownKeysKnown = (joined: boolean, parts: KitshnProvider.KitshnSettingsParts) => {
-  const keys = joined ? ownServerKeys(parts) : [];
-  return keys === null ? {} : { ownServerKeys: keys };
 };
 
 /** The effective settings of `parts`, or null while a part did not arrive. */
@@ -256,23 +243,6 @@ const make = Effect.gen(function* () {
     return outcomes;
   });
 
-  /** The icons that kitshn no longer holds go here too, or a later save would share them again. */
-  const clearDroppedTypeIcons = Effect.fnUntraced(function* (
-    before: SettingValues | null,
-    values: SettingValues,
-  ) {
-    const dropped = before?.[TYPE_ICONS_KEY];
-    if (dropped === undefined || Object.hasOwn(values, TYPE_ICONS_KEY)) return;
-    // Icons that this machine changed since then are not the dropped ones.
-    if (!sameValue((yield* settings.getSettings)[TYPE_ICONS_KEY], dropped)) return;
-    yield* settings.updateSettings({ [TYPE_ICONS_KEY]: {} }).pipe(
-      Effect.catchIf(
-        (error) => POLICY_REFUSALS.has(error.operation),
-        () => Effect.void,
-      ),
-    );
-  });
-
   const appliedPath = path.join(config.stateDir, APPLIED_FILE);
   const readApplied = Effect.gen(function* () {
     if (!(yield* fileSystem.exists(appliedPath))) return null;
@@ -305,7 +275,6 @@ const make = Effect.gen(function* () {
         lastClient = { machineId, values: whole.client };
         const values = withRenamedRules(whole.server);
         const before = applied?.machineId === machineId ? withRenamedRules(applied.server) : null;
-        yield* clearDroppedTypeIcons(before, values);
         const again = parts === last;
         const isRecorded = (key: string) =>
           before !== null && Object.hasOwn(before, key) && sameValue(before[key], values[key]);
@@ -374,7 +343,6 @@ const make = Effect.gen(function* () {
                 : undefined) ??
               {},
           },
-          ...ownKeysKnown(joined, parts),
           connection: {
             status: connection.status,
             detail: connection.detail,
@@ -395,16 +363,9 @@ const make = Effect.gen(function* () {
     share: Effect.fn("KitshnSettingsSync.share")(
       function* (input) {
         if (!(yield* grants.active)) return { shared: false };
-        const parts = Option.getOrElse(yield* Stream.runHead(provider.settingsParts), () => ({}));
-        const own = ownServerKeys(parts);
-        // The saved map of a machine with its own icons is not the shared one.
-        const server = input.server.filter(
-          (key) => key !== TYPE_ICONS_KEY || own?.includes(key) === false,
-        );
-        if (server.length === 0 && input.server.length > 0) return { shared: false };
         const saved = yield* reportedServerSettings(yield* settings.getSettings);
         yield* provider.updateSharedSettings((shared) =>
-          sharedPartAfterShare(shared, saved, { ...input, server }),
+          sharedPartAfterShare(shared, saved, input),
         );
         return { shared: true };
       },

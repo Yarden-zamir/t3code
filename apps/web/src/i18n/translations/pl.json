@@ -14151,8 +14151,6 @@
   "4b212ee79863c985": ["Wszystkie konta ", ["provider"]],
   "00755140101bd92b": "Widoczna z inicjałami na każdym koncie bez własnej ikony. kitshn udostępnia ją Twoim innym komputerom.",
   "4d31850ddac12ade": "Widoczna z inicjałami na każdym koncie bez własnej ikony. Pozostaje na tym komputerze.",
-  "d0ab47f6f11fa10b": "Ten komputer ma własne ikony dla wszystkich kont. Aby użyć wspólnych, wyczyść providerTypeIcons poleceniem kitshn op t3.set_setting.",
-  "678828a56f0563ca": "Ikona dla wszystkich kont wymaga najpierw odpowiedzi od kitshn.",
   "08c36284da6c5572": "Tylko dla tego konta. Ukrywa inicjały.",
   "3221e9fcf840858d": "Wybierz ikonę dostawcy",
   "00ea4a67bed26ff5": "To konto",

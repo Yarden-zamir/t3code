@@ -1024,18 +1024,17 @@ Give each provider account its own icon, or give all accounts of one kind the sa
 
 The own icon comes first, then the icon of the kind, then the driver logo. "Reset" in the picker clears the selected one and closes the picker. A change shows at once and restarts no session.
 
-- **Setting:** server setting `providerTypeIcons` holds the icons of the kinds. The key is the driver, such as `claudeAgent` or `codex`. For an agent of the ACP Registry it is `acpRegistry:<agent id>`, such as `acpRegistry:github-copilot-cli`. An agent that runs by its own command has no kind. The picker sets it for all machines: it saves the map and shares it through kitshn. `kitshn op t3.set_shared_setting` also sets the icons for all machines. Without kitshn, the choice stays on this machine. The icon of one account stays on its machine.
+- **Setting:** server setting `providerTypeIcons` holds the icons of the kinds. The key is the driver, such as `claudeAgent` or `codex`. For an agent of the ACP Registry it is `acpRegistry:<agent id>`, such as `acpRegistry:github-copilot-cli`. An agent that runs by its own command has no kind. It has one value for all machines. The picker saves the map and shares it through kitshn, and `kitshn op t3.set_shared_setting` sets it too. `t3.set_setting` refuses it. Without kitshn, the choice stays on this machine. The icon of one account stays on its machine.
 - **Works on:** web, desktop, mobile, browser extension. Mobile shows the icon but has no picker, the same as the accent color.
 - **Limits:**
   - An older app shows the icon of the kind without the initials badge.
   - At most 16 kinds can have an icon, and an image for a kind has at most 4 KB, because each account carries it. If you put more kinds in the settings file by hand, remove them by hand: the picker cannot save such a map.
   - A server keeps an icon type that only a newer version knows, and shows the driver logo for it. It skips a damaged icon.
-  - The picker does not offer the choice for a server that is too old for it, or while the machine has an own value of `providerTypeIcons`: a save would replace the shared icons. Clear the own value first, see Agents. A machine on kitshn also waits until kitshn sent its part.
-  - When kitshn holds no icons for a machine any more, that machine removes the ones it got from there.
+  - The picker does not offer the choice for a server that is too old for it.
   - The map is written as a whole. If two machines change different kinds within seconds, the last change wins. Revisit when kitshn can write one entry of a shared setting.
   - Mobile has no Lucide icons, so it shows a Lucide choice as a monogram of the instance name in the chosen color. Project icons do the same.
   - Project icons have no Image tab: projects go in every thread list snapshot, so images there cost more.
-- **Agents:** `t3_provider_instance_update` changes the display name, the accent color and the icon of one instance on its server. Omitted fields stay. The icon is an icon, SVG text or the path of an image file on that server, which it reads once. A change does not restart the instance. For the icon of a kind on one machine, set the whole map: `kitshn op t3.set_setting '{"cardId":"<T3 card>","scope":"server","key":"providerTypeIcons","value":{"claudeAgent":{"kind":"emoji","emoji":"🧪"}}}'`. This is an own value of that machine: it hides the shared map there, also later changes from the picker. The same call without `value` clears it.
+- **Agents:** `t3_provider_instance_update` changes the display name, the accent color and the icon of one instance on its server. Omitted fields stay. The icon is an icon, SVG text or the path of an image file on that server, which it reads once. A change does not restart the instance. For the icon of a kind, set the whole map: `kitshn op t3.set_shared_setting '{"cardId":"<T3 card>","scope":"server","key":"providerTypeIcons","value":{"claudeAgent":{"kind":"emoji","emoji":"🧪"}}}'`.
 
 ### Fork settings on mobile
 

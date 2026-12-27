@@ -13079,8 +13079,6 @@
   "4b212ee79863c985": ["Alla ", ["provider"], "-konton"],
   "00755140101bd92b": "Visas med initialer på varje konto utan egen ikon. kitshn delar den med dina andra datorer.",
   "4d31850ddac12ade": "Visas med initialer på varje konto utan egen ikon. Den stannar på den här datorn.",
-  "d0ab47f6f11fa10b": "Den här datorn har egna ikoner för alla konton. Rensa providerTypeIcons med kitshn op t3.set_setting för att använda de delade.",
-  "678828a56f0563ca": "En ikon för alla konton behöver först ett svar från kitshn.",
   "08c36284da6c5572": "Endast för det här kontot. Döljer initialerna.",
   "3221e9fcf840858d": "Välj leverantörsikon",
   "00ea4a67bed26ff5": "Det här kontot",
