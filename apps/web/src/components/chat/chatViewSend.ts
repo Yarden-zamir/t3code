@@ -63,6 +63,7 @@ import {
 import type { TerminalContextDraft } from "../../lib/terminalContext";
 import type { ReviewCommentContext } from "../../reviewCommentContext";
 import { formatInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import { joinUnsavedContent } from "~/unsavedContent";
 
 // Kept per route so a send in flight, and the multiple-model selections, survive
 // ChatView remounting while the user navigates.
@@ -84,6 +85,9 @@ export function draftSendState(routeKey: string) {
   }
   return state;
 }
+joinUnsavedContent("a message that is on its way", () =>
+  [...draftSendStateByRouteKey.values()].some((state) => state.sendInFlight.current),
+);
 
 /**
  * Starts one thread of a multiple-model send. A request that may have

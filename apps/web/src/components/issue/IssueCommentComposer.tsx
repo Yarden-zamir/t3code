@@ -29,8 +29,16 @@ import { Button } from "../ui/button";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
+import { joinUnsavedContent } from "~/unsavedContent";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 
 /** The thread composer's card, floating over the issue's timeline, with a comment as its message. */
+// A draft outlives its composer, but only in memory.
+const editedDrafts = new Set<ReturnType<typeof issueCommentDraftAtom>>();
+joinUnsavedContent("an issue comment", () =>
+  [...editedDrafts].some((draft) => appAtomRegistry.get(draft).body !== ""),
+);
+
 export function IssueCommentComposer({
   environmentId,
   reference,
@@ -51,7 +59,10 @@ export function IssueCommentComposer({
   const registry = useContext(RegistryContext);
   const draftAtom = issueCommentDraftAtom(environmentId, issueUrl);
   const { audience, body, posting: submitting } = useAtomValue(draftAtom);
-  const setBody = (body: string) => editIssueCommentDraft(registry, draftAtom, { body });
+  const setBody = (body: string) => {
+    editedDrafts.add(draftAtom);
+    editIssueCommentDraft(registry, draftAtom, { body });
+  };
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const comment = useAtomCommand(issueEnvironment.comment, { reportFailure: false });
   const locked = blocked !== null || submitting;

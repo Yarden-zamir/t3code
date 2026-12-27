@@ -28,6 +28,7 @@ import {
 import { nextFileCommentId } from "../files/fileCommentAnnotations";
 import { DiffCommentAnnotation } from "./DiffCommentAnnotation";
 import { StyledDiffCodeView, type StyledDiffCodeViewOptions } from "./StyledDiffCodeView";
+import { useUnsavedContent } from "~/unsavedContent";
 
 interface DiffCommentAnnotationEntry {
   id: string;
@@ -239,6 +240,7 @@ export function AnnotatableCodeView({
     comment: ReviewCommentContext;
   } | null>(null);
   const [draftTextStore] = useState(createDraftTextStore);
+  useUnsavedContent("a comment on a file", draft !== null);
 
   const filesByKey = new Map(files.map((file) => [file.fileKey, file]));
   const selectedFileDiff = selectedLines ? filesByKey.get(selectedLines.id)?.fileDiff : undefined;

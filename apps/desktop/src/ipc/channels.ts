@@ -38,6 +38,7 @@ export const UPDATE_INSTALL_CHANNEL = "desktop:update-install";
 export const UPDATE_CHECK_CHANNEL = "desktop:update-check";
 export const RETRY_SAVED_CONNECTIONS_CHANNEL = "desktop:retry-saved-connections";
 export const UPDATE_CHECK_BEFORE_INSTALL_CHANNEL = "desktop:update-check-before-install";
+export const UPDATE_INSTALL_UNATTENDED_CHANNEL = "desktop:update-install-unattended";
 export const CLI_COMMAND_GET_STATE_CHANNEL = "desktop:cli-command-get-state";
 export const CLI_COMMAND_INSTALL_CHANNEL = "desktop:cli-command-install";
 export const CLI_COMMAND_UNINSTALL_CHANNEL = "desktop:cli-command-uninstall";

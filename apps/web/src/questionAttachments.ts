@@ -36,6 +36,7 @@ import {
   threadContextsReferencedByAnswer,
 } from "./pendingUserInput";
 import { hasActiveVoiceInputMatching } from "./speech/voiceInputSession";
+import { joinUnsavedContent } from "~/unsavedContent";
 
 /** Edited question answers, keyed by `userInputDraftKey`; suggested answers are not stored. */
 export const usePendingUserInputAnswers = create<
@@ -70,6 +71,12 @@ function pruneResolvedTrackedPendingRequests(
     }
   }
 }
+
+joinUnsavedContent("an answer to a question", () =>
+  [...trackedPendingUserInputRequests].some((key) =>
+    Object.values(usePendingUserInputAnswers.getState()[key] ?? {}).some((a) => a.customAnswer),
+  ),
+);
 
 function isPendingUserInputRequestLive(
   environmentId: EnvironmentId,

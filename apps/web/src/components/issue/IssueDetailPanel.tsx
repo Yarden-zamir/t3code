@@ -92,6 +92,7 @@ import { WorkflowRunsAbout } from "../workflows/WorkflowRunsAbout";
 import { ReactionBar } from "../pullRequest/PullRequestReactions";
 import { PullRequestsUnavailableState } from "../pullRequest/PullRequestsUnavailableState";
 import { IssueGlyph, issueTrackerPresentation, issueStatePresentation } from "./issuePresentation";
+import { useUnsavedContent } from "~/unsavedContent";
 
 function IssueReactionBar({
   reactions,
@@ -489,6 +490,7 @@ export function IssueDetailPanel({
   const openLink = useOpenLink(threadRef);
   const [editing, setEditing] = useState<"title" | "body" | null>(null);
   const [titleDraft, setTitleDraft] = useState("");
+  useUnsavedContent("an issue title", editing === "title");
   const [saving, setSaving] = useState(false);
   const [changingState, setChangingState] = useState(false);
   const listPanelRef = useContext(PullRequestMarkdownPanelContext);

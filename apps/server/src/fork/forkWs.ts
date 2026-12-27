@@ -189,8 +189,7 @@ export const layerForkWsRpc = (currentSession: EnvironmentAuth.AuthenticatedSess
           ),
         [FORK_WS_METHODS.terminalMoveToThread]: (input) =>
           terminalThreadMove.moveToThread(input).pipe(Effect.as({})),
-        [FORK_WS_METHODS.forkUpdatesTerminalHold]: (input) =>
-          forkUpdates.terminalHold(input.heldSince),
+        [FORK_WS_METHODS.forkUpdatesMayInstall]: (input) => forkUpdates.mayInstall(input),
         [FORK_WS_METHODS.threadRecreateWorktree]: (input) => worktreeRecreate.recreate(input),
         [FORK_WS_METHODS.extensionListAttached]: (_input) =>
           Option.isSome(browserExtension)

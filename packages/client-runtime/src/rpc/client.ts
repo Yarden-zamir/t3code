@@ -98,8 +98,6 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.machineMapSubscribe
   // Fork: preview local server groups (forkPreview.ts).
   | typeof WS_METHODS.forkPreviewSubscribeLocalListeners
-  // Fork: desktop "Install when idle" waits for terminal thread programs (forkTerminalThreads.ts).
-  | typeof WS_METHODS.forkUpdatesTerminalHold
   // Fork: attached browser extensions and their editable settings.
   | typeof WS_METHODS.extensionSubscribeAttached;
 
