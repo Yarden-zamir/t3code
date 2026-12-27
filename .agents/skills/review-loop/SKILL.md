@@ -1,6 +1,6 @@
 ---
 name: review-loop
-description: Get an independent review of your own change from a second agent, fix what it finds, and repeat until it approves. Use before you open or update a fork pull request, or when the owner asks for a review loop. Not for reviews of pull requests by other people.
+description: Get an independent review of your own change from a second agent, and resolve what it finds in up to three rounds. Use before you open or update a fork pull request, or when the owner asks for a review loop. Not for reviews of pull requests by other people.
 ---
 
 # Review loop
@@ -54,8 +54,15 @@ From round 2, also send every earlier finding and its outcome: `fixed: <commit>`
 ## 5. Stop
 
 - Stop when the verdict is APPROVE, or when only nits are open.
-- Use 3 rounds at most, with no exception. The end of the rounds is not approval.
-- After round 3, stop changing the code. Show the open findings to the owner with three options: ship with a stated limit, cut the scope, or drop the change. Never offer to ship an open security or data loss blocker.
-- If a finding stays disputed after two replies, show both sides to the owner.
+- Use 3 full rounds at most. The end of the rounds is not approval, and it is no reason to stop the work or to ask the owner. The coordinator decides about each open finding:
+  - **Fix** it when the fix is small and clear.
+  - **Record a limit** with its reason in the task or pull request, when it is low-risk and the requested behavior still works.
+  - **Cut** the part that causes it, when nobody asked for that part.
+  - **Leave the change out** when none of these fits, and go on with the other work.
+- After round 3, allow at most two independent checks of fixes or cuts. Each reads only the correction. Then stop editing: record a low-risk limit, or leave the change out and go on with the other work.
+- Never ship an open security, privacy, data integrity or data loss defect.
+- Decide a disputed finding from the evidence, and record the reason.
+- Ask the owner only about a change of what they asked for, a material risk or a missing permission. Ask once, and keep the other work moving.
+- Permissions, required checks, required reviews and the rules for merge and release stay as they are.
 
 Add the result to the "Review" section of the pull request: the reviewer kind, the number of rounds, the verdict, and what the review changed. Do not name the model: the fork rules forbid model and AI credit lines.

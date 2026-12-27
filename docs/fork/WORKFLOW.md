@@ -12,7 +12,7 @@ The fork skills extend the shared `agent-coordination` and `pr-workflow` skills.
 2. Verify the affected callers and surfaces. Test refusal, cancellation, stale events, retries and restart for each applicable state.
 3. Record the exact revision, results, remaining risks and owner at handback. Repeat affected checks when the inputs change.
 4. Test the combined change. Check publication, merge, release and installed behavior separately. A queued action or a failed query gives no confirmation.
-5. Keep an item open until the affected behavior works or the owner accepts a specific limit. Record the next action and its dependency.
+5. Close an item when the affected behavior works, or when the coordinator records a low-risk limit with its reason. Get the owner's approval before you change what they asked for or accept a material risk. Record the next action and its dependency for each open item.
 
 For integrated checks, use [test-t3-app](../../.agents/skills/test-t3-app/SKILL.md) for web and desktop and [test-t3-mobile](../../.agents/skills/test-t3-mobile/SKILL.md) for mobile. Check changed states in both themes and at the relevant screen sizes. Use synthetic data for public evidence.
 
