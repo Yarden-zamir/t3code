@@ -11044,7 +11044,7 @@
   "d298728f3865c65a": "Rader i sidofältet",
   "05fb96542d2949f4": "Näst på tur och tillbaka",
   "146eb1d7002cbe34": ["Återställ ", ["name"], " till standard"],
-  "20b4f5766cd88645": ["En lista över trådarna som behöver dig, under sidofältets flikar. ", ["key"], " följer den. Den väntar vid en tråd som frågar dig något och stannar i slutet av listan i stället för att öppna en ny tråd. Tryck igen för att gå vidare."],
+  "f3477e84858dac52": ["En lista över trådarna som behöver dig, högst upp i sidofältet. ", ["key"], " följer den. Den väntar vid en tråd som frågar dig något och stannar i slutet av listan i stället för att öppna en ny tråd. Tryck igen för att gå vidare."],
   "4e79cbbf3ee36eb4": "Återställ Näst på tur till standard",
   "5e8ccbbb6dc6a0ec": "Flikar i Näst på tur",
   "9d41abe063633aa8": "Avsluta den öppna fliken först, behandla alla flikar som en lista eller stanna i fliken tills du trycker igen.",

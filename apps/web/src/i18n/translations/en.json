@@ -10770,7 +10770,7 @@
   "d298728f3865c65a": "Rows of the sidebar",
   "05fb96542d2949f4": "Up next and back",
   "146eb1d7002cbe34": ["Reset ", ["name"], " to default"],
-  "20b4f5766cd88645": ["One list of the threads that want you, under the sidebar tabs. ", ["key"], " follows it. It waits at a thread that asks you something, and at the end of the list it stays instead of opening a new thread. Press it again to go on."],
+  "f3477e84858dac52": ["One list of the threads that want you, at the top of the sidebar. ", ["key"], " follows it. It waits at a thread that asks you something, and at the end of the list it stays instead of opening a new thread. Press it again to go on."],
   "4e79cbbf3ee36eb4": "Reset Up next to default",
   "5e8ccbbb6dc6a0ec": "Tabs in Up next",
   "9d41abe063633aa8": "Finish the open sidebar tab first, treat all tabs as one list, or stay in the tab until you press the key again.",

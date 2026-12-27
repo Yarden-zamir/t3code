@@ -22,7 +22,7 @@ import {
 } from "./SidebarFilterMenu";
 import { getClientSettings } from "../../hooks/useSettings";
 import { runKeybindingCommand } from "../../shortcuts/commandRunner";
-import { UpNextSection } from "../../upNext/UpNextSection";
+export { UpNextSection } from "../../upNext/UpNextSection";
 import { goOn, readUpNext } from "../../upNext/upNextStore";
 import { SidebarTabBar } from "./SidebarTabBar";
 import type { useSidebarFilters } from "./useSidebarFilters";
@@ -131,7 +131,10 @@ export function FilterChips({ view }: { readonly view: SidebarFilterView }) {
   );
 }
 
-/** Below the header: the filter chips and the sidebar tabs. */
+/**
+ * Below the header: the filter chips and the sidebar tabs. A single-thread tab is a tab pick too, so
+ * `onOpenThread` ends the search.
+ */
 export function HeaderFilterRows({
   filters: view,
   ...tabBar
@@ -140,7 +143,6 @@ export function HeaderFilterRows({
     <>
       <FilterChips view={view} />
       {tabBar.tabs.enabled ? <SidebarTabBar {...tabBar} /> : null}
-      <UpNextSection onOpenThread={tabBar.onOpenThread} />
     </>
   );
 }

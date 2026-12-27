@@ -625,7 +625,7 @@ One ordered list of the threads that want you, from every machine. The next key 
 - **Works on:** web and desktop. The mobile apps ignore the settings. It comes to `apps/mobile-nitro` later, and `apps/mobile` gets no list.
 - **Use it:**
   - The next key is the key of "Send and go to the next thread" (`composer.sendAndNextThread`). With an empty composer it opens the next thread. With text it sends first.
-  - The list shows under the sidebar tabs. The line under the composer shows where the key goes.
+  - The list is at the top of the sidebar, above the search and the tabs, because it covers all of them. The line under the composer shows where the key goes.
   - A thread that asks you something holds the key once. Press it again after a short pause to leave the thread for later. Fast presses and a held key never pass a question. The second press counts only while you stay in the thread and exactly the same requests are open.
   - A message that you send with the key stays in the thread while a request is open that the message did not answer. The line under the composer shows that the thread needs you. A send from a side chat never moves the main window.
   - "Later" puts the open thread at the bottom of the list. Its arrow offers the snooze times. T3 Code cannot snooze an approval, so an approval has no arrow.

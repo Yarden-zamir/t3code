@@ -11981,7 +11981,7 @@
   "d298728f3865c65a": "Wiersze paska bocznego",
   "05fb96542d2949f4": "Następne i wstecz",
   "146eb1d7002cbe34": ["Przywróć domyślne: ", ["name"]],
-  "20b4f5766cd88645": ["Jedna lista wątków, które cię potrzebują, pod kartami paska bocznego. ", ["key"], " podąża za nią. Czeka przy wątku, który o coś pyta, a na końcu listy zostaje zamiast otwierać nowy wątek. Naciśnij ponownie, by przejść dalej."],
+  "f3477e84858dac52": ["Jedna lista wątków, które cię potrzebują, na górze paska bocznego. ", ["key"], " podąża za nią. Czeka przy wątku, który o coś pyta, a na końcu listy zostaje zamiast otwierać nowy wątek. Naciśnij ponownie, by przejść dalej."],
   "4e79cbbf3ee36eb4": "Przywróć domyślne: Następne",
   "5e8ccbbb6dc6a0ec": "Karty w Następne",
   "9d41abe063633aa8": "Najpierw dokończ otwartą kartę, traktuj wszystkie karty jak jedną listę albo zostań w karcie do ponownego naciśnięcia klawisza.",

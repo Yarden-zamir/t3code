@@ -11363,7 +11363,7 @@
   "d298728f3865c65a": "Lignes de la barre latérale",
   "05fb96542d2949f4": "À suivre et retour",
   "146eb1d7002cbe34": ["Réinitialiser ", ["name"]],
-  "20b4f5766cd88645": ["Une liste des fils qui ont besoin de vous, sous les onglets de la barre latérale. ", ["key"], " la suit. La touche attend sur un fil qui vous pose une question, et reste à la fin de la liste au lieu d’ouvrir un nouveau fil. Appuyez encore pour continuer."],
+  "f3477e84858dac52": ["Une liste des fils qui ont besoin de vous, en haut de la barre latérale. ", ["key"], " la suit. La touche attend sur un fil qui vous pose une question, et reste à la fin de la liste au lieu d’ouvrir un nouveau fil. Appuyez encore pour continuer."],
   "4e79cbbf3ee36eb4": "Réinitialiser À suivre",
   "5e8ccbbb6dc6a0ec": "Onglets dans À suivre",
   "9d41abe063633aa8": "Finir d’abord l’onglet ouvert, traiter tous les onglets comme une seule liste, ou rester dans l’onglet jusqu’à une nouvelle pression.",

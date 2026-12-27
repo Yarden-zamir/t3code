@@ -11300,7 +11300,7 @@
   "d298728f3865c65a": "Filas de la barra lateral",
   "05fb96542d2949f4": "Siguiente y atrás",
   "146eb1d7002cbe34": ["Restablecer ", ["name"]],
-  "20b4f5766cd88645": ["Una lista de los hilos que te necesitan, bajo las pestañas de la barra lateral. ", ["key"], " la sigue. Espera en un hilo que te pregunta algo, y al final de la lista se queda en vez de abrir un hilo nuevo. Púlsala otra vez para seguir."],
+  "f3477e84858dac52": ["Una lista de los hilos que te necesitan, en la parte superior de la barra lateral. ", ["key"], " la sigue. Espera en un hilo que te pregunta algo, y al final de la lista se queda en vez de abrir un hilo nuevo. Púlsala otra vez para seguir."],
   "4e79cbbf3ee36eb4": "Restablecer Siguiente",
   "5e8ccbbb6dc6a0ec": "Pestañas en Siguiente",
   "9d41abe063633aa8": "Termina primero la pestaña abierta, trata todas las pestañas como una sola lista o quédate en la pestaña hasta que pulses la tecla otra vez.",

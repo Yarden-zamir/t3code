@@ -11262,7 +11262,7 @@
   "d298728f3865c65a": "Linhas da barra lateral",
   "05fb96542d2949f4": "A seguir e voltar",
   "146eb1d7002cbe34": ["Restaurar ", ["name"], " para o padrão"],
-  "20b4f5766cd88645": ["Uma lista das threads que precisam de você, abaixo das abas da barra lateral. ", ["key"], " segue essa lista. Ela espera em uma thread que pergunta algo e, no fim da lista, fica em vez de abrir uma nova thread. Pressione de novo para continuar."],
+  "f3477e84858dac52": ["Uma lista das threads que precisam de você, no topo da barra lateral. ", ["key"], " segue essa lista. Ela espera em uma thread que pergunta algo e, no fim da lista, fica em vez de abrir uma nova thread. Pressione de novo para continuar."],
   "4e79cbbf3ee36eb4": "Restaurar A seguir para o padrão",
   "5e8ccbbb6dc6a0ec": "Abas em A seguir",
   "9d41abe063633aa8": "Termine primeiro a aba aberta, trate todas as abas como uma lista ou fique na aba até pressionar a tecla de novo.",

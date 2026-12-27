@@ -4045,6 +4045,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               if (showRecentSearches) clearSearchHighlight();
             }}
           >
+            <ForkSidebar.UpNextSection />
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
               terminalThreadButton={
@@ -4096,7 +4097,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 projectByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null
               }
               onOpenThread={(thread) => {
-                // A single-thread tab is a tab pick too, so it ends the search.
                 clearThreadSearch();
                 navigateToThread(scopeThreadRef(thread.environmentId, thread.id));
               }}

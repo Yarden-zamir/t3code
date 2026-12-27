@@ -1,11 +1,11 @@
 import { isLeftForLater, type UpNextEntry } from "@t3tools/client-runtime/fork/upNext";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { T, useGT, useMessages } from "gt-react";
 import { ChevronRightIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "../components/ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../components/ui/popover";
+import { useSidebar } from "../components/ui/sidebar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useNowMinute } from "../hooks/useNowMinute";
@@ -13,7 +13,7 @@ import { cn } from "../lib/utils";
 import * as Schema from "effect/Schema";
 import { UpNextRulesEditor } from "./UpNextRulesEditor";
 import { upNextFacts, UpNextStatusIcon, upNextReason, upNextWait } from "./upNextParts";
-import { type UpNextSnapshot, useUpNextStore } from "./upNextStore";
+import { openUpNextEntry, type UpNextSnapshot, useUpNextStore } from "./upNextStore";
 
 const ROWS = 4;
 
@@ -74,16 +74,18 @@ function EntryRow(props: {
   );
 }
 
-/** Fork: the Up next list under the sidebar tabs. It shows only while the setting is on. */
-export function UpNextSection(props: {
-  readonly onOpenThread: (thread: EnvironmentThreadShell) => void;
-}) {
+/**
+ * Fork: the Up next list at the top of the sidebar, because it covers every tab and machine. It
+ * shows only while the setting is on.
+ */
+export function UpNextSection() {
   const snapshot = useUpNextStore((state) => state.snapshot);
   const left = useUpNextStore((state) => state.left);
   const [open, setOpen] = useLocalStorage("t3code:up-next:open", true, Schema.Boolean);
   const [showAll, setShowAll] = useState(false);
   const gt = useGT();
   const minute = useNowMinute();
+  const { setOpenMobile } = useSidebar();
   if (snapshot === null) return null;
   const { view, offline, names } = snapshot;
   const { entries, next } = view;
@@ -146,7 +148,10 @@ export function UpNextSection(props: {
               left={isLeftForLater(entry, left)}
               minute={minute}
               names={names}
-              onOpen={() => props.onOpenThread(entry.thread as EnvironmentThreadShell)}
+              onOpen={() => {
+                setOpenMobile(false);
+                openUpNextEntry(entry.key);
+              }}
             />,
           ])}
         </ul>

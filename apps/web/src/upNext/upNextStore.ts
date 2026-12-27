@@ -136,7 +136,7 @@ export function goOn(reason: FromHere | Extract<UpNextReason, { kind: "sent" }>)
   else if (to.kind === "newThread") runKeybindingCommand("chat.newLocal");
 }
 
-function openUpNextEntry(key: string): void {
+export function openUpNextEntry(key: string): void {
   const { snapshot } = getState();
   const thread = snapshot?.threads.get(key);
   if (!snapshot || !thread) return;
