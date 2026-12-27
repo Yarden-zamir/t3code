@@ -10,6 +10,7 @@ import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
+import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
 import { ServerSettingsError } from "@t3tools/contracts/settings";
 import * as ServerConfig from "../../config.ts";
 import * as EnvironmentTheme from "../../environmentTheme.ts";
@@ -175,6 +176,18 @@ const configLayer = ServerConfig.layerTest(process.cwd(), { prefix: "kitshn-sync
   Layer.provideMerge(NodeServices.layer),
 );
 const machineLayer = () => Layer.mergeAll(ServerSettings.layerTest(), configLayer);
+
+/** The real settings service under a managed policy. */
+const managedLayer = (settings: NonNullable<ManagedPolicyDocument["settings"]>) =>
+  ServerSettings.layer.pipe(
+    Layer.provide(ServerSecretStore.layer),
+    Layer.provide(
+      ManagedPolicy.layerTest({ schemaVersion: 1, organization: "Example Corp", settings }),
+    ),
+    Layer.provide(SqlitePersistence.layerMemory),
+    Layer.provideMerge(configLayer),
+    Layer.provide(NodeCrypto.layer),
+  );
 
 const FROM_KITSHN = ["diff.toggle", "kitshn"];
 const FIRST = both({}, SHARED);
@@ -382,24 +395,69 @@ describe("run", () => {
       expect(yield* machine.holds).toEqual(["chat.new", "shared"]);
       yield* machine.live([FIRST]);
       expect(yield* machine.commands()).toEqual(["chat.new"]);
-    }).pipe(
-      Effect.provide(
-        ServerSettings.layer.pipe(
-          Layer.provide(ServerSecretStore.layer),
-          Layer.provide(
-            ManagedPolicy.layerTest({
-              schemaVersion: 1,
-              organization: "Example Corp",
-              settings: { keybindingSync: { value: false, locked: true } },
-            }),
-          ),
-          Layer.provide(SqlitePersistence.layerMemory),
-          Layer.provideMerge(configLayer),
-          Layer.provide(NodeCrypto.layer),
-        ),
-      ),
-    ),
+    }).pipe(Effect.provide(managedLayer({ keybindingSync: { value: false, locked: true } }))),
   );
+
+  it.effect("a lock that kitshn names by an old name blocks no other setting", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      yield* machine.live([both({}, { compactIdleThreads: true, branchNamePrefix: "shared" })]);
+      const saved = yield* machine.settings.getSettings;
+      expect([saved.idleCompaction, saved.branchNamePrefix]).toEqual(["off", "shared"]);
+    }).pipe(Effect.provide(managedLayer({ idleCompaction: { value: "off", locked: true } }))),
+  );
+
+  it.effect("a failed write goes again at each tick, and a refused key does not", () => {
+    const warnings: Array<string> = [];
+    const logger = Logger.make(({ logLevel, message }) => {
+      if (logLevel === "Warn") warnings.push(String(message));
+    });
+    return Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      const machine = yield* makeMachine();
+      const refuse = (operation: "write-file" | "write-managed-setting") =>
+        Effect.fail(new ServerSettingsError({ settingsPath: "/test", operation }));
+      let full = false;
+      let lockedTries = 0;
+      const settings = ServerSettings.ServerSettingsService.of({
+        ...machine.settings,
+        updateSettings: (patch) => {
+          if (full) return refuse("write-file");
+          if (patch.terminalThreads === undefined) return machine.settings.updateSettings(patch);
+          lockedTries++;
+          return refuse("write-managed-setting");
+        },
+      });
+      const seen: Array<number> = [];
+      const note = Effect.sync(() => seen.push(warnings.length, lockedTries));
+      const setFull = (next: boolean) => Effect.sync(() => (full = next));
+      // A folder in place of the backup refuses the copy of the old rules.
+      const backup = `${keybindingsConfigPath}.bak`;
+      const next = both({}, { ...KITSHN, terminalThreads: true });
+      yield* machine
+        .live([
+          FIRST,
+          setFull(true),
+          fs.makeDirectory(backup),
+          next,
+          note,
+          next,
+          note,
+          setFull(false),
+          fs.remove(backup, { recursive: true }),
+          next,
+          note,
+          next,
+          note,
+        ])
+        .pipe(Effect.provideService(ServerSettings.ServerSettingsService, settings));
+      expect(yield* machine.holds).toEqual(FROM_KITSHN);
+      // One warning for the settings and one for the rules, then silence. The locked key was tried
+      // with the others and alone, and never again.
+      expect(seen).toEqual([2, 0, 2, 0, 2, 2, 2, 2]);
+    }).pipe(Effect.provide(Layer.merge(machineLayer(), Logger.layer([logger]))));
+  });
 
   it.effect("old names of the same rules are no change, and a patch command never applies", () =>
     Effect.gen(function* () {
