@@ -53,7 +53,7 @@ const DEVELOPMENT_ASSETS = {
 
 const PREVIEW_ASSETS = {
   appIcon: fromRepoRoot(BRAND_ASSET_PATHS.nightlyIosIconPng),
-  iosIcon: fromRepoRoot(BRAND_ASSET_PATHS.nightlyIconComposerProject),
+  iosIcon: fromRepoRoot(BRAND_ASSET_PATHS.nightlyIosIconPng),
   androidAdaptiveForeground,
   androidAdaptiveBackgroundColor: "#111533",
   androidAdaptiveBackgroundImage: "./assets/android-icon-background-nightly.png",
@@ -121,9 +121,7 @@ function resolveAppVariant(value: string | undefined): AppVariant {
 const variant = repoEnv.T3CODE_ANDROID_PACKAGE
   ? withForkAndroidIcon(VARIANT_CONFIG[APP_VARIANT])
   : VARIANT_CONFIG[APP_VARIANT];
-// Fork builds (scripts/fork-android-apk.sh) install next to the store app and
-// update in place, so they set their own package and a growing version code.
-// They set the version name through upstream's T3CODE_MOBILE_VERSION.
+// The fork APK installs next to the store app, so it sets its own package and version code.
 const androidPackage = repoEnv.T3CODE_ANDROID_PACKAGE?.trim() || variant.androidPackage;
 const androidVersionCode = repoEnv.T3CODE_ANDROID_VERSION_CODE
   ? Number(repoEnv.T3CODE_ANDROID_VERSION_CODE)

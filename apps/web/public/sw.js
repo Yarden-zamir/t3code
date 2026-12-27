@@ -76,7 +76,7 @@ self.addEventListener("push", (event) => {
       await self.registration.showNotification(message.title, {
         body: message.body,
         tag: message.tag,
-        icon: "/icon-192.png",
+        icon: "/icon-192x192.png",
         data: { url: message.url, push: true },
       });
     })(),

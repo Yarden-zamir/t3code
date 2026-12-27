@@ -968,12 +968,12 @@ With `mobilePublishedThemes` on, the mobile app uses the themes that its servers
 
 #### App icon
 
-The fork desktop app, its notifications and the bundled web page use the Tick3d lightning icon instead of the nightly icon. To change it, see [App icon](operations.md#app-icon).
+The fork desktop app, its notifications and the bundled web page use the Tick3d lightning icon instead of the nightly icon. The [installed web app](#installed-web-app), its notifications and the iOS preview build use it too. To change it, see [App icon](operations.md#app-icon).
 
-- **Works on:** desktop, web, Android APK. The APK uses the layers `assets/fork/tick3d-android-{foreground,background,monochrome}.svg`, as PNG files in `apps/mobile/assets/fork/`.
+- **Works on:** desktop, web, Android APK, iOS preview build. The APK uses the layers `assets/fork/tick3d-android-{foreground,background,monochrome}.svg`, as PNG files in `apps/mobile/assets/fork/`.
 - **Limits:**
   - The icon is part of the build, so no theme and no switch changes it. Revisit if a theme needs its own app icon.
-  - iOS builds keep the nightly icon.
+  - The iOS preview build has no dark or tinted icon of its own, because its icon is one PNG file. The fork publishes no iOS build.
 
 ### Thread card layouts
 

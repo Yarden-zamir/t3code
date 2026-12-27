@@ -215,15 +215,19 @@ The version is `<upstream base version>-nightly.<UTC date>.<build number>`.
 
 ## App icon
 
-The fork replaces the nightly icons with the Tick3d lightning icon from `assets/fork/tick3d-macos.svg`, except `nightly-ios-1024.png` and the two `nightly-web-icon-*.png` files, which still have the upstream icon. The desktop app, its notifications and the bundled web page use these files. The Android APK uses the layers `assets/fork/tick3d-android-{foreground,background,monochrome}.svg`, as PNG files in `apps/mobile/assets/fork/`. `apps/mobile/src/lib/forkAndroidIcon.ts` applies them when `T3CODE_ANDROID_PACKAGE` is set, which only `scripts/fork-android-apk.sh` does. To change the icon, edit the SVG and run:
+The fork replaces the nightly icons with the Tick3d lightning icon from `assets/fork/tick3d-macos.svg`. The desktop app, its notifications, the bundled web page and the installed web app use these files. iOS and the maskable web icon need a tile without transparent corners, so they come from `assets/fork/tick3d-full-bleed.svg`. The build of a release copies the nightly web files over the ones in `apps/web/public`, except `icon-maskable-512.png`, which every build uses as it is. The Android APK uses the layers `assets/fork/tick3d-android-{foreground,background,monochrome}.svg`, as PNG files in `apps/mobile/assets/fork/`. `apps/mobile/src/lib/forkAndroidIcon.ts` applies them when `T3CODE_ANDROID_PACKAGE` is set, which only `scripts/fork-android-apk.sh` does. To change the icon, edit the SVG and run:
 
 ```sh
 S=assets/fork/tick3d-macos.svg N=assets/nightly T=$(mktemp -d)
 rsvg-convert -w 1024 -h 1024 $S -o $N/nightly-macos-1024.png && cp $N/nightly-macos-1024.png $N/nightly-universal-1024.png
 rsvg-convert -w 180 -h 180 $S -o $N/nightly-web-apple-touch-180.png
+for s in 192 512; do rsvg-convert -w $s -h $s $S -o $N/nightly-web-icon-${s}x${s}.png; done
 for s in 16 32; do rsvg-convert -w $s -h $s $S -o $N/nightly-web-favicon-${s}x${s}.png; done
 for s in 16 24 32 48 64 128 256; do rsvg-convert -w $s -h $s $S -o $T/$s.png; done
 magick $T/{16,24,32,48,64,128,256}.png $N/nightly-windows.ico && cp $N/nightly-windows.ico $N/nightly-web-favicon.ico
+F=assets/fork/tick3d-full-bleed.svg
+rsvg-convert -w 1024 -h 1024 $F -o $T/ios.png && magick $T/ios.png -alpha off $N/nightly-ios-1024.png
+rsvg-convert -w 512 -h 512 $F -o $T/maskable.png && magick $T/maskable.png -alpha off apps/web/public/icon-maskable-512.png
 ```
 
 ## Mac app

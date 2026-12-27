@@ -54,7 +54,7 @@ export async function showInstalledAppNotification(
     body: options.body,
     tag: options.tag,
     silent: true,
-    icon: "/icon-192.png",
+    icon: "/icon-192x192.png",
     data: options.url,
   });
   const [shown] = await registration.getNotifications({ tag: options.tag });
