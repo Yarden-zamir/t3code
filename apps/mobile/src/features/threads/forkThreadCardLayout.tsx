@@ -40,8 +40,18 @@ import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { ThreadSearchMatchExcerpt } from "./thread-search-match";
 import { RUNTIME_MODE_DETAILS } from "./thread-settings-options";
 import type { ThreadListStatus } from "@t3tools/client-runtime/state/thread-list";
+import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
 
 const PLAN_LABELS = { mode: "Plan mode", ready: "Plan ready" } as const;
+
+/** When the working or waiting timer of a row starts. Undefined for a status without one. */
+export function forkStatusStartedAt(status: ThreadListStatus, thread: EnvironmentThreadShell) {
+  return status === "working"
+    ? resolveThreadWorkingStartedAt(thread)
+    : status === "waiting"
+      ? (thread.latestRun?.completedAt ?? null)
+      : undefined;
+}
 
 export function ForkThreadCardLayout(props: {
   readonly layout: MobileThreadCardLayout;

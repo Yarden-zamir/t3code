@@ -1,6 +1,7 @@
 import type { ContextMenuItem } from "@t3tools/contracts/ipc";
 import {
   ArchiveIcon,
+  BoxIcon,
   CheckIcon,
   ChevronRightIcon,
   CircleCheckIcon,
@@ -27,6 +28,7 @@ import { type MouseEvent, type ReactNode, useEffect, useSyncExternalStore } from
 
 import {
   FORK_CONTEXT_MENU_ATTRIBUTE,
+  type ForkContextMenuItem,
   type ForkContextMenuRequest,
   readForkContextMenu,
   registerForkContextMenuHost,
@@ -77,6 +79,7 @@ const ICONS: Record<string, LucideIcon> = {
   "pin-off": PinOffIcon,
   "refresh-cw": RefreshCwIcon,
   settings: SettingsIcon,
+  box: BoxIcon,
   "user-plus": UserPlusIcon,
   "folder-tree": FolderTreeIcon,
   trash: Trash2Icon,
@@ -100,21 +103,26 @@ function ItemIcon({ name }: { name: string | undefined }) {
   return Icon ? <Icon /> : null;
 }
 
+const itemActions = new WeakMap<Element, NonNullable<ForkContextMenuItem["itemAction"]>>();
+
 // Every app menu item that runs a keybinding command gets "Keybindings…" as its own menu.
 configureMenuItemMenus({
   selector: `[${KEYBINDING_COMMAND_ATTRIBUTE}]`,
   find: (target) => {
     const bindable = bindableElement(target);
-    return bindable === null
-      ? null
-      : {
-          element: bindable.element,
-          entries: keybindingsEntries(bindable.commands).map((entry) => ({
-            label: entry.label,
-            icon: <KeyboardIcon />,
-            run: () => openKeybindingsFor(entry.command),
-          })),
-        };
+    if (bindable === null) return null;
+    const action = itemActions.get(bindable.element)?.();
+    return {
+      element: bindable.element,
+      entries: [
+        ...keybindingsEntries(bindable.commands).map((entry) => ({
+          label: entry.label,
+          icon: <KeyboardIcon />,
+          run: () => openKeybindingsFor(entry.command),
+        })),
+        ...(action ? [{ ...action, icon: <ItemIcon name={action.icon} /> }] : []),
+      ],
+    };
   },
   isOpenKey: isItemMenuKey,
   onOpenByKey: ignoreContextMenuAfterKey,
@@ -171,7 +179,7 @@ function MenuEntry({
   separator,
   onPick,
 }: {
-  item: ContextMenuItem;
+  item: ForkContextMenuItem;
   separator: boolean;
   onPick: (id: string | null) => void;
 }) {
@@ -214,6 +222,9 @@ function MenuEntry({
         disabled={item.disabled}
         variant={item.destructive === true ? "destructive" : "default"}
         onClick={() => onPick(item.id)}
+        ref={(element) => {
+          if (element && item.itemAction) itemActions.set(element, item.itemAction);
+        }}
         {...keyProps}
         // The comma gives screen readers a pause between label and detail.
         {...(item.detail ? { "aria-label": `${item.label}, ${item.detail}` } : {})}

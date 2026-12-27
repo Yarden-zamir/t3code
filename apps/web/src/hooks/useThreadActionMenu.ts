@@ -63,11 +63,9 @@ import { forkEffectiveSnoozed } from "@t3tools/client-runtime/state/fork-termina
 import { useCopyToClipboard } from "./useCopyToClipboard";
 import { useNewThreadHandler } from "./useHandleNewThread";
 import { useClientSettings } from "./useSettings";
-import {
-  canTurnThreadIntoProject,
-  useThreadActions,
-  refuseBlockedArchive,
-} from "./useThreadActions";
+import { canTurnThreadIntoProject, useThreadActions } from "./useThreadActions";
+import { refuseBlockedArchive } from "./refuseBlockedArchive";
+import { showThreadMenu } from "../components/sidebar/threadSkillMenu";
 import { readForkDeleteNotice, readForkThreadMenuState } from "./useForkTerminalThreadState";
 
 function failureToast(title: string, error: unknown, m: M) {
@@ -399,7 +397,6 @@ export function useThreadActionMenu(input: {
           copyThreadIdToClipboard(thread.id, { threadId: thread.id });
           return;
         case "archive": {
-          // A program can start between the menu and the click.
           if (refuseBlockedArchive(thread, m)) return;
           if (confirmThreadArchive) {
             const confirmed = await settlePromise(() =>
@@ -453,7 +450,7 @@ export function useThreadActionMenu(input: {
           return;
       }
     };
-    return { items, run };
+    return { items, run, threads: [thread] };
   };
 
   const openMenu = (position: { x: number; y: number }, source?: ContextMenuSource) => {
@@ -469,7 +466,8 @@ export function useThreadActionMenu(input: {
         );
         return;
       }
-      const clicked = await settlePromise(() => api.contextMenu.show(menu.items, position, source));
+      const show = () => showThreadMenu({ api, m, ...menu }, menu.items, position, source);
+      const clicked = await settlePromise(show);
       if (clicked._tag === "Failure" || clicked.value === null) return;
       await menu.run(clicked.value);
     })().then(() => onClosed?.());

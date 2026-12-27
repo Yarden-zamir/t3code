@@ -370,6 +370,7 @@ export function useComposerMenuItems({
       const skillItems = slashMenuSkills.map((skill) => ({
         id: `skill:${selectedProvider}:${skill.name}`,
         type: "skill" as const,
+        environmentId,
         provider: selectedProvider,
         skill,
         label: `/skill:${skill.name}`,
@@ -395,6 +396,7 @@ export function useComposerMenuItems({
       return searchProviderSkills(selectedProviderSkills, composerTrigger.query).map((skill) => ({
         id: `skill:${selectedProvider}:${skill.name}`,
         type: "skill" as const,
+        environmentId,
         provider: selectedProvider,
         skill,
         label: formatProviderSkillDisplayName(skill),
