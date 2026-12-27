@@ -23,6 +23,7 @@ import {
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { UpNextPlaceError, type UpNextTabs } from "@t3tools/contracts/forkUpNext";
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
+import type { ClientSettings } from "@t3tools/contracts/settings";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Schema from "effect/Schema";
 import { getMessages, msg } from "gt-react";
@@ -80,9 +81,14 @@ export const useUpNextStore = create<UpNextState>(() => ({
 
 const { getState, setState } = useUpNextStore;
 
+/** A reason from the main window itself names no thread. A click on the line is a press too. */
+type FromHere =
+  | { readonly kind: "press" }
+  | { readonly kind: "parked"; readonly keys: ReadonlySet<string> }
+  | { readonly kind: "later"; readonly key: string };
+
 let visit = 0;
 let keyRepeats = false;
-let lastInputWasNextKey = false;
 
 export const readUpNext = () => getState().snapshot;
 
@@ -96,15 +102,13 @@ const stopKey = (stop: UpNextStop, snapshot: UpNextSnapshot) =>
 export function currentUpNextStop(state: UpNextState): UpNextStop | null {
   const { snapshot, stop } = state;
   if (snapshot === null || stop === null) return null;
-  const to = moveFor({ kind: "press", confirms: false }, state)?.to;
+  const to = moveFor({ kind: "press", confirms: false, from: snapshot.routeKey }, state)?.to;
   const now = to?.kind === "stay" ? to.stop : null;
   return now !== null && stop.for === stopKey(now, snapshot) ? stop.stop : null;
 }
 
-/** The one way from the open thread to the next one. A click on the line is a press too. */
-export function goOn(
-  reason: { readonly kind: "press" } | Exclude<UpNextReason, { kind: "press" }>,
-) {
+/** The one way from the open thread to the next one. */
+export function goOn(reason: FromHere | Extract<UpNextReason, { kind: "sent" }>) {
   const state = getState();
   const { snapshot, stop } = state;
   if (snapshot === null || (reason.kind === "press" && keyRepeats)) return;
@@ -113,8 +117,9 @@ export function goOn(
   if (stop !== null && pending !== null && at - stop.at < UP_NEXT_SECOND_PRESS_MS) {
     return setState({ stop: { ...stop, at } });
   }
+  const from = snapshot.routeKey;
   const move = moveFor(
-    reason.kind === "press" ? { kind: "press", confirms: pending !== null } : reason,
+    reason.kind === "press" ? { ...reason, confirms: pending !== null, from } : { from, ...reason },
     state,
   );
   if (move === null) return;
@@ -152,7 +157,6 @@ export function publishUpNext(snapshot: UpNextSnapshot): void {
 export function observeUpNextInput(event: KeyboardEvent | PointerEvent): void {
   keyRepeats = event instanceof KeyboardEvent && event.type === "keydown" && event.repeat;
   if (event.type === "keyup") return;
-  lastInputWasNextKey = event instanceof KeyboardEvent && isNextKey(event);
   const types = event instanceof KeyboardEvent && event.key.length === 1;
   if (types && !event.metaKey && !event.ctrlKey && getState().stop !== null) {
     setState({ stop: null });
@@ -160,46 +164,65 @@ export function observeUpNextInput(event: KeyboardEvent | PointerEvent): void {
 }
 
 /**
- * Called when an answer starts to leave. The result says whether the next key sent it. If so, call
- * it once the server took the answer: the user goes on, if they are still there.
+ * Called when a message starts to leave the thread `threadKey` with the intent to go on. `answers` is the
+ * request that it answers. Call the result once the server took it: the user goes on if this thread
+ * still is in the main window since then. Null while Up next is off.
  */
-export function answerSentByNextKey(requestId: string): (() => void) | null {
-  if (!lastInputWasNextKey || getState().snapshot === null) return null;
+export function goOnAfterSend(
+  threadKey: string,
+  answers: string | null = null,
+): (() => void) | null {
+  const { snapshot } = getState();
+  if (snapshot === null) return null;
   const sentIn = visit;
+  // A new thread shows as its draft until the send opens it. No side chat is beside it yet.
+  const isDraft = typeof snapshot.route === "string";
+  const from = isDraft ? snapshot.routeKey : threadKey;
   return () => {
-    if (sentIn === visit) goOn({ kind: "answered", requestId });
+    if (sentIn === visit) goOn({ kind: "sent", answers, from });
   };
 }
 
 const NEXT = "composer.sendAndNextThread";
 
-/** The context of an empty composer. A new thread uses the key too, whatever its `when` says. */
-const nextKeyContext = (isRunning: boolean) => ({
+interface NextKeyContext {
+  readonly isRunning: boolean;
+  readonly sendShortcut: ClientSettings["sendShortcut"];
+  /** What the composer holds. A press with nothing to send is about an empty one. */
+  readonly prompt: string;
+}
+
+/** A new thread uses the key too, whatever its `when` says. */
+const shortcutContext = ({ isRunning, sendShortcut, prompt }: NextKeyContext) => ({
   composerFocus: true,
-  composerEmpty: true,
+  composerEmpty: prompt === "",
   draftThreadRoute: false,
   turnRunning: isRunning,
-  composerRequiresModifier: composerRequiresModifier(getClientSettings().sendShortcut, ""),
+  composerRequiresModifier: composerRequiresModifier(sendShortcut, prompt),
 });
 
 /**
- * The key that goes on from the open thread, as the user bound it. The default key does not work
- * while a turn runs, and a thread that asks something runs. From an empty composer the same key
- * then goes on too, because its other send has nothing to send.
+ * The default key does not work while a turn runs, and a thread that asks something runs. From an
+ * empty composer the same key then goes on too, because its other send has nothing to send.
  */
-const nextKeyRuns = (keybindings: ResolvedKeybindingsConfig, isRunning: boolean) =>
-  isRunning &&
-  shortcutLabelForCommand(keybindings, NEXT, { context: nextKeyContext(true) }) !== null;
+function nextKeyContext(keybindings: ResolvedKeybindingsConfig, input: NextKeyContext) {
+  const context = shortcutContext(input);
+  return input.prompt === "" && shortcutLabelForCommand(keybindings, NEXT, { context }) === null
+    ? shortcutContext({ ...input, isRunning: false })
+    : context;
+}
 
-export const nextKeyLabel = (keybindings: ResolvedKeybindingsConfig, isRunning: boolean) =>
-  shortcutLabelForCommand(keybindings, NEXT, {
-    context: nextKeyContext(nextKeyRuns(keybindings, isRunning)),
-  });
+/** The key that goes on from the open thread, as the user bound it. */
+export const nextKeyLabel = (keybindings: ResolvedKeybindingsConfig, input: NextKeyContext) =>
+  shortcutLabelForCommand(keybindings, NEXT, { context: nextKeyContext(keybindings, input) });
 
 export function isNextKey(event: KeyboardEvent): boolean {
   const keybindings = appAtomRegistry.get(primaryServerKeybindingsAtom);
-  const isRunning = readUpNext()?.open?.thread.runtime?.status === "running";
-  const context = nextKeyContext(nextKeyRuns(keybindings, isRunning));
+  const context = nextKeyContext(keybindings, {
+    isRunning: readUpNext()?.open?.thread.runtime?.status === "running",
+    sendShortcut: getClientSettings().sendShortcut,
+    prompt: "",
+  });
   return resolveShortcutCommand(event, keybindings, { context }) === NEXT;
 }
 

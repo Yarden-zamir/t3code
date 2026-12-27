@@ -3,7 +3,10 @@ import { invocableSkills, pinnedSkillPrompt } from "@t3tools/client-runtime/fork
 import { resolveComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
 import { isInSideChatPane } from "../../lib/sideChatPane";
 import { hasActiveVoiceInputMatching } from "../../speech/voiceInputSession";
-import { userInputDraftKey } from "@t3tools/client-runtime/state/thread-requests";
+import {
+  seedUserInputDraftAnswers,
+  userInputDraftKey,
+} from "@t3tools/client-runtime/state/thread-requests";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { skillNameFromCommand } from "@t3tools/contracts/forkKeybindings";
@@ -14,7 +17,7 @@ import { getMessages, type Msg, msg } from "gt-react";
 import * as Option from "effect/Option";
 
 import { planAdvanceToNextThread } from "../../advanceToNextThread";
-import { goOn, isNextKey, readUpNext } from "../../upNext/upNextStore";
+import { goOn, goOnAfterSend, isNextKey, readUpNext } from "../../upNext/upNextStore";
 import {
   type ComposerSubmissionIntent,
   composerSubmissionIntentForCommand,
@@ -27,7 +30,13 @@ import {
 import type { MessageResolver } from "../../i18n/messages";
 import type { ShortcutMatchContext } from "../../keybindings";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { questionAttachmentDraftId, usePendingUserInputAnswers } from "../../questionAttachments";
+import { derivePendingUserInputProgress } from "../../pendingUserInput";
+import {
+  countQuestionAttachments,
+  questionAttachmentDraftId,
+  usePendingUserInputAnswers,
+  usePendingUserInputQuestionIndex,
+} from "../../questionAttachments";
 import { runKeybindingCommand } from "../../shortcuts/commandRunner";
 import { readThreadShell } from "../../state/entities";
 import { readEnvironmentScope } from "../../state/session";
@@ -39,9 +48,11 @@ import {
 import { toastManager } from "../ui/toast";
 import type { ChatComposerProps } from "./ChatComposer";
 import { isEmptyDraft } from "./draftSendWait";
+import { countPreparingComposerImages } from "./preparingComposerImages";
 
-export function openNextUnreadThread(m: MessageResolver): void {
-  if (readUpNext() !== null) return goOn({ kind: "sent" });
+export function openNextUnreadThread(m: MessageResolver, threadKey: string): void {
+  const goOnFromThread = goOnAfterSend(threadKey);
+  if (goOnFromThread !== null) return goOnFromThread();
   // The sidebar runs it; without a sidebar no thread is in view.
   if (runKeybindingCommand("thread.nextUnread")) return;
   toastManager.add({ type: "info", title: m(msg("No unread threads in view")) });
@@ -107,26 +118,34 @@ function childApprovalHolds(threadRef: ScopedThreadRef): boolean {
   );
 }
 
-/** A question is open, and the user typed, picked or attached nothing for it. */
-function hasOnlyUnansweredQuestions({ environmentId, threadId }: ScopedThreadRef): boolean {
-  const requests = appAtomRegistry.get(
+/**
+ * Whether the question that the composer shows has something to send: a picked, typed or suggested
+ * answer, or a file. An optional question also counts once another one of the request is answered.
+ */
+export function hasAnswer({ environmentId, threadId }: ScopedThreadRef): boolean {
+  const request = appAtomRegistry.get(
     environmentThreadDetails.pendingRequestsAtom({ environmentId, threadId }),
+  )?.userInputs[0];
+  if (request === undefined) return false;
+  const { requestId, questions } = request;
+  const key = userInputDraftKey(environmentId, threadId, requestId);
+  const progress = derivePendingUserInputProgress(
+    questions,
+    seedUserInputDraftAnswers(questions, usePendingUserInputAnswers.getState()[key] ?? {}),
+    usePendingUserInputQuestionIndex.getState()[key] ?? 0,
   );
-  if (requests === null || requests.userInputs.length === 0) return false;
-  const answers = usePendingUserInputAnswers.getState();
-  const drafts = useComposerDraftStore.getState();
-  return requests.userInputs.every(({ requestId, questions }) =>
-    questions.every(({ id }) => {
-      const answer = answers[userInputDraftKey(environmentId, threadId, requestId)]?.[id];
-      const attached = drafts.getComposerDraft(
-        questionAttachmentDraftId(environmentId, threadId, requestId, id),
-      );
-      return (
-        !answer?.customAnswer?.trim() &&
-        !answer?.selectedOptionValues?.length &&
-        !composerDraftHasUserContent(attached)
-      );
-    }),
+  if (progress.activeQuestion === null) return false;
+  const files = questionAttachmentDraftId(
+    environmentId,
+    threadId,
+    requestId,
+    progress.activeQuestion.id,
+  );
+  return (
+    progress.resolvedAnswer !== null ||
+    progress.usingCustomAnswer ||
+    countQuestionAttachments([files]) > 0 ||
+    (progress.canAdvance && progress.answeredQuestionCount > 0)
   );
 }
 
@@ -181,8 +200,7 @@ export function takeNextKey(event: KeyboardEvent): void {
   } else {
     if (composerDraftHasUserContent(useComposerDraftStore.getState().getComposerDraft(route)))
       return;
-    const requests = appAtomRegistry.get(environmentThreadDetails.pendingRequestsAtom(route));
-    if (requests?.userInputs.length && !hasOnlyUnansweredQuestions(route)) return;
+    if (countPreparingComposerImages(scopedThreadKey(route)) > 0 || hasAnswer(route)) return;
     if (appAtomRegistry.get(environmentThreadDetails.queuedCountAtom(route)) > 0) return;
   }
   event.preventDefault();
@@ -216,7 +234,7 @@ export function advanceFromEmptyComposer(
   if (context.approvalPending || !threadIsKnownEmpty(threadRef)) return true;
   if (childApprovalHolds(threadRef)) return true;
   if (intent === "nextUnread") {
-    openNextUnreadThread(m);
+    openNextUnreadThread(m, scopedThreadKey(threadRef));
     return true;
   }
   // The key is also Send now, which has a message to send.

@@ -115,7 +115,8 @@ function RuleChip(props: {
 export interface ThreadRuleSetProps {
   readonly rules: Rules;
   readonly ruleOptions: RuleOptions;
-  readonly onSetRules: (rules: Rules) => void;
+  /** The change runs on the saved rules, which another device can have changed meanwhile. */
+  readonly onChangeRules: (change: (rules: Rules) => Rules) => void;
 }
 
 /** The rules of one set as chips, with the controls that add one. */
@@ -130,8 +131,14 @@ export function ThreadRuleSet(props: ThreadRuleSetProps) {
 
 /** The rules as chips. A click on "is" flips it, and × removes the rule. */
 function ThreadRuleChips(props: ThreadRuleSetProps) {
-  const { rules, onSetRules } = props;
+  const { rules, onChangeRules } = props;
   const keys = ruleKeys(rules);
+  /** Replaces the rule that the chip shows, or removes it. */
+  const replace = (key: string | undefined, next: ReadonlyArray<ThreadRule>) =>
+    onChangeRules((current) => {
+      const index = ruleKeys(current).findIndex((candidate) => candidate === key);
+      return index === -1 ? current : current.toSpliced(index, 1, ...next);
+    });
   return (
     <div className="flex flex-wrap gap-1">
       {rules.map((rule, index) => (
@@ -139,10 +146,8 @@ function ThreadRuleChips(props: ThreadRuleSetProps) {
           key={keys[index]}
           rule={rule}
           ruleOptions={props.ruleOptions}
-          onChange={(next) =>
-            onSetRules(rules.map((current, candidate) => (candidate === index ? next : current)))
-          }
-          onRemove={() => onSetRules(rules.filter((_, candidate) => candidate !== index))}
+          onChange={(next) => replace(keys[index], [next])}
+          onRemove={() => replace(keys[index], [])}
         />
       ))}
     </div>
@@ -151,13 +156,13 @@ function ThreadRuleChips(props: ThreadRuleSetProps) {
 
 /** "Add rule" with a submenu per field, and a field for a rule on the title. */
 function AddThreadRule(props: ThreadRuleSetProps) {
-  const { rules, onSetRules } = props;
+  const { rules, onChangeRules } = props;
   const gt = useGT();
   const m = useMessages();
   const [titleText, setTitleText] = useState("");
   const knownRules = rules.filter(isKnownThreadRule);
   const toggleValue = (field: ThreadRuleField, value: string | null, checked: boolean) =>
-    onSetRules(toggleThreadRuleValue(rules, field, value, checked));
+    onChangeRules((current) => toggleThreadRuleValue(current, field, value, checked));
   return (
     <div className="flex items-center gap-1.5">
       <Menu>
@@ -174,8 +179,8 @@ function AddThreadRule(props: ThreadRuleSetProps) {
                   {field === "tab" ? (
                     <MenuItem
                       onClick={() =>
-                        onSetRules([
-                          ...rules.filter((rule) => rule.field !== "tab"),
+                        onChangeRules((current) => [
+                          ...current.filter((rule) => rule.field !== "tab"),
                           { field: "tab", operator: "is_not", values: [] },
                         ])
                       }

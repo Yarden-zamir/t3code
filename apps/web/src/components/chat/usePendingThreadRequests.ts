@@ -1,5 +1,7 @@
-import { answerSentByNextKey } from "../../upNext/upNextStore";
+import { goOnAfterSend } from "../../upNext/upNextStore";
+import type { ComposerSubmissionIntent } from "../../composer-logic";
 import { useMessages, msg } from "gt-react";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
@@ -408,6 +410,7 @@ export function usePendingThreadRequests(input: {
   const onRespondToUserInput = async (
     requestId: RuntimeRequestId,
     answers: Record<string, unknown>,
+    intent?: ComposerSubmissionIntent,
   ) => {
     if (!activeThreadId || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope))
       return;
@@ -416,7 +419,11 @@ export function usePendingThreadRequests(input: {
     const responseKey = JSON.stringify([environmentId, activeThreadId, requestId]);
     if (userInputResponsesInFlight.current.has(responseKey)) return;
     userInputResponsesInFlight.current.add(responseKey);
-    const goOnToNextThread = answerSentByNextKey(requestId);
+    const threadRef = { environmentId, threadId: activeThreadId };
+    const goOnToNextThread =
+      intent === "next" || intent === "nextUnread"
+        ? goOnAfterSend(scopedThreadKey(threadRef), requestId)
+        : null;
     const answerDraftKey = userInputDraftKey(environmentId, activeThreadId, requestId);
     const answerDraftBeforePreparation = usePendingUserInputAnswers.getState()[answerDraftKey];
     setRespondingUserInputRequestIds((existing) =>
@@ -701,7 +708,7 @@ export function usePendingThreadRequests(input: {
     setPendingUserInputAnswersByRequestId,
   });
 
-  const onAdvanceActivePendingUserInput = () => {
+  const onAdvanceActivePendingUserInput = (intent?: ComposerSubmissionIntent) => {
     if (!activePendingUserInput || activePendingUserInput.responseCapability === "not_resumable") {
       return;
     }
@@ -736,7 +743,11 @@ export function usePendingThreadRequests(input: {
         return;
       }
       if (activePendingResolvedAnswers) {
-        void onRespondToUserInput(activePendingUserInput.requestId, activePendingResolvedAnswers);
+        void onRespondToUserInput(
+          activePendingUserInput.requestId,
+          activePendingResolvedAnswers,
+          intent,
+        );
       }
       return;
     }

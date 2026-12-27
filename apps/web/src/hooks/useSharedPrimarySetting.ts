@@ -1,72 +1,121 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   isAtomCommandInterrupted,
+  runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ServerSettings } from "@t3tools/contracts/settings";
-import { msg, useMessages } from "gt-react";
-import { useEffect, useRef } from "react";
+import { getMessages, msg } from "gt-react";
+import { create } from "zustand";
 
 import { toastManager } from "../components/ui/toast";
-import { useShareServerSettingsToMachineMap } from "../machineMap/shareSettings";
+import { appAtomRegistry } from "../rpc/atomRegistry";
 import { usePrimaryEnvironmentId } from "../state/environments";
+import { shareMachineMapSettings } from "../state/machineMap";
 import { primaryServerConfigAtom, serverEnvironment } from "../state/server";
 import { useEnvironmentScope } from "../state/session";
-import { useAtomCommand } from "../state/use-atom-command";
+import {
+  createEditQueue,
+  type SettingEdit,
+  type WaitingEdits,
+  withWaitingEdits,
+} from "./settingEditQueue";
 import { usePrimarySettings } from "./useSettings";
 
+type SharedKey = "sidebarTabs" | "upNextRules";
+type Value = ServerSettings[SharedKey];
+
+const FAILED_TITLES: Record<SharedKey, string> = {
+  sidebarTabs: msg("Tabs not saved"),
+  upNextRules: msg("Rules not saved"),
+};
+
+const useWaitingEdits = create<Record<string, WaitingEdits<Value>>>(() => ({}));
+
+/** Resolves when the client shows `value`. An answer can arrive before the update it announces. */
+function whenShown(environmentId: EnvironmentId, key: SharedKey, value: Value) {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const expected = JSON.stringify(value);
+  const stop = appAtomRegistry.subscribe(
+    serverEnvironment.settingsValueAtom(environmentId),
+    (settings) => JSON.stringify(settings?.[key]) === expected && resolve(),
+  );
+  const giveUp = setTimeout(resolve, 3_000);
+  return {
+    promise,
+    [Symbol.dispose]: () => {
+      stop();
+      clearTimeout(giveUp);
+    },
+  };
+}
+
+async function save(environmentId: EnvironmentId, key: SharedKey, value: Value) {
+  using shown = whenShown(environmentId, key, value);
+  const result = await runAtomCommand(appAtomRegistry, serverEnvironment.updateSettings, {
+    environmentId,
+    input: { patch: { [key]: value } },
+  });
+  if (result._tag === "Success") {
+    await shown.promise;
+    void runAtomCommand(appAtomRegistry, shareMachineMapSettings, {
+      environmentId,
+      input: { server: [key], client: {} },
+    });
+  } else if (!isAtomCommandInterrupted(result)) {
+    void showFailure(key, squashAtomCommandFailure(result));
+  }
+}
+
+async function showFailure(key: SharedKey, error: unknown) {
+  const m = await getMessages();
+  toastManager.add({
+    type: "error",
+    title: m(FAILED_TITLES[key]),
+    description:
+      error instanceof Error ? error.message : m(msg("Try reconnecting and saving again.")),
+  });
+}
+
+const queues = new Map<string, (edit: SettingEdit<Value>) => void>();
+
+// One queue per server and setting, so that every open editor sees and continues the same edits.
+function queueOf(environmentId: EnvironmentId, key: SharedKey) {
+  const id = `${environmentId}:${key}`;
+  const queue =
+    queues.get(id) ??
+    createEditQueue<Value>({
+      read: () =>
+        appAtomRegistry.get(serverEnvironment.settingsValueAtom(environmentId))?.[key] ?? null,
+      save: (value) => save(environmentId, key, value),
+      publish: (waiting) => useWaitingEdits.setState({ [id]: waiting }),
+    });
+  queues.set(id, queue);
+  return queue;
+}
+
 /**
- * Fork: edits a setting that each write replaces whole, on the primary server, and shares it
- * through the machine map. Quick edits build on each other, not on the value that the server still
- * shows. Edits from two devices at the same moment keep only the last one.
+ * Fork: a setting that is saved whole, on the primary server, and shared through the machine map.
+ * `value` already shows the edits that wait. An edit must be pure: it runs again on the newest value.
  */
-export function useSharedPrimarySetting<Key extends "sidebarTabs" | "upNextRules">(
-  key: Key,
-  failedTitle: string,
-) {
-  type Value = ServerSettings[Key];
+export function useSharedPrimarySetting<Key extends SharedKey>(key: Key) {
+  type Setting = ServerSettings[Key];
   const saved = usePrimarySettings((settings) => settings[key]);
   const environmentId = usePrimaryEnvironmentId();
   const isLoaded = useAtomValue(primaryServerConfigAtom) !== null;
   const mayWrite = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
-  const persist = useAtomCommand(serverEnvironment.updateSettings, {
-    label: `${key} update`,
-    reportFailure: false,
-  });
-  const share = useShareServerSettingsToMachineMap();
-  const m = useMessages();
-  const savedRef = useRef(saved);
-  const pendingRef = useRef<Value | null>(null);
-  const writesRef = useRef(0);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the edits that no render shows in step with the server
-  useEffect(() => {
-    savedRef.current = saved;
-    // While a write is under way, `saved` can still be the echo of the one before it.
-    if (writesRef.current === 0) pendingRef.current = null;
-  }, [saved]);
+  // The queue of a key holds only values of that key.
+  const waiting = useWaitingEdits((state) => state[`${environmentId}:${key}`]) as
+    | WaitingEdits<Setting>
+    | undefined;
   const canEdit = environmentId !== null && isLoaded && mayWrite;
-  const update = (change: (current: Value) => Value) => {
-    if (environmentId === null || !canEdit) return;
-    const current = pendingRef.current ?? savedRef.current;
-    const next = change(current);
-    if (JSON.stringify(next) === JSON.stringify(current)) return;
-    pendingRef.current = next;
-    writesRef.current += 1;
-    void persist({ environmentId, input: { patch: { [key]: next } } }).then((result) => {
-      writesRef.current -= 1;
-      if (result._tag === "Success") return share(environmentId, [key]);
-      // An edit made on top of the one that failed stays: its own save reports its own result.
-      if (pendingRef.current === next) pendingRef.current = null;
-      if (isAtomCommandInterrupted(result)) return;
-      const error = squashAtomCommandFailure(result);
-      toastManager.add({
-        type: "error",
-        title: failedTitle,
-        description:
-          error instanceof Error ? error.message : m(msg("Try reconnecting and saving again.")),
-      });
-    });
+  return {
+    value: withWaitingEdits(saved, waiting),
+    canEdit,
+    edit: (edit: SettingEdit<Setting>) => {
+      if (canEdit) queueOf(environmentId, key)(edit as unknown as SettingEdit<Value>);
+    },
   };
-  return { saved, canEdit, update };
 }

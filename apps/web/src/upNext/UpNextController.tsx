@@ -2,7 +2,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
-  asksUser,
   buildUpNext,
   keepNext,
   upNextEvent,
@@ -45,6 +44,7 @@ import { environmentServerConfigsAtom } from "../state/server";
 import { environmentThreadShells } from "../state/threads";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { useUiStateStore } from "../uiStateStore";
+import { upNextLiveRequestsAtom } from "./liveRequests";
 import { observeUpNextInput, publishUpNext, readUpNext, useUpNextStore } from "./upNextStore";
 
 // Streaming ticks do not reach it. It follows recorded opens, because opening a thread on any
@@ -155,6 +155,7 @@ function ActiveUpNextController() {
     routeRef === null ? null : scopedThreadKey(resolveListedAncestorThreadRef(routeRef, shells));
 
   const helpers = useAtomValue(upNextHelpersAtom);
+  const live = useAtomValue(upNextLiveRequestsAtom(routeRef === null ? null : routeKey));
   const tabIdOf = (thread: UpNextThread) =>
     tabs === null
       ? DEFAULT_SIDEBAR_TAB_ID
@@ -207,11 +208,13 @@ function ActiveUpNextController() {
   // The open thread and its request count also when a filter hides it from the list.
   const threads = new Map(shells.map((thread) => [upNextThreadKey(thread), thread]));
   const openThread = openKey === null ? undefined : threads.get(openKey);
+  const openHelpers = (openKey === null ? null : helpers.get(openKey)) ?? [];
+  const event = openThread && upNextEvent(openThread, openHelpers, context.now, live);
   const open = openThread && {
     key: upNextThreadKey(openThread),
     thread: openThread,
-    asks: asksUser(openThread),
-    event: upNextEvent(openThread, helpers.get(upNextThreadKey(openThread)) ?? [], context.now).id,
+    asks: event!.asks,
+    event: event!.id,
     fromList: visit.key === openKey && visit.fromList,
   };
   const snapshot = {

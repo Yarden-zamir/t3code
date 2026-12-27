@@ -22,13 +22,14 @@ function EntryRow(props: {
   readonly isNext: boolean;
   readonly kept: boolean;
   readonly left: boolean;
+  readonly minute: string;
   readonly names: UpNextSnapshot["names"];
   readonly onOpen: () => void;
 }) {
   const { entry, isNext, kept, left } = props;
   const gt = useGT();
   const m = useMessages();
-  const wait = upNextWait(entry, m);
+  const wait = upNextWait(entry, props.minute, m);
   const placed =
     entry.place === "top"
       ? gt`put on top`
@@ -57,7 +58,7 @@ function EntryRow(props: {
           }
         >
           <span className="flex w-full min-w-0 items-center gap-1.5">
-            <UpNextStatusIcon entry={entry} />
+            <UpNextStatusIcon thread={entry.thread} />
             <span className={cn("min-w-0 flex-1 truncate", isNext && "font-medium")}>
               {entry.thread.title}
             </span>
@@ -82,8 +83,7 @@ export function UpNextSection(props: {
   const [open, setOpen] = useLocalStorage("t3code:up-next:open", true, Schema.Boolean);
   const [showAll, setShowAll] = useState(false);
   const gt = useGT();
-  // The wait times read the clock.
-  useNowMinute();
+  const minute = useNowMinute();
   if (snapshot === null) return null;
   const { view, offline, names } = snapshot;
   const { entries, next } = view;
@@ -144,6 +144,7 @@ export function UpNextSection(props: {
               isNext={entry === next}
               kept={view.kept}
               left={isLeftForLater(entry, left)}
+              minute={minute}
               names={names}
               onOpen={() => props.onOpenThread(entry.thread as EnvironmentThreadShell)}
             />,

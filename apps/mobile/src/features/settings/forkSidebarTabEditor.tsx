@@ -128,7 +128,8 @@ function TabEditor(props: { readonly settings: SidebarTabs; readonly tab: Sideba
   const navigation = useNavigation();
   const update = (change: (tab: SidebarTab) => SidebarTab) =>
     editSidebarTabs((current) => updateSidebarTab(current, tab.id, change));
-  const setRules = (rules: SidebarTab["rules"]) => update((current) => ({ ...current, rules }));
+  const changeRules = (change: (rules: SidebarTab["rules"]) => SidebarTab["rules"]) =>
+    update((current) => ({ ...current, rules: change(current.rules) }));
   const knownRules = tab.rules.filter(isKnownThreadRule);
   const isView = knownRules.some((rule) => rule.field === "tab");
   const unknownCount = tab.rules.length - knownRules.length;
@@ -185,17 +186,17 @@ function TabEditor(props: { readonly settings: SidebarTabs; readonly tab: Sideba
               })
             }
             onToggle={(value, checked) =>
-              setRules(toggleThreadRuleValue(tab.rules, field, value, checked))
+              changeRules((rules) => toggleThreadRuleValue(rules, field, value, checked))
             }
             onSetRule={(next) =>
-              setRules(
+              changeRules((rules) =>
                 next === null
-                  ? tab.rules.filter((rule) => !(isKnownThreadRule(rule) && rule.field === field))
-                  : tab.rules.some((rule) => isKnownThreadRule(rule) && rule.field === field)
-                    ? tab.rules.map((rule) =>
+                  ? rules.filter((rule) => !(isKnownThreadRule(rule) && rule.field === field))
+                  : rules.some((rule) => isKnownThreadRule(rule) && rule.field === field)
+                    ? rules.map((rule) =>
                         isKnownThreadRule(rule) && rule.field === field ? next : rule,
                       )
-                    : [...tab.rules, next],
+                    : [...rules, next],
               )
             }
           />
@@ -207,7 +208,9 @@ function TabEditor(props: { readonly settings: SidebarTabs; readonly tab: Sideba
             key={value ?? ""}
             label={value ?? ""}
             detail="Remove"
-            onPress={() => setRules(toggleThreadRuleValue(tab.rules, "title", value, false))}
+            onPress={() =>
+              changeRules((rules) => toggleThreadRuleValue(rules, "title", value, false))
+            }
           />
         ))}
         <View className="px-4 py-3">
@@ -219,7 +222,7 @@ function TabEditor(props: { readonly settings: SidebarTabs; readonly tab: Sideba
             onSubmitEditing={() => {
               const text = titleText.trim();
               if (text.length === 0) return;
-              setRules(toggleThreadRuleValue(tab.rules, "title", text, true));
+              changeRules((rules) => toggleThreadRuleValue(rules, "title", text, true));
               setTitleText("");
             }}
             placeholder="Add text, then press Done"

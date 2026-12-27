@@ -182,10 +182,7 @@ export function useSidebarTabs(input: {
   // The hosted app has no primary server to hold the tabs, so it shows none.
   const primaryAvailable = usePrimarySettingsAvailable();
   const enabled = enabledOnDevice && primaryAvailable;
-  const { saved: savedSettings, update: updateSetting } = useSharedPrimarySetting(
-    "sidebarTabs",
-    "Tabs not saved",
-  );
+  const { value: savedSettings, canEdit, edit } = useSharedPrimarySetting("sidebarTabs");
   // Until the primary config arrives, the tabs read as empty, and every thread is in no tab.
   const ready = useAtomValue(primaryServerConfigAtom) !== null;
   const singleThreadOpens = useClientSettings((s) => s.sidebarTabSingleThreadOpens);
@@ -341,7 +338,7 @@ export function useSidebarTabs(input: {
   ]);
 
   const update = (change: (current: SidebarTabs) => SidebarTabs) =>
-    updateSetting((current) => pruneSidebarTabAssignments(change(current)));
+    edit((current) => pruneSidebarTabAssignments(change(current)));
 
   const threadsForRefs = (threadKeys: readonly string[]) => {
     const keys = new Set(threadKeys);
@@ -352,9 +349,9 @@ export function useSidebarTabs(input: {
     });
   };
 
-  /** The id of the new tab, or null before the tabs load, when no edit can save. */
+  /** The id of the new tab, or null when no edit can save. */
   const createTab = (threadKeys: readonly string[]): string | null => {
-    if (!ready) return null;
+    if (!canEdit) return null;
     const id = randomUUID();
     update((current) =>
       moveSidebarThreads(
@@ -375,8 +372,8 @@ export function useSidebarTabs(input: {
     tabsRef.current = tabs;
   }, [tabs]);
   const dropTargetAt = (point: { x: number; y: number }) => {
-    // Before the tabs load, no edit can save, so the tab bar takes no drop.
-    if (!enabled || !ready) return null;
+    // While no edit can save, the tab bar takes no drop.
+    if (!enabled || !canEdit) return null;
     const target =
       document
         .elementFromPoint(point.x, point.y)
@@ -436,15 +433,25 @@ export function useSidebarTabs(input: {
     if (trimmed.length === 0) return;
     update((current) => updateSidebarTab(current, id, (tab) => ({ ...tab, name: trimmed })));
   };
-  const setTabRules = (id: string, rules: SidebarTab["rules"]) =>
-    update((current) => updateSidebarTab(current, id, (tab) => ({ ...tab, rules })));
+  const changeTabRules = (
+    id: string,
+    change: (rules: SidebarTab["rules"]) => SidebarTab["rules"],
+  ) =>
+    update((current) =>
+      updateSidebarTab(current, id, (tab) => ({ ...tab, rules: change(tab.rules) })),
+    );
   const setDefaultTab = (change: (tab: SidebarTabs["defaultTab"]) => SidebarTabs["defaultTab"]) =>
     update((current) => updateSidebarDefaultTab(current, change));
   const setTabLook = (id: string, look: { readonly icon?: string; readonly showName?: boolean }) =>
     update((current) => updateSidebarTab(current, id, (tab) => ({ ...tab, ...look })));
   const deleteTab = (id: string) => update((current) => deleteSidebarTab(current, id));
-  const moveTab = (id: string, toIndex: number) =>
-    update((current) => moveSidebarTab(current, id, toIndex));
+  /** `target` is a number of places, or the tab to take the place of. */
+  const moveTab = (id: string, target: 1 | -1 | string) =>
+    update((current) => {
+      const indexOf = (tabId: string) => current.tabs.findIndex((tab) => tab.id === tabId);
+      const toIndex = typeof target === "string" ? indexOf(target) : indexOf(id) + target;
+      return toIndex < 0 ? current : moveSidebarTab(current, id, toIndex);
+    });
 
   /** The user picked a tab. The pick ends a search, so the tab's threads show at once. */
   const selectTab = (id: string) => {
@@ -454,8 +461,8 @@ export function useSidebarTabs(input: {
 
   return {
     enabled,
-    /** The tabs have loaded, so edits can save. */
-    ready,
+    /** The tabs have loaded, and the user may change them. */
+    canEdit,
     emptyMessage,
     settings,
     tabId,
@@ -471,7 +478,7 @@ export function useSidebarTabs(input: {
     endDrag,
     createTab,
     renameTab,
-    setTabRules,
+    changeTabRules,
     setTabLook,
     setDefaultTab,
     deleteTab,

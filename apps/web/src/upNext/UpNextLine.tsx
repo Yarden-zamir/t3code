@@ -1,7 +1,9 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { threadRuleStatus } from "@t3tools/client-runtime/fork/threadRules";
+import { threadRuleRowStatus } from "@t3tools/client-runtime/fork/threadRules";
 import type { UpNextThread } from "@t3tools/client-runtime/fork/upNext";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
+import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { ArrowRightIcon, ChevronDownIcon, ClockIcon } from "lucide-react";
 import { useState } from "react";
@@ -22,9 +24,11 @@ import { requestCustomSnooze } from "../components/customSnoozeDialogStore";
 import { isTrailingDoubleClick } from "../components/Sidebar.logic";
 import { pickSnoozePreset, resolveSnoozePresets } from "../components/Sidebar.snooze";
 import { useClientSettings } from "../hooks/useSettings";
+import { useNowMinute } from "../hooks/useNowMinute";
 import { useThreadActions } from "../hooks/useThreadActions";
 import { snoozeAndAdvance } from "../settleAndAdvance";
-import { UpNextStatusIcon, useNextKeyLabel } from "./upNextParts";
+import { useEnvironmentScopeDenied } from "../state/session";
+import { minuteIso, UpNextStatusIcon, useNextKeyLabel } from "./upNextParts";
 import {
   currentUpNextStop,
   goOn,
@@ -75,8 +79,11 @@ function SnoozeItems({ thread }: { readonly thread: UpNextThread }) {
 function LaterButton({ open }: { readonly open: UpNextOpenThread }) {
   const gt = useGT();
   const later = () => goOn({ kind: "later", key: open.key });
-  // T3 cannot snooze an approval, so there is no time to pick.
-  const canSnooze = threadRuleStatus(open.thread) !== "approval";
+  const now = minuteIso(useNowMinute());
+  const mayTriage = !useEnvironmentScopeDenied(
+    open.thread.environmentId,
+    AuthOrchestrationOperateScope,
+  );
   return (
     <Group>
       <Button
@@ -88,7 +95,7 @@ function LaterButton({ open }: { readonly open: UpNextOpenThread }) {
         <ClockIcon />
         <T>Later</T>
       </Button>
-      {canSnooze ? (
+      {mayTriage && canSnooze(open.thread, { now }) ? (
         <Menu>
           <MenuTrigger
             render={<Button size="icon-xs" variant="outline" />}
@@ -117,7 +124,6 @@ function StopText({ snapshot }: { readonly snapshot: UpNextSnapshot }) {
   const leftCount = view.leftCount;
   const key = nextKey ?? gt`The next key`;
   if (stop === null) {
-    if (snapshot.open?.asks) return gt`This thread waits for you`;
     if (leftCount > 0) return gt`End of the list · ${{ leftCount }} left for later`;
     return workingCount > 0 ? gt`Caught up · ${{ workingCount }} working` : gt`Caught up`;
   }
@@ -156,9 +162,17 @@ export function UpNextLine() {
       className="pointer-events-auto mx-auto flex min-h-8 w-full max-w-(--chat-content-max-width) items-center gap-2 px-2 pt-1.5 text-xs text-muted-foreground"
     >
       {open !== null && (open.asks || open.fromList) ? <LaterButton open={open} /> : null}
+      {open?.asks ? (
+        <span className="flex shrink-0 items-center gap-1 font-medium text-foreground">
+          <UpNextStatusIcon thread={open.thread} />
+          {threadRuleRowStatus(open.thread) === "approval"
+            ? gt`Needs approval`
+            : gt`Needs an answer`}
+        </span>
+      ) : null}
       <div className="ml-auto flex min-w-0 items-center gap-2" aria-live="polite">
         {stopped || next === null ? (
-          <span className="truncate">
+          <span className="text-end">
             <StopText snapshot={snapshot} />
           </span>
         ) : (
@@ -173,7 +187,7 @@ export function UpNextLine() {
               aria-label={gt`Next: ${{ title: next.thread.title }}`}
               onClick={() => goOn({ kind: "press" })}
             >
-              <UpNextStatusIcon entry={next} />
+              <UpNextStatusIcon thread={next.thread} />
               <span className="min-w-0 truncate">{next.thread.title}</span>
               {nextKey === null ? <ArrowRightIcon /> : <Kbd>{nextKey}</Kbd>}
             </Button>

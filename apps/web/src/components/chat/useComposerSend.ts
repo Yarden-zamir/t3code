@@ -552,7 +552,7 @@ export function useComposerSend(input: ComposerSendInput) {
     // guards below (loading, busy, provider) must not swallow it.
     if (answeringQuestion && !startsSideChat && !directAnnotation) {
       if (readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) && activeThread) {
-        onAdvanceActivePendingUserInput();
+        onAdvanceActivePendingUserInput(submissionIntent);
       }
       return;
     }
@@ -841,7 +841,7 @@ export function useComposerSend(input: ComposerSendInput) {
         notifyDirectAnnotationAttached();
         return;
       }
-      onAdvanceActivePendingUserInput();
+      onAdvanceActivePendingUserInput(submissionIntent);
       return;
     }
     if (!sendCtx?.providerAvailable) {
@@ -1179,8 +1179,7 @@ export function useComposerSend(input: ComposerSendInput) {
         beginLocalDispatch({
           preparingWorktree: true,
           submissionIntent:
-            (submissionIntent === "background" && !isLocalDraftThread) ||
-            submissionIntent === "nextUnread"
+            submissionIntent === "background" && !isLocalDraftThread
               ? "foreground"
               : submissionIntent,
         });
@@ -1519,8 +1518,7 @@ export function useComposerSend(input: ComposerSendInput) {
         providerInstanceId: ctxSelectedModelSelection.instanceId,
         preparingWorktree: multipleModelSelections !== null || prepareWorktree,
         submissionIntent:
-          (submissionIntent === "background" && !isLocalDraftThread) ||
-          submissionIntent === "nextUnread"
+          submissionIntent === "background" && !isLocalDraftThread
             ? "foreground"
             : submissionIntent,
       });
@@ -1844,7 +1842,7 @@ export function useComposerSend(input: ComposerSendInput) {
           }
         } else if (currentRouteThreadKeyRef.current === routeThreadKey) {
           if (submissionIntent === "background") handleNewThreadInActiveProject();
-          else if (submissionIntent === "nextUnread") openNextUnreadThread(m);
+          else if (submissionIntent === "nextUnread") openNextUnreadThread(m, routeThreadKey);
           else advanceToNextThread?.();
         }
         void recordPromptSent(environmentId);

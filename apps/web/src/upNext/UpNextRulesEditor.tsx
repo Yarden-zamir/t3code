@@ -21,24 +21,21 @@ import { useProjects, useQuietThreadShells } from "../state/entities";
 export function UpNextRulesEditor() {
   const gt = useGT();
   const m = useMessages();
-  const {
-    saved: rules,
-    canEdit,
-    update,
-  } = useSharedPrimarySetting("upNextRules", gt`Rules not saved`);
+  const { value: rules, canEdit, edit } = useSharedPrimarySetting("upNextRules");
   const tabs = usePrimarySettings((settings) => settings.sidebarTabs);
   const threads = useQuietThreadShells();
   const context = buildThreadRuleContext(useProjects(), "");
   const rows = rules.rows ?? DEFAULT_UP_NEXT_ROWS;
   const setRows = (change: (rows: ReadonlyArray<UpNextRow>) => ReadonlyArray<UpNextRow>) =>
-    update((current) => ({ ...current, rows: change(current.rows ?? DEFAULT_UP_NEXT_ROWS) }));
-  const setRow = (id: string, change: Partial<UpNextRow>) =>
-    setRows((current) => current.map((row) => (row.id === id ? { ...row, ...change } : row)));
+    edit((current) => ({ ...current, rows: change(current.rows ?? DEFAULT_UP_NEXT_ROWS) }));
+  const setRow = (id: string, change: (row: UpNextRow) => Partial<UpNextRow>) =>
+    setRows((current) => current.map((row) => (row.id === id ? { ...row, ...change(row) } : row)));
   const move = (id: string, by: -1 | 1) =>
     setRows((current) => {
       const index = current.findIndex((row) => row.id === id);
-      const next = current.filter((row) => row.id !== id);
-      return index === -1 ? current : next.toSpliced(index + by, 0, current[index]!);
+      const target = index + by;
+      if (index === -1 || target < 0 || target >= current.length) return current;
+      return current.toSpliced(index, 1).toSpliced(target, 0, current[index]!);
     });
   const ruleOptions = (field: Parameters<typeof buildThreadRuleOptions>[0]["field"]) =>
     buildThreadRuleOptions({
@@ -48,8 +45,15 @@ export function UpNextRulesEditor() {
       tabs: sidebarTabRuleOptions(tabs, ""),
       resolve: m,
     });
+  const addRow = () => {
+    const row = { id: randomUUID(), name: gt`New row`, on: true, rules: [] };
+    setRows((current) => [...current, row]);
+  };
   return (
-    <div className="flex w-full flex-col gap-3 text-xs" inert={!canEdit}>
+    <fieldset
+      disabled={!canEdit}
+      className="flex w-full min-w-0 flex-col gap-3 text-xs [&:disabled_:is(button,input)]:opacity-64"
+    >
       {canEdit ? null : (
         <p className="text-warning-foreground">
           <T>These rows cannot change here. Connect to a server that lets you change settings.</T>
@@ -66,7 +70,8 @@ export function UpNextRulesEditor() {
             <div className="flex items-center gap-1">
               <Switch
                 checked={row.on}
-                onCheckedChange={(on) => setRow(row.id, { on: Boolean(on) })}
+                onCheckedChange={(on) => setRow(row.id, () => ({ on: Boolean(on) }))}
+                disabled={!canEdit}
                 aria-label={name}
               />
               <DraftInput
@@ -75,7 +80,7 @@ export function UpNextRulesEditor() {
                 aria-label={gt`Row name`}
                 onCommit={(next) => {
                   const text = next.trim();
-                  if (text.length > 0 && text !== name) setRow(row.id, { name: text });
+                  if (text.length > 0 && text !== name) setRow(row.id, () => ({ name: text }));
                 }}
               />
               <Button
@@ -108,7 +113,7 @@ export function UpNextRulesEditor() {
             <ThreadRuleSet
               rules={row.rules}
               ruleOptions={ruleOptions}
-              onSetRules={(next) => setRow(row.id, { rules: next })}
+              onChangeRules={(change) => setRow(row.id, ({ rules }) => ({ rules: change(rules) }))}
             />
           </div>
         );
@@ -123,20 +128,13 @@ export function UpNextRulesEditor() {
         <ThreadRuleSet
           rules={rules.leaveOut}
           ruleOptions={ruleOptions}
-          onSetRules={(leaveOut) => update((current) => ({ ...current, leaveOut }))}
+          onChangeRules={(change) =>
+            edit((current) => ({ ...current, leaveOut: change(current.leaveOut) }))
+          }
         />
       </div>
       <div className="flex justify-between">
-        <Button
-          size="xs"
-          variant="ghost"
-          onClick={() =>
-            setRows((current) => [
-              ...current,
-              { id: randomUUID(), name: gt`New row`, on: true, rules: [] },
-            ])
-          }
-        >
+        <Button size="xs" variant="ghost" onClick={addRow}>
           <PlusIcon />
           <T>Add row</T>
         </Button>
@@ -144,11 +142,11 @@ export function UpNextRulesEditor() {
           size="xs"
           variant="ghost-muted"
           disabled={rules.rows === null && rules.leaveOut.length === 0}
-          onClick={() => update(() => ({ rows: null, leaveOut: [] }))}
+          onClick={() => edit(() => ({ rows: null, leaveOut: [] }))}
         >
           <T>Use the default rows</T>
         </Button>
       </div>
-    </div>
+    </fieldset>
   );
 }
