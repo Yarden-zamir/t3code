@@ -57,6 +57,7 @@ const SHARED_ONLY_SETTINGS: Readonly<Record<SettingScope, ReadonlyArray<string>>
     "nestedSideChatsEnabled",
     "newWorktreesStartFromOrigin",
     "observability",
+    "pinnedSkills",
     "preferOriginRemote",
     "previewLocalServerGroups",
     "providerHealthRefreshInterval",

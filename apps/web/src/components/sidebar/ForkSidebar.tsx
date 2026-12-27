@@ -33,6 +33,7 @@ export {
   readForkDeleteNotice,
   readForkThreadMenuState,
 } from "../../hooks/useForkTerminalThreadState";
+export { withPinnedSkills } from "./threadSkillMenu";
 export {
   showThreadActionMenu,
   type ThreadActionPreset,

@@ -1,6 +1,7 @@
 import type { ContextMenuItem } from "@t3tools/contracts/ipc";
 import {
   ArchiveIcon,
+  BoxIcon,
   CheckIcon,
   ChevronRightIcon,
   CircleCheckIcon,
@@ -42,6 +43,7 @@ import {
   openKeybindingsFor,
 } from "../keybindingsMenu";
 import { useMenuItemShortcut } from "./focusLevels/ShortcutHint";
+import { skillPinEntry } from "./sidebar/threadSkillMenu";
 import {
   configureMenuItemMenus,
   Menu,
@@ -77,6 +79,7 @@ const ICONS: Record<string, LucideIcon> = {
   "pin-off": PinOffIcon,
   "refresh-cw": RefreshCwIcon,
   settings: SettingsIcon,
+  box: BoxIcon,
   "user-plus": UserPlusIcon,
   "folder-tree": FolderTreeIcon,
   trash: Trash2Icon,
@@ -105,16 +108,19 @@ configureMenuItemMenus({
   selector: `[${KEYBINDING_COMMAND_ATTRIBUTE}]`,
   find: (target) => {
     const bindable = bindableElement(target);
-    return bindable === null
-      ? null
-      : {
-          element: bindable.element,
-          entries: keybindingsEntries(bindable.commands).map((entry) => ({
-            label: entry.label,
-            icon: <KeyboardIcon />,
-            run: () => openKeybindingsFor(entry.command),
-          })),
-        };
+    if (bindable === null) return null;
+    const pin = skillPinEntry(bindable.commands[0]);
+    return {
+      element: bindable.element,
+      entries: [
+        ...keybindingsEntries(bindable.commands).map((entry) => ({
+          label: entry.label,
+          icon: <KeyboardIcon />,
+          run: () => openKeybindingsFor(entry.command),
+        })),
+        ...(pin ? [{ ...pin, icon: pin.pinned ? <PinOffIcon /> : <PinIcon /> }] : []),
+      ],
+    };
   },
   isOpenKey: isItemMenuKey,
   onOpenByKey: ignoreContextMenuAfterKey,

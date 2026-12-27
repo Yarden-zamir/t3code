@@ -227,6 +227,16 @@ Type `/` for commands or `$` for skills from the selected environment and provid
 
 Type `:skill-name` to use the same skill picker as a text expander on web, desktop, or mobile. Choosing a local skill inserts its instructions into your draft, without the YAML metadata. Edit or remove the text before sending; the skill file stays available for reuse. Unreadable or truncated files leave your draft unchanged. Remote-only skills still use `$` invocation.
 
+### Pin a skill
+
+Type `$` and choose **Pin as button** to keep a skill in the composer. Click it to send the skill with whatever you have typed and attached. Right-click it to set a key, insert it without sending, or unpin it. On a narrow screen, pinned skills are in the **…** menu.
+
+Right-click a thread to send a pinned skill, or any other under **Skills**, to that thread without opening it. Select several threads to send a pinned skill to all of them.
+
+Your pins also show in the mobile app, in the composer and in the menu of a thread. Pin and unpin them on web or desktop.
+
+### More about commands and skills
+
 - Skills also appear in the `/` menu unless you disable **Settings → Chat → Show skills in slash menu** (under Advanced).
 - Provider commands must start the message. `/model` and `$` skills work on any line.
 - `/fork` opens a new thread with the conversation through the last completed agent reply.

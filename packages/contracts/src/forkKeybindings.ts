@@ -1,3 +1,32 @@
+import * as Schema from "effect/Schema";
+
+/**
+ * Fork: `skill.<name>.run` sends `$<name>` in the open thread. The name keeps the characters of a
+ * `$` mention, so a plugin skill such as `tools:review` needs no escaping.
+ */
+export const SKILL_RUN_COMMAND_PATTERN = Schema.TemplateLiteral([
+  Schema.Literal("skill."),
+  Schema.NonEmptyString.check(
+    Schema.isMaxLength(128),
+    Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_-]*(?::[a-zA-Z0-9_-]+)*$/),
+  ),
+  Schema.Literal(".run"),
+]);
+export type SkillRunCommand = typeof SKILL_RUN_COMMAND_PATTERN.Type;
+const isSkillRunCommand = Schema.is(SKILL_RUN_COMMAND_PATTERN);
+
+/** Null for a name that no `$` mention can hold; such a skill has a button but no key. */
+export function commandForSkill(name: string): SkillRunCommand | null {
+  const command = `skill.${name}.run`;
+  return isSkillRunCommand(command) ? command : null;
+}
+
+export function skillNameFromCommand(command: string): string | null {
+  // Shortcut matching calls this on keystrokes, and the schema check is slow.
+  if (!command.startsWith("skill.") || !isSkillRunCommand(command)) return null;
+  return command.slice("skill.".length, -".run".length);
+}
+
 /**
  * Fork: keybinding commands for focus levels, the sidebar and timeline cursors, thread actions
  * and approvals. `keybindings.ts` spreads them into the upstream command list.

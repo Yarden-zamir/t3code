@@ -1,4 +1,4 @@
-import type { ChatComposerProps } from "./ChatComposer";
+import type { ChatComposerHandle, ChatComposerProps } from "./ChatComposer";
 import type { PromptUltrathink } from "./TraitsPicker";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { type AppModelOption } from "../../modelSelection";
@@ -27,6 +27,7 @@ import {
   describeComposerEffort,
 } from "./ComposerModelEffort";
 import type { useComposerProviderModel } from "./useComposerProviderModel";
+import { usePinnedSkillControls } from "./PinnedSkills";
 import { resolveComposerControlsOwnership } from "./composerControlsOwnership";
 
 /**
@@ -85,7 +86,9 @@ export function ComposerControlsBar(props: {
   onModelPickerOpenChange: (open: boolean) => void;
   modelPickerIconClassName: string | undefined;
   getModelDisabledReason: ChatComposerProps["getModelDisabledReason"];
+  onSubmitCommand: ChatComposerHandle["submitCommand"];
 }) {
+  const pinnedSkills = usePinnedSkillControls(props);
   const {
     environmentId,
     routeKind,
@@ -137,12 +140,14 @@ export function ComposerControlsBar(props: {
     showModeBlock,
     hiddenBlockCount: restingHiddenBlockCount,
     hiddenBlockIds: hiddenRestingBlockIds,
+    hiddenSkillCount,
     overflowShowsPermissions,
     pickerOwnsModeShortcut,
   } = resolveComposerControlsOwnership({
     matchesDefault: accessMatchesDefault || props.permissionsShownInStrip,
     collapsed: composerControlsCollapsed,
     measuredHiddenBlockCount,
+    skillCount: pinnedSkills.blocks.length,
   });
   const controlSize = composerControlsCollapsed ? "xs" : "sm";
   const gt = useGT();
@@ -164,7 +169,7 @@ export function ComposerControlsBar(props: {
     onPromptEdit,
   });
   const effort = describeComposerEffort(traitsInput, props.effortDisplay, controlSize, m);
-  const restingBlockDefs = showModeBlock
+  const modeBlockDefs = showModeBlock
     ? [
         {
           id: "mode",
@@ -173,7 +178,7 @@ export function ComposerControlsBar(props: {
               runtimeMode={compatibleRuntimeMode}
               runtimeModeOptions={compatibleRuntimeModeOptions}
               size={controlSize}
-              hidden={composerControlsHidden || restingHiddenBlockCount > 0}
+              hidden={composerControlsHidden || overflowShowsPermissions}
               accessDisplay={accessDisplay}
               emphasized={!accessMatchesDefault}
               onRuntimeModeChange={handleRuntimeModeChange}
@@ -182,6 +187,7 @@ export function ComposerControlsBar(props: {
         },
       ]
     : [];
+  const restingBlockDefs = [...modeBlockDefs, ...pinnedSkills.blocks];
   // Its own element, so typing (which rebuilds the controls around it) leaves it cached.
   const composerModelPicker = (
     <ComposerModelPicker
@@ -307,6 +313,7 @@ export function ComposerControlsBar(props: {
             // Permissions join the overflow only when their normal home is in it.
             showPermissions={overflowShowsPermissions}
             onRuntimeModeChange={handleRuntimeModeChange}
+            forkItems={pinnedSkills.overflowItems(hiddenSkillCount)}
           />
         </div>
       </>

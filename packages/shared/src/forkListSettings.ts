@@ -7,5 +7,6 @@ export function forkListSettingsPatch(patch: ServerSettingsPatch) {
     ...(patch.pinnedGlobalScriptIds !== undefined
       ? { pinnedGlobalScriptIds: patch.pinnedGlobalScriptIds }
       : {}),
+    ...(patch.pinnedSkills !== undefined ? { pinnedSkills: patch.pinnedSkills } : {}),
   };
 }

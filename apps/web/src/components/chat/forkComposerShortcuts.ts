@@ -1,7 +1,32 @@
+import { skillNameFromCommand } from "@t3tools/contracts/forkKeybindings";
+import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
+
 import type { ComposerHandleRef } from "../../composerHandleContext";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { primaryServerKeybindingsAtom } from "../../state/server";
 import { COMPOSER_EDITOR_SELECTOR } from "../focusLevels/focusLevels";
 import type { ChatComposerHandle } from "./ChatComposer";
 import { isPlainEnter } from "./plainEnter";
+import type { ChatShortcutCommands } from "./useChatShortcuts";
+
+export const isSkillCommand = (command: KeybindingCommand) =>
+  skillNameFromCommand(command) !== null;
+
+/** The bound `skill.<name>.run` commands. They work from the timeline too, and not while held. */
+export function skillShortcutCommands(composerRef: ComposerHandleRef): ChatShortcutCommands {
+  const bound = appAtomRegistry
+    .get(primaryServerKeybindingsAtom)
+    .filter((rule) => isSkillCommand(rule.command));
+  return Object.fromEntries(
+    bound.map(({ command }) => [
+      command,
+      ({ event }: { readonly event: KeyboardEvent }) => {
+        if (event.isComposing || event.keyCode === 229) return false;
+        if (!event.repeat) composerRef.current?.submitCommand(command, event);
+      },
+    ]),
+  );
+}
 
 /** A `composer.send*` command, from its key or a row click. A key it does not take goes on to the editor. */
 export const submit =

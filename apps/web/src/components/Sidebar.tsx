@@ -3249,8 +3249,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         messages,
       );
       const groups = joinableGroups(selectedThreads);
+      const menuApi = ForkSidebar.withPinnedSkills(
+        api,
+        selectedThreads,
+        messages,
+        navigateToThread,
+      );
       const clicked = await settlePromise(() =>
-        api.contextMenu.show(
+        menuApi.contextMenu.show(
           // Same groups as the single-thread menu: status, edit and organize, remove.
           joinMenuGroups([
             [
@@ -3586,7 +3592,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const wasPoppedOut = isThreadPoppedOut(threadRef);
         const clicked = await settlePromise(() =>
           ForkSidebar.showThreadActionMenu(
-            api,
+            ForkSidebar.withPinnedSkills(api, [thread], messages, navigateToThread),
             buildSidebarThreadMenuItems(
               {
                 canOperate: readEnvironmentScope(

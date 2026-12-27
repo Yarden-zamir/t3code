@@ -1,10 +1,13 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { invocableSkills, pinnedSkillPrompt } from "@t3tools/client-runtime/fork/pinnedSkills";
 import { resolveComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { skillNameFromCommand } from "@t3tools/contracts/forkKeybindings";
 import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
+import type { ServerProviderSkill } from "@t3tools/contracts/server";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { msg } from "gt-react";
+import { getMessages, type Msg, msg } from "gt-react";
 import * as Option from "effect/Option";
 
 import { planAdvanceToNextThread } from "../../advanceToNextThread";
@@ -129,7 +132,37 @@ export function advanceFromEmptyComposer(
   return true;
 }
 
-/** Fork: runs a `composer.send*` command from its key or a click; false when it does not apply now. */
+/**
+ * Fork: sends a pinned skill with the text and attachments of the composer, as one message. A send
+ * that does not leave gives the text back and says why.
+ */
+function submitPinnedSkill(
+  input: Parameters<typeof submitComposerCommand>[0],
+  name: string,
+  submit: () => unknown,
+): void {
+  const report = (message: string | Msg) =>
+    void getMessages().then((m) => toastManager.add({ type: "info", title: m(message) }));
+  const [dictating, sending, ...asks] = input.skillHolds;
+  if (!invocableSkills(input.skills).some((skill) => skill.name === name))
+    return report(msg`This thread has no skill ${{ name }}`);
+  if (dictating) return report(msg("Finish dictation first."));
+  if (sending) return report(msg("The last message is still being sent."));
+  if (asks.some(Boolean)) return report(msg("Answer the agent first."));
+  let before = "";
+  input.editPrompt((prompt) => {
+    before = prompt;
+    return pinnedSkillPrompt(name, prompt);
+  });
+  if (submit() !== false) return;
+  input.editPrompt(() => before);
+  report(input.sendDisabledReason ?? msg("This message cannot be sent now."));
+}
+
+/**
+ * Fork: runs a `composer.send*` or `skill.*.run` command from its key or a click; false when it does
+ * not apply now.
+ */
 export function submitComposerCommand(input: {
   readonly command: KeybindingCommand;
   readonly isDraftThread: boolean;
@@ -145,30 +178,42 @@ export function submitComposerCommand(input: {
     intent: ComposerSubmissionIntent,
     options: { readonly fromShortcut: true; readonly sendsQueuedMessage: boolean },
   ) => unknown;
+  readonly skills: ReadonlyArray<ServerProviderSkill>;
+  readonly editPrompt: (edit: (prompt: string) => string) => void;
+  /** What a skill waits for: dictation, a send under way, then an open approval or question. */
+  readonly skillHolds: ReadonlyArray<unknown>;
+  readonly sendDisabledReason: string | null;
 }): boolean {
   const running = input.phase === "running" || input.phase === "connecting";
+  const dispatchMode = (alternateModifier: boolean) =>
+    resolveComposerDispatchMode({
+      running,
+      alternateModifier,
+      activeTurnDefault: input.followUpBehavior,
+      canSteer: input.canSteer,
+    });
+  const skill = skillNameFromCommand(input.command);
+  if (skill !== null) {
+    submitPinnedSkill(input, skill, () =>
+      input.submit(undefined, dispatchMode(false), "foreground", {
+        fromShortcut: true,
+        sendsQueuedMessage: false,
+      }),
+    );
+    return true;
+  }
   const intent = composerSubmissionIntentForCommand(input.command, {
     isDraftThread: input.isDraftThread,
     isRunning: running,
   });
   if (intent === null) return false;
-  input.submit(
-    undefined,
-    resolveComposerDispatchMode({
-      running,
-      alternateModifier: intent === "alternate",
-      activeTurnDefault: input.followUpBehavior,
-      canSteer: input.canSteer,
-    }),
-    intent,
-    {
-      fromShortcut: true,
-      // With text the key sends the text.
-      sendsQueuedMessage:
-        intent === "next" &&
-        input.getShortcutContext(null).composerEmpty === true &&
-        input.sharesSendNow(),
-    },
-  );
+  input.submit(undefined, dispatchMode(intent === "alternate"), intent, {
+    fromShortcut: true,
+    // With text the key sends the text.
+    sendsQueuedMessage:
+      intent === "next" &&
+      input.getShortcutContext(null).composerEmpty === true &&
+      input.sharesSendNow(),
+  });
   return true;
 }

@@ -46,6 +46,9 @@ vi.mock("./useForkTerminalThreadState", () => ({
     markUnread: true,
   }),
 }));
+vi.mock("../components/sidebar/threadSkillMenu", () => ({
+  withPinnedSkills: (api: unknown) => api,
+}));
 vi.mock("../components/ThreadGroupDialog", () => ({
   joinableGroups: () => [],
   openThreadGroupDialog: vi.fn(),

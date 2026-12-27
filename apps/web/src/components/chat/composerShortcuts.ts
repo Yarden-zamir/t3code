@@ -3,7 +3,7 @@ import type { ComposerHandleRef } from "../../composerHandleContext";
 import type { BranchToolbarHandle } from "../BranchToolbar";
 import { closeOpenPopups } from "../ui/open-popups";
 import type { ChatComposerHandle } from "./ChatComposer";
-import { submit } from "./forkComposerShortcuts";
+import { isSkillCommand, skillShortcutCommands, submit } from "./forkComposerShortcuts";
 import type { ChatShortcutCommands, ChatShortcutHandler } from "./useChatShortcuts";
 
 const COMPOSER_SHORTCUT_KEYS = [
@@ -25,9 +25,10 @@ const COMPOSER_SHORTCUT_KEYS = [
   "chat.compactContext",
 ] as const satisfies readonly KeybindingCommand[];
 
-export const COMPOSER_SHORTCUT_COMMANDS: ReadonlySet<KeybindingCommand> = new Set(
-  COMPOSER_SHORTCUT_KEYS,
-);
+const composerCommands: ReadonlySet<KeybindingCommand> = new Set(COMPOSER_SHORTCUT_KEYS);
+export const COMPOSER_SHORTCUT_COMMANDS = {
+  has: (command: KeybindingCommand) => composerCommands.has(command) || isSkillCommand(command),
+};
 
 const openControl =
   (composerRef: ComposerHandleRef, control: Parameters<ChatComposerHandle["openControl"]>[0]) =>
@@ -41,6 +42,7 @@ export function composerShortcutCommands(
   branchToolbarRef: { readonly current: BranchToolbarHandle | null },
 ): ChatShortcutCommands {
   return {
+    ...skillShortcutCommands(composerRef),
     "modelPicker.toggle": ({ event }) => {
       if (event.repeat || !composerRef.current) return;
       if (!composerRef.current.isModelPickerOpen()) closeOpenPopups();

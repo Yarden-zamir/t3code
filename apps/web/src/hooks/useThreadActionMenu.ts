@@ -65,6 +65,7 @@ import { useNewThreadHandler } from "./useHandleNewThread";
 import { useClientSettings } from "./useSettings";
 import { canTurnThreadIntoProject, useThreadActions } from "./useThreadActions";
 import { refuseBlockedArchive } from "./refuseBlockedArchive";
+import { withPinnedSkills } from "../components/sidebar/threadSkillMenu";
 import { readForkDeleteNotice, readForkThreadMenuState } from "./useForkTerminalThreadState";
 
 function failureToast(title: string, error: unknown, m: M) {
@@ -449,7 +450,7 @@ export function useThreadActionMenu(input: {
           return;
       }
     };
-    return { items, run };
+    return { items, run, thread };
   };
 
   const openMenu = (position: { x: number; y: number }, source?: ContextMenuSource) => {
@@ -465,7 +466,8 @@ export function useThreadActionMenu(input: {
         );
         return;
       }
-      const clicked = await settlePromise(() => api.contextMenu.show(menu.items, position, source));
+      const { show } = withPinnedSkills(api, [menu.thread], m).contextMenu;
+      const clicked = await settlePromise(() => show(menu.items, position, source));
       if (clicked._tag === "Failure" || clicked.value === null) return;
       await menu.run(clicked.value);
     })().then(() => onClosed?.());

@@ -4,6 +4,14 @@ import { describe, expect, it } from "@effect/vitest";
 import { settingChangeProblem } from "./kitshnSettingRules.ts";
 
 describe("settingChangeProblem", () => {
+  it("lets an agent set the pinned skills, and refuses a value that is no list of names", () => {
+    const change = { scope: "server" as const, key: "pinnedSkills" };
+    expect(settingChangeProblem({ ...change, value: ["demo", "tools:review"] }, {})).toBeNull();
+    expect(settingChangeProblem({ ...change, value: "demo" }, {})).toBe(
+      "pinnedSkills does not take this value.",
+    );
+  });
+
   it("keeps the per-kind background network command out of kitshn, like the settings it changes", () => {
     const change = {
       scope: "server" as const,

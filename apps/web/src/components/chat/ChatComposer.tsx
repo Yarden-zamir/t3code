@@ -3256,6 +3256,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       sharesSendNow: () => key !== undefined && readSendAndNextChord(key).sendsQueuedMessage,
       getShortcutContext,
       submit: submitComposer,
+      skills: selectedProviderSkills,
+      editPrompt: editPromptFromTraits,
+      skillHolds: [voiceInputActive, isSendBusy, isComposerApprovalState, activePendingProgress],
+      sendDisabledReason: primaryActionSendDisabledReason,
     }),
   );
   const submitCitationAndSend = () => {
@@ -3573,6 +3577,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         onModelPickerOpenChange={setIsComposerModelPickerOpen}
         modelPickerIconClassName={composerProviderState.modelPickerIconClassName}
         getModelDisabledReason={getModelDisabledReason}
+        onSubmitCommand={submitCommandStable}
       />
     </RuntimeModeLimitsTargetContext>
   );
