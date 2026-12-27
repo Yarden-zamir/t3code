@@ -125,6 +125,8 @@ export const memoryDaemon = Effect.gen(function* () {
   let register: Effect.Effect<RegisterAnswer> | null = null;
   let client: Queue.Queue<string, Socket.SocketError> | null = null;
   let connects = 0;
+  let shared: unknown = null;
+  let sharedWrites = 0;
   const closed = new Socket.SocketError({ reason: new Socket.SocketCloseError({ code: 1000 }) });
   const close = Effect.suspend(() => {
     const open = client;
@@ -145,6 +147,13 @@ export const memoryDaemon = Effect.gen(function* () {
       if (answer.reached) send({ type: "reach-changed", peers: answer.reached });
       const blob = { appCardId: TEST_APP_CARD_ID, settings: null, updateChannel: "nightly" };
       send({ type: "state", scope: "machine", rev: "1", blob });
+      // Like kitshn, nothing for a state that nobody stored.
+      if (shared !== null) send({ type: "state", scope: "shared", rev: "1", blob: shared });
+    } else if (line.type === "state-set" && line["scope"] === "shared") {
+      shared = line["blob"];
+      sharedWrites++;
+      ok(null);
+      send({ type: "state", scope: "shared", rev: "1", blob: shared });
     } else if (line.type === "expose") {
       ok(null);
       send({ type: "exposures-changed", accepted: line["exposures"] });
@@ -181,6 +190,7 @@ export const memoryDaemon = Effect.gen(function* () {
   return {
     socket: () => socket,
     connects: () => connects,
+    sharedWrites: () => sharedWrites,
     start: (answer: Effect.Effect<RegisterAnswer>) =>
       Effect.sync(() => {
         register = answer;

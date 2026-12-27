@@ -16,7 +16,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 
-const SYNC_SETTING_KEY = "keybindingSync" satisfies keyof ServerSettings;
+export const SYNC_SETTING_KEY = "keybindingSync" satisfies keyof ServerSettings;
 /** Larger than every key, command and `when` limit of the keybinding contracts. */
 const MAX_RULE_TEXT_LENGTH = 1024;
 
@@ -87,14 +87,9 @@ export const withSyncedKeybindings = Effect.fn("MachineMap.withSyncedKeybindings
     ),
 );
 
-/** The sync state of a desired state: its own `keybindingSync` value, or else the local one. */
-const syncOnFor = (
-  values: Readonly<Record<string, unknown>>,
-  current: Readonly<Record<string, unknown>>,
-) => {
-  const sync = values[SYNC_SETTING_KEY];
-  return typeof sync === "boolean" ? sync : syncOn(current);
-};
+/** Rules saved before sidebar tabs were called groups get the new command names. */
+export const withCurrentCommands = (rules: unknown): unknown =>
+  Array.isArray(rules) ? (renameLegacySidebarTabCommands(rules) ?? rules) : rules;
 
 /** Why a `keybindings` value cannot apply, or null. The apply path checks the same. */
 export const keybindingsProblem = (value: unknown): string | null =>
@@ -102,34 +97,11 @@ export const keybindingsProblem = (value: unknown): string | null =>
     ? "keybindings is a list of rules with key and command."
     : null;
 
-/**
- * Writes the desired `keybindings` value into the file only when it differs from the previous
- * desired value (MM-404). It runs before the settings patch, so the change that turns on
- * `keybindingSync` reports no old rules. False: the value could not apply now, so it is due again.
- */
-export const applyKeybindingSettings = Effect.fn(function* (input: {
-  readonly keybindingsPath: string;
-  readonly values: Readonly<Record<string, unknown>>;
-  /** The server settings of the desired state that applied last. */
-  readonly previous: Readonly<Record<string, unknown>>;
-  readonly current: Readonly<Record<string, unknown>>;
-}) {
-  if (!Object.hasOwn(input.values, KEYBINDINGS_SETTING_KEY)) return true;
-  if (!syncOnFor(input.values, input.current)) {
-    yield* Effect.logWarning("Machine map skipped keybindings: keybindingSync is off.");
-    return true;
-  }
-  const stored = input.values[KEYBINDINGS_SETTING_KEY];
-  // A value shared before sidebar tabs were called groups gets the new command names.
-  const value = Array.isArray(stored) ? (renameLegacySidebarTabCommands(stored) ?? stored) : stored;
-  const previous = input.previous;
-  if (
-    Object.hasOwn(previous, KEYBINDINGS_SETTING_KEY) &&
-    syncOnFor(previous, input.current) &&
-    stableStringify(previous[KEYBINDINGS_SETTING_KEY]) === stableStringify(value)
-  ) {
-    return true;
-  }
+/** Replaces the rules of the file. False: the value could not apply now, so it is due again. */
+export const writeSyncedKeybindings = Effect.fn(function* (
+  keybindingsPath: string,
+  value: unknown,
+) {
   const decoded = decodeSyncedKeybindings(value);
   if (decoded._tag === "Failure") {
     yield* Effect.logWarning("Machine map skipped keybindings: it is not a rule list.", {
@@ -141,7 +113,7 @@ export const applyKeybindingSettings = Effect.fn(function* (input: {
   // Limit: a keybinding saved here while this write runs can be lost, because the keybindings
   // service holds its own lock. Revisit if a lost local save shows up in practice.
   return yield* Effect.gen(function* () {
-    const file = yield* readKeybindingsFile(fs, input.keybindingsPath);
+    const file = yield* readKeybindingsFile(fs, keybindingsPath);
     if (file._tag === "NotAnArray") {
       yield* Effect.logWarning(
         "Machine map skipped keybindings: keybindings.json is not a JSON array. Fix the file.",
@@ -149,11 +121,12 @@ export const applyKeybindingSettings = Effect.fn(function* (input: {
       return false;
     }
     if (file._tag === "Rules") {
-      if (stableStringify(file.rules) === stableStringify(decoded.value)) return true;
-      yield* fs.copyFile(input.keybindingsPath, `${input.keybindingsPath}.bak`);
+      if (stableStringify(withCurrentCommands(file.rules)) === stableStringify(decoded.value))
+        return true;
+      yield* fs.copyFile(keybindingsPath, `${keybindingsPath}.bak`);
     }
     const encoded = yield* encodeKeybindingsFile(decoded.value);
-    yield* writeFileStringAtomically({ filePath: input.keybindingsPath, contents: `${encoded}\n` });
+    yield* writeFileStringAtomically({ filePath: keybindingsPath, contents: `${encoded}\n` });
     return true;
   }).pipe(
     Effect.catchCause((cause) =>

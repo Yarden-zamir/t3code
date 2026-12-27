@@ -35,7 +35,12 @@ import * as Stream from "effect/Stream";
 import * as ServerConfig from "../../config.ts";
 import * as EnvironmentTheme from "../../environmentTheme.ts";
 import * as ServerSettings from "../../serverSettings.ts";
-import { applyKeybindingSettings, withSyncedKeybindings } from "../machineMap/keybindingSync.ts";
+import {
+  SYNC_SETTING_KEY,
+  withCurrentCommands,
+  withSyncedKeybindings,
+  writeSyncedKeybindings,
+} from "../machineMap/keybindingSync.ts";
 import {
   applyThemeSettings,
   THEME_SETTING_KEYS,
@@ -44,27 +49,26 @@ import {
 import * as KitshnConnection from "./KitshnConnection.ts";
 import * as KitshnGrants from "./KitshnGrants.ts";
 import * as KitshnProvider from "./KitshnProvider.ts";
+import { settingChangeProblem } from "./kitshnSettingRules.ts";
 
 const decodePatch = Schema.decodeUnknownEffect(ServerSettingsPatch);
 const CLIENT_STATE_REFRESH = Duration.seconds(30);
 
 /**
- * The server settings of both parts as they last applied here; null for a part that never came. A
+ * The effective server settings as they last applied here, and the machine that they belong to. A
  * value applies once per change in kitshn, also over a restart. When both sides changed, kitshn wins.
  */
-const AppliedParts = Schema.Struct({
-  shared: Schema.NullOr(SettingValues),
-  machine: Schema.NullOr(SettingValues),
-});
-type AppliedParts = typeof AppliedParts.Type;
-const NOTHING_APPLIED: AppliedParts = { shared: null, machine: null };
+const AppliedRecord = Schema.Struct({ machineId: Schema.String, server: SettingValues });
 const APPLIED_FILE = "kitshn-applied-settings.json";
-const AppliedPartsJson = Schema.fromJsonString(AppliedParts);
-const decodeApplied = Schema.decodeEffect(AppliedPartsJson);
-const encodeApplied = Schema.encodeEffect(AppliedPartsJson);
-const overlay = ({ shared, machine }: AppliedParts): SettingValues => ({ ...shared, ...machine });
-const without = (part: SettingValues | null, keys: ReadonlySet<string>) =>
-  part && Object.fromEntries(Object.entries(part).filter(([key]) => !keys.has(key)));
+const AppliedRecordJson = Schema.fromJsonString(AppliedRecord);
+const decodeApplied = Schema.decodeEffect(AppliedRecordJson);
+const encodeApplied = Schema.encodeEffect(AppliedRecordJson);
+const sameValue = (left: unknown, right: unknown) =>
+  stableStringify(left) === stableStringify(right);
+const withRenamedRules = (values: SettingValues): SettingValues =>
+  Object.hasOwn(values, KEYBINDINGS_SETTING_KEY)
+    ? { ...values, [KEYBINDINGS_SETTING_KEY]: withCurrentCommands(values[KEYBINDINGS_SETTING_KEY]) }
+    : values;
 const encodeServerSettings = Schema.encodeEffect(ServerSettingsSchema);
 
 /** K-709: the shared part, then this machine's part over it. */
@@ -149,54 +153,54 @@ const make = Effect.gen(function* () {
     );
   });
 
-  /** Applies what differs from `previous`, and returns the keys that could not apply. */
+  /** Applies the `changed` keys of `values`, and returns the keys that could not apply. */
   const applyServerSettings = Effect.fn("KitshnSettingsSync.applyServerSettings")(function* (
     values: SettingValues,
-    previous: SettingValues,
-    previousKeybindings: SettingValues,
+    changed: ReadonlySet<string>,
+    recorded: boolean,
   ) {
-    const current = yield* reportedServerSettings(yield* settings.getSettings);
-    const changed: Record<string, unknown> = {};
-    const changedThemeSettings: Record<string, unknown> = {};
-    const skipped: Array<string> = [];
-    for (const [key, value] of Object.entries(values)) {
-      if (key === KEYBINDINGS_SETTING_KEY) continue;
-      if (Object.hasOwn(previous, key) && stableStringify(previous[key]) === stableStringify(value))
-        continue;
-      if (THEME_SETTING_KEYS.has(key)) {
-        if (stableStringify(current[key]) !== stableStringify(value)) {
-          changedThemeSettings[key] = value;
-        }
-        continue;
-      }
-      if (isMachineLocalSetting("server", key) || !Object.hasOwn(ServerSettingsPatch.fields, key)) {
-        skipped.push(key);
-        continue;
-      }
-      if (stableStringify(current[key]) === stableStringify(value)) continue;
+    const failed = new Set<string>();
+    if (changed.size === 0) return failed;
+    const saved = yield* settings.getSettings;
+    const current = yield* reportedServerSettings(saved);
+    const patch: Record<string, unknown> = {};
+    const themes: Record<string, unknown> = {};
+    for (const key of changed) {
+      const value = values[key];
+      if (key === KEYBINDINGS_SETTING_KEY || sameValue(current[key], value)) continue;
+      if (THEME_SETTING_KEYS.has(key)) themes[key] = value;
       // One bad value must not block the others.
-      const valid = yield* decodePatch({ [key]: value }).pipe(Effect.isSuccess);
-      if (valid) changed[key] = value;
-      else skipped.push(key);
+      else if (settingChangeProblem({ scope: "server", key, value }, {}) === null) {
+        patch[key] = value;
+      } else failed.add(key);
     }
-    if (skipped.length > 0) {
+    if (failed.size > 0) {
       yield* Effect.logWarning("kitshn settings: skipped settings that do not apply here.", {
-        keys: skipped,
+        keys: [...failed],
       });
     }
-    const due = new Set(skipped);
-    const keybindingsApplied = yield* applyKeybindingSettings({
-      keybindingsPath: config.keybindingsConfigPath,
-      values,
-      previous: previousKeybindings,
-      current,
-    });
-    if (!keybindingsApplied) due.add(KEYBINDINGS_SETTING_KEY);
-    if (Object.keys(changed).length > 0) {
-      yield* decodePatch(changed).pipe(
+    // The switch of this machine decides, unless this change is the switch. Without a record, a
+    // file that already syncs can hold local changes, so it stays.
+    const syncedBefore = saved.keybindingSync;
+    const synced = changed.has(SYNC_SETTING_KEY) ? values[SYNC_SETTING_KEY] === true : syncedBefore;
+    const rulesChanged = recorded && changed.has(KEYBINDINGS_SETTING_KEY);
+    if (
+      Object.hasOwn(values, KEYBINDINGS_SETTING_KEY) &&
+      synced &&
+      (rulesChanged || !syncedBefore) &&
+      // Before the patch, so a sync that turns on does not report the old rules.
+      !(yield* writeSyncedKeybindings(
+        config.keybindingsConfigPath,
+        values[KEYBINDINGS_SETTING_KEY],
+      ))
+    ) {
+      failed.add(KEYBINDINGS_SETTING_KEY);
+    }
+    if (Object.keys(patch).length > 0) {
+      yield* decodePatch(patch).pipe(
         Effect.flatMap(settings.updateSettings),
         Effect.catch((error) => {
-          for (const key of Object.keys(changed)) due.add(key);
+          for (const key of Object.keys(patch)) failed.add(key);
           return Effect.logWarning("kitshn settings: could not save the settings.", {
             cause: error.message,
           });
@@ -204,14 +208,14 @@ const make = Effect.gen(function* () {
       );
     }
     // After the patch: `t3 theme set` merges into the settings file that the patch wrote.
-    const dueThemes = yield* applyThemeSettings({
+    const failedThemes = yield* applyThemeSettings({
       settingsPath: config.settingsPath,
       themesDir: config.environmentThemesDir,
-      changed: changedThemeSettings,
+      changed: themes,
       current,
     });
-    for (const key of dueThemes) due.add(key);
-    return due;
+    for (const key of failedThemes) failed.add(key);
+    return failed;
   });
 
   const appliedPath = path.join(config.stateDir, APPLIED_FILE);
@@ -226,62 +230,47 @@ const make = Effect.gen(function* () {
     ),
   );
 
-  // Before kitshn answered, there is no state, so the settings of this server stay as they are.
-  const pushedParts = provider.state.pipe(
-    Stream.map((state): AppliedParts => ({
-      shared:
-        state.sharedSettings === null
-          ? null
-          : KitshnProvider.settingsPart(state.sharedSettings).server,
-      // The card id comes with the machine part, so with it, no settings means an empty part.
-      machine:
-        state.settings === null && state.appCardId === null
-          ? null
-          : KitshnProvider.settingsPart(state.settings).server,
-    })),
-    Stream.filter((parts) => parts.shared !== null || parts.machine !== null),
-    Stream.changesWith((left, right) => stableStringify(left) === stableStringify(right)),
-  );
-
   const run: KitshnSettingsSync["Service"]["run"] = Effect.gen(function* () {
-    const stored = yield* readApplied;
-    let applied = stored ?? NOTHING_APPLIED;
-    // Without a record, a file that already syncs can hold local changes, so the next change in
-    // kitshn is the first that replaces it.
-    const keepFile =
-      stored === null &&
-      (yield* settings.getSettings.pipe(
-        Effect.map((current) => current.keybindingSync),
-        Effect.orElseSucceed(() => true),
-      ));
-    yield* pushedParts.pipe(
-      Stream.runForEach((pushed) =>
-        Effect.gen(function* () {
-          // kitshn pushes one part after the other. A part that is not here yet is no change.
-          const next: AppliedParts = {
-            shared: pushed.shared ?? applied.shared,
-            machine: pushed.machine ?? applied.machine,
-          };
-          const values = overlay(next);
-          const previous = overlay(applied);
-          const firstPart =
-            (applied.shared === null && next.shared !== null) ||
-            (applied.machine === null && next.machine !== null);
-          const due = yield* applyServerSettings(
-            values,
-            previous,
-            keepFile && firstPart ? values : previous,
-          );
-          const before = stableStringify(applied);
-          applied = { shared: without(next.shared, due), machine: without(next.machine, due) };
-          if (stableStringify(applied) === before) return;
-          yield* writeFileStringAtomically({
-            filePath: appliedPath,
-            contents: yield* encodeApplied(applied),
-          });
-        }).pipe(
+    let applied = yield* readApplied;
+    let last: KitshnProvider.KitshnSettingsParts | null = null;
+    let unsaved = false;
+
+    const apply = Effect.fnUntraced(function* (parts: KitshnProvider.KitshnSettingsParts) {
+      const { machineId, settings: machine, sharedSettings: shared } = parts;
+      // Half a state looks like a change of every key in the missing half.
+      if (machineId === undefined || machine === undefined || shared === undefined) return;
+      if (parts !== last) {
+        last = parts;
+        const values = withRenamedRules(
+          effectiveSettings({ settings: machine, sharedSettings: shared }).server,
+        );
+        const before = applied?.machineId === machineId ? withRenamedRules(applied.server) : null;
+        const changed = new Set(
+          Object.keys(values).filter(
+            (key) =>
+              before === null ||
+              !Object.hasOwn(before, key) ||
+              !sameValue(before[key], values[key]),
+          ),
+        );
+        const failed = yield* applyServerSettings(values, changed, before !== null);
+        const server = Object.fromEntries(
+          Object.entries(values).filter(([key]) => !failed.has(key)),
+        );
+        unsaved ||= before === null || !sameValue(before, server);
+        applied = { machineId, server };
+      }
+      if (!unsaved || applied === null) return;
+      const contents = yield* encodeApplied(applied);
+      yield* writeFileStringAtomically({ filePath: appliedPath, contents });
+      unsaved = false;
+    });
+
+    yield* provider.settingsParts.pipe(
+      Stream.runForEach((parts) =>
+        apply(parts).pipe(
           Effect.catchCause((cause) =>
-            Effect.logWarning("kitshn settings: could not apply the settings.", {
+            Effect.logWarning("kitshn settings: could not apply or record the settings.", {
               cause: String(cause),
             }),
           ),

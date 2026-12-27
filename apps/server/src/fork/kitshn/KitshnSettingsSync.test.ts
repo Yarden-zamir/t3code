@@ -2,10 +2,12 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import type * as PlatformError from "effect/PlatformError";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 
+import type { ServerSettingsError } from "@t3tools/contracts/settings";
 import * as ServerConfig from "../../config.ts";
 import * as EnvironmentTheme from "../../environmentTheme.ts";
 import * as ServerSettings from "../../serverSettings.ts";
@@ -47,12 +49,30 @@ describe("sharedPartAfterShare", () => {
 });
 
 const rules = (command: string) => [{ key: "mod+j", command }];
-const SHARED = {
+type Values = Readonly<Record<string, unknown>>;
+const SHARED: Values = {
   keybindingSync: true,
   keybindings: rules("terminal.toggle"),
-  terminalThreads: true,
+  branchNamePrefix: "shared",
 };
-type Part = Readonly<Record<string, unknown>> | null;
+const LOCAL = ["chat.new", "local"];
+const KITSHN = { ...SHARED, keybindings: rules("diff.toggle"), branchNamePrefix: "kitshn" };
+type Parts = KitshnProvider.KitshnSettingsParts;
+
+/** The two parts as kitshn stores them, for one join of this machine. */
+const both = (machine: Values | null, shared: Values | null, machineId = "place-self") => ({
+  machineId,
+  settings: machine && { server: machine, client: {} },
+  sharedSettings: shared && { server: shared, client: {} },
+});
+const ARRIVALS = {
+  together: (parts: ReturnType<typeof both>) => [parts],
+  "machine first": ({ sharedSettings: _, ...half }: ReturnType<typeof both>) => [half],
+  "shared first": ({ settings: _, ...half }: ReturnType<typeof both>) => [half],
+} satisfies Record<string, (parts: ReturnType<typeof both>) => ReadonlyArray<Parts>>;
+type Arrival = keyof typeof ARRIVALS;
+const arrive = (arrival: Arrival, parts: ReturnType<typeof both>): ReadonlyArray<Parts> =>
+  arrival === "together" ? [parts] : [...ARRIVALS[arrival](parts), parts];
 
 /** One machine whose files stay while its T3 starts again and again. */
 const makeMachine = Effect.fn("test.makeMachine")(function* () {
@@ -60,21 +80,39 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const settings = yield* ServerSettings.ServerSettingsService;
   const file = config.keybindingsConfigPath;
+  const commands = (suffix = "") =>
+    fs
+      .readFileString(file + suffix)
+      .pipe(
+        Effect.map((text) =>
+          (JSON.parse(text) as ReturnType<typeof rules>).map(({ command }) => command),
+        ),
+      );
+  const edit = (command: string) => fs.writeFileString(file, JSON.stringify(rules(command)));
   return {
     settings,
-    /** One life of T3: kitshn pushes `parts` one after the other, as `[machine, shared]`. */
-    start: (...parts: ReadonlyArray<readonly [machine: Part, shared: Part]>) =>
+    commands,
+    edit,
+    recordPath: `${config.stateDir}/kitshn-applied-settings.json`,
+    editBoth: Effect.andThen(
+      edit(LOCAL[0]!),
+      settings.updateSettings({ branchNamePrefix: LOCAL[1]! }),
+    ),
+    /** One life of T3: each push of kitshn, or what happens between two of them. */
+    live: (
+      steps: ReadonlyArray<
+        Parts | Effect.Effect<unknown, ServerSettingsError | PlatformError.PlatformError>
+      >,
+    ) =>
       Effect.gen(function* () {
-        const part = (server: Part) => (server === null ? null : { server, client: {} });
-        const state = Stream.fromIterable(
-          parts.map(([machine, shared]) => ({
-            machineId: "place-self",
-            appCardId: machine === null ? null : "card-1",
-            cardError: null,
-            peers: [],
-            settings: part(machine),
-            sharedSettings: part(shared),
-          })),
+        const settingsParts = Stream.fromIterable(steps).pipe(
+          Stream.rechunk(1),
+          Stream.mapEffect((step) =>
+            Effect.isEffect(step)
+              ? step.pipe(Effect.orDie, Effect.as<ReadonlyArray<Parts>>([]))
+              : Effect.succeed([step]),
+          ),
+          Stream.flattenIterable,
         );
         const sync = yield* Layer.build(
           KitshnSettingsSync.layer.pipe(
@@ -84,7 +122,8 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
                   KitshnProvider.KitshnProvider,
                   KitshnProvider.KitshnProvider.of({
                     run: Effect.void,
-                    state,
+                    state: Stream.never,
+                    settingsParts,
                     linkSocket: Effect.succeed(null),
                     settled: Effect.void,
                     connection: Stream.never,
@@ -99,69 +138,152 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
         );
         yield* Context.get(sync, KitshnSettingsSync.KitshnSettingsSync).run;
       }).pipe(Effect.scoped),
-    edit: (command: string) => fs.writeFileString(file, JSON.stringify(rules(command))),
-    commands: (suffix = "") =>
-      fs
-        .readFileString(file + suffix)
-        .pipe(
-          Effect.map((text) =>
-            (JSON.parse(text) as ReturnType<typeof rules>).map(({ command }) => command),
-          ),
-        ),
-    terminalThreads: settings.getSettings.pipe(Effect.map((current) => current.terminalThreads)),
+    /** The command of the file and the setting. */
+    holds: Effect.gen(function* () {
+      return [...(yield* commands()), (yield* settings.getSettings).branchNamePrefix];
+    }),
   };
 });
 
-const machineLayer = Layer.mergeAll(
-  ServerSettings.layerTest(),
-  ServerConfig.layerTest(process.cwd(), { prefix: "kitshn-sync-" }),
-).pipe(Layer.provideMerge(NodeServices.layer));
+const machineLayer = () =>
+  Layer.mergeAll(
+    ServerSettings.layerTest(),
+    ServerConfig.layerTest(process.cwd(), { prefix: "kitshn-sync-" }),
+  ).pipe(Layer.provideMerge(NodeServices.layer));
+
+const FROM_KITSHN = ["diff.toggle", "kitshn"];
+const FIRST = both({}, SHARED);
+const { keybindings: _rules, branchNamePrefix: _prefix, ...SWITCH_ONLY } = SHARED;
+/** What changed after the first apply, on which side, and what the machine holds then. */
+const CASES = [
+  { who: "nobody", local: false, next: FIRST, holds: ["terminal.toggle", "shared"] },
+  { who: "this machine", local: true, next: FIRST, holds: LOCAL },
+  {
+    who: "this machine, and another key in kitshn",
+    local: true,
+    next: both({}, { ...SHARED, terminalThreads: true }),
+    holds: LOCAL,
+  },
+  { who: "kitshn", local: false, next: both({}, KITSHN), holds: FROM_KITSHN },
+  { who: "both sides", local: true, next: both({}, KITSHN), holds: FROM_KITSHN },
+  {
+    who: "this machine, and kitshn drops the keys",
+    local: true,
+    next: both({}, SWITCH_ONLY),
+    holds: LOCAL,
+  },
+  {
+    who: "this machine, and a value moves to the machine part",
+    local: true,
+    next: both(SHARED, null),
+    holds: LOCAL,
+  },
+];
+
+const TABLE = CASES.flatMap((row) =>
+  (Object.keys(ARRIVALS) as Arrival[]).flatMap((arrival) =>
+    (["on", "off"] as const).map((t3) => ({ ...row, arrival, t3 })),
+  ),
+);
 
 describe("run", () => {
-  it.effect("a restart without a change in kitshn keeps the file and the settings", () =>
+  it.effect.each(TABLE)("$who changed, T3 $t3, $arrival", ({ local, next, holds, arrival, t3 }) =>
     Effect.gen(function* () {
       const machine = yield* makeMachine();
-      yield* machine.start([{}, null], [{}, SHARED]);
-      expect(yield* machine.commands()).toEqual(["terminal.toggle"]);
+      const edit = local ? machine.editBoth : Effect.void;
+      const later = arrive(arrival, next);
+      if (t3 === "on") yield* machine.live([FIRST, edit, ...later]);
+      else {
+        yield* machine.live([FIRST]);
+        yield* edit;
+        yield* machine.live(later);
+      }
+      expect(yield* machine.holds).toEqual(holds);
+      if (local && holds === FROM_KITSHN) {
+        expect(yield* machine.commands(".bak")).toEqual(["chat.new"]);
+      }
+      // A second restart changes nothing.
+      yield* machine.live(later);
+      expect(yield* machine.holds).toEqual(holds);
+    }).pipe(Effect.provide(machineLayer())),
+  );
 
+  it.effect("a value that moves from the machine part to the shared part is no change", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      yield* machine.live([both(SHARED, null)]);
+      yield* machine.editBoth;
+      for (const arrival of Object.keys(ARRIVALS) as Arrival[]) {
+        yield* machine.live(arrive(arrival, FIRST));
+        expect(yield* machine.holds).toEqual(LOCAL);
+      }
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
+  it.effect("half a start applies and records nothing, and a shared list made later applies", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const machine = yield* makeMachine();
       yield* machine.edit("chat.new");
-      yield* machine.settings.updateSettings({ terminalThreads: false });
-      // kitshn pushes the machine part and the shared part one after the other, in any order.
-      yield* machine.start([{}, null], [{}, SHARED]);
-      yield* machine.start([null, SHARED], [{}, SHARED]);
+      yield* machine.live([{ machineId: "place-self", settings: { server: SHARED, client: {} } }]);
+      expect(yield* fs.exists(machine.recordPath)).toBe(false);
+      expect((yield* machine.settings.getSettings).branchNamePrefix).toBe("t3");
+
+      yield* machine.live([both({ keybindingSync: true }, null)]);
       expect(yield* machine.commands()).toEqual(["chat.new"]);
-      expect(yield* machine.terminalThreads).toBe(false);
-    }).pipe(Effect.provide(machineLayer)),
-  );
-
-  it.effect("a start applies what changed in kitshn while T3 was off, and only that", () =>
-    Effect.gen(function* () {
-      const machine = yield* makeMachine();
-      yield* machine.start([{}, SHARED]);
-      // Both sides changed the rules: kitshn wins, and the local file stays as the backup.
-      yield* machine.edit("chat.new");
-      yield* machine.settings.updateSettings({ terminalThreads: false });
-      const changed = { ...SHARED, keybindings: rules("diff.toggle") };
-      yield* machine.start([{}, null], [{}, changed]);
+      yield* machine.live([both({ keybindingSync: true }, { keybindings: rules("diff.toggle") })]);
       expect(yield* machine.commands()).toEqual(["diff.toggle"]);
-      expect(yield* machine.commands(".bak")).toEqual(["chat.new"]);
-      expect(yield* machine.terminalThreads).toBe(false);
-      // A change back is a change too.
-      yield* machine.start([{}, null], [{}, changed], [{}, SHARED]);
-      expect(yield* machine.commands()).toEqual(["terminal.toggle"]);
-    }).pipe(Effect.provide(machineLayer)),
+    }).pipe(Effect.provide(machineLayer())),
   );
 
-  it.effect("without a record, a file that already syncs waits for the next change", () =>
+  it.effect("without a record of this join, a file that already syncs stays", () =>
     Effect.gen(function* () {
       const machine = yield* makeMachine();
       yield* machine.settings.updateSettings({ keybindingSync: true });
+      yield* machine.editBoth;
+      yield* machine.live([FIRST]);
+      expect(yield* machine.holds).toEqual(["chat.new", "shared"]);
+      yield* machine.editBoth;
+      // The same values from another workspace: not the record of this join.
+      yield* machine.live([both({}, SHARED, "place-other")]);
+      expect(yield* machine.holds).toEqual(["chat.new", "shared"]);
+      yield* machine.live([both({}, KITSHN, "place-other")]);
+      expect(yield* machine.holds).toEqual(FROM_KITSHN);
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
+  it.effect("the switch of this machine decides, until kitshn changes the switch", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      yield* machine.live([FIRST]);
+      yield* machine.settings.updateSettings({ keybindingSync: false });
       yield* machine.edit("chat.new");
-      yield* machine.start([{}, null], [{}, SHARED]);
+      yield* machine.live([both({}, KITSHN)]);
       expect(yield* machine.commands()).toEqual(["chat.new"]);
-      yield* machine.start([{}, null], [{}, { ...SHARED, keybindings: rules("diff.toggle") }]);
+      yield* machine.live([both({}, { ...KITSHN, keybindingSync: false }), both({}, KITSHN)]);
       expect(yield* machine.commands()).toEqual(["diff.toggle"]);
-    }).pipe(Effect.provide(machineLayer)),
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
+  it.effect("old names of the same rules are no change, and a patch command never applies", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const machine = yield* makeMachine();
+      const oldNames = { ...SHARED, keybindings: rules("sidebar.nextGroup") };
+      yield* machine.live([both({}, { ...oldNames, setMcpServerEager: { id: "a", eager: true } })]);
+      const record = yield* fs.readFileString(machine.recordPath);
+      expect(record).not.toContain("setMcpServerEager");
+      expect(yield* machine.commands()).toEqual(["sidebar.nextTab"]);
+      // As an older version recorded it.
+      yield* fs.writeFileString(
+        machine.recordPath,
+        record.replace("sidebar.nextTab", "sidebar.nextGroup"),
+      );
+      yield* machine.edit("chat.new");
+      yield* machine.live([both({}, oldNames)]);
+      yield* machine.live([both({}, { ...SHARED, keybindings: rules("sidebar.nextTab") })]);
+      expect(yield* machine.commands()).toEqual(["chat.new"]);
+    }).pipe(Effect.provide(machineLayer())),
   );
 
   it.effect("a change that could not apply is due again at the next start", () =>
@@ -169,14 +291,30 @@ describe("run", () => {
       const fs = yield* FileSystem.FileSystem;
       const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
       const machine = yield* makeMachine();
-      yield* machine.start([{}, SHARED]);
-      const changed = { ...SHARED, keybindings: rules("diff.toggle") };
+      yield* machine.live([FIRST]);
       yield* fs.writeFileString(keybindingsConfigPath, "{ broken");
-      yield* machine.start([{}, changed]);
+      yield* machine.live([both({}, KITSHN)]);
       expect(yield* fs.readFileString(keybindingsConfigPath)).toBe("{ broken");
       yield* machine.edit("chat.new");
-      yield* machine.start([{}, null], [{}, changed]);
+      yield* machine.live([both({}, KITSHN)]);
       expect(yield* machine.commands()).toEqual(["diff.toggle"]);
-    }).pipe(Effect.provide(machineLayer)),
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
+  it.effect("a record that could not be written is written at the next tick", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const machine = yield* makeMachine();
+      // A folder in its place refuses the write.
+      yield* fs.makeDirectory(`${machine.recordPath}/blocked`, { recursive: true });
+      yield* machine.live([
+        FIRST,
+        machine.editBoth,
+        fs.remove(machine.recordPath, { recursive: true }),
+        FIRST,
+      ]);
+      yield* machine.live([FIRST]);
+      expect(yield* machine.holds).toEqual(LOCAL);
+    }).pipe(Effect.provide(machineLayer())),
   );
 });

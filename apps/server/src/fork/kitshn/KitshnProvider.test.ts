@@ -707,6 +707,35 @@ const registeredForAMinute = Effect.fn(function* (
 const SHOWN_WHILE_REGISTERED = new Set(["registered", "https://t3-studio.example.com"]);
 
 describe("KitshnProvider restart of the daemon", () => {
+  it.effect("knows an empty shared part from one that did not arrive, on each connection", () =>
+    Effect.gen(function* () {
+      const { daemon, provider } = yield* registeredForAMinute();
+      const whole = { machineId: TEST_MACHINE_ID, settings: null, sharedSettings: null };
+      const now = provider.settingsParts.pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+      expect(yield* now).toEqual(whole);
+      expect(daemon.sharedWrites()).toBe(1);
+
+      // Nothing of the closed connection counts for the next one.
+      const seen: Array<KitshnProvider.KitshnSettingsParts> = [];
+      yield* daemon.stop;
+      yield* provider.settingsParts.pipe(
+        Stream.runForEach((parts) => Effect.sync(() => seen.push(parts))),
+        Effect.forkScoped,
+      );
+      yield* daemon.start(answerWith("b", "c"));
+      yield* TestClock.adjust("5 seconds");
+      expect(seen).toContainEqual({});
+      expect(yield* now).toEqual(whole);
+      expect(daemon.sharedWrites()).toBe(1);
+
+      // Each card poll says the same object again, for a record that could not be written.
+      const before = seen.length;
+      yield* TestClock.adjust("15 seconds");
+      expect(seen.length).toBeGreaterThan(before);
+      expect(seen.at(-1)).toBe(seen[before - 1]);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
   it.effect("does not show for 1.2 s, and calls in the middle wait for the new connection", () =>
     Effect.gen(function* () {
       const { daemon, connection, shown, machines } = yield* registeredForAMinute();

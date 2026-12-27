@@ -185,10 +185,10 @@ The `@` menu lists the threads of this machine and of the machines that its kits
 
 kitshn keeps a shared plugin state for all machines and one plugin state for each machine. The shared state holds the shared part of the T3 settings. The machine state holds the part of this machine. This server applies the shared part, then its own part, over its settings file. Both parts hold server and client settings.
 
-A server value applies once, when it changes in kitshn. A local change of the same key then stays, also after a restart, until the value changes in kitshn again. T3 remembers what applied in `kitshn-applied-settings.json` in its state folder, so a start also applies what changed while T3 was off. When both sides changed, the kitshn value wins. Without that file, a first start applies all settings once, but keeps a `keybindings.json` that already syncs.
+T3 waits until it knows both parts. When kitshn has no shared part yet, T3 stores an empty one. A server value then applies once, when it changes in kitshn. A local change of the same key stays, also after a restart, until the value changes in kitshn again. A key that leaves kitshn keeps its local value. T3 records what applied in `kitshn-applied-settings.json` in its state folder, so a start also applies what changed while T3 was off. When both sides changed, the kitshn value wins. The record belongs to one join of the machine. Without a record, a first start applies all settings once, but keeps a `keybindings.json` that already syncs.
 
 - Custom themes (the `themes/` folder, as `sharedThemes`), `defaultTheme` and `defaultAppearance` apply from that part too.
-- Keybindings apply from that part while `keybindingSync` is on (off by default). The value replaces the whole `keybindings.json`, and the machine keeps the file before it as `keybindings.json.bak`.
+- Keybindings apply from that part while `keybindingSync` is on (off by default). The switch of the machine decides, until its value changes in kitshn. The value replaces the whole `keybindings.json`, and the machine keeps the file before it as `keybindings.json.bak`.
 - Web, desktop and mobile apply the client settings of the machine that serves them.
 - "All environments" in T3 Settings writes the shared part.
 - `kitshn op t3.set_setting '{"cardId":"<T3 card>","scope":"server","key":"<key>","value":<value>}'` sets one value of that machine's part; without `value` it clears the key. The op needs control on the card. That value then hides later changes of the shared part on this machine.

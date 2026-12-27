@@ -4,7 +4,11 @@
  * when this server and its clients would apply it, so a typo or a bad value fails at once instead
  * of a warning at apply time.
  */
-import { ClientSettingsPatch, ServerSettingsPatch } from "@t3tools/contracts/settings";
+import {
+  ClientSettingsPatch,
+  ServerSettings,
+  ServerSettingsPatch,
+} from "@t3tools/contracts/settings";
 import {
   isMachineLocalSetting,
   KEYBINDINGS_SETTING_KEY,
@@ -45,6 +49,8 @@ export const settingChangeProblem = (
   }
   if (key === KEYBINDINGS_SETTING_KEY) return keybindingsProblem(value);
   if (THEME_SETTING_KEYS.has(key)) return themeSettingProblem(key, value);
-  if (!Object.hasOwn(ServerSettingsPatch.fields, key)) return `${key} is not a server setting.`;
+  // The patch also has commands, such as `setMcpServerEager`. They are no settings.
+  if (!Object.hasOwn(ServerSettings.fields, key) || !Object.hasOwn(ServerSettingsPatch.fields, key))
+    return `${key} is not a server setting.`;
   return isServerPatch({ [key]: value }) ? null : `${key} does not take this value.`;
 };
