@@ -12,6 +12,9 @@ import {
 } from "./forkKeybindings.ts";
 import { StoredThreadRule } from "./threadRules.ts";
 
+// Exported here because `package.json` is an upstream file with a limit on fork lines.
+export { isKnownThreadRule, StoredThreadRule, ThreadRule, ThreadRuleField } from "./threadRules.ts";
+
 /**
  * How a tab looks. `icon` is an id of the tab icon set, or `none`; without it the tab shows a
  * dot. An id from a newer version decodes as a string, and the tab then shows the dot.

@@ -7,7 +7,7 @@ import {
   type StoredThreadRule,
   type ThreadRule,
   ThreadRuleField,
-} from "@t3tools/contracts/threadRules";
+} from "@t3tools/contracts/sidebarTabs";
 import {
   repositoryGroupingDisplayNameOf,
   repositoryGroupingKeyOf,

@@ -5,7 +5,7 @@
  * the shared value of the map (MM-411), which every machine applies.
  */
 import type { SidebarTab, SidebarTabs } from "@t3tools/contracts/sidebarTabs";
-import type { ThreadRuleField } from "@t3tools/contracts/threadRules";
+import type { ThreadRuleField } from "@t3tools/contracts/sidebarTabs";
 import {
   forkEffectiveSnoozed,
   forkThreadWokeAt,

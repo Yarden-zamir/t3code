@@ -26,7 +26,7 @@ import {
   isKnownThreadRule,
   type ThreadRule,
   type ThreadRuleField,
-} from "@t3tools/contracts/threadRules";
+} from "@t3tools/contracts/sidebarTabs";
 import { useMemo, useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

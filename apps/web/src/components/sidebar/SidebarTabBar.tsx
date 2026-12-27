@@ -4,7 +4,7 @@
  * the bar to make a new tab.
  */
 import type { SidebarTab, SidebarTabs } from "@t3tools/contracts/sidebarTabs";
-import { isKnownThreadRule } from "@t3tools/contracts/threadRules";
+import { isKnownThreadRule } from "@t3tools/contracts/sidebarTabs";
 import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
 import { SIDEBAR_TAB_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts/forkKeybindings";
 import { BanIcon, PlusIcon } from "lucide-react";

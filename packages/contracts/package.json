@@ -95,7 +95,6 @@
     "./settings": "./src/settings.ts",
     "./settingsSecretValue": "./src/settingsSecretValue.ts",
     "./sidebarTabs": "./src/sidebarTabs.ts",
-    "./threadRules": "./src/threadRules.ts",
     "./slotLayout": "./src/slotLayout.ts",
     "./sourceControl": "./src/sourceControl.ts",
     "./speech": "./src/speech.ts",

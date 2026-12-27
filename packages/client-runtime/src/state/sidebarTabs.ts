@@ -5,7 +5,7 @@
  * build an "All" tab.
  */
 import type { SidebarTab, SidebarTabs } from "@t3tools/contracts/sidebarTabs";
-import { isKnownThreadRule, type ThreadRule } from "@t3tools/contracts/threadRules";
+import { isKnownThreadRule, type ThreadRule } from "@t3tools/contracts/sidebarTabs";
 
 import {
   threadRuleMatches,

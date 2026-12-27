@@ -7,7 +7,7 @@ import {
   type StoredThreadRule,
   type ThreadRule,
   type ThreadRuleField,
-} from "@t3tools/contracts/threadRules";
+} from "@t3tools/contracts/sidebarTabs";
 import {
   isAnyTabRule,
   THREAD_RULE_FIELDS,
