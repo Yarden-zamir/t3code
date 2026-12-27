@@ -110,6 +110,8 @@ import {
 } from "../../components/ComposerSurface";
 import { fileRoutePathSegments } from "../files/filePath";
 import { ComposerActionButton, ComposerInlineControl } from "../../components/ComposerToolbar";
+import { pinnedSkillPrompt } from "@t3tools/client-runtime/fork/pinnedSkills";
+import { PinnedSkillRow } from "./forkPinnedSkills";
 import { formatTokens } from "@t3tools/shared/usageFormat";
 import { ComposerModelControl } from "../../components/ComposerModelControl";
 import {
@@ -862,6 +864,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     voiceInput.queueSend(nativePasteSubmit.afterDictation(followUp));
   };
   const submitDraft = isRecordingDictation ? handleDictationSend : handleSend;
+  // Fork: the skill goes before the draft, and the draft takes the normal send path.
+  const sendPinnedSkill = async (name: string) => {
+    if ((await inputRef.current?.flushPendingInput()) !== true || !ownsActiveDraft()) return;
+    const { text } = getComposerDraftSnapshot(composerDraftKey);
+    onChangeDraftMessage(pinnedSkillPrompt(name, text));
+    await handleSend();
+  };
 
   const currentModelOption =
     modelOptions.find(
@@ -1097,6 +1106,14 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           }}
         >
           {showsCommandMenu ? dictationError : null}
+          {queuedEdit === null && (
+            <PinnedSkillRow
+              environmentId={props.environmentId}
+              skills={composerMenu.skills}
+              disabled={!canSendAfterDictation || isSubmissionLocked || voiceInput.blocksSubmission}
+              onSend={(name) => void sendPinnedSkill(name)}
+            />
+          )}
           {showAttachmentStrip ? editingAttachments : null}
           {attachmentBlockReason !== null ? (
             <View className="flex-row items-center gap-1.5 px-4 py-1.5">

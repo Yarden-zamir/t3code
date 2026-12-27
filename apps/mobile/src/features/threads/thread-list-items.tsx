@@ -188,7 +188,7 @@ import {
 } from "@t3tools/client-runtime/state/fork-terminal-threads";
 import { LongPressMenu } from "../../components/LongPressMenu";
 import { ForkThreadCardLayout, forkStatusStartedAt } from "./forkThreadCardLayout";
-import { useThreadTabMenu } from "./forkThreadTabMenu";
+import { useForkThreadMenu } from "./forkPinnedSkills";
 
 interface StatusLabel {
   // Null when the icon and timer carry the status on their own.
@@ -1969,8 +1969,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         : [],
     [gt, props.autoSettleOptOutSupported, thread.autoSettleDisabledAt],
   );
-  // Fork: "Assign to tab" while sidebar tabs are on (forkThreadTabMenu.ts).
-  const { items: tabMenuItems, handle: handleTabMenu } = useThreadTabMenu(thread);
+  // Fork: "Assign to tab" (forkThreadTabMenu.ts) and the pinned skills (forkPinnedSkills.tsx).
+  const { items: tabMenuItems, skills, handle: handleTabMenu } = useForkThreadMenu(thread);
   const canTurnIntoProject = canTurnThreadIntoProject(thread);
   const groupMenuItems = useMemo<MenuAction[]>(() => {
     if (props.canGroupThreads !== true) return [];
@@ -2031,6 +2031,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       title: m(action.title),
     });
     const quickTail: MenuAction[] = [
+      ...skills,
       ...(onStartMultiSelect
         ? [
             {
@@ -2189,6 +2190,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     secondaryMetaItems,
     snoozePresetActions,
     tabMenuItems,
+    skills,
     snoozedRow,
     gt,
     m,
