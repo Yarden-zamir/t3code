@@ -3,6 +3,7 @@ import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
 
 import type { ComposerHandleRef } from "../../composerHandleContext";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { type CommandRunner, registerCommandRunner } from "../../shortcuts/commandRunner";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { COMPOSER_EDITOR_SELECTOR } from "../focusLevels/focusLevels";
 import type { ChatComposerHandle } from "./ChatComposer";
@@ -42,3 +43,11 @@ export const submit =
     if (event.repeat) return;
     if (composerRef.current?.submitCommand(command, event) !== true) return false;
   };
+
+/**
+ * Lets the main window's chat run clicked command names; a side chat leaves them to it.
+ * Limit: a click in a thread pop-out runs the main window's handler. Revisit when pop-outs
+ * leave Labs.
+ */
+export const registerMainRunner = (isMain: boolean, runner: CommandRunner) =>
+  isMain ? registerCommandRunner(runner) : undefined;

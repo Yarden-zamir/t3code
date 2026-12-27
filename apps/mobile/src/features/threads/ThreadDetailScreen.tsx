@@ -269,8 +269,7 @@ import { McpServerIconsProvider } from "./McpServerIconsContext";
 import { ForkCanvasPattern } from "../settings/appearance/ForkCanvasPattern";
 import { threadVisitTracker } from "./threadVisitTracker";
 import type { ForkMessageLinkRequest } from "./forkMessageLinks";
-import { connectionNoticeAction } from "../connection/connectionNoticeAction";
-import { usePairAgain } from "../connection/forkPairAgain";
+import { useReconnect } from "../connection/forkPairAgain";
 
 export interface ThreadDetailScreenProps {
   readonly draftMode?: {
@@ -875,7 +874,7 @@ function ThreadDetailBody(
   };
   const tasks = props.selectedThread.pendingBackgroundTasks;
   const { userAction, background } = splitPendingBackgroundWork(tasks, messages);
-  const pairAgain = usePairAgain();
+  const onReconnect = useReconnect(props);
   const extensionStatus = props.extensionStatuses?.length
     ? {
         label: `Pi · ${props.extensionStatuses.map((status) => status.text).join(" · ")}`,
@@ -999,14 +998,7 @@ function ThreadDetailBody(
         connectionError: props.connectionError,
         connectionState: props.connectionStateLabel,
         environmentLabel: props.environmentLabel,
-        // Fork: a refused pairing opens Add environment instead of retrying (forkPairAgain.ts).
-        onReconnect:
-          connectionNoticeAction({
-            phase: props.connectionStateLabel,
-            error: props.connectionError,
-          }) === "pair-again"
-            ? pairAgain
-            : props.onReconnectEnvironment,
+        onReconnect,
       },
       messages,
     );
