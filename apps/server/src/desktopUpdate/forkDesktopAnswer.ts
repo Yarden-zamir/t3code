@@ -12,7 +12,8 @@ const ANSWER_WAIT = Duration.minutes(1);
 /**
  * Fork: the desktop app reports on a request as soon as it takes it (DesktopRemoteUpdates.ts). A
  * main process that hangs, for example at a keychain question, never does. So the first report has
- * a short limit, and the update itself keeps its long one.
+ * a short limit, and the update itself keeps its long one. That report only confirms the request, so
+ * it does not reach the progress.
  */
 export const requireAnswer = Effect.fn("DesktopAppUpdate.fork.requireAnswer")(function* <A, E>(
   requestId: string,
@@ -41,8 +42,13 @@ export const requireAnswer = Effect.fn("DesktopAppUpdate.fork.requireAnswer")(fu
   return yield* Effect.raceFirst(
     consume(
       changes.pipe(
-        Stream.tap((report) =>
-          report.requestId === requestId ? Deferred.succeed(answered, undefined) : Effect.void,
+        Stream.filterEffect((report) =>
+          report.requestId === requestId
+            ? Effect.map(
+                Deferred.succeed(answered, undefined),
+                (first) => !first || report.outcome !== undefined,
+              )
+            : Effect.succeed(false),
         ),
       ),
     ),

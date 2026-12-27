@@ -30,8 +30,6 @@ function desktopUpdateProgressStage(
     case "available":
     case "downloading":
       return "downloading";
-    case "downloaded":
-      return "installing";
     default:
       return null;
   }

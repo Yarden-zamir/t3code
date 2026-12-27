@@ -1,11 +1,47 @@
 import type { DesktopUpdateInstallCheck, DesktopUpdateState } from "@t3tools/contracts/ipc";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as PubSub from "effect/PubSub";
 
-import { reduceDesktopUpdateStateOnDownloadComplete } from "./updateMachine.ts";
+import type { ElectronUpdaterCheckForUpdatesError } from "../electron/ElectronUpdater.ts";
+import {
+  reduceDesktopUpdateStateOnDownloadComplete,
+  reduceDesktopUpdateStateOnNoUpdate,
+} from "./updateMachine.ts";
+
+/** The newest release has no update file for this platform. */
+export const isMissingUpdateFile = (cause: unknown): boolean =>
+  cause instanceof Error && "code" in cause && cause.code === "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND";
+
+/**
+ * Fork: a release is public before each platform added its app, and some never get one. That is no
+ * update for now, and an earlier offer stays. Every other error stays an error.
+ */
+export const missingFileIsNoUpdate =
+  (
+    updateState: (
+      f: (state: DesktopUpdateState) => DesktopUpdateState,
+    ) => Effect.Effect<DesktopUpdateState>,
+  ) =>
+  (check: Effect.Effect<void, ElectronUpdaterCheckForUpdatesError>) =>
+    check.pipe(
+      Effect.catchIf(
+        (error) => isMissingUpdateFile(error.cause),
+        () =>
+          Effect.gen(function* () {
+            const checkedAt = DateTime.formatIso(yield* DateTime.now);
+            yield* updateState((state) =>
+              state.status === "available" || state.status === "manual"
+                ? { ...state, checkedAt }
+                : reduceDesktopUpdateStateOnNoUpdate(state, checkedAt),
+            );
+            yield* Effect.logInfo("The newest release has no app for this platform yet.");
+          }),
+      ),
+    );
 
 /** A check that finished this recently is fresh enough for an install. */
 const RECENT_CHECK_AGE = Duration.minutes(1);

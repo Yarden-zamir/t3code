@@ -62,6 +62,43 @@ describe("DesktopUpdates", () => {
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
 
+  it.effect("reads a missing update file as no update and keeps an offer", () => {
+    const failure = (cause: Error) =>
+      new ElectronUpdater.ElectronUpdaterCheckForUpdatesError({ channel: "nightly", cause });
+    let cause: Error = Object.assign(new Error("Cannot find latest-mac.yml"), {
+      code: "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND",
+    });
+    const harness = makeHarness({
+      // electron-updater emits the error and rejects the check.
+      checkForUpdates: Effect.suspend(() => {
+        harness.emit("error", cause);
+        return Effect.fail(failure(cause));
+      }),
+    });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        const missing = (yield* updates.check("test")).state;
+        assert.equal(missing.status, "up-to-date");
+        assert.isNull(missing.message);
+        assert.isFalse(harness.sentStates.some((state) => state.status === "error"));
+
+        harness.emit("update-available", { version: "1.2.4" });
+        yield* flushCallbacks;
+        const offered = (yield* updates.check("test")).state;
+        assert.equal(offered.status, "available");
+        assert.equal(offered.availableVersion, "1.2.4");
+
+        harness.emit("update-not-available");
+        yield* flushCallbacks;
+        cause = new Error("net::ERR_INTERNET_DISCONNECTED");
+        assert.equal((yield* updates.check("test")).state.status, "error");
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
   it.effect("skips the retry of a failed poll when background contact is blocked meanwhile", () => {
     // The harness reads the settings file at each poll, so a change here is a change on disk.
     let serverSettings = '{"blockBackgroundNetwork":false}';
