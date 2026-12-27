@@ -1,24 +1,44 @@
 import appCss from "~/index.css?inline";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { MessageId, NodeId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
+  MessageId,
+  NodeId,
+  ProviderSessionId,
+  RunId,
+  RuntimeRequestId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
 import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import {
+  ORCHESTRATION_V2_WS_METHODS,
+  type OrchestrationV2ShellStreamItem,
+} from "@t3tools/contracts/orchestrationV2";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import {
+  DEFAULT_RESOLVED_KEYBINDINGS,
   compileResolvedKeybindingsConfig,
   mergeWithDefaultKeybindings,
 } from "@t3tools/shared/keybindings";
+import * as Effect from "effect/Effect";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { AppRoot } from "~/AppRoot";
+import { useComposerDraftStore } from "~/composerDraftStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { getRouter } from "~/router";
+import { readThreadShell } from "~/state/entities";
 import {
   ENVIRONMENT_ID,
+  answerRpc,
   dispatchedCommands,
+  handlers,
   installFakeEnvironment,
+  publishFakeServerConfig,
   threadWithHistory,
 } from "../../test/fakeEnvironment";
 import { act, render } from "../../test/render";
@@ -305,4 +325,341 @@ it("Ctrl+Enter on Linux sends the draft and goes to the next thread, not a queue
   const types = dispatchedCommands().map((command) => command.type);
   expect(types).not.toContain("queued-message.promote-to-steer");
   expect(types).not.toContain("queued-run.start");
+});
+
+const working = (name: string, queued: boolean) => {
+  const history = threadWithHistory(name, 1);
+  const run = history.runs[0]!;
+  return {
+    ...history,
+    runs: [
+      { ...run, status: "running" as const, completedAt: null },
+      ...(queued
+        ? [
+            {
+              ...run,
+              id: RunId.make(`${name}-queued`),
+              ordinal: 2,
+              userMessageId: MessageId.make(`${name}-queued-user`),
+              status: "queued" as const,
+              startedAt: null,
+              completedAt: null,
+            },
+          ]
+        : []),
+    ],
+  };
+};
+
+const askingForApproval = (name: string) => {
+  const thread = working(name, false);
+  return {
+    ...thread,
+    runtimeRequests: [
+      {
+        id: RuntimeRequestId.make(`${name}-request`),
+        nodeId: NodeId.make(`${name}-node`),
+        providerTurnId: null,
+        nativeRequestRef: null,
+        kind: "command" as const,
+        status: "pending" as const,
+        responseCapability: {
+          type: "live" as const,
+          providerSessionId: ProviderSessionId.make(`${name}-session`),
+        },
+        createdAt: thread.runs[0]!.requestedAt,
+        resolvedAt: null,
+      },
+    ],
+  };
+};
+
+const heldQueue = (name: string) => {
+  const { runs, ...thread } = working(name, true);
+  return {
+    ...thread,
+    runs: [
+      { ...runs[0]!, status: "interrupted" as const },
+      { ...runs[1]!, queueHeld: true },
+    ],
+  };
+};
+
+const ENTER_GOES_ON = mergeWithDefaultKeybindings(
+  compileResolvedKeybindingsConfig([
+    {
+      key: "enter",
+      command: "composer.sendAndNextThread",
+      when: "composerFocus && !draftThreadRoute && (!turnRunning || composerEmpty)",
+    },
+  ]),
+);
+
+it("Enter bound to send and go to next goes past a thread while the composer is empty", async () => {
+  await using stack = new AsyncDisposableStack();
+  const { innerWidth, innerHeight } = window;
+  stack.defer(() => page.viewport(innerWidth, innerHeight));
+  const busy = working("past-1-busy", true);
+  const held = heldQueue("past-2-held");
+  const asking = askingForApproval("past-3-approval");
+  // The sidebar lists them by id.
+  const last = threadWithHistory("past-4-last", 1);
+  using _environment = installFakeEnvironment([busy, held, asking, last], {
+    acceptCommands: true,
+    keybindings: ENTER_GOES_ON,
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  await page.viewport(1400, 900);
+  const pathOf = (id: ThreadId) => `/${ENVIRONMENT_ID}/${id}`;
+  const router = getRouter(createMemoryHistory({ initialEntries: [pathOf(busy.id)] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const editor = page.getByTestId("composer-editor");
+  const open = async (id: ThreadId) => {
+    await expect.element(page.getByText(`Answer 0 for ${id}.`)).toBeVisible();
+    expect(router.state.location.pathname).toBe(pathOf(id));
+    await userEvent.click(editor);
+  };
+  const types = () => dispatchedCommands().map((command) => command.type);
+  const actions = () =>
+    types().filter((type) => /^(message|queued-|run\.|runtime-request)/.test(type));
+
+  await open(busy.id);
+  await expect.element(page.getByLabelText("Edit queued message")).toBeVisible();
+  // A held key and a composition do not go on.
+  for (const init of [{ repeat: true }, { isComposing: true }]) {
+    editor.element().dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        code: "Enter",
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      }),
+    );
+  }
+  expect(router.state.location.pathname).toBe(pathOf(busy.id));
+  await userEvent.keyboard("{Enter}");
+  await open(held.id);
+  await userEvent.keyboard("{Enter}");
+  await open(asking.id);
+  await expect.element(page.getByRole("button", { name: /approve/i }).first()).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  expect(router.state.location.pathname).toBe(pathOf(asking.id));
+
+  await router.navigate({ to: pathOf(last.id) });
+  await open(last.id);
+  await userEvent.keyboard("{ControlOrMeta>}{Alt>}{Shift>}{Enter}{/Shift}{/Alt}{/ControlOrMeta}");
+  await expect.element(page.getByText("No unread threads in view")).toBeVisible();
+  expect(router.state.location.pathname).toBe(pathOf(last.id));
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(router.state.location.pathname).toMatch(/^\/draft\//));
+  const draftPath = router.state.location.pathname;
+  await userEvent.click(editor);
+  await userEvent.keyboard("{Enter}");
+  expect(router.state.location.pathname).toBe(draftPath);
+  expect(actions()).toEqual([]);
+
+  await router.navigate({ to: pathOf(busy.id) });
+  await open(busy.id);
+  await userEvent.keyboard("later{Enter}");
+  await vi.waitFor(() => expect(actions()).toEqual(["message.dispatch"]));
+  expect(router.state.location.pathname).toBe(pathOf(busy.id));
+});
+
+// The app keeps one shell connection for all tests, so this wraps it before the first one opens.
+const subscribeShell = handlers[ORCHESTRATION_V2_WS_METHODS.subscribeShell]!;
+const shellUpdates = Effect.runSync(Queue.unbounded<OrchestrationV2ShellStreamItem>());
+let shell: Extract<OrchestrationV2ShellStreamItem, { kind: "snapshot" }> | null = null;
+handlers[ORCHESTRATION_V2_WS_METHODS.subscribeShell] = (input, environmentId) => {
+  const items = subscribeShell(input, environmentId);
+  if (environmentId !== ENVIRONMENT_ID) return items;
+  return (items as Stream.Stream<OrchestrationV2ShellStreamItem>).pipe(
+    Stream.tap((item) =>
+      Effect.sync(() => {
+        if (item.kind === "snapshot") shell = item;
+      }),
+    ),
+    Stream.merge(Stream.fromQueue(shellUpdates)),
+  );
+};
+
+/** Lists an approval of the thread, which its details do not hold, or drops it again. */
+const listApproval = (id: ThreadId, pending: boolean) => {
+  const { snapshot } = shell!;
+  const threads = snapshot.threads.map((thread) =>
+    thread.id === id && pending
+      ? {
+          ...thread,
+          pendingRuntimeRequest: {
+            id: RuntimeRequestId.make(`${id}-request`),
+            kind: "command" as const,
+            createdAt: thread.createdAt,
+          },
+        }
+      : thread,
+  );
+  Queue.offerUnsafe(shellUpdates, { kind: "snapshot", snapshot: { ...snapshot, threads } });
+  Queue.offerUnsafe(shellUpdates, { kind: "synchronized" });
+};
+
+it("fast Enter presses skip no draft and no approval that loads late", async () => {
+  await using stack = new AsyncDisposableStack();
+  const { innerWidth, innerHeight } = window;
+  stack.defer(() => page.viewport(innerWidth, innerHeight));
+  const busy = working("fast-1-busy", false);
+  const drafted = threadWithHistory("fast-2-draft", 1);
+  const asking = askingForApproval("fast-3-approval");
+  const last = threadWithHistory("fast-4-last", 1);
+  using _environment = installFakeEnvironment([busy, drafted, asking, last], {
+    acceptCommands: true,
+    keybindings: ENTER_GOES_ON,
+  });
+  const loads = new Map([drafted, asking].map(({ id }) => [id, Promise.withResolvers<void>()]));
+  const subscribeThread = handlers[ORCHESTRATION_V2_WS_METHODS.subscribeThread]!;
+  using _late = answerRpc(
+    ORCHESTRATION_V2_WS_METHODS.subscribeThread,
+    (input: { readonly threadId: ThreadId }, environmentId) =>
+      Stream.unwrap(
+        Effect.promise(async () => {
+          await loads.get(input.threadId)?.promise;
+          return subscribeThread(input as never, environmentId) as Stream.Stream<unknown>;
+        }),
+      ),
+  );
+  useComposerDraftStore
+    .getState()
+    .setPrompt(scopeThreadRef(ENVIRONMENT_ID, drafted.id), "saved draft");
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  await page.viewport(1400, 900);
+  const pathOf = (id: ThreadId) => `/${ENVIRONMENT_ID}/${id}`;
+  const router = getRouter(createMemoryHistory({ initialEntries: [pathOf(busy.id)] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await expect.element(page.getByText(`Answer 0 for ${busy.id}.`)).toBeVisible();
+  await userEvent.click(page.getByTestId("composer-editor"));
+
+  const visited: string[] = [];
+  stack.defer(
+    router.subscribe("onResolved", ({ toLocation }) => void visited.push(toLocation.pathname)),
+  );
+  const press = () =>
+    document.querySelector('[data-testid="composer-editor"]')?.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        code: "Enter",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  const pressFast = async (frames: number) => {
+    for (let frame = 0; frame < frames; frame += 1) {
+      press();
+      press();
+      await new Promise(requestAnimationFrame);
+    }
+  };
+  const sent = () =>
+    dispatchedCommands().flatMap((command) =>
+      command.type === "message.dispatch" ? [command.text] : [],
+    );
+
+  await pressFast(40);
+  expect(router.state.location.pathname).toBe(pathOf(drafted.id));
+  expect(sent()).toEqual([]);
+
+  // Once the thread has loaded, the next press sends its draft and goes on, as always.
+  loads.get(drafted.id)!.resolve();
+  await pressFast(40);
+  expect(sent()).toEqual(["saved draft"]);
+  expect(router.state.location.pathname).toBe(pathOf(asking.id));
+
+  loads.get(asking.id)!.resolve();
+  await pressFast(40);
+  await expect.element(page.getByRole("button", { name: /approve/i }).first()).toBeVisible();
+  expect(visited).toEqual([pathOf(drafted.id), pathOf(asking.id)]);
+  expect(sent()).toEqual(["saved draft"]);
+  expect(dispatchedCommands().map(({ type }) => type)).not.toContain("runtime-request.respond");
+
+  // The store can hold a draft that the composer has not rendered yet.
+  await router.navigate({ to: pathOf(last.id) });
+  await expect.element(page.getByText(`Answer 0 for ${last.id}.`)).toBeVisible();
+  const editor = page.getByTestId("composer-editor");
+  await userEvent.click(editor);
+  useComposerDraftStore.getState().setPrompt(scopeThreadRef(ENVIRONMENT_ID, last.id), "just in");
+  press();
+  await expect.element(editor).toHaveTextContent("just in");
+  expect(router.state.location.pathname).toBe(pathOf(last.id));
+  expect(sent()).toEqual(["saved draft"]);
+
+  // Reopened: its retained details are old, and the list already shows an approval.
+  await router.navigate({ to: pathOf(busy.id) });
+  await expect.element(page.getByText(`Answer 0 for ${busy.id}.`)).toBeVisible();
+  const lastRef = scopeThreadRef(ENVIRONMENT_ID, last.id);
+  useComposerDraftStore.getState().setPrompt(lastRef, "");
+  listApproval(last.id, true);
+  await vi.waitFor(() => expect(readThreadShell(lastRef)?.hasPendingApprovals).toBe(true));
+  await router.navigate({ to: pathOf(last.id) });
+  await expect.element(page.getByText(`Answer 0 for ${last.id}.`)).toBeVisible();
+  await userEvent.click(editor);
+  await pressFast(20);
+  expect(router.state.location.pathname).toBe(pathOf(last.id));
+  // An answered request holds the key only until the list drops it.
+  listApproval(last.id, false);
+  await vi.waitFor(() => expect(readThreadShell(lastRef)?.hasPendingApprovals).toBe(false));
+  await pressFast(20);
+  expect(router.state.location.pathname).toMatch(/^\/draft\//);
+  expect(sent()).toEqual(["saved draft"]);
+});
+
+it("a key that is also Send now sends the held message; a key of its own goes on", async () => {
+  await using stack = new AsyncDisposableStack();
+  const { innerWidth, innerHeight } = window;
+  stack.defer(() => page.viewport(innerWidth, innerHeight));
+  const held = heldQueue("chord-1-held");
+  const next = threadWithHistory("chord-2-next", 1);
+  using _environment = installFakeEnvironment([held, next], {
+    acceptCommands: true,
+    keybindings: mergeWithDefaultKeybindings(
+      compileResolvedKeybindingsConfig([
+        {
+          key: "alt+enter",
+          command: "composer.sendAndNextThread",
+          when: "composerFocus && !draftThreadRoute",
+        },
+      ]),
+    ),
+  });
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    sendShortcut: "mod-enter",
+  });
+  await page.viewport(1400, 900);
+  const pathOf = (id: ThreadId) => `/${ENVIRONMENT_ID}/${id}`;
+  const router = getRouter(createMemoryHistory({ initialEntries: [pathOf(held.id)] }));
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const editor = page.getByTestId("composer-editor");
+  const queueActions = () =>
+    dispatchedCommands().flatMap(({ type }) => (type.startsWith("queued-") ? [type] : []));
+  await expect.element(page.getByLabelText("Edit queued message")).toBeVisible();
+  await userEvent.click(editor);
+  await userEvent.keyboard("{Alt>}{Enter}{/Alt}");
+  await expect.element(page.getByText(`Answer 0 for ${next.id}.`)).toBeVisible();
+  expect(queueActions()).toEqual([]);
+
+  await act(() => publishFakeServerConfig({ keybindings: DEFAULT_RESOLVED_KEYBINDINGS }));
+  await router.navigate({ to: pathOf(held.id) });
+  await expect.element(page.getByLabelText("Edit queued message")).toBeVisible();
+  await userEvent.click(editor);
+  await userEvent.keyboard("{ControlOrMeta>}{Shift>}{Enter}{/Shift}{/ControlOrMeta}");
+  await vi.waitFor(() => expect(queueActions()).toHaveLength(1));
+  expect(router.state.location.pathname).toBe(pathOf(held.id));
 });
