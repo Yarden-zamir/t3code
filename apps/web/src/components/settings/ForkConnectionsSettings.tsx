@@ -9,6 +9,7 @@ import {
   requestHeaderOrigin,
 } from "@t3tools/client-runtime/connection";
 import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
+import { useMessages } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -16,6 +17,7 @@ import {
   readRequestHeaders as readRequestHeadersAtom,
   saveRequestHeaders as saveRequestHeadersAtom,
 } from "~/connection/onboarding";
+import { savedConnectionsProblem } from "~/connection/forkSavedConnections";
 import { type SiblingIssue, useSiblingIssues } from "~/connection/siblingEnvironments";
 import { cn } from "../../lib/utils";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -33,6 +35,7 @@ import {
 } from "./RequestHeadersEditor";
 import { SettingsRow } from "./settingsLayout";
 
+export { ForkConnectionNotices } from "../ForkSavedConnections";
 export { ForkSettingsSlot } from "./ForkSettingsSlot";
 export { BrowserExtensionsSection } from "./ForkBrowserExtensionsSettings";
 
@@ -127,6 +130,7 @@ export function useAddBackendRequestHeaders() {
   const saveRequestHeaders = useAtomCommand(saveRequestHeadersAtom, { reportFailure: false });
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<RequestHeadersForm>(EMPTY_REQUEST_HEADERS_FORM);
+  const m = useMessages();
 
   const reset = () => {
     setForm(EMPTY_REQUEST_HEADERS_FORM);
@@ -136,6 +140,8 @@ export function useAddBackendRequestHeaders() {
   // Headers are keyed by origin, so they are saved before pairing to let
   // the pairing request itself pass a proxy such as Cloudflare Access.
   const saveForPairing = async (input: RemotePairingInput): Promise<PairingRequestHeaders> => {
+    const problem = savedConnectionsProblem();
+    if (problem !== null) return { _tag: "Error", message: m(problem) };
     let httpBaseUrl: string;
     try {
       httpBaseUrl = resolveRemotePairingTarget(input).httpBaseUrl;

@@ -14,6 +14,7 @@ import {
   NO_FILTER_VALUE,
   parseSidebarModelFilterValue,
   pickSidebarFilterValue,
+  projectScopeKeysAfterOwnerChange,
   type SidebarFilter,
   sidebarModelFilterValue,
 } from "./sidebarFilters.logic";
@@ -277,5 +278,22 @@ describe("pickSidebarFilterValue", () => {
     { selected: ["a", "b"], value: "a", toggle: true, next: ["b"] },
   ])("picks $value from $selected (toggle: $toggle)", ({ selected, value, toggle, next }) => {
     expect(pickSidebarFilterValue(selected, value, toggle)).toEqual(next);
+  });
+});
+
+describe("projectScopeKeysAfterOwnerChange", () => {
+  it("drops the projects of other owners, and keeps an unknown one only while machines are late", () => {
+    const work = groupKeyOf("work-mac");
+    const dotfiles = groupKeyOf("dotfiles");
+    const after = (keepsUnknown: boolean) =>
+      projectScopeKeysAfterOwnerChange({
+        groups,
+        ownerFilter: [{ field: "owner", operator: "is", values: ["qlik-trial"] }],
+        keys: [work, dotfiles, "github.com/qlik-trial/late"],
+        settings: { sidebarProjectGroupingMode: "repository", sidebarProjectGroupingOverrides: {} },
+        keepsUnknown,
+      });
+    expect(after(true)).toEqual([work, "github.com/qlik-trial/late"]);
+    expect(after(false)).toEqual([work]);
   });
 });

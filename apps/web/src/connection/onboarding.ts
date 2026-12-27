@@ -1,8 +1,5 @@
-import {
-  ConnectionOnboarding,
-  type RequestHeader,
-  RequestHeaderStore,
-} from "@t3tools/client-runtime/connection";
+import { ConnectionOnboarding } from "@t3tools/client-runtime/connection";
+import { type RequestHeader, RequestHeaderStore } from "@t3tools/client-runtime/connection";
 import {
   createAtomCommandScheduler,
   createRuntimeCommand,
@@ -11,6 +8,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { DesktopSshEnvironmentTarget } from "@t3tools/contracts/ipc";
 import * as Effect from "effect/Effect";
 
+import { whenListed } from "./forkSavedConnections";
 import { connectionAtomRuntime } from "./runtime";
 
 const onboardingScheduler = createAtomCommandScheduler();
@@ -23,7 +21,7 @@ export const connectPairing = createRuntimeCommand(connectionAtomRuntime, {
     key: (input: ConnectionOnboarding.PairingConnectionInput) => JSON.stringify(input),
   },
   execute: (input: ConnectionOnboarding.PairingConnectionInput) =>
-    ConnectionOnboarding.ConnectionOnboarding.pipe(
+    whenListed(ConnectionOnboarding.ConnectionOnboarding).pipe(
       Effect.flatMap((onboarding) => onboarding.registerPairing(input)),
     ),
 });
@@ -36,7 +34,7 @@ export const connectSshEnvironment = createRuntimeCommand(connectionAtomRuntime,
     key: (input: { readonly target: DesktopSshEnvironmentTarget }) => JSON.stringify(input.target),
   },
   execute: (input: ConnectionOnboarding.SshConnectionInput) =>
-    ConnectionOnboarding.ConnectionOnboarding.pipe(
+    whenListed(ConnectionOnboarding.ConnectionOnboarding).pipe(
       Effect.flatMap((onboarding) => onboarding.registerSsh(input)),
     ),
 });

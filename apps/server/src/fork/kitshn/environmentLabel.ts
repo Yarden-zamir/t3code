@@ -19,8 +19,14 @@ export function kitshnEnvironmentLabel(
 }
 
 export const withKitshnMachineLabel = Effect.fn("KitshnGrants.withKitshnMachineLabel")(function* (
-  descriptor: Effect.Effect<ExecutionEnvironmentDescriptor>,
+  upstream: Effect.Effect<ExecutionEnvironmentDescriptor>,
 ) {
+  const descriptor = upstream.pipe(
+    Effect.map((current) => ({
+      ...current,
+      capabilities: { ...current.capabilities, providerTypeIcons: true },
+    })),
+  );
   const grants = yield* Effect.serviceOption(KitshnGrants.KitshnGrants);
   const settings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
   if (Option.isNone(grants) || Option.isNone(settings)) return descriptor;

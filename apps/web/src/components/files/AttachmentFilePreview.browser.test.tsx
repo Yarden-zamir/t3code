@@ -54,14 +54,6 @@ vi.mock(import("./ReadOnlySourcePreview"), () => ({
     <pre data-word-wrap={String(wordWrap)}>{text}</pre>
   ),
 }));
-// Each PDF load boots a new pdf.js worker. Vite serves it with a 6.8 MB inline source map, which
-// pushed the PDF reload tests past the test timeout on loaded CI runners. Same as PdfViewer's test.
-vi.mock(import("pdfjs-dist/build/pdf.worker.min.mjs?url"), async () => {
-  const { default: source } = await import("pdfjs-dist/build/pdf.worker.min.mjs?raw");
-  return {
-    default: URL.createObjectURL(new Blob([source], { type: "text/javascript" })),
-  };
-});
 
 // The Word engine compiles about 30 MB of WebAssembly in a fresh worker per document, which took
 // 10-17 s per test on loaded CI runners. These tests cover fetching, preparation and remounts, so
@@ -514,6 +506,7 @@ describe("large text preview recovery", () => {
     const changed = URL.createObjectURL(new Blob(["changed\n".repeat(1000)]));
     const workers: Worker[] = [];
     const indexed: Promise<void>[] = [];
+    const failed = Promise.withResolvers<void>();
     using _worker = stubGlobal(
       "Worker",
       class extends Worker {
@@ -524,6 +517,7 @@ describe("large text preview recovery", () => {
             new Promise((resolve) =>
               this.addEventListener("message", (event: MessageEvent<TextPreviewResult>) => {
                 if (event.data.type === "meta" && event.data.complete) resolve();
+                if (event.data.type === "error") failed.resolve();
               }),
             ),
           );
@@ -616,6 +610,7 @@ describe("large text preview recovery", () => {
       const alert = () => screen.container.querySelector('[role="alert"]');
       state("blob:gone", "three");
       await screen.rerender(preview("cut", 1));
+      await failed.promise; // The new worker reports it, and boots as slowly as the first one.
       await vi.waitFor(() => expect(alert()).not.toBeNull());
       assetUrlState.mockReturnValue({ _tag: "Loading" });
       await screen.rerender(preview("cut", 1));
@@ -1103,6 +1098,7 @@ it("copies offscreen CSV rows with Select All on a non-Latin layout", async () =
 });
 
 it("copies selected CSV cells as rows and columns", async () => {
+  const { promise: indexed, resolve: onLoad } = Promise.withResolvers<void>();
   const lines = [
     "name,city,note",
     'Ann,,"tab\there"',
@@ -1113,7 +1109,7 @@ it("copies selected CSV cells as rows and columns", async () => {
   ];
   await using screen = await render(
     <div className="flex h-96 w-[700px]">
-      <LargeTextViewer name="people.csv" text={lines.join("\n")} delimiter="," />
+      <LargeTextViewer name="people.csv" text={lines.join("\n")} delimiter="," onLoad={onLoad} />
       <div className="invisible">another open file</div>
       <p>after</p>
     </div>,
@@ -1152,6 +1148,7 @@ it("copies selected CSV cells as rows and columns", async () => {
   expect(copy([cell(2, 1), 0], [cell(2, 2), 0])).toBeNull();
 
   const scroller = screen.container.querySelector<HTMLElement>("[aria-keyshortcuts]")!;
+  await indexed; // Rows past the first 64 need the worker, which can take over a second to boot on CI.
   await vi.waitFor(() => {
     scroller.scrollTop = 100 * 29;
     expect(cell(101, 1).textContent).toBe("n101");

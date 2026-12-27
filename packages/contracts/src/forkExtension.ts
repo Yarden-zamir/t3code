@@ -12,7 +12,8 @@ import {
 import { AuthBrowserExtensionScopes, AuthStandardClientScopes } from "./auth.ts";
 import { EnvironmentMachineKind } from "./environment.ts";
 import { IssueTrackerKind } from "./issue.ts";
-import { ProjectIconOverride, ProviderInstanceCustomIcon } from "./projectIcon.ts";
+import { ProviderSnapshotIcon } from "./forkProviderTypeIcons.ts";
+import { ProjectIconOverride } from "./projectIcon.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 import { RuntimeMode } from "./providerPolicy.ts";
 import { EnvironmentTheme } from "./server.ts";
@@ -206,7 +207,7 @@ export const BrowserExtensionProviderVisual = Schema.Struct({
   driverKind: ProviderDriverKind,
   displayName: Schema.String,
   accentColor: Schema.NullOr(Schema.String),
-  customIcon: Schema.NullOr(ProviderInstanceCustomIcon),
+  customIcon: Schema.NullOr(ProviderSnapshotIcon),
   acpIconUrl: Schema.NullOr(Schema.String),
   showBadge: Schema.Boolean,
 });

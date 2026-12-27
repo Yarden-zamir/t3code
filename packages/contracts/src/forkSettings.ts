@@ -13,6 +13,7 @@ import {
   TrimmedNonEmptyString,
   TrimmedString,
 } from "./baseSchemas.ts";
+import { ProviderTypeIcons, ProviderTypeIconsPatch } from "./forkProviderTypeIcons.ts";
 import { InstanceRolloverSettings, InstanceRolloverSettingsPatch } from "./forkInstanceRollover.ts";
 import {
   managedPolicyAllowsConnect,
@@ -24,6 +25,9 @@ import { PullRequestAuthorAssociation } from "./pullRequest.ts";
 import { moveLegacySidebarTabKeys, SidebarTabs } from "./sidebarTabs.ts";
 import { UpNextMarks, UpNextRules, UpNextTabs, UpNextThreadKeys } from "./forkUpNext.ts";
 import { StoredThreadCardLayout, ThreadCardLayouts } from "./slotLayout.ts";
+
+// The exports list of this package is at its limit of fork lines.
+export * from "./forkProviderTypeIcons.ts";
 
 /** Fork: the most pinned messages that one environment keeps. */
 export const MESSAGE_PINS_MAX = 200;
@@ -651,6 +655,8 @@ export const ForkServerSettingsFields = {
    * opens the app (`t3code://threads/...`). A server setting, so the mobile app reads it.
    */
   threadAddressing: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** Fork: the icon of each kind of provider. See `providerTypeKey`. */
+  providerTypeIcons: ProviderTypeIcons.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   /** Fork: user-built thread card layouts. See `ThreadCardLayouts`. */
   threadCardLayouts: ThreadCardLayouts.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   /**
@@ -768,6 +774,8 @@ export const ForkServerSettingsPatchFields = {
   terminalHistoryLines: Schema.optionalKey(TerminalHistoryLines),
   terminalHistoryMegabytes: Schema.optionalKey(TerminalHistoryMegabytes),
   instanceRollover: Schema.optionalKey(InstanceRolloverSettingsPatch),
+  /** Replaces the saved icons whole, so an icon that one machine resets goes on the others too. */
+  providerTypeIcons: Schema.optionalKey(ProviderTypeIconsPatch),
   /** Replaces the saved tabs whole: a merge would keep deleted tabs and assignments. */
   sidebarTabs: Schema.optionalKey(SidebarTabs),
   /** Replaces the rows whole, like `sidebarTabs`. */

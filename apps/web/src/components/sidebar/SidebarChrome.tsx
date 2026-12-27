@@ -53,7 +53,7 @@ import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUp
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
 import { ShortcutHint, ShortcutSharedTrigger } from "../focusLevels/ShortcutHint";
-import { ForkSidebarPinsItem } from "../chat/ForkMessagePins";
+import { ForkSidebarItems } from "../ForkSavedConnections";
 
 const selectBackForwardButtons = (settings: ClientSettings) => settings.backForwardButtons;
 const selectBrandingHidden = (settings: ClientSettings) => settings.brandingHidden;
@@ -378,7 +378,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
               onClick={handleUsageClick}
             />
           ) : null}
-          <ForkSidebarPinsItem />
+          <ForkSidebarItems />
           <SidebarUtilityItem
             icon={
               <>

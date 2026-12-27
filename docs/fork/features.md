@@ -63,6 +63,18 @@ After an update, the app and the remote servers restart at about the same time. 
 - **Works on:** web, desktop. The sidebar, the environment chips and Settings > Environments still show the state at once. A send in that time still shows "Not connected: message not sent".
 - **Limits:** a refused sign-in or an offline device shows at once. Later reconnects keep the upstream wait of 2 seconds. The mobile app shows only a small "Reconnecting" status, so it has no wait. Revisit the 45 seconds when a normal restart takes longer.
 
+### Connections while the Mac keychain waits
+
+After an update, macOS can ask for the keychain password, because it knows the app only by the hash of its build. T3 Code opens without waiting for the answer. The threads of this Mac, the update checks and updates from another device work meanwhile. Only the saved connections to other machines wait.
+
+- **Setting:** none. It replaces a hang.
+- **Works on:** the desktop app on macOS. Windows and Linux ask no such question.
+- **Where:** a key icon in the sidebar footer, and "Saved connections" in Settings > Connections. After the password, choose **Always Allow**. The notice then offers **Reload**, which loads the window again with all connections.
+- **After Deny:** the saved list stays on disk as it is, and nothing can overwrite it. **Restart and try again** asks once more. Electron asks only once per process, so this restarts the app and stops running work on this Mac.
+- **Damaged file, or one of a newer version:** on macOS, Windows and Linux, the notice says that the saved connections cannot be read. It offers no restart, because that does not help, and the file stays as it is.
+- **Pairing:** a pairing code, an SSH setup and a kitshn device invite are refused before their one-time code is used.
+- **Limits:** a link to a thread on another machine is not kept during the wait, so open it again after the reload. A sign-in to T3 Connect during the wait cannot save its session. Revisit when the fork gets T3 Connect. The question comes back with each new build. A quit or an update during the question ends the app at once, because Chromium would wait for the answer.
+
 ### Sync timings on mobile
 
 Settings > About > Diagnostics > Sync timings, below the crash reports, shows how long the app needs to sync chats, so that a slow sync can be measured on the phone. Each run is one cold start or one return to the foreground. For each environment, a run shows the time of each sync step and the duration of the connection steps:
@@ -1037,13 +1049,24 @@ Build the thread card from its elements, for desktop and web, for mobile and for
 
 ### Provider instance icons
 
-Give each provider instance its own icon, so instances of the same driver are easy to tell apart. Open Settings > Providers, then click "Choose icon" on the instance card. The picker is the project icon picker: a Lucide icon, an emoji or a monogram. Its Image tab takes an SVG, PNG or WebP file of at most 16 KB. The setting keeps the image itself, so remote and mobile clients get it with the other settings. A chosen icon replaces the driver logo and its initials badge everywhere the instance shows. The reset button brings back the driver logo.
+Give each provider account its own icon, or give all accounts of one kind the same icon. Open Settings > Providers, then click "Choose icon" on the instance card. The picker is the project icon picker: a Lucide icon, an emoji or a monogram. Its Image tab takes an SVG, PNG or WebP file of at most 16 KB. The setting keeps the image itself, so remote and mobile clients get it with the other settings. At the top of the picker, choose who gets the icon:
 
-- **Works on:** web, desktop, mobile. Mobile shows the icon but has no picker, the same as the accent color.
+- **This account:** the icon replaces the driver logo and its initials badge everywhere the account shows.
+- **All <kind> accounts:** every account of this kind without its own icon shows it. It keeps the initials badge, so the accounts stay apart.
+
+The own icon comes first, then the icon of the kind, then the driver logo. "Reset" in the picker clears the selected one and closes the picker. A change shows at once and restarts no session.
+
+- **Setting:** server setting `providerTypeIcons` holds the icons of the kinds. The key is the driver, such as `claudeAgent` or `codex`. For an agent of the ACP Registry it is `acpRegistry:<agent id>`, such as `acpRegistry:github-copilot-cli`. An agent that runs by its own command has no kind. It has one value for all machines. The picker saves the map and shares it through kitshn, and `kitshn op t3.set_shared_setting` sets it too. `t3.set_setting` refuses it. Without kitshn, the choice stays on this machine. The icon of one account stays on its machine.
+- **Works on:** web, desktop, mobile, browser extension. Mobile shows the icon but has no picker, the same as the accent color.
 - **Limits:**
+  - An older app shows the icon of the kind without the initials badge.
+  - At most 16 kinds can have an icon, and an image for a kind has at most 4 KB, because each account carries it. If you put more kinds in the settings file by hand, remove them by hand: the picker cannot save such a map.
+  - A server keeps an icon type that only a newer version knows, and shows the driver logo for it. It skips a damaged icon.
+  - The picker does not offer the choice for a server that is too old for it.
+  - The map is written as a whole. If two machines change different kinds within seconds, the last change wins. Revisit when kitshn can write one entry of a shared setting.
   - Mobile has no Lucide icons, so it shows a Lucide choice as a monogram of the instance name in the chosen color. Project icons do the same.
   - Project icons have no Image tab: projects go in every thread list snapshot, so images there cost more.
-- **Agents:** `t3_provider_instance_update` changes the display name, the accent color and the icon of one instance on its server. Omitted fields stay. The icon is an icon, SVG text or the path of an image file on that server, which it reads once. A change does not restart the instance.
+- **Agents:** `t3_provider_instance_update` changes the display name, the accent color and the icon of one instance on its server. Omitted fields stay. The icon is an icon, SVG text or the path of an image file on that server, which it reads once. A change does not restart the instance. For the icon of a kind, set the whole map: `kitshn op t3.set_shared_setting '{"cardId":"<T3 card>","scope":"server","key":"providerTypeIcons","value":{"claudeAgent":{"kind":"emoji","emoji":"🧪"}}}'`.
 
 ### Fork settings on mobile
 

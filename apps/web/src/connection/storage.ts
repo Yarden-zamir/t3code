@@ -55,6 +55,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { projectFaviconCache } from "../assets/projectFaviconCache";
+import { openCatalog } from "./forkSavedConnections";
 import { browserThreadTriageOutboxStore } from "./threadTriageOutboxStore";
 
 const DATABASE_NAME = "t3code:connection-runtime";
@@ -656,6 +657,7 @@ export const makeCatalogStore = Effect.fn("web.connectionStorage.makeCatalogStor
       catalog = yield* decodeCatalog(raw).pipe(
         Effect.catch((error) =>
           Effect.gen(function* () {
+            if (backend.quarantine === undefined) return yield* error;
             yield* Effect.logWarning("Discarding a corrupt web connection catalog.", {
               error: error.message,
             });
@@ -829,7 +831,7 @@ export const layer = Layer.effectContext(
       makeDatabaseHandle(),
       (owned) => owned.close,
     );
-    const catalog = yield* makeCatalogStore(makeCatalogBackend(database));
+    const catalog = yield* openCatalog(yield* makeCatalogStore(makeCatalogBackend(database)));
     const pullRequestRoutingPermissions = makeBrowserPullRequestRoutingPermissions();
     // Remembers each thread row's encoding, so a save only encodes rows that changed.
     const encodeStoredShellSnapshot = makeStoredShellSnapshotEncoder({
@@ -1305,17 +1307,13 @@ export const layer = Layer.effectContext(
         RequestHeaderStore,
         RequestHeaderStore.of({
           get: Effect.fn("RequestHeaderStore.get")(function (origin) {
-            return catalog.read.pipe(
-              Effect.map(
-                (document) =>
-                  document.requestHeaders.find((value) => value.origin === origin)?.headers ?? [],
-              ),
+            return Effect.map(
+              catalog.read,
+              (doc) => doc.requestHeaders.find((value) => value.origin === origin)?.headers ?? [],
             );
           }),
           set: Effect.fn("RequestHeaderStore.set")(function (origin, headers) {
-            return catalog.update((document) =>
-              setRequestHeadersInCatalog(document, origin, headers),
-            );
+            return catalog.update((doc) => setRequestHeadersInCatalog(doc, origin, headers));
           }),
         }),
       ),

@@ -107,6 +107,7 @@ vi.mock(import("./ui/toast"), async (original) => {
 });
 
 import { useClosedViewStore } from "../closedViewStore";
+import { savedConnectionsAtom } from "../connection/forkSavedConnections";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { serverEnvironment } from "../state/server";
 import { PULL_REQUESTS_PANEL_REF, useRightPanelStore } from "../rightPanelStore";
@@ -200,6 +201,20 @@ function press(target: Element = document.body) {
 }
 
 describe("root reopen shortcut", () => {
+  it("keeps the closed views of a machine that is only late", async () => {
+    setup();
+    await using _screen = await renderShortcut();
+    const late = { environmentId: "late", threadId: "thread-1" } as ScopedThreadRef;
+    useClosedViewStore.getState().remember({ kind: "browser", threadRef: late, snapshot });
+    const entries = () => useClosedViewStore.getState().entries.length;
+    appAtomRegistry.set(savedConnectionsAtom, "waiting");
+    await act(() => void press());
+    expect(entries()).toBe(1);
+    appAtomRegistry.set(savedConnectionsAtom, "ready");
+    press();
+    await expect.poll(entries).toBe(0);
+  });
+
   it("serializes deliberate presses while a browser restore waits for RPC", async () => {
     setup();
     useClosedViewStore

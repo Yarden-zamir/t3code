@@ -18,6 +18,7 @@ import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { useClosedViewStore } from "../closedViewStore";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { environmentCatalog } from "../connection/catalog";
+import { completeCatalog } from "../connection/forkSavedConnections";
 import { effectiveShortcutsForCommand, resolveShortcutCommand } from "../keybindings";
 import { isEditableFocused } from "../lib/editableFocus";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
@@ -156,7 +157,7 @@ export function ReopenClosedViewShortcut() {
     workflowRunIds: ReadonlyMap<EnvironmentId, ReadonlySet<string> | null>,
     ownerFamilies: OwnerFamilies,
   ) => {
-    const catalog = appAtomRegistry.get(environmentCatalog.catalogValueAtom);
+    const catalog = completeCatalog(appAtomRegistry.get(environmentCatalog.catalogValueAtom));
     const drafts = useComposerDraftStore.getState();
     const panelsByThread = useRightPanelStore.getState().byThreadKey;
     const entries = useClosedViewStore

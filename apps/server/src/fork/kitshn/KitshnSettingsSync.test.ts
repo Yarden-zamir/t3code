@@ -27,13 +27,19 @@ import * as KitshnSettingsSync from "./KitshnSettingsSync.ts";
 const { effectiveSettings, sharedPartAfterShare } = KitshnSettingsSync;
 
 describe("effectiveSettings", () => {
-  it("applies the machine part over the shared part, and reads a broken part as empty", () => {
+  it("applies the machine part over the shared part, and ignores what only the shared part holds", () => {
     expect(
       effectiveSettings({
         sharedSettings: { server: { a: 1, b: 1 }, client: { c: 1 } },
         settings: { server: { b: 2 }, client: {} },
       }),
     ).toEqual({ server: { a: 1, b: 2 }, client: { c: 1 } });
+    expect(
+      effectiveSettings({
+        sharedSettings: null,
+        settings: { server: { providerTypeIcons: {}, b: 2 }, client: {} },
+      }).server,
+    ).toEqual({ b: 2 });
     expect(effectiveSettings({ sharedSettings: "broken", settings: null })).toEqual({
       server: {},
       client: {},

@@ -176,6 +176,8 @@ export function useModelSummary(ref: ThreadRef) {
   return {
     driver: current?.driver ?? null,
     iconUrl: current?.providerIconUrl ?? null,
+    customIcon: current?.customIcon,
+    displayName: current?.providerLabel,
     label: current?.shortName ?? selection?.model ?? m(msg("Model")),
     effortLabel: getProviderOptionCurrentLabel(effort, selection),
   };
@@ -187,6 +189,7 @@ type RailRowMap = {
     readonly title: string;
     readonly driver: string | null;
     readonly iconUrl: string | null;
+    readonly customIcon?: ModelOption["customIcon"];
     readonly selected: boolean;
   };
 };
@@ -196,6 +199,7 @@ type MainRowMap = {
     readonly title: string;
     readonly driver: string | null;
     readonly iconUrl: string | null;
+    readonly customIcon?: ModelOption["customIcon"];
     readonly icon: string | null;
   };
   model: {
@@ -268,6 +272,8 @@ function RailItemView(props: RailRowMap["rail"]) {
           <ProviderIcon
             driver={props.driver}
             iconUrl={props.iconUrl}
+            customIcon={props.customIcon}
+            displayName={props.title}
             size={24}
             opacity={props.selected ? 1 : 0.72}
           />
@@ -297,7 +303,7 @@ function SectionHeaderView(props: MainRowMap["header"]) {
     >
       {props.icon !== null ? <Icon name={props.icon} size={13} color={theme.secondary} /> : null}
       {props.driver !== null ? (
-        <ProviderIcon driver={props.driver} iconUrl={props.iconUrl} size={15} />
+        <ProviderIcon {...props} driver={props.driver} displayName={props.title} size={15} />
       ) : null}
       <Text
         fontSize={13}
@@ -342,6 +348,8 @@ function ModelRowView(props: MainRowMap["model"]) {
             <ProviderIcon
               driver={props.option.driver}
               iconUrl={props.option.providerIconUrl}
+              customIcon={props.option.customIcon}
+              displayName={props.option.providerLabel}
               size={20}
             />
           ) : null}
@@ -841,6 +849,7 @@ function ModelPickerContent() {
             left.data.title === right.data.title &&
             left.data.driver === right.data.driver &&
             left.data.iconUrl === right.data.iconUrl &&
+            left.data.customIcon === right.data.customIcon &&
             left.data.selected === right.data.selected,
         },
       }),
@@ -854,12 +863,14 @@ function ModelPickerContent() {
             left.data.title === right.data.title &&
             left.data.driver === right.data.driver &&
             left.data.iconUrl === right.data.iconUrl &&
+            left.data.customIcon === right.data.customIcon &&
             left.data.icon === right.data.icon,
           model: (left, right) =>
             left.data.option.key === right.data.option.key &&
             left.data.option.label === right.data.option.label &&
             left.data.option.providerLabel === right.data.option.providerLabel &&
             left.data.option.providerIconUrl === right.data.option.providerIconUrl &&
+            left.data.option.customIcon === right.data.option.customIcon &&
             left.data.option.isDefault === right.data.option.isDefault &&
             left.data.option.isLegacy === right.data.option.isLegacy &&
             left.data.option.notice === right.data.option.notice &&
@@ -921,6 +932,7 @@ function ModelPickerContent() {
         title: group.providerLabel,
         driver: group.driver as string | null,
         iconUrl: group.providerIconUrl,
+        customIcon: group.customIcon,
         selected: rail === group.providerKey,
       },
     })),
@@ -962,6 +974,7 @@ function ModelPickerContent() {
           title: activeGroup.providerLabel,
           driver: activeGroup.driver,
           iconUrl: activeGroup.providerIconUrl,
+          customIcon: activeGroup.customIcon,
           icon: null,
         },
       });
