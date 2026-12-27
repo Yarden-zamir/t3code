@@ -32,7 +32,7 @@ export const runtimeRequestKind = (kind: string): OpenRequestKind | null =>
  * What the thread list shows of one thread. It names one request, which can be a secret or link
  * card, and every task that waits for the user, such as a login.
  */
-export function listedRequests(thread: AskingThread): ReadonlyArray<OpenRequest> {
+function listedRequests(thread: AskingThread): ReadonlyArray<OpenRequest> {
   const request = thread.source.pendingRuntimeRequest;
   const kind = request === null ? null : runtimeRequestKind(request.kind);
   return [
