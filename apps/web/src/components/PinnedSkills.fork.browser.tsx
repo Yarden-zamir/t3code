@@ -190,7 +190,7 @@ it("a blocked pinned skill gives the text and the attachment back with the reaso
     settings: { pinnedSkills: ["release-notes"] },
   });
   using _styles = installStyles();
-  using _upload = answerRpc(WS_METHODS.attachmentsCreateUploadUrl, () => Effect.never);
+  using _upload = answerRpc(WS_METHODS.attachmentsCreateUploadUrl, () => Effect.fail("No space"));
   await using _app = await openApp(thread.id);
   const files = new DataTransfer();
   files.items.add(new File(["step 1"], "build.log", { type: "text/plain" }));
