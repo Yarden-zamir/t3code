@@ -137,6 +137,7 @@ const MACHINE_LOCAL_SERVER_SETTINGS = [
   "codexMcpToolApprovals",
   // Keyed by thread id. A thread id is local to one environment.
   "pinnedMessages",
+  "upNextMarks",
   "projectAutoPullOverrides",
   "projectAgentBrowserAccessOverrides",
   // SSH hosts and the device setup of this machine.

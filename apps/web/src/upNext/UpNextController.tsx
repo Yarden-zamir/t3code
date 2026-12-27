@@ -1,0 +1,254 @@
+import { useAtomValue } from "@effect/atom-react";
+import { useNavigate } from "@tanstack/react-router";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  asksUser,
+  buildUpNext,
+  keepNext,
+  upNextEvent,
+  upNextHelperRequests,
+  type UpNextThread,
+  upNextThreadKey,
+} from "@t3tools/client-runtime/fork/upNext";
+import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
+import { threadRuleRowStatus } from "@t3tools/client-runtime/fork/threadRules";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import {
+  compileSidebarTabs,
+  DEFAULT_SIDEBAR_TAB_ID,
+  resolveSidebarThreadTabId,
+  sidebarDefaultTabName,
+  sidebarTabShowsThread,
+} from "@t3tools/client-runtime/state/sidebarTabs";
+import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
+import {
+  quietThreadShellList,
+  resolveListedAncestorThreadRef,
+} from "@t3tools/client-runtime/state/threads";
+import type { UpNextMark } from "@t3tools/contracts/forkUpNext";
+import * as Atom from "effect/reactivity/Atom";
+import { useEffect, useState } from "react";
+
+import { advanceWithoutComposerFocus } from "../components/chat/emptyComposerAdvance";
+import { filterSidebarThreads } from "../components/filters/sidebarFilters.logic";
+import { useSnoozeWakeClock } from "../components/Sidebar.logic";
+import { useSidebarFilters } from "../components/sidebar/useSidebarFilters";
+import { useSidebarTabStore } from "../components/sidebar/sidebarTabStore";
+import { withLocalVisit } from "../components/sidebar/sidebarTabs.logic";
+import { sidebarTabRuleContext } from "../components/sidebar/useSidebarTabs";
+import { useClientSettings, usePrimarySettings } from "../hooks/useSettings";
+import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
+import { useSidebarProjectGroupSnapshots } from "../hooks/useSidebarProjectGroups";
+import { resolveSidebarProjectScope } from "../sidebarProjectGrouping";
+import { useDelegatedUnderParent, useProjects } from "../state/entities";
+import { useEnvironmentIdentities } from "../state/environments";
+import { environmentServerConfigsAtom } from "../state/server";
+import { environmentThreadShells } from "../state/threads";
+import { buildThreadRouteParams } from "../threadRoutes";
+import { useUiStateStore } from "../uiStateStore";
+import { observeUpNextKey, publishUpNext, readUpNext, useUpNextStore } from "./upNextStore";
+
+// Streaming ticks do not reach it. It follows recorded opens, because opening a thread on any
+// device uses up its mark.
+const upNextThreadShellsAtom = quietThreadShellList(
+  environmentThreadShells.visibleThreadShellsAtom,
+  { followOpens: true },
+);
+
+const upNextMarksAtom = Atom.make((get): ReadonlyMap<string, UpNextMark> => {
+  const marks = new Map<string, UpNextMark>();
+  for (const [environmentId, config] of get(environmentServerConfigsAtom)) {
+    for (const [threadId, mark] of Object.entries(config.settings.upNextMarks)) {
+      marks.set(`${environmentId}:${threadId}`, mark);
+    }
+  }
+  return marks;
+});
+
+/** The threads that the sidebar may list: its filters and project scope apply here too. */
+function useListedThreads(shells: ReadonlyArray<EnvironmentThreadShell>) {
+  const excludedIds = useUiStateStore((store) => store.sidebarExcludedEnvironmentIds);
+  const excluded = new Set(excludedIds);
+  const { unsortedProjectGroups, projectGroups } = useSidebarProjectGroupSnapshots(excluded);
+  const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
+  const filters = useSidebarFilters({
+    unsortedProjectGroups,
+    projectGroups,
+    projectGroupingSettings,
+    threads: shells,
+  });
+  const scopeKeys = useUiStateStore((store) => store.sidebarProjectScopeKeys);
+  const scopeOperator = useUiStateStore((store) => store.sidebarProjectScopeOperator);
+  const delegatedUnderParent = useDelegatedUnderParent();
+  const localVisits = useUiStateStore((store) => store.threadLastVisitedAtById);
+  const scopedProjectKeys =
+    scopeOperator === "is"
+      ? resolveSidebarProjectScope({
+          groups: filters.visibleProjectGroups,
+          keys: scopeKeys,
+          settings: projectGroupingSettings,
+          canClearMissingScope: true,
+        }).scopedProjectKeys
+      : null;
+  return filterVisibleThreadListThreads(
+    filterSidebarThreads(
+      shells.filter((thread) => !excluded.has(thread.environmentId)),
+      filters.listFilter.projectKeys,
+      filters.listFilter.filters,
+    ),
+    { scopedProjectKeys, delegatedUnderParent },
+  ).map((thread) => withLocalVisit(thread, localVisits[upNextThreadKey(thread)]));
+}
+
+/** The tab of each thread, and whether the open tab shows it. */
+function useTabs() {
+  const enabled = useClientSettings((settings) => settings.sidebarTabsEnabled);
+  const settings = usePrimarySettings((primary) => primary.sidebarTabs);
+  const storedTabId = useSidebarTabStore((store) => store.tabId);
+  if (!enabled) return null;
+  const tabId = settings.tabs.some((tab) => tab.id === storedTabId)
+    ? storedTabId
+    : DEFAULT_SIDEBAR_TAB_ID;
+  return {
+    tabId,
+    compiled: compileSidebarTabs(settings),
+    names: new Map([
+      [DEFAULT_SIDEBAR_TAB_ID, sidebarDefaultTabName(settings)],
+      ...settings.tabs.map((tab) => [tab.id, tab.name] as const),
+    ]),
+  };
+}
+
+const isOnline = (thread: Pick<EnvironmentThreadShell, "connectionPhase">) =>
+  thread.connectionPhase === undefined || thread.connectionPhase === "connected";
+
+const NO_NAMES: ReadonlyMap<string, string> = new Map();
+
+function ActiveUpNextController() {
+  const shells = useAtomValue(upNextThreadShellsAtom);
+  const marks = useAtomValue(upNextMarksAtom);
+  const rules = usePrimarySettings((settings) => settings.upNextRules);
+  const tabsMode = useClientSettings((settings) => settings.upNextTabs);
+  const left = useUpNextStore((state) => state.left);
+  const machines = useEnvironmentIdentities();
+  const listed = useListedThreads(shells);
+  const tabs = useTabs();
+  const context = sidebarTabRuleContext(useProjects(), useSnoozeWakeClock(listed));
+  const navigate = useNavigate();
+
+  // A Settings or Usage page keeps the thread behind it open.
+  const target = useShownThreadRouteTarget().shownTarget;
+  const routeRef = target?.kind === "server" ? target.threadRef : null;
+  const routeKey = routeRef === null ? null : scopedThreadKey(routeRef);
+  const openKey =
+    routeRef === null ? null : scopedThreadKey(resolveListedAncestorThreadRef(routeRef, shells));
+
+  const helperRequests = upNextHelperRequests(shells);
+  const tabIdOf = (thread: UpNextThread) =>
+    tabs === null
+      ? DEFAULT_SIDEBAR_TAB_ID
+      : resolveSidebarThreadTabId(thread, tabs.compiled, context);
+  const list = (threads: ReadonlyArray<EnvironmentThreadShell>) =>
+    buildUpNext({
+      threads,
+      marks,
+      helperRequests,
+      rules,
+      context,
+      tabs: tabsMode,
+      tabIdOf,
+      inOpenTab: (thread) =>
+        tabs === null ||
+        sidebarTabShowsThread({
+          tabId: tabs.tabId,
+          thread,
+          threadTabId: tabIdOf(thread),
+          compiled: tabs.compiled,
+          context,
+        }),
+      openThreadKey: openKey,
+    });
+  const entries = list(listed.filter(isOnline));
+  const offline = list(listed.filter((thread) => !isOnline(thread)));
+
+  // "Kept next" ends when the user opens a thread, puts one on top, or changes the tab or rules.
+  const topOrder = Math.max(
+    0,
+    ...entries.map(({ mark }) =>
+      mark?.place === "top" && mark.agent === undefined ? mark.order : 0,
+    ),
+  );
+  const keepFor = JSON.stringify([openKey, tabs?.tabId, tabsMode, rules, topOrder]);
+  const [kept, setKept] = useState<{ readonly for: string; readonly key: string | null }>({
+    for: keepFor,
+    key: null,
+  });
+  const view = keepNext(entries, kept.for === keepFor ? kept.key : null, left);
+  const nextKey = view.next?.key ?? null;
+  if (kept.for !== keepFor || kept.key !== nextKey) setKept({ for: keepFor, key: nextKey });
+
+  const [visit, setVisit] = useState({ key: openKey, fromList: false });
+  if (visit.key !== openKey) {
+    const before = readUpNext()?.view.entries ?? [];
+    setVisit({ key: openKey, fromList: before.some((entry) => entry.key === openKey) });
+  }
+
+  const threads = new Map(listed.map((thread) => [upNextThreadKey(thread), thread]));
+  const openThread = openKey === null ? undefined : threads.get(openKey);
+  const event =
+    openThread === undefined
+      ? null
+      : upNextEvent(openThread, helperRequests.get(openKey!) ?? [], context.now);
+  const machineNames = new Map(machines.map((machine) => [machine.environmentId, machine.label]));
+  const snapshot = {
+    view,
+    tabs: tabsMode,
+    routeKey,
+    routeRef,
+    open:
+      openThread === undefined || event === null
+        ? null
+        : {
+            key: openKey!,
+            thread: openThread,
+            asks: asksUser(openThread),
+            wait: `${openKey}|${event.id}`,
+            event: event.id,
+            fromList: visit.key === openKey && visit.fromList,
+          },
+    threads,
+    tabNames: tabs?.names ?? NO_NAMES,
+    workingCount: listed.filter(
+      (thread) => isOnline(thread) && threadRuleRowStatus(thread) === "working",
+    ).length,
+    offline: {
+      count: offline.length,
+      machines: [
+        ...new Set(offline.map(({ thread }) => machineNames.get(thread.environmentId) ?? "")),
+      ],
+    },
+    navigate: (ref: ReturnType<typeof scopeThreadRef>) =>
+      void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) }),
+  };
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the list to the store that the key handlers read outside React
+  useEffect(() => publishUpNext(snapshot), [snapshot]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- watches window keys before the composer, and empties the store when the setting goes off
+  useEffect(() => {
+    window.addEventListener("keydown", observeUpNextKey, true);
+    window.addEventListener("keydown", advanceWithoutComposerFocus);
+    return () => {
+      window.removeEventListener("keydown", observeUpNextKey, true);
+      window.removeEventListener("keydown", advanceWithoutComposerFocus);
+      useUpNextStore.setState({ snapshot: null, left: new Set(), stop: null });
+    };
+  }, []);
+  return null;
+}
+
+/** Fork: works out the Up next list for this window while the setting is on. It shows nothing. */
+export function UpNextController() {
+  return useClientSettings((settings) => settings.upNextEnabled) ? (
+    <ActiveUpNextController />
+  ) : null;
+}

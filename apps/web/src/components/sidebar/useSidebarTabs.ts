@@ -156,7 +156,7 @@ function buildSidebarTabItems(input: {
 }
 
 /** Reads the clock like `buildSidebarTabItems`, so rules on "Woke up" see each snooze wake. */
-function sidebarTabRuleContext(
+export function sidebarTabRuleContext(
   projects: ReadonlyArray<EnvironmentProject>,
   _clockKey: number,
 ): ThreadRuleContext {

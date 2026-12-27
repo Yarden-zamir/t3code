@@ -107,6 +107,7 @@ const SHARED_ONLY_SETTINGS: Readonly<Record<SettingScope, ReadonlyArray<string>>
     "sharedThemes",
     // The person settings of the former kitshn 2 circles.
     "sidebarTabs",
+    "upNextRules",
     "mobileSidebarTabs",
     "defaultTheme",
     "defaultAppearance",
@@ -221,6 +222,9 @@ const SHARED_ONLY_SETTINGS: Readonly<Record<SettingScope, ReadonlyArray<string>>
     "sidebarRowLayoutSetAt",
     "sidebarTabSingleThreadOpens",
     "sidebarTabsEnabled",
+    "upNextEnabled",
+    "upNextTabs",
+    "upNextThreadKeys",
     "sidebarThreadSortOrder",
     "sidebarWorkingShelfEnabled",
     "sidebarThreadGroupTint",
