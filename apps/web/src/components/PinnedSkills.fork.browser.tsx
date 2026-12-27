@@ -290,20 +290,21 @@ it("a thread menu sends a Claude skill to an old thread although the command pro
 });
 
 it("the skills of a thread menu load, pin by keyboard, and say why they are off", async () => {
+  const open = threadWithHistory("skill-beside", 1);
   const thread = threadWithHistory("skill-scan", 1, CLAUDE_MODEL);
   const terminal = threadWithHistory("skill-shell", 1, {
     instanceId: ProviderInstanceId.make("terminal"),
     model: "terminal",
   });
-  using _environment = installFakeEnvironment([thread, terminal], {
+  using _environment = installFakeEnvironment([open, thread, terminal], {
     acceptCommands: true,
     providers: [CODEX_PROVIDER, CLAUDE],
   });
   let scan = Promise.withResolvers<object>();
   using _scan = answerScans(CLAUDE, () => scan.promise);
   using saved = recordSettings();
-  await page.viewport(1400, 900);
-  await using _app = await openAppAt("/");
+  // Not "/": that opens a draft which waits for a t3.json, and the next test would get it.
+  await using _app = await openApp(open.id);
   const openMenu = async (id: ThreadId) => {
     await userEvent.click(await row(id), { button: "right" });
     return page.getByRole("menuitem", { name: /^Skills/ });
