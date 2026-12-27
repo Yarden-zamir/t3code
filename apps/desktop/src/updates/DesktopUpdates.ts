@@ -53,6 +53,7 @@ import {
   normalizeDesktopUpdateReleaseNotes,
   releaseNotesOfOfferedVersion,
 } from "./releaseNotes.ts";
+import * as ForkUpdateFeed from "./forkUpdateFeed.ts";
 import * as ForkUpdateInstall from "./forkUpdateInstall.ts";
 import { desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
@@ -651,8 +652,7 @@ export const make = Effect.gen(function* () {
     yield* Effect.annotateCurrentSpan({ channel });
     const allowsPrerelease = channel === "nightly";
     // Fork: every release carries only the nightly feed files. Without prereleases, the updater
-    // reads them from the GitHub latest release, the one that "Fork daily release" promotes.
-    // So the saved "latest" (Stable) is the daily feed.
+    // reads the GitHub latest release, so the saved "latest" (Stable) is the daily release.
     yield* electronUpdater.setChannel("nightly");
     yield* electronUpdater.setAllowPrerelease(allowsPrerelease);
     // An older build can lack migrations this one ran. Only a guarded track switch's own check
@@ -1209,9 +1209,7 @@ export const make = Effect.gen(function* () {
             isSilent: true,
             isForceRunAfter: true,
           });
-          // quitAndInstall can return without an error and without quitting, for
-          // example when Squirrel.Mac rejects the build. The app then still runs
-          // with every backend stopped, so recover once the grace time passes.
+          // Squirrel.Mac can reject the build without an error. The app then runs on without backends.
           const notQuitMessage =
             "The app did not restart to install the update. The server runs again.";
           yield* Effect.sleep(QUIT_AND_INSTALL_GRACE).pipe(
@@ -1713,6 +1711,8 @@ export const make = Effect.gen(function* () {
           provider: "generic",
           url: policy.feedUrl,
         } as ElectronUpdater.ElectronUpdaterFeedUrl);
+      } else {
+        yield* ForkUpdateFeed.configure(electronUpdater, appUpdateYmlConfig);
       }
 
       const settings = yield* desktopSettings.get;
