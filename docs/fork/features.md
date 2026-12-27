@@ -607,11 +607,11 @@ A skill as a button in the composer, a key, and an entry in thread menus. Each o
 - **User page:** [Pinned skills](../user/pinned-skills.md).
 - **Pin:** type `$` in the composer and pick "Pin as button". With the keyboard, open "Skills" in a thread menu and press Shift+F10 on a skill.
 - **Button:** sends the skill with the text and attachments of the composer, as one message, by the normal send path. Text that already names the skill stays as it is. Buttons that do not fit go into the "…" menu. Right-click a button for "Keybindings…", "Insert without sending" and "Unpin".
-- **Key:** the command `skill.<name>.run`, for example `skill.tools:review.run`. It has no default key. It works from the composer and the timeline. In a side chat it needs focus in the composer there.
-- **Thread menu:** the pinned skills, then "Skills" with every skill that a person may invoke. A pick goes to that thread without opening it and leaves its unsent draft alone. With several selected threads, only the pinned skills show.
-- **Unknown skills:** a pin that a thread lacks stays hidden. In a folder without a scan, the menu shows the pins and "Loading skills…", and the next opening shows the list. A send scans first and never sends an unknown name as text.
-- **Delivery to a working thread:** the menu follows the follow-up setting. "Steer" goes out as `auto`, because only the server knows whether that turn can take a message. It queues where the turn cannot.
-- **Limits:** Claude runs only the last skill that a message names as a native command. If the text of the composer names another skill, that one runs natively and the pinned one is a mention.
+- **Key:** the command `skill.<name>.run`, for example `skill.tools:review.run`. It has no default key. It works from the composer and the timeline, and not while you type in another field. In a side chat it needs focus in the composer there. While a queued message is edited there is no button, and the key sends nothing.
+- **Thread menu:** the pinned skills, then "Skills" with every skill that a person may invoke. A pick goes to that thread without opening it and leaves its unsent draft alone. With several selected threads, only the pinned skills show, each with the number of threads that have it. The thread is read again directly before the send, so one that waits for an answer by then gets nothing.
+- **Unknown skills:** a pin that a thread lacks stays hidden. The list comes from the folder of the thread; the machine's list counts only for a provider that has no folder lists. In a folder without a scan, the menu shows the pins and "Loading skills…", and the next opening shows the list. A send scans first when the list is missing or older than 5 minutes, and never sends an unknown name as text.
+- **Delivery to a working thread:** buttons, keys and menus follow the follow-up setting. "Steer" goes out as `auto`, because only the server knows whether that turn can take a message. It queues where the turn cannot, and never interrupts it.
+- **Limits:** Claude runs only the last skill that a message names as a native command. If the text of the composer names another skill, that one runs natively and the pinned one is a mention. When two devices pin in the same second, the last one wins. A server from before this feature drops a pin without a message.
 
 ### Thread addressing
 

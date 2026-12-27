@@ -28,6 +28,7 @@ import { type MouseEvent, type ReactNode, useEffect, useSyncExternalStore } from
 
 import {
   FORK_CONTEXT_MENU_ATTRIBUTE,
+  type ForkContextMenuItem,
   type ForkContextMenuRequest,
   readForkContextMenu,
   registerForkContextMenuHost,
@@ -43,7 +44,6 @@ import {
   openKeybindingsFor,
 } from "../keybindingsMenu";
 import { useMenuItemShortcut } from "./focusLevels/ShortcutHint";
-import { skillPinEntry } from "./sidebar/threadSkillMenu";
 import {
   configureMenuItemMenus,
   Menu,
@@ -103,13 +103,15 @@ function ItemIcon({ name }: { name: string | undefined }) {
   return Icon ? <Icon /> : null;
 }
 
+const itemActions = new WeakMap<Element, NonNullable<ForkContextMenuItem["itemAction"]>>();
+
 // Every app menu item that runs a keybinding command gets "Keybindings…" as its own menu.
 configureMenuItemMenus({
   selector: `[${KEYBINDING_COMMAND_ATTRIBUTE}]`,
   find: (target) => {
     const bindable = bindableElement(target);
     if (bindable === null) return null;
-    const pin = skillPinEntry(bindable.commands[0]);
+    const action = itemActions.get(bindable.element)?.();
     return {
       element: bindable.element,
       entries: [
@@ -118,7 +120,7 @@ configureMenuItemMenus({
           icon: <KeyboardIcon />,
           run: () => openKeybindingsFor(entry.command),
         })),
-        ...(pin ? [{ ...pin, icon: pin.pinned ? <PinOffIcon /> : <PinIcon /> }] : []),
+        ...(action ? [{ ...action, icon: <ItemIcon name={action.icon} /> }] : []),
       ],
     };
   },
@@ -177,7 +179,7 @@ function MenuEntry({
   separator,
   onPick,
 }: {
-  item: ContextMenuItem;
+  item: ForkContextMenuItem;
   separator: boolean;
   onPick: (id: string | null) => void;
 }) {
@@ -220,6 +222,9 @@ function MenuEntry({
         disabled={item.disabled}
         variant={item.destructive === true ? "destructive" : "default"}
         onClick={() => onPick(item.id)}
+        ref={(element) => {
+          if (element && item.itemAction) itemActions.set(element, item.itemAction);
+        }}
         {...keyProps}
         // The comma gives screen readers a pause between label and detail.
         {...(item.detail ? { "aria-label": `${item.label}, ${item.detail}` } : {})}

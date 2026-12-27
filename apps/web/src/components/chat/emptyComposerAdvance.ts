@@ -1,5 +1,9 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { invocableSkills, pinnedSkillPrompt } from "@t3tools/client-runtime/fork/pinnedSkills";
+import {
+  invocableSkills,
+  pinnedSkillPrompt,
+  skillDispatchMode,
+} from "@t3tools/client-runtime/fork/pinnedSkills";
 import { resolveComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -139,22 +143,24 @@ export function advanceFromEmptyComposer(
 function submitPinnedSkill(
   input: Parameters<typeof submitComposerCommand>[0],
   name: string,
-  submit: () => unknown,
+  running: boolean,
 ): void {
   const report = (message: string | Msg) =>
     void getMessages().then((m) => toastManager.add({ type: "info", title: m(message) }));
-  const [dictating, sending, ...asks] = input.skillHolds;
   if (!invocableSkills(input.skills).some((skill) => skill.name === name))
     return report(msg`This thread has no skill ${{ name }}`);
-  if (dictating) return report(msg("Finish dictation first."));
-  if (sending) return report(msg("The last message is still being sent."));
-  if (asks.some(Boolean)) return report(msg("Answer the agent first."));
+  if (input.isEditingQueuedMessage) return report(msg("This message cannot be sent now."));
+  if (input.voiceInputActive) return report(msg("Finish dictation first."));
+  if (input.composer.isSendBusy) return report(msg("The last message is still being sent."));
+  if (input.asksUser) return report(msg("Answer the agent first."));
   let before = "";
   input.editPrompt((prompt) => {
     before = prompt;
     return pinnedSkillPrompt(name, prompt);
   });
-  if (submit() !== false) return;
+  const mode = skillDispatchMode(input.followUpBehavior, running);
+  const options = { fromShortcut: true, sendsQueuedMessage: false } as const;
+  if (input.submit(undefined, mode, "foreground", options) !== false) return;
   input.editPrompt(() => before);
   report(input.sendDisabledReason ?? msg("This message cannot be sent now."));
 }
@@ -165,13 +171,13 @@ function submitPinnedSkill(
  */
 export function submitComposerCommand(input: {
   readonly command: KeybindingCommand;
-  readonly isDraftThread: boolean;
-  readonly phase: ChatComposerProps["phase"];
-  readonly canSteer: boolean;
+  readonly composer: Pick<
+    ChatComposerProps,
+    "routeKind" | "phase" | "canSteer" | "getShortcutContext" | "isSendBusy"
+  >;
   readonly followUpBehavior: ChatComposerProps["settings"]["followUpBehavior"];
   /** The pressed key is also Send now. */
   readonly sharesSendNow: () => boolean;
-  readonly getShortcutContext: ChatComposerProps["getShortcutContext"];
   readonly submit: (
     event: undefined,
     dispatchMode: ReturnType<typeof resolveComposerDispatchMode>,
@@ -180,40 +186,41 @@ export function submitComposerCommand(input: {
   ) => unknown;
   readonly skills: ReadonlyArray<ServerProviderSkill>;
   readonly editPrompt: (edit: (prompt: string) => string) => void;
-  /** What a skill waits for: dictation, a send under way, then an open approval or question. */
-  readonly skillHolds: ReadonlyArray<unknown>;
+  readonly voiceInputActive: boolean;
+  readonly isEditingQueuedMessage: boolean;
+  /** An approval or a question is open. */
+  readonly asksUser: boolean;
   readonly sendDisabledReason: string | null;
 }): boolean {
-  const running = input.phase === "running" || input.phase === "connecting";
-  const dispatchMode = (alternateModifier: boolean) =>
-    resolveComposerDispatchMode({
-      running,
-      alternateModifier,
-      activeTurnDefault: input.followUpBehavior,
-      canSteer: input.canSteer,
-    });
+  const { phase, canSteer, getShortcutContext } = input.composer;
+  const running = phase === "running" || phase === "connecting";
   const skill = skillNameFromCommand(input.command);
   if (skill !== null) {
-    submitPinnedSkill(input, skill, () =>
-      input.submit(undefined, dispatchMode(false), "foreground", {
-        fromShortcut: true,
-        sendsQueuedMessage: false,
-      }),
-    );
+    submitPinnedSkill(input, skill, running);
     return true;
   }
   const intent = composerSubmissionIntentForCommand(input.command, {
-    isDraftThread: input.isDraftThread,
+    isDraftThread: input.composer.routeKind === "draft",
     isRunning: running,
   });
   if (intent === null) return false;
-  input.submit(undefined, dispatchMode(intent === "alternate"), intent, {
-    fromShortcut: true,
-    // With text the key sends the text.
-    sendsQueuedMessage:
-      intent === "next" &&
-      input.getShortcutContext(null).composerEmpty === true &&
-      input.sharesSendNow(),
-  });
+  input.submit(
+    undefined,
+    resolveComposerDispatchMode({
+      running,
+      alternateModifier: intent === "alternate",
+      activeTurnDefault: input.followUpBehavior,
+      canSteer,
+    }),
+    intent,
+    {
+      fromShortcut: true,
+      // With text the key sends the text.
+      sendsQueuedMessage:
+        intent === "next" &&
+        getShortcutContext(null).composerEmpty === true &&
+        input.sharesSendNow(),
+    },
+  );
   return true;
 }

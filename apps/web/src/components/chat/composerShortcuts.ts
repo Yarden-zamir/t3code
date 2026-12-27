@@ -3,7 +3,7 @@ import type { ComposerHandleRef } from "../../composerHandleContext";
 import type { BranchToolbarHandle } from "../BranchToolbar";
 import { closeOpenPopups } from "../ui/open-popups";
 import type { ChatComposerHandle } from "./ChatComposer";
-import { isSkillCommand, skillShortcutCommands, submit } from "./forkComposerShortcuts";
+import { isSkillCommand, submit } from "./forkComposerShortcuts";
 import type { ChatShortcutCommands, ChatShortcutHandler } from "./useChatShortcuts";
 
 const COMPOSER_SHORTCUT_KEYS = [
@@ -36,13 +36,19 @@ const openControl =
     if (!event.repeat) composerRef.current?.openControl(control);
   };
 
+/** Fork: the handler of one command. A `skill.*.run` command is not in the fixed list below. */
+export const composerShortcut = (
+  command: KeybindingCommand,
+  ...refs: Parameters<typeof composerShortcutCommands>
+): ChatShortcutHandler | undefined =>
+  isSkillCommand(command) ? submit(refs[0], command) : composerShortcutCommands(...refs)[command];
+
 /** Chords that open or step the composer's controls and its branch toolbar. Held keys do not repeat them. */
-export function composerShortcutCommands(
+function composerShortcutCommands(
   composerRef: ComposerHandleRef,
   branchToolbarRef: { readonly current: BranchToolbarHandle | null },
 ): ChatShortcutCommands {
   return {
-    ...skillShortcutCommands(composerRef),
     "modelPicker.toggle": ({ event }) => {
       if (event.repeat || !composerRef.current) return;
       if (!composerRef.current.isModelPickerOpen()) closeOpenPopups();

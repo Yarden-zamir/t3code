@@ -86,7 +86,7 @@ export function ComposerControlsBar(props: {
   onModelPickerOpenChange: (open: boolean) => void;
   modelPickerIconClassName: string | undefined;
   getModelDisabledReason: ChatComposerProps["getModelDisabledReason"];
-  onSubmitCommand: ChatComposerHandle["submitCommand"];
+  onSubmitCommand: ChatComposerHandle["submitCommand"] | null;
 }) {
   const pinnedSkills = usePinnedSkillControls(props);
   const {

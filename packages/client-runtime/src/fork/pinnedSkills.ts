@@ -1,34 +1,44 @@
-import type { MessageId } from "@t3tools/contracts/baseSchemas";
-import { commandForSkill } from "@t3tools/contracts/forkKeybindings";
+import { AuthOrchestrationOperateScope, type AuthEnvironmentScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, MessageId } from "@t3tools/contracts/baseSchemas";
 import { isTerminalThread } from "@t3tools/contracts/forkTerminalThreads";
-import type { ServerConfig, ServerProvider, ServerProviderSkill } from "@t3tools/contracts/server";
+import { scopeThreadRef } from "../environment/index.ts";
+import {
+  isProviderWorkspaceSnapshotCurrent,
+  isProviderWorkspaceSnapshotPending,
+  type ServerConfig,
+  type ServerProvider,
+  type ServerProviderSkill,
+} from "@t3tools/contracts/server";
 import { SKILL_MENTION_PATTERN } from "@t3tools/shared/composerInlineTokens";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { type Msg, msg } from "gt-i18n";
 
-import {
-  dedupeProviderSkillsByName,
-  isProviderSkillUserInvocable,
-  resolveProviderSkillsForCwd,
-} from "../providerSkills.ts";
+import { dedupeProviderSkillsByName, isProviderSkillUserInvocable } from "../providerSkills.ts";
 import type { ActiveTurnComposerAction } from "../state/composerDispatch.ts";
 import { type EnvironmentThreadShell, threadRuntimeCanArchive } from "../state/models.ts";
+import type { createEnvironmentPresentationAtoms } from "../state/presentation.ts";
+import type { createEnvironmentProjectAtoms } from "../state/projects.ts";
 import { type AtomCommandResult, runAtomCommand } from "../state/runtime.ts";
 import type { createServerEnvironmentAtoms } from "../state/server.ts";
 import type { createThreadEnvironmentAtoms } from "../state/threadCommands.ts";
+import type { createEnvironmentThreadShellAtoms } from "../state/threadShell.ts";
 
 /**
  * Fork: pinned skills. A pin is a skill name in the server setting `pinnedSkills`, and a click
  * sends `$<name>`, the text that a person types. Only a skill that the thread has is ever sent.
  */
 
-/** The skills that a person may invoke and that a `$` mention can name. */
+/** Whether `$<name>` in a message calls the skill of this name. Only such a skill can be pinned. */
+export function canMentionSkill(name: string): boolean {
+  const [mention] = `$${name}`.matchAll(SKILL_MENTION_PATTERN);
+  return mention?.[2] === name;
+}
+
+/** The skills that a person may invoke with a `$` mention. */
 export function invocableSkills(skills: ReadonlyArray<ServerProviderSkill>): ServerProviderSkill[] {
   return dedupeProviderSkillsByName(
-    skills.filter(
-      (skill) => isProviderSkillUserInvocable(skill) && commandForSkill(skill.name) !== null,
-    ),
+    skills.filter((skill) => isProviderSkillUserInvocable(skill) && canMentionSkill(skill.name)),
   );
 }
 
@@ -47,44 +57,62 @@ export function pinnedSkillPrompt(name: string, text: string): string {
   return text.trim().length === 0 ? `$${name}` : `$${name} ${text}`;
 }
 
-/** Null while the folder is unknown: its provider lists skills per folder and has no scan yet. */
-export function knownThreadSkills(
-  provider: ServerProvider | undefined,
-  cwd: string | null,
-): ServerProviderSkill[] | null {
-  if (provider === undefined) return null;
-  const scanned = provider.workspaceSnapshots?.some((snapshot) => snapshot.cwd === cwd) === true;
-  if (!scanned && provider.skills.length === 0) return null;
-  return invocableSkills(resolveProviderSkillsForCwd(provider, cwd));
+/**
+ * How a skill joins a running turn. "auto" steers where the server can and queues elsewhere;
+ * "steer" would interrupt a turn that cannot be steered (auto-delivery.fork.story.ts).
+ */
+export function skillDispatchMode(followUpBehavior: ActiveTurnComposerAction, running: boolean) {
+  return running && followUpBehavior === "queue" ? "queue" : "auto";
 }
 
 /**
- * What a thread menu knows of the thread's skills. A pin in a folder without a known list keeps its
- * place: `sendSkillToThread` scans the folder first and sends nothing when the skill is not there.
+ * The skills of a folder, or null while they are unknown: a provider with a `catalogDigest` lists
+ * them per folder, and its machine list can name skills that the folder does not have.
  */
-export function readThreadSkills(
-  thread: Pick<EnvironmentThreadShell, "worktreePath" | "modelSelection">,
-  workspaceRoot: string | undefined,
-  config: Pick<ServerConfig, "providers" | "settings"> | null | undefined,
-) {
-  const cwd = thread.worktreePath ?? workspaceRoot ?? null;
-  const provider = config?.providers.find(
-    (entry) => entry.instanceId === thread.modelSelection.instanceId,
-  );
-  const known = knownThreadSkills(provider, cwd);
-  const names = config?.settings.pinnedSkills ?? [];
-  const pins =
-    known === null
-      ? names.map((name) => ({ name, label: name }))
-      : resolvePinnedSkills(names, known).map((skill) => ({
-          name: skill.name,
-          label: formatProviderSkillDisplayName(skill),
-        }));
-  return { cwd, known, pins };
+export function folderSkills(provider: ServerProvider | undefined, cwd: string | null) {
+  const folder = provider?.workspaceSnapshots?.find((snapshot) => snapshot.cwd === cwd);
+  if (folder === undefined && (provider === undefined || provider.catalogDigest !== undefined))
+    return null;
+  return {
+    skills: invocableSkills((folder ?? provider)?.skills ?? []),
+    fresh:
+      folder === undefined ||
+      (!isProviderWorkspaceSnapshotPending(folder) &&
+        // oxlint-disable-next-line effecttsgo/global-date -- menus read this in plain callbacks
+        isProviderWorkspaceSnapshotCurrent(folder, Date.now())),
+  };
 }
 
-/** Why a thread takes no skill from its menu, as a `msg()` string, or null. */
-export function threadSkillBlock(
+/**
+ * What a menu needs to know of a thread, as it is now. A pin in an unknown folder keeps its place,
+ * because the send scans the folder first. `block` says why the thread takes no skill, as a
+ * `msg()` string.
+ */
+export function readThreadSkills(
+  thread: EnvironmentThreadShell,
+  workspaceRoot: string | undefined,
+  config: Pick<ServerConfig, "providers" | "settings"> | null | undefined,
+  environment: { readonly connected: boolean; readonly canOperate: boolean },
+) {
+  const cwd = thread.worktreePath ?? workspaceRoot ?? null;
+  const { instanceId } = thread.modelSelection;
+  const known = folderSkills(
+    config?.providers.find((entry) => entry.instanceId === instanceId),
+    cwd,
+  );
+  const names = config?.settings.pinnedSkills ?? [];
+  const pinned: ReadonlyArray<Pick<ServerProviderSkill, "name" | "displayName">> =
+    known === null
+      ? names.filter(canMentionSkill).map((name) => ({ name }))
+      : resolvePinnedSkills(names, known.skills);
+  const pins = pinned.map((skill) => ({
+    name: skill.name,
+    label: formatProviderSkillDisplayName(skill),
+  }));
+  return { thread, cwd, known, pins, block: threadSkillBlock(thread, environment) };
+}
+
+function threadSkillBlock(
   thread: EnvironmentThreadShell,
   environment: { readonly connected: boolean; readonly canOperate: boolean },
 ): string | null {
@@ -99,81 +127,107 @@ export function threadSkillBlock(
     : null;
 }
 
-interface ThreadSkillInput {
+type SkillSendResult =
+  | AtomCommandResult<unknown, unknown>
+  | { readonly _tag: "Refused"; readonly reason: string | Msg };
+
+/** What the thread menus of a client do with skills. `client` holds the client's own atoms. */
+export function createThreadSkills(client: {
   readonly registry: AtomRegistry.AtomRegistry;
-  readonly refreshProviders: ReturnType<typeof createServerEnvironmentAtoms>["refreshProviders"];
-  readonly startTurn: ReturnType<typeof createThreadEnvironmentAtoms>["startTurn"];
-  readonly thread: EnvironmentThreadShell;
-  readonly cwd: string | null;
-}
+  readonly server: ReturnType<typeof createServerEnvironmentAtoms>;
+  readonly threads: ReturnType<typeof createThreadEnvironmentAtoms>;
+  readonly shells: ReturnType<typeof createEnvironmentThreadShellAtoms>;
+  readonly projects: ReturnType<typeof createEnvironmentProjectAtoms>;
+  readonly presentations: ReturnType<typeof createEnvironmentPresentationAtoms>;
+  readonly hasScope: (environmentId: EnvironmentId, scope: AuthEnvironmentScope) => boolean;
+  readonly followUpBehavior: () => ActiveTurnComposerAction;
+  readonly newMessageId: () => MessageId;
+}) {
+  const { registry } = client;
 
-/** Asks the server for the skills of a thread's folder. The server config then holds them. */
-export function scanThreadSkills(input: ThreadSkillInput) {
-  const { environmentId, modelSelection } = input.thread;
-  return runAtomCommand(
-    input.registry,
-    input.refreshProviders,
-    {
-      environmentId,
-      input: {
-        instanceId: modelSelection.instanceId,
-        ...(input.cwd && { cwd: input.cwd }),
-      },
+  /** The thread as it is now, not as its menu showed it. */
+  const read = (
+    { environmentId, id }: Pick<EnvironmentThreadShell, "environmentId" | "id">,
+    environment = {
+      connected:
+        registry.get(client.presentations.connectionPhaseAtom(environmentId)) === "connected",
+      canOperate: client.hasScope(environmentId, AuthOrchestrationOperateScope),
     },
-    { reportFailure: false },
-  );
-}
+  ) => {
+    const thread = registry.get(client.shells.threadShellAtom(scopeThreadRef(environmentId, id)));
+    if (thread === null) return null;
+    const { projectId } = thread;
+    const project = registry.get(client.projects.projectAtom({ environmentId, projectId }));
+    const config = registry.get(client.server.configValueAtom(environmentId));
+    return readThreadSkills(thread, project?.workspaceRoot, config, environment);
+  };
 
-/**
- * Sends a skill to a thread that need not be open, and leaves its unsent draft alone. A folder
- * without a known skill list is scanned first. Null when the thread has no such skill: the name
- * never goes out as plain text.
- */
-export async function sendSkillToThread(
-  input: ThreadSkillInput & {
-    readonly known: ReadonlyArray<ServerProviderSkill> | null;
-    readonly name: string;
-    readonly messageId: MessageId;
-    readonly followUpBehavior: ActiveTurnComposerAction;
-  },
-): Promise<AtomCommandResult<unknown, unknown> | null> {
-  const { thread, name } = input;
-  let { known } = input;
-  if (known === null) {
-    const scan = await scanThreadSkills(input);
-    if (scan._tag === "Failure") return scan;
-    const { instanceId } = thread.modelSelection;
-    const provider = scan.value.providers.find((entry) => entry.instanceId === instanceId);
-    known = knownThreadSkills(provider, input.cwd);
-  }
-  if (known?.some((skill) => skill.name === name) !== true) return null;
-  const queues = input.followUpBehavior === "queue" && !threadRuntimeCanArchive(thread.runtime);
-  return runAtomCommand(
-    input.registry,
-    input.startTurn,
-    {
-      environmentId: thread.environmentId,
-      input: {
-        threadId: thread.id,
-        message: { messageId: input.messageId, role: "user", text: `$${name}`, attachments: [] },
-        runtimeMode: thread.runtimeMode,
-        interactionMode: thread.interactionMode,
-        // Only the server knows whether a thread that is not open can steer. "auto" queues where
-        // it cannot; "steer" would interrupt that turn (auto-delivery.fork.story.ts).
-        dispatchMode: queues ? "queue" : "auto",
+  /** Asks the server for the skills of the thread's folder. The server config then holds them. */
+  const scan = ({ thread, cwd }: ReturnType<typeof readThreadSkills>) =>
+    runAtomCommand(
+      registry,
+      client.server.refreshProviders,
+      {
+        environmentId: thread.environmentId,
+        input: { instanceId: thread.modelSelection.instanceId, ...(cwd && { cwd }) },
       },
-    },
-    { reportFailure: false },
-  );
+      { reportFailure: false },
+    );
+
+  /**
+   * Sends a skill to a thread that need not be open, and leaves its unsent draft alone. The thread
+   * is read again after a scan of its folder, because an approval can arrive meanwhile. A name
+   * that the thread does not have never goes out as plain text.
+   */
+  const send = async (
+    target: Parameters<typeof read>[0],
+    name: string,
+  ): Promise<SkillSendResult> => {
+    let state = read(target);
+    let known = state?.known;
+    if (state?.block === null && known?.fresh !== true) {
+      const scanned = await scan(state);
+      if (scanned._tag === "Failure") return scanned;
+      state = read(target);
+      const instanceId = state?.thread.modelSelection.instanceId;
+      const provider = scanned.value.providers.find((entry) => entry.instanceId === instanceId);
+      known = folderSkills(provider, state?.cwd ?? null);
+    }
+    if (state?.block) return { _tag: "Refused", reason: state.block };
+    if (state === null || !known?.skills.some((skill) => skill.name === name))
+      return { _tag: "Refused", reason: msg`This thread has no skill ${{ name }}` };
+    const { id: threadId, runtime, runtimeMode, interactionMode } = state.thread;
+    const messageId = client.newMessageId();
+    return runAtomCommand(
+      registry,
+      client.threads.startTurn,
+      {
+        environmentId: target.environmentId,
+        input: {
+          threadId,
+          message: { messageId, role: "user", text: `$${name}`, attachments: [] },
+          runtimeMode,
+          interactionMode,
+          dispatchMode: skillDispatchMode(
+            client.followUpBehavior(),
+            !threadRuntimeCanArchive(runtime),
+          ),
+        },
+      },
+      { reportFailure: false },
+    );
+  };
+
+  return { read, scan, send };
 }
 
 /** The message after a skill went to one thread. It names the skill without the `$` that calls it. */
 export function skillSendNotice(
-  result: Awaited<ReturnType<typeof sendSkillToThread>>,
+  result: SkillSendResult,
   name: string,
   title: string,
 ): string | Msg {
-  if (result === null) return msg`This thread has no skill ${{ name }}`;
+  if (result._tag === "Refused") return result.reason;
   return result._tag === "Success"
     ? msg`Sent ${{ name }} to “${{ title }}”`
     : msg`Could not send ${{ name }}`;

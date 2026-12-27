@@ -1,4 +1,8 @@
-import { pinnedSkillPrompt, resolvePinnedSkills } from "@t3tools/client-runtime/fork/pinnedSkills";
+import {
+  canMentionSkill,
+  pinnedSkillPrompt,
+  resolvePinnedSkills,
+} from "@t3tools/client-runtime/fork/pinnedSkills";
 import { resolveProviderSkillsForCwd } from "@t3tools/client-runtime/providerSkills";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { commandForSkill } from "@t3tools/contracts/forkKeybindings";
@@ -27,34 +31,70 @@ export function usePinnedSkillControls(props: {
   readonly providerInstanceEntries: ReadonlyArray<ProviderInstanceEntry>;
   readonly composerControlsCollapsed: boolean;
   readonly onPromptEdit: (edit: (prompt: string) => string) => void;
-  readonly onSubmitCommand: ForkComposerHandle["submitCommand"];
+  /** Null while the composer takes no skill, which shows no buttons. */
+  readonly onSubmitCommand: ForkComposerHandle["submitCommand"] | null;
 }) {
-  const { environmentId } = props;
+  const { environmentId, onSubmitCommand } = props;
+  const gt = useGT();
+  const size: ComposerControlSize = props.composerControlsCollapsed ? "xs" : "sm";
   const { pins, canPin } = usePinnedSkills(environmentId);
   const provider = props.providerInstanceEntries.find(
     (entry) => entry.instanceId === props.selectedInstanceId,
   )?.snapshot;
   const skills =
-    provider === undefined || pins.length === 0
+    provider === undefined || onSubmitCommand === null
       ? []
       : resolvePinnedSkills(pins, resolveProviderSkillsForCwd(provider, props.workspaceCwd));
-  const run = (skill: ServerProviderSkill) => {
+  const run = (skill: ServerProviderSkill) => onSubmitCommand?.(commandForSkill(skill.name));
+  const button = (skill: ServerProviderSkill) => {
     const command = commandForSkill(skill.name);
-    if (command !== null) props.onSubmitCommand(command);
+    const label = formatProviderSkillDisplayName(skill);
+    return (
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <ComposerControl
+              size={size}
+              data-pinned-skill={skill.name}
+              aria-label={gt`Send skill ${{ name: label }}`}
+              onClick={() => run(skill)}
+              onContextMenu={(event) =>
+                showObjectMenu(event, [
+                  {
+                    label: gt`Keybindings…`,
+                    icon: "keyboard",
+                    run: () => openKeybindingsFor(command),
+                  },
+                  {
+                    label: gt`Insert without sending`,
+                    icon: "pencil",
+                    run: () =>
+                      props.onPromptEdit((text) => `${pinnedSkillPrompt(skill.name, text)} `),
+                  },
+                  canPin
+                    ? {
+                        label: gt({ context: "verb, removes the button of a skill" })`Unpin`,
+                        icon: "pin-off",
+                        run: () => void togglePinnedSkill(environmentId, skill.name),
+                      }
+                    : null,
+                ])
+              }
+            />
+          }
+        >
+          <ComposerControlIcon icon={BoxIcon} size={size} />
+          <span className="max-w-40 truncate">{label}</span>
+          <ShortcutHint command={command} />
+        </TooltipTrigger>
+        <TooltipPopup side="top">
+          {skill.shortDescription ?? skill.description ?? label}
+        </TooltipPopup>
+      </Tooltip>
+    );
   };
   return {
-    blocks: skills.map((skill) => ({
-      id: `skill:${skill.name}`,
-      content: (
-        <PinnedSkillButton
-          skill={skill}
-          size={props.composerControlsCollapsed ? "xs" : "sm"}
-          onRun={() => run(skill)}
-          onInsert={() => props.onPromptEdit((text) => `${pinnedSkillPrompt(skill.name, text)} `)}
-          onUnpin={canPin ? () => void togglePinnedSkill(environmentId, skill.name) : null}
-        />
-      ),
-    })),
+    blocks: skills.map((skill) => ({ id: `skill:${skill.name}`, content: button(skill) })),
     overflowItems: (hiddenCount: number) =>
       skills
         .slice(skills.length - hiddenCount)
@@ -64,58 +104,11 @@ export function usePinnedSkillControls(props: {
   };
 }
 
-function PinnedSkillButton(props: {
-  readonly skill: ServerProviderSkill;
-  readonly size: ComposerControlSize;
-  readonly onRun: () => void;
-  readonly onInsert: () => void;
-  readonly onUnpin: (() => void) | null;
-}) {
-  const { skill } = props;
-  const gt = useGT();
-  const command = commandForSkill(skill.name);
-  const label = formatProviderSkillDisplayName(skill);
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <ComposerControl
-            size={props.size}
-            data-pinned-skill={skill.name}
-            aria-label={gt`Send skill ${{ name: label }}`}
-            onClick={props.onRun}
-            onContextMenu={(event) =>
-              showObjectMenu(event, [
-                command && {
-                  label: gt`Keybindings…`,
-                  icon: "keyboard",
-                  run: () => openKeybindingsFor(command),
-                },
-                { label: gt`Insert without sending`, icon: "pencil", run: props.onInsert },
-                props.onUnpin && {
-                  label: gt({ context: "verb, removes the button of a skill" })`Unpin`,
-                  icon: "pin-off",
-                  run: props.onUnpin,
-                },
-              ])
-            }
-          />
-        }
-      >
-        <ComposerControlIcon icon={BoxIcon} size={props.size} />
-        <span className="max-w-40 truncate">{label}</span>
-        <ShortcutHint command={command} />
-      </TooltipTrigger>
-      <TooltipPopup side="top">{skill.shortDescription ?? skill.description ?? label}</TooltipPopup>
-    </Tooltip>
-  );
-}
-
 function PinnedSkillMenuItem(props: {
   readonly skill: ServerProviderSkill;
   readonly onRun: () => void;
 }) {
-  const shortcut = useMenuItemShortcut(commandForSkill(props.skill.name) ?? undefined);
+  const shortcut = useMenuItemShortcut(commandForSkill(props.skill.name));
   return (
     <MenuItem onClick={props.onRun} {...shortcut.props}>
       <BoxIcon />
@@ -134,7 +127,7 @@ export function PinSkillAction(props: {
   const gt = useGT();
   const { pins, canPin } = usePinnedSkills(props.environmentId);
   const pinned = pins.includes(props.name);
-  if (!canPin) return null;
+  if (!canPin || !canMentionSkill(props.name)) return null;
   return (
     <span
       className={

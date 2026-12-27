@@ -1,6 +1,6 @@
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ContextMenuItem } from "@t3tools/contracts/ipc";
+import type { ContextMenuItem, LocalApi } from "@t3tools/contracts/ipc";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -47,7 +47,10 @@ vi.mock("./useForkTerminalThreadState", () => ({
   }),
 }));
 vi.mock("../components/sidebar/threadSkillMenu", () => ({
-  withPinnedSkills: (api: unknown) => api,
+  showThreadMenu: (
+    target: { api: LocalApi },
+    ...menu: Parameters<LocalApi["contextMenu"]["show"]>
+  ) => target.api.contextMenu.show(...menu),
 }));
 vi.mock("../components/ThreadGroupDialog", () => ({
   joinableGroups: () => [],

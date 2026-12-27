@@ -17,6 +17,7 @@ import {
 import { atomCommandFailureMessage, executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
 import {
   type ActiveTurnComposerAction,
+  type ComposerDispatchMode,
   composerRunsDraftLocally,
   FORK_UNAVAILABLE,
 } from "@t3tools/client-runtime/state/composer-dispatch";
@@ -188,8 +189,7 @@ import {
 } from "./AssistantCitationSheet.tsx";
 import { CompactBeforeSendControl, useCompactBeforeSend } from "./CompactBeforeSend.tsx";
 import { composerChips } from "./composerChips.ts";
-import { pinnedSkillPrompt } from "@t3tools/client-runtime/fork/pinnedSkills";
-import { PinnedSkillRow } from "./forkPinnedSkills.tsx";
+import { PinnedSkillRow, pinnedSkillPrompt } from "./forkPinnedSkills.tsx";
 import { nextComposerTextSize } from "./composerTextSize.logic.ts";
 import {
   ComposerCommandMenu,
@@ -1232,7 +1232,7 @@ export const Composer = memo(function Composer(props: {
 
   // Attachments upload with their progress in the strip, then leave the draft with the text.
   const performSend = async (
-    followUp: ActiveTurnComposerAction | undefined,
+    followUp: ComposerDispatchMode | undefined,
     sending: typeof attachments,
     typed: string,
     text: string,
@@ -1499,9 +1499,8 @@ export const Composer = memo(function Composer(props: {
     }
     settle(failure, failure !== null ? reviewComments.restore : undefined);
   };
-  const canSendSkill = sendOpen && !dictating;
-  // Fork: a pinned skill goes before the draft, which then takes this normal path.
-  const send = async (followUp?: ActiveTurnComposerAction, skill?: string) => {
+  const canSendSkill = sendOpen && !dictating && !redirectsApproval;
+  const send = async (followUp?: ComposerDispatchMode, skill?: string) => {
     if (!(skill === undefined ? canSend : canSendSkill)) return;
     if (sendInFlightRef.current || !attachmentsCurrent()) return;
     if (skill !== undefined) replaceDraft(pinnedSkillPrompt(skill, draftRef.current));
@@ -1934,9 +1933,10 @@ export const Composer = memo(function Composer(props: {
       {queuedEdit !== null || redirectsApproval || props.run?.userInput ? null : (
         <PinnedSkillRow
           environmentId={environmentId}
-          labels={skillLabels}
+          provider={local.provider}
+          cwd={cwd}
           enabled={canSendSkill}
-          onSend={(name) => void send(undefined, name)}
+          onSend={(name, mode) => void send(controls?.busy ? mode : undefined, name)}
         />
       )}
       {props.accessory}

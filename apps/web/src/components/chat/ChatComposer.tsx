@@ -3249,16 +3249,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const submitCommandStable = useStableCallback((command: KeybindingCommand, key?: KeyboardEvent) =>
     submitComposerCommand({
       command,
-      isDraftThread: routeKind === "draft",
-      phase,
-      canSteer,
+      composer: props,
       followUpBehavior,
       sharesSendNow: () => key !== undefined && readSendAndNextChord(key).sendsQueuedMessage,
-      getShortcutContext,
       submit: submitComposer,
       skills: selectedProviderSkills,
       editPrompt: editPromptFromTraits,
-      skillHolds: [voiceInputActive, isSendBusy, isComposerApprovalState, activePendingProgress],
+      voiceInputActive,
+      isEditingQueuedMessage,
+      asksUser: isComposerApprovalState || activePendingProgress !== null,
       sendDisabledReason: primaryActionSendDisabledReason,
     }),
   );
@@ -3577,7 +3576,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         onModelPickerOpenChange={setIsComposerModelPickerOpen}
         modelPickerIconClassName={composerProviderState.modelPickerIconClassName}
         getModelDisabledReason={getModelDisabledReason}
-        onSubmitCommand={submitCommandStable}
+        onSubmitCommand={isEditingQueuedMessage ? null : submitCommandStable}
       />
     </RuntimeModeLimitsTargetContext>
   );

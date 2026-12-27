@@ -5,11 +5,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { MenuAction } from "@react-native-menu/menu";
 import {
-  readThreadSkills,
+  createThreadSkills,
+  pinnedSkillPrompt,
   resolvePinnedSkills,
-  sendSkillToThread,
+  skillDispatchMode,
   skillSendNotice,
-  threadSkillBlock,
 } from "@t3tools/client-runtime/fork/pinnedSkills";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
@@ -30,40 +30,36 @@ import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentPresentations } from "../../state/presentation";
 import { environmentProjects } from "../../state/projects";
 import { environmentServerConfigsAtom, serverEnvironment } from "../../state/server";
-import { useEnvironmentScope } from "../../state/session";
-import { threadEnvironment } from "../../state/threads";
+import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
+import { environmentThreadShells, threadEnvironment } from "../../state/threads";
+import { getComposerDraftSnapshot } from "../../state/use-composer-drafts";
 import { useThreadTabMenu } from "./forkThreadTabMenu";
 
 const SKILL_PREFIX = "fork-skill:";
 const NO_PINS: ReadonlyArray<string> = [];
 
-function readSkills(
-  thread: EnvironmentThreadShell,
-  config = appAtomRegistry.get(environmentServerConfigsAtom).get(thread.environmentId),
-) {
-  const { environmentId, projectId } = thread;
-  const project = appAtomRegistry.get(
-    environmentProjects.projectAtom({ environmentId, projectId }),
-  );
-  return readThreadSkills(thread, project?.workspaceRoot, config);
+function readFollowUpBehavior() {
+  const preferences = appAtomRegistry.get(mobilePreferencesAtom);
+  const chosen = AsyncResult.isSuccess(preferences) && preferences.value.followUpBehavior;
+  return chosen || DEFAULT_FOLLOW_UP_BEHAVIOR;
 }
 
+const threadSkills = createThreadSkills({
+  registry: appAtomRegistry,
+  server: serverEnvironment,
+  threads: threadEnvironment,
+  shells: environmentThreadShells,
+  projects: environmentProjects,
+  presentations: environmentPresentations,
+  hasScope: readEnvironmentScope,
+  followUpBehavior: readFollowUpBehavior,
+  newMessageId: () => MessageId.make(uuidv4()),
+});
+
 async function sendSkill(thread: EnvironmentThreadShell, name: string, m: M): Promise<void> {
-  const preferences = appAtomRegistry.get(mobilePreferencesAtom);
-  const result = await sendSkillToThread({
-    registry: appAtomRegistry,
-    refreshProviders: serverEnvironment.refreshProviders,
-    startTurn: threadEnvironment.startTurn,
-    thread,
-    ...readSkills(thread),
-    name,
-    messageId: MessageId.make(uuidv4()),
-    followUpBehavior:
-      (AsyncResult.isSuccess(preferences) ? preferences.value.followUpBehavior : undefined) ??
-      DEFAULT_FOLLOW_UP_BEHAVIOR,
-  });
+  const result = await threadSkills.send(thread, name);
   const notice = m(skillSendNotice(result, name, thread.title));
-  if (result?._tag === "Success" && Platform.OS === "android")
+  if (result._tag === "Success" && Platform.OS === "android")
     ToastAndroid.show(notice, ToastAndroid.SHORT);
   else Dialog.alert(notice);
 }
@@ -83,8 +79,8 @@ export function useForkThreadMenu(thread: EnvironmentThreadShell) {
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const skills = useMemo<MenuAction[]>(() => {
     if (config === null) return [];
-    const block = threadSkillBlock(thread, { connected, canOperate });
-    return readSkills(thread, config).pins.map(({ name, label }) => ({
+    const { block = null, pins = [] } = threadSkills.read(thread, { connected, canOperate }) ?? {};
+    return pins.map(({ name, label }) => ({
       id: `${SKILL_PREFIX}${name}`,
       title: label,
       image: "cube",
@@ -102,12 +98,16 @@ export function useForkThreadMenu(thread: EnvironmentThreadShell) {
   return { items, skills, handle };
 }
 
+/** The stored draft of a composer with a skill before its text. */
+export const draftWithSkill = (draftKey: string, name: string) =>
+  pinnedSkillPrompt(name, getComposerDraftSnapshot(draftKey).text);
+
 /** The pinned skills of the composer's provider, as one row that scrolls sideways. */
 export function PinnedSkillRow(props: {
   readonly environmentId: EnvironmentId;
   readonly skills: ReadonlyArray<ServerProviderSkill>;
   readonly disabled: boolean;
-  readonly onSend: (name: string) => void;
+  readonly onSend: (name: string, mode: ReturnType<typeof skillDispatchMode>) => void;
 }) {
   const gt = useGT();
   const pins = useAtomValue(
@@ -116,22 +116,21 @@ export function PinnedSkillRow(props: {
   );
   const pinned = resolvePinnedSkills(pins, props.skills);
   if (pinned.length === 0) return null;
+  const send = (name: string) =>
+    props.onSend(name, skillDispatchMode(readFollowUpBehavior(), true));
   return (
     <ComposerToolbarScroller>
-      {pinned.map((skill) => {
-        const label = formatProviderSkillDisplayName(skill);
-        return (
-          <ComposerInlineControl
-            key={skill.name}
-            icon="cube"
-            label={label}
-            accessibilityLabel={gt`Send skill ${{ name: label }}`}
-            showChevron={false}
-            disabled={props.disabled}
-            onPress={() => props.onSend(skill.name)}
-          />
-        );
-      })}
+      {pinned.map((skill) => (
+        <ComposerInlineControl
+          key={skill.name}
+          icon="cube"
+          label={formatProviderSkillDisplayName(skill)}
+          accessibilityLabel={gt`Send skill ${{ name: formatProviderSkillDisplayName(skill) }}`}
+          showChevron={false}
+          disabled={props.disabled}
+          onPress={() => send(skill.name)}
+        />
+      ))}
     </ComposerToolbarScroller>
   );
 }

@@ -1,5 +1,10 @@
 import type { ContextMenuItem } from "@t3tools/contracts/ipc";
 
+/** Fork: an item whose own menu (right-click or Shift+F10) has one more entry. */
+export type ForkContextMenuItem = ContextMenuItem & {
+  readonly itemAction?: () => { label: string; icon: string; run: () => void } | null;
+};
+
 /**
  * Fork: the open request of the app's own context menu, drawn by `ForkContextMenuHost`.
  * Upstream https://github.com/pingdotgg/t3code/pull/18103 adds a desktop toggle to the web

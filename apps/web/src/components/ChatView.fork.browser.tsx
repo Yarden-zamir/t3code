@@ -38,6 +38,7 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { readThreadShell } from "~/state/entities";
 import { environmentThreadDetails } from "~/state/threads";
 import {
+  CODEX_PROVIDER,
   ENVIRONMENT_ID,
   answerRpc,
   dispatchedCommands,
@@ -47,6 +48,7 @@ import {
   pushThreadEvent,
   threadWithHistory,
 } from "../../test/fakeEnvironment";
+import { openApp } from "../../test/openApp";
 import { act, render } from "../../test/render";
 import "./PinnedSkills.fork.browser";
 
@@ -813,4 +815,80 @@ it("Enter stays in a thread while a subagent's approval waits above its composer
   expect(readThreadShell(refOf(warm.id))?.hasPendingApprovals).toBe(true);
   await expectGoesOn();
   expect(dispatchedCommands().map(({ type }) => type)).not.toContain("message.dispatch");
+});
+
+const PINNED_SKILL = {
+  keybindings: mergeWithDefaultKeybindings(
+    compileResolvedKeybindingsConfig([{ key: "ctrl+u", command: "skill.release-notes.run" }]),
+  ),
+  providers: [
+    {
+      ...CODEX_PROVIDER,
+      skills: [{ name: "release-notes", path: "/skills/release-notes/SKILL.md", enabled: true }],
+    },
+  ],
+  settings: { pinnedSkills: ["release-notes"] },
+};
+const dispatched = () =>
+  dispatchedCommands().flatMap((command) => (command.type === "message.dispatch" ? [command] : []));
+
+it("a pinned skill lets the server decide how it joins a running turn", async () => {
+  const thread = working("skill-running", false);
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true, ...PINNED_SKILL });
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
+  await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
+  await act(() =>
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+      followUpBehavior: "steer",
+    }),
+  );
+  await userEvent.click(page.getByTestId("composer-editor"));
+  await userEvent.keyboard("{Control>}u{/Control}");
+  await vi.waitFor(() => expect(dispatched()).toHaveLength(1));
+  expect(dispatched()[0]).toMatchObject({ text: "$release-notes", deliveryIntent: "auto" });
+});
+
+it("a pinned skill has no button and no key while a queued message is edited", async () => {
+  const thread = working("skill-editing", true);
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true, ...PINNED_SKILL });
+  // Without the styles nothing fits, and the button goes into the overflow menu.
+  await using stack = new AsyncDisposableStack();
+  const style = document.head.appendChild(document.createElement("style"));
+  style.textContent = appCss;
+  stack.defer(() => style.remove());
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
+  const button = page.getByRole("button", { name: "Send skill release-notes" });
+  await expect.element(button).toBeVisible();
+  await page.getByLabelText("Edit queued message").click();
+  await userEvent.click(page.getByTestId("composer-editor"));
+  await userEvent.keyboard("{Control>}u{/Control}");
+  await expect.element(page.getByText("This message cannot be sent now.")).toBeVisible();
+  expect(button.elements()).toEqual([]);
+  expect(dispatched()).toEqual([]);
+});
+
+it("a skill from an open thread menu is not sent once the thread waits for an approval", async () => {
+  const shown = threadWithHistory("skill-shown", 1);
+  const asks = threadWithHistory("skill-asks", 1);
+  using _environment = installFakeEnvironment([shown, asks], {
+    acceptCommands: true,
+    ...PINNED_SKILL,
+  });
+  await page.viewport(1400, 900);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${shown.id}`);
+  const ref = scopeThreadRef(ENVIRONMENT_ID, asks.id);
+  const row = `[data-sidebar-row="${scopedThreadKey(ref)}"]`;
+  await vi.waitFor(() => expect(document.querySelector(row)).not.toBeNull());
+  await userEvent.click(document.querySelector(row)!, { button: "right" });
+  const entry = page.getByRole("menuitem", { name: /^release-notes/ });
+  await expect.element(entry).toBeVisible();
+  listApproval(asks.id, true);
+  await vi.waitFor(() => expect(readThreadShell(ref)?.hasPendingApprovals).toBe(true));
+  await entry.click();
+  await expect.element(page.getByText("Waiting for your answer")).toBeVisible();
+  expect(dispatched()).toEqual([]);
 });

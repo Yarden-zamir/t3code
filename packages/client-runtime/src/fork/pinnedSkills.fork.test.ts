@@ -1,14 +1,16 @@
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { commandForSkill, skillNameFromCommand } from "@t3tools/contracts/forkKeybindings";
 import type { ServerProvider, ServerProviderSkill } from "@t3tools/contracts/server";
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { EnvironmentThreadShell } from "../state/models.ts";
 import {
-  knownThreadSkills,
+  canMentionSkill,
+  folderSkills,
   pinnedSkillPrompt,
+  readThreadSkills,
   resolvePinnedSkills,
-  threadSkillBlock,
+  skillDispatchMode,
 } from "./pinnedSkills.ts";
 
 const skill = (name: string, extra: Partial<ServerProviderSkill> = {}): ServerProviderSkill => ({
@@ -16,6 +18,10 @@ const skill = (name: string, extra: Partial<ServerProviderSkill> = {}): ServerPr
   path: `/skills/${name}`,
   enabled: true,
   ...extra,
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("pinned skills", () => {
@@ -40,47 +46,70 @@ describe("pinned skills", () => {
     expect(pinnedSkillPrompt("review", text)).toBe(prompt);
   });
 
-  it("round-trips long and plugin names through a key command, and refuses the rest", () => {
+  it("gives every name that a mention can hold a key command, and refuses the rest", () => {
     const long = "a-skill-with-a-name-far-longer-than-a-script-id-may-be-in-a-keybinding-file";
-    for (const name of [long, "tools:review", "Mixed_Case"])
-      expect(skillNameFromCommand(commandForSkill(name) ?? "")).toBe(name);
-    expect(commandForSkill("two words")).toBeNull();
-    expect(commandForSkill("a".repeat(129))).toBeNull();
+    for (const name of [long, "a".repeat(200), "tools:review", "Mixed_Case", "3d-model"]) {
+      expect(canMentionSkill(name)).toBe(true);
+      expect(skillNameFromCommand(commandForSkill(name))).toBe(name);
+    }
+    for (const name of ["two words", "20k", "2024", "a,b", "a:", "_a", "é"])
+      expect(canMentionSkill(name)).toBe(false);
     expect(skillNameFromCommand("script.review.run")).toBeNull();
   });
 
-  it("calls a folder unknown only while its provider has no list for it", () => {
+  it("leaves it to the server whether a skill joins the turn, unless the person queues", () => {
+    expect(skillDispatchMode("steer", true)).toBe("auto");
+    expect(skillDispatchMode("restart", true)).toBe("auto");
+    expect(skillDispatchMode("queue", true)).toBe("queue");
+    expect(skillDispatchMode("queue", false)).toBe("auto");
+  });
+
+  it("takes the machine's list only from a provider without folder lists", () => {
+    const now = "2026-02-01T00:00:00.000Z";
+    vi.useFakeTimers({ now: Date.parse(now) });
+    const folder = { cwd: "/read", checkedAt: now, slashCommands: [], skills: [skill("a")] };
+    const old = { ...folder, cwd: "/old", checkedAt: "2026-01-01T00:00:00.000Z" };
+    const pending = { ...folder, cwd: "/pending", slashCommandsPending: true };
     const provider = {
       instanceId: ProviderInstanceId.make("demo"),
-      skills: [],
-      workspaceSnapshots: [{ cwd: "/scanned", skills: [skill("a")] }],
+      catalogDigest: "digest",
+      skills: [skill("machine")],
+      workspaceSnapshots: [folder, old, pending],
     } as unknown as ServerProvider;
-    expect(knownThreadSkills(provider, "/scanned")?.map((entry) => entry.name)).toEqual(["a"]);
-    expect(knownThreadSkills(provider, "/other")).toBeNull();
-    expect(knownThreadSkills({ ...provider, skills: [skill("b")] }, "/other")).toHaveLength(1);
+    const read = (cwd: string, from = provider) => {
+      const known = folderSkills(from, cwd);
+      return known && [known.skills.map((entry) => entry.name).join(), known.fresh];
+    };
+    expect(read("/read")).toEqual(["a", true]);
+    expect(read("/old")).toEqual(["a", false]);
+    expect(read("/pending")).toEqual(["a", false]);
+    expect(read("/unread")).toBeNull();
+    const { catalogDigest: _, ...global } = provider;
+    expect(read("/unread", global)).toEqual(["machine", true]);
   });
 
   it("names why a thread takes no skill", () => {
     const thread = {
       archivedAt: null,
+      worktreePath: null,
+      modelSelection: { instanceId: "demo", model: "demo" },
       providerInstanceId: ProviderInstanceId.make("demo"),
       hasPendingApprovals: false,
       hasPendingUserInput: false,
       pendingSubagentRequest: null,
-    } as Partial<EnvironmentThreadShell> as EnvironmentThreadShell;
+    } as unknown as EnvironmentThreadShell;
     const up = { connected: true, canOperate: true };
-    expect(threadSkillBlock(thread, up)).toBeNull();
+    const block = (changes: Partial<EnvironmentThreadShell>, environment = up) =>
+      readThreadSkills({ ...thread, ...changes }, undefined, null, environment).block;
+    expect(block({})).toBeNull();
     expect(
       [
-        threadSkillBlock(thread, { ...up, connected: false }),
-        threadSkillBlock(thread, { ...up, canOperate: false }),
-        threadSkillBlock({ ...thread, archivedAt: "2026-01-01T00:00:00.000Z" }, up),
-        threadSkillBlock(
-          { ...thread, providerInstanceId: ProviderInstanceId.make("terminal") },
-          up,
-        ),
-        threadSkillBlock({ ...thread, hasPendingApprovals: true }, up),
-        threadSkillBlock({ ...thread, hasPendingUserInput: true }, up),
+        block({}, { ...up, connected: false }),
+        block({}, { ...up, canOperate: false }),
+        block({ archivedAt: "2026-01-01T00:00:00.000Z" }),
+        block({ providerInstanceId: ProviderInstanceId.make("terminal") }),
+        block({ hasPendingApprovals: true }),
+        block({ hasPendingUserInput: true }),
       ].every((reason) => reason !== null),
     ).toBe(true);
   });

@@ -226,6 +226,10 @@ it("a skill key in a side chat sends to the side chat, not to its parent", async
   );
   const pane = page.getByTestId("side-thread-pane");
   await expect.element(pane.getByText(`Answer 0 for ${side.id}.`)).toBeVisible();
+  // While the person types anywhere else, the key does nothing.
+  await userEvent.click(page.getByRole("combobox", { name: "Search threads" }));
+  await userEvent.keyboard("{Control>}u{/Control}");
+  expect(messages()).toEqual([]);
   await userEvent.click(pane.getByTestId("composer-editor"));
   await userEvent.keyboard("{Control>}u{/Control}");
   await vi.waitFor(() => expect(messages()).toHaveLength(1));
@@ -239,7 +243,13 @@ it("a skill key in a side chat sends to the side chat, not to its parent", async
 });
 
 it("the skills of a thread menu load, pin by keyboard, and say why they are off", async () => {
-  const unscanned = { ...CLAUDE_PROVIDER, slashCommands: [], skills: [] };
+  // The digest marks a provider that reads folders, so its machine list says nothing of one.
+  const unscanned = {
+    ...CLAUDE_PROVIDER,
+    slashCommands: [],
+    skills: [skill("machine-only")],
+    catalogDigest: "digest",
+  };
   const thread = threadWithHistory("skill-scan", 1, {
     instanceId: ProviderInstanceId.make(unscanned.instanceId),
     model: "claude-opus-4-6",

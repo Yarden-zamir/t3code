@@ -6,20 +6,13 @@ import * as Schema from "effect/Schema";
  */
 export const SKILL_RUN_COMMAND_PATTERN = Schema.TemplateLiteral([
   Schema.Literal("skill."),
-  Schema.NonEmptyString.check(
-    Schema.isMaxLength(128),
-    Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_-]*(?::[a-zA-Z0-9_-]+)*$/),
-  ),
+  Schema.NonEmptyString.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_-]*(?::[a-zA-Z0-9_-]+)*$/)),
   Schema.Literal(".run"),
 ]);
 export type SkillRunCommand = typeof SKILL_RUN_COMMAND_PATTERN.Type;
 const isSkillRunCommand = Schema.is(SKILL_RUN_COMMAND_PATTERN);
 
-/** Null for a name that no `$` mention can hold; such a skill has a button but no key. */
-export function commandForSkill(name: string): SkillRunCommand | null {
-  const command = `skill.${name}.run`;
-  return isSkillRunCommand(command) ? command : null;
-}
+export const commandForSkill = (name: string): SkillRunCommand => `skill.${name}.run`;
 
 export function skillNameFromCommand(command: string): string | null {
   // Shortcut matching calls this on keystrokes, and the schema check is slow.
