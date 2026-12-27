@@ -14,7 +14,8 @@ import {
 } from "./chat/runtimeModeConfig";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+import { resolveNewThreadModelSelection } from "@t3tools/client-runtime/fork/accountPicker";
+import { groupStart } from "@t3tools/shared/forkAccounts";
 import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
 import { ScrollToEndButton, WorkspaceFileDropOverlay } from "./chat/TimelineOverlays";
 import { usePasteToFocusComposer } from "./chat/usePasteToFocusComposer";
@@ -890,8 +891,7 @@ export default function ChatView(props: ChatViewProps) {
     ? (popoutCitation?.activation ?? "")
     : (routeCitationKey ?? routeCitationHref ?? "");
   const citationRequest =
-    // Fork: Back and Forward return to where the user left the entry, not to its citation.
-    // A pop-out has no history of its own.
+    // Fork: Back and Forward return to where the user left the entry. A pop-out has no history.
     (
       (poppedOut || !forkHistoryRevisit) &&
       locationCitation &&
@@ -1105,7 +1105,9 @@ export default function ChatView(props: ChatViewProps) {
       draftResolvedDefaultSelection.instanceId,
       settings.fallbackModelSelection.instanceId,
     ]) {
-      const provider = draftProviders.find((entry) => entry.instanceId === instanceId);
+      const { projectId } = draftThread;
+      const start = groupStart({ settings, providers: draftProviders, projectId }, instanceId);
+      const provider = draftProviders.find((entry) => entry.instanceId === start);
       for (const window of provider?.usageLimits?.windows ?? []) {
         if ((window.usedPercent ?? 0) < 100 || !window.resetsAt) continue;
         const resetsAtMs = Date.parse(window.resetsAt);
@@ -1130,7 +1132,7 @@ export default function ChatView(props: ChatViewProps) {
     ? buildLocalDraftThread(
         threadId,
         draftThread,
-        (draftFallback ? draftFallback.selection : draftDefaultModelSelection) ??
+        ((draftFallback || draftDefaultModelSelection) && draftModelResolution?.selection) ??
           NO_PROVIDER_MODEL_SELECTION,
         messages,
       )
@@ -2214,11 +2216,9 @@ export default function ChatView(props: ChatViewProps) {
           providerSubagentModels,
           reportedModelSelection,
         );
-  // Fork: a draft in Terminal mode shows a shell in place of the prompt
-  // (`ForkDraftTerminalComposer`); its shell runs in the workspace that the draft picks.
+  // Fork: a draft in Terminal mode shows a shell, in the workspace that the draft picks.
   const forkTerminalModeAvailable = useTerminalModeAvailable(draftThread?.environmentId ?? null);
-  // Availability only offers the toggle: a draft that is in Terminal mode keeps its shell while a
-  // reconnect briefly reads the grants as missing.
+  // Only the toggle needs this: a Terminal draft keeps its shell while a reconnect reads no grants.
   const forkDraftTerminal =
     draftId !== null && draftThread && forkDraftTerminalShell !== undefined
       ? { draftId, draft: draftThread, shell: forkDraftTerminalShell }
@@ -3071,7 +3071,7 @@ export default function ChatView(props: ChatViewProps) {
     const title =
       originTitle || origin.title?.trim() || (isSource ? gt`Source thread` : gt`Parent thread`);
     const panelHostRef = parentPanel?.hostRef ?? null;
-    // Embedded in its parent's panel, the parent is the view around it.
+    // Embedded, the parent is the view around it.
     const showsOrigin =
       panelHostRef !== null && scopedThreadKey(panelHostRef) === scopedThreadKey(ref);
     // Fork: a side chat of a side chat opens its parent as another tab of the same panel.
@@ -3100,12 +3100,8 @@ export default function ChatView(props: ChatViewProps) {
   })();
   const openOriginStable = useStableCallback(() => originLink?.open?.());
   // Fork: a side chat's origin row says how much of the parent its summary left out.
-  const forkSideChatSummaryOmittedItems =
-    serverProjection === null ? null : forkSummaryOmittedItems(serverProjection);
-  const forkSideChatSummary =
-    forkSideChatSummaryOmittedItems === null
-      ? {}
-      : { summaryOmittedItems: forkSideChatSummaryOmittedItems };
+  const omitted = serverProjection === null ? null : forkSummaryOmittedItems(serverProjection);
+  const forkSideChatSummary = omitted === null ? {} : { summaryOmittedItems: omitted };
   // A fork names its source where it branched off, and a launch in its first message.
   const timelineOriginLink =
     originLink === null || originLink.kind === "fork" || originLink.kind === "launched"
@@ -3348,7 +3344,7 @@ export default function ChatView(props: ChatViewProps) {
                 resetsAt: fallback.resetsAt,
                 timestampFormat,
                 onUseDefault: () =>
-                  onProviderModelSelectStable(defaultSelection.instanceId, defaultSelection.model),
+                  onProviderModelSelectStable(fallback.provider.instanceId, defaultSelection.model),
                 onDismiss: () => setDismissedFallbackWindow(fallbackWindow),
               },
               messages,
@@ -3628,7 +3624,6 @@ export default function ChatView(props: ChatViewProps) {
   const isSideChatThread = activeThread?.lineage.sideChat === true;
   const nestedSideChatsEnabled = serverConfig?.settings.nestedSideChatsEnabled === true;
   const sideChatsOffered =
-    // An embedded side chat opens its own side chats as tabs of its host's panel.
     (!embedded || isSideChatThread) &&
     // A pop-out shows one conversation.
     !poppedOut &&
