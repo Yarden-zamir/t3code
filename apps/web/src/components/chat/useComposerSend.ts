@@ -78,6 +78,7 @@ import {
 import { newMessageId, newThreadId } from "~/lib/utils";
 import { planAdvanceToNextThread } from "../../advanceToNextThread";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
+import { isEmptyDraft, showDraftSendWait } from "./draftSendWait";
 import { openNextUnreadThread } from "./emptyComposerAdvance";
 import { readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
 import { buildThreadRouteParams } from "../../threadRoutes";
@@ -2102,9 +2103,11 @@ export function useComposerSend(input: ComposerSendInput) {
   const onSendWithRouting = async (...args: Parameters<typeof onSend>) => {
     args[0]?.preventDefault();
     toastManager.close(notSentToastId);
+    if (!args[3] && isEmptyDraft(draftId, promptRef.current)) return onSend(...args);
     const workspaceDefault =
       draftId && !sendInFlightRef.current ? readPendingWorkspaceDefault(draftId) : null;
     if (workspaceDefault === null) return sendWithEnvironmentRefresh(...args);
+    showDraftSendWait(draftId, workspaceDefault);
     const { result, draftReady, sameRoute } = await waitBeforeSend(workspaceDefault);
     if (result === "moved") reportDraftChangedBeforeSend();
     if (result === false || result === "moved" || !draftReady) return;

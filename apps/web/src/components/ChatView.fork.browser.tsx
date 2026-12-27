@@ -5,6 +5,7 @@ import {
   EventId,
   MessageId,
   NodeId,
+  ProjectId,
   ProviderSessionId,
   RunId,
   RuntimeRequestId,
@@ -17,6 +18,7 @@ import {
   type OrchestrationV2ThreadShell,
   type OrchestrationV2ThreadStreamItem,
 } from "@t3tools/contracts/orchestrationV2";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import {
   DEFAULT_RESOLVED_KEYBINDINGS,
@@ -31,6 +33,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import { AppRoot } from "~/AppRoot";
 import { useComposerDraftStore } from "~/composerDraftStore";
+import { createNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { getRouter } from "~/router";
@@ -47,6 +50,7 @@ import {
   pushThreadEvent,
   threadWithHistory,
 } from "../../test/fakeEnvironment";
+import { openApp } from "../../test/openApp";
 import { act, render } from "../../test/render";
 
 it("restores Subagents when switching threads and shows each row's hover details", async () => {
@@ -474,6 +478,90 @@ it("Enter bound to send and go to next goes past a thread while the composer is 
   await userEvent.keyboard("later{Enter}");
   await vi.waitFor(() => expect(actions()).toEqual(["message.dispatch"]));
   expect(router.state.location.pathname).toBe(pathOf(busy.id));
+});
+
+it("an empty Enter in a new draft does not hold back the message typed while t3.json loads", async () => {
+  await using stack = new AsyncDisposableStack();
+  const { innerWidth, innerHeight } = window;
+  stack.defer(() => page.viewport(innerWidth, innerHeight));
+  await page.viewport(1400, 900);
+  const thread = threadWithHistory("beside-the-draft", 1);
+  // Projects of their own: another test can have left a read of the shared project's file open.
+  const slow = ProjectId.make("project-slow-file");
+  const stuck = ProjectId.make("project-stuck-file");
+  using _environment = installFakeEnvironment([thread], {
+    extraProjects: [
+      { id: slow, title: "slow" },
+      { id: stuck, title: "stuck" },
+    ],
+  });
+  const file = Promise.withResolvers<void>();
+  using _files = answerRpc(WS_METHODS.projectsReadFile, ({ cwd }: { readonly cwd: string }) =>
+    cwd.includes("stuck")
+      ? Effect.never
+      : Effect.promise(() => file.promise).pipe(
+          Effect.as({
+            relativePath: "t3.json",
+            contents: '{"defaultThreadEnvMode":"worktree"}',
+            byteLength: 35,
+            truncated: false,
+          }),
+        ),
+  );
+  using _layoutCommands = answerRpc(WS_METHODS.workspaceLayoutCommands, () =>
+    Effect.succeed({ commands: [] }),
+  );
+  // A worktree draft reads its base branch before it is sent.
+  using _refs = answerRpc(WS_METHODS.vcsListRefs, () =>
+    Effect.succeed({
+      refs: [],
+      isRepo: true,
+      hasPrimaryRemote: false,
+      nextCursor: null,
+      totalCount: 0,
+    }),
+  );
+  const sent: string[] = [];
+  using _launch = answerRpc(
+    ORCHESTRATION_V2_WS_METHODS.launchThread,
+    (input: {
+      readonly initialMessage?: { readonly text: string };
+      readonly workspaceStrategy: { readonly type: string };
+    }) => {
+      sent.push(`${input.workspaceStrategy.type}: ${input.initialMessage?.text}`);
+      return Effect.never;
+    },
+  );
+  await using app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
+  await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
+  const openDraft = (projectId: ProjectId) =>
+    act(() => createNewThreadHandler(app.router)({ environmentId: ENVIRONMENT_ID, projectId }));
+  const editor = page.getByTestId("composer-editor");
+
+  await openDraft(slow);
+  await userEvent.click(editor);
+  await userEvent.keyboard("{Enter}");
+  await userEvent.keyboard("the real message");
+  await page.getByRole("button", { name: "Submit message" }).click();
+  await expect.element(page.getByRole("button", { name: "Submitting message" })).toBeDisabled();
+  expect(page.getByText("Still sending your previous message.").query()).toBeNull();
+  // Another press does not send it twice.
+  await userEvent.click(editor);
+  await userEvent.keyboard("{Enter}");
+  await expect.element(editor).toHaveTextContent("the real message");
+  expect(sent).toEqual([]);
+  file.resolve();
+  await vi.waitFor(() => expect(sent).toEqual(["worktree: the real message"]));
+
+  // The same empty draft, opened again where no file is needed, does not wait for the first read.
+  const first = await openDraft(stuck);
+  await app.router.navigate({ to: `/${ENVIRONMENT_ID}/${thread.id}` });
+  await act(async () => publishFakeServerConfig({ settings: { defaultThreadEnvMode: "local" } }));
+  expect(await openDraft(stuck)).toEqual(first);
+  await userEvent.click(editor);
+  await userEvent.keyboard("no file needed{Enter}");
+  await vi.waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent[1]).toMatch(/: no file needed$/);
 });
 
 // The app keeps one shell connection for all tests, so this wraps it before the first one opens.

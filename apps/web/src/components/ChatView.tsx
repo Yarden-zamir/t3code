@@ -511,6 +511,7 @@ import {
 } from "./ChatView.logic";
 import { PROJECT_IDLE_COMPACTION_ROW_ID } from "./settings/ProviderSettingsPanel.logic";
 import { approvalShortcutCommands } from "./focusLevels/approvalShortcuts";
+import { useDraftSendWaits } from "./chat/draftSendWait";
 import { focusLevelContext } from "./focusLevels/focusLevels";
 import { useForkMessageLinkRequest } from "./chat/ForkMessageLinkTarget";
 import { useThreadPinnedScripts } from "./PinnedScripts";
@@ -1815,6 +1816,7 @@ export default function ChatView(props: ChatViewProps) {
     activePendingUserInput: activePendingUserInput?.requestId ?? null,
     threadError,
   });
+  const draftSendWaits = useDraftSendWaits(draftId);
   const optimisticCompactionMessage = optimisticUserMessages.at(-1);
   const latestServerUserItem = serverConversationRows.findLast(
     (row) => row.item.type === "user_message",
@@ -2218,10 +2220,7 @@ export default function ChatView(props: ChatViewProps) {
   // Availability only offers the toggle: a draft that is in Terminal mode keeps its shell while a
   // reconnect briefly reads the grants as missing.
   const forkDraftTerminal =
-    draftId !== null &&
-    draftThread !== null &&
-    draftThread !== undefined &&
-    forkDraftTerminalShell !== undefined
+    draftId !== null && draftThread && forkDraftTerminalShell !== undefined
       ? { draftId, draft: draftThread, shell: forkDraftTerminalShell }
       : null;
   const terminalShortcutLabelOptions = {
@@ -4718,6 +4717,7 @@ export default function ChatView(props: ChatViewProps) {
                                   (isSendBusy && !sendQueuesBehindSetup) ||
                                   (setupQueueSendThreadKey !== null &&
                                     setupQueueSendThreadKey === activeThreadKey) ||
+                                  draftSendWaits ||
                                   queuedRunEdit.isSaving ||
                                   isResuming
                                 }

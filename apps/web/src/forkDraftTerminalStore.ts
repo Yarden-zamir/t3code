@@ -103,8 +103,19 @@ export function setDraftTerminalShell(draftId: string, environmentId: string, sh
 }
 
 /** Makes a draft in Terminal mode a terminal thread at once (`ForkDraftTerminalComposer`). */
-export function requestDraftOpensAsThread(draftId: string) {
+function requestDraftOpensAsThread(draftId: string) {
   useForkDraftTerminalStore.getState().requestOpensAsThread(draftId);
+}
+
+/** Sets the mode of a draft that the user opens, new or reused. */
+export function setNewDraftKind(
+  draftId: string,
+  environmentId: string,
+  options: { readonly kind?: string; readonly terminalOpensAsThread?: boolean } | undefined,
+) {
+  const terminal = options?.kind === "terminal";
+  setDraftTerminalMode(draftId, environmentId, terminal);
+  if (terminal && options.terminalOpensAsThread === true) requestDraftOpensAsThread(draftId);
 }
 
 export function useDraftOpensAsThread(draftId: string): boolean {

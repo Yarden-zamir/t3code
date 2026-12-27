@@ -83,6 +83,11 @@ export function readPendingWorkspaceDefault(
   return acceptsWorkspaceDefault(draft, pending) ? pending.settled : null;
 }
 
+/** Fork: a draft opened anew without a project file must not wait for the read of its last opening. */
+export function dropWorkspaceDefault(draftId: DraftId) {
+  pendingDefaults.delete(draftId);
+}
+
 /** A visible draft can use a provisional workspace while its project file loads. */
 export function trackPendingWorkspaceDefault(
   draftId: DraftId,
