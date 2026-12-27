@@ -14,7 +14,6 @@ import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime
 import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
 import { sideChatDescendantIds } from "@t3tools/client-runtime/state/thread-relationships";
 import { forkThreadWokeAt } from "@t3tools/client-runtime/state/fork-terminal-threads";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
@@ -98,22 +97,6 @@ export class ThreadArchiveBlockedError extends Schema.TaggedError<ThreadArchiveB
   get i18nMessage(): MarkedText {
     return [THREAD_ARCHIVE_BLOCK_REASON[this.reason].message];
   }
-}
-
-/**
- * Fork: refuses Archive with its reason in a toast. Every entry point checks this before it asks
- * for confirmation: a key or the command palette picks Archive without a menu that shows it
- * disabled, so they must not do nothing.
- */
-export function refuseBlockedArchive(thread: EnvironmentThreadShell, m: M): boolean {
-  const block = readForkThreadMenuState(thread).archiveBlock;
-  if (block === null) return false;
-  toastManager.add({
-    type: "warning",
-    title: m(msg("Cannot archive this thread now")),
-    description: m(THREAD_ARCHIVE_BLOCK_REASON[block].message),
-  });
-  return true;
 }
 
 export class ThreadSettlementUnsupportedError extends Schema.TaggedError<ThreadSettlementUnsupportedError>()(

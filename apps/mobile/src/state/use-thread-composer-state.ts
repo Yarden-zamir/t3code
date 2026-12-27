@@ -1008,6 +1008,8 @@ export function useThreadComposerState(input: {
         : followUpDispatchMode === null
           ? {}
           : { dispatchMode: followUpDispatchMode }),
+      // Fork: Queue holds in a thread that looks idle too, because another device can start work.
+      ...(followUpOverride === "queue" && { dispatchMode: "queue" as const }),
       ...(freshContext ? { freshContext: true } : {}),
       createdAt: metadata.createdAt,
     });

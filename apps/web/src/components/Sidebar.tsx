@@ -134,7 +134,6 @@ import {
   canTurnThreadIntoProject,
   useMarkThreadVisited,
   useThreadActions,
-  refuseBlockedArchive,
 } from "../hooks/useThreadActions";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useProjectPin } from "../hooks/useProjectGroupUpdate";
@@ -321,15 +320,7 @@ import {
   SidebarSectionHeader,
   SidebarSectionPlaceholder,
 } from "./sidebar/SidebarListMarkers";
-import {
-  showThreadActionMenu,
-  type ThreadActionPreset,
-  useSidebarKeyboard,
-} from "./focusLevels/useSidebarKeyboard";
-import { readForkDeleteNotice, readForkThreadMenuState } from "../hooks/useForkTerminalThreadState";
 import { useSidebarProjectGroupSnapshots } from "../hooks/useSidebarProjectGroups";
-import { ForkNewTerminalThreadButton } from "./sidebar/ForkNewTerminalThreadButton";
-import { isProjectPinShortcut } from "./ProjectPinButton";
 import { registerCommandRunner } from "../shortcuts/commandRunner";
 import * as ForkSidebar from "./sidebar/ForkSidebar";
 import {
@@ -3259,7 +3250,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       );
       const groups = joinableGroups(selectedThreads);
       const clicked = await settlePromise(() =>
-        api.contextMenu.show(
+        ForkSidebar.showThreadMenu(
+          { api, threads: selectedThreads, m: messages, openThread: navigateToThread },
           // Same groups as the single-thread menu: status, edit and organize, remove.
           joinMenuGroups([
             [
@@ -3443,7 +3435,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 },
               )}`,
               gt`This permanently clears conversation history for these threads.`,
-              ...readForkDeleteNotice(selectedThreads),
+              ...ForkSidebar.readForkDeleteNotice(selectedThreads),
             ].join("\n"),
             { variant: "destructive" },
           ),
@@ -3550,7 +3542,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       threadRef: ScopedThreadRef,
       position: { x: number; y: number },
       source: ContextMenuSource,
-      keyPreset?: ThreadActionPreset,
+      keyPreset?: ForkSidebar.ThreadActionPreset,
       fromSearch = false,
     ) => {
       void (async () => {
@@ -3579,8 +3571,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           null;
         const configLoaded = serverConfigs.has(thread.environmentId);
         const isRegeneratingTitle = thread.titleRegeneration != null;
-        const forkMenuState = readForkThreadMenuState(thread);
-        if (keyPreset?.[0] === "archive" && refuseBlockedArchive(thread, messages)) return;
+        const forkMenuState = ForkSidebar.readForkThreadMenuState(thread);
+        if (keyPreset?.[0] === "archive" && ForkSidebar.refuseBlockedArchive(thread, messages))
+          return;
         const isSettled = settledThreadKeysRef.current.has(threadKey);
         const isSnoozed = snoozedThreadKeysRef.current.has(threadKey);
         const isPinned = thread.pinnedAt != null;
@@ -3593,8 +3586,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
         const wasPoppedOut = isThreadPoppedOut(threadRef);
         const clicked = await settlePromise(() =>
-          showThreadActionMenu(
-            api,
+          ForkSidebar.showThreadActionMenu(
+            { api, threads: [thread], m: messages, openThread: navigateToThread },
             buildSidebarThreadMenuItems(
               {
                 canOperate: readEnvironmentScope(
@@ -3766,7 +3759,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           case "archive": {
             // A program can start between the menu and the click.
-            if (refuseBlockedArchive(thread, messages)) return;
+            if (ForkSidebar.refuseBlockedArchive(thread, messages)) return;
             if (confirmThreadArchive) {
               const confirmed = await settlePromise(() =>
                 api.dialogs.confirm(gt`Archive thread "${{ title: thread.title }}"?`),
@@ -3801,7 +3794,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   [
                     gt`Delete thread "${{ title: thread.title }}"?`,
                     gt`This permanently clears conversation history for this thread.`,
-                    ...readForkDeleteNotice([thread]),
+                    ...ForkSidebar.readForkDeleteNotice([thread]),
                   ].join("\n"),
                   { variant: "destructive" },
                 ),
@@ -3828,7 +3821,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       })();
     },
   );
-  useSidebarKeyboard({
+  ForkSidebar.useSidebarKeyboard({
     routeThreadRef,
     searchInputRef: threadSearchInputRef,
     openFilterMenu: () => setFilterMenuOpen(true),
@@ -4055,7 +4048,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
               terminalThreadButton={
-                <ForkNewTerminalThreadButton
+                <ForkSidebar.ForkNewTerminalThreadButton
                   shortcutCommand={newTerminalThreadCommand}
                   showNewThreadInProjectHint={projectGroups.length > 1}
                   disabled={projects.length === 0}
@@ -4071,7 +4064,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     groupByKey: projectGroupByScopeKey,
                     canPin: canPinProject,
                     togglePin: toggleProjectGroupPin,
-                    isPinShortcut: (event) => isProjectPinShortcut(event, keybindings),
+                    isPinShortcut: (event) => ForkSidebar.isProjectPinShortcut(event, keybindings),
                     openSettings: (group) => openProjectSettings(group),
                     environmentBadge: showProjectEnvironments
                       ? { primaryEnvironmentId, machineByEnvironmentId: environmentMachineById }

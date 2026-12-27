@@ -403,7 +403,7 @@ export function sendMessage(
   // Queued, since steering a running turn with a compaction is rejected.
   const dispatchMode = input.compactFirst
     ? ("queue" as const)
-    : running && input.followUp !== undefined
+    : input.followUp === "queue" || (running && input.followUp !== undefined)
       ? input.followUp
       : resolveComposerDispatchMode({
           running,

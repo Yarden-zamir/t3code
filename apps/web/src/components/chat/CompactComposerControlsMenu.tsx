@@ -1,6 +1,6 @@
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { useGT } from "gt-react";
-import { memo, useRef } from "react";
+import { memo, type ReactNode, useRef } from "react";
 import { EllipsisIcon } from "lucide-react";
 import { Menu, MenuPopup, MenuTrigger } from "../ui/menu";
 import { ComposerControl, ComposerControlIcon } from "./ComposerControl";
@@ -16,6 +16,8 @@ export const CompactComposerControlsMenu = memo(function CompactComposerControls
   /** Close the portaled popup when its trigger hides. */
   hidden?: boolean;
   onRuntimeModeChange: (mode: RuntimeMode) => void;
+  /** Fork: the pinned skills that do not fit. */
+  forkItems?: ReactNode;
 }) {
   const gt = useGT();
   const composerFloatingLayerProps = useComposerMenuProps();
@@ -50,6 +52,7 @@ export const CompactComposerControlsMenu = memo(function CompactComposerControls
             onRuntimeModeChange={props.onRuntimeModeChange}
           />
         ) : null}
+        {props.forkItems}
       </MenuPopup>
     </Menu>
   );

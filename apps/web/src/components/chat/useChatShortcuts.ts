@@ -29,8 +29,8 @@ import {
   threadFindTakesEscape,
   TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR,
 } from "./composerFocusRedirect";
-import { registerCommandRunner } from "../../shortcuts/commandRunner";
-import { COMPOSER_SHORTCUT_COMMANDS, composerShortcutCommands } from "./composerShortcuts";
+import { isSkillCommand, registerMainRunner } from "./forkComposerShortcuts";
+import { COMPOSER_SHORTCUT_COMMANDS, composerShortcut } from "./composerShortcuts";
 
 /** Returning false lets the key through, except for cycling while a terminal owns focus. */
 export type ChatShortcutHandler = (context: {
@@ -46,7 +46,7 @@ const SIDE_CHAT_PANE_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
   "rightPanel.close",
   "rightPanel.toggleMaximized",
 ]);
-/** A side chat's own commands, run from anywhere in its pane: its find, copy, queue, and promotion. */
+/** A side chat's own commands, run from anywhere in its pane. */
 const SIDE_CHAT_OWN_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
   "chat.find",
   "thread.copyReference",
@@ -300,7 +300,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     if (command === "thread.stop" && deferEscapeStop(event, doc)) return;
     const run =
       input.commands[command] ??
-      composerShortcutCommands(input.composerRef, input.branchToolbarRef)[command] ??
+      composerShortcut(command, input.composerRef, input.branchToolbarRef) ??
       input.fallback(command);
     if (!run) return;
     if (!inSideChatPane) popupOwners.delete(doc);
@@ -347,7 +347,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     if (!input.enabled) return false;
     const run =
       input.commands[command] ??
-      composerShortcutCommands(input.composerRef, input.branchToolbarRef)[command] ??
+      composerShortcut(command, input.composerRef, input.branchToolbarRef) ??
       input.fallback(command);
     if (!run) return false;
     const event = new KeyboardEvent("keydown", { cancelable: true });
@@ -367,9 +367,10 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     else if (
       command &&
       (isInsideComposerFloatingLayer(event.target) ||
+        isSkillCommand(command) ||
         (event.target instanceof Node && composerElement?.contains(event.target)))
     ) {
-      run = composerShortcutCommands(input.composerRef, input.branchToolbarRef)[command];
+      run = composerShortcut(command, input.composerRef, input.branchToolbarRef);
     }
     if (!run || run({ event, terminalFocusOwner: null }) === false) return;
     event.preventDefault();
@@ -400,13 +401,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     const onKeyDown = (event: KeyboardEvent) => handleEscape(event);
     paneWindow.addEventListener("keydown", onKeyDownCapture, true);
     target.addEventListener("keydown", onKeyDown);
-    // Fork: only the main window's chat runs clicked command names; a side chat leaves them to it.
-    // Limit: a click in a thread pop-out runs the main window's handler. Revisit when pop-outs
-    // leave Labs.
-    const unregisterRunner =
-      embedded || view !== window
-        ? undefined
-        : registerCommandRunner((command) => runCommand(command));
+    const unregisterRunner = registerMainRunner(embedded, view, (command) => runCommand(command));
     return () => {
       unregisterRunner?.();
       paneWindow.removeEventListener("keydown", onKeyDownCapture, true);

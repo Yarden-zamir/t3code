@@ -32,6 +32,11 @@ describe("serverSettings helpers", () => {
     expect(next.pinnedMessages).toEqual({ "thread-1#m2": pin("m2") });
   });
 
+  it("replaces the pinned skills whole, so an unpinned skill stays away", () => {
+    const pinned = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, { pinnedSkills: ["a", "b"] });
+    expect(applyServerSettingsPatch(pinned, { pinnedSkills: ["b"] }).pinnedSkills).toEqual(["b"]);
+  });
+
   it("replaces the sidebar tabs whole, so deleted tabs and assignments stay deleted", () => {
     const saved = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
       sidebarTabs: {

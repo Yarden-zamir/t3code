@@ -613,6 +613,21 @@ The sidebar lists threads that wait in a Waiting shelf, under the Working shelf.
 - **Use it:** a thread is in the Waiting shelf when its run waits on another thread, or when background work that the agent waits on holds its completion (`forkThreadIsWaiting` in `packages/client-runtime/src/state/forkTerminalThreads.ts`). A thread is in one shelf only. Waiting wins over Working. The shelf has the count, the collapse toggle, the sort and the drag rules of the Working shelf. When no thread waits, the shelf does not show.
 - **Limits:** the boring sidebar in Labs has no Working shelf, so it has no Waiting shelf.
 
+### Pinned skills
+
+A skill as a button in the composer, a key, and an entry in thread menus. Each one sends `$<name>`, the text that a person types.
+
+- **Setting:** server setting `pinnedSkills`, a list of skill names in button order (empty by default). It has no row in Settings: the pin action sets it. Restore defaults keeps it. kitshn syncs it, and an agent changes it with `kitshn op t3.set_setting`.
+- **Works on:** web, desktop, both mobile apps. The mobile apps show and send pins. Pin and unpin on web or desktop.
+- **User page:** [Pinned skills](../user/pinned-skills.md).
+- **Pin:** type `$` in the composer and pick "Pin as button". With the keyboard, open "Skills" in a thread menu and press Shift+F10 on a skill.
+- **Button:** sends the skill with the text and attachments of the composer, as one message, by the normal send path. Text that already names the skill stays as it is. Buttons that do not fit go into the "…" menu. Right-click a button for "Keybindings…", "Insert without sending" and "Unpin".
+- **Key:** the command `skill.<name>.run`, for example `skill.tools:review.run`. It has no default key. It works from the composer and the timeline, and not while you type in another field. In a side chat it goes to the side chat. While a queued message is edited there is no button, and the key sends nothing.
+- **Thread menu:** the pinned skills, then "Skills" with every skill that a person may invoke. A pick goes to that thread without opening it and leaves its unsent draft alone. With several selected threads, only the pinned skills show, each with the number of threads that have it. The thread is read again directly before the send, so one that waits for an answer by then gets nothing.
+- **Unknown skills:** a pin that a thread lacks stays hidden. The list comes from the folder of the thread; the machine's list counts only for a provider that has no folder lists. Claude's list counts also when its command probe failed. In a folder without a scan, the menu shows the pins and "Loading skills…" until the list or "Could not read the skills of this folder" is there. A send scans first when the list is missing or older than 5 minutes, and never sends an unknown name as text. After 30 seconds without an answer that thread gets nothing, and the other selected threads still get the skill.
+- **Delivery to a working thread:** a skill waits its turn: buttons, keys and menus always queue it, whatever the follow-up setting says. The server starts it at once in an idle thread. Joining a turn can restart it, for example with an image or a changed model.
+- **Limits:** Claude runs only the last skill that a message names as a native command. If the text of the composer names another skill, that one runs natively and the pinned one is a mention. When two devices pin in the same second, the last one wins. A server from before this feature drops a pin without a message. A skill that its folder lost since the last scan goes out as a name that the agent does not know. A queued skill runs on the provider that the thread has by then.
+
 ### Thread addressing
 
 Thread links in chat open the thread in T3 Code, each message has a link of its own, and a thread address or thread link from another app opens the desktop app.
