@@ -78,7 +78,7 @@ import {
 import { newMessageId, newThreadId } from "~/lib/utils";
 import { planAdvanceToNextThread } from "../../advanceToNextThread";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
-import { runKeybindingCommand } from "../../shortcuts/commandRunner";
+import { openNextUnreadThread } from "./emptyComposerAdvance";
 import { readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import {
@@ -1844,13 +1844,8 @@ export function useComposerSend(input: ComposerSendInput) {
           }
         } else if (currentRouteThreadKeyRef.current === routeThreadKey) {
           if (submissionIntent === "background") handleNewThreadInActiveProject();
-          else if (
-            submissionIntent === "nextUnread" &&
-            // The sidebar runs it; without a sidebar no thread is in view.
-            !runKeybindingCommand("thread.nextUnread")
-          ) {
-            toastManager.add({ type: "info", title: m(msg("No unread threads in view")) });
-          } else advanceToNextThread?.();
+          else if (submissionIntent === "nextUnread") openNextUnreadThread(m);
+          else advanceToNextThread?.();
         }
         void recordPromptSent(environmentId);
       }

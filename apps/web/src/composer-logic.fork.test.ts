@@ -101,4 +101,27 @@ describe("composerSubmissionIntentForKey", () => {
       ).toBe(expected);
     },
   );
+
+  it.each([
+    ["working", "empty", true, true, "next"],
+    ["working", "text", true, false, "foreground"],
+    ["idle", "empty", false, true, "next"],
+    ["idle", "text", false, false, "next"],
+  ] as const)(
+    "with Enter also bound for an empty composer, a %s thread with %s (running: %s, empty: %s) gives %s",
+    (_state, _content, isRunning, composerEmpty, expected) => {
+      const keybindings = mergeWithDefaultKeybindings(
+        compileResolvedKeybindingsConfig([
+          {
+            key: "enter",
+            command: "composer.sendAndNextThread",
+            when: "composerFocus && !draftThreadRoute && (!turnRunning || composerEmpty)",
+          },
+        ]),
+      );
+      const send = { ...input, keybindings, context: { composerEmpty }, isRunning, event: enter };
+      expect(composerSubmissionIntentForKey(send)).toBe(expected);
+      expect(composerSubmissionIntentForKey({ ...send, isDraftThread: true })).toBe("foreground");
+    },
+  );
 });
