@@ -1,4 +1,7 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { msg } from "gt-react";
@@ -19,7 +22,12 @@ import type { ShortcutMatchContext } from "../../keybindings";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { runKeybindingCommand } from "../../shortcuts/commandRunner";
 import { readThreadShell } from "../../state/entities";
-import { environmentThreadDetails } from "../../state/threads";
+import { readEnvironmentScope } from "../../state/session";
+import {
+  childThreadApprovalsAtom,
+  environmentThreadDetails,
+  environmentThreadShells,
+} from "../../state/threads";
 import { toastManager } from "../ui/toast";
 import type { ChatComposerProps } from "./ChatComposer";
 
@@ -27,6 +35,28 @@ export function openNextUnreadThread(m: MessageResolver): void {
   // The sidebar runs it; without a sidebar no thread is in view.
   if (runKeybindingCommand("thread.nextUnread")) return;
   toastManager.add({ type: "info", title: m(msg("No unread threads in view")) });
+}
+
+/** Whether `ChildThreadApprovals` shows an approval to answer above the composer, or is about to. */
+function childApprovalHolds(threadRef: ScopedThreadRef): boolean {
+  const canAnswer = (environmentId: EnvironmentId) =>
+    readEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const shown = appAtomRegistry.get(childThreadApprovalsAtom(threadRef));
+  if (
+    shown.some(
+      ({ approval, thread }) =>
+        approval.responseCapability === "live" && canAnswer(thread.environmentId),
+    )
+  )
+    return true;
+  return appAtomRegistry
+    .get(environmentThreadShells.childThreadInputsAtom(threadRef))
+    .some((child) => {
+      if (!child.hasPendingApprovals || !canAnswer(child.environmentId)) return false;
+      const childRef = scopeThreadRef(child.environmentId, child.id);
+      const { data, error } = appAtomRegistry.get(environmentThreadDetails.stateAtom(childRef));
+      return Option.isNone(data) && Option.isNone(error);
+    });
 }
 
 /**
@@ -43,6 +73,7 @@ function threadIsKnownEmpty(threadRef: ScopedThreadRef): boolean {
   // command, which has nothing to answer here, so this reads the request itself.
   const listed = readThreadShell(threadRef)?.source.pendingRuntimeRequest?.kind;
   if (listed && listed !== "auth_refresh" && listed !== "dynamic_tool_call") return false;
+  if (childApprovalHolds(threadRef)) return false;
   const drafts = useComposerDraftStore.getState();
   if (composerDraftHasUserContent(drafts.getComposerDraft(threadRef))) return false;
   // As in `useQueuedRunEdit`: only an edit whose message is loaded reopens.

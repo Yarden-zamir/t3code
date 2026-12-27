@@ -13,6 +13,7 @@ import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import {
   ORCHESTRATION_V2_WS_METHODS,
   type OrchestrationV2ShellStreamItem,
+  type OrchestrationV2ThreadShell,
 } from "@t3tools/contracts/orchestrationV2";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import {
@@ -487,16 +488,21 @@ handlers[ORCHESTRATION_V2_WS_METHODS.subscribeShell] = (input, environmentId) =>
   );
 };
 
-/** Lists an approval of the thread, which its details do not hold, or drops it again. */
-const listApproval = (id: ThreadId, pending: boolean) => {
+/** Lists a request of the thread, whatever its details hold, or drops it again. */
+const listRequest = (
+  id: ThreadId,
+  kind: "command" | "user_input" | null,
+  listed?: Partial<OrchestrationV2ThreadShell>,
+) => {
   const { snapshot } = shell!;
   const threads = snapshot.threads.map((thread) =>
-    thread.id === id && pending
+    thread.id === id && kind !== null
       ? {
           ...thread,
+          ...listed,
           pendingRuntimeRequest: {
             id: RuntimeRequestId.make(`${id}-request`),
-            kind: "command" as const,
+            kind,
             createdAt: thread.createdAt,
           },
         }
@@ -514,11 +520,14 @@ it("fast Enter presses skip no draft and no approval that loads late", async () 
   const drafted = threadWithHistory("fast-2-draft", 1);
   const asking = askingForApproval("fast-3-approval");
   const last = threadWithHistory("fast-4-last", 1);
-  using _environment = installFakeEnvironment([busy, drafted, asking, last], {
+  const child = { ...askingForApproval("fast-5-child"), providerSubagentOf: last.id };
+  using _environment = installFakeEnvironment([busy, drafted, asking, last, child], {
     acceptCommands: true,
     keybindings: ENTER_GOES_ON,
   });
-  const loads = new Map([drafted, asking].map(({ id }) => [id, Promise.withResolvers<void>()]));
+  const loads = new Map(
+    [drafted, asking, child].map(({ id }) => [id, Promise.withResolvers<void>()]),
+  );
   const subscribeThread = handlers[ORCHESTRATION_V2_WS_METHODS.subscribeThread]!;
   using _late = answerRpc(
     ORCHESTRATION_V2_WS_METHODS.subscribeThread,
@@ -603,7 +612,7 @@ it("fast Enter presses skip no draft and no approval that loads late", async () 
   await expect.element(page.getByText(`Answer 0 for ${busy.id}.`)).toBeVisible();
   const lastRef = scopeThreadRef(ENVIRONMENT_ID, last.id);
   useComposerDraftStore.getState().setPrompt(lastRef, "");
-  listApproval(last.id, true);
+  listRequest(last.id, "command");
   await vi.waitFor(() => expect(readThreadShell(lastRef)?.hasPendingApprovals).toBe(true));
   await router.navigate({ to: pathOf(last.id) });
   await expect.element(page.getByText(`Answer 0 for ${last.id}.`)).toBeVisible();
@@ -611,11 +620,45 @@ it("fast Enter presses skip no draft and no approval that loads late", async () 
   await pressFast(20);
   expect(router.state.location.pathname).toBe(pathOf(last.id));
   // An answered request holds the key only until the list drops it.
-  listApproval(last.id, false);
+  listRequest(last.id, null);
   await vi.waitFor(() => expect(readThreadShell(lastRef)?.hasPendingApprovals).toBe(false));
   await pressFast(20);
   expect(router.state.location.pathname).toMatch(/^\/draft\//);
   expect(sent()).toEqual(["saved draft"]);
+
+  // A subagent's approval above the composer holds its parent, also while it loads.
+  const childRef = scopeThreadRef(ENVIRONMENT_ID, child.id);
+  const listChild = async (kind: Parameters<typeof listRequest>[1]) => {
+    // The fixture is a provider's own subagent; those ask in their parent's own requests.
+    listRequest(child.id, kind, { creationSource: "mcp", status: "running" });
+    await vi.waitFor(() =>
+      expect(readThreadShell(childRef)?.source.pendingRuntimeRequest?.kind ?? null).toBe(kind),
+    );
+  };
+  const childApproval = page.getByRole("region", { name: /^Approval from/ });
+  const openLast = async () => {
+    await router.navigate({ to: pathOf(last.id) });
+    await expect.element(page.getByText(`Answer 0 for ${last.id}.`)).toBeVisible();
+    await userEvent.click(editor);
+  };
+  await listChild("command");
+  await openLast();
+  await pressFast(20);
+  expect(childApproval.elements()).toEqual([]);
+  expect(router.state.location.pathname).toBe(pathOf(last.id));
+  loads.get(child.id)!.resolve();
+  await expect.element(childApproval).toBeVisible();
+  await pressFast(20);
+  expect(router.state.location.pathname).toBe(pathOf(last.id));
+  await listChild(null);
+  await expect.element(childApproval).not.toBeInTheDocument();
+  await pressFast(20);
+  expect(router.state.location.pathname).toMatch(/^\/draft\//);
+  // Its question shows only in the subagent's own thread.
+  await listChild("user_input");
+  await openLast();
+  await pressFast(20);
+  expect(router.state.location.pathname).toMatch(/^\/draft\//);
 });
 
 it("a key that is also Send now sends the held message; a key of its own goes on", async () => {
