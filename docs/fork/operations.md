@@ -64,8 +64,8 @@ The fork rules for upstream's linked environments, which upstream merged:
 
 `.github/workflows/fork-release.yml` builds the Windows and Linux apps and the server archives on each push to main and on manual dispatch. The [Mac app](#mac-app) of the release builds outside it.
 
-- A push that changes only `docs` or `*.md` builds no release. The next release lists its commits. If the commit already has a release, the run stops early.
-- Only one release run works at a time, and no run is cancelled, so a release is never half published. GitHub keeps one waiting run, and a newer push replaces it. A burst of pushes thus builds only the running commit and the newest commit.
+- A push that changes only `docs` or `*.md` builds no release. The next release lists its commits. If one of the latest releases already has the commit, the run stops early.
+- Only one release run works at a time, and a newer push never cancels it. A release is public as soon as its first platform is done, and another platform can still fail, so a release can lack files. GitHub keeps one waiting run, and a newer push replaces it. A burst of pushes thus builds only the running commit and the newest commit.
 - `scripts/fork-release-notes.ts` writes the release notes from the first-parent commits on main after the previous release tag. Each line names its source, upstream or fork. The fork pull requests come last, because the update popover shows the last lines first and drops headings.
 - The release builds Windows x64 (unsigned), and Linux x64 and arm64 AppImages (unsigned) in parallel, on GitHub-hosted runners. Each platform publishes when its build is done. The first one makes the release. GitHub makes the tag at the moment when the release becomes public, so the tag never exists without its release. The tag starts the build of the Mac app.
 - The desktop jobs take the Rust helpers (resource monitor, Linux capture helpers) from the Actions cache while their crate sources stay the same. A new Rust version alone builds no new helpers. To force a build, delete the `resource-monitor-*` and `linux-capture-helpers-*` caches.
@@ -85,7 +85,7 @@ Each day, the T3 scheduled task "Fork daily release" promotes a nightly to a rel
 - Integration is a merge that brings upstream commits: a sync pull request of the merge agent. Its fork commits are the conflict resolutions and fixes.
 - Without a previous release, the range starts where the fork began, and the upstream group holds only the last upstream merge.
 - An agent writes a notes plan from the JSON. The plan groups related changes into clusters, with a name and one sentence each, and orders clusters and changes by importance and cool factor. `--notes <plan.json>` prints the notes from it. The script fails and names each change that is missing, repeated or unknown.
-- The notes start with the top 5 clusters of each section, the highlights. The full changelog lists every cluster on one line, with its changes in a collapsed block below it. Then the agent runs `gh release edit <tag> --prerelease=false --latest --title "T3 Code Fork <Israel date> v<version> (<first 12 characters of the commit>)" --notes-file <file>`. The tag and the assets stay.
+- The notes start with the first clusters of each section, the highlights (5, unless the plan says otherwise). The full changelog lists every cluster on one line, with its changes in a collapsed block below it. Then the agent runs `gh release edit <tag> --prerelease=false --latest --title "T3 Code Fork <Israel date> v<version> (<first 12 characters of the commit>)" --notes-file <file>`. The tag and the assets stay.
 - The title keeps the commit in brackets, because Fork Release and Fork Android find the release of a commit by its name.
 - The title names the version, because the desktop updater shows the notes of a feed entry only when its title names the offered version.
 - Each pull request item carries the images of its body, without badges and videos. A cluster in the plan can pick its images with `"images": [<url>, ...]`, from the images of any of its changes. The agent looks at each image and keeps only images that show what the line says. An empty list shows none. The script fails for a URL that no change of the cluster has. Without `images`, the notes show up to 4 images of the first change that has any, and each change's own images in the fold. The script reads the bodies with one GraphQL call per 100 pull requests, for the fork and for upstream.
@@ -94,7 +94,7 @@ Each day, the T3 scheduled task "Fork daily release" promotes a nightly to a rel
 - A change is breaking when its pull request title has `!` after the type, its body has a "Breaking changes" section, it has the `breaking` label, or a commit has a `BREAKING CHANGE:` footer. Upstream changes count the same way. The JSON marks it `breaking: true`, with `breakingNote` from that section or footer.
 - The plan gives each breaking change one line in `breaking`: `{section, change, line}`, with what changed, who is affected and what to do. The script fails when a breaking change has no line. The notes start with a "⚠️ Breaking changes" section, and a short warning sits right above "Full changelog", so the desktop update popover shows it first. The size budget never removes them.
 - `--release <tag>` writes the data of a given release again, for example to rewrite its notes.
-- Every updater picks a release by its tag, not by the prerelease flag. The tag keeps `-nightly.`, so nightly users get the next nightlies as before.
+- The promoted release keeps its `-nightly.` tag. Nightly updaters go by that tag, so they get the next nightlies as before. Servers on the `daily` channel go by the prerelease flag, so they take only promoted releases.
 - The desktop update popover shows the last 8 lines of the notes before "Full changelog". So the highlights come before that heading, and the full lists come after it. The popover leaves out `<details>` blocks.
 
 ### Fork CI
@@ -108,7 +108,7 @@ Each day, the T3 scheduled task "Fork daily release" promotes a nightly to a rel
 - The Lint job also runs `scripts/fork-check-doc-links.ts`. It fails on a relative link or an anchor that does not resolve in `README.md`, `docs/fork*` or `docs/fork/`.
 - The Lint job also fetches upstream main and runs `scripts/fork-check-migrations.ts`. See [Migrations](#migrations).
 - The Lint job also fetches the commits of HEAD without their files and runs `node scripts/fork-adopted-prs.ts check`. See [Adopted upstream pull requests](#adopted-upstream-pull-requests).
-- Fork runs skip the upstream tests in `apps/server/src/fork/excludedUpstreamTests.ts` and `apps/web/src/forkExcludedUpstreamTests.ts`, each with its reason. The web list holds browser tests that the smaller runner of Fork CI cannot run in time.
+- Fork runs skip the upstream tests in `apps/server/src/fork/excludedUpstreamTests.ts` and `apps/web/src/forkExcludedUpstreamTests.ts`, each with its reason.
 
 ### Failure webhook
 
@@ -189,7 +189,7 @@ Ask: "Fix it now, or work around it?" Wait for the answer; do not silently switc
 
 Fork edits in upstream files cause the conflicts of every upstream merge. New fork files almost never conflict. In the month before 2026-12-21, each 1,000 upstream commits brought 133 conflicted files that no script resolves. The goal is 80 or fewer.
 
-- `scripts/fork-check-upstream-edits.ts` counts the added and deleted fork lines of each upstream file that a change touches. It fails when a file has more than 20 and more than before the change. `vp run fork:check` and the Fork CI Lint job run it.
+- `scripts/fork-check-upstream-edits.ts` counts the added and deleted fork lines of each upstream file that a change touches. It fails when a file has more than 20 and more than before the change. `vp run fork:check` runs it, and the Fork CI Lint job on pull requests.
 - To pass, move the code to a fork file and keep a one-line hook. You can also remove other fork lines from the same file.
 - For an exception, add the path, the allowed lines and the reason to `scripts/fork-upstream-edit-exceptions.json`. A bug fix can add its own entry. For anything else, ask the owner first. Remove the entry when the file is below it again.
 - The check ignores the README and the files that the fork-repair scripts resolve. It does not apply to a pull request that merges upstream.
@@ -223,7 +223,7 @@ The version is `<upstream base version>-nightly.<UTC date>.<build number>`.
 
 ## App icon
 
-The fork replaces the nightly icons with the Tick3d lightning icon from `assets/fork/tick3d-macos.svg`. The desktop app, its notifications and the bundled web page use these files. The Android APK uses the layers `assets/fork/tick3d-android-{foreground,background,monochrome}.svg`, as PNG files in `apps/mobile/assets/fork/`. `apps/mobile/src/lib/forkAndroidIcon.ts` applies them when `T3CODE_ANDROID_PACKAGE` is set, which only `scripts/fork-android-apk.sh` does. To change the icon, edit the SVG and run:
+The fork replaces the nightly icons with the Tick3d lightning icon from `assets/fork/tick3d-macos.svg`, except `nightly-ios-1024.png` and the two `nightly-web-icon-*.png` files, which still have the upstream icon. The desktop app, its notifications and the bundled web page use these files. The Android APK uses the layers `assets/fork/tick3d-android-{foreground,background,monochrome}.svg`, as PNG files in `apps/mobile/assets/fork/`. `apps/mobile/src/lib/forkAndroidIcon.ts` applies them when `T3CODE_ANDROID_PACKAGE` is set, which only `scripts/fork-android-apk.sh` does. To change the icon, edit the SVG and run:
 
 ```sh
 S=assets/fork/tick3d-macos.svg N=assets/nightly T=$(mktemp -d)
@@ -248,7 +248,7 @@ Rules:
 
 - **One builder for each release.** Two builds of one version have the same file names with other contents, so a mix gives an update that the apps refuse. kitshn gives a run to one Mac at a time, and starts the workflow only after the last Mac gave the build back. To build again, use **Run again** in the Events section of the app card or **Re-run** on the check. Do not start the workflow by hand while kitshn builds. When the release has `nightly-mac.yml`, both ways build nothing: the workflow ends green with a notice, and the run in kitshn ends as failed with that reason. An upload that stopped before `nightly-mac.yml` can be built again.
 - **Only commits of main.** Whoever can push a tag can start a build with the certificate. So kitshn gives keys only to a commit on the default branch and refuses any other one before the checkout. The workflow runs only from main and makes the same check. The command comes from the last deploy of the recipe, and the script from the commit.
-- A newer release does not stop the build of an older one. Only a newer run of the same tag does.
+- A newer release does not stop the build of an older one. A newer run of the same tag does.
 - A Mac needs the certificate as a trusted root: run the `security add-trusted-cert` command [below](#trust-the-certificate-on-your-mac) once. The import is not needed.
 - This build has no T3 Connect config, also when the variables in [Secrets and variables](#secrets-and-variables) are set.
 
@@ -290,7 +290,7 @@ The desktop app and the server follow one update policy, see [Updates](features.
 - Keep a release on each code push to main; never slow the update path. See [Fork Release](#fork-release) for the docs-only exception.
 - Ask the owner before you move a server to another install path. Routine version-directory updates are not install-path migrations.
 - The server install is the upstream self-update. It unpacks the release into `<T3 home>/runtime/versions/<version>`, and the service launcher starts it on trial. If the new version does not start, the launcher goes back to the old version. A version that rolled back or failed is not tried again. A newer release is tried.
-- When the new server is ready, it points each `t3` launcher of its T3 home at its runtime: the launchers in `<T3 home>/runtime/launchers` and `~/.local/bin/t3` (`T3CODE_INSTALL_BIN_DIR`). Only a link into `runtime/versions` changes (`apps/server/src/fork/forkLaunchers.ts`).
+- When the new server is ready, it points each `t3` launcher of its T3 home at its runtime: the ones that the file `<T3 home>/runtime/launchers` lists, and `~/.local/bin/t3` (`T3CODE_INSTALL_BIN_DIR`). Only a link into `runtime/versions` changes (`apps/server/src/fork/forkLaunchers.ts`).
 - On a managed server, the kitshn op `t3.install_update` waits for idle even with `forkUpdateMode` set to `manual`. The server selects the highest eligible version on the first page of releases. GitHub can put a promoted daily first. On desktop, choose **Install when idle** in the app.
 - The update channel of the server, set with the kitshn op `t3.set_update_channel` of the T3 card, picks its feed: `nightly` (default) takes each nightly, `daily` takes only the releases that [Daily release](#daily-release) promoted. A server never installs an older build when the feed changes.
 - A restart stops the running turns. "Continue threads after restarts" (`continueThreadsAfterServerUpdate`) and [Recover interrupted agents](features.md#recover-interrupted-agents) continue them.
@@ -349,7 +349,7 @@ These steps set up a Linux server without a display, for example Ubuntu 24.04 on
    curl -fsSL https://raw.githubusercontent.com/Yarden-zamir/t3code/main/scripts/fork-install/install.sh | bash
    ```
 
-2. Install kitshn 3 and join the machine with `kitshn join <code> --server <address>`. "Add machine" on kitshn gives the code. Run the T3 server as the OS user of the kitshn daemon, because `plugins.sock` has mode 0600. When the daemon runs as another OS user, set `KITSHN_PLUGINS_SOCKET_GROUP` on the daemon to a group of the T3 user, and set `KITSHN_PLUGINS_SOCKET` for T3 to the socket path of the daemon.
+2. Install kitshn 3 and join the machine with `kitshn join <code> --server <address>`. "Add machine" on kitshn gives the code. Run the T3 server as the OS user of the kitshn daemon, because `plugins.sock` has mode 0600. When the daemon runs as another OS user, set `KITSHN_PLUGINS_SOCKET_GROUP` on the daemon to a group of the T3 user, and set `KITSHN_PLUGINS_SOCKET` for both to the same path, for example `/run/kitshn/plugins.sock`. The socket needs a folder of its own that the daemon's user owns and the group can enter (mode 0750). kitshn refuses its data folder for a group.
 3. For guest links, [give the server its public address](#give-the-server-its-public-address).
 
 - The tunnel connects outbound, and the server listens only on `127.0.0.1`, so the cloud firewall needs no change. Keep the default firewall rules of the cloud and its image.
@@ -371,25 +371,12 @@ EOF
 systemctl --user daemon-reload && systemctl --user restart t3code.service
 ```
 
-### Release a host from the former portal
+### Hosts of the former portal
 
-Only for a host that the former machine map portal still serves. kitshn takes the address first, then `scripts/fork-host-handover.ts` removes the part of the portal: the host in the Access application "T3 Code servers", and the ingress rule on the portal tunnel. It deletes no DNS record. A second run changes nothing. It stops when kitshn did not take the address, or when the portal tunnel is managed on its machine.
+`scripts/fork-host-handover.ts` belongs to an old procedure that moved the host of a machine from the former machine map portal to kitshn. kitshn no longer has the steps that take an address and give it back, so do not run the script unless a person coordinates it.
 
-🔴 Never delete a handed-over machine in the old portal. The portal can then delete the DNS record that kitshn uses now.
-
-Do one machine at a time:
-
-1. On kitshn, open the T3 card and select "Take the address…". Wait until the card shows the address. A phone that paired with a token of the portal needs a [device invite](features.md#device-invites) before it can pair again.
-2. Make a Cloudflare API token with "Access: Apps and Policies Edit", "Cloudflare Tunnel Edit" and "DNS Read". Write it to a file, and never paste it in a chat.
-3. Read the dry run, then run it without `--dry-run`:
-
-   ```sh
-   CLOUDFLARE_HANDOVER_TOKEN_FILE=<token file> node scripts/fork-host-handover.ts <machine> --dry-run
-   ```
-
-4. Check that the kitshn Access login and the T3 app open on the address. Then delete the token and its file.
-
-`--undo` puts the host and the old ingress rule back. The script saved that rule in `~/.local/state/t3-host-handover/<host>.json`, or below `T3_HOST_HANDOVER_STATE_DIR`, so run `--undo` on the same machine and keep the file until then. To point the DNS record back too, select "Give the address back…" on the T3 card.
+- 🔴 Never delete a handed-over machine in the old portal. The portal can then delete the DNS record that kitshn uses now.
+- The script saved the old ingress rule of each host in `~/.local/state/t3-host-handover/<host>.json` (or below `T3_HOST_HANDOVER_STATE_DIR`) on the machine that ran it. `--undo` needs that file.
 
 ## Guest links through Cloudflare Access
 
@@ -443,7 +430,7 @@ Change the guest applications in Cloudflare Zero Trust, under Access. Change the
 
 Set `T3_FORK_CENTRAL_BUILD_CACHE=1` before running Vite tools or Expo prebuild. It defaults off. Set `XDG_CACHE_HOME` to choose a base outside the checkout; otherwise the base is `~/.cache`.
 
-- Vite uses `t3-vite/<SHA-256 of canonical checkout path>/<app>`. All six owned Vite configs and Astro's embedded Vite config use the same helper; vendored reference configs are unchanged.
+- Vite uses `t3-vite/<SHA-256 of canonical checkout path>/<app>`. All owned Vite configs and Astro's embedded one use the same helper.
 - The Expo plugin links only `apps/mobile/android/app/build` to `t3-gradle/workspaces/<hash>/app/<generation>`. A clean prebuild removes the link and creates a fresh generation. It does not reuse the previous app outputs. Gradle's build cache can restore tasks (`org.gradle.caching=true` in `~/.gradle/gradle.properties`). Root `android/build`, dependency codegen and `.cxx` keep their original locations.
 - Existing physical `app/build` folders are refused, not migrated. Run `expo prebuild --clean --platform android` when opting in. Turning the variable off leaves existing links alone; a clean prebuild restores local outputs.
 
@@ -452,9 +439,9 @@ node scripts/fork-build-cache-prune.ts --dry-run
 node scripts/fork-build-cache-prune.ts --days 14
 ```
 
-Prune removes whole central workspace folders for missing checkouts or expired last-use records, and Android generations that the current link no longer names. Current generations are kept until the workspace expires. A later Gradle build recreates an expired link target. The script reports allocated bytes removed (or planned); filesystem clones and compression can change the actual free-space gain. It never removes anything in a checkout, follows payload links, or removes unknown/unregistered folders. It does not clean legacy local outputs.
+Prune removes whole central workspace folders of missing checkouts, of expired last-use records, and of Android builds whose checkout has no link any more. It also removes Android generations that the current link no longer names. A later Gradle build recreates an expired link target. The script reports allocated bytes removed (or planned); filesystem clones and compression can change the actual free-space gain. It never removes anything in a checkout, follows payload links, or removes unknown/unregistered folders. It does not clean legacy local outputs.
 
-Vite holds a PID lock for the tool process. Gradle holds one from app configuration through build completion. Live or unrecognized locks block removal; dead-PID locks do not. Builds and pruning share a short `.gate` directory lock. A concurrent setup fails safely: retry it. If a process dies inside that critical section, first confirm no cache operation is running, then remove only the central root's empty `.gate` directory. No background cleanup is installed.
+Vite holds a PID lock for the tool process. Gradle holds one from app configuration through build completion. Live or unrecognized locks block removal; dead-PID locks do not. Builds and pruning share a short `.gate` directory lock. A concurrent setup fails safely: retry it. The next Vite build or prune removes a gate that a crashed process left more than 30 seconds ago; Gradle does not, so run a prune if Gradle keeps saying that the cache is busy. No background cleanup is installed.
 
 ## Android APK build
 

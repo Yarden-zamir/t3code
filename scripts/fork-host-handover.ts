@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- plain Node script.
 // Fork: the portal lets go of the T3 host of one machine after kitshn took it over.
-// See docs/fork/operations.md#release-a-host-from-the-former-portal.
+// See docs/fork/operations.md#hosts-of-the-former-portal.
 //
 //   CLOUDFLARE_HANDOVER_TOKEN_FILE=<path> node scripts/fork-host-handover.ts <machine> [--undo] [--dry-run]
 //
