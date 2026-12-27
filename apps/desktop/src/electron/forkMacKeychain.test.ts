@@ -95,6 +95,7 @@ const layerStore = (baseDir: string, calls: ReturnType<typeof ForkMacKeychain.ma
 /** Runs against a store that already holds `stored`, as an earlier version left it. */
 const withStoredCatalog = <A, E>(
   calls: ReturnType<typeof ForkMacKeychain.makeCalls>,
+  encrypted: string,
   use: (context: {
     readonly store: DesktopConnectionCatalogStore.DesktopConnectionCatalogStore["Service"];
     readonly files: Effect.Effect<ReadonlyArray<readonly [string, string]>>;
@@ -107,7 +108,7 @@ const withStoredCatalog = <A, E>(
       const environment = yield* DesktopEnvironment.DesktopEnvironment;
       const store = yield* DesktopConnectionCatalogStore.DesktopConnectionCatalogStore;
       yield* fileSystem.makeDirectory(environment.stateDir, { recursive: true });
-      const encryptedCatalog = Buffer.from("v10stored").toString("base64");
+      const encryptedCatalog = Buffer.from(encrypted).toString("base64");
       yield* fileSystem.writeFileString(
         environment.path.join(environment.stateDir, "connection-catalog.json"),
         `{"version":1,"encryptedCatalog":"${encryptedCatalog}"}\n`,
@@ -127,7 +128,7 @@ const withStoredCatalog = <A, E>(
 describe("ForkMacKeychain", () => {
   it.effect("reads the stored list after a late answer, without blocking meanwhile", () => {
     const keychain = makeKeychain();
-    return withStoredCatalog(keychain.calls, ({ store }) =>
+    return withStoredCatalog(keychain.calls, "v10stored", ({ store }) =>
       Effect.gen(function* () {
         const reading = yield* Effect.forkChild(store.get, { startImmediately: true });
         yield* keychain.asked;
@@ -141,12 +142,27 @@ describe("ForkMacKeychain", () => {
   it.effect("after Deny, neither a read nor a later save touches the stored file", () => {
     const keychain = makeKeychain();
     keychain.answer(false);
-    return withStoredCatalog(keychain.calls, ({ store, files }) =>
+    return withStoredCatalog(keychain.calls, "v10stored", ({ store, files }) =>
       Effect.gen(function* () {
         const before = yield* files;
         assert.isTrue(Exit.isFailure(yield* Effect.exit(store.get)));
         assert.isTrue(Exit.isFailure(yield* Effect.exit(store.set("{}"))));
         assert.deepEqual(yield* files, before);
+      }),
+    );
+  });
+
+  it.effect("keeps a copy of a list whose key is lost, although the keychain answers", () => {
+    const keychain = makeKeychain();
+    keychain.answer(true);
+    return withStoredCatalog(keychain.calls, "of a lost key", ({ store, files }) =>
+      Effect.gen(function* () {
+        const stored = (yield* files)[0]![1];
+        assert.deepEqual(yield* store.get, Option.none());
+        assert.isTrue(yield* store.set("{}"));
+        const backup = (yield* files).find(([name]) => name.endsWith(".undecryptable"));
+        assert.equal(backup?.[1], stored);
+        assert.deepEqual(yield* store.get, Option.some("{}"));
       }),
     );
   });

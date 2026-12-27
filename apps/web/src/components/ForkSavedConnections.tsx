@@ -20,7 +20,7 @@ const NOTICES: Record<
   waiting: {
     title: msg("Waiting for the Mac keychain"),
     text: msg(
-      "Enter your Mac password in the window of macOS and choose Always Allow. Connections to other machines load after that. This Mac works meanwhile.",
+      "Enter your Mac password in the window of macOS and choose Always Allow. After that, a reload brings the connections to other machines. This Mac works meanwhile.",
     ),
   },
   unavailable: {
@@ -31,7 +31,7 @@ const NOTICES: Record<
   },
   loaded: {
     title: msg("The saved connections are ready"),
-    text: msg("Save your open file, then reload the window to use them."),
+    text: msg("Reload the window to use the connections to other machines."),
   },
 };
 

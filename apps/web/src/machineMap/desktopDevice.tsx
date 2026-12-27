@@ -5,6 +5,7 @@
  * list drops it.
  */
 import { useAtomValue } from "@effect/atom-react";
+import { useMessages } from "gt-react";
 import {
   cloudflareAccessServiceToken,
   requestHeaderOrigin,
@@ -31,7 +32,7 @@ import {
 } from "../connection/onboarding";
 import { isPairingRefusal, pairSiblingOrigin } from "../connection/siblingEnvironments";
 import { useEnvironments, usePrimaryEnvironment } from "../state/environments";
-import { savedConnectionsAtom } from "../connection/forkSavedConnections";
+import { savedConnectionsAtom, savedConnectionsProblem } from "../connection/forkSavedConnections";
 import { useMachineMapState } from "../state/machineMap";
 import { useAtomCommand } from "../state/use-atom-command";
 import { Button } from "../components/ui/button";
@@ -214,7 +215,11 @@ async function movedClient(
 /** The join of Settings > Machines; the `t3code://join-device` link runs the same. */
 export function useJoinWithDeviceInvite() {
   const steps = useDeviceSteps();
+  const m = useMessages();
   return async (text: string): Promise<{ readonly joined: boolean; readonly message: string }> => {
+    // Before the exchange, because the invite works once and its token could not be saved.
+    const problem = savedConnectionsProblem();
+    if (problem !== null) return { joined: false, message: m(problem) };
     const invite = parseDeviceInvite(text);
     if (invite === null) {
       return {

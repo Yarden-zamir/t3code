@@ -112,7 +112,9 @@ import {
   uninstallCliCommand,
   addCliCommandToPath,
 } from "./methods/cliCommand.ts";
-import { installForkIpc } from "./methods/forkIpc.ts";
+import { kitshnDeviceRequest } from "./methods/kitshnDevice.ts";
+import { checkBeforeUpdateInstall, retrySavedConnections } from "./methods/forkUpdates.ts";
+import { reportBrowserCapture } from "./methods/forkBrowserCapture.ts";
 
 export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers")(function* () {
   const ipc = yield* DesktopIpc.DesktopIpc;
@@ -164,6 +166,7 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(acknowledgeSnapShot);
   yield* ipc.handle(setConnectionCatalog);
   yield* ipc.handle(isCloudflareAccessChallenged);
+  yield* ipc.handle(kitshnDeviceRequest);
 
   yield* ipc.handle(discoverSshHosts);
   yield* ipc.handle(resolveSshHost);
@@ -214,7 +217,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(downloadUpdate);
   yield* ipc.handle(installUpdate);
   yield* ipc.handle(checkForUpdate);
-  yield* installForkIpc();
+  yield* Effect.all([ipc.handle(checkBeforeUpdateInstall), ipc.handle(retrySavedConnections)]);
+  yield* ipc.handle(reportBrowserCapture); // Fork: native presentation and capture placement acknowledgements.
   yield* ipc.handle(getCliCommandState);
   yield* ipc.handle(installCliCommand);
   yield* ipc.handle(uninstallCliCommand);

@@ -8,6 +8,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 
+import { appAtomRegistry } from "../rpc/atomRegistry";
 import * as ForkSavedConnections from "./forkSavedConnections";
 import { makeCatalogStore } from "./storage";
 
@@ -17,63 +18,73 @@ const denied = new ConnectionTransientError({ reason: "remote-unavailable", deta
 /** Opens a catalog whose keychain answers when the test says so. */
 const open = Effect.fn("test.open_catalog")(function* () {
   const answer = yield* Deferred.make<string, ConnectionTransientError>();
-  const events: string[] = [];
+  let writes = 0;
   const store = yield* makeCatalogStore({
     read: Deferred.await(answer),
-    write: () => Effect.sync(() => void events.push("write")),
+    write: () => Effect.sync(() => void (writes += 1)),
   });
-  const opening = yield* Effect.forkChild(
-    ForkSavedConnections.openCatalog(store, {
-      setState: (state) => void events.push(state),
-      reload: () => void events.push("reload"),
-    }),
-    { startImmediately: true },
-  );
-  return { answer, events, opening };
+  const opening = yield* Effect.forkChild(ForkSavedConnections.openCatalogWithin(store), {
+    startImmediately: true,
+  });
+  return { answer, writes: () => writes, opening };
 });
 
 const expectUnknown = Effect.fn("test.expect_unknown")(function* (
-  catalog: Effect.Success<ReturnType<typeof ForkSavedConnections.openCatalog>>,
+  catalog: Effect.Success<ReturnType<typeof ForkSavedConnections.openCatalogWithin>>,
 ) {
   expect(yield* catalog.read).toEqual(EMPTY_CONNECTION_CATALOG_DOCUMENT);
   expect(Exit.isFailure(yield* Effect.exit(catalog.readStored))).toBe(true);
   expect(Exit.isFailure(yield* Effect.exit(catalog.update((document) => document)))).toBe(true);
 });
 
-describe("ForkSavedConnections.openCatalog", () => {
+const state = () => appAtomRegistry.get(ForkSavedConnections.savedConnectionsAtom);
+
+/** Tries a pairing, and says whether it reached the exchange of its one-time code. */
+const pairs = Effect.fn("test.pairs")(function* () {
+  let exchanged = false;
+  yield* ForkSavedConnections.whenListed(Effect.sync(() => (exchanged = true))).pipe(Effect.exit);
+  return exchanged;
+});
+
+describe("ForkSavedConnections", () => {
   it.effect("gives the stored list when the keychain does not ask", () =>
     Effect.gen(function* () {
-      const { answer, events, opening } = yield* open();
+      const { answer, opening } = yield* open();
       yield* Deferred.succeed(answer, stored);
       const catalog = yield* Fiber.join(opening);
       expect((yield* catalog.read).disabledEnvironmentIds).toEqual([EnvironmentId.make("saved")]);
-      expect(events).toEqual(["ready"]);
+      expect(state()).toBe("ready");
+      expect(yield* pairs()).toBe(true);
     }),
   );
 
-  it.effect("opens while the keychain waits, writes nothing, and reloads on the answer", () =>
+  it.effect("opens while the keychain waits, and keeps codes and the list until the reload", () =>
     Effect.gen(function* () {
-      const { answer, events, opening } = yield* open();
+      const { answer, writes, opening } = yield* open();
       yield* TestClock.adjust("2 seconds");
-      yield* expectUnknown(yield* Fiber.join(opening));
-      expect(events).toEqual(["waiting"]);
+      const catalog = yield* Fiber.join(opening);
+      expect(state()).toBe("waiting");
+      expect(yield* pairs()).toBe(false);
 
       yield* Deferred.succeed(answer, stored);
-      yield* Effect.yieldNow;
       yield* TestClock.adjust("1 second");
-      expect(events).toEqual(["waiting", "loaded", "reload"]);
+      expect(state()).toBe("loaded");
+      yield* expectUnknown(catalog);
+      expect(yield* pairs()).toBe(false);
+      expect(writes()).toBe(0);
     }),
   );
 
   it.effect.each(["at once", "late"])("keeps the list unknown after Deny %s", (when) =>
     Effect.gen(function* () {
-      const { answer, events, opening } = yield* open();
+      const { answer, writes, opening } = yield* open();
       if (when === "late") yield* TestClock.adjust("2 seconds");
       yield* Deferred.fail(answer, denied);
       yield* expectUnknown(yield* Fiber.join(opening));
       yield* TestClock.adjust("1 second");
-      expect(events.at(-1)).toBe("unavailable");
-      expect(events).not.toContain("write");
+      expect(state()).toBe("unavailable");
+      expect(yield* pairs()).toBe(false);
+      expect(writes()).toBe(0);
     }),
   );
 });

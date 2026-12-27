@@ -1,9 +1,6 @@
+import { ConnectionTransientError } from "@t3tools/client-runtime/connection";
 import { translatableDetail } from "@t3tools/client-runtime/errors";
-import { ConnectionTransientError, RequestHeaderStore } from "@t3tools/client-runtime/connection";
-import {
-  EMPTY_CONNECTION_CATALOG_DOCUMENT,
-  setRequestHeadersInCatalog,
-} from "@t3tools/client-runtime/platform";
+import { EMPTY_CONNECTION_CATALOG_DOCUMENT } from "@t3tools/client-runtime/platform";
 import { isMacPlatform } from "@t3tools/shared/keybindingMatching";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -17,10 +14,7 @@ import type { makeCatalogStore } from "./storage";
 
 type CatalogStore = Effect.Success<ReturnType<typeof makeCatalogStore>>;
 
-/**
- * `waiting`: the Mac keychain has not answered. `unavailable`: it refused. `loaded`: it answered
- * late and an unsaved file held the reload back.
- */
+/** Of the Mac keychain: it has not answered, it refused, or it answered after the app opened. */
 export type SavedConnectionsState = "ready" | "waiting" | "unavailable" | "loaded";
 
 export const savedConnectionsAtom = Atom.make<SavedConnectionsState>("ready").pipe(
@@ -28,50 +22,52 @@ export const savedConnectionsAtom = Atom.make<SavedConnectionsState>("ready").pi
   Atom.withLabel("fork-saved-connections"),
 );
 
+/** Why the list of saved connections is unknown, for the message resolver, or null. */
+export const savedConnectionsProblem = (): string | null =>
+  appAtomRegistry.get(savedConnectionsAtom) === "ready"
+    ? null
+    : msg(
+        "The connections to other machines are not loaded, because of the Mac keychain. The key icon in the sidebar shows what to do.",
+      );
+
+/** Runs only with a known list. A pairing that cannot be saved would use up its one-time code. */
+export const whenListed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.suspend((): Effect.Effect<A, E | ConnectionTransientError, R> => {
+    const problem = savedConnectionsProblem();
+    if (problem === null) return effect;
+    return Effect.fail(
+      new ConnectionTransientError({
+        reason: "remote-unavailable",
+        ...translatableDetail(problem),
+      }),
+    );
+  });
+
 // A read without a question takes milliseconds.
 const READ_WAIT = "2 seconds";
 
 /**
  * Fork: opens the app without the saved connections while the Mac keychain waits for a password,
  * so the environment of this machine works meanwhile. The list is unknown then, not empty: a
- * write fails, because it would replace the stored one. A late answer loads the page again, which
- * builds every connection from the real list.
+ * write fails, because it would replace the stored one. A reload of the window brings a late list.
  */
-export const openCatalog = Effect.fn("web.fork.savedConnections.open")(function* (
+export const openCatalogWithin = Effect.fn("web.fork.savedConnections.open")(function* (
   store: CatalogStore,
-  options: {
-    readonly setState: (state: SavedConnectionsState) => void;
-    readonly reload: () => void;
-  },
 ) {
-  const setState = (state: SavedConnectionsState) => Effect.sync(() => options.setState(state));
+  const setState = (state: SavedConnectionsState) =>
+    Effect.sync(() => appAtomRegistry.set(savedConnectionsAtom, state));
   const reading = yield* store.read.pipe(Effect.exit, Effect.forkScoped);
   const read = yield* Fiber.join(reading).pipe(Effect.timeoutOption(READ_WAIT));
   if (Option.isSome(read) && Exit.isSuccess(read.value)) {
     yield* setState("ready");
     return store;
   }
-  if (Option.isSome(read)) {
-    yield* setState("unavailable");
-  } else {
-    yield* setState("waiting");
-    yield* Fiber.join(reading).pipe(
-      Effect.flatMap((late) =>
-        Exit.isSuccess(late)
-          ? setState("loaded").pipe(Effect.andThen(Effect.sync(options.reload)))
-          : setState("unavailable"),
-      ),
-      Effect.forkScoped,
-    );
-  }
-  const unknown = Effect.fail(
-    new ConnectionTransientError({
-      reason: "remote-unavailable",
-      ...translatableDetail(
-        msg("The saved connections are not loaded, because the Mac keychain gave no access."),
-      ),
-    }),
+  yield* setState(Option.isSome(read) ? "unavailable" : "waiting");
+  yield* Fiber.join(reading).pipe(
+    Effect.flatMap((late) => setState(Exit.isSuccess(late) ? "loaded" : "unavailable")),
+    Effect.forkScoped,
   );
+  const unknown = whenListed(Effect.die("The saved connections are listed."));
   return {
     read: Effect.succeed(EMPTY_CONNECTION_CATALOG_DOCUMENT),
     readStored: unknown,
@@ -80,25 +76,7 @@ export const openCatalog = Effect.fn("web.fork.savedConnections.open")(function*
 });
 
 /** Only the desktop app on a Mac reads the list from a keychain that can ask a person. */
-export const openCatalogOfThisApp = (store: CatalogStore) =>
+export const openCatalog = (store: CatalogStore) =>
   window.desktopBridge !== undefined && isMacPlatform(navigator.platform)
-    ? openCatalog(store, {
-        setState: (state) => appAtomRegistry.set(savedConnectionsAtom, state),
-        reload: () => window.location.reload(),
-      })
+    ? openCatalogWithin(store)
     : Effect.succeed(store);
-
-export const makeRequestHeaderStore = (catalog: CatalogStore) =>
-  RequestHeaderStore.of({
-    get: Effect.fn("RequestHeaderStore.get")(function (origin) {
-      return catalog.read.pipe(
-        Effect.map(
-          (document) =>
-            document.requestHeaders.find((value) => value.origin === origin)?.headers ?? [],
-        ),
-      );
-    }),
-    set: Effect.fn("RequestHeaderStore.set")(function (origin, headers) {
-      return catalog.update((document) => setRequestHeadersInCatalog(document, origin, headers));
-    }),
-  });
