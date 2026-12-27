@@ -52,6 +52,8 @@ import {
   updateSidebarDefaultTab,
   deleteSidebarTab,
   compileSidebarTabs,
+  type HeldThread,
+  holdOpenThread,
   moveSidebarTab,
   moveSidebarThreads,
   pruneSidebarTabAssignments,
@@ -62,6 +64,7 @@ import {
   sidebarTabShowsThread,
   sidebarTabThreadKey,
   updateSidebarTab,
+  withLocalVisit,
 } from "./sidebarTabs.logic";
 import { sidebarTabStatus, type SidebarTabStatus } from "./sidebarTabStatus";
 
@@ -212,23 +215,74 @@ export function useSidebarTabs(input: {
     },
   );
 
+  // Unread and woke are row-local elsewhere; the tabs need them for every thread.
+  const localLastVisitedAt = useUiStateStore(
+    useShallow((state) =>
+      enabled
+        ? threads.map((thread) => state.threadLastVisitedAtById[sidebarTabThreadKey(thread)])
+        : [],
+    ),
+  );
+
   // Known rules and view flags, once per change of the tabs, not once per thread.
   const compiled = compileSidebarTabs(settings);
-  const tabIdByThreadKey = new Map(
-    threads.map((thread) => [
+  // The rules must read the visit that the row reads, also on servers that keep none.
+  const ruleThreadByKey = new Map(
+    threads.map((thread, index) => [
       sidebarTabThreadKey(thread),
+      withLocalVisit(thread, localLastVisitedAt[index]),
+    ]),
+  );
+  const ruleTabIdByThreadKey = new Map(
+    Array.from(ruleThreadByKey, ([key, thread]) => [
+      key,
       resolveSidebarThreadTabId(thread, compiled, ruleContext),
     ]),
   );
 
-  const showsThread = (tab: string, thread: SidebarThreadSummary) =>
+  const rulesShowThread = (
+    tab: string,
+    key: string,
+    thread: SidebarThreadSummary,
+    threadTabId: string,
+  ) =>
     sidebarTabShowsThread({
       tabId: tab,
-      thread,
-      threadTabId: tabIdByThreadKey.get(sidebarTabThreadKey(thread)) ?? DEFAULT_SIDEBAR_TAB_ID,
+      thread: ruleThreadByKey.get(key) ?? thread,
+      threadTabId,
       compiled,
       context: ruleContext,
     });
+
+  const openThread = routeThreadKey === null ? undefined : ruleThreadByKey.get(routeThreadKey);
+  const openThreadTabId =
+    routeThreadKey === null ? null : (ruleTabIdByThreadKey.get(routeThreadKey) ?? null);
+  const settingsKey = JSON.stringify(settings);
+  const [storedHold, setHold] = useState<HeldThread | null>(null);
+  const held = holdOpenThread(storedHold, {
+    threadKey: routeThreadKey,
+    tabId,
+    settingsKey,
+    threadTabId: openThreadTabId,
+    shown:
+      routeThreadKey !== null &&
+      openThread !== undefined &&
+      openThreadTabId !== null &&
+      rulesShowThread(tabId, routeThreadKey, openThread, openThreadTabId),
+  });
+  if (held !== storedHold) setHold(held);
+  const tabIdByThreadKey =
+    held?.isHome === true
+      ? new Map(ruleTabIdByThreadKey).set(held.threadKey, held.tabId)
+      : ruleTabIdByThreadKey;
+
+  const showsThread = (tab: string, thread: SidebarThreadSummary) => {
+    const key = sidebarTabThreadKey(thread);
+    return (
+      (held?.shows === true && held.threadKey === key && held.tabId === tab) ||
+      rulesShowThread(tab, key, thread, tabIdByThreadKey.get(key) ?? DEFAULT_SIDEBAR_TAB_ID)
+    );
+  };
 
   /** The threads of the open tab. Search and a disabled feature see every thread. */
   const visibleThreads =
@@ -242,15 +296,6 @@ export function useSidebarTabs(input: {
     previousTabIdRef.current = tabId;
     clearSelection();
   }, [clearSelection, tabId]);
-
-  // Unread and woke are row-local elsewhere; the tabs need them for every thread.
-  const localLastVisitedAt = useUiStateStore(
-    useShallow((state) =>
-      enabled
-        ? threads.map((thread) => state.threadLastVisitedAtById[sidebarTabThreadKey(thread)])
-        : [],
-    ),
-  );
 
   const tabs = enabled
     ? buildSidebarTabItems({
@@ -335,7 +380,11 @@ export function useSidebarTabs(input: {
 
   const threadsForRefs = (threadKeys: readonly string[]) => {
     const keys = new Set(threadKeys);
-    return liveThreads.filter((thread) => keys.has(sidebarTabThreadKey(thread)));
+    const visits = useUiStateStore.getState().threadLastVisitedAtById;
+    return liveThreads.flatMap((thread) => {
+      const key = sidebarTabThreadKey(thread);
+      return keys.has(key) ? [withLocalVisit(thread, visits[key])] : [];
+    });
   };
 
   /** The id of the new tab, or null before the tabs load, when no edit can save. */

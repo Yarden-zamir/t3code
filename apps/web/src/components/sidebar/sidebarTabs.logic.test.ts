@@ -7,12 +7,16 @@ import {
   compileSidebarTabs,
   DEFAULT_SIDEBAR_TAB_ID,
   fitSidebarTabItems,
+  type HeldThread,
+  holdOpenThread,
   moveSidebarThreads,
   pruneSidebarTabAssignments,
   resolveSidebarThreadTabId,
   sidebarTabShowsThread,
   sidebarTabThreadKey,
+  withLocalVisit,
 } from "./sidebarTabs.logic";
+import { isSidebarThreadUnread } from "../Sidebar.logic";
 import {
   buildThreadRuleContext,
   threadRuleMatches,
@@ -130,6 +134,43 @@ describe("sidebar tab resolution", () => {
     ]);
   });
 
+  it("reads unread like the row and the next unread command, also for a terminal", () => {
+    const terminal = (kind: "bell" | "exit", exitCode: number) => ({
+      ...other,
+      lastVisitedAt: "2026-12-27T10:00:00.000Z",
+      terminal: {
+        status: "running" as const,
+        running: false,
+        failedAt: null,
+        attention: { kind, at: "2026-12-27T11:00:00.000Z", exitCode },
+      } as unknown as NonNullable<typeof other.terminal>,
+    });
+    const rule = { field: "unread", operator: "is", values: ["yes"] } as const;
+    for (const thread of [terminal("bell", 0), terminal("exit", 1), terminal("exit", 0)]) {
+      expect(threadRuleMatches(rule, thread, context, "default")).toBe(true);
+      expect(isSidebarThreadUnread(thread)).toBe(true);
+    }
+  });
+
+  it("matches the visit of this client on a server that keeps none", () => {
+    const { lastVisitedAt: _, ...rest } = {
+      ...other,
+      snoozedAt: "2026-12-27T09:00:00.000Z",
+      snoozedUntil: "2026-12-27T10:00:00.000Z",
+    };
+    const woke = (localVisit: string) =>
+      threadRuleMatches(
+        { field: "woke", operator: "is", values: ["yes"] },
+        withLocalVisit<typeof other>(rest, localVisit),
+        context,
+        "default",
+      );
+    expect([woke("2026-12-27T09:30:00.000Z"), woke("2026-12-27T11:00:00.000Z")]).toEqual([
+      true,
+      false,
+    ]);
+  });
+
   it("shows every thread in an any-tab view, which holds none itself", () => {
     const value = settings([monitors, all]);
     const shows = (subject: typeof conductor) =>
@@ -142,6 +183,37 @@ describe("sidebar tab resolution", () => {
       });
     expect([shows(conductor), shows(other)]).toEqual([true, true]);
     expect(tabOf(other, value)).toBe(DEFAULT_SIDEBAR_TAB_ID);
+  });
+});
+
+describe("holdOpenThread", () => {
+  const unread = { threadKey: "b", tabId: "unread", settingsKey: "1" };
+  const seen = { ...unread, threadTabId: "default", shown: false };
+  const opened = holdOpenThread(null, { ...unread, threadTabId: "unread", shown: true });
+
+  it("keeps the row while the thread is open, and ends with the thread, the tab or an edit", () => {
+    expect(opened).toMatchObject({ shows: true, isHome: true });
+    expect(holdOpenThread(opened, seen)).toBe(opened);
+    expect(holdOpenThread(opened, { ...seen, threadKey: "c" })?.shows).toBe(false);
+    expect(holdOpenThread(opened, { ...seen, settingsKey: "2" })?.shows).toBe(false);
+    const away = holdOpenThread(opened, { ...seen, tabId: "other" });
+    expect(away?.shows).toBe(false);
+    expect(holdOpenThread(away, seen)?.shows).toBe(false);
+  });
+
+  it("keeps a thread that joins the selected tab while it is open", () => {
+    const asked = holdOpenThread(holdOpenThread(null, seen), { ...seen, shown: true });
+    expect(holdOpenThread(asked, seen)).toMatchObject({ shows: true, isHome: false });
+  });
+
+  it("shows a linked thread in its tab when the visit lands before the switch", () => {
+    const linked: HeldThread | null = holdOpenThread(null, {
+      ...unread,
+      tabId: "default",
+      threadTabId: "unread",
+      shown: false,
+    });
+    expect(holdOpenThread(linked, seen)).toMatchObject({ shows: true, isHome: true });
   });
 });
 

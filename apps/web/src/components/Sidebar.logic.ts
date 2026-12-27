@@ -1,3 +1,4 @@
+import { isThreadUnread } from "@t3tools/client-runtime/fork/threadRules";
 import {
   terminalThreadStatusLabel,
   type TerminalThreadState,
@@ -1178,10 +1179,7 @@ export function resolveNextUnreadThreadKey<T>(input: {
 
 /** The unread mark a sidebar row shows. `thread.lastVisitedAt` must already be resolved. */
 export function isSidebarThreadUnread(thread: ThreadStatusInput): boolean {
-  return (
-    hasUnseenCompletion(thread) ||
-    terminalThreadStatusLabel(thread.terminal, thread.lastVisitedAt) === "Completed"
-  );
+  return isThreadUnread(thread);
 }
 
 /** What the window title says the open thread is doing, in the words its announcer uses. */

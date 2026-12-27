@@ -128,7 +128,9 @@ export function useHomeSidebarTabs(input: {
     () => (settings === null ? null : compileSidebarTabs(settings)),
     [settings],
   );
-  const facts = useMemo(() => buildThreadRuleContext(projects, now), [now, projects]);
+  // Without a rule on the clock, a new minute must not match every thread again.
+  const ruleNow = compiled?.usesClock === true ? now : "";
+  const facts = useMemo(() => buildThreadRuleContext(projects, ruleNow), [projects, ruleNow]);
   const tabIdByThreadKey = useMemo(() => {
     if (compiled === null) return null;
     return new Map(

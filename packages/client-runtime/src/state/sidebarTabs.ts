@@ -63,6 +63,8 @@ interface CompiledSidebarTab {
 interface CompiledSidebarTabs {
   readonly assignments: SidebarTabs["assignments"];
   readonly defaultShowsAll: boolean;
+  /** A rule reads the clock, so the tabs change with time and not only with the threads. */
+  readonly usesClock: boolean;
   /** In tab order, which is the order rules claim threads in. */
   readonly tabs: readonly CompiledSidebarTab[];
   readonly byId: ReadonlyMap<string, CompiledSidebarTab>;
@@ -77,6 +79,7 @@ export function compileSidebarTabs(settings: SidebarTabs): CompiledSidebarTabs {
   return {
     assignments: settings.assignments,
     defaultShowsAll: defaultTabShowsAll(settings),
+    usesClock: tabs.some((tab) => tab.rules.some((rule) => rule.field === "woke")),
     tabs,
     byId: new Map(tabs.map((tab) => [tab.id, tab])),
   };
@@ -134,6 +137,57 @@ export function sidebarTabShowsThread(input: {
   if (tab === undefined) return false;
   if (!tab.isView) return input.threadTabId === tab.id;
   return matchesEveryRule(tab, input.thread, input.context, input.threadTabId);
+}
+
+/** The open thread in the selected tab. See `holdOpenThread`. */
+export interface HeldThread {
+  readonly threadKey: string;
+  readonly tabId: string;
+  /** The tabs at that time. An edit or a drag ends the hold, so its result shows at once. */
+  readonly settingsKey: string;
+  /** The tab that the rules gave the thread when it was opened or the tab was selected. */
+  readonly startTabId: string;
+  /** The selected tab showed the thread since then, so it keeps the row. */
+  readonly shows: boolean;
+  /** The selected tab holds the thread, and is not only a view of it. */
+  readonly isHome: boolean;
+}
+
+/**
+ * Keeps the open thread in the tab that showed it. Reading or answering a thread changes its
+ * status, and without this the row would leave under the user and the next key would lose its
+ * place. It ends when the user opens another thread, switches the tab or changes the tabs.
+ */
+export function holdOpenThread(
+  held: HeldThread | null,
+  now: {
+    readonly threadKey: string | null;
+    readonly tabId: string;
+    readonly settingsKey: string;
+    /** The tab that the rules give the open thread, or null while the thread is not listed. */
+    readonly threadTabId: string | null;
+    /** Whether the rules show the open thread in the selected tab. */
+    readonly shown: boolean;
+  },
+): HeldThread | null {
+  const { threadKey, tabId, settingsKey, threadTabId } = now;
+  const previous =
+    held !== null && held.threadKey === threadKey && held.settingsKey === settingsKey ? held : null;
+  const same = previous?.tabId === tabId ? previous : null;
+  if (threadKey === null || threadTabId === null) return same;
+  // Opening a thread from a link selects its tab, and the visit can land before that.
+  const followed = same === null && previous?.shows === false && previous.startTabId === tabId;
+  const shows = now.shown || followed || same?.shows === true;
+  const isHome = shows && (threadTabId === tabId || followed || same?.isHome === true);
+  if (same !== null && same.shows === shows && same.isHome === isHome) return same;
+  return {
+    threadKey,
+    tabId,
+    settingsKey,
+    startTabId: same?.startTabId ?? threadTabId,
+    shows,
+    isHome,
+  };
 }
 
 /**

@@ -27,6 +27,7 @@ import {
   type ThreadRule,
   type ThreadRuleField,
 } from "@t3tools/contracts/sidebarTabs";
+import { useMessages } from "gt-react-native";
 import { useMemo, useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -141,6 +142,7 @@ function TabEditor(props: { readonly settings: SidebarTabs; readonly tab: Sideba
     () => threads.filter((thread) => thread.archivedAt === null),
     [threads],
   );
+  const m = useMessages();
   const [titleText, setTitleText] = useState("");
   const titleRule = knownRules.find((rule) => rule.field === "title");
 
@@ -179,6 +181,7 @@ function TabEditor(props: { readonly settings: SidebarTabs; readonly tab: Sideba
                 threads: liveThreads,
                 context,
                 tabs: sidebarTabRuleOptions(settings, tab.id),
+                resolve: m,
               })
             }
             onToggle={(value, checked) =>
@@ -257,6 +260,7 @@ function RuleFieldEditor(props: {
   readonly onSetRule: (rule: ThreadRule | null) => void;
 }) {
   const { field, rule } = props;
+  const m = useMessages();
   const [open, setOpen] = useState(false);
   // Built only while open, so a closed field costs nothing.
   const options = open ? props.options() : [];
@@ -270,7 +274,7 @@ function RuleFieldEditor(props: {
   return (
     <View className={cn(props.separated && "border-t border-border-subtle")}>
       <ListActionRow
-        label={threadRuleFieldLabel(field)}
+        label={threadRuleFieldLabel(field, m)}
         detail={summary}
         onPress={() => setOpen((current) => !current)}
       />

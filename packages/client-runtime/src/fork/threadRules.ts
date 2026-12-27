@@ -88,8 +88,16 @@ export function threadRuleStatus(
   return "ready";
 }
 
-/** A result, a failure or a terminal attention that the user has not opened. */
-function isUnread(thread: ThreadRuleThread): boolean {
+/**
+ * A result, a failure or a terminal attention that the user has not opened. The sidebar row and
+ * "next unread" use it too, so a tab never lists an unread thread that the command skips.
+ */
+export function isThreadUnread(
+  thread: Parameters<typeof hasUnseenCompletion>[0] &
+    Parameters<typeof hasUnseenRunFailure>[0] & {
+      readonly terminal?: ThreadRuleThread["terminal"] | undefined;
+    },
+): boolean {
   const terminal = terminalThreadStatusLabel(thread.terminal, thread.lastVisitedAt);
   return (
     hasUnseenCompletion(thread) ||
@@ -101,31 +109,35 @@ function isUnread(thread: ThreadRuleThread): boolean {
 }
 
 /**
- * Every status that a rule can match on the thread. The extra ones come beside the main status and
- * never in its place, so a rule on "Ready" keeps matching a finished thread that is also "Done".
+ * Whether the thread has one of the statuses. The extra ones come beside the main status and never
+ * in its place, so a rule on "Ready" keeps matching a finished thread that is also "Done". They
+ * cost date parsing, so only a rule that names one works it out.
  */
-function threadRuleStatuses(
-  thread: ThreadRuleThread,
-): ReadonlyArray<ThreadRuleStatus | ExtraThreadRuleStatus> {
+function hasStatus(thread: ThreadRuleThread, values: ThreadRule["values"]): boolean {
   const main = terminalThreadRowStatus(
     threadRuleStatus(thread),
     terminalThreadStatusLabel(thread.terminal, thread.lastVisitedAt),
   );
-  const statuses: Array<ThreadRuleStatus | ExtraThreadRuleStatus> = [main];
-  if (
-    (main === "input" && waitsOnlyOnUserAction(thread)) ||
-    (main === "ready" && hasUnseenPermissionDenial(thread))
-  ) {
-    statuses.push("action");
-  }
-  if ((thread.pendingGuestMessageCount ?? 0) > 0) statuses.push("request");
-  if (main === "ready" && isUnread(thread)) statuses.push("done");
-  return statuses;
+  return values.some((value) => {
+    switch (value) {
+      case "action":
+        return (
+          (main === "input" && waitsOnlyOnUserAction(thread)) ||
+          (main === "ready" && hasUnseenPermissionDenial(thread))
+        );
+      case "request":
+        return (thread.pendingGuestMessageCount ?? 0) > 0;
+      case "done":
+        return main === "ready" && isThreadUnread(thread);
+      default:
+        return value === main;
+    }
+  });
 }
 
 /** The thread came back from a snooze, and the user has not opened it since. */
 function isWoke(thread: ThreadRuleThread, now: string): boolean {
-  if (thread.settledOverride === "settled") return false;
+  if (thread.snoozedUntil === null || thread.settledOverride === "settled") return false;
   const wokeAt = forkThreadWokeAt(thread, { now });
   if (wokeAt === null) return false;
   return !thread.lastVisitedAt || Date.parse(thread.lastVisitedAt) < Date.parse(wokeAt);
@@ -184,7 +196,7 @@ const yesNo = (value: boolean) => [value ? "yes" : "no"];
 
 /** The values that a thread has for a field. Null stands for "none". */
 function threadValues(
-  field: Exclude<ThreadRuleField, "title">,
+  field: Exclude<ThreadRuleField, "title" | "status">,
   thread: ThreadRuleThread,
   context: ThreadRuleContext,
   tabId: string,
@@ -196,10 +208,8 @@ function threadValues(
       return [projectFactsOf(thread, context)?.repository ?? null];
     case "owner":
       return [projectFactsOf(thread, context)?.owner ?? null];
-    case "status":
-      return threadRuleStatuses(thread);
     case "unread":
-      return yesNo(isUnread(thread));
+      return yesNo(isThreadUnread(thread));
     case "woke":
       return yesNo(isWoke(thread, context.now));
     case "provider":
@@ -225,9 +235,11 @@ export function threadRuleMatches(
       ? rule.values.some(
           (value) => value !== null && thread.title.toLowerCase().includes(value.toLowerCase()),
         )
-      : threadValues(rule.field, thread, context, tabId).some((value) =>
-          rule.values.includes(value),
-        );
+      : rule.field === "status"
+        ? hasStatus(thread, rule.values)
+        : threadValues(rule.field, thread, context, tabId).some((value) =>
+            rule.values.includes(value),
+          );
   return rule.operator === "is" ? hit : !hit;
 }
 
