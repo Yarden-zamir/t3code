@@ -9,6 +9,7 @@ import {
   type UpNextRules,
   type UpNextTabs,
 } from "@t3tools/contracts/forkUpNext";
+import { canonicalJsonDigest } from "@t3tools/contracts/canonicalDigest";
 import { isKnownThreadRule, type ThreadRule } from "@t3tools/contracts/sidebarTabs";
 import * as DateTime from "effect/DateTime";
 import { msg } from "gt-i18n";
@@ -67,13 +68,64 @@ interface UpNextEvent {
   readonly since: number;
   /** An approval, a question or a failure. It lifts a thread from the bottom. */
   readonly urgent: boolean;
+  /** The user must answer something. The thread stays until they do or leave it for later. */
+  readonly asks: boolean;
 }
 
 type RequestingThread = { readonly source: Pick<UpNextThread["source"], "pendingRuntimeRequest"> };
 
+/** What a loaded transcript says about one request. It also knows the ones that were answered. */
+export interface UpNextLiveRequest {
+  readonly id: string;
+  /** Epoch milliseconds. */
+  readonly at: number;
+  readonly isOpen: boolean;
+}
+
+export interface UpNextRequest {
+  readonly id: string;
+  /** Epoch milliseconds, or null when the thread list does not say it. */
+  readonly at: number | null;
+}
+
 const REQUESTS = "requests:";
-// Ids are long and end with a UUID. Each mark keeps its event, and settings go to every client whole.
-const shortId = (id: string) => id.slice(-36);
+// Marks keep request ids, and settings go to every client whole. A part of an id is not unique.
+const shortId = (id: string) => canonicalJsonDigest(id);
+
+/**
+ * Every request that is open in a thread: its own, those of its helper threads, and messages of a
+ * guest. The thread list names only the newest request of each thread. `live` is what the loaded
+ * transcripts of the open thread show: either side can know a request first, and an answered one
+ * is closed as soon as a transcript shows it.
+ */
+export function openRequests(
+  thread: UpNextThread,
+  helpers: ReadonlyArray<RequestingThread>,
+  live: ReadonlyArray<UpNextLiveRequest> = [],
+): ReadonlyArray<UpNextRequest> {
+  const requests = new Map<string, UpNextRequest>();
+  const add = (id: string, at: number | null) => requests.set(shortId(id), { id: shortId(id), at });
+  const closed = new Set(live.flatMap(({ id, isOpen }) => (isOpen ? [] : [id])));
+  const own = thread.source.pendingRuntimeRequest;
+  const listed = [
+    ...(thread.hasPendingApprovals || thread.hasPendingUserInput ? [own] : []),
+    ...helpers.map(({ source }) => source.pendingRuntimeRequest),
+  ];
+  for (const request of listed) {
+    if (request != null && !closed.has(request.id)) {
+      add(request.id, DateTime.toEpochMillis(request.createdAt));
+    }
+  }
+  // A wait on something that only the user can do has no request.
+  if (thread.hasPendingUserInput && own?.kind !== "user_input") {
+    add(`action:${thread.pendingUserInputAt}`, timeOf(thread.pendingUserInputAt));
+  }
+  if (thread.pendingSubagentRequest != null && helpers.length === 0) add("helper", null);
+  // The list only counts these. Their ids are known while the thread is open.
+  for (let n = 1; n <= (thread.pendingGuestMessageCount ?? 0); n += 1) add(`guest:${n}`, null);
+  for (const { id, at, isOpen } of live) if (isOpen) add(id, at);
+  return [...requests.values()];
+}
 
 /** Whether `now` is news after `before`. An answered request is none, a new one is. */
 export function isUpNextNews(now: string, before: string): boolean {
@@ -90,29 +142,14 @@ const timeOf = (iso: string | null | undefined) => {
   return Number.isNaN(time) ? 0 : time;
 };
 
-/** The user must answer something. The thread stays until they do or leave it for later. */
-export const asksUser = (thread: UpNextThread) => {
-  const status = threadRuleRowStatus(thread);
-  return status === "approval" || status === "input" || (thread.pendingGuestMessageCount ?? 0) > 0;
-};
-
-/** `helpers` are the helper threads that ask through this thread. */
+/** `helpers` are the helper threads that ask through this thread. For `live` see `openRequests`. */
 export function upNextEvent(
   thread: UpNextThread,
   helpers: ReadonlyArray<RequestingThread>,
   now: string,
+  live?: ReadonlyArray<UpNextLiveRequest>,
 ): UpNextEvent {
-  const asks = asksUser(thread);
-  const requests = [thread, ...helpers].flatMap(({ source }) => source.pendingRuntimeRequest ?? []);
-  if (asks && (requests.length > 0 || thread.pendingUserInputAt != null)) {
-    const ids = requests.map(({ id }) => shortId(id)).sort();
-    const times = requests.map(({ createdAt }) => DateTime.toEpochMillis(createdAt));
-    return {
-      id: `${REQUESTS}${ids.join(",") || thread.pendingUserInputAt}`,
-      since: times.length > 0 ? Math.min(...times) : timeOf(thread.pendingUserInputAt),
-      urgent: true,
-    };
-  }
+  const requests = openRequests(thread, helpers, live);
   const { latestRunQuiet, lastResultAt } = thread.source;
   // A scheduled check that said nothing is no news, so the result before it keeps its place.
   const resultAt =
@@ -123,10 +160,26 @@ export function upNextEvent(
   const attentionAt = thread.terminal?.attention?.at ?? thread.terminal?.failedAt;
   const since = attentionAt == null ? resultAt : timeOf(attentionAt);
   const wokeAt = timeOf(forkThreadWokeAt(thread, { now }));
-  const urgent = asks || threadRuleRowStatus(thread) === "failed";
+  if (requests.length > 0) {
+    const times = requests.flatMap(({ at }) => at ?? []);
+    const ids = requests.map(({ id }) => id).sort();
+    return {
+      id: `${REQUESTS}${ids.join(",")}`,
+      since: times.length > 0 ? Math.min(...times) : since,
+      urgent: true,
+      asks: true,
+    };
+  }
+  const isListed =
+    thread.hasPendingApprovals ||
+    thread.hasPendingUserInput ||
+    thread.pendingSubagentRequest != null;
+  const status = threadRuleRowStatus(thread);
+  const asks = !isListed && (status === "approval" || status === "input");
+  const urgent = asks || status === "failed";
   return wokeAt >= since && wokeAt > 0
-    ? { id: `woke:${wokeAt}`, since: wokeAt, urgent }
-    : { id: `ended:${since}`, since, urgent };
+    ? { id: `woke:${wokeAt}`, since: wokeAt, urgent, asks }
+    : { id: `ended:${since}`, since, urgent, asks };
 }
 
 /** The mark that still counts, or null. "Removed" ends with news of the thread, not with a visit. */
@@ -224,7 +277,7 @@ export function buildUpNext<T extends UpNextThread>(
       row: index === -1 ? null : rows[index]!.row,
       mark,
       since: event.since,
-      asks: asksUser(thread),
+      asks: event.asks,
       event: event.id,
       tabId,
       elsewhere: place === null && input.tabs !== "all" && !input.inOpenTab(thread),
@@ -285,18 +338,20 @@ export function keepNext<T extends UpNextThread>(
   };
 }
 
-/** Why the user goes on from the open thread. Every key, click and menu names its reason. */
-export type UpNextReason =
-  /** The next key with nothing to send, or a click on the line. `confirms`: the second press. */
-  | { readonly kind: "press"; readonly confirms: boolean }
-  /** The next key sent a message. */
-  | { readonly kind: "sent" }
-  /** The next key sent the answer to this request, and the server took it. */
-  | { readonly kind: "answered"; readonly requestId: string }
+/**
+ * Why the user goes on from the open thread. Every key, click and menu names its reason, and the
+ * thread or new thread of the main window that it came from. A side chat is never that.
+ */
+export type UpNextReason = { readonly from: string | null } & (
+  | /** The next key with nothing to send, or a click on the line. `confirms`: the second press. */
+    { readonly kind: "press"; readonly confirms: boolean }
+  /** The next key sent a message, or the answer to the request `answers`, and it arrived. */
+  | { readonly kind: "sent"; readonly answers: string | null }
   /** The open thread was settled or snoozed, together with these threads. */
   | { readonly kind: "parked"; readonly keys: ReadonlySet<string> }
   /** "Later" for this thread, as its button showed it. */
-  | { readonly kind: "later"; readonly key: string };
+  | { readonly kind: "later"; readonly key: string }
+);
 
 /** Why the key stays, and what a second press does. */
 export type UpNextStop =
@@ -321,6 +376,8 @@ export function upNextMove(
     readonly view: UpNextView;
     readonly left: UpNextLeft;
     readonly tabs: UpNextTabs;
+    /** What the main window shows: the key of a thread, also a helper thread, or a draft. */
+    readonly routeKey: string | null;
     /** The open thread. Null in a new thread that has no message yet. */
     readonly open: Pick<UpNextEntry, "key" | "event" | "asks"> | null;
   },
@@ -330,17 +387,15 @@ export function upNextMove(
     to: { kind: "stay", stop },
     left: state.left,
   });
+  if (reason.from !== state.routeKey) return stay(null);
   const confirms = reason.kind === "press" && reason.confirms;
   // Left on this visit, so the key does not ask about it again.
   const asks = open?.asks === true && !isLeftForLater(open, state.left);
   if (reason.kind === "press" && asks && !confirms) return stay({ kind: "later" });
   if (reason.kind === "later" && open?.key !== reason.key) return stay(null);
-  // Another request is still open: the user must see it.
-  if (
-    reason.kind === "answered" &&
-    asks &&
-    isUpNextNews(open.event, `${REQUESTS}${shortId(reason.requestId)}`)
-  ) {
+  // The message did not answer this, so the user must see it.
+  const answers = reason.kind === "sent" && reason.answers !== null ? shortId(reason.answers) : "";
+  if (reason.kind === "sent" && asks && isUpNextNews(open.event, `${REQUESTS}${answers}`)) {
     return stay(null);
   }
   const leaves = open !== null && (reason.kind === "later" || (confirms && asks));
@@ -348,7 +403,7 @@ export function upNextMove(
   const parked = reason.kind === "parked" ? reason.keys : null;
   const entries = view.entries.filter(({ key }) => parked?.has(key) !== true);
   const { next, leftCount } = keepNext(entries, view.next?.key ?? null, left);
-  const wasSent = reason.kind === "sent" || reason.kind === "answered";
+  const wasSent = reason.kind === "sent";
   if (next !== null) {
     const isBorder = tabs === "one" && open !== null && next.elsewhere;
     return isBorder && (wasSent || (reason.kind === "press" && !confirms))

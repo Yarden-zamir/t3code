@@ -145,7 +145,7 @@ function hasStatus(thread: ThreadRuleThread, values: ThreadRule["values"]): bool
 }
 
 /** The thread came back from a snooze, and the user has not opened it since. */
-function isWoke(thread: ThreadRuleThread, now: string): boolean {
+export function isWoke(thread: ThreadRuleThread, now: string): boolean {
   if (thread.snoozedUntil === null || thread.settledOverride === "settled") return false;
   const wokeAt = forkThreadWokeAt(thread, { now });
   if (wokeAt === null) return false;
@@ -321,7 +321,7 @@ const STATUS_LABELS: Record<ThreadRuleStatus | ExtraThreadRuleStatus, string> = 
   ready: msg("Ready"),
 };
 
-export const threadRuleStatusLabel = (status: ThreadRuleStatus, resolve: M) =>
+export const threadRuleStatusLabel = (status: keyof typeof STATUS_LABELS, resolve: M) =>
   resolve(STATUS_LABELS[status]);
 
 const YES_NO_LABELS = { yes: msg("Yes"), no: msg("No") };

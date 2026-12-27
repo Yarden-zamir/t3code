@@ -8,8 +8,10 @@ import {
   buildUpNext,
   isUpNextNews,
   keepNext,
+  openRequests,
   upNextEvent,
   upNextMove,
+  type UpNextLiveRequest,
   type UpNextReason,
   type UpNextInput,
   type UpNextThread,
@@ -100,6 +102,54 @@ const list = (threads: UpNextThread[], more: Partial<UpNextInput> = {}) =>
 const ids = (entries: ReadonlyArray<{ readonly thread: UpNextThread }>) =>
   entries.map((entry) => entry.thread.id as string);
 
+const requests = (...open: string[]) =>
+  upNextEvent(
+    done("a", 1),
+    [],
+    NOW,
+    open.map((id) => ({ id, at: ms(1), isOpen: true })),
+  ).id;
+
+describe("openRequests", () => {
+  const live = (id: string, isOpen = true): UpNextLiveRequest => ({ id, at: ms(1), isOpen });
+  const digests = (...ids: string[]) =>
+    ids.flatMap((id) => openRequests(done("a", 1), [], [live(id)]).map((request) => request.id));
+  const guests = (count: number) => done("a", 1, { pendingGuestMessageCount: count });
+  const helped = done("a", 1, { pendingSubagentRequest: "approval" });
+  const listed = approval("a", 2);
+
+  // Either side can know a request first, and an answer counts as soon as the transcript has it.
+  it.each<[string, Parameters<typeof openRequests>, string[]]>([
+    ["nothing", [done("a", 1), []], []],
+    ["one that only the list shows", [listed, []], ["request-a-2"]],
+    ["one that only the transcript shows", [done("a", 1), [], [live("r1")]], ["r1"]],
+    ["one that both show", [listed, [], [live("request-a-2")]], ["request-a-2"]],
+    [
+      "an older one that the list leaves out",
+      [listed, [], [live("request-a-2"), live("r0")]],
+      ["request-a-2", "r0"],
+    ],
+    ["an answered one that the list still shows", [listed, [], [live("request-a-2", false)]], []],
+    ["one of a helper", [helped, [approval("h", 7)]], ["request-h-7"]],
+    ["an answered one of a helper", [helped, [approval("h", 7)], [live("request-h-7", false)]], []],
+    ["a helper that is not loaded", [helped, []], ["helper"]],
+    ["two messages of a guest", [guests(2), []], ["guest:1", "guest:2"]],
+    ["the message of a guest by its id", [guests(1), [], [live("g7")]], ["guest:1", "g7"]],
+    [
+      "a wait on the user without a request",
+      [done("a", 1, { hasPendingUserInput: true, pendingUserInputAt: at(3) }), []],
+      [`action:${at(3)}`],
+    ],
+  ])("%s", (_, args, expected) =>
+    expect(openRequests(...args).map(({ id }) => id)).toEqual(digests(...expected)),
+  );
+
+  it("tells ids apart that end the same", () => {
+    const end = "production-deployment-credential-request";
+    expect(isUpNextNews(requests(`secret:1:${end}`), requests(`secret:2:${end}`))).toBe(true);
+  });
+});
+
 describe("buildUpNext", () => {
   it("puts requests first and the longest wait first, and leaves seen threads out", () => {
     const threads = [done("b", 10), done("a", 40), seen(done("read", 5)), approval("ask", 2)];
@@ -175,7 +225,7 @@ describe("buildUpNext", () => {
     const parent = done("parent", 500, { pendingSubagentRequest: "approval" });
     const helpers = new Map([[key("parent"), [approval("h", 7)]]]);
     const [entry] = list([parent], { helpers });
-    expect(entry).toMatchObject({ asks: true, since: ms(7), event: "requests:request-h-7" });
+    expect(entry).toMatchObject({ asks: true, since: ms(7), event: requests("request-h-7") });
   });
 
   it("lists a terminal that rings as a question, with the wait since the bell", () => {
@@ -249,9 +299,16 @@ describe("upNextMove", () => {
   const a = { thread: done("a", 10) };
   const elsewhere = { thread: done("far", 5), elsewhere: true };
   const quiet = { key: key("open"), event: "ended:1", asks: false };
-  const asking = { key: key("open"), event: "requests:r1", asks: true };
-  const press = (confirms = false): UpNextReason => ({ kind: "press", confirms });
-  const answered: UpNextReason = { kind: "answered", requestId: "r1" };
+  const asking = { key: key("open"), event: requests("r1"), asks: true };
+  const from = key("open");
+  const press = (confirms = false): UpNextReason => ({ kind: "press", confirms, from });
+  const sent = (answers: string | null = null): UpNextReason => ({ kind: "sent", answers, from });
+  const parked = (...keys: string[]): UpNextReason => ({
+    kind: "parked",
+    keys: new Set(keys),
+    from,
+  });
+  const later = (id: string): UpNextReason => ({ kind: "later", key: key(id), from });
   const leftA = new Map([[key("a"), listOf(a)[0]!.event]]);
   type State = Parameters<typeof upNextMove>[1];
   const move = (
@@ -260,7 +317,13 @@ describe("upNextMove", () => {
     entries: State["view"]["entries"],
     { left = new Map(), tabs = "first" }: Partial<Pick<State, "left" | "tabs">> = {},
   ) => {
-    const { to } = upNextMove(reason, { view: keepNext(entries, null, left), left, tabs, open });
+    const { to } = upNextMove(reason, {
+      view: keepNext(entries, null, left),
+      left,
+      tabs,
+      open,
+      routeKey: from,
+    });
     return to.kind === "thread" ? to.key : to.kind === "stay" ? (to.stop?.kind ?? "stay") : to.kind;
   };
 
@@ -282,30 +345,41 @@ describe("upNextMove", () => {
       }),
       key("a"),
     ],
-    ["a sent message goes on", move({ kind: "sent" }, asking, listOf(a)), key("a")],
-    ["a sent message stays at the end", move({ kind: "sent" }, quiet, []), "stay"],
-    ["a sent answer goes on", move(answered, asking, listOf(a)), key("a")],
+    ["a sent message goes on", move(sent(), quiet, listOf(a)), key("a")],
+    ["a sent message stays at the end", move(sent(), quiet, []), "stay"],
     [
-      "a sent answer stays while another request is open",
-      move(answered, { ...asking, event: "requests:r1,r2" }, listOf(a)),
+      "a sent message stays at a request that it did not answer",
+      move(sent(), asking, listOf(a)),
       "stay",
     ],
-    ["Later goes on", move({ kind: "later", key: key("open") }, asking, listOf(a)), key("a")],
+    ["a sent answer goes on", move(sent("r1"), asking, listOf(a)), key("a")],
+    [
+      "a sent answer stays while another request is open",
+      move(sent("r1"), { ...asking, event: requests("r1", "r2") }, listOf(a)),
+      "stay",
+    ],
+    [
+      "a message from a side chat stays",
+      move({ ...sent(), from: key("side") }, quiet, listOf(a)),
+      "stay",
+    ],
+    [
+      "a press in a side chat stays",
+      move({ ...press(true), from: key("side") }, asking, listOf(a)),
+      "stay",
+    ],
+    ["Later goes on", move(later("open"), asking, listOf(a)), key("a")],
     [
       "Later of a thread that is not open any more does nothing",
-      move({ kind: "later", key: key("other") }, asking, listOf(a)),
+      move(later("other"), asking, listOf(a)),
       "stay",
     ],
     [
       "settling several goes to none of them",
-      move({ kind: "parked", keys: new Set([key("a")]) }, quiet, listOf(a, elsewhere)),
+      move(parked(key("a")), quiet, listOf(a, elsewhere)),
       key("far"),
     ],
-    [
-      "settling at the end opens a new thread",
-      move({ kind: "parked", keys: new Set() }, quiet, []),
-      "newThread",
-    ],
+    ["settling at the end opens a new thread", move(parked(), quiet, []), "newThread"],
     [
       "only threads for later end the round",
       move(press(), quiet, listOf(a), { left: leftA }),
@@ -322,11 +396,7 @@ describe("upNextMove", () => {
       move(press(), quiet, listOf(elsewhere), { tabs: "one" }),
       "tab",
     ],
-    [
-      "and so does a sent message",
-      move({ kind: "sent" }, quiet, listOf(elsewhere), { tabs: "one" }),
-      "tab",
-    ],
+    ["and so does a sent message", move(sent(), quiet, listOf(elsewhere), { tabs: "one" }), "tab"],
     [
       "the second press crosses it",
       move(press(true), quiet, listOf(elsewhere), { tabs: "one" }),
@@ -347,7 +417,7 @@ describe("upNextMove", () => {
     expect(isUpNextNews("requests:r2", both)).toBe(false);
     // The clock of another machine can be behind, so the time of a request says nothing.
     expect(isUpNextNews("requests:r0,r1", both)).toBe(true);
-    const left = new Map([[key("a"), "requests:request-a-3"]]);
+    const left = new Map([[key("a"), requests("request-a-3")]]);
     expect(keepNext(list([approval("a", 3)]), null, left).next).toBeNull();
     expect(keepNext(list([approval("a", 1)]), null, left).next?.thread.id).toBe("a");
   });

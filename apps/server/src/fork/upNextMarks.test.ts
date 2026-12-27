@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { UP_NEXT_MARKS_MAX, type UpNextMark } from "@t3tools/contracts/forkUpNext";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -12,18 +13,18 @@ import { ProjectionStoreV2 } from "../orchestration-v2/ProjectionStore.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { placeInUpNext } from "./upNextMarks.ts";
+import { endPlaceOfParkedThread, placeInUpNext } from "./upNextMarks.ts";
 
 const mark = (placedAt: number): UpNextMark => ({ place: "bottom", placedAt, event: "ended:1" });
 
 // `opened` was opened at 50, `gone` is deleted, and every other thread was never opened.
 const layerThreads = Layer.succeed(ProjectionStoreV2, {
-  getThreadShell: (id) =>
-    Effect.succeed(
-      id === "gone"
-        ? null
-        : ({ opens: { openedAt: id === "opened" ? 50 : 0, score: 1, picks: [] } } as never),
-    ),
+  getShellSnapshot: ({ threadIds = [] } = {}) =>
+    Effect.succeed({
+      threads: threadIds
+        .filter((id) => id !== "gone")
+        .map((id) => ({ id, opens: { openedAt: id === "opened" ? 50 : 0, score: 1, picks: [] } })),
+    } as never),
 } as Partial<ProjectionStoreV2["Service"]> as ProjectionStoreV2["Service"]);
 
 const layer = ServerSettings.layer.pipe(
@@ -59,6 +60,23 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("placeInUpNext", 
       assert.deepEqual((yield* settings.getSettings).upNextMarks, upNextMarks);
       // A thread that is in the list already moves without new room.
       yield* place("a");
+    }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect("ends the place of a thread that is snoozed, and keeps one that is newer", () =>
+    Effect.gen(function* () {
+      const settings = yield* ServerSettings.ServerSettingsService;
+      yield* settings.updateWith((stored) =>
+        Effect.succeed({ ...stored, upNextMarks: { a: mark(10), b: mark(30) } }),
+      );
+      for (const id of ["a", "b"]) {
+        yield* endPlaceOfParkedThread({
+          type: "thread.snoozed",
+          threadId: ThreadId.make(id),
+          occurredAt: DateTime.makeUnsafe(20),
+        });
+      }
+      assert.deepEqual((yield* settings.getSettings).upNextMarks, { b: mark(30) });
     }).pipe(Effect.provide(layer)),
   );
 });
