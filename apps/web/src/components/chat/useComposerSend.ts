@@ -79,7 +79,7 @@ import { newMessageId, newThreadId } from "~/lib/utils";
 import { planAdvanceToNextThread } from "../../advanceToNextThread";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
 import { openNextUnreadThread } from "./emptyComposerAdvance";
-import { readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
+import { isEmptyDraft, waitForDraftDefault as readPendingWorkspaceDefault } from "./draftSendWait";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import {
   beginBackgroundDraftSubmissionByRef,
@@ -2102,6 +2102,7 @@ export function useComposerSend(input: ComposerSendInput) {
   const onSendWithRouting = async (...args: Parameters<typeof onSend>) => {
     args[0]?.preventDefault();
     toastManager.close(notSentToastId);
+    if (!args[3] && isEmptyDraft(draftId, promptRef.current)) return onSend(...args);
     const workspaceDefault =
       draftId && !sendInFlightRef.current ? readPendingWorkspaceDefault(draftId) : null;
     if (workspaceDefault === null) return sendWithEnvironmentRefresh(...args);
