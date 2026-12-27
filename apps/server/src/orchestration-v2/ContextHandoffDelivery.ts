@@ -32,6 +32,9 @@ export const isPromptlessMessage = (
   message: Parameters<typeof isSlashCommandMessage>[0] &
     Parameters<typeof isBufferedProviderNotification>[0],
 ): boolean => isSlashCommandMessage(message) || isBufferedProviderNotification(message);
+/** `git/hello` for `/git/hello WORLD`. A path has the same shape, so check the name against the provider's commands. */
+export const groupedCommandName = (text: string): string | undefined =>
+  /^\s*\/([^\s/]+\/\S+)/u.exec(text)?.[1];
 
 /** The provider prompt for a turn that carries inline context ahead of the user's text. */
 export const withInlineContext = (context: string, userText: string): string =>

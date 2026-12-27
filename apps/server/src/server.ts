@@ -716,6 +716,7 @@ const layerServerEnvironment = ServerEnvironment.layer.pipe(
 const layerServerSelfUpdate = ServerSelfUpdate.layer.pipe(
   Layer.provide(layerDesktopAppUpdate),
   Layer.provide(ServerSecretStore.layer),
+  Layer.provideMerge(ServerSelfUpdate.layerRefusedUpdates),
 );
 
 // Fork: kitshn is the only way this server joins other machines (K-704 to K-1610).
