@@ -27,44 +27,47 @@ const claudeWork = ProviderInstanceId.make("claudeWork");
 const codex = ProviderInstanceId.make("codex");
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>';
 
-const layer = McpToolAccess.HandlersLayer.layer(providerInstanceUpdateHandlers).pipe(
-  Layer.provideMerge(
-    Layer.mergeAll(
-      ThreadCommandExecutor.layer,
-      NodeServices.layer,
-      Settings.layerTest({
-        providerInstances: {
-          [claudeWork]: { driver: ProviderDriverKind.make("claudeAgent"), displayName: "Work" },
-        },
-      }),
-      Layer.succeed(McpInvocationContext.McpInvocationContext, {
-        environmentId,
-        requestNamespace: "provider:icons",
-        thread: { threadId, providerSessionId: "provider:icons", providerInstanceId: codex },
-        client: undefined,
-        capabilities: new Set(["orchestration" as const]),
-        issuedAt: 0,
-      }),
-      Layer.mock(ThreadManagement.ThreadManagementService)({
-        getThreadShell: () => Effect.succeed(liveThreadShell(threadId)),
-      }),
-      Layer.mock(Environment.ServerEnvironment)({
-        getDescriptor: Effect.succeed({
+const layerSettings = Settings.layerTest({
+  providerInstances: {
+    [claudeWork]: { driver: ProviderDriverKind.make("claudeAgent"), displayName: "Work" },
+  },
+});
+
+const layerWith = (settings: typeof layerSettings) =>
+  McpToolAccess.HandlersLayer.layer(providerInstanceUpdateHandlers).pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        ThreadCommandExecutor.layer,
+        NodeServices.layer,
+        settings,
+        Layer.succeed(McpInvocationContext.McpInvocationContext, {
           environmentId,
-          label: "Test",
-          platform: { os: "linux", arch: "x64" },
-          serverVersion: "0.0.0",
-          capabilities: { repositoryIdentity: false },
+          requestNamespace: "provider:icons",
+          thread: { threadId, providerSessionId: "provider:icons", providerInstanceId: codex },
+          client: undefined,
+          capabilities: new Set(["orchestration" as const]),
+          issuedAt: 0,
         }),
-      }),
-      Layer.mock(ProviderRegistry.ProviderRegistry)({
-        getProviders: Effect.succeed([
-          { instanceId: codex, driver: ProviderDriverKind.make("codex") } as ServerProvider,
-        ]),
-      }),
+        Layer.mock(ThreadManagement.ThreadManagementService)({
+          getThreadShell: () => Effect.succeed(liveThreadShell(threadId)),
+        }),
+        Layer.mock(Environment.ServerEnvironment)({
+          getDescriptor: Effect.succeed({
+            environmentId,
+            label: "Test",
+            platform: { os: "linux", arch: "x64" },
+            serverVersion: "0.0.0",
+            capabilities: { repositoryIdentity: false },
+          }),
+        }),
+        Layer.mock(ProviderRegistry.ProviderRegistry)({
+          getProviders: Effect.succeed([
+            { instanceId: codex, driver: ProviderDriverKind.make("codex") } as ServerProvider,
+          ]),
+        }),
+      ),
     ),
-  ),
-);
+  );
 
 it.effect("updates name, color and icon, keeps omitted fields, and null clears a field", () =>
   Effect.gen(function* () {
@@ -125,5 +128,44 @@ it.effect("updates name, color and icon, keeps omitted fields, and null clears a
     // The settings UI renders only #rrggbb, so the input schema refuses other colors.
     const badColor = yield* Effect.exit(call({ instanceId: claudeWork, accentColor: "red" }));
     expect(String(badColor)).toContain("ToolParameterValidationError");
-  }).pipe(Effect.scoped, Effect.provide(layer)),
+  }).pipe(Effect.scoped, Effect.provide(layerWith(layerSettings))),
+);
+
+it.effect("does not bring back an instance that is removed during the call", () =>
+  Effect.gen(function* () {
+    const toolkit = yield* ProviderInstanceUpdateToolkit;
+    const settings = yield* Settings.ServerSettingsService;
+    const result = yield* toolkit
+      .handle("t3_provider_instance_update", {
+        environmentId,
+        instanceId: claudeWork,
+        displayName: "Late",
+      } as never)
+      .pipe(Stream.unwrap, Stream.runCollect);
+    expect(result.at(-1)?.result).toMatchObject({ code: "invalid_request" });
+    const { providerInstances } = yield* settings.getSettings;
+    expect(Object.keys(providerInstances)).toEqual([]);
+  }).pipe(
+    Effect.provide(
+      layerWith(
+        Layer.effect(
+          Settings.ServerSettingsService,
+          Effect.map(Settings.ServerSettingsService, (stored) => {
+            const removed = Effect.orDie(
+              stored.updateProviderInstance({ operation: "remove", instanceId: claudeWork }),
+            );
+            return {
+              ...stored,
+              // The removal lands after what the call read, and before what it writes.
+              updateProviderInstance: (
+                ...change: Parameters<typeof stored.updateProviderInstance>
+              ) => Effect.andThen(removed, stored.updateProviderInstance(...change)),
+              updateWith: (update: Parameters<typeof stored.updateWith>[0]) =>
+                Effect.andThen(removed, stored.updateWith(update)),
+            };
+          }),
+        ).pipe(Layer.provide(layerSettings)),
+      ),
+    ),
+  ),
 );

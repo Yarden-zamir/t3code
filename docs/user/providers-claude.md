@@ -15,6 +15,8 @@ Click **Set up** next to Claude Code on the Welcome page, or open Claude Code in
 
 To add another Claude account, open **Settings → Accounts** and select **Add account**. T3 Code makes a folder for it, shares your conversations, settings and skills with it, and starts the sign-in. It also takes over a folder that you already use, such as `~/.claude_personal`, with its sign-in. On mobile, the accounts are at the top of **Settings → Providers**.
 
+On web and desktop, accounts that you put in one group show as one entry in the model picker, with the name of the group. New threads start on the first account of the group that is on and signed in. To use another one, choose it under **Account** in the picker. The mobile apps show each account as its own entry.
+
 For a router preset, or an account that shares nothing, use a separate `CLAUDE_CONFIG_DIR`: add a Claude instance with **Add provider** in **Settings → Providers** and point **Config folder** to its own folder (leave empty for the default directory). Always use `CLAUDE_CONFIG_DIR` rather than `HOME` so system keychain paths stay intact.
 
 - Existing threads can only switch between Claude instances sharing the same config directory, or the same `projects` folder in it. **Add account** shares that folder.

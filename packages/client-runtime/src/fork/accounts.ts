@@ -3,6 +3,7 @@
  * for each account with its state and one hint, and what a person can do there.
  */
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ExecutionEnvironmentPlatformOs } from "@t3tools/contracts/environment";
 import {
   type AccountEdit,
   type AccountSharing,
@@ -167,7 +168,7 @@ function sharingProblem(
     : undefined;
 }
 
-const status = (state: AccountState, timeOf: (iso: string) => string): Text => {
+export const accountStatus = (state: AccountState, timeOf: (iso: string) => string): Text => {
   switch (state.kind) {
     case "ready":
       return msg({ context: "an account that can take a thread" })`Ready`;
@@ -209,8 +210,12 @@ export function accountsView(input: {
   readonly start: Start | null;
   readonly now: number;
   readonly timeOf: (iso: string) => string;
+  /** The system of the machine. Windows shares no folders. */
+  readonly os: ExecutionEnvironmentPlatformOs;
+  /** For a client where a group starts on one account: the hint of that one while it is full. */
+  readonly fullStartHint?: Text;
 }): AccountsView {
-  const { settings, providers, sharing, start, now, timeOf } = input;
+  const { settings, providers, sharing, start, now, timeOf, os, fullStartHint } = input;
   const switching = settings.instanceRollover.enabled;
   const stored = instanceRolloverGroups(settings);
   const providerOf = (instanceId: ProviderInstanceId) =>
@@ -240,6 +245,7 @@ export function accountsView(input: {
     // Where the threads of a full account go, by the rule and in the order of the switch.
     const takesOver =
       switching &&
+      fullStartHint === undefined &&
       start !== null &&
       members.includes(start.instanceId) &&
       stateOf(start.instanceId).kind === "full"
@@ -264,6 +270,8 @@ export function accountsView(input: {
             ? msg("Takes over when another account is full")
             : msg("Used when you choose it for a thread");
         case "full":
+          if (starts && switching && members.length > 1 && fullStartHint !== undefined)
+            return fullStartHint;
           if (starts && takesOver === undefined) return msg("New threads start here and wait");
           return (
             LIMIT_HINTS[state.windowId] ??
@@ -305,7 +313,7 @@ export function accountsView(input: {
       email: state.kind === "signed-out" ? undefined : provider?.auth.email?.trim() || undefined,
       state,
       tone: problem === undefined ? TONES[state.kind] : "attention",
-      status: problem?.status ?? status(state, timeOf),
+      status: problem?.status ?? accountStatus(state, timeOf),
       hint: hint(),
       button:
         state.kind === "signed-out" && canAuthenticate
@@ -335,7 +343,7 @@ export function accountsView(input: {
           instanceId,
         }),
         // In every state: it is also the way back for an account that did not start again.
-        ...action(position > 0 && driver === CLAUDE, "share", COPY.shareAgain),
+        ...action(position > 0 && driver === CLAUDE && os !== "windows", "share", COPY.shareAgain),
         ...action(true, "rename", msg("Rename…")),
         ...action(true, "settings", msg("Open its settings")),
         ...action(
