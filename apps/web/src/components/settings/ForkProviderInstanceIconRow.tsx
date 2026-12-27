@@ -145,7 +145,7 @@ export function ForkProviderInstanceIconRow(props: {
                   {scopeIcon ? <ForkProviderCustomIcon icon={scopeIcon} /> : null}
                   <span className="min-w-0 flex-1">
                     {forType
-                      ? gt`Shown with initials on each account without its own icon, on all your machines.`
+                      ? gt`Shown with initials on each account without its own icon. kitshn shares it with your other machines.`
                       : gt`Only for this account. It hides the initials.`}
                   </span>
                   {scopeIcon ? (
