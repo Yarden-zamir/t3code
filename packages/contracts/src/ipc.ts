@@ -273,7 +273,7 @@ export interface DesktopUpdateState {
   errorContext: "check" | "download" | "install" | null;
   canRetry: boolean;
   notAppliedVersion?: string;
-  installNeedsClick?: true;
+  installNeedsClick?: "failed" | "wsl";
   /** Off only because a managed policy rules out this channel; switching channels turns it on. */
   channelBlockedByPolicy?: true;
   /** The check failed only because this build's track differs from the saved `channel`. */
@@ -321,7 +321,7 @@ export const DesktopUpdateStateSchema = Schema.Struct({
   errorContext: Schema.NullOr(Schema.Literals(["check", "download", "install"])),
   canRetry: Schema.Boolean,
   notAppliedVersion: Schema.optionalKey(Schema.String),
-  installNeedsClick: Schema.optionalKey(Schema.Literal(true)),
+  installNeedsClick: Schema.optionalKey(Schema.Literals(["failed", "wsl"])),
   channelBlockedByPolicy: Schema.optionalKey(Schema.Literal(true)),
   trackMismatch: Schema.optionalKey(Schema.Struct({ buildChannel: DesktopUpdateChannelSchema })),
 });

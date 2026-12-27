@@ -14,6 +14,7 @@ import { primaryEnvironmentIdAtom } from "../../state/primaryEnvironment";
 import { serverEnvironment } from "../../state/server";
 import { environmentThreadShells } from "../../state/threads";
 import { unsavedContent, windowDocuments } from "../../unsavedContent";
+import { watchWindowUse, windowUsedRecently } from "../../windowUse";
 import {
   countRunningAgentTurns,
   countRunningTerminalPrograms,
@@ -147,14 +148,15 @@ const ANSWER_WAIT_MS = 10_000;
 
 /** The server decides as for its own updates. No answer in time means no, and ends the question. */
 async function mayInstall(environmentId: EnvironmentId, arm: IdleInstallArm): Promise<boolean> {
-  if (unsavedContent().length > 0) return false;
+  const isWindowFree = () => !windowUsedRecently() && unsavedContent().length === 0;
+  if (!isWindowFree()) return false;
   const answer = await runAtomCommand(
     appAtomRegistry,
     mayInstallCommand,
     { environmentId, input: { heldSince: arm.at, automatic: arm.by === "automatic" } },
     { reportFailure: false, signal: AbortSignal.timeout(ANSWER_WAIT_MS) },
   );
-  return answer._tag === "Success" && answer.value && unsavedContent().length === 0;
+  return answer._tag === "Success" && answer.value && isWindowFree();
 }
 
 const INPUT_EVENTS = ["keydown", "beforeinput", "paste", "drop"] as const;
@@ -215,6 +217,8 @@ async function runIdleInstall(environmentId: EnvironmentId): Promise<void> {
 
 /** Tries at once when the last agent of this window's list stops, and then again and again. */
 function ArmedInstallWatcher({ environmentId }: { readonly environmentId: EnvironmentId }) {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listens to the window while an update waits.
+  useEffect(watchWindowUse, []);
   const isIdle = useAtomValue(runningAgentCountAtom) === 0;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a timer asks the server again until the update installs.
   useEffect(() => {
@@ -230,6 +234,7 @@ function IdleInstallPromptContent({ armed }: { readonly armed: boolean }) {
   const agents = useAtomValue(runningAgentCountAtom);
   const terminalPrograms = useAtomValue(runningTerminalProgramCountAtom);
   const [unsaved] = useState(unsavedContent);
+  const canWait = useDesktopUpdateState()?.installNeedsClick !== "wsl";
 
   const installNow = () => {
     setIdleInstallState({ promptOpen: false, arm: null });
@@ -248,7 +253,7 @@ function IdleInstallPromptContent({ armed }: { readonly armed: boolean }) {
         </AlertDialogTitle>
         <AlertDialogDescription>
           {armed
-            ? "The update installs when nothing runs and nothing is unsaved."
+            ? "The update installs when nothing runs, nothing is unsaved and nobody used this window for 5 minutes."
             : "Installing the update restarts the server and interrupts them."}
           {unsaved.length > 0 ? ` Not saved: ${unsaved.join(", ")}.` : null}
           {terminalPrograms > 0
@@ -271,7 +276,7 @@ function IdleInstallPromptContent({ armed }: { readonly armed: boolean }) {
         <Button variant="destructive-outline" onClick={installNow}>
           Install now
         </Button>
-        {armed ? null : (
+        {armed || !canWait ? null : (
           <Button
             onClick={() =>
               setIdleInstallState({ promptOpen: false, arm: { at: Date.now(), by: "user" } })

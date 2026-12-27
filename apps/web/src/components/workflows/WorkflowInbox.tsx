@@ -89,13 +89,19 @@ import {
   type WorkflowInboxLinks,
   type WorkflowInboxRow,
 } from "./workflowInbox.logic";
-import { useUnsavedContent } from "~/unsavedContent";
+import { joinUnsavedContent } from "~/unsavedContent";
 
 const isWorkflowRequestError = Schema.is(WorkflowRequestError);
 
+const reasonsByEnvironment = new Map<EnvironmentId, Atom.Atom<ReadonlyMap<string, string>>>();
 // Unsent reasons outlive the inbox, which unmounts while its environment reconnects.
-const workflowReasonsAtom = Atom.family((_environmentId: EnvironmentId) =>
-  Atom.make<ReadonlyMap<string, string>>(new Map()).pipe(Atom.keepAlive),
+const workflowReasonsAtom = Atom.family((environmentId: EnvironmentId) => {
+  const reasons = Atom.make<ReadonlyMap<string, string>>(new Map()).pipe(Atom.keepAlive);
+  reasonsByEnvironment.set(environmentId, reasons);
+  return reasons;
+});
+joinUnsavedContent("an answer to a workflow", () =>
+  [...reasonsByEnvironment.values()].some((reasons) => appAtomRegistry.get(reasons).size > 0),
 );
 
 const EVERY_KIND = "*";
@@ -1657,7 +1663,6 @@ function InboxPreview({
   const gt = useGT();
   const reason = useAtomValue(workflowReasonsAtom(environmentId)).get(ask.key) ?? "";
   const [reasonFocused, setReasonFocused] = useState(false);
-  useUnsavedContent("an answer to a workflow", reason !== "");
   const { view } = ask;
   const { run } = row;
   const armedChoice = view.choices.find((choice) => choice.value === armed) ?? null;

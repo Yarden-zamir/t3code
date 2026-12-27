@@ -94,7 +94,7 @@ export function idleInstallOffer(state: DesktopUpdateState | null): IdleInstallO
   if (state === null) return "pending";
   if (state.status === "up-to-date" || state.status === "disabled") return "gone";
   const installs =
-    resolveDesktopUpdateButtonAction(state) === "install" && state.installNeedsClick !== true;
+    resolveDesktopUpdateButtonAction(state) === "install" && state.installNeedsClick === undefined;
   return installs ? "ready" : "pending";
 }
 
@@ -126,7 +126,7 @@ export async function tryIdleInstall(
   deps: {
     readonly isArmed: () => boolean;
     readonly disarm: () => void;
-    /** The fresh answer of the server and this window. */
+    /** The fresh answer of this window, its use included, and then of the server. */
     readonly mayInstall: () => Promise<boolean>;
     readonly download: () => Promise<string | null>;
     readonly prepareNewest: (version: string) => Promise<string | null>;
@@ -137,6 +137,8 @@ export async function tryIdleInstall(
 ): Promise<void> {
   const state = await bridge.getUpdateState();
   const action = resolveDesktopUpdateButtonAction(state);
+  // Nothing here can ask the server of a WSL backend about its work.
+  if (state.installNeedsClick === "wsl") return deps.disarm();
   // Only a person's own wait downloads from here, and a failure of it ends the wait.
   if (action === "download" && arm.by === "user") {
     if ((await deps.download()) === null) deps.disarm();

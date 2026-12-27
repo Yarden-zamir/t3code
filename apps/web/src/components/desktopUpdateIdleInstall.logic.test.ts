@@ -132,7 +132,7 @@ describe("nextAutomaticArm", () => {
   it("does not offer a version again whose install failed", () => {
     expect(idleInstallOffer(downloaded)).toBe("ready");
     // A later check clears the error, but not the mark.
-    expect(idleInstallOffer({ ...downloaded, installNeedsClick: true })).toBe("pending");
+    expect(idleInstallOffer({ ...downloaded, installNeedsClick: "failed" })).toBe("pending");
   });
 });
 
@@ -251,7 +251,11 @@ describe("tryIdleInstall", () => {
     expect(refused.world.armed).toBe(true);
     const failed = setup({
       onInstall: () => {
-        failed.world.state = { ...downloaded, errorContext: "install", installNeedsClick: true };
+        failed.world.state = {
+          ...downloaded,
+          errorContext: "install",
+          installNeedsClick: "failed",
+        };
       },
     });
     await failed.attempt();
@@ -272,8 +276,17 @@ describe("tryIdleInstall", () => {
   });
 
   it("leaves an install that needs a click to the user", async () => {
-    const { world, attempt } = setup({ state: { ...downloaded, installNeedsClick: true } });
+    const { world, attempt } = setup({ state: { ...downloaded, installNeedsClick: "failed" } });
     await attempt();
     expect(world.steps).toEqual([]);
+  });
+
+  it("ends the wait beside a WSL backend, also one that the user chose", async () => {
+    const { world, attempt } = setup({
+      by: "user",
+      state: { ...downloaded, installNeedsClick: "wsl" },
+    });
+    await attempt();
+    expect(world).toMatchObject({ armed: false, steps: [] });
   });
 });

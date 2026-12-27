@@ -141,7 +141,7 @@ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { ChangeBreakdownGrid } from "./pullRequest/ChangeBreakdownGrid";
 import { useOpenLink } from "~/browser/useOpenLink";
-import { useUnsavedContent } from "~/unsavedContent";
+import { joinUnsavedContent, useUnsavedContent } from "~/unsavedContent";
 
 /** The folder a Git actions control acts on: a thread's own folder or a tracked repository. */
 export interface GitActionsTarget {
@@ -1010,6 +1010,9 @@ interface FailedCommit {
 
 // Outlives the control, which unmounts when you open a thread in another folder.
 const failedCommits = new Map<string, FailedCommit>();
+joinUnsavedContent("a commit message", () =>
+  [...failedCommits.values()].some((commit) => commit.message !== ""),
+);
 
 // Local state belongs to one checkout; a new key drops it when the target changes.
 export const GitActionsControl = memo(function GitActionsControl(props: GitActionsControlProps) {

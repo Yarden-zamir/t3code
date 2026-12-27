@@ -4964,10 +4964,20 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
 composerDraftLoadedState = partializeComposerDraftStoreState(composerDraftStore.getState());
 
 export const useComposerDraftStore = composerDraftStore;
-joinUnsavedContent("an attachment that could not be stored", () =>
-  Object.values(composerDraftStore.getState().draftsByThreadKey).some(
-    (draft) => draft.nonPersistedImageIds.length > 0,
-  ),
+/** An attachment that has neither an upload nor stored bytes. A file without bytes is lost already. */
+export const hasLosableAttachment = (
+  draft: Pick<
+    ComposerThreadDraftState,
+    "images" | "files" | "nonPersistedImageIds" | "persistedAttachments"
+  >,
+): boolean =>
+  draft.images.some(
+    ({ id }) =>
+      draft.nonPersistedImageIds.includes(id) ||
+      !draft.persistedAttachments.some((stored) => stored.id === id),
+  ) || draft.files.some((file) => file.file !== null && file.uploadedAttachmentId === undefined);
+joinUnsavedContent("an attachment that is not stored", () =>
+  Object.values(composerDraftStore.getState().draftsByThreadKey).some(hasLosableAttachment),
 );
 
 export function subscribeComposerDraftModelReconciliation(input: {

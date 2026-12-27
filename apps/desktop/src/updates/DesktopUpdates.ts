@@ -1117,7 +1117,7 @@ export const make = Effect.gen(function* () {
   });
 
   let preparingInstall: { error: Option.Option<unknown> } | undefined;
-  const installDownloadedUpdate = (expectedVersion?: string) =>
+  const installDownloadedUpdate = (expectedVersion?: string, unattended = false) =>
     Effect.scoped(
       Effect.gen(function* () {
         const admission = yield* admitAfterCheck(
@@ -1136,7 +1136,7 @@ export const make = Effect.gen(function* () {
               return "refused" as const;
             }
             if (Option.isSome(activeAction)) {
-              return activeAction.value === "check"
+              return activeAction.value === "check" && !unattended
                 ? ("wait-for-check" as const)
                 : ("refused" as const);
             }
@@ -1168,7 +1168,7 @@ export const make = Effect.gen(function* () {
               );
             }
             yield* writeInstallRecord(state.downloadedVersion);
-            yield* attempts.record(state.downloadedVersion);
+            yield* attempts.record(state.downloadedVersion, unattended);
           }
           // Stop pooled backends and SSH tunnels before quitAndInstall can outrun their scope finalizers.
           const instances = yield* pool.list;
@@ -1869,8 +1869,7 @@ export const make = Effect.gen(function* () {
       poll: Effect.suspend(() => pollForUpdates("poll")),
       electronUpdater,
       attempts,
-      activeAction: activeUpdateAction,
-      install: installDownloadedUpdate,
+      install: (version) => installDownloadedUpdate(version, true),
     }),
   });
 });

@@ -6,7 +6,6 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
-import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 
@@ -95,8 +94,7 @@ export const makeInstallSteps = (updater: {
   readonly poll: Effect.Effect<void>;
   readonly electronUpdater: Pick<ElectronUpdater["Service"], "prepareInstall">;
   readonly attempts: InstallAttempts;
-  readonly activeAction: Effect.Effect<Option.Option<unknown>>;
-  /** Installs the download that the state holds. It never downloads. */
+  /** Installs the download that the state holds. It never downloads, and refuses during a check. */
   readonly install: (
     version: string,
   ) => Effect.Effect<{ readonly accepted: boolean; readonly completed: boolean }>;
@@ -118,16 +116,21 @@ export const makeInstallSteps = (updater: {
     return yield* updater.electronUpdater.prepareInstall.pipe(
       Effect.as({ newerVersion: null }),
       Effect.catch((error) =>
-        updater.attempts
-          .record(downloadedVersion)
-          .pipe(
-            Effect.andThen(
-              updater.updateState((current) =>
-                reduceDesktopUpdateStateOnInstallFailure(current, error.message),
-              ),
-            ),
-            Effect.as({ newerVersion: null, failed: true as const }),
-          ),
+        Effect.gen(function* () {
+          // A newer offer can replace the download meanwhile, and this failure says nothing of it.
+          const isCurrent = (current: DesktopUpdateState) =>
+            current.downloadedVersion === downloadedVersion;
+          if (!isCurrent(yield* updater.getState)) return { newerVersion: null };
+          yield* updater.attempts.record(downloadedVersion);
+          const after = yield* updater.updateState((current) =>
+            isCurrent(current)
+              ? reduceDesktopUpdateStateOnInstallFailure(current, error.message)
+              : current,
+          );
+          return isCurrent(after)
+            ? { newerVersion: null, failed: true as const }
+            : { newerVersion: null };
+        }),
       ),
     );
   });
@@ -176,14 +179,9 @@ export const makeInstallSteps = (updater: {
     version: string,
   ) {
     // Whatever takes time, a check or a missing file, sends the caller back to waiting.
-    const isReady =
-      Option.isNone(yield* updater.activeAction) && !(yield* updater.downloadedFileMissing);
-    // Without the record on disk, a failing version could restart the app again and again.
-    const result =
-      isReady && (yield* updater.attempts.record(version))
-        ? yield* updater.install(version)
-        : refused;
-    if (isReady && !result.accepted) yield* updater.attempts.record(null);
+    const result = (yield* updater.downloadedFileMissing)
+      ? refused
+      : yield* updater.install(version);
     return {
       accepted: result.accepted,
       completed: result.completed,
@@ -202,11 +200,13 @@ export const makeInstallSteps = (updater: {
 
 export type InstallSteps = ReturnType<typeof makeInstallSteps>;
 
-const ATTEMPT_FILE = "desktop-update-attempt";
+const ATTEMPT_FILE = "desktop-update-attempts";
+// An attempt that works makes the older ones irrelevant, so only failures in a row count here.
+const ATTEMPT_LIMIT = 50;
 
 /**
- * Fork: the last version whose install started. If the app still runs an older one, the install
- * failed, and only a click may try it again. The file keeps that over a restart.
+ * Fork: the versions whose install started. If one of them is offered again, its install failed,
+ * and only a click may try it again. The file keeps that over a restart.
  */
 export const makeAttempts = Effect.fn("desktop.updates.fork.makeAttempts")(function* (
   fileSystem: FileSystem.FileSystem,
@@ -215,8 +215,11 @@ export const makeAttempts = Effect.fn("desktop.updates.fork.makeAttempts")(funct
 ) {
   const directory = environment.path.join(environment.baseDir, "runtime");
   const path = environment.path.join(directory, ATTEMPT_FILE);
-  const attempted = yield* Ref.make(
-    yield* fileSystem.readFileString(path).pipe(Effect.orElseSucceed(() => "")),
+  const attempted = yield* Ref.make<ReadonlyArray<string>>(
+    yield* fileSystem.readFileString(path).pipe(
+      Effect.map((text) => text.split("\n").filter((version) => version !== "")),
+      Effect.orElseSucceed(() => []),
+    ),
   );
   /** The backends of a WSL distro have their own settings and work, which nothing here asks. */
   const usesWsl = Effect.map(
@@ -226,25 +229,28 @@ export const makeAttempts = Effect.fn("desktop.updates.fork.makeAttempts")(funct
   );
   return {
     usesWsl,
-    /** Returns whether the file has it. */
-    record: (version: string | null) =>
-      Ref.set(attempted, version ?? "").pipe(
-        Effect.andThen(fileSystem.makeDirectory(directory, { recursive: true })),
-        Effect.andThen(fileSystem.writeFileString(path, version ?? "")),
-        Effect.as(true),
-        Effect.orElseSucceed(() => false),
+    /**
+     * `isRequired` stops the install when the file cannot hold the version: a failing version could
+     * restart the app again and again.
+     */
+    record: (version: string, isRequired = false) =>
+      Ref.updateAndGet(attempted, (versions) =>
+        [version, ...versions.filter((other) => other !== version)].slice(0, ATTEMPT_LIMIT),
+      ).pipe(
+        Effect.tap(() => fileSystem.makeDirectory(directory, { recursive: true })),
+        Effect.flatMap((versions) => fileSystem.writeFileString(path, versions.join("\n"))),
+        isRequired ? Effect.orDie : Effect.ignore,
       ),
     /** Adds `installNeedsClick` to each state that `write` gets. */
     marking:
       <A>(write: (state: DesktopUpdateState) => Effect.Effect<A>) =>
       ({ installNeedsClick: _, ...state }: DesktopUpdateState) =>
-        Effect.flatMap(Effect.all([Ref.get(attempted), usesWsl]), ([version, wsl]) =>
-          write(
-            wsl || (state.downloadedVersion !== null && state.downloadedVersion === version)
-              ? { ...state, installNeedsClick: true }
-              : state,
-          ),
-        ),
+        Effect.flatMap(Effect.all([Ref.get(attempted), usesWsl]), ([versions, wsl]) => {
+          if (wsl) return write({ ...state, installNeedsClick: "wsl" });
+          const failed =
+            state.downloadedVersion !== null && versions.includes(state.downloadedVersion);
+          return write(failed ? { ...state, installNeedsClick: "failed" } : state);
+        }),
   };
 });
 export type InstallAttempts = Effect.Success<ReturnType<typeof makeAttempts>>;

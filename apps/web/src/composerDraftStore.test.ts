@@ -85,6 +85,7 @@ import {
   composerFileNeedsReattach,
   hydrateImagesFromPersisted,
   partializeComposerDraftStoreState,
+  hasLosableAttachment,
   queuedRunEditDraftId,
   useComposerDraftStore,
   DraftId,
@@ -2277,5 +2278,23 @@ describe("composerDraftStore checkout pull request", () => {
     liveBranchSync("main");
 
     expect(toLink()).toBeNull();
+  });
+});
+
+describe("hasLosableAttachment", () => {
+  const empty = { images: [], files: [], nonPersistedImageIds: [], persistedAttachments: [] };
+  const image = makeImage({ id: "image", previewUrl: "blob:image" });
+  const stored = { id: "image", name: "a.png", mimeType: "image/png", sizeBytes: 1, dataUrl: "x" };
+  const file = makeFile("paste");
+
+  it("holds an image without stored bytes and a file whose upload is not done", () => {
+    expect(hasLosableAttachment(empty)).toBe(false);
+    expect(hasLosableAttachment({ ...empty, images: [image] })).toBe(true);
+    const kept = { ...empty, images: [image], persistedAttachments: [stored] };
+    expect(hasLosableAttachment(kept)).toBe(false);
+    expect(hasLosableAttachment({ ...kept, nonPersistedImageIds: ["image"] })).toBe(true);
+    expect(hasLosableAttachment({ ...empty, files: [file] })).toBe(true);
+    const uploaded = { ...file, uploadedAttachmentId: "upload" };
+    expect(hasLosableAttachment({ ...empty, files: [uploaded] })).toBe(false);
   });
 });
