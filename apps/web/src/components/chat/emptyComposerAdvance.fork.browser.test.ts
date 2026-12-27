@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { observeQuestionHeader, takesNextKey } from "./emptyComposerAdvance";
+import { hasSomethingToSend, observeQuestionHeader, takesNextKey } from "./emptyComposerAdvance";
 
 // Leaving a thread by accident hides a question, so the key must stay out of every other control.
 it("goes on only where no control owns the key", () => {
@@ -30,3 +30,21 @@ it("goes on only where no control owns the key", () => {
   observeQuestionHeader(new KeyboardEvent("keydown", { key: "Tab" }));
   expect(takes(false)).toEqual(["chat", "composer"]);
 });
+
+const none = { hasContent: false, isAttaching: false };
+const text = { hasContent: true, isAttaching: false };
+const loading = { hasContent: false, isAttaching: true };
+
+it.each([
+  ["an empty composer", { question: null, draft: none, queuedCount: 0 }, false],
+  ["text", { question: null, draft: text, queuedCount: 0 }, true],
+  ["an import that still loads", { question: null, draft: loading, queuedCount: 0 }, true],
+  ["a queued message", { question: null, draft: none, queuedCount: 1 }, true],
+  ["an untouched question", { question: none, draft: none, queuedCount: 0 }, false],
+  ["an answer", { question: text, draft: none, queuedCount: 0 }, true],
+  ["a file that loads for a question", { question: loading, draft: none, queuedCount: 0 }, true],
+  // Text that the question set aside, and the queue, must not trap the key.
+  ["a draft behind a question", { question: none, draft: text, queuedCount: 1 }, false],
+])("the next key and %s", (_, composer, expected) =>
+  expect(hasSomethingToSend(composer)).toBe(expected),
+);
