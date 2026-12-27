@@ -68,10 +68,10 @@ After an update, the app and the remote servers restart at about the same time. 
 After an update, macOS can ask for the keychain password, because it knows the app only by the hash of its build. T3 Code opens without waiting for the answer. The threads of this Mac, the update checks and updates from another device work meanwhile. Only the saved connections to other machines wait.
 
 - **Setting:** none. It replaces a hang.
-- **Works on:** the desktop app on macOS. Windows and Linux ask no such question and work as before.
+- **Works on:** the desktop app on macOS. Windows and Linux ask no such question.
 - **Where:** a key icon in the sidebar footer, and "Saved connections" in Settings > Connections. After the password, choose **Always Allow**. The notice then offers **Reload**, which loads the window again with all connections.
 - **After Deny:** the saved list stays on disk as it is, and nothing can overwrite it. **Restart and try again** asks once more. Electron asks only once per process, so this restarts the app and stops running work on this Mac.
-- **Damaged file:** the notice says that the saved connections cannot be read. It offers no restart, because that does not help, and the file stays as it is.
+- **Damaged file, or one of a newer version:** on macOS, Windows and Linux, the notice says that the saved connections cannot be read. It offers no restart, because that does not help, and the file stays as it is.
 - **Pairing:** a pairing code, an SSH setup and a kitshn device invite are refused before their one-time code is used.
 - **Limits:** a link to a thread on another machine is not kept during the wait, so open it again after the reload. A sign-in to T3 Connect during the wait cannot save its session. Revisit when the fork gets T3 Connect. The question comes back with each new build. A quit or an update during the question ends the app at once, because Chromium would wait for the answer.
 

@@ -110,6 +110,16 @@ describe("ForkSavedConnections", () => {
     }),
   );
 
+  it.effect("keeps a list of a newer version as it is", () =>
+    Effect.gen(function* () {
+      const { answer, writes, opening } = yield* open();
+      yield* Deferred.succeed(answer, stored.replace('"schemaVersion":1', '"schemaVersion":2'));
+      yield* expectUnknown(yield* Fiber.join(opening));
+      expect(state()).toBe("unreadable");
+      expect(writes()).toBe(0);
+    }),
+  );
+
   it.effect.each(["at once", "late"])("keeps the list unknown after Deny %s", (when) =>
     Effect.gen(function* () {
       const { answer, writes, opening } = yield* open();

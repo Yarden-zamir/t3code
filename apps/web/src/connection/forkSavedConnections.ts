@@ -3,6 +3,7 @@ import { translatableDetail } from "@t3tools/client-runtime/errors";
 import { EMPTY_CONNECTION_CATALOG_DOCUMENT } from "@t3tools/client-runtime/platform";
 import { isMacPlatform } from "@t3tools/shared/keybindingMatching";
 import * as Cause from "effect/Cause";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -28,14 +29,11 @@ export type SavedConnectionsState =
   | "unreadable"
   | "loaded";
 
-/** Only the desktop app on a Mac reads the list from a keychain that can ask a person. */
-const readsMacKeychain = () =>
-  typeof window !== "undefined" &&
-  window.desktopBridge !== undefined &&
-  isMacPlatform(navigator.platform);
+/** The desktop app keeps the list in a file that can fail to open. A browser starts a new one. */
+const isDesktop = () => typeof window !== "undefined" && window.desktopBridge !== undefined;
 
 export const savedConnectionsAtom = Atom.make<SavedConnectionsState>(
-  readsMacKeychain() ? "loading" : "ready",
+  isDesktop() ? "loading" : "ready",
 ).pipe(Atom.keepAlive, Atom.withLabel("fork-saved-connections"));
 
 /** The catalog, which is not ready while machines are missing that are only late. */
@@ -83,11 +81,12 @@ const READ_WAIT = "2 seconds";
  */
 export const openCatalogWithin = Effect.fn("web.fork.savedConnections.open")(function* (
   store: CatalogStore,
+  wait: Duration.Input = READ_WAIT,
 ) {
   const setState = (state: SavedConnectionsState) =>
     Effect.sync(() => appAtomRegistry.set(savedConnectionsAtom, state));
   const reading = yield* store.read.pipe(Effect.exit, Effect.forkScoped);
-  const read = yield* Fiber.join(reading).pipe(Effect.timeoutOption(READ_WAIT));
+  const read = yield* Fiber.join(reading).pipe(Effect.timeoutOption(wait));
   if (Option.isSome(read) && Exit.isSuccess(read.value)) {
     yield* setState("ready");
     return store;
@@ -105,5 +104,8 @@ export const openCatalogWithin = Effect.fn("web.fork.savedConnections.open")(fun
   } satisfies CatalogStore;
 });
 
+/** Only the keychain of a Mac can ask a person, so only a Mac stops waiting. */
 export const openCatalog = (store: CatalogStore) =>
-  readsMacKeychain() ? openCatalogWithin(store) : Effect.succeed(store);
+  isDesktop()
+    ? openCatalogWithin(store, isMacPlatform(navigator.platform) ? READ_WAIT : Duration.infinity)
+    : Effect.succeed(store);

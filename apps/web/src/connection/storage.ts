@@ -657,6 +657,7 @@ export const makeCatalogStore = Effect.fn("web.connectionStorage.makeCatalogStor
       catalog = yield* decodeCatalog(raw).pipe(
         Effect.catch((error) =>
           Effect.gen(function* () {
+            if (backend.quarantine === undefined) return yield* error;
             yield* Effect.logWarning("Discarding a corrupt web connection catalog.", {
               error: error.message,
             });
@@ -1306,10 +1307,9 @@ export const layer = Layer.effectContext(
         RequestHeaderStore,
         RequestHeaderStore.of({
           get: Effect.fn("RequestHeaderStore.get")(function (origin) {
-            return catalog.read.pipe(
-              Effect.map(
-                (doc) => doc.requestHeaders.find((value) => value.origin === origin)?.headers ?? [],
-              ),
+            return Effect.map(
+              catalog.read,
+              (doc) => doc.requestHeaders.find((value) => value.origin === origin)?.headers ?? [],
             );
           }),
           set: Effect.fn("RequestHeaderStore.set")(function (origin, headers) {
