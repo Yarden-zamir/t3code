@@ -275,13 +275,14 @@ The last command must list "Yarden Zamir T3 Fork".
 
 The desktop app and the server follow one update policy, see [Updates](features.md#updates). Each OS family has one install script, and one script deploys a local build. Only the last step differs between the two programs.
 
-| Step                     | Desktop app                                                      | Server (`t3 service install`, Linux)                                                 |
-| ------------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| First install            | `scripts/fork-install/install.sh` or `install.ps1`               | `scripts/fork-install/install.sh` on Linux without a display                         |
-| Newest release and check | electron-updater, against the `nightly*.yml` feed of the release | the newest release with `SHA256SUMS`, against `SHA256SUMS`                           |
-| When idle                | the window waits, with `terminalHold` of its server              | `ForkUpdates` checks every 5 minutes                                                 |
-| Last step                | electron-updater quits the app and installs the new one          | the service launcher starts the new runtime on trial, then the `t3` launchers follow |
-| Local build              | `scripts/fork-deploy-local.sh --mac`                             | `scripts/fork-deploy-local.sh <ssh-host>`                                            |
+| Step                     | Desktop app                                                       | Server (`t3 service install`, Linux)                                                 |
+| ------------------------ | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| First install            | `scripts/fork-install/install.sh` or `install.ps1`                | `scripts/fork-install/install.sh` on Linux without a display                         |
+| Newest release and check | electron-updater, against the `nightly*.yml` feed of the release  | the newest release with `SHA256SUMS`, against `SHA256SUMS`                           |
+| Download by itself       | the main process, with each hourly check (`forkUpdatePolling.ts`) | with the install                                                                     |
+| When idle                | the window waits, with `terminalHold` of its server               | `ForkUpdates` checks every 5 minutes                                                 |
+| Last step                | electron-updater quits the app and installs the new one           | the service launcher starts the new runtime on trial, then the `t3` launchers follow |
+| Local build              | `scripts/fork-deploy-local.sh --mac`                              | `scripts/fork-deploy-local.sh <ssh-host>`                                            |
 
 - Keep a release on each code push to main; never slow the update path. See [Fork Release](#fork-release) for the docs-only exception.
 - Ask the owner before you move a server to another install path. Routine version-directory updates are not install-path migrations.

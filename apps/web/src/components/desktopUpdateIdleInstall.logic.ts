@@ -1,6 +1,8 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ShellThreadStatus } from "@t3tools/contracts/orchestrationV2";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 // "waiting" is left out: the agent turn is over and only the checkpoint drains.
 const RUNNING_AGENT_STATUSES: ReadonlySet<OrchestrationV2ShellThreadStatus> = new Set([
@@ -58,10 +60,23 @@ export function idleInstallWorkTitle(agents: number, terminalPrograms: number): 
 }
 
 /** A wait for idle. "automatic" comes from `forkUpdateMode`, "user" from "Install when idle". */
-export interface IdleInstallArm {
-  readonly at: number;
-  readonly by: "user" | "automatic";
-}
+const IdleInstallArm = Schema.Struct({
+  at: Schema.Number,
+  by: Schema.Literals(["user", "automatic"]),
+});
+export type IdleInstallArm = typeof IdleInstallArm.Type;
+
+const ARM_KEY = "t3code:update-idle-install";
+const StoredArm = Schema.fromJsonString(Schema.NullOr(IdleInstallArm));
+const decodeArm = Schema.decodeUnknownOption(StoredArm);
+const encodeArm = Schema.encodeSync(StoredArm);
+
+/** The wait before a reload of the window. The session storage ends with the window. */
+export const readStoredArm = (storage: Pick<Storage, "getItem">): IdleInstallArm | null =>
+  Option.getOrNull(decodeArm(storage.getItem(ARM_KEY)));
+
+export const storeArm = (storage: Pick<Storage, "setItem">, arm: IdleInstallArm | null): void =>
+  storage.setItem(ARM_KEY, encodeArm(arm));
 
 /**
  * The arm after `forkUpdateMode` or the downloaded update changes. Automatic mode arms for a

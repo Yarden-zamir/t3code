@@ -9,6 +9,8 @@ import {
   countRunningAgentTurns,
   countRunningTerminalPrograms,
   nextAutomaticArm,
+  readStoredArm,
+  storeArm,
 } from "./desktopUpdateIdleInstall.logic";
 
 const primary = EnvironmentId.make("primary");
@@ -88,6 +90,22 @@ describe("nextAutomaticArm", () => {
     expect(nextAutomaticArm(null, true, true, 5)).toEqual({ at: 5, by: "automatic" });
     expect(nextAutomaticArm(null, true, false, 5)).toBeNull();
     expect(nextAutomaticArm(userArm, true, true, 5)).toBe(userArm);
+  });
+
+  it("keeps a wait and its start over a reload of the window", () => {
+    const items = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => void items.set(key, value),
+    };
+    expect(readStoredArm(storage)).toBeNull();
+    storeArm(storage, automaticArm);
+    const reloaded = readStoredArm(storage);
+    expect(reloaded).toEqual(automaticArm);
+    // The terminal hold counts from the start of the wait, so a newer download keeps it.
+    expect(nextAutomaticArm(reloaded, true, true, 5)).toBe(reloaded);
+    storeArm(storage, null);
+    expect(readStoredArm(storage)).toBeNull();
   });
 
   it("cancels an automatic wait in manual mode, not a wait that the user chose", () => {

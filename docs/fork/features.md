@@ -268,8 +268,8 @@ One update policy for the desktop app and the server. Only the last step differs
   - A checksum. The server checks the archive against `SHA256SUMS`, and the desktop updater checks its download against the release feed.
   - When idle: no agent turn and no background shell runs. A program in a terminal thread holds the update for at most 6 hours (`TERMINAL_UPDATE_HOLD_MAX_HOURS` in `packages/contracts/src/forkTerminalThreads.ts`). Then its terminal shows a notice, and the update installs about 10 minutes later and ends the program.
   - The `t3` command follows: after the update, `t3 --version` names the new version.
-- **Checks:** a fresh install checks for updates by default ([Block background network contact](#block-background-network-contact) allows `appUpdates`). With `manual`, the desktop app offers an update and the server does not check on its own.
-- **Setting:** server setting `forkUpdateMode`, `manual` (default) or `automatic`. It is a shared setting, so a machine joined to kitshn gets the shared value. The older setting `forkAutoUpdate` has no effect. Settings > Maintenance > Updates > "Automatic updates". With `automatic`, the server checks the fork releases every 5 minutes and installs when idle, and the desktop app installs each download when idle. A switch to `manual` cancels these waits, but not a wait from "Install when idle". The desktop app reads the setting of its own server.
+- **Checks:** a fresh install checks for updates by default ([Block background network contact](#block-background-network-contact) allows `appUpdates`). With `manual`, the desktop app offers an update, and the server does not check on its own. A machine that its server measured as always on also downloads the update by itself, but it installs only after a click.
+- **Setting:** server setting `forkUpdateMode`, `manual` (default) or `automatic`. It is a shared setting, so a machine joined to kitshn gets the shared value. The older setting `forkAutoUpdate` has no effect. Settings > Maintenance > Updates > "Automatic updates". With `automatic`, the server checks the fork releases every 5 minutes and installs when idle. The desktop app checks 15 seconds after its start, each hour and after a wake, downloads a new version without a click and installs it when idle. A failed download is tried again at the next check, and only the update button shows the error. On a metered network the app downloads only after a click. A switch to `manual` cancels these waits, but not a wait from "Install when idle". The desktop app reads the setting of its own server.
 - **Start an update by hand:**
   - Desktop: the update button. While agents, background shells or terminal programs run, it offers "Install when idle" next to "Install now".
   - Server: `t3 update` on the machine. It installs at once and does not wait for idle.
@@ -278,7 +278,7 @@ One update policy for the desktop app and the server. Only the last step differs
 - **Works on:** desktop (macOS, Windows, Linux) and the server of `t3 service install` on Linux. The fork publishes server archives only for Linux.
 - **Limits:**
   - An update restarts the server and stops running turns. Turn on [Recover interrupted agents](#recover-interrupted-agents) to continue them.
-  - The desktop wait lives in the window, so a window reload drops it. Revisit if a reload during the wait loses an update in practice.
+  - The desktop app installs only while its window is open, because the window knows whether agents run. Without a window it still downloads, and the wait starts when the window opens. A wait survives a reload of the window. Revisit if a Mac without a window stays behind in practice.
   - The installers download the desktop apps without a checksum check. Revisit if a release asset can change after its upload.
 
 ### Changelog

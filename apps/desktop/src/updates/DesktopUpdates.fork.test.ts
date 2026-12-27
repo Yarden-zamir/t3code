@@ -148,6 +148,84 @@ describe("DesktopUpdates", () => {
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
 
+  it.effect("with automatic updates, downloads each version once without a click", () => {
+    let version = "1.2.4";
+    const harness = makeHarness({
+      alwaysOn: false,
+      serverSettings: '{"forkUpdateMode":"automatic"}',
+      checkForUpdates: Effect.sync(() => harness.emit("update-available", { version })),
+      downloadUpdate: Effect.sync(() => harness.emit("update-downloaded", { version })),
+    });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        yield* TestClock.adjust("15 seconds");
+        assert.equal((yield* updates.getState).downloadedVersion, "1.2.4");
+        yield* TestClock.adjust("2 hours");
+        assert.equal(harness.downloadCount(), 1);
+
+        version = "1.2.5";
+        yield* TestClock.adjust("1 hour");
+        assert.equal((yield* updates.getState).downloadedVersion, "1.2.5");
+        assert.equal(harness.downloadCount(), 2);
+        assert.equal(harness.quitAndInstalls(), 0);
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
+  it.effect("with automatic updates, tries a failed download again only at the next poll", () => {
+    const harness = makeHarness({
+      alwaysOn: false,
+      serverSettings: '{"forkUpdateMode":"automatic"}',
+      checkForUpdates: Effect.sync(() => harness.emit("update-available", { version: "1.2.4" })),
+      downloadUpdate: Effect.fail(
+        new ElectronUpdater.ElectronUpdaterDownloadUpdateError({
+          channel: "nightly",
+          cause: new Error("net::ERR_FAILED"),
+        }),
+      ),
+    });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        yield* TestClock.adjust("15 seconds");
+        yield* TestClock.adjust("30 minutes");
+        assert.equal(harness.downloadCount(), 1);
+        for (const downloads of [2, 3, 4]) {
+          yield* TestClock.adjust("1 hour");
+          assert.equal(harness.downloadCount(), downloads);
+        }
+        assert.equal((yield* updates.getState).errorContext, "download");
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
+  it.effect.each([
+    ['{"forkUpdateMode":"automatic","backgroundNetworkOverrides":{}}', 0],
+    ['{"forkUpdateMode":"manual"}', 1],
+    ["{}", 1],
+  ] as const)("downloads nothing by itself with the settings %s", ([serverSettings, checks]) => {
+    const harness = makeHarness({
+      alwaysOn: false,
+      serverSettings,
+      checkForUpdates: Effect.sync(() => harness.emit("update-available", { version: "1.2.4" })),
+    });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        yield* TestClock.adjust("15 seconds");
+        assert.equal(harness.checkCount(), checks);
+        assert.equal(harness.downloadCount(), 0);
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
   it.effect("skips the retry of a failed poll when background contact is blocked meanwhile", () => {
     // The harness reads the settings file at each poll, so a change here is a change on disk.
     let serverSettings = '{"blockBackgroundNetwork":false}';

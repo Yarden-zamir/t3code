@@ -54,12 +54,9 @@ import {
   releaseNotesOfOfferedVersion,
 } from "./releaseNotes.ts";
 import * as ForkUpdateInstall from "./forkUpdateInstall.ts";
+import { makePollSettings } from "./forkUpdatePolling.ts";
 import { desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
-import {
-  persistedAllowsBackgroundNetwork,
-  readPersistedServerSettings,
-} from "@t3tools/shared/serverSettings";
 import {
   createInitialDesktopUpdateState,
   reduceDesktopUpdateStateOnCheckFailure,
@@ -1334,40 +1331,29 @@ export const make = Effect.gen(function* () {
     };
   });
 
+  const pollSettings = makePollSettings(
+    fileSystem,
+    environment.serverSettingsPath,
+    policy.backgroundNetworkPolicy,
+  );
+
   // A check can fire before the network is back, as right after a wake. It gets one retry.
   const pollForUpdates = Effect.fn("desktop.updates.pollForUpdates")(function* (
     poller: DesktopUpdatePollerError["poller"],
   ) {
-    // Fork: pollers are background contact; a check from the user does not pass here. Read again
-    // before each later contact: the setting can change during the retry wait.
-    const blocked = Effect.gen(function* () {
-      const settingsFile = yield* readPersistedServerSettings(
-        fileSystem,
-        environment.serverSettingsPath,
-      );
-      // A policy with updates off already turns the updater off through DesktopUpdatePolicy.
-      if (
-        persistedAllowsBackgroundNetwork(settingsFile, "appUpdates", policy.backgroundNetworkPolicy)
-      ) {
-        return false;
-      }
-      yield* logUpdaterInfo("update poll skipped: background network contact is blocked", {
-        poller,
-      });
-      return true;
-    });
-    if (yield* blocked) return;
+    if (yield* pollSettings.isBlocked(poller)) return;
     if (!(yield* checkForUpdates(poller))) return;
     if (yield* Ref.get(lastCheckFailedRef)) {
       yield* Effect.sleep(AUTO_UPDATE_RETRY_DELAY);
-      if (!(yield* Ref.get(lastCheckFailedRef)) || (yield* blocked)) return;
+      if (!(yield* Ref.get(lastCheckFailedRef)) || (yield* pollSettings.isBlocked(poller))) return;
       if (!(yield* checkForUpdates(`${poller}-retry`)) || (yield* Ref.get(lastCheckFailedRef)))
         return;
     }
     const state = yield* Ref.get(updateStateRef);
     if (state.status !== "available" || state.availableVersion === previousInstallTarget) return;
     // The offer stays on screen, so the user can still download it by hand.
-    if (!(yield* alwaysOn.isAlwaysOn())) {
+    const automatic = yield* pollSettings.isAutomatic;
+    if (!automatic && !(yield* alwaysOn.isAlwaysOn())) {
       yield* logUpdaterInfo("skipping background download on a machine that is not always on", {
         version: state.availableVersion,
       });
@@ -1379,8 +1365,9 @@ export const make = Effect.gen(function* () {
       });
       return;
     }
-    if (yield* blocked) return;
-    yield* downloadAvailableUpdate("background");
+    if (yield* pollSettings.isBlocked(poller)) return;
+    // Fork: "background" gives up on a version after two failures; "automatic" tries at each poll.
+    yield* downloadAvailableUpdate(automatic ? "explicit" : "background");
   });
 
   const forkPoller = (

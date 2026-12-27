@@ -1,0 +1,39 @@
+import { fromLenientJson } from "@t3tools/shared/schemaJson";
+import {
+  persistedAllowsBackgroundNetwork,
+  readPersistedServerSettings,
+} from "@t3tools/shared/serverSettings";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+
+import * as DesktopObservability from "../app/DesktopObservability.ts";
+
+const { logInfo } = DesktopObservability.makeComponentLogger("desktop-updater");
+const decodeUpdateMode = Schema.decodeUnknownOption(
+  fromLenientJson(Schema.Struct({ forkUpdateMode: Schema.Literal("automatic") })),
+);
+
+/**
+ * Fork: what the server settings file says about a poll for updates. Read it again before each
+ * contact, because the settings can change between two of them.
+ */
+export const makePollSettings = (
+  fileSystem: FileSystem.FileSystem,
+  settingsPath: string,
+  policy: Parameters<typeof persistedAllowsBackgroundNetwork>[2],
+) => {
+  const settingsFile = Effect.suspend(() => readPersistedServerSettings(fileSystem, settingsPath));
+  return {
+    /** Pollers are background contact; a check from the user does not pass here. */
+    isBlocked: Effect.fn("desktop.updates.fork.isPollBlocked")(function* (poller: string) {
+      // A policy with updates off already turns the updater off through DesktopUpdatePolicy.
+      if (persistedAllowsBackgroundNetwork(yield* settingsFile, "appUpdates", policy)) return false;
+      yield* logInfo("update poll skipped: background network contact is blocked", { poller });
+      return true;
+    }),
+    /** With `forkUpdateMode` "automatic", an offer downloads without a click. */
+    isAutomatic: Effect.map(settingsFile, (raw) => Option.isSome(decodeUpdateMode(raw))),
+  };
+};

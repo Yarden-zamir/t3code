@@ -7,11 +7,12 @@ import * as Atom from "effect/reactivity/Atom";
 import { useEffect } from "react";
 
 import { connectionAtomRuntime } from "../../connection/runtime";
-import { useEnvironmentSettings } from "../../hooks/useSettings";
+import { isElectron } from "../../env";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useDesktopUpdateState } from "../../state/desktopUpdate";
 import { primaryEnvironmentIdAtom } from "../../state/primaryEnvironment";
 import { useEnvironmentQuery } from "../../state/query";
+import { serverEnvironment } from "../../state/server";
 import { environmentThreadShells } from "../../state/threads";
 import { resolveDesktopUpdateButtonAction } from "../desktopUpdate.logic";
 import {
@@ -20,6 +21,8 @@ import {
   type IdleInstallArm,
   idleInstallWorkTitle,
   nextAutomaticArm,
+  readStoredArm,
+  storeArm,
 } from "../desktopUpdateIdleInstall.logic";
 import { installLocalUpdate } from "../sidebar/SidebarUpdatePill";
 import {
@@ -38,15 +41,15 @@ interface IdleInstallState {
   readonly promptOpen: boolean;
   /**
    * The wait to install as soon as no agent or terminal program runs, or null. The terminal hold
-   * counts from its `at` (epoch ms). Client only: a window reload drops it.
+   * counts from its `at` (epoch ms). It survives a window reload, not a restart of the app.
    */
   readonly arm: IdleInstallArm | null;
 }
 
-const idleInstallAtom = Atom.make<IdleInstallState>({ promptOpen: false, arm: null }).pipe(
-  Atom.keepAlive,
-  Atom.withLabel("desktop:update-idle-install"),
-);
+const idleInstallAtom = Atom.make<IdleInstallState>({
+  promptOpen: false,
+  arm: isElectron ? readStoredArm(window.sessionStorage) : null,
+}).pipe(Atom.keepAlive, Atom.withLabel("desktop:update-idle-install"));
 
 // An update restarts the server of the primary environment, so only its agents count.
 const runningAgentCountAtom = Atom.make((get) =>
@@ -72,6 +75,7 @@ const terminalHold = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRu
 });
 
 function setIdleInstallState(next: Partial<IdleInstallState>): void {
+  if (next.arm !== undefined) storeArm(window.sessionStorage, next.arm);
   appAtomRegistry.update(idleInstallAtom, (current) => ({ ...current, ...next }));
 }
 
@@ -123,19 +127,18 @@ export function DesktopUpdateIdleInstall() {
  * A switch to "manual" cancels that wait.
  */
 function AutomaticInstall({ environmentId }: { readonly environmentId: EnvironmentId }) {
-  const automatic = useEnvironmentSettings(
-    environmentId,
-    (settings) => settings.forkUpdateMode === "automatic",
-  );
+  // Null until the server sent its settings, so that a reload does not end the wait.
+  const mode = useAtomValue(serverEnvironment.settingsValueAtom(environmentId))?.forkUpdateMode;
   const state = useDesktopUpdateState();
   const downloaded = state ? resolveDesktopUpdateButtonAction(state) === "install" : false;
   const version = downloaded ? (state?.downloadedVersion ?? null) : null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the desktop updater outside React finishes a download.
   useEffect(() => {
+    if (mode === undefined) return;
     const current = appAtomRegistry.get(idleInstallAtom).arm;
-    const next = nextAutomaticArm(current, automatic, version !== null, Date.now());
+    const next = nextAutomaticArm(current, mode === "automatic", version !== null, Date.now());
     if (next !== current) setIdleInstallState({ arm: next });
-  }, [automatic, version]);
+  }, [mode, version]);
   return null;
 }
 
@@ -154,7 +157,11 @@ function ArmedInstallWatcher({ armedAt }: { readonly armedAt: number }) {
 
   useEffect(() => {
     // The registry check keeps a repeated effect run from installing twice.
-    if (count > 0 || !ready || appAtomRegistry.get(idleInstallAtom).arm === null) return;
+    const { arm } = appAtomRegistry.get(idleInstallAtom);
+    // A newer version can replace the download during the wait, and it installs then.
+    const replaced = state === null || state.status === "downloading" || arm?.by === "automatic";
+    const installable = state !== null && resolveDesktopUpdateButtonAction(state) === "install";
+    if (count > 0 || !ready || arm === null || (replaced && !installable)) return;
     setIdleInstallState({ promptOpen: false, arm: null });
     const bridge = window.desktopBridge;
     const version = state?.downloadedVersion ?? null;

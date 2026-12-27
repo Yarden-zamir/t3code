@@ -1,6 +1,9 @@
 import { ConnectionTransientError } from "@t3tools/client-runtime/connection";
 import { translatableDetail } from "@t3tools/client-runtime/errors";
-import { EMPTY_CONNECTION_CATALOG_DOCUMENT } from "@t3tools/client-runtime/platform";
+import {
+  type ConnectionCatalogDocument,
+  EMPTY_CONNECTION_CATALOG_DOCUMENT,
+} from "@t3tools/client-runtime/platform";
 import { isMacPlatform } from "@t3tools/shared/keybindingMatching";
 import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
@@ -64,10 +67,12 @@ export const whenListed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     );
   });
 
-/** The desktop app names the step that failed. The keychain is asked in only one of them. */
+/** The desktop app names the step that failed. Only a Mac asks a keychain, and in only one step. */
 const stateAfter = (read: Exit.Exit<unknown, unknown>): SavedConnectionsState => {
   if (Exit.isSuccess(read)) return "loaded";
-  const refused = Cause.pretty(read.cause).includes("check-encryption-availability");
+  const refused =
+    isMacPlatform(navigator.platform) &&
+    Cause.pretty(read.cause).includes("check-encryption-availability");
   return refused ? "unavailable" : "unreadable";
 };
 
@@ -109,3 +114,6 @@ export const openCatalog = (store: CatalogStore) =>
   isDesktop()
     ? openCatalogWithin(store, isMacPlatform(navigator.platform) ? READ_WAIT : Duration.infinity)
     : Effect.succeed(store);
+
+export const requestHeadersOf = (document: ConnectionCatalogDocument, origin: string) =>
+  document.requestHeaders.find((value) => value.origin === origin)?.headers ?? [];

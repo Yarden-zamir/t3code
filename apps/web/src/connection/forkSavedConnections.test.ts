@@ -24,7 +24,9 @@ const failure = (cause: string) =>
 const denied = failure("protection failed during check-encryption-availability at /catalog.json");
 
 /** Opens a catalog whose keychain answers when the test says so. */
-const open = Effect.fn("test.open_catalog")(function* () {
+const open = Effect.fn("test.open_catalog")(function* (platform = "MacIntel") {
+  vi.stubGlobal("navigator", { platform });
+  yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllGlobals()));
   const answer = yield* Deferred.make<string, ConnectionTransientError>();
   let writes = 0;
   const store = yield* makeCatalogStore({
@@ -110,10 +112,22 @@ describe("ForkSavedConnections", () => {
     }),
   );
 
-  it.effect("keeps a list of a newer version as it is", () =>
+  it.effect("names the Mac keychain only on a Mac", () =>
+    Effect.gen(function* () {
+      const { answer, opening } = yield* open("Linux x86_64");
+      yield* Deferred.fail(answer, denied);
+      yield* Fiber.join(opening);
+      expect(state()).toBe("unreadable");
+    }),
+  );
+
+  it.effect.each([
+    ["of a newer version", stored.replace('"schemaVersion":1', '"schemaVersion":2')],
+    ["that is empty", ""],
+  ] as const)("keeps a list %s as it is", ([, list]) =>
     Effect.gen(function* () {
       const { answer, writes, opening } = yield* open();
-      yield* Deferred.succeed(answer, stored.replace('"schemaVersion":1', '"schemaVersion":2'));
+      yield* Deferred.succeed(answer, list);
       yield* expectUnknown(yield* Fiber.join(opening));
       expect(state()).toBe("unreadable");
       expect(writes()).toBe(0);
