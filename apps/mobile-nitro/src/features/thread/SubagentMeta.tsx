@@ -262,6 +262,7 @@ export function SubagentProviderMark(props: {
       driver={driver}
       iconUrl={provider?.iconUrl}
       customIcon={provider?.customIcon}
+      displayName={name ?? undefined}
       size={props.size}
     />
   );

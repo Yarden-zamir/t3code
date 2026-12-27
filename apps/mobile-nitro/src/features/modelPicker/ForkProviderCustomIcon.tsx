@@ -4,7 +4,7 @@ import {
 } from "@t3tools/contracts/projectIcon";
 import { Image } from "nitro-ui-renderer";
 
-import { ProjectIconView } from "../../ui/ProjectFavicon.tsx";
+import { ProjectGlyph } from "../../ui/ProjectFavicon.tsx";
 import { imageLoaderFor, svgImageLoaderFor } from "../../ui/RemoteImage.tsx";
 
 /** Fork: the chosen icon of a provider instance or of its kind, as apps/mobile shows it. */
@@ -14,9 +14,11 @@ export function ForkProviderCustomIcon(props: {
   readonly size: number;
   readonly opacity?: number | undefined;
 }) {
-  const { icon, title, size, opacity } = props;
+  const { icon, title, size, opacity = 1 } = props;
+  const center = "center" as const;
+  const layout = { width: size, height: size, justifyContent: center, alignItems: center };
   if (icon.kind !== "image") {
-    return <ProjectIconView icon={icon} title={title} size={size} opacity={opacity ?? 1} />;
+    return <ProjectGlyph {...{ icon, title, size, opacity, layout }} />;
   }
   const url = providerInstanceImageIconSrc(icon);
   return (
@@ -27,8 +29,8 @@ export function ForkProviderCustomIcon(props: {
           : imageLoaderFor(url)
       }
       resizeMode="contain"
-      layout={{ width: size, height: size }}
-      style={{ opacity: opacity ?? 1 }}
+      layout={layout}
+      style={{ opacity }}
     />
   );
 }

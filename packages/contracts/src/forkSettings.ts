@@ -13,7 +13,7 @@ import {
   TrimmedNonEmptyString,
   TrimmedString,
 } from "./baseSchemas.ts";
-import { ProviderTypeIcons } from "./forkProviderTypeIcons.ts";
+import { ProviderTypeIcons, ProviderTypeIconsPatch } from "./forkProviderTypeIcons.ts";
 import { InstanceRolloverSettings, InstanceRolloverSettingsPatch } from "./forkInstanceRollover.ts";
 import {
   managedPolicyAllowsConnect,
@@ -753,7 +753,7 @@ export const ForkServerSettingsPatchFields = {
   terminalHistoryMegabytes: Schema.optionalKey(TerminalHistoryMegabytes),
   instanceRollover: Schema.optionalKey(InstanceRolloverSettingsPatch),
   /** Replaces the saved icons whole, so an icon that one machine resets goes on the others too. */
-  providerTypeIcons: Schema.optionalKey(ProviderTypeIcons),
+  providerTypeIcons: Schema.optionalKey(ProviderTypeIconsPatch),
   /** Replaces the saved tabs whole: a merge would keep deleted tabs and assignments. */
   sidebarTabs: Schema.optionalKey(SidebarTabs),
   /** Per surface: a patched layout replaces the saved one, and `null` restores the built-in card. */

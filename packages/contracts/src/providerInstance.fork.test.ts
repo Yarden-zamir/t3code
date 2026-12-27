@@ -2,17 +2,18 @@ import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  preferOwnProviderIcon,
-  ProviderTypeIcons,
+  providerTypeIcon,
   providerTypeKey,
   ReceivedProviderSnapshotIcon,
+  withProviderTypeIcon,
 } from "./forkProviderTypeIcons.ts";
 import { ReceivedProviderInstanceIcon } from "./projectIcon.ts";
 import { ProviderInstanceConfig } from "./providerInstance.ts";
+import { ServerSettings, ServerSettingsPatch } from "./settings.ts";
 
 const decode = Schema.decodeUnknownSync(ProviderInstanceConfig);
-const decodeTypeIcons = Schema.decodeUnknownSync(ProviderTypeIcons);
-const encodeTypeIcons = Schema.encodeSync(ProviderTypeIcons);
+const decodeSettings = Schema.decodeUnknownSync(ServerSettings);
+const decodePatch = Schema.decodeUnknownSync(ServerSettingsPatch);
 const decodeSnapshotIcon = Schema.decodeUnknownSync(ReceivedProviderSnapshotIcon);
 // The schema that clients before `providerTypeIcons` use for the snapshot.
 const decodeOldSnapshotIcon = Schema.decodeUnknownSync(ReceivedProviderInstanceIcon);
@@ -49,18 +50,44 @@ describe("ProviderInstanceConfig customIcon (fork)", () => {
 describe("providerTypeIcons (fork)", () => {
   const emoji = { kind: "emoji", emoji: "💼" } as const;
 
-  it("leaves out an icon kind of a newer build, and the settings can be saved again", () => {
-    const icons = decodeTypeIcons({
+  const sticker = { kind: "sticker", url: "https://example.test/a.png" };
+
+  it("never fails the settings: skips a damaged icon and keeps a newer one for storing", () => {
+    const stored = {
       claudeAgent: emoji,
-      codex: { kind: "sticker", url: "https://example.test/a.png" },
-    });
-    expect(icons).toEqual({ claudeAgent: emoji });
-    expect(encodeTypeIcons(icons)).toEqual({ claudeAgent: emoji });
+      codex: sticker,
+      pi: { kind: "emoji" },
+      ...Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`agent-${index}`, emoji])),
+    };
+    const { providerTypeIcons } = decodeSettings({ providerTypeIcons: stored });
+    expect(providerTypeIcons).toEqual(stored);
+    expect(providerTypeIcon(providerTypeIcons, "claudeAgent")).toEqual(emoji);
+    expect(providerTypeIcon(providerTypeIcons, "codex")).toBeNull();
+    expect(providerTypeIcon(providerTypeIcons, "pi")).toBeNull();
+    expect(decodeSettings({ providerTypeIcons: "broken" }).providerTypeIcons).toEqual({});
   });
 
-  it("refuses an image that is too big", () => {
-    const image = { kind: "image", mimeType: "image/png", data: "A".repeat(21_852) };
-    expect(() => decodeTypeIcons({ pi: image })).toThrow("16 KB");
+  it("changes one icon, keeps a newer one and drops a damaged one", () => {
+    const icons = { claudeAgent: emoji, codex: sticker, pi: { kind: "emoji" } };
+    const next = withProviderTypeIcon(icons, "cursor", emoji);
+    expect(next).toEqual({ claudeAgent: emoji, codex: sticker, cursor: emoji });
+    expect(withProviderTypeIcon(next, "claudeAgent", null)).toEqual({
+      codex: sticker,
+      cursor: emoji,
+    });
+  });
+
+  it("refuses a new write with a damaged icon, an image over 4 KB or more than 16 kinds", () => {
+    const write = (providerTypeIcons: object) => () => decodePatch({ providerTypeIcons });
+    const image = (bytes: number) => ({
+      pi: { kind: "image", mimeType: "image/png", data: btoa("x".repeat(bytes)) },
+    });
+    expect(write({ codex: sticker, ...image(4096) })).not.toThrow();
+    expect(write(image(4100))).toThrow("larger than 4 KB");
+    expect(write({ pi: { kind: "emoji" } })).toThrow("damaged");
+    const kinds = Array.from({ length: 17 }, (_, index) => [`agent-${index}`, emoji]);
+    expect(write(Object.fromEntries(kinds))).toThrow();
+    expect(write(Object.fromEntries(kinds.slice(1)))).not.toThrow();
   });
 
   it("names the agent of an ACP instance, and no kind for an own command", () => {
@@ -76,13 +103,5 @@ describe("providerTypeIcons (fork)", () => {
     expect(decodeSnapshotIcon(sent)).toEqual(sent);
     expect(decodeOldSnapshotIcon(sent)).toEqual(emoji);
     expect(decodeSnapshotIcon({ kind: "sticker" })).toBeNull();
-  });
-
-  it("prefers the own icon when one account is on two machines", () => {
-    const ofType = { ...emoji, fromType: true };
-    expect(preferOwnProviderIcon(ofType, emoji)).toBe(emoji);
-    expect(preferOwnProviderIcon(emoji, ofType)).toBe(emoji);
-    expect(preferOwnProviderIcon(undefined, ofType)).toBe(ofType);
-    expect(preferOwnProviderIcon(ofType, undefined)).toBe(ofType);
   });
 });

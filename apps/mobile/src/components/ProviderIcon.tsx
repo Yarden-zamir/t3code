@@ -13,7 +13,8 @@ export { providerInstanceNameLabel } from "@t3tools/client-runtime/state/thread-
 import type { ProviderInstanceCustomIcon } from "@t3tools/contracts/projectIcon";
 import { isProviderTypeIcon } from "@t3tools/contracts/forkSettings";
 import { resolveOfficialAcpRegistryIconUrl } from "@t3tools/contracts/acpRegistry";
-import { ForkProviderCustomIcon } from "./ForkProviderCustomIcon";
+import { ChosenIconView } from "./ProjectFavicon";
+import { ProviderImageIconView } from "./ProviderImageIconView";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { AppText as Text } from "./ui/AppText";
 import {
@@ -188,9 +189,12 @@ export function ProviderInstanceIcon(props: {
   const isDarkMode = themeAppearance === "dark";
   const size = props.size ?? 16;
   const accentColor = normalizeProviderAccentColor(props.accentColor);
-  const chosen = props.customIcon ? (
-    <ForkProviderCustomIcon icon={props.customIcon} title={props.displayName} size={size} />
-  ) : null;
+  const chosen =
+    props.customIcon?.kind === "image" ? (
+      <ProviderImageIconView icon={props.customIcon} size={size} />
+    ) : props.customIcon ? (
+      <ChosenIconView icon={props.customIcon} title={props.displayName} size={size} />
+    ) : null;
   if (chosen && !isProviderTypeIcon(props.customIcon)) return chosen;
   const tab = providerInstanceTabMetrics(size);
   const corner = props.badgePlacement === "corner";

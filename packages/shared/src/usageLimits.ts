@@ -11,7 +11,6 @@ import type {
   UsageLimitSourceSnapshot,
   UsageLimitSourceSnapshots,
 } from "@t3tools/contracts/providerUsageLimits";
-import { preferOwnProviderIcon } from "@t3tools/contracts/forkSettings";
 import {
   type ServerProviderSlashCommand,
   type ServerProvider,
@@ -496,7 +495,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
       namedBy,
       plan: planSources.get(key)?.plan ?? previous.plan ?? next.plan,
       accentColor: previous.accentColor ?? next.accentColor,
-      customIcon: preferOwnProviderIcon(previous.customIcon, next.customIcon),
+      customIcon: previous.customIcon ?? next.customIcon,
       environments,
       sourceLabel: environments.length > 0 ? null : (previous.sourceLabel ?? next.sourceLabel),
       redeem:

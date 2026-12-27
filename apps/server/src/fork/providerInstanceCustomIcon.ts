@@ -1,4 +1,8 @@
-import { providerTypeKey, type ProviderTypeIcons } from "@t3tools/contracts/forkSettings";
+import {
+  providerTypeIcon,
+  providerTypeKey,
+  type ProviderTypeIcons,
+} from "@t3tools/contracts/forkSettings";
 import type { ProviderInstanceConfig } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
 
@@ -18,9 +22,7 @@ export const withProviderTypeIcons = (
 ): Record<string, ProviderInstanceConfig> =>
   Object.fromEntries(
     Object.entries(instances).map(([id, instance]) => {
-      const key = instance.customIcon ? null : providerTypeKey(instance);
-      if (key === null || !Object.hasOwn(icons, key)) return [id, instance];
-      const customIcon = { ...icons[key]!, fromType: true };
-      return [id, { ...instance, customIcon }];
+      const icon = instance.customIcon ? null : providerTypeIcon(icons, providerTypeKey(instance));
+      return [id, icon ? { ...instance, customIcon: { ...icon, fromType: true } } : instance];
     }),
   );

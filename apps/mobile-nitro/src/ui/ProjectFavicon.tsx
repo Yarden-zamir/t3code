@@ -276,17 +276,7 @@ export function ThreadGroupGlyph({
   return <ProjectGlyph title="" icon={icon} size={size} layout={sizeMetrics(size).glyphLayout} />;
 }
 
-/** Fork: a chosen icon outside a project, such as the icon of a provider account. */
-export function ProjectIconView(props: {
-  readonly title: string;
-  readonly icon: ProjectIcon;
-  readonly size: number;
-  readonly opacity: number;
-}) {
-  return <ProjectGlyph {...props} layout={sizeMetrics(props.size).glyphLayout} />;
-}
-
-function ProjectGlyph(props: {
+export function ProjectGlyph(props: {
   readonly title: string;
   readonly icon: ProjectIcon | null;
   readonly size: number;

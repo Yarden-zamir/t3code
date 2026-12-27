@@ -2,38 +2,63 @@
  * Fork: one icon per kind of provider, shared by all machines (`providerTypeIcons`). The server
  * resolves it for each instance, so clients read only the snapshot.
  */
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as SchemaTransformation from "effect/SchemaTransformation";
+import * as Tuple from "effect/Tuple";
 
-import {
-  ForwardCompatibleUnion,
-  isUnknownUnionMember,
-  type UnknownUnionMember,
-} from "./baseSchemas.ts";
 import { ProviderInstanceCustomIcon, ReceivedProviderInstanceIcon } from "./projectIcon.ts";
 
-/** Settings go to every client, and one image icon can be 16 KB. */
-const PROVIDER_TYPE_ICONS_MAX = 32;
+/** Each account of a kind carries the icon in its snapshot, so the icon stays small. */
+export const PROVIDER_TYPE_IMAGE_MAX_BYTES = 4 * 1024;
+const MAX_IMAGE_BASE64 = Math.ceil(PROVIDER_TYPE_IMAGE_MAX_BYTES / 3) * 4;
+const PROVIDER_TYPE_ICONS_MAX = 16;
 
-/** By `providerTypeKey`. An icon kind of a newer build is left out, so the logo shows. */
-export const ProviderTypeIcons = Schema.Record(Schema.String, ReceivedProviderInstanceIcon).pipe(
-  Schema.decodeTo(
-    Schema.Record(Schema.String, Schema.toType(ProviderInstanceCustomIcon)).check(
-      Schema.isMaxProperties(PROVIDER_TYPE_ICONS_MAX),
-    ),
-    SchemaTransformation.transform<
-      Readonly<Record<string, ProviderInstanceCustomIcon>>,
-      Readonly<Record<string, ProviderInstanceCustomIcon | null>>
-    >({
-      decode: (icons) =>
-        Object.fromEntries(
-          Object.entries(icons).flatMap(([key, icon]) => (icon ? [[key, icon] as const] : [])),
-        ),
-      encode: (icons) => icons,
-    }),
-  ),
+/**
+ * By `providerTypeKey`. The entries stay raw: a damaged one must not fail the whole settings file,
+ * and one of a newer build must survive a save here. `providerTypeIcon` decodes an entry.
+ */
+export const ProviderTypeIcons = Schema.Record(Schema.String, Schema.Unknown).pipe(
+  Schema.catchDecoding(() => Effect.succeedSome({})),
 );
 export type ProviderTypeIcons = typeof ProviderTypeIcons.Type;
+
+const decodeIcon = Schema.decodeUnknownOption(ReceivedProviderInstanceIcon);
+/** None is a damaged or too large entry. Null is an icon kind of a newer build. */
+const readEntry = (entry: unknown) =>
+  decodeIcon(entry).pipe(
+    Option.filter(
+      (icon) =>
+        JSON.stringify(entry).length <= 2 * MAX_IMAGE_BASE64 &&
+        (icon?.kind !== "image" || icon.data.length <= MAX_IMAGE_BASE64),
+    ),
+  );
+
+export const ProviderTypeIconsPatch = Schema.Record(Schema.String, Schema.Unknown).check(
+  Schema.isMaxProperties(PROVIDER_TYPE_ICONS_MAX),
+  Schema.makeFilter(
+    (icons) =>
+      Object.values(icons).every((entry) => Option.isSome(readEntry(entry))) ||
+      `An icon is damaged or larger than ${PROVIDER_TYPE_IMAGE_MAX_BYTES / 1024} KB.`,
+  ),
+);
+
+export const providerTypeIcon = (icons: ProviderTypeIcons | undefined, key: string | null) =>
+  icons && key !== null && Object.hasOwn(icons, key)
+    ? Option.getOrNull(readEntry(icons[key]))
+    : null;
+
+/** The map to save after one icon changed. Damaged entries go, so they cannot block the save. */
+export const withProviderTypeIcon = (
+  icons: ProviderTypeIcons,
+  key: string,
+  icon: ProviderInstanceCustomIcon | null,
+): ProviderTypeIcons => {
+  const kept = Object.entries(icons).filter(
+    ([other, entry]) => other !== key && Option.isSome(readEntry(entry)),
+  );
+  return Object.fromEntries(icon ? [...kept, [key, icon]] : kept);
+};
 
 /** The driver, or `acpRegistry:<agent id>`. Null for an ACP agent that runs by its own command. */
 export function providerTypeKey(instance: {
@@ -46,43 +71,19 @@ export function providerTypeKey(instance: {
   return source === "local" || agent === "" ? null : `acpRegistry:${agent}`;
 }
 
-const [lucide, emoji, monogram, image] = ProviderInstanceCustomIcon.members;
-const fromType = { fromType: Schema.optionalKey(Schema.Boolean) };
-const snapshotIconMembers = [
-  Schema.Struct({ ...lucide.fields, ...fromType }),
-  Schema.Struct({ ...emoji.fields, ...fromType }),
-  Schema.Struct({ ...monogram.fields, ...fromType }),
-  Schema.Struct({ ...image.fields, ...fromType }),
-] as const;
-
 /**
  * The icon on a snapshot. `fromType` marks the icon of the kind, which several accounts share, so
  * a client keeps the initials badge. An older client drops the mark and shows it like an own icon.
  */
-export const ProviderSnapshotIcon = Schema.Union(snapshotIconMembers);
+export const ProviderSnapshotIcon = ProviderInstanceCustomIcon.mapMembers(
+  Tuple.map(Schema.fieldsAssign({ fromType: Schema.optionalKey(Schema.Boolean) })),
+);
 export type ProviderSnapshotIcon = typeof ProviderSnapshotIcon.Type;
 
-export const ReceivedProviderSnapshotIcon = ForwardCompatibleUnion(
-  snapshotIconMembers,
-  "kind",
-).pipe(
-  Schema.decodeTo(
-    Schema.NullOr(Schema.toType(ProviderSnapshotIcon)),
-    SchemaTransformation.transform<
-      ProviderSnapshotIcon | null,
-      ProviderSnapshotIcon | UnknownUnionMember<"kind">
-    >({
-      decode: (icon) => (isUnknownUnionMember(icon) ? null : icon),
-      encode: (icon) => icon as ProviderSnapshotIcon,
-    }),
-  ),
+/** Null is an icon kind of a newer build. */
+export const ReceivedProviderSnapshotIcon = Schema.NullOr(ProviderSnapshotIcon).pipe(
+  Schema.catchDecoding(() => Effect.succeedSome(null)),
 );
 
 export const isProviderTypeIcon = (icon: ProviderSnapshotIcon | null | undefined): boolean =>
   icon?.fromType === true;
-
-/** One account can be on two machines: its own icon on either one wins over the icon of the kind. */
-export const preferOwnProviderIcon = <Icon extends ProviderSnapshotIcon | null | undefined>(
-  left: Icon,
-  right: Icon,
-): Icon => (left && (!isProviderTypeIcon(left) || !right) ? left : (right ?? left));

@@ -80,10 +80,7 @@ export function providerInstanceView(
 export function ProviderTitleIcon({
   instance,
   provider,
-}: {
-  readonly instance: ProviderInstanceConfig;
-  readonly provider: ServerProvider | undefined;
-}) {
+}: Pick<Parameters<typeof providerInstanceView>[0], "instance" | "provider">) {
   const accentColor = normalizeProviderAccentColor(instance.accentColor);
   const local = readProviderConfigText(instance.config, "source") === "local";
   return (

@@ -94,12 +94,17 @@ type PickerTarget =
       readonly current: ProjectIconOverride | null;
       readonly onSelect: (icon: ProjectIconOverride) => void;
       readonly allowImage?: false;
+      readonly draftKey?: undefined;
     }
   | {
       /** Fork: provider instances also take a small image. */
       readonly current: ProviderInstanceCustomIcon | null;
       readonly onSelect: (icon: ProviderInstanceCustomIcon) => void;
       readonly allowImage: true;
+      readonly imageMaxKb?: number | undefined;
+      readonly header?: ReactNode;
+      /** A new key starts again from `current`. */
+      readonly draftKey?: string;
     };
 
 /** Fork: the Image mode of the picker, for provider instance icons. */
@@ -474,13 +479,11 @@ export function ProjectIconPickerDialog({
   title,
   open,
   onOpenChange,
-  children,
   ...target
 }: PickerTarget & {
   readonly projectName: string;
   /** Fork: provider instances reuse this picker for their icon. */
   readonly title?: ReactNode;
-  readonly children?: ReactNode;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
@@ -489,10 +492,10 @@ export function ProjectIconPickerDialog({
       <DialogPopup className="w-full sm:w-[32rem]">
         {/* The popup mounts per open, so the draft below starts from `current` each time. */}
         <ProjectIconPickerBody
+          key={target.draftKey}
           target={target}
           projectName={projectName}
           title={title}
-          header={children}
           onClose={() => onOpenChange(false)}
         />
       </DialogPopup>
@@ -504,16 +507,15 @@ function ProjectIconPickerBody({
   target,
   projectName,
   title,
-  header,
   onClose,
 }: {
   readonly target: PickerTarget;
   readonly projectName: string;
   readonly title: ReactNode | undefined;
-  readonly header: ReactNode;
   readonly onClose: () => void;
 }) {
   const current = target.current;
+  const imageMaxKb = (target.allowImage && target.imageMaxKb) || IMAGE_MAX_KB;
   const gt = useGT();
   const [draft, setDraft] = useState(() =>
     initialProjectIconDraft(current?.kind === "image" ? null : current, projectName),
@@ -525,7 +527,7 @@ function ProjectIconPickerBody({
     imageError === "type"
       ? gt`Choose an SVG, PNG or WebP file.`
       : imageError === "size"
-        ? gt`The image is larger than ${{ size: IMAGE_MAX_KB }} KB.`
+        ? gt`The image is larger than ${{ size: imageMaxKb }} KB.`
         : imageError === "read"
           ? gt`The file could not be read.`
           : null;
@@ -561,7 +563,7 @@ function ProjectIconPickerBody({
         </DialogDescription>
       </DialogHeader>
       <DialogPanel>
-        {header}
+        {target.allowImage ? target.header : null}
         <ProjectIconPicker
           draft={draft}
           savedIcon={current?.kind === "lucide" ? current.name : null}
@@ -588,7 +590,7 @@ function ProjectIconPickerBody({
                         onChange={(event) => {
                           const file = event.currentTarget.files?.[0];
                           if (!file) return;
-                          void readImageIcon(file).then((result) => {
+                          void readImageIcon(file, imageMaxKb).then((result) => {
                             if (typeof result === "string") setImageError(result);
                             else {
                               setImage(result);
@@ -604,8 +606,7 @@ function ProjectIconPickerBody({
                           imageError ? "text-destructive-foreground" : "text-muted-foreground",
                         )}
                       >
-                        {imageErrorText ??
-                          gt`SVG, PNG or WebP, up to ${{ size: IMAGE_MAX_KB }} KB.`}
+                        {imageErrorText ?? gt`SVG, PNG or WebP, up to ${{ size: imageMaxKb }} KB.`}
                       </p>
                     </div>
                   ),

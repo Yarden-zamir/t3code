@@ -519,12 +519,7 @@ function ModelChip(props: { readonly threadRef: ScopedThreadRef; readonly compac
       }}
     >
       {summary.driver === null ? null : (
-        <ProviderIcon
-          driver={summary.driver}
-          iconUrl={summary.iconUrl}
-          customIcon={summary.customIcon}
-          size={16}
-        />
+        <ProviderIcon {...summary} driver={summary.driver} size={16} />
       )}
       {props.compact ? null : (
         <Text

@@ -56,7 +56,7 @@ export const ProviderIcon = memo(function ProviderIcon(props: {
   readonly driver: string;
   readonly size: number;
   readonly iconUrl?: string | null | undefined;
-  /** Fork: replaces the logo. */
+  /** Fork: replaces the logo. Needs `displayName`: a Lucide icon can fall back to its monogram. */
   readonly customIcon?: ProviderSnapshotIcon | null | undefined;
   readonly displayName?: string;
   readonly opacity?: number;
@@ -71,8 +71,8 @@ export const ProviderIcon = memo(function ProviderIcon(props: {
         : props.opacity === 0.3
           ? OPACITY_STYLE_03
           : { opacity: props.opacity };
-  if (props.customIcon) {
-    const { customIcon, displayName: title = props.driver, size, opacity } = props;
+  if (props.customIcon && props.displayName !== undefined) {
+    const { customIcon, displayName: title, size, opacity } = props;
     return <ForkProviderCustomIcon icon={customIcon} {...{ title, size, opacity }} />;
   }
   const acpIconUrl =

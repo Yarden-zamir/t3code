@@ -177,6 +177,7 @@ export function useModelSummary(ref: ThreadRef) {
     driver: current?.driver ?? null,
     iconUrl: current?.providerIconUrl ?? null,
     customIcon: current?.customIcon,
+    displayName: current?.providerLabel,
     label: current?.shortName ?? selection?.model ?? m(msg("Model")),
     effortLabel: getProviderOptionCurrentLabel(effort, selection),
   };
@@ -302,13 +303,7 @@ function SectionHeaderView(props: MainRowMap["header"]) {
     >
       {props.icon !== null ? <Icon name={props.icon} size={13} color={theme.secondary} /> : null}
       {props.driver !== null ? (
-        <ProviderIcon
-          driver={props.driver}
-          iconUrl={props.iconUrl}
-          customIcon={props.customIcon}
-          displayName={props.title}
-          size={15}
-        />
+        <ProviderIcon {...props} driver={props.driver} displayName={props.title} size={15} />
       ) : null}
       <Text
         fontSize={13}
@@ -354,6 +349,7 @@ function ModelRowView(props: MainRowMap["model"]) {
               driver={props.option.driver}
               iconUrl={props.option.providerIconUrl}
               customIcon={props.option.customIcon}
+              displayName={props.option.providerLabel}
               size={20}
             />
           ) : null}

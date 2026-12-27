@@ -340,6 +340,7 @@ function HandoffEndpoint(props: {
           driver={provider?.driver ?? props.instanceId}
           iconUrl={provider?.iconUrl}
           customIcon={provider?.customIcon}
+          displayName={provider && resolveProviderInstanceDisplayName(provider)}
           size={12}
         />
       )}

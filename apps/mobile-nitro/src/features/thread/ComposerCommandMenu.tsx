@@ -663,6 +663,7 @@ function ItemIcon(props: { readonly item: CommandItem; readonly theme: Theme }) 
         driver={item.option.driver}
         iconUrl={item.option.providerIconUrl}
         customIcon={item.option.customIcon}
+        displayName={item.option.providerLabel}
         size={16}
       />
     );

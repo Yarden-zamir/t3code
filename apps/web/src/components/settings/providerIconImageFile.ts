@@ -11,10 +11,13 @@ export const IMAGE_MAX_KB = PROVIDER_INSTANCE_IMAGE_ICON_MAX_BYTES / 1024;
 export type ImageReadError = "type" | "size" | "read";
 
 /** Fork: reads an image file into the settings value of a provider icon. */
-export const readImageIcon = (file: File): Promise<ProviderInstanceImageIcon | ImageReadError> => {
+export const readImageIcon = (
+  file: File,
+  maxKb: number,
+): Promise<ProviderInstanceImageIcon | ImageReadError> => {
   const mimeType = file.type;
   if (!isImageMimeType(mimeType)) return Promise.resolve("type");
-  if (file.size > PROVIDER_INSTANCE_IMAGE_ICON_MAX_BYTES) return Promise.resolve("size");
+  if (file.size > maxKb * 1024) return Promise.resolve("size");
   return new Promise((resolve) => {
     const reader = new FileReader();
     reader.addEventListener("load", () => {
