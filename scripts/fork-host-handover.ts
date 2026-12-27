@@ -64,7 +64,7 @@ function one<T>(items: ReadonlyArray<T>, what: string): T {
   return first;
 }
 
-/** `mac` becomes `t3-mac.yarden-zamir.com`. A name with a dot is the full host already. */
+/** `laptop` becomes `t3-laptop.<zone>`. A name with a dot is the full host already. */
 export function hostOf(machine: string): string {
   const host = machine.includes(".")
     ? machine

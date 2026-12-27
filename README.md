@@ -20,7 +20,13 @@ Windows, in PowerShell:
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/Yarden-zamir/t3code/main/scripts/fork-install/install.ps1)))
 ```
 
-The fork replaces an installed upstream Nightly app and uses the same data folder, `~/.t3`. It updates itself from the [fork releases](https://github.com/Yarden-zamir/t3code/releases). The Mac app is not notarized: the first time, Control-click it and select Open. For Android, see [Android APK](docs/fork/features.md#android-apk). The fork publishes no iOS app.
+If upstream T3 Code Nightly is already installed on macOS or Linux, the command above keeps it and only starts it. To switch it to the fork, add `--force`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Yarden-zamir/t3code/main/scripts/fork-install/install.sh | bash -s -- --force
+```
+
+The fork uses the same data folder as upstream, `~/.t3`, and gets its updates from the [fork releases](https://github.com/Yarden-zamir/t3code/releases). The Mac app is not notarized. If macOS blocks the first start, try to open the app once, then select Open Anyway in System Settings > Privacy & Security. For Android, see [Android APK](docs/fork/features.md#android-apk). The fork publishes no iOS app.
 
 ## Fork features
 
@@ -57,7 +63,7 @@ The fork replaces an installed upstream Nightly app and uses the same data folde
 **Updates and releases**
 
 - **[Fork releases](docs/fork/features.md#fork-releases):** nightly desktop apps for macOS, Windows and Linux, and Linux server archives, from fork main.
-- **[Daily release](docs/fork/operations.md#daily-release):** each day the newest nightly becomes a release with highlighted notes.
+- **[Daily release](docs/fork/operations.md#daily-release):** at most once a day, the newest complete nightly becomes a release with highlighted notes. One with a Mac app goes first. A day without a new nightly has no release.
 - **[Android APK](docs/fork/features.md#android-apk):** a signed APK of fork main that installs next to the store app.
 - **[Updates](docs/fork/features.md#updates):** one install command per OS, and one update policy for the desktop app and the server: the newest release, when idle, automatic or manual.
 - **[Changelog](docs/fork/features.md#changelog):** a timeline of fork releases, the upstream commits that the fork does not have yet, and the open upstream merge.
@@ -83,7 +89,7 @@ The fork replaces an installed upstream Nightly app and uses the same data folde
 - **[Worktree lifecycle](docs/fork/features.md#worktree-lifecycle):** a path template places new worktrees, idle worktrees lose ignored build outputs and dependencies, cleanup deletes branches that restore can rebuild, and resume recreates a missing checkout with project setup (each part off by default).
 - **[History retention](docs/fork/features.md#history-retention):** storage cleanup shortens command and tool output after 14 days and clears it after 90, and "Clear all past tool outputs" clears it now after a dry run, from Settings or a kitshn op, without touching messages or running work.
 - **[Auto-settle waits for background commands](docs/fork/features.md#auto-settle-waits-for-background-commands):** auto-settle skips a thread while its agent runs a background command (off by default).
-- **[Middle-click to settle](docs/fork/features.md#middle-click-to-settle):** a middle click settles a sidebar thread without opening it.
+- **[Middle-click to settle](docs/fork/features.md#middle-click-to-settle):** on web and desktop, a middle click settles a sidebar thread without opening it.
 - **[Sidebar tabs](docs/fork/features.md#sidebar-tabs):** tabs above the sidebar list that hold threads, filled by drag or by rules. Mobile shows and edits them too.
 - **[Waiting shelf](docs/fork/features.md#waiting-shelf):** threads that wait on other threads or background work get their own shelf under Working.
 - **[Message pins](docs/fork/features.md#message-pins):** pin messages, and list the pins in thread details, in the sidebar and in the mobile Settings.
@@ -154,8 +160,8 @@ The fork replaces an installed upstream Nightly app and uses the same data folde
 - Delegated tasks: a later run that a child starts itself, after a background command or a nested delegated task, reports its result to the parent as a new task. A parent that cancelled the child gets no report.
 - Terminal: powerline outlines and half circles (U+E0B1 to U+E0B7) fill their whole cell, so they meet the segments next to them.
 - Device panel: a Homebrew Android SDK (`android-commandlinetools`) works without `ANDROID_HOME`, also when the `adb` on `PATH` has no emulator.
-- Server load: Git config and remotes are read again only after a change, repository identities refresh spread over 15 minutes, and an idle session with pending work starts no dev server search. On macOS, the server starts `git`, `gh`, `ps` and `lsof` by their full path.
-- Provider updates: after a lost connection, the app reports the real result of the update. Antigravity sign-in needs no Node.js on the server.
+- Server load: the server starts fewer Git, `ps` and `lsof` processes. It rereads most Git configs only after a change, spreads the refresh of repository identities over 15 minutes, and skips the dev server search while pending work keeps an idle session open. On macOS, it starts `git`, `gh`, `ps` and `lsof` by their full path when that path is certain.
+- Provider updates: after a lost connection, the app waits for the real result of the update and reports it. When the server cannot tell, the result stays unknown. Antigravity sign-in needs no Node.js on the server.
 
 ---
 

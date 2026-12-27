@@ -31,7 +31,7 @@ Upstream guest links ([Guest links](../user/guest-links.md)) need T3 Connect, an
 
 - **Setting:** the upstream beta `guestSharingEnabled` (off by default), Settings > Labs > Guest links. The tunnel address is `T3CODE_TUNNEL_PAIRING_URL`.
 - **Works on:** server. The guest uses any browser. The owner creates links from web, desktop and mobile, as upstream.
-- **kitshn:** the T3 site lets in only the holders of a grant on the T3 card, so a grant on another card opens no shared thread. Only the guest link does.
+- **kitshn:** the T3 site lets in only the holders of a grant on the T3 card, so a grant on another card opens no shared thread. Only the guest link does. Revisit when kitshn lets a grant on a second card pass the Access application of a site.
 - **Limits:** the tunnel host must let guests reach the guest paths. See [Guest links through Cloudflare Access](operations.md#guest-links-through-cloudflare-access). When T3 Connect starts to serve the machine, links on the tunnel host stop working, because each guest request must match the current host. Revisit when upstream guest links accept a host other than T3 Connect.
 
 ### Trusted sibling environments
@@ -106,13 +106,13 @@ kitshn connects the T3 machines of the owner. Each T3 server is the plugin `t3` 
 - **Join:** on the machine, run `kitshn join <code> --server <address>`. "Add machine" on kitshn gives the code. Agents cannot join.
 - **Works on:** server, web, desktop and mobile.
 - **Reference:** agents use [fork-agents.md](../fork-agents.md).
-- **Limits:** T3 speaks only kitshn 3 (`plugins.sock`). A machine with a kitshn 2 daemon has no kitshn features.
+- **Limits:** T3 speaks only the plugin protocol of kitshn 3, and the daemon must support card capabilities, or it refuses the card. With another daemon, the machine has no kitshn features. Cards from the time of kitshn 2 (`t3.app`, `t3.thread`, `t3.settings`) stay on kitshn until the owner deletes them.
 
 ### Cards
 
-The server keeps one card on kitshn, "T3 on <machine>". Its capability `external:t3` holds its status, version and address. It creates the card as a bare plugin card: in the Private room of its machine, not public, with no grant needed. It keeps the card id in its kitshn plugin state, and makes a new card when the owner deletes it.
+The server keeps one card on kitshn, "T3 on <environment name>". The environment name is the name set for the environment, else the [kitshn name](#environment-name-from-kitshn) of the machine, else the upstream label. Its capability `external:t3` holds its status, version and address. It creates the card as a bare plugin card: in the Private room of its machine, not public, with no grant needed. It keeps the card id in its kitshn plugin state, and makes a new card when the owner deletes it.
 
-- **Ops:** `t3.restart_server`, `t3.install_update` (managed servers only, when idle), `t3.stop_all_agents`, `t3.pause_scheduled_tasks`, `t3.resume_scheduled_tasks` (restores tasks recorded as enabled when the pause began), `t3.collect_diagnostics` and `t3.set_update_channel` (`{"cardId", "channel": "nightly" | "daily"}`, see [Fork releases](#fork-releases)). If a pause is interrupted, the list can include tasks it never reached. Resume also turns those tasks back on if you disabled them manually in the meantime. Each op needs the level control. Call one with `kitshn op <op> '{"cardId":"<place card>"}'`.
+- **Ops:** `t3.restart_server` (only when something starts the server again: the desktop app, the service launcher or systemd), `t3.install_update` (managed servers only, when idle), `t3.stop_all_agents`, `t3.pause_scheduled_tasks`, `t3.resume_scheduled_tasks` (restores tasks recorded as enabled when the pause began), `t3.collect_diagnostics` and `t3.set_update_channel` (`{"cardId", "channel": "nightly" | "daily"}`, see [Fork releases](#fork-releases)). If a pause is interrupted, the list can include tasks it never reached. Resume also turns those tasks back on if you disabled them manually in the meantime. Each op needs the level control. Call one with `kitshn op <op> '{"cardId":"<place card>"}'`.
 - **Limits:** the card body refreshes every 15 seconds, and kitshn gets it again only when it changed.
 - **Limits:** when a card update fails inside T3, Settings > Machines shows the error, and the next refresh sends the card again.
 - **Limits:** a refusal of kitshn (for example a pause) shows in Settings > Machines.
@@ -223,11 +223,11 @@ The right panel of a thread lists the machines that the kitshn links of this mac
 
 ### Fork releases
 
-Nightly desktop builds for macOS (Apple silicon), Windows and Linux, plus Linux server archives and `SHA256SUMS`. A release builds on each push to main that changes more than docs. `t3 update`, "Update everything" and `scripts/install.sh` install from the fork releases. Each morning one nightly becomes a release with notes in three sections: fork changes, upstream changes and their integration. How releases build: [Fork Release](operations.md#fork-release) and [Daily release](operations.md#daily-release).
+Nightly desktop builds for macOS (Apple silicon), Windows and Linux, plus Linux server archives and `SHA256SUMS`. A release builds on each push to main that changes more than docs. `t3 update`, "Update everything" and `scripts/install.sh` install from the fork releases. At most once a day, a complete nightly becomes a release with notes in three sections: fork changes, upstream changes and their integration. How releases build: [Fork Release](operations.md#fork-release) and [Daily release](operations.md#daily-release).
 
 - **Works on:** desktop and server.
 - **Update channel:** each server takes `nightly` (default, every nightly) or `daily` (only the releases that the daily release promoted). The owner sets it per machine with the kitshn op `t3.set_update_channel` on the T3 card, see [Cards](#cards). A change of channel never installs an older build.
-- **Limits:** macOS builds use a self-made certificate and are not notarized, so the first install needs Control-click > Open. Revisit if the fork gets an Apple developer account.
+- **Limits:** macOS builds use a self-made certificate and are not notarized, so macOS can block the first start: try to open the app once, then select Open Anyway in System Settings > Privacy & Security. Revisit if the fork gets an Apple developer account.
   - The fork releases have one track, so the desktop app hides the upstream Settings > About > Update track switch and its search item (`SHOWS_DESKTOP_UPDATE_TRACK` in `apps/web/src/components/settings/forkSettingsSearch.ts`). That switch moves machines to upstream npm releases. A saved Stable channel loads as nightly, and the server refuses a Stable switch from a remote client. Revisit if the fork publishes a stable track.
 
 ### Android APK
@@ -253,7 +253,7 @@ One update policy for the desktop app and the server. Only the last step differs
   - When idle: no agent turn and no background shell runs. A program in a terminal thread holds the update for at most 6 hours (`TERMINAL_UPDATE_HOLD_MAX_HOURS` in `packages/contracts/src/forkTerminalThreads.ts`). Then its terminal shows a notice, and the update installs about 10 minutes later and ends the program.
   - The `t3` command follows: after the update, `t3 --version` names the new version.
 - **Checks:** a fresh install checks for updates by default ([Block background network contact](#block-background-network-contact) allows `appUpdates`). With `manual`, the desktop app offers an update and the server does not check on its own.
-- **Setting:** server setting `forkUpdateMode`, `manual` (default) or `automatic`. It is a shared setting, so a machine joined to kitshn gets the shared value. Settings > Maintenance > Updates > "Automatic updates". With `automatic`, the server checks the fork releases every 5 minutes and installs when idle, and the desktop app installs each download when idle. A switch to `manual` cancels these waits, but not a wait from "Install when idle". The desktop app reads the setting of its own server.
+- **Setting:** server setting `forkUpdateMode`, `manual` (default) or `automatic`. It is a shared setting, so a machine joined to kitshn gets the shared value. The older setting `forkAutoUpdate` has no effect. Settings > Maintenance > Updates > "Automatic updates". With `automatic`, the server checks the fork releases every 5 minutes and installs when idle, and the desktop app installs each download when idle. A switch to `manual` cancels these waits, but not a wait from "Install when idle". The desktop app reads the setting of its own server.
 - **Start an update by hand:**
   - Desktop: the update button. While agents, background shells or terminal programs run, it offers "Install when idle" next to "Install now".
   - Server: `t3 update` on the machine. It installs at once and does not wait for idle.
@@ -455,14 +455,14 @@ Agents publish a file or a folder with `kitshn publish <path>` in their shell, a
 
 The server is the plugin `t3` of the kitshn 3 daemon on its machine. Without kitshn 3, the server works as upstream T3 Code, with no machine features.
 
-- **Start:** join the machine with `kitshn join <code> --server <address>`. The server connects whenever the daemon runs, and reconnects by itself after a restart of the daemon.
-- **Socket:** `plugins.sock` in the data folder of the daemon, or the path in `KITSHN_PLUGINS_SOCKET`. Only the OS user of the daemon can open it, so run the server as that user. For another user, set `KITSHN_PLUGINS_SOCKET_GROUP` on the daemon to a group of the T3 user, and `KITSHN_PLUGINS_SOCKET` for T3 to the socket path. The connection error names these steps.
+- **Start:** join the machine with `kitshn join <code> --server <address>`. The server connects whenever the daemon runs, and reconnects by itself. For the first 10 seconds without the daemon, calls wait for it, and the site address and the agent instructions stay. Turning kitshn off in T3 clears everything at once. A session end that failed runs again later, also after a restart.
+- **Socket:** `plugins.sock` in the data folder of the daemon on macOS and Linux, the pipe `\\.\pipe\kitshn-plugins` on Windows, or the path in `KITSHN_PLUGINS_SOCKET`. On macOS and Linux, only the OS user of the daemon can open it, so run the server as that user. For another user, set `KITSHN_PLUGINS_SOCKET_GROUP` on the daemon to a group of the T3 user, and `KITSHN_PLUGINS_SOCKET` for T3 to the socket path. The connection error names these steps.
 - **One server per machine:** the daemon accepts the first live `t3` connection and refuses a second one. A dev server never registers, and `T3CODE_KITSHN=off` keeps a server off kitshn.
 - **Agent shells:** each agent shell gets `KITSHN_ATTEST_FILE`, the path of an owner-only file that proves its thread. The `kitshn` CLI reads it on each call, so kitshn sees the leaf `<placeId>/t3:thread-<threadId>` in the Member set `<placeId>/t3:agents`. That leaf has only the grants that the owner gives it, never the grants of the machine.
-- **No other identity:** without a valid file, the CLI refuses and never uses the `kitshn login` of the machine's user. This prevents mistakes, not a hostile agent: an agent with a shell runs as the user of the machine and can change its own environment.
+- **No other identity:** without a valid file, for example before the daemon signed for the first time or in a shell that belongs to no single thread, the CLI refuses and never uses the `kitshn login` of the machine's user. This prevents mistakes, not a hostile agent: an agent with a shell runs as the user of the machine and can change its own environment.
 - **Long thread ids:** a thread whose id has more than 121 characters is `thread-sha256:<hash of its id>` on kitshn. For a grant, run `kitshn op state.read` once in its shell, and then `kitshn whoami`, which prints its Member id.
-- **Ops and tools:** the T3 card has the ops in [Cards](#cards), `t3.set_setting` and the [history retention](#history-retention) ops; `kitshn ops` lists them. T3 has no MCP tools for kitshn. Agents use `kitshn state`, `kitshn run`, `kitshn op`, `kitshn publish` and `kitshn address`.
-- **Diagnostics:** kitshn gets redacted diagnostics, with program names and never their arguments.
+- **Ops and tools:** the T3 card has the ops in [Cards](#cards), `t3.set_setting` and the [history retention](#history-retention) ops; `kitshn ops` lists them. Only the owner joins machines. T3 has no MCP tools for kitshn. Agents use `kitshn state`, `kitshn run`, `kitshn op`, `kitshn publish` and `kitshn address`.
+- **Diagnostics:** kitshn gets redacted diagnostics, with program names and never their arguments, and with secrets in error texts replaced.
 - **Limits:**
   - An attestation lives 1 hour, and the server renews it every 30 minutes. While the server is stopped, agent calls get refusals after at most 1 hour.
   - Cursor and OpenCode 2 run the shells of all their threads in one process, so kitshn refuses there. Revisit when they take an environment or a documented session for each shell.
@@ -502,7 +502,7 @@ All three are in Settings > Worktrees > Creation: "Worktree path template", "Evi
 A template decides where new worktrees go, for example next to `main/` in a `.bare` container.
 
 - The variables are `{worktrees}` (the worktree location), `{repoDir}` (the checkout, or the `.bare` container), `{repo}` (the folder name of `{repoDir}`), `{branch}` (with `/` changed to `-`) and `{branchLeaf}` (the last part of the branch). The template must hold `{branch}` or `{branchLeaf}`.
-- For a `.bare` container, use `{repoDir}/{branchLeaf}`. A worktree for `feat/api/qcdi-1234-auth` then goes to `<container>/qcdi-1234-auth`, next to `main/`.
+- For a `.bare` container, use `{repoDir}/{branchLeaf}`. A worktree for `feat/api/abc-123-auth` then goes to `<container>/abc-123-auth`, next to `main/`.
 - In a normal clone, a template path inside a checkout uses the default worktree location instead, so `{repoDir}/{branchLeaf}` works for both layouts. To place normal clone worktrees elsewhere, use `{worktrees}/{repo}/{branch}` or `{repoDir}/../{repo}-{branch}`.
 - With a template, an auto-named thread names its branch from the first six words of its first message, so the folder and the branch keep the same name. The static branch naming mode adds its prefix. A taken name gets a `-1`, `-2` suffix. After 100 taken suffixes, the thread keeps its temporary `t3/<id>` branch. When a branch such as `t3` blocks `t3/x`, the name becomes `t3-x`.
 - Storage cleanup treats a template worktree outside the worktree location as managed, because T3 marks the worktrees that it creates.
@@ -528,28 +528,28 @@ Upstream's storage cleanup rules decide when a worktree folder goes (Settings > 
 
 Restore a missing worktree at its saved path before starting the next turn. An existing folder starts as it is, on any branch, as upstream does. After artifact eviction, setup runs in it when it is still a worktree of the project. If its branch still exists, recovery preserves it. If the branch was deleted, recovery fetches origin's default branch and creates the saved branch name from that revision. The thread warns that earlier uncommitted work is not in the recreated checkout. Project setup runs before the agent starts. Dependencies that artifact eviction removed also run normal setup. A missing `node_modules` that eviction did not remove does not run setup. The thread shows the restore as an activity. A stopped, failed or crashed setup closes that activity, and so does a server restart during setup. Missing build outputs do not add a setup or build step on resume; the next build recreates them.
 
-- **Way out:** when the folder of a branch worktree is gone and cannot be restored, the failure row offers "Recreate on a new branch" on web, desktop and mobile. It creates a worktree on `<branch>-restored`, runs project setup and sends the failed message again, before the messages that the failure held. A lead agent moves such a thread with `t3_worktree_handoff` and its `threadId`, then sends it the next task with `t3_thread_send`.
+- **Way out:** when the folder of a branch worktree is gone and cannot be restored, the failure row offers "Recreate on a new branch" on web, desktop and mobile. It creates a worktree on `<branch>-restored`, or with `-2` and so on when that name is taken, from the old branch when it still exists and otherwise from the default branch. It runs project setup and sends the message of the latest failed run again, as the user who clicked, before the messages that the failure held. If only the message fails, the thread has already moved, and the button shows the error: send the message yourself. A lead agent moves such a thread with `t3_worktree_handoff` and its `threadId`, then sends it the next task with `t3_thread_send`.
 - **Limits:** a conflicting path stops recovery and setup after eviction. A failed recovery fails the turn with the reason ("Couldn't restore thread workspace"). Only this checkout's Git registration is repaired; no broad prune runs. When its branch exists, its saved index and refs, including staged changes, stay. Existing branches are never reset. Deleted-branch recovery requires a reachable origin with a discoverable default branch; its old index is not restored. Dependencies require a configured project setup script. When this setting is off, upstream's recovery runs unchanged: for a managed worktree path, it runs `git worktree prune` and adds the worktree again, without project setup. It creates a deleted branch from the current branch of the project, and a failed recovery fails the turn. Pending dependency restoration after artifact eviction still runs.
 
 ### History retention
 
 Storage cleanup shortens old command and tool output, then clears it, once its turn has been over for a while. This output makes up most of a large database.
 
-| Setting                       | Default | What it does                                                                                            |
-| ----------------------------- | ------- | ------------------------------------------------------------------------------------------------------- |
-| `toolOutputTruncateAfterDays` | 14 days | Keeps the first 2,000 and last 1,000 characters, in whole lines, and removes inline image bytes.        |
-| `toolOutputClearAfterDays`    | 90 days | Replaces the output with "Output cleared by storage retention." Output of 200 characters or less stays. |
+| Setting                       | Default | What it does                                                                                                                                                |
+| ----------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `toolOutputTruncateAfterDays` | 14 days | Shortens output above 4,000 characters to whole lines from the first 2,000 and last 1,000, with a line that says how much went. Removes inline image bytes. |
+| `toolOutputClearAfterDays`    | 90 days | Replaces the output with "Output cleared by storage retention." Output of 200 characters or less stays.                                                     |
 
-Both are server settings (1 to 3650 days, or off), in Settings > Maintenance > History retention, next to "Keep usage history" (upstream `usageHistoryRetentionDays`).
+Both are server settings (1 to 3650 days, or off; only for servers that support them), in Settings > Maintenance > History retention, next to "Keep usage history" (upstream `usageHistoryRetentionDays`).
 
-- **What stays:** messages, reasoning, plans, file changes, inline renders and all running work. A cleared output keeps its outcome, so a failed call still reads as failed.
-- **When:** each storage cleanup run, hourly, and on Settings > Maintenance > Cleanup > Delete now. The last run summary counts the shortened and cleared items and the freed bytes.
-- **Clear all past tool outputs:** Settings > Maintenance > History retention > "Clear all…" clears every finished output now, whatever the ages. The dialog shows a dry run for each machine first.
-- **Agents:** the kitshn ops `t3.storage_retention_status` (level view: settings, policy locks, last run and a dry run of `mode` `configured` or `clear-all`) and `t3.storage_retention_run` (level control, only with `"confirm": true`). `configured` is all of Delete now, also its worktree, browser artifact and log cleanup.
-- **Safe states:** Restore defaults leaves both ages alone. A settings file that the server cannot read turns both off until it is fixed. A managed policy that locks `toolOutputClearAfterDays` off also refuses "Clear all…".
-- **Disk space:** the database file shrinks after compaction. A database with incremental `auto_vacuum` returns the space by itself. Otherwise use the restart in Settings > Maintenance, or run `t3 doctor --fix` with T3 Code stopped.
+- **What stays:** only finished commands and tool calls of finished runs change. Messages, reasoning, plans, file changes, inline renders and all running work. A cleared output keeps its outcome, so a failed call still reads as failed.
+- **When:** each storage cleanup run: hourly, soon after a change of either age, and on Settings > Maintenance > Cleanup > Delete now. The last run summary counts the shortened and cleared items and the freed bytes.
+- **Clear all past tool outputs:** Settings > Maintenance > History retention > "Clear all…" clears every finished output now, whatever the ages, also when both are off. Outputs of 200 characters or less stay. The dialog shows a dry run for each machine first. You cannot undo it.
+- **Agents:** the kitshn ops `t3.storage_retention_status` (level view: settings, policy locks, last run and a dry run of `mode` `configured` or `clear-all`) and `t3.storage_retention_run` (level control, only with `"confirm": true`; without it, a dry run). `configured` is all of Delete now, also its worktree, browser artifact and log cleanup.
+- **Safe states:** Restore defaults leaves both ages alone. A settings file that the server cannot read turns both off until it is fixed. A managed policy that locks `toolOutputClearAfterDays` off also refuses "Clear all…". A change to off stops a running pass before its next write.
+- **Disk space:** the database file shrinks after compaction. A database with incremental `auto_vacuum` returns the space by itself. Otherwise use the restart in Settings > Maintenance, or run `t3 doctor --fix` with T3 Code stopped, which also turns on incremental `auto_vacuum` for later cleanups.
 - **Works on:** server, for every client. The mobile apps have no Storage settings; change them on web or desktop, or with `kitshn op t3.set_setting`.
-- **Limits:** a long first pass runs in the background. The newest event of each thread stream can hold an old output until that thread changes again. The note is English.
+- **Limits:** a long first pass runs in the background. The newest event of each thread stream can hold an old output until that thread changes again, and a full projection rebuild would restore that output. The note is English.
 
 ### Auto-settle waits for background commands
 
@@ -620,7 +620,7 @@ Thread links in chat open the thread in T3 Code, each message has a link of its 
   - **History:** on web and desktop, each jump to a message is a history entry. This includes links, pins and citations. Back and Forward return to where you were in each entry. A scroll by hand adds no entry. No setting turns this off.
 - **Desktop app:** only web browser tabs redirect. The desktop app, the installed web app and app.t3.codes never redirect.
 - **Links from other apps:** the desktop and mobile apps register the `t3-thread` scheme next to `t3code` (`t3-thread-dev` and `t3code-dev` in development). A web page or app can open `t3-thread://v2/<environmentId>/<threadId>#<messageId>` or `t3code://threads/<environmentId>/<threadId>?message=<messageId>`; the message is optional. The app opens the thread like a chip in chat. On the desktop app, a thread of an environment that the app does not know shows "Thread on another machine". The OS hands these links to the app directly, so they work with `threadAddressing` off. The setting controls only the handoff from a browser tab. On mobile, the scheme needs a new native build.
-- **MCP clients outside T3 Code:** a thread result gives `link`, the web address of the thread on the server that the client reached, and `appLink`, the `t3-thread://v2` link that opens the desktop app and the fork Android app. The fork does not use upstream's app.t3.codes link. See [Fork tools for agents](../fork-agents.md#find-the-tools).
+- **MCP clients outside T3 Code:** a thread result gives `link`, the web address of the thread on the server that the client reached, and `appLink`, the `t3-thread://v2` link that opens the desktop app and the fork Android app, with `#<messageId>` for a message. The fork does not use upstream's app.t3.codes link. See [Fork tools for agents](../fork-agents.md#find-the-tools).
 - **Limits:**
   - On mobile, the project icon of the thread replaces the message icon in chat messages. Revisit if message links on mobile need their marker back.
   - The app keeps the position of each history entry in memory, so after a reload Back opens the message of the entry again. On mobile, a jump in the same thread adds no Back step. On mobile, a reply hidden in the fold of a prompt without a run shows as not found.
@@ -713,7 +713,7 @@ Extends upstream Read Aloud on mobile: holding a reply's read-aloud button reads
 
 ### Issue links from pull request titles
 
-When a linked pull request's title names an issue key, such as `QCDI-9296: Fix login`, the server links that issue to the thread. The link source is `pull-request`.
+When a linked pull request's title names an issue key, such as `ABC-123: Fix login`, the server links that issue to the thread. The link source is `pull-request`.
 
 - **Setting:** no toggle.
 - **Works on:** server, so every client. Jira and Linear.
@@ -839,17 +839,20 @@ A command palette query that starts with `@` lists only threads: title matches a
 
 A thread whose screen is a live terminal, next to the other threads of a project. A schedule or an agent can type into it; a webhook task cannot. How to use it: [Terminal threads](terminal-threads.md).
 
-- **Setting:** server setting `terminalThreads` (off by default). Client settings `terminalThreadFontSizeMin` and `terminalThreadFontSizeMax` (8 and 24, the zoom limits of every terminal) and `currentProjectTerminalOpensThread` (off by default). Settings > Terminal holds every terminal setting except the font, which stays in Appearance > Typography. In the mobile Settings: Fork > "Terminal threads". Keys: `chat.newTerminal` (`mod+alt+t`) and `chat.newTerminalLocal` (`mod+alt+shift+n`).
+- **Setting:** server setting `terminalThreads` (off by default). Client settings `terminalThreadFontSizeMin` and `terminalThreadFontSizeMax` (8 and 24, the zoom limits of every terminal; zoom keys exist only on macOS) and `currentProjectTerminalOpensThread` (off by default). Settings > Terminal holds every terminal setting except the font, which stays in Appearance > Typography. In the mobile Settings: Fork > "Terminal threads". Keys: `chat.newTerminal` (`mod+alt+t`) and `chat.newTerminalLocal` (`mod+alt+shift+n`).
 - **Works on:** web, desktop and mobile, also for remote environments, because the terminal runs on the server of the thread.
-- **Setting off:** the server starts no shell for a terminal thread. The saved output stays readable, and a message, a schedule or a launch fails. A program that still runs keeps running. Agents hear about terminal threads only while the setting is on, in the `terminal` entry of `orchestrator_capabilities`.
+- **Setting off:** the server starts no shell for a terminal thread. The saved output stays readable, and a message, a schedule or a launch fails. A program that still runs keeps running, and drawer terminals work as in any thread. Agents hear about terminal threads only while the setting is on, in the `terminal` entry of `orchestrator_capabilities`.
 - **Provider:** a terminal thread is a normal thread with the provider `terminal`, and its shell is its model. The server owns the launch of its main terminal: folder, worktree, environment and shell come from the thread record, so an older client cannot restart the program with other values.
-- **Custom shells:** Settings > Terminal > Shells. A chosen shell runs alone: when it fails to start, the terminal shows the error, and no other shell starts in its place.
-- **Drafts:** a new terminal starts as a draft. The server ends the shell of a draft within about 45 seconds after the last client leaves it.
+- **Custom shells:** Settings > Terminal > Shells. A chosen shell runs alone: when it fails to start, the terminal shows the error, and no other shell starts in its place. Only the default shell falls back to the next one.
+- **Drafts:** on web and desktop, a new terminal starts as a draft with a live shell. The server ends that shell within about 45 seconds after the last client leaves it. A worktree that the draft made stays, and its setup script runs to its end. On mobile, a sheet takes the shell and the folder, and the thread starts at once.
 - **Privacy:** only the program and up to two subcommand words of a command go into titles and the terminal state, because both sync to every client. A command that starts with a space reports nothing.
-- **Guards:** a webhook task and `delegate_task` cannot use a terminal thread, because their text would run in a shell. `schedule_task` needs `bindToCurrentThread:false`. A thread cannot change between agent and terminal.
+- **Guards:** a webhook task and `delegate_task` cannot use a terminal thread, because their text would run in a shell. `schedule_task` needs `bindToCurrentThread:false`, unless the caller is a terminal thread. A thread cannot change between agent and terminal.
 - **Limits:**
-  - A server restart ends the programs. A message run ends after 10 minutes. The messages of a schedule show only in the terminal.
-  - Results and Done or Failed states need the shell integration: zsh, or bash 4.4 or newer, in the main terminal of the thread. With older bash (macOS `/bin/bash`), the first message of each session waits 10 seconds. PowerShell and custom shells have no integration, so a message is only typed.
+  - A server restart ends the programs. A message run ends after 10 minutes. The messages of a schedule show only in the terminal, and a failed message shows only in the error banner of the thread.
+  - A terminal thread has no Mark unread. A bell or an ended program wakes a snoozed one.
+  - Git status and the open diff refresh when a program in the main terminal ends, not while it runs.
+  - Results and Done or Failed states need the shell integration: zsh, or bash 4.4 or newer, in the main terminal of the thread. With older bash (macOS `/bin/bash`), the first message of each session waits 10 seconds. PowerShell and custom shells have no integration, so a message is only typed. When the server cannot write its hook files, shells start without the integration and say why above the prompt.
+  - bash reads the command line from its history, so a command that `HISTCONTROL` skips reports none.
   - Windows has unit tests and no live check yet. The server finds its shells once at start.
   - A draft has no message, so a new worktree keeps its temporary `t3/` branch name.
   - Revisit when these block daily use.

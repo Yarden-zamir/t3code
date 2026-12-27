@@ -116,7 +116,7 @@ A failed Fork Release or Fork CI run on main runs its job "Notify repair agent" 
 
 - Today the task is off, so nobody is called. The job then ends red too, because only an answer 202 with a delivery id counts as a call. The upstream merge has its own agent, see [Fork merge](#fork-merge).
 - If you turn the task on: the script retries for 15 minutes, so a server restart does not lose the call. A manual run with `notify_agent=false` does not post. A failure right after a failure of the same workflow does not post either, when the first notify job succeeded and the first failure started less than 90 minutes before.
-- To end the calls and the red jobs, delete the secret `T3_AGENT_WEBHOOK_URL`.
+- To end the calls and the red jobs, delete the secret `T3_AGENT_WEBHOOK_URL`. Without it, the job ends green and calls nobody.
 - How to repair a run: [Repair agent](../fork-agents.md#repair-agent).
 
 ## Change the fork
@@ -261,7 +261,7 @@ The fork signs with the self-made certificate "Yarden Zamir T3 Fork". The fork d
 - The certificate, the key and the `.p12` password are in `_shared/signing/` in the repository container. They are not in git.
 - The repository secrets `CSC_LINK` (base64 `.p12`) and `CSC_KEY_PASSWORD` hold the same certificate.
 - `T3CODE_DESKTOP_MAC_SELF_SIGNED=true` tells `scripts/build-desktop-artifact.ts` to skip the passkey entitlements. Passkeys need an Apple team.
-- The first install over an upstream Nightly app is manual (`scripts/fork-install/install.sh --force`), because that app has another signature. macOS blocks the first start of an app that is not notarized. To allow it, Control-click the app and select Open.
+- The first install over an upstream Nightly app is manual (`scripts/fork-install/install.sh --force`), because that app has another signature. macOS can block the first start of an app that is not notarized. Try to open it once, then select Open Anyway in System Settings > Privacy & Security.
 
 ### Trust the certificate on your Mac
 
@@ -352,13 +352,13 @@ These steps set up a Linux server without a display, for example Ubuntu 24.04 on
 2. Install kitshn 3 and join the machine with `kitshn join <code> --server <address>`. "Add machine" on kitshn gives the code. Run the T3 server as the OS user of the kitshn daemon, because `plugins.sock` has mode 0600. When the daemon runs as another OS user, set `KITSHN_PLUGINS_SOCKET_GROUP` on the daemon to a group of the T3 user, and set `KITSHN_PLUGINS_SOCKET` for T3 to the socket path of the daemon.
 3. For guest links, [give the server its public address](#give-the-server-its-public-address).
 
-- The tunnel connects outbound, and the server listens only on `127.0.0.1`, so the cloud firewall needs no change.
+- The tunnel connects outbound, and the server listens only on `127.0.0.1`, so the cloud firewall needs no change. Keep the default firewall rules of the cloud and its image.
 - To check the server, run `t3 service status` and `systemctl --user status t3code.service`.
 - To update the server by hand, run `t3 update`. See [Update and install](#update-and-install).
 
 ### Give the server its public address
 
-kitshn makes the tunnel, the DNS record and the Access application of the [T3 site](features.md#t3-site), `t3-<machine>.<zone>`. A machine without kitshn needs a Cloudflare tunnel of its own to `http://127.0.0.1:3773`, with an Access application in front.
+kitshn makes the tunnel, the DNS record and the Access application of the [T3 site](features.md#t3-site), `t3-<machine>.<zone>`. A machine without kitshn needs a Cloudflare tunnel of its own to `http://127.0.0.1:3773`: create it in Cloudflare Zero Trust, put an Access application in front, and run `sudo cloudflared service install <tunnel-token>` on the machine.
 
 Guest links and the links of `t3 pair` need the address in `T3CODE_TUNNEL_PAIRING_URL`. Without it, a server without T3 Connect has no guest links, and `t3 pair` prints its local address. `t3 service install` and `t3 update` replace only the unit file, so this drop-in file stays after an update:
 
@@ -373,9 +373,13 @@ systemctl --user daemon-reload && systemctl --user restart t3code.service
 
 ### Release a host from the former portal
 
-Only for a host that the former machine map portal still serves. kitshn takes the address first, then `scripts/fork-host-handover.ts` removes the part of the portal: the host in the Access application "T3 Code servers", and the ingress rule on the portal tunnel. It deletes no DNS record. A second run changes nothing.
+Only for a host that the former machine map portal still serves. kitshn takes the address first, then `scripts/fork-host-handover.ts` removes the part of the portal: the host in the Access application "T3 Code servers", and the ingress rule on the portal tunnel. It deletes no DNS record. A second run changes nothing. It stops when kitshn did not take the address, or when the portal tunnel is managed on its machine.
 
-1. On kitshn, open the T3 card and select "Take the address…". Wait until the card shows the address.
+🔴 Never delete a handed-over machine in the old portal. The portal can then delete the DNS record that kitshn uses now.
+
+Do one machine at a time:
+
+1. On kitshn, open the T3 card and select "Take the address…". Wait until the card shows the address. A phone that paired with a token of the portal needs a [device invite](features.md#device-invites) before it can pair again.
 2. Make a Cloudflare API token with "Access: Apps and Policies Edit", "Cloudflare Tunnel Edit" and "DNS Read". Write it to a file, and never paste it in a chat.
 3. Read the dry run, then run it without `--dry-run`:
 
@@ -385,11 +389,11 @@ Only for a host that the former machine map portal still serves. kitshn takes th
 
 4. Check that the kitshn Access login and the T3 app open on the address. Then delete the token and its file.
 
-`--undo` puts the host and the saved ingress rule back. To point the DNS record back too, select "Give the address back…" on the T3 card.
+`--undo` puts the host and the old ingress rule back. The script saved that rule in `~/.local/state/t3-host-handover/<host>.json`, or below `T3_HOST_HANDOVER_STATE_DIR`, so run `--undo` on the same machine and keep the file until then. To point the DNS record back too, select "Give the address back…" on the T3 card.
 
 ## Guest links through Cloudflare Access
 
-A guest link on a tunnel host needs two Cloudflare Access applications of its own: an Allow application for the guest page and routes, and a Bypass application for the public web build files. Make both by hand for each host. See [Guest links over the tunnel](features.md#guest-links-over-the-tunnel).
+A guest link on a tunnel host needs two Cloudflare Access applications of its own: an Allow application for the guest page and routes, and a Bypass application for the public web build files. A host from the time of the portal still has both. For a new host, make them by hand. See [Guest links over the tunnel](features.md#guest-links-over-the-tunnel).
 
 The guest page loads only these paths. A real load of the page and the guest code give the list.
 
@@ -414,9 +418,9 @@ The guest application has its own token, which replaces the owner token in the c
 
 ### Change it
 
-Change the guest applications and the rate limit rule in the Cloudflare Zero Trust dashboard. Turn on guest links for a machine with `guestSharingEnabled`, in Settings > Labs or with `kitshn op t3.set_setting`.
+Change the guest applications in Cloudflare Zero Trust, under Access. Change the rate limit rule in the Cloudflare dashboard of the zone, under Security > Security rules. Turn on guest links for a machine with `guestSharingEnabled`, in Settings > Labs or with `kitshn op t3.set_setting`.
 
-- Limit `/api/guest/` with a rate limit rule of the zone, for example 100 requests per 10 seconds per IP address. One open guest page sends one stream request, plus one request for each row or image that the guest opens.
+- Limit `/api/guest/` with a rate limit rule of the zone, for example 100 requests per 10 seconds per IP address, then a block of 10 seconds. One open guest page sends one stream request, plus one request for each row or image that the guest opens.
 
 ### Check it
 

@@ -21,9 +21,9 @@ Use the [delivery workflow](fork/WORKFLOW.md) for ownership, review and release.
 - Keep fork edits in an upstream file to 20 changed lines. An upstream file that already has more may only shrink. `vp run fork:check` fails otherwise. See [Edits in upstream files](fork/operations.md#edits-in-upstream-files).
 - Put every fork behaviour behind a setting. A setting that only adds something without noticeable cost starts on. A setting that changes existing behavior or layout, installs or restarts anything, changes access or needs setup starts off.
 - Set the values of the owner's machines through the kitshn settings state (`kitshn op t3.set_setting`), not through the code default.
-- "Block background network contact" is on by default and holds kitshn back. To allow kitshn on a machine, call `t3_environment_preferences_update` there with `backgroundNetworkOverrides: {"kitshn": "allow"}`. The values are machine-local, so kitshn cannot set them.
+- "Block background network contact" is on by default, but allows kitshn and both kinds of updates. If a machine blocks kitshn, first read `backgroundNetworkOverrides` there with `t3_environment_read`. Then call `t3_environment_preferences_update` with all its entries plus `"kitshn": "allow"`: the call replaces the whole record, so an entry that you leave out is lost. The values are machine-local, so kitshn cannot set them.
 - Enable requested features for the owner unless told otherwise. Report this; keep code defaults separate.
-- Change shared server `threadCardLayouts` with "All environments" in T3 Settings, or for one machine with `kitshn op t3.set_setting`. Never use dotfiles settings pull scripts.
+- Change shared server `threadCardLayouts` with "All environments" in T3 Settings, or for one machine with `kitshn op t3.set_setting`; backup: `_shared/thread-card-layouts.json`. Never use dotfiles settings pull scripts.
 - Harmless screenshots, T3 browser previews, read-only checks and dev servers on copied data need no permission. See [Harmless verification](fork/operations.md#harmless-verification).
 - Ask before live-state changes outside the request, publishing outside the fork, or deleting work. Never write live userdata directly.
 - A broken Device panel, browser preview or MCP tool blocks work. Tell the owner first; see [Tool blockers](fork/operations.md#tool-blockers).
@@ -156,7 +156,7 @@ Today nobody is called when Fork CI or Fork Release fails on main. The scheduled
 For any repair, use the scripts of the [fork-repair skill](../.agents/skills/fork-repair/SKILL.md):
 
 - Work in a worktree from `worktree.py create fix <topic>`, and deliver a pull request.
-- Watch the next run of the same workflow. On a retry, run the workflow with `notify_agent=false`.
+- Watch the next run of the same workflow. On a retry, run the workflow with `notify_agent=false`. Leave a cancelled run alone.
 - An agent that repeats a manual step adds a script to the skill, in the pull request it works on.
 - Do not merge upstream. If an upstream change caused the failure, send your notes to the [merge agent](#merge-agent) thread.
 
