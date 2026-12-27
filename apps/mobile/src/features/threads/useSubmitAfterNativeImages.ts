@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
-import type { ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
+import type { ActiveTurnComposerAction } from "@t3tools/client-runtime/state/composer-dispatch";
 
-type HeldSend = { readonly followUp?: ComposerDispatchMode };
+type HeldSend = { readonly followUp?: ActiveTurnComposerAction };
 type PasteState = {
   readonly pendingImages: number;
   readonly pendingText: number;
@@ -59,7 +59,7 @@ function createPasteQueue() {
         finish(1, success);
       };
     },
-    afterDictation: (followUp?: ComposerDispatchMode) => {
+    afterDictation: (followUp?: ActiveTurnComposerAction) => {
       // An accepted paste can start and fail entirely between the tap and transcription.
       const previousFailures = failures;
       return () => {
@@ -76,7 +76,7 @@ function createPasteQueue() {
         missingImages += delta;
       } else if (delta < 0) finish(-delta, true);
     },
-    deferSend: (followUp?: ComposerDispatchMode) => {
+    deferSend: (followUp?: ActiveTurnComposerAction) => {
       if (!pending) return false;
       held = { followUp };
       return true;
@@ -103,7 +103,7 @@ export function useSubmitAfterNativeImages(props: {
   readonly readResetGeneration: () => number;
   readonly blocked: boolean;
   readonly onPasteImages: (uris: ReadonlyArray<string>) => Promise<boolean>;
-  readonly onSubmit: (followUp?: ComposerDispatchMode) => void;
+  readonly onSubmit: (followUp?: ActiveTurnComposerAction) => void;
 }) {
   const { draftKey } = props;
   const generation = props.readResetGeneration();

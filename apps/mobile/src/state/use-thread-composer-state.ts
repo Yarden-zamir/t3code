@@ -116,7 +116,7 @@ import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2T
 import {
   compactionBlocksSteering,
   resolveComposerDispatchMode,
-  type ComposerDispatchMode,
+  type ActiveTurnComposerAction,
 } from "@t3tools/client-runtime/state/composer-dispatch";
 import * as Atom from "effect/reactivity/Atom";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -698,7 +698,7 @@ export function useThreadComposerState(input: {
   };
 
   const onSendMessage = async (
-    followUpOverride?: ComposerDispatchMode,
+    followUpOverride?: ActiveTurnComposerAction,
     beforeDispatch?: (
       text: string,
       hasAttachmentsOrContext: boolean,
@@ -1008,10 +1008,9 @@ export function useThreadComposerState(input: {
         : followUpDispatchMode === null
           ? {}
           : { dispatchMode: followUpDispatchMode }),
-      // Fork: a pinned skill; the server decides whether it can join the running turn.
-      ...(followUpOverride === "auto" &&
-        activeThreadBusy &&
-        !setupRunning && { dispatchMode: followUpOverride }),
+      // Fork: Queue holds without steering too, and before the thread's state is known (skills).
+      ...(followUpOverride === "queue" &&
+        (activeThreadBusy || selectedThreadRuntime === null) && { dispatchMode: "queue" as const }),
       ...(freshContext ? { freshContext: true } : {}),
       createdAt: metadata.createdAt,
     });

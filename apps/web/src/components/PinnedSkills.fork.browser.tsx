@@ -15,8 +15,6 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useRightPanelStore } from "~/rightPanelStore";
-import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { serverEnvironment } from "~/state/server";
 import {
   answerRpc,
   CLAUDE_PROVIDER,
@@ -24,7 +22,6 @@ import {
   dispatchedCommands,
   ENVIRONMENT_ID,
   installFakeEnvironment,
-  publishFakeServerConfig,
   threadWithHistory,
 } from "../../test/fakeEnvironment";
 import { openApp as openAppAt } from "../../test/openApp";
@@ -235,11 +232,15 @@ it("a skill key in a side chat sends to the side chat, not to its parent", async
   await vi.waitFor(() => expect(messages()).toHaveLength(1));
   expect(messages()[0]).toMatchObject({ threadId: side.id, text: "$release-notes" });
 
-  // From the timeline of the parent the same key sends to the parent.
-  await userEvent.click(page.getByText(`Answer 0 for ${parent.id}.`));
+  // From each timeline the same key sends to the thread of that timeline.
+  await userEvent.click(pane.getByText(`Answer 0 for ${side.id}.`));
   await userEvent.keyboard("{Control>}u{/Control}");
   await vi.waitFor(() => expect(messages()).toHaveLength(2));
-  expect(messages()[1]).toMatchObject({ threadId: parent.id, text: "$release-notes" });
+  expect(messages()[1]).toMatchObject({ threadId: side.id, text: "$release-notes" });
+  await userEvent.click(page.getByText(`Answer 0 for ${parent.id}.`));
+  await userEvent.keyboard("{Control>}u{/Control}");
+  await vi.waitFor(() => expect(messages()).toHaveLength(3));
+  expect(messages()[2]).toMatchObject({ threadId: parent.id, text: "$release-notes" });
 });
 
 it("the skills of a thread menu load, pin by keyboard, and say why they are off", async () => {
@@ -262,48 +263,51 @@ it("the skills of a thread menu load, pin by keyboard, and say why they are off"
     acceptCommands: true,
     providers: [CODEX_PROVIDER, unscanned],
   });
-  const scans: unknown[] = [];
-  const scanned = Promise.withResolvers<void>();
+  let scan = Promise.withResolvers<object>();
   using _scan = answerRpc(
     WS_METHODS.serverRefreshProviders,
     (input: { readonly cwd?: string; readonly instanceId?: string }) => {
       if (input.instanceId !== unscanned.instanceId) return Effect.never;
-      scans.push(input.cwd);
-      const snapshot = {
-        cwd: input.cwd,
-        checkedAt: new Date().toISOString(),
-        slashCommands: [],
-        skills: SKILLS,
-      };
-      return Effect.promise(() => scanned.promise).pipe(
-        Effect.as({
-          providers: [{ ...unscanned, workspaceSnapshots: [snapshot] }],
-        }),
+      return Effect.promise(() => scan.promise).pipe(
+        Effect.map((snapshot) => ({
+          providers: [
+            {
+              ...unscanned,
+              workspaceSnapshots: [
+                {
+                  cwd: input.cwd,
+                  checkedAt: new Date().toISOString(),
+                  slashCommands: [],
+                  ...snapshot,
+                },
+              ],
+            },
+          ],
+        })),
       );
     },
   );
   using saved = recordSettings();
   await page.viewport(1400, 900);
   await using _app = await openAppAt("/");
-  // Only with this capability does the client keep the skills of a scan, as with a real server.
-  const config = await vi.waitFor(() => {
-    const current = appAtomRegistry.get(serverEnvironment.configValueAtom(ENVIRONMENT_ID));
-    if (current === null) throw new Error("No config yet");
-    return current;
-  });
-  const { environment } = config;
-  const capabilities = { ...environment.capabilities, providerWorkspaceSnapshotsOnDemand: true };
-  await act(() => publishFakeServerConfig({ environment: { ...environment, capabilities } }));
   const openMenu = async (id: ThreadId) => {
     await userEvent.click(await row(id), { button: "right" });
     return page.getByRole("menuitem", { name: /^Skills/ });
   };
   await (await openMenu(thread.id)).click();
-  await expect.element(page.getByRole("menuitem", { name: "Loading skills…" })).toBeVisible();
-  await vi.waitFor(() => expect(scans).toContain("/workspace/render"));
-  scanned.resolve();
+  const loading = page.getByRole("menuitem", { name: "Loading skills…" });
+  await expect.element(loading).toBeVisible();
+  // What the server sends after a failed scan: the machine's list, still pending.
+  scan.resolve({ skills: unscanned.skills, slashCommandsPending: true });
+  const unreadable = page.getByRole("menuitem", {
+    name: "Could not read the skills of this folder",
+  });
+  await expect.element(unreadable).toBeVisible();
   await userEvent.keyboard("{Escape}{Escape}");
+  scan = Promise.withResolvers();
   await (await openMenu(thread.id)).click();
+  await expect.element(loading).toBeVisible();
+  scan.resolve({ skills: SKILLS });
   const entry = page.getByRole("menuitem", { name: "tools:review" });
   await expect.element(entry).toBeVisible();
   await userEvent.hover(entry);

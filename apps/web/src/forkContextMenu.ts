@@ -107,6 +107,14 @@ export function settleForkContextMenu(key: number, id: string | null): void {
   });
 }
 
+/** Shows other items in the menu that opened with `shown`, if it is still open. */
+export function replaceForkContextMenuItems(
+  shown: readonly ContextMenuItem[],
+  items: readonly ContextMenuItem[],
+): void {
+  if (active?.items === shown) publish({ ...active, items });
+}
+
 export function dismissForkContextMenu(): void {
   if (active) settleForkContextMenu(active.key, null);
 }

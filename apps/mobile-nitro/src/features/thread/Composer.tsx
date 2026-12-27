@@ -17,7 +17,6 @@ import {
 import { atomCommandFailureMessage, executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
 import {
   type ActiveTurnComposerAction,
-  type ComposerDispatchMode,
   composerRunsDraftLocally,
   FORK_UNAVAILABLE,
 } from "@t3tools/client-runtime/state/composer-dispatch";
@@ -1232,7 +1231,7 @@ export const Composer = memo(function Composer(props: {
 
   // Attachments upload with their progress in the strip, then leave the draft with the text.
   const performSend = async (
-    followUp: ComposerDispatchMode | undefined,
+    followUp: ActiveTurnComposerAction | undefined,
     sending: typeof attachments,
     typed: string,
     text: string,
@@ -1500,7 +1499,7 @@ export const Composer = memo(function Composer(props: {
     settle(failure, failure !== null ? reviewComments.restore : undefined);
   };
   const canSendSkill = sendOpen && !dictating && !redirectsApproval;
-  const send = async (followUp?: ComposerDispatchMode, skill?: string) => {
+  const send = async (followUp?: ActiveTurnComposerAction, skill?: string) => {
     if (!(skill === undefined ? canSend : canSendSkill)) return;
     if (sendInFlightRef.current || !attachmentsCurrent()) return;
     if (skill !== undefined) replaceDraft(pinnedSkillPrompt(skill, draftRef.current));
@@ -1936,7 +1935,7 @@ export const Composer = memo(function Composer(props: {
           provider={local.provider}
           cwd={cwd}
           enabled={canSendSkill}
-          onSend={(name, mode) => void send(controls?.busy ? mode : undefined, name)}
+          onSend={(name) => void send(controls?.busy === false ? undefined : "queue", name)}
         />
       )}
       {props.accessory}

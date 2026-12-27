@@ -1,5 +1,5 @@
 import {
-  type ComposerDispatchMode,
+  type ActiveTurnComposerAction,
   resolveComposerDispatchMode,
 } from "@t3tools/client-runtime/state/composer-dispatch";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
@@ -381,7 +381,7 @@ export function sendMessage(
     /** Records the text's context chips name, such as review comments. */
     readonly context?: OrchestrationMessageContext;
     /** The send-mode menu's pick while a turn runs; else the follow-up setting. */
-    readonly followUp?: ComposerDispatchMode;
+    readonly followUp?: ActiveTurnComposerAction;
     readonly canSteer?: boolean;
     /** `/clear`: starts a new provider session without the thread's earlier context. */
     readonly freshContext?: boolean;

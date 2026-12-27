@@ -13509,6 +13509,7 @@
   "a6a352ab02e83543": "La conversation est archivée",
   "2c8f51a7f93d34b7": "Conversation de terminal",
   "ef5edd2b47698b04": "Attend votre réponse",
+  "9702d8beeca18406": "Impossible de lire les skills de ce dossier",
   "59fd64ab3e2ffcb3": ["Cette conversation n’a pas de skill ", ["name"]],
   "5e6ce4c67ac073f5": [["name"], " envoyé à « ", ["title"], " »"],
   "4267d2e7f49b7303": ["Impossible d’envoyer ", ["name"]],

@@ -1,4 +1,8 @@
-import { createThreadSkills, skillSendNotice } from "@t3tools/client-runtime/fork/pinnedSkills";
+import {
+  createThreadSkills,
+  FOLDER_UNREADABLE,
+  skillSendNotice,
+} from "@t3tools/client-runtime/fork/pinnedSkills";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
@@ -10,8 +14,7 @@ import type { ContextMenuItem, ContextMenuSource, LocalApi } from "@t3tools/cont
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import { type M, msg } from "gt-react";
 
-import type { ForkContextMenuItem } from "../../forkContextMenu";
-import { getClientSettings } from "../../hooks/useSettings";
+import { type ForkContextMenuItem, replaceForkContextMenuItems } from "../../forkContextMenu";
 import { newMessageId } from "../../lib/utils";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { togglePinnedSkill } from "../../state/pinnedSkills";
@@ -30,7 +33,6 @@ const threadSkills = createThreadSkills({
   projects: environmentProjects,
   presentations: environmentPresentations,
   hasScope: readEnvironmentScope,
-  followUpBehavior: () => getClientSettings().followUpBehavior,
   newMessageId,
 });
 
@@ -45,11 +47,17 @@ export interface ThreadMenuTarget {
 
 type SkillMenuItem = ForkContextMenuItem & { readonly run?: () => void };
 
-/** The pinned skills, then every skill of one thread. */
-function skillItems(target: ThreadMenuTarget): SkillMenuItem[] {
+type Scan = Awaited<ReturnType<typeof threadSkills.scan>>;
+
+/** The pinned skills, then every skill of one thread. `onScan` gets its folder, or null. */
+function skillItems(
+  target: ThreadMenuTarget,
+  onScan: (scanned: Scan) => void,
+  scanned?: Scan,
+): SkillMenuItem[] {
   const { threads, m } = target;
   const label = m(msg({ context: "submenu, the agent skills of a thread" })`Skills`);
-  const states = threads.flatMap((thread) => threadSkills.read(thread) ?? []);
+  const states = threads.flatMap((thread) => threadSkills.read(thread, undefined, scanned) ?? []);
   const open = states.filter((state) => state.block === null);
   const [first] = states;
   if (first === undefined) return [];
@@ -71,12 +79,17 @@ function skillItems(target: ThreadMenuTarget): SkillMenuItem[] {
   });
   if (many) return pins;
   const { known, thread } = first;
-  // The next opening shows the new list; a failed scan leaves the row as it is.
-  if (known?.fresh !== true) void threadSkills.scan(first);
+  if (known?.fresh !== true && scanned === undefined) void threadSkills.scan(first).then(onScan);
   if (known?.skills.length === 0) return pins;
   const children = known?.skills.map((skill) =>
     skillItem(skill.name, formatProviderSkillDisplayName(skill), [thread]),
-  ) ?? [{ id: "fork-skills-loading", label: m(msg("Loading skills…")), disabled: true }];
+  ) ?? [
+    {
+      id: "fork-skills-loading",
+      label: m(scanned === undefined ? msg("Loading skills…") : FOLDER_UNREADABLE),
+      disabled: true,
+    },
+  ];
   return [...pins, { id: "fork-skills", label, children }];
 }
 
@@ -98,6 +111,7 @@ async function send({ threads, m, openThread }: ThreadMenuTarget, name: string):
   const results = await Promise.all(threads.map((thread) => threadSkills.send(thread, name)));
   const sent = results.filter((result) => result._tag === "Success").length;
   const failure = results.find((result) => result._tag === "Failure");
+  const refused = results.find((result) => result._tag === "Refused");
   const [thread] = threads;
   const [result] = results;
   if (thread === undefined || result === undefined) return;
@@ -109,7 +123,9 @@ async function send({ threads, m, openThread }: ThreadMenuTarget, name: string):
         ? msg`Sent ${{ name }} to ${{ sent }} of ${{ total }} threads`
         : skillSendNotice(result, name, thread.title),
     ),
-    ...(failure && { description: thrownErrorMessage(squashAtomCommandFailure(failure), m) }),
+    ...(failure
+      ? { description: thrownErrorMessage(squashAtomCommandFailure(failure), m) }
+      : refused && total > 1 && { description: m(refused.reason) }),
     ...(sent === 1 &&
       total === 1 &&
       openThread && {
@@ -131,12 +147,17 @@ export async function showThreadMenu<T extends string>(
   ...place: [{ x: number; y: number }?, ContextMenuSource?, { minWidth: number }?]
 ): Promise<T | null> {
   const at = items.findIndex((item) => item.id === "rename" || item.id === "delete");
-  const skills = at < 0 ? [] : skillItems(target);
-  const shown: ReadonlyArray<ContextMenuItem> = [
-    ...items.slice(0, at),
-    ...skills.map((item, index) => ({ ...item, separatorBefore: at > 0 && index === 0 })),
-    ...items.slice(at),
-  ];
+  let skills: SkillMenuItem[] = [];
+  const build = (scanned?: Scan): ReadonlyArray<ContextMenuItem> => {
+    skills = at < 0 ? [] : skillItems(target, onScan, scanned);
+    return [
+      ...items.slice(0, at),
+      ...skills.map((item, index) => ({ ...item, separatorBefore: at > 0 && index === 0 })),
+      ...items.slice(at),
+    ];
+  };
+  const onScan = (scanned: Scan) => replaceForkContextMenuItems(shown, build(scanned));
+  const shown = build();
   const picked = await target.api.contextMenu.show(shown, ...place);
   const own: SkillMenuItem[] = skills.flatMap((item) => [item, ...(item.children ?? [])]);
   const skill = own.find((item) => item.id === picked);

@@ -6,7 +6,6 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   createThreadSkills,
   resolvePinnedSkills,
-  skillDispatchMode,
   skillSendNotice,
 } from "@t3tools/client-runtime/fork/pinnedSkills";
 import { resolveProviderSkillsForCwd } from "@t3tools/client-runtime/providerSkills";
@@ -19,7 +18,6 @@ import { View } from "nitro-ui-renderer";
 import { m } from "../../i18n/messages.ts";
 import { randomUUID } from "../../platform/native.ts";
 import { environmentPresentations } from "../../state/environments.ts";
-import { readPreferences } from "../../state/preferences.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { readEnvironmentScope, serverEnvironment } from "../../state/server.ts";
 import { environmentServerConfigsAtom } from "../../state/threadList.ts";
@@ -45,7 +43,6 @@ const threadSkills = createThreadSkills({
   projects: environmentProjects,
   presentations: environmentPresentations,
   hasScope: readEnvironmentScope,
-  followUpBehavior: () => readPreferences().followUpBehavior,
   newMessageId: () => MessageId.make(randomUUID()),
 });
 
@@ -82,7 +79,7 @@ export function PinnedSkillRow(props: {
   readonly provider: ServerProvider | null | undefined;
   readonly cwd: string | null;
   readonly enabled: boolean;
-  readonly onSend: (name: string, mode: ReturnType<typeof skillDispatchMode>) => void;
+  readonly onSend: (name: string) => void;
 }) {
   const { provider, cwd, enabled, onSend } = props;
   const pins = useAtomValue(
@@ -94,13 +91,11 @@ export function PinnedSkillRow(props: {
     provider ? resolveProviderSkillsForCwd(provider, cwd) : [],
   );
   if (skills.length === 0) return null;
-  const send = (name: string) =>
-    onSend(name, skillDispatchMode(readPreferences().followUpBehavior, true));
   const chips = skills.map((skill) => ({
     id: skill.name,
     label: formatProviderSkillDisplayName(skill),
     icon: "cube",
-    onPress: () => enabled && send(skill.name),
+    onPress: () => enabled && onSend(skill.name),
   }));
   return (
     <View style={{ opacity: enabled ? 1 : 0.45 }}>

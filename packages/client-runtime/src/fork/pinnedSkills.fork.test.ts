@@ -1,16 +1,22 @@
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { commandForSkill, skillNameFromCommand } from "@t3tools/contracts/forkKeybindings";
 import type { ServerProvider, ServerProviderSkill } from "@t3tools/contracts/server";
+import * as Effect from "effect/Effect";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { EnvironmentThreadShell } from "../state/models.ts";
 import {
   canMentionSkill,
+  createThreadSkills,
+  FOLDER_UNREADABLE,
   folderSkills,
   pinnedSkillPrompt,
   readThreadSkills,
   resolvePinnedSkills,
-  skillDispatchMode,
+  skillSendNotice,
 } from "./pinnedSkills.ts";
 
 const skill = (name: string, extra: Partial<ServerProviderSkill> = {}): ServerProviderSkill => ({
@@ -25,14 +31,17 @@ afterEach(() => {
 });
 
 describe("pinned skills", () => {
-  it("shows only pins that the thread has and a person may invoke, in pin order", () => {
+  it("shows each pin once that the thread has and a person may invoke, in pin order", () => {
     const skills = [
       skill("a"),
       skill("tools:b"),
       skill("agent", { userInvocable: false }),
       skill("off", { enabled: false }),
     ];
-    const names = resolvePinnedSkills(["tools:b", "missing", "agent", "off", "a"], skills);
+    const names = resolvePinnedSkills(
+      ["tools:b", "missing", "agent", "off", "a", "tools:b"],
+      skills,
+    );
     expect(names.map((entry) => entry.name)).toEqual(["tools:b", "a"]);
   });
 
@@ -57,13 +66,6 @@ describe("pinned skills", () => {
     expect(skillNameFromCommand("script.review.run")).toBeNull();
   });
 
-  it("leaves it to the server whether a skill joins the turn, unless the person queues", () => {
-    expect(skillDispatchMode("steer", true)).toBe("auto");
-    expect(skillDispatchMode("restart", true)).toBe("auto");
-    expect(skillDispatchMode("queue", true)).toBe("queue");
-    expect(skillDispatchMode("queue", false)).toBe("auto");
-  });
-
   it("takes the machine's list only from a provider without folder lists", () => {
     const now = "2026-02-01T00:00:00.000Z";
     vi.useFakeTimers({ now: Date.parse(now) });
@@ -82,7 +84,7 @@ describe("pinned skills", () => {
     };
     expect(read("/read")).toEqual(["a", true]);
     expect(read("/old")).toEqual(["a", false]);
-    expect(read("/pending")).toEqual(["a", false]);
+    expect(read("/pending")).toBeNull();
     expect(read("/unread")).toBeNull();
     const { catalogDigest: _, ...global } = provider;
     expect(read("/unread", global)).toEqual(["machine", true]);
@@ -112,5 +114,90 @@ describe("pinned skills", () => {
         block({ hasPendingUserInput: true }),
       ].every((reason) => reason !== null),
     ).toBe(true);
+  });
+
+  it("sends to a folder that answers, queued unless it is idle, and says why to the others", async () => {
+    vi.useFakeTimers();
+    const sent: unknown[] = [];
+    const provider = {
+      instanceId: ProviderInstanceId.make("demo"),
+      catalogDigest: "digest",
+      skills: [skill("a")],
+    } as unknown as ServerProvider;
+    const answer = (cwd: string, pending: boolean) =>
+      Effect.succeed({
+        providers: [
+          {
+            ...provider,
+            workspaceSnapshots: [
+              {
+                cwd,
+                checkedAt: "2100-01-01T00:00:00.000Z",
+                slashCommands: [],
+                skills: [skill("a")],
+                ...(pending && { slashCommandsPending: true }),
+              },
+            ],
+          },
+        ],
+      });
+    const scans: Record<string, Effect.Effect<unknown, string>> = {
+      hangs: Effect.never,
+      fails: Effect.fail("gone"),
+      pending: answer("pending", true),
+      working: answer("working", false),
+      idle: answer("idle", false),
+      unknown: answer("unknown", false),
+    };
+    const runtimes: Record<string, unknown> = {
+      working: { status: "running" },
+      idle: { status: "completed" },
+    };
+    const threads = createThreadSkills({
+      registry: AtomRegistry.make(),
+      hasScope: () => true,
+      newMessageId: () => MessageId.make("message"),
+      presentations: { connectionPhaseAtom: () => Atom.make("connected") },
+      projects: { projectAtom: () => Atom.make(null) },
+      shells: {
+        threadShellAtom: ({ threadId }: { readonly threadId: ThreadId }) =>
+          Atom.make({
+            id: threadId,
+            environmentId,
+            archivedAt: null,
+            worktreePath: threadId,
+            modelSelection: { instanceId: provider.instanceId, model: "demo" },
+            providerInstanceId: provider.instanceId,
+            runtime: runtimes[threadId] ?? null,
+          }),
+      },
+      server: {
+        configValueAtom: () => Atom.make({ providers: [provider], settings: { pinnedSkills: [] } }),
+        refreshProviders: {
+          label: "scan",
+          run: (_: unknown, { input }: { readonly input: { readonly cwd: string } }) =>
+            scans[input.cwd],
+        },
+      },
+      threads: {
+        startTurn: {
+          label: "send",
+          run: (_: unknown, { input }: { readonly input: Record<string, unknown> }) =>
+            Effect.sync(() => sent.push([input.threadId, input.dispatchMode])),
+        },
+      },
+    } as unknown as Parameters<typeof createThreadSkills>[0]);
+    const environmentId = EnvironmentId.make("environment");
+    const results = Promise.all(
+      Object.keys(scans).map((id) => threads.send({ environmentId, id: ThreadId.make(id) }, "a")),
+    );
+    await vi.advanceTimersByTimeAsync(15_000);
+    const notices = (await results).map((result) => skillSendNotice(result, "a", "Thread"));
+    expect(notices.slice(0, 3)).toEqual([FOLDER_UNREADABLE, FOLDER_UNREADABLE, FOLDER_UNREADABLE]);
+    expect(sent).toEqual([
+      ["working", "queue"],
+      ["idle", "auto"],
+      ["unknown", "queue"],
+    ]);
   });
 });

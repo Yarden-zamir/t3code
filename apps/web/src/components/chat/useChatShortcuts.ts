@@ -29,7 +29,7 @@ import {
   threadFindTakesEscape,
   TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR,
 } from "./composerFocusRedirect";
-import { registerMainRunner } from "./forkComposerShortcuts";
+import { isSkillCommand, registerMainRunner } from "./forkComposerShortcuts";
 import { COMPOSER_SHORTCUT_COMMANDS, composerShortcut } from "./composerShortcuts";
 
 /** Returning false lets the key through, except for cycling while a terminal owns focus. */
@@ -367,6 +367,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     else if (
       command &&
       (isInsideComposerFloatingLayer(event.target) ||
+        isSkillCommand(command) ||
         (event.target instanceof Node && composerElement?.contains(event.target)))
     ) {
       run = composerShortcut(command, input.composerRef, input.branchToolbarRef);
@@ -400,8 +401,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     const onKeyDown = (event: KeyboardEvent) => handleEscape(event);
     paneWindow.addEventListener("keydown", onKeyDownCapture, true);
     target.addEventListener("keydown", onKeyDown);
-    const isMain = !embedded && view === window;
-    const unregisterRunner = registerMainRunner(isMain, (command) => runCommand(command));
+    const unregisterRunner = registerMainRunner(embedded, view, (command) => runCommand(command));
     return () => {
       unregisterRunner?.();
       paneWindow.removeEventListener("keydown", onKeyDownCapture, true);

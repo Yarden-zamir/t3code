@@ -110,7 +110,7 @@ import {
 } from "../../components/ComposerSurface";
 import { fileRoutePathSegments } from "../files/filePath";
 import { ComposerActionButton, ComposerInlineControl } from "../../components/ComposerToolbar";
-import { draftWithSkill, PinnedSkillRow } from "./forkPinnedSkills";
+import { addSkillToDraft, PinnedSkillRow } from "./forkPinnedSkills";
 import { formatTokens } from "@t3tools/shared/usageFormat";
 import { ComposerModelControl } from "../../components/ComposerModelControl";
 import {
@@ -132,7 +132,6 @@ import {
   composerRunsDraftLocally,
   FORK_UNAVAILABLE,
   type ActiveTurnComposerAction,
-  type ComposerDispatchMode,
   type ForkLatest,
 } from "@t3tools/client-runtime/state/composer-dispatch";
 import type { FollowUpBehavior } from "../../lib/followUpBehavior";
@@ -230,7 +229,7 @@ export interface ThreadComposerProps {
   readonly onResumeQueue: (() => Promise<void>) | null;
   /** `stillSendable` reports whether the draft is unchanged after any wait before sending. */
   readonly onSendMessage: (
-    followUp?: ComposerDispatchMode,
+    followUp?: ActiveTurnComposerAction,
     stillSendable?: () => boolean,
   ) => Promise<MessageId | null>;
   readonly onShowUsageLimits: (report: UsageLimitsReport | null) => void;
@@ -771,11 +770,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     settingsSheetPresentation.onEditorFocusChange(false);
     onEditorFocusChange?.(false);
   };
-  const handleSend = async (followUp?: ComposerDispatchMode, skill?: string) => {
+  const handleSend = async (followUp?: ActiveTurnComposerAction, skill?: string) => {
     if (isSubmissionLocked || sendBlockedReason !== null) return;
     // Native can accept a paste before the render that disables Send.
-    if (skill ? props.redirectsApproval : nativePasteSubmit.deferSend(followUp)) return;
-    if (usageLimitsOffered && isUsageLimitsCommand(draftMessage) && draftAttachments.length === 0) {
+    if (skill && (props.redirectsApproval || nativePasteSubmit.isPending())) return;
+    if (nativePasteSubmit.deferSend(followUp)) return;
+    const typed = skill ?? draftMessage;
+    if (usageLimitsOffered && isUsageLimitsCommand(typed) && draftAttachments.length === 0) {
       if (openUsageLimits()) onChangeDraftMessage("");
       return;
     }
@@ -784,8 +785,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     inFlightThreadIdsRef.current.add(threadKey);
     const stillOnSourcePage = watchShownPage();
     const flushed = await inputRef.current?.flushPendingInput();
-    if (skill && flushed && ownsActiveDraft())
-      onChangeDraftMessage(draftWithSkill(composerDraftKey, skill));
+    if (skill && flushed && ownsActiveDraft()) addSkillToDraft(composerDraftKey, skill);
     if (
       !flushed ||
       !ownsActiveDraft() ||
@@ -1105,8 +1105,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             <PinnedSkillRow
               environmentId={props.environmentId}
               skills={composerMenu.skills}
-              disabled={!canSendAfterDictation || isSubmissionLocked || voiceInput.blocksSubmission}
-              onSend={(name, mode) => void handleSend(mode, name)}
+              disabled={!canSendAfterDictation || isSubmissionLocked || pendingNativeImageCount > 0}
+              onSend={(name) => void handleSend("queue", name)}
             />
           )}
           {showAttachmentStrip ? editingAttachments : null}

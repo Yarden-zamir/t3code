@@ -832,7 +832,7 @@ const PINNED_SKILL = {
 const dispatched = () =>
   dispatchedCommands().flatMap((command) => (command.type === "message.dispatch" ? [command] : []));
 
-it("a pinned skill lets the server decide how it joins a running turn", async () => {
+it("a pinned skill waits its turn behind a running one, also for a person who steers", async () => {
   const thread = working("skill-running", false);
   using _environment = installFakeEnvironment([thread], { acceptCommands: true, ...PINNED_SKILL });
   await page.viewport(1400, 900);
@@ -848,7 +848,11 @@ it("a pinned skill lets the server decide how it joins a running turn", async ()
   await userEvent.click(page.getByTestId("composer-editor"));
   await userEvent.keyboard("{Control>}u{/Control}");
   await vi.waitFor(() => expect(dispatched()).toHaveLength(1));
-  expect(dispatched()[0]).toMatchObject({ text: "$release-notes", deliveryIntent: "auto" });
+  expect(dispatched()[0]).toMatchObject({
+    text: "$release-notes",
+    dispatchMode: { type: "queue_after_active" },
+  });
+  expect(dispatched()[0]).not.toHaveProperty("deliveryIntent");
 });
 
 it("a pinned skill has no button and no key while a queued message is edited", async () => {

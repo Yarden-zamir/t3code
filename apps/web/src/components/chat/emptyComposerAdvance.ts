@@ -140,11 +140,7 @@ export function advanceFromEmptyComposer(
  * Fork: sends a pinned skill with the text and attachments of the composer, as one message. A send
  * that does not leave gives the text back and says why.
  */
-function submitPinnedSkill(
-  input: Parameters<typeof submitComposerCommand>[0],
-  name: string,
-  running: boolean,
-): void {
+function submitPinnedSkill(input: Parameters<typeof submitComposerCommand>[0], name: string): void {
   const report = (message: string | Msg) =>
     void getMessages().then((m) => toastManager.add({ type: "info", title: m(message) }));
   if (!invocableSkills(input.skills).some((skill) => skill.name === name))
@@ -158,7 +154,8 @@ function submitPinnedSkill(
     before = prompt;
     return pinnedSkillPrompt(name, prompt);
   });
-  const mode = skillDispatchMode(input.followUpBehavior, running);
+  const { phase } = input.composer;
+  const mode = skillDispatchMode(phase === "disconnected" ? null : phase !== "ready");
   const options = { fromShortcut: true, sendsQueuedMessage: false } as const;
   if (input.submit(undefined, mode, "foreground", options) !== false) return;
   input.editPrompt(() => before);
@@ -196,7 +193,7 @@ export function submitComposerCommand(input: {
   const running = phase === "running" || phase === "connecting";
   const skill = skillNameFromCommand(input.command);
   if (skill !== null) {
-    submitPinnedSkill(input, skill, running);
+    submitPinnedSkill(input, skill);
     return true;
   }
   const intent = composerSubmissionIntentForCommand(input.command, {

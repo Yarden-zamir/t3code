@@ -35,5 +35,5 @@ export const submit =
  * Limit: a click in a thread pop-out runs the main window's handler. Revisit when pop-outs
  * leave Labs.
  */
-export const registerMainRunner = (isMain: boolean, runner: CommandRunner) =>
-  isMain ? registerCommandRunner(runner) : undefined;
+export const registerMainRunner = (embedded: boolean, view: Window, runner: CommandRunner) =>
+  embedded || view !== window ? undefined : registerCommandRunner(runner);

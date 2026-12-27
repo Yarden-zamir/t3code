@@ -12916,6 +12916,7 @@
   "a6a352ab02e83543": "Thread is archived",
   "2c8f51a7f93d34b7": "Terminal thread",
   "ef5edd2b47698b04": "Waiting for your answer",
+  "9702d8beeca18406": "Could not read the skills of this folder",
   "59fd64ab3e2ffcb3": ["This thread has no skill ", ["name"]],
   "5e6ce4c67ac073f5": ["Sent ", ["name"], " to “", ["title"], "”"],
   "4267d2e7f49b7303": ["Could not send ", ["name"]],

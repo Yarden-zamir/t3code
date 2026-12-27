@@ -106,7 +106,7 @@ import {
 import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
 import { getQueuedRunEdit, type QueuedRunEdit } from "../../state/queued-run-edit";
 import type { FollowUpBehavior } from "../../lib/followUpBehavior";
-import type { ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
+import type { ActiveTurnComposerAction } from "@t3tools/client-runtime/state/composer-dispatch";
 import * as Haptics from "expo-haptics";
 import {
   useCallback,
@@ -269,7 +269,8 @@ import { McpServerIconsProvider } from "./McpServerIconsContext";
 import { ForkCanvasPattern } from "../settings/appearance/ForkCanvasPattern";
 import { threadVisitTracker } from "./threadVisitTracker";
 import type { ForkMessageLinkRequest } from "./forkMessageLinks";
-import { useReconnect } from "../connection/forkPairAgain";
+import { connectionNoticeAction } from "../connection/connectionNoticeAction";
+import { usePairAgain } from "../connection/forkPairAgain";
 
 export interface ThreadDetailScreenProps {
   readonly draftMode?: {
@@ -368,7 +369,7 @@ export interface ThreadDetailScreenProps {
   readonly missingWorkspace?: ReturnType<typeof useMissingWorkspace>;
   readonly offersSideChat: boolean;
   readonly onSendMessage: (
-    followUp?: ComposerDispatchMode,
+    followUp?: ActiveTurnComposerAction,
     beforeDispatch?: (
       text: string,
       hasAttachmentsOrContext: boolean,
@@ -874,7 +875,7 @@ function ThreadDetailBody(
   };
   const tasks = props.selectedThread.pendingBackgroundTasks;
   const { userAction, background } = splitPendingBackgroundWork(tasks, messages);
-  const onReconnect = useReconnect(props);
+  const pairAgain = usePairAgain();
   const extensionStatus = props.extensionStatuses?.length
     ? {
         label: `Pi · ${props.extensionStatuses.map((status) => status.text).join(" · ")}`,
@@ -998,7 +999,14 @@ function ThreadDetailBody(
         connectionError: props.connectionError,
         connectionState: props.connectionStateLabel,
         environmentLabel: props.environmentLabel,
-        onReconnect,
+        // Fork: a refused pairing opens Add environment instead of retrying (forkPairAgain.ts).
+        onReconnect:
+          connectionNoticeAction({
+            phase: props.connectionStateLabel,
+            error: props.connectionError,
+          }) === "pair-again"
+            ? pairAgain
+            : props.onReconnectEnvironment,
       },
       messages,
     );
@@ -1568,7 +1576,7 @@ function ThreadDetailBody(
           environmentThreadDetails.pendingRequestsAtom(props.selectedThreadDetailRef),
         )?.approvals ?? []);
   const handleSendMessage = async (
-    followUp?: ComposerDispatchMode,
+    followUp?: ActiveTurnComposerAction,
     stillSendable?: () => boolean,
   ) => {
     const scope = threadScope.current.signal;

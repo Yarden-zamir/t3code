@@ -8,7 +8,6 @@ import {
   createThreadSkills,
   pinnedSkillPrompt,
   resolvePinnedSkills,
-  skillDispatchMode,
   skillSendNotice,
 } from "@t3tools/client-runtime/fork/pinnedSkills";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
@@ -16,33 +15,24 @@ import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { type EnvironmentId, MessageId } from "@t3tools/contracts/baseSchemas";
 import type { ServerProviderSkill } from "@t3tools/contracts/server";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type M, useGT, useMessages } from "gt-react-native";
 import { useCallback, useMemo } from "react";
 import { Platform, ToastAndroid } from "react-native";
 
 import { ComposerInlineControl, ComposerToolbarScroller } from "../../components/ComposerToolbar";
 import * as Dialog from "../../components/ui/Dialog";
-import { DEFAULT_FOLLOW_UP_BEHAVIOR } from "../../lib/followUpBehavior";
 import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentPresentations } from "../../state/presentation";
 import { environmentProjects } from "../../state/projects";
 import { environmentServerConfigsAtom, serverEnvironment } from "../../state/server";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
-import { getComposerDraftSnapshot } from "../../state/use-composer-drafts";
+import { getComposerDraftSnapshot, setComposerDraftText } from "../../state/use-composer-drafts";
 import { useThreadTabMenu } from "./forkThreadTabMenu";
 
 const SKILL_PREFIX = "fork-skill:";
 const NO_PINS: ReadonlyArray<string> = [];
-
-function readFollowUpBehavior() {
-  const preferences = appAtomRegistry.get(mobilePreferencesAtom);
-  const chosen = AsyncResult.isSuccess(preferences) && preferences.value.followUpBehavior;
-  return chosen || DEFAULT_FOLLOW_UP_BEHAVIOR;
-}
 
 const threadSkills = createThreadSkills({
   registry: appAtomRegistry,
@@ -52,7 +42,6 @@ const threadSkills = createThreadSkills({
   projects: environmentProjects,
   presentations: environmentPresentations,
   hasScope: readEnvironmentScope,
-  followUpBehavior: readFollowUpBehavior,
   newMessageId: () => MessageId.make(uuidv4()),
 });
 
@@ -98,16 +87,16 @@ export function useForkThreadMenu(thread: EnvironmentThreadShell) {
   return { items, skills, handle };
 }
 
-/** The stored draft of a composer with a skill before its text. */
-export const draftWithSkill = (draftKey: string, name: string) =>
-  pinnedSkillPrompt(name, getComposerDraftSnapshot(draftKey).text);
+/** Puts a skill before the text of a composer's stored draft. */
+export const addSkillToDraft = (draftKey: string, name: string) =>
+  setComposerDraftText(draftKey, pinnedSkillPrompt(name, getComposerDraftSnapshot(draftKey).text));
 
 /** The pinned skills of the composer's provider, as one row that scrolls sideways. */
 export function PinnedSkillRow(props: {
   readonly environmentId: EnvironmentId;
   readonly skills: ReadonlyArray<ServerProviderSkill>;
   readonly disabled: boolean;
-  readonly onSend: (name: string, mode: ReturnType<typeof skillDispatchMode>) => void;
+  readonly onSend: (name: string) => void;
 }) {
   const gt = useGT();
   const pins = useAtomValue(
@@ -116,8 +105,6 @@ export function PinnedSkillRow(props: {
   );
   const pinned = resolvePinnedSkills(pins, props.skills);
   if (pinned.length === 0) return null;
-  const send = (name: string) =>
-    props.onSend(name, skillDispatchMode(readFollowUpBehavior(), true));
   return (
     <ComposerToolbarScroller>
       {pinned.map((skill) => (
@@ -128,7 +115,7 @@ export function PinnedSkillRow(props: {
           accessibilityLabel={gt`Send skill ${{ name: formatProviderSkillDisplayName(skill) }}`}
           showChevron={false}
           disabled={props.disabled}
-          onPress={() => send(skill.name)}
+          onPress={() => props.onSend(skill.name)}
         />
       ))}
     </ComposerToolbarScroller>

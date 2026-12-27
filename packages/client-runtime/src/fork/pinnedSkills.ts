@@ -4,19 +4,18 @@ import { isTerminalThread } from "@t3tools/contracts/forkTerminalThreads";
 import { scopeThreadRef } from "../environment/index.ts";
 import {
   isProviderWorkspaceSnapshotCurrent,
-  isProviderWorkspaceSnapshotPending,
   type ServerConfig,
   type ServerProvider,
   type ServerProviderSkill,
 } from "@t3tools/contracts/server";
 import { SKILL_MENTION_PATTERN } from "@t3tools/shared/composerInlineTokens";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
+import * as Effect from "effect/Effect";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { type Msg, msg } from "gt-i18n";
 
 import { dedupeProviderSkillsByName, isProviderSkillUserInvocable } from "../providerSkills.ts";
-import type { ActiveTurnComposerAction } from "../state/composerDispatch.ts";
-import { type EnvironmentThreadShell, threadRuntimeCanArchive } from "../state/models.ts";
+import { type EnvironmentThreadShell, threadRuntimeIsActive } from "../state/models.ts";
 import type { createEnvironmentPresentationAtoms } from "../state/presentation.ts";
 import type { createEnvironmentProjectAtoms } from "../state/projects.ts";
 import { type AtomCommandResult, runAtomCommand } from "../state/runtime.ts";
@@ -47,8 +46,9 @@ export function resolvePinnedSkills(
   pins: ReadonlyArray<string>,
   skills: ReadonlyArray<ServerProviderSkill>,
 ): ServerProviderSkill[] {
+  if (pins.length === 0) return [];
   const available = invocableSkills(skills);
-  return pins.flatMap((pin) => available.find((skill) => skill.name === pin) ?? []);
+  return [...new Set(pins)].flatMap((pin) => available.find((skill) => skill.name === pin) ?? []);
 }
 
 /** The message of a pinned skill. Text that names the skill already stays as it is. */
@@ -58,28 +58,26 @@ export function pinnedSkillPrompt(name: string, text: string): string {
 }
 
 /**
- * How a skill joins a running turn. "auto" steers where the server can and queues elsewhere;
- * "steer" would interrupt a turn that cannot be steered (auto-delivery.fork.story.ts).
+ * A skill waits its turn behind a running one, whatever the follow-up setting says: "auto" and
+ * "steer" can restart that turn. Null is a thread whose state is not known.
  */
-export function skillDispatchMode(followUpBehavior: ActiveTurnComposerAction, running: boolean) {
-  return running && followUpBehavior === "queue" ? "queue" : "auto";
-}
+export const skillDispatchMode = (running: boolean | null) =>
+  running === false ? ("auto" as const) : ("queue" as const);
 
 /**
- * The skills of a folder, or null while they are unknown: a provider with a `catalogDigest` lists
- * them per folder, and its machine list can name skills that the folder does not have.
+ * The skills of a folder, or null while they are unknown. A provider with a `catalogDigest` lists
+ * them per folder, and its machine list can name skills that the folder does not have. After a
+ * failed scan the server sends that machine list as the folder's, with its commands pending.
  */
 export function folderSkills(provider: ServerProvider | undefined, cwd: string | null) {
   const folder = provider?.workspaceSnapshots?.find((snapshot) => snapshot.cwd === cwd);
-  if (folder === undefined && (provider === undefined || provider.catalogDigest !== undefined))
-    return null;
+  const machine = provider?.catalogDigest === undefined ? provider : undefined;
+  const list = folder ?? machine;
+  if (list === undefined || folder?.slashCommandsPending === true) return null;
   return {
-    skills: invocableSkills((folder ?? provider)?.skills ?? []),
-    fresh:
-      folder === undefined ||
-      (!isProviderWorkspaceSnapshotPending(folder) &&
-        // oxlint-disable-next-line effecttsgo/global-date -- menus read this in plain callbacks
-        isProviderWorkspaceSnapshotCurrent(folder, Date.now())),
+    skills: invocableSkills(list.skills),
+    // oxlint-disable-next-line effecttsgo/global-date -- menus read this in plain callbacks
+    fresh: folder === undefined || isProviderWorkspaceSnapshotCurrent(folder, Date.now()),
   };
 }
 
@@ -101,11 +99,8 @@ export function readThreadSkills(
     cwd,
   );
   const names = config?.settings.pinnedSkills ?? [];
-  const pinned: ReadonlyArray<Pick<ServerProviderSkill, "name" | "displayName">> =
-    known === null
-      ? names.filter(canMentionSkill).map((name) => ({ name }))
-      : resolvePinnedSkills(names, known.skills);
-  const pins = pinned.map((skill) => ({
+  const skills = known?.skills ?? names.map((name) => ({ name, path: name, enabled: true }));
+  const pins = resolvePinnedSkills(names, skills).map((skill) => ({
     name: skill.name,
     label: formatProviderSkillDisplayName(skill),
   }));
@@ -127,6 +122,9 @@ function threadSkillBlock(
     : null;
 }
 
+/** Why a scan gave no list: it failed, or took too long. */
+export const FOLDER_UNREADABLE = msg("Could not read the skills of this folder");
+
 type SkillSendResult =
   | AtomCommandResult<unknown, unknown>
   | { readonly _tag: "Refused"; readonly reason: string | Msg };
@@ -140,12 +138,11 @@ export function createThreadSkills(client: {
   readonly projects: ReturnType<typeof createEnvironmentProjectAtoms>;
   readonly presentations: ReturnType<typeof createEnvironmentPresentationAtoms>;
   readonly hasScope: (environmentId: EnvironmentId, scope: AuthEnvironmentScope) => boolean;
-  readonly followUpBehavior: () => ActiveTurnComposerAction;
   readonly newMessageId: () => MessageId;
 }) {
   const { registry } = client;
 
-  /** The thread as it is now, not as its menu showed it. */
+  /** The thread as it is now, not as its menu showed it. `scanned` stands in for the config. */
   const read = (
     { environmentId, id }: Pick<EnvironmentThreadShell, "environmentId" | "id">,
     environment = {
@@ -153,26 +150,33 @@ export function createThreadSkills(client: {
         registry.get(client.presentations.connectionPhaseAtom(environmentId)) === "connected",
       canOperate: client.hasScope(environmentId, AuthOrchestrationOperateScope),
     },
+    scanned: ServerConfig["providers"] | null = null,
   ) => {
     const thread = registry.get(client.shells.threadShellAtom(scopeThreadRef(environmentId, id)));
     if (thread === null) return null;
     const { projectId } = thread;
     const project = registry.get(client.projects.projectAtom({ environmentId, projectId }));
     const config = registry.get(client.server.configValueAtom(environmentId));
-    return readThreadSkills(thread, project?.workspaceRoot, config, environment);
+    const current = config && scanned ? { ...config, providers: scanned } : config;
+    return readThreadSkills(thread, project?.workspaceRoot, current, environment);
   };
 
-  /** Asks the server for the skills of the thread's folder. The server config then holds them. */
-  const scan = ({ thread, cwd }: ReturnType<typeof readThreadSkills>) =>
-    runAtomCommand(
+  /** Asks the server for the skills of the thread's folder. Null when it does not answer in time. */
+  const scan = async ({ thread, cwd }: ReturnType<typeof readThreadSkills>) => {
+    const { label, run } = client.server.refreshProviders;
+    const { environmentId, modelSelection } = thread;
+    const input = { instanceId: modelSelection.instanceId, ...(cwd && { cwd }) };
+    const limited = (...args: Parameters<typeof run>) =>
+      // oxlint-disable-next-line effecttsgo/any-unknown-in-error-context -- every failure reads as null
+      Effect.timeout(run(...args), "15 seconds");
+    const result = await runAtomCommand(
       registry,
-      client.server.refreshProviders,
-      {
-        environmentId: thread.environmentId,
-        input: { instanceId: thread.modelSelection.instanceId, ...(cwd && { cwd }) },
-      },
+      { label, run: limited },
+      { environmentId, input },
       { reportFailure: false },
     );
+    return result._tag === "Success" ? result.value.providers : null;
+  };
 
   /**
    * Sends a skill to a thread that need not be open, and leaves its unsent draft alone. The thread
@@ -184,18 +188,16 @@ export function createThreadSkills(client: {
     name: string,
   ): Promise<SkillSendResult> => {
     let state = read(target);
-    let known = state?.known;
-    if (state?.block === null && known?.fresh !== true) {
+    const refuse = (reason: string | Msg) => ({ _tag: "Refused", reason }) as const;
+    if (state?.block === null && state.known?.fresh !== true) {
       const scanned = await scan(state);
-      if (scanned._tag === "Failure") return scanned;
-      state = read(target);
-      const instanceId = state?.thread.modelSelection.instanceId;
-      const provider = scanned.value.providers.find((entry) => entry.instanceId === instanceId);
-      known = folderSkills(provider, state?.cwd ?? null);
+      if (scanned === null) return refuse(FOLDER_UNREADABLE);
+      state = read(target, undefined, scanned);
     }
-    if (state?.block) return { _tag: "Refused", reason: state.block };
-    if (state === null || !known?.skills.some((skill) => skill.name === name))
-      return { _tag: "Refused", reason: msg`This thread has no skill ${{ name }}` };
+    if (state?.block) return refuse(state.block);
+    if (state?.known === null) return refuse(FOLDER_UNREADABLE);
+    if (!state?.known.skills.some((skill) => skill.name === name))
+      return refuse(msg`This thread has no skill ${{ name }}`);
     const { id: threadId, runtime, runtimeMode, interactionMode } = state.thread;
     const messageId = client.newMessageId();
     return runAtomCommand(
@@ -208,10 +210,7 @@ export function createThreadSkills(client: {
           message: { messageId, role: "user", text: `$${name}`, attachments: [] },
           runtimeMode,
           interactionMode,
-          dispatchMode: skillDispatchMode(
-            client.followUpBehavior(),
-            !threadRuntimeCanArchive(runtime),
-          ),
+          dispatchMode: skillDispatchMode(runtime && threadRuntimeIsActive(runtime)),
         },
       },
       { reportFailure: false },
