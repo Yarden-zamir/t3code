@@ -10,5 +10,6 @@ export function forkListSettingsPatch(patch: ServerSettingsPatch) {
     ...(patch.providerTypeIcons !== undefined
       ? { providerTypeIcons: patch.providerTypeIcons }
       : {}),
+    ...(patch.pinnedSkills !== undefined ? { pinnedSkills: patch.pinnedSkills } : {}),
   };
 }

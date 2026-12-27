@@ -41,6 +41,7 @@ import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ComposerBanner } from "./ComposerBanner";
+import { PinSkillAction } from "./PinnedSkills";
 import { resolvePullRequestState } from "../pullRequest/pullRequestPresentation";
 
 export type ComposerCommandItem =
@@ -71,6 +72,7 @@ export type ComposerCommandItem =
   | {
       id: string;
       type: "skill";
+      environmentId: EnvironmentId;
       provider: ProviderDriverKind;
       skill: ServerProviderSkill;
       label: string;
@@ -425,6 +427,13 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
           <SkillSourceBadge
             kind={skillSourceKind}
             showSkillSuffix={props.triggerKind === "skill"}
+          />
+        ) : null}
+        {props.item.type === "skill" ? (
+          <PinSkillAction
+            environmentId={props.item.environmentId}
+            name={props.item.skill.name}
+            isActive={props.isActive}
           />
         ) : null}
       </span>

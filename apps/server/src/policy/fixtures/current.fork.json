@@ -79,6 +79,10 @@
       "value": {},
       "locked": true
     },
+    "pinnedSkills": {
+      "value": [],
+      "locked": true
+    },
     "preferOriginRemote": {
       "value": false,
       "locked": true

@@ -614,6 +614,13 @@ export const ForkServerSettingsFields = {
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
   /**
+   * Fork: skill names in button order. The composer and the thread menu send `$<name>`. Not
+   * machine-local: the map syncs it, and a client hides a name that the thread's provider lacks.
+   */
+  pinnedSkills: Schema.Array(TrimmedNonEmptyString).pipe(
+    Schema.withDecodingDefault(Effect.succeed([])),
+  ),
+  /**
    * Fork: pinned messages. Stored on the server, so every client of this environment shows the
    * same pins. The client setting `messagePins` shows them.
    */
@@ -727,6 +734,7 @@ export const ForkServerSettingsPatchFields = {
   kitshnMcpOAuthAddress: Schema.optionalKey(Schema.Boolean),
   globalScripts: Schema.optionalKey(Schema.Array(ProjectScript)),
   pinnedGlobalScriptIds: Schema.optionalKey(Schema.Array(TrimmedNonEmptyString)),
+  pinnedSkills: Schema.optionalKey(Schema.Array(TrimmedNonEmptyString)),
   /** Per-project entry replacement: each entry replaces that project's pins and `null` removes them. */
   pinnedProjectScriptIds: Schema.optionalKey(
     Schema.Record(ProjectId, Schema.NullOr(Schema.Array(TrimmedNonEmptyString))),

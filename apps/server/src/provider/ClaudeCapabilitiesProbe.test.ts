@@ -125,6 +125,9 @@ it.effect("keeps the machine's slash commands while a workspace probe fails", ()
       "claude-timeout",
       makeFakeClaudeCliSource({ initializeError: "probe timed out" }),
     );
+    const skill = `${workspace}/.claude/skills/review`;
+    yield* fileSystem.makeDirectory(skill, { recursive: true });
+    yield* fileSystem.writeFileString(`${skill}/SKILL.md`, "---\nname: review\n---\nReview.");
     const snapshot = yield* probeClaudeWorkspaceSnapshot(
       yield* decodeClaudeSettings({ binaryPath }),
       makeMachineSnapshot([{ name: "compact" }, { name: "code-review" }]),
@@ -136,6 +139,10 @@ it.effect("keeps the machine's slash commands while a workspace probe fails", ()
       ["compact", "code-review"],
     );
     assert.strictEqual(snapshot.slashCommandsPending, true);
+    assert.include(
+      snapshot.skills.map((entry) => entry.name),
+      "review",
+    );
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

@@ -16,7 +16,7 @@ export const MachineMapClientState = Schema.Struct({
   machine: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.NullOr(Schema.String) })),
   /** K-709: this machine's part of the T3 settings, from its kitshn plugin state. */
   settings: ScopedSettingValues,
-  /** The server settings that this machine's own part holds, over the shared ones. */
+  /** The server settings that this machine's own part holds; absent while that is not known. */
   ownServerKeys: Schema.optionalKey(Schema.Array(Schema.String)),
   /** K-1611: the provider connection to the kitshn daemon and what kitshn gave it. */
   connection: Schema.Struct({

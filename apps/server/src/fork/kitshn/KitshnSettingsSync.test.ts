@@ -6,15 +6,19 @@ import * as Effect from "effect/Effect";
 import type * as PlatformError from "effect/PlatformError";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
+import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
-import type { ServerSettingsError } from "@t3tools/contracts/settings";
+import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
+import { ServerSettingsError } from "@t3tools/contracts/settings";
 import * as ServerConfig from "../../config.ts";
 import * as EnvironmentTheme from "../../environmentTheme.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../../serverSettings.ts";
+import { SELF } from "../machineMap/MachineMap.testkit.ts";
 import * as KitshnGrants from "./KitshnGrants.ts";
 import { fixedKitshnGrants } from "./KitshnGrants.testkit.ts";
 import * as KitshnProvider from "./KitshnProvider.ts";
@@ -62,6 +66,8 @@ const SHARED: Values = {
 const LOCAL = ["chat.new", "local"];
 const KITSHN = { ...SHARED, keybindings: rules("diff.toggle"), branchNamePrefix: "kitshn" };
 type Parts = KitshnProvider.KitshnSettingsParts;
+const SHARED_ICONS = { codex: { kind: "emoji", emoji: "🧪" } };
+const OWN_ICONS = { claudeAgent: { kind: "emoji", emoji: "💼" } };
 
 /** The two parts as kitshn stores them, for one join of this machine. */
 const both = (machine: Values | null, shared: Values | null, machineId = "place-self") => ({
@@ -78,6 +84,15 @@ type Arrival = keyof typeof ARRIVALS;
 const arrive = (arrival: Arrival, parts: ReturnType<typeof both>): ReadonlyArray<Parts> =>
   arrival === "together" ? [parts] : [...ARRIVALS[arrival](parts), parts];
 
+const NOTHING_SAID: KitshnProvider.KitshnProviderState = {
+  machineId: null,
+  appCardId: null,
+  cardError: null,
+  settings: null,
+  sharedSettings: null,
+  peers: [],
+};
+
 /** One machine whose files stay while its T3 starts again and again. */
 const makeMachine = Effect.fn("test.makeMachine")(function* () {
   const fs = yield* FileSystem.FileSystem;
@@ -92,9 +107,45 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
           (JSON.parse(text) as ReturnType<typeof rules>).map(({ command }) => command),
         ),
       );
+  /** What this machine put in the shared part. */
+  const shares: Array<unknown> = [];
+  const start = (settingsParts: Stream.Stream<Parts>) =>
+    Layer.build(
+      KitshnSettingsSync.layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            Layer.succeed(
+              KitshnProvider.KitshnProvider,
+              KitshnProvider.KitshnProvider.of({
+                run: Effect.void,
+                state: Stream.make(NOTHING_SAID).pipe(Stream.concat(Stream.never)),
+                settingsParts,
+                linkSocket: Effect.succeed(null),
+                settled: Effect.void,
+                connection: Stream.make({ status: "connecting" as const, detail: null }).pipe(
+                  Stream.concat(Stream.never),
+                ),
+                updateSharedSettings: (update) =>
+                  Effect.sync(() => {
+                    shares.push(
+                      update({ server: { providerTypeIcons: SHARED_ICONS }, client: {} }),
+                    );
+                  }),
+              }),
+            ),
+            Layer.succeed(KitshnGrants.KitshnGrants, fixedKitshnGrants(false)),
+            EnvironmentTheme.layer,
+          ),
+        ),
+      ),
+    ).pipe(Effect.map(Context.get(KitshnSettingsSync.KitshnSettingsSync)));
   const edit = (command: string) => fs.writeFileString(file, JSON.stringify(rules(command)));
+  /** A T3 that knows `parts` and gets nothing more. */
+  const knows = (parts: Parts) => start(Stream.make(parts).pipe(Stream.concat(Stream.never)));
   return {
     settings,
+    shares,
+    knows,
     commands,
     edit,
     recordPath: `${config.stateDir}/kitshn-applied-settings.json`,
@@ -118,30 +169,15 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
           ),
           Stream.flattenIterable,
         );
-        const sync = yield* Layer.build(
-          KitshnSettingsSync.layer.pipe(
-            Layer.provide(
-              Layer.mergeAll(
-                Layer.succeed(
-                  KitshnProvider.KitshnProvider,
-                  KitshnProvider.KitshnProvider.of({
-                    run: Effect.void,
-                    state: Stream.never,
-                    settingsParts,
-                    linkSocket: Effect.succeed(null),
-                    settled: Effect.void,
-                    connection: Stream.never,
-                    updateSharedSettings: () => Effect.void,
-                  }),
-                ),
-                Layer.succeed(KitshnGrants.KitshnGrants, fixedKitshnGrants(false)),
-                EnvironmentTheme.layer,
-              ),
-            ),
-          ),
-        );
-        yield* Context.get(sync, KitshnSettingsSync.KitshnSettingsSync).run;
+        yield* (yield* start(settingsParts)).run;
       }).pipe(Effect.scoped),
+    /** The client settings that a client gets first from a T3 that starts and knows `parts`. */
+    clientAfterStart: (parts: Parts) =>
+      knows(parts).pipe(
+        Effect.flatMap((sync) => Stream.runHead(sync.clientState)),
+        Effect.map((state) => Option.getOrThrow(state).settings.client),
+        Effect.scoped,
+      ),
     /** The command of the file and the setting. */
     holds: Effect.gen(function* () {
       return [...(yield* commands()), (yield* settings.getSettings).branchNamePrefix];
@@ -153,6 +189,18 @@ const configLayer = ServerConfig.layerTest(process.cwd(), { prefix: "kitshn-sync
   Layer.provideMerge(NodeServices.layer),
 );
 const machineLayer = () => Layer.mergeAll(ServerSettings.layerTest(), configLayer);
+
+/** The real settings service under a managed policy. */
+const managedLayer = (settings: NonNullable<ManagedPolicyDocument["settings"]>) =>
+  ServerSettings.layer.pipe(
+    Layer.provide(ServerSecretStore.layer),
+    Layer.provide(
+      ManagedPolicy.layerTest({ schemaVersion: 1, organization: "Example Corp", settings }),
+    ),
+    Layer.provide(SqlitePersistence.layerMemory),
+    Layer.provideMerge(configLayer),
+    Layer.provide(NodeCrypto.layer),
+  );
 
 const FROM_KITSHN = ["diff.toggle", "kitshn"];
 const FIRST = both({}, SHARED);
@@ -223,6 +271,77 @@ describe("run", () => {
     }).pipe(Effect.provide(machineLayer())),
   );
 
+  it.effect("names the own keys only when the part of this machine arrived and can be read", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      const own = (parts: Parts) =>
+        machine.knows(parts).pipe(
+          Effect.flatMap((sync) => Stream.runHead(sync.clientState)),
+          Effect.map((state) => Option.getOrThrow(state).ownServerKeys),
+          Effect.scoped,
+        );
+      expect(yield* own({})).toBeUndefined();
+      expect(yield* own({ ...both(null, SHARED), settings: "broken" })).toBeUndefined();
+      expect(yield* own(both(null, SHARED))).toEqual([]);
+      expect(yield* own(both({ providerTypeIcons: OWN_ICONS }, null))).toEqual([
+        "providerTypeIcons",
+      ]);
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
+  it.effect("shares the kind icons only from a machine that has none of its own", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      yield* machine.settings.updateSettings({
+        providerTypeIcons: OWN_ICONS,
+        branchNamePrefix: "saved",
+      });
+      const share = (parts: Parts, server: ReadonlyArray<string>) =>
+        machine.knows(parts).pipe(
+          Effect.flatMap((sync) => sync.share({ server, client: {} })),
+          Effect.scoped,
+        );
+      const icons = ["providerTypeIcons"];
+      const own = both({ providerTypeIcons: OWN_ICONS }, null);
+      expect(yield* share(own, icons)).toEqual({ shared: false });
+      expect(yield* share({}, icons)).toEqual({ shared: false });
+      expect(machine.shares).toEqual([]);
+      // A change of another setting in the same share still goes out.
+      expect(yield* share(own, [...icons, "branchNamePrefix"])).toEqual({ shared: true });
+      expect(yield* share(both({}, null), icons)).toEqual({ shared: true });
+      expect(machine.shares).toEqual([
+        { server: { providerTypeIcons: SHARED_ICONS, branchNamePrefix: "saved" }, client: {} },
+        { server: { providerTypeIcons: OWN_ICONS }, client: {} },
+      ]);
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
+  it.effect("removes the own kind icons when kitshn drops them, and keeps newer local ones", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      const icons = machine.settings.getSettings.pipe(
+        Effect.map(({ providerTypeIcons }) => providerTypeIcons),
+      );
+      const own = both({ providerTypeIcons: OWN_ICONS }, {});
+      yield* machine.live([own]);
+      expect(yield* icons).toEqual(OWN_ICONS);
+      // Removed while T3 was off.
+      yield* machine.live([both({}, {})]);
+      expect(yield* icons).toEqual({});
+
+      yield* machine.live([own, both({}, { providerTypeIcons: SHARED_ICONS })]);
+      expect(yield* icons).toEqual(SHARED_ICONS);
+
+      const local = { pi: SHARED_ICONS.codex };
+      yield* machine.live([
+        own,
+        machine.settings.updateSettings({ providerTypeIcons: local }),
+        both({}, {}),
+      ]);
+      expect(yield* icons).toEqual(local);
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
   it.effect("half a start applies and records nothing, and a shared list made later applies", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -268,33 +387,182 @@ describe("run", () => {
     }).pipe(Effect.provide(machineLayer())),
   );
 
-  it.effect("a switch that a managed policy refuses replaces no rules", () =>
+  it.effect("clients keep the last client values until both parts are here again", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const machine = yield* makeMachine();
+      const said = (client: Values, machineId: string = SELF) => ({
+        ...both({}, SHARED, machineId),
+        sharedSettings: { server: SHARED, client },
+      });
+      const wide = { chatWidth: "wide" };
+      const address = "https://search.example/?key=secret&q=%s";
+      yield* machine.live([said({ ...wide, browserCustomSearchUrl: address })]);
+      const record = yield* fs.readFileString(machine.recordPath);
+      expect(record).not.toContain("secret");
+
+      // Not an empty state: a client would forget what it applied and reset its local value.
+      expect(yield* machine.clientAfterStart({})).toEqual(wide);
+      expect(yield* machine.clientAfterStart(ARRIVALS["machine first"](said({}))[0]!)).toEqual(
+        wide,
+      );
+      expect(yield* machine.clientAfterStart({ machineId: "place-other" })).toEqual({});
+      // Removed in kitshn while T3 was off.
+      expect(yield* machine.clientAfterStart(said({}))).toEqual({});
+      yield* machine.live([said({})]);
+      expect(yield* machine.clientAfterStart({})).toEqual({});
+
+      // The record of an older version has no client values, and it is still a record.
+      yield* fs.writeFileString(
+        machine.recordPath,
+        JSON.stringify({ machineId: SELF, server: SHARED }),
+      );
+      yield* machine.editBoth;
+      yield* machine.live([said(wide)]);
+      expect(yield* machine.holds).toEqual(LOCAL);
+      expect(yield* machine.clientAfterStart({})).toEqual(wide);
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
+  it.effect("a switch turned on for all machines also takes the list where that was done", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      yield* machine.live([both({}, { ...SHARED, keybindingSync: false })]);
+      yield* machine.edit("chat.new");
+      // "All environments" saves on this machine first, then shares.
+      yield* machine.settings.updateSettings({ keybindingSync: true });
+      yield* machine.live([FIRST]);
+      expect(yield* machine.commands()).toEqual(["terminal.toggle"]);
+      expect(yield* machine.commands(".bak")).toEqual(["chat.new"]);
+      yield* machine.edit("chat.new");
+      yield* machine.live([FIRST]);
+      expect(yield* machine.commands()).toEqual(["chat.new"]);
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
+  it.effect("rules that fail while the sync turns on go again, at a tick or a restart", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      const backup = `${keybindingsConfigPath}.bak`;
+      const freeBackup = fs.remove(backup, { recursive: true, force: true });
+      const machine = yield* makeMachine();
+      const tick = [FIRST, freeBackup, FIRST];
+      for (const lives of [[tick], [[FIRST, freeBackup], [FIRST]]]) {
+        yield* machine.live([both({}, { ...SHARED, keybindingSync: false })]);
+        yield* machine.edit("chat.new");
+        yield* freeBackup;
+        // A folder in place of the backup refuses the copy of the old rules.
+        yield* fs.makeDirectory(backup);
+        for (const steps of lives) yield* machine.live(steps);
+        expect(yield* machine.commands()).toEqual(["terminal.toggle"]);
+        expect(yield* machine.commands(".bak")).toEqual(["chat.new"]);
+      }
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
+  it.effect("settings that cannot be read apply at a later tick, with one warning", () => {
+    const warnings: Array<string> = [];
+    const logger = Logger.make(({ logLevel, message }) => {
+      if (logLevel === "Warn") warnings.push(String(message));
+    });
+    return Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      let readable = true;
+      const settings = ServerSettings.ServerSettingsService.of({
+        ...machine.settings,
+        getSettings: Effect.suspend(() =>
+          readable
+            ? machine.settings.getSettings
+            : Effect.fail(
+                new ServerSettingsError({ settingsPath: "/test", operation: "read-file" }),
+              ),
+        ),
+      });
+      const setReadable = (next: boolean) =>
+        Effect.sync(() => {
+          readable = next;
+        });
+      yield* machine
+        .live([setReadable(false), FIRST, FIRST, FIRST, setReadable(true), FIRST])
+        .pipe(Effect.provideService(ServerSettings.ServerSettingsService, settings));
+      expect(yield* machine.holds).toEqual(["terminal.toggle", "shared"]);
+      expect(warnings.filter((text) => text.includes("could not apply"))).toHaveLength(1);
+    }).pipe(Effect.provide(Layer.merge(machineLayer(), Logger.layer([logger]))));
+  });
+
+  it.effect("a switch that a managed policy refuses replaces no rules and blocks no setting", () =>
     Effect.gen(function* () {
       const machine = yield* makeMachine();
       yield* machine.edit("chat.new");
       yield* machine.live([both({}, null), FIRST]);
       expect((yield* machine.settings.getSettings).keybindingSync).toBe(false);
-      expect(yield* machine.commands()).toEqual(["chat.new"]);
+      expect(yield* machine.holds).toEqual(["chat.new", "shared"]);
       yield* machine.live([FIRST]);
       expect(yield* machine.commands()).toEqual(["chat.new"]);
-    }).pipe(
-      Effect.provide(
-        ServerSettings.layer.pipe(
-          Layer.provide(ServerSecretStore.layer),
-          Layer.provide(
-            ManagedPolicy.layerTest({
-              schemaVersion: 1,
-              organization: "Example Corp",
-              settings: { keybindingSync: { value: false, locked: true } },
-            }),
-          ),
-          Layer.provide(SqlitePersistence.layerMemory),
-          Layer.provideMerge(configLayer),
-          Layer.provide(NodeCrypto.layer),
-        ),
-      ),
-    ),
+    }).pipe(Effect.provide(managedLayer({ keybindingSync: { value: false, locked: true } }))),
   );
+
+  it.effect("a lock that kitshn names by an old name blocks no other setting", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      yield* machine.live([both({}, { compactIdleThreads: true, branchNamePrefix: "shared" })]);
+      const saved = yield* machine.settings.getSettings;
+      expect([saved.idleCompaction, saved.branchNamePrefix]).toEqual(["off", "shared"]);
+    }).pipe(Effect.provide(managedLayer({ idleCompaction: { value: "off", locked: true } }))),
+  );
+
+  it.effect("a failed write goes again at each tick, and a refused key does not", () => {
+    const warnings: Array<string> = [];
+    const logger = Logger.make(({ logLevel, message }) => {
+      if (logLevel === "Warn") warnings.push(String(message));
+    });
+    return Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      const machine = yield* makeMachine();
+      const refuse = (operation: "write-file" | "write-managed-setting") =>
+        Effect.fail(new ServerSettingsError({ settingsPath: "/test", operation }));
+      let full = false;
+      let lockedTries = 0;
+      const settings = ServerSettings.ServerSettingsService.of({
+        ...machine.settings,
+        updateSettings: (patch) => {
+          if (full) return refuse("write-file");
+          if (patch.terminalThreads === undefined) return machine.settings.updateSettings(patch);
+          lockedTries++;
+          return refuse("write-managed-setting");
+        },
+      });
+      const seen: Array<number> = [];
+      const note = Effect.sync(() => seen.push(warnings.length, lockedTries));
+      const setFull = (next: boolean) => Effect.sync(() => (full = next));
+      // A folder in place of the backup refuses the copy of the old rules.
+      const backup = `${keybindingsConfigPath}.bak`;
+      const next = both({}, { ...KITSHN, terminalThreads: true });
+      yield* machine
+        .live([
+          FIRST,
+          setFull(true),
+          fs.makeDirectory(backup),
+          next,
+          note,
+          next,
+          note,
+          setFull(false),
+          fs.remove(backup, { recursive: true }),
+          next,
+          note,
+          next,
+          note,
+        ])
+        .pipe(Effect.provideService(ServerSettings.ServerSettingsService, settings));
+      expect(yield* machine.holds).toEqual(FROM_KITSHN);
+      // One warning for the settings and one for the rules, then silence. The locked key was tried
+      // with the others and alone, and never again.
+      expect(seen).toEqual([2, 0, 2, 0, 2, 2, 2, 2]);
+    }).pipe(Effect.provide(Layer.merge(machineLayer(), Logger.layer([logger]))));
+  });
 
   it.effect("old names of the same rules are no change, and a patch command never applies", () =>
     Effect.gen(function* () {

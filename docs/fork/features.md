@@ -185,11 +185,11 @@ The `@` menu lists the threads of this machine and of the machines that its kits
 
 kitshn keeps a shared plugin state for all machines and one plugin state for each machine. The shared state holds the shared part of the T3 settings. The machine state holds the part of this machine. This server applies the shared part, then its own part, over its settings file. Both parts hold server and client settings.
 
-T3 waits until it knows both parts. When kitshn has no shared part yet, T3 stores an empty one. A server value then applies once, when it changes in kitshn. A local change of the same key stays, also after a restart, until the value changes in kitshn again. A key that leaves kitshn keeps its local value. T3 records what applied in `kitshn-applied-settings.json` in its state folder, so a start also applies what changed while T3 was off. When both sides changed, the kitshn value wins. The record belongs to one join of the machine. Without a record, a first start applies all settings once, but keeps a `keybindings.json` that already syncs.
+T3 waits until it knows both parts. When kitshn has no shared part yet, T3 stores an empty one. A server value then applies once, when it changes in kitshn. A local change of the same key stays, also after a restart, until the value changes in kitshn again. A key that leaves kitshn keeps its local value. T3 records what applied in `kitshn-applied-settings.json` in its state folder, so a start also applies what changed while T3 was off. When both sides changed, the kitshn value wins. The record belongs to one join of the machine. Limit: when a managed policy locks one of the changed keys, T3 saves the keys one by one, so settings that belong together, such as `automaticGitFetchInterval` and `backgroundActivityProfile`, can apply only in part. Without a record, a first start applies all settings once, but keeps a `keybindings.json` that already syncs.
 
 - Custom themes (the `themes/` folder, as `sharedThemes`), `defaultTheme` and `defaultAppearance` apply from that part too.
 - Keybindings apply from that part while `keybindingSync` is on (off by default). The switch of the machine decides, until its value changes in kitshn. The value replaces the whole `keybindings.json`, and the machine keeps the file before it as `keybindings.json.bak`.
-- Web, desktop and mobile apply the client settings of the machine that serves them.
+- Web, desktop and mobile apply the client settings of the machine that serves them. After a start, T3 gives them the last client values from the same record until kitshn said both parts. `browserCustomSearchUrl` is not in the record, because the address can hold a key. Limit: an app that was closed during a change can keep a value that kitshn removed later, when it starts before kitshn answers. Revisit when the client state can say that kitshn did not answer yet.
 - "All environments" in T3 Settings writes the shared part.
 - `kitshn op t3.set_setting '{"cardId":"<T3 card>","scope":"server","key":"<key>","value":<value>}'` sets one value of that machine's part; without `value` it clears the key. The op needs control on the card. That value then hides later changes of the shared part on this machine.
 - `kitshn op t3.set_shared_setting` takes the same input and changes the shared part, for all machines. It has the same checks and needs control on the card. It is an op of its own, so a grant or an approval for `t3.set_setting` alone does not cover it. The approval page names the setting and says "on all machines", but hides the value. The answer has a `note` when the machine of the card keeps its own value.
@@ -613,6 +613,21 @@ The sidebar lists threads that wait in a Waiting shelf, under the Working shelf.
 - **Use it:** a thread is in the Waiting shelf when its run waits on another thread, or when background work that the agent waits on holds its completion (`forkThreadIsWaiting` in `packages/client-runtime/src/state/forkTerminalThreads.ts`). A thread is in one shelf only. Waiting wins over Working. The shelf has the count, the collapse toggle, the sort and the drag rules of the Working shelf. When no thread waits, the shelf does not show.
 - **Limits:** the boring sidebar in Labs has no Working shelf, so it has no Waiting shelf.
 
+### Pinned skills
+
+A skill as a button in the composer, a key, and an entry in thread menus. Each one sends `$<name>`, the text that a person types.
+
+- **Setting:** server setting `pinnedSkills`, a list of skill names in button order (empty by default). It has no row in Settings: the pin action sets it. Restore defaults keeps it. kitshn syncs it, and an agent changes it with `kitshn op t3.set_setting`.
+- **Works on:** web, desktop, both mobile apps. The mobile apps show and send pins. Pin and unpin on web or desktop.
+- **User page:** [Pinned skills](../user/pinned-skills.md).
+- **Pin:** type `$` in the composer and pick "Pin as button". With the keyboard, open "Skills" in a thread menu and press Shift+F10 on a skill.
+- **Button:** sends the skill with the text and attachments of the composer, as one message, by the normal send path. Text that already names the skill stays as it is. Buttons that do not fit go into the "…" menu. Right-click a button for "Keybindings…", "Insert without sending" and "Unpin".
+- **Key:** the command `skill.<name>.run`, for example `skill.tools:review.run`. It has no default key. It works from the composer and the timeline, and not while you type in another field. In a side chat it goes to the side chat. While a queued message is edited there is no button, and the key sends nothing.
+- **Thread menu:** the pinned skills, then "Skills" with every skill that a person may invoke. A pick goes to that thread without opening it and leaves its unsent draft alone. With several selected threads, only the pinned skills show, each with the number of threads that have it. The thread is read again directly before the send, so one that waits for an answer by then gets nothing.
+- **Unknown skills:** a pin that a thread lacks stays hidden. The list comes from the folder of the thread; the machine's list counts only for a provider that has no folder lists. Claude's list counts also when its command probe failed. In a folder without a scan, the menu shows the pins and "Loading skills…" until the list or "Could not read the skills of this folder" is there. A send scans first when the list is missing or older than 5 minutes, and never sends an unknown name as text. After 30 seconds without an answer that thread gets nothing, and the other selected threads still get the skill.
+- **Delivery to a working thread:** a skill waits its turn: buttons, keys and menus always queue it, whatever the follow-up setting says. The server starts it at once in an idle thread. Joining a turn can restart it, for example with an image or a changed model.
+- **Limits:** Claude runs only the last skill that a message names as a native command. If the text of the composer names another skill, that one runs natively and the pinned one is a mention. When two devices pin in the same second, the last one wins. A server from before this feature drops a pin without a message. A skill that its folder lost since the last scan goes out as a name that the agent does not know. A queued skill runs on the provider that the thread has by then.
+
 ### Thread addressing
 
 Thread links in chat open the thread in T3 Code, each message has a link of its own, and a thread address or thread link from another app opens the desktop app.
@@ -1009,13 +1024,14 @@ Give each provider account its own icon, or give all accounts of one kind the sa
 
 The own icon comes first, then the icon of the kind, then the driver logo. "Reset" in the picker clears the selected one and closes the picker. A change shows at once and restarts no session.
 
-- **Setting:** server setting `providerTypeIcons` holds the icons of the kinds. The key is the driver, such as `claudeAgent` or `codex`. For an agent of the ACP Registry it is `acpRegistry:<agent id>`, such as `acpRegistry:github-copilot-cli`. An agent that runs by its own command has no kind. The picker is the way to set it for all machines: it saves the map and shares it through kitshn. The icon of one account stays on its machine.
+- **Setting:** server setting `providerTypeIcons` holds the icons of the kinds. The key is the driver, such as `claudeAgent` or `codex`. For an agent of the ACP Registry it is `acpRegistry:<agent id>`, such as `acpRegistry:github-copilot-cli`. An agent that runs by its own command has no kind. The picker sets it for all machines: it saves the map and shares it through kitshn. `kitshn op t3.set_shared_setting` also sets the icons for all machines. Without kitshn, the choice stays on this machine. The icon of one account stays on its machine.
 - **Works on:** web, desktop, mobile, browser extension. Mobile shows the icon but has no picker, the same as the accent color.
 - **Limits:**
   - An older app shows the icon of the kind without the initials badge.
   - At most 16 kinds can have an icon, and an image for a kind has at most 4 KB, because each account carries it. If you put more kinds in the settings file by hand, remove them by hand: the picker cannot save such a map.
   - A server keeps an icon type that only a newer version knows, and shows the driver logo for it. It skips a damaged icon.
-  - The picker does not offer the choice for a server that is too old for it, or while the machine has an own value of `providerTypeIcons`: a save would replace the shared icons. Clear the own value first, see Agents.
+  - The picker does not offer the choice for a server that is too old for it, or while the machine has an own value of `providerTypeIcons`: a save would replace the shared icons. Clear the own value first, see Agents. A machine on kitshn also waits until kitshn sent its part.
+  - When kitshn holds no icons for a machine any more, that machine removes the ones it got from there.
   - The map is written as a whole. If two machines change different kinds within seconds, the last change wins. Revisit when kitshn can write one entry of a shared setting.
   - Mobile has no Lucide icons, so it shows a Lucide choice as a monogram of the instance name in the chosen color. Project icons do the same.
   - Project icons have no Image tab: projects go in every thread list snapshot, so images there cost more.
