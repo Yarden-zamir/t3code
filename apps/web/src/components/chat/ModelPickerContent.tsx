@@ -2,9 +2,9 @@ import { T, useGT, useLocale, useMessages, plural, part } from "gt-react";
 import { useLegendListRef } from "~/hooks/useLegendListRef";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
+  type KeybindingCommand,
   type ResolvedKeybindingsConfig,
   MODEL_PICKER_JUMP_KEYBINDING_COMMANDS,
-  type KeybindingCommand,
 } from "@t3tools/contracts/keybindings";
 import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";
 import type { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts/providerInstance";
@@ -40,7 +40,6 @@ import {
   parseModelPickerModelKey,
 } from "./modelPickerKeys";
 import { rankModelPickerSearch } from "@t3tools/client-runtime/model-search";
-import type { ProviderInstanceCustomIcon } from "@t3tools/contracts/projectIcon";
 import {
   Combobox,
   ComboboxEmpty,
@@ -78,6 +77,7 @@ import {
 } from "../../providerInstances";
 import { providerModelKey, sortProviderModelItems } from "@t3tools/client-runtime/model-ordering";
 import { hasRuntimeModelCatalog } from "../../providerModels";
+import { shownTab } from "../../lib/accountGroups";
 
 type ModelPickerItem = {
   slug: string;
@@ -91,7 +91,7 @@ type ModelPickerItem = {
   instanceAccentColor?: string | undefined;
   acpRegistryAgentId?: string | undefined;
   acpRegistryIconUrl?: string | undefined;
-  customIcon?: ProviderInstanceCustomIcon | null | undefined;
+  customIcon?: ProviderInstanceEntry["customIcon"];
   continuationGroupKey?: string | undefined;
   isLegacy?: boolean | undefined;
   notice?: string;
@@ -202,7 +202,7 @@ function modelJumpLabelsByKey(
   for (const [index, modelKey] of modelKeys.entries()) {
     const command = modelPickerJumpCommandForIndex(index);
     const label = command && shortcutLabelForCommand(keybindings, command, shortcutLabelOptions);
-    if (command && label) {
+    if (label) {
       mapping.set(modelKey, { label, command });
     }
   }
@@ -445,7 +445,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       activeEntry,
       modelOptionsByInstance.get(props.activeInstanceId) ?? [],
     );
-  const [selectedInstanceId, setSelectedInstanceId] = useState<ProviderInstanceId | "favorites">(
+  const [requestedInstanceId, setSelectedInstanceId] = useState<ProviderInstanceId | "favorites">(
     () => {
       if (
         props.lockedProvider !== null ||
@@ -473,6 +473,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       return hasPickableFavorite ? "favorites" : props.activeInstanceId;
     },
   );
+  const selectedInstanceId = shownTab(instanceEntries, requestedInstanceId, props.activeInstanceId);
   const { scanning: workspaceModelsScanning } = useProviderWorkspaceSnapshotRefresh({
     environmentId: props.environmentId,
     gitCwd: props.workspaceCwd ?? null,
