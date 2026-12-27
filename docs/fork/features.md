@@ -604,6 +604,24 @@ Tabs under the sidebar search hold threads. A thread lives in one tab, so the ta
   - When two devices change tabs at the same moment, the last change wins. Revisit if tabs get lost in practice.
   - A server that is not on kitshn keeps its tabs to itself.
 
+### Up next
+
+One ordered list of the threads that want you, from every machine. The next key follows it, so you can go through 30 threads with one key.
+
+- **Setting:** client settings `upNextEnabled` (off by default), `upNextTabs` ("This tab first") and `upNextThreadKeys` ("Rows of the sidebar"). Settings > General > Sidebar > "Up next". The rows are the server setting `upNextRules` of the primary environment, and kitshn syncs them. The threads that you left for later are the server setting `upNextMarks` of their own environment, up to 200.
+- **Works on:** web and desktop. The mobile apps ignore the settings. It comes to `apps/mobile-nitro` later, and `apps/mobile` gets no list.
+- **Use it:**
+  - The next key is the key of "Send and go to the next thread" (`composer.sendAndNextThread`). With an empty composer it opens the next thread. With text it sends first.
+  - The list shows under the sidebar tabs. The line under the composer shows where the key goes.
+  - A thread that asks you something holds the key once. Press it again after a short pause to leave the thread for later. Fast presses and a held key never pass a question.
+  - "Later" puts the open thread at the bottom of the list. Its arrow offers the snooze times. T3 Code cannot snooze an approval, so an approval has no arrow.
+  - At the end of the list the key stays. Press it again to go through the threads that you left for later, or to open a new thread. With Up next off, the key opens a new thread at once.
+  - An answer that you send with the next key goes on. A click on an answer, Approve or Decline stays.
+- **Order:** threads that need an answer, then woken, failed, done and usage limit. In a row the longest wait is first. The open tab comes before the other tabs. The next thread stays next when something more urgent arrives, and shows "kept next".
+- **Rows:** the sliders button of the list and the settings open the same editor. Rows use the rules of [sidebar tabs](#sidebar-tabs). "Leave out" keeps threads out of every row.
+- **Not listed:** the open, settled, archived and snoozed threads, helper threads (their parent stands for them), and threads that a sidebar filter hides. Threads of an offline machine are counted as hidden.
+- **Limits:** a row with a rule from a newer version lists nothing. A terminal thread is listed, but has no line yet.
+
 ### Waiting shelf
 
 The sidebar lists threads that wait in a Waiting shelf, under the Working shelf.

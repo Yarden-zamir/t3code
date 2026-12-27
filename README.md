@@ -91,6 +91,7 @@ The fork uses the same data folder as upstream, `~/.t3`, and gets its updates fr
 - **[Auto-settle waits for background commands](docs/fork/features.md#auto-settle-waits-for-background-commands):** auto-settle skips a thread while its agent runs a background command (off by default).
 - **[Middle-click to settle](docs/fork/features.md#middle-click-to-settle):** on web and desktop, a middle click settles a sidebar thread without opening it.
 - **[Sidebar tabs](docs/fork/features.md#sidebar-tabs):** tabs above the sidebar list that hold threads, filled by drag or by rules. Mobile shows and edits them too.
+- **[Up next](docs/fork/features.md#up-next):** one list of the threads that want you, from every machine, and one key that goes through it.
 - **[Waiting shelf](docs/fork/features.md#waiting-shelf):** threads that wait on other threads or background work get their own shelf under Working.
 - **[Message pins](docs/fork/features.md#message-pins):** pin messages, and list the pins in thread details, in the sidebar and in the mobile Settings.
 - **[Pinned skills](docs/fork/features.md#pinned-skills):** a skill as a composer button with its own key, and skills in thread menus that send without opening the thread.
