@@ -1,6 +1,6 @@
 # Fork tools for agents
 
-This guide maps owner tasks to the fork tools. It is for agents that operate the T3 machines of the owner through kitshn, and the fork deploys and updates. [fork/features.md](fork/features.md) explains each feature, and [fork/operations.md](fork/operations.md) holds the maintainer procedures. kitshn's SPEC.md holds the K-xxx requirements; MM-xxx numbers name older machine map rules that still hold.
+This guide maps owner tasks to the fork tools, for agents that operate the owner's T3 machines and deploy the fork. [fork/features.md](fork/features.md) explains each feature. [fork/operations.md](fork/operations.md) holds the maintainer procedures. K-xxx numbers name kitshn requirements, and MM-xxx numbers name older rules that still hold.
 
 Use the [delivery workflow](fork/WORKFLOW.md) for ownership, review and release.
 
@@ -15,24 +15,25 @@ Use the [delivery workflow](fork/WORKFLOW.md) for ownership, review and release.
 - Never write to `~/.t3/userdata` on a machine. It is the live install. Read it or copy from it only.
 - Stage files by path only. Never use `git add -A` or `git add .`. Worktrees hold links to private files from `_shared/`.
 - Before you open a pull request, review the change with the `review-loop` skill (`.agents/skills/review-loop`). Fill the "Review" section of the pull request template.
-- If a change breaks an existing setup, mark it: put `!` after the type in the pull request title, for example `feat(machine-map)!: …`. Add a "## Breaking changes" section to the body, with one line per break: what changed, who is affected and what to do. The daily release puts these lines at the top of its notes.
+- If a change breaks an existing setup, mark it: put `!` after the type in the pull request title, for example `refactor(kitshn)!: …`. Add a "## Breaking changes" section to the body, with one line per break: what changed, who is affected and what to do. The daily release puts these lines at the top of its notes.
 - Before every push, run `vp run fork:check` and fix each failed step. On a branch with an upstream merge not yet in `origin/main`, it exits without checks; run `vp run check` and the fork tests instead, then wait for Fork CI. See [Check a change before you push](fork/operations.md#check-a-change-before-you-push).
 - Add no new fork UI to `apps/mobile`: upstream replaces it with `apps/mobile-nitro`. Bug fixes, security and connection work go on. Ask the owner about anything else. For new fork UI, this rule replaces the client parity rule of `AGENTS.md`. Under "Surfaces" in the pull request, write "fork mobile freeze" on the `apps/mobile` line, and say on the Nitro line what ships there or that the fork leaves it out.
 - Keep fork edits in an upstream file to 20 changed lines. An upstream file that already has more may only shrink. `vp run fork:check` fails otherwise. See [Edits in upstream files](fork/operations.md#edits-in-upstream-files).
 - Put every fork behaviour behind a setting. A setting that only adds something without noticeable cost starts on. A setting that changes existing behavior or layout, installs or restarts anything, changes access or needs setup starts off.
 - Set the values of the owner's machines through the kitshn settings state (`kitshn op t3.set_setting`), not through the code default.
-- "Block background network contact" is on by default and holds kitshn back. To allow kitshn on a machine, call `t3_environment_preferences_update` there with `backgroundNetworkOverrides: {"kitshn": "allow"}`. The values are machine-local, so kitshn cannot set them.
+- "Block background network contact" is on by default, but allows kitshn and both kinds of updates. If a machine blocks kitshn, first read `backgroundNetworkOverrides` there with `t3_environment_read`. Then call `t3_environment_preferences_update` with all its entries plus `"kitshn": "allow"`: the call replaces the whole record, so an entry that you leave out is lost. The values are machine-local, so kitshn cannot set them.
 - Enable requested features for the owner unless told otherwise. Report this; keep code defaults separate.
 - Change shared server `threadCardLayouts` with "All environments" in T3 Settings, or for one machine with `kitshn op t3.set_setting`; backup: `_shared/thread-card-layouts.json`. Never use dotfiles settings pull scripts.
 - Harmless screenshots, T3 browser previews, read-only checks and dev servers on copied data need no permission. See [Harmless verification](fork/operations.md#harmless-verification).
 - Ask before live-state changes outside the request, publishing outside the fork, or deleting work. Never write live userdata directly.
 - A broken Device panel, browser preview or MCP tool blocks work. Tell the owner first; see [Tool blockers](fork/operations.md#tool-blockers).
 - Start no session-import threads, PRs or research until the owner raises session import again.
-- Never deploy the VPS by hand. Merge to main. The automation deploys main.
-- Never put secrets in the repository, a commit, a pull request or a comment. Secrets stay in `~/Github/t3code/_shared/`.
+- Never deploy a server by hand unless the owner asks. Merge to main. A server with `forkUpdateMode` `automatic` installs the release itself.
+- Never put secrets in the repository, a commit, a pull request or a comment. Secrets stay in `_shared/`, in the folder that holds `.bare/`. `git rev-parse --git-common-dir` in a worktree prints the path of `.bare`.
+- The repository is public. In documents, name a path by a rule ("the main worktree", `git worktree list`), not by a machine. Write no machine names, addresses or account names.
 - Never add a model, harness or AI credit line to a commit, a pull request or a comment. This rule replaces the line in `AGENTS.md` that asks for one.
 
-Mobile testers: read [Android emulator on the Mac](fork/operations.md#android-emulator-on-the-mac) before testing on the owner's Mac.
+Mobile testers: read [Android emulator on a Mac](fork/operations.md#android-emulator-on-a-mac) before testing on a Mac.
 
 ## Find the tools
 
@@ -41,15 +42,14 @@ Mobile testers: read [Android emulator on the Mac](fork/operations.md#android-em
 - Tool CLI commands, including `tool call`, target the live `~/.t3` server even from a worktree. Check `T3_ACP_*` and the CLI's "Pairing with ..." line before changes. To call a dev server from an agent shell, unset `T3_ACP_MCP_ENDPOINT` and `T3_ACP_MCP_AUTHORIZATION`, then pass `--base-dir`. The CLI refuses a `--base-dir` or `T3CODE_HOME` that does not match the shell's thread credential. Drive dev servers through their own UI or authenticated HTTP/WebSocket API; `pair` uses separate target discovery.
 - Without a thread credential, the CLI forwards no tool to another machine (MM-1920).
 - `kitshn run <machine> -- <command>` runs a command on another machine in a pipe, like ssh. See [Commands on other machines](fork/features.md#commands-on-other-machines).
-- T3 has no MCP tools for kitshn. Publishing, machine reads, commands, settings and joins are kitshn CLI commands. For T3 tools on another machine, pass its `environmentId`; `t3_environment_links` lists them.
+- T3 has no MCP tools for kitshn. Agents of Cursor, OpenCode 2 and external OpenCode servers cannot act on kitshn as their thread, because their shells have no identity of their own. Publishing, machine reads, commands, settings and joins are kitshn CLI commands. For T3 tools on another machine, pass its `environmentId`; `t3_environment_links` lists them.
 - To publish a file or a folder, run `kitshn publish <path>` in the agent shell; to give a page an exact hostname, run `kitshn address <page> <hostname>`. See [Publish to kitshn](fork/features.md#publish-to-kitshn). To call another kitshn op, run `kitshn op <op> '<json>'`. The shell holds `KITSHN_ATTEST_FILE`, so kitshn identifies the calling thread by `<placeId>/t3:thread-<threadId>`. Its display name is visible to anyone who can see that Member. A rename leaves grants unchanged. When kitshn makes an Ask, the CLI prints the `/ask/<id>` link and exits with code 3: tell the user, and after the approval run the same command again. See [kitshn provider](fork/features.md#kitshn-provider).
 - Thread links in MCP results: a thread result carries `link` and `appLink`. For an MCP client outside T3 Code, `link` is the web address of the thread on the server that the client reached, `https://<server>/<environmentId>/<threadId>`. `appLink` is the `t3-thread://v2/<environmentId>/<threadId>` link that opens the desktop app and the fork Android app; a result that names a message, such as `t3_thread_send` or a message of `t3_thread_read`, adds `#<messageId>`. In T3 Code, `link` is a Markdown link to the same t3-thread address, labeled with the thread title when the server knows it. The fork never gives upstream's app.t3.codes link, because the fork Android app does not open it.
-- Compatibility: `link` has the same address as on fork main before the upstream merge of 2026-11-04. `appLink` is new. No fork client ever received app.t3.codes links.
-- A web page shows `appLink` to Android as an intent URL, `intent://v2/<environmentId>/<threadId>#Intent;scheme=t3-thread;package=com.yardenzamir.t3code;S.browser_fallback_url=<link>;end`, and the raw `appLink` elsewhere. The grocries site (`src/grocries/web/app.js` in Yarden-zamir/grocries) does this.
+- A web page shows `appLink` to Android as an intent URL, `intent://v2/<environmentId>/<threadId>#Intent;scheme=t3-thread;package=com.yardenzamir.t3code;S.browser_fallback_url=<link>;end`, and the raw `appLink` elsewhere.
 
 ## Machines through kitshn
 
-Each machine is one T3 server, for example Mac, VPS and Windows, and a provider on the kitshn map. kitshn is the only path between machines. The owner shares access on the kitshn map; agents do not change access.
+Each machine is one T3 server and a provider on the kitshn map. kitshn is the only path between machines. The owner shares access on the kitshn map; agents do not change access.
 
 - Run `kitshn state` first: it lists the machines and cards that this thread reaches. `kitshn status` shows this machine and its daemon.
 - Cross-machine work uses kitshn links and the target's own T3 server, not SSH or a shared database. A machine whose T3 app card is shared with this machine is a linked environment: pass its `environmentId` to the T3 tools (K-1609). The T3 app level gives read-only, `auto` limited to the threads that this machine started there, or full access (MM-302). Each call carries the calling thread's limits (MM-1902). A target never lends its links onward (MM-1904).
@@ -90,17 +90,17 @@ A terminal thread is a thread whose view is a live shell. See [Terminal threads]
 | Task                             | Do this                                                                                                                                                                                                                                                                                                       |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Ship a fork change               | Open a pull request on `Yarden-zamir/t3code` and merge it to main after the checks pass. Main deploys itself.                                                                                                                                                                                                 |
-| Update the Mac                   | Merge to main. Each code push publishes a desktop release, and the app downloads it. Use the desktop update button and choose **Install when idle** while work is running. Only managed servers advertise `t3.install_update`.                                                                                |
+| Update a desktop app             | Merge to main. Each code push publishes a release, and the app offers it. Use the desktop update button and choose **Install when idle** while work is running. Only managed servers advertise `t3.install_update`.                                                                                           |
 | Deploy a local build             | Run `scripts/fork-deploy-local.sh <ssh-host>` from the checkout. Use it only when the owner asks, because it restarts the server at once. See [Deploy a local build](fork/operations.md#deploy-a-local-build).                                                                                                |
 | Update a headless server         | A server that runs as the background service installs updates itself when `forkUpdateMode` is `automatic`. To update it now, `kitshn op t3.install_update` with the T3 card id of that machine. See [Updates](fork/features.md#updates).                                                                      |
 | Release a desktop app            | Merge to main. Each code push runs the workflow "Fork Release". It builds the Windows and Linux apps, the Linux server archives and `SHA256SUMS`. Then kitshn adds the [Mac app](fork/operations.md#mac-app), and "Fork Android" adds the Android APK when the app changed.                                   |
-| Take upstream changes            | Run the task "Fork merge" now with `run_scheduled_task_now` on the Mac, or wait for its daily run at 03:00. See [Merge agent](#merge-agent). Never merge upstream by hand while a merge thread is active. Send your notes to that thread instead.                                                             |
-| Build and install on the Mac     | Run `PATH="$PWD/node_modules/.bin:$PATH" ./scripts/fork-deploy-local.sh --mac --install` from `~/Github/t3code/main`. Use it only when the owner asks, because it replaces the running app.                                                                                                                   |
+| Take upstream changes            | Run the scheduled task "Fork merge" now with `run_scheduled_task_now`, or wait for its daily run. See [Merge agent](#merge-agent). Never merge upstream by hand while a merge thread is active. Send your notes to that thread instead.                                                                       |
+| Build and install on a Mac       | Run `PATH="$PWD/node_modules/.bin:$PATH" ./scripts/fork-deploy-local.sh --mac --install` in the main worktree. Use it only when the owner asks, because it replaces the running app.                                                                                                                          |
 | Turn on native push on a machine | Ask the owner for the FCM service account file. Run `t3 native-push set-key < service-account.json` on that machine, or `kitshn run <machine> -- t3 native-push set-key < service-account.json` from another one. Remove it with `t3 native-push clear-key`. See [Native push](fork/features.md#native-push). |
 
 ## Merge agent
 
-The T3 task "Fork merge" on the Mac, project "t3code fork", starts a run each day at 03:00 Israel time. Start it by hand for an urgent upstream fix. All runs use one long-lived thread, and each run starts a fresh session. The task prompt points here, so this section is the contract of the merge agent. The workflow side is in [Fork merge](fork/operations.md#fork-merge).
+The T3 scheduled task "Fork merge" starts a run each day. Start it by hand for an urgent upstream fix. All runs use one long-lived thread, and each run starts a fresh session. The task prompt points here, so this section is the contract of the merge agent. The workflow side is in [Fork merge](fork/operations.md#fork-merge).
 
 Start of a run:
 
@@ -121,7 +121,7 @@ The merge:
 The pull request:
 
 - Push the branch and open a draft pull request. Write a plain body: what upstream brought, each conflict and its resolution, and the fork fixes. Add the first line that `sync_cost.py` prints in the sync worktree. Under "Overlaps", name each new upstream feature that does the job of a fork feature, or write "none". Link the pull request to the thread, and watch it.
-- Fix each check failure. Answer each bot thread. A test that fails in a CI shard is a code failure, also when it passes alone on the Mac. Reproduce it with the shard command that CI runs, then fix the cause at the lowest layer. No quarantine skip, no retry, no timeout change.
+- Fix each check failure. Answer each bot thread. A test that fails in a CI shard is a code failure, also when it passes alone on your machine. Reproduce it with the shard command that CI runs, then fix the cause at the lowest layer. No quarantine skip, no retry, no timeout change.
 - Infrastructure failures only (a GitHub 504 on a release download, curl exit 22 on that download): rerun the failed jobs, at most three times. When only those jobs still fail and every code job is green on the head, merge, and name the skipped jobs and the reason in one line of the pull request body.
   - A codesign failure with "A timestamp was expected but was not found" is Apple's timestamp service, not our code. Rerun the failed job, at most three times, then escalate.
   - A `TestTimeoutError` in a browser test counts as infrastructure when the shard ran at least 2x slower than its usual time and every step of the failing test was slow. Rerun the job once, then treat a repeat as code.
@@ -147,15 +147,17 @@ Working rules:
 - Do not run `vp run check:changed`. It takes more than 10 minutes on a merge.
 - Run evals only when the merge changes fork model-facing text. Use `T3CODE_EVAL_ANTHROPIC_API_KEY` as [evals/README.md](../evals/README.md) says. Never set `ANTHROPIC_API_KEY`.
 
-To pause the merge agent, call `schedule_task` on the Mac with the `scheduledTaskId` of "Fork merge" and `enabled: false`.
+To pause the merge agent, call `schedule_task` with the `scheduledTaskId` of "Fork merge" and `enabled: false`.
 
 ## Repair agent
 
-When Fork CI or Fork Release fails on main, `scripts/fork-notify-agent.sh` posts the run to the webhook in the GitHub secret `T3_AGENT_WEBHOOK_URL`. The webhook is the scheduled task "Fork repair" on the VPS, in the project "t3code fork". It posts each run into one long-lived thread, "Fork repair", and the repair agent works there. As its last action, each run queues `/compact` into its own thread with `t3_thread_send` (mode `queue`). The compaction runs as its own turn after the run, so the next repair starts with compacted context. A turn cannot compact itself: the orchestrator rejects `/compact` as a steer.
+Today nobody is called when Fork CI or Fork Release fails on main. The scheduled task "Fork repair" is off, so the "Notify repair agent" job of a failed run also ends red. Look at the failed run yourself, or wait for the owner to assign it. Never turn the task on without the owner.
 
-- The repair agent watches the next run of the same workflow.
-- The repair steps use the scripts of the [fork-repair skill](../.agents/skills/fork-repair/SKILL.md). An agent that repeats a manual step adds a script there, in the pull request it works on.
-- The repair agent does not merge upstream. If a failure comes from an upstream change, send your notes to the [merge agent](#merge-agent) thread.
-- On a retry, run the workflow with `notify_agent=false`, so that a second failure does not start another agent.
-- A failure right after a failure of the same workflow does not post, when the notify job of the first failure succeeded and the first failure started less than 90 minutes before.
-- To stop the repair agent, call `schedule_task` with the `environmentId` of the VPS, the `scheduledTaskId` of "Fork repair" and `enabled: false`. To stop all calls, delete the GitHub secret `T3_AGENT_WEBHOOK_URL`.
+For any repair, use the scripts of the [fork-repair skill](../.agents/skills/fork-repair/SKILL.md):
+
+- Work in a worktree from `worktree.py create fix <topic>`, and deliver a pull request.
+- Watch the next run of the same workflow. On a retry, run the workflow with `notify_agent=false`. Leave a cancelled run alone.
+- An agent that repeats a manual step adds a script to the skill, in the pull request it works on.
+- Do not merge upstream. If an upstream change caused the failure, send your notes to the [merge agent](#merge-agent) thread.
+
+How the call works: [Failure webhook](fork/operations.md#failure-webhook).

@@ -1,6 +1,32 @@
 # Yarden-zamir fork of T3 Code
 
-This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code). The upstream README starts below the line. Each fork behavior is a setting that starts on when it only adds something, and off when it changes behavior, installs or restarts anything, changes access or needs setup. Settings > Fork shows every fork setting, in the groups of this list, and a fork badge marks each fork row in the other Settings pages. Each line links to its section in [docs/fork/features.md](docs/fork/features.md). Maintainers use the [delivery workflow](docs/fork/WORKFLOW.md) and [operations guide](docs/fork/operations.md).
+This is a personal, unofficial fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code). It follows upstream main, usually within a day. It is not affiliated with T3 Tools, Inc.
+
+- **Settings:** a fork feature that changes behavior, installs or restarts anything, changes access or needs setup starts off. A feature that only adds something starts on. Settings > Fork lists the fork settings, and a fork badge marks each fork row in the other Settings pages.
+- **More:** each line below links to its section in the [feature reference](docs/fork/features.md). [All fork documents](docs/fork.md) include the maintainer guides.
+- **Upstream:** the upstream README starts below the line. Its install commands and store links install upstream T3 Code, not this fork.
+
+## Install the fork
+
+macOS (Apple silicon) and Linux. On Linux without a display, it installs the server as a background service:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Yarden-zamir/t3code/main/scripts/fork-install/install.sh | bash
+```
+
+Windows, in PowerShell:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Yarden-zamir/t3code/main/scripts/fork-install/install.ps1)))
+```
+
+If upstream T3 Code Nightly is already installed on macOS or Linux, the command above keeps it and only starts it. To switch it to the fork, add `--force`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Yarden-zamir/t3code/main/scripts/fork-install/install.sh | bash -s -- --force
+```
+
+The fork uses the same data folder as upstream, `~/.t3`, and gets its updates from the [fork releases](https://github.com/Yarden-zamir/t3code/releases). The Mac app is not notarized. If macOS blocks the first start, try to open the app once, then select Open Anyway in System Settings > Privacy & Security. For Android, see [Android APK](docs/fork/features.md#android-apk). The fork publishes no iOS app.
 
 ## Fork features
 
@@ -12,16 +38,17 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 - **[Trusted sibling environments](docs/fork/features.md#trusted-sibling-environments):** one browser page pairs with and reaches the other hosts.
 - **[Block background network contact](docs/fork/features.md#block-background-network-contact):** one on/off switch per kind of contact that no user action starts. By default updates and kitshn are on, telemetry and T3 Connect off. The Welcome page shows the switches.
 - **[Quiet reconnect after restart](docs/fork/features.md#quiet-reconnect-after-restart):** right after the app starts, the composer waits before it warns that a server is reconnecting (off by default).
-- **[Sync timings on mobile](docs/fork/features.md#sync-timings-on-mobile):** Settings > Diagnostics shows how long each step of a chat sync takes, per environment.
-- **[Message cache warm-up on mobile](docs/fork/features.md#message-cache-warm-up-on-mobile):** after the chat list syncs, the mobile app loads the newest chats into its message cache, so they open without a wait.
+- **[Sync timings on mobile](docs/fork/features.md#sync-timings-on-mobile):** Settings > About > Diagnostics shows how long each step of a chat sync takes, per environment.
+- **[Message cache warm-up on mobile](docs/fork/features.md#message-cache-warm-up-on-mobile):** the mobile app loads the newest chats into its message cache, so they open without a wait.
+- **[Credential prefixes and masking](docs/fork/features.md#credential-prefixes-and-masking):** pairing codes and access tokens carry a prefix that secret scanners find, and T3 masks them in threads and logs.
 
-**kitshn** (each line needs kitshn 3 on the machine, joined to kitshn)
+**[kitshn](https://github.com/Yarden-zamir/kitshn)** connects the machines of one owner. Each line needs kitshn 3 on the machine.
 
-- **[kitshn](docs/fork/features.md#kitshn):** the T3 server is the plugin `t3` of the kitshn 3 daemon. The owner gives access between machines on kitshn.
-- **[Cards](docs/fork/features.md#cards):** the T3 card shows the version and runs the T3 ops: restart, install an update, stop all agents, pause and resume scheduled tasks, collect diagnostics and the update channel.
+- **[Connection](docs/fork/features.md#kitshn):** the T3 server is the plugin `t3` of the kitshn 3 daemon. The owner gives access between machines on kitshn.
+- **[Cards](docs/fork/features.md#cards):** the T3 card shows the version and runs the T3 ops, for example restart, install an update, stop all agents, pause scheduled tasks and collect diagnostics.
 - **[T3 site](docs/fork/features.md#t3-site):** kitshn exposes the T3 card on `t3-<machine>.<zone>`, the address for Access logins, other machines and webhook URLs.
 - **[MCP OAuth address](docs/fork/features.md#mcp-oauth-address):** an optional second kitshn hostname for MCP clients that sign in with OAuth, such as a phone app.
-- **[Access from kitshn](docs/fork/features.md#access-from-kitshn):** kitshn grants decide who gets in, with saved grants for 24 hours while kitshn is out of reach.
+- **[Access from kitshn](docs/fork/features.md#access-from-kitshn):** kitshn grants decide who gets in. While the kitshn daemon is down, new visitors are refused, and open sessions keep working for up to 24 hours.
 - **[Environment name from kitshn](docs/fork/features.md#environment-name-from-kitshn):** the kitshn machine name is the environment name, unless the environment has its own name (on by default).
 - **[Work on other machines](docs/fork/features.md#work-on-other-machines):** a kitshn link makes the other machine a linked environment, where agents delegate tasks within their own limits.
 - **[Commands on other machines](docs/fork/features.md#commands-on-other-machines):** agents run commands on another machine with `kitshn run` in their shell, as their thread.
@@ -30,20 +57,17 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 - **[Settings > Machines](docs/fork/features.md#settings--machines):** how to join, the kitshn settings of the environment, and the state of the kitshn connection.
 - **[Device invites](docs/fork/features.md#device-invites):** a phone or the desktop app joins kitshn with its own device token from a one-time link.
 - **[Machines panel](docs/fork/features.md#machines-panel):** the right panel of a thread lists the machines that the kitshn links reach.
+- **[Publish to kitshn](docs/fork/features.md#publish-to-kitshn):** agents publish a file or folder with `kitshn publish`, as their thread and with no kitshn token.
+- **[kitshn provider](docs/fork/features.md#kitshn-provider):** how the server registers with kitshn, and how agent shells act on kitshn as their thread. Agents of Cursor and OpenCode 2 cannot use kitshn.
 
 **Updates and releases**
 
-- **[Fork releases](docs/fork/features.md#fork-releases):** nightly desktop builds and Linux server archives from fork main.
-- **[Daily release](docs/fork/operations.md#daily-release):** each morning a VPS task promotes the newest nightly to a release with highlighted notes.
+- **[Fork releases](docs/fork/features.md#fork-releases):** nightly desktop apps for macOS, Windows and Linux, and Linux server archives, from fork main.
+- **[Daily release](docs/fork/operations.md#daily-release):** at most once a day, the newest complete nightly becomes a release with highlighted notes. One with a Mac app goes first. A day without a new nightly has no release.
 - **[Android APK](docs/fork/features.md#android-apk):** a signed APK of fork main that installs next to the store app.
 - **[Updates](docs/fork/features.md#updates):** one install command per OS, and one update policy for the desktop app and the server: the newest release, when idle, automatic or manual.
-- **[Changelog](docs/fork/features.md#changelog):** a timeline of fork releases, upstream commits and the open pull request of the merge agent.
-- **[Local deploy](docs/fork/operations.md#deploy-a-local-build):** `scripts/fork-deploy-local.sh` deploys this checkout to a headless Linux server or to the Mac app.
-- **[Central build caches](docs/fork/features.md#central-build-caches):** opt-in Vite caches and Android app outputs outside checkouts, with central-only pruning.
+- **[Changelog](docs/fork/features.md#changelog):** a timeline of fork releases, the upstream commits that the fork does not have yet, and the open upstream merge.
 - **[Machine checks in t3 doctor](docs/fork/features.md#machine-checks-in-t3-doctor):** `t3 doctor` names conflicting `service.env` keys, missing provider executables, broken scheduled task dependencies and wrong file owners, with a fix for each.
-- **[Fork merge](docs/fork/operations.md#fork-merge):** each day, a T3 task on the Mac starts an agent that merges upstream main into fork main through a pull request and resolves the conflicts.
-- **[Fork CI](docs/fork/operations.md#fork-ci):** runs on each push and pull request to main; branch protection requires "Fork CI result".
-- **[Repair agent](docs/fork/operations.md#repair-agent):** a failed Fork Release or Fork CI run on main calls an agent on the VPS, which repairs it with the scripts of the [fork-repair skill](.agents/skills/fork-repair/SKILL.md).
 
 **Agents**
 
@@ -58,8 +82,6 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 - **[Issue tracker bindings for agents](docs/fork/features.md#issue-tracker-bindings-for-agents):** agents list tracker accounts and bind projects to Jira projects or Linear teams.
 - **[Agent issue edits and list filters](docs/fork/features.md#agent-issue-edits-and-list-filters):** agents edit issues and filter `list_issues` like the Issues page; Jira issues show type, priority, parent, sprint and components.
 - **[Issue watch](docs/fork/features.md#issue-watch):** a thread watches a linked issue and wakes on status, assignee, comment and child issue changes.
-- **[Publish to kitshn](docs/fork/features.md#publish-to-kitshn):** agents publish a file or folder with `kitshn publish`, as their thread and with no kitshn token.
-- **[kitshn provider](docs/fork/features.md#kitshn-provider):** the server keeps a T3 card (`external:t3`) on kitshn with ops such as `t3.restart_server`, and agent shells act on kitshn as their thread.
 - **[Scheduled task model](docs/fork/features.md#scheduled-task-model):** a scheduled task runs on any provider instance, or on the project default model.
 
 **Threads**
@@ -67,19 +89,20 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 - **[Worktree lifecycle](docs/fork/features.md#worktree-lifecycle):** a path template places new worktrees, idle worktrees lose ignored build outputs and dependencies, cleanup deletes branches that restore can rebuild, and resume recreates a missing checkout with project setup (each part off by default).
 - **[History retention](docs/fork/features.md#history-retention):** storage cleanup shortens command and tool output after 14 days and clears it after 90, and "Clear all past tool outputs" clears it now after a dry run, from Settings or a kitshn op, without touching messages or running work.
 - **[Auto-settle waits for background commands](docs/fork/features.md#auto-settle-waits-for-background-commands):** auto-settle skips a thread while its agent runs a background command (off by default).
-- **[Middle-click to settle](docs/fork/features.md#middle-click-to-settle)** lets you settle a sidebar thread without opening it on web and desktop.
+- **[Middle-click to settle](docs/fork/features.md#middle-click-to-settle):** on web and desktop, a middle click settles a sidebar thread without opening it.
 - **[Sidebar tabs](docs/fork/features.md#sidebar-tabs):** tabs above the sidebar list that hold threads, filled by drag or by rules. Mobile shows and edits them too.
 - **[Waiting shelf](docs/fork/features.md#waiting-shelf):** threads that wait on other threads or background work get their own shelf under Working.
 - **[Message pins](docs/fork/features.md#message-pins):** pin messages, and list the pins in thread details, in the sidebar and in the mobile Settings.
 - **[Thread addressing](docs/fork/features.md#thread-addressing):** thread links in chat show as attached-thread chips, each message has a link of its own, and a thread address from Slack or GitHub opens the desktop app (off by default).
 - **[Side chats as threads](docs/fork/features.md#side-chats-as-threads):** a side chat becomes a normal thread, and agents start side chats.
+- **[Side chats in side chats](docs/fork/features.md#side-chats-in-side-chats):** a side chat starts side chats of its own (off by default).
 - **[Send and go to next unread thread](docs/fork/features.md#send-and-go-to-next-unread-thread):** send, then open the next unread thread in the sidebar.
 - **[Go past a thread with an empty composer](docs/fork/features.md#go-past-a-thread-with-an-empty-composer):** the send-and-go-to-next key sends nothing and opens the next thread, also while the agent works.
 - **[Clear the project from the new thread heading](docs/fork/features.md#clear-the-project-from-the-new-thread-heading):** an x next to the project name starts a draft without a project.
 - **[New thread on mobile](docs/fork/features.md#new-thread-on-mobile):** New thread in the mobile app opens the project list, the last project, or no project.
 - **[Android assistant panel](docs/fork/features.md#android-assistant-panel):** the Android assistant button starts a thread with the screen.
 - **[Read aloud on mobile](docs/fork/features.md#read-aloud-on-mobile):** hold a reply's read-aloud button to auto-read every new reply of that thread, or read the first reply from the Android assistant panel.
-- **[Issue links from pull request titles](docs/fork/features.md#issue-links-from-pull-request-titles):** a Jira or Linear key in a linked pull request's title links that issue to the thread.
+- **[Issue links from pull request titles](docs/fork/features.md#issue-links-from-pull-request-titles):** a Jira or Linear key in the title of a linked pull request links that issue to the thread.
 - **[Idle compaction per project](docs/fork/features.md#idle-compaction-per-project):** a project sets its own idle compaction mode for a Claude instance, and thread details show the prompt cache expiry.
 
 **Filters**
@@ -105,7 +128,7 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 
 - **[Installed web app](docs/fork/features.md#installed-web-app):** each server web app installs as an app, with an offline page and an app badge.
 - **[In-app notification options](docs/fork/features.md#in-app-notification-options):** how long in-app notifications show, which ones show, and when they close.
-- **[Web Push](docs/fork/features.md#web-push):** a phone gets thread notifications while the app is closed, with registration retries and a separate failure status.
+- **[Web Push](docs/fork/features.md#web-push):** a phone gets thread notifications from the installed web app while the app is closed.
 - **[Native push](docs/fork/features.md#native-push):** the fork Android APK gets encrypted thread notifications from each server through FCM, without T3 Connect.
 - **[Thread card layouts](docs/fork/features.md#thread-card-layouts):** build the thread card from its elements, for desktop, mobile and the browser extension.
 - **[Local server groups](docs/fork/features.md#local-server-groups):** the browser Local servers list also shows servers that no T3 terminal started.
@@ -131,12 +154,14 @@ This is a personal fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3cod
 - MCP: `schedule_task`, `t3_project_create` and `t3_project_update` read and write the project model, environment mode, auto-pull and actions through project settings.
 - Desktop updates: the updater never downgrades, so a local build stays installed. The server recovers when quit-and-install does not quit.
 - Worktree launch: a worktree request in Scratch runs in a thread folder. A worktree request outside a Git repository runs in the project folder and says so in the thread. A launch refuses a new worktree branch that already exists.
-- Session checks: environment API requests from the web client skip the browser HTTP cache, so one stuck session check no longer holds back every later one.
+- Session checks: environment API requests from the web client skip the browser HTTP cache, so a stuck session check does not hold back later ones.
 - Queue: a resumed queued turn shows after the turns that ran before it. A paused queue shows while a turn runs. Resume waits for an edit and for a usage limit. Send now on a stopped thread also waits for a usage limit.
-- Queue: a message held after a provider failure runs before a later agent message or wake, which waits behind it. Before, the later run started first and the held message stayed queued until the user came back.
+- Queue: a message held after a provider failure runs before a later agent message or wake, which waits behind it.
 - Delegated tasks: a later run that a child starts itself, after a background command or a nested delegated task, reports its result to the parent as a new task. A parent that cancelled the child gets no report.
 - Terminal: powerline outlines and half circles (U+E0B1 to U+E0B7) fill their whole cell, so they meet the segments next to them.
 - Device panel: a Homebrew Android SDK (`android-commandlinetools`) works without `ANDROID_HOME`, also when the `adb` on `PATH` has no emulator.
+- Server load: the server starts fewer Git, `ps` and `lsof` processes. It rereads most Git configs only after a change, spreads the refresh of repository identities over 15 minutes, and skips the dev server search while pending work keeps an idle session open. On macOS, it starts `git`, `gh`, `ps` and `lsof` by their full path when that path is certain.
+- Provider updates: after a lost connection, the app waits for the real result of the update and reports it. When the server cannot tell, the result stays unknown. Antigravity sign-in needs no Node.js on the server.
 
 ---
 

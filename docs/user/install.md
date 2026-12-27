@@ -2,6 +2,8 @@
 
 T3 Code runs coding agents on your computer (or server) and lets you control them from the desktop app, web app, or mobile app. Install T3 Code on the machine where your agents will run first.
 
+Fork: these commands and store links install upstream T3 Code. For the fork, see [Install the fork](../fork/operations.md#install-the-fork) and [Android APK](../fork/features.md#android-apk).
+
 ## Requirements
 
 You need at least one installed, authenticated coding agent (provider) before starting a thread. You can launch T3 Code first and set up providers from the [Welcome page](./welcome-page.md) or **Settings → Providers**.

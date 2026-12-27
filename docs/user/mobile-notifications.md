@@ -2,6 +2,8 @@
 
 Get push alerts, Live Activities, and home-screen widgets on iOS and Android when agents finish, fail, or need your approval or input.
 
+Fork: the fork Android APK gets thread notifications straight from each server, without T3 Connect. See [Native push](../fork/features.md#native-push). The steps below are for the store apps.
+
 ## Prerequisites
 
 - Sign in to **T3 Connect** on both your phone and host machine (direct/Tailscale connections alone do not deliver background push notifications).
