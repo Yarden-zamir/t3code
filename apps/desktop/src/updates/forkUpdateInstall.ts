@@ -5,12 +5,10 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as PubSub from "effect/PubSub";
+import * as Ref from "effect/Ref";
 
 import type { ElectronUpdaterCheckForUpdatesError } from "../electron/ElectronUpdater.ts";
-import {
-  reduceDesktopUpdateStateOnDownloadComplete,
-  reduceDesktopUpdateStateOnNoUpdate,
-} from "./updateMachine.ts";
+import { reduceDesktopUpdateStateOnDownloadComplete } from "./updateMachine.ts";
 
 /** The newest release has no update file for this platform. */
 export const isMissingUpdateFile = (cause: unknown): boolean =>
@@ -22,8 +20,11 @@ export const isMissingUpdateFile = (cause: unknown): boolean =>
  */
 export const missingFileIsNoUpdate =
   (
-    updateState: (
-      f: (state: DesktopUpdateState) => DesktopUpdateState,
+    stateRef: Ref.Ref<DesktopUpdateState>,
+    setState: (state: DesktopUpdateState) => Effect.Effect<void>,
+    noOfferState: (
+      state: DesktopUpdateState,
+      checkedAt: string,
     ) => Effect.Effect<DesktopUpdateState>,
   ) =>
   (check: Effect.Effect<void, ElectronUpdaterCheckForUpdatesError>) =>
@@ -33,10 +34,11 @@ export const missingFileIsNoUpdate =
         () =>
           Effect.gen(function* () {
             const checkedAt = DateTime.formatIso(yield* DateTime.now);
-            yield* updateState((state) =>
+            const state = yield* Ref.get(stateRef);
+            yield* setState(
               state.status === "available" || state.status === "manual"
                 ? { ...state, checkedAt }
-                : reduceDesktopUpdateStateOnNoUpdate(state, checkedAt),
+                : yield* noOfferState(state, checkedAt),
             );
             yield* Effect.logInfo("The newest release has no app for this platform yet.");
           }),

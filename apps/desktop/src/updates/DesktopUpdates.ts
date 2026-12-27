@@ -261,7 +261,6 @@ export class DesktopUpdates extends Context.Service<
     readonly installPrepared: (
       expectedVersion: string,
     ) => Effect.Effect<DesktopPreparedUpdateInstallResult>;
-    // Fork: see forkUpdateInstall.ts.
     readonly checkBeforeInstall: Effect.Effect<DesktopUpdateInstallCheck>;
   }
 >()("@t3tools/desktop/updates/DesktopUpdates") {}
@@ -651,8 +650,7 @@ export const make = Effect.gen(function* () {
     yield* Effect.annotateCurrentSpan({ channel });
     const allowsPrerelease = channel === "nightly";
     // Fork: every release carries only the nightly feed files. Without prereleases, the updater
-    // reads them from the GitHub latest release, the one that "Fork daily release" promotes.
-    // So the saved "latest" (Stable) is the daily feed.
+    // reads the GitHub latest release, so the saved "latest" (Stable) is the daily release.
     yield* electronUpdater.setChannel("nightly");
     yield* electronUpdater.setAllowPrerelease(allowsPrerelease);
     // An older build can lack migrations this one ran. Only a guarded track switch's own check
@@ -717,7 +715,7 @@ export const make = Effect.gen(function* () {
         state.channel !== desktopUpdateChannelOf(environment.appVersion) &&
         Option.isSome(yield* Ref.get(releaseFloorRef));
       return yield* runUpdaterCheck(allowDowngrade || switchPending).pipe(
-        ForkUpdateInstall.missingFileIsNoUpdate(updateState),
+        ForkUpdateInstall.missingFileIsNoUpdate(updateStateRef, setState, noOfferState),
         Effect.andThen(Ref.set(lastCheckFailedRef, false)),
         Effect.as(true),
         Effect.catchTags({
@@ -744,7 +742,7 @@ export const make = Effect.gen(function* () {
     });
 
     return yield* actionReservation === "held"
-      ? check
+      ? check.pipe(Effect.onInterrupt(() => setState(state)))
       : check.pipe(
           Effect.onInterrupt(() => setState(state)),
           Effect.ensuring(finishUpdateAction("check")),

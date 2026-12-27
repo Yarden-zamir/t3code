@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as TestClock from "effect/testing/TestClock";
@@ -95,6 +96,54 @@ describe("DesktopUpdates", () => {
         yield* flushCallbacks;
         cause = new Error("net::ERR_INTERNET_DISCONNECTED");
         assert.equal((yield* updates.check("test")).state.status, "error");
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
+  it.effect("keeps the wrong-track hint when the update file is missing", () => {
+    const harness = makeHarness({
+      appVersion: "1.2.4-nightly.20261227.1",
+      savedChannel: "latest",
+      checkForUpdates: Effect.fail(
+        new ElectronUpdater.ElectronUpdaterCheckForUpdatesError({
+          channel: "nightly",
+          cause: Object.assign(new Error("Cannot find nightly-mac.yml"), {
+            code: "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND",
+          }),
+        }),
+      ),
+    });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        const { state } = yield* updates.check("test");
+        assert.deepEqual(state.trackMismatch, { buildChannel: "nightly" });
+        assert.isTrue(state.canRetry);
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
+  it.effect("leaves no endless check when a track change is withdrawn during it", () => {
+    const harness = makeHarness({
+      beforeSetUpdateChannel: Effect.void,
+      checkForUpdates: Effect.never,
+    });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        const change = yield* Effect.forkChild(updates.setChannel("nightly"));
+        yield* flushCallbacks;
+        assert.equal((yield* updates.getState).status, "checking");
+
+        yield* Fiber.interrupt(change);
+        const state = yield* updates.getState;
+        assert.equal(state.status, "idle");
+        assert.equal(state.channel, "nightly");
+        assert.isFalse(yield* updates.isActionActive);
       }),
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
