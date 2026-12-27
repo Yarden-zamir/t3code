@@ -15,6 +15,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -756,6 +757,31 @@ describe("KitshnProvider restart of the daemon", () => {
       expect(seen.at(-1)).toBe(seen[before - 1]);
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
+
+  it.effect("warns once when kitshn stores no empty part, and never for a part that exists", () => {
+    const warnings: Array<string> = [];
+    const logger = Logger.make(({ logLevel, message }) => {
+      if (logLevel === "Warn") warnings.push(String(message));
+    });
+    return Effect.gen(function* () {
+      const daemon = yield* memoryDaemon;
+      daemon.refuseWrites("The state of t3 is at revision 5, not none.");
+      yield* daemon.start(answerWith("b"));
+      const { provider } = yield* buildProvider({
+        socket: "in memory",
+        blockBackgroundNetwork: false,
+      });
+      yield* Effect.forkScoped(
+        provider.run.pipe(Effect.provideService(KitshnConnection.PluginSocket, daemon.socket)),
+      );
+      yield* TestClock.adjust("1 minute");
+      const claims = () => warnings.filter((text) => text.includes("no empty shared state"));
+      expect(claims()).toEqual([]);
+      daemon.refuseWrites("kitshn is paused, so it keeps no new plugin state.");
+      yield* TestClock.adjust("2 minutes");
+      expect(claims()).toEqual([expect.stringContaining("kitshn is paused")]);
+    }).pipe(Effect.scoped, Effect.provide(Layer.merge(layerTest, Logger.layer([logger]))));
+  });
 
   it.effect("a write waits for the revision of the last one, and says when it does not come", () =>
     Effect.gen(function* () {
