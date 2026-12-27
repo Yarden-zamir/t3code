@@ -53,7 +53,8 @@ export function ForkProviderInstanceIconRow(props: {
   };
   const updateType = (next: ProviderInstanceCustomIcon | null) => {
     if (typeKey === null) return;
-    const { [typeKey]: _omit, ...rest } = typeIcons;
+    // React Compiler takes no computed key in a destructuring.
+    const rest = Object.fromEntries(Object.entries(typeIcons).filter(([key]) => key !== typeKey));
     updateSettings(
       { providerTypeIcons: next ? { ...rest, [typeKey]: next } : rest },
       { onSaved: () => shareSettings(props.environmentId, ["providerTypeIcons"]) },
