@@ -623,7 +623,15 @@ export const make = Effect.gen(function* () {
       timeoutMs: 5_000,
     });
 
-  const readRemotes = (cwd: string) =>
+  const readRemotes = Effect.fnUntraced(function* (cwd: string) {
+    const reads = yield* SourceControlProvider.LookupReads;
+    const kept = reads?.get(cwd) as Effect.Success<ReturnType<typeof readRemotesFromGit>>;
+    if (kept !== undefined) return kept;
+    const read = yield* readRemotesFromGit(cwd);
+    if (read.complete) reads?.set(cwd, read);
+    return read;
+  });
+  const readRemotesFromGit = (cwd: string) =>
     Effect.all([
       gitRead(cwd, ["remote", "-v"]),
       gitRead(cwd, ["config", "--get-regexp", "^remote\\..*\\.gh-resolved$"]),
@@ -632,6 +640,8 @@ export const make = Effect.gen(function* () {
       Effect.map(([remotes, resolved]) => ({
         remotes: remotes?.exitCode === 0 ? remotes.stdout : "",
         resolved: resolved?.exitCode === 0 ? resolved.stdout : "",
+        // Git exits 1 when no key matches.
+        complete: remotes?.exitCode === 0 && resolved !== null && resolved.exitCode <= 1,
       })),
     );
 

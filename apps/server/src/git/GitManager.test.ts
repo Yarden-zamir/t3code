@@ -69,9 +69,10 @@ import {
   withWorkspaceLease,
   withTurnStartLease,
 } from "../workspace/workspaceLease.ts";
-import type {
-  SourceControlProvider,
-  SourceControlRefSelector,
+import {
+  LookupReads,
+  type SourceControlProvider,
+  type SourceControlRefSelector,
 } from "@t3tools/source-control-core/server/SourceControlProvider";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
@@ -1715,6 +1716,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       "github.example.com/team/repository",
     ],
     ["https://github.example.com/team/repository/issues/42", null],
+    ["https://acme.test/bitbucket/projects/WEB/repos/shop/pull-requests/7", "acme.test/web/shop"],
   ] as const)("reads the repository from the returned PR URL %s", (url, expected) => {
     expect(GitManager.pullRequestRepositoryKey(url)).toBe(expected);
   });
@@ -2192,11 +2194,16 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
           ],
         },
       });
+      // A host reads the remotes once per lookup: one place to keep them, never the last lookup's.
+      const lookupReads = new Set<unknown>();
+      const noteReads = Effect.map(LookupReads, (reads) => lookupReads.add(reads));
       const { manager } = yield* makeManager({
         sourceControlProvider: {
           ...service,
           createsChangeRequestsIn: ({ repository }) =>
-            Effect.succeed(repository === "pingdotgg/codething-mvp"),
+            Effect.as(noteReads, repository === "pingdotgg/codething-mvp"),
+          listChangeRequests: (input) =>
+            Effect.andThen(noteReads, service.listChangeRequests(input)),
         },
       });
 
@@ -2212,6 +2219,8 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         branch: "feature/published",
       });
       expect(published?.number).toBe(224);
+      expect(lookupReads.size).toBe(2);
+      expect(lookupReads).not.toContain(null);
 
       const pullRequestWorktree = yield* manager.branchPullRequest({
         cwd: repoDir,

@@ -26,8 +26,6 @@ export const useOneEntryPerGroup = (props: GroupPickerProps) =>
     useGroupPlace(props),
     props.instanceEntries,
     props.selectedModels?.map(({ instanceId }) => instanceId) ?? [props.activeInstanceId],
-    ({ instanceId }) => instanceId,
-    (entry, { name }) => ({ ...entry, displayName: name }),
   );
 
 /** An open tab whose account left the list, because another one of its group is active now. */

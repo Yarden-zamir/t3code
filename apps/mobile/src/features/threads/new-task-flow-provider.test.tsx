@@ -125,7 +125,6 @@ vi.mock("../../state/use-worktree-repository-choices", () => ({
 }));
 
 import { scopedProjectKey } from "../../lib/scopedEntities";
-import { draftAccountCases } from "./draftAccount.cases";
 import { NewTaskFlowProvider, useNewTaskFlow } from "./new-task-flow-provider";
 
 function project(environment: string, id: string): EnvironmentProject {
@@ -526,11 +525,4 @@ it("saves the effort chosen in the picker over the previously remembered effort"
     ...selection,
     options,
   });
-});
-
-draftAccountCases(setup, (config) => mocks.serverConfig.mockReturnValue(config), {
-  background: async (screen) => {
-    await screen.render(false);
-    for (const onActive of mocks.appActive) onActive();
-  },
 });

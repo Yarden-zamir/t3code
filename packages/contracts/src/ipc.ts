@@ -49,9 +49,8 @@ export type QuitShortcutHintEvent =
   | { readonly state: "down"; readonly mode: Exclude<QuitConfirmationMode, "direct"> }
   | { readonly state: "up" };
 
-// Fork: the app menu ignores the source, because it handles keyboard focus itself.
-export const ContextMenuSource = Schema.Literals(["mouse", "keyboard"]);
-export type ContextMenuSource = typeof ContextMenuSource.Type;
+/** A menu opened from the keyboard focuses its first item, which moves a screen reader into it. */
+export type ContextMenuSource = "mouse" | "keyboard";
 
 export type DesktopUpdateStatus =
   | "disabled"
@@ -1313,7 +1312,10 @@ export interface DesktopBridge {
     threadPopoutName?: string,
   ) => () => void;
   getWindowZoomFactor: () => number;
-  /** Whether the main window is minimized or hidden, which its page cannot see while a pop-out is open. */
+  /**
+   * Whether the main window is out of view, which its page cannot see while a pop-out is open or
+   * an agent captures a browser tab.
+   */
   onWindowHiddenStateChange: (listener: (hidden: boolean) => void) => () => void;
   getUpdateState: () => Promise<DesktopUpdateState>;
   /** `minimumVersion` is a track switch's checked release; nothing older is offered after. */

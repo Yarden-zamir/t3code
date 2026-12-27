@@ -378,8 +378,8 @@ jobs:
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS_JSON"
           exit 1
 
-  # Starts the repair agent, like Fork Release. Without it, a red
-  # main goes unnoticed. Off until the T3_AGENT_WEBHOOK_URL secret is set.
+  # Posts the failure to a scheduled-task webhook, like Fork Release. The task is off today, so
+  # this job fails and calls nobody. See docs/fork/operations.md "Failure webhook".
   # A pull request never calls it: its author sees the failed check.
   notify_agent:
     name: Notify repair agent

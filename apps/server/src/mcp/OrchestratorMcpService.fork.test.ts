@@ -24,6 +24,7 @@ import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterReg
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
@@ -125,6 +126,7 @@ const layerDependencies = Layer.mergeAll(
   Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
   Layer.mock(SecretRequests.SecretRequests)({}),
   Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+  SqlitePersistence.layerMemory.pipe(Layer.provide(NodeServices.layer)),
   Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
   ServerSettings.layerTest(),
   ServerConfig.layerTest(process.cwd(), { prefix: "t3-orchestrator-mcp-fork-" }).pipe(

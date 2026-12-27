@@ -1,4 +1,4 @@
-// Fork: the Android APK of each fork release through Cloudflare's cache (kitshn.config.ts).
+// Fork: the Android APK of each fork release through Cloudflare's cache (kitshn.recipe.ts).
 // Obtainium reads /index.html as an HTML source with the link filter `t3code-.*-android\.apk`.
 // GitHub counts the Worker's calls against Cloudflare's shared addresses, so the public API often
 // answers 403: the last good list stays 30 days, and a secret KITSHN_GITHUB_TOKEN lifts the limit.

@@ -10,9 +10,9 @@ CLI agent or a dev server that you want next to your other threads.
 Turn on Settings > Terminal > Terminal threads on the server. Then start one like a normal
 thread: the terminal button next to New thread in the sidebar, `mod+alt+t`
 (`chat.newTerminal`), or New terminal thread in the command palette. The button and the
-shortcut follow the same rules as the New thread button. With the boring sidebar on, they start
-in the current project. Otherwise, with more than one project, they open the project chooser,
-and Shift starts in the current project. The command `chat.newTerminalLocal`
+shortcut follow the same rules as the New thread button. With more than one project, they open
+the project chooser, unless the sidebar is filtered to one project. Shift-click on the button
+starts in the current project. The command `chat.newTerminalLocal`
 (`mod+alt+shift+n`) starts in the focused project at once.
 
 When you turn the setting off, existing terminal threads stay in the sidebar with their saved
@@ -20,15 +20,16 @@ output, read only. They start no shell, and a message or a scheduled task to the
 program that still runs keeps running until it ends or the server restarts.
 
 A new terminal starts as a new thread in Terminal mode: the composer box holds a live
-shell, and the Terminal button in the composer is on. The footer shows the folder of the shell. Pick the shell (zsh, bash and
+shell. The footer shows the folder of the shell. Pick the shell (zsh, bash and
 so on, or a custom shell) in place of the model. The first command that ends, or that runs for a second (an
 editor, a dev server), makes it a terminal thread with the same shell, named after the
-program and subcommand of the command (`git push`, `npm run dev`), or after the shell when the shell does not report its commands. Other parts of the command line, such as values, flags and paths, never show in the name, because the name syncs to every client. A command that starts with a space is not used for the name. The enlarge button next to the hint makes it a terminal thread at once, named after its first command. To skip the draft for New terminal thread in the current project (Shift, `chat.newTerminalLocal` or its command palette entry), turn on Settings > Terminal > Open terminal in current project as a thread. Until then:
+program and subcommand of the command (`git push`, `npm run dev`), or after the shell when the shell does not report its commands. The name keeps the program and up to two plain lowercase words after it, and it syncs to every client. A lowercase argument can thus show in the name, so do not rely on it to hide a value. A command that starts with a space is not used for the name. The enlarge button next to the hint makes it a terminal thread at once, named after its first command. To skip the draft for New terminal thread in the current project (Shift, `chat.newTerminalLocal` or its command palette entry), turn on Settings > Terminal > Open terminal in current project as a thread. While it is a draft:
 
-- The Terminal button switches back to an agent, and closes the shell.
+- The Agent button switches back to an agent.
 - A prompt that you typed before switching to Terminal stays in the draft. When the terminal
   becomes a thread, the prompt waits in the project's next new thread.
-- Leaving the new thread discards the shell, like an empty new thread.
+- When you leave the new thread or switch to an agent, the server ends the shell after about a
+  minute. A program that runs in it keeps running, and the minute counts from its end.
 - The workspace and branch controls under the box work like for a new thread. The shell runs
   in the project folder or in the chosen worktree, and restarts when you change it.
 - With New worktree, click Create worktree first. The worktree is set up as for a new
@@ -69,15 +70,16 @@ A message to a terminal thread, from a scheduled task, an agent or the MCP tools
 into its terminal. The terminal shows exactly what the message said.
 
 - At a prompt, the message is pasted as one command line, then Enter. The run ends with the
-  exit code of its last command and the output of all its commands. The message runs in the
+  exit code of its last command and the output of all its commands. Of a long output, the
+  reply holds only the end. The message runs in the
   shell itself, so `cd` and `export` stay for the next message.
 - A message that is not a complete command, for example one with an open quote, fails, and
   Ctrl+C cancels it in the shell.
-- A run ends after 10 minutes. If the command still runs, the reply says so, and the command
+- A command has 10 minutes. If it still runs then, the reply says so, and the command
   continues in the terminal.
 - A message that arrives while a program that you started runs, for example an editor, waits
   for the prompt. If the program still runs after 10 minutes, the run fails and the message is
-  not typed.
+  not typed. This wait comes on top of the 10 minutes of the command.
 - A message that you send while a run waits or runs is typed into the program, for example to
   answer a prompt.
 - The reply needs the shell integration of the thread. It works with bash 4.4 or newer
@@ -88,8 +90,8 @@ into its terminal. The terminal shows exactly what the message said.
 - To launch a terminal thread from the MCP tools, pass the `modelSelection`
   `{"instanceId":"terminal","model":"terminal"}`. `schedule_task` takes the same
   `modelSelection` with `bindToCurrentThread:false`.
-- A scheduled task with a webhook never types into a terminal thread. Its run fails, also
-  when the task or the project default model points to a terminal thread.
+- A scheduled task with a webhook never types into a terminal thread. T3 Code refuses it when
+  you save it or when it runs, also when the project default model is the terminal.
 - An agent cannot delegate a task to a terminal thread. A thread cannot switch between an agent
   and a terminal; start a new thread instead.
 
@@ -108,7 +110,7 @@ A bell, or a command of 10 seconds or more that ends, moves the terminal thread 
 the inbox. The folder sidebar sorts threads by the last message that you sent. There, a terminal
 thread also moves up at its last bell or ended command.
 
-With Web Push on, a phone also gets a notification for a bell (Input needed) and for a command
+With Web Push or the push of the fork Android app on, a phone also gets a notification for a bell (Input needed) and for a command
 of 10 seconds or more that ends (Program done or Program failed).
 
 ## Shell exit
@@ -118,7 +120,7 @@ shows that the shell exited, also after a reload. Start a new shell, or press En
 continue; a message to the thread also starts one. To use another shell, choose it next to
 Start a new shell first. The new shell starts below the output of the one that ended, under a
 "new shell" line. Archiving the thread deletes that
-output. While a program runs, Archive waits until you stop it. Delete ends the program, and its
+output. While a program runs, Archive refuses: stop the program first. Delete ends the program, and its
 confirm says so. Removing the project ends the programs of its terminal threads, and its confirm
 says so too. Settling the thread keeps its shell open. A server restart ends the programs in the
 terminal, and the output stays.
@@ -133,7 +135,7 @@ Shells lists the shells that the server found, and your custom shells. A custom 
 program with arguments, for example `uv` with `run python`. A program name without a folder
 runs from the PATH of the terminal. Settings shows an error under a custom shell whose program the
 server cannot find, and the shell pickers mark it as not found. A shell that cannot start shows its error in the terminal;
-T3 Code never starts another shell in its place. When you remove or rename a custom shell,
+T3 Code starts no other shell in place of one that you chose. When you remove or rename a custom shell,
 Settings names the threads that use it. Such a thread keeps its output: choose another shell
 next to Start a new shell.
 

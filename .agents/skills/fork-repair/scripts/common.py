@@ -63,9 +63,10 @@ def utc_stamp(now: datetime.datetime) -> str:
 
 def log_dir(name: str) -> Path:
     stamp = datetime.datetime.now(datetime.UTC).strftime("%Y%m%d-%H%M%S")
-    folder = Path(tempfile.gettempdir()) / "fork-repair" / f"{name}-{stamp}"
-    folder.mkdir(parents=True, exist_ok=True)
-    return folder
+    parent = Path(tempfile.gettempdir()) / "fork-repair"
+    parent.mkdir(parents=True, exist_ok=True)
+    # Unique, because two runs can start in the same second.
+    return Path(tempfile.mkdtemp(prefix=f"{name}-{stamp}-", dir=parent))
 
 
 def strip_ansi(text: str) -> str:

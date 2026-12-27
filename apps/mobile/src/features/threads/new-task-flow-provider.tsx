@@ -2,8 +2,7 @@ import { ActiveNewTaskContext, ActiveNewTaskEnvironmentContext } from "../../sta
 import { orderPinnedEnvironmentsFirst } from "@t3tools/client-runtime/state/presentation";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { mSource, msg, useMessages } from "gt-react-native";
-import { resolveNewThreadModelSelection } from "@t3tools/client-runtime/fork/accountPicker";
-import { heldDraftModel, startSelection, useKeepFirstAccount } from "./draftAccount";
+import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import { normalizeSelectionOptions, trimMessageText } from "@t3tools/shared/model";
 import { subscribeAppActive } from "../../lib/appState";
 import { useNowMinuteMs } from "../../lib/clock";
@@ -467,21 +466,19 @@ export function NewTaskFlowProvider(
 
   // Antigravity keeps unavailable selections so sign-out or a catalog change
   // cannot switch the user's model.
-  const draftModelSelection = heldDraftModel(
+  const draftModelSelection = resolveSelectableModelSelection(
     selectedEnvironmentServerConfig,
-    selectedProjectDraft,
+    selectedProjectDraft.modelSelection ?? null,
     selectedProject?.id ?? null,
   );
-  const startOf = (selection: ModelSelection | null) =>
-    startSelection(selectedEnvironmentServerConfig, selectedProject?.id, selection);
   const projectDefaultModelSelection = resolveDefaultableModelSelection(
     selectedEnvironmentServerConfig,
-    startOf(projectSettings.settings.defaultModelSelection),
+    projectSettings.settings.defaultModelSelection,
     selectedProject?.id ?? null,
   );
   const stickyModelSelection = resolveDefaultableModelSelection(
     selectedEnvironmentServerConfig,
-    startOf(storedStickyModelSelection),
+    storedStickyModelSelection,
     selectedProject?.id ?? null,
   );
   const modelOptions = buildModelOptions(
@@ -665,13 +662,6 @@ export function NewTaskFlowProvider(
     });
   };
 
-  useKeepFirstAccount(
-    selectedEnvironmentServerConfig,
-    props.active === false ? null : selectedProjectDraftKey,
-    selectedProjectDraft,
-    selectedProject,
-    selectedModel,
-  );
   const openScratch = useAtomCommand(projectEnvironment.openScratch, { reportFailure: false });
   const prepareTriage = usePrepareTriage();
   const [switchingToEnvironmentId, setSwitchingToEnvironmentId] = useState<EnvironmentId | null>(
@@ -737,7 +727,6 @@ export function NewTaskFlowProvider(
     }
     const localSelection = resolveNewTaskLocalWorkspaceSelection({
       branches: availableBranches,
-      projectCwd: selectedProject.workspaceRoot,
     });
     updateComposerDraftSettings(selectedProjectDraftKey, {
       workspaceSelection: {

@@ -59,7 +59,6 @@ import { useTheme } from "../../ui/theme.ts";
 import { alert, dismissKeyboard } from "../../ui/uikit.ts";
 import { changeRequestTermKind } from "../pull-requests/pullRequestPresentation.ts";
 import { Composer } from "../thread/Composer.tsx";
-import { keepFirstAccount } from "../../state/newChatAccount.ts";
 import { useNewChatContext } from "./newChatContext.ts";
 import { ProjectCloneBanner } from "./ProjectCloneBanner.tsx";
 import { useDraftGitMenu } from "./useDraftGitMenu.ts";
@@ -195,10 +194,6 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
       });
     }
   }, [draft.projectId, fallbackProject, screenFocused, openingScratch]);
-
-  useEffect(() => {
-    if (project) keepFirstAccount(context.config, project);
-  }, [context.config, project]);
 
   const projectId = project?.id;
   const draftKey = `${environmentId}:${draft.threadId}`;

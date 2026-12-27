@@ -86,9 +86,7 @@ import {
   optionDescriptors,
   withOption,
 } from "./modelOptions.ts";
-import { onePhoneListPerGroup } from "@t3tools/client-runtime/fork/accountPicker";
 import { ProviderIcon } from "./ProviderIcon.tsx";
-import { useAccountMenu } from "./useAccountMenu.ts";
 
 type ThreadRef = { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
 export type DraftModelPickerTarget = {
@@ -148,7 +146,6 @@ export function useThreadPicks(ref: ThreadRef | null) {
           defaultNewThreadModel(config, project, null),
         )
       : null) ??
-    (draftProjectId ? draft?.firstModel : null) ??
     (draftProjectId ? defaultNewThreadModel(config, project, lastModel) : null);
   const options = buildModelOptions(config, selection, projectId);
   const current = findModelOption(config, options, selection);
@@ -235,7 +232,6 @@ type OptionsState = {
   readonly runtimeModes: ReadonlyArray<{ readonly mode: RuntimeMode; readonly label: string }>;
   readonly currentModelLabel: string | null;
   readonly showModelSubtitle: boolean;
-  readonly accounts: Parameters<typeof useAccountMenu>[0];
 };
 
 const ActionsContext = createContext<React.RefObject<PickerActions> | null>(null);
@@ -456,8 +452,6 @@ function OptionMenuRow(props: {
     readonly id: string;
     readonly title: string;
     readonly on: boolean;
-    readonly subtitle?: string;
-    readonly disabled?: boolean;
   }>;
   readonly onSelect: (id: string) => void;
 }) {
@@ -545,7 +539,6 @@ function OptionsCardView(props: { readonly state: OptionsState; readonly bottomI
   const m = useMessages();
   const actions = useContext(ActionsContext);
   const { state } = props;
-  const account = useAccountMenu(state.accounts, ({ key }) => actions?.current.selectModel(key));
 
   const hairline = themeColorWithAlpha(theme.foreground, theme.appearance === "dark" ? 0.1 : 0.08);
   const runtimeLabel = RUNTIME_MODE_CHOICES.find(
@@ -590,7 +583,6 @@ function OptionsCardView(props: { readonly state: OptionsState; readonly bottomI
       });
     }
   }
-  if (account) rows.push({ key: "account", node: <OptionMenuRow {...account} /> });
   rows.push({
     key: "runtime",
     node: (
@@ -702,7 +694,7 @@ function ModelPickerContent() {
     ? findModelOption(draftConfig, draftOptions, draftTarget.selection)
     : null;
   const config = draftTarget ? draftConfig : threadPicks.config;
-  const allOptions = draftTarget ? draftOptions : threadPicks.options;
+  const options = draftTarget ? draftOptions : threadPicks.options;
   const selection = draftTarget ? draftTarget.selection : threadPicks.selection;
   const current = draftTarget ? draftCurrent : threadPicks.current;
   const runtimeMode = draftTarget ? draftTarget.runtimeMode : threadPicks.runtimeMode;
@@ -715,10 +707,7 @@ function ModelPickerContent() {
       (favorite) => `${favorite.provider}:${resolveModelFavoriteSlug(providers, favorite)}`,
     ),
   );
-  const allGroups = groupByProvider(allOptions);
-  const place = { ...(draftTarget ?? threadPicks), settings: config?.settings, providers };
-  const groups = onePhoneListPerGroup(place, allGroups, selection?.instanceId);
-  const options = groups.flatMap(({ models }) => models);
+  const groups = groupByProvider(options);
   const validRailChoice =
     railChoice !== null &&
     (railChoice === "favorites" || groups.some((group) => group.providerKey === railChoice))
@@ -797,7 +786,7 @@ function ModelPickerContent() {
     actionsRef.current = {
       selectRail: (id) => appAtomRegistry.set(railAtom, id),
       selectModel: (key) => {
-        const option = allOptions.find((candidate) => candidate.key === key);
+        const option = options.find((candidate) => candidate.key === key);
         if (!option || target === null) return;
         if (key !== current?.key) {
           applySelection(isDraftTarget(target) ? option.selection : restoreOptions(option));
@@ -910,7 +899,6 @@ function ModelPickerContent() {
     runtimeModes,
     currentModelLabel: current?.shortName ?? selection?.model ?? null,
     showModelSubtitle: !currentInVisibleRail,
-    accounts: { ...place, selection, lists: allGroups },
   };
 
   const railItems = [

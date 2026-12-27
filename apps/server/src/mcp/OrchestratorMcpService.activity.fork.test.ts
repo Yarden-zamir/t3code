@@ -12,6 +12,7 @@ import { expect, it } from "vite-plus/test";
 
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerConfig from "../config.ts";
@@ -46,7 +47,7 @@ it("scheduleTask from a client without a thread uses the project model from proj
     Layer.provide(
       Layer.mergeAll(
         Layer.mock(ThreadManagementService.ThreadManagementService)({}),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
         Layer.mock(ProjectService.ProjectService)({
           // The aggregate field is empty, as on a server that folded project settings.
           getById: () =>
@@ -61,6 +62,7 @@ it("scheduleTask from a client without a thread uses the project model from proj
         } satisfies Partial<ScheduledTaskService.ScheduledTaskService["Service"]>),
         Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+        SqlitePersistence.layerMemory.pipe(Layer.provide(NodeServices.layer)),
         ServerSettings.layerTest({
           projectSettingsOverrides: { [projectId]: { defaultModelSelection: selection } },
         }),

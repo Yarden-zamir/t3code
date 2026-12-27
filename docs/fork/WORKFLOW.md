@@ -18,4 +18,4 @@ For integrated checks, use [test-t3-app](../../.agents/skills/test-t3-app/SKILL.
 
 ## Live systems
 
-The coordinator owns authorized live operations. Use kitshn for remote machines. Protect credentials, personal data and unrelated work. Never write to live T3 userdata. Before a destructive action, identify ownership, what survives and how to recover. Follow the [fork release procedure](operations.md). Automation deploys the VPS.
+The coordinator owns authorized live operations. Use kitshn for remote machines. Protect credentials, personal data and unrelated work. Never write to live T3 userdata. Before a destructive action, identify ownership, what survives and how to recover. Follow the [fork release procedure](operations.md). Do not deploy a server by hand unless the owner asks.

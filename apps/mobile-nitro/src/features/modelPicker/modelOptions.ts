@@ -1,6 +1,5 @@
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
-import { isAccountMissing } from "@t3tools/shared/forkAccounts";
 import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
 import type { ModelCapabilities, ProviderOptionSelection } from "@t3tools/contracts/model";
@@ -249,7 +248,6 @@ export function isModelSelectionUnavailable(
   ) {
     return true;
   }
-  if (isAccountMissing(config, selection.instanceId)) return true;
   return (
     driver === "antigravity" &&
     (!provider ||

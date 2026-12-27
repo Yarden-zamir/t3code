@@ -1,4 +1,3 @@
-import { accountRow } from "@t3tools/client-runtime/fork/accounts";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { useMessages } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
@@ -6,6 +5,7 @@ import { ChevronRightIcon } from "lucide-react";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { type GroupPickerProps, useGroupPlace } from "../../lib/accountGroups";
+import { accountRow } from "../../lib/accountRow";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import {
   Menu,

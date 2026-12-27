@@ -174,16 +174,6 @@ export function accountStateIn(
     : accountState(provider, now, model);
 }
 
-/** Whether a grouped account has no program to run, so that a send says so before it leaves. */
-export const isAccountMissing = (
-  { settings, providers }: Omit<GroupPlace, "projectId">,
-  id: ProviderInstanceId,
-): boolean =>
-  accountGroupOf(settings, id) !== undefined &&
-  providers.some(
-    (entry) => entry.instanceId === id && accountState(entry, 0).kind.startsWith("not-"),
-  );
-
 /**
  * Where a thread of a group starts: its first account that is on in the project, installed and
  * signed in for certain. Else the first that may be signed in, else `instanceId`. Only for a pick

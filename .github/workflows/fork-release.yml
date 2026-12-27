@@ -11,7 +11,7 @@ name: Fork Release
 
 on:
   # Every push to main, so that servers get each change from a release. A push
-  # that changes only docs, markdown or the portal builds no release. The next
+  # that changes only docs or markdown builds no release. The next
   # release lists its commits, because the notes start at the previous tag.
   push:
     branches: [main]
@@ -480,8 +480,8 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  # Starts a repair agent on a T3 server through a scheduled-task webhook.
-  # Off until the T3_AGENT_WEBHOOK_URL secret is set.
+  # Posts the failure to a scheduled-task webhook. The task is off today, so this job fails and
+  # calls nobody. See docs/fork/operations.md "Failure webhook".
   notify_agent:
     name: Notify repair agent
     needs: [prepare, desktop, linux, checksums]

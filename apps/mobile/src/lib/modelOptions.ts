@@ -20,7 +20,6 @@ import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients"
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import { resolveUnstartedThreadModelSelection } from "@t3tools/client-runtime/state/unstarted-thread-model";
 import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThreads";
-import { isAccountMissing } from "@t3tools/shared/forkAccounts";
 
 /** The contracts `disallowedProviderMessage` English, as translatable sentences. */
 function disallowedProviderText(m: M, organization: string | undefined, label: string): string {
@@ -199,7 +198,7 @@ export function isModelSelectionUnavailable(
   }
   const driver =
     provider?.driver ?? config.settings?.providerInstances[selection.instanceId]?.driver;
-  if (isDriverDisallowed(config, driver) || isAccountMissing(config, selection.instanceId)) {
+  if (isDriverDisallowed(config, driver)) {
     return true;
   }
   return (
@@ -237,16 +236,16 @@ export function describeUnavailableModelSelection(
       ),
     };
   }
-  // Fork: a group can name an account of any provider.
-  const name = (driver !== "antigravity" && provider?.displayName) || "Antigravity";
   return isDisabledForProject(config, provider, selection.instanceId, projectId)
     ? {
         title: m(msg("Model turned off for this project")),
         detail: m(msg("Turn it back on from web or desktop, or choose another model.")),
       }
     : {
-        title: m(msg`${{ provider: name }} model unavailable`),
-        detail: m(msg`Set up ${{ provider: name }} on web or desktop, or choose another model.`),
+        title: m(msg`${{ provider: "Antigravity" }} model unavailable`),
+        detail: m(
+          msg`Set up ${{ provider: "Antigravity" }} on web or desktop, or choose another model.`,
+        ),
       };
 }
 

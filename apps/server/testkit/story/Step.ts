@@ -71,7 +71,7 @@ export type Step =
       readonly expected: boolean;
     }
   | { readonly _tag: "ResumeQueuedRuns" }
-  | { readonly _tag: "FailWrites"; readonly failing: boolean }
+  | { readonly _tag: "FailWrites"; readonly failing: boolean | "refused" }
   | { readonly _tag: "Advance"; readonly by: Duration.Input }
   | { readonly _tag: "Do"; readonly label: string; readonly effect: Effect.Effect<void> }
   | {
@@ -182,8 +182,8 @@ export const run = (label: string, effect: Effect.Effect<void>): Step => ({
   label,
   effect,
 });
-/** While `failing`, every event write fails with SQLITE_FULL. */
-export const failWrites = (failing: boolean): Step => ({ _tag: "FailWrites", failing });
+/** While `failing`, every event write fails with SQLITE_FULL, or with a constraint when "refused". */
+export const failWrites = (failing: boolean | "refused"): Step => ({ _tag: "FailWrites", failing });
 
 export const advance = (by: Duration.Input): Step => ({ _tag: "Advance", by });
 

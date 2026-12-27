@@ -37,7 +37,7 @@ See [images and videos](#images-and-videos-in-messages) for previewing and savin
 
 ## Send and go to the next unread thread
 
-On web and desktop, **Send and go to next unread thread** sends the message, then opens the next unread thread in the visible sidebar rows. Press `mod+Alt+Shift+Enter`, click it in the send button's tooltip, or hold the modifiers of its shortcut and click the send button. The send button changes while you hold the modifiers of any send shortcut, and it follows your own keybindings. It is not available on the new thread screen. To jump without sending, bind `thread.nextUnread` in **Settings → Keybindings**.
+On web and desktop, **Send and go to next unread thread** sends the message, then opens the next unread thread in the visible sidebar rows. Press `mod+Alt+Shift+Enter`, click it in the send button's tooltip, or hold the modifiers of its shortcut and click the send button. The send button changes while you hold the modifiers of any send shortcut, and it follows your own keybindings. It is not available on the new thread screen. With an empty composer it sends nothing and only opens the thread. To jump from anywhere, bind `thread.nextUnread` in **Settings → Keybindings**.
 
 ## Send while the agent is working
 
@@ -219,7 +219,7 @@ Queued messages appear at the end of the thread (web/desktop) or above the compo
 - **Remove**: Cancels the queued message.
 - While a thread compacts, **Send now** reads **Skip compaction and send**: it stops the compaction and sends the message.
 
-If you stop the agent or the server restarts, queued messages pause in order. Click **Resume** in an empty composer (or send a new message) to continue. When the provider supports native continuation, **Resume** continues without sending a new prompt.
+If you stop the agent, the server restarts, or you use **Edit from here** on a turn that hit a usage limit, queued messages pause in order. Click **Resume** in an empty composer (or send a new message) to continue. When the provider supports native continuation, **Resume** continues without sending a new prompt.
 
 ## Commands and skills
 

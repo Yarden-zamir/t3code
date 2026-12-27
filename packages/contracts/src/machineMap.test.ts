@@ -164,6 +164,7 @@ const SHARED_ONLY_SETTINGS: Readonly<Record<SettingScope, ReadonlyArray<string>>
     "favorites",
     "fileLinkOpenTarget",
     "focusLevelHighlight",
+    "foldBackgroundUpdates",
     "followUpBehavior",
     "fontFamilyCode",
     "fontFamilyComposer",

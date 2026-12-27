@@ -367,6 +367,7 @@ export function ForkNewTerminalThreadSheet({ route }: StaticScreenProps<NewTermi
       {setupCardProps !== null ? (
         <WorktreeSetupCard
           {...setupCardProps}
+          environmentId={environmentId}
           // The sheet has no Working row to carry a setup chip.
           chipCarried={false}
           detailsOpen={setupDetailsOpen}
@@ -374,7 +375,11 @@ export function ForkNewTerminalThreadSheet({ route }: StaticScreenProps<NewTermi
         />
       ) : null}
       {setupCardProps !== null && setupDetailsOpen ? (
-        <WorktreeSetupDetails {...setupCardProps} onClose={() => setSetupDetailsOpen(false)} />
+        <WorktreeSetupDetails
+          {...setupCardProps}
+          environmentId={environmentId}
+          onClose={() => setSetupDetailsOpen(false)}
+        />
       ) : null}
       {failure !== null && setupCard === null ? (
         <Text className="px-2 text-sm text-danger">{failure}</Text>

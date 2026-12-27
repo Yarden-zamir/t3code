@@ -48,7 +48,7 @@ const submit =
     )
       return false;
     if (event.repeat) return;
-    if (composerRef.current?.submitCommand(command) !== true) return false;
+    if (composerRef.current?.submitCommand(command, event) !== true) return false;
   };
 
 /** Chords that open or step the composer's controls and its branch toolbar. Held keys do not repeat them. */

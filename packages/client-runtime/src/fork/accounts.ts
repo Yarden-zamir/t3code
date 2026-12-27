@@ -23,9 +23,10 @@ import type { ServerSettings } from "@t3tools/contracts/settings";
 import {
   type AccountState,
   accountState,
-  startSelection,
+  hasRoom,
   ungroupedAccounts,
 } from "@t3tools/shared/forkAccounts";
+import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import * as Effect from "effect/Effect";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
@@ -36,7 +37,6 @@ import {
   createEnvironmentRpcCommand,
   createEnvironmentRpcQueryAtomFamily,
 } from "../state/runtime.ts";
-import { resolveNewThreadModelSelection } from "./accountPicker.ts";
 import { ACCOUNTS_COPY as COPY } from "./accountsCopy.ts";
 
 type Text = string | Msg;
@@ -61,17 +61,16 @@ type Start = Pick<ModelSelection, "instanceId" | "model">;
  * default model on the machine. A project can have a default of its own.
  */
 export const newThreadStart = (input: {
-  readonly settings: ServerSettings;
+  readonly settings: AccountSettings;
   readonly providers: ReadonlyArray<ServerProvider>;
   readonly lastUsed: Start | null;
   readonly now: number;
 }): Start | null =>
   input.settings.defaultModelSelection == null
-    ? startSelection(input, null, input.lastUsed)
+    ? input.lastUsed
     : resolveNewThreadModelSelection({
         defaultSelection: input.settings.defaultModelSelection,
         fallbackSelection: input.settings.fallbackModelSelection ?? null,
-        settings: input.settings,
         providers: input.providers,
         now: input.now,
       }).selection;
@@ -213,8 +212,10 @@ export function accountsView(input: {
   readonly timeOf: (iso: string) => string;
   /** The system of the machine. Windows shares no folders. */
   readonly os: ExecutionEnvironmentPlatformOs;
+  /** For a client where a group starts on one account: the hint of that one while it is full. */
+  readonly fullStartHint?: Text;
 }): AccountsView {
-  const { settings, providers, sharing, start, now, timeOf, os } = input;
+  const { settings, providers, sharing, start, now, timeOf, os, fullStartHint } = input;
   const switching = settings.instanceRollover.enabled;
   const stored = instanceRolloverGroups(settings);
   const providerOf = (instanceId: ProviderInstanceId) =>
@@ -241,6 +242,18 @@ export function accountsView(input: {
     const provider = providerOf(instanceId);
     const state = stateOf(instanceId);
     const position = members.indexOf(instanceId);
+    // Where the threads of a full account go, by the rule and in the order of the switch.
+    const takesOver =
+      switching &&
+      fullStartHint === undefined &&
+      start !== null &&
+      members.includes(start.instanceId) &&
+      stateOf(start.instanceId).kind === "full"
+        ? members.find(
+            (member) =>
+              member !== start.instanceId && hasRoom(providerOf(member), start.model, now),
+          )
+        : undefined;
     const problem =
       state.kind === "ready"
         ? sharingProblem(sharing.find((entry) => entry.instanceId === instanceId))
@@ -250,15 +263,22 @@ export function accountsView(input: {
       switch (state.kind) {
         case "ready":
           if (starts) return msg("New threads start here now");
+          if (takesOver === instanceId && start !== null)
+            return msg`Takes new threads while ${{ account: nameOf(start.instanceId, driver) }} is full`;
           if (problem !== undefined) return problem.hint;
           return switching && members.length > 1
             ? msg("Takes over when another account is full")
             : msg("Used when you choose it for a thread");
         case "full":
-          // With the switch on, such a thread goes on with the next account.
-          if (starts && switching && members.length > 1) return msg("New threads start here");
-          if (starts) return msg("New threads start here and wait");
-          return LIMIT_HINTS[state.windowId] ?? msg("Its limit is used up");
+          if (starts && switching && members.length > 1 && fullStartHint !== undefined)
+            return fullStartHint;
+          if (starts && takesOver === undefined) return msg("New threads start here and wait");
+          return (
+            LIMIT_HINTS[state.windowId] ??
+            (starts
+              ? msg`Its limit for ${{ model: start.model }} is used up`
+              : msg("Its limit is used up"))
+          );
         case "signed-out":
           return starts
             ? msg("New threads start here, so sign in first")
@@ -418,5 +438,4 @@ export {
   createAccountLooker,
   NO_LOOK,
 } from "./accountLooker.ts";
-export { accountMenu, accountRow } from "./accountRow.ts";
 export { resetTimeText } from "./instanceRolloverNotice.ts";

@@ -118,7 +118,6 @@ import {
   startNewChat,
   updateNewChat,
 } from "./newChat.ts";
-import { newChatAccountCases } from "./newChat.cases.ts";
 import { appAtomRegistry } from "./registry.ts";
 import { addPullRequestContext } from "./reviewComments.ts";
 
@@ -304,11 +303,3 @@ it("starts a new chat on the model and options the last one was sent with", asyn
   expect(enqueueNewChat.mock.calls[0]?.[0].modelSelection).toEqual(lastUsed);
   expect(enqueueNewChat.mock.calls[1]?.[0].modelSelection).toEqual(lastUsed);
 });
-
-newChatAccountCases(
-  (config) => (saved.config = config),
-  async (threadId) => {
-    await send({ threadId });
-    return enqueueNewChat.mock.lastCall![0].modelSelection!;
-  },
-);

@@ -9,6 +9,7 @@ import * as Path from "effect/Path";
 import * as TestClock from "effect/testing/TestClock";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import * as IdentityConfig from "../fork/repositoryIdentityConfig.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as RepositoryIdentityResolver from "./RepositoryIdentityResolver.ts";
 
@@ -260,18 +261,18 @@ it.layer(NodeServices.layer)("RepositoryIdentityResolverLive", (it) => {
               });
             }),
         }),
+        Effect.provideService(IdentityConfig.ExpireInTurns, false),
       );
       const repositories = [localDir, worktreeConfigDir, globalDir, includedDir];
       const sweep = Effect.forEach(repositories, (dir) => resolver.resolve(dir));
 
       expect(yield* sweep).toEqual([null, null, null, null]);
 
-      // The stamp cannot cover an included file, so that repository alone asks Git again, with
-      // the same two processes as before.
+      // Fork: the stamp also covers the one included file, so no repository asks Git again.
       runs.length = 0;
       yield* TestClock.adjust("2 minutes");
       expect(yield* sweep).toEqual([null, null, null, null]);
-      expect(runs.map((args) => args[2])).toEqual(["remote", "config"]);
+      expect(runs).toEqual([]);
 
       yield* git(localDir, ["remote", "add", "origin", "git@github.com:T3Tools/local.git"]);
       yield* git(worktreeConfigDir, [

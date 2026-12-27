@@ -1,0 +1,174 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { resolveComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { msg } from "gt-react";
+import * as Option from "effect/Option";
+
+import { planAdvanceToNextThread } from "../../advanceToNextThread";
+import {
+  type ComposerSubmissionIntent,
+  composerSubmissionIntentForCommand,
+} from "../../composer-logic";
+import {
+  composerDraftHasUserContent,
+  queuedRunEditDraftId,
+  useComposerDraftStore,
+} from "../../composerDraftStore";
+import type { MessageResolver } from "../../i18n/messages";
+import type { ShortcutMatchContext } from "../../keybindings";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { runKeybindingCommand } from "../../shortcuts/commandRunner";
+import { readThreadShell } from "../../state/entities";
+import { readEnvironmentScope } from "../../state/session";
+import {
+  childThreadApprovalsAtom,
+  environmentThreadDetails,
+  environmentThreadShells,
+} from "../../state/threads";
+import { toastManager } from "../ui/toast";
+import type { ChatComposerProps } from "./ChatComposer";
+
+export function openNextUnreadThread(m: MessageResolver): void {
+  // The sidebar runs it; without a sidebar no thread is in view.
+  if (runKeybindingCommand("thread.nextUnread")) return;
+  toastManager.add({ type: "info", title: m(msg("No unread threads in view")) });
+}
+
+/**
+ * Whether the thread is loaded and nothing in it waits for the user. Read from the stores, because
+ * the composer renders a loaded draft, request or reopened edit some time after they hold it.
+ */
+function threadIsKnownEmpty(threadRef: ScopedThreadRef): boolean {
+  const { data, status } = appAtomRegistry.get(environmentThreadDetails.stateAtom(threadRef));
+  if (Option.isNone(data)) return status === "deleted";
+  const requests = appAtomRegistry.get(environmentThreadDetails.pendingRequestsAtom(threadRef));
+  if (requests !== null && requests.approvals.length + requests.userInputs.length > 0) return false;
+  // Details can predate a request that the thread list already shows; a reopened thread is `live`
+  // before its new subscription catches up. The shell's flags also count a sign-in in a background
+  // command, which has nothing to answer here, so this reads the request itself.
+  const listed = readThreadShell(threadRef)?.source.pendingRuntimeRequest?.kind;
+  if (listed && listed !== "auth_refresh" && listed !== "dynamic_tool_call") return false;
+  const drafts = useComposerDraftStore.getState();
+  if (composerDraftHasUserContent(drafts.getComposerDraft(threadRef))) return false;
+  // As in `useQueuedRunEdit`: only an edit whose message is loaded reopens.
+  const { messages, runs } = data.value;
+  return !runs.some(
+    (run) =>
+      composerDraftHasUserContent(
+        drafts.getComposerDraft(queuedRunEditDraftId(threadRef, run.id)),
+      ) && messages.some((message) => message.id === run.userMessageId),
+  );
+}
+
+/**
+ * Whether the thread list shows a request that the subagent's details are about to bring. Retained
+ * details of a reopened thread are `live` before they catch up, so this looks for the request.
+ */
+function childRequestIsLoading(childRef: ScopedThreadRef): boolean {
+  const listed = readThreadShell(childRef)?.source.pendingRuntimeRequest;
+  const { data, error, status } = appAtomRegistry.get(environmentThreadDetails.stateAtom(childRef));
+  if (!listed || Option.isSome(error) || status === "deleted") return false;
+  return Option.isNone(data) || !data.value.runtimeRequests.some(({ id }) => id === listed.id);
+}
+
+/** Whether `ChildThreadApprovals` shows an approval to answer above the composer, or is about to. */
+function childApprovalHolds(threadRef: ScopedThreadRef): boolean {
+  const canAnswer = ({ environmentId }: { readonly environmentId: EnvironmentId }) =>
+    readEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  return (
+    appAtomRegistry
+      .get(childThreadApprovalsAtom(threadRef))
+      .some(
+        ({ approval, thread }) => approval.responseCapability === "live" && canAnswer(thread),
+      ) ||
+    appAtomRegistry
+      .get(environmentThreadShells.childThreadInputsAtom(threadRef))
+      .some(
+        (child) =>
+          child.hasPendingApprovals &&
+          canAnswer(child) &&
+          childRequestIsLoading(scopeThreadRef(child.environmentId, child.id)),
+      )
+  );
+}
+
+/**
+ * Fork: a send that goes on to another thread only goes on when the composer is empty, whatever the
+ * thread is doing. While the thread cannot say yet that it is empty, the key does nothing. False
+ * leaves the submission to the normal send.
+ */
+export function advanceFromEmptyComposer(
+  intent: ComposerSubmissionIntent | undefined,
+  readContext: (eventTarget: null) => ShortcutMatchContext,
+  threadRef: ScopedThreadRef,
+  m: MessageResolver,
+  options: { readonly sendsQueuedMessage?: boolean } | undefined,
+): boolean {
+  if (intent !== "next" && intent !== "nextUnread") return false;
+  const context = readContext(null);
+  if (!context.composerEmpty) return false;
+  if (context.approvalPending || !threadIsKnownEmpty(threadRef)) return true;
+  if (childApprovalHolds(threadRef)) return true;
+  if (intent === "nextUnread") {
+    openNextUnreadThread(m);
+    return true;
+  }
+  // The key is also Send now, which has a message to send.
+  if (
+    options?.sendsQueuedMessage &&
+    appAtomRegistry.get(environmentThreadDetails.queuedCountAtom(threadRef)) > 0
+  )
+    return false;
+  const advance = planAdvanceToNextThread(threadRef);
+  // Without a sidebar there is no list; like after a send, open a new thread in this project.
+  if (advance) advance();
+  else runKeybindingCommand("chat.newLocal");
+  return true;
+}
+
+/** Fork: runs a `composer.send*` command from its key or a click; false when it does not apply now. */
+export function submitComposerCommand(input: {
+  readonly command: KeybindingCommand;
+  readonly isDraftThread: boolean;
+  readonly phase: ChatComposerProps["phase"];
+  readonly canSteer: boolean;
+  readonly followUpBehavior: ChatComposerProps["settings"]["followUpBehavior"];
+  /** The pressed key is also Send now. */
+  readonly sharesSendNow: () => boolean;
+  readonly getShortcutContext: ChatComposerProps["getShortcutContext"];
+  readonly submit: (
+    event: undefined,
+    dispatchMode: ReturnType<typeof resolveComposerDispatchMode>,
+    intent: ComposerSubmissionIntent,
+    options: { readonly fromShortcut: true; readonly sendsQueuedMessage: boolean },
+  ) => unknown;
+}): boolean {
+  const running = input.phase === "running" || input.phase === "connecting";
+  const intent = composerSubmissionIntentForCommand(input.command, {
+    isDraftThread: input.isDraftThread,
+    isRunning: running,
+  });
+  if (intent === null) return false;
+  input.submit(
+    undefined,
+    resolveComposerDispatchMode({
+      running,
+      alternateModifier: intent === "alternate",
+      activeTurnDefault: input.followUpBehavior,
+      canSteer: input.canSteer,
+    }),
+    intent,
+    {
+      fromShortcut: true,
+      // With text the key sends the text.
+      sendsQueuedMessage:
+        intent === "next" &&
+        input.getShortcutContext(null).composerEmpty === true &&
+        input.sharesSendNow(),
+    },
+  );
+  return true;
+}
