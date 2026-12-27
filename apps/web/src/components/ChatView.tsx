@@ -3447,7 +3447,6 @@ export default function ChatView(props: ChatViewProps) {
       draftThreadRoute: routeKind === "draft",
       turnRunning: phase === "running" || phase === "connecting",
       approvalPending: activePendingApproval !== null,
-      dictating: composerRef.current?.isVoiceInputActive() ?? false,
       composerEmpty: composerShortcutEmpty({
         editingQueuedMessage: queuedRunEdit.isEditing,
         pendingQuestion: pendingUserInputs.length > 0,

@@ -4,7 +4,7 @@ import {
   buildThreadRuleOptions,
 } from "@t3tools/client-runtime/fork/threadRules";
 import { sidebarTabRuleOptions } from "@t3tools/client-runtime/state/sidebarTabs";
-import type { UpNextRow, UpNextRules } from "@t3tools/contracts/forkUpNext";
+import type { UpNextRow } from "@t3tools/contracts/forkUpNext";
 import { T, useGT, useMessages } from "gt-react";
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, Trash2Icon } from "lucide-react";
 
@@ -12,52 +12,34 @@ import { ThreadRuleSet } from "../components/filters/ThreadRuleEditor";
 import { Button } from "../components/ui/button";
 import { DraftInput } from "../components/ui/draft-input";
 import { Switch } from "../components/ui/switch";
-import { toastManager } from "../components/ui/toast";
 import { usePrimarySettings } from "../hooks/useSettings";
 import { randomUUID } from "../lib/utils";
-import { useShareServerSettingsToMachineMap } from "../machineMap/shareSettings";
+import { useSharedPrimarySetting } from "../hooks/useSharedPrimarySetting";
 import { useProjects, useQuietThreadShells } from "../state/entities";
-import { usePrimaryEnvironmentId } from "../state/environments";
-import { serverEnvironment } from "../state/server";
-import { useAtomCommand } from "../state/use-atom-command";
-
-/** Saves the rows on the primary environment and shares them, like the sidebar tabs. */
-function useSaveRules() {
-  const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const persist = useAtomCommand(serverEnvironment.updateSettings, "Up next rules update");
-  const share = useShareServerSettingsToMachineMap();
-  const gt = useGT();
-  const failed = gt`Rules not saved`;
-  return async (upNextRules: UpNextRules) => {
-    if (primaryEnvironmentId === null) return;
-    const result = await persist({
-      environmentId: primaryEnvironmentId,
-      input: { patch: { upNextRules } },
-    });
-    if (result._tag === "Success") share(primaryEnvironmentId, ["upNextRules"]);
-    else toastManager.add({ type: "error", title: failed });
-  };
-}
 
 /** Fork: the rows of Up next, in the sidebar panel and in Settings. Each change saves at once. */
 export function UpNextRulesEditor() {
   const gt = useGT();
   const m = useMessages();
-  const rules = usePrimarySettings((settings) => settings.upNextRules);
+  const {
+    saved: rules,
+    canEdit,
+    update,
+  } = useSharedPrimarySetting("upNextRules", gt`Rules not saved`);
   const tabs = usePrimarySettings((settings) => settings.sidebarTabs);
   const threads = useQuietThreadShells();
   const context = buildThreadRuleContext(useProjects(), "");
-  const save = useSaveRules();
   const rows = rules.rows ?? DEFAULT_UP_NEXT_ROWS;
-  const setRows = (next: ReadonlyArray<UpNextRow>) => void save({ ...rules, rows: next });
+  const setRows = (change: (rows: ReadonlyArray<UpNextRow>) => ReadonlyArray<UpNextRow>) =>
+    update((current) => ({ ...current, rows: change(current.rows ?? DEFAULT_UP_NEXT_ROWS) }));
   const setRow = (id: string, change: Partial<UpNextRow>) =>
-    setRows(rows.map((row) => (row.id === id ? { ...row, ...change } : row)));
-  const move = (index: number, by: -1 | 1) => {
-    const next = [...rows];
-    const [row] = next.splice(index, 1);
-    next.splice(index + by, 0, row!);
-    setRows(next);
-  };
+    setRows((current) => current.map((row) => (row.id === id ? { ...row, ...change } : row)));
+  const move = (id: string, by: -1 | 1) =>
+    setRows((current) => {
+      const index = current.findIndex((row) => row.id === id);
+      const next = current.filter((row) => row.id !== id);
+      return index === -1 ? current : next.toSpliced(index + by, 0, current[index]!);
+    });
   const ruleOptions = (field: Parameters<typeof buildThreadRuleOptions>[0]["field"]) =>
     buildThreadRuleOptions({
       field,
@@ -67,7 +49,12 @@ export function UpNextRulesEditor() {
       resolve: m,
     });
   return (
-    <div className="flex w-full flex-col gap-3 text-xs">
+    <div className="flex w-full flex-col gap-3 text-xs" inert={!canEdit}>
+      {canEdit ? null : (
+        <p className="text-warning-foreground">
+          <T>These rows cannot change here. Connect to a server that lets you change settings.</T>
+        </p>
+      )}
       <p className="text-muted-foreground">
         <T>A thread goes to the first row whose rules all match it. The longest wait is first.</T>
       </p>
@@ -96,7 +83,7 @@ export function UpNextRulesEditor() {
                 variant="ghost-muted"
                 disabled={index === 0}
                 aria-label={gt`Move ${{ name }} up`}
-                onClick={() => move(index, -1)}
+                onClick={() => move(row.id, -1)}
               >
                 <ArrowUpIcon />
               </Button>
@@ -105,7 +92,7 @@ export function UpNextRulesEditor() {
                 variant="ghost-muted"
                 disabled={index === rows.length - 1}
                 aria-label={gt`Move ${{ name }} down`}
-                onClick={() => move(index, 1)}
+                onClick={() => move(row.id, 1)}
               >
                 <ArrowDownIcon />
               </Button>
@@ -113,7 +100,7 @@ export function UpNextRulesEditor() {
                 size="icon-micro"
                 variant="ghost-muted"
                 aria-label={gt`Delete ${{ name }}`}
-                onClick={() => setRows(rows.filter(({ id }) => id !== row.id))}
+                onClick={() => setRows((current) => current.filter(({ id }) => id !== row.id))}
               >
                 <Trash2Icon />
               </Button>
@@ -136,7 +123,7 @@ export function UpNextRulesEditor() {
         <ThreadRuleSet
           rules={rules.leaveOut}
           ruleOptions={ruleOptions}
-          onSetRules={(leaveOut) => void save({ ...rules, leaveOut })}
+          onSetRules={(leaveOut) => update((current) => ({ ...current, leaveOut }))}
         />
       </div>
       <div className="flex justify-between">
@@ -144,7 +131,10 @@ export function UpNextRulesEditor() {
           size="xs"
           variant="ghost"
           onClick={() =>
-            setRows([...rows, { id: randomUUID(), name: gt`New row`, on: true, rules: [] }])
+            setRows((current) => [
+              ...current,
+              { id: randomUUID(), name: gt`New row`, on: true, rules: [] },
+            ])
           }
         >
           <PlusIcon />
@@ -154,7 +144,7 @@ export function UpNextRulesEditor() {
           size="xs"
           variant="ghost-muted"
           disabled={rules.rows === null && rules.leaveOut.length === 0}
-          onClick={() => void save({ rows: null, leaveOut: [] })}
+          onClick={() => update(() => ({ rows: null, leaveOut: [] }))}
         >
           <T>Use the default rows</T>
         </Button>

@@ -2053,7 +2053,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     wrap = true,
   ): (() => void) | null => {
     if (readRouteThreadKey(router) !== threadKey) return null;
-    if (ForkSidebar.upNextAfterPark()) return ForkSidebar.upNextAfterPark();
+    if (ForkSidebar.upNextAfterPark()) return ForkSidebar.upNextAfterPark(coParkingKeys);
     const shell = threadByKeyRef.current.get(threadKey);
     const orderedKeys = orderedThreadKeysRef.current;
     const settledKeys = settledThreadKeysRef.current;

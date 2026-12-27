@@ -3,6 +3,7 @@
  * search results keep their order and the upstream array keeps one line per group.
  */
 import { ACCOUNTS_COPY } from "@t3tools/client-runtime/fork/accountsCopy";
+import type { ClientSettings } from "@t3tools/contracts/settings";
 import { msg } from "gt-react";
 import type { SettingsSearchItem, SettingsSearchScope } from "./settingsSearch";
 
@@ -605,3 +606,10 @@ export const FORK_SEARCH_ITEMS: ReadonlyArray<SettingsSearchItem> = [
   ...PREVIEW_ITEMS,
   ...TERMINAL_ITEMS,
 ];
+
+/** The starts of the ids of the rows that render only while their feature is on, comma-separated. */
+export const selectHiddenForkRows = (settings: ClientSettings): string =>
+  [
+    settings.sidebarTabsEnabled ? "-" : "sidebar-tab-single-thread",
+    settings.upNextEnabled ? "-" : "up-next-",
+  ].join(",");

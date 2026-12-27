@@ -23,12 +23,7 @@ import {
 import { getClientSettings } from "../../hooks/useSettings";
 import { runKeybindingCommand } from "../../shortcuts/commandRunner";
 import { UpNextSection } from "../../upNext/UpNextSection";
-import {
-  advanceUpNextAfterSend,
-  goOnFromUpNext,
-  pressUpNext,
-  readUpNext,
-} from "../../upNext/upNextStore";
+import { goOn, readUpNext } from "../../upNext/upNextStore";
 import { SidebarTabBar } from "./SidebarTabBar";
 import type { useSidebarFilters } from "./useSidebarFilters";
 
@@ -145,18 +140,19 @@ export function HeaderFilterRows({
     <>
       <FilterChips view={view} />
       {tabBar.tabs.enabled ? <SidebarTabBar {...tabBar} /> : null}
-      <UpNextSection />
+      <UpNextSection onOpenThread={tabBar.onOpenThread} />
     </>
   );
 }
 
 /** Where settle and snooze go while Up next is on, or null for the order of the sidebar. */
-export const upNextAfterPark = () => (readUpNext() === null ? null : goOnFromUpNext);
+export const upNextAfterPark = (keys: ReadonlySet<string> = new Set()) =>
+  readUpNext() === null ? null : () => goOn({ kind: "parked", keys });
 
 /** "Next unread thread" goes to the next thread of Up next while it is on. */
 export function openUpNextThread(): boolean {
   if (readUpNext() === null) return false;
-  advanceUpNextAfterSend();
+  goOn({ kind: "press" });
   return true;
 }
 
@@ -165,7 +161,7 @@ export function traverseUpNext(direction: "previous" | "next", event: KeyboardEv
   if (readUpNext() === null || getClientSettings().upNextThreadKeys !== "upNext") return false;
   event.preventDefault();
   event.stopPropagation();
-  if (direction === "next") pressUpNext();
+  if (direction === "next") goOn({ kind: "press" });
   else runKeybindingCommand("navigation.back");
   return true;
 }

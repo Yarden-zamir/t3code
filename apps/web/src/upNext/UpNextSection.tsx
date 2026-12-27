@@ -1,5 +1,6 @@
-import type { UpNextEntry } from "@t3tools/client-runtime/fork/upNext";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { isLeftForLater, type UpNextEntry } from "@t3tools/client-runtime/fork/upNext";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { T, useGT, useMessages } from "gt-react";
 import { ChevronRightIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -11,8 +12,8 @@ import { useNowMinute } from "../hooks/useNowMinute";
 import { cn } from "../lib/utils";
 import * as Schema from "effect/Schema";
 import { UpNextRulesEditor } from "./UpNextRulesEditor";
-import { UpNextStatusIcon, upNextReason, upNextWait } from "./upNextParts";
-import { openUpNextEntry, useUpNextStore } from "./upNextStore";
+import { upNextFacts, UpNextStatusIcon, upNextReason, upNextWait } from "./upNextParts";
+import { type UpNextSnapshot, useUpNextStore } from "./upNextStore";
 
 const ROWS = 4;
 
@@ -21,6 +22,8 @@ function EntryRow(props: {
   readonly isNext: boolean;
   readonly kept: boolean;
   readonly left: boolean;
+  readonly names: UpNextSnapshot["names"];
+  readonly onOpen: () => void;
 }) {
   const { entry, isNext, kept, left } = props;
   const gt = useGT();
@@ -33,7 +36,9 @@ function EntryRow(props: {
         ? gt`at the bottom`
         : upNextReason(entry, m);
   const state = left ? gt`left for later` : isNext && kept ? gt`kept next` : null;
-  const facts = [entry.thread.title, placed, wait, state].filter(Boolean).join(" · ");
+  const facts = [entry.thread.title, ...upNextFacts(entry, props.names, m), placed, wait, state]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <li>
       <Tooltip>
@@ -42,7 +47,7 @@ function EntryRow(props: {
             <button
               type="button"
               aria-label={isNext ? gt`Next: ${{ facts }}` : facts}
-              onClick={() => openUpNextEntry(entry.key)}
+              onClick={props.onOpen}
               className={cn(
                 "flex w-full min-w-0 cursor-pointer flex-col rounded-md px-2 py-1 text-left text-xs hover:bg-accent",
                 isNext && "bg-accent/60",
@@ -69,7 +74,9 @@ function EntryRow(props: {
 }
 
 /** Fork: the Up next list under the sidebar tabs. It shows only while the setting is on. */
-export function UpNextSection() {
+export function UpNextSection(props: {
+  readonly onOpenThread: (thread: EnvironmentThreadShell) => void;
+}) {
   const snapshot = useUpNextStore((state) => state.snapshot);
   const left = useUpNextStore((state) => state.left);
   const [open, setOpen] = useLocalStorage("t3code:up-next:open", true, Schema.Boolean);
@@ -78,12 +85,15 @@ export function UpNextSection() {
   // The wait times read the clock.
   useNowMinute();
   if (snapshot === null) return null;
-  const { view, offline } = snapshot;
+  const { view, offline, names } = snapshot;
   const { entries, next } = view;
   const shown = showAll ? entries : entries.slice(0, ROWS);
   const moreCount = entries.length - ROWS;
   const firstElsewhere = shown.findIndex((entry) => entry.elsewhere);
-  const offlineMachines = offline.machines.join(", ");
+  const offlineCount = offline.length;
+  const offlineMachines = [
+    ...new Set(offline.map(({ thread }) => names.get(thread.environmentId))),
+  ].join(", ");
   return (
     <section aria-label={gt`Up next`} className="mb-1 px-2" data-up-next="">
       <div className="flex h-7 items-center gap-1">
@@ -96,9 +106,15 @@ export function UpNextSection() {
           <ChevronRightIcon className={cn("size-3 shrink-0", open && "rotate-90")} />
           <T>Up next</T>
           <span className="tabular-nums opacity-70">{entries.length}</span>
-          {!open && next !== null ? (
-            <span className="min-w-0 flex-1 truncate font-normal">{next.thread.title}</span>
-          ) : null}
+          <span className="min-w-0 flex-1 truncate font-normal">
+            {offlineCount > 0
+              ? gt`${{ offlineCount }} hidden · ${{ offlineMachines }} offline`
+              : entries.length === 0
+                ? gt`No thread wants you.`
+                : open
+                  ? null
+                  : next?.thread.title}
+          </span>
         </button>
         <Popover>
           <PopoverTrigger
@@ -114,14 +130,10 @@ export function UpNextSection() {
           </PopoverPopup>
         </Popover>
       </div>
-      {!open || (entries.length === 0 && offline.count > 0) ? null : entries.length === 0 ? (
-        <p className="px-2 pb-1 text-xs text-muted-foreground">
-          <T>No thread wants you.</T>
-        </p>
-      ) : (
+      {!open || entries.length === 0 ? null : (
         <ul className={cn("flex flex-col", showAll && "max-h-64 overflow-y-auto")}>
           {shown.map((entry, index) => [
-            index === firstElsewhere && index > 0 ? (
+            index === firstElsewhere ? (
               <li key="elsewhere" className="px-2 pt-1 text-2xs text-muted-foreground">
                 <T>Other tabs</T>
               </li>
@@ -131,7 +143,9 @@ export function UpNextSection() {
               entry={entry}
               isNext={entry === next}
               kept={view.kept}
-              left={left.has(entry.wait)}
+              left={isLeftForLater(entry, left)}
+              names={names}
+              onOpen={() => props.onOpenThread(entry.thread as EnvironmentThreadShell)}
             />,
           ])}
         </ul>
@@ -140,13 +154,6 @@ export function UpNextSection() {
         <Button size="xs" variant="ghost-muted" onClick={() => setShowAll(!showAll)}>
           {showAll ? <T>Show fewer</T> : gt`${{ moreCount }} more`}
         </Button>
-      ) : null}
-      {open && offline.count > 0 ? (
-        <p className="px-2 pb-1 text-xs text-muted-foreground">
-          <T>
-            <Var>{offline.count}</Var> hidden · <Var>{offlineMachines}</Var> offline
-          </T>
-        </p>
       ) : null}
     </section>
   );

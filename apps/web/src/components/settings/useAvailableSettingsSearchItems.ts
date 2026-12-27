@@ -13,15 +13,13 @@ import { useEnvironmentQuery } from "~/state/query";
 import { useEnvironmentScope } from "~/state/session";
 import { isWslSettingsRowVisible } from "./ConnectionsSettings.logic";
 import { isProviderSettingsEnvironmentAvailable } from "@t3tools/client-runtime/provider-instance-settings";
-import type { ClientSettings } from "@t3tools/contracts/settings";
+import { selectHiddenForkRows } from "./forkSettingsSearch";
 import {
   filterAvailableSettingsSearchItems,
   getThreadAutoSettlementSearchAvailability,
 } from "./settingsSearch";
 import { useClientSettings } from "~/hooks/useSettings";
 import { hasToolOutputRetentionEnvironment } from "./forkHistoryRetention";
-
-const selectSidebarTabsEnabled = (settings: ClientSettings) => settings.sidebarTabsEnabled;
 
 /** Any environment whose server enables secret providers; gates the Secrets page, nav and search. */
 export function useHasSecretProvidersEnvironment() {
@@ -94,7 +92,7 @@ export function useAvailableSettingsSearchItems() {
   const cloudPublicConfig = hasCloudPublicConfig() === true;
   const wslSettingsRowVisible =
     isWslSettingsRowVisible({ state: desktopWsl.data, error: desktopWsl.error }) === true;
-  const sidebarTabsEnabled = useClientSettings(selectSidebarTabsEnabled) === true;
+  const hiddenForkRows = useClientSettings(selectHiddenForkRows);
 
   const items = filterAvailableSettingsSearchItems({
     localEnvironmentDisabled,
@@ -115,8 +113,7 @@ export function useAvailableSettingsSearchItems() {
     hasPrimaryEnvironment: primaryEnvironmentId !== null,
     hasSecretProvidersEnvironment,
   });
-  // Fork: the "Single-thread tabs" row renders only while sidebar tabs are on.
-  return sidebarTabsEnabled
-    ? items
-    : items.filter((item) => item.id !== "sidebar-tab-single-thread");
+  return items.filter(
+    ({ id }) => !hiddenForkRows.split(",").some((prefix) => id.startsWith(prefix)),
+  );
 }

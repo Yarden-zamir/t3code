@@ -1,52 +1,90 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { threadRuleStatus } from "@t3tools/client-runtime/fork/threadRules";
+import type { UpNextThread } from "@t3tools/client-runtime/fork/upNext";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { ArrowRightIcon, ChevronDownIcon, ClockIcon } from "lucide-react";
+import { useState } from "react";
 
 import { Button } from "../components/ui/button";
 import { Group } from "../components/ui/group";
-import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../components/ui/menu";
+import {
+  Menu,
+  MenuItem,
+  MenuItemDetail,
+  MenuPopup,
+  MenuSeparator,
+  MenuTrigger,
+} from "../components/ui/menu";
 import { Kbd } from "../components/ui/kbd";
 import { toastManager } from "../components/ui/toast";
+import { requestCustomSnooze } from "../components/customSnoozeDialogStore";
+import { isTrailingDoubleClick } from "../components/Sidebar.logic";
 import { pickSnoozePreset, resolveSnoozePresets } from "../components/Sidebar.snooze";
 import { useClientSettings } from "../hooks/useSettings";
 import { useThreadActions } from "../hooks/useThreadActions";
+import { snoozeAndAdvance } from "../settleAndAdvance";
 import { UpNextStatusIcon, useNextKeyLabel } from "./upNextParts";
 import {
   currentUpNextStop,
-  goOnFromUpNext,
-  leaveForLater,
-  openUpNextEntry,
+  goOn,
   type UpNextOpenThread,
   type UpNextSnapshot,
   useUpNextStore,
 } from "./upNextStore";
 
+/** The snooze times of T3. They are fixed while the menu is open, so a pick means what it showed. */
+function SnoozeItems({ thread }: { readonly thread: UpNextThread }) {
+  const m = useMessages();
+  const { snoozeThread } = useThreadActions();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const { environmentId } = thread;
+  const [presets] = useState(() =>
+    resolveSnoozePresets(new Date(), timestampFormat, environmentId, m),
+  );
+  const snooze = async (choice: { readonly snoozedUntil: string } | null | undefined) => {
+    const ref = scopeThreadRef(environmentId, thread.id);
+    // The sidebar snoozes and goes on, unless the user opened another thread meanwhile.
+    if (!choice || snoozeAndAdvance(ref, choice)) return;
+    const result = await snoozeThread(ref, choice.snoozedUntil);
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      toastManager.add({ type: "error", title: m(msg("Could not snooze thread")) });
+    }
+  };
+  return (
+    <>
+      {presets.map((preset) => (
+        <MenuItem
+          key={preset.id}
+          onClick={() =>
+            void snooze(pickSnoozePreset(presets, preset.id, timestampFormat, environmentId, m))
+          }
+        >
+          {preset.label}
+          <MenuItemDetail>{preset.whenLabel}</MenuItemDetail>
+        </MenuItem>
+      ))}
+      <MenuItem onClick={async () => void snooze(await requestCustomSnooze())}>
+        <T>Custom…</T>
+      </MenuItem>
+    </>
+  );
+}
+
 /** "Later": the bottom of the list with a click, or a snooze time from the arrow. */
 function LaterButton({ open }: { readonly open: UpNextOpenThread }) {
   const gt = useGT();
-  const m = useMessages();
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const { snoozeThread } = useThreadActions();
-  const { thread } = open;
+  const later = () => goOn({ kind: "later", key: open.key });
   // T3 cannot snooze an approval, so there is no time to pick.
-  const canSnooze = threadRuleStatus(thread) !== "approval";
-  const presets = () => resolveSnoozePresets(new Date(), timestampFormat, thread.environmentId, m);
-  const snooze = async (id: string) => {
-    const preset = pickSnoozePreset(presets(), id, timestampFormat, thread.environmentId, m);
-    if (!preset) return;
-    const result = await snoozeThread(
-      scopeThreadRef(thread.environmentId, thread.id),
-      preset.snoozedUntil,
-    );
-    if (result._tag === "Success") return goOnFromUpNext();
-    if (isAtomCommandInterrupted(result)) return;
-    toastManager.add({ type: "error", title: m(msg("Could not snooze thread")) });
-  };
+  const canSnooze = threadRuleStatus(open.thread) !== "approval";
   return (
     <Group>
-      <Button size="xs" variant="outline" onClick={leaveForLater}>
+      <Button
+        size="xs"
+        variant="outline"
+        // The next thread can be under the pointer for the second click of a double click.
+        onClick={(event) => isTrailingDoubleClick(event.detail) || later()}
+      >
         <ClockIcon />
         <T>Later</T>
       </Button>
@@ -59,15 +97,11 @@ function LaterButton({ open }: { readonly open: UpNextOpenThread }) {
             <ChevronDownIcon />
           </MenuTrigger>
           <MenuPopup align="start" side="top">
-            <MenuItem onClick={leaveForLater}>
+            <MenuItem onClick={later}>
               <T>Bottom of the list</T>
             </MenuItem>
             <MenuSeparator />
-            {presets().map((preset) => (
-              <MenuItem key={preset.id} onClick={() => void snooze(preset.id)}>
-                {preset.label}
-              </MenuItem>
-            ))}
+            <SnoozeItems thread={open.thread} />
           </MenuPopup>
         </Menu>
       ) : null}
@@ -83,6 +117,7 @@ function StopText({ snapshot }: { readonly snapshot: UpNextSnapshot }) {
   const leftCount = view.leftCount;
   const key = nextKey ?? gt`The next key`;
   if (stop === null) {
+    if (snapshot.open?.asks) return gt`This thread waits for you`;
     if (leftCount > 0) return gt`End of the list · ${{ leftCount }} left for later`;
     return workingCount > 0 ? gt`Caught up · ${{ workingCount }} working` : gt`Caught up`;
   }
@@ -136,7 +171,7 @@ export function UpNextLine() {
               variant="ghost-muted"
               className="min-w-0 shrink"
               aria-label={gt`Next: ${{ title: next.thread.title }}`}
-              onClick={() => openUpNextEntry(next.key)}
+              onClick={() => goOn({ kind: "press" })}
             >
               <UpNextStatusIcon entry={next} />
               <span className="min-w-0 truncate">{next.thread.title}</span>

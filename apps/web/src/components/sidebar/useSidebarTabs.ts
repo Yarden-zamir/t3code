@@ -15,10 +15,6 @@ import {
   buildThreadRuleOptions,
   type ThreadRuleContext,
 } from "@t3tools/client-runtime/fork/threadRules";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
 import { useMessages } from "gt-react";
 import { useEffect, useRef, useState } from "react";
@@ -29,19 +25,15 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import {
   useClientSettings,
   useClientSettingsHydrated,
-  usePrimarySettings,
   usePrimarySettingsAvailable,
 } from "../../hooks/useSettings";
-import { useShareServerSettingsToMachineMap } from "../../machineMap/shareSettings";
-import { usePrimaryEnvironmentId } from "../../state/environments";
-import { primaryServerConfigAtom, serverEnvironment } from "../../state/server";
-import { useAtomCommand } from "../../state/use-atom-command";
+import { useSharedPrimarySetting } from "../../hooks/useSharedPrimarySetting";
+import { primaryServerConfigAtom } from "../../state/server";
 import { useThreadSelectionStore } from "../../threadSelectionStore";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { SidebarThreadSummary } from "../../types";
 import { useUiStateStore } from "../../uiStateStore";
 import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
-import { toastManager } from "../ui/toast";
 import { filterSidebarThreads, type SidebarFilter } from "../filters/sidebarFilters.logic";
 import { readHeldThread, useSidebarTabStore, writeHeldThread } from "./sidebarTabStore";
 import {
@@ -190,7 +182,10 @@ export function useSidebarTabs(input: {
   // The hosted app has no primary server to hold the tabs, so it shows none.
   const primaryAvailable = usePrimarySettingsAvailable();
   const enabled = enabledOnDevice && primaryAvailable;
-  const savedSettings = usePrimarySettings((s) => s.sidebarTabs);
+  const { saved: savedSettings, update: updateSetting } = useSharedPrimarySetting(
+    "sidebarTabs",
+    "Tabs not saved",
+  );
   // Until the primary config arrives, the tabs read as empty, and every thread is in no tab.
   const ready = useAtomValue(primaryServerConfigAtom) !== null;
   const singleThreadOpens = useClientSettings((s) => s.sidebarTabSingleThreadOpens);
@@ -345,47 +340,8 @@ export function useSidebarTabs(input: {
     threads,
   ]);
 
-  const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const persist = useAtomCommand(serverEnvironment.updateSettings, {
-    label: "sidebar tabs update",
-    reportFailure: false,
-  });
-  const shareToMachineMap = useShareServerSettingsToMachineMap();
-  // Each write replaces the tabs whole. Two quick edits chain through this ref, so the second
-  // does not undo the first before the server echoes it. Edits from two devices at the same
-  // moment still keep only the last one; revisit with per-tab commands if that bites.
-  const latestSettingsRef = useRef(savedSettings);
-  const savedSettingsRef = useRef(savedSettings);
-  useEffect(() => {
-    latestSettingsRef.current = savedSettings;
-    savedSettingsRef.current = savedSettings;
-  }, [savedSettings]);
-  const update = (change: (current: SidebarTabs) => SidebarTabs) => {
-    if (primaryEnvironmentId === null || !ready) return;
-    const current = latestSettingsRef.current;
-    const next = pruneSidebarTabAssignments(change(current));
-    if (JSON.stringify(next) === JSON.stringify(current)) return;
-    latestSettingsRef.current = next;
-    void persist({
-      environmentId: primaryEnvironmentId,
-      input: { patch: { sidebarTabs: next } },
-    }).then((result) => {
-      if (result._tag === "Success") {
-        shareToMachineMap(primaryEnvironmentId, ["sidebarTabs"]);
-        return;
-      }
-      // The next edit starts from the saved tabs, not from the edit that failed. An edit made
-      // on top of it in the meantime stays: its own save reports its own result.
-      if (latestSettingsRef.current === next) latestSettingsRef.current = savedSettingsRef.current;
-      if (isAtomCommandInterrupted(result)) return;
-      const error = squashAtomCommandFailure(result);
-      toastManager.add({
-        type: "error",
-        title: "Tabs not saved",
-        description: error instanceof Error ? error.message : "Try reconnecting and saving again.",
-      });
-    });
-  };
+  const update = (change: (current: SidebarTabs) => SidebarTabs) =>
+    updateSetting((current) => pruneSidebarTabAssignments(change(current)));
 
   const threadsForRefs = (threadKeys: readonly string[]) => {
     const keys = new Set(threadKeys);
