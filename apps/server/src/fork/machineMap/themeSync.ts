@@ -96,7 +96,10 @@ export const themeSettingProblem = (key: string, value: unknown): string | null 
   return null;
 };
 
-/** MM-409: writes each changed theme into the folder. Themes not in the value stay. */
+/**
+ * MM-409: writes each changed theme into the folder. Themes not in the value stay. False: a write
+ * failed. A theme that this machine refuses is no failure, or each start would write the others.
+ */
 const writeSharedThemes = Effect.fn(function* (
   themesDir: string,
   value: unknown,
@@ -106,11 +109,13 @@ const writeSharedThemes = Effect.fn(function* (
   const path = yield* Path.Path;
   const decoded = decodeSharedThemes(value);
   if (decoded._tag === "Failure") {
-    return yield* Effect.logWarning("Machine map skipped sharedThemes: it is not an object.");
+    yield* Effect.logWarning("Machine map skipped sharedThemes: it is not an object.");
+    return false;
   }
   const currentThemes = decodeSharedThemes(current);
   const before = currentThemes._tag === "Success" ? currentThemes.value : {};
 
+  let written = true;
   for (const [id, theme] of Object.entries(decoded.value)) {
     if (stableStringify(before[id]) === stableStringify(theme)) continue;
     const checked = themeProblem(id, theme);
@@ -141,36 +146,42 @@ const writeSharedThemes = Effect.fn(function* (
       }
       yield* writeFileStringAtomically({ filePath: jsonPath, contents: checked.json });
     });
-    yield* write.pipe(
+    const wrote = yield* write.pipe(
+      Effect.as(true),
       Effect.catchCause((cause) =>
         Effect.logWarning("Machine map could not write a shared theme.", {
           themeId: id,
           cause: Cause.pretty(cause),
-        }),
+        }).pipe(Effect.as(false)),
       ),
     );
+    written &&= wrote;
   }
+  return written;
 });
 
-/** MM-410: sets the environment theme like `t3 theme set`. An empty id clears it. */
+/** MM-410: sets the environment theme like `t3 theme set`. An empty id clears it. False: not set. */
 const applyDefaultTheme = Effect.fn(function* (
   paths: { readonly settingsPath: string; readonly themesDir: string },
   value: unknown,
 ) {
   if (typeof value !== "string") {
-    return yield* Effect.logWarning("Machine map skipped defaultTheme: it is not a string.");
+    yield* Effect.logWarning("Machine map skipped defaultTheme: it is not a string.");
+    return false;
   }
   if (value.length > 0 && !(yield* resolvableThemeIds(paths.themesDir)).includes(value)) {
-    return yield* Effect.logWarning("Machine map skipped defaultTheme: no such theme here.", {
+    yield* Effect.logWarning("Machine map skipped defaultTheme: no such theme here.", {
       themeId: value,
     });
+    return false;
   }
   yield* writeDefaultTheme({ settingsPath: paths.settingsPath, themeId: value });
+  return true;
 });
 
 /**
  * Applies the changed theme settings of a desired state. Themes go first, so a `defaultTheme`
- * that names a shared theme finds its file.
+ * that names a shared theme finds its file. Returns the keys that are due again.
  */
 export const applyThemeSettings = Effect.fn(function* (input: {
   readonly settingsPath: string;
@@ -178,20 +189,24 @@ export const applyThemeSettings = Effect.fn(function* (input: {
   readonly changed: Readonly<Record<string, unknown>>;
   readonly current: Readonly<Record<string, unknown>>;
 }) {
+  const due: Array<string> = [];
   if (Object.hasOwn(input.changed, SHARED_THEMES_KEY)) {
-    yield* writeSharedThemes(
+    const written = yield* writeSharedThemes(
       input.themesDir,
       input.changed[SHARED_THEMES_KEY],
       input.current[SHARED_THEMES_KEY],
     );
+    if (!written) due.push(SHARED_THEMES_KEY);
   }
   if (Object.hasOwn(input.changed, DEFAULT_THEME_KEY)) {
-    yield* applyDefaultTheme(input, input.changed[DEFAULT_THEME_KEY]).pipe(
+    const set = yield* applyDefaultTheme(input, input.changed[DEFAULT_THEME_KEY]).pipe(
       Effect.catchCause((cause) =>
         Effect.logWarning("Machine map could not set defaultTheme.", {
           cause: Cause.pretty(cause),
-        }),
+        }).pipe(Effect.as(false)),
       ),
     );
+    if (!set) due.push(DEFAULT_THEME_KEY);
   }
+  return due;
 });

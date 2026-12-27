@@ -185,11 +185,15 @@ The `@` menu lists the threads of this machine and of the machines that its kits
 
 kitshn keeps a shared plugin state for all machines and one plugin state for each machine. The shared state holds the shared part of the T3 settings. The machine state holds the part of this machine. This server applies the shared part, then its own part, over its settings file. Both parts hold server and client settings.
 
+T3 waits until it knows both parts. When kitshn has no shared part yet, T3 stores an empty one. A server value then applies once, when it changes in kitshn. A local change of the same key stays, also after a restart, until the value changes in kitshn again. A key that leaves kitshn keeps its local value. T3 records what applied in `kitshn-applied-settings.json` in its state folder, so a start also applies what changed while T3 was off. When both sides changed, the kitshn value wins. The record belongs to one join of the machine. Without a record, a first start applies all settings once, but keeps a `keybindings.json` that already syncs.
+
 - Custom themes (the `themes/` folder, as `sharedThemes`), `defaultTheme` and `defaultAppearance` apply from that part too.
-- Keybindings apply from that part while `keybindingSync` is on (off by default). The value replaces the whole `keybindings.json`, and the machine keeps the file before it as `keybindings.json.bak`.
+- Keybindings apply from that part while `keybindingSync` is on (off by default). The switch of the machine decides, until its value changes in kitshn. The value replaces the whole `keybindings.json`, and the machine keeps the file before it as `keybindings.json.bak`.
 - Web, desktop and mobile apply the client settings of the machine that serves them.
 - "All environments" in T3 Settings writes the shared part.
-- `kitshn op t3.set_setting '{"cardId":"<T3 card>","scope":"server","key":"<key>","value":<value>}'` sets one value of that machine's part; without `value` it clears the key. The op needs control on the card. Only "All environments" in T3 Settings writes the shared part.
+- `kitshn op t3.set_setting '{"cardId":"<T3 card>","scope":"server","key":"<key>","value":<value>}'` sets one value of that machine's part; without `value` it clears the key. The op needs control on the card. That value then hides later changes of the shared part on this machine.
+- `kitshn op t3.set_shared_setting` takes the same input and changes the shared part, for all machines. It has the same checks and needs control on the card. It is an op of its own, so a grant or an approval for `t3.set_setting` alone does not cover it. The approval page names the setting and says "on all machines", but hides the value. The answer has a `note` when the machine of the card keeps its own value.
+- To share the keybindings of this machine, pass the file: `jq '{cardId:"<T3 card>",scope:"server",key:"keybindings",value:.}' ~/.t3/userdata/keybindings.json | kitshn op t3.set_shared_setting --input -`. Machines with `keybindingSync` off ignore the value.
 - Paths, secrets and project-keyed maps stay on each machine.
 
 ### Settings > Machines
@@ -472,7 +476,7 @@ The server is the plugin `t3` of the kitshn 3 daemon on its machine. Without kit
 - **Agent shells:** each agent shell gets `KITSHN_ATTEST_FILE`, the path of an owner-only file that proves its thread. The `kitshn` CLI reads it on each call, so kitshn sees the leaf `<placeId>/t3:thread-<threadId>` in the Member set `<placeId>/t3:agents`. That leaf has only the grants that the owner gives it, never the grants of the machine.
 - **No other identity:** without a valid file, for example before the daemon signed for the first time or in a shell that belongs to no single thread, the CLI refuses and never uses the `kitshn login` of the machine's user. This prevents mistakes, not a hostile agent: an agent with a shell runs as the user of the machine and can change its own environment.
 - **Long thread ids:** a thread whose id has more than 121 characters is `thread-sha256:<hash of its id>` on kitshn. For a grant, run `kitshn op state.read` once in its shell, and then `kitshn whoami`, which prints its Member id.
-- **Ops and tools:** the T3 card has the ops in [Cards](#cards), `t3.set_setting` and the [history retention](#history-retention) ops; `kitshn ops` lists them. Only the owner joins machines. T3 has no MCP tools for kitshn. Agents use `kitshn state`, `kitshn run`, `kitshn op`, `kitshn publish` and `kitshn address`.
+- **Ops and tools:** the T3 card has the ops in [Cards](#cards), `t3.set_setting`, `t3.set_shared_setting` and the [history retention](#history-retention) ops; `kitshn ops` lists them. Only the owner joins machines. T3 has no MCP tools for kitshn. Agents use `kitshn state`, `kitshn run`, `kitshn op`, `kitshn publish` and `kitshn address`.
 - **Diagnostics:** kitshn gets redacted diagnostics, with program names and never their arguments, and with secrets in error texts replaced.
 - **Limits:**
   - An attestation lives 1 hour, and the server renews it every 30 minutes. While the server is stopped, agent calls get refusals after at most 1 hour.

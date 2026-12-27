@@ -116,6 +116,8 @@ const buildProvider = Effect.fn(function* (options: {
 
 const decodeSavedSettings = Schema.decodeEffect(Schema.fromJsonString(ServerSettingsSchema));
 
+const SHARED_RULES = [{ key: "mod+j", command: "terminal.toggle" }];
+
 const reloadMachine = Effect.fn("test.reloadMachine")(
   function* (machineId: string, stored: ReadonlyMap<string, unknown>) {
     const daemon = yield* fakeDaemon((line, reply) => {
@@ -234,11 +236,16 @@ describe("KitshnProvider", () => {
           Stream.runHead,
         );
         // The daemon never answers this write, and the next one waits for its lock.
-        const sent = yield* Effect.forkChild(Effect.flip(provider.setSharedSettings({ a: 1 })));
+        const sent = yield* Effect.forkChild(
+          Effect.flip(provider.updateSharedSettings(() => ({ server: { a: 1 }, client: {} }))),
+        );
         yield* Deferred.await(writing);
-        const queued = yield* Effect.forkChild(Effect.flip(provider.setSharedSettings({ a: 2 })), {
-          startImmediately: true,
-        });
+        const queued = yield* Effect.forkChild(
+          Effect.flip(provider.updateSharedSettings(() => ({ server: { a: 2 }, client: {} }))),
+          {
+            startImmediately: true,
+          },
+        );
         yield* settings
           .updateSettings({ backgroundNetworkOverrides: { kitshn: "block" } })
           .pipe(Effect.orDie);
@@ -462,108 +469,180 @@ describe("KitshnProvider", () => {
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
-  it.live("t3.set_setting persists overrides on one machine and refuses bad changes", () =>
-    Effect.gen(function* () {
-      const card = { cardId: "card-1" };
-      const ops = {
-        set: { ...card, scope: "server", key: "recoverInterruptedTurns", value: true },
-        clientSet: { ...card, scope: "client", key: "inAppNotificationsEnabled", value: false },
-        // A key of a removed setting still clears.
-        clear: { ...card, scope: "server", key: "b" },
-        local: { ...card, scope: "server", key: "mcpServers", value: [] },
-        unknown: { ...card, scope: "server", key: "recoverInteruptedTurns", value: true },
-        badValue: { ...card, scope: "server", key: "recoverInterruptedTurns", value: "yes" },
-        badScope: { ...card, scope: "desk", key: "recoverInterruptedTurns", value: true },
-        clearUnset: { ...card, scope: "client", key: "inAppNotificationsEnabled2" },
-      };
-      const otherMachine = "place-other";
-      const stored = new Map<string, unknown>([
-        [
-          "shared",
-          {
-            settings: {
-              server: { terminalThreads: true, recoverInterruptedTurns: false },
-              client: { chatWidth: "wide", inAppNotificationsEnabled: true },
-            },
+  it.live(
+    "t3.set_setting changes one machine, t3.set_shared_setting all, and both refuse bad changes",
+    () =>
+      Effect.gen(function* () {
+        const card = { cardId: "card-1" };
+        const ops = {
+          set: { ...card, scope: "server", key: "recoverInterruptedTurns", value: true },
+          clientSet: { ...card, scope: "client", key: "inAppNotificationsEnabled", value: false },
+          // A key of a removed setting still clears.
+          clear: { ...card, scope: "server", key: "b" },
+          local: { ...card, scope: "server", key: "mcpServers", value: [] },
+          unknown: { ...card, scope: "server", key: "recoverInteruptedTurns", value: true },
+          badValue: { ...card, scope: "server", key: "recoverInterruptedTurns", value: "yes" },
+          badScope: { ...card, scope: "desk", key: "recoverInterruptedTurns", value: true },
+          clearUnset: { ...card, scope: "client", key: "inAppNotificationsEnabled2" },
+        };
+        const sharedOps = {
+          shareRules: { ...card, scope: "server", key: "keybindings", value: SHARED_RULES },
+          shareClear: { ...card, scope: "client", key: "chatWidth" },
+          // This machine has its own value from `clientSet`.
+          shareHidden: { ...card, scope: "client", key: "inAppNotificationsEnabled", value: true },
+          shareLocal: { ...card, scope: "server", key: "mcpServers", value: [] },
+          // The machine keeps its own value, but there is no shared one left to use.
+          shareGone: { ...card, scope: "server", key: "recoverInterruptedTurns" },
+          shareBadRules: {
+            ...card,
+            scope: "server",
+            key: "keybindings",
+            value: [{ key: "mod+j" }],
           },
-        ],
-        [otherMachine, { appCardId: "card-2", settings: null, updateChannel: "nightly" }],
-      ]);
-      const answers: Array<FakeDaemonLine> = [];
-      const results = yield* Deferred.make<ReadonlyArray<FakeDaemonLine>>();
-      const caller = { leafId: "leaf-1", verifier: "place", externalId: "place-self/t3:thread-1" };
-      const daemon = yield* fakeDaemon((line, reply) => {
-        switch (line.type) {
-          case "register":
-            reply({
-              type: "state",
-              blob: {
-                appCardId: "card-1",
-                settings: { server: { a: 1, b: 2 }, client: {} },
-                updateChannel: "nightly",
+          shareClearUnset: { ...card, scope: "server", key: "b" },
+        };
+        const otherMachine = "place-other";
+        const stored = new Map<string, unknown>([
+          [
+            "shared",
+            {
+              settings: {
+                server: { terminalThreads: true, recoverInterruptedTurns: false },
+                client: { chatWidth: "wide", inAppNotificationsEnabled: true },
               },
-              rev: "1",
-              scope: "machine",
-            });
-            reply({ type: "reply", id: line.id, ok: true, data: TEST_REGISTERED });
-            void daemon.socket.then((socket) => {
-              for (const [id, input] of Object.entries(ops)) {
-                socket.write(
-                  `${JSON.stringify({ type: "op", id, op: "t3.set_setting", cardId: "card-1", caller, input })}\n`,
-                );
+            },
+          ],
+          [otherMachine, { appCardId: "card-2", settings: null, updateChannel: "nightly" }],
+        ]);
+        const revs = new Map<unknown, number>();
+        const pushes: Array<object> = [];
+        /** Like kitshn: only the current revision writes. The push waits until T3 read the answer. */
+        const storeWrite = (line: FakeDaemonLine, reply: (message: object) => void) => {
+          const { scope, blob } = line;
+          const rev = revs.get(scope) ?? 1;
+          if (line["expectedRev"] !== String(rev)) {
+            reply({ type: "reply", id: line.id, ok: false, error: `is at revision ${rev}` });
+            return true;
+          }
+          revs.set(scope, rev + 1);
+          stored.set(scope === "machine" ? TEST_MACHINE_ID : "shared", blob);
+          reply({ type: "reply", id: line.id, ok: true, data: null });
+          pushes.push({ type: "state", scope, blob, rev: String(rev + 1) });
+          return true;
+        };
+        const answers: Array<FakeDaemonLine> = [];
+        const results = yield* Deferred.make<ReadonlyArray<FakeDaemonLine>>();
+        const caller = {
+          leafId: "leaf-1",
+          verifier: "place",
+          externalId: "place-self/t3:thread-1",
+        };
+        const daemon = yield* fakeDaemon((line, reply) => {
+          switch (line.type) {
+            case "register":
+              reply({
+                type: "state",
+                blob: {
+                  appCardId: "card-1",
+                  settings: { server: { a: 1, b: 2 }, client: {} },
+                  updateChannel: "nightly",
+                },
+                rev: "1",
+                scope: "machine",
+              });
+              reply({ type: "state", scope: "shared", rev: "1", blob: stored.get("shared") });
+              reply({ type: "reply", id: line.id, ok: true, data: TEST_REGISTERED });
+              void daemon.socket.then((socket) => {
+                for (const [op, inputs] of [
+                  ["t3.set_setting", ops],
+                  ["t3.set_shared_setting", sharedOps],
+                ] as const) {
+                  for (const [id, input] of Object.entries(inputs)) {
+                    socket.write(
+                      `${JSON.stringify({ type: "op", id, op, cardId: "card-1", caller, input })}\n`,
+                    );
+                  }
+                }
+              });
+              return true;
+            case "state-set":
+              return storeWrite(line, reply);
+            case "result":
+              for (const push of pushes.splice(0)) reply(push);
+              answers.push(line);
+              if (answers.length === Object.keys({ ...ops, ...sharedOps }).length) {
+                Deferred.doneUnsafe(results, Effect.succeed(answers));
               }
-            });
-            return true;
-          case "state-set":
-            stored.set(line["scope"] === "machine" ? TEST_MACHINE_ID : "shared", line["blob"]);
-            reply({ type: "reply", id: line.id, ok: true, data: { rev: "2" } });
-            return true;
-          case "result":
-            answers.push(line);
-            if (answers.length === Object.keys(ops).length) {
-              Deferred.doneUnsafe(results, Effect.succeed(answers));
-            }
-            return true;
-          default:
-            return line.type === "call-op" || line.type === "expose";
-        }
-      });
-      const { provider } = yield* buildProvider({
-        socket: daemon.path,
-        blockBackgroundNetwork: false,
-      });
-      yield* Effect.forkScoped(provider.run);
+              return true;
+            default:
+              return line.type === "call-op" || line.type === "expose";
+          }
+        });
+        const { provider } = yield* buildProvider({
+          socket: daemon.path,
+          blockBackgroundNetwork: false,
+        });
+        yield* Effect.forkScoped(provider.run);
 
-      const okById = Object.fromEntries(
-        (yield* Deferred.await(results)).map((line) => [line.id, line["ok"]]),
-      );
-      expect(okById).toEqual({
-        set: true,
-        clientSet: true,
-        clear: true,
-        local: false,
-        unknown: false,
-        badValue: false,
-        badScope: false,
-        clearUnset: false,
-      });
-      expect(stored.get(TEST_MACHINE_ID)).toEqual({
-        appCardId: "card-1",
-        settings: {
-          server: { a: 1, recoverInterruptedTurns: true },
+        const lines = yield* Deferred.await(results);
+        const okById = Object.fromEntries(lines.map((line) => [line.id, line["ok"]]));
+        // An approval of the op for one machine never covers this one, and its text says why.
+        expect(daemon.received[0]?.["ops"]).toContainEqual({
+          name: "t3.set_shared_setting",
+          mode: "call",
+          level: "control",
+          ask: { text: expect.stringContaining("setting {key} on all machines") },
+        });
+        expect(lines.find((line) => line.id === "shareHidden")?.["data"]).toMatchObject({
+          note: expect.stringContaining("This machine keeps its own inAppNotificationsEnabled"),
+        });
+        expect(lines.find((line) => line.id === "shareGone")?.["data"]).toEqual({
+          scope: "server",
+          key: "recoverInterruptedTurns",
+        });
+        expect(okById).toEqual({
+          set: true,
+          clientSet: true,
+          clear: true,
+          local: false,
+          unknown: false,
+          badValue: false,
+          badScope: false,
+          clearUnset: false,
+          shareRules: true,
+          shareClear: true,
+          shareHidden: true,
+          shareLocal: false,
+          shareGone: true,
+          shareBadRules: false,
+          shareClearUnset: false,
+        });
+        expect(stored.get("shared")).toEqual({
+          settings: {
+            server: {
+              terminalThreads: true,
+              keybindings: SHARED_RULES,
+            },
+            client: { inAppNotificationsEnabled: true },
+          },
+        });
+        expect(stored.get(TEST_MACHINE_ID)).toEqual({
+          appCardId: "card-1",
+          settings: {
+            server: { a: 1, recoverInterruptedTurns: true },
+            client: { inAppNotificationsEnabled: false },
+          },
+          updateChannel: "nightly",
+        });
+        expect(yield* reloadMachine(TEST_MACHINE_ID, stored)).toEqual({
+          persisted: true,
           client: { inAppNotificationsEnabled: false },
-        },
-        updateChannel: "nightly",
-      });
-      expect(yield* reloadMachine(TEST_MACHINE_ID, stored)).toEqual({
-        persisted: true,
-        client: { chatWidth: "wide", inAppNotificationsEnabled: false },
-      });
-      expect(yield* reloadMachine(otherMachine, stored)).toEqual({
-        persisted: false,
-        client: { chatWidth: "wide", inAppNotificationsEnabled: true },
-      });
-    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+        });
+        expect(yield* reloadMachine(otherMachine, stored)).toEqual({
+          persisted: false,
+          client: { inAppNotificationsEnabled: true },
+        });
+      }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 });
 
@@ -649,6 +728,51 @@ const registeredForAMinute = Effect.fn(function* (
 const SHOWN_WHILE_REGISTERED = new Set(["registered", "https://t3-studio.example.com"]);
 
 describe("KitshnProvider restart of the daemon", () => {
+  it.effect("knows an empty shared part from one that did not arrive, on each connection", () =>
+    Effect.gen(function* () {
+      const { daemon, provider } = yield* registeredForAMinute();
+      const whole = { machineId: TEST_MACHINE_ID, settings: null, sharedSettings: null };
+      const now = provider.settingsParts.pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+      expect(yield* now).toEqual(whole);
+      expect(daemon.sharedWrites()).toBe(1);
+
+      // Nothing of the closed connection counts for the next one.
+      const seen: Array<KitshnProvider.KitshnSettingsParts> = [];
+      yield* daemon.stop;
+      yield* provider.settingsParts.pipe(
+        Stream.runForEach((parts) => Effect.sync(() => seen.push(parts))),
+        Effect.forkScoped,
+      );
+      yield* daemon.start(answerWith("b", "c"));
+      yield* TestClock.adjust("5 seconds");
+      expect(seen).toContainEqual({});
+      expect(yield* now).toEqual(whole);
+      expect(daemon.sharedWrites()).toBe(1);
+
+      // Each card poll says the same object again, for a record that could not be written.
+      const before = seen.length;
+      yield* TestClock.adjust("15 seconds");
+      expect(seen.length).toBeGreaterThan(before);
+      expect(seen.at(-1)).toBe(seen[before - 1]);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("a write waits for the revision of the last one, and says when it does not come", () =>
+    Effect.gen(function* () {
+      const { daemon, provider } = yield* registeredForAMinute();
+      const share = (value: number) =>
+        provider.updateSharedSettings((part) => ({ ...part, server: { ...part.server, value } }));
+      daemon.stopSharedPushes();
+      yield* share(1);
+      const next = yield* Effect.forkChild(Effect.flip(share(2)));
+      yield* TestClock.adjust("10 seconds");
+      expect(yield* Fiber.join(next)).toMatchObject({
+        message: expect.stringContaining("kitshn did not confirm the change before this one"),
+      });
+      expect(daemon.sharedWrites()).toBe(2);
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
   it.effect("does not show for 1.2 s, and calls in the middle wait for the new connection", () =>
     Effect.gen(function* () {
       const { daemon, connection, shown, machines } = yield* registeredForAMinute();
