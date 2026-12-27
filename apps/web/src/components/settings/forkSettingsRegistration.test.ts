@@ -59,6 +59,9 @@ const FORK_PAGE_ROWS: Record<
   sidebarMiddleClickToSettle: "sidebar-middle-click-settle",
   sidebarTabsEnabled: "sidebar-tabs",
   sidebarTabSingleThreadOpens: "sidebar-tab-single-thread",
+  upNextEnabled: "up-next",
+  upNextTabs: "up-next-tabs",
+  upNextThreadKeys: "up-next-thread-keys",
   keyboardFocusLevels: "keyboard-focus-levels",
   focusLevelHighlight: "focus-level-highlight",
   tooltipShortcuts: "tooltip-shortcuts",
@@ -88,6 +91,8 @@ const FORK_PAGE_ROWS: Record<
   threadAddressing: "thread-addressing",
   threadCardLayouts: "thread-card-layout",
   sidebarTabs: { notListed: "Content that the user builds in the sidebar." },
+  upNextRules: "up-next-rows",
+  upNextMarks: { notListed: "The next key and the Later button set it." },
   keybindingSync: "keybinding-sync",
   environmentLabelFromMachineMap: "environment-label-from-machine-map",
   kitshnMcpOAuthAddress: "kitshn-mcp-oauth-address",
@@ -119,6 +124,8 @@ const KEPT_BY_RESTORE: Partial<Record<ForkSettingKey, string>> = {
   instanceRollover:
     "The groups are content that the user built, and name instances of one machine.",
   sidebarTabs: "Content that the user built, like keybindings.",
+  upNextRules: "Content that the user built, like keybindings.",
+  upNextMarks: "User data, like message pins.",
   threadCardLayouts: "Content that the user built, like keybindings.",
   kitshnMcpOAuthAddress: "Access, like tunnel pairing: the owner sets up its Access bypass.",
 };

@@ -20,6 +20,15 @@ import {
   type SidebarFilterProjectRows,
   type SidebarFilterSection,
 } from "./SidebarFilterMenu";
+import { getClientSettings } from "../../hooks/useSettings";
+import { runKeybindingCommand } from "../../shortcuts/commandRunner";
+import { UpNextSection } from "../../upNext/UpNextSection";
+import {
+  advanceUpNextAfterSend,
+  goOnFromUpNext,
+  pressUpNext,
+  readUpNext,
+} from "../../upNext/upNextStore";
 import { SidebarTabBar } from "./SidebarTabBar";
 import type { useSidebarFilters } from "./useSidebarFilters";
 
@@ -136,6 +145,27 @@ export function HeaderFilterRows({
     <>
       <FilterChips view={view} />
       {tabBar.tabs.enabled ? <SidebarTabBar {...tabBar} /> : null}
+      <UpNextSection />
     </>
   );
+}
+
+/** Where settle and snooze go while Up next is on, or null for the order of the sidebar. */
+export const upNextAfterPark = () => (readUpNext() === null ? null : goOnFromUpNext);
+
+/** "Next unread thread" goes to the next thread of Up next while it is on. */
+export function openUpNextThread(): boolean {
+  if (readUpNext() === null) return false;
+  advanceUpNextAfterSend();
+  return true;
+}
+
+/** The keys for the thread below and above, when the user gave them to Up next. */
+export function traverseUpNext(direction: "previous" | "next", event: KeyboardEvent): boolean {
+  if (readUpNext() === null || getClientSettings().upNextThreadKeys !== "upNext") return false;
+  event.preventDefault();
+  event.stopPropagation();
+  if (direction === "next") pressUpNext();
+  else runKeybindingCommand("navigation.back");
+  return true;
 }

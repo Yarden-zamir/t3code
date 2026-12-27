@@ -818,8 +818,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
   } = input;
   const preciseNow = new Date().toISOString();
   const inboxObservation = inboxReturns.observe(workingShelfEnabled ? threads : null);
-  // Fork: the tabs and filters already narrowed `visible`. A terminal thread also works while a
-  // program runs in its shell, and a working thread that waits goes to the Waiting shelf.
+  // Fork: a terminal thread works while its program runs, and one that waits goes to Waiting.
   // Availability gates dragging only; sorting stays consistent across clients.
   const partition = forkPartitionThreadList({
     threads: visible,
@@ -1005,8 +1004,7 @@ function useSidebarLookups(excludedEnvironmentIds: ReadonlySet<EnvironmentId>) {
     projectIconFallbacksByKeyAtom(projectGroupingSettings),
   );
   const threads = useQuietThreadShells();
-  // Fork: the sidebar filters. The owner filter and hidden projects narrow the groups that the
-  // project scope offers.
+  // Fork: the owner filter and hidden projects narrow the groups that the project scope offers.
   const filters = ForkSidebar.useSidebarFilters({
     unsortedProjectGroups,
     projectGroups,
@@ -1121,8 +1119,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const confirmThreadDelete = useClientSettings((s) => s.confirmThreadDelete);
   const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
-  // Read from the primary environment. The hosted app has none, so it keeps the
-  // built-in card until it can read one; revisit if hosted users ask for layouts.
+  // Fork: the hosted app has no primary environment, so it keeps the built-in card.
   const storedCardLayout = usePrimarySettings((s) => s.threadCardLayouts.desktop);
   const cardLayout =
     storedCardLayout === null ? null : knownSlotLayout(storedCardLayout, THREAD_CARD_ELEMENTS);
@@ -2056,6 +2053,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     wrap = true,
   ): (() => void) | null => {
     if (readRouteThreadKey(router) !== threadKey) return null;
+    if (ForkSidebar.upNextAfterPark()) return ForkSidebar.upNextAfterPark();
     const shell = threadByKeyRef.current.get(threadKey);
     const orderedKeys = orderedThreadKeysRef.current;
     const settledKeys = settledThreadKeysRef.current;
@@ -3833,6 +3831,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
 
   const openNextUnreadThread = useStableCallback(() => {
+    if (ForkSidebar.openUpNextThread()) return;
     const lastVisitedAtByKey = useUiStateStore.getState().threadLastVisitedAtById;
     const targetKey = resolveNextUnreadThreadKey({
       threadKeys: orderedThreadKeys,
@@ -3902,6 +3901,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       if (traversalDirection === null && jumpIndex === null) return;
       if (blockConfirmationShortcut(event)) return;
       if (traversalDirection !== null) {
+        if (ForkSidebar.traverseUpNext(traversalDirection, event)) return;
         navigateToRowKey(
           resolveAdjacentThreadId({
             threadIds: orderedRowKeys,

@@ -125,7 +125,22 @@ async function expandIntoThread(update: () => Promise<void>): Promise<void> {
  * Fork: switches a draft between an agent and a terminal. Two halves, so the current mode reads
  * at a glance. A prompt typed in Agent mode stays in the draft while the terminal runs.
  */
-export function ForkTerminalModeToggle(props: {
+/** The toggle in the composer of a draft that still starts an agent. */
+export function ForkDraftTerminalToggle(props: {
+  readonly draftId: DraftId | null;
+  readonly environmentId: EnvironmentId | undefined;
+}) {
+  const { draftId, environmentId } = props;
+  if (draftId === null || environmentId === undefined) return null;
+  return (
+    <ForkTerminalModeToggle
+      active={false}
+      onToggle={() => setDraftTerminalMode(draftId, environmentId, true)}
+    />
+  );
+}
+
+function ForkTerminalModeToggle(props: {
   readonly active: boolean;
   readonly onToggle: () => void;
 }) {

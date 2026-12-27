@@ -112,12 +112,24 @@ function RuleChip(props: {
   );
 }
 
+export interface ThreadRuleSetProps {
+  readonly rules: Rules;
+  readonly ruleOptions: RuleOptions;
+  readonly onSetRules: (rules: Rules) => void;
+}
+
+/** The rules of one set as chips, with the controls that add one. */
+export function ThreadRuleSet(props: ThreadRuleSetProps) {
+  return (
+    <>
+      <ThreadRuleChips {...props} />
+      <AddThreadRule {...props} />
+    </>
+  );
+}
+
 /** The rules as chips. A click on "is" flips it, and × removes the rule. */
-export function ThreadRuleChips(props: {
-  rules: Rules;
-  ruleOptions: RuleOptions;
-  onSetRules: (rules: Rules) => void;
-}) {
+function ThreadRuleChips(props: ThreadRuleSetProps) {
   const { rules, onSetRules } = props;
   const keys = ruleKeys(rules);
   return (
@@ -138,11 +150,7 @@ export function ThreadRuleChips(props: {
 }
 
 /** "Add rule" with a submenu per field, and a field for a rule on the title. */
-export function AddThreadRule(props: {
-  rules: Rules;
-  ruleOptions: RuleOptions;
-  onSetRules: (rules: Rules) => void;
-}) {
+function AddThreadRule(props: ThreadRuleSetProps) {
   const { rules, onSetRules } = props;
   const gt = useGT();
   const m = useMessages();

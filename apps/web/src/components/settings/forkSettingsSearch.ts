@@ -152,6 +152,30 @@ export const ORGANIZATION_ITEMS = [
     searchTerms: ["sidebar tab one thread open directly"],
   },
   {
+    id: "up-next",
+    title: msg("Up next"),
+    to: "/settings/general",
+    searchTerms: [msg("queue stack next thread list order attention inbox later skip")],
+  },
+  {
+    id: "up-next-tabs",
+    title: msg("Tabs in Up next"),
+    to: "/settings/general",
+    searchTerms: [msg("up next queue sidebar tab order current")],
+  },
+  {
+    id: "up-next-thread-keys",
+    title: msg("Keys for the thread below and above"),
+    to: "/settings/general",
+    searchTerms: [msg("up next queue keyboard shortcut next previous thread back")],
+  },
+  {
+    id: "up-next-rows",
+    title: msg("Rows of Up next"),
+    to: "/settings/general",
+    searchTerms: [msg("up next queue rules leave out filter priority")],
+  },
+  {
     id: "pull-request-filters",
     title: "Pull request filters",
     to: "/settings/general",

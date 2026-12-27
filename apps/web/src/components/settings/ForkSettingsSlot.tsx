@@ -63,6 +63,7 @@ import { TerminalThreadsSettingsRow } from "./TerminalThreadsSettingsRow";
 import { ThreadCardLayoutSettingsRows } from "./ThreadCardLayoutSettings";
 import { ThreadAddressingSettingsRow } from "./ThreadAddressingSettingsRow";
 import { TunnelPairingSettingsRow } from "./TunnelPairingSettingsRow";
+import { UpNextSettingsRows } from "./UpNextSettingsRows";
 import { WebPushSettingsRow } from "./WebPushSettingsRow";
 import { WorktreePathTemplateRow } from "./WorktreePathTemplateRow";
 import {
@@ -112,6 +113,7 @@ export const FORK_SETTING_ROWS: Readonly<Record<ForkSettingRowId, ComponentType>
   "agent-session-import-window": AgentSessionImportSettingsRows,
   "sidebar-middle-click-settle": MiddleClickToSettleSettingsRow,
   "sidebar-tabs": SidebarTabsSettingsRow,
+  "up-next": UpNextSettingsRows,
   "storage-worktree-path-template": WorktreePathTemplateRow,
   "pull-request-filters": PullRequestFiltersSettingsRow,
   "global-scripts": GlobalScriptsSettingsRows,

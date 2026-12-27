@@ -8,14 +8,7 @@ import { isKnownThreadRule } from "@t3tools/contracts/sidebarTabs";
 import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
 import { SIDEBAR_TAB_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts/forkKeybindings";
 import { BanIcon, PlusIcon } from "lucide-react";
-import {
-  type ComponentProps,
-  type ReactNode,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { AppIcon, SidebarTabIcon, TAB_ICON_IDS } from "../AppIcon";
 import { DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
@@ -28,7 +21,7 @@ import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { SidebarThreadSummary } from "../../types";
-import { AddThreadRule, ThreadRuleChips } from "../filters/ThreadRuleEditor";
+import { ThreadRuleSet, type ThreadRuleSetProps } from "../filters/ThreadRuleEditor";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -581,7 +574,7 @@ function SidebarTabEditor(props: {
   tab: SidebarTab;
   index: number;
   tabCount: number;
-  ruleOptions: ComponentProps<typeof ThreadRuleChips>["ruleOptions"];
+  ruleOptions: ThreadRuleSetProps["ruleOptions"];
   onRename: (name: string) => void;
   onSetLook: (look: TabLook) => void;
   onSetRules: (rules: SidebarTab["rules"]) => void;
@@ -627,13 +620,8 @@ function SidebarTabEditor(props: {
               ? "A view: it shows the threads of other tabs that match every rule."
               : "Holds every thread that matches every rule, and the threads that you drag into it."}
         </span>
-        <ThreadRuleChips
-          rules={tab.rules}
-          ruleOptions={props.ruleOptions}
-          onSetRules={props.onSetRules}
-        />
       </div>
-      <AddThreadRule
+      <ThreadRuleSet
         rules={tab.rules}
         ruleOptions={props.ruleOptions}
         onSetRules={props.onSetRules}
