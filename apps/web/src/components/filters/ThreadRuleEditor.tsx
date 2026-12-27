@@ -14,7 +14,7 @@ import {
   threadRuleFieldLabel,
   type ThreadRuleOption,
   toggleThreadRuleValue,
-} from "@t3tools/client-runtime/state/threadRules";
+} from "@t3tools/client-runtime/fork/threadRules";
 import { T, useGT, useMessages } from "gt-react";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";

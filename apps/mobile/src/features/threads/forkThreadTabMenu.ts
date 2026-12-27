@@ -12,7 +12,7 @@ import {
   moveSidebarThreads,
   sidebarDefaultTabName,
 } from "@t3tools/client-runtime/state/sidebarTabs";
-import { buildThreadRuleContext } from "@t3tools/client-runtime/state/threadRules";
+import { buildThreadRuleContext } from "@t3tools/client-runtime/fork/threadRules";
 import type { SidebarTabs } from "@t3tools/contracts/sidebarTabs";
 import { useCallback, useMemo } from "react";
 

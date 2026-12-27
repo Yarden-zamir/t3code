@@ -21,7 +21,7 @@ import {
   sidebarTabThreadKey,
   type SidebarTabStatusKind,
 } from "@t3tools/client-runtime/state/sidebarTabs";
-import { buildThreadRuleContext } from "@t3tools/client-runtime/state/threadRules";
+import { buildThreadRuleContext } from "@t3tools/client-runtime/fork/threadRules";
 import {
   forkEffectiveSnoozed,
   forkThreadWokeAt,

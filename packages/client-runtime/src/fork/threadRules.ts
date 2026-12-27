@@ -21,10 +21,10 @@ import {
   forkThreadWokeAt,
   terminalThreadRowStatus,
   terminalThreadStatusLabel,
-} from "./forkTerminalThreads.ts";
-import type { EnvironmentThreadShell } from "./models.ts";
-import { hasUnseenPermissionDenial, hasUnseenRunFailure } from "./threadSettled.ts";
-import { hasUnseenCompletion, waitsOnlyOnUserAction } from "./threadStatus.ts";
+} from "../state/forkTerminalThreads.ts";
+import type { EnvironmentThreadShell } from "../state/models.ts";
+import { hasUnseenPermissionDenial, hasUnseenRunFailure } from "../state/threadSettled.ts";
+import { hasUnseenCompletion, waitsOnlyOnUserAction } from "../state/threadStatus.ts";
 
 /** What the rules read of a thread. */
 export type ThreadRuleThread = Pick<

@@ -14,7 +14,7 @@ import {
   type ThreadRuleOption,
   type ThreadRuleStatus,
   type ThreadRuleThread,
-} from "./threadRules.ts";
+} from "../fork/threadRules.ts";
 
 export const DEFAULT_SIDEBAR_TAB_ID = "default";
 export const DEFAULT_SIDEBAR_TAB_NAME = "Threads";

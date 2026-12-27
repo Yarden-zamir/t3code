@@ -14,7 +14,7 @@ import {
   buildThreadRuleContext,
   buildThreadRuleOptions,
   type ThreadRuleContext,
-} from "@t3tools/client-runtime/state/threadRules";
+} from "@t3tools/client-runtime/fork/threadRules";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,

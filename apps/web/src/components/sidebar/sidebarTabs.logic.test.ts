@@ -17,7 +17,7 @@ import {
   buildThreadRuleContext,
   threadRuleMatches,
   toggleThreadRuleValue,
-} from "@t3tools/client-runtime/state/threadRules";
+} from "@t3tools/client-runtime/fork/threadRules";
 
 const mac = EnvironmentId.make("environment-mac");
 const vps = EnvironmentId.make("environment-vps");

@@ -20,7 +20,7 @@ import {
   THREAD_RULE_FIELDS,
   threadRuleFieldLabel,
   toggleThreadRuleValue,
-} from "@t3tools/client-runtime/state/threadRules";
+} from "@t3tools/client-runtime/fork/threadRules";
 import type { SidebarTab, SidebarTabs } from "@t3tools/contracts/sidebarTabs";
 import {
   isKnownThreadRule,
