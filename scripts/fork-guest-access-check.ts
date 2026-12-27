@@ -3,7 +3,7 @@
 // Fork: checks the Cloudflare Access setup for guest links on a tunnel host.
 // See docs/fork/operations.md#guest-links-through-cloudflare-access.
 //
-//   node scripts/fork-guest-access-check.ts https://t3-vps.yarden-zamir.com
+//   node scripts/fork-guest-access-check.ts https://t3-<machine>.<zone>
 //
 // Without credentials, the public web build files must be open (a Bypass app), and every other
 // path must stop at Cloudflare Access: the owner paths at the owner app, the guest paths at the

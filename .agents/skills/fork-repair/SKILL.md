@@ -5,9 +5,9 @@ description: Scripts for the maintenance of the fork Yarden-zamir/t3code. Use to
 
 # Fork repair
 
-These scripts do the repeated steps of two agents. The merge agent merges upstream main into
-fork main through a pull request. No workflow does this merge. The repair agent repairs a
-failed Fork CI or Fork Release run on main. Each script is one command with no shell
+These scripts do the repeated steps of two jobs. The merge agent merges upstream main into
+fork main through a pull request. No workflow does this merge. A repair fixes a failed Fork CI or
+Fork Release run on main. Nobody is called for a repair automatically today. Each script is one command with no shell
 substitution. It prints a short summary, writes long output to a log file, and prints the
 path of that file. It exits with a non-zero code when its step fails.
 
@@ -40,14 +40,13 @@ options.
 | `uv run .agents/skills/fork-repair/scripts/fork_tests.py --exclude <path>`  | Skip the test files under a path prefix. `--only <path>` keeps only those files. Both repeat, and both also apply to `--files`.                                                                                                                                                                                                                                     |
 | `uv run .agents/skills/fork-repair/scripts/checks.py`                       | Run the install, `vp run check` (format, lint and type errors of the whole workspace), the migration check, the adopted pull request check and `vp run i18n:check`. On a `fork-fix/` branch, then run `vp run fork:check`. On a `fork-sync/` branch, then run `vp run knip:check` and list the active upstream workflows with their `gh workflow disable` commands. |
 
-- `worktree.py` reads the container (the folder that holds `.bare/`) from git. It works on the
-  VPS (`/root/Github/t3code`) and on the Mac (`/Users/kcw/Github/t3code`).
+- `worktree.py` reads the container (the folder that holds `.bare/`) from git, so it works on every machine.
 - `fork_tests.py` selects the fork tests that [Fork merge](../../../docs/fork/operations.md#fork-merge) describes. It removes
   `T3_SERVICE_LAUNCHER_CONTEXT` from the test environment. It installs the Electron binary and
   Playwright Chromium when the selected tests need them.
 - In a sync, also run `fork_tests.py --base origin/main`. It selects the tests that upstream
   changed, which the default selection leaves out. They can fail on a fork rule in the same file.
-- On the VPS, the `apps/server/` fork tests stop the agent session. There, run
+- On a small server, the `apps/server/` fork tests can stop the agent session. There, run
   `--exclude apps/server/` and leave those files to Fork CI. A foreground command also stops
   after 10 minutes. If a run takes longer, run `--only apps/web/` and `--exclude apps/web/`
   as two runs. If a run still stops, run it again with `--from-chunk <n>` at its first chunk
@@ -85,12 +84,10 @@ options.
 - Put the skill change in the pull request that you work on already, in the same commit
   series. Name each change in the pull request body under "Fork repair skill changes".
 - Keep one row per command in the table above. This file is the index of the scripts.
-- Keep changes generic. Do not add secrets. Do not add machine paths other than the VPS and
-  Mac containers above. Do not add a one-off fix for one run.
+- Keep changes generic. Do not add secrets, machine names, machine paths or a one-off fix for one run.
 - Write each script as a uv script with PEP 723 metadata. Use the standard library. Add a
   dependency only when it removes much code, and check its latest version first.
-- Read paths from git, not from fixed paths. A script must work on the VPS (Linux, user `t3`) and on
-  the Mac.
+- Read paths from git, not from fixed paths. A script must work on Linux and on macOS.
 - Put pure logic in functions and test them in `scripts/test_scripts.py`. `vp run fork:check`
   runs these tests when a file of this skill changed.
 - Never kill processes by a name or path pattern. Do not add command blocklists.

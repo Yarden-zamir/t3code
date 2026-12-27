@@ -1,6 +1,6 @@
 # Fork operations
 
-Maintainer procedures of the fork [Yarden-zamir/t3code](https://github.com/Yarden-zamir/t3code): releases, builds, installs, deploys and secrets.
+Maintainer procedures of the fork [Yarden-zamir/t3code](https://github.com/Yarden-zamir/t3code): merges, releases, builds, installs, deploys and secrets.
 User-facing fork features are in [features.md](features.md). Agents that operate the machines start with [fork-agents.md](../fork-agents.md).
 
 ## How the fork works
@@ -11,7 +11,7 @@ The fork disables every upstream workflow, because they need upstream's runners 
 
 ### Fork merge
 
-The T3 task "Fork merge" on the Mac, project "t3code fork", starts the merge agent each day at 03:00 Israel time. The agent merges `pingdotgg/t3code` main into fork main through a pull request. No workflow merges upstream. The agent rules are in [Merge agent](../fork-agents.md#merge-agent).
+The T3 scheduled task "Fork merge" starts the merge agent each day. The agent merges `pingdotgg/t3code` main into fork main through a pull request. No workflow merges upstream. The agent rules are in [Merge agent](../fork-agents.md#merge-agent).
 
 - The agent works in a `fork-sync/` worktree from `worktree.py create sync` of the [fork-repair skill](../../.agents/skills/fork-repair/SKILL.md). It merges upstream main, then the new heads of the [adopted upstream pull requests](#adopted-upstream-pull-requests), and resolves each conflict itself.
 - It runs `checks.py` and `fork_tests.py` of the skill. `checks.py` runs `vp run check` (format, lint and type errors of the whole workspace), the migration check, the adopted pull request check and the i18n catalog check. Then it runs knip and lists the active upstream workflows.
@@ -22,7 +22,7 @@ The T3 task "Fork merge" on the Mac, project "t3code fork", starts the merge age
 - The agent merges the pull request when Fork CI is green on its head and `origin/main` is an ancestor of the head. Main only moves forward.
 - GitHub registers a new upstream workflow file only after main has it. So after the merge, the agent disables each active workflow except `fork-*` workflows and `agent-context-budget.yml`. Then it removes the worktree.
 - The Upstream tab of the [changelog](features.md#changelog) shows the open pull request and its Fork CI state.
-- To pause the merge agent, disable the task "Fork merge" on the Mac. Before you merge upstream by hand, read [Merge agent](../fork-agents.md#merge-agent).
+- To pause the merge agent, disable the task "Fork merge". Before you merge upstream by hand, read [Merge agent](../fork-agents.md#merge-agent).
 
 ### Migrations
 
@@ -36,7 +36,7 @@ Fork main registers only the migration ids and names that `upstream/main` has. T
 
 ### Adopted upstream pull requests
 
-Fork main holds open `pingdotgg/t3code` pull requests that upstream did not merge yet. [`scripts/fork-adopted-upstream-prs.json`](../../scripts/fork-adopted-upstream-prs.json) lists them in stack order. Each entry has the number, the title, the upstream branch (`headRef`), the head that fork main holds (`mergedHead`), the reason, and the optional `forkRules`. Today the list is empty. Upstream merged the linked environments stack (#16653 to #16719) that it held.
+Fork main holds open `pingdotgg/t3code` pull requests that upstream did not merge yet. [`scripts/fork-adopted-upstream-prs.json`](../../scripts/fork-adopted-upstream-prs.json) lists them in stack order. Each entry has the number, the title, the upstream branch (`headRef`), the head that fork main holds (`mergedHead`), the reason, and the optional `forkRules`. Today the list is empty.
 
 After the upstream main merge, the merge agent runs `node scripts/fork-adopted-prs.ts sync`. For each entry, in list order, it reads the state of the pull request with `gh`:
 
@@ -54,7 +54,7 @@ The script stops at the first conflict. Resolve that merge by hand with `git mer
 
 To adopt another open pull request, merge its head with `git merge --no-ff` on a new branch from `origin/main` and add its entry at its place in the stack order. Apply the [migration rule](#migrations).
 
-The fork rules for upstream's linked environments:
+The fork rules for upstream's linked environments, which upstream merged:
 
 - The fork does not use upstream's manual links. `MachinePeers` gives `PeerLinks` and `PeerMcpClient` the kitshn links, and its `link` and `unlink` refuse.
 - The fork hooks in upstream files: `MachinePeers.layer` in the runtime core of `server.ts`, and the refusal layer in `cli/environment.ts`.
@@ -79,7 +79,7 @@ The builds use the `nightly` update channel, the app id `com.t3tools.t3code` and
 
 ### Daily release
 
-Each day at 09:00 Israel time, the VPS task "Fork daily release" promotes a nightly to a release. It builds nothing.
+Each day, the T3 scheduled task "Fork daily release" promotes a nightly to a release. It builds nothing.
 
 - `node scripts/fork-daily-release-data.ts` picks the newest nightly on main after the previous release that has the Windows and Linux feeds, `SHA256SUMS` and the Mac app. If no such nightly has its Mac app, it picks the newest one without it, so a missing Mac app never stops the daily release. The Mac app can still join that release later: neither builder changes its text, its "latest" mark or its prerelease state. The script prints JSON with the changes since the previous release: fork changes, upstream changes and integration. If no new nightly exists, it prints `skip`.
 - Integration is a merge that brings upstream commits: a sync pull request of the merge agent. Its fork commits are the conflict resolutions and fixes.
@@ -95,7 +95,7 @@ Each day at 09:00 Israel time, the VPS task "Fork daily release" promotes a nigh
 - The plan gives each breaking change one line in `breaking`: `{section, change, line}`, with what changed, who is affected and what to do. The script fails when a breaking change has no line. The notes start with a "⚠️ Breaking changes" section, and a short warning sits right above "Full changelog", so the desktop update popover shows it first. The size budget never removes them.
 - `--release <tag>` writes the data of a given release again, for example to rewrite its notes.
 - Every updater picks a release by its tag, not by the prerelease flag. The tag keeps `-nightly.`, so nightly users get the next nightlies as before.
-- The desktop update popover shows the last 8 lines of the notes before "Full changelog". So the highlights come before that heading, and the full lists come after it. The popover leaves out `<details>` blocks. Desktop builds from before this change show a "Screenshots" line for each block in those 8 lines.
+- The desktop update popover shows the last 8 lines of the notes before "Full changelog". So the highlights come before that heading, and the full lists come after it. The popover leaves out `<details>` blocks.
 
 ### Fork CI
 
@@ -110,15 +110,14 @@ Each day at 09:00 Israel time, the VPS task "Fork daily release" promotes a nigh
 - The Lint job also fetches the commits of HEAD without their files and runs `node scripts/fork-adopted-prs.ts check`. See [Adopted upstream pull requests](#adopted-upstream-pull-requests).
 - Fork runs skip the upstream tests in `apps/server/src/fork/excludedUpstreamTests.ts` and `apps/web/src/forkExcludedUpstreamTests.ts`, each with its reason. The web list holds browser tests that the smaller runner of Fork CI cannot run in time.
 
-### Repair agent
+### Failure webhook
 
-A failed Fork Release or Fork CI run on main runs its `notify_agent` job, `scripts/fork-notify-agent.sh`. A pull request never calls it. The upstream merge has its own agent: see [Fork merge](#fork-merge).
+A failed Fork Release or Fork CI run on main runs its job "Notify repair agent" (`scripts/fork-notify-agent.sh`). A pull request never does. The script posts the run to the secret `T3_AGENT_WEBHOOK_URL`, the webhook of the scheduled task "Fork repair".
 
-- The script posts the run to `T3_AGENT_WEBHOOK_URL`, the webhook task "Fork repair" on the VPS T3 server (`yarden-zamir-vps-2`), project "t3code fork" (`/root/Github/t3code/main`).
-- The script retries once a minute for 15 minutes, so a server restart of the VPS does not lose the call. Each auto-update of the VPS restarts its server for about 20 seconds.
-- A manual run with `notify_agent=false` does not post. A failure right after a failure of the same workflow does not post either, when the first notify job succeeded and the first failure started less than 90 minutes before.
-- The repair agent ignores a cancelled run.
-- How the agent works, and how to stop it: [Repair agent](../fork-agents.md#repair-agent). Its repair steps use the scripts of the [fork-repair skill](../../.agents/skills/fork-repair/SKILL.md).
+- Today the task is off, so nobody is called. The job then ends red too, because only an answer 202 with a delivery id counts as a call. The upstream merge has its own agent, see [Fork merge](#fork-merge).
+- If you turn the task on: the script retries for 15 minutes, so a server restart does not lose the call. A manual run with `notify_agent=false` does not post. A failure right after a failure of the same workflow does not post either, when the first notify job succeeded and the first failure started less than 90 minutes before.
+- To end the calls and the red jobs, delete the secret `T3_AGENT_WEBHOOK_URL`.
+- How to repair a run: [Repair agent](../fork-agents.md#repair-agent).
 
 ## Change the fork
 
@@ -188,7 +187,7 @@ Ask: "Fix it now, or work around it?" Wait for the answer; do not silently switc
 
 ## Edits in upstream files
 
-Fork edits in upstream files cause the conflicts of every upstream merge. From 2026-11-21 to 2026-12-21, 272 merges had 1,351 conflicted files that no script resolves: 133 for each 1,000 upstream commits. New fork files almost never conflict. The goal is 80 or fewer.
+Fork edits in upstream files cause the conflicts of every upstream merge. New fork files almost never conflict. In the month before 2026-12-21, each 1,000 upstream commits brought 133 conflicted files that no script resolves. The goal is 80 or fewer.
 
 - `scripts/fork-check-upstream-edits.ts` counts the added and deleted fork lines of each upstream file that a change touches. It fails when a file has more than 20 and more than before the change. `vp run fork:check` and the Fork CI Lint job run it.
 - To pass, move the code to a fork file and keep a one-line hook. You can also remove other fork lines from the same file.
@@ -216,7 +215,7 @@ vp run fork:check
 
 ## Versions
 
-The version is `<upstream base version>-nightly.<UTC date>.<build number>`, for example `0.0.46-nightly.20261010.3`.
+The version is `<upstream base version>-nightly.<UTC date>.<build number>`.
 
 - The build number is one integer, because the build and the app read the update channel from `-nightly.<date>.<number>`.
 - CI uses the workflow run number times 10000, for example `0.0.46-nightly.20261011.180000`.
@@ -237,12 +236,12 @@ magick $T/{16,24,32,48,64,128,256}.png $N/nightly-windows.ico && cp $N/nightly-w
 
 ## Mac app
 
-The Macs of the owner build the signed Mac app of each release through kitshn. GitHub builds it when none of them can. GitHub sometimes has no free macOS runner for hours, so it is only the fallback.
+The owner's Macs build the signed Mac app of each release through kitshn. GitHub builds it when none of them can. GitHub sometimes has no free macOS runner for hours, so it is only the fallback.
 
-1. The tag of a release starts the subscription `mac_app` in `kitshn.recipe.ts`. It takes the tags of [Fork Release](#fork-release), whose number ends with `0000`. It never takes a tag of `scripts/fork-deploy-local.sh`, whose number ends with the minute of the day (0001 to 1440).
+1. The tag of a release starts the subscription `mac_app` in `kitshn.recipe.ts`. It takes the tags of [Fork Release](#fork-release), whose number ends with `0000`. It never takes the tag of a [local build](#versions).
 2. kitshn starts `scripts/fork-release-mac.sh` on a Mac that is online, in a clean checkout of the commit. It gives the script the signing keys from the card "T3 Code signing keys".
 3. After the build passed, kitshn adds the files to the release, `nightly-mac.yml` last. The commit gets the check `kitshn / mac_app` with a link to the log.
-4. The script ends with 75 on a Mac on battery, without the macOS 26 SDK or without trust in the certificate, and also when the build fails, because a Mac can fail for reasons of its own. Then the next Mac gets the build. After the last one, or when no Mac is online, kitshn starts `.github/workflows/fork-release-mac.yml`, which runs the same script on a GitHub runner.
+4. The script ends with 75 on a Mac on battery, without Apple silicon, without the macOS 26 SDK or without trust in the certificate, and also when the build fails, because a Mac can fail for reasons of its own. Then the next Mac gets the build. After the last one, or when no Mac is online, kitshn starts `.github/workflows/fork-release-mac.yml`, which runs the same script on a GitHub runner.
 5. When the GitHub build fails too, the check on the commit turns red. The same happens when a build takes longer than an hour or when an upload fails. The people who control the app card then get a push from kitshn (`notify` in the recipe).
 
 Rules:
@@ -262,7 +261,7 @@ The fork signs with the self-made certificate "Yarden Zamir T3 Fork". The fork d
 - The certificate, the key and the `.p12` password are in `_shared/signing/` in the repository container. They are not in git.
 - The repository secrets `CSC_LINK` (base64 `.p12`) and `CSC_KEY_PASSWORD` hold the same certificate.
 - `T3CODE_DESKTOP_MAC_SELF_SIGNED=true` tells `scripts/build-desktop-artifact.ts` to skip the passkey entitlements. Passkeys need an Apple team.
-- The first install of a fork build is manual, because the upstream Nightly has another signature. macOS blocks the first start of an app that is not notarized. To allow it, Control-click the app and select Open.
+- The first install over an upstream Nightly app is manual (`scripts/fork-install/install.sh --force`), because that app has another signature. macOS blocks the first start of an app that is not notarized. To allow it, Control-click the app and select Open.
 
 ### Trust the certificate on your Mac
 
@@ -289,7 +288,7 @@ The desktop app and the server follow one update policy, see [Updates](features.
 | Local build              | `scripts/fork-deploy-local.sh --mac`                             | `scripts/fork-deploy-local.sh <ssh-host>`                                            |
 
 - Keep a release on each code push to main; never slow the update path. See [Fork Release](#fork-release) for the docs-only exception.
-- Ask the owner before migrating Oracle-VPS or VPS to another install path. Routine version-directory updates are not install-path migrations.
+- Ask the owner before you move a server to another install path. Routine version-directory updates are not install-path migrations.
 - The server install is the upstream self-update. It unpacks the release into `<T3 home>/runtime/versions/<version>`, and the service launcher starts it on trial. If the new version does not start, the launcher goes back to the old version. A version that rolled back or failed is not tried again. A newer release is tried.
 - When the new server is ready, it points each `t3` launcher of its T3 home at its runtime: the launchers in `<T3 home>/runtime/launchers` and `~/.local/bin/t3` (`T3CODE_INSTALL_BIN_DIR`). Only a link into `runtime/versions` changes (`apps/server/src/fork/forkLaunchers.ts`).
 - On a managed server, the kitshn op `t3.install_update` waits for idle even with `forkUpdateMode` set to `manual`. The server selects the highest eligible version on the first page of releases. GitHub can put a promoted daily first. On desktop, choose **Install when idle** in the app.
@@ -337,11 +336,11 @@ A local build is the fast way to try a change before a release. It does not repl
 - Server: if the checkout changes `apps/server/package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml` or `patches` since that release, the script stops. Such a change needs a release.
 - Server: the script unpacks the build into `<T3 home>/runtime/versions/<version>` and runs `t3 update <version> --yes`. The service restarts at once, and the restart stops running agent turns.
 - Server: after the switch, the script waits up to 90 seconds until `/.well-known/t3/environment` of the server reports the new version. If it does not, the script runs `t3 update <previous version> --yes --allow-downgrade` on the server and fails. If that rollback fails, it prints the command to run on the server. The earlier version is still in `runtime/versions`.
-- Server: `<T3 home>` is `~/.t3` of the SSH user, or `T3CODE_HOME` of the SSH session. Connect as the user that runs the service. On the VPS, this user is `t3`, not root.
+- Server: `<T3 home>` is `~/.t3` of the SSH user, or `T3CODE_HOME` of the SSH session. Connect as the user that runs the service.
 
 ### Set up a headless Linux machine
 
-These steps set up a Linux server without a display, for example an Oracle Cloud Ubuntu 24.04 machine on Ampere (arm64). Run them over SSH as the normal user, for example `ubuntu`. Do not run the installer with `sudo` or `su`, because the server runs as a systemd user service.
+These steps set up a Linux server without a display, for example Ubuntu 24.04 on arm64. Run them over SSH as the normal user. Do not run the installer with `sudo` or `su`, because the server runs as a systemd user service.
 
 1. On the machine, install the fork:
 
@@ -351,83 +350,46 @@ These steps set up a Linux server without a display, for example an Oracle Cloud
    ```
 
 2. Install kitshn 3 and join the machine with `kitshn join <code> --server <address>`. "Add machine" on kitshn gives the code. Run the T3 server as the OS user of the kitshn daemon, because `plugins.sock` has mode 0600. When the daemon runs as another OS user, set `KITSHN_PLUGINS_SOCKET_GROUP` on the daemon to a group of the T3 user, and set `KITSHN_PLUGINS_SOCKET` for T3 to the socket path of the daemon.
-3. Set up the tunnel, see [Set up the tunnel by hand](#set-up-the-tunnel-by-hand).
+3. For guest links, [give the server its public address](#give-the-server-its-public-address).
 
-- The tunnel connects outbound, and the server listens only on `127.0.0.1`, so the cloud firewall needs no change. On Oracle Cloud, keep the default security list and the `iptables` rules of the image.
+- The tunnel connects outbound, and the server listens only on `127.0.0.1`, so the cloud firewall needs no change.
 - To check the server, run `t3 service status` and `systemctl --user status t3code.service`.
 - To update the server by hand, run `t3 update`. See [Update and install](#update-and-install).
 
-### Set up the tunnel by hand
+### Give the server its public address
 
-T3 does not make the tunnel of a machine. Until kitshn makes it from the `site` of the T3 card, set it up with these steps.
+kitshn makes the tunnel, the DNS record and the Access application of the [T3 site](features.md#t3-site), `t3-<machine>.<zone>`. A machine without kitshn needs a Cloudflare tunnel of its own to `http://127.0.0.1:3773`, with an Access application in front.
 
-1. In Cloudflare Zero Trust, create a tunnel, for example `t3-oracle`. Give it the public hostname `t3-oracle.yarden-zamir.com` with the service `http://127.0.0.1:3773`. Keep the tunnel token.
-2. Make sure that the Access app "T3 Code servers" covers the new hostname.
-3. Install `cloudflared` and run the tunnel as a system service:
-
-   ```sh
-   curl -fsSLo /tmp/cloudflared.deb "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$(dpkg --print-architecture).deb"
-   sudo dpkg -i /tmp/cloudflared.deb
-   sudo cloudflared service install <tunnel-token>
-   ```
-
-4. Give the server its tunnel hostname. kitshn decides who gets in. `t3 service install` and `t3 update` replace only the unit file, so this drop-in file stays after an update.
-
-   ```sh
-   mkdir -p ~/.config/systemd/user/t3code.service.d
-   cat > ~/.config/systemd/user/t3code.service.d/tunnel.conf <<'EOF'
-   [Service]
-   Environment=T3CODE_TUNNEL_PAIRING_URL=https://t3-oracle.yarden-zamir.com
-   EOF
-   systemctl --user daemon-reload && systemctl --user restart t3code.service
-   ```
-
-## Hand a T3 host over to kitshn
-
-kitshn replaces the portal. The host `t3-<slug>.yarden-zamir.com` of each machine moves to kitshn one machine at a time. The machines are `mac`, `vps`, `win` and `oracle-vps`. kitshn makes its own Access application for `<host>/*` and its own ingress rule. Then it moves the CNAME record of the host to its tunnel. After that, `scripts/fork-host-handover.ts` removes the part of the portal:
-
-1. It takes the host out of the Access application "T3 Code servers".
-2. It deletes the ingress rule of the host on the portal tunnel `t3-<slug>`.
-3. It deletes no DNS record and changes no other Access application. The path applications on `t3-vps` stay.
-
-The script stops if kitshn did not take the address: the CNAME record must point at a tunnel that is not a `t3-` portal tunnel, and a `kitshn` Access application must cover `<host>/*`. It also stops if the portal tunnel is managed on its machine, or if "T3 Code servers" has no policies. Each step checks the current state first, so a second run changes nothing. Before step 2, the script saves the old ingress rule to `~/.local/state/t3-host-handover/<host>.json` (or below `T3_HOST_HANDOVER_STATE_DIR`). `--undo` reads that file.
-
-Do these steps for one machine at a time. The example uses `mac`.
-
-1. Install a T3 release with the kitshn provider on the machine, and check that it registers with kitshn: Settings > Machines shows "Connected to kitshn". Until the handover, the host keeps its portal path: the portal Access application and a portal tunnel that its own cloudflared service runs. T3 runs no portal tunnel.
-2. Give each phone that used a portal app token a kitshn device invite, see [Device invites](features.md#device-invites). Its saved sessions keep working, but a new pairing needs the device token. Device invites need kitshn 3 support, so skip this step until kitshn 3 lists T3 machines for a device.
-3. Before the `oracle-vps` handover, check what `t3-oracle-vps.yarden-zamir.com` serves. Its DNS record comment says "T3 machine map".
-4. In kitshn, open the T3 card of the machine and select "Take the address…". Wait until the card shows the address.
-5. Make a Cloudflare API token with "Access: Apps and Policies Edit", "Cloudflare Tunnel Edit" and "DNS Read" for the account and the zone `yarden-zamir.com`.
-6. Write the token to a file, for example with T3 `request_secret` and delivery "file". Do not paste the token in a chat.
-7. Run a dry run, and read the steps and API calls that it prints:
-
-   ```sh
-   CLOUDFLARE_HANDOVER_TOKEN_FILE=<token file> node scripts/fork-host-handover.ts mac --dry-run
-   ```
-
-8. Run the handover:
-
-   ```sh
-   CLOUDFLARE_HANDOVER_TOKEN_FILE=<token file> node scripts/fork-host-handover.ts mac
-   ```
-
-9. Open `https://t3-mac.yarden-zamir.com` and check that the kitshn Access login and the T3 app open.
-10. After the last machine, delete the API token in the Cloudflare dashboard and delete the token file.
-
-To undo the part of the portal, run the script with `--undo`. It puts the host back into "T3 Code servers" and the old ingress rule back on the portal tunnel. It deletes nothing of kitshn. The DNS record still points at kitshn after the undo. To point the record back at the portal, select "Give the address back…" on the T3 card in kitshn.
+Guest links and the links of `t3 pair` need the address in `T3CODE_TUNNEL_PAIRING_URL`. Without it, a server without T3 Connect has no guest links, and `t3 pair` prints its local address. `t3 service install` and `t3 update` replace only the unit file, so this drop-in file stays after an update:
 
 ```sh
-CLOUDFLARE_HANDOVER_TOKEN_FILE=<token file> node scripts/fork-host-handover.ts mac --undo
+mkdir -p ~/.config/systemd/user/t3code.service.d
+cat > ~/.config/systemd/user/t3code.service.d/tunnel.conf <<'EOF'
+[Service]
+Environment=T3CODE_TUNNEL_PAIRING_URL=https://t3-<machine>.<zone>
+EOF
+systemctl --user daemon-reload && systemctl --user restart t3code.service
 ```
 
-T3 no longer runs a portal tunnel or reads `machine-map-tunnel.json`; kitshn names and serves the host. `T3CODE_TUNNEL_PAIRING_URL` is optional: guest links use its host when T3 Connect does not serve the machine, and `t3 pair` prints links on it. Without it, a server has no guest links and `t3 pair` prints its local address.
+### Release a host from the former portal
 
-Do not remove a handed-over machine in the portal. The portal then deletes the DNS record that it made, and kitshn uses that record now.
+Only for a host that the former machine map portal still serves. kitshn takes the address first, then `scripts/fork-host-handover.ts` removes the part of the portal: the host in the Access application "T3 Code servers", and the ingress rule on the portal tunnel. It deletes no DNS record. A second run changes nothing.
+
+1. On kitshn, open the T3 card and select "Take the address…". Wait until the card shows the address.
+2. Make a Cloudflare API token with "Access: Apps and Policies Edit", "Cloudflare Tunnel Edit" and "DNS Read". Write it to a file, and never paste it in a chat.
+3. Read the dry run, then run it without `--dry-run`:
+
+   ```sh
+   CLOUDFLARE_HANDOVER_TOKEN_FILE=<token file> node scripts/fork-host-handover.ts <machine> --dry-run
+   ```
+
+4. Check that the kitshn Access login and the T3 app open on the address. Then delete the token and its file.
+
+`--undo` puts the host and the saved ingress rule back. To point the DNS record back too, select "Give the address back…" on the T3 card.
 
 ## Guest links through Cloudflare Access
 
-A guest link on a tunnel host needs two more Cloudflare Access applications: an Allow application for the guest page and routes, and a Bypass application for the public web build files. See [Guest links over the tunnel](features.md#guest-links-over-the-tunnel). The machine map portal made them for each machine host. The portal is gone, and the applications stay.
+A guest link on a tunnel host needs two Cloudflare Access applications of its own: an Allow application for the guest page and routes, and a Bypass application for the public web build files. Make both by hand for each host. See [Guest links over the tunnel](features.md#guest-links-over-the-tunnel).
 
 The guest page loads only these paths. A real load of the page and the guest code give the list.
 
@@ -446,28 +408,28 @@ All guest requests go to the same origin, with the browser's cookies. So the Acc
 
 The build files (`/assets/*` and the three files in the root) are the public open-source web build and hold no data. The owner page loads the same files. The `CF_Authorization` cookie of a host holds the token of one application at a time, and a script cannot follow a redirect to the Access login. So an Allow application on the build files breaks the owner page, and a Bypass application does not.
 
-The owner Access application "T3 Code servers" keeps every other path of the host. Access uses the application with the most specific path, so the two guest applications apply only to the paths above.
+The owner Access application of the host keeps every other path. Access uses the application with the most specific path, so the two guest applications apply only to the paths above.
 
 The guest application has its own token, which replaces the owner token in the cookie of the host. If the owner opens a guest link in the owner browser, the next owner page asks for the owner login again. Open guest links in a private window.
 
 ### Change it
 
-Change the guest applications and the rate limit rule in the Cloudflare Zero Trust dashboard. Turn on guest links for a machine with `guestSharingEnabled` through `t3.settings` on kitshn.
+Change the guest applications and the rate limit rule in the Cloudflare Zero Trust dashboard. Turn on guest links for a machine with `guestSharingEnabled`, in Settings > Labs or with `kitshn op t3.set_setting`.
 
-- The zone rate limit rule `t3_guest_routes` allows 100 requests per 10 seconds per IP address on `/api/guest/`, then blocks for 10 seconds. One open guest page sends one stream request, plus one request for each row or image that the guest opens.
+- Limit `/api/guest/` with a rate limit rule of the zone, for example 100 requests per 10 seconds per IP address. One open guest page sends one stream request, plus one request for each row or image that the guest opens.
 
 ### Check it
 
 1. Without a login, run the check. The build files must be open, and every other path must stop at Access:
 
    ```sh
-   node scripts/fork-guest-access-check.ts https://t3-vps.yarden-zamir.com
+   node scripts/fork-guest-access-check.ts https://t3-<machine>.<zone>
    ```
 
 2. Open a guest link in a private window and log in with a one-time PIN. Copy the value of the `CF_Authorization` cookie of the host from the developer tools. Run the check again with it. The owner paths must still stop at Access, and the server must refuse the guest routes with its own 403:
 
    ```sh
-   T3_GUEST_ACCESS_COOKIE='<cookie value>' node scripts/fork-guest-access-check.ts https://t3-vps.yarden-zamir.com
+   T3_GUEST_ACCESS_COOKIE='<cookie value>' node scripts/fork-guest-access-check.ts https://t3-<machine>.<zone>
    ```
 
 - If the page says that the link is not valid after the Access login, open the guest link again. The Access login can drop the part of the link after `#`.
@@ -490,8 +452,6 @@ Prune removes whole central workspace folders for missing checkouts or expired l
 
 Vite holds a PID lock for the tool process. Gradle holds one from app configuration through build completion. Live or unrecognized locks block removal; dead-PID locks do not. Builds and pruning share a short `.gate` directory lock. A concurrent setup fails safely: retry it. If a process dies inside that critical section, first confirm no cache operation is running, then remove only the central root's empty `.gate` directory. No background cleanup is installed.
 
-A later T3 storage-cleanup hook can spawn `node scripts/fork-build-cache-prune.ts --days 14` from the checkout, with the build user's `HOME` and `XDG_CACHE_HOME`. Pass `--dry-run` for its preview. Do not add checkout deletion to that hook.
-
 ## Android APK build
 
 `.github/workflows/fork-android.yml` ("Fork Android") adds `t3code-<version>-android.apk` to the release after each successful Fork Release of main. It is a local Gradle build with `scripts/fork-android-apk.sh`, so the fork needs no Expo or Google Play account. How users install it: [Android APK](features.md#android-apk).
@@ -503,11 +463,11 @@ A later T3 storage-cleanup hook can spawn `node scripts/fork-build-cache-prune.t
 - It only uploads to an existing release, and never creates one. A failure marks only Fork Android and does not call the repair agent. A run from a branch uploads the APK as a workflow artifact.
 - The APK is the nightly ("Preview") app with the package `com.yardenzamir.t3code`. It holds arm64 code only.
 - The version name is the fork release version. The version code is the commit time in minutes since 2026-01-01, so it only grows along main.
-- The secret `FORK_ANDROID_GOOGLE_SERVICES_JSON` holds the `google-services.json` of the Firebase project `t3-fork-26263`. The build step writes it to a temporary file for [Native push](features.md#native-push). If the secret is empty, the APK builds without push, and the run shows a warning.
+- The secret `FORK_ANDROID_GOOGLE_SERVICES_JSON` holds the `google-services.json` of the fork's Firebase project. The build step writes it to a temporary file for [Native push](features.md#native-push). If the secret is empty, the APK builds without push, and the run shows a warning.
 - The fork key in `_shared/android-signing/` signs every APK. The repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS` hold the same key. Only the signing step sees them. Android refuses an update with another key, so do not replace the key.
 - Upstream's mobile workflows need Expo, Google Play or Blacksmith runners. They are disabled on the fork. After a sync that adds a `mobile-*` workflow, disable it with `gh workflow disable "<name>" -R Yarden-zamir/t3code`.
 
-## Android emulator on the Mac
+## Android emulator on a Mac
 
 1. Use the T3 Device panel first: `device_list`, then `device_open`. Follow its returned AgentDevice command and target arguments.
 2. If it reports "Android unavailable", raise the [tool blocker](#tool-blockers) before any fallback. The app can lack `ANDROID_HOME`. Set it, then restart the T3 desktop app with the owner's approval:
@@ -550,11 +510,12 @@ Use these raw-emulator steps only after the owner approves a workaround:
 
 ## Secrets and variables
 
-| Name                                                                                    | Kind               | Use                                                                                                                                                                                                                |
-| --------------------------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `CSC_LINK`, `CSC_KEY_PASSWORD`                                                          | secret             | macOS signing certificate. See [macOS signing](#macos-signing).                                                                                                                                                    |
-| `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`             | secret             | Android signing key. See [Android APK build](#android-apk-build).                                                                                                                                                  |
-| `FORK_SYNC_TOKEN`                                                                       | secret             | Fine-grained token for this repository with Contents and Workflows read and write. Fork Release uses it for the release tag: `GITHUB_TOKEN` cannot create a tag on a commit whose workflow files differ from main. |
-| `T3_AGENT_WEBHOOK_URL`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`                | secret, optional   | Webhook URL of the repair agent task, and the Cloudflare Access service token that the call needs. Without the URL, no agent is notified.                                                                          |
-| `CLERK_PUBLISHABLE_KEY`, `CLERK_JWT_TEMPLATE`, `CLERK_CLI_OAUTH_CLIENT_ID`, `RELAY_URL` | variable, optional | T3 Connect config. Without them, the build has no T3 Connect.                                                                                                                                                      |
-| `T3_FORK_CENTRAL_BUILD_CACHE`, `XDG_CACHE_HOME`                                         | variable, optional | Opt in to [central build caches](#central-build-caches), and choose their base directory.                                                                                                                          |
+| Name                                                                                    | Kind                                   | Use                                                                                                                                                                                                                |
+| --------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `CSC_LINK`, `CSC_KEY_PASSWORD`                                                          | secret                                 | macOS signing certificate. See [macOS signing](#macos-signing).                                                                                                                                                    |
+| `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`             | secret                                 | Android signing key. See [Android APK build](#android-apk-build).                                                                                                                                                  |
+| `FORK_SYNC_TOKEN`                                                                       | secret                                 | Fine-grained token for this repository with Contents and Workflows read and write. Fork Release uses it for the release tag: `GITHUB_TOKEN` cannot create a tag on a commit whose workflow files differ from main. |
+| `T3_AGENT_WEBHOOK_URL`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`                | secret, optional                       | The [failure webhook](#failure-webhook), and the Cloudflare Access service token that the call needs.                                                                                                              |
+| `KITSHN_GITHUB_TOKEN`                                                                   | secret, optional                       | Lifts GitHub's request limit for the [APK mirror](features.md#android-apk).                                                                                                                                        |
+| `CLERK_PUBLISHABLE_KEY`, `CLERK_JWT_TEMPLATE`, `CLERK_CLI_OAUTH_CLIENT_ID`, `RELAY_URL` | variable, optional                     | T3 Connect config. Without them, the build has no T3 Connect.                                                                                                                                                      |
+| `T3_FORK_CENTRAL_BUILD_CACHE`, `XDG_CACHE_HOME`                                         | environment of a local build, optional | Opt in to [central build caches](#central-build-caches), and choose their base directory.                                                                                                                          |

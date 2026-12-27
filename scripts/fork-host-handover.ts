@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- plain Node script.
 // Fork: the portal lets go of the T3 host of one machine after kitshn took it over.
-// See docs/fork/operations.md#hand-a-t3-host-over-to-kitshn.
+// See docs/fork/operations.md#release-a-host-from-the-former-portal.
 //
 //   CLOUDFLARE_HANDOVER_TOKEN_FILE=<path> node scripts/fork-host-handover.ts <machine> [--undo] [--dry-run]
 //
 // It takes the host out of the Access application "T3 Code servers" and deletes the ingress rule of
 // the host on the portal tunnel `t3-<slug>`. It deletes no DNS record and never changes another
-// Access application, so the path applications on `t3-vps` stay. `--undo` puts both back.
+// Access application. `--undo` puts both back.
 
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";

@@ -190,8 +190,7 @@ jobs:
       # Android refuses an update with a lower version code, and a run number
       # restarts with each new workflow. The commit time in minutes since
       # 2026-01-01 only grows along main. The Firebase config of the fork
-      # project (t3-fork-26263) turns on native push; without it the APK
-      # builds with no push.
+      # turns on native push; without it the APK builds with no push.
       - name: Build unsigned APK
         env:
           T3CODE_MOBILE_VERSION: ${{ needs.plan.outputs.version }}

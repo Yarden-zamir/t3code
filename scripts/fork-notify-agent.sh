@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Posts a failed fork workflow run to the repair agent webhook (a T3 scheduled task).
-# Called by the notify_agent job of fork-ci.yml and fork-release.yml. See docs/fork/operations.md "Repair agent".
+# Posts a failed fork workflow run to the webhook of the T3 scheduled task "Fork repair". While that
+# task is off, nobody is called and this job fails.
+# Called by the notify_agent job of fork-ci.yml and fork-release.yml. See docs/fork/operations.md "Failure webhook".
 # Env: WEBHOOK_URL, CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET, GH_TOKEN, NEEDS_JSON
 # (the workflow's toJSON(needs)), plus the default GITHUB_* variables.
 set -euo pipefail
