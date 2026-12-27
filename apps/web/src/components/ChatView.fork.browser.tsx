@@ -63,6 +63,11 @@ import {
   threadWithHistory,
 } from "../../test/fakeEnvironment";
 import { openApp } from "../../test/openApp";
+import {
+  addPreparingComposerImages,
+  joinPreparedImagesToDraft,
+  removePreparingComposerImages,
+} from "./chat/preparingComposerImages";
 import { act, render } from "../../test/render";
 
 it("restores Subagents when switching threads and shows each row's hover details", async () => {
@@ -781,6 +786,88 @@ it("a message that waits for t3.json is not sent once its draft moves or is empt
     await vi.waitFor(() => expect(sent.at(-1)).toBe(`${machine} project-moved-to: to ${machine}`));
   }
   expect(sent).toHaveLength(2);
+});
+
+it("a message that waits for an image or a base branch ends with its draft too", async () => {
+  await using stack = new AsyncDisposableStack();
+  const { innerWidth, innerHeight } = window;
+  stack.defer(() => page.viewport(innerWidth, innerHeight));
+  await page.viewport(1400, 900);
+  const from = ProjectId.make("project-image-waits");
+  using _environment = installFakeEnvironment([], {
+    settings: { defaultThreadEnvMode: "worktree" },
+    extraProjects: [
+      { id: from, title: "origin" },
+      { id: ProjectId.make("project-image-moved"), title: "docs" },
+    ],
+  });
+  using _layoutCommands = answerRpc(WS_METHODS.workspaceLayoutCommands, () =>
+    Effect.succeed({ commands: [] }),
+  );
+  const refs = Promise.withResolvers<void>();
+  using _refs = answerRpc(WS_METHODS.vcsListRefs, () =>
+    Effect.promise(async () => {
+      await refs.promise;
+      return { refs: [], isRepo: true, hasPrimaryRemote: false, nextCursor: null, totalCount: 0 };
+    }),
+  );
+  const sent: Array<string | undefined> = [];
+  using _launch = answerRpc(
+    ORCHESTRATION_V2_WS_METHODS.launchThread,
+    (input: { readonly initialMessage?: { readonly text: string } }) => {
+      sent.push(input.initialMessage?.text);
+      return Effect.never;
+    },
+  );
+  await using app = await openApp("/");
+  const openDraft = () =>
+    act(() =>
+      createNewThreadHandler(app.router)({ environmentId: ENVIRONMENT_ID, projectId: from }),
+    );
+  const editor = page.getByTestId("composer-editor");
+
+  const { draftId } = (await openDraft())!;
+  await userEvent.click(editor);
+  await userEvent.keyboard("look at this");
+  const file = new File(["png"], "shot.png", { type: "image/png" });
+  act(() =>
+    addPreparingComposerImages(draftId, [{ id: "shot", name: file.name, file, hidden: false }]),
+  );
+  await userEvent.keyboard("{Enter}");
+  const held = page.getByRole("button", { name: "Sending when ready" });
+  await expect.element(held).toBeVisible();
+  await userEvent.click(page.getByRole("combobox", { name: "origin" }));
+  await userEvent.click(page.getByRole("option", { name: /docs$/ }));
+  await expect.element(held).not.toBeInTheDocument();
+  act(() => {
+    removePreparingComposerImages(draftId, new Set(["shot"]));
+    joinPreparedImagesToDraft(() =>
+      useComposerDraftStore.getState().addImages(draftId, [
+        {
+          type: "image",
+          id: "shot",
+          name: file.name,
+          mimeType: "image/png",
+          sizeBytes: file.size,
+          previewUrl: URL.createObjectURL(file),
+          file,
+        },
+      ]),
+    );
+  });
+  await expect.element(page.getByRole("button", { name: "Preview shot.png" })).toBeVisible();
+  await expect.element(editor).toHaveTextContent("look at this");
+
+  await openDraft();
+  await expect.element(editor).toHaveTextContent("");
+  await userEvent.click(editor);
+  await userEvent.keyboard("cleared{Enter}");
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
+  await userEvent.keyboard("the next one{Enter}");
+  expect(page.getByText("Still sending your previous message.").query()).toBeNull();
+  refs.resolve();
+  // Only this one: the moved message and the cleared one stay unsent.
+  await vi.waitFor(() => expect(sent).toEqual(["the next one"]));
 });
 
 // The app keeps one shell connection for all tests, so this wraps it before the first one opens.

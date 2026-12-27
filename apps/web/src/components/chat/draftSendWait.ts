@@ -6,7 +6,7 @@ import {
   type DraftId,
   useComposerDraftStore,
 } from "../../composerDraftStore";
-import { readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
+import { draftMoved, readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
 import {
   countPreparingComposerImages,
   usePreparingComposerImageStore,
@@ -35,36 +35,49 @@ export function useDraftSendWaits(routeThreadKey: string): boolean {
 }
 
 /**
- * Fork: the wait of a send for the draft's workspace, shown as busy. The send belongs to the draft
- * in its project and machine: the wait ends unsent, as "moved" or false, when the draft moves or
- * is emptied. The read itself can take for ever.
+ * Fork: a waiting send belongs to the draft in its project and machine. Its wait ends unsent, with
+ * `moved` or false, when the user moves the draft or empties it. What it waits for can take for ever.
  */
-export function waitForDraftDefault(
-  draftId: DraftId,
-): ReturnType<typeof readPendingWorkspaceDefault> {
-  const pending = readPendingWorkspaceDefault(draftId);
-  const readDraft = () => useComposerDraftStore.getState().getDraftSession(draftId);
+export function endWithDraft<T, Moved>(
+  draftId: DraftId | null,
+  pending: Promise<T> | null,
+  moved: Moved,
+): Promise<T | Moved | false> | null {
+  const readDraft = () => draftId && useComposerDraftStore.getState().getDraftSession(draftId);
   const sentFrom = readDraft();
-  if (!pending || !sentFrom) return pending;
-  const { promise: ended, resolve: end } = Promise.withResolvers<false | "moved">();
+  if (!pending || !draftId || !sentFrom) return pending;
+  const { promise: ended, resolve: end } = Promise.withResolvers<Moved | false>();
   const check = () => {
     const draft = readDraft();
-    if (draft?.environmentId !== sentFrom.environmentId || draft.projectId !== sentFrom.projectId) {
-      end("moved");
-    } else if (isEmptyDraft(draftId, "")) end(false);
+    // Auto balance moves a draft within its project and names the machine; the send follows it.
+    const balanced =
+      draft &&
+      draft.logicalProjectKey === sentFrom.logicalProjectKey &&
+      draft.loadBalancedEnvironmentId === draft.environmentId;
+    if (!draft || (draftMoved(sentFrom, draft) && !balanced)) end(moved);
+    else if (isEmptyDraft(draftId, "")) end(false);
   };
   const stopWatchingDraft = useComposerDraftStore.subscribe(check);
-  // A prepared image leaves this store just before it joins the draft, in the same tick.
+  // A prepared image can leave this store just before it joins the draft, in the same tick.
   const stopWatchingImages = usePreparingComposerImageStore.subscribe(() => queueMicrotask(check));
-  const threadKey = scopedThreadKey(scopeThreadRef(sentFrom.environmentId, sentFrom.threadId));
-  useWaitingSends.setState(({ threadKeys }) => ({
-    threadKeys: new Set(threadKeys).add(threadKey),
-  }));
   return Promise.race([pending, ended]).finally(() => {
     stopWatchingDraft();
     stopWatchingImages();
+  });
+}
+
+/** Fork: the wait of a send for the draft's workspace, shown as busy. */
+export function waitForDraftDefault(draftId: DraftId) {
+  const wait = endWithDraft(draftId, readPendingWorkspaceDefault(draftId), "moved" as const);
+  const draft = useComposerDraftStore.getState().getDraftSession(draftId);
+  if (!wait || !draft) return wait;
+  const threadKey = scopedThreadKey(scopeThreadRef(draft.environmentId, draft.threadId));
+  useWaitingSends.setState(({ threadKeys }) => ({
+    threadKeys: new Set(threadKeys).add(threadKey),
+  }));
+  return wait.finally(() =>
     useWaitingSends.setState(({ threadKeys }) => ({
       threadKeys: new Set([...threadKeys].filter((key) => key !== threadKey)),
-    }));
-  });
+    })),
+  );
 }

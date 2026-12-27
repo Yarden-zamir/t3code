@@ -511,7 +511,7 @@ import {
 } from "./ChatView.logic";
 import { PROJECT_IDLE_COMPACTION_ROW_ID } from "./settings/ProviderSettingsPanel.logic";
 import { approvalShortcutCommands } from "./focusLevels/approvalShortcuts";
-import { useDraftSendWaits } from "./chat/draftSendWait";
+import { endWithDraft, useDraftSendWaits } from "./chat/draftSendWait";
 import { focusLevelContext } from "./focusLevels/focusLevels";
 import { useForkMessageLinkRequest } from "./chat/ForkMessageLinkTarget";
 import { useThreadPinnedScripts } from "./PinnedScripts";
@@ -3821,7 +3821,8 @@ export default function ChatView(props: ChatViewProps) {
     clearUsageLimitsFor,
     needsLoadBalancing,
     loadBalancing,
-    refreshBeforeSend,
+    refreshBeforeSend: (isGitRepo) =>
+      endWithDraft(draftId, refreshBeforeSend(isGitRepo), "changed"),
     readPendingEnvironmentChange,
     readableThreadEnvironmentIds,
     pendingApprovals,

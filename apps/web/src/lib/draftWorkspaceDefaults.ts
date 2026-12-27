@@ -83,6 +83,15 @@ export function readPendingWorkspaceDefault(
   return acceptsWorkspaceDefault(draft, pending) ? pending.settled : null;
 }
 
+type DraftPlace = Pick<DraftSessionState, "environmentId" | "projectId">;
+
+/** Fork: whether the draft is in another project or on another machine than `from`. */
+export function draftMoved(from: DraftPlace, now: DraftPlace | null) {
+  return (
+    now !== null && (now.environmentId !== from.environmentId || now.projectId !== from.projectId)
+  );
+}
+
 /** Fork: a draft opened anew without a project file must not wait for the read of its last opening. */
 export function dropWorkspaceDefault(draftId: DraftId) {
   pendingDefaults.delete(draftId);
