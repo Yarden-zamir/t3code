@@ -6,7 +6,7 @@ import type { ModelCapabilities, ProviderOptionSelection } from "@t3tools/contra
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { isProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import type { ServerConfig } from "@t3tools/contracts/server";
+import type { ServerConfig, ServerProvider } from "@t3tools/contracts/server";
 import { resolveReportedProviderEnabled } from "@t3tools/contracts/settings";
 import { getProviderOptionDescriptors } from "@t3tools/shared/model";
 
@@ -17,6 +17,7 @@ export type ModelOption = {
   readonly providerKey: string;
   readonly providerLabel: string;
   readonly providerIconUrl: string | null;
+  readonly customIcon?: ServerProvider["customIcon"];
   readonly driver: string;
   readonly isDefault: boolean;
   readonly isLegacy: boolean;
@@ -31,6 +32,7 @@ export type ProviderGroup = {
   readonly providerKey: string;
   readonly providerLabel: string;
   readonly providerIconUrl: string | null;
+  readonly customIcon?: ServerProvider["customIcon"];
   readonly driver: string;
   readonly models: ReadonlyArray<ModelOption>;
 };
@@ -161,6 +163,7 @@ function computeModelOptions(
         providerKey: provider.instanceId,
         providerLabel,
         providerIconUrl: provider.iconUrl ?? null,
+        customIcon: provider.customIcon,
         driver: provider.driver,
         isDefault: model.isDefault === true,
         isLegacy: model.isLegacy === true,
@@ -185,6 +188,7 @@ export function groupByProvider(options: ReadonlyArray<ModelOption>): ReadonlyAr
         providerKey: option.providerKey,
         providerLabel: option.providerLabel,
         providerIconUrl: option.providerIconUrl,
+        customIcon: option.customIcon,
         driver: option.driver,
         models: [option],
       });

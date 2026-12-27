@@ -276,7 +276,7 @@ export function ThreadGroupGlyph({
   return <ProjectGlyph title="" icon={icon} size={size} layout={sizeMetrics(size).glyphLayout} />;
 }
 
-function ProjectGlyph(props: {
+export function ProjectGlyph(props: {
   readonly title: string;
   readonly icon: ProjectIcon | null;
   readonly size: number;

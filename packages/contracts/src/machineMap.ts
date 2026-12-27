@@ -191,6 +191,19 @@ const MACHINE_LOCAL_SETTINGS: Readonly<Record<SettingScope, ReadonlySet<string>>
 export const isMachineLocalSetting = (scope: SettingScope, key: string): boolean =>
   MACHINE_LOCAL_SETTINGS[scope].has(key);
 
+/** Settings with one value for all machines. The part of one machine never holds them. */
+const ALL_MACHINES_SERVER_SETTINGS: ReadonlySet<string> = new Set([
+  "providerTypeIcons",
+] satisfies ReadonlyArray<keyof ServerSettings>);
+
+export const isAllMachinesSetting = (scope: SettingScope, key: string): boolean =>
+  scope === "server" && ALL_MACHINES_SERVER_SETTINGS.has(key);
+
+export const withoutAllMachinesSettings = (values: SettingValues): SettingValues =>
+  Object.fromEntries(
+    Object.entries(values).filter(([key]) => !isAllMachinesSetting("server", key)),
+  );
+
 export const withoutMachineLocalSettings = (
   scope: SettingScope,
   values: Readonly<Record<string, unknown>>,

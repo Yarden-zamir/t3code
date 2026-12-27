@@ -12,6 +12,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
+import { withProviderTypeIcons } from "../fork/providerInstanceCustomIcon.ts";
 import { makeProviderInstanceRegistry } from "./ProviderInstanceRegistry.ts";
 import { buildUnavailableProviderSnapshot } from "./unavailableProviderSnapshot.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -98,6 +99,45 @@ describe("ProviderInstanceRegistry custom icon (fork)", () => {
 
       const [ghost] = yield* registry.listUnavailable;
       expect(ghost?.customIcon).toEqual({ kind: "lucide", name: "briefcase", color: "blue" });
+    }).pipe(Effect.provide(noSecrets), Effect.scoped),
+  );
+});
+
+describe("ProviderInstanceRegistry icon of the kind (fork)", () => {
+  const own = { kind: "emoji" as const, emoji: "🧪" };
+  const ofType = { kind: "lucide" as const, name: "cloud", color: "blue" as const };
+  const plainId = ProviderInstanceId.make("fake_plain");
+  const instances: ProviderInstanceConfigMap = {
+    [liveId]: { driver: driverKind, customIcon: own },
+    [plainId]: { driver: driverKind },
+  };
+
+  it.effect("shows own icon, then icon of the kind, then logo, and keeps the instance live", () =>
+    Effect.gen(function* () {
+      const { registry, mutator } = yield* makeProviderInstanceRegistry({
+        drivers: [driver],
+        configMap: instances,
+      });
+      const plain = (yield* registry.getInstance(plainId))!;
+      const icons = Effect.gen(function* () {
+        // The same instance after each change: no session restarts.
+        expect(yield* registry.getInstance(plainId)).toBe(plain);
+        const live = (yield* registry.getInstance(liveId))!;
+        return [
+          (yield* live.snapshot.getSnapshot).customIcon,
+          (yield* plain.snapshot.getSnapshot).customIcon,
+        ];
+      });
+      const reconcile = (map: ProviderInstanceConfigMap, typeIcons: { fake?: typeof ofType }) =>
+        mutator.reconcile(withProviderTypeIcons(map, typeIcons as Record<string, typeof ofType>));
+
+      expect(yield* icons).toEqual([own, undefined]);
+      yield* reconcile(instances, { fake: ofType });
+      expect(yield* icons).toEqual([own, { ...ofType, fromType: true }]);
+      yield* reconcile({ ...instances, [liveId]: { driver: driverKind } }, { fake: ofType });
+      expect((yield* icons)[0]).toEqual({ ...ofType, fromType: true });
+      yield* reconcile(instances, {});
+      expect(yield* icons).toEqual([own, undefined]);
     }).pipe(Effect.provide(noSecrets), Effect.scoped),
   );
 });

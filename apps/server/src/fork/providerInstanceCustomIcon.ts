@@ -1,3 +1,8 @@
+import {
+  providerTypeIcon,
+  providerTypeKey,
+  type ProviderTypeIcons,
+} from "@t3tools/contracts/forkSettings";
 import type { ProviderInstanceConfig } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
 
@@ -6,3 +11,18 @@ export const withCustomIcon = <S extends ServerProvider>(
   snapshot: S,
   icon: ProviderInstanceConfig["customIcon"],
 ): S => (icon ? { ...snapshot, customIcon: icon } : snapshot);
+
+/**
+ * Fork: gives each instance without an own icon the icon of its kind. The registry handles both as
+ * the icon of the instance, so a change shows at once and restarts no session.
+ */
+export const withProviderTypeIcons = (
+  instances: Readonly<Record<string, ProviderInstanceConfig>>,
+  icons: ProviderTypeIcons,
+): Record<string, ProviderInstanceConfig> =>
+  Object.fromEntries(
+    Object.entries(instances).map(([id, instance]) => {
+      const icon = instance.customIcon ? null : providerTypeIcon(icons, providerTypeKey(instance));
+      return [id, icon ? { ...instance, customIcon: { ...icon, fromType: true } } : instance];
+    }),
+  );
