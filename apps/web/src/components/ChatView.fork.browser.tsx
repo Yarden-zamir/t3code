@@ -811,6 +811,10 @@ it("a message that waits for an image or a base branch ends with its draft too",
       return { refs: [], isRepo: true, hasPrimaryRemote: false, nextCursor: null, totalCount: 0 };
     }),
   );
+  // An upload that is never answered keeps one of the three upload slots from later tests.
+  using _uploads = answerRpc(WS_METHODS.attachmentsCreateUploadUrl, () =>
+    Effect.die("This server takes no uploads"),
+  );
   const sent: Array<string | undefined> = [];
   using _launch = answerRpc(
     ORCHESTRATION_V2_WS_METHODS.launchThread,
