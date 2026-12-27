@@ -13384,6 +13384,7 @@
   "d28231dbb148d4e1": "Comptes qui reçoivent l’icône",
   "4b212ee79863c985": ["Tous les comptes ", ["provider"]],
   "00755140101bd92b": "Affichée avec les initiales sur chaque compte sans icône propre. kitshn la partage avec vos autres machines.",
+  "d0ab47f6f11fa10b": "Cette machine a ses propres icônes pour tous les comptes. Pour utiliser les icônes partagées, effacez providerTypeIcons avec kitshn op t3.set_setting.",
   "08c36284da6c5572": "Uniquement pour ce compte. Les initiales sont masquées.",
   "3221e9fcf840858d": "Choisir l’icône du fournisseur",
   "00ea4a67bed26ff5": "Ce compte",

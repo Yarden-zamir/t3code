@@ -13,6 +13,7 @@ import { lazy, Suspense, useState } from "react";
 
 import { useUpdateEnvironmentSettings } from "../../hooks/useSettings";
 import { useShareServerSettingsToMachineMap } from "../../machineMap/shareSettings";
+import { useMachineMapState } from "../../state/machineMap";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { serverEnvironment } from "../../state/server";
 import { ForkProviderCustomIcon } from "../chat/ForkProviderCustomIcon";
@@ -49,6 +50,9 @@ export function ForkProviderInstanceIconRow(props: {
   const typeKey = config?.environment.capabilities.providerTypeIcons
     ? providerTypeKey(props.instance)
     : null;
+  // A save shares the map of this machine, so its own value would replace the shared icons.
+  const { state: kitshn } = useMachineMapState(typeKey === null ? null : props.environmentId);
+  const hasOwnMap = kitshn?.ownServerKeys?.includes("providerTypeIcons") === true;
   const { driver } = props.instance;
   const typeName = typeKey?.split(":")[1] ?? providerClients.get(driver)?.label ?? driver;
   const ownIcon = props.instance.customIcon ?? null;
@@ -150,7 +154,11 @@ export function ForkProviderInstanceIconRow(props: {
                     <Toggle value="account" autoFocus={!forType}>
                       <T>This account</T>
                     </Toggle>
-                    <Toggle value="type" autoFocus={forType} disabled={!props.canWriteSettings}>
+                    <Toggle
+                      value="type"
+                      autoFocus={forType}
+                      disabled={!props.canWriteSettings || !kitshn || hasOwnMap}
+                    >
                       {gt`All ${{ provider: typeName }} accounts`}
                     </Toggle>
                   </ToggleGroup>
@@ -159,7 +167,9 @@ export function ForkProviderInstanceIconRow(props: {
                     <span className="min-w-0 flex-1">
                       {forType
                         ? gt`Shown with initials on each account without its own icon. kitshn shares it with your other machines.`
-                        : gt`Only for this account. It hides the initials.`}
+                        : hasOwnMap
+                          ? gt`This machine has its own icons for all accounts. To use the shared ones, clear providerTypeIcons with kitshn op t3.set_setting.`
+                          : gt`Only for this account. It hides the initials.`}
                     </span>
                     {scopeIcon ? (
                       <Button size="xs" variant="outline" onClick={() => save(null)}>

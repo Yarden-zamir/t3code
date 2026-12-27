@@ -11,7 +11,6 @@ import { ProviderInstanceCustomIcon, ReceivedProviderInstanceIcon } from "./proj
 
 /** Each account of a kind carries the icon in its snapshot, so the icon stays small. */
 export const PROVIDER_TYPE_IMAGE_MAX_BYTES = 4 * 1024;
-const MAX_IMAGE_BASE64 = Math.ceil(PROVIDER_TYPE_IMAGE_MAX_BYTES / 3) * 4;
 const PROVIDER_TYPE_ICONS_MAX = 16;
 
 /**
@@ -23,14 +22,18 @@ export const ProviderTypeIcons = Schema.Record(Schema.String, Schema.Unknown).pi
 );
 export type ProviderTypeIcons = typeof ProviderTypeIcons.Type;
 
+/** The size of an image, or infinity for broken base64. A stored icon of an account may be broken. */
+const imageBytes = (data: string) =>
+  data.length % 4 === 0 ? (data.replace(/=+$/, "").length * 3) >> 2 : Infinity;
+
 const decodeIcon = Schema.decodeUnknownOption(ReceivedProviderInstanceIcon);
 /** None is a damaged or too large entry. Null is an icon kind of a newer build. */
 const readEntry = (entry: unknown) =>
   decodeIcon(entry).pipe(
     Option.filter(
       (icon) =>
-        JSON.stringify(entry).length <= 2 * MAX_IMAGE_BASE64 &&
-        (icon?.kind !== "image" || icon.data.length <= MAX_IMAGE_BASE64),
+        JSON.stringify(entry).length <= 2 * PROVIDER_TYPE_IMAGE_MAX_BYTES &&
+        (icon?.kind !== "image" || imageBytes(icon.data) <= PROVIDER_TYPE_IMAGE_MAX_BYTES),
     ),
   );
 

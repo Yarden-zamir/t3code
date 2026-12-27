@@ -12791,6 +12791,7 @@
   "d28231dbb148d4e1": "Accounts that get the icon",
   "4b212ee79863c985": ["All ", ["provider"], " accounts"],
   "00755140101bd92b": "Shown with initials on each account without its own icon. kitshn shares it with your other machines.",
+  "d0ab47f6f11fa10b": "This machine has its own icons for all accounts. To use the shared ones, clear providerTypeIcons with kitshn op t3.set_setting.",
   "08c36284da6c5572": "Only for this account. It hides the initials.",
   "3221e9fcf840858d": "Choose provider icon",
   "00ea4a67bed26ff5": "This account",

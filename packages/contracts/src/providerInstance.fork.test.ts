@@ -83,7 +83,12 @@ describe("providerTypeIcons (fork)", () => {
       pi: { kind: "image", mimeType: "image/png", data: btoa("x".repeat(bytes)) },
     });
     expect(write({ codex: sticker, ...image(4096) })).not.toThrow();
-    expect(write(image(4100))).toThrow("larger than 4 KB");
+    expect(write(image(4097))).toThrow("larger than 4 KB");
+    const broken = { kind: "image", mimeType: "image/png", data: "AAAAA" };
+    expect(write({ pi: broken })).toThrow("damaged");
+    expect(providerTypeIcon({ pi: broken }, "pi")).toBeNull();
+    // The icon of an account that is stored today still loads.
+    expect(decode({ driver: "pi", customIcon: broken }).customIcon).toEqual(broken);
     expect(write({ pi: { kind: "emoji" } })).toThrow("damaged");
     const kinds = Array.from({ length: 17 }, (_, index) => [`agent-${index}`, emoji]);
     expect(write(Object.fromEntries(kinds))).toThrow();

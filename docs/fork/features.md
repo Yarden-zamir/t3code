@@ -1009,9 +1009,9 @@ The own icon comes first, then the icon of the kind, then the driver logo. "Rese
 - **Works on:** web, desktop, mobile, browser extension. Mobile shows the icon but has no picker, the same as the accent color.
 - **Limits:**
   - An older app shows the icon of the kind without the initials badge.
-  - At most 16 kinds can have an icon, and an image for a kind has at most 4 KB, because each account carries it.
+  - At most 16 kinds can have an icon, and an image for a kind has at most 4 KB, because each account carries it. If you put more kinds in the settings file by hand, remove them by hand: the picker cannot save such a map.
   - A server keeps an icon type that only a newer version knows, and shows the driver logo for it. It skips a damaged icon.
-  - The picker does not offer the choice for a server that is too old for it.
+  - The picker does not offer the choice for a server that is too old for it, or while the machine has an own value of `providerTypeIcons`: a save would replace the shared icons. Clear the own value first, see Agents.
   - The map is written as a whole. If two machines change different kinds within seconds, the last change wins. Revisit when kitshn can write one entry of a shared setting.
   - Mobile has no Lucide icons, so it shows a Lucide choice as a monogram of the instance name in the chosen color. Project icons do the same.
   - Project icons have no Image tab: projects go in every thread list snapshot, so images there cost more.

@@ -167,7 +167,11 @@ const reloadMachine = Effect.fn("test.reloadMachine")(
     expect(state.joined).toBe(true);
     expect(saved.terminalThreads).toBe(true);
     expect(applied.recoverInterruptedTurns).toBe(saved.recoverInterruptedTurns);
-    return { persisted: saved.recoverInterruptedTurns, client: state.settings.client };
+    return {
+      persisted: saved.recoverInterruptedTurns,
+      client: state.settings.client,
+      own: state.ownServerKeys,
+    };
   },
   Effect.scoped,
   Effect.provide(
@@ -558,10 +562,12 @@ describe("KitshnProvider", () => {
       expect(yield* reloadMachine(TEST_MACHINE_ID, stored)).toEqual({
         persisted: true,
         client: { chatWidth: "wide", inAppNotificationsEnabled: false },
+        own: ["a", "recoverInterruptedTurns"],
       });
       expect(yield* reloadMachine(otherMachine, stored)).toEqual({
         persisted: false,
         client: { chatWidth: "wide", inAppNotificationsEnabled: true },
+        own: [],
       });
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );

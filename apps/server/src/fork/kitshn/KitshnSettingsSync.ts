@@ -223,6 +223,7 @@ const make = Effect.gen(function* () {
           joined,
           machine,
           settings: effectiveSettings(state),
+          ownServerKeys: Object.keys(KitshnProvider.settingsPart(state.settings).server),
           connection: {
             status: connection.status,
             detail: connection.detail,
