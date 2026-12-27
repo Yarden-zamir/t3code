@@ -4,6 +4,7 @@
  * (`external:t3`) of the token's machine list becomes a saved environment, and goes again when the
  * list drops it.
  */
+import { useAtomValue } from "@effect/atom-react";
 import {
   cloudflareAccessServiceToken,
   requestHeaderOrigin,
@@ -30,6 +31,7 @@ import {
 } from "../connection/onboarding";
 import { isPairingRefusal, pairSiblingOrigin } from "../connection/siblingEnvironments";
 import { useEnvironments, usePrimaryEnvironment } from "../state/environments";
+import { savedConnectionsAtom } from "../connection/forkSavedConnections";
 import { useMachineMapState } from "../state/machineMap";
 import { useAtomCommand } from "../state/use-atom-command";
 import { Button } from "../components/ui/button";
@@ -303,7 +305,9 @@ export function DesktopDeviceMachines() {
   const primaryEnvironmentId = usePrimaryEnvironment()?.environmentId ?? null;
   // kitshn's id of this machine, so its own card never becomes a second environment.
   const ownMachineId = useMachineMapState(primaryEnvironmentId).state?.machine?.id ?? null;
-  const { isReady, environments } = useEnvironments();
+  const { isReady: isListed, environments } = useEnvironments();
+  // A machine that is saved but not loaded yet must not pair a second time.
+  const isReady = useAtomValue(savedConnectionsAtom) === "ready" && isListed;
   const steps = useDeviceSteps();
   const running = useRef(false);
   const lastSyncAtMs = useRef<number | null>(null);

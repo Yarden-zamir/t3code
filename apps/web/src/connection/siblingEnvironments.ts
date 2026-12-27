@@ -16,6 +16,7 @@ import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 import { useAtomCommand } from "../state/use-atom-command";
 import { primaryServerConfigAtom } from "../state/server";
 import { useEnvironments } from "../state/environments";
+import { savedConnectionsAtom } from "./forkSavedConnections";
 import { connectPairing as connectPairingAtom } from "./onboarding";
 import { browserKeyProof } from "./browserKeyProof";
 
@@ -223,7 +224,9 @@ async function pairSiblingWhenDue(
  */
 export function useSiblingEnvironmentAutoPair(): void {
   const serverConfig = useAtomValue(primaryServerConfigAtom);
-  const { isReady, environments } = useEnvironments();
+  const { isReady: isListed, environments } = useEnvironments();
+  // A machine that is saved but not loaded yet must not pair a second time.
+  const isReady = useAtomValue(savedConnectionsAtom) === "ready" && isListed;
   const connectPairing = useAtomCommand(connectPairingAtom, { reportFailure: false });
   const trustedOrigins = serverConfig?.trustedBrowserOrigins;
   const refusedKey = environments

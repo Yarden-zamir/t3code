@@ -16,6 +16,7 @@ import * as Atom from "effect/reactivity/Atom";
 import { shallow } from "zustand/shallow";
 
 import { environmentCatalog } from "../connection/catalog";
+import { savedConnectionsAtom } from "../connection/forkSavedConnections";
 import {
   environmentServerConfigsAtom,
   providersByEnvironmentIgnoringCheckedAtAtom,
@@ -70,7 +71,8 @@ export const environmentUnreachableAtom = Atom.family((environmentId: Environmen
   Atom.make((get) => {
     if (environmentId === null) return false;
     const catalog = get(environmentCatalog.catalogValueAtom);
-    if (!catalog.isReady) return false;
+    // Fork: without the Mac keychain the list lacks the saved connections, so it proves nothing.
+    if (!catalog.isReady || get(savedConnectionsAtom) !== "ready") return false;
     // The catalog is ready before primary discovery lands; until then it cannot prove absence.
     if (
       expectsPrimaryEnvironment() &&

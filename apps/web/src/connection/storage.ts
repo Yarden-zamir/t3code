@@ -11,7 +11,6 @@ import {
   forgetRemovedConnectionsInCatalog,
   removeConnectionFromCatalog,
   setConnectionEnabledInCatalog,
-  setRequestHeadersInCatalog,
   setConnectionPinnedInCatalog,
   setLastConnectedRouteInCatalog,
   setRoutesInCatalog,
@@ -55,6 +54,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { projectFaviconCache } from "../assets/projectFaviconCache";
+import { makeRequestHeaderStore, openCatalogOfThisApp } from "./forkSavedConnections";
 import { browserThreadTriageOutboxStore } from "./threadTriageOutboxStore";
 
 const DATABASE_NAME = "t3code:connection-runtime";
@@ -829,7 +829,9 @@ export const layer = Layer.effectContext(
       makeDatabaseHandle(),
       (owned) => owned.close,
     );
-    const catalog = yield* makeCatalogStore(makeCatalogBackend(database));
+    const catalog = yield* openCatalogOfThisApp(
+      yield* makeCatalogStore(makeCatalogBackend(database)),
+    );
     const pullRequestRoutingPermissions = makeBrowserPullRequestRoutingPermissions();
     // Remembers each thread row's encoding, so a save only encodes rows that changed.
     const encodeStoredShellSnapshot = makeStoredShellSnapshotEncoder({
@@ -1301,24 +1303,7 @@ export const layer = Layer.effectContext(
       Context.add(CredentialStore.ConnectionCredentialStore, credentialStore),
       Context.add(TokenStore.RemoteDpopAccessTokenStore, remoteTokenStore),
       Context.add(Persistence.EnvironmentCacheStore, cacheStore),
-      Context.add(
-        RequestHeaderStore,
-        RequestHeaderStore.of({
-          get: Effect.fn("RequestHeaderStore.get")(function (origin) {
-            return catalog.read.pipe(
-              Effect.map(
-                (document) =>
-                  document.requestHeaders.find((value) => value.origin === origin)?.headers ?? [],
-              ),
-            );
-          }),
-          set: Effect.fn("RequestHeaderStore.set")(function (origin, headers) {
-            return catalog.update((document) =>
-              setRequestHeadersInCatalog(document, origin, headers),
-            );
-          }),
-        }),
-      ),
+      Context.add(RequestHeaderStore, makeRequestHeaderStore(catalog)),
       Context.add(ThreadTriageOutboxStore, browserThreadTriageOutboxStore),
       Context.add(EnvironmentQueryStore, queryStore),
     );

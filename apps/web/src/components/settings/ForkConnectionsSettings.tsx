@@ -33,6 +33,7 @@ import {
 } from "./RequestHeadersEditor";
 import { SettingsRow } from "./settingsLayout";
 
+export { ForkConnectionNotices } from "../ForkSavedConnections";
 export { ForkSettingsSlot } from "./ForkSettingsSlot";
 export { BrowserExtensionsSection } from "./ForkBrowserExtensionsSettings";
 

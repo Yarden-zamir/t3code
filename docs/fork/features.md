@@ -63,6 +63,16 @@ After an update, the app and the remote servers restart at about the same time. 
 - **Works on:** web, desktop. The sidebar, the environment chips and Settings > Environments still show the state at once. A send in that time still shows "Not connected: message not sent".
 - **Limits:** a refused sign-in or an offline device shows at once. Later reconnects keep the upstream wait of 2 seconds. The mobile app shows only a small "Reconnecting" status, so it has no wait. Revisit the 45 seconds when a normal restart takes longer.
 
+### Connections while the Mac keychain waits
+
+After an update, macOS can ask for the keychain password, because it knows the app only by the hash of its build. T3 Code opens without waiting for the answer. The threads of this Mac, the update checks and updates from another device work meanwhile. Only the saved connections to other machines wait.
+
+- **Setting:** none. It replaces a hang.
+- **Works on:** the desktop app on macOS. Windows and Linux ask no such question and work as before.
+- **Where:** a key icon in the sidebar footer, and "Saved connections" in Settings > Connections. After the password, choose **Always Allow**. The window then loads again with all connections. An unsaved file holds that back, so the notice offers **Reload**.
+- **After Deny:** the saved list stays on disk as it is, and nothing can overwrite it. **Restart and try again** asks once more. Electron asks only once per process, so this restarts the app and stops running work on this Mac.
+- **Limits:** the question comes back with each new build. A quit or an update during the question ends the app at once, because Chromium would wait for the answer.
+
 ### Sync timings on mobile
 
 Settings > About > Diagnostics > Sync timings, below the crash reports, shows how long the app needs to sync chats, so that a slow sync can be measured on the phone. Each run is one cold start or one return to the foreground. For each environment, a run shows the time of each sync step and the duration of the connection steps:

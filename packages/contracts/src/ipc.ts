@@ -1327,7 +1327,7 @@ export interface DesktopBridge {
   downloadUpdate: () => Promise<DesktopUpdateActionResult>;
   /** With a version, installs only that downloaded build. */
   installUpdate: (expectedVersion?: string) => Promise<DesktopUpdateActionResult>;
-  // Fork: see apps/desktop/src/updates/forkUpdateInstall.ts.
+  retrySavedConnections?: () => Promise<void>;
   checkBeforeUpdateInstall: () => Promise<DesktopUpdateInstallCheck>;
   onUpdateState: (listener: (state: DesktopUpdateState) => void) => () => void;
   cliCommand: {
