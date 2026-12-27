@@ -44,10 +44,9 @@ import {
   resolveNewThreadModelSelectionOverride,
   threadHasStarted,
 } from "../lib/chatThreadActions";
-import { requestDraftOpensAsThread, setDraftTerminalMode } from "../forkDraftTerminalStore";
-import { startDraftInGroup } from "../lib/startDraftInGroup";
+import { prepareOpenedDraft } from "../lib/startDraftInGroup";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { trackPendingWorkspaceDefault } from "../lib/draftWorkspaceDefaults";
+import { dropWorkspaceDefault, trackPendingWorkspaceDefault } from "../lib/draftWorkspaceDefaults";
 import { peekT3ProjectFile, readT3ProjectFile } from "../lib/t3ProjectFileDefaults";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentSummaries } from "../state/presentation";
@@ -129,11 +128,7 @@ export function createNewThreadHandler(router: AnyRouter) {
     },
   ): Promise<{ draftId: DraftId; threadId: ThreadId } | null> => {
     // Fork: every way to open a draft sets its mode and its account, before the draft renders.
-    const applyDraftKind = (draftId: DraftId) => {
-      setDraftTerminalMode(draftId, projectRef.environmentId, options?.kind === "terminal");
-      if (options?.terminalOpensAsThread) requestDraftOpensAsThread(draftId);
-      startDraftInGroup(draftId, projectRef);
-    };
+    const applyDraftKind = (draftId: DraftId) => prepareOpenedDraft(draftId, projectRef, options);
     const projects = readProjects();
     const projectGroupingSettings = selectProjectGroupingSettings(getClientSettings());
     // Read at call time; status pushes replace the config map and would recreate every sidebar handler.
@@ -380,6 +375,7 @@ export function createNewThreadHandler(router: AnyRouter) {
           threadId: emptyStoredDraftThread.threadId,
         };
         seedPrompt(emptyStoredDraftThread.draftId);
+        if (applyProjectFile) dropWorkspaceDefault(emptyStoredDraftThread.draftId);
         applyProjectFile?.(emptyStoredDraftThread.draftId);
         const routeTargetAfterWrites = getCurrentRouteTarget();
         applyDraftKind(emptyStoredDraftThread.draftId);
