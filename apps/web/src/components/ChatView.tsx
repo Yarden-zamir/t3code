@@ -374,7 +374,6 @@ import {
   useQuietThreadShellSelector,
   useReopenedRemoteTasks,
   useThreadCheckpointSummaries,
-  readThreadShell,
 } from "../state/entities";
 import { useEnvironmentShellHasSnapshot } from "../state/shell";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
@@ -512,10 +511,11 @@ import {
 } from "./ChatView.logic";
 import { PROJECT_IDLE_COMPACTION_ROW_ID } from "./settings/ProviderSettingsPanel.logic";
 import { approvalShortcutCommands } from "./focusLevels/approvalShortcuts";
+import { endWithDraft, useDraftSendWaits } from "./chat/draftSendWait";
 import { focusLevelContext } from "./focusLevels/focusLevels";
 import { useForkMessageLinkRequest } from "./chat/ForkMessageLinkTarget";
 import { useThreadPinnedScripts } from "./PinnedScripts";
-import { usePromoteSideChat } from "./chat/usePromoteSideChat";
+import { sideChatInView, usePromoteSideChat } from "./chat/usePromoteSideChat";
 import {
   ForkDraftTerminalComposer,
   ForkTerminalModeToggle,
@@ -1817,6 +1817,7 @@ export default function ChatView(props: ChatViewProps) {
     activePendingUserInput: activePendingUserInput?.requestId ?? null,
     threadError,
   });
+  const draftSendWaits = useDraftSendWaits(routeThreadKey);
   const optimisticCompactionMessage = optimisticUserMessages.at(-1);
   const latestServerUserItem = serverConversationRows.findLast(
     (row) => row.item.type === "user_message",
@@ -3476,13 +3477,7 @@ export default function ChatView(props: ChatViewProps) {
 
   const rightPanelTabsRef = useRef<RightPanelTabsHandle>(null);
   const promoteSideChat = usePromoteSideChat();
-  // This chat when it is a side chat, else the side chat tab its right panel shows.
-  const sideChatToPromote = (() => {
-    if (activeThread?.lineage.sideChat === true) return activeThreadRef;
-    if (activeRightPanelSurface?.kind !== "thread" || activeThreadRef === null) return null;
-    const ref = scopeThreadRef(activeThreadRef.environmentId, activeRightPanelSurface.threadId);
-    return readThreadShell(ref)?.lineage.sideChat === true ? ref : null;
-  })();
+  const sideChatToPromote = sideChatInView(activeThread, activeThreadRef, activeRightPanelSurface);
   const turnNavigationRef = useRef<TimelineTurnNavigation>(null);
   const closeActiveRightPanelSurfaceStable = useStableCallback(() => {
     if (rightPanelTabsRef.current?.closeSelectedTabs()) return;
@@ -3826,7 +3821,8 @@ export default function ChatView(props: ChatViewProps) {
     clearUsageLimitsFor,
     needsLoadBalancing,
     loadBalancing,
-    refreshBeforeSend,
+    refreshBeforeSend: (isGitRepo) =>
+      endWithDraft(draftId, refreshBeforeSend(isGitRepo), "changed"),
     readPendingEnvironmentChange,
     readableThreadEnvironmentIds,
     pendingApprovals,
@@ -4710,6 +4706,7 @@ export default function ChatView(props: ChatViewProps) {
                                   (isSendBusy && !sendQueuesBehindSetup) ||
                                   (setupQueueSendThreadKey !== null &&
                                     setupQueueSendThreadKey === activeThreadKey) ||
+                                  draftSendWaits ||
                                   queuedRunEdit.isSaving ||
                                   isResuming
                                 }

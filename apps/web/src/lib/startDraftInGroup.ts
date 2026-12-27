@@ -3,6 +3,7 @@ import { isAccount, startSelection } from "@t3tools/shared/forkAccounts";
 
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { resolveProjectDefaultProviderModelSelection } from "../providerInstances";
+import { requestDraftOpensAsThread, setDraftTerminalMode } from "../forkDraftTerminalStore";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentServerConfigsAtom } from "../state/server";
 import { hasExplicitComposerModelSelection } from "./chatThreadActions";
@@ -25,4 +26,15 @@ export function startDraftInGroup(
       : resolveProjectDefaultProviderModelSelection(providers, settings, projectId);
   const start = startSelection(config, projectId, first);
   if (start !== first) store.setModelSelection(draftId, start, { replaceOptions: true });
+}
+
+/** Sets the mode and the account of a draft that the user opens, new or reused. */
+export function prepareOpenedDraft(
+  draftId: DraftId,
+  projectRef: ScopedProjectRef,
+  options: { readonly kind?: string; readonly terminalOpensAsThread?: boolean } | undefined,
+): void {
+  setDraftTerminalMode(draftId, projectRef.environmentId, options?.kind === "terminal");
+  if (options?.terminalOpensAsThread) requestDraftOpensAsThread(draftId);
+  startDraftInGroup(draftId, projectRef);
 }
