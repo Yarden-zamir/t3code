@@ -304,7 +304,7 @@ The maintainer procedures:
 - Local deploy of a server or the Mac app: [Deploy a local build](operations.md#deploy-a-local-build).
 - Fork merge: [Fork merge](operations.md#fork-merge).
 - Fork CI: [Fork CI](operations.md#fork-ci).
-- Failed runs on main: [Failure webhook](operations.md#failure-webhook). Today nobody is called automatically.
+- Failed runs on main: [Repair a failed run](../fork-agents.md#repair-a-failed-run). Nobody is called automatically.
 - Central build caches: [Central build caches](#central-build-caches).
 
 ## Agents

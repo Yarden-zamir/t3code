@@ -108,16 +108,8 @@ Each day, the T3 scheduled task "Fork daily release" promotes a nightly to a rel
 - The Lint job also runs `scripts/fork-check-doc-links.ts`. It fails on a relative link or an anchor that does not resolve in `README.md`, `docs/fork*` or `docs/fork/`.
 - The Lint job also fetches upstream main and runs `scripts/fork-check-migrations.ts`. See [Migrations](#migrations).
 - The Lint job also fetches the commits of HEAD without their files and runs `node scripts/fork-adopted-prs.ts check`. See [Adopted upstream pull requests](#adopted-upstream-pull-requests).
+- A failed Fork CI or Fork Release run on main calls nobody. A person or the daily merge agent sees it. To repair it, see [Repair a failed run](../fork-agents.md#repair-a-failed-run).
 - Fork runs skip the upstream tests in `apps/server/src/fork/excludedUpstreamTests.ts` and `apps/web/src/forkExcludedUpstreamTests.ts`, each with its reason.
-
-### Failure webhook
-
-A failed Fork Release or Fork CI run on main runs its job "Notify repair agent" (`scripts/fork-notify-agent.sh`). A pull request never does. The script posts the run to the secret `T3_AGENT_WEBHOOK_URL`, the webhook of the scheduled task "Fork repair".
-
-- Today the task is off, so nobody is called. The job then ends red too, because only an answer 202 with a delivery id counts as a call. The upstream merge has its own agent, see [Fork merge](#fork-merge).
-- If you turn the task on: the script retries for 15 minutes, so a server restart does not lose the call. A manual run with `notify_agent=false` does not post. A failure right after a failure of the same workflow does not post either, when the first notify job succeeded and the first failure started less than 90 minutes before.
-- To end the calls and the red jobs, delete the secret `T3_AGENT_WEBHOOK_URL`. Without it, the job ends green and calls nobody.
-- How to repair a run: [Repair agent](../fork-agents.md#repair-agent).
 
 ## Change the fork
 
@@ -444,7 +436,7 @@ Vite holds a PID lock for the tool process. Gradle holds one from app configurat
 - It builds only when the app changed since the newest earlier release with an APK: `apps/mobile/`, `packages/`, `pnpm-lock.yaml`, `patches/`, `scripts/fork-android-apk.sh` or the workflow. Otherwise it skips and names that release in a notice. A skipped release cancels no build.
 - To force a build for a release, run Fork Android by hand on main with the input `release_tag`, for example `gh workflow run fork-android.yml -R Yarden-zamir/t3code --ref main -f release_tag=<tag>`.
 - After each main run of Fork CI, Fork Release or Fork Android, `.github/workflows/fork-actions-cache-prune.yml` deletes the caches that a newer entry of the same key prefix replaces. Without it, the caches pass GitHub's 10 GB limit, and eviction drops Gradle entries that the build still restores ("Could not find kotlin-stdlib").
-- It only uploads to an existing release, and never creates one. A failure marks only Fork Android and does not call the repair agent. A run from a branch uploads the APK as a workflow artifact.
+- It only uploads to an existing release, and never creates one. A failure marks only Fork Android. A run from a branch uploads the APK as a workflow artifact.
 - The APK is the nightly ("Preview") app with the package `com.yardenzamir.t3code`. It holds arm64 code only.
 - The version name is the fork release version. The version code is the commit time in minutes since 2026-01-01, so it only grows along main.
 - The secret `FORK_ANDROID_GOOGLE_SERVICES_JSON` holds the `google-services.json` of the fork's Firebase project. The build step writes it to a temporary file for [Native push](features.md#native-push). If the secret is empty, the APK builds without push, and the run shows a warning.
@@ -499,7 +491,6 @@ Use these raw-emulator steps only after the owner approves a workaround:
 | `CSC_LINK`, `CSC_KEY_PASSWORD`                                                          | secret                                 | macOS signing certificate. See [macOS signing](#macos-signing).                                                                                                                                                    |
 | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`             | secret                                 | Android signing key. See [Android APK build](#android-apk-build).                                                                                                                                                  |
 | `FORK_SYNC_TOKEN`                                                                       | secret                                 | Fine-grained token for this repository with Contents and Workflows read and write. Fork Release uses it for the release tag: `GITHUB_TOKEN` cannot create a tag on a commit whose workflow files differ from main. |
-| `T3_AGENT_WEBHOOK_URL`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`                | secret, optional                       | The [failure webhook](#failure-webhook), and the Cloudflare Access service token that the call needs.                                                                                                              |
 | `KITSHN_GITHUB_TOKEN`                                                                   | secret, optional                       | Lifts GitHub's request limit for the [APK mirror](features.md#android-apk).                                                                                                                                        |
 | `CLERK_PUBLISHABLE_KEY`, `CLERK_JWT_TEMPLATE`, `CLERK_CLI_OAUTH_CLIENT_ID`, `RELAY_URL` | variable, optional                     | T3 Connect config. Without them, the build has no T3 Connect.                                                                                                                                                      |
 | `T3_FORK_CENTRAL_BUILD_CACHE`, `XDG_CACHE_HOME`                                         | environment of a local build, optional | Opt in to [central build caches](#central-build-caches), and choose their base directory.                                                                                                                          |

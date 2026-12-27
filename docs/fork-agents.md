@@ -149,15 +149,13 @@ Working rules:
 
 To pause the merge agent, call `schedule_task` with the `scheduledTaskId` of "Fork merge" and `enabled: false`.
 
-## Repair agent
+## Repair a failed run
 
-Today nobody is called when Fork CI or Fork Release fails on main. The scheduled task "Fork repair" is off, so the "Notify repair agent" job of a failed run also ends red. Look at the failed run yourself, or wait for the owner to assign it. Never turn the task on without the owner.
+A failed Fork CI or Fork Release run on main calls nobody. A person or the daily [merge agent](#merge-agent) sees it. If you find one, tell the owner, and repair it when the owner assigns it to you.
 
 For any repair, use the scripts of the [fork-repair skill](../.agents/skills/fork-repair/SKILL.md):
 
 - Work in a worktree from `worktree.py create fix <topic>`, and deliver a pull request.
-- Watch the next run of the same workflow. On a retry, run the workflow with `notify_agent=false`. Leave a cancelled run alone.
+- Watch the next run of the same workflow. Leave a cancelled run alone.
 - An agent that repeats a manual step adds a script to the skill, in the pull request it works on.
 - Do not merge upstream. If an upstream change caused the failure, send your notes to the [merge agent](#merge-agent) thread.
-
-How the call works: [Failure webhook](fork/operations.md#failure-webhook).
