@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { createEnvironmentRpcSubscriptionAtomFamily } from "@t3tools/client-runtime/state/runtime";
+import { createEnvironmentRpcCommand, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { TERMINAL_UPDATE_HOLD_MAX_HOURS } from "@t3tools/contracts/forkTerminalThreads";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
@@ -11,20 +11,23 @@ import { isElectron } from "../../env";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useDesktopUpdateState } from "../../state/desktopUpdate";
 import { primaryEnvironmentIdAtom } from "../../state/primaryEnvironment";
-import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { environmentThreadShells } from "../../state/threads";
-import { resolveDesktopUpdateButtonAction } from "../desktopUpdate.logic";
+import { hasSendInFlight } from "../chat/chatViewSend";
+import { usePreparingComposerImageStore } from "../chat/preparingComposerImages";
 import {
   countRunningAgentTurns,
   countRunningTerminalPrograms,
   type IdleInstallArm,
+  idleInstallOffer,
   idleInstallWorkTitle,
   nextAutomaticArm,
   readStoredArm,
   storeArm,
+  tryIdleInstall,
 } from "../desktopUpdateIdleInstall.logic";
-import { installLocalUpdate } from "../sidebar/SidebarUpdatePill";
+import { hasUnfinishedFileSave } from "../files/fileSaveSessions";
+import { downloadLocalUpdate, installLocalUpdate } from "../sidebar/SidebarUpdatePill";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -35,7 +38,7 @@ import {
   AlertDialogTitle,
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
-import { stackedThreadToast, toastManager } from "../ui/toast";
+import { prepareNewestUpdateInstall } from "./DesktopUpdateNewerCheck";
 
 interface IdleInstallState {
   readonly promptOpen: boolean;
@@ -66,12 +69,9 @@ const runningTerminalProgramCountAtom = Atom.make((get) =>
   ),
 ).pipe(Atom.withLabel("desktop:update-running-terminal-program-count"));
 
-// The server holds the install for terminal thread programs, with the rules of a headless server
-// update: at most TERMINAL_UPDATE_HOLD_MAX_HOURS, then a notice in each held terminal.
-const terminalHold = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
-  label: "desktop:update-terminal-hold",
-  tag: WS_METHODS.forkUpdatesTerminalHold,
-  idleTtlMs: 0,
+const mayInstallCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "desktop:update-may-install",
+  tag: WS_METHODS.forkUpdatesMayInstall,
 });
 
 function setIdleInstallState(next: Partial<IdleInstallState>): void {
@@ -106,7 +106,9 @@ export function DesktopUpdateIdleInstall() {
   return (
     <>
       {environmentId === null ? null : <AutomaticInstall environmentId={environmentId} />}
-      {arm === null ? null : <ArmedInstallWatcher armedAt={arm.at} />}
+      {environmentId === null || !armed ? null : (
+        <ArmedInstallWatcher environmentId={environmentId} />
+      )}
       <AlertDialog
         open={promptOpen}
         onOpenChange={(open) => {
@@ -129,60 +131,76 @@ export function DesktopUpdateIdleInstall() {
 function AutomaticInstall({ environmentId }: { readonly environmentId: EnvironmentId }) {
   // Null until the server sent its settings, so that a reload does not end the wait.
   const mode = useAtomValue(serverEnvironment.settingsValueAtom(environmentId))?.forkUpdateMode;
-  const state = useDesktopUpdateState();
-  const downloaded = state ? resolveDesktopUpdateButtonAction(state) === "install" : false;
-  const version = downloaded ? (state?.downloadedVersion ?? null) : null;
+  const offer = idleInstallOffer(useDesktopUpdateState());
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the desktop updater outside React finishes a download.
   useEffect(() => {
     if (mode === undefined) return;
     const current = appAtomRegistry.get(idleInstallAtom).arm;
-    const next = nextAutomaticArm(current, mode === "automatic", version !== null, Date.now());
+    const next = nextAutomaticArm(current, mode === "automatic", offer, Date.now());
     if (next !== current) setIdleInstallState({ arm: next });
-  }, [mode, version]);
+  }, [mode, offer]);
   return null;
 }
 
-function ArmedInstallWatcher({ armedAt }: { readonly armedAt: number }) {
-  const count = useAtomValue(runningAgentCountAtom);
-  const environmentId = useAtomValue(primaryEnvironmentIdAtom);
-  const state = useDesktopUpdateState();
-  // Asked only while no agent runs, so the notice comes just before the install. The hold counts
-  // from `armedAt` across agent turns. A failed subscription keeps waiting: "Install now" remains.
-  const hold = useEnvironmentQuery(
-    count > 0 || environmentId === null
-      ? null
-      : terminalHold({ environmentId, input: { heldSince: armedAt } }),
+const TRY_INTERVAL_MS = 30_000;
+const ANSWER_WAIT_MS = 10_000;
+
+/** Files, images and messages that only this window has. A restart would lose them. */
+const hasUnfinishedWork = () =>
+  hasSendInFlight() ||
+  hasUnfinishedFileSave() ||
+  Object.values(usePreparingComposerImageStore.getState().byTargetKey).some(
+    (images) => images.length > 0,
   );
-  const ready = hold.data?.ready === true;
 
+/** The server decides as for its own updates. No answer means no. */
+async function mayInstall(environmentId: EnvironmentId, arm: IdleInstallArm): Promise<boolean> {
+  if (hasUnfinishedWork()) return false;
+  const input = { heldSince: arm.at, automatic: arm.by === "automatic" };
+  const answer = await Promise.race([
+    runAtomCommand(
+      appAtomRegistry,
+      mayInstallCommand,
+      { environmentId, input },
+      { reportFailure: false },
+    ),
+    new Promise<null>((resolve) => window.setTimeout(resolve, ANSWER_WAIT_MS, null)),
+  ]);
+  return answer?._tag === "Success" && answer.value && !hasUnfinishedWork();
+}
+
+let trying = false;
+async function runIdleInstall(environmentId: EnvironmentId): Promise<void> {
+  const { arm } = appAtomRegistry.get(idleInstallAtom);
+  const bridge = window.desktopBridge;
+  if (trying || arm === null || bridge === undefined) return;
+  trying = true;
+  try {
+    await tryIdleInstall(bridge, arm, {
+      isArmed: () => appAtomRegistry.get(idleInstallAtom).arm === arm,
+      disarm: () => setIdleInstallState({ promptOpen: false, arm: null }),
+      mayInstall: () => mayInstall(environmentId, arm),
+      download: () => downloadLocalUpdate(bridge, { notifyDownloaded: false }),
+      prepareNewest: prepareNewestUpdateInstall,
+      install: (_, version) => installLocalUpdate(bridge, version, undefined, { pinned: true }),
+    });
+  } catch (error) {
+    console.warn("The update waits for the next try.", error);
+  } finally {
+    trying = false;
+  }
+}
+
+/** Tries at once when the last agent of this window's list stops, and then again and again. */
+function ArmedInstallWatcher({ environmentId }: { readonly environmentId: EnvironmentId }) {
+  const isIdle = useAtomValue(runningAgentCountAtom) === 0;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a timer asks the server again until the update installs.
   useEffect(() => {
-    // The registry check keeps a repeated effect run from installing twice.
-    const { arm } = appAtomRegistry.get(idleInstallAtom);
-    // A newer version can replace the download during the wait, and it installs then.
-    const replaced = state === null || state.status === "downloading" || arm?.by === "automatic";
-    const installable = state !== null && resolveDesktopUpdateButtonAction(state) === "install";
-    if (count > 0 || !ready || arm === null || (replaced && !installable)) return;
-    setIdleInstallState({ promptOpen: false, arm: null });
-    const bridge = window.desktopBridge;
-    const version = state?.downloadedVersion ?? null;
-    if (
-      !bridge ||
-      !state ||
-      version === null ||
-      resolveDesktopUpdateButtonAction(state) !== "install"
-    ) {
-      toastManager.add(
-        stackedThreadToast({
-          type: "warning",
-          title: "Update not installed",
-          description: "The work finished, but the update is no longer ready to install.",
-        }),
-      );
-      return;
-    }
-    void installLocalUpdate(bridge, version);
-  }, [count, ready, state]);
-
+    if (!isIdle) return;
+    void runIdleInstall(environmentId);
+    const timer = window.setInterval(() => void runIdleInstall(environmentId), TRY_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [environmentId, isIdle]);
   return null;
 }
 

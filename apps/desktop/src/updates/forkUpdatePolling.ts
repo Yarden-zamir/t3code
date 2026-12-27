@@ -12,7 +12,7 @@ import * as DesktopObservability from "../app/DesktopObservability.ts";
 
 const { logInfo } = DesktopObservability.makeComponentLogger("desktop-updater");
 const decodeUpdateMode = Schema.decodeUnknownOption(
-  fromLenientJson(Schema.Struct({ forkUpdateMode: Schema.Literal("automatic") })),
+  fromLenientJson(Schema.Struct({ forkUpdateMode: Schema.Unknown })),
 );
 
 /**
@@ -33,7 +33,15 @@ export const makePollSettings = (
       yield* logInfo("update poll skipped: background network contact is blocked", { poller });
       return true;
     }),
-    /** With `forkUpdateMode` "automatic", an offer downloads without a click. */
-    isAutomatic: Effect.map(settingsFile, (raw) => Option.isSome(decodeUpdateMode(raw))),
+    /**
+     * With `forkUpdateMode` "automatic", an offer downloads without a click. As on the server, a
+     * policy lock replaces the saved value, and a policy default fills a missing one.
+     */
+    isAutomatic: Effect.map(settingsFile, (raw) => {
+      const managed = policy?.settings?.forkUpdateMode;
+      const saved = managed?.locked ? Option.none() : decodeUpdateMode(raw);
+      const mode = Option.isSome(saved) ? saved.value.forkUpdateMode : managed?.value;
+      return mode === "automatic";
+    }),
   };
 };

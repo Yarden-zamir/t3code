@@ -258,7 +258,7 @@ export class DesktopUpdates extends Context.Service<
     readonly installPrepared: (
       expectedVersion: string,
     ) => Effect.Effect<DesktopPreparedUpdateInstallResult>;
-    readonly checkBeforeInstall: Effect.Effect<DesktopUpdateInstallCheck>;
+    readonly checkBeforeInstall: (automatic?: boolean) => Effect.Effect<DesktopUpdateInstallCheck>;
   }
 >()("@t3tools/desktop/updates/DesktopUpdates") {}
 
@@ -799,7 +799,7 @@ export const make = Effect.gen(function* () {
 
   // A poll already checked the feed. Only explicit downloads and missing-file recovery refresh it.
   const downloadAvailableUpdate = Effect.fn("desktop.updates.downloadAvailableUpdate")(function* (
-    source: "background" | "explicit",
+    source: "background" | "explicit" | "automatic",
     minimumVersion?: string,
   ) {
     const admission = yield* Effect.scoped(
@@ -872,7 +872,9 @@ export const make = Effect.gen(function* () {
         `desktop-update-download-${state.channel}`,
       );
       // Record before transferring bytes. A quit or crash can skip every failure handler.
-      const recorded = yield* updateDownloadAttempts(attemptPath, state.availableVersion, source);
+      // Fork: "background" gives up on a version after two failures, "automatic" does not.
+      const attempt = source === "automatic" ? "explicit" : source;
+      const recorded = yield* updateDownloadAttempts(attemptPath, state.availableVersion, attempt);
       if (!recorded && source === "background") {
         return { accepted: false, completed: false };
       }
@@ -1366,8 +1368,7 @@ export const make = Effect.gen(function* () {
       return;
     }
     if (yield* pollSettings.isBlocked(poller)) return;
-    // Fork: "background" gives up on a version after two failures; "automatic" tries at each poll.
-    yield* downloadAvailableUpdate(automatic ? "explicit" : "background");
+    yield* downloadAvailableUpdate(automatic ? "automatic" : "background");
   });
 
   const forkPoller = (
@@ -1873,6 +1874,8 @@ export const make = Effect.gen(function* () {
       check: Effect.suspend(() => checkForUpdates("install")),
       stateChanges,
       checkWait: UPDATE_CHECK_WAIT,
+      downloadedFileMissing,
+      poll: Effect.suspend(() => pollForUpdates("poll")),
     }),
   });
 });

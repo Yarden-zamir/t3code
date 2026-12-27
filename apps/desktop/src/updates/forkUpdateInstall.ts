@@ -8,7 +8,10 @@ import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 
 import type { ElectronUpdaterCheckForUpdatesError } from "../electron/ElectronUpdater.ts";
-import { reduceDesktopUpdateStateOnDownloadComplete } from "./updateMachine.ts";
+import {
+  reduceDesktopUpdateStateOnDownloadComplete,
+  reduceDesktopUpdateStateOnDownloadLost,
+} from "./updateMachine.ts";
 
 /** The newest release has no update file for this platform. */
 export const isMissingUpdateFile = (cause: unknown): boolean =>
@@ -78,8 +81,19 @@ export const makeCheckBeforeInstall = (updater: {
   readonly check: Effect.Effect<boolean>;
   readonly stateChanges: PubSub.PubSub<DesktopUpdateState>;
   readonly checkWait: Duration.Duration;
-}): Effect.Effect<DesktopUpdateInstallCheck> =>
-  Effect.scoped(
+  readonly downloadedFileMissing: Effect.Effect<boolean>;
+  readonly poll: Effect.Effect<void>;
+}) => {
+  // Without a click, the rules of the hourly poll decide on a download. The caller reads the state
+  // after it. An install downloads a missing file by itself and goes on, so drop that one first.
+  const automatic = Effect.gen(function* () {
+    if (yield* updater.downloadedFileMissing) {
+      yield* updater.updateState(reduceDesktopUpdateStateOnDownloadLost);
+    }
+    yield* updater.poll;
+    return { newerVersion: null };
+  });
+  const clicked: Effect.Effect<DesktopUpdateInstallCheck> = Effect.scoped(
     Effect.gen(function* () {
       // Subscribe first, so the end of a check in flight cannot slip between the read and the wait.
       const changes = yield* PubSub.subscribe(updater.stateChanges);
@@ -118,4 +132,8 @@ export const makeCheckBeforeInstall = (updater: {
       }
       return { newerVersion: resolveNewerUpdateVersion(downloadedVersion, after) };
     }),
-  ).pipe(Effect.withSpan("desktop.updates.fork.checkBeforeInstall"));
+  );
+  return Effect.fn("desktop.updates.fork.checkBeforeInstall")(function (isAutomatic?: boolean) {
+    return isAutomatic === true ? automatic : clicked;
+  });
+};

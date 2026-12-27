@@ -328,6 +328,10 @@ export function dropFileDraft(target: FileSaveTarget): void {
   clearProjectFileQueryData(target.environmentId, target.cwd, target.relativePath);
 }
 
+/** Whether a file has text that is not on disk, an open save conflict, or a running save. */
+export const hasUnfinishedFileSave = (): boolean =>
+  hasUnsavedProjectFile() || fileSaveSessions.isWritingOlderDraft();
+
 // A reload drops every draft, so save now and ask while one is not saved. No question on desktop,
 // where a prevented unload keeps the window open without a word.
 if (typeof window !== "undefined") {
@@ -335,6 +339,6 @@ if (typeof window !== "undefined") {
     fileSaveSessions.flushAll();
     if (window.desktopBridge !== undefined) return;
     // An edit taken back counts as saved, but not while its own save can still reach the file.
-    if (hasUnsavedProjectFile() || fileSaveSessions.isWritingOlderDraft()) event.preventDefault();
+    if (hasUnfinishedFileSave()) event.preventDefault();
   });
 }

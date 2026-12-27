@@ -17,7 +17,7 @@ export const FORK_RPC_AGGREGATES = {
   [FORK_WS_METHODS.forkPreviewSubscribeLocalListeners]: "preview",
   [FORK_WS_METHODS.vcsPrepareDraftWorktree]: "vcs",
   [FORK_WS_METHODS.terminalMoveToThread]: "terminal",
-  [FORK_WS_METHODS.forkUpdatesTerminalHold]: "forkUpdates",
+  [FORK_WS_METHODS.forkUpdatesMayInstall]: "forkUpdates",
   [FORK_WS_METHODS.threadRecreateWorktree]: "vcs",
   [FORK_WS_METHODS.extensionListAttached]: "extension",
   [FORK_WS_METHODS.extensionUpdateSettings]: "extension",

@@ -30,13 +30,15 @@ export const TERMINAL_THREAD_MODEL_SELECTION: ModelSelection = {
  */
 export const TERMINAL_UPDATE_HOLD_MAX_HOURS = 6;
 
-/** Desktop "Install when idle": the hold counts from `heldSince` (epoch ms), when it was chosen. */
-export const ForkUpdateTerminalHoldInput = Schema.Struct({ heldSince: NonNegativeInt });
-export type ForkUpdateTerminalHoldInput = typeof ForkUpdateTerminalHoldInput.Type;
-
-/** `ready`: no program in a terminal thread holds the update any longer. */
-export const ForkUpdateTerminalHold = Schema.Struct({ ready: Schema.Boolean });
-export type ForkUpdateTerminalHold = typeof ForkUpdateTerminalHold.Type;
+/**
+ * May the desktop app restart this server now? The hold of terminal programs counts from
+ * `heldSince` (epoch ms), when the wait began. `automatic`: no person chose this wait.
+ */
+export const ForkUpdateMayInstallInput = Schema.Struct({
+  heldSince: NonNegativeInt,
+  automatic: Schema.Boolean,
+});
+export type ForkUpdateMayInstallInput = typeof ForkUpdateMayInstallInput.Type;
 
 /** The `shell` that opens the main terminal of a terminal thread; undefined for the default. */
 export function terminalThreadShell(model: string): string | undefined {

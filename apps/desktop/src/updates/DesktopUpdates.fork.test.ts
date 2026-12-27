@@ -175,6 +175,69 @@ describe("DesktopUpdates", () => {
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
 
+  it.effect.each([
+    ['{"forkUpdateMode":"automatic"}', { value: "manual", locked: true }, 0],
+    ['{"forkUpdateMode":"manual"}', { value: "automatic", locked: true }, 1],
+    ["{}", { value: "automatic", locked: false }, 1],
+    ['{"forkUpdateMode":"manual"}', { value: "automatic", locked: false }, 0],
+  ] as const)("the settings %s follow the policy %o", ([serverSettings, forkUpdateMode, count]) => {
+    const harness = makeHarness({
+      alwaysOn: false,
+      serverSettings,
+      policy: {
+        ...DesktopUpdatePolicy.unmanagedUpdatePolicy,
+        backgroundNetworkPolicy: {
+          schemaVersion: 1,
+          organization: "Example Corp",
+          settings: { forkUpdateMode },
+        },
+      },
+      checkForUpdates: Effect.sync(() => harness.emit("update-available", { version: "1.2.4" })),
+      downloadUpdate: Effect.sync(() => harness.emit("update-downloaded", { version: "1.2.4" })),
+    });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        yield* TestClock.adjust("15 seconds");
+        assert.equal(harness.downloadCount(), count);
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
+  it.effect.each([
+    [false, 1],
+    [true, 0],
+  ] as const)(
+    "before an install without a click, metered %s, gets a lost file back only by the poll rules",
+    ([metered, downloads]) => {
+      const harness = makeHarness({
+        metered,
+        alwaysOn: false,
+        serverSettings: '{"forkUpdateMode":"automatic"}',
+        checkForUpdates: Effect.sync(() => harness.emit("update-available", { version: "1.2.4" })),
+        downloadUpdate: Effect.sync(() => harness.emit("update-downloaded", { version: "1.2.4" })),
+      });
+
+      return Effect.scoped(
+        Effect.gen(function* () {
+          const updates = yield* DesktopUpdates.DesktopUpdates;
+          yield* updates.configure;
+          harness.emit("update-downloaded", { version: "1.2.4", downloadedFile: "/cache/update" });
+          yield* flushCallbacks;
+          harness.deletedFiles.add("/cache/update");
+          yield* updates.checkBeforeInstall(true);
+          yield* flushCallbacks;
+          assert.equal(harness.checkCount(), 1);
+          assert.equal(harness.downloadCount(), downloads);
+          assert.equal((yield* updates.getState).downloadedVersion, metered ? null : "1.2.4");
+          assert.equal(harness.quitAndInstalls(), 0);
+        }),
+      ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+    },
+  );
+
   it.effect("with automatic updates, tries a failed download again only at the next poll", () => {
     const harness = makeHarness({
       alwaysOn: false,

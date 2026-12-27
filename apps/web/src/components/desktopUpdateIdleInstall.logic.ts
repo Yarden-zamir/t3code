@@ -1,8 +1,11 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts/ipc";
 import type { OrchestrationV2ShellThreadStatus } from "@t3tools/contracts/orchestrationV2";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+
+import { resolveDesktopUpdateButtonAction } from "./desktopUpdate.logic";
 
 // "waiting" is left out: the agent turn is over and only the checkpoint drains.
 const RUNNING_AGENT_STATUSES: ReadonlySet<OrchestrationV2ShellThreadStatus> = new Set([
@@ -78,16 +81,76 @@ export const readStoredArm = (storage: Pick<Storage, "getItem">): IdleInstallArm
 export const storeArm = (storage: Pick<Storage, "setItem">, arm: IdleInstallArm | null): void =>
   storage.setItem(ARM_KEY, encodeArm(arm));
 
+/** `gone`: the feed has no update any more, so a later one starts a new wait. */
+type IdleInstallOffer = "ready" | "pending" | "gone";
+
+/** A version whose install failed is not `ready`, so it never installs again without a click. */
+export function idleInstallOffer(state: DesktopUpdateState | null): IdleInstallOffer {
+  if (state === null) return "pending";
+  if (state.status === "up-to-date" || state.status === "disabled") return "gone";
+  const installs =
+    resolveDesktopUpdateButtonAction(state) === "install" &&
+    state.errorContext !== "install" &&
+    state.notAppliedVersion !== state.downloadedVersion;
+  return installs ? "ready" : "pending";
+}
+
 /**
- * The arm after `forkUpdateMode` or the downloaded update changes. Automatic mode arms for a
- * download. Manual mode cancels an automatic arm, and keeps a wait that the user chose.
+ * The arm after `forkUpdateMode` or the offer changes. Automatic mode arms for a download, and a
+ * newer version keeps the wait. Manual mode cancels an automatic arm, not one that the user chose.
  */
 export function nextAutomaticArm(
   current: IdleInstallArm | null,
   automatic: boolean,
-  downloaded: boolean,
+  offer: IdleInstallOffer,
   now: number,
 ): IdleInstallArm | null {
-  if (automatic) return downloaded && current === null ? { at: now, by: "automatic" } : current;
+  if (offer === "gone") return null;
+  if (automatic)
+    return offer === "ready" && current === null ? { at: now, by: "automatic" } : current;
   return current?.by === "automatic" ? null : current;
+}
+
+type IdleInstallBridge = Pick<DesktopBridge, "getUpdateState" | "checkBeforeUpdateInstall">;
+
+/**
+ * One try of the wait. Nothing remembered allows the install: `mayInstall` answers right before it.
+ * A download in between ends the try, so the new version waits like the first.
+ */
+export async function tryIdleInstall<Bridge extends IdleInstallBridge>(
+  bridge: Bridge,
+  arm: IdleInstallArm,
+  deps: {
+    readonly isArmed: () => boolean;
+    readonly disarm: () => void;
+    /** The fresh answer of the server and this window. */
+    readonly mayInstall: () => Promise<boolean>;
+    readonly download: (bridge: Bridge) => Promise<string | null>;
+    readonly prepareNewest: (bridge: Bridge, version: string) => Promise<string | null>;
+    readonly install: (bridge: Bridge, version: string) => Promise<unknown>;
+  },
+): Promise<void> {
+  const state = await bridge.getUpdateState();
+  const action = resolveDesktopUpdateButtonAction(state);
+  // Only a person's own wait downloads from here, and a failure of it ends the wait.
+  if (action === "download" && arm.by === "user") {
+    if ((await deps.download(bridge)) === null) deps.disarm();
+    return;
+  }
+  const version = state.downloadedVersion;
+  if (action !== "install" || version === null) return;
+  if (arm.by === "automatic" && idleInstallOffer(state) !== "ready") return;
+  if (!(await deps.mayInstall())) return;
+  if (arm.by === "user" && (await deps.prepareNewest(bridge, version)) === null) {
+    return deps.disarm();
+  }
+  // Also drops a download whose file is gone: the install would download it and restart at once.
+  await bridge.checkBeforeUpdateInstall(true);
+  const latest = await bridge.getUpdateState();
+  if (latest.downloadedVersion !== version || resolveDesktopUpdateButtonAction(latest) !== action) {
+    return;
+  }
+  if (!(await deps.mayInstall()) || !deps.isArmed()) return;
+  deps.disarm();
+  await deps.install(bridge, version);
 }

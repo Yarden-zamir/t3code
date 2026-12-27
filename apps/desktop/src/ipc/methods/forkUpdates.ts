@@ -10,11 +10,11 @@ import * as DesktopIpc from "../DesktopIpc.ts";
 /** Fork: see apps/desktop/src/updates/forkUpdateInstall.ts. */
 export const checkBeforeUpdateInstall = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.UPDATE_CHECK_BEFORE_INSTALL_CHANNEL,
-  payload: Schema.Void,
+  payload: Schema.UndefinedOr(Schema.Boolean),
   result: DesktopUpdateInstallCheckSchema,
-  handler: Effect.fn("desktop.ipc.updates.checkBeforeInstall")(function* () {
+  handler: Effect.fn("desktop.ipc.updates.checkBeforeInstall")(function* (automatic) {
     const updates = yield* DesktopUpdates.DesktopUpdates;
-    return yield* updates.checkBeforeInstall;
+    return yield* updates.checkBeforeInstall(automatic);
   }),
 });
 

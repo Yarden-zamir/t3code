@@ -1,9 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it as effectIt } from "@effect/vitest";
-import {
-  type ForkUpdateTerminalHold,
-  TERMINAL_THREAD_INSTANCE_ID,
-} from "@t3tools/contracts/forkTerminalThreads";
+import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThreads";
 import type { TerminalMetadataStreamEvent, TerminalSummary } from "@t3tools/contracts/terminal";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -66,12 +63,16 @@ const program = (threadId: string, running: boolean): TerminalSummary => ({
   updatedAt: "2026-10-24T00:00:00.000Z",
 });
 
-/** The desktop hold of one terminal thread (`thread:terminal`) and one agent thread. */
-const desktopHold = Effect.gen(function* () {
+const command = { kind: "command" };
+
+/** A desktop server with one terminal thread (`thread:terminal`) and one agent thread. */
+const desktopServer = Effect.gen(function* () {
   const listeners: Array<(event: TerminalMetadataStreamEvent) => Effect.Effect<void>> = [];
   const notices = yield* Queue.unbounded<string>();
+  const agent = { activeRunId: null as string | null, pendingBackgroundTasks: [] as unknown[] };
   const services = yield* Layer.build(
     ForkUpdates.layer.pipe(
+      Layer.provideMerge(ServerSettings.layerTest({ forkUpdateMode: "automatic" })),
       Layer.provide(
         Layer.mergeAll(
           ServerConfig.layerTest(process.cwd(), { prefix: "t3-fork-updates-" }).pipe(
@@ -87,8 +88,12 @@ const desktopHold = Effect.gen(function* () {
             getShellSnapshot: () =>
               Effect.succeed({
                 threads: [
-                  { id: "thread:terminal", providerInstanceId: TERMINAL_THREAD_INSTANCE_ID },
-                  { id: "thread:agent", providerInstanceId: "codex" },
+                  {
+                    id: "thread:terminal",
+                    providerInstanceId: TERMINAL_THREAD_INSTANCE_ID,
+                    activeRunId: null,
+                  },
+                  { id: "thread:agent", providerInstanceId: "codex", ...agent },
                 ],
               } as never),
           }),
@@ -100,7 +105,6 @@ const desktopHold = Effect.gen(function* () {
               }),
             forkPrintNotice: ({ threadId }) => Queue.offer(notices, threadId).pipe(Effect.asVoid),
           }),
-          Layer.mock(ServerSettings.ServerSettingsService)({}),
           ManagedPolicy.layerTest(),
           ServerLifecycleEvents.layer,
           FetchHttpClient.layer,
@@ -114,48 +118,69 @@ const desktopHold = Effect.gen(function* () {
     Effect.forEach(listeners, (listener) => listener({ type: "snapshot", terminals }), {
       discard: true,
     });
-  const holds = yield* Queue.unbounded<ForkUpdateTerminalHold>();
-  const watch = forkUpdates.terminalHold(0).pipe(
-    Stream.runForEach((hold) => Queue.offer(holds, hold)),
-    Effect.forkScoped,
-  );
-  return { setTerminals, notices, holds, watch };
+  return {
+    agent,
+    notices,
+    setTerminals,
+    settings: Context.get(services, ServerSettings.ServerSettingsService),
+    mayInstall: (automatic = true) => forkUpdates.mayInstall({ heldSince: 0, automatic }),
+  };
 });
 
-describe("ForkUpdates.terminalHold (desktop Install when idle)", () => {
-  effectIt.effect("is ready at once when only agent threads run programs", () =>
+describe("ForkUpdates.mayInstall (the desktop app asks before a restart)", () => {
+  effectIt.effect("says no while an agent or its background command runs", () =>
     Effect.gen(function* () {
-      const hold = yield* desktopHold;
-      yield* hold.setTerminals([program("thread:agent", true)]);
-      yield* hold.watch;
-      expect(yield* Queue.take(hold.holds)).toEqual({ ready: true });
+      const server = yield* desktopServer;
+      yield* server.setTerminals([program("thread:agent", true)]);
+      expect(yield* server.mayInstall()).toBe(true);
+      server.agent.activeRunId = "run:1";
+      expect(yield* server.mayInstall()).toBe(false);
+      server.agent.activeRunId = null;
+      server.agent.pendingBackgroundTasks = [command];
+      expect(yield* server.mayInstall()).toBe(false);
+      server.agent.pendingBackgroundTasks = [];
+      expect(yield* server.mayInstall()).toBe(true);
     }),
   );
 
-  effectIt.effect("waits for a terminal thread program and is ready when it ends", () =>
+  effectIt.effect("sees a terminal program that started since the last answer", () =>
     Effect.gen(function* () {
-      const hold = yield* desktopHold;
-      yield* hold.setTerminals([program("thread:terminal", true)]);
-      yield* hold.watch;
-      expect(yield* Queue.take(hold.holds)).toEqual({ ready: false });
-      yield* hold.setTerminals([program("thread:terminal", false)]);
-      yield* TestClock.adjust(ForkUpdates.DESKTOP_TERMINAL_HOLD_CHECK_INTERVAL);
-      expect(yield* Queue.take(hold.holds)).toEqual({ ready: true });
-      expect(yield* Queue.size(hold.notices)).toBe(0);
+      const server = yield* desktopServer;
+      expect(yield* server.mayInstall()).toBe(true);
+      yield* server.setTerminals([program("thread:terminal", true)]);
+      expect(yield* server.mayInstall()).toBe(false);
+      yield* server.setTerminals([program("thread:terminal", false)]);
+      expect(yield* server.mayInstall()).toBe(true);
+      expect(yield* Queue.size(server.notices)).toBe(0);
     }),
   );
 
-  effectIt.effect("holds at most the maximum, then prints the notice and is ready after it", () =>
+  effectIt.effect("holds at most the maximum, then prints one notice and allows after it", () =>
     Effect.gen(function* () {
-      const hold = yield* desktopHold;
-      yield* hold.setTerminals([program("thread:terminal", true)]);
-      yield* hold.watch;
-      expect(yield* Queue.take(hold.holds)).toEqual({ ready: false });
+      const server = yield* desktopServer;
+      yield* server.setTerminals([program("thread:terminal", true)]);
+      expect(yield* server.mayInstall()).toBe(false);
       yield* TestClock.adjust(TERMINAL_HOLD_MAX);
-      expect(yield* Queue.take(hold.notices)).toBe("thread:terminal");
-      expect(yield* Queue.size(hold.holds)).toBe(0);
+      expect(yield* server.mayInstall()).toBe(false);
+      expect(yield* server.mayInstall()).toBe(false);
+      expect(yield* Queue.size(server.notices)).toBe(1);
       yield* TestClock.adjust(TERMINAL_HOLD_NOTICE_LEAD);
-      expect(yield* Queue.take(hold.holds)).toEqual({ ready: true });
+      expect(yield* server.mayInstall()).toBe(true);
+    }),
+  );
+
+  effectIt.effect("says no to an automatic wait after a switch to manual or a block", () =>
+    Effect.gen(function* () {
+      const server = yield* desktopServer;
+      yield* server.settings.updateSettings({ forkUpdateMode: "manual" });
+      expect(yield* server.mayInstall()).toBe(false);
+      expect(yield* server.mayInstall(false)).toBe(true);
+      yield* server.settings.updateSettings({
+        forkUpdateMode: "automatic",
+        blockBackgroundNetwork: true,
+        backgroundNetworkOverrides: {},
+      });
+      expect(yield* server.mayInstall()).toBe(false);
     }),
   );
 });

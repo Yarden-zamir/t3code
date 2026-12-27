@@ -84,6 +84,8 @@ export function draftSendState(routeKey: string) {
   }
   return state;
 }
+export const hasSendInFlight = () =>
+  [...draftSendStateByRouteKey.values()].some((state) => state.sendInFlight.current);
 
 /**
  * Starts one thread of a multiple-model send. A request that may have
