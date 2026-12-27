@@ -19,11 +19,6 @@ on:
       - docs/**
       - "**/*.md"
   workflow_dispatch:
-    inputs:
-      notify_agent:
-        description: Call the agent webhook if this run fails. The agent sets false on its own retries.
-        type: boolean
-        default: true
 
 # One run at a time, and a run is never cancelled, so a release is never half
 # published. GitHub keeps one waiting run: a newer push replaces it, so a
@@ -479,27 +474,3 @@ jobs:
           path: release-cli/SHA256SUMS
           if-no-files-found: error
           retention-days: 3
-
-  # Posts the failure to a scheduled-task webhook. The task is off today, so this job fails and
-  # calls nobody. See docs/fork/operations.md "Failure webhook".
-  notify_agent:
-    name: Notify repair agent
-    needs: [prepare, desktop, linux, checksums]
-    if: failure() && github.event.inputs.notify_agent != 'false'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      actions: read
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          sparse-checkout: scripts/fork-notify-agent.sh
-          sparse-checkout-cone-mode: false
-      - name: Call agent webhook
-        env:
-          GH_TOKEN: ${{ github.token }}
-          WEBHOOK_URL: ${{ secrets.T3_AGENT_WEBHOOK_URL }}
-          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
-          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-          NEEDS_JSON: ${{ toJSON(needs) }}
-        run: scripts/fork-notify-agent.sh
