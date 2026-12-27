@@ -44,7 +44,7 @@ export const composerShortcut = (
   isSkillCommand(command) ? submit(refs[0], command) : composerShortcutCommands(...refs)[command];
 
 /** Chords that open or step the composer's controls and its branch toolbar. Held keys do not repeat them. */
-function composerShortcutCommands(
+export function composerShortcutCommands(
   composerRef: ComposerHandleRef,
   branchToolbarRef: { readonly current: BranchToolbarHandle | null },
 ): ChatShortcutCommands {
