@@ -28,7 +28,7 @@ The T3 scheduled task "Fork merge" starts the merge agent each day. The agent me
 
 Fork main registers only the migration ids and names that `upstream/main` has. The fork has no migrations of its own.
 
-- The migrator skips every id up to the highest recorded id, whatever its name. So upstream's startup check (`assertV2MigrationsCanRun` in `apps/server/src/persistence/Migrations.ts`) refuses to start when the database recorded a migration of id 55 or higher under another name, or not at all. A fork-only id that upstream later gives to another migration thus stops every fork machine after the next upstream merge.
+- The migrator skips every id up to the highest recorded id, whatever its name. So upstream's startup check (`checkMigrationHistory` in `apps/server/src/persistence/Migrations.ts`) refuses to start when the database recorded a migration of id 55 or higher under another name, or not at all. A fork-only id that upstream later gives to another migration thus stops every fork machine after the next upstream merge.
 - Keep fork state outside the migration registry: in fork files, the secret store or existing tables.
 - To adopt an open upstream pull request that adds a migration, remove its entries from `Migrations.ts` and its migration files in the adoption commit. Its code must then work without that schema.
 - `scripts/fork-check-migrations.ts` enforces the rule. `vp run fork:check` and the Fork CI Lint job run it. It compares the registry of the working tree with `upstream/main`, and fails on each id that upstream main lacks or names differently.
