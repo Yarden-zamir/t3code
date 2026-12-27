@@ -8,7 +8,7 @@ import { readForkThreadMenuState } from "./useForkTerminalThreadState";
 /**
  * Fork: refuses Archive with its reason in a toast. Every entry point checks this before it asks
  * for confirmation: a key or the command palette picks Archive without a menu that shows it
- * disabled, so they must not do nothing.
+ * disabled, so they must not do nothing. A program can also start between a menu and its click.
  */
 export function refuseBlockedArchive(thread: EnvironmentThreadShell, m: M): boolean {
   const block = readForkThreadMenuState(thread).archiveBlock;

@@ -396,7 +396,6 @@ export function useThreadActionMenu(input: {
           copyThreadIdToClipboard(thread.id, { threadId: thread.id });
           return;
         case "archive": {
-          // A program can start between the menu and the click.
           if (refuseBlockedArchive(thread, m)) return;
           if (confirmThreadArchive) {
             const confirmed = await settlePromise(() =>

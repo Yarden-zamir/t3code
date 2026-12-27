@@ -320,11 +320,7 @@ import {
   SidebarSectionHeader,
   SidebarSectionPlaceholder,
 } from "./sidebar/SidebarListMarkers";
-import { refuseBlockedArchive } from "../hooks/refuseBlockedArchive";
-import { readForkDeleteNotice, readForkThreadMenuState } from "../hooks/useForkTerminalThreadState";
 import { useSidebarProjectGroupSnapshots } from "../hooks/useSidebarProjectGroups";
-import { ForkNewTerminalThreadButton } from "./sidebar/ForkNewTerminalThreadButton";
-import { isProjectPinShortcut } from "./ProjectPinButton";
 import { registerCommandRunner } from "../shortcuts/commandRunner";
 import * as ForkSidebar from "./sidebar/ForkSidebar";
 import {
@@ -3438,7 +3434,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 },
               )}`,
               gt`This permanently clears conversation history for these threads.`,
-              ...readForkDeleteNotice(selectedThreads),
+              ...ForkSidebar.readForkDeleteNotice(selectedThreads),
             ].join("\n"),
             { variant: "destructive" },
           ),
@@ -3574,8 +3570,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           null;
         const configLoaded = serverConfigs.has(thread.environmentId);
         const isRegeneratingTitle = thread.titleRegeneration != null;
-        const forkMenuState = readForkThreadMenuState(thread);
-        if (keyPreset?.[0] === "archive" && refuseBlockedArchive(thread, messages)) return;
+        const forkMenuState = ForkSidebar.readForkThreadMenuState(thread);
+        if (keyPreset?.[0] === "archive" && ForkSidebar.refuseBlockedArchive(thread, messages))
+          return;
         const isSettled = settledThreadKeysRef.current.has(threadKey);
         const isSnoozed = snoozedThreadKeysRef.current.has(threadKey);
         const isPinned = thread.pinnedAt != null;
@@ -3761,7 +3758,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           case "archive": {
             // A program can start between the menu and the click.
-            if (refuseBlockedArchive(thread, messages)) return;
+            if (ForkSidebar.refuseBlockedArchive(thread, messages)) return;
             if (confirmThreadArchive) {
               const confirmed = await settlePromise(() =>
                 api.dialogs.confirm(gt`Archive thread "${{ title: thread.title }}"?`),
@@ -3796,7 +3793,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   [
                     gt`Delete thread "${{ title: thread.title }}"?`,
                     gt`This permanently clears conversation history for this thread.`,
-                    ...readForkDeleteNotice([thread]),
+                    ...ForkSidebar.readForkDeleteNotice([thread]),
                   ].join("\n"),
                   { variant: "destructive" },
                 ),
@@ -4050,7 +4047,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
               terminalThreadButton={
-                <ForkNewTerminalThreadButton
+                <ForkSidebar.ForkNewTerminalThreadButton
                   shortcutCommand={newTerminalThreadCommand}
                   showNewThreadInProjectHint={projectGroups.length > 1}
                   disabled={projects.length === 0}
@@ -4066,7 +4063,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     groupByKey: projectGroupByScopeKey,
                     canPin: canPinProject,
                     togglePin: toggleProjectGroupPin,
-                    isPinShortcut: (event) => isProjectPinShortcut(event, keybindings),
+                    isPinShortcut: (event) => ForkSidebar.isProjectPinShortcut(event, keybindings),
                     openSettings: (group) => openProjectSettings(group),
                     environmentBadge: showProjectEnvironments
                       ? { primaryEnvironmentId, machineByEnvironmentId: environmentMachineById }

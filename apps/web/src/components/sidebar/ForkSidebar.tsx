@@ -26,6 +26,13 @@ import type { useSidebarFilters } from "./useSidebarFilters";
 export { makeSidebarFilterLabeler } from "./sidebarFilterLabels";
 export { useSidebarFilters } from "./useSidebarFilters";
 export { useSidebarTabs } from "./useSidebarTabs";
+export { ForkNewTerminalThreadButton } from "./ForkNewTerminalThreadButton";
+export { isProjectPinShortcut } from "../ProjectPinButton";
+export { refuseBlockedArchive } from "../../hooks/refuseBlockedArchive";
+export {
+  readForkDeleteNotice,
+  readForkThreadMenuState,
+} from "../../hooks/useForkTerminalThreadState";
 export {
   showThreadActionMenu,
   type ThreadActionPreset,
