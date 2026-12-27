@@ -189,7 +189,7 @@ T3 waits until it knows both parts. When kitshn has no shared part yet, T3 store
 
 - Custom themes (the `themes/` folder, as `sharedThemes`), `defaultTheme` and `defaultAppearance` apply from that part too.
 - Keybindings apply from that part while `keybindingSync` is on (off by default). The switch of the machine decides, until its value changes in kitshn. The value replaces the whole `keybindings.json`, and the machine keeps the file before it as `keybindings.json.bak`.
-- Web, desktop and mobile apply the client settings of the machine that serves them.
+- Web, desktop and mobile apply the client settings of the machine that serves them. After a start, T3 gives them the last client values from the same record until kitshn said both parts. `browserCustomSearchUrl` is not in the record, because the address can hold a key.
 - "All environments" in T3 Settings writes the shared part.
 - `kitshn op t3.set_setting '{"cardId":"<T3 card>","scope":"server","key":"<key>","value":<value>}'` sets one value of that machine's part; without `value` it clears the key. The op needs control on the card. That value then hides later changes of the shared part on this machine.
 - `kitshn op t3.set_shared_setting` takes the same input and changes the shared part, for all machines. It has the same checks and needs control on the card. It is an op of its own, so a grant or an approval for `t3.set_setting` alone does not cover it. The approval page names the setting and says "on all machines", but hides the value. The answer has a `note` when the machine of the card keeps its own value.

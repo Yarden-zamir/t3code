@@ -7,9 +7,10 @@ import type * as KitshnGrants from "./KitshnGrants.ts";
 /** The rules of `KitshnGrants` where `PEER` holds the effect "runs" here, or not. */
 export const fixedKitshnGrants = (peerMayExec: boolean) =>
   ({
+    active: Effect.succeed(true),
     machine: Effect.succeed({ id: SELF, name: "Mac" }),
     machineMayExec: (machineId) => Effect.succeed(peerMayExec && machineId === PEER),
   }) as Pick<
     KitshnGrants.KitshnGrants["Service"],
-    "machine" | "machineMayExec"
+    "active" | "machine" | "machineMayExec"
   > as KitshnGrants.KitshnGrants["Service"];

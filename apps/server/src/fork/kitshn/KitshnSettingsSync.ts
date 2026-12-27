@@ -57,7 +57,12 @@ const CLIENT_STATE_REFRESH = Duration.seconds(30);
  * The effective server settings as they last applied here, and the machine that they belong to. A
  * value applies once per change in kitshn, also over a restart. When both sides changed, kitshn wins.
  */
-const AppliedRecord = Schema.Struct({ machineId: Schema.String, server: SettingValues });
+const AppliedRecord = Schema.Struct({
+  machineId: Schema.String,
+  server: SettingValues,
+  /** The client values that kitshn said last. A record of an older version has none. */
+  client: Schema.optionalKey(SettingValues),
+});
 const APPLIED_FILE = "kitshn-applied-settings.json";
 const AppliedRecordJson = Schema.fromJsonString(AppliedRecord);
 const decodeApplied = Schema.decodeEffect(AppliedRecordJson);
@@ -100,6 +105,13 @@ export const sharedPartAfterShare = (
     client: { ...shared.client, ...withoutMachineLocalSettings("client", input.client) },
   };
 };
+
+/** The effective settings of `parts`, or null while a part did not arrive. */
+const wholeSettings = (parts: KitshnProvider.KitshnSettingsParts) =>
+  // Half a state looks like a change of every key in the missing half.
+  parts.settings === undefined || parts.sharedSettings === undefined
+    ? null
+    : effectiveSettings({ settings: parts.settings, sharedSettings: parts.sharedSettings });
 
 export class KitshnSettingsSync extends Context.Service<
   KitshnSettingsSync,
@@ -236,20 +248,23 @@ const make = Effect.gen(function* () {
     ),
   );
 
+  let applied = yield* readApplied;
+  /** The last client values from kitshn. Clients get them until both parts are here again. */
+  let lastClient = applied && { machineId: applied.machineId, values: applied.client ?? {} };
+
   const run: KitshnSettingsSync["Service"]["run"] = Effect.gen(function* () {
-    let applied = yield* readApplied;
     let last: KitshnProvider.KitshnSettingsParts | null = null;
     let warned: KitshnProvider.KitshnSettingsParts | null = null;
     let unsaved = false;
 
     const apply = Effect.fnUntraced(function* (parts: KitshnProvider.KitshnSettingsParts) {
-      const { machineId, settings: machine, sharedSettings: shared } = parts;
-      // Half a state looks like a change of every key in the missing half.
-      if (machineId === undefined || machine === undefined || shared === undefined) return;
+      const { machineId } = parts;
+      const whole = wholeSettings(parts);
+      if (machineId === undefined || whole === null) return;
       if (parts !== last) {
-        const values = withRenamedRules(
-          effectiveSettings({ settings: machine, sharedSettings: shared }).server,
-        );
+        unsaved ||= !sameValue(lastClient?.values, whole.client);
+        lastClient = { machineId, values: whole.client };
+        const values = withRenamedRules(whole.server);
         const before = applied?.machineId === machineId ? withRenamedRules(applied.server) : null;
         const changed = new Set(
           Object.keys(values).filter(
@@ -268,7 +283,9 @@ const make = Effect.gen(function* () {
         last = parts;
       }
       if (!unsaved || applied === null) return;
-      const contents = yield* encodeApplied(applied);
+      // A search address of the owner can hold a key, so it stays out of the file.
+      const { browserCustomSearchUrl: _url, ...client } = whole.client;
+      const contents = yield* encodeApplied({ ...applied, client });
       yield* writeFileStringAtomically({ filePath: appliedPath, contents });
       unsaved = false;
     });
@@ -296,15 +313,24 @@ const make = Effect.gen(function* () {
   // again; the dedupe below sends only a real change.
   const clientState: KitshnSettingsSync["Service"]["clientState"] = Stream.zipLatestAll(
     provider.state,
+    provider.settingsParts,
     provider.connection,
     Stream.tick(CLIENT_STATE_REFRESH),
   ).pipe(
-    Stream.mapEffect(([state, connection]) =>
+    Stream.mapEffect(([state, parts, connection]) =>
       Effect.all([grants.active, grants.machine, provider.linkSocket, acceptedMcp]).pipe(
         Effect.map(([joined, machine, linkSocket, mcpOrigin]): MachineMapClientState => ({
           joined,
           machine,
-          settings: effectiveSettings(state),
+          settings: {
+            server: effectiveSettings(state).server,
+            client:
+              wholeSettings(parts)?.client ??
+              (lastClient?.machineId === (parts.machineId ?? machine?.id)
+                ? lastClient?.values
+                : undefined) ??
+              {},
+          },
           connection: {
             status: connection.status,
             detail: connection.detail,

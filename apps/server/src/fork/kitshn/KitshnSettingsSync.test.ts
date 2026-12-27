@@ -7,6 +7,7 @@ import type * as PlatformError from "effect/PlatformError";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
+import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
 import { ServerSettingsError } from "@t3tools/contracts/settings";
@@ -16,6 +17,7 @@ import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../../serverSettings.ts";
+import { SELF } from "../machineMap/MachineMap.testkit.ts";
 import * as KitshnGrants from "./KitshnGrants.ts";
 import { fixedKitshnGrants } from "./KitshnGrants.testkit.ts";
 import * as KitshnProvider from "./KitshnProvider.ts";
@@ -79,6 +81,15 @@ type Arrival = keyof typeof ARRIVALS;
 const arrive = (arrival: Arrival, parts: ReturnType<typeof both>): ReadonlyArray<Parts> =>
   arrival === "together" ? [parts] : [...ARRIVALS[arrival](parts), parts];
 
+const NOTHING_SAID: KitshnProvider.KitshnProviderState = {
+  machineId: null,
+  appCardId: null,
+  cardError: null,
+  settings: null,
+  sharedSettings: null,
+  peers: [],
+};
+
 /** One machine whose files stay while its T3 starts again and again. */
 const makeMachine = Effect.fn("test.makeMachine")(function* () {
   const fs = yield* FileSystem.FileSystem;
@@ -93,6 +104,31 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
           (JSON.parse(text) as ReturnType<typeof rules>).map(({ command }) => command),
         ),
       );
+  const start = (settingsParts: Stream.Stream<Parts>) =>
+    Layer.build(
+      KitshnSettingsSync.layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            Layer.succeed(
+              KitshnProvider.KitshnProvider,
+              KitshnProvider.KitshnProvider.of({
+                run: Effect.void,
+                state: Stream.make(NOTHING_SAID).pipe(Stream.concat(Stream.never)),
+                settingsParts,
+                linkSocket: Effect.succeed(null),
+                settled: Effect.void,
+                connection: Stream.make({ status: "connecting" as const, detail: null }).pipe(
+                  Stream.concat(Stream.never),
+                ),
+                updateSharedSettings: () => Effect.void,
+              }),
+            ),
+            Layer.succeed(KitshnGrants.KitshnGrants, fixedKitshnGrants(false)),
+            EnvironmentTheme.layer,
+          ),
+        ),
+      ),
+    ).pipe(Effect.map(Context.get(KitshnSettingsSync.KitshnSettingsSync)));
   const edit = (command: string) => fs.writeFileString(file, JSON.stringify(rules(command)));
   return {
     settings,
@@ -119,30 +155,15 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
           ),
           Stream.flattenIterable,
         );
-        const sync = yield* Layer.build(
-          KitshnSettingsSync.layer.pipe(
-            Layer.provide(
-              Layer.mergeAll(
-                Layer.succeed(
-                  KitshnProvider.KitshnProvider,
-                  KitshnProvider.KitshnProvider.of({
-                    run: Effect.void,
-                    state: Stream.never,
-                    settingsParts,
-                    linkSocket: Effect.succeed(null),
-                    settled: Effect.void,
-                    connection: Stream.never,
-                    updateSharedSettings: () => Effect.void,
-                  }),
-                ),
-                Layer.succeed(KitshnGrants.KitshnGrants, fixedKitshnGrants(false)),
-                EnvironmentTheme.layer,
-              ),
-            ),
-          ),
-        );
-        yield* Context.get(sync, KitshnSettingsSync.KitshnSettingsSync).run;
+        yield* (yield* start(settingsParts)).run;
       }).pipe(Effect.scoped),
+    /** The client settings that a client gets first from a T3 that starts and knows `parts`. */
+    clientAfterStart: (parts: Parts) =>
+      start(Stream.make(parts).pipe(Stream.concat(Stream.never))).pipe(
+        Effect.flatMap((sync) => Stream.runHead(sync.clientState)),
+        Effect.map((state) => Option.getOrThrow(state).settings.client),
+        Effect.scoped,
+      ),
     /** The command of the file and the setting. */
     holds: Effect.gen(function* () {
       return [...(yield* commands()), (yield* settings.getSettings).branchNamePrefix];
@@ -266,6 +287,43 @@ describe("run", () => {
       expect(yield* machine.commands()).toEqual(["chat.new"]);
       yield* machine.live([both({}, { ...KITSHN, keybindingSync: false }), both({}, KITSHN)]);
       expect(yield* machine.commands()).toEqual(["diff.toggle"]);
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
+  it.effect("clients keep the last client values until both parts are here again", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const machine = yield* makeMachine();
+      const said = (client: Values, machineId: string = SELF) => ({
+        ...both({}, SHARED, machineId),
+        sharedSettings: { server: SHARED, client },
+      });
+      const wide = { chatWidth: "wide" };
+      const address = "https://search.example/?key=secret&q=%s";
+      yield* machine.live([said({ ...wide, browserCustomSearchUrl: address })]);
+      const record = yield* fs.readFileString(machine.recordPath);
+      expect(record).not.toContain("secret");
+
+      // Not an empty state: a client would forget what it applied and reset its local value.
+      expect(yield* machine.clientAfterStart({})).toEqual(wide);
+      expect(yield* machine.clientAfterStart(ARRIVALS["machine first"](said({}))[0]!)).toEqual(
+        wide,
+      );
+      expect(yield* machine.clientAfterStart({ machineId: "place-other" })).toEqual({});
+      // Removed in kitshn while T3 was off.
+      expect(yield* machine.clientAfterStart(said({}))).toEqual({});
+      yield* machine.live([said({})]);
+      expect(yield* machine.clientAfterStart({})).toEqual({});
+
+      // The record of an older version has no client values, and it is still a record.
+      yield* fs.writeFileString(
+        machine.recordPath,
+        JSON.stringify({ machineId: SELF, server: SHARED }),
+      );
+      yield* machine.editBoth;
+      yield* machine.live([said(wide)]);
+      expect(yield* machine.holds).toEqual(LOCAL);
+      expect(yield* machine.clientAfterStart({})).toEqual(wide);
     }).pipe(Effect.provide(machineLayer())),
   );
 
