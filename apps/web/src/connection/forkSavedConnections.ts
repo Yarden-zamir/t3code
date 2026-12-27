@@ -2,6 +2,7 @@ import { ConnectionTransientError } from "@t3tools/client-runtime/connection";
 import { translatableDetail } from "@t3tools/client-runtime/errors";
 import { EMPTY_CONNECTION_CATALOG_DOCUMENT } from "@t3tools/client-runtime/platform";
 import { isMacPlatform } from "@t3tools/shared/keybindingMatching";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -15,10 +16,17 @@ import type { makeCatalogStore } from "./storage";
 type CatalogStore = Effect.Success<ReturnType<typeof makeCatalogStore>>;
 
 /**
- * `loading`: the first read runs. Then of the Mac keychain: it has not answered, it refused, or it
- * answered after the app opened. Only `ready` says that the list is complete.
+ * `loading`: the first read runs. `waiting`: the Mac keychain has not answered. `unavailable`: it
+ * refused. `unreadable`: the read failed for another reason. `loaded`: the read ended after the app
+ * opened. Only `ready` says that the list is complete.
  */
-export type SavedConnectionsState = "ready" | "loading" | "waiting" | "unavailable" | "loaded";
+export type SavedConnectionsState =
+  | "ready"
+  | "loading"
+  | "waiting"
+  | "unavailable"
+  | "unreadable"
+  | "loaded";
 
 /** Only the desktop app on a Mac reads the list from a keychain that can ask a person. */
 const readsMacKeychain = () =>
@@ -35,12 +43,15 @@ export const completeCatalog = <C extends { readonly isReady: boolean }>(catalog
   appAtomRegistry.get(savedConnectionsAtom) === "ready" ? catalog : { ...catalog, isReady: false };
 
 /** Why the list of saved connections is unknown, for the message resolver, or null. */
-export const savedConnectionsProblem = (): string | null =>
-  appAtomRegistry.get(savedConnectionsAtom) === "ready"
-    ? null
+export const savedConnectionsProblem = (): string | null => {
+  const state = appAtomRegistry.get(savedConnectionsAtom);
+  if (state === "ready") return null;
+  return state === "loading"
+    ? msg("Still loading saved connections. Try again shortly.")
     : msg(
-        "The connections to other machines are not loaded, because of the Mac keychain. The key icon in the sidebar shows what to do.",
+        "The connections to other machines are not loaded. The key icon in the sidebar shows why.",
       );
+};
 
 /** Runs only with a known list. A pairing that cannot be saved would use up its one-time code. */
 export const whenListed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -54,6 +65,13 @@ export const whenListed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       }),
     );
   });
+
+/** The desktop app names the step that failed. The keychain is asked in only one of them. */
+const stateAfter = (read: Exit.Exit<unknown, unknown>): SavedConnectionsState => {
+  if (Exit.isSuccess(read)) return "loaded";
+  const refused = Cause.pretty(read.cause).includes("check-encryption-availability");
+  return refused ? "unavailable" : "unreadable";
+};
 
 // A read without a question takes milliseconds.
 const READ_WAIT = "2 seconds";
@@ -74,9 +92,9 @@ export const openCatalogWithin = Effect.fn("web.fork.savedConnections.open")(fun
     yield* setState("ready");
     return store;
   }
-  yield* setState(Option.isSome(read) ? "unavailable" : "waiting");
+  yield* setState(Option.isSome(read) ? stateAfter(read.value) : "waiting");
   yield* Fiber.join(reading).pipe(
-    Effect.flatMap((late) => setState(Exit.isSuccess(late) ? "loaded" : "unavailable")),
+    Effect.flatMap((late) => setState(stateAfter(late))),
     Effect.forkScoped,
   );
   const unknown = whenListed(Effect.die("The saved connections are listed."));

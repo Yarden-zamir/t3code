@@ -1,12 +1,14 @@
 import { ConnectionTransientError } from "@t3tools/client-runtime/connection";
 import { EMPTY_CONNECTION_CATALOG_DOCUMENT } from "@t3tools/client-runtime/platform";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { translatableDetail } from "@t3tools/client-runtime/errors";
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
+import { msg, mSource } from "gt-react";
 import { vi } from "vite-plus/test";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -14,7 +16,12 @@ import * as ForkSavedConnections from "./forkSavedConnections";
 import { makeCatalogStore } from "./storage";
 
 const stored = `{"schemaVersion":1,"targets":[],"profiles":[],"credentials":[],"remoteDpopTokens":[],"disabledEnvironmentIds":["saved"]}`;
-const denied = new ConnectionTransientError({ reason: "remote-unavailable", detail: "denied" });
+const failure = (cause: string) =>
+  new ConnectionTransientError({
+    reason: "remote-unavailable",
+    ...translatableDetail(msg`Could not load: ${{ cause }}`),
+  });
+const denied = failure("protection failed during check-encryption-availability at /catalog.json");
 
 /** Opens a catalog whose keychain answers when the test says so. */
 const open = Effect.fn("test.open_catalog")(function* () {
@@ -58,7 +65,9 @@ describe("ForkSavedConnections", () => {
       let exchanged = false;
       yield* fresh.whenListed(Effect.sync(() => (exchanged = true))).pipe(Effect.exit);
       expect(exchanged).toBe(false);
-      expect(fresh.savedConnectionsProblem()).not.toBeNull();
+      expect(mSource(fresh.savedConnectionsProblem())).toBe(
+        "Still loading saved connections. Try again shortly.",
+      );
       expect(fresh.completeCatalog({ isReady: true }).isReady).toBe(false);
     }),
   );
@@ -87,6 +96,16 @@ describe("ForkSavedConnections", () => {
       expect(state()).toBe("loaded");
       yield* expectUnknown(catalog);
       expect(yield* pairs()).toBe(false);
+      expect(writes()).toBe(0);
+    }),
+  );
+
+  it.effect("does not blame the keychain for a damaged list", () =>
+    Effect.gen(function* () {
+      const { answer, writes, opening } = yield* open();
+      yield* Deferred.fail(answer, failure("Failed to decode the document at /catalog.json"));
+      yield* expectUnknown(yield* Fiber.join(opening));
+      expect(state()).toBe("unreadable");
       expect(writes()).toBe(0);
     }),
   );

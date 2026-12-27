@@ -145,7 +145,9 @@ describe("ForkMacKeychain", () => {
     return withStoredCatalog(keychain.calls, "v10stored", ({ store, files }) =>
       Effect.gen(function* () {
         const before = yield* files;
-        assert.isTrue(Exit.isFailure(yield* Effect.exit(store.get)));
+        // The window reads this step from the message (forkSavedConnections.ts).
+        const refused = yield* Effect.flip(store.get);
+        assert.include(refused.message, "check-encryption-availability");
         assert.isTrue(Exit.isFailure(yield* Effect.exit(store.set("{}"))));
         assert.deepEqual(yield* files, before);
       }),

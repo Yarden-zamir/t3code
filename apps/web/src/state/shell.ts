@@ -20,6 +20,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 
 import { environmentCatalog } from "../connection/catalog";
+import { savedConnectionsAtom } from "../connection/forkSavedConnections";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { isHostedStaticApp } from "../hostedPairing";
 import { isLocalEnvironmentDisabled } from "../localEnvironment";
@@ -123,6 +124,8 @@ export function createAllEnvironmentProjectSnapshotsReadyAtom(input: {
 }) {
   return Atom.make((get) => {
     const catalog = get(input.catalogValueAtom);
+    // Fork: the sidebar forgets the filtered projects of late machines once this is true.
+    if (get(savedConnectionsAtom) !== "ready") return false;
     if (!catalogIsComplete(catalog, input.requiresPrimaryEnvironment)) return false;
     for (const environmentId of enabledEnvironmentIds(catalog)) {
       const shell = get(input.shellStateValueAtom(environmentId));

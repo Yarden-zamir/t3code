@@ -8,7 +8,10 @@ import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-gro
 import { repositoryOwnerOf } from "@t3tools/contracts/environment";
 import type { SidebarFilterField as StoredFilterField } from "@t3tools/contracts/forkSettings";
 
-import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
+import {
+  resolveSidebarProjectScopeKeys,
+  type SidebarProjectSnapshot,
+} from "../../sidebarProjectGrouping";
 import type { SidebarThreadSummary } from "../../types";
 import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import type { FilterOperator } from "./FilterChip";
@@ -290,4 +293,21 @@ export function sidebarFiltersShow(
   return filters.every(
     (filter) => filter.field !== field || !isActiveSidebarFilter(filter) || passes(filter, value),
   );
+}
+
+/**
+ * The scoped projects that an owner filter still shows. `keepsUnknown` also keeps the projects that
+ * no group has, because their machine is only late.
+ */
+export function projectScopeKeysAfterOwnerChange(
+  input: Parameters<typeof resolveSidebarProjectScopeKeys>[0] & {
+    readonly ownerFilter: readonly SidebarFilter[];
+    readonly keepsUnknown: boolean;
+  },
+): string[] {
+  const known = (groups: typeof input.groups, keys = input.keys) =>
+    resolveSidebarProjectScopeKeys({ ...input, groups, keys, canClearMissingScope: true });
+  const isLate = (key: string) => input.keepsUnknown && known(input.groups, [key]).length === 0;
+  const shown = known(filterSidebarProjectGroups(input.groups, input.ownerFilter));
+  return [...shown, ...input.keys.filter(isLate)];
 }

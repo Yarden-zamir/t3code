@@ -31,6 +31,12 @@ const NOTICES: Record<
       "Connections to other machines are not loaded. They are still saved. To ask again, T3 Code has to restart, which stops running work on this Mac.",
     ),
   },
+  unreadable: {
+    title: msg("Could not read the saved connections"),
+    text: msg(
+      "Connections to other machines are not loaded, because their file is damaged or cannot be read. T3 Code leaves the file as it is.",
+    ),
+  },
   loaded: {
     title: msg("The saved connections are ready"),
     text: msg("Reload the window to use the connections to other machines."),

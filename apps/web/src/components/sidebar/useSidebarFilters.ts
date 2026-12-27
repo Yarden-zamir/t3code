@@ -11,10 +11,7 @@ import {
   updateClientSettings,
   useClientSettings,
 } from "../../hooks/useSettings";
-import {
-  resolveSidebarProjectScopeKeys,
-  type SidebarProjectSnapshot,
-} from "../../sidebarProjectGrouping";
+import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { savedConnectionsProblem } from "../../connection/forkSavedConnections";
 import { useDelegatedUnderParent } from "../../state/entities";
 import { useThreadSelectionStore } from "../../threadSelectionStore";
@@ -23,6 +20,7 @@ import { useUiStateStore } from "../../uiStateStore";
 import {
   filterSidebarProjectGroups,
   isActiveSidebarFilter,
+  projectScopeKeysAfterOwnerChange,
   type SidebarFilter,
   type SidebarFilterField,
   sidebarProjectGroupMemberKeys,
@@ -83,15 +81,12 @@ export function useSidebarFilters<Group extends SidebarProjectSnapshot>(input: {
     const { sidebarProjectScopeKeys, sidebarProjectScopeOperator, setSidebarProjectScopeKeys } =
       useUiStateStore.getState();
     if (sidebarProjectScopeOperator !== "is") return;
-    const shownKeys = resolveSidebarProjectScopeKeys({
-      groups: filterSidebarProjectGroups(
-        unsortedProjectGroups,
-        ownerFilterEnabled && change !== null ? [{ field, ...change }] : [],
-      ),
+    const shownKeys = projectScopeKeysAfterOwnerChange({
+      groups: unsortedProjectGroups,
+      ownerFilter: ownerFilterEnabled && change !== null ? [{ field, ...change }] : [],
       keys: sidebarProjectScopeKeys,
       settings: projectGroupingSettings,
-      // A project of a machine that is only late is not gone.
-      canClearMissingScope: savedConnectionsProblem() === null,
+      keepsUnknown: savedConnectionsProblem() !== null,
     });
     if (shownKeys.length !== sidebarProjectScopeKeys.length) setSidebarProjectScopeKeys(shownKeys);
   };
