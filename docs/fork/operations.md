@@ -108,7 +108,7 @@ Each day, the T3 scheduled task "Fork daily release" promotes a nightly to a rel
 - The Lint job also runs `scripts/fork-check-doc-links.ts`. It fails on a relative link or an anchor that does not resolve in `README.md`, `docs/fork*` or `docs/fork/`.
 - The Lint job also fetches upstream main and runs `scripts/fork-check-migrations.ts`. See [Migrations](#migrations).
 - The Lint job also fetches the commits of HEAD without their files and runs `node scripts/fork-adopted-prs.ts check`. See [Adopted upstream pull requests](#adopted-upstream-pull-requests).
-- A failed Fork CI or Fork Release run on main calls nobody. A person or the daily merge agent sees it. To repair it, see [Repair a failed run](../fork-agents.md#repair-a-failed-run).
+- A failed Fork CI or Fork Release run on main calls nobody. It shows only as a red check on the commit and in the Actions tab of the repository, so look there. To repair it, see [Repair a failed run](../fork-agents.md#repair-a-failed-run).
 - Fork runs skip the upstream tests in `apps/server/src/fork/excludedUpstreamTests.ts` and `apps/web/src/forkExcludedUpstreamTests.ts`, each with its reason.
 
 ## Change the fork
@@ -215,13 +215,13 @@ The version is `<upstream base version>-nightly.<UTC date>.<build number>`.
 
 ## App icon
 
-The fork replaces the nightly icons with the Tick3d lightning icon from `assets/fork/tick3d-macos.svg`. The desktop app, its notifications, the bundled web page and the installed web app use these files. iOS and the maskable web icon need a tile without transparent corners, so they come from `assets/fork/tick3d-full-bleed.svg`. The build of a release copies the nightly web files over the ones in `apps/web/public`, except `icon-maskable-512.png`, which every build uses as it is. The Android APK uses the layers `assets/fork/tick3d-android-{foreground,background,monochrome}.svg`, as PNG files in `apps/mobile/assets/fork/`. `apps/mobile/src/lib/forkAndroidIcon.ts` applies them when `T3CODE_ANDROID_PACKAGE` is set, which only `scripts/fork-android-apk.sh` does. To change the icon, edit the SVG and run:
+The fork replaces the nightly icons with the Tick3d lightning icon from `assets/fork/tick3d-macos.svg`. The desktop app, its notifications, the bundled web page and the installed web app use these files. iOS and the maskable web icon need a tile without transparent corners, so they come from `assets/fork/tick3d-full-bleed.svg`. A release and a local server build copy the nightly web files into the built client, `apps/server/dist/client`. `apps/web/public` keeps the development icons, and development and production builds keep their own regular icons. Three files in `apps/web/public` always show the fork icon, in every build: `icon-maskable-512.png`, and `icon-192.png` and `icon-512.png`, which only an installed app from an older build still asks for. The Android APK uses the layers `assets/fork/tick3d-android-{foreground,background,monochrome}.svg`, as PNG files in `apps/mobile/assets/fork/`. `apps/mobile/src/lib/forkAndroidIcon.ts` applies them when `T3CODE_ANDROID_PACKAGE` is set, which only `scripts/fork-android-apk.sh` does. To change the icon, edit the SVG and run:
 
 ```sh
 S=assets/fork/tick3d-macos.svg N=assets/nightly T=$(mktemp -d)
 rsvg-convert -w 1024 -h 1024 $S -o $N/nightly-macos-1024.png && cp $N/nightly-macos-1024.png $N/nightly-universal-1024.png
 rsvg-convert -w 180 -h 180 $S -o $N/nightly-web-apple-touch-180.png
-for s in 192 512; do rsvg-convert -w $s -h $s $S -o $N/nightly-web-icon-${s}x${s}.png; done
+for s in 192 512; do rsvg-convert -w $s -h $s $S -o $N/nightly-web-icon-${s}x${s}.png && cp $N/nightly-web-icon-${s}x${s}.png apps/web/public/icon-$s.png; done
 for s in 16 32; do rsvg-convert -w $s -h $s $S -o $N/nightly-web-favicon-${s}x${s}.png; done
 for s in 16 24 32 48 64 128 256; do rsvg-convert -w $s -h $s $S -o $T/$s.png; done
 magick $T/{16,24,32,48,64,128,256}.png $N/nightly-windows.ico && cp $N/nightly-windows.ico $N/nightly-web-favicon.ico

@@ -7,10 +7,10 @@ description: Scripts for the maintenance of the fork Yarden-zamir/t3code. Use to
 
 These scripts do the repeated steps of two jobs. The merge agent merges upstream main into
 fork main through a pull request. No workflow does this merge. A repair fixes a failed Fork CI or
-Fork Release run on main. A failed run on main calls nobody: a person or the daily merge agent
-sees it. Each script is one command with no shell substitution. It prints a short summary,
-writes long output to a log file, and prints the path of that file. It exits with a non-zero
-code when its step fails.
+Fork Release run on main. A failed run on main calls nobody. It shows only as a red check on
+the commit and in the Actions tab of the repository. Each script is one command with no shell
+substitution. It prints a short summary, writes long output to a log file, and prints the path
+of that file. It exits with a non-zero code when its step fails.
 
 Read [Merge agent](../../../docs/fork-agents.md#merge-agent),
 [Repair a failed run](../../../docs/fork-agents.md#repair-a-failed-run) and

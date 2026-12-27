@@ -151,7 +151,7 @@ To pause the merge agent, call `schedule_task` with the `scheduledTaskId` of "Fo
 
 ## Repair a failed run
 
-A failed Fork CI or Fork Release run on main calls nobody. A person or the daily [merge agent](#merge-agent) sees it. If you find one, tell the owner, and repair it when the owner assigns it to you.
+A failed Fork CI or Fork Release run on main calls nobody. It shows only as a red check on the commit and in the Actions tab of the repository. The [merge agent](#merge-agent) watches only the release run after its own merge. If you find a failed run, tell the owner, and repair it when the owner assigns it to you.
 
 For any repair, use the scripts of the [fork-repair skill](../.agents/skills/fork-repair/SKILL.md):
 
