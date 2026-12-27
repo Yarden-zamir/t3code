@@ -23,6 +23,7 @@ import { readThreadAppLink, type ThreadAddress } from "@t3tools/shared/threadAdd
 import { openFileInPreview, openUrlInPreview } from "../../browser/openFileInPreview";
 import { isPreviewAvailableFor } from "../../browser/previewRuntime";
 import { requestConfirmDialog } from "../../confirmDialog";
+import { savedConnectionsProblem } from "../../connection/forkSavedConnections";
 import { connectPairing } from "../../connection/onboarding";
 import { isLocalEnvironmentDisabled } from "../../localEnvironment";
 import { useComposerDraftStore } from "../../composerDraftStore";
@@ -255,12 +256,11 @@ export function DesktopWebLinkCoordinator() {
     }
   });
 
-  // Fork: a thread link opens like its chip in chat. Known limit: with Local environment disabled, a
-  // launch link can arrive before the saved environments load and then reads as another machine.
-  // Revisit if users report it; the link would then wait for the environment catalog.
+  // Fork: a link that arrives before the saved environments load is not kept. Revisit on reports.
   const openThreadLink = async (url: string, address: ThreadAddress) => {
     if (!knownEnvironmentIds.includes(address.environmentId)) {
-      reportFailure(url, gt`Thread on another machine. Connect to its environment to open it.`);
+      const other = gt`Thread on another machine. Connect to its environment to open it.`;
+      reportFailure(url, m(savedConnectionsProblem()) ?? other);
       return;
     }
     await router.navigate({

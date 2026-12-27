@@ -14,6 +14,7 @@ import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { environmentCatalog } from "../connection/catalog";
+import { savedConnectionsAtom } from "../connection/forkSavedConnections";
 import {
   allEnvironmentShellsBootstrappedAtom,
   createAllEnvironmentProjectSnapshotsReadyAtom,
@@ -93,6 +94,17 @@ describe("project snapshot readiness", () => {
     registry.set(catalog, catalogState([LOCAL, REMOTE]));
     expect(registry.get(ready)).toBe(false);
     registry.set(shells(LOCAL), shellState("live"));
+    expect(registry.get(ready)).toBe(true);
+    registry.dispose();
+  });
+
+  it("waits for saved machines that are only late", () => {
+    const { catalog, shells, ready, registry } = makeHarness();
+    registry.set(catalog, catalogState([LOCAL]));
+    registry.set(shells(LOCAL), shellState("live"));
+    registry.set(savedConnectionsAtom, "waiting");
+    expect(registry.get(ready)).toBe(false);
+    registry.set(savedConnectionsAtom, "ready");
     expect(registry.get(ready)).toBe(true);
     registry.dispose();
   });

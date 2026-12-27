@@ -1767,7 +1767,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
         )}
       </SettingsSection>
       <ForkConnections.ForkSettingsSlot place="connections-background-network" />
-      <ForkConnections.ForkSettingsSlot place="connections-warnings" />
+      <ForkConnections.ForkConnectionNotices />
       {hasCloudPublicConfig() ? (
         <RemoveT3ConnectEnvironmentDialog
           environmentLabel={pendingT3ConnectRemoval?.label ?? null}
