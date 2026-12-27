@@ -194,7 +194,7 @@ describe("pinned skills", () => {
     const results = Promise.all(
       Object.keys(scans).map((id) => threads.send({ environmentId, id: ThreadId.make(id) }, "a")),
     );
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(30_000);
     const notices = (await results).map((result) => skillSendNotice(result, "a", "Thread"));
     expect(notices.slice(0, 3)).toEqual([FOLDER_UNREADABLE, FOLDER_UNREADABLE, FOLDER_UNREADABLE]);
     expect(sent).toEqual([

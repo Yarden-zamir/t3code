@@ -162,8 +162,9 @@ export function createThreadSkills(client: {
     const { environmentId, modelSelection } = thread;
     const input = { instanceId: modelSelection.instanceId, ...(cwd && { cwd }) };
     const limited = (...args: Parameters<typeof run>) =>
+      // Longer than the 25 seconds after which the server gives up on Claude's command probe.
       // oxlint-disable-next-line effecttsgo/any-unknown-in-error-context -- every failure reads as null
-      Effect.timeout(run(...args), "15 seconds");
+      Effect.timeout(run(...args), "30 seconds");
     const result = await runAtomCommand(
       registry,
       { label, run: limited },
