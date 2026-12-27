@@ -54,12 +54,17 @@ export function countRunningTerminalPrograms(
 const counted = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
 
 /** The title of the "Install when idle" prompt, such as "2 agents and 1 terminal program running". */
-export function idleInstallWorkTitle(agents: number, terminalPrograms: number): string {
+export function idleInstallWorkTitle(
+  agents: number,
+  terminalPrograms: number,
+  unsaved: ReadonlyArray<string>,
+): string {
   const parts = [
     ...(agents > 0 ? [counted(agents, "agent")] : []),
     ...(terminalPrograms > 0 ? [counted(terminalPrograms, "terminal program")] : []),
   ];
-  return parts.length === 0 ? "Nothing running" : `${parts.join(" and ")} running`;
+  if (parts.length === 0) return unsaved.length > 0 ? "Unsaved work" : "Update waiting";
+  return `${parts.join(" and ")} running`;
 }
 
 /** A wait for idle. "automatic" comes from `forkUpdateMode`, "user" from "Install when idle". */
@@ -84,14 +89,12 @@ export const storeArm = (storage: Pick<Storage, "setItem">, arm: IdleInstallArm 
 /** `gone`: the feed has no update any more, so a later one starts a new wait. */
 type IdleInstallOffer = "ready" | "pending" | "gone";
 
-/** A version whose install failed is not `ready`, so it never installs again without a click. */
+/** `installNeedsClick` is never `ready`, so a version whose install failed cannot loop. */
 export function idleInstallOffer(state: DesktopUpdateState | null): IdleInstallOffer {
   if (state === null) return "pending";
   if (state.status === "up-to-date" || state.status === "disabled") return "gone";
   const installs =
-    resolveDesktopUpdateButtonAction(state) === "install" &&
-    state.errorContext !== "install" &&
-    state.notAppliedVersion !== state.downloadedVersion;
+    resolveDesktopUpdateButtonAction(state) === "install" && state.installNeedsClick !== true;
   return installs ? "ready" : "pending";
 }
 
@@ -114,43 +117,47 @@ export function nextAutomaticArm(
 type IdleInstallBridge = Pick<DesktopBridge, "getUpdateState" | "checkBeforeUpdateInstall">;
 
 /**
- * One try of the wait. Nothing remembered allows the install: `mayInstall` answers right before it.
- * A download in between ends the try, so the new version waits like the first.
+ * One try of the wait: first everything that takes time, then the last question, then the install
+ * at once. Nothing remembered allows it. Whatever changes in between ends the try, not the wait.
  */
-export async function tryIdleInstall<Bridge extends IdleInstallBridge>(
-  bridge: Bridge,
+export async function tryIdleInstall(
+  bridge: IdleInstallBridge,
   arm: IdleInstallArm,
   deps: {
     readonly isArmed: () => boolean;
     readonly disarm: () => void;
     /** The fresh answer of the server and this window. */
     readonly mayInstall: () => Promise<boolean>;
-    readonly download: (bridge: Bridge) => Promise<string | null>;
-    readonly prepareNewest: (bridge: Bridge, version: string) => Promise<string | null>;
-    readonly install: (bridge: Bridge, version: string) => Promise<unknown>;
+    readonly download: () => Promise<string | null>;
+    readonly prepareNewest: (version: string) => Promise<string | null>;
+    /** The window takes no input until the returned release runs. */
+    readonly lockInput: () => () => void;
+    readonly install: (version: string) => Promise<unknown>;
   },
 ): Promise<void> {
   const state = await bridge.getUpdateState();
   const action = resolveDesktopUpdateButtonAction(state);
   // Only a person's own wait downloads from here, and a failure of it ends the wait.
   if (action === "download" && arm.by === "user") {
-    if ((await deps.download(bridge)) === null) deps.disarm();
+    if ((await deps.download()) === null) deps.disarm();
     return;
   }
+  const isReady = (current: DesktopUpdateState) =>
+    resolveDesktopUpdateButtonAction(current) === "install" &&
+    current.downloadedVersion === state.downloadedVersion &&
+    (arm.by === "user" || idleInstallOffer(current) === "ready");
   const version = state.downloadedVersion;
-  if (action !== "install" || version === null) return;
-  if (arm.by === "automatic" && idleInstallOffer(state) !== "ready") return;
-  if (!(await deps.mayInstall())) return;
-  if (arm.by === "user" && (await deps.prepareNewest(bridge, version)) === null) {
-    return deps.disarm();
+  if (version === null || !isReady(state) || !(await deps.mayInstall())) return;
+  if (arm.by === "user" && (await deps.prepareNewest(version)) === null) return deps.disarm();
+  if ((await bridge.checkBeforeUpdateInstall(true)).failed) return deps.disarm();
+  if (!isReady(await bridge.getUpdateState())) return;
+  const release = deps.lockInput();
+  try {
+    if (!(await deps.mayInstall()) || !deps.isArmed()) return;
+    await deps.install(version);
+    // Still here: the install failed, or the desktop app refused it and the wait goes on.
+    if ((await bridge.getUpdateState()).errorContext === "install") deps.disarm();
+  } finally {
+    release();
   }
-  // Also drops a download whose file is gone: the install would download it and restart at once.
-  await bridge.checkBeforeUpdateInstall(true);
-  const latest = await bridge.getUpdateState();
-  if (latest.downloadedVersion !== version || resolveDesktopUpdateButtonAction(latest) !== action) {
-    return;
-  }
-  if (!(await deps.mayInstall()) || !deps.isArmed()) return;
-  deps.disarm();
-  await deps.install(bridge, version);
 }

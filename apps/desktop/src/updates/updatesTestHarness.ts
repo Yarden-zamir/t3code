@@ -53,6 +53,10 @@ export interface UpdatesHarnessOptions {
   /** Adds a WSL backend beside the primary, as on a Windows host with WSL enabled. */
   readonly wslBackend?: boolean;
   readonly metered?: boolean;
+  /** Saves the WSL backend as on. It needs `savedChannel`, which saves settings at all. */
+  readonly wslEnabled?: boolean;
+  /** The files of an earlier run, as after a restart. */
+  readonly files?: ReadonlyMap<string, string>;
   readonly alwaysOn?: boolean;
 }
 
@@ -225,6 +229,7 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
 
   let testSettings: DesktopAppSettings.DesktopSettings = {
     ...DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS,
+    wslBackendEnabled: options.wslEnabled === true,
     ...(options.savedChannel === undefined
       ? {}
       : { updateChannel: options.savedChannel, updateChannelConfiguredByUser: true }),
@@ -268,7 +273,7 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
       : DesktopAppSettings.layer;
 
   const updateRestartMarkers = new Set<string>();
-  const updateMarkerContents = new Map<string, string>();
+  const updateMarkerContents = new Map<string, string>(options.files);
   const installRecords = new Map<string, string>();
   const deletedFiles = new Set<string>();
   let previousInstallRecord = options.installRecord;

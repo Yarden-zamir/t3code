@@ -4,7 +4,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { TERMINAL_UPDATE_HOLD_MAX_HOURS } from "@t3tools/contracts/forkTerminalThreads";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Atom from "effect/reactivity/Atom";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { connectionAtomRuntime } from "../../connection/runtime";
 import { isElectron } from "../../env";
@@ -13,8 +13,7 @@ import { useDesktopUpdateState } from "../../state/desktopUpdate";
 import { primaryEnvironmentIdAtom } from "../../state/primaryEnvironment";
 import { serverEnvironment } from "../../state/server";
 import { environmentThreadShells } from "../../state/threads";
-import { hasSendInFlight } from "../chat/chatViewSend";
-import { usePreparingComposerImageStore } from "../chat/preparingComposerImages";
+import { unsavedContent, windowDocuments } from "../../unsavedContent";
 import {
   countRunningAgentTurns,
   countRunningTerminalPrograms,
@@ -26,7 +25,6 @@ import {
   storeArm,
   tryIdleInstall,
 } from "../desktopUpdateIdleInstall.logic";
-import { hasUnfinishedFileSave } from "../files/fileSaveSessions";
 import { downloadLocalUpdate, installLocalUpdate } from "../sidebar/SidebarUpdatePill";
 import {
   AlertDialog,
@@ -38,6 +36,7 @@ import {
   AlertDialogTitle,
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
+import { toastManager } from "../ui/toast";
 import { prepareNewestUpdateInstall } from "./DesktopUpdateNewerCheck";
 
 interface IdleInstallState {
@@ -84,11 +83,12 @@ export function useIdleInstallArmed(): boolean {
 }
 
 /**
- * Call before an update install starts. While agents or terminal programs run, it opens the
- * "Install when idle" prompt and returns true; the caller then stops.
+ * Call before an update install starts. While an update waits, or agents or terminal programs run,
+ * it opens the "Install when idle" prompt and returns true; the caller then stops.
  */
 export function openIdleInstallPromptIfWorkRuns(): boolean {
   if (
+    appAtomRegistry.get(idleInstallAtom).arm === null &&
     appAtomRegistry.get(runningAgentCountAtom) === 0 &&
     appAtomRegistry.get(runningTerminalProgramCountAtom) === 0
   ) {
@@ -145,28 +145,43 @@ function AutomaticInstall({ environmentId }: { readonly environmentId: Environme
 const TRY_INTERVAL_MS = 30_000;
 const ANSWER_WAIT_MS = 10_000;
 
-/** Files, images and messages that only this window has. A restart would lose them. */
-const hasUnfinishedWork = () =>
-  hasSendInFlight() ||
-  hasUnfinishedFileSave() ||
-  Object.values(usePreparingComposerImageStore.getState().byTargetKey).some(
-    (images) => images.length > 0,
-  );
-
-/** The server decides as for its own updates. No answer means no. */
+/** The server decides as for its own updates. No answer in time means no, and ends the question. */
 async function mayInstall(environmentId: EnvironmentId, arm: IdleInstallArm): Promise<boolean> {
-  if (hasUnfinishedWork()) return false;
-  const input = { heldSince: arm.at, automatic: arm.by === "automatic" };
-  const answer = await Promise.race([
-    runAtomCommand(
-      appAtomRegistry,
-      mayInstallCommand,
-      { environmentId, input },
-      { reportFailure: false },
-    ),
-    new Promise<null>((resolve) => window.setTimeout(resolve, ANSWER_WAIT_MS, null)),
-  ]);
-  return answer?._tag === "Success" && answer.value && !hasUnfinishedWork();
+  if (unsavedContent().length > 0) return false;
+  const answer = await runAtomCommand(
+    appAtomRegistry,
+    mayInstallCommand,
+    { environmentId, input: { heldSince: arm.at, automatic: arm.by === "automatic" } },
+    { reportFailure: false, signal: AbortSignal.timeout(ANSWER_WAIT_MS) },
+  );
+  return answer._tag === "Success" && answer.value && unsavedContent().length === 0;
+}
+
+const INPUT_EVENTS = ["keydown", "beforeinput", "paste", "drop"] as const;
+const blockEvent = (event: Event) => {
+  event.preventDefault();
+  event.stopImmediatePropagation();
+};
+
+/** Shows that the update installs. Nothing typed after the last question can get lost. */
+function lockInput(): () => void {
+  const pages = windowDocuments();
+  const focused = document.activeElement;
+  const toast = toastManager.add({ type: "loading", title: "Installing the update…", timeout: 0 });
+  for (const page of pages) {
+    page.body.inert = true;
+    for (const type of INPUT_EVENTS) page.addEventListener(type, blockEvent, { capture: true });
+  }
+  return () => {
+    for (const page of pages) {
+      page.body.inert = false;
+      for (const type of INPUT_EVENTS) {
+        page.removeEventListener(type, blockEvent, { capture: true });
+      }
+    }
+    toastManager.close(toast);
+    if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
+  };
 }
 
 let trying = false;
@@ -181,8 +196,15 @@ async function runIdleInstall(environmentId: EnvironmentId): Promise<void> {
       disarm: () => setIdleInstallState({ promptOpen: false, arm: null }),
       mayInstall: () => mayInstall(environmentId, arm),
       download: () => downloadLocalUpdate(bridge, { notifyDownloaded: false }),
-      prepareNewest: prepareNewestUpdateInstall,
-      install: (_, version) => installLocalUpdate(bridge, version, undefined, { pinned: true }),
+      prepareNewest: (version) => prepareNewestUpdateInstall(bridge, version),
+      lockInput,
+      install: (version) =>
+        installLocalUpdate(
+          { ...bridge, installUpdate: () => bridge.installUpdateUnattended(version) },
+          version,
+          undefined,
+          { pinned: true },
+        ),
     });
   } catch (error) {
     console.warn("The update waits for the next try.", error);
@@ -207,6 +229,7 @@ function ArmedInstallWatcher({ environmentId }: { readonly environmentId: Enviro
 function IdleInstallPromptContent({ armed }: { readonly armed: boolean }) {
   const agents = useAtomValue(runningAgentCountAtom);
   const terminalPrograms = useAtomValue(runningTerminalProgramCountAtom);
+  const [unsaved] = useState(unsavedContent);
 
   const installNow = () => {
     setIdleInstallState({ promptOpen: false, arm: null });
@@ -220,11 +243,14 @@ function IdleInstallPromptContent({ armed }: { readonly armed: boolean }) {
   return (
     <>
       <AlertDialogHeader>
-        <AlertDialogTitle>{idleInstallWorkTitle(agents, terminalPrograms)}</AlertDialogTitle>
+        <AlertDialogTitle>
+          {idleInstallWorkTitle(agents, terminalPrograms, unsaved)}
+        </AlertDialogTitle>
         <AlertDialogDescription>
           {armed
-            ? "The update installs when they finish."
+            ? "The update installs when nothing runs and nothing is unsaved."
             : "Installing the update restarts the server and interrupts them."}
+          {unsaved.length > 0 ? ` Not saved: ${unsaved.join(", ")}.` : null}
           {terminalPrograms > 0
             ? ` A terminal program holds the update at most ${TERMINAL_UPDATE_HOLD_MAX_HOURS} hours, then its terminal gets a notice and the program ends.`
             : null}

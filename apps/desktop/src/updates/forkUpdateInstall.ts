@@ -1,16 +1,25 @@
-import type { DesktopUpdateInstallCheck, DesktopUpdateState } from "@t3tools/contracts/ipc";
+import type { DesktopUpdateInstallCheck } from "@t3tools/contracts/forkTerminalThreads";
+import type { DesktopUpdateState } from "@t3tools/contracts/ipc";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 
-import type { ElectronUpdaterCheckForUpdatesError } from "../electron/ElectronUpdater.ts";
+import type * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import type {
+  ElectronUpdater,
+  ElectronUpdaterCheckForUpdatesError,
+} from "../electron/ElectronUpdater.ts";
+import type * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import {
   reduceDesktopUpdateStateOnDownloadComplete,
   reduceDesktopUpdateStateOnDownloadLost,
+  reduceDesktopUpdateStateOnInstallFailure,
 } from "./updateMachine.ts";
 
 /** The newest release has no update file for this platform. */
@@ -48,6 +57,7 @@ export const missingFileIsNoUpdate =
       ),
     );
 
+const QUIT_AND_INSTALL_GRACE = Duration.seconds(30);
 /** A check that finished this recently is fresh enough for an install. */
 const RECENT_CHECK_AGE = Duration.minutes(1);
 
@@ -73,7 +83,7 @@ export function resolveNewerUpdateVersion(
  * download. So the state gets the download back, and it stays installable when the newer
  * download fails.
  */
-export const makeCheckBeforeInstall = (updater: {
+export const makeInstallSteps = (updater: {
   readonly getState: Effect.Effect<DesktopUpdateState>;
   readonly updateState: (
     f: (state: DesktopUpdateState) => DesktopUpdateState,
@@ -83,15 +93,43 @@ export const makeCheckBeforeInstall = (updater: {
   readonly checkWait: Duration.Duration;
   readonly downloadedFileMissing: Effect.Effect<boolean>;
   readonly poll: Effect.Effect<void>;
+  readonly electronUpdater: Pick<ElectronUpdater["Service"], "prepareInstall">;
+  readonly attempts: InstallAttempts;
+  readonly activeAction: Effect.Effect<Option.Option<unknown>>;
+  /** Installs the download that the state holds. It never downloads. */
+  readonly install: (
+    version: string,
+  ) => Effect.Effect<{ readonly accepted: boolean; readonly completed: boolean }>;
 }) => {
   // Without a click, the rules of the hourly poll decide on a download. The caller reads the state
-  // after it. An install downloads a missing file by itself and goes on, so drop that one first.
-  const automatic = Effect.gen(function* () {
+  // after it. This is also everything slow that Squirrel.Mac allows without a restart, so that the
+  // install can follow the last question at once.
+  const automatic: Effect.Effect<DesktopUpdateInstallCheck> = Effect.gen(function* () {
+    const { downloadedVersion } = yield* updater.getState;
     if (yield* updater.downloadedFileMissing) {
       yield* updater.updateState(reduceDesktopUpdateStateOnDownloadLost);
     }
     yield* updater.poll;
-    return { newerVersion: null };
+    // Also marks the state again, because the WSL setting can have changed.
+    const state = yield* updater.updateState((current) => current);
+    if (downloadedVersion === null || state.downloadedVersion !== downloadedVersion) {
+      return { newerVersion: null };
+    }
+    return yield* updater.electronUpdater.prepareInstall.pipe(
+      Effect.as({ newerVersion: null }),
+      Effect.catch((error) =>
+        updater.attempts
+          .record(downloadedVersion)
+          .pipe(
+            Effect.andThen(
+              updater.updateState((current) =>
+                reduceDesktopUpdateStateOnInstallFailure(current, error.message),
+              ),
+            ),
+            Effect.as({ newerVersion: null, failed: true as const }),
+          ),
+      ),
+    );
   });
   const clicked: Effect.Effect<DesktopUpdateInstallCheck> = Effect.scoped(
     Effect.gen(function* () {
@@ -133,7 +171,93 @@ export const makeCheckBeforeInstall = (updater: {
       return { newerVersion: resolveNewerUpdateVersion(downloadedVersion, after) };
     }),
   );
-  return Effect.fn("desktop.updates.fork.checkBeforeInstall")(function (isAutomatic?: boolean) {
-    return isAutomatic === true ? automatic : clicked;
+  const refused = { accepted: false, completed: false };
+  const installUnattended = Effect.fn("desktop.updates.fork.installUnattended")(function* (
+    version: string,
+  ) {
+    // Whatever takes time, a check or a missing file, sends the caller back to waiting.
+    const isReady =
+      Option.isNone(yield* updater.activeAction) && !(yield* updater.downloadedFileMissing);
+    // Without the record on disk, a failing version could restart the app again and again.
+    const result =
+      isReady && (yield* updater.attempts.record(version))
+        ? yield* updater.install(version)
+        : refused;
+    if (isReady && !result.accepted) yield* updater.attempts.record(null);
+    return {
+      accepted: result.accepted,
+      completed: result.completed,
+      state: yield* updater.getState,
+    };
   });
+  return {
+    checkBeforeInstall: Effect.fn("desktop.updates.fork.checkBeforeInstall")(function (
+      isAutomatic?: boolean,
+    ) {
+      return isAutomatic === true ? automatic : clicked;
+    }),
+    installUnattended,
+  };
+};
+
+export type InstallSteps = ReturnType<typeof makeInstallSteps>;
+
+const ATTEMPT_FILE = "desktop-update-attempt";
+
+/**
+ * Fork: the last version whose install started. If the app still runs an older one, the install
+ * failed, and only a click may try it again. The file keeps that over a restart.
+ */
+export const makeAttempts = Effect.fn("desktop.updates.fork.makeAttempts")(function* (
+  fileSystem: FileSystem.FileSystem,
+  environment: DesktopEnvironment.DesktopEnvironment["Service"],
+  desktopSettings: DesktopAppSettings.DesktopAppSettings["Service"],
+) {
+  const directory = environment.path.join(environment.baseDir, "runtime");
+  const path = environment.path.join(directory, ATTEMPT_FILE);
+  const attempted = yield* Ref.make(
+    yield* fileSystem.readFileString(path).pipe(Effect.orElseSucceed(() => "")),
+  );
+  /** The backends of a WSL distro have their own settings and work, which nothing here asks. */
+  const usesWsl = Effect.map(
+    desktopSettings.get,
+    (settings) =>
+      environment.platform === "win32" && (settings.wslBackendEnabled || settings.wslOnly),
+  );
+  return {
+    usesWsl,
+    /** Returns whether the file has it. */
+    record: (version: string | null) =>
+      Ref.set(attempted, version ?? "").pipe(
+        Effect.andThen(fileSystem.makeDirectory(directory, { recursive: true })),
+        Effect.andThen(fileSystem.writeFileString(path, version ?? "")),
+        Effect.as(true),
+        Effect.orElseSucceed(() => false),
+      ),
+    /** Adds `installNeedsClick` to each state that `write` gets. */
+    marking:
+      <A>(write: (state: DesktopUpdateState) => Effect.Effect<A>) =>
+      ({ installNeedsClick: _, ...state }: DesktopUpdateState) =>
+        Effect.flatMap(Effect.all([Ref.get(attempted), usesWsl]), ([version, wsl]) =>
+          write(
+            wsl || (state.downloadedVersion !== null && state.downloadedVersion === version)
+              ? { ...state, installNeedsClick: true }
+              : state,
+          ),
+        ),
+  };
+});
+export type InstallAttempts = Effect.Success<ReturnType<typeof makeAttempts>>;
+
+/** Squirrel.Mac can reject the build without an error. The app then runs on without backends. */
+export const recoverWithoutQuit = (
+  recover: (message: string) => Effect.Effect<void>,
+  log: (message: string) => Effect.Effect<void>,
+) => {
+  const message = "The app did not restart to install the update. The server runs again.";
+  return Effect.sleep(QUIT_AND_INSTALL_GRACE).pipe(
+    Effect.andThen(recover(message)),
+    Effect.andThen(log(message)),
+    Effect.forkDetach,
+  );
 };

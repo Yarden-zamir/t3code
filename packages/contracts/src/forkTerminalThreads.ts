@@ -40,6 +40,14 @@ export const ForkUpdateMayInstallInput = Schema.Struct({
 });
 export type ForkUpdateMayInstallInput = typeof ForkUpdateMayInstallInput.Type;
 
+/** Fork: `newerVersion` replaces the downloaded update when a check before an install finds one. */
+export const DesktopUpdateInstallCheckSchema = Schema.Struct({
+  newerVersion: Schema.NullOr(Schema.String),
+  /** The installer refused the download, and the state has the reason. */
+  failed: Schema.optionalKey(Schema.Literal(true)),
+});
+export type DesktopUpdateInstallCheck = typeof DesktopUpdateInstallCheckSchema.Type;
+
 /** The `shell` that opens the main terminal of a terminal thread; undefined for the default. */
 export function terminalThreadShell(model: string): string | undefined {
   return model === TERMINAL_THREAD_MODEL_SELECTION.model ? undefined : model;

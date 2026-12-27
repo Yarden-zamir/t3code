@@ -131,34 +131,37 @@ describe("nextAutomaticArm", () => {
 
   it("does not offer a version again whose install failed", () => {
     expect(idleInstallOffer(downloaded)).toBe("ready");
-    const failed = { ...downloaded, status: "error", errorContext: "install" } as const;
-    expect(idleInstallOffer(failed)).toBe("pending");
-    expect(idleInstallOffer({ ...downloaded, notAppliedVersion: "1.2.4" })).toBe("pending");
+    // A later check clears the error, but not the mark.
+    expect(idleInstallOffer({ ...downloaded, installNeedsClick: true })).toBe("pending");
   });
 });
 
 describe("tryIdleInstall", () => {
-  /** `onCheck` runs while the desktop app looks for a newer version, right before the install. */
+  /** `onCheck` runs during the slow part, `onInstall` when the desktop app gets the install. */
   function setup(
-    options: { by?: "user" | "automatic"; state?: DesktopUpdateState; onCheck?: () => void } = {},
+    options: {
+      by?: "user" | "automatic";
+      state?: DesktopUpdateState;
+      onCheck?: () => { failed?: true } | void;
+      onInstall?: () => void;
+    } = {},
   ) {
     const world = {
       state: options.state ?? downloaded,
       busy: false,
       armed: true,
-      installed: [] as string[],
-      asked: 0,
-      downloads: 0,
+      steps: [] as string[],
     };
     const bridge = {
       getUpdateState: async () => world.state,
       checkBeforeUpdateInstall: async () => {
-        options.onCheck?.();
-        return { newerVersion: null };
+        world.steps.push("prepare");
+        return { newerVersion: null, ...options.onCheck?.() };
       },
     };
-    const attempt = () =>
-      tryIdleInstall(
+    const attempt = async () => {
+      world.steps = [];
+      await tryIdleInstall(
         bridge,
         { at: 1, by: options.by ?? "automatic" },
         {
@@ -167,88 +170,110 @@ describe("tryIdleInstall", () => {
             world.armed = false;
           },
           mayInstall: async () => {
-            world.asked += 1;
+            world.steps.push("ask");
             return !world.busy;
           },
           download: async () => {
-            world.downloads += 1;
+            world.steps.push("download");
             world.state = downloaded;
             return "1.2.4";
           },
-          prepareNewest: async (_, version) => version,
-          install: async (_, version) => world.installed.push(version),
+          prepareNewest: async (version) => version,
+          lockInput: () => {
+            world.steps.push("lock");
+            return () => void world.steps.push("unlock");
+          },
+          install: async (version) => {
+            world.steps.push(`install ${version}`);
+            options.onInstall?.();
+          },
         },
       );
+    };
     return { world, attempt };
   }
 
-  it("asks again right before the install", async () => {
+  it("asks last, after everything slow, while the window takes no input", async () => {
     const { world, attempt } = setup();
     await attempt();
-    expect(world).toMatchObject({ asked: 2, armed: false, installed: ["1.2.4"] });
+    expect(world.steps).toEqual(["ask", "prepare", "lock", "ask", "install 1.2.4", "unlock"]);
   });
 
   it("keeps waiting while the answer is no, as after a reload with a running agent", async () => {
     const { world, attempt } = setup();
     world.busy = true;
     await attempt();
-    expect(world).toMatchObject({ armed: true, installed: [] });
+    expect(world).toMatchObject({ armed: true, steps: ["ask"] });
     world.busy = false;
     await attempt();
-    expect(world.installed).toEqual(["1.2.4"]);
+    expect(world.steps).toContain("install 1.2.4");
   });
 
-  it("does not install when work starts during the check for a newer version", async () => {
+  it("does not install when work starts during the slow part", async () => {
     const { world, attempt } = setup({
       onCheck: () => {
         world.busy = true;
       },
     });
     await attempt();
-    expect(world).toMatchObject({ asked: 2, armed: true, installed: [] });
+    expect(world).toMatchObject({
+      armed: true,
+      steps: ["ask", "prepare", "lock", "ask", "unlock"],
+    });
   });
 
-  it("does not install when a switch to manual ends the wait during the check", async () => {
+  it("does not install when a switch to manual ends the wait in between", async () => {
     const { world, attempt } = setup({
       onCheck: () => {
         world.armed = false;
       },
     });
     await attempt();
-    expect(world.installed).toEqual([]);
+    expect(world.steps).toEqual(["ask", "prepare", "lock", "ask", "unlock"]);
   });
 
   it("goes back to waiting after the download of a newer version", async () => {
+    const newer = { ...downloaded, availableVersion: "1.2.5", downloadedVersion: "1.2.5" };
     const { world, attempt } = setup({
       onCheck: () => {
-        world.state = { ...downloaded, availableVersion: "1.2.5", downloadedVersion: "1.2.5" };
+        world.state = newer;
       },
     });
     await attempt();
-    expect(world).toMatchObject({ asked: 1, armed: true, installed: [] });
-    world.busy = true;
+    expect(world).toMatchObject({ armed: true, steps: ["ask", "prepare"] });
     await attempt();
-    expect(world.installed).toEqual([]);
-    world.busy = false;
-    await attempt();
-    expect(world.installed).toEqual(["1.2.5"]);
+    expect(world.steps).toContain("install 1.2.5");
+  });
+
+  it("goes back to waiting when the desktop app refuses, and ends the wait on a failure", async () => {
+    const refused = setup();
+    await refused.attempt();
+    expect(refused.world.armed).toBe(true);
+    const failed = setup({
+      onInstall: () => {
+        failed.world.state = { ...downloaded, errorContext: "install", installNeedsClick: true };
+      },
+    });
+    await failed.attempt();
+    expect(failed.world.armed).toBe(false);
+    const unprepared = setup({ onCheck: () => ({ failed: true }) });
+    await unprepared.attempt();
+    expect(unprepared.world).toMatchObject({ armed: false, steps: ["ask", "prepare"] });
   });
 
   it("downloads a missing file only for a wait that the user chose, and waits again", async () => {
     const lost = { ...downloaded, status: "available", downloadedVersion: null } as const;
     const automatic = setup({ state: lost });
     await automatic.attempt();
-    expect(automatic.world).toMatchObject({ downloads: 0, installed: [] });
+    expect(automatic.world.steps).toEqual([]);
     const user = setup({ state: lost, by: "user" });
     await user.attempt();
-    expect(user.world).toMatchObject({ downloads: 1, armed: true, installed: [] });
+    expect(user.world).toMatchObject({ armed: true, steps: ["download"] });
   });
 
-  it("leaves a failed install to the user", async () => {
-    const { world, attempt } = setup({
-      state: { ...downloaded, status: "error", errorContext: "install" },
-    });
+  it("leaves an install that needs a click to the user", async () => {
+    const { world, attempt } = setup({ state: { ...downloaded, installNeedsClick: true } });
     await attempt();
-    expect(world).toMatchObject({ asked: 0, installed: [] });
+    expect(world.steps).toEqual([]);
   });
 });

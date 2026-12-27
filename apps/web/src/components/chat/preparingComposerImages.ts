@@ -15,6 +15,7 @@ import {
 import { draftMoved } from "../../lib/draftWorkspaceDefaults";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { composerDraftContentChanged } from "./composerSend.logic";
+import { joinUnsavedContent } from "~/unsavedContent";
 
 export interface PreparingComposerImage {
   readonly id: string;
@@ -37,6 +38,10 @@ const NO_PREPARING_IMAGES: ReadonlyArray<PreparingComposerImage> = [];
 export const usePreparingComposerImageStore = create<{
   readonly byTargetKey: Readonly<Record<string, ReadonlyArray<PreparingComposerImage>>>;
 }>(() => ({ byTargetKey: {} }));
+
+joinUnsavedContent("an image that is not ready", () =>
+  Object.values(usePreparingComposerImageStore.getState().byTargetKey).some((i) => i.length > 0),
+);
 
 const movedImageThreads = new WeakMap<PreparingComposerImage, ComposerThreadTarget>();
 

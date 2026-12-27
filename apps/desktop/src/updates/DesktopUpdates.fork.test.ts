@@ -238,6 +238,118 @@ describe("DesktopUpdates", () => {
     },
   );
 
+  it.effect(
+    "remembers a failed install over later checks and a restart, until a newer version",
+    () => {
+      let version = "1.2.4";
+      const options = {
+        alwaysOn: false,
+        serverSettings: '{"forkUpdateMode":"automatic"}',
+        checkForUpdates: Effect.sync(() => harness.emit("update-available", { version })),
+        downloadUpdate: Effect.sync(() => harness.emit("update-downloaded", { version })),
+      };
+      let harness = makeHarness({
+        ...options,
+        quitAndInstall: Effect.fail(
+          new ElectronUpdater.ElectronUpdaterQuitAndInstallError({
+            channel: "nightly",
+            isSilent: true,
+            isForceRunAfter: true,
+            cause: new Error("rejected"),
+          }),
+        ),
+      });
+      const run = <E>(
+        test: (updates: DesktopUpdates.DesktopUpdates["Service"]) => Effect.Effect<void, E>,
+      ) =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const updates = yield* DesktopUpdates.DesktopUpdates;
+            yield* updates.configure;
+            yield* TestClock.adjust("15 seconds");
+            yield* test(updates);
+          }),
+        ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+
+      return Effect.gen(function* () {
+        yield* run((updates) =>
+          Effect.gen(function* () {
+            assert.isUndefined((yield* updates.getState).installNeedsClick);
+            const failed = yield* updates.installUnattended("1.2.4");
+            assert.equal(failed.state.errorContext, "install");
+            assert.isTrue(failed.state.installNeedsClick);
+            yield* TestClock.adjust("2 hours");
+            assert.isTrue((yield* updates.getState).installNeedsClick);
+          }),
+        );
+        harness = makeHarness({ ...options, files: harness.files });
+        yield* run((updates) =>
+          Effect.gen(function* () {
+            assert.equal((yield* updates.getState).downloadedVersion, "1.2.4");
+            assert.isTrue((yield* updates.getState).installNeedsClick);
+            version = "1.2.5";
+            yield* TestClock.adjust("1 hour");
+            assert.equal((yield* updates.getState).downloadedVersion, "1.2.5");
+            assert.isUndefined((yield* updates.getState).installNeedsClick);
+          }),
+        );
+      });
+    },
+  );
+
+  it.effect("an install that nobody clicked never downloads a missing file", () => {
+    const harness = makeHarness({
+      checkForUpdates: Effect.sync(() => harness.emit("update-available", { version: "1.2.4" })),
+      downloadUpdate: Effect.sync(() => harness.emit("update-downloaded", { version: "1.2.4" })),
+    });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        harness.emit("update-downloaded", { version: "1.2.4", downloadedFile: "/cache/update" });
+        yield* flushCallbacks;
+        harness.deletedFiles.add("/cache/update");
+        assert.isFalse((yield* updates.installUnattended("1.2.4")).accepted);
+        assert.equal(harness.downloadCount(), 0);
+        assert.equal(harness.quitAndInstalls(), 0);
+        assert.isUndefined((yield* updates.getState).installNeedsClick);
+
+        harness.deletedFiles.delete("/cache/update");
+        // The slow part before it keeps the same download ready.
+        assert.deepEqual(yield* updates.checkBeforeInstall(true), { newerVersion: null });
+        assert.equal((yield* updates.getState).status, "downloaded");
+        assert.equal(harness.downloadCount(), 0);
+        assert.isTrue((yield* updates.installUnattended("1.2.4")).accepted);
+        assert.equal(harness.quitAndInstalls(), 1);
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
+  it.effect("beside a WSL backend, neither downloads nor installs without a click", () => {
+    const harness = makeHarness({
+      platform: "win32",
+      alwaysOn: false,
+      savedChannel: "latest",
+      wslEnabled: true,
+      serverSettings: '{"forkUpdateMode":"automatic"}',
+      checkForUpdates: Effect.sync(() => harness.emit("update-available", { version: "1.2.4" })),
+      downloadUpdate: Effect.sync(() => harness.emit("update-downloaded", { version: "1.2.4" })),
+    });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        yield* TestClock.adjust("15 seconds");
+        assert.equal((yield* updates.getState).availableVersion, "1.2.4");
+        assert.equal(harness.downloadCount(), 0);
+        assert.isTrue((yield* updates.download).completed);
+        assert.isTrue((yield* updates.getState).installNeedsClick);
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
   it.effect("with automatic updates, tries a failed download again only at the next poll", () => {
     const harness = makeHarness({
       alwaysOn: false,

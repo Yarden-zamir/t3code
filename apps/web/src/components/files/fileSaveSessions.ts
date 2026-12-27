@@ -30,6 +30,7 @@ import {
   hasUnsavedProjectFile,
   updateUnsavedProjectFile,
 } from "./projectFilesQueryState";
+import { joinUnsavedContent } from "~/unsavedContent";
 
 export interface FileSaveTarget {
   readonly environmentId: EnvironmentId;
@@ -331,6 +332,7 @@ export function dropFileDraft(target: FileSaveTarget): void {
 /** Whether a file has text that is not on disk, an open save conflict, or a running save. */
 export const hasUnfinishedFileSave = (): boolean =>
   hasUnsavedProjectFile() || fileSaveSessions.isWritingOlderDraft();
+joinUnsavedContent("a file that is not saved, or a save conflict", hasUnfinishedFileSave);
 
 // A reload drops every draft, so save now and ask while one is not saved. No question on desktop,
 // where a prevented unload keeps the window open without a word.

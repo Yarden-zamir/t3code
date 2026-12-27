@@ -1,4 +1,5 @@
-import { DesktopUpdateInstallCheckSchema } from "@t3tools/contracts/ipc";
+import { DesktopUpdateInstallCheckSchema } from "@t3tools/contracts/forkTerminalThreads";
+import { DesktopUpdateActionResultSchema } from "@t3tools/contracts/ipc";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -8,7 +9,7 @@ import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 
 /** Fork: see apps/desktop/src/updates/forkUpdateInstall.ts. */
-export const checkBeforeUpdateInstall = DesktopIpc.makeIpcMethod({
+const checkBeforeUpdateInstall = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.UPDATE_CHECK_BEFORE_INSTALL_CHANNEL,
   payload: Schema.UndefinedOr(Schema.Boolean),
   result: DesktopUpdateInstallCheckSchema,
@@ -18,8 +19,19 @@ export const checkBeforeUpdateInstall = DesktopIpc.makeIpcMethod({
   }),
 });
 
+/** Fork: nobody clicked this install, so it never downloads and never waits. */
+const installUpdateUnattended = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.UPDATE_INSTALL_UNATTENDED_CHANNEL,
+  payload: Schema.String,
+  result: DesktopUpdateActionResultSchema,
+  handler: Effect.fn("desktop.ipc.updates.installUnattended")(function* (version) {
+    const updates = yield* DesktopUpdates.DesktopUpdates;
+    return yield* updates.installUnattended(version);
+  }),
+});
+
 /** Fork: Electron asks the keychain once per process, so another try is a restart of the app. */
-export const retrySavedConnections = DesktopIpc.makeIpcMethod({
+const retrySavedConnections = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.RETRY_SAVED_CONNECTIONS_CHANNEL,
   payload: Schema.Void,
   result: Schema.Void,
@@ -28,3 +40,13 @@ export const retrySavedConnections = DesktopIpc.makeIpcMethod({
     yield* lifecycle.relaunch("retry saved connections");
   }),
 });
+
+export const handleForkUpdates = (ipc: DesktopIpc.DesktopIpc["Service"]) =>
+  Effect.all(
+    [
+      ipc.handle(checkBeforeUpdateInstall),
+      ipc.handle(installUpdateUnattended),
+      ipc.handle(retrySavedConnections),
+    ],
+    { discard: true },
+  );

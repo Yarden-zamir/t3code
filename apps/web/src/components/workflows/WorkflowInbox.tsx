@@ -89,6 +89,7 @@ import {
   type WorkflowInboxLinks,
   type WorkflowInboxRow,
 } from "./workflowInbox.logic";
+import { useUnsavedContent } from "~/unsavedContent";
 
 const isWorkflowRequestError = Schema.is(WorkflowRequestError);
 
@@ -1656,6 +1657,7 @@ function InboxPreview({
   const gt = useGT();
   const reason = useAtomValue(workflowReasonsAtom(environmentId)).get(ask.key) ?? "";
   const [reasonFocused, setReasonFocused] = useState(false);
+  useUnsavedContent("an answer to a workflow", reason !== "");
   const { view } = ask;
   const { run } = row;
   const armedChoice = view.choices.find((choice) => choice.value === armed) ?? null;

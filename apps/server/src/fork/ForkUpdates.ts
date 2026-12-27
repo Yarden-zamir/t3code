@@ -4,6 +4,7 @@
  * terminal thread program runs. A program holds it at most TERMINAL_HOLD_MAX, gets a notice, and
  * the update installs TERMINAL_HOLD_NOTICE_LEAD later. The desktop app asks with `mayInstall`.
  */
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   type ForkUpdateMayInstallInput,
   TERMINAL_THREAD_INSTANCE_ID,
@@ -26,6 +27,7 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
@@ -138,6 +140,7 @@ const make = Effect.gen(function* () {
   const platform = yield* HostProcess.Platform;
   const lifecycle = yield* ServerLifecycleEvents.ServerLifecycleEvents;
   const scope = yield* Effect.scope;
+  const sql = yield* SqlClient.SqlClient;
 
   const available = config.mode !== "desktop" && launcher.managed;
   // The machine map asked for an install at the next idle check.
@@ -183,26 +186,44 @@ const make = Effect.gen(function* () {
       ),
     ),
   );
-  const inTerminalThreads = (
-    programs: ReadonlyArray<TerminalSummary>,
-    shells: ReadonlyArray<{ readonly id: string; readonly providerInstanceId: string }>,
-  ) => {
-    const terminalThreadIds = new Set(
-      shells
+  // Every thread that can have a running turn or background shell, from partial indexes. The
+  // shells of only these threads decide, so a question costs the same with a long history.
+  const candidateThreadIds = sql<{ readonly thread_id: ThreadId }>`
+    SELECT thread_id FROM orchestration_v2_projection_runs
+    WHERE status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
+    UNION
+    SELECT thread_id FROM orchestration_v2_projection_turn_items
+      INDEXED BY orchestration_v2_projection_turn_items_shell_pending_idx
+    WHERE type IN ('command_execution', 'dynamic_tool', 'subagent')
+      AND status NOT IN ('completed', 'interrupted', 'failed', 'cancelled')
+    UNION
+    SELECT provider_thread.thread_id
+    FROM orchestration_v2_projection_provider_threads provider_thread
+    WHERE provider_thread.thread_id IS NOT NULL
+      AND CASE WHEN json_valid(provider_thread.payload_json)
+        THEN json_array_length(provider_thread.payload_json, '$.pendingBackgroundTasks') > 0
+        ELSE 0 END
+  `;
+  const runningWork = Effect.gen(function* () {
+    const programs = yield* busyPrograms;
+    const candidates = new Set([
+      ...(yield* candidateThreadIds).map((row) => row.thread_id),
+      ...programs.map((terminal) => ThreadId.make(terminal.threadId)),
+    ]);
+    if (candidates.size === 0) return { agents: false, terminalPrograms: [] };
+    const snapshot = yield* threads.getShellSnapshot({ threadIds: [...candidates] });
+    const terminalThreadIds = new Set<string>(
+      snapshot.threads
         .filter((thread) => thread.providerInstanceId === TERMINAL_THREAD_INSTANCE_ID)
         .map((thread) => thread.id),
     );
-    return programs.filter((terminal) => terminalThreadIds.has(terminal.threadId));
-  };
-  const runningWork = Effect.gen(function* () {
-    const snapshot = yield* threads.getShellSnapshot();
     return {
       agents: snapshot.threads.some(
         (thread) =>
           thread.activeRunId !== null ||
           (thread.pendingBackgroundTasks ?? []).some((task) => task.kind === "command"),
       ),
-      terminalPrograms: inTerminalThreads(yield* busyPrograms, snapshot.threads),
+      terminalPrograms: programs.filter((terminal) => terminalThreadIds.has(terminal.threadId)),
     };
   }).pipe(Effect.orElseSucceed(() => ({ agents: true, terminalPrograms: [] })));
   const printHoldNotices = (programs: ReadonlyArray<TerminalSummary>) =>

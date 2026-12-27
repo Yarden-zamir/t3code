@@ -12,6 +12,7 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as SqlClient from "effect/sql/SqlClient";
 import { describe, expect, it } from "vite-plus/test";
 
 import * as ServiceLauncherClient from "../cloud/serviceLauncherClient.ts";
@@ -20,6 +21,7 @@ import * as ServerConfig from "../config.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ServerLifecycleEvents from "../serverLifecycleEvents.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
 import * as ForkUpdates from "./ForkUpdates.ts";
@@ -70,9 +72,11 @@ const desktopServer = Effect.gen(function* () {
   const listeners: Array<(event: TerminalMetadataStreamEvent) => Effect.Effect<void>> = [];
   const notices = yield* Queue.unbounded<string>();
   const agent = { activeRunId: null as string | null, pendingBackgroundTasks: [] as unknown[] };
+  const reads: Array<ReadonlyArray<string>> = [];
   const services = yield* Layer.build(
     ForkUpdates.layer.pipe(
       Layer.provideMerge(ServerSettings.layerTest({ forkUpdateMode: "automatic" })),
+      Layer.provideMerge(SqlitePersistence.layerMemory),
       Layer.provide(
         Layer.mergeAll(
           ServerConfig.layerTest(process.cwd(), { prefix: "t3-fork-updates-" }).pipe(
@@ -85,17 +89,20 @@ const desktopServer = Effect.gen(function* () {
           }),
           Layer.mock(ServerSelfUpdate.ServerSelfUpdate)({}),
           Layer.mock(ThreadManagement.ThreadManagementService)({
-            getShellSnapshot: () =>
-              Effect.succeed({
-                threads: [
+            getShellSnapshot: (options) =>
+              Effect.sync(() => {
+                const threadIds: ReadonlyArray<string> = options?.threadIds ?? [];
+                reads.push(threadIds);
+                const threads = [
                   {
                     id: "thread:terminal",
                     providerInstanceId: TERMINAL_THREAD_INSTANCE_ID,
                     activeRunId: null,
                   },
                   { id: "thread:agent", providerInstanceId: "codex", ...agent },
-                ],
-              } as never),
+                ];
+                return { threads: threads.filter(({ id }) => threadIds.includes(id)) } as never;
+              }),
           }),
           Layer.mock(TerminalManager.TerminalManager)({
             subscribeMetadata: (listener) =>
@@ -114,6 +121,18 @@ const desktopServer = Effect.gen(function* () {
     ),
   );
   const forkUpdates = Context.get(services, ForkUpdates.ForkUpdates);
+  const sql = Context.get(services, SqlClient.SqlClient);
+  const setRun = (status: string) => sql`
+    INSERT OR REPLACE INTO orchestration_v2_projection_runs (
+      run_id, thread_id, ordinal, provider, status, requested_at, payload_json
+    ) VALUES ('run:1', 'thread:agent', 1, 'codex', ${status}, '2026-12-27T00:00:00.000Z', '{}')
+  `;
+  const setBackgroundTasks = (tasks: string) => sql`
+    INSERT OR REPLACE INTO orchestration_v2_projection_provider_threads (
+      provider_thread_id, thread_id, provider, provider_instance_id, status, updated_at, payload_json
+    ) VALUES ('provider:1', 'thread:agent', 'codex', 'codex', 'idle', '2026-12-27T00:00:00.000Z',
+      ${`{"pendingBackgroundTasks":${tasks}}`})
+  `;
   const setTerminals = (terminals: ReadonlyArray<TerminalSummary>) =>
     Effect.forEach(listeners, (listener) => listener({ type: "snapshot", terminals }), {
       discard: true,
@@ -121,6 +140,9 @@ const desktopServer = Effect.gen(function* () {
   return {
     agent,
     notices,
+    reads,
+    setRun,
+    setBackgroundTasks,
     setTerminals,
     settings: Context.get(services, ServerSettings.ServerSettingsService),
     mayInstall: (automatic = true) => forkUpdates.mayInstall({ heldSince: 0, automatic }),
@@ -133,13 +155,20 @@ describe("ForkUpdates.mayInstall (the desktop app asks before a restart)", () =>
       const server = yield* desktopServer;
       yield* server.setTerminals([program("thread:agent", true)]);
       expect(yield* server.mayInstall()).toBe(true);
+      yield* server.setTerminals([]);
+      yield* server.setRun("running");
       server.agent.activeRunId = "run:1";
       expect(yield* server.mayInstall()).toBe(false);
+      yield* server.setRun("completed");
       server.agent.activeRunId = null;
+      yield* server.setBackgroundTasks('[{"kind":"command"}]');
       server.agent.pendingBackgroundTasks = [command];
       expect(yield* server.mayInstall()).toBe(false);
-      server.agent.pendingBackgroundTasks = [];
+      yield* server.setBackgroundTasks("[]");
+      server.reads.length = 0;
       expect(yield* server.mayInstall()).toBe(true);
+      // Without a candidate, no thread is read at all.
+      expect(server.reads).toEqual([]);
     }),
   );
 

@@ -9,7 +9,6 @@ import {
   type DesktopUpdateActionResult,
   type DesktopUpdateChannel,
   type DesktopUpdateCheckResult,
-  type DesktopUpdateInstallCheck,
   type DesktopUpdateState,
 } from "@t3tools/contracts/ipc";
 import { errorTag } from "@t3tools/shared/observability";
@@ -80,7 +79,6 @@ const AUTO_UPDATE_RETRY_DELAY = "2 minutes";
 const DOWNLOAD_RETRY_DELAY_MS = 24 * 60 * 60_000;
 const DOWNLOAD_HISTORY_LIMIT = 8;
 const UPDATE_CHECK_WAIT = Duration.seconds(90);
-const QUIT_AND_INSTALL_GRACE = Duration.seconds(30);
 // The Windows installer can take over a minute to replace the app (Defender scans the payload), and
 // an old-version launch in that window is not a failed install.
 const INSTALL_APPLY_GRACE_MS = 5 * 60_000;
@@ -258,7 +256,8 @@ export class DesktopUpdates extends Context.Service<
     readonly installPrepared: (
       expectedVersion: string,
     ) => Effect.Effect<DesktopPreparedUpdateInstallResult>;
-    readonly checkBeforeInstall: (automatic?: boolean) => Effect.Effect<DesktopUpdateInstallCheck>;
+    readonly checkBeforeInstall: ForkUpdateInstall.InstallSteps["checkBeforeInstall"];
+    readonly installUnattended: ForkUpdateInstall.InstallSteps["installUnattended"];
   }
 >()("@t3tools/desktop/updates/DesktopUpdates") {}
 
@@ -479,8 +478,10 @@ export const make = Effect.gen(function* () {
     Effect.flatMap((state) => electronWindow.sendAll(IpcChannels.UPDATE_STATE_CHANNEL, state)),
   );
 
-  const setStateLocked = (state: DesktopUpdateState) =>
-    Ref.set(updateStateRef, state).pipe(Effect.andThen(PubSub.publish(stateChanges, state)));
+  const attempts = yield* ForkUpdateInstall.makeAttempts(fileSystem, environment, desktopSettings);
+  const setStateLocked = attempts.marking((state) =>
+    Ref.set(updateStateRef, state).pipe(Effect.andThen(PubSub.publish(stateChanges, state))),
+  );
 
   const setState = (state: DesktopUpdateState): Effect.Effect<void> =>
     stateMutex.withPermits(1)(setStateLocked(state)).pipe(Effect.andThen(emitState));
@@ -1167,6 +1168,7 @@ export const make = Effect.gen(function* () {
               );
             }
             yield* writeInstallRecord(state.downloadedVersion);
+            yield* attempts.record(state.downloadedVersion);
           }
           // Stop pooled backends and SSH tunnels before quitAndInstall can outrun their scope finalizers.
           const instances = yield* pool.list;
@@ -1207,14 +1209,7 @@ export const make = Effect.gen(function* () {
             isSilent: true,
             isForceRunAfter: true,
           });
-          // Squirrel.Mac can reject the build without an error. The app then runs on without backends.
-          const notQuitMessage =
-            "The app did not restart to install the update. The server runs again.";
-          yield* Effect.sleep(QUIT_AND_INSTALL_GRACE).pipe(
-            Effect.andThen(recoverFailedInstall(notQuitMessage)),
-            Effect.andThen(logUpdaterError(notQuitMessage)),
-            Effect.forkDetach,
-          );
+          yield* ForkUpdateInstall.recoverWithoutQuit(recoverFailedInstall, logUpdaterError);
           return { accepted: true, completed: false, failed: false };
         }).pipe(
           Effect.catchTags({
@@ -1333,11 +1328,7 @@ export const make = Effect.gen(function* () {
     };
   });
 
-  const pollSettings = makePollSettings(
-    fileSystem,
-    environment.serverSettingsPath,
-    policy.backgroundNetworkPolicy,
-  );
+  const pollSettings = makePollSettings(fileSystem, environment, policy, attempts);
 
   // A check can fire before the network is back, as right after a wake. It gets one retry.
   const pollForUpdates = Effect.fn("desktop.updates.pollForUpdates")(function* (
@@ -1868,7 +1859,7 @@ export const make = Effect.gen(function* () {
     installPrepared: Effect.fn("DesktopUpdates.installPrepared")(function (expectedVersion) {
       return installWithExpectedVersion(expectedVersion);
     }),
-    checkBeforeInstall: ForkUpdateInstall.makeCheckBeforeInstall({
+    ...ForkUpdateInstall.makeInstallSteps({
       getState: Ref.get(updateStateRef),
       updateState,
       check: Effect.suspend(() => checkForUpdates("install")),
@@ -1876,6 +1867,10 @@ export const make = Effect.gen(function* () {
       checkWait: UPDATE_CHECK_WAIT,
       downloadedFileMissing,
       poll: Effect.suspend(() => pollForUpdates("poll")),
+      electronUpdater,
+      attempts,
+      activeAction: activeUpdateAction,
+      install: installDownloadedUpdate,
     }),
   });
 });
