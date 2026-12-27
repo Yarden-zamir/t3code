@@ -97,7 +97,10 @@ export const keybindingsProblem = (value: unknown): string | null =>
     ? "keybindings is a list of rules with key and command."
     : null;
 
-/** Replaces the rules of the file. False: the value could not apply now, so it is due again. */
+/** `refused` waits for the next change. `failed` is a write that can work a moment later. */
+export type WriteOutcome = "applied" | "refused" | "failed";
+
+/** Replaces the rules of the file. */
 export const writeSyncedKeybindings = Effect.fn(function* (
   keybindingsPath: string,
   value: unknown,
@@ -107,7 +110,7 @@ export const writeSyncedKeybindings = Effect.fn(function* (
     yield* Effect.logWarning("Machine map skipped keybindings: it is not a rule list.", {
       problem: Cause.pretty(decoded.cause),
     });
-    return false;
+    return "refused" as const;
   }
   const fs = yield* FileSystem.FileSystem;
   // Limit: a keybinding saved here while this write runs can be lost, because the keybindings
@@ -118,21 +121,21 @@ export const writeSyncedKeybindings = Effect.fn(function* (
       yield* Effect.logWarning(
         "Machine map skipped keybindings: keybindings.json is not a JSON array. Fix the file.",
       );
-      return false;
+      return "refused" as const;
     }
     if (file._tag === "Rules") {
       if (stableStringify(withCurrentCommands(file.rules)) === stableStringify(decoded.value))
-        return true;
+        return "applied" as const;
       yield* fs.copyFile(keybindingsPath, `${keybindingsPath}.bak`);
     }
     const encoded = yield* encodeKeybindingsFile(decoded.value);
     yield* writeFileStringAtomically({ filePath: keybindingsPath, contents: `${encoded}\n` });
-    return true;
+    return "applied" as const;
   }).pipe(
     Effect.catchCause((cause) =>
       Effect.logWarning("Machine map could not write the keybindings file.", {
         cause: Cause.pretty(cause),
-      }).pipe(Effect.as(false)),
+      }).pipe(Effect.as("failed" as const)),
     ),
   );
 });

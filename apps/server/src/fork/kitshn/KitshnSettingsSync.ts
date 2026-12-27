@@ -18,6 +18,7 @@ import type {
 import {
   ServerSettings as ServerSettingsSchema,
   type ServerSettings as ServerSettingsValue,
+  type ServerSettingsError,
   ServerSettingsPatch,
 } from "@t3tools/contracts/settings";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
@@ -29,6 +30,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as References from "effect/References";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
@@ -38,6 +40,7 @@ import * as ServerSettings from "../../serverSettings.ts";
 import {
   withCurrentCommands,
   withSyncedKeybindings,
+  type WriteOutcome,
   writeSyncedKeybindings,
 } from "../machineMap/keybindingSync.ts";
 import {
@@ -57,7 +60,12 @@ const CLIENT_STATE_REFRESH = Duration.seconds(30);
  * The effective server settings as they last applied here, and the machine that they belong to. A
  * value applies once per change in kitshn, also over a restart. When both sides changed, kitshn wins.
  */
-const AppliedRecord = Schema.Struct({ machineId: Schema.String, server: SettingValues });
+const AppliedRecord = Schema.Struct({
+  machineId: Schema.String,
+  server: SettingValues,
+  /** The client values that kitshn said last. A record of an older version has none. */
+  client: Schema.optionalKey(SettingValues),
+});
 const APPLIED_FILE = "kitshn-applied-settings.json";
 const AppliedRecordJson = Schema.fromJsonString(AppliedRecord);
 const decodeApplied = Schema.decodeEffect(AppliedRecordJson);
@@ -68,6 +76,11 @@ const withRenamedRules = (values: SettingValues): SettingValues =>
   Object.hasOwn(values, KEYBINDINGS_SETTING_KEY)
     ? { ...values, [KEYBINDINGS_SETTING_KEY]: withCurrentCommands(values[KEYBINDINGS_SETTING_KEY]) }
     : values;
+/** The errors of the settings service that stay until the value or the policy changes. */
+const POLICY_REFUSALS: ReadonlySet<ServerSettingsError["operation"]> = new Set([
+  "write-managed-setting",
+  "use-disallowed-provider",
+]);
 const encodeServerSettings = Schema.encodeEffect(ServerSettingsSchema);
 
 /** K-709: the shared part, then this machine's part over it. */
@@ -100,6 +113,13 @@ export const sharedPartAfterShare = (
     client: { ...shared.client, ...withoutMachineLocalSettings("client", input.client) },
   };
 };
+
+/** The effective settings of `parts`, or null while a part did not arrive. */
+const wholeSettings = (parts: KitshnProvider.KitshnSettingsParts) =>
+  // Half a state looks like a change of every key in the missing half.
+  parts.settings === undefined || parts.sharedSettings === undefined
+    ? null
+    : effectiveSettings({ settings: parts.settings, sharedSettings: parts.sharedSettings });
 
 export class KitshnSettingsSync extends Context.Service<
   KitshnSettingsSync,
@@ -152,14 +172,15 @@ const make = Effect.gen(function* () {
     );
   });
 
-  /** Applies the `changed` keys of `values`, and returns the keys that could not apply. */
+  /** Applies the `changed` keys of `values`. A key without an outcome applied. */
   const applyServerSettings = Effect.fn("KitshnSettingsSync.applyServerSettings")(function* (
     values: SettingValues,
     changed: ReadonlySet<string>,
-    recorded: boolean,
+    /** The values that applied last; null without a record. */
+    before: SettingValues | null,
   ) {
-    const failed = new Set<string>();
-    if (changed.size === 0) return failed;
+    const outcomes = new Map<string, WriteOutcome>();
+    if (changed.size === 0) return outcomes;
     const saved = yield* settings.getSettings;
     const current = yield* reportedServerSettings(saved);
     const patch: Record<string, unknown> = {};
@@ -171,42 +192,54 @@ const make = Effect.gen(function* () {
       // One bad value must not block the others.
       else if (settingChangeProblem({ scope: "server", key, value }, {}) === null) {
         patch[key] = value;
-      } else failed.add(key);
+      } else outcomes.set(key, "refused");
     }
-    if (failed.size > 0) {
+    if (outcomes.size > 0) {
       yield* Effect.logWarning("kitshn settings: skipped settings that do not apply here.", {
-        keys: [...failed],
+        keys: [...outcomes.keys()],
       });
     }
-    if (Object.keys(patch).length > 0) {
-      yield* decodePatch(patch).pipe(
-        Effect.flatMap(settings.updateSettings),
-        Effect.catch((error) => {
-          for (const key of Object.keys(patch)) failed.add(key);
-          return Effect.logWarning("kitshn settings: could not save the settings.", {
-            cause: error.message,
-          });
-        }),
-      );
+    // A key that a policy locks refuses the whole write, and the error can name it by a newer name.
+    // So the keys then go one by one.
+    const writes = [Object.keys(patch)];
+    for (const keys of writes) {
+      if (keys.length === 0) continue;
+      const saving = yield* decodePatch(
+        Object.fromEntries(keys.map((key) => [key, patch[key]])),
+      ).pipe(Effect.flatMap(settings.updateSettings), Effect.result);
+      if (saving._tag === "Success") continue;
+      const error = saving.failure;
+      const refused = error._tag !== "ServerSettingsError" || POLICY_REFUSALS.has(error.operation);
+      if (refused && keys.length > 1) {
+        writes.push(...keys.map((key) => [key]));
+        continue;
+      }
+      for (const key of keys) outcomes.set(key, refused ? "refused" : "failed");
+      yield* Effect.logWarning("kitshn settings: could not save the settings.", {
+        keys,
+        cause: error.message,
+      });
     }
     // The switch as it is now decides: a managed policy can refuse the one from kitshn. Without a
     // record, a file that already syncs can hold local changes, so it stays.
     const { keybindingSync: synced } = yield* settings.getSettings;
     const rules = values[KEYBINDINGS_SETTING_KEY];
-    const rulesChanged = recorded && changed.has(KEYBINDINGS_SETTING_KEY);
-    if (rules !== undefined && synced && (rulesChanged || !saved.keybindingSync)) {
+    const rulesChanged = before !== null && changed.has(KEYBINDINGS_SETTING_KEY);
+    // "All environments" saves here before it shares, so there the local switch is on already.
+    const turnedOn = before?.["keybindingSync"] === false && changed.has("keybindingSync");
+    if (rules !== undefined && synced && (rulesChanged || turnedOn || !saved.keybindingSync)) {
       const written = yield* writeSyncedKeybindings(config.keybindingsConfigPath, rules);
-      if (!written) failed.add(KEYBINDINGS_SETTING_KEY);
+      outcomes.set(KEYBINDINGS_SETTING_KEY, written);
     }
     // After the patch: `t3 theme set` merges into the settings file that the patch wrote.
-    const failedThemes = yield* applyThemeSettings({
+    const themeOutcomes = yield* applyThemeSettings({
       settingsPath: config.settingsPath,
       themesDir: config.environmentThemesDir,
       changed: themes,
       current,
     });
-    for (const key of failedThemes) failed.add(key);
-    return failed;
+    for (const [key, outcome] of themeOutcomes) outcomes.set(key, outcome);
+    return outcomes;
   });
 
   const appliedPath = path.join(config.stateDir, APPLIED_FILE);
@@ -221,38 +254,49 @@ const make = Effect.gen(function* () {
     ),
   );
 
+  let applied = yield* readApplied;
+  /** The last client values from kitshn. Clients get them until both parts are here again. */
+  let lastClient = applied && { machineId: applied.machineId, values: applied.client ?? {} };
+
   const run: KitshnSettingsSync["Service"]["run"] = Effect.gen(function* () {
-    let applied = yield* readApplied;
     let last: KitshnProvider.KitshnSettingsParts | null = null;
+    let warned: KitshnProvider.KitshnSettingsParts | null = null;
     let unsaved = false;
+    /** The keys of `last` whose write failed. Each tick tries them again, without a new warning. */
+    let retry: ReadonlySet<string> = new Set();
 
     const apply = Effect.fnUntraced(function* (parts: KitshnProvider.KitshnSettingsParts) {
-      const { machineId, settings: machine, sharedSettings: shared } = parts;
-      // Half a state looks like a change of every key in the missing half.
-      if (machineId === undefined || machine === undefined || shared === undefined) return;
-      if (parts !== last) {
-        last = parts;
-        const values = withRenamedRules(
-          effectiveSettings({ settings: machine, sharedSettings: shared }).server,
-        );
+      const { machineId } = parts;
+      const whole = wholeSettings(parts);
+      if (machineId === undefined || whole === null) return;
+      if (parts !== last || retry.size > 0) {
+        unsaved ||= !sameValue(lastClient?.values, whole.client);
+        lastClient = { machineId, values: whole.client };
+        const values = withRenamedRules(whole.server);
         const before = applied?.machineId === machineId ? withRenamedRules(applied.server) : null;
-        const changed = new Set(
-          Object.keys(values).filter(
-            (key) =>
-              before === null ||
-              !Object.hasOwn(before, key) ||
-              !sameValue(before[key], values[key]),
-          ),
-        );
-        const failed = yield* applyServerSettings(values, changed, before !== null);
-        const server = Object.fromEntries(
-          Object.entries(values).filter(([key]) => !failed.has(key)),
-        );
+        const again = parts === last;
+        const isRecorded = (key: string) =>
+          before !== null && Object.hasOwn(before, key) && sameValue(before[key], values[key]);
+        const changed = again
+          ? retry
+          : new Set(Object.keys(values).filter((key) => !isRecorded(key)));
+        const applying = applyServerSettings(values, changed, before);
+        const outcomes = yield* again
+          ? applying.pipe(Effect.provideService(References.MinimumLogLevel, "Error"))
+          : applying;
+        // The rules also go into the file when only the switch changed, so the outcome comes first.
+        const holds = (key: string) =>
+          outcomes.has(key) ? outcomes.get(key) === "applied" : changed.has(key) || isRecorded(key);
+        const server = Object.fromEntries(Object.entries(values).filter(([key]) => holds(key)));
+        retry = new Set([...outcomes.keys()].filter((key) => outcomes.get(key) === "failed"));
         unsaved ||= before === null || !sameValue(before, server);
         applied = { machineId, server };
+        last = parts;
       }
       if (!unsaved || applied === null) return;
-      const contents = yield* encodeApplied(applied);
+      // A search address of the owner can hold a key, so it stays out of the file.
+      const { browserCustomSearchUrl: _url, ...client } = whole.client;
+      const contents = yield* encodeApplied({ ...applied, client });
       yield* writeFileStringAtomically({ filePath: appliedPath, contents });
       unsaved = false;
     });
@@ -260,11 +304,14 @@ const make = Effect.gen(function* () {
     yield* provider.settingsParts.pipe(
       Stream.runForEach((parts) =>
         apply(parts).pipe(
-          Effect.catchCause((cause) =>
-            Effect.logWarning("kitshn settings: could not apply or record the settings.", {
+          Effect.catchCause((cause) => {
+            // Each tick brings the same parts and tries again. It warns once for them.
+            if (parts === warned) return Effect.void;
+            warned = parts;
+            return Effect.logWarning("kitshn settings: could not apply or record the settings.", {
               cause: String(cause),
-            }),
-          ),
+            });
+          }),
         ),
       ),
     );
@@ -277,15 +324,24 @@ const make = Effect.gen(function* () {
   // again; the dedupe below sends only a real change.
   const clientState: KitshnSettingsSync["Service"]["clientState"] = Stream.zipLatestAll(
     provider.state,
+    provider.settingsParts,
     provider.connection,
     Stream.tick(CLIENT_STATE_REFRESH),
   ).pipe(
-    Stream.mapEffect(([state, connection]) =>
+    Stream.mapEffect(([state, parts, connection]) =>
       Effect.all([grants.active, grants.machine, provider.linkSocket, acceptedMcp]).pipe(
         Effect.map(([joined, machine, linkSocket, mcpOrigin]): MachineMapClientState => ({
           joined,
           machine,
-          settings: effectiveSettings(state),
+          settings: {
+            server: effectiveSettings(state).server,
+            client:
+              wholeSettings(parts)?.client ??
+              (lastClient?.machineId === (parts.machineId ?? machine?.id)
+                ? lastClient?.values
+                : undefined) ??
+              {},
+          },
           connection: {
             status: connection.status,
             detail: connection.detail,

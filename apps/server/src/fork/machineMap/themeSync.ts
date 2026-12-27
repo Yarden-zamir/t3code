@@ -21,6 +21,7 @@ import * as Schema from "effect/Schema";
 
 import { resolvableThemeIds, writeDefaultTheme } from "../../cli/theme.ts";
 import { MAX_THEME_FILE_BYTES } from "../../environmentTheme.ts";
+import type { WriteOutcome } from "./keybindingSync.ts";
 
 const SHARED_THEMES_KEY = "sharedThemes";
 const DEFAULT_THEME_KEY = "defaultTheme";
@@ -97,8 +98,8 @@ export const themeSettingProblem = (key: string, value: unknown): string | null 
 };
 
 /**
- * MM-409: writes each changed theme into the folder. Themes not in the value stay. False: a write
- * failed. A theme that this machine refuses is no failure, or each start would write the others.
+ * MM-409: writes each changed theme into the folder. Themes not in the value stay. A
+ * theme that this machine refuses still counts as applied, or each start would write the others.
  */
 const writeSharedThemes = Effect.fn(function* (
   themesDir: string,
@@ -110,12 +111,12 @@ const writeSharedThemes = Effect.fn(function* (
   const decoded = decodeSharedThemes(value);
   if (decoded._tag === "Failure") {
     yield* Effect.logWarning("Machine map skipped sharedThemes: it is not an object.");
-    return false;
+    return "refused" as const;
   }
   const currentThemes = decodeSharedThemes(current);
   const before = currentThemes._tag === "Success" ? currentThemes.value : {};
 
-  let written = true;
+  let outcome: WriteOutcome = "applied";
   for (const [id, theme] of Object.entries(decoded.value)) {
     if (stableStringify(before[id]) === stableStringify(theme)) continue;
     const checked = themeProblem(id, theme);
@@ -146,42 +147,41 @@ const writeSharedThemes = Effect.fn(function* (
       }
       yield* writeFileStringAtomically({ filePath: jsonPath, contents: checked.json });
     });
-    const wrote = yield* write.pipe(
-      Effect.as(true),
-      Effect.catchCause((cause) =>
-        Effect.logWarning("Machine map could not write a shared theme.", {
+    yield* write.pipe(
+      Effect.catchCause((cause) => {
+        outcome = "failed";
+        return Effect.logWarning("Machine map could not write a shared theme.", {
           themeId: id,
           cause: Cause.pretty(cause),
-        }).pipe(Effect.as(false)),
-      ),
+        });
+      }),
     );
-    written &&= wrote;
   }
-  return written;
+  return outcome;
 });
 
-/** MM-410: sets the environment theme like `t3 theme set`. An empty id clears it. False: not set. */
+/** MM-410: sets the environment theme like `t3 theme set`. An empty id clears it. */
 const applyDefaultTheme = Effect.fn(function* (
   paths: { readonly settingsPath: string; readonly themesDir: string },
   value: unknown,
 ) {
   if (typeof value !== "string") {
     yield* Effect.logWarning("Machine map skipped defaultTheme: it is not a string.");
-    return false;
+    return "refused" as const;
   }
   if (value.length > 0 && !(yield* resolvableThemeIds(paths.themesDir)).includes(value)) {
     yield* Effect.logWarning("Machine map skipped defaultTheme: no such theme here.", {
       themeId: value,
     });
-    return false;
+    return "refused" as const;
   }
   yield* writeDefaultTheme({ settingsPath: paths.settingsPath, themeId: value });
-  return true;
+  return "applied" as const;
 });
 
 /**
  * Applies the changed theme settings of a desired state. Themes go first, so a `defaultTheme`
- * that names a shared theme finds its file. Returns the keys that are due again.
+ * that names a shared theme finds its file. Returns the outcome of each key.
  */
 export const applyThemeSettings = Effect.fn(function* (input: {
   readonly settingsPath: string;
@@ -189,24 +189,29 @@ export const applyThemeSettings = Effect.fn(function* (input: {
   readonly changed: Readonly<Record<string, unknown>>;
   readonly current: Readonly<Record<string, unknown>>;
 }) {
-  const due: Array<string> = [];
+  const outcomes = new Map<string, WriteOutcome>();
   if (Object.hasOwn(input.changed, SHARED_THEMES_KEY)) {
-    const written = yield* writeSharedThemes(
+    const written: WriteOutcome = yield* writeSharedThemes(
       input.themesDir,
       input.changed[SHARED_THEMES_KEY],
       input.current[SHARED_THEMES_KEY],
     );
-    if (!written) due.push(SHARED_THEMES_KEY);
+    outcomes.set(SHARED_THEMES_KEY, written);
   }
   if (Object.hasOwn(input.changed, DEFAULT_THEME_KEY)) {
-    const set = yield* applyDefaultTheme(input, input.changed[DEFAULT_THEME_KEY]).pipe(
+    const set: WriteOutcome = yield* applyDefaultTheme(
+      input,
+      input.changed[DEFAULT_THEME_KEY],
+    ).pipe(
       Effect.catchCause((cause) =>
         Effect.logWarning("Machine map could not set defaultTheme.", {
           cause: Cause.pretty(cause),
-        }).pipe(Effect.as(false)),
+        }).pipe(Effect.as("failed" as const)),
       ),
     );
-    if (!set) due.push(DEFAULT_THEME_KEY);
+    // A theme that is not written yet can be the one that `defaultTheme` names.
+    const waits = set === "refused" && outcomes.get(SHARED_THEMES_KEY) === "failed";
+    outcomes.set(DEFAULT_THEME_KEY, waits ? "failed" : set);
   }
-  return due;
+  return outcomes;
 });

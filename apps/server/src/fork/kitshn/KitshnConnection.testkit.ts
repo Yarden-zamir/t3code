@@ -127,6 +127,7 @@ export const memoryDaemon = Effect.gen(function* () {
   let connects = 0;
   let shared: unknown = null;
   let pushesShared = true;
+  let refusal: string | null = null;
   let sharedWrites = 0;
   const closed = new Socket.SocketError({ reason: new Socket.SocketCloseError({ code: 1000 }) });
   const close = Effect.suspend(() => {
@@ -151,6 +152,8 @@ export const memoryDaemon = Effect.gen(function* () {
       // Like kitshn, nothing for a state that nobody stored.
       if (shared !== null)
         send({ type: "state", scope: "shared", rev: String(sharedWrites), blob: shared });
+    } else if (line.type === "state-set" && refusal !== null) {
+      send({ type: "reply", id: line.id, ok: false, error: refusal });
     } else if (line.type === "state-set" && line["scope"] === "shared") {
       shared = line["blob"];
       sharedWrites++;
@@ -195,6 +198,10 @@ export const memoryDaemon = Effect.gen(function* () {
     socket: () => socket,
     connects: () => connects,
     sharedWrites: () => sharedWrites,
+    /** From now on, each state write gets this error. */
+    refuseWrites: (error: string) => {
+      refusal = error;
+    },
     /** From now on, a shared write gets its answer and no push. */
     stopSharedPushes: () => {
       pushesShared = false;
