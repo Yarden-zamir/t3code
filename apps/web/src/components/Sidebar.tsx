@@ -1313,8 +1313,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   // A scope whose project is gone or archived reads as all projects once every snapshot has
   // loaded. The stored keys stay, so the scope returns with its project.
-  // Fork: a scope that the owner filter hides finds no group, so every visible project shows.
-  // Hidden projects ("is_not") are no scope: `useSidebarFilters` drops them from the groups.
+  // Fork: a hidden scope finds no group. Hidden projects ("is_not") are out of the groups already.
   const scopeGroups = pickableProjectGroups(projectGroups);
   const resolveProjectScope = (keys: readonly string[]) =>
     projectScopeOperator === "is"
@@ -1657,8 +1656,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
-  // The hook returns a new object each render; its drag callbacks are stable. The drag sensor
-  // reads them, so naming the object there would rebuild the sensor and every sortable row.
+  // Fork: only these are stable. The sensor must not read `sidebarTabs`, or every row rebuilds.
   const { moveDrag: moveTabDrag, dropDrag: dropTabDrag, endDrag: endTabDrag } = sidebarTabs;
 
   const setThreadGroups = useSetThreadGroups();
@@ -4426,18 +4424,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         onFileDropDraft={handleFileDrop}
                       />,
                     ];
-                    const startContextDrag = (key: string) =>
-                      void (contextDragKeyRef.current = key);
+                    const onDragStart = (key: string) => void (contextDragKeyRef.current = key);
                     const settled = { rows: renderedSettledThreads, count: settledCount };
-                    const drag = { sensors: dndSensors, onDragStart: startContextDrag };
+                    const more = { hiddenSettledCount, showMoreSettled };
                     const queue = { tabs: sidebarTabs, renderRow: renderThreadRow, drafts: items };
-                    if (isQueue)
-                      return (
-                        <ForkSidebar.SidebarQueue
-                          {...{ ...queue, ...drag, settled }}
-                          onShowMoreSettled={hiddenSettledCount > 0 ? showMoreSettled : null}
-                        />
-                      );
+                    const queueProps = {
+                      ...queue,
+                      sensors: dndSensors,
+                      onDragStart,
+                      settled,
+                      more,
+                    };
+                    if (isQueue) return <ForkSidebar.SidebarQueue {...queueProps} />;
                     for (const item of sidebarListItems) {
                       if (item.kind === "group") {
                         const outline = groupOutlines.get(item.key);
@@ -4718,7 +4716,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     }
                     return items;
                   })()}
-                  {settledShelfExpanded && hiddenSettledCount > 0 ? (
+                  {!isQueue && settledShelfExpanded && hiddenSettledCount > 0 ? (
                     <li className="list-none">
                       <button
                         type="button"

@@ -1,15 +1,26 @@
 # Up next
 
-Up next is one list of the threads that want you, from all your machines. Turn it on in **Settings → General → Sidebar → Up next**. It works on web and desktop.
+Up next turns the sidebar into one list of the threads that want you, from all your machines. Turn it on in **Settings → General → Sidebar → Up next**. It works on web and desktop.
 
-The key for **Send and go to the next thread** (`mod+Enter`, or the one you set) then follows the list instead of the sidebar. The line under the composer shows where it goes. Terminal threads have no line yet.
+The threads that want you are on top. Threads that need an answer come first, then the ones that woke up, failed or finished. The longest wait is at the top. Everything else is in the folds below.
 
-- **A thread asks you something:** the key stays once, so you do not pass a question by accident. Wait a moment and press it again to leave the thread for later.
-- **Later** moves the open thread to the bottom of the list. The arrow next to it opens a menu with your snooze times. An approval has no arrow, because it cannot be snoozed.
-- **A message you send with the key** stays in the thread if something there still needs your answer.
-- **At the end of the list** the key stays. Press it again to go through the threads you left for later, or to start a new thread.
-- **An answer you send with the key** goes on to the next thread. Clicking an answer or **Approve** stays.
+## Go through the list
 
-Threads that need an answer come first, then the ones that woke up, failed or finished. The longest wait is at the top. Click the sliders button of the list to change the rows, or to leave threads out.
+Press the key for **Send and go to the next thread** (`mod+Enter`, or the one you set). It opens the thread with the dashed border. That is the one below the thread you are in, and after the last one the first.
 
-With sidebar tabs, the open tab comes first. **Tabs in Up next** can also treat all tabs as one list, or ask before it leaves a tab.
+- **A thread asks you something:** answer it, or press the key to leave it. It keeps its place and you meet it again on the next way down.
+- **You typed a message or picked an answer:** the key sends it first. It stays in the thread if something there still needs you.
+- **Later** goes on too. The arrow next to it has your snooze times. An approval has no arrow, because it cannot be snoozed.
+- **At the end of the list** the key stays. Press it again to start a new thread.
+
+Click any thread to go on from there. Drag threads to put them in another order. The order lasts until you reload.
+
+## Tabs
+
+With sidebar tabs on, the names of your tabs are at the top, each with the number of threads that want you. Swipe sideways with two fingers, or point at a name. One swipe moves one tab. Keep pushing to go further.
+
+The key stays in the open tab while something waits there. **Tabs in Up next** can also treat all tabs as one list, or ask before it leaves a tab.
+
+Right-click a name to edit, move or delete the tab. Drag a thread onto a name to move it there, or onto the **+** for a new tab.
+
+To change which threads want you, choose **Rules of Up next** in the same menu, or open the settings.

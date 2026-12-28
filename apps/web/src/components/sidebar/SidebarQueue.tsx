@@ -18,6 +18,7 @@ import { T, useGT } from "gt-react";
 import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 
+import { useClientSettings } from "../../hooks/useSettings";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { cn } from "../../lib/utils";
 import type { SidebarThreadSummary } from "../../types";
@@ -51,11 +52,11 @@ interface QueueProps {
     readonly rows: ReadonlyArray<SidebarThreadSummary>;
     readonly count: number;
   };
-  readonly onShowMoreSettled: (() => void) | null;
+  readonly more: { readonly hiddenSettledCount: number; readonly showMoreSettled: () => void };
 }
 
-/** Whether the queue is the list. A search shows its results in the list of the sidebar. */
-export const useQueueShown = () => useUpNextStore((state) => state.snapshot !== null);
+/** Whether the queue is the list of the sidebar, also while it still loads. */
+export const useQueueShown = () => useClientSettings((settings) => settings.upNextEnabled);
 
 /** The rows of the sidebar in the order of the queue, for the keys that go through them. */
 export function useQueueOrder(threadKeys: ReadonlyArray<string>): ReadonlyArray<string> {
@@ -278,8 +279,8 @@ function Page(
             {() => (
               <>
                 {rows(isOpen ? settled.rows : rest.settledThreads, "settled")}
-                {isOpen && props.onShowMoreSettled !== null ? (
-                  <Button size="xs" variant="ghost-muted" onClick={props.onShowMoreSettled}>
+                {isOpen && props.more.hiddenSettledCount > 0 ? (
+                  <Button size="xs" variant="ghost-muted" onClick={props.more.showMoreSettled}>
                     <T>Show more</T>
                   </Button>
                 ) : null}
@@ -308,8 +309,12 @@ function OfflineNote({ snapshot }: { readonly snapshot: UpNextSnapshot }) {
 }
 
 export function SidebarQueue(props: QueueProps) {
-  const { tabs } = props;
   const snapshot = useUpNextStore((state) => state.snapshot);
+  return snapshot === null ? null : <Pages {...props} snapshot={snapshot} />;
+}
+
+function Pages(props: QueueProps & { readonly snapshot: UpNextSnapshot }) {
+  const { tabs } = props;
   const track = useRef<HTMLDivElement>(null);
   const pages = tabs.enabled ? tabs.tabs : [{ id: tabs.tabId, name: "" }];
   const order = pages.map((tab) => tab.id).join();
@@ -341,7 +346,6 @@ export function SidebarQueue(props: QueueProps) {
       sidebarPager.attachPages(null, { index: 0, count: 0, order: "", onSelect: () => {} });
     };
   }, []);
-  if (snapshot === null) return null;
   return (
     <li role="presentation" className="absolute inset-0 list-none overflow-clip">
       <div ref={track} className="flex h-full">
@@ -349,7 +353,6 @@ export function SidebarQueue(props: QueueProps) {
           <Page
             {...props}
             key={tab.id}
-            snapshot={snapshot}
             tabId={tab.id}
             name={tab.name}
             isOpen={tab.id === tabs.tabId}

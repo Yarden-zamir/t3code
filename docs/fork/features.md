@@ -626,20 +626,29 @@ Tabs under the sidebar search hold threads. A thread lives in one tab, so the ta
 
 One ordered list of the threads that want you, from every machine. The next key follows it, so you can go through 30 threads with one key.
 
-- **Setting:** client settings `upNextEnabled` (off by default), `upNextTabs` ("This tab first") and `upNextThreadKeys` ("Rows of the sidebar"). Settings > General > Sidebar > "Up next". The rows are the server setting `upNextRules` of the primary environment, and kitshn syncs them. The threads that you left for later are the server setting `upNextMarks` of their own environment, up to 200. Only that server removes used-up entries: when you settle or snooze the thread, and when it saves a new one. It refuses a new one when all 200 still count.
+- **Setting:** client settings `upNextEnabled` (off by default), `upNextTabs` ("This tab first") and `upNextThreadKeys` ("Rows of the sidebar"). Settings > General > Sidebar > "Up next". The rows are the server setting `upNextRules` of the primary environment, and kitshn syncs them.
 - **Works on:** web and desktop. The mobile apps ignore the settings. It comes to `apps/mobile-nitro` later, and `apps/mobile` gets no list.
-- **Use it:**
-  - The next key is the key of "Send and go to the next thread" (`composer.sendAndNextThread`). With an empty composer it opens the next thread. With text it sends first.
-  - The list is at the top of the sidebar, above the search and the tabs, because it covers all of them. The line under the composer shows where the key goes.
-  - A thread that asks you something holds the key once. Press it again after a short pause to leave the thread for later. Fast presses and a held key never pass a question. The second press counts only while you stay in the thread and exactly the same requests are open.
-  - A message that you send with the key stays in the thread while a request is open that the message did not answer. The line under the composer shows that the thread needs you. A send from a side chat never moves the main window.
-  - "Later" puts the open thread at the bottom of the list. Its arrow offers the snooze times. T3 Code cannot snooze an approval, so an approval has no arrow.
-  - At the end of the list the key stays. Press it again to go through the threads that you left for later, or to open a new thread. With Up next off, the key opens a new thread at once.
-  - An answer that you send with the next key goes on. A click on an answer, Approve or Decline stays.
-- **Order:** threads that need an answer, then woken, failed, done and usage limit. In a row the longest wait is first. The open tab comes before the other tabs. The next thread stays next when something more urgent arrives, and shows "kept next".
-- **Rows:** the sliders button of the list and the settings open the same editor. Rows use the rules of [sidebar tabs](#sidebar-tabs). "Leave out" keeps threads out of every row.
-- **Not listed:** the open, settled, archived and snoozed threads, helper threads (their parent stands for them), and threads that a sidebar filter hides. Threads of an offline machine are counted as hidden.
-- **Limits:** a row with a rule from a newer version lists nothing. On a machine that is offline or reconnecting, the next key can leave a thread that shows an old approval. When its chat was never loaded, the key in the composer does nothing there. A terminal thread is listed, but has no line yet. When two devices change the rows in the same moment, the last save wins. When one device leaves a thread for later in the same moment in which another one settles it, the thread can be at the bottom again after you unsettle it. The list knows only the number of guest messages of a thread that is not open: one that replaces another does not bring back a thread that you left for later.
+- **The list:** it replaces the thread list of the sidebar. The threads that want you are on top. The others are in folds below: Nothing new, Working, Waiting, Snoozed and Settled.
+  - The list stands still. Opening a thread moves your place to it. Next is the one below it, and after the last one the first. A dashed border and the key mark it.
+  - A thread that no longer waits stays dimmed in its place until you go back to the top.
+  - Drag a thread to another place, onto a tab, or into the chat.
+- **The tabs:** with sidebar tabs on, their names are above the search, each with the number of threads that want you. Each tab is a page. Swipe sideways with two fingers, point at a name, or use the tab keys. One swipe moves one tab. Keep pushing to go further. A right-click on a name has the tab editor, the order, a new tab and the rules of Up next.
+- **The next key** is the key of "Send and go to the next thread" (`composer.sendAndNextThread`). With an empty composer it opens the next thread. With text or a picked answer it sends first. The line under the composer shows where it goes.
+  - One press also leaves a thread that asks you something. The thread keeps its place, so you meet it again on the next way down.
+  - At the end the key stays. Press it again to open a new thread. With Up next off, the key opens a new thread at once.
+  - A message that you send with the key stays in the thread while a request is open that the message did not answer. A send from a side chat never moves the main window. A click on an answer, Approve or Decline stays.
+  - "Later" goes on, too. Its arrow offers the snooze times. T3 Code cannot snooze an approval, so an approval has no arrow.
+- **Order:** threads that need an answer, then woken, failed, done and usage limit. In a row the longest wait is first. The key stays in the open tab while something waits there.
+- **Rows:** Settings and the menu of the tabs open the same editor. Rows use the rules of [sidebar tabs](#sidebar-tabs). "Leave out" keeps threads out of every row.
+- **Not listed:** settled, archived and snoozed threads, helper threads (their parent stands for them), and threads that a sidebar filter hides. Threads of an offline machine are counted as hidden.
+- **Limits:**
+  - The order by hand is only in this window, until a reload. Revisit if people sort the list on one device and work through it on another.
+  - While questions in a tab stay open, the key goes around in that tab. Swipe to leave it. Revisit if that keeps people from the other tabs.
+  - Thread groups and project folders show as single threads. Single-thread tabs open their page. A touch screen has no swipe, so tap a name.
+  - A row with a rule from a newer version lists nothing. When two devices change the rows in the same moment, the last save wins.
+  - On a machine that is offline or reconnecting, the key can leave a thread that shows an old approval. When its chat was never loaded, the key in the composer does nothing there.
+  - A retry right after a send timed out can stay in the thread. An answer that is only a file does not count as started until you send it.
+  - A terminal thread is listed, but has no line yet.
 
 ### Waiting shelf
 
