@@ -79,6 +79,11 @@ def test_smaller_size_and_chunk_size_bounds():
         fork_tests.chunked(["a"], 0)
 
 
+def test_jobs_share_the_cpus():
+    assert fork_tests.worker_limit(18, 4) == 4
+    assert fork_tests.worker_limit(2, 4) == 1
+
+
 def test_names_use_utc_date_and_time():
     local = NOW.astimezone(datetime.timezone(datetime.timedelta(hours=3)))
     assert worktree.names("sync", local, None) == ("fork-sync/2026-10-23-0858", "fork-sync-2026-10-23-0858")

@@ -45,6 +45,8 @@ options.
 - `fork_tests.py` selects the fork tests that [Fork merge](../../../docs/fork/operations.md#fork-merge) describes. It removes
   `T3_SERVICE_LAUNCHER_CONTEXT` from the test environment. It installs the Electron binary and
   Playwright Chromium when the selected tests need them.
+- `--jobs <n>` runs n chunks at the same time, for a machine with spare cores and memory. Use it
+  instead of starting the script several times: parallel first runs race on the Electron download.
 - In a sync, also run `fork_tests.py --base origin/main`. It selects the tests that upstream
   changed, which the default selection leaves out. They can fail on a fork rule in the same file.
 - On a small server, the `apps/server/` fork tests can stop the agent session. There, run
