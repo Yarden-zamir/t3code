@@ -14,6 +14,7 @@ import {
 } from "@t3tools/contracts/settings";
 import {
   CLAUDE_RESUME_COMPACTION_NEVER_ANSWER,
+  COMPACTION_SUGGESTION_MIN_TOKENS,
   isClaudeResumeCompactionQuestion,
   IDLE_COMPACTION_LEAD_MS,
   resumeCompactionAvailableAtMs,

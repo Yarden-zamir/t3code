@@ -71,6 +71,7 @@ export function useForkTerminalThreadPaletteItems(input: {
       entries: input.projectPickerEntries.filter((entry) =>
         terminalThreadEnvironmentIds.has(entry.targetProject.environmentId),
       ),
+      searchScope: "group",
       isScratch: (project) =>
         isScratchProject(project, input.scratchWorkspaceRootFor(project.environmentId)),
       noProject: null,

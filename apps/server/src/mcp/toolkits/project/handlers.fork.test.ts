@@ -27,6 +27,7 @@ import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import { resolveProjectScripts } from "@t3tools/shared/projectScripts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as VcsProcess from "../../../vcs/VcsProcess.ts";
+import * as LaunchNotices from "../../LaunchNotices.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as ProjectHandlers from "./handlers.ts";
@@ -54,6 +55,7 @@ it.effect("project settings written by t3_project_update are the ones the app re
     const aggregateUpdates: Array<Parameters<Project.ProjectService["Service"]["update"]>[0]> = [];
     const layerDependencies = Layer.mergeAll(
       Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
+      Layer.mock(LaunchNotices.LaunchNotices)({}),
       NodeCrypto.layer,
       Layer.succeed(McpInvocationContext.McpInvocationContext, {
         environmentId: EnvironmentId.make("environment"),
@@ -213,6 +215,7 @@ const clientLaunchHarness = (input: {
   };
   const layerDependencies = Layer.mergeAll(
     Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
+    Layer.mock(LaunchNotices.LaunchNotices)({}),
     ServerSettings.layerTest({
       ...(input.defaultRuntimeMode === undefined
         ? {}

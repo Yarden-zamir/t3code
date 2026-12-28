@@ -468,7 +468,7 @@ export interface ChatComposerHandle extends ForkComposerHandle {
     clipboardData: DataTransfer,
     options: { bypassAutoAttachment: boolean; trusted: boolean },
   ) => boolean;
-  /** Without a `sourceAnchor` the citation skips the note editor. */
+  /** A null `sourceAnchor` skips the note editor; without one it opens at the quote's chip. */
   citeAssistantText: (
     citation: AssistantCitation,
     sourceAnchor?: AssistantCitationSourceAnchor | null,
@@ -4750,7 +4750,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           "cursor",
           {
             ensureLeadingBoundary: true,
-            citationComment: { sourceAnchor },
+            ...(sourceAnchor === null ? {} : { citationComment: { sourceAnchor } }),
           },
         ),
       replyToResponse: (response) => {
