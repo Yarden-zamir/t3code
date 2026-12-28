@@ -4,7 +4,7 @@ import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime"
 import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { ArrowRightIcon, ChevronDownIcon, ClockIcon } from "lucide-react";
+import { ArrowRightIcon, ChevronDownIcon, ClockIcon, SquarePenIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "../components/ui/button";
@@ -145,6 +145,7 @@ function StopText({ snapshot }: { readonly snapshot: UpNextSnapshot }) {
 export function UpNextLine() {
   const snapshot = useUpNextStore((state) => state.snapshot);
   const stopped = useUpNextStore((state) => currentUpNextStop(state) !== null);
+  const passesDraft = useUpNextStore((state) => state.passingDraft !== null);
   const nextKey = useNextKeyLabel();
   const gt = useGT();
   if (snapshot === null) return null;
@@ -168,6 +169,11 @@ export function UpNextLine() {
         <span className="flex shrink-0 items-center gap-1 font-medium text-foreground">
           <UpNextStatusIcon entry={open} />
           {open.waitsFor === "approval" ? gt`Needs approval` : gt`Needs an answer`}
+        </span>
+      ) : passesDraft ? (
+        <span className="flex shrink-0 items-center gap-1 font-medium text-foreground">
+          <SquarePenIcon className="size-3.5 text-warning-foreground" />
+          <T>Unsent draft</T>
         </span>
       ) : null}
       <div className="ml-auto flex min-w-0 items-center gap-2" aria-live="polite">

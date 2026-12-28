@@ -73,6 +73,7 @@ const list = (threads: UpNextThread[], more: Partial<UpNextInput> = {}) =>
   buildUpNext({
     threads,
     helpers: new Map(),
+    drafts: new Set(),
     rules: { rows: null, leaveOut: [] },
     context: buildThreadRuleContext([], NOW),
     tabs: "first",
@@ -212,6 +213,16 @@ describe("buildUpNext", () => {
     expect(inTabs("first", null)).toEqual(["infra-1", "shop-1", "shop-2"]);
   });
 
+  it("lists an unsent message after everything else, also of a thread that a rule leaves out", () => {
+    const threads = [seen(done("draft", 90)), done("a", 10), seen(done("read", 5))];
+    const drafts = new Set([key("draft"), key("a")]);
+    expect(ids(list(threads, { drafts }))).toEqual(["a", "draft"]);
+    const leaveOut = [{ field: "title", operator: "is", values: ["draft"] }];
+    expect(ids(list(threads, { drafts, rules: { rows: null, leaveOut } }))).toEqual(["a", "draft"]);
+    const settled = seen(done("draft", 90, { settledOverride: "settled" }));
+    expect(ids(list([settled], { drafts }))).toEqual([]);
+  });
+
   it("leaves threads out, and matches nothing with a rule it does not know", () => {
     const thread = done("a", 50);
     const title = { field: "title", operator: "is", values: ["a"] };
@@ -342,45 +353,52 @@ it.each([
 );
 
 describe("followRound", () => {
-  type Now = Parameters<typeof followRound>[1];
-  const open = (id: string, asks = false) => ({ key: id, asks });
-  const now = (ids: string[], more: Partial<Now> = {}): Now => ({
-    entries: ids.map((id) => ({ key: id })),
-    open: null,
-    isListed: () => true,
-    rules: "",
-    ...more,
-  });
+  const now = (
+    waiting: string[],
+    openKey: string | null = null,
+    isListed: (key: string) => boolean = () => true,
+    rules = "",
+  ) => ({ waiting, openKey, isListed, rules });
   const start = followRound(NEW_ROUND, now(["a", "b", "c"]));
-  const inB = followRound(start, now(["a", "c"], { open: open("b") }));
+  const inB = followRound(start, now(["a", "c"], "b"));
 
   it("keeps the place of the open thread, and of one that no longer waits", () => {
     expect(inB).toMatchObject({ order: ["a", "b", "c"], cursor: "b" });
-    const inC = followRound(inB, now(["a"], { open: open("c") }));
+    const inC = followRound(inB, now(["a"], "c"));
     expect(inC).toMatchObject({ order: ["a", "b", "c"], cursor: "c" });
   });
 
-  it("puts a new thread below the one before it in the rules, and an open question on top", () => {
-    const more = followRound(inB, now(["a", "n", "c"], { open: open("b") }));
-    expect(more.order).toEqual(["a", "n", "b", "c"]);
-    const asks = followRound(inB, now(["a"], { open: open("x", true) }));
-    expect(asks).toMatchObject({ order: ["x", "a", "b", "c"], cursor: "x" });
+  it("puts a new thread below the one before it in the rules", () => {
+    expect(followRound(inB, now(["a", "n", "c"], "b")).order).toEqual(["a", "n", "b", "c"]);
+  });
+
+  it("takes the open thread in at its place when it starts to wait, and keeps the round", () => {
+    const quiet = followRound({ ...inB, cursor: "c" }, now(["x"], "y"));
+    expect(quiet).toMatchObject({ order: ["x", "a", "b", "c"], cursor: "c" });
+    expect(followRound(quiet, now(["x", "y"], "y"))).toMatchObject({
+      order: ["x", "y", "a", "b", "c"],
+      cursor: "y",
+    });
   });
 
   it("drops what no longer waits once the user goes back up, also with a click", () => {
-    expect(followRound(inB, now(["c"], { open: open("a") })).order).toEqual(["a", "c"]);
+    expect(followRound(inB, now(["c"], "a")).order).toEqual(["a", "c"]);
   });
 
   it("stays above the place of the open thread when that is settled or snoozed", () => {
     const isListed = (id: string) => id !== "b";
-    const settled = followRound(inB, now(["a", "c"], { isListed }));
+    const settled = followRound(inB, now(["a", "c"], null, isListed));
     expect(settled).toMatchObject({ order: ["a", "c"], cursor: "a" });
-    const asleep = followRound(inB, now(["a", "c"], { isListed, open: open("b") }));
-    expect(asleep).toEqual(settled);
+    expect(followRound(inB, now(["a", "c"], "b", isListed))).toEqual(settled);
   });
 
   it("makes a new order for other rules", () => {
-    expect(followRound(inB, now(["c", "a"], { rules: "new" })).order).toEqual(["c", "a"]);
+    expect(
+      followRound(
+        inB,
+        now(["c", "a"], null, () => true, "new"),
+      ).order,
+    ).toEqual(["c", "a"]);
   });
 
   it("goes down from the cursor and then back to the top", () => {

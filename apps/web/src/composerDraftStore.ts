@@ -5249,7 +5249,7 @@ export function isFollowUpDraft(target: ComposerThreadTarget): boolean {
 
 // Transition-only store: sidebar thread rows only wake when a draft flips empty <-> non-empty,
 // not on every keystroke in an already non-empty composer.
-const useUnsentDraftKeysStore = create<{ readonly keys: ReadonlySet<string> }>(() => ({
+export const useUnsentDraftKeysStore = create<{ readonly keys: ReadonlySet<string> }>(() => ({
   keys: computeUnsentDraftKeys(useComposerDraftStore.getState()),
 }));
 

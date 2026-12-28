@@ -24,7 +24,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { UpNextTabs } from "@t3tools/contracts/forkUpNext";
 import { create } from "zustand";
 
-import type { DraftId } from "../composerDraftStore";
+import { type DraftId, useUnsentDraftKeysStore } from "../composerDraftStore";
 import { getClientSettings } from "../hooks/useSettings";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { runKeybindingCommand } from "../shortcuts/commandRunner";
@@ -37,13 +37,13 @@ import { matchesNextKey } from "./nextKey";
 export type UpNextOpenThread = Pick<UpNextEntry, "key" | "thread" | "waitsFor" | "event"> & {
   /** It was in the list when it was opened, so "Later" makes sense for it. */
   readonly fromList: boolean;
-  /** It waits for an answer, and the rules list it. The entries leave it out while it is open. */
-  readonly asks: boolean;
 };
 
 export interface UpNextSnapshot {
   /** What wants the user, without the open thread, from below the open one around to it. */
   readonly entries: ReadonlyArray<UpNextEntry>;
+  /** The keys of the list in the order of the rules, with the open one while it needs the user. */
+  readonly waiting: ReadonlyArray<string>;
   readonly tabs: UpNextTabs;
   /** The thread of the route, also a helper thread, or the draft. */
   readonly route: ScopedThreadRef | DraftId | null;
@@ -75,12 +75,21 @@ interface UpNextState {
    * request and the same stop, which `for` names.
    */
   readonly stop: { readonly stop: UpNextStop; readonly for: string; readonly at: number } | null;
+  /**
+   * The thread with an unsent message that the next key opened, until the user does something in it.
+   * The key goes on from there: going through the list must not send what is half written.
+   */
+  readonly passingDraft: string | null;
+  /** See `leaveUpNext`. */
+  readonly leaving: ReadonlySet<string>;
 }
 
 export const useUpNextStore = create<UpNextState>(() => ({
   snapshot: null,
   round: NEW_ROUND,
   stop: null,
+  passingDraft: null,
+  leaving: new Set(),
 }));
 
 const { getState, setState } = useUpNextStore;
@@ -128,9 +137,15 @@ export function goOn(reason: FromHere | Extract<UpNextReason, { kind: "sent" }>)
   );
   const stays = to.kind === "stay" ? to.stop : null;
   setState({ stop: stays === null ? null : { stop: stays, for: stopKey(stays, snapshot), at } });
-  if (to.kind === "thread") openUpNextEntry(to.key);
-  else if (to.kind === "newThread") runKeybindingCommand("chat.newLocal");
+  if (to.kind === "thread") {
+    const hasDraft = useUnsentDraftKeysStore.getState().keys.has(to.key);
+    openUpNextEntry(to.key);
+    setState({ passingDraft: hasDraft ? to.key : null });
+  } else if (to.kind === "newThread") runKeybindingCommand("chat.newLocal");
 }
+
+/** These threads give up their place as soon as they no longer wait, not only in the next round. */
+export const leaveUpNext = (keys: ReadonlyArray<string>) => setState({ leaving: new Set(keys) });
 
 /** Puts a thread where another one is, until the round ends. */
 export function moveInUpNext(key: string, over: string): void {
@@ -151,10 +166,17 @@ function openUpNextEntry(key: string): void {
 export function publishUpNext(snapshot: UpNextSnapshot): void {
   const state = getState();
   if (snapshot.routeKey !== state.snapshot?.routeKey) visit += 1;
-  const round = followRound(state.round, snapshot);
+  const round = followRound(state.round, {
+    ...snapshot,
+    openKey: snapshot.open?.key ?? null,
+    isListed: (key) => snapshot.isListed(key) && !state.leaving.has(key),
+  });
+  const leaving = new Set(round.order.filter((key) => state.leaving.has(key)));
+  if (leaving.size !== state.leaving.size) setState({ leaving });
   setState({ round, snapshot: { ...snapshot, entries: belowCursor(round, snapshot.entries) } });
 }
 
+const MODIFIER_KEYS = new Set(["Meta", "Control", "Shift", "Alt"]);
 const beforeInput = new Set<() => void>();
 /** Runs `run` before a key or a click counts: a swipe shows a tab a moment before it is open. */
 export function beforeUpNextInput(run: () => void): () => void {
@@ -167,6 +189,9 @@ export function observeUpNextInput(event: KeyboardEvent | PointerEvent): void {
   keyRepeats = event instanceof KeyboardEvent && event.type === "keydown" && event.repeat;
   if (event.type === "keyup") return;
   for (const run of beforeInput) run();
+  const passes =
+    event instanceof KeyboardEvent && (MODIFIER_KEYS.has(event.key) || isNextKey(event));
+  if (!passes && getState().passingDraft !== null) setState({ passingDraft: null });
   const types = event instanceof KeyboardEvent && event.key.length === 1;
   if (types && !event.metaKey && !event.ctrlKey && getState().stop !== null) {
     setState({ stop: null });

@@ -19,16 +19,15 @@ export const NEW_ROUND: UpNextRound = { order: [], cursor: null, rules: "" };
 export function followRound(
   round: UpNextRound,
   now: {
-    readonly entries: ReadonlyArray<Pick<UpNextEntry, "key">>;
-    /** `asks`: the rules would list it, because it waits for an answer. */
-    readonly open: { readonly key: string; readonly asks: boolean } | null;
+    /** In the order of the rules, with the open thread as long as it still needs the user. */
+    readonly waiting: ReadonlyArray<string>;
+    readonly openKey: string | null;
     /** False once a thread is settled, snoozed, archived or gone: it leaves its place. */
     readonly isListed: (key: string) => boolean;
     readonly rules: string;
   },
 ): UpNextRound {
-  const { open, rules } = now;
-  const waiting = now.entries.map(({ key }) => key);
+  const { waiting, openKey, rules } = now;
   const isWaiting = new Set(waiting);
   const before = round.rules === rules ? round.order : [];
   const placed = before.filter((key) => isWaiting.has(key) || now.isListed(key));
@@ -39,14 +38,13 @@ export function followRound(
     if (isPlaced.has(key)) return;
     order.splice(index === 0 ? 0 : order.indexOf(waiting[index - 1]!) + 1, 0, key);
   });
-  if (open !== null && order.includes(open.key)) {
-    // Going back up starts a new round, without the threads that no longer wait.
-    if (order.indexOf(open.key) < order.indexOf(round.cursor ?? ""))
-      order = order.filter((key) => key === open.key || isWaiting.has(key));
-    return { order, cursor: open.key, rules };
+  if (openKey !== null && order.includes(openKey)) {
+    // Going back up starts a new round, without the threads that no longer wait. A thread that
+    // joins while it is open went nowhere.
+    if (before.includes(openKey) && order.indexOf(openKey) < order.indexOf(round.cursor ?? ""))
+      order = order.filter((key) => key === openKey || isWaiting.has(key));
+    return { order, cursor: openKey, rules };
   }
-  // The entries leave the open thread out, so one that asks something joins here.
-  if (open?.asks) return { order: [open.key, ...order], cursor: open.key, rules };
   // A thread that was settled leaves the cursor above its place, so the next one stays below it.
   const above = before.slice(0, before.indexOf(round.cursor ?? "") + 1);
   return { order, cursor: above.findLast((key) => order.includes(key)) ?? null, rules };
