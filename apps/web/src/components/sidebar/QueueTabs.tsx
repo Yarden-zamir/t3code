@@ -83,8 +83,11 @@ function TabName(props: {
       onPointerLeave={() => clearTimeout(dwell.current)}
       onClick={(event) => {
         clearTimeout(dwell.current);
-        if (props.onSelect !== null) props.onSelect();
-        else if (index !== sidebarPager.index()) sidebarPager.go(index);
+        if (props.onSelect !== null) {
+          props.onSelect();
+          // The header shows recent searches for as long as something in it has the focus.
+          event.currentTarget.blur();
+        } else if (index !== sidebarPager.index()) sidebarPager.go(index);
         // A tab key clicks the name too. Only a pointer has a click count.
         else if (event.detail > 0 && sidebarPager.openFor() > MENU_AFTER_MS)
           props.onMenu(event.currentTarget);
