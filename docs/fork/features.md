@@ -649,7 +649,7 @@ One ordered list of the threads that want you, from every machine. The next key 
   - On a machine that is offline or reconnecting, the key can leave a thread that shows an old approval. When its chat was never loaded, the key in the composer does nothing there.
   - A retry right after a send timed out can stay in the thread. An answer that is only a file does not count as started until you send it.
   - A terminal thread is listed, but has no line yet.
-  - Opening a thread with Enter on its sidebar row puts the focus on the conversation, where the next key has another meaning. Go to the composer first.
+  - With [keyboard focus levels](#keyboard-focus-levels) on, opening a thread with Enter on its sidebar row puts the focus on the conversation, where the next key has another meaning. Go to the composer first.
 
 ### Waiting shelf
 
