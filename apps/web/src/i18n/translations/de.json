@@ -12290,7 +12290,7 @@
   "1a5c6996b9961393": ["Alle archivieren (", ["count"], ")…"],
   "c124c736fc6d90a2": "Alle archivieren…",
   "77f5a9af371ed955": "Erledigt bei allen aufheben…",
-  "9972d413842a31b8": [["name"], " an ", ["count"], " Threads senden?"],
+  "70f5830ce25615ab": [["count", "plural", { "one": [["name"], " an ", ["count"], " Thread senden?"], "other": [["name"], " an ", ["count"], " Threads senden?"] }]],
   "dbe4cdaafa28f5c6": "Jeder Thread startet einen Lauf oder reiht ihn ein.",
   "f45ec21e734a04a3": "Ältere Threads werden geladen…",
   "317bec328d5b02e9": "Das geht gerade bei keinem Thread",

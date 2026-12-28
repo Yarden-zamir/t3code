@@ -24,7 +24,11 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { UpNextTabs } from "@t3tools/contracts/forkUpNext";
 import { create } from "zustand";
 
-import { type DraftId, useUnsentDraftKeysStore } from "../composerDraftStore";
+import {
+  type DraftId,
+  useComposerDraftStore,
+  useUnsentDraftKeysStore,
+} from "../composerDraftStore";
 import { getClientSettings } from "../hooks/useSettings";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { runKeybindingCommand } from "../shortcuts/commandRunner";
@@ -219,8 +223,9 @@ export function goOnAfterSend(
 }
 
 export function isNextKey(event: KeyboardEvent): boolean {
-  const { open, route } = readUpNext() ?? {};
-  return matchesNextKey(event, appAtomRegistry.get(primaryServerKeybindingsAtom), {
+  const { open, route, routeKey } = readUpNext() ?? {};
+  const keybindings = appAtomRegistry.get(primaryServerKeybindingsAtom);
+  const context = {
     isRunning: open?.thread.runtime?.status === "running",
     sendShortcut: getClientSettings().sendShortcut,
     prompt: "",
@@ -228,5 +233,10 @@ export function isNextKey(event: KeyboardEvent): boolean {
       typeof route === "object" &&
       route !== null &&
       appAtomRegistry.get(environmentThreadDetails.queuedCountAtom(route)) > 0,
-  });
+  };
+  if (matchesNextKey(event, keybindings, context)) return true;
+  if (!route || getState().passingDraft !== routeKey) return false;
+  // With text in the composer another key can be the one that goes on.
+  const prompt = useComposerDraftStore.getState().getComposerDraft(route)?.prompt ?? "";
+  return matchesNextKey(event, keybindings, { ...context, prompt });
 }

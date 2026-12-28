@@ -11506,7 +11506,7 @@
   "1a5c6996b9961393": ["Archive all (", ["count"], ")…"],
   "c124c736fc6d90a2": "Archive all…",
   "77f5a9af371ed955": "Un-settle all…",
-  "9972d413842a31b8": ["Send ", ["name"], " to ", ["count"], " threads?"],
+  "70f5830ce25615ab": [["count", "plural", { "one": ["Send ", ["name"], " to ", ["count"], " thread?"], "other": ["Send ", ["name"], " to ", ["count"], " threads?"] }]],
   "dbe4cdaafa28f5c6": "Each thread starts a run, or queues it.",
   "f45ec21e734a04a3": "Loading older threads…",
   "317bec328d5b02e9": "No thread can do this now",

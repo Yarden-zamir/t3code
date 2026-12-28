@@ -12036,7 +12036,7 @@
   "1a5c6996b9961393": ["Archivar todos (", ["count"], ")…"],
   "c124c736fc6d90a2": "Archivar todos…",
   "77f5a9af371ed955": "Quitar todos de resueltos…",
-  "9972d413842a31b8": ["¿Enviar ", ["name"], " a ", ["count"], " hilos?"],
+  "70f5830ce25615ab": [["count", "plural", { "one": ["¿Enviar ", ["name"], " a ", ["count"], " hilo?"], "other": ["¿Enviar ", ["name"], " a ", ["count"], " hilos?"] }]],
   "dbe4cdaafa28f5c6": "Cada hilo inicia una ejecución o la pone en cola.",
   "f45ec21e734a04a3": "Cargando hilos anteriores…",
   "317bec328d5b02e9": "Ningún hilo puede hacer esto ahora",

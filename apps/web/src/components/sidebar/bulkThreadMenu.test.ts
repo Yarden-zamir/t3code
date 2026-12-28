@@ -14,7 +14,7 @@ const thread = (more: object = {}) =>
     latestRun: { status: "completed", completedAt: "2026-12-28T19:00:00.000Z" },
     lastVisitedAt: NOW,
     settledOverride: null,
-    source: {},
+    source: { pendingRuntimeRequest: null },
     ...more,
   }) as unknown as SidebarThreadSummary;
 
@@ -27,6 +27,17 @@ it.each<[string, SidebarThreadSummary, BulkThreadAction[]]>([
     ["read", "snooze", "settle", "archive"],
   ],
   ["one that works", thread({ runtime: { status: "running" } }), ["snooze"]],
+  [
+    "one with queued work",
+    thread({ runtime: { status: "queued", activeRunId: null } }),
+    ["unread"],
+  ],
+  ["one with a message of a guest", thread({ pendingGuestMessageCount: 1 }), ["unread"]],
+  [
+    "one with work in the background",
+    thread({ pendingBackgroundTasks: [{ kind: "command", taskId: "t" }] }),
+    ["unread", "snooze"],
+  ],
   ["one that waits for an approval", thread({ hasPendingApprovals: true }), ["unread"]],
   [
     "one that asks",

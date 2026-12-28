@@ -46,8 +46,14 @@ export interface ThreadMenuTarget {
   readonly openThread?: (ref: ScopedThreadRef) => void;
   /** Where the skills go. Without it they come before Rename or Delete. */
   readonly skillsAt?: number;
-  /** Asks before a skill goes to several threads. */
-  readonly confirmSend?: (name: string, count: number) => Promise<boolean>;
+  /**
+   * For the threads of a whole group: lists every skill, asks before one goes out, and returns the
+   * threads that are still in the group then.
+   */
+  readonly confirmSend?: (
+    name: string,
+    threads: ReadonlyArray<EnvironmentThreadShell>,
+  ) => Promise<ReadonlyArray<EnvironmentThreadShell>>;
 }
 
 type SkillMenuItem = ForkContextMenuItem & { readonly run?: () => void };
@@ -73,7 +79,8 @@ function skillItems(
   if (first === undefined) return [];
   if (open.length === 0)
     return [{ id: "fork-skills", label, detail: m(first.block ?? ""), disabled: true }];
-  const many = threads.length > 1;
+  const isGroup = target.confirmSend !== undefined;
+  const many = isGroup || threads.length > 1;
   const skillItem = (name: string, title: string, sendTo: ThreadMenuTarget["threads"]) => ({
     id: `fork-skill:${name}`,
     label: many ? `${title} (${sendTo.length})` : title,
@@ -87,7 +94,9 @@ function skillItems(
     const having = pinned.filter((pin) => pin.name === name).map((pin) => pin.thread);
     return { ...skillItem(name, title, having), icon: "box" };
   });
+  if (many && !isGroup) return pins;
   if (many) {
+    let scans = 0;
     if (scanned === undefined) {
       // One folder for each agent of a machine: the skills of the user are in every folder.
       const agents = new Map(
@@ -99,6 +108,7 @@ function skillItems(
       const all: ServerProviderSkill[] = [];
       for (const state of agents.values()) {
         if (state.known?.fresh === true) continue;
+        scans += 1;
         void threadSkills.scan(state).then((providers) => {
           all.push(...(threadSkills.read(state.thread, undefined, providers)?.known?.skills ?? []));
           onScan(null, all);
@@ -110,14 +120,19 @@ function skillItems(
     const sendTo = open.map(({ thread }) => thread);
     const children = [...skills.values()].map((skill) => ({
       ...skillItem(skill.name, formatProviderSkillDisplayName(skill), sendTo),
+      label: formatProviderSkillDisplayName(skill),
       // A pinned one has its own item above, for the machines that pin it.
       id: `fork-skill:all:${skill.name}`,
     }));
     const loading = { id: "fork-skills-loading", label: m(msg("Loading skills…")), disabled: true };
-    if (children.length === 0 && scanned !== undefined) return pins;
+    if (children.length === 0 && scans === 0) return pins;
     return [
       ...pins,
-      { id: "fork-skills", label, children: children.length > 0 ? children : [loading] },
+      {
+        id: "fork-skills",
+        label: `${label} (${sendTo.length})`,
+        children: children.length > 0 ? children : [loading],
+      },
     ];
   }
   const { known, thread } = first;
@@ -150,8 +165,8 @@ function pinAction(environmentId: ScopedThreadRef["environmentId"], name: string
 }
 
 async function send(target: ThreadMenuTarget, name: string): Promise<void> {
-  const { threads, m, openThread, confirmSend } = target;
-  if (threads.length > 1 && (await confirmSend?.(name, threads.length)) === false) return;
+  const { m, openThread, confirmSend } = target;
+  const threads = confirmSend ? await confirmSend(name, target.threads) : target.threads;
   const results = await Promise.all(threads.map((thread) => threadSkills.send(thread, name)));
   const sent = results.filter((result) => result._tag === "Success").length;
   const failure = results.find((result) => result._tag === "Failure");

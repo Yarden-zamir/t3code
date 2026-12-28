@@ -12099,7 +12099,7 @@
   "1a5c6996b9961393": ["Tout archiver (", ["count"], ")…"],
   "c124c736fc6d90a2": "Tout archiver…",
   "77f5a9af371ed955": "Tout rouvrir…",
-  "9972d413842a31b8": ["Envoyer ", ["name"], " à ", ["count"], " fils ?"],
+  "70f5830ce25615ab": [["count", "plural", { "one": ["Envoyer ", ["name"], " à ", ["count"], " fil ?"], "other": ["Envoyer ", ["name"], " à ", ["count"], " fils ?"] }]],
   "dbe4cdaafa28f5c6": "Chaque fil lance une exécution, ou la met en file d’attente.",
   "f45ec21e734a04a3": "Chargement des fils plus anciens…",
   "317bec328d5b02e9": "Aucun fil ne peut le faire maintenant",

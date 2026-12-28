@@ -27,7 +27,7 @@ Right-click a name to edit, move or delete the tab. Drag a thread onto a name to
 
 ## Change many threads at once
 
-Right-click a group, such as **Nothing new** or **Snoozed**, or the name of a tab. You can mark all its threads read or unread, snooze, wake, settle or archive them, or send a skill to all of them. Archiving and sending a skill ask first.
+Right-click a group, such as **Nothing new** or **Snoozed**. You can mark its threads unread, snooze, wake, settle or archive them, or send a skill to all of them. The name of a tab has similar actions for its threads that are not snoozed or settled. Archiving and sending a skill ask first.
 
 ## Rules
 

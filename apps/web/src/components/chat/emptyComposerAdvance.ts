@@ -304,8 +304,10 @@ export function advanceFromEmptyComposer(
   const goesOn = intent === "next" || intent === "nextUnread";
   if (!goesOn) return false;
   const isOnList = readUpNext()?.routeKey === scopedThreadKey(threadRef);
-  // An older key listener can come before `takeNextKey` and submit the question that is open.
-  if (isOnList && isUntouchedQuestion(readQuestion(threadRef))) {
+  const isPassing =
+    isOnList && useUpNextStore.getState().passingDraft === scopedThreadKey(threadRef);
+  // An older key listener can come before `takeNextKey` and submit what is open.
+  if (isPassing || (isOnList && isUntouchedQuestion(readQuestion(threadRef)))) {
     goOn({ kind: "press" });
     return true;
   }

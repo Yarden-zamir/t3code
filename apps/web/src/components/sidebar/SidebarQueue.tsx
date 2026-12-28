@@ -14,6 +14,7 @@ import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { upNextThreadKey } from "@t3tools/client-runtime/fork/upNext";
 import { forkPartitionThreadList } from "@t3tools/client-runtime/state/fork-terminal-threads";
 import { THREAD_LIST_SETTLED_PAGE_COUNT } from "@t3tools/client-runtime/state/thread-list";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 import { T, useGT } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
@@ -31,7 +32,6 @@ import { useClientSettings } from "../../hooks/useSettings";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { cn } from "../../lib/utils";
 import { loadAllSettledThreads } from "../../state/allSettledThreads";
-import { useConnectedEnvironmentIds } from "../../state/environments";
 import type { SidebarThreadSummary } from "../../types";
 import { useNextKeyLabel } from "../../upNext/upNextParts";
 import {
@@ -69,7 +69,12 @@ interface QueueProps {
   readonly more: {
     readonly hiddenSettledCount: number;
     readonly showMoreSettled: () => void;
-    readonly olderSettledShelf: { readonly loading: boolean; readonly retry: () => void };
+    readonly olderSettledShelf: {
+      readonly loading: boolean;
+      readonly retry: () => void;
+      /** The machines that the filters of the sidebar show. */
+      readonly environments: ReadonlyMap<EnvironmentId, unknown>;
+    };
     readonly olderSettledFailed: boolean;
   };
 }
@@ -271,7 +276,6 @@ function Page(
   const { tabs, tabId, isOpen, snapshot, renderRow } = props;
   const gt = useGT();
   const order = useUpNextStore((state) => state.round.order);
-  const connectedIds = useConnectedEnvironmentIds();
   const folds = useFolds();
   const list = useRef<HTMLElement>(null);
   const skipGlide = useGlide(list);
@@ -292,22 +296,19 @@ function Page(
   });
 
   const openBulkMenu = useBulkThreadMenu();
-  const latest = useRef(tabs);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a menu reads the threads after it loaded more of them
+  const latest = useRef(page.folds);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a menu reads the threads again after it loaded more of them, and after its question
   useLayoutEffect(() => {
-    latest.current = tabs;
+    latest.current = page.folds;
   });
-  /** Every settled thread of this tab, also the ones that no part of the list loaded. */
   const loadAllSettled = async () => {
-    const load = await loadAllSettledThreads(connectedIds);
+    const load = await loadAllSettledThreads([...props.more.olderSettledShelf.environments.keys()]);
     // The threads reach this component with its next render.
     await new Promise((resolve) => setTimeout(resolve, 0));
-    if (!load.isComplete)
-      toastManager.add({ type: "error", title: gt`Could not load older threads. Retry` });
-    const threads = load.isComplete
-      ? latest.current.threadsOf(tabId).filter((thread) => thread.settledOverride === "settled")
-      : [];
-    return { threads, release: load.release };
+    if (load.isComplete) return load;
+    load.release();
+    toastManager.add({ type: "error", title: gt`Could not load older threads. Retry` });
+    return null;
   };
   const openFoldMenu = async (fold: PageFold, event: MouseEvent<HTMLElement>) => {
     event.preventDefault();
@@ -318,6 +319,7 @@ function Page(
     const isKey = event.clientX === 0 && event.clientY === 0;
     const picked = await openBulkMenu({
       threads: fold.threads,
+      readThreads: () => latest.current.find((item) => item.id === id)?.threads ?? [],
       actions: FOLD_ACTIONS[id],
       ...(id === "settled" && { loadAll: loadAllSettled }),
       after: [

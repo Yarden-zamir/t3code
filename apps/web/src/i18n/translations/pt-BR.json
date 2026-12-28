@@ -11998,7 +11998,7 @@
   "1a5c6996b9961393": ["Arquivar todas (", ["count"], ")…"],
   "c124c736fc6d90a2": "Arquivar todas…",
   "77f5a9af371ed955": "Reabrir todas…",
-  "9972d413842a31b8": ["Enviar ", ["name"], " para ", ["count"], " threads?"],
+  "70f5830ce25615ab": [["count", "plural", { "one": ["Enviar ", ["name"], " para ", ["count"], " thread?"], "other": ["Enviar ", ["name"], " para ", ["count"], " threads?"] }]],
   "dbe4cdaafa28f5c6": "Cada thread inicia uma execução ou a coloca na fila.",
   "f45ec21e734a04a3": "Carregando threads mais antigas…",
   "317bec328d5b02e9": "Nenhuma thread pode fazer isso agora",

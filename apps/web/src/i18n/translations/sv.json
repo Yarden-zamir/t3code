@@ -11780,7 +11780,7 @@
   "1a5c6996b9961393": ["Arkivera alla (", ["count"], ")…"],
   "c124c736fc6d90a2": "Arkivera alla…",
   "77f5a9af371ed955": "Markera alla som ej klara…",
-  "9972d413842a31b8": ["Skicka ", ["name"], " till ", ["count"], " trådar?"],
+  "70f5830ce25615ab": [["count", "plural", { "one": ["Skicka ", ["name"], " till ", ["count"], " tråd?"], "other": ["Skicka ", ["name"], " till ", ["count"], " trådar?"] }]],
   "dbe4cdaafa28f5c6": "Varje tråd startar en körning eller köar den.",
   "f45ec21e734a04a3": "Läser in äldre trådar…",
   "317bec328d5b02e9": "Ingen tråd kan göra detta nu",

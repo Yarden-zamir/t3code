@@ -12739,7 +12739,7 @@
   "1a5c6996b9961393": ["Archiwizuj wszystkie (", ["count"], ")…"],
   "c124c736fc6d90a2": "Archiwizuj wszystkie…",
   "77f5a9af371ed955": "Cofnij dokończenie wszystkich…",
-  "9972d413842a31b8": ["Wysłać ", ["name"], " do wątków: ", ["count"], "?"],
+  "70f5830ce25615ab": [["count", "plural", { "one": ["Wysłać ", ["name"], " do wątków: ", ["count"], "?"], "other": ["Wysłać ", ["name"], " do wątków: ", ["count"], "?"] }]],
   "dbe4cdaafa28f5c6": "Każdy wątek rozpocznie zadanie lub doda je do kolejki.",
   "f45ec21e734a04a3": "Wczytywanie starszych wątków…",
   "317bec328d5b02e9": "Żaden wątek nie może teraz tego zrobić",
