@@ -11264,7 +11264,7 @@
   "d298728f3865c65a": "Linhas da barra lateral",
   "05fb96542d2949f4": "A seguir e voltar",
   "146eb1d7002cbe34": ["Restaurar ", ["name"], " para o padrão"],
-  "8fe6176e1562cc9b": ["A barra lateral mostra primeiro as conversas que precisam de você e as demais em grupos abaixo. ", ["key"], " percorre a lista. No fim, a tecla para. Pressione de novo para abrir uma nova conversa."],
+  "8fe6176e1562cc9b": ["A barra lateral mostra primeiro as threads que precisam de você e as demais em grupos abaixo. ", ["key"], " percorre a lista. No fim, a tecla para. Pressione de novo para abrir uma nova thread."],
   "4e79cbbf3ee36eb4": "Restaurar A seguir para o padrão",
   "5e8ccbbb6dc6a0ec": "Abas em A seguir",
   "9d41abe063633aa8": "Termine primeiro a aba aberta, trate todas as abas como uma lista ou fique na aba até pressionar a tecla de novo.",

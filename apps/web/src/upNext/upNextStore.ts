@@ -142,7 +142,7 @@ export function moveInUpNext(key: string, over: string): void {
   setState({ round, snapshot: { ...snapshot, entries: belowCursor(round, snapshot.entries) } });
 }
 
-export function openUpNextEntry(key: string): void {
+function openUpNextEntry(key: string): void {
   const { snapshot } = getState();
   const thread = snapshot?.threads.get(key);
   if (!snapshot || !thread) return;
