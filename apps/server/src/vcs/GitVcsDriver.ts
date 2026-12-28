@@ -55,6 +55,7 @@ import {
 import { isMissingExecutable } from "@t3tools/source-control-core/server/discovery";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { quoteGitPatchPath, unquoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
+import { LookupReads } from "@t3tools/source-control-core/server/SourceControlProvider";
 import { parseGitfileTarget } from "../project/worktreeContainer.ts";
 import {
   makeGitVcsDriverCore,
@@ -93,10 +94,7 @@ export interface ExecuteGitInput {
   /** With appendTruncationMarker, ends Git at the cap instead of reading the rest; exits 0. */
   readonly stopAtOutputLimit?: boolean;
   readonly progress?: ExecuteGitProgress;
-  /**
-   * Writes .git/config, which every worktree shares and Git locks without waiting, or adds a
-   * worktree, whose half-written registration another `worktree add` can read and fail on.
-   */
+  /** Serialize config writes and worktree adds so Git never sees a partial registration. */
   readonly writesSharedConfig?: boolean;
   /** A push: the one command `RepositoryHooks` "approved-push" lets run the repository's hooks. */
   readonly pushes?: boolean;
@@ -1048,7 +1046,8 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
 
   const listRemotes: VcsDriver.VcsDriver["Service"]["listRemotes"] = Effect.fn("listRemotes")(
     function* (cwd) {
-      const result = yield* gitCommand(
+      const maxOutputBytes = 64 * 1024;
+      const readRemotesFromGit = gitCommand(
         vcsProcess,
         "GitVcsDriver.listRemotes",
         cwd,
@@ -1056,9 +1055,14 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
         {
           allowNonZeroExit: true,
           timeoutMs: 5_000,
-          maxOutputBytes: 64 * 1024,
+          maxOutputBytes,
         },
       );
+      const kept = (yield* LookupReads)?.get(cwd)?.remotes;
+      const result =
+        kept !== undefined && NodeBuffer.Buffer.byteLength(kept) <= maxOutputBytes
+          ? { exitCode: 0, stdout: kept, stderr: "" }
+          : yield* readRemotesFromGit;
 
       if (result.exitCode !== 0) {
         return yield* new VcsProcessExitError({

@@ -303,6 +303,9 @@ export function createFilesystemEnvironmentAtoms<R, E>(
     listFolders: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:workspace:list-folders",
       tag: WS_METHODS.workspaceListFolders,
+      // Only worktree choices need Git to verify HEAD in every tracked repository.
+      execute: ({ projectId, includeCommitStatus = false }) =>
+        request(WS_METHODS.workspaceListFolders, { projectId, includeCommitStatus }),
       staleTimeMs: 0,
     }),
     /** The task folder a thread's `worktreePath` belongs to, with each repository's worktree. */

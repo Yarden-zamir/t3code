@@ -37,7 +37,7 @@ export function useWorktreeRepositoryChoices(
     project !== null && tracksFolders
       ? filesystemEnvironment.listFolders({
           environmentId: project.environmentId,
-          input: { projectId: project.id },
+          input: { projectId: project.id, includeCommitStatus: true },
         })
       : null,
   );

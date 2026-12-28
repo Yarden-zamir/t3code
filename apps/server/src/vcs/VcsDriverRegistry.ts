@@ -13,6 +13,7 @@ import {
   type VcsRepositoryIdentity,
   VcsUnsupportedOperationError,
 } from "@t3tools/contracts/vcs";
+import { handleProbeErrors } from "../fork/repositoryDetection.ts";
 import * as GitVcsDriver from "./GitVcsDriver.ts";
 import * as VcsProjectConfig from "./VcsProjectConfig.ts";
 import * as VcsDriver from "./VcsDriver.ts";
@@ -39,6 +40,7 @@ export class VcsDriverRegistry extends Context.Service<
     readonly get: (kind: VcsDriverKind) => Effect.Effect<VcsDriver.VcsDriver["Service"], VcsError>;
     readonly detect: (
       input: VcsDriverResolveInput,
+      mode?: "strict",
     ) => Effect.Effect<VcsDriverHandle | null, VcsError>;
     readonly resolve: (input: VcsDriverResolveInput) => Effect.Effect<VcsDriverHandle, VcsError>;
   }
@@ -92,15 +94,7 @@ const make = Effect.gen(function* () {
     cwd: string,
   ) {
     // Status, review and source control show a repository Git cannot read as none at all.
-    // Checkpoints need the failure, so CheckpointStore asks the driver directly.
-    const repository = yield* driver.detectRepository(cwd).pipe(
-      Effect.catchTags({
-        VcsProcessExitError: (error) =>
-          error.operation === GitVcsDriver.WORK_TREE_PROBE_OPERATION
-            ? Effect.succeed(null)
-            : Effect.fail(error),
-      }),
-    );
+    const repository = yield* driver.detectRepository(cwd);
     if (!repository) {
       return null;
     }
@@ -206,14 +200,12 @@ const make = Effect.gen(function* () {
   );
 
   // Like an unreadable one, a work tree Git redirects elsewhere reads as none; resolve says why.
-  const detectOrNone: VcsDriverRegistry["Service"]["detect"] = (input) =>
-    detect(input).pipe(
-      Effect.catchTags({ VcsRepositoryDetectionError: () => Effect.succeed(null) }),
-    );
+  const detectOrNone: VcsDriverRegistry["Service"]["detect"] = (input, mode) =>
+    detect(input).pipe(handleProbeErrors(mode ?? "display"));
 
   const resolve: VcsDriverRegistry["Service"]["resolve"] = Effect.fn("VcsDriverRegistry.resolve")(
     function* (input) {
-      const detected = yield* detect(input);
+      const detected = yield* detect(input).pipe(handleProbeErrors("resolve"));
       if (detected) {
         return detected;
       }

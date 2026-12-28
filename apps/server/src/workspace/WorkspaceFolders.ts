@@ -794,6 +794,7 @@ const make = Effect.gen(function* () {
     function* (input) {
       const project = yield* readProject(input.projectId);
       const folders = yield* classifyAll(yield* foldersOf(project));
+      if (input.includeCommitStatus === false) return { folders };
       return {
         folders: yield* Effect.forEach(
           folders,

@@ -25,6 +25,8 @@ export type WorkspaceFolder = typeof WorkspaceFolder.Type;
 
 export const WorkspaceListFoldersInput = Schema.Struct({
   projectId: ProjectId,
+  /** Older clients rely on the commit check when choosing worktrees. Omit it only on request. */
+  includeCommitStatus: Schema.optional(Schema.Boolean),
 });
 export type WorkspaceListFoldersInput = typeof WorkspaceListFoldersInput.Type;
 

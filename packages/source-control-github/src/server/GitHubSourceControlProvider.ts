@@ -632,7 +632,7 @@ export const make = Effect.gen(function* () {
 
   const readRemotes = Effect.fnUntraced(function* (cwd: string) {
     const reads = yield* SourceControlProvider.LookupReads;
-    const kept = reads?.get(cwd) as Effect.Success<ReturnType<typeof readRemotesFromGit>>;
+    const kept = reads?.get(cwd);
     if (kept !== undefined) return kept;
     const read = yield* readRemotesFromGit(cwd);
     if (read.complete) reads?.set(cwd, read);
@@ -648,7 +648,14 @@ export const make = Effect.gen(function* () {
         remotes: remotes?.exitCode === 0 ? remotes.stdout : "",
         resolved: resolved?.exitCode === 0 ? resolved.stdout : "",
         // Git exits 1 when no key matches.
-        complete: remotes?.exitCode === 0 && resolved !== null && resolved.exitCode <= 1,
+        complete:
+          remotes?.exitCode === 0 &&
+          !remotes.stdoutTruncated &&
+          !remotes.stdoutInvalidUtf8 &&
+          resolved !== null &&
+          resolved.exitCode <= 1 &&
+          !resolved.stdoutTruncated &&
+          !resolved.stdoutInvalidUtf8,
       })),
     );
 

@@ -2216,7 +2216,6 @@ export default function ChatView(props: ChatViewProps) {
           providerSubagentModels,
           reportedModelSelection,
         );
-  // Fork: a draft in Terminal mode shows a shell, in the workspace that the draft picks.
   const forkTerminalModeAvailable = useTerminalModeAvailable(draftThread?.environmentId ?? null);
   // Only the toggle needs this: a Terminal draft keeps its shell while a reconnect reads no grants.
   const forkDraftTerminal =
@@ -2791,15 +2790,14 @@ export default function ChatView(props: ChatViewProps) {
         activeProjectSettings.settings.newWorktreesStartFromOrigin)
       : false;
   const worktreeRepositoryChoices = useWorktreeRepositoryChoices(activeProject, {
-    revalidateOnReturn: isLocalDraftThread || canOverrideServerThreadEnvMode,
+    canChooseWorktree: isLocalDraftThread || canOverrideServerThreadEnvMode,
   });
   const workspaceModesOffered = offersWorkspaceModes({
     isScratchProject: activeProjectIsScratch,
     isGitRepo,
     tracksGitRepositories: worktreeRepositoryChoices.tracksGitRepositories,
   });
-  // Fork: a terminal draft keeps its workspace controls after a worktree setup card appears,
-  // because its shell can still move until the draft becomes a thread.
+  // A terminal draft can still change workspace after the setup card appears.
   const showComposerContextStrip =
     !embedded &&
     shouldShowComposerContextStrip({
