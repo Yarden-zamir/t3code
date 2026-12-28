@@ -236,7 +236,7 @@ export function isNextKey(event: KeyboardEvent): boolean {
   };
   if (matchesNextKey(event, keybindings, context)) return true;
   if (!route || getState().passingDraft !== routeKey) return false;
-  // With text in the composer another key can be the one that goes on.
+  // With something in the composer another key can be the one that goes on.
   const prompt = useComposerDraftStore.getState().getComposerDraft(route)?.prompt ?? "";
-  return matchesNextKey(event, keybindings, { ...context, prompt });
+  return matchesNextKey(event, keybindings, { ...context, prompt, hasContent: true });
 }

@@ -67,9 +67,10 @@ type Skills = ReadonlyArray<ServerProviderSkill>;
  */
 function skillItems(
   target: ThreadMenuTarget,
-  onScan: (scanned: Scan, found?: Skills) => void,
+  onScan: (scanned: Scan, found?: Skills, isScanning?: boolean) => void,
   scanned?: Scan,
   found: Skills = [],
+  isScanning = false,
 ): SkillMenuItem[] {
   const { threads, m } = target;
   const label = m(msg({ context: "submenu, the agent skills of a thread" })`Skills`);
@@ -96,7 +97,7 @@ function skillItems(
   });
   if (many && !isGroup) return pins;
   if (many) {
-    let scans = 0;
+    let left = 0;
     if (scanned === undefined) {
       // One folder for each agent of a machine: the skills of the user are in every folder.
       const agents = new Map(
@@ -108,10 +109,11 @@ function skillItems(
       const all: ServerProviderSkill[] = [];
       for (const state of agents.values()) {
         if (state.known?.fresh === true) continue;
-        scans += 1;
+        left += 1;
         void threadSkills.scan(state).then((providers) => {
           all.push(...(threadSkills.read(state.thread, undefined, providers)?.known?.skills ?? []));
-          onScan(null, all);
+          left -= 1;
+          onScan(null, all, left > 0);
         });
       }
     }
@@ -125,7 +127,7 @@ function skillItems(
       id: `fork-skill:all:${skill.name}`,
     }));
     const loading = { id: "fork-skills-loading", label: m(msg("Loading skills…")), disabled: true };
-    if (children.length === 0 && scans === 0) return pins;
+    if (children.length === 0 && left === 0 && !isScanning) return pins;
     return [
       ...pins,
       {
@@ -208,16 +210,16 @@ export async function showThreadMenu<T extends string>(
   const at =
     target.skillsAt ?? items.findIndex((item) => item.id === "rename" || item.id === "delete");
   let skills: SkillMenuItem[] = [];
-  const build = (scanned?: Scan, found?: Skills): ReadonlyArray<ContextMenuItem> => {
-    skills = at < 0 ? [] : skillItems(target, onScan, scanned, found);
+  const build = (...scan: Partial<Parameters<typeof onScan>>): ReadonlyArray<ContextMenuItem> => {
+    skills = at < 0 ? [] : skillItems(target, onScan, ...scan);
     return [
       ...items.slice(0, at),
       ...skills.map((item, index) => ({ ...item, separatorBefore: at > 0 && index === 0 })),
       ...items.slice(at),
     ];
   };
-  const onScan = (scanned: Scan, found?: Skills) => {
-    const next = build(scanned, found);
+  const onScan = (scanned: Scan, found?: Skills, isScanning?: boolean) => {
+    const next = build(scanned, found, isScanning);
     replaceForkContextMenuItems(shown, next);
     shown = next;
   };

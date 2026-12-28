@@ -1,4 +1,7 @@
-import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
+import {
+  compileResolvedKeybindingsConfig,
+  DEFAULT_RESOLVED_KEYBINDINGS,
+} from "@t3tools/shared/keybindings";
 import { expect, it } from "vite-plus/test";
 
 import { matchesNextKey, nextKeyLabel } from "./nextKey";
@@ -16,6 +19,16 @@ it.each([
     expect(matchesNextKey(event, DEFAULT_RESOLVED_KEYBINDINGS, input)).toBe(true);
     expect(nextKeyLabel(DEFAULT_RESOLVED_KEYBINDINGS, input)).not.toBeNull();
   }
+});
+
+it("a key for a composer with content works with only a file in it", () => {
+  const bindings = compileResolvedKeybindingsConfig([
+    { key: "mod+shift+enter", command: "composer.sendAndNextThread", when: "!composerEmpty" },
+  ]);
+  const input = { ...context, isRunning: false, platform: "MacIntel" };
+  const event = { ...press, shiftKey: true, ctrlKey: false, metaKey: true };
+  expect(matchesNextKey(event, bindings, input)).toBe(false);
+  expect(matchesNextKey(event, bindings, { ...input, hasContent: true })).toBe(true);
 });
 
 it("Ctrl+Enter sends the queued message on Linux", () => {

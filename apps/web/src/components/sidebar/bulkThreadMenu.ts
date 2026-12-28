@@ -5,15 +5,20 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { openRequests } from "@t3tools/client-runtime/fork/openRequests";
-import { isThreadUnread, threadRuleRowStatus } from "@t3tools/client-runtime/fork/threadRules";
+import { isThreadUnread } from "@t3tools/client-runtime/fork/threadRules";
 import { upNextThreadKey } from "@t3tools/client-runtime/fork/upNext";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import {
   type AtomCommandResult,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { forkEffectiveSnoozed } from "@t3tools/client-runtime/state/fork-terminal-threads";
+import {
+  forkEffectiveSnoozed,
+  terminalThreadRowStatus,
+  terminalThreadStatusLabel,
+} from "@t3tools/client-runtime/state/fork-terminal-threads";
 import { canSnooze, hasQueuedTurnStart } from "@t3tools/client-runtime/state/thread-settled";
+import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { ContextMenuItem, ContextMenuSource } from "@t3tools/contracts/ipc";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -57,7 +62,13 @@ const PARALLEL = 6;
 
 /** The server ends or cancels the work of a thread that leaves the list, so it must have none. */
 const isIdle = (thread: SidebarThreadSummary, now: string) =>
-  ["ready", "failed", "limited"].includes(threadRuleRowStatus(thread)) &&
+  // As the row says it, so work on another machine and a refused permission count too.
+  ["ready", "failed", "limited"].includes(
+    terminalThreadRowStatus(
+      resolveThreadListRowStatus(thread),
+      terminalThreadStatusLabel(thread.terminal, thread.lastVisitedAt),
+    ),
+  ) &&
   !hasQueuedTurnStart(thread, { now }) &&
   (thread.pendingBackgroundTasks ?? []).length === 0 &&
   openRequests(thread, []).length === 0;
@@ -134,6 +145,7 @@ export function useBulkThreadMenu() {
   const run = async (
     action: BulkThreadAction,
     threads: Threads,
+    readThreads: () => Threads,
     act: Parameters<typeof runForAll>[1],
   ) => {
     const total = threads.length;
@@ -151,6 +163,7 @@ export function useBulkThreadMenu() {
       const current = readThreadShell(scopeThreadRef(thread.environmentId, thread.id));
       const isSame =
         current !== null &&
+        readThreads().some((member) => upNextThreadKey(member) === upNextThreadKey(current)) &&
         current.settledOverride === thread.settledOverride &&
         current.snoozedUntil === thread.snoozedUntil;
       return isSame && canTake(action, withVisit(current), now)
@@ -320,10 +333,12 @@ export function useBulkThreadMenu() {
           for (const thread of threads) actions.markThreadUnread(refOf(thread));
           return null;
         case "wake":
-          await run("wake", threads, (thread) => actions.unsnoozeThread(refOf(thread)));
+          await run("wake", threads, input.readThreads, (thread) =>
+            actions.unsnoozeThread(refOf(thread)),
+          );
           return null;
         case "wakeUnread":
-          await run("wakeUnread", threads, async (thread) => {
+          await run("wakeUnread", threads, input.readThreads, async (thread) => {
             const result = await actions.unsnoozeThread(refOf(thread));
             if (result._tag === "Success" && canBeUnread(thread))
               actions.markThreadUnread(refOf(thread));
@@ -337,21 +352,27 @@ export function useBulkThreadMenu() {
               : pickSnoozePreset(presets, choice, timestampFormat, threads[0]!.environmentId, m);
           if (!until) return null;
           leaveIfOpen(threads);
-          await run("snooze", threads, (thread) =>
+          await run("snooze", threads, input.readThreads, (thread) =>
             actions.snoozeThread(refOf(thread), until.snoozedUntil),
           );
           return null;
         }
         case "settle":
           leaveIfOpen(threads);
-          await run("settle", threads, (thread) => actions.settleThread(refOf(thread)));
+          await run("settle", threads, input.readThreads, (thread) =>
+            actions.settleThread(refOf(thread)),
+          );
           return null;
         case "unsettle":
-          await run("unsettle", threads, (thread) => actions.unsettleThread(refOf(thread)));
+          await run("unsettle", threads, input.readThreads, (thread) =>
+            actions.unsettleThread(refOf(thread)),
+          );
           return null;
         case "archive":
           leaveIfOpen(threads);
-          await run("archive", threads, (thread) => actions.archiveThread(refOf(thread)));
+          await run("archive", threads, input.readThreads, (thread) =>
+            actions.archiveThread(refOf(thread)),
+          );
           return null;
       }
     };

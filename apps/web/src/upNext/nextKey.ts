@@ -16,13 +16,15 @@ export interface NextKeyContext {
   readonly sendShortcut: ClientSettings["sendShortcut"];
   /** What the composer holds. A press with nothing to send is about an empty one. */
   readonly prompt: string;
+  /** The composer holds something, also without text: a file or an image. */
+  readonly hasContent?: boolean;
   /** A queued message waits, so its own key sends it. */
   readonly hasQueue: boolean;
   readonly platform?: string;
 }
 
 function resolve(keybindings: ResolvedKeybindingsConfig, input: NextKeyContext) {
-  const isEmpty = input.prompt.trim() === "";
+  const isEmpty = input.prompt.trim() === "" && input.hasContent !== true;
   // On Windows and Linux "Send now" has the same default key. With an empty queue it does nothing.
   const bindings = input.hasQueue
     ? keybindings

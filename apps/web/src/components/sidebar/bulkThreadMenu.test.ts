@@ -38,6 +38,7 @@ it.each<[string, SidebarThreadSummary, BulkThreadAction[]]>([
     thread({ pendingBackgroundTasks: [{ kind: "command", taskId: "t" }] }),
     ["unread", "snooze"],
   ],
+  ["one that works on another machine", thread({ remoteWorking: true }), ["unread", "snooze"]],
   ["one that waits for an approval", thread({ hasPendingApprovals: true }), ["unread"]],
   [
     "one that asks",
