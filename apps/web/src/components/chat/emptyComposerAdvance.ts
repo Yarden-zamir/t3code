@@ -226,6 +226,16 @@ export function observeQuestionHeader(event: KeyboardEvent | PointerEvent): void
 }
 
 /**
+ * An open question can have no text field, so opening its thread would leave the focus in the
+ * sidebar. The next key and the number keys of the answers need it on the question.
+ */
+export function focusQuestion(root: HTMLElement): void {
+  if (readUpNext() === null || window.matchMedia("(pointer: coarse)").matches) return;
+  if (root.contains(root.ownerDocument.activeElement)) return;
+  root.querySelector<HTMLElement>(QUESTION_HEADER)?.focus({ preventScroll: true });
+}
+
+/**
  * Whether the next key means "go on" where it was pressed: in the composer of the main chat, and
  * where opening a thread or a click on Approve leaves the focus. Every other place keeps the key: a
  * terminal, a menu, a dialog, a field, a button, a side chat.
@@ -235,7 +245,7 @@ export function takesNextKey(target: EventTarget | null, hasModifier: boolean): 
   if (target === document.body || target.closest('[data-testid="composer-editor"]')) return true;
   if (target.matches(QUESTION_HEADER)) return !choseQuestionHeader;
   // Plain Enter presses a button of Up next, which goes on by itself.
-  if (hasModifier && target.closest("[data-up-next], [data-up-next-line]") !== null) return true;
+  if (hasModifier && target.closest("[data-up-next-line]") !== null) return true;
   // A click into the chat focuses the box around the timeline and the composer.
   return target.querySelector("[data-slot=composer-shell]") !== null;
 }

@@ -218,6 +218,7 @@ function ActiveUpNextController() {
       }),
     threads,
     isListed: (key: string) => inPlay.has(key),
+    rules: JSON.stringify(rules),
     tabNames: tabs?.names ?? NO_NAMES,
     workingCount: listed.filter(
       (thread) => isOnline(thread) && threadRuleRowStatus(thread) === "working",

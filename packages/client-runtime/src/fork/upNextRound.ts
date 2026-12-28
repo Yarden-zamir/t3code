@@ -9,14 +9,13 @@ export interface UpNextRound {
   readonly order: ReadonlyArray<string>;
   /** The last thread of the list that was open. */
   readonly cursor: string | null;
+  /** The rules that made the order. Other rules make another one. */
+  readonly rules: string;
 }
 
-export const NEW_ROUND: UpNextRound = { order: [], cursor: null };
+export const NEW_ROUND: UpNextRound = { order: [], cursor: null, rules: "" };
 
-/**
- * Takes in what waits now. A new thread goes below the one that the rules put before it, and the
- * open thread joins at the top when it asks something.
- */
+/** Takes in what waits now, and the open thread. */
 export function followRound(
   round: UpNextRound,
   now: {
@@ -24,22 +23,33 @@ export function followRound(
     readonly open: Pick<UpNextEntry, "key" | "waitsFor"> | null;
     /** False once a thread is settled, snoozed, archived or gone: it leaves its place. */
     readonly isListed: (key: string) => boolean;
+    readonly rules: string;
   },
 ): UpNextRound {
+  const { open, rules } = now;
   const waiting = now.entries.map(({ key }) => key);
   const isWaiting = new Set(waiting);
-  const order = round.order.filter((key) => isWaiting.has(key) || now.isListed(key));
+  const before = round.rules === rules ? round.order : [];
+  const placed = before.filter((key) => isWaiting.has(key) || now.isListed(key));
+  let order = placed.length === 0 ? [...waiting] : placed;
+  // A new thread goes below the one that the rules put before it.
   const isPlaced = new Set(order);
   waiting.forEach((key, index) => {
     if (isPlaced.has(key)) return;
     order.splice(index === 0 ? 0 : order.indexOf(waiting[index - 1]!) + 1, 0, key);
   });
-  const { open } = now;
-  if (open !== null && open.waitsFor !== null && !order.includes(open.key)) order.unshift(open.key);
-  if (open !== null && order.includes(open.key)) return { order, cursor: open.key };
+  if (open !== null && order.includes(open.key)) {
+    // Going back up starts a new round, without the threads that no longer wait.
+    if (order.indexOf(open.key) < order.indexOf(round.cursor ?? ""))
+      order = order.filter((key) => key === open.key || isWaiting.has(key));
+    return { order, cursor: open.key, rules };
+  }
+  // The list leaves the open thread out, so one that asks something joins here.
+  if (open !== null && open.waitsFor !== null && now.isListed(open.key))
+    return { order: [open.key, ...order], cursor: open.key, rules };
   // A thread that was settled leaves the cursor above its place, so the next one stays below it.
-  const above = round.order.slice(0, round.order.indexOf(round.cursor ?? "") + 1);
-  return { order, cursor: above.findLast((key) => order.includes(key)) ?? null };
+  const above = before.slice(0, before.indexOf(round.cursor ?? "") + 1);
+  return { order, cursor: above.findLast((key) => order.includes(key)) ?? null, rules };
 }
 
 /** What waits, from below the cursor to the end, then from the top. */
@@ -50,17 +60,6 @@ export function belowCursor<T extends UpNextThread>(
   const at = cursor === null ? -1 : order.indexOf(cursor);
   const byKey = new Map(entries.map((entry) => [entry.key, entry]));
   return [...order.slice(at + 1), ...order.slice(0, at + 1)].flatMap((key) => byKey.get(key) ?? []);
-}
-
-/** Going back up starts a new round, without the threads that no longer wait. */
-export function goInRound(
-  round: UpNextRound,
-  to: string,
-  isWaiting: (key: string) => boolean,
-): UpNextRound {
-  const { order, cursor } = round;
-  if (cursor === null || order.indexOf(to) > order.indexOf(cursor)) return round;
-  return { order: order.filter((key) => key === to || isWaiting(key)), cursor };
 }
 
 /** Puts a thread where another one is, by hand. */

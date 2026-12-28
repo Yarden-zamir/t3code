@@ -131,7 +131,7 @@ export function UpNextRulesEditor() {
           <T>Leave out</T>
         </span>
         <p className="text-muted-foreground">
-          <T>Threads that match all of these are in no row. What you put on top stays.</T>
+          <T>Threads that match all of these are in no row.</T>
         </p>
         <ThreadRuleSet
           rules={rules.leaveOut}

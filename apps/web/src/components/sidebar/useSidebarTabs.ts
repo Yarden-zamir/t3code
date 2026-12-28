@@ -185,7 +185,10 @@ export function useSidebarTabs(input: {
   const { value: savedSettings, canEdit, edit } = useSharedPrimarySetting("sidebarTabs");
   // Until the primary config arrives, the tabs read as empty, and every thread is in no tab.
   const ready = useAtomValue(primaryServerConfigAtom) !== null;
-  const singleThreadOpens = useClientSettings((s) => s.sidebarTabSingleThreadOpens);
+  // Up next has a page for each tab, so a tab never stands for its one thread there.
+  const singleThreadOpens = useClientSettings(
+    (s) => s.sidebarTabSingleThreadOpens && !s.upNextEnabled,
+  );
   const settings = enabled ? savedSettings : EMPTY_SETTINGS;
   const storedTabId = useSidebarTabStore((s) => s.tabId);
   const selectedForThreadKey = useSidebarTabStore((s) => s.selectedForThreadKey);

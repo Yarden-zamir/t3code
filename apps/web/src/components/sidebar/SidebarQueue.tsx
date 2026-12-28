@@ -13,9 +13,11 @@ import {
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { upNextThreadKey } from "@t3tools/client-runtime/fork/upNext";
 import { forkPartitionThreadList } from "@t3tools/client-runtime/state/fork-terminal-threads";
+import { THREAD_LIST_SETTLED_PAGE_COUNT } from "@t3tools/client-runtime/state/thread-list";
 import * as Schema from "effect/Schema";
 import { T, useGT } from "gt-react";
-import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
+import { ChevronDownIcon } from "lucide-react";
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 
 import { useClientSettings } from "../../hooks/useSettings";
@@ -34,9 +36,10 @@ import type { SidebarSection } from "../Sidebar.logic";
 import { Button } from "../ui/button";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { sidebarPager } from "./swipePager";
+import { useSidebarOutlines } from "./SidebarThreadGroup";
 import type { SidebarTabsState } from "./useSidebarTabs";
 
-/** A page beside the open one shows this many rows of a fold: enough for the slide. */
+/** A page beside the open one has this many rows: enough for the slide. */
 const PREVIEW_COUNT = 12;
 const AUTO_SCROLL = { threshold: { x: 0, y: 0.1 } };
 
@@ -52,21 +55,122 @@ interface QueueProps {
     readonly rows: ReadonlyArray<SidebarThreadSummary>;
     readonly count: number;
   };
-  readonly more: { readonly hiddenSettledCount: number; readonly showMoreSettled: () => void };
+  readonly more: {
+    readonly hiddenSettledCount: number;
+    readonly showMoreSettled: () => void;
+    readonly olderSettledShelf: { readonly loading: boolean; readonly retry: () => void };
+    readonly olderSettledFailed: boolean;
+  };
 }
 
 /** Whether the queue is the list of the sidebar, also while it still loads. */
 export const useQueueShown = () => useClientSettings((settings) => settings.upNextEnabled);
 
-/** The rows of the sidebar in the order of the queue, for the keys that go through them. */
-export function useQueueOrder(threadKeys: ReadonlyArray<string>): ReadonlyArray<string> {
-  const isShown = useQueueShown();
+type FoldId = "quiet" | "working" | "waiting" | "snoozed" | "settled";
+
+interface PageFold {
+  readonly id: FoldId;
+  readonly section: SidebarSection;
+  readonly count: number;
+  readonly isExpanded: boolean;
+  /** The rows that show. A closed fold still shows the open thread, like the shelves do. */
+  readonly rows: ReadonlyArray<SidebarThreadSummary>;
+}
+
+const useFold = (id: FoldId) =>
+  useLocalStorage(`t3code:sidebar:${id}-expanded`, id === "quiet", Schema.Boolean);
+
+/** The shelves of the sidebar, open or closed as they are there. "Quiet" is only in the queue. */
+function useFolds() {
+  return {
+    quiet: useFold("quiet"),
+    working: useFold("working"),
+    waiting: useFold("waiting"),
+    snoozed: useFold("snoozed"),
+    settled: useFold("settled"),
+  } satisfies Record<FoldId, unknown>;
+}
+
+/** What a page shows. The keys and the selection read the same list as the page. */
+function pageThreads(input: {
+  readonly threads: ReadonlyArray<SidebarThreadSummary>;
+  readonly order: ReadonlyArray<string>;
+  readonly now: string;
+  readonly openKey: string | null;
+  readonly folds: ReturnType<typeof useFolds>;
+  /** The settled threads that the sidebar loaded for the open tab. Null on the other pages. */
+  readonly settled: QueueProps["settled"] | null;
+}): { queue: ReadonlyArray<SidebarThreadSummary>; folds: ReadonlyArray<PageFold> } {
+  const { order, openKey, settled } = input;
+  const byKey = new Map(input.threads.map((thread) => [upNextThreadKey(thread), thread]));
+  const queued = new Set(order);
+  const parts = forkPartitionThreadList({
+    threads: input.threads.filter((thread) => !queued.has(upNextThreadKey(thread))),
+    now: input.now,
+    workingShelfEnabled: true,
+  });
+  let room = settled === null ? PREVIEW_COUNT : Number.POSITIVE_INFINITY;
+  const take = (threads: ReadonlyArray<SidebarThreadSummary>) => {
+    const taken = threads.slice(0, room);
+    room -= taken.length;
+    return taken;
+  };
+  const queue = take(order.flatMap((key) => byKey.get(key) ?? []));
+  const fold = (
+    id: FoldId,
+    section: SidebarSection,
+    threads: ReadonlyArray<SidebarThreadSummary>,
+  ): PageFold => {
+    const isExpanded = input.folds[id][0];
+    const rows = isExpanded
+      ? threads
+      : threads.filter((thread) => upNextThreadKey(thread) === openKey);
+    return { id, section, count: threads.length, isExpanded, rows: take(rows) };
+  };
+  return {
+    queue,
+    folds: [
+      fold("quiet", "active", [...parts.pinnedThreads, ...parts.activeThreads]),
+      fold("working", "working", parts.workingThreads),
+      fold("waiting", "waiting", parts.waitingThreads),
+      fold("snoozed", "snoozed", parts.snoozedThreads),
+      settled === null
+        ? fold("settled", "settled", parts.settledThreads)
+        : { ...fold("settled", "settled", []), count: settled.count, rows: settled.rows },
+    ],
+  };
+}
+
+/** The threads of the list from top to bottom: the ones of the open page while the queue shows. */
+export function useQueueThreads(
+  tabs: SidebarTabsState,
+  listed: ReadonlyArray<SidebarThreadSummary>,
+  settledRows: ReadonlyArray<SidebarThreadSummary>,
+): ReadonlyArray<SidebarThreadSummary> {
+  const snapshot = useUpNextStore((state) => state.snapshot);
   const order = useUpNextStore((state) => state.round.order);
-  if (!isShown) return threadKeys;
-  const listed = new Set(threadKeys);
-  const queue = order.filter((key) => listed.has(key));
-  const queued = new Set(queue);
-  return [...queue, ...threadKeys.filter((key) => !queued.has(key))];
+  const folds = useFolds();
+  // The results of a search are the list then.
+  if (snapshot === null || tabs.selectedTabId === null) return listed;
+  const page = pageThreads({
+    threads: tabs.threadsOf(tabs.tabId),
+    order,
+    now: snapshot.now,
+    openKey: snapshot.open?.key ?? null,
+    folds,
+    settled: { rows: settledRows, count: settledRows.length },
+  });
+  return [...page.queue, ...page.folds.flatMap((fold) => fold.rows)];
+}
+
+const NO_OUTLINES: ReturnType<typeof useSidebarOutlines>["outlines"] = new Map();
+
+/** The queue lists the threads of a group one by one, also when the group is closed. */
+export function useOutlines(input: Parameters<typeof useSidebarOutlines>[0]) {
+  const result = useSidebarOutlines(input);
+  return useQueueShown()
+    ? { ...result, outlines: NO_OUTLINES, orderedThreadKeys: input.threadKeys }
+    : result;
 }
 
 function NextKey() {
@@ -118,36 +222,6 @@ function useGlide(list: RefObject<HTMLElement | null>) {
   };
 }
 
-/** The shelves of the sidebar, open or closed as they are there. "Quiet" is only in the queue. */
-function Fold(props: {
-  readonly id: "quiet" | "working" | "waiting" | "snoozed" | "settled";
-  readonly label: string;
-  readonly count: number;
-  readonly children: () => ReactNode;
-}) {
-  const [expanded, setExpanded] = useLocalStorage(
-    `t3code:sidebar:${props.id}-expanded`,
-    props.id === "quiet",
-    Schema.Boolean,
-  );
-  if (props.count === 0) return null;
-  return (
-    <div role="presentation">
-      <div data-queue-item={`fold:${props.id}`} data-queue-fold={props.id} className="mx-0.5 mt-1">
-        <CollapsibleSectionHeader
-          data-sidebar-row={`shelf:${props.id}`}
-          expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
-          accessory={<span className="font-normal tabular-nums">{props.count}</span>}
-        >
-          {props.label}
-        </CollapsibleSectionHeader>
-      </div>
-      {expanded ? props.children() : null}
-    </div>
-  );
-}
-
 function Page(
   props: QueueProps & {
     readonly snapshot: UpNextSnapshot;
@@ -156,32 +230,45 @@ function Page(
     readonly isOpen: boolean;
   },
 ) {
-  const { tabs, tabId, isOpen, snapshot, renderRow, settled } = props;
+  const { tabs, tabId, isOpen, snapshot, renderRow } = props;
   const gt = useGT();
   const order = useUpNextStore((state) => state.round.order);
+  const folds = useFolds();
   const list = useRef<HTMLElement>(null);
   const skipGlide = useGlide(list);
+  const threads = tabs.threadsOf(tabId);
+  const openKey = snapshot.open?.key ?? null;
+  const settled = isOpen ? props.settled : null;
+  const page = pageThreads({ threads, order, now: snapshot.now, openKey, folds, settled });
 
-  const threads = new Map(tabs.threadsOf(tabId).map((thread) => [upNextThreadKey(thread), thread]));
-  const queue = order.flatMap((key) => threads.get(key) ?? []);
-  const queued = new Set(order);
-  const { pinnedThreads, activeThreads, workingThreads, waitingThreads, ...rest } =
-    forkPartitionThreadList({
-      threads: [...threads].flatMap(([key, thread]) => (queued.has(key) ? [] : thread)),
-      now: snapshot.now,
-      workingShelfEnabled: true,
-    });
+  // The list stands still. It scrolls once for each thread that opens out of sight.
+  const shownKey = useRef<string | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the row of a newly opened thread into view
+  useEffect(() => {
+    if (!isOpen || openKey === null || shownKey.current === openKey) return;
+    const row = list.current?.querySelector(`[data-queue-item="${CSS.escape(openKey)}"]`);
+    if (!row) return;
+    shownKey.current = openKey;
+    row.scrollIntoView({ block: "nearest" });
+  });
+
   const waiting = new Set(snapshot.entries.map((entry) => entry.key));
-  // Each page marks its own next thread, so the mark slides in with the page.
-  const nextKey = snapshot.entries.find((entry) => threads.has(entry.key))?.key;
+  const here = new Set(threads.map(upNextThreadKey));
   const next = upNextThread(snapshot);
+  // Opening a tab makes its first thread the next one, so the mark slides in with the page. With
+  // all tabs in one list there is only one next thread, whatever tab is open.
+  const nextKey =
+    snapshot.tabs === "all"
+      ? next?.key
+      : snapshot.entries.find((entry) => here.has(entry.key))?.key;
   const nextTab = next === null ? undefined : snapshot.tabNames.get(next.tabId);
+  const isNextElsewhere = next !== null && !here.has(next.key);
 
   const card = (thread: SidebarThreadSummary) => {
     const key = upNextThreadKey(thread);
     const isNext = key === nextKey;
     // It waited in this round. It keeps its place until the round ends.
-    const isDone = !waiting.has(key) && key !== snapshot.open?.key;
+    const isDone = !waiting.has(key) && key !== openKey;
     return (
       <div
         key={key}
@@ -201,17 +288,13 @@ function Page(
       </div>
     );
   };
-  const rows = (threads: ReadonlyArray<SidebarThreadSummary>, section: SidebarSection) =>
-    (isOpen ? threads : threads.slice(0, PREVIEW_COUNT)).map((thread) => (
-      <div
-        key={upNextThreadKey(thread)}
-        role="presentation"
-        data-queue-item={upNextThreadKey(thread)}
-      >
-        {renderRow(thread, section)}
-      </div>
-    ));
-  const quiet = [...pinnedThreads, ...activeThreads];
+  const labels: Record<FoldId, string> = {
+    quiet: gt`Nothing new`,
+    working: gt({ context: "sidebar section" })`Working`,
+    waiting: gt({ context: "sidebar section" })`Waiting`,
+    snoozed: gt({ context: "sidebar section" })`Snoozed`,
+    settled: gt({ context: "sidebar section" })`Settled`,
+  };
   return (
     <section
       ref={list}
@@ -229,67 +312,88 @@ function Page(
           moveInUpNext(String(active.id), String(over.id));
         }}
       >
-        <SortableContext items={queue.map(upNextThreadKey)} strategy={verticalListSortingStrategy}>
+        <SortableContext
+          items={page.queue.map(upNextThreadKey)}
+          strategy={verticalListSortingStrategy}
+        >
           {isOpen ? props.drafts : null}
-          {queue.map(card)}
-          {queue.length === 0 ? (
-            <div className="px-2.5 py-3">
-              <div className="text-base font-bold">
-                <T>Nothing waits here</T>
-              </div>
-              <div className="text-sm text-muted-foreground">
-                {next === null
+          {page.queue.map(card)}
+          {page.queue.length === 0 ? (
+            <div className="px-2.5 pt-3 text-base font-bold">
+              <T>Nothing waits here</T>
+            </div>
+          ) : null}
+          {next === null || isNextElsewhere ? (
+            <div className="px-2.5 pb-3 text-sm text-muted-foreground">
+              {next === null
+                ? page.queue.length === 0
                   ? gt`All caught up.`
-                  : nextTab === undefined
-                    ? null
-                    : gt`Next goes to ${{ tab: nextTab }}.`}
-              </div>
+                  : null
+                : nextTab === undefined
+                  ? null
+                  : gt`Next goes to ${{ tab: nextTab }}.`}
             </div>
           ) : null}
           {isOpen ? <OfflineNote snapshot={snapshot} /> : null}
-          <Fold id="quiet" label={gt`Nothing new`} count={quiet.length}>
-            {() => rows(quiet, "active")}
-          </Fold>
-          <Fold
-            id="working"
-            label={gt({ context: "sidebar section" })`Working`}
-            count={workingThreads.length}
-          >
-            {() => rows(workingThreads, "working")}
-          </Fold>
-          <Fold
-            id="waiting"
-            label={gt({ context: "sidebar section" })`Waiting`}
-            count={waitingThreads.length}
-          >
-            {() => rows(waitingThreads, "waiting")}
-          </Fold>
-          <Fold
-            id="snoozed"
-            label={gt({ context: "sidebar section" })`Snoozed`}
-            count={rest.snoozedThreads.length}
-          >
-            {() => rows(rest.snoozedThreads, "snoozed")}
-          </Fold>
-          <Fold
-            id="settled"
-            label={gt({ context: "sidebar section" })`Settled`}
-            count={isOpen ? settled.count : rest.settledThreads.length}
-          >
-            {() => (
-              <>
-                {rows(isOpen ? settled.rows : rest.settledThreads, "settled")}
-                {isOpen && props.more.hiddenSettledCount > 0 ? (
-                  <Button size="xs" variant="ghost-muted" onClick={props.more.showMoreSettled}>
-                    <T>Show more</T>
-                  </Button>
-                ) : null}
-              </>
-            )}
-          </Fold>
+          {page.folds.map(({ id, section, count, isExpanded, rows }) =>
+            count === 0 ? null : (
+              <div key={id} role="presentation">
+                <div data-queue-item={`fold:${id}`} data-queue-fold={id} className="mx-0.5 mt-1">
+                  <CollapsibleSectionHeader
+                    data-sidebar-row={`shelf:${id}`}
+                    expanded={isExpanded}
+                    onClick={() => folds[id][1](!isExpanded)}
+                    accessory={<span className="font-normal tabular-nums">{count}</span>}
+                  >
+                    {labels[id]}
+                  </CollapsibleSectionHeader>
+                </div>
+                {rows.map((thread) => (
+                  <div
+                    key={upNextThreadKey(thread)}
+                    role="presentation"
+                    data-queue-item={upNextThreadKey(thread)}
+                  >
+                    {renderRow(thread, section)}
+                  </div>
+                ))}
+                {id === "settled" && isOpen && isExpanded ? <MoreSettled {...props.more} /> : null}
+              </div>
+            ),
+          )}
         </SortableContext>
       </DndContext>
     </section>
+  );
+}
+
+/** Shows and loads more settled threads, like the shelf of the sidebar. */
+function MoreSettled(props: QueueProps["more"]) {
+  const gt = useGT();
+  const { hiddenSettledCount, olderSettledShelf: shelf, olderSettledFailed: isFailed } = props;
+  const count = Math.min(hiddenSettledCount, THREAD_LIST_SETTLED_PAGE_COUNT);
+  if (count === 0) return null;
+  return (
+    <Button
+      size="xs"
+      variant="ghost-muted"
+      data-sidebar-row="settled:more"
+      data-sidebar-parent="shelf:settled"
+      aria-disabled={shelf.loading}
+      onClick={() => {
+        if (shelf.loading) return;
+        shelf.retry();
+        // A failed page was already counted when it was first asked for.
+        if (!isFailed) props.showMoreSettled();
+      }}
+    >
+      <ChevronDownIcon />
+      {shelf.loading
+        ? gt`Loading`
+        : isFailed
+          ? gt`Could not load older threads. Retry`
+          : gt`Show ${{ count }} more`}
+    </Button>
   );
 }
 

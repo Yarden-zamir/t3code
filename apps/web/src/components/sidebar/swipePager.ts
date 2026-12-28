@@ -61,7 +61,8 @@ export function createSwipePager() {
   const looks = (at: number) => {
     const low = tabs[Math.max(0, Math.min(tabs.length - 1, Math.floor(at)))];
     const high = tabs[Math.max(0, Math.min(tabs.length - 1, Math.ceil(at)))];
-    const trackAt = `translate3d(${-at * width()}px,0,0)`;
+    // In percent, so the pages follow a sidebar that changes its width.
+    const trackAt = `translate3d(${-at * 100}%,0,0)`;
     if (!low || !high) return { track: trackAt, strip: "none", marker: "none" };
     const f = at - Math.floor(at);
     const x = low.x + (high.x - low.x) * f;
@@ -294,6 +295,11 @@ export function createSwipePager() {
     listen,
     /** Slides to the page and opens its tab. */
     go: (to: number) => go(to, { tell: true }),
+    /** Slides to the page of a name, unless the name is gone by now. */
+    goToName: (name: Element) => {
+      const to = [...(strip?.querySelectorAll('[role="tab"]') ?? [])].indexOf(name);
+      if (to !== -1) go(to, { tell: true });
+    },
     /** Opens the tab of the page that shows, when the slide is not over yet. */
     flush,
     index: () => index,
@@ -317,7 +323,8 @@ export function createSwipePager() {
       pages = next;
       if (element === null) {
         isPending = false;
-        clearTimeout(select);
+        axis = null;
+        for (const timer of [select, back, calm]) clearTimeout(timer);
         return;
       }
       if (isFirst) go(next.index, { tell: false, isInstant: true });

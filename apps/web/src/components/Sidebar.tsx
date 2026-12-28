@@ -270,12 +270,7 @@ import {
   ungrouped,
   useSetThreadGroups,
 } from "./ThreadGroupDialog";
-import {
-  outlineGroupId,
-  outlineSection,
-  SidebarThreadGroup,
-  useSidebarOutlines,
-} from "./sidebar/SidebarThreadGroup";
+import { outlineGroupId, outlineSection, SidebarThreadGroup } from "./sidebar/SidebarThreadGroup";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
@@ -727,7 +722,7 @@ function useSidebarThreads(input: {
             canShowLess: showAll && hidden.length > 0,
           };
         });
-  const orderedThreads = [
+  const listed = [
     ...pinnedThreads,
     ...(projectFolders === null
       ? activeThreads
@@ -737,6 +732,7 @@ function useSidebarThreads(input: {
     ...visibleSnoozedThreads,
     ...renderedSettledThreads,
   ];
+  const orderedThreads = ForkSidebar.useQueueThreads(sidebarTabs, listed, renderedSettledThreads);
   const sectionByThreadKey = new Map<string, SidebarSection>();
   for (const [list, section] of [
     [pinnedThreads, "pinned"],
@@ -1485,23 +1481,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     toggleProjectGroupPin,
   } = useProjectPin();
   // Fork: hover card rows set a filter to the thread's value. Stable, so rows do not re-render.
-  const threadProjectGroupFor = (
-    thread: Pick<SidebarThreadSummary, "environmentId" | "projectId">,
-  ) =>
-    projectGroups.find((project) =>
-      project.memberProjectRefs.some(
-        (projectRef) =>
-          projectRef.environmentId === thread.environmentId &&
-          projectRef.projectId === thread.projectId,
-      ),
-    ) ?? null;
   const canShowOnlyThreadProject = useStableCallback(
-    (thread: SidebarThreadSummary) => threadProjectGroupFor(thread)?.archived === false,
+    (thread: SidebarThreadSummary) =>
+      ForkSidebar.projectGroupOf(projectGroups, thread)?.archived === false,
   );
   const showOnlyThreadValue = useStableCallback(
     (thread: SidebarThreadSummary, field: SidebarFilterShortcutField) => {
       if (field === "project") {
-        const group = threadProjectGroupFor(thread);
+        const group = ForkSidebar.projectGroupOf(projectGroups, thread);
         if (group !== null) setProjectScopeKeys([group.projectKey]);
         return;
       }
@@ -1661,7 +1648,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
 
   const setThreadGroups = useSetThreadGroups();
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
-    useSidebarOutlines({
+    ForkSidebar.useOutlines({
       sections: [
         ["pinned", pinnedThreads],
         ["active", projectFolders === null ? activeThreads : []],
@@ -1671,7 +1658,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ["settled", settledShelfExpanded ? renderedSettledThreads : []],
       ],
       routeKey: routeRowThreadKey,
-      threadKeys: ForkSidebar.useQueueOrder(allOrderedThreadKeys),
+      threadKeys: allOrderedThreadKeys,
       settledThreads,
       loadedThreads: threads,
     });
@@ -4167,7 +4154,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             )
           ) : null}
           {/* A scope can hide every active thread; say so even when its project still has settled ones. */}
-          {showEmptyState ? (
+          {showEmptyState && (!isQueue || projects.length === 0) ? (
             <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
               {projects.length === 0 ? (
                 <>
@@ -4251,7 +4238,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   role="presentation"
                   className={cn(
                     "relative flex flex-col gap-px",
-                    sidebarListItems.length > 0 && "flex-1",
+                    (isQueue || sidebarListItems.length > 0) && "flex-1",
                     actionSweep !== null && "**:pointer-events-none",
                     // Projected rows (two boundary labels, two hints) extend the scroll range; a range that
                     // shrinks as the target changes clamps scrollTop and flips the target under a still pointer.
@@ -4282,7 +4269,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         scopeThreadRef(thread.environmentId, thread.id),
                       );
                       const isCard = sidebarSectionHasCards(section);
-                      const outline = isQueue ? undefined : outlines.get(threadKey);
+                      const outline = outlines.get(threadKey);
                       const rowVariant = outline
                         ? "outline"
                         : folderRow
@@ -4426,16 +4413,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     ];
                     const onDragStart = (key: string) => void (contextDragKeyRef.current = key);
                     const settled = { rows: renderedSettledThreads, count: settledCount };
-                    const more = { hiddenSettledCount, showMoreSettled };
+                    const older = { olderSettledShelf, olderSettledFailed };
+                    const more = { hiddenSettledCount, showMoreSettled, ...older };
                     const queue = { tabs: sidebarTabs, renderRow: renderThreadRow, drafts: items };
-                    const queueProps = {
-                      ...queue,
-                      sensors: dndSensors,
-                      onDragStart,
-                      settled,
-                      more,
-                    };
-                    if (isQueue) return <ForkSidebar.SidebarQueue {...queueProps} />;
+                    const drag = { sensors: dndSensors, onDragStart, settled, more };
+                    if (isQueue) return <ForkSidebar.SidebarQueue {...queue} {...drag} />;
                     for (const item of sidebarListItems) {
                       if (item.kind === "group") {
                         const outline = groupOutlines.get(item.key);

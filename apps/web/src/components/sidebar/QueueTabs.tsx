@@ -13,6 +13,7 @@ import { type MouseEvent, type ReactNode, useLayoutEffect, useRef, useState } fr
 
 import { showContextMenuFallback } from "../../contextMenuFallback";
 import { requestForkContextMenu } from "../../forkContextMenu";
+import { observeResize } from "../../lib/observeResize";
 import { cn } from "../../lib/utils";
 import { UpNextRulesEditor } from "../../upNext/UpNextRulesEditor";
 import { useUpNextStore } from "../../upNext/upNextStore";
@@ -39,6 +40,8 @@ function TabName(props: {
   readonly isDropTarget: boolean;
   readonly canMove: boolean;
   readonly waitingCount: number;
+  /** Opens the tab while a search hides the pages. Null while they show. */
+  readonly onSelect: (() => void) | null;
   readonly onMenu: (anchor: HTMLElement, at?: { readonly x: number; readonly y: number }) => void;
 }) {
   const { tab, index, waitingCount } = props;
@@ -72,13 +75,16 @@ function TabName(props: {
         // A name that slides under a resting pointer is not pointed at.
         const moves = event.movementX !== 0 || event.movementY !== 0;
         if (!moves || event.buttons !== 0 || event.pointerType !== "mouse") return;
+        if (props.onSelect !== null) return;
         clearTimeout(dwell.current);
-        dwell.current = setTimeout(() => sidebarPager.go(index), DWELL_MS);
+        const name = event.currentTarget;
+        dwell.current = setTimeout(() => sidebarPager.goToName(name), DWELL_MS);
       }}
       onPointerLeave={() => clearTimeout(dwell.current)}
       onClick={(event) => {
         clearTimeout(dwell.current);
-        if (index !== sidebarPager.index()) sidebarPager.go(index);
+        if (props.onSelect !== null) props.onSelect();
+        else if (index !== sidebarPager.index()) sidebarPager.go(index);
         // A tab key clicks the name too. Only a pointer has a click count.
         else if (event.detail > 0 && sidebarPager.openFor() > MENU_AFTER_MS)
           props.onMenu(event.currentTarget);
@@ -127,8 +133,12 @@ function TabNames({ state }: { readonly state: SidebarTabsState }) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listens for swipes while the names show
   useLayoutEffect(() => {
     const stop = sidebarPager.listen(bar.current!);
+    const stopObserving = observeResize(bar.current!, () =>
+      sidebarPager.attachStrip(strip.current),
+    );
     return () => {
       stop();
+      stopObserving();
       sidebarPager.attachStrip(null);
     };
   }, []);
@@ -225,6 +235,7 @@ function TabNames({ state }: { readonly state: SidebarTabsState }) {
                 isDropTarget={state.dropTargetId === tab.id}
                 canMove={state.canEdit && !tab.isDefault}
                 waitingCount={waitingIn(tab)}
+                onSelect={state.selectedTabId === null ? () => state.selectTab(tab.id) : null}
                 onMenu={(anchor, at) => {
                   const box = anchor.getBoundingClientRect();
                   void openMenu(tab, anchor, at ?? { x: box.left, y: box.bottom + 2 });

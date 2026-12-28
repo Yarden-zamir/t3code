@@ -35,7 +35,7 @@ import { useQueueShown } from "./SidebarQueue";
 import type { useSidebarFilters } from "./useSidebarFilters";
 
 export { QueueTabs } from "./QueueTabs";
-export { SidebarQueue, useQueueOrder, useQueueShown } from "./SidebarQueue";
+export { SidebarQueue, useOutlines, useQueueShown, useQueueThreads } from "./SidebarQueue";
 export { makeSidebarFilterLabeler } from "./sidebarFilterLabels";
 export { useSidebarFilters } from "./useSidebarFilters";
 export { useSidebarTabs } from "./useSidebarTabs";
@@ -161,6 +161,16 @@ export function HeaderFilterRows({
 /** Where settle and snooze go while Up next is on, or null for the order of the sidebar. */
 export const upNextAfterPark = (keys: ReadonlySet<string> = new Set()) =>
   readUpNext() === null ? null : () => goOn({ kind: "parked", keys });
+
+export const projectGroupOf = (
+  groups: readonly SidebarProjectSnapshot[],
+  thread: Pick<EnvironmentThreadShell, "environmentId" | "projectId">,
+) =>
+  groups.find((group) =>
+    group.memberProjectRefs.some(
+      (ref) => ref.environmentId === thread.environmentId && ref.projectId === thread.projectId,
+    ),
+  ) ?? null;
 
 /** The first unread thread below the open one, in the order of the sidebar. */
 export function nextUnreadThread(

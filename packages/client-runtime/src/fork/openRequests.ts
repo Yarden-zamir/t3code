@@ -92,5 +92,5 @@ export function openRequests(
 export const strongestRequestKind = (requests: ReadonlyArray<OpenRequest>) =>
   REQUEST_KINDS.find((kind) => requests.some((request) => request.kind === kind)) ?? null;
 
-// Marks keep request ids, and settings go to every client whole. A part of an id is not unique.
+// An event names every request in one text. A part of an id is not unique.
 export const requestDigest = (id: string) => canonicalJsonDigest(id);

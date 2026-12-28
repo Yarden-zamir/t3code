@@ -33,6 +33,8 @@ export const SIDEBAR_ROW_SELECTOR = [
   '[data-testid="sidebar-row-card"]',
   '[data-testid="sidebar-draft-row"]',
 ].join(",");
+/** Up next keeps the pages of the other tabs beside the open one, inert. */
+export const SHOWN_SIDEBAR_ROW = `:is(${SIDEBAR_ROW_SELECTOR}):not([inert] *)`;
 
 function levelSelector(level: FocusLevel): string {
   const entry = FOCUS_LEVEL_SELECTORS.find(([candidate]) => candidate === level);
@@ -94,9 +96,9 @@ function focusTarget(level: FocusLevel): HTMLElement | null {
       );
     case "sidebar":
       return (
-        root.querySelector<HTMLElement>(`:is(${SIDEBAR_ROW_SELECTOR})[aria-current="page"]`) ??
-        root.querySelector<HTMLElement>(`:is(${SIDEBAR_ROW_SELECTOR})[aria-current="true"]`) ??
-        root.querySelector<HTMLElement>(SIDEBAR_ROW_SELECTOR)
+        root.querySelector<HTMLElement>(`${SHOWN_SIDEBAR_ROW}[aria-current="page"]`) ??
+        root.querySelector<HTMLElement>(`${SHOWN_SIDEBAR_ROW}[aria-current="true"]`) ??
+        root.querySelector<HTMLElement>(SHOWN_SIDEBAR_ROW)
       );
   }
 }

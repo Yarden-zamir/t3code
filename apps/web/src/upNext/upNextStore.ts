@@ -16,7 +16,6 @@ import {
 import {
   belowCursor,
   followRound,
-  goInRound,
   moveInRound,
   NEW_ROUND,
   type UpNextRound,
@@ -53,6 +52,8 @@ export interface UpNextSnapshot {
   readonly threads: ReadonlyMap<string, UpNextThread>;
   /** False once a thread is settled, snoozed or hidden. It then leaves the round. */
   readonly isListed: (key: string) => boolean;
+  /** The rules as text: other rules make another order. */
+  readonly rules: string;
   readonly tabNames: ReadonlyMap<string, string>;
   readonly workingCount: number;
   /** The clock that woke the snoozed threads. */
@@ -125,13 +126,8 @@ export function goOn(reason: FromHere | Extract<UpNextReason, { kind: "sent" }>)
   );
   const stays = to.kind === "stay" ? to.stop : null;
   setState({ stop: stays === null ? null : { stop: stays, for: stopKey(stays, snapshot), at } });
-  if (to.kind === "thread") {
-    const waiting = new Set(snapshot.entries.map(({ key }) => key));
-    // A thread that still asks waits too, although the list leaves the open one out.
-    if (snapshot.open !== null && snapshot.open.waitsFor !== null) waiting.add(snapshot.open.key);
-    setState({ round: goInRound(state.round, to.key, (key) => waiting.has(key)) });
-    openUpNextEntry(to.key);
-  } else if (to.kind === "newThread") runKeybindingCommand("chat.newLocal");
+  if (to.kind === "thread") openUpNextEntry(to.key);
+  else if (to.kind === "newThread") runKeybindingCommand("chat.newLocal");
 }
 
 /** Puts a thread where another one is, until the round ends. */

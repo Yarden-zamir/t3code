@@ -2,6 +2,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useEffect } from "react";
 
 import { restoreFocusOnThreadEnter } from "../../lib/terminalFocus";
+import { focusQuestion } from "./emptyComposerAdvance";
 import { canReturnFocusTo, requestWorkspaceFocus } from "../../lib/workspaceFocus";
 
 /** Restores thread focus as soon as the composer mounts. */
@@ -34,12 +35,7 @@ export function useFocusComposerOnThreadOpen(
           return;
         }
         focusComposer();
-        // A question that is already loaded has no text field, so the focus would stay in the sidebar.
-        if (!root.contains(root.ownerDocument.activeElement)) {
-          root
-            .querySelector<HTMLElement>("[data-pending-user-input-toggle]")
-            ?.focus({ preventScroll: true });
-        }
+        focusQuestion(root);
       },
     });
   }, [
