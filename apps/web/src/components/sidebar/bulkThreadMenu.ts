@@ -61,7 +61,12 @@ const canBeUnread = (thread: SidebarThreadSummary) =>
   threadRuntimeCanArchive(thread.runtime) &&
   readForkThreadMenuState(thread).markUnread;
 
-function canTake(action: BulkThreadAction, thread: SidebarThreadSummary, now: string): boolean {
+/** Whether an action for many leaves this thread alone or not. */
+export function canTake(
+  action: BulkThreadAction,
+  thread: SidebarThreadSummary,
+  now: string,
+): boolean {
   switch (action) {
     case "read":
       return isThreadUnread(thread);
@@ -227,7 +232,7 @@ export function useBulkThreadMenu() {
       toastManager.add({ type: "loading", title: gt`Loading older threads…`, timeout: 0 });
     const loaded = loadAll ? await loadAll() : null;
     if (loading) toastManager.close(loading);
-    try {
+    const change = async (): Promise<null> => {
       const threads = ableTo(name, loaded?.threads ?? input.threads);
       const count = threads.length;
       if (count === 0) {
@@ -300,8 +305,7 @@ export function useBulkThreadMenu() {
           await run(threads, (thread) => actions.archiveThread(refOf(thread)));
           return null;
       }
-    } finally {
-      loaded?.release();
-    }
+    };
+    return change().finally(() => loaded?.release());
   };
 }
