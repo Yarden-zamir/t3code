@@ -140,13 +140,16 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
       ),
     );
 
-    it.effect("prefers a bearer token over a stale legacy cookie", () =>
+    it.effect("prefers a bearer token over stale cookies", () =>
       Effect.gen(function* () {
         const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
         const sessions = yield* SessionStore.SessionStore;
         const bearer = yield* serverAuth.issueSession();
         const verified = yield* serverAuth.authenticateHttpRequest({
-          cookies: { [sessions.legacyCookieName ?? "t3_session"]: "stale" },
+          cookies: {
+            [sessions.cookieName]: "stale",
+            [sessions.legacyCookieName ?? "t3_session"]: "stale",
+          },
           headers: { authorization: `Bearer ${bearer.token}` },
         } as never);
 
@@ -1056,6 +1059,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
     it.effect.each(["DPoP"])("accepts %s for a proof-bound HTTP request", (scheme) =>
       Effect.gen(function* () {
         const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
+        const sessions = yield* SessionStore.SessionStore;
         const key = makeDpopKey();
         const { access_token: token } = yield* serverAuth.exchangeBootstrapCredentialForAccessToken(
           "desktop-bootstrap-token",
@@ -1063,11 +1067,13 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
           requestMetadata,
           { proofKeyThumbprint: key.thumbprint },
         );
+        // Android's cookie jar resends a browser session that this phone once got.
+        const browser = yield* sessions.issue();
         const iat = Math.floor((yield* DateTime.now).epochMilliseconds / 1_000);
         const request = {
           method: "GET",
           url: "/api/auth/session",
-          cookies: {},
+          cookies: { [sessions.cookieName]: browser.token },
           headers: {
             host: "192.168.1.50:3773",
             authorization: `${scheme} ${token}`,
@@ -1079,7 +1085,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
             }),
           },
         } as never;
-        expect((yield* serverAuth.authenticateHttpRequest(request)).sessionId).toBeTypeOf("string");
+        expect((yield* serverAuth.authenticateHttpRequest(request)).method).toBe(
+          "dpop-access-token",
+        );
       }).pipe(
         Effect.provide(layerEnvironmentAuth({ desktopBootstrapToken: "desktop-bootstrap-token" })),
       ),

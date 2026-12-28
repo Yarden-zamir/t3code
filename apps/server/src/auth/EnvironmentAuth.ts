@@ -836,11 +836,8 @@ export function selectRequestCredential(
   cookieName: string,
   legacyCookieName: string | undefined,
 ) {
-  const cookieToken = request.cookies[cookieName];
-  if (cookieToken) {
-    return { token: cookieToken, source: "cookie" } as const;
-  }
-
+  // A client names its Authorization credential for this request. Cookie jars, such as Android's,
+  // also resend an old session cookie, so a cookie counts only without that header.
   const bearerToken = parseBearerToken(request);
   if (bearerToken !== null) {
     return { token: bearerToken, source: "bearer" } as const;
@@ -849,6 +846,11 @@ export function selectRequestCredential(
   const dpopToken = parseDpopToken(request);
   if (dpopToken !== null) {
     return { token: dpopToken, source: "dpop" } as const;
+  }
+
+  const cookieToken = request.cookies[cookieName];
+  if (cookieToken) {
+    return { token: cookieToken, source: "cookie" } as const;
   }
 
   const legacyToken = legacyCookieName ? request.cookies[legacyCookieName] : undefined;
