@@ -36,8 +36,13 @@ export interface SourceControlRefSelector {
   readonly repository?: string;
 }
 
-/** Fork: what one pull request lookup already read from Git; null outside a lookup. */
-export const LookupReads = Context.Reference<Map<string, unknown> | null>(
+/** Complete `remote -v` and `gh-resolved` output by checkout, scoped to one pull request lookup. */
+export interface LookupRemotes {
+  readonly remotes: string;
+  readonly resolved: string;
+}
+
+export const LookupReads = Context.Reference<Map<string, LookupRemotes> | null>(
   "t3/source-control/LookupReads",
   { defaultValue: () => null },
 );

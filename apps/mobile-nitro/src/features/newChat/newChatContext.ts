@@ -61,7 +61,7 @@ function useWorktreeRepositoryChoices(project: EnvironmentProject | null): {
     project !== null && tracksFolders && canReadFiles
       ? filesystemEnvironment.listFolders({
           environmentId: project.environmentId,
-          input: { projectId: project.id },
+          input: { projectId: project.id, includeCommitStatus: true },
         })
       : null;
   const folders = AsyncResult.getOrElse(useAtomValue(foldersAtom ?? NO_RESULT), () => null);

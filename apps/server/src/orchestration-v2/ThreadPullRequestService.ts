@@ -436,15 +436,19 @@ export const make = Effect.gen(function* () {
               { cwd, branch: first.branch },
               { freshGitState: true },
             );
-            const currentIdentity = yield* repositoryIdentities
-              .resolve(project.workspaceRoot, { refresh: true })
-              .pipe(Effect.orElseSucceed(() => null));
             if (
               current === null ||
               current.number !== detected.number ||
               current.url !== detected.url ||
               current.state !== detected.state ||
-              current.repositoryKey !== detected.repositoryKey ||
+              current.repositoryKey !== detected.repositoryKey
+            ) {
+              return failBackfill(updates.map((update) => update.thread));
+            }
+            const currentIdentity = yield* repositoryIdentities
+              .resolve(project.workspaceRoot, { refresh: true })
+              .pipe(Effect.orElseSucceed(() => null));
+            if (
               !pullRequestMatchesProject(current, {
                 ...project,
                 repositoryIdentity: currentIdentity,

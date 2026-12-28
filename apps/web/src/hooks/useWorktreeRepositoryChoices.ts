@@ -10,7 +10,7 @@ import { filesystemEnvironment } from "~/state/filesystem";
 import { useEnvironmentQuery } from "~/state/query";
 
 interface WorktreeRepositoryChoices {
-  /** The project's tracked Git folders. Null while they load or when they cannot be read. */
+  /** Null while loading, on failure, or when the thread cannot choose a new worktree. */
   readonly choices: ReadonlyArray<WorktreeRepositoryChoice> | null;
   /** Whether a worktree thread has a repository to work in besides the project folder. */
   readonly tracksGitRepositories: boolean;
@@ -29,7 +29,7 @@ const NO_TRACKED_FOLDERS: WorktreeRepositoryChoices = Object.freeze({
 
 /**
  * The tracked Git folders a new worktree thread of this project can take. A project that tracks
- * no folders asks the server nothing. With `revalidateOnReturn`, the folders are read again when
+ * no folders asks the server nothing. A draft reads the folders again when
  * the user returns while none offers a worktree yet, as one can gain its first commit outside the app.
  */
 export function useWorktreeRepositoryChoices(
@@ -37,14 +37,15 @@ export function useWorktreeRepositoryChoices(
     EnvironmentProject,
     "environmentId" | "id" | "workspaceRoot" | "trackedFolders"
   > | null,
-  options?: { readonly revalidateOnReturn?: boolean },
+  options?: { readonly canChooseWorktree: boolean },
 ): WorktreeRepositoryChoices {
   const tracksFolders = (project?.trackedFolders?.length ?? 0) > 0;
+  const canChoose = options?.canChooseWorktree ?? true;
   const folders = useEnvironmentQuery(
     project !== null && tracksFolders
       ? filesystemEnvironment.listFolders({
           environmentId: project.environmentId,
-          input: { projectId: project.id },
+          input: { projectId: project.id, ...(canChoose ? { includeCommitStatus: true } : {}) },
         })
       : null,
   );
@@ -52,7 +53,7 @@ export function useWorktreeRepositoryChoices(
   const awaitsChoice =
     project !== null &&
     tracksFolders &&
-    options?.revalidateOnReturn === true &&
+    options?.canChooseWorktree === true &&
     (folders.data === null ||
       worktreeRepositoryChoices({
         folders: folders.data.folders,
@@ -73,10 +74,12 @@ export function useWorktreeRepositoryChoices(
     };
   }, [awaitsChoice]);
   if (project === null || !tracksFolders) return NO_TRACKED_FOLDERS;
-  if (folders.data === null) {
+  const tracksGitRepositories =
+    folders.data?.folders.some((folder) => folder.state === "git") ?? true;
+  if (folders.data === null || !canChoose) {
     // Unknown, whether loading or unreadable: the server decides, so a worktree send it cannot
     // serve fails there and never runs in the original checkouts.
-    return { choices: null, tracksGitRepositories: true, refresh: folders.refresh };
+    return { choices: null, tracksGitRepositories, refresh: folders.refresh };
   }
   const choices = worktreeRepositoryChoices({
     folders: folders.data.folders,
@@ -85,7 +88,7 @@ export function useWorktreeRepositoryChoices(
   return {
     choices,
     // A repository with no commit yet is no choice, but the worktree is still the server's to plan.
-    tracksGitRepositories: folders.data.folders.some((folder) => folder.state === "git"),
+    tracksGitRepositories,
     refresh: folders.refresh,
   };
 }

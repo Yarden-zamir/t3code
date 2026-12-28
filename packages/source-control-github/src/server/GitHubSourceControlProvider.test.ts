@@ -307,7 +307,7 @@ describe("GitHubSourceControlProvider repository resolution", () => {
       const { layer } = harness({ remotes, resolvedExit });
       const provider = yield* GitHubSourceControlProvider.make.pipe(Effect.provide(layer));
       const input = { cwd: "/repo", context: githubContext("github.com"), repository: "acme/web" };
-      const reads = new Map<string, unknown>();
+      const reads = new Map();
       yield* Effect.provideService(provider.createsChangeRequestsIn!(input), LookupReads, reads);
       assert.strictEqual(reads.has("/repo"), resolvedExit === 1);
     }),
