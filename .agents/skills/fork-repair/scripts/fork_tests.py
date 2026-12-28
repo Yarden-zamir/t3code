@@ -11,8 +11,10 @@ projects. A chunk that dies with exit code 137 (out of memory) runs again once i
 
 import argparse
 import math
+import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -53,6 +55,11 @@ def make_chunks(files: list[str], size: int) -> list[Chunk]:
 
 def smaller_size(size: int) -> int:
     return max(1, math.ceil(size / 4))
+
+
+def worker_limit(cpus: int, jobs: int) -> int:
+    """Vitest workers per chunk, so that all jobs together stay near the number of CPUs."""
+    return max(1, cpus // jobs)
 
 
 def command(vp: str, chunk: Chunk) -> tuple[list[str], str]:
@@ -100,10 +107,15 @@ def main() -> None:
     parser.add_argument(
         "--from-chunk", type=int, metavar="N", help="start at chunk N, after a run that stopped"
     )
+    parser.add_argument(
+        "--jobs", type=int, default=1, metavar="N", help="run N chunks at the same time, after one shared prepare (default 1)"
+    )
     parser.add_argument("--dry-run", action="store_true", help="print the files and chunks only")
     args = parser.parse_args()
     if args.chunk < 1:
         common.fail("--chunk must be at least 1")
+    if args.jobs < 1:
+        common.fail("--jobs must be at least 1")
     if args.from_chunk is not None and args.from_chunk < 1:
         common.fail("--from-chunk must be at least 1")
 
@@ -142,7 +154,8 @@ def main() -> None:
     vp = common.vp(root)
     prepare(root, vp, files, logs / "prepare.log")
     env = common.test_env(root)
-    failed: list[str] = []
+    if args.jobs > 1:
+        env["VITEST_MAX_WORKERS"] = str(worker_limit(os.cpu_count() or 1, args.jobs))
 
     def run(chunk: Chunk, label: str) -> int:
         cmd, folder = command(vp, chunk)
@@ -152,19 +165,25 @@ def main() -> None:
         print(f"{status:<16} chunk {label} ({chunk.group}, {len(chunk.files)} files)  {log}")
         return code
 
-    for index, chunk in enumerate(chunks, 1):
-        if index < start:
-            continue
+    def run_chunk(index: int, chunk: Chunk) -> list[str]:
+        """Returns the files of the chunk, or of its smaller parts, that failed."""
         code = run(chunk, str(index))
         if code == 0:
-            continue
+            return []
         if code not in OOM_EXIT_CODES or len(chunk.files) == 1:
-            failed.extend(chunk.files)
-            continue
+            return list(chunk.files)
         print(f"chunk {index} ran out of memory, running it again in smaller chunks")
-        for part_index, part in enumerate(chunked(list(chunk.files), smaller_size(len(chunk.files))), 1):
-            if run(Chunk(chunk.group, part), f"{index}.{part_index}") != 0:
-                failed.extend(part)
+        parts = enumerate(chunked(list(chunk.files), smaller_size(len(chunk.files))), 1)
+        return [
+            file
+            for part_index, part in parts
+            if run(Chunk(chunk.group, part), f"{index}.{part_index}") != 0
+            for file in part
+        ]
+
+    selected = [(index, chunk) for index, chunk in enumerate(chunks, 1) if index >= start]
+    with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        failed = [file for files in pool.map(lambda item: run_chunk(*item), selected) for file in files]
 
     if not failed:
         scope = (
