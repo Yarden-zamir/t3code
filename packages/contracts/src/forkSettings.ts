@@ -23,7 +23,7 @@ import {
 import { ProjectScript } from "./project.ts";
 import { PullRequestAuthorAssociation } from "./pullRequest.ts";
 import { moveLegacySidebarTabKeys, SidebarTabs } from "./sidebarTabs.ts";
-import { UpNextMarks, UpNextRules, UpNextTabs, UpNextThreadKeys } from "./forkUpNext.ts";
+import { UpNextRules, UpNextTabs, UpNextThreadKeys } from "./forkUpNext.ts";
 import { StoredThreadCardLayout, ThreadCardLayouts } from "./slotLayout.ts";
 
 // The exports list of this package is at its limit of fork lines.
@@ -667,8 +667,6 @@ export const ForkServerSettingsFields = {
   sidebarTabs: SidebarTabs.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   /** Fork: the rows of Up next. The machine map syncs them, like `sidebarTabs`. */
   upNextRules: UpNextRules.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
-  /** Fork: where the user placed threads of this environment in Up next, by thread id. */
-  upNextMarks: UpNextMarks.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   /**
    * Fork: the machine map reports and applies the rules of `keybindings.json` as the server
    * setting `keybindings` (`KEYBINDINGS_SETTING_KEY`).

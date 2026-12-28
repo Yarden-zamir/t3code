@@ -4,11 +4,12 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import {
   buildUpNext,
   isOpenThreadKnown,
-  keepNext,
   upNextEvent,
   type UpNextThread,
   upNextThreadKey,
 } from "@t3tools/client-runtime/fork/upNext";
+import { NEW_ROUND } from "@t3tools/client-runtime/fork/upNextRound";
+import { forkEffectiveSnoozed } from "@t3tools/client-runtime/state/fork-terminal-threads";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import { threadRuleRowStatus } from "@t3tools/client-runtime/fork/threadRules";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -24,7 +25,6 @@ import {
   quietThreadShellList,
   resolveListedAncestorThreadRef,
 } from "@t3tools/client-runtime/state/threads";
-import type { UpNextMark } from "@t3tools/contracts/forkUpNext";
 import * as Atom from "effect/reactivity/Atom";
 import { useEffect, useState } from "react";
 
@@ -43,29 +43,16 @@ import { resolveSidebarProjectScope } from "../sidebarProjectGrouping";
 import { useDelegatedUnderParent, useProjects } from "../state/entities";
 import { useConnectedEnvironmentIds, useEnvironmentIdentities } from "../state/environments";
 import { environmentPresentations } from "../state/presentation";
-import { environmentServerConfigsAtom } from "../state/server";
 import { environmentThreadShells } from "../state/threads";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { useUiStateStore } from "../uiStateStore";
 import { upNextLiveRequestsAtom } from "./liveRequests";
 import { observeUpNextInput, publishUpNext, readUpNext, useUpNextStore } from "./upNextStore";
 
-// Streaming ticks do not reach it. It follows recorded opens, because opening a thread on any
-// device uses up its mark.
+// Streaming ticks do not reach it.
 const upNextThreadShellsAtom = quietThreadShellList(
   environmentThreadShells.visibleThreadShellsAtom,
-  { followOpens: true },
 );
-
-const upNextMarksAtom = Atom.make((get): ReadonlyMap<string, UpNextMark> => {
-  const marks = new Map<string, UpNextMark>();
-  for (const [environmentId, config] of get(environmentServerConfigsAtom)) {
-    for (const [threadId, mark] of Object.entries(config.settings.upNextMarks)) {
-      marks.set(`${environmentId}:${threadId}`, mark);
-    }
-  }
-  return marks;
-});
 
 /** The helper threads that ask through a listed thread. The shells say which threads have some. */
 const upNextHelpersAtom = Atom.make((get) => {
@@ -137,10 +124,8 @@ const NO_PHASE_ATOM = Atom.make(null);
 
 function ActiveUpNextController() {
   const shells = useAtomValue(upNextThreadShellsAtom);
-  const marks = useAtomValue(upNextMarksAtom);
   const { value: rules } = useSharedPrimarySetting("upNextRules");
   const tabsMode = useClientSettings((settings) => settings.upNextTabs);
-  const left = useUpNextStore((state) => state.left);
   const machines = useEnvironmentIdentities();
   const connected = new Set(useConnectedEnvironmentIds());
   const isOnline = (thread: EnvironmentThreadShell) => connected.has(thread.environmentId);
@@ -172,7 +157,6 @@ function ActiveUpNextController() {
   const list = (threads: ReadonlyArray<EnvironmentThreadShell>) =>
     buildUpNext({
       threads,
-      marks,
       helpers,
       rules,
       context,
@@ -192,25 +176,9 @@ function ActiveUpNextController() {
   const entries = list(listed.filter(isOnline));
   const offline = list(listed.filter((thread) => !isOnline(thread)));
 
-  // "Kept next" ends when the user opens a thread, puts one on top, or changes the tab or rules.
-  const topPlacedAt = Math.max(
-    0,
-    ...entries.map(({ mark }) =>
-      mark?.place === "top" && mark.agent === undefined ? mark.placedAt : 0,
-    ),
-  );
-  const keepFor = JSON.stringify([openKey, tabs?.tabId, tabsMode, rules, topPlacedAt]);
-  const [kept, setKept] = useState<{ readonly for: string; readonly key: string | null }>({
-    for: keepFor,
-    key: null,
-  });
-  const view = keepNext(entries, kept.for === keepFor ? kept.key : null, left);
-  const nextKey = view.next?.key ?? null;
-  if (kept.for !== keepFor || kept.key !== nextKey) setKept({ for: keepFor, key: nextKey });
-
   const [visit, setVisit] = useState({ key: openKey, fromList: false });
   if (visit.key !== openKey) {
-    const before = readUpNext()?.view.entries ?? [];
+    const before = readUpNext()?.entries ?? [];
     setVisit({ key: openKey, fromList: before.some((entry) => entry.key === openKey) });
   }
 
@@ -226,8 +194,17 @@ function ActiveUpNextController() {
     event: event!.id,
     fromList: visit.key === openKey && visit.fromList,
   };
+  const inPlay = new Set(
+    listed
+      .filter(
+        (thread) =>
+          thread.settledOverride !== "settled" &&
+          !forkEffectiveSnoozed(thread, { now: context.now }),
+      )
+      .map(upNextThreadKey),
+  );
   const snapshot = {
-    view,
+    entries,
     tabs: tabsMode,
     routeKey,
     route: routeRef ?? draftId,
@@ -240,11 +217,13 @@ function ActiveUpNextController() {
         phase: phase ?? null,
       }),
     threads,
+    isListed: (key: string) => inPlay.has(key),
     tabNames: tabs?.names ?? NO_NAMES,
     workingCount: listed.filter(
       (thread) => isOnline(thread) && threadRuleRowStatus(thread) === "working",
     ).length,
     offline,
+    now: context.now,
     names: new Map<string, string>([
       ...machines.map((machine) => [machine.environmentId, machine.label] as const),
       ...projects.map(
@@ -269,7 +248,7 @@ function ActiveUpNextController() {
     window.addEventListener("keydown", takeNextKey, options);
     return () => {
       abort.abort();
-      useUpNextStore.setState({ snapshot: null, left: new Map(), stop: null });
+      useUpNextStore.setState({ snapshot: null, round: NEW_ROUND, stop: null });
     };
   }, []);
   return null;

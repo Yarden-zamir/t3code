@@ -8,7 +8,6 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import {
   AuthAccessReadScope,
   AuthEnvironmentMaintainScope,
-  AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
@@ -60,7 +59,6 @@ import {
   StorageRetentionRunInput,
 } from "./forkStorageCleanup.ts";
 import { StorageCleanupReport } from "./settings.ts";
-import { UpNextPlaceError, UpNextPlaceInput } from "./forkUpNext.ts";
 import { ForkRecreateThreadWorktreeInput } from "./forkWorktreeRecreate.ts";
 import { WorktreeMcpFailure, WorktreeMcpHandoffResult } from "./worktreeMcp.ts";
 import {
@@ -109,8 +107,6 @@ export const FORK_WS_METHODS = {
   forkUpdatesMayInstall: "forkUpdates.mayInstall",
   // Fork: a thread whose worktree folder is gone moves to a new worktree (forkWorktreeRecreate.ts)
   threadRecreateWorktree: "thread.recreateWorktree",
-  // Fork: puts a thread at a place of Up next by hand (forkUpNext.ts)
-  upNextPlace: "upNext.place",
 
   // Fork: attached browser extensions and their editable settings (forkExtension.ts)
   extensionListAttached: "extension.listAttached",
@@ -246,12 +242,6 @@ const WsThreadRecreateWorktreeRpc = Rpc.make(FORK_WS_METHODS.threadRecreateWorkt
   error: Schema.Union([WorktreeMcpFailure, EnvironmentAuthorizationError]),
 });
 
-const WsUpNextPlaceRpc = Rpc.make(FORK_WS_METHODS.upNextPlace, {
-  payload: UpNextPlaceInput,
-  success: Schema.Struct({}),
-  error: Schema.Union([UpNextPlaceError, EnvironmentAuthorizationError]),
-});
-
 const browserExtensionError = Schema.Union([BrowserExtensionError, EnvironmentAuthorizationError]);
 const WsExtensionListAttachedRpc = Rpc.make(FORK_WS_METHODS.extensionListAttached, {
   payload: Schema.Struct({}),
@@ -328,7 +318,6 @@ export const ForkWsRpcGroup = RpcGroup.make(
   WsTerminalMoveToThreadRpc,
   WsForkUpdatesMayInstallRpc,
   WsThreadRecreateWorktreeRpc,
-  WsUpNextPlaceRpc,
   WsExtensionListAttachedRpc,
   WsExtensionUpdateSettingsRpc,
   WsExtensionSubscribeAttachedRpc,
@@ -357,8 +346,6 @@ export const FORK_CLIENT_GUARDED_RPC_SCOPES = {
   // Fork: creates a worktree and a branch, as `vcs.createWorktree` does. The server also requires
   // orchestration operate, because it rebinds the thread and sends a message.
   [FORK_WS_METHODS.threadRecreateWorktree]: AuthSourceControlWriteScope,
-  // Fork: moves a thread in a list of the user, as snooze and settle do.
-  [FORK_WS_METHODS.upNextPlace]: AuthOrchestrationOperateScope,
   // Fork: updates preferences for an attached browser extension from T3 Settings.
   [FORK_WS_METHODS.extensionUpdateSettings]: AuthSettingsWriteScope,
   // Fork: rewrites stored tool output, as Delete now (`server.runStorageCleanup`) does.

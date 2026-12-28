@@ -471,6 +471,9 @@ export function useSidebarTabs(input: {
     selectedTabId: searching ? null : tabId,
     tabs,
     visibleThreads,
+    /** The threads of any tab. The sidebar queue shows the tabs beside the open one too. */
+    threadsOf: (id: string) =>
+      enabled ? threads.filter((thread) => showsThread(id, thread)) : threads,
     ruleOptions,
     dropTargetId,
     moveDrag,

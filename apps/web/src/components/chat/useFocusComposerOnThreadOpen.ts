@@ -34,6 +34,12 @@ export function useFocusComposerOnThreadOpen(
           return;
         }
         focusComposer();
+        // A question that is already loaded has no text field, so the focus would stay in the sidebar.
+        if (!root.contains(root.ownerDocument.activeElement)) {
+          root
+            .querySelector<HTMLElement>("[data-pending-user-input-toggle]")
+            ?.focus({ preventScroll: true });
+        }
       },
     });
   }, [

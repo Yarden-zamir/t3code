@@ -33,6 +33,7 @@ import {
   goOn,
   type UpNextOpenThread,
   type UpNextSnapshot,
+  upNextThread,
   useUpNextStore,
 } from "./upNextStore";
 
@@ -74,7 +75,7 @@ function SnoozeItems({ thread }: { readonly thread: UpNextThread }) {
   );
 }
 
-/** "Later": the bottom of the list with a click, or a snooze time from the arrow. */
+/** "Later": goes on with a click, or snoozes with a time from the arrow. */
 function LaterButton({ open }: { readonly open: UpNextOpenThread }) {
   const gt = useGT();
   const later = () => goOn({ kind: "later", key: open.key });
@@ -107,7 +108,7 @@ function LaterButton({ open }: { readonly open: UpNextOpenThread }) {
           </MenuTrigger>
           <MenuPopup align="start" side="top">
             <MenuItem onClick={later}>
-              <T>Bottom of the list</T>
+              <T>Next round</T>
             </MenuItem>
             <MenuSeparator />
             <SnoozeItems thread={open.thread} />
@@ -122,24 +123,18 @@ function StopText({ snapshot }: { readonly snapshot: UpNextSnapshot }) {
   const gt = useGT();
   const nextKey = useNextKeyLabel();
   const stop = useUpNextStore(currentUpNextStop);
-  const { view, workingCount, tabNames } = snapshot;
-  const leftCount = view.leftCount;
+  const { workingCount, tabNames } = snapshot;
   const isWaiting = snapshot.open !== null && snapshot.open.waitsFor !== null;
   const key = nextKey ?? gt`The next key`;
   if (stop === null) {
-    if (isWaiting && leftCount === 0) return gt`This is the last thread`;
-    if (leftCount > 0) return gt`End of the list · ${{ leftCount }} left for later`;
+    if (isWaiting) return gt`This is the last thread`;
     return workingCount > 0 ? gt`Caught up · ${{ workingCount }} working` : gt`Caught up`;
   }
   switch (stop.kind) {
-    case "later":
-      return gt`This thread waits for you. ${{ key }} again for later`;
     case "tab": {
       const tab = tabNames.get(stop.tabId) ?? "";
       return gt`This tab is done. ${{ key }} again for ${{ tab }}`;
     }
-    case "again":
-      return gt`End of the list. ${{ key }} again for the ${{ leftCount }} left for later`;
     case "newThread":
       if (isWaiting) return gt`This is the last thread. ${{ key }} again for a new thread`;
       return gt`Caught up. ${{ key }} again for a new thread`;
@@ -153,10 +148,10 @@ export function UpNextLine() {
   const nextKey = useNextKeyLabel();
   const gt = useGT();
   if (snapshot === null) return null;
-  const { open, view } = snapshot;
-  const { next } = view;
-  const askCount = view.entries.filter((entry) => entry.waitsFor !== null).length;
-  const elsewhereCount = view.entries.filter((entry) => entry.elsewhere).length;
+  const { open, entries } = snapshot;
+  const next = upNextThread(snapshot);
+  const askCount = entries.filter((entry) => entry.waitsFor !== null).length;
+  const elsewhereCount = entries.filter((entry) => entry.elsewhere).length;
   const counts = [
     askCount > 0 ? gt`${{ askCount }} need an answer` : null,
     elsewhereCount > 0 ? gt`${{ elsewhereCount }} in other tabs` : null,
@@ -177,9 +172,17 @@ export function UpNextLine() {
       ) : null}
       <div className="ml-auto flex min-w-0 items-center gap-2" aria-live="polite">
         {stopped || next === null ? (
-          <span className="text-end">
-            <StopText snapshot={snapshot} />
-          </span>
+          <Button
+            size="xs"
+            variant="ghost-muted"
+            className="min-w-0 shrink"
+            onClick={() => goOn({ kind: "press" })}
+          >
+            <span className="min-w-0 truncate">
+              <StopText snapshot={snapshot} />
+            </span>
+            <ArrowRightIcon />
+          </Button>
         ) : (
           <>
             {counts.length > 0 ? (

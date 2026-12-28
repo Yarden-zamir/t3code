@@ -347,12 +347,8 @@ export function SidebarTabBar(props: {
   onOpenThread: (thread: SidebarThreadSummary) => void;
 }) {
   const { tabs: state } = props;
-  const savedTabs = state.settings.tabs;
-  const [editing, setEditing] = useState<{ tabId: string; anchor: HTMLElement } | null>(null);
+  const [editing, setEditing] = useState<EditedSidebarTab | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
-  const editingDefault = editing?.tabId === DEFAULT_SIDEBAR_TAB_ID;
-  const editingTab =
-    editing === null ? null : (savedTabs.find((tab) => tab.id === editing.tabId) ?? null);
   // The Edit button stays through a search: its loss would resize the bar and refit the tabs.
   const selected = state.tabs.find((tab) => tab.id === state.tabId) ?? null;
 
@@ -531,45 +527,71 @@ export function SidebarTabBar(props: {
           <AppIcon slot="tabs.edit" />
         </SidebarHeaderIconButton>
       ) : null}
-      <Popover
-        open={editing !== null && (editingTab !== null || editingDefault)}
-        onOpenChange={(open) => {
-          if (!open) setEditing(null);
-        }}
-      >
-        <PopoverPopup anchor={editing?.anchor ?? null} width="md" align="start" padding="compact">
-          <EditorAccess canEdit={state.canEdit}>
-            {editingDefault ? (
-              <SidebarDefaultTabEditor
-                defaultTab={state.settings.defaultTab}
-                onChange={(update) => state.setDefaultTab(update)}
-                canEdit={state.canEdit}
-                onNewTab={createTabAndEdit}
-              />
-            ) : editingTab === null ? null : (
-              <SidebarTabEditor
-                // Keyed by tab, so a name typed for one tab never renames another.
-                key={editingTab.id}
-                tab={editingTab}
-                index={savedTabs.indexOf(editingTab)}
-                tabCount={savedTabs.length}
-                ruleOptions={(field) => state.ruleOptions(field, editingTab.id)}
-                onRename={(name) => state.renameTab(editingTab.id, name)}
-                onSetLook={(look) => state.setTabLook(editingTab.id, look)}
-                onChangeRules={(change) => state.changeTabRules(editingTab.id, change)}
-                onMove={(by) => state.moveTab(editingTab.id, by)}
-                onDelete={() => {
-                  setEditing(null);
-                  state.deleteTab(editingTab.id);
-                }}
-                canEdit={state.canEdit}
-                onNewTab={createTabAndEdit}
-              />
-            )}
-          </EditorAccess>
-        </PopoverPopup>
-      </Popover>
+      <SidebarTabEditorPopover
+        tabs={state}
+        editing={editing}
+        onClose={() => setEditing(null)}
+        onNewTab={createTabAndEdit}
+      />
     </div>
+  );
+}
+
+export interface EditedSidebarTab {
+  readonly tabId: string;
+  readonly anchor: HTMLElement;
+}
+
+/** The editor of a tab, at the tab or at the button that opened it. */
+export function SidebarTabEditorPopover(props: {
+  readonly tabs: SidebarTabsState;
+  readonly editing: EditedSidebarTab | null;
+  readonly onClose: () => void;
+  readonly onNewTab: () => void;
+}) {
+  const { tabs: state, editing, onClose, onNewTab } = props;
+  const savedTabs = state.settings.tabs;
+  const isDefault = editing?.tabId === DEFAULT_SIDEBAR_TAB_ID;
+  const tab = savedTabs.find((saved) => saved.id === editing?.tabId);
+  return (
+    <Popover
+      open={editing !== null && (tab !== undefined || isDefault)}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <PopoverPopup anchor={editing?.anchor ?? null} width="md" align="start" padding="compact">
+        <EditorAccess canEdit={state.canEdit}>
+          {isDefault ? (
+            <SidebarDefaultTabEditor
+              defaultTab={state.settings.defaultTab}
+              onChange={(update) => state.setDefaultTab(update)}
+              canEdit={state.canEdit}
+              onNewTab={onNewTab}
+            />
+          ) : tab === undefined ? null : (
+            <SidebarTabEditor
+              // Keyed by tab, so a name typed for one tab never renames another.
+              key={tab.id}
+              tab={tab}
+              index={savedTabs.indexOf(tab)}
+              tabCount={savedTabs.length}
+              ruleOptions={(field) => state.ruleOptions(field, tab.id)}
+              onRename={(name) => state.renameTab(tab.id, name)}
+              onSetLook={(look) => state.setTabLook(tab.id, look)}
+              onChangeRules={(change) => state.changeTabRules(tab.id, change)}
+              onMove={(by) => state.moveTab(tab.id, by)}
+              onDelete={() => {
+                onClose();
+                state.deleteTab(tab.id);
+              }}
+              canEdit={state.canEdit}
+              onNewTab={onNewTab}
+            />
+          )}
+        </EditorAccess>
+      </PopoverPopup>
+    </Popover>
   );
 }
 

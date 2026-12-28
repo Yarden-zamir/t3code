@@ -58,7 +58,7 @@ export function showThreadActionMenu(
 function sidebarRows(): HTMLElement[] {
   return Array.from(
     focusLevelElement("sidebar")?.querySelectorAll<HTMLElement>(SIDEBAR_ROW_SELECTOR) ?? [],
-  );
+  ).filter((row) => row.closest("[inert]") === null);
 }
 
 function sidebarTabButtons(): HTMLElement[] {

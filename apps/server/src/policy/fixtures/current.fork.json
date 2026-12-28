@@ -165,10 +165,6 @@
       "value": 14,
       "locked": true
     },
-    "upNextMarks": {
-      "value": {},
-      "locked": true
-    },
     "upNextRules": {
       "value": {
         "rows": null,

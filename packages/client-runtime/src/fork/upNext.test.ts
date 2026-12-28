@@ -1,5 +1,5 @@
 import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { UpNextMark, UpNextRules, UpNextTabs } from "@t3tools/contracts/forkUpNext";
+import type { UpNextRules, UpNextTabs } from "@t3tools/contracts/forkUpNext";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -9,13 +9,13 @@ import {
   buildUpNext,
   isOpenThreadKnown,
   isUpNextNews,
-  keepNext,
   upNextEvent,
   upNextMove,
   type UpNextReason,
   type UpNextInput,
   type UpNextThread,
 } from "./upNext.ts";
+import { belowCursor, followRound, goInRound, moveInRound, NEW_ROUND } from "./upNextRound.ts";
 
 const environmentId = EnvironmentId.make("mac");
 const NOW = "2026-12-27T12:00:00.000Z";
@@ -46,9 +46,7 @@ const done = (id: string, minutesAgo: number, more: Partial<UpNextThread> = {}):
       assistantMessageId: null,
     },
     lastVisitedAt: at(1_000),
-    opens: { openedAt: ms(1_000), score: 1, picks: [] },
     archivedAt: null,
-    settledAt: null,
     settledOverride: null,
     snoozedUntil: null,
     snoozedAt: null,
@@ -71,25 +69,9 @@ const approval = (id: string, minutesAgo: number, more: Partial<UpNextThread> = 
   });
 const seen = (thread: UpNextThread): UpNextThread => ({ ...thread, lastVisitedAt: NOW });
 
-const mark = (
-  thread: UpNextThread,
-  place: "top" | "bottom" | "removed",
-  minutesAgo = 1,
-  more: Partial<UpNextMark> = {},
-): [string, UpNextMark] => [
-  key(thread.id),
-  {
-    place,
-    placedAt: ms(minutesAgo),
-    event: upNextEvent(thread, [], NOW).id,
-    ...more,
-  },
-];
-
 const list = (threads: UpNextThread[], more: Partial<UpNextInput> = {}) =>
   buildUpNext({
     threads,
-    marks: new Map(),
     helpers: new Map(),
     rules: { rows: null, leaveOut: [] },
     context: buildThreadRuleContext([], NOW),
@@ -174,68 +156,11 @@ describe("buildUpNext", () => {
     expect(ids(list(threads, { openThreadKey: key("ask") }))).toEqual(["a", "b"]);
   });
 
-  it("orders top marks, rows and bottom marks, with persons before agents on top", () => {
-    const [a, b, c, d, e] = ["a", "b", "c", "d", "e"].map((id, n) => done(id, 50 - n)) as [
-      UpNextThread,
-      UpNextThread,
-      UpNextThread,
-      UpNextThread,
-      UpNextThread,
-    ];
-    const marks = new Map([
-      mark(a, "bottom"),
-      mark(d, "top"),
-      mark(seen(e), "top", 0.5),
-      mark(c, "top", 1, { agent: ThreadId.make("agent") }),
-    ]);
-    expect(ids(list([a, b, c, d, seen(e)], { marks }))).toEqual(["e", "d", "c", "b", "a"]);
-  });
-
-  it("uses a place up when the thread is opened after it, also on another device", () => {
-    const opened = seen(done("a", 50, { opens: { openedAt: ms(1), score: 1, picks: [] } }));
-    expect(ids(list([opened], { marks: new Map([mark(opened, "top", 5)]) }))).toEqual([]);
-    expect(ids(list([opened], { marks: new Map([mark(opened, "bottom", 0)]) }))).toEqual(["a"]);
-  });
-
-  it("keeps a removed thread out until it has news, also after a visit", () => {
-    const first = done("a", 50);
-    const marks = new Map([mark(first, "removed", 5)]);
-    const visited = { ...first, opens: { openedAt: ms(1), score: 1, picks: [] } };
-    expect(ids(list([visited], { marks }))).toEqual([]);
-    expect(ids(list([done("a", 3)], { marks }))).toEqual(["a"]);
-  });
-
-  it("lifts a thread from the bottom for a new request, but not for a new result", () => {
-    const thread = done("a", 50);
-    const marks = new Map([mark(thread, "bottom", 5)]);
-    const other = done("b", 1);
-    expect(ids(list([done("a", 2), other], { marks }))).toEqual(["b", "a"]);
-    expect(ids(list([approval("a", 2), other], { marks }))).toEqual(["a", "b"]);
-    // No row takes requests: the place by hand stays, so the thread is not lost.
-    const rules: UpNextRules = {
-      rows: [
-        {
-          id: "x",
-          name: "x",
-          on: true,
-          rules: [{ field: "status", operator: "is", values: ["done"] }],
-        },
-      ],
-      leaveOut: [],
-    };
-    expect(ids(list([approval("a", 2), other], { marks, rules }))).toEqual(["b", "a"]);
-  });
-
-  it("drops a snoozed thread and its mark, and lists it as woken after its requests", () => {
+  it("drops a snoozed thread, and lists it as woken after its requests", () => {
     const asleep = done("a", 50, { snoozedAt: at(5), snoozedUntil: "2026-12-27T13:00:00.000Z" });
-    const marks = new Map([mark(asleep, "top", 10)]);
-    expect(ids(list([asleep], { marks }))).toEqual([]);
+    expect(ids(list([asleep]))).toEqual([]);
     const awake = { ...asleep, snoozedUntil: at(1) };
-    expect(ids(list([awake, done("b", 80), approval("ask", 2)], { marks }))).toEqual([
-      "ask",
-      "a",
-      "b",
-    ]);
+    expect(ids(list([awake, done("b", 80), approval("ask", 2)]))).toEqual(["ask", "a", "b"]);
   });
 
   it("lists the parent of a helper that asks, with the wait of the helper", () => {
@@ -289,14 +214,11 @@ describe("buildUpNext", () => {
     expect(inTabs("first", null)).toEqual(["infra-1", "shop-1", "shop-2"]);
   });
 
-  it("leaves threads out of the rows only, and matches nothing with a rule it does not know", () => {
+  it("leaves threads out, and matches nothing with a rule it does not know", () => {
     const thread = done("a", 50);
     const title = { field: "title", operator: "is", values: ["a"] };
     const leaveOut: UpNextRules = { rows: null, leaveOut: [title] };
     expect(ids(list([thread], { rules: leaveOut }))).toEqual([]);
-    expect(ids(list([thread], { rules: leaveOut, marks: new Map([mark(thread, "top")]) }))).toEqual(
-      ["a"],
-    );
     const future = {
       id: "f",
       name: "f",
@@ -330,32 +252,21 @@ describe("upNextMove", () => {
     from,
   });
   const later = (id: string): UpNextReason => ({ kind: "later", key: key(id), from });
-  const leftA = new Map([[key("a"), listOf(a)[0]!.event]]);
   type State = Parameters<typeof upNextMove>[1];
   const move = (
     reason: UpNextReason,
     open: State["open"],
-    entries: State["view"]["entries"],
-    {
-      left = new Map(),
-      tabs = "first",
-      isKnown = true,
-    }: Partial<Pick<State, "left" | "tabs" | "isKnown">> = {},
+    entries: State["entries"],
+    { tabs = "first", isKnown = true }: Partial<Pick<State, "tabs" | "isKnown">> = {},
   ) => {
-    const { to } = upNextMove(reason, {
-      view: keepNext(entries, null, left),
-      left,
-      tabs,
-      open,
-      routeKey: from,
-      isKnown,
-    });
+    const to = upNextMove(reason, { entries, tabs, open, routeKey: from, isKnown });
     return to.kind === "thread" ? to.key : to.kind === "stay" ? (to.stop?.kind ?? "stay") : to.kind;
   };
 
-  // Section 3 of the design. "later", "tab", "again" and "newThread" as a stop ask for a second press.
+  // "tab" and "newThread stop" ask for a second press.
   it.each<[string, string, string]>([
     ["a press goes on", move(press(), quiet, listOf(a)), key("a")],
+    ["one press leaves a request too", move(press(), asking, listOf(a)), key("a")],
     [
       "no press leaves a thread that still loads",
       move(press(true), null, listOf(a), { isKnown: false }),
@@ -363,21 +274,6 @@ describe("upNextMove", () => {
     ],
     ["nor does a sent message", move(sent(), quiet, listOf(a), { isKnown: false }), "stay"],
     ["but settling it goes on", move(parked(), quiet, listOf(a), { isKnown: false }), key("a")],
-    ["a press at a request stays", move(press(), asking, listOf(a)), "later"],
-    ["the second press leaves it", move(press(true), asking, listOf(a)), key("a")],
-    ["the second press at the last request stays", move(press(true), asking, []), "newThread"],
-    [
-      "after leaving the last request the key means the end",
-      move(press(true), asking, [], { left: new Map([[asking.key, asking.event]]) }),
-      "newThread",
-    ],
-    [
-      "and it goes through the others left for later",
-      move(press(true), asking, listOf(a), {
-        left: new Map([...leftA, [asking.key, asking.event]]),
-      }),
-      key("a"),
-    ],
     ["a sent message goes on", move(sent(), quiet, listOf(a)), key("a")],
     ["a sent message stays at the end", move(sent(), quiet, []), "stay"],
     [
@@ -413,46 +309,23 @@ describe("upNextMove", () => {
       key("far"),
     ],
     ["settling at the end opens a new thread", move(parked(), quiet, []), "newThread"],
+    ["the open tab comes first", move(press(), quiet, listOf(elsewhere, a)), key("a")],
+    ["a press leaves the tab", move(press(), quiet, listOf(elsewhere)), key("far")],
+    ["or asks before it does", move(press(), quiet, listOf(elsewhere), { tabs: "one" }), "tab"],
     [
-      "only threads for later end the round",
-      move(press(), quiet, listOf(a), { left: leftA }),
-      "again",
-    ],
-    [
-      "the second press goes through them again",
-      move(press(true), quiet, listOf(a), { left: leftA }),
-      key("a"),
-    ],
-    ["the end asks before a new thread", move(press(), quiet, []), "newThread"],
-    [
-      "one tab at a time stops at the border",
-      move(press(), quiet, listOf(elsewhere), { tabs: "one" }),
-      "tab",
-    ],
-    ["and so does a sent message", move(sent(), quiet, listOf(elsewhere), { tabs: "one" }), "tab"],
-    [
-      "the second press crosses it",
+      "and leaves with the second press",
       move(press(true), quiet, listOf(elsewhere), { tabs: "one" }),
       key("far"),
     ],
-    ["this tab first crosses without a stop", move(press(), quiet, listOf(elsewhere)), key("far")],
+    ["the end asks first", move(press(), quiet, []), "newThread"],
     ["a new thread goes on", move(press(), null, listOf(a)), key("a")],
-    ["a new thread at the end stays", move(press(), null, []), "stay"],
+    ["a new thread at the end stays", move(press(true), null, []), "stay"],
   ])("%s", (_, actual, expected) => expect(actual).toBe(expected));
 
-  it("keeps the next thread when something more urgent arrives", () => {
-    const kept = keepNext(list([done("a", 10), approval("ask", 1)]), key("a"), new Map());
-    expect([ids(kept.entries), kept.next?.thread.id, kept.kept]).toEqual([["a", "ask"], "a", true]);
-  });
-
-  it("brings a thread back for a new request, but not when one of several is answered", () => {
-    const both = "requests:r1,r2";
-    expect(isUpNextNews("requests:r2", both)).toBe(false);
-    // The clock of another machine can be behind, so the time of a request says nothing.
-    expect(isUpNextNews("requests:r0,r1", both)).toBe(true);
-    const left = new Map([[key("a"), requests("request-a-3")]]);
-    expect(keepNext(list([approval("a", 3)]), null, left).next).toBeNull();
-    expect(keepNext(list([approval("a", 1)]), null, left).next?.thread.id).toBe("a");
+  it("opens a new thread with the second press at the end, also at a request", () => {
+    const state = { entries: [], tabs: "first", routeKey: from, isKnown: true } as const;
+    expect(upNextMove(press(), { ...state, open: asking }).kind).toBe("stay");
+    expect(upNextMove(press(true), { ...state, open: asking }).kind).toBe("newThread");
   });
 });
 
@@ -469,3 +342,51 @@ it.each([
 ] as const)("knows the open thread: %s", (_, thread, expected) =>
   expect(isOpenThreadKnown(thread)).toBe(expected),
 );
+
+describe("followRound", () => {
+  const entries = (...ids: string[]) => ids.map((id) => ({ key: id }));
+  const open = (id: string, waitsFor: "input" | null = null) => ({ key: id, waitsFor });
+  const isListed = () => true;
+  const start = followRound(NEW_ROUND, { entries: entries("a", "b", "c"), open: null, isListed });
+  const inB = followRound(start, { entries: entries("a", "c"), open: open("b"), isListed });
+
+  it("keeps the place of the open thread, and of one that no longer waits", () => {
+    expect(inB).toEqual({ order: ["a", "b", "c"], cursor: "b" });
+    const inC = followRound(inB, { entries: entries("a"), open: open("c"), isListed });
+    expect(inC).toEqual({ order: ["a", "b", "c"], cursor: "c" });
+  });
+
+  it("puts a new thread below the one before it in the rules, and an open question on top", () => {
+    const more = followRound(inB, { entries: entries("a", "n", "c"), open: open("b"), isListed });
+    expect(more.order).toEqual(["a", "n", "b", "c"]);
+    const asks = followRound(inB, { entries: entries("a"), open: open("x", "input"), isListed });
+    expect(asks).toEqual({ order: ["x", "a", "b", "c"], cursor: "x" });
+  });
+
+  it("stays above the place of the open thread when that is settled", () => {
+    const now = { entries: entries("a", "c"), open: null, isListed: (id: string) => id !== "b" };
+    expect(followRound(inB, now)).toEqual({ order: ["a", "c"], cursor: "a" });
+    const first = { ...start, cursor: "a" };
+    expect(
+      followRound(first, { ...now, entries: entries("b", "c"), isListed: () => false }),
+    ).toEqual({ order: ["b", "c"], cursor: null });
+  });
+
+  it("goes down from the cursor and then back to the top", () => {
+    const waiting = list([done("a", 9), done("b", 8), done("c", 7)]);
+    const round = { order: ["a", "b", "c"].map(key), cursor: key("b") };
+    expect(ids(belowCursor(round, waiting))).toEqual(["c", "a", "b"]);
+  });
+
+  it("drops what no longer waits once it goes back up", () => {
+    const waits = (id: string) => id === "a";
+    expect(goInRound(inB, "c", waits)).toBe(inB);
+    expect(goInRound(inB, "a", waits).order).toEqual(["a"]);
+  });
+
+  it("moves a thread by hand, up and down", () => {
+    expect(moveInRound(start, "c", "a").order).toEqual(["c", "a", "b"]);
+    expect(moveInRound(start, "a", "c").order).toEqual(["b", "c", "a"]);
+    expect(moveInRound(start, "a", "gone")).toBe(start);
+  });
+});

@@ -229,9 +229,6 @@ import {
   useThreadJumpHintsVisible,
   type SidebarListItem,
   type SidebarSection,
-  resolveNextUnreadThreadKey,
-  isSidebarThreadUnread,
-  resolveThreadLastVisitedAt,
   sidebarSectionHasCards,
 } from "./Sidebar.logic";
 import {
@@ -1331,6 +1328,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const chosenScope = resolveProjectScope(persistedProjectScopeKeys);
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const showRecentSearches = searchFocused && !isSearchingThreads && recentSearches.length > 0;
+  const isQueue = ForkSidebar.useQueueShown();
   const showThreadList = !isSearchingThreads && !showRecentSearches;
   const allThreads = useQuietThreadShells(isSearchingThreads);
   const threads =
@@ -1675,7 +1673,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ["settled", settledShelfExpanded ? renderedSettledThreads : []],
       ],
       routeKey: routeRowThreadKey,
-      threadKeys: allOrderedThreadKeys,
+      threadKeys: ForkSidebar.useQueueOrder(allOrderedThreadKeys),
       settledThreads,
       loadedThreads: threads,
     });
@@ -3832,21 +3830,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
 
   const openNextUnreadThread = useStableCallback(() => {
     if (ForkSidebar.openUpNextThread()) return;
-    const lastVisitedAtByKey = useUiStateStore.getState().threadLastVisitedAtById;
-    const targetKey = resolveNextUnreadThreadKey({
-      threadKeys: orderedThreadKeys,
-      currentThreadKey: routeRowThreadKey,
-      isUnread: (key) => {
-        const thread = threadByKey.get(key);
-        if (!thread) return false;
-        const lastVisitedAt = resolveThreadLastVisitedAt(
-          thread.lastVisitedAt,
-          lastVisitedAtByKey[key],
-        );
-        return isSidebarThreadUnread({ ...thread, lastVisitedAt });
-      },
-    });
-    const target = targetKey === null ? undefined : threadByKey.get(targetKey);
+    const target = ForkSidebar.nextUnreadThread(orderedThreadKeys, routeRowThreadKey, threadByKey);
     if (target) navigateToThread(scopeThreadRef(target.environmentId, target.id));
     else toastManager.add({ type: "info", title: gt`No unread threads in view` });
   });
@@ -4045,7 +4029,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               if (showRecentSearches) clearSearchHighlight();
             }}
           >
-            <ForkSidebar.UpNextSection />
+            <ForkSidebar.QueueTabs tabs={sidebarTabs} />
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
               terminalThreadButton={
@@ -4300,7 +4284,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         scopeThreadRef(thread.environmentId, thread.id),
                       );
                       const isCard = sidebarSectionHasCards(section);
-                      const outline = outlines.get(threadKey);
+                      const outline = isQueue ? undefined : outlines.get(threadKey);
                       const rowVariant = outline
                         ? "outline"
                         : folderRow
@@ -4442,6 +4426,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         onFileDropDraft={handleFileDrop}
                       />,
                     ];
+                    const startContextDrag = (key: string) =>
+                      void (contextDragKeyRef.current = key);
+                    const settled = { rows: renderedSettledThreads, count: settledCount };
+                    const drag = { sensors: dndSensors, onDragStart: startContextDrag };
+                    const queue = { tabs: sidebarTabs, renderRow: renderThreadRow, drafts: items };
+                    if (isQueue)
+                      return (
+                        <ForkSidebar.SidebarQueue
+                          {...{ ...queue, ...drag, settled }}
+                          onShowMoreSettled={hiddenSettledCount > 0 ? showMoreSettled : null}
+                        />
+                      );
                     for (const item of sidebarListItems) {
                       if (item.kind === "group") {
                         const outline = groupOutlines.get(item.key);
