@@ -513,15 +513,16 @@ import { PROJECT_IDLE_COMPACTION_ROW_ID } from "./settings/ProviderSettingsPanel
 import { approvalShortcutCommands } from "./focusLevels/approvalShortcuts";
 import { endWithDraft, useDraftSendWaits } from "./chat/draftSendWait";
 import { focusLevelContext } from "./focusLevels/focusLevels";
+import { UpNextLine } from "../upNext/UpNextLine";
 import { useForkMessageLinkRequest } from "./chat/ForkMessageLinkTarget";
 import { useThreadPinnedScripts } from "./PinnedScripts";
 import { sideChatInView, usePromoteSideChat } from "./chat/usePromoteSideChat";
 import {
   ForkDraftTerminalComposer,
-  ForkTerminalModeToggle,
+  ForkDraftTerminalToggle,
 } from "./chat/ForkDraftTerminalComposer";
 import { withoutTerminalProvider } from "../lib/forkTerminalProviders";
-import { setDraftTerminalMode, useDraftTerminalShell } from "../forkDraftTerminalStore";
+import { useDraftTerminalShell } from "../forkDraftTerminalStore";
 import { useTerminalModeAvailable } from "../hooks/useForkTerminalThreads";
 
 const EMPTY_PROVIDERS: ServerProvider[] = [];
@@ -4665,19 +4666,10 @@ export default function ChatView(props: ChatViewProps) {
                             ) : (
                               <ChatComposer
                                 forkLeadingControl={
-                                  draftId !== null &&
-                                  draftThread &&
-                                  activeProject !== null &&
-                                  forkTerminalModeAvailable ? (
-                                    <ForkTerminalModeToggle
-                                      active={false}
-                                      onToggle={() =>
-                                        setDraftTerminalMode(
-                                          draftId,
-                                          draftThread.environmentId,
-                                          true,
-                                        )
-                                      }
+                                  activeProject !== null && forkTerminalModeAvailable ? (
+                                    <ForkDraftTerminalToggle
+                                      draftId={draftId}
+                                      environmentId={draftThread?.environmentId}
                                     />
                                   ) : null
                                 }
@@ -4934,6 +4926,7 @@ export default function ChatView(props: ChatViewProps) {
                           </div>
                         </div>
                       </ComposerSurface.Shell>
+                      {embedded ? null : <UpNextLine />}
                       {isDraftHeroState && composerBannerItems.length > 0 ? (
                         // Out of flow, like the headline, so a notice never moves the centered composer.
                         // Short windows keep the notice in flow so it can use the space above.

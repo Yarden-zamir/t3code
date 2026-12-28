@@ -10,7 +10,6 @@ import type {
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
 import {
-  buildSidebarTabProjectFacts,
   compileSidebarTabs,
   deleteSidebarTab,
   moveSidebarTab,
@@ -22,6 +21,7 @@ import {
   sidebarTabThreadKey,
   type SidebarTabStatusKind,
 } from "@t3tools/client-runtime/state/sidebarTabs";
+import { buildThreadRuleContext } from "@t3tools/client-runtime/fork/threadRules";
 import {
   forkEffectiveSnoozed,
   forkThreadWokeAt,
@@ -49,7 +49,6 @@ import {
   sidebarTabsAtom,
 } from "../../state/forkSidebarTabs";
 import { selectedSidebarTabIdAtom, selectSidebarTab } from "../../state/forkSidebarTabSelection";
-import { threadHasUnseenCompletion } from "@t3tools/client-runtime/state/thread-list";
 import { SidebarTabIcon } from "./forkTabIcons";
 
 /** The icon and colour of the thread row status (`STATUS_LABEL_BY_STATUS` in thread-list-items). */
@@ -128,7 +127,9 @@ export function useHomeSidebarTabs(input: {
     () => (settings === null ? null : compileSidebarTabs(settings)),
     [settings],
   );
-  const facts = useMemo(() => buildSidebarTabProjectFacts(projects), [projects]);
+  // Without a rule on the clock, a new minute must not match every thread again.
+  const ruleNow = compiled?.usesClock === true ? now : "";
+  const facts = useMemo(() => buildThreadRuleContext(projects, ruleNow), [projects, ruleNow]);
   const tabIdByThreadKey = useMemo(() => {
     if (compiled === null) return null;
     return new Map(
@@ -148,7 +149,7 @@ export function useHomeSidebarTabs(input: {
         thread,
         threadTabId: tabIdByThreadKey.get(sidebarTabThreadKey(thread)) ?? DEFAULT_SIDEBAR_TAB_ID,
         compiled,
-        projects: facts,
+        context: facts,
       }),
     [compiled, facts, tabIdByThreadKey],
   );
@@ -171,7 +172,6 @@ export function useHomeSidebarTabs(input: {
           thread,
           settled,
           asleep: settled || forkEffectiveSnoozed(thread, { now }),
-          isUnread: threadHasUnseenCompletion(thread),
           isWoke:
             wokeAt !== null &&
             !settled &&

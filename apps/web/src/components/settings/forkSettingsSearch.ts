@@ -3,6 +3,7 @@
  * search results keep their order and the upstream array keeps one line per group.
  */
 import { ACCOUNTS_COPY } from "@t3tools/client-runtime/fork/accountsCopy";
+import type { ClientSettings } from "@t3tools/contracts/settings";
 import { msg } from "gt-react";
 import type { SettingsSearchItem, SettingsSearchScope } from "./settingsSearch";
 
@@ -150,6 +151,30 @@ export const ORGANIZATION_ITEMS = [
     title: "Single-thread tabs",
     to: "/settings/general",
     searchTerms: ["sidebar tab one thread open directly"],
+  },
+  {
+    id: "up-next",
+    title: msg("Up next"),
+    to: "/settings/general",
+    searchTerms: [msg("queue stack next thread list order attention inbox later skip")],
+  },
+  {
+    id: "up-next-tabs",
+    title: msg("Tabs in Up next"),
+    to: "/settings/general",
+    searchTerms: [msg("up next queue sidebar tab order current")],
+  },
+  {
+    id: "up-next-thread-keys",
+    title: msg("Keys for the thread below and above"),
+    to: "/settings/general",
+    searchTerms: [msg("up next queue keyboard shortcut next previous thread back")],
+  },
+  {
+    id: "up-next-rows",
+    title: msg("Rows of Up next"),
+    to: "/settings/general",
+    searchTerms: [msg("up next queue rules leave out filter priority")],
   },
   {
     id: "pull-request-filters",
@@ -581,3 +606,10 @@ export const FORK_SEARCH_ITEMS: ReadonlyArray<SettingsSearchItem> = [
   ...PREVIEW_ITEMS,
   ...TERMINAL_ITEMS,
 ];
+
+/** The starts of the ids of the rows that render only while their feature is on, comma-separated. */
+export const selectHiddenForkRows = (settings: ClientSettings): string =>
+  [
+    settings.sidebarTabsEnabled ? "-" : "sidebar-tab-single-thread",
+    settings.upNextEnabled ? "-" : "up-next-",
+  ].join(",");

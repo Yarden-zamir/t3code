@@ -3,18 +3,12 @@
  * rules over the same threads. Drop a thread on a tab to assign it there, or on the empty end of
  * the bar to make a new tab.
  */
-import {
-  isKnownSidebarTabRule,
-  type SidebarTab,
-  type SidebarTabRule,
-  type SidebarTabRuleField,
-  type SidebarTabStoredRule,
-  type SidebarTabs,
-} from "@t3tools/contracts/sidebarTabs";
+import type { SidebarTab, SidebarTabs } from "@t3tools/contracts/sidebarTabs";
+import { isKnownThreadRule } from "@t3tools/contracts/sidebarTabs";
 import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
 import { SIDEBAR_TAB_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts/forkKeybindings";
 import { BanIcon, PlusIcon } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { AppIcon, SidebarTabIcon, TAB_ICON_IDS } from "../AppIcon";
 import { DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
@@ -27,21 +21,12 @@ import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { SidebarThreadSummary } from "../../types";
-import { FilterChip, flipFilterOperator } from "../filters/FilterChip";
+import { ThreadRuleSet, type ThreadRuleSetProps } from "../filters/ThreadRuleEditor";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
-import {
-  Menu,
-  MenuCheckboxItem,
-  MenuItem,
-  MenuPopup,
-  MenuSub,
-  MenuSubPopup,
-  MenuSubTrigger,
-  MenuTrigger,
-} from "../ui/menu";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Popover, PopoverPopup } from "../ui/popover";
 import { useSidebar } from "../ui/sidebar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -51,11 +36,6 @@ import {
   DEFAULT_SIDEBAR_TAB_ID,
   DEFAULT_SIDEBAR_TAB_NAME,
   fitSidebarTabItems,
-  isAnyTabRule,
-  SIDEBAR_TAB_RULE_FIELDS,
-  sidebarTabRuleFieldLabel,
-  toggleSidebarTabRuleValue,
-  type SidebarTabRuleOption,
 } from "./sidebarTabs.logic";
 import { THREAD_CARD_TITLE_CLASS } from "./threadCardParts";
 import {
@@ -367,12 +347,8 @@ export function SidebarTabBar(props: {
   onOpenThread: (thread: SidebarThreadSummary) => void;
 }) {
   const { tabs: state } = props;
-  const savedTabs = state.settings.tabs;
-  const [editing, setEditing] = useState<{ tabId: string; anchor: HTMLElement } | null>(null);
+  const [editing, setEditing] = useState<EditedSidebarTab | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
-  const editingDefault = editing?.tabId === DEFAULT_SIDEBAR_TAB_ID;
-  const editingTab =
-    editing === null ? null : (savedTabs.find((tab) => tab.id === editing.tabId) ?? null);
   // The Edit button stays through a search: its loss would resize the bar and refit the tabs.
   const selected = state.tabs.find((tab) => tab.id === state.tabId) ?? null;
 
@@ -422,15 +398,14 @@ export function SidebarTabBar(props: {
   }
 
   // Drag a tab to reorder the tabs. Not on the mobile layout, where a drag scrolls.
-  const reorderable = !useSidebar().isMobile;
+  const reorderable = !useSidebar().isMobile && state.canEdit;
   const reorderSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
   );
   const sortableTabIds = visibleTabs.filter((tab) => !tab.isDefault).map((tab) => tab.id);
   const reorderTabs = ({ active, over }: DragEndEvent) => {
     if (over === null || active.id === over.id) return;
-    const toIndex = savedTabs.findIndex((tab) => tab.id === over.id);
-    if (toIndex !== -1) state.moveTab(String(active.id), toIndex);
+    state.moveTab(String(active.id), String(over.id));
   };
 
   const newTabTarget = state.dropTargetId === SIDEBAR_TAB_DROP_NEW;
@@ -443,7 +418,7 @@ export function SidebarTabBar(props: {
     }
   };
   const openBarMenu = async (position: { x: number; y: number }) => {
-    const items = [{ id: "new", label: "New tab", disabled: !state.ready }];
+    const items = [{ id: "new", label: "New tab", disabled: !state.canEdit }];
     const clicked = await (requestForkContextMenu(items, position) ??
       showContextMenuFallback(items, position));
     if (clicked === "new") createTabAndEdit();
@@ -531,7 +506,7 @@ export function SidebarTabBar(props: {
       </div>
       {/* During a thread drag the edit button's slot takes a drop for a new tab, at the same
           size, so the tabs do not reflow. */}
-      {props.dragging ? (
+      {props.dragging && state.canEdit ? (
         <div
           aria-label="Drop here for a new tab"
           data-sidebar-tab-new=""
@@ -552,102 +527,88 @@ export function SidebarTabBar(props: {
           <AppIcon slot="tabs.edit" />
         </SidebarHeaderIconButton>
       ) : null}
-      <Popover
-        open={editing !== null && (editingTab !== null || editingDefault)}
-        onOpenChange={(open) => {
-          if (!open) setEditing(null);
-        }}
-      >
-        <PopoverPopup anchor={editing?.anchor ?? null} width="md" align="start" padding="compact">
-          {editingDefault ? (
-            <SidebarDefaultTabEditor
-              defaultTab={state.settings.defaultTab}
-              onChange={(update) => state.setDefaultTab(update)}
-              onNewTab={createTabAndEdit}
-            />
-          ) : editingTab === null ? null : (
-            <SidebarTabEditor
-              // Keyed by tab, so a name typed for one tab never renames another.
-              key={editingTab.id}
-              tab={editingTab}
-              index={savedTabs.indexOf(editingTab)}
-              tabCount={savedTabs.length}
-              ruleOptions={(field) => state.ruleOptions(field, editingTab.id)}
-              onRename={(name) => state.renameTab(editingTab.id, name)}
-              onSetLook={(look) => state.setTabLook(editingTab.id, look)}
-              onSetRules={(rules) => state.setTabRules(editingTab.id, rules)}
-              onMove={(toIndex) => state.moveTab(editingTab.id, toIndex)}
-              onDelete={() => {
-                setEditing(null);
-                state.deleteTab(editingTab.id);
-              }}
-              onNewTab={createTabAndEdit}
-            />
-          )}
-        </PopoverPopup>
-      </Popover>
+      <SidebarTabEditorPopover
+        tabs={state}
+        editing={editing}
+        onClose={() => setEditing(null)}
+        onNewTab={createTabAndEdit}
+      />
     </div>
   );
 }
 
-function ruleValueLabel(rule: SidebarTabRule, options: readonly SidebarTabRuleOption[]) {
-  return rule.values
-    .map((value) =>
-      rule.field === "title"
-        ? `"${value ?? ""}"`
-        : (options.find((option) => option.value === value)?.label ?? value ?? "None"),
-    )
-    .join(", ");
+export interface EditedSidebarTab {
+  readonly tabId: string;
+  readonly anchor: HTMLElement;
 }
 
-/** React keys for rules, which have no id. Equal rules get a counter. */
-function ruleKeys(rules: readonly SidebarTabStoredRule[]): string[] {
-  const seen = new Map<string, number>();
-  return rules.map((rule) => {
-    const base = `${rule.field}:${rule.operator}:${rule.values.map((value) => value ?? "").join("|")}`;
-    const count = seen.get(base) ?? 0;
-    seen.set(base, count + 1);
-    return `${base}#${count}`;
-  });
-}
-
-function RuleChip(props: {
-  rule: SidebarTabStoredRule;
-  ruleOptions: (field: Exclude<SidebarTabRuleField, "title">) => SidebarTabRuleOption[];
-  onChange: (rule: SidebarTabRule) => void;
-  onRemove: () => void;
+/** The editor of a tab, at the tab or at the button that opened it. */
+export function SidebarTabEditorPopover(props: {
+  readonly tabs: SidebarTabsState;
+  readonly editing: EditedSidebarTab | null;
+  readonly onClose: () => void;
+  readonly onNewTab: () => void;
 }) {
-  const { rule, onRemove } = props;
-  // A rule from a newer T3 version: this version skips it, and it can only go.
-  if (!isKnownSidebarTabRule(rule)) {
-    return (
-      <FilterChip field="Rule" operator={null} value="from a newer version" onRemove={onRemove} />
-    );
-  }
-  const field = sidebarTabRuleFieldLabel(rule.field);
-  if (isAnyTabRule(rule)) {
-    return <FilterChip field={field} operator={null} value="any" onRemove={onRemove} />;
-  }
-  if (rule.field === "title") {
-    // A title rule reads as a sentence of its own: "Title: contains "fork"".
-    const verb = rule.operator === "is" ? "contains" : "does not contain";
-    return (
-      <FilterChip
-        field={field}
-        operator={null}
-        value={`${verb} ${ruleValueLabel(rule, [])}`}
-        onRemove={onRemove}
-      />
-    );
-  }
+  const { tabs: state, editing, onClose, onNewTab } = props;
+  const savedTabs = state.settings.tabs;
+  const isDefault = editing?.tabId === DEFAULT_SIDEBAR_TAB_ID;
+  const tab = savedTabs.find((saved) => saved.id === editing?.tabId);
   return (
-    <FilterChip
-      field={field}
-      operator={rule.operator}
-      value={ruleValueLabel(rule, props.ruleOptions(rule.field))}
-      onFlip={() => props.onChange({ ...rule, operator: flipFilterOperator(rule.operator) })}
-      onRemove={onRemove}
-    />
+    <Popover
+      open={editing !== null && (tab !== undefined || isDefault)}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <PopoverPopup anchor={editing?.anchor ?? null} width="md" align="start" padding="compact">
+        <EditorAccess canEdit={state.canEdit}>
+          {isDefault ? (
+            <SidebarDefaultTabEditor
+              defaultTab={state.settings.defaultTab}
+              onChange={(update) => state.setDefaultTab(update)}
+              canEdit={state.canEdit}
+              onNewTab={onNewTab}
+            />
+          ) : tab === undefined ? null : (
+            <SidebarTabEditor
+              // Keyed by tab, so a name typed for one tab never renames another.
+              key={tab.id}
+              tab={tab}
+              index={savedTabs.indexOf(tab)}
+              tabCount={savedTabs.length}
+              ruleOptions={(field) => state.ruleOptions(field, tab.id)}
+              onRename={(name) => state.renameTab(tab.id, name)}
+              onSetLook={(look) => state.setTabLook(tab.id, look)}
+              onChangeRules={(change) => state.changeTabRules(tab.id, change)}
+              onMove={(by) => state.moveTab(tab.id, by)}
+              onDelete={() => {
+                onClose();
+                state.deleteTab(tab.id);
+              }}
+              canEdit={state.canEdit}
+              onNewTab={onNewTab}
+            />
+          )}
+        </EditorAccess>
+      </PopoverPopup>
+    </Popover>
+  );
+}
+
+/** Without the permission to save, the editor shows what is set, and why it cannot change. */
+function EditorAccess(props: { canEdit: boolean; children: ReactNode }) {
+  return (
+    <fieldset
+      disabled={!props.canEdit}
+      className="min-w-0 [&:disabled_:is(button,input)]:opacity-64"
+    >
+      {props.canEdit ? null : (
+        <p className="pb-2 text-xs text-warning-foreground">
+          These tabs cannot change here. Connect to a server that lets you change settings.
+        </p>
+      )}
+      {props.children}
+    </fieldset>
   );
 }
 
@@ -655,19 +616,17 @@ function SidebarTabEditor(props: {
   tab: SidebarTab;
   index: number;
   tabCount: number;
-  ruleOptions: (field: Exclude<SidebarTabRuleField, "title">) => SidebarTabRuleOption[];
+  ruleOptions: ThreadRuleSetProps["ruleOptions"];
   onRename: (name: string) => void;
   onSetLook: (look: TabLook) => void;
-  onSetRules: (rules: SidebarTab["rules"]) => void;
-  onMove: (toIndex: number) => void;
+  onChangeRules: ThreadRuleSetProps["onChangeRules"];
+  onMove: (by: 1 | -1) => void;
   onDelete: () => void;
+  canEdit: boolean;
   onNewTab: () => void;
 }) {
   const { tab } = props;
   const [name, setName] = useState(tab.name);
-  const [titleText, setTitleText] = useState("");
-  const toggleValue = (field: SidebarTabRuleField, value: string | null, checked: boolean) =>
-    props.onSetRules(toggleSidebarTabRuleValue(tab.rules, field, value, checked));
   // The name the editor saved last, so a blur and the close that follows save once.
   const savedName = useRef(tab.name);
   const deleted = useRef(false);
@@ -680,9 +639,8 @@ function SidebarTabEditor(props: {
   // Closing the popover unmounts the input without a blur, so the name also saves on close.
   const commitNameOnClose = useEffectEvent(commitName);
   useEffect(() => () => commitNameOnClose(), []);
-  const knownRules = tab.rules.filter(isKnownSidebarTabRule);
+  const knownRules = tab.rules.filter(isKnownThreadRule);
   const isView = knownRules.some((rule) => rule.field === "tab");
-  const keys = ruleKeys(tab.rules);
   return (
     <div className="flex flex-col gap-3 text-sm">
       <Input
@@ -696,7 +654,7 @@ function SidebarTabEditor(props: {
           if (event.key === "Enter") commitName();
         }}
       />
-      <TabLookEditor look={tab} onChange={props.onSetLook} />
+      <TabLookEditor look={tab} onChange={props.onSetLook} canEdit={props.canEdit} />
       <div className="flex flex-col gap-1.5">
         <span className="text-xs text-muted-foreground">
           {knownRules.length === 0
@@ -705,90 +663,18 @@ function SidebarTabEditor(props: {
               ? "A view: it shows the threads of other tabs that match every rule."
               : "Holds every thread that matches every rule, and the threads that you drag into it."}
         </span>
-        <div className="flex flex-wrap gap-1">
-          {tab.rules.map((rule, index) => (
-            <RuleChip
-              key={keys[index]}
-              rule={rule}
-              ruleOptions={props.ruleOptions}
-              onChange={(next) =>
-                props.onSetRules(
-                  tab.rules.map((current, candidate) => (candidate === index ? next : current)),
-                )
-              }
-              onRemove={() =>
-                props.onSetRules(tab.rules.filter((_, candidate) => candidate !== index))
-              }
-            />
-          ))}
-        </div>
       </div>
-      <div className="flex items-center gap-1.5">
-        <Menu>
-          <MenuTrigger render={<Button variant="outline" size="xs" />}>
-            <PlusIcon />
-            Add rule
-          </MenuTrigger>
-          <MenuPopup align="start">
-            {SIDEBAR_TAB_RULE_FIELDS.filter(
-              (field): field is Exclude<SidebarTabRuleField, "title"> => field !== "title",
-            ).map((field) => (
-              <MenuSub key={field}>
-                <MenuSubTrigger>{sidebarTabRuleFieldLabel(field)}</MenuSubTrigger>
-                <MenuSubPopup className="max-h-80 max-w-64 overflow-y-auto">
-                  {field === "tab" ? (
-                    <MenuItem
-                      onClick={() =>
-                        props.onSetRules([
-                          ...tab.rules.filter((rule) => rule.field !== "tab"),
-                          { field: "tab", operator: "is_not", values: [] },
-                        ])
-                      }
-                    >
-                      Any tab (shows every thread)
-                    </MenuItem>
-                  ) : null}
-                  {props.ruleOptions(field).map((option) => (
-                    <MenuCheckboxItem
-                      key={option.value ?? ""}
-                      checked={knownRules.some(
-                        (rule) => rule.field === field && rule.values.includes(option.value),
-                      )}
-                      onCheckedChange={(checked) => toggleValue(field, option.value, checked)}
-                    >
-                      <span className="min-w-0 truncate">{option.label}</span>
-                    </MenuCheckboxItem>
-                  ))}
-                </MenuSubPopup>
-              </MenuSub>
-            ))}
-          </MenuPopup>
-        </Menu>
-        <form
-          className="flex min-w-0 flex-1 items-center gap-1"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const text = titleText.trim();
-            if (text.length === 0) return;
-            toggleValue("title", text, true);
-            setTitleText("");
-          }}
-        >
-          <Input
-            size="sm"
-            value={titleText}
-            placeholder="Title contains…"
-            aria-label="Add a title rule"
-            onChange={(event) => setTitleText(event.target.value)}
-          />
-        </form>
-      </div>
+      <ThreadRuleSet
+        rules={tab.rules}
+        ruleOptions={props.ruleOptions}
+        onChangeRules={props.onChangeRules}
+      />
       <div className="flex gap-1">
         <Button
           variant="ghost"
           size="xs"
           disabled={props.index <= 0}
-          onClick={() => props.onMove(props.index - 1)}
+          onClick={() => props.onMove(-1)}
         >
           Move left
         </Button>
@@ -796,7 +682,7 @@ function SidebarTabEditor(props: {
           variant="ghost"
           size="xs"
           disabled={props.index >= props.tabCount - 1}
-          onClick={() => props.onMove(props.index + 1)}
+          onClick={() => props.onMove(1)}
         >
           Move right
         </Button>
@@ -828,6 +714,7 @@ type TabLook = { readonly icon?: string; readonly showName?: boolean };
 function TabLookEditor(props: {
   look: { readonly icon?: string | undefined; readonly showName?: boolean | undefined };
   onChange: (look: TabLook) => void;
+  canEdit: boolean;
 }) {
   const current = props.look.icon ?? "dot";
   const showName = props.look.showName !== false;
@@ -866,6 +753,7 @@ function TabLookEditor(props: {
         <Switch
           size="sm"
           checked={showName}
+          disabled={!props.canEdit}
           onCheckedChange={(checked) => props.onChange({ showName: Boolean(checked) })}
         />
       </label>
@@ -877,6 +765,7 @@ function TabLookEditor(props: {
 function SidebarDefaultTabEditor(props: {
   defaultTab: SidebarTabs["defaultTab"];
   onChange: (update: (tab: SidebarTabs["defaultTab"]) => SidebarTabs["defaultTab"]) => void;
+  canEdit: boolean;
   onNewTab: () => void;
 }) {
   const { defaultTab } = props;
@@ -911,6 +800,7 @@ function SidebarDefaultTabEditor(props: {
       <TabLookEditor
         look={defaultTab}
         onChange={(look) => props.onChange((tab) => ({ ...tab, ...look }))}
+        canEdit={props.canEdit}
       />
       <div className="flex flex-col gap-1.5">
         <span className="text-xs text-muted-foreground">This tab shows</span>

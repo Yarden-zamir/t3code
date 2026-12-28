@@ -1,7 +1,5 @@
 /**
- * Fork: sidebar tabs, the `sidebarTabs` server setting. A newer T3 version can write a rule that an
- * older one does not know, so stored rules decode with open strings and clients skip unknown ones.
- * A closed schema makes an older server reject the settings patch or reset a newer `settings.json`.
+ * Fork: sidebar tabs, the `sidebarTabs` server setting. Their rules are `threadRules.ts`.
  * @module sidebarTabs
  */
 import * as Effect from "effect/Effect";
@@ -12,41 +10,10 @@ import {
   type ForkKeybindingCommand,
   SIDEBAR_TAB_JUMP_KEYBINDING_COMMANDS,
 } from "./forkKeybindings.ts";
+import { StoredThreadRule } from "./threadRules.ts";
 
-/** What a rule compares. `tab` compares the tab that holds the thread. */
-export const SidebarTabRuleField = Schema.Literals([
-  "tab",
-  "project",
-  "owner",
-  "status",
-  "provider",
-  "createdBy",
-  "background",
-  "title",
-]);
-export type SidebarTabRuleField = typeof SidebarTabRuleField.Type;
-
-/**
- * A rule this version knows. "is" matches a thread that has one of `values`, and "is_not" matches
- * a thread that has none of them. A `title` value matches when the title contains it. Null stands
- * for "none", for example a project without a repository.
- */
-export const SidebarTabRule = Schema.Struct({
-  field: SidebarTabRuleField,
-  operator: Schema.Literals(["is", "is_not"]),
-  values: Schema.Array(Schema.NullOr(Schema.String)),
-});
-export type SidebarTabRule = typeof SidebarTabRule.Type;
-
-/** A rule as stored. It can come from a newer version; see `isKnownSidebarTabRule`. */
-const SidebarTabStoredRule = Schema.Struct({
-  field: Schema.String,
-  operator: Schema.String,
-  values: Schema.Array(Schema.NullOr(Schema.String)),
-});
-export type SidebarTabStoredRule = typeof SidebarTabStoredRule.Type;
-
-export const isKnownSidebarTabRule = Schema.is(SidebarTabRule);
+// Exported here because `package.json` is an upstream file with a limit on fork lines.
+export { isKnownThreadRule, StoredThreadRule, ThreadRule, ThreadRuleField } from "./threadRules.ts";
 
 /**
  * How a tab looks. `icon` is an id of the tab icon set, or `none`; without it the tab shows a
@@ -62,7 +29,7 @@ const SidebarTabLook = {
 export const SidebarTab = Schema.Struct({
   id: TrimmedNonEmptyString,
   name: TrimmedNonEmptyString,
-  rules: Schema.Array(SidebarTabStoredRule).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  rules: Schema.Array(StoredThreadRule).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   ...SidebarTabLook,
 });
 export type SidebarTab = typeof SidebarTab.Type;

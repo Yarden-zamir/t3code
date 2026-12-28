@@ -7,12 +7,12 @@ import type { MenuAction } from "@react-native-menu/menu";
 import { useNavigation } from "@react-navigation/native";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
-  buildSidebarTabProjectFacts,
   compileSidebarTabs,
   DEFAULT_SIDEBAR_TAB_ID,
   moveSidebarThreads,
   sidebarDefaultTabName,
 } from "@t3tools/client-runtime/state/sidebarTabs";
+import { buildThreadRuleContext } from "@t3tools/client-runtime/fork/threadRules";
 import type { SidebarTabs } from "@t3tools/contracts/sidebarTabs";
 import { useCallback, useMemo } from "react";
 
@@ -66,8 +66,9 @@ export function useThreadTabMenu(thread: EnvironmentThreadShell): {
     (event: string) => {
       if (!event.startsWith(ASSIGN_PREFIX)) return false;
       // Read once at the tap, so the rows do not subscribe to the projects.
-      const facts = buildSidebarTabProjectFacts(
+      const facts = buildThreadRuleContext(
         appAtomRegistry.get(environmentProjects.projectsAtom),
+        new Date().toISOString(),
       );
       if (event === NEW_TAB_EVENT) {
         const id = createMobileSidebarTab((current, tabId) =>

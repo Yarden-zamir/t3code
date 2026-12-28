@@ -192,6 +192,10 @@ const FORK_SETTING_GROUPS = [
       { ids: ["usage-history-retention"], place: "maintenance-history" },
       { ids: ["sidebar-middle-click-settle"], place: "general-sidebar" },
       { ids: ["sidebar-tabs", "sidebar-tab-single-thread"], place: "general-sidebar" },
+      {
+        ids: ["up-next", "up-next-tabs", "up-next-thread-keys", "up-next-rows"],
+        place: "general-sidebar",
+      },
       { ids: ["message-pins"], place: "general-display" },
       { ids: ["nested-side-chats"], place: "labs-beta" },
       { ids: ["mobile-new-thread-project"], place: "appearance-mobile-app" },

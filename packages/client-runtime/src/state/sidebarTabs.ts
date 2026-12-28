@@ -4,21 +4,18 @@
  * `tab` rule is a view: it shows the threads of other tabs and holds none itself, so a user can
  * build an "All" tab.
  */
-import {
-  isKnownSidebarTabRule,
-  SidebarTabRuleField,
-  type SidebarTab,
-  type SidebarTabRule,
-  type SidebarTabs,
-} from "@t3tools/contracts/sidebarTabs";
-import {
-  repositoryGroupingDisplayNameOf,
-  repositoryGroupingKeyOf,
-  repositoryOwnerOf,
-  type RepositoryIdentity,
-} from "@t3tools/contracts/environment";
+import type { SidebarTab, SidebarTabs } from "@t3tools/contracts/sidebarTabs";
+import { isKnownThreadRule, type ThreadRule } from "@t3tools/contracts/sidebarTabs";
 
-import type { EnvironmentThreadShell } from "./models.ts";
+import {
+  isThreadUnread,
+  threadRuleMatches,
+  threadRuleRowStatus,
+  type ThreadRuleContext,
+  type ThreadRuleOption,
+  type ThreadRuleStatus,
+  type ThreadRuleThread,
+} from "../fork/threadRules.ts";
 
 export const DEFAULT_SIDEBAR_TAB_ID = "default";
 export const DEFAULT_SIDEBAR_TAB_NAME = "Threads";
@@ -31,56 +28,6 @@ export const sidebarDefaultTabName = (settings: Pick<SidebarTabs, "defaultTab">)
 const defaultTabShowsAll = (settings: Pick<SidebarTabs, "defaultTab">) =>
   settings.defaultTab.show === "all";
 
-export type SidebarTabThread = Pick<
-  EnvironmentThreadShell,
-  | "environmentId"
-  | "id"
-  | "projectId"
-  | "title"
-  | "providerInstanceId"
-  | "pendingBackgroundTasks"
-  | "hasPendingApprovals"
-  | "hasPendingUserInput"
-  | "runtime"
-  | "pendingSubagentRequest"
-> & { readonly source: Pick<EnvironmentThreadShell["source"], "createdBy"> };
-
-/** The thread status that a `status` rule compares. */
-export type SidebarTabThreadStatus =
-  | "approval"
-  | "input"
-  | "working"
-  | "waiting"
-  | "failed"
-  | "limited"
-  | "ready";
-
-/**
- * The status that rules compare. It must stay equal to the list status of each client (web
- * `resolveSidebarThreadStatus`, mobile `resolveThreadListStatus`), because a rule value saved
- * on one client must match the same threads on the other.
- */
-function sidebarTabThreadStatus(
-  thread: Pick<
-    EnvironmentThreadShell,
-    "hasPendingApprovals" | "hasPendingUserInput" | "pendingSubagentRequest" | "runtime"
-  >,
-): SidebarTabThreadStatus {
-  if (thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval") return "approval";
-  if (thread.hasPendingUserInput || thread.pendingSubagentRequest === "user_input") return "input";
-  if (
-    thread.runtime !== null &&
-    ["preparing", "queued", "starting", "running", "waiting"].includes(thread.runtime.status)
-  ) {
-    return "working";
-  }
-  if (thread.runtime?.status === "idle") return "waiting";
-  if (thread.runtime?.status === "failed") {
-    return thread.runtime.lastErrorClass === "usage_limit" ? "limited" : "failed";
-  }
-  return "ready";
-}
-
 /** The status that a tab shows: the most urgent thread status, with unread and woke threads. */
 export type SidebarTabStatusKind =
   | "approval"
@@ -92,60 +39,19 @@ export type SidebarTabStatusKind =
   | "woke"
   | "working";
 
-/**
- * Project facts that rules compare, by `environmentId:projectId`. The repository key is the same
- * on every machine, unlike a project id, a path or the sidebar's project grouping, so a project
- * rule in the shared setting matches the same repository everywhere.
- */
-interface SidebarTabProjectFacts {
-  /** `repositoryGroupingKeyOf`, such as `github.com/yarden-zamir/t3code`. Null without a remote. */
-  readonly repository: string | null;
-  readonly repositoryLabel: string | null;
-  readonly owner: string | null;
-}
-
-type SidebarTabProjectLookup = ReadonlyMap<string, SidebarTabProjectFacts>;
-
-export function buildSidebarTabProjectFacts(
-  projects: ReadonlyArray<{
-    readonly environmentId: string;
-    readonly id: string;
-    readonly repositoryIdentity?: RepositoryIdentity | null | undefined;
-  }>,
-): SidebarTabProjectLookup {
-  return new Map(
-    projects.map((project) => {
-      const identity = project.repositoryIdentity ?? null;
-      return [
-        `${project.environmentId}:${project.id}`,
-        identity === null
-          ? { repository: null, repositoryLabel: null, owner: null }
-          : {
-              repository: repositoryGroupingKeyOf(identity),
-              repositoryLabel: repositoryGroupingDisplayNameOf(identity) ?? null,
-              owner: repositoryOwnerOf(identity, "grouping"),
-            },
-      ] as const;
-    }),
-  );
-}
-
-export const sidebarTabThreadKey = (thread: Pick<SidebarTabThread, "environmentId" | "id">) =>
+export const sidebarTabThreadKey = (thread: Pick<ThreadRuleThread, "environmentId" | "id">) =>
   `${thread.environmentId}:${thread.id}`;
-
-const projectFactsOf = (thread: SidebarTabThread, projects: SidebarTabProjectLookup) =>
-  projects.get(`${thread.environmentId}:${thread.projectId}`);
 
 /** The rules this version knows. A rule from a newer version is skipped. */
 const knownSidebarTabRules = (tab: Pick<SidebarTab, "rules">) =>
-  tab.rules.filter(isKnownSidebarTabRule);
+  tab.rules.filter(isKnownThreadRule);
 
 const isSidebarTabView = (tab: Pick<SidebarTab, "rules">) =>
   knownSidebarTabRules(tab).some((rule) => rule.field === "tab");
 
 interface CompiledSidebarTab {
   readonly id: string;
-  readonly rules: readonly SidebarTabRule[];
+  readonly rules: readonly ThreadRule[];
   readonly isView: boolean;
   /** It has a known rule and is not a view, so its rules claim threads. */
   readonly takesThreadsByRules: boolean;
@@ -158,6 +64,8 @@ interface CompiledSidebarTab {
 interface CompiledSidebarTabs {
   readonly assignments: SidebarTabs["assignments"];
   readonly defaultShowsAll: boolean;
+  /** A rule reads the clock, so the tabs change with time and not only with the threads. */
+  readonly usesClock: boolean;
   /** In tab order, which is the order rules claim threads in. */
   readonly tabs: readonly CompiledSidebarTab[];
   readonly byId: ReadonlyMap<string, CompiledSidebarTab>;
@@ -172,76 +80,29 @@ export function compileSidebarTabs(settings: SidebarTabs): CompiledSidebarTabs {
   return {
     assignments: settings.assignments,
     defaultShowsAll: defaultTabShowsAll(settings),
+    usesClock: tabs.some((tab) => tab.rules.some((rule) => rule.field === "woke")),
     tabs,
     byId: new Map(tabs.map((tab) => [tab.id, tab])),
   };
 }
 
-/** "Tab is not (no tab)": the rule of an "All" view. */
-export const isAnyTabRule = (rule: SidebarTabRule) =>
-  rule.field === "tab" && rule.operator === "is_not" && rule.values.length === 0;
-
-/** The values that a thread has for a field. Null stands for "none". */
-function threadValues(
-  field: Exclude<SidebarTabRuleField, "title">,
-  thread: SidebarTabThread,
-  projects: SidebarTabProjectLookup,
-  tabId: string,
-): ReadonlyArray<string | null> {
-  switch (field) {
-    case "tab":
-      return [tabId];
-    case "project":
-      return [projectFactsOf(thread, projects)?.repository ?? null];
-    case "owner":
-      return [projectFactsOf(thread, projects)?.owner ?? null];
-    case "status":
-      return [sidebarTabThreadStatus(thread)];
-    case "provider":
-      return [thread.providerInstanceId];
-    case "createdBy":
-      return [thread.source.createdBy];
-    case "background": {
-      const kinds = [...new Set((thread.pendingBackgroundTasks ?? []).map((task) => task.kind))];
-      return kinds.length === 0 ? [null] : kinds;
-    }
-  }
-}
-
-function ruleMatches(
-  rule: SidebarTabRule,
-  thread: SidebarTabThread,
-  projects: SidebarTabProjectLookup,
-  tabId: string,
-): boolean {
-  const hit =
-    rule.field === "title"
-      ? rule.values.some(
-          (value) => value !== null && thread.title.toLowerCase().includes(value.toLowerCase()),
-        )
-      : threadValues(rule.field, thread, projects, tabId).some((value) =>
-          rule.values.includes(value),
-        );
-  return rule.operator === "is" ? hit : !hit;
-}
-
 const matchesEveryRule = (
   tab: CompiledSidebarTab,
-  thread: SidebarTabThread,
-  projects: SidebarTabProjectLookup,
+  thread: ThreadRuleThread,
+  context: ThreadRuleContext,
   tabId: string,
-) => tab.rules.every((rule) => ruleMatches(rule, thread, projects, tabId));
+) => tab.rules.every((rule) => threadRuleMatches(rule, thread, context, tabId));
 
 /** The tab that the rules alone give a thread: the first tab whose rules match it. */
 function resolveRuleTabId(
-  thread: SidebarTabThread,
+  thread: ThreadRuleThread,
   compiled: CompiledSidebarTabs,
-  projects: SidebarTabProjectLookup,
+  context: ThreadRuleContext,
 ): string {
   const tab = compiled.tabs.find(
     (candidate) =>
       candidate.takesThreadsByRules &&
-      matchesEveryRule(candidate, thread, projects, DEFAULT_SIDEBAR_TAB_ID),
+      matchesEveryRule(candidate, thread, context, DEFAULT_SIDEBAR_TAB_ID),
   );
   return tab?.id ?? DEFAULT_SIDEBAR_TAB_ID;
 }
@@ -252,23 +113,23 @@ const canHold = (compiled: CompiledSidebarTabs, tabId: string) =>
 
 /** The tab that holds a thread. A drag assignment wins over the rules. */
 export function resolveSidebarThreadTabId(
-  thread: SidebarTabThread,
+  thread: ThreadRuleThread,
   compiled: CompiledSidebarTabs,
-  projects: SidebarTabProjectLookup,
+  context: ThreadRuleContext,
 ): string {
   const assigned = compiled.assignments[sidebarTabThreadKey(thread)];
   return assigned !== undefined && canHold(compiled, assigned)
     ? assigned
-    : resolveRuleTabId(thread, compiled, projects);
+    : resolveRuleTabId(thread, compiled, context);
 }
 
 /** Whether a tab shows a thread, given the tab that holds the thread. */
 export function sidebarTabShowsThread(input: {
   readonly tabId: string;
-  readonly thread: SidebarTabThread;
+  readonly thread: ThreadRuleThread;
   readonly threadTabId: string;
   readonly compiled: CompiledSidebarTabs;
-  readonly projects: SidebarTabProjectLookup;
+  readonly context: ThreadRuleContext;
 }): boolean {
   if (input.tabId === DEFAULT_SIDEBAR_TAB_ID) {
     return input.compiled.defaultShowsAll || input.threadTabId === DEFAULT_SIDEBAR_TAB_ID;
@@ -276,8 +137,73 @@ export function sidebarTabShowsThread(input: {
   const tab = input.compiled.byId.get(input.tabId);
   if (tab === undefined) return false;
   if (!tab.isView) return input.threadTabId === tab.id;
-  return matchesEveryRule(tab, input.thread, input.projects, input.threadTabId);
+  return matchesEveryRule(tab, input.thread, input.context, input.threadTabId);
 }
+
+/** The row of the open thread in the tab that it was opened in. See `holdOpenThread`. */
+export interface HeldThread {
+  readonly threadKey: string;
+  /** What decides the tab of this thread. A change ends the hold, so its result shows at once. */
+  readonly tabsKey: string;
+  /** The selected tab. While it is `held`, the tab keeps the row. */
+  readonly tabId: string;
+  /** `waiting`: opened from outside its tab, and the automatic switch to it is still to come. */
+  readonly phase: "waiting" | "held" | "ended";
+  /** The tab holds the thread, and is not only a view of it. */
+  readonly isHome: boolean;
+}
+
+/** Whether a tab only shows threads: a tab with a `tab` rule, or the first tab with every thread. */
+export const sidebarTabIsView = (compiled: CompiledSidebarTabs, tabId: string) =>
+  tabId === DEFAULT_SIDEBAR_TAB_ID
+    ? compiled.defaultShowsAll
+    : compiled.byId.get(tabId)?.isView === true;
+
+export const heldTabsKey = (settings: SidebarTabs, threadKey: string) =>
+  JSON.stringify([settings.tabs, settings.defaultTab, settings.assignments[threadKey]]);
+
+/**
+ * Keeps the open thread in the tab that it was opened in. Reading or answering a thread changes
+ * its status, and without this the row would leave under the user and the next key would lose its
+ * place. Opening a thread starts the hold. Another tab, a drop of the thread (`endHold`) or a
+ * change of the tabs ends it until the thread is opened again.
+ */
+export function holdOpenThread(
+  held: HeldThread | null,
+  now: {
+    readonly threadKey: string | null;
+    readonly tabsKey: string;
+    readonly tabId: string;
+    /** The selected tab also shows threads of other tabs, so it must not take the thread. */
+    readonly isView: boolean;
+    /** The tab was selected for the open thread, and not by the user. */
+    readonly autoSelected: boolean;
+    /** The tab that the rules give the open thread, or null while the thread is not listed. */
+    readonly threadTabId: string | null;
+    /** Whether the rules show the open thread in the selected tab. */
+    readonly shown: boolean;
+  },
+): HeldThread | null {
+  const { threadKey, tabsKey, tabId, threadTabId } = now;
+  if (threadKey === null) return null;
+  if (held?.threadKey !== threadKey) {
+    if (threadTabId === null) return null;
+    const phase = now.shown ? "held" : "waiting";
+    const isHome = now.shown && !now.isView && threadTabId === tabId;
+    return { threadKey, tabsKey, tabId, phase, isHome };
+  }
+  if (held.phase === "ended" || (held.tabId === tabId && held.tabsKey === tabsKey)) return held;
+  // The visit can land before the automatic switch, so the rules may not show the thread any more.
+  return held.phase === "waiting" && now.autoSelected && held.tabsKey === tabsKey
+    ? { ...held, tabId, phase: "held", isHome: true }
+    : endHold(held);
+}
+
+export const endHold = (held: HeldThread): HeldThread => ({
+  ...held,
+  phase: "ended",
+  isHome: false,
+});
 
 /**
  * Assigns threads to a tab, by drag or by "Assign to tab". A thread that the tab already holds does not change. An
@@ -286,17 +212,17 @@ export function sidebarTabShowsThread(input: {
  */
 export function moveSidebarThreads(
   settings: SidebarTabs,
-  threads: ReadonlyArray<SidebarTabThread>,
+  threads: ReadonlyArray<ThreadRuleThread>,
   tabId: string,
-  projects: SidebarTabProjectLookup,
+  context: ThreadRuleContext,
 ): SidebarTabs {
   const compiled = compileSidebarTabs(settings);
   if (!canHold(compiled, tabId)) return settings;
   const assignments = { ...settings.assignments };
   for (const thread of threads) {
-    if (resolveSidebarThreadTabId(thread, compiled, projects) === tabId) continue;
+    if (resolveSidebarThreadTabId(thread, compiled, context) === tabId) continue;
     const key = sidebarTabThreadKey(thread);
-    if (resolveRuleTabId(thread, compiled, projects) === tabId) delete assignments[key];
+    if (resolveRuleTabId(thread, compiled, context) === tabId) delete assignments[key];
     else assignments[key] = tabId;
   }
   return { ...settings, assignments };
@@ -370,39 +296,6 @@ export function moveSidebarTab(settings: SidebarTabs, tabId: string, toIndex: nu
   return { ...settings, tabs: [...rest.slice(0, index), tab, ...rest.slice(index)] };
 }
 
-/**
- * Checks or unchecks one value of a field in the rule editor. A field has one rule. Checking a
- * tab in an "any tab" view turns it into "tab is X". Unchecking the last value removes the
- * rule, so no rule is left with no values: "is not (nothing)" would match every thread. A view
- * keeps its tab rule as "any tab", so it does not turn into a tab that takes threads.
- */
-export function toggleSidebarTabRuleValue(
-  rules: SidebarTab["rules"],
-  field: SidebarTabRuleField,
-  value: string | null,
-  checked: boolean,
-): SidebarTab["rules"] {
-  const index = rules.findIndex((rule) => isKnownSidebarTabRule(rule) && rule.field === field);
-  const current = index === -1 ? null : rules[index]!;
-  if (current === null || !isKnownSidebarTabRule(current)) {
-    return checked ? [...rules, { field, operator: "is", values: [value] }] : rules;
-  }
-  const next: SidebarTabRule = checked
-    ? isAnyTabRule(current)
-      ? { field, operator: "is", values: [value] }
-      : { ...current, values: [...current.values, value] }
-    : { ...current, values: current.values.filter((candidate) => candidate !== value) };
-  const kept: SidebarTabRule | null =
-    next.values.length > 0
-      ? next
-      : field === "tab"
-        ? { field, operator: "is_not", values: [] }
-        : null;
-  return kept === null
-    ? rules.filter((_, candidate) => candidate !== index)
-    : rules.map((rule, candidate) => (candidate === index ? kept : rule));
-}
-
 // Highest first. A tab shows the status of its most urgent thread.
 const TAB_STATUS_PRIORITY: readonly SidebarTabStatusKind[] = [
   "approval",
@@ -425,7 +318,7 @@ export const SIDEBAR_TAB_ATTENTION_STATUSES: ReadonlySet<SidebarTabStatusKind> =
 
 /** The tab status of one thread. It mirrors web `resolveSidebarThreadStatus`. */
 function sidebarTabTopStatus(state: {
-  readonly status: SidebarTabThreadStatus;
+  readonly status: ThreadRuleStatus;
   readonly isUnread: boolean;
   readonly isWoke: boolean;
 }): SidebarTabStatusKind | null {
@@ -437,16 +330,15 @@ function sidebarTabTopStatus(state: {
 /** The most urgent status of a tab, or null when every thread rests. */
 export function resolveSidebarTabStatus(
   states: ReadonlyArray<{
-    readonly thread: SidebarTabThread;
-    readonly isUnread: boolean;
+    readonly thread: ThreadRuleThread;
     readonly isWoke: boolean;
   }>,
 ): SidebarTabStatusKind | null {
   let best: SidebarTabStatusKind | null = null;
   for (const state of states) {
     const kind = sidebarTabTopStatus({
-      status: sidebarTabThreadStatus(state.thread),
-      isUnread: state.isUnread,
+      status: threadRuleRowStatus(state.thread),
+      isUnread: isThreadUnread(state.thread),
       isWoke: state.isWoke,
     });
     if (kind === null) continue;
@@ -457,110 +349,13 @@ export function resolveSidebarTabStatus(
   return best;
 }
 
-const RULE_FIELD_LABELS: Record<SidebarTabRuleField, string> = {
-  tab: "Tab",
-  project: "Repository",
-  owner: "Owner",
-  status: "Status",
-  provider: "Provider",
-  createdBy: "Created by",
-  background: "Background work",
-  title: "Title",
-};
-
-/** Rule fields in menu order. */
-export const SIDEBAR_TAB_RULE_FIELDS = SidebarTabRuleField.literals;
-
-export const sidebarTabRuleFieldLabel = (field: SidebarTabRuleField) => RULE_FIELD_LABELS[field];
-
-const STATUS_LABELS: Record<SidebarTabThreadStatus, string> = {
-  approval: "Approval",
-  input: "Input",
-  working: "Working",
-  waiting: "Waiting",
-  failed: "Failed",
-  limited: "Limited",
-  ready: "Ready",
-};
-
-const CREATED_BY_LABELS: Record<SidebarTabThread["source"]["createdBy"], string> = {
-  user: "You",
-  agent: "An agent",
-  system: "T3 Code",
-};
-
-type BackgroundKind = NonNullable<SidebarTabThread["pendingBackgroundTasks"]>[number]["kind"];
-const BACKGROUND_LABELS: Record<BackgroundKind, string> = {
-  monitor: "Monitor or pull request watch",
-  subagent: "Subagent",
-  command: "Command",
-  background_task: "Background task",
-};
-
-export interface SidebarTabRuleOption {
-  readonly value: string | null;
-  readonly label: string;
-}
-
-/**
- * The values a rule of a field can pick. Repositories, owners and providers come from the
- * threads, so the menu lists only values that some thread has. A tab rule lists the other
- * tabs that hold threads.
- */
-export function buildSidebarTabRuleOptions(input: {
-  readonly field: Exclude<SidebarTabRuleField, "title">;
-  readonly tabId: string;
-  readonly threads: ReadonlyArray<SidebarTabThread>;
-  readonly projects: SidebarTabProjectLookup;
-  readonly settings: SidebarTabs;
-}): SidebarTabRuleOption[] {
-  const distinct = (values: ReadonlyArray<readonly [string | null, string]>, none: string) =>
-    [...new Map(values)]
-      .map(([value, label]) => ({ value, label: value === null ? none : label }))
-      .sort((left, right) =>
-        left.value === null ? 1 : right.value === null ? -1 : left.label.localeCompare(right.label),
-      );
-  const facts = (thread: SidebarTabThread) => projectFactsOf(thread, input.projects);
-  switch (input.field) {
-    case "tab":
-      return [
-        { value: DEFAULT_SIDEBAR_TAB_ID, label: sidebarDefaultTabName(input.settings) },
-        ...input.settings.tabs
-          .filter((tab) => tab.id !== input.tabId && !isSidebarTabView(tab))
-          .map((tab) => ({ value: tab.id, label: tab.name })),
-      ];
-    case "project":
-      return distinct(
-        input.threads.map((thread) => {
-          const repository = facts(thread)?.repository ?? null;
-          return [repository, facts(thread)?.repositoryLabel ?? repository ?? ""] as const;
-        }),
-        "No repository",
-      );
-    case "owner":
-      return distinct(
-        input.threads.map((thread) => {
-          const owner = facts(thread)?.owner ?? null;
-          return [owner, owner ?? ""] as const;
-        }),
-        "No owner",
-      );
-    case "status":
-      return Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }));
-    case "provider":
-      return distinct(
-        input.threads.map((thread) => [thread.providerInstanceId, thread.providerInstanceId]),
-        "None",
-      );
-    case "createdBy":
-      return Object.entries(CREATED_BY_LABELS).map(([value, label]) => ({ value, label }));
-    case "background":
-      return [
-        ...Object.entries(BACKGROUND_LABELS).map(([value, label]) => ({ value, label })),
-        { value: null, label: "None" },
-      ];
-  }
-}
+/** The tabs that a rule on "Tab" can name: every other tab that holds threads. */
+export const sidebarTabRuleOptions = (settings: SidebarTabs, tabId: string): ThreadRuleOption[] => [
+  { value: DEFAULT_SIDEBAR_TAB_ID, label: sidebarDefaultTabName(settings) },
+  ...settings.tabs
+    .filter((tab) => tab.id !== tabId && !isSidebarTabView(tab))
+    .map((tab) => ({ value: tab.id, label: tab.name })),
+];
 
 /**
  * The tabs that fit the bar, by index, in display order. Every tab that shows, shows whole; the

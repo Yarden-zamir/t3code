@@ -1,3 +1,4 @@
+import { isThreadUnread } from "@t3tools/client-runtime/fork/threadRules";
 import {
   terminalThreadStatusLabel,
   type TerminalThreadState,
@@ -506,7 +507,7 @@ export function sidebarThreadKeyAtY(list: HTMLElement, y: number): string | null
   const viewport = list.closest('[data-slot="scroll-area-viewport"]')?.getBoundingClientRect();
   const visibleY = viewport ? Math.min(Math.max(y, viewport.top), viewport.bottom - 1) : y;
   let key: string | null = null;
-  for (const row of list.querySelectorAll<HTMLElement>("li[data-thread-item]")) {
+  for (const row of list.querySelectorAll<HTMLElement>("li[data-thread-item]:not([inert] *)")) {
     if (key !== null && row.getBoundingClientRect().top > visibleY) break;
     key = row.dataset.threadItem ?? null;
   }
@@ -1178,10 +1179,7 @@ export function resolveNextUnreadThreadKey<T>(input: {
 
 /** The unread mark a sidebar row shows. `thread.lastVisitedAt` must already be resolved. */
 export function isSidebarThreadUnread(thread: ThreadStatusInput): boolean {
-  return (
-    hasUnseenCompletion(thread) ||
-    terminalThreadStatusLabel(thread.terminal, thread.lastVisitedAt) === "Completed"
-  );
+  return isThreadUnread(thread);
 }
 
 /** What the window title says the open thread is doing, in the words its announcer uses. */

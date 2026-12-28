@@ -229,9 +229,6 @@ import {
   useThreadJumpHintsVisible,
   type SidebarListItem,
   type SidebarSection,
-  resolveNextUnreadThreadKey,
-  isSidebarThreadUnread,
-  resolveThreadLastVisitedAt,
   sidebarSectionHasCards,
 } from "./Sidebar.logic";
 import {
@@ -273,12 +270,7 @@ import {
   ungrouped,
   useSetThreadGroups,
 } from "./ThreadGroupDialog";
-import {
-  outlineGroupId,
-  outlineSection,
-  SidebarThreadGroup,
-  useSidebarOutlines,
-} from "./sidebar/SidebarThreadGroup";
+import { outlineGroupId, outlineSection, SidebarThreadGroup } from "./sidebar/SidebarThreadGroup";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
@@ -730,7 +722,7 @@ function useSidebarThreads(input: {
             canShowLess: showAll && hidden.length > 0,
           };
         });
-  const orderedThreads = [
+  const listed = [
     ...pinnedThreads,
     ...(projectFolders === null
       ? activeThreads
@@ -740,6 +732,7 @@ function useSidebarThreads(input: {
     ...visibleSnoozedThreads,
     ...renderedSettledThreads,
   ];
+  const orderedThreads = ForkSidebar.useQueueThreads(sidebarTabs, listed, renderedSettledThreads);
   const sectionByThreadKey = new Map<string, SidebarSection>();
   for (const [list, section] of [
     [pinnedThreads, "pinned"],
@@ -818,8 +811,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
   } = input;
   const preciseNow = new Date().toISOString();
   const inboxObservation = inboxReturns.observe(workingShelfEnabled ? threads : null);
-  // Fork: the tabs and filters already narrowed `visible`. A terminal thread also works while a
-  // program runs in its shell, and a working thread that waits goes to the Waiting shelf.
+  // Fork: a terminal thread works while its program runs, and one that waits goes to Waiting.
   // Availability gates dragging only; sorting stays consistent across clients.
   const partition = forkPartitionThreadList({
     threads: visible,
@@ -1005,8 +997,7 @@ function useSidebarLookups(excludedEnvironmentIds: ReadonlySet<EnvironmentId>) {
     projectIconFallbacksByKeyAtom(projectGroupingSettings),
   );
   const threads = useQuietThreadShells();
-  // Fork: the sidebar filters. The owner filter and hidden projects narrow the groups that the
-  // project scope offers.
+  // Fork: the owner filter and hidden projects narrow the groups that the project scope offers.
   const filters = ForkSidebar.useSidebarFilters({
     unsortedProjectGroups,
     projectGroups,
@@ -1121,8 +1112,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const confirmThreadDelete = useClientSettings((s) => s.confirmThreadDelete);
   const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
-  // Read from the primary environment. The hosted app has none, so it keeps the
-  // built-in card until it can read one; revisit if hosted users ask for layouts.
+  // Fork: the hosted app has no primary environment, so it keeps the built-in card.
   const storedCardLayout = usePrimarySettings((s) => s.threadCardLayouts.desktop);
   const cardLayout =
     storedCardLayout === null ? null : knownSlotLayout(storedCardLayout, THREAD_CARD_ELEMENTS);
@@ -1319,8 +1309,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   // A scope whose project is gone or archived reads as all projects once every snapshot has
   // loaded. The stored keys stay, so the scope returns with its project.
-  // Fork: a scope that the owner filter hides finds no group, so every visible project shows.
-  // Hidden projects ("is_not") are no scope: `useSidebarFilters` drops them from the groups.
+  // Fork: a hidden scope finds no group. Hidden projects ("is_not") are out of the groups already.
   const scopeGroups = pickableProjectGroups(projectGroups);
   const resolveProjectScope = (keys: readonly string[]) =>
     projectScopeOperator === "is"
@@ -1334,6 +1323,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const chosenScope = resolveProjectScope(persistedProjectScopeKeys);
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const showRecentSearches = searchFocused && !isSearchingThreads && recentSearches.length > 0;
+  const isQueue = ForkSidebar.useQueueShown();
   const showThreadList = !isSearchingThreads && !showRecentSearches;
   const allThreads = useQuietThreadShells(isSearchingThreads);
   const threads =
@@ -1491,23 +1481,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     toggleProjectGroupPin,
   } = useProjectPin();
   // Fork: hover card rows set a filter to the thread's value. Stable, so rows do not re-render.
-  const threadProjectGroupFor = (
-    thread: Pick<SidebarThreadSummary, "environmentId" | "projectId">,
-  ) =>
-    projectGroups.find((project) =>
-      project.memberProjectRefs.some(
-        (projectRef) =>
-          projectRef.environmentId === thread.environmentId &&
-          projectRef.projectId === thread.projectId,
-      ),
-    ) ?? null;
   const canShowOnlyThreadProject = useStableCallback(
-    (thread: SidebarThreadSummary) => threadProjectGroupFor(thread)?.archived === false,
+    (thread: SidebarThreadSummary) =>
+      ForkSidebar.projectGroupOf(projectGroups, thread)?.archived === false,
   );
   const showOnlyThreadValue = useStableCallback(
     (thread: SidebarThreadSummary, field: SidebarFilterShortcutField) => {
       if (field === "project") {
-        const group = threadProjectGroupFor(thread);
+        const group = ForkSidebar.projectGroupOf(projectGroups, thread);
         if (group !== null) setProjectScopeKeys([group.projectKey]);
         return;
       }
@@ -1662,13 +1643,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
-  // The hook returns a new object each render; its drag callbacks are stable. The drag sensor
-  // reads them, so naming the object there would rebuild the sensor and every sortable row.
+  // Fork: only these are stable. The sensor must not read `sidebarTabs`, or every row rebuilds.
   const { moveDrag: moveTabDrag, dropDrag: dropTabDrag, endDrag: endTabDrag } = sidebarTabs;
 
   const setThreadGroups = useSetThreadGroups();
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
-    useSidebarOutlines({
+    ForkSidebar.useOutlines({
       sections: [
         ["pinned", pinnedThreads],
         ["active", projectFolders === null ? activeThreads : []],
@@ -2056,6 +2036,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     wrap = true,
   ): (() => void) | null => {
     if (readRouteThreadKey(router) !== threadKey) return null;
+    if (ForkSidebar.upNextAfterPark()) return ForkSidebar.upNextAfterPark(coParkingKeys);
     const shell = threadByKeyRef.current.get(threadKey);
     const orderedKeys = orderedThreadKeysRef.current;
     const settledKeys = settledThreadKeysRef.current;
@@ -3833,21 +3814,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
 
   const openNextUnreadThread = useStableCallback(() => {
-    const lastVisitedAtByKey = useUiStateStore.getState().threadLastVisitedAtById;
-    const targetKey = resolveNextUnreadThreadKey({
-      threadKeys: orderedThreadKeys,
-      currentThreadKey: routeRowThreadKey,
-      isUnread: (key) => {
-        const thread = threadByKey.get(key);
-        if (!thread) return false;
-        const lastVisitedAt = resolveThreadLastVisitedAt(
-          thread.lastVisitedAt,
-          lastVisitedAtByKey[key],
-        );
-        return isSidebarThreadUnread({ ...thread, lastVisitedAt });
-      },
-    });
-    const target = targetKey === null ? undefined : threadByKey.get(targetKey);
+    if (ForkSidebar.openUpNextThread()) return;
+    const target = ForkSidebar.nextUnreadThread(orderedThreadKeys, routeRowThreadKey, threadByKey);
     if (target) navigateToThread(scopeThreadRef(target.environmentId, target.id));
     else toastManager.add({ type: "info", title: gt`No unread threads in view` });
   });
@@ -3902,6 +3870,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       if (traversalDirection === null && jumpIndex === null) return;
       if (blockConfirmationShortcut(event)) return;
       if (traversalDirection !== null) {
+        if (ForkSidebar.traverseUpNext(traversalDirection, event)) return;
         navigateToRowKey(
           resolveAdjacentThreadId({
             threadIds: orderedRowKeys,
@@ -4045,6 +4014,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               if (showRecentSearches) clearSearchHighlight();
             }}
           >
+            <ForkSidebar.QueueTabs tabs={sidebarTabs} />
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
               terminalThreadButton={
@@ -4096,7 +4066,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 projectByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null
               }
               onOpenThread={(thread) => {
-                // A single-thread tab is a tab pick too, so it ends the search.
                 clearThreadSearch();
                 navigateToThread(scopeThreadRef(thread.environmentId, thread.id));
               }}
@@ -4185,7 +4154,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             )
           ) : null}
           {/* A scope can hide every active thread; say so even when its project still has settled ones. */}
-          {showEmptyState ? (
+          {showEmptyState && (!isQueue || projects.length === 0) ? (
             <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
               {projects.length === 0 ? (
                 <>
@@ -4269,7 +4238,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   role="presentation"
                   className={cn(
                     "relative flex flex-col gap-px",
-                    sidebarListItems.length > 0 && "flex-1",
+                    (isQueue || sidebarListItems.length > 0) && "flex-1",
                     actionSweep !== null && "**:pointer-events-none",
                     // Projected rows (two boundary labels, two hints) extend the scroll range; a range that
                     // shrinks as the target changes clamps scrollTop and flips the target under a still pointer.
@@ -4442,6 +4411,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         onFileDropDraft={handleFileDrop}
                       />,
                     ];
+                    const onDragStart = (key: string) => void (contextDragKeyRef.current = key);
+                    const settled = { rows: renderedSettledThreads, count: settledCount };
+                    const older = { olderSettledShelf, olderSettledFailed };
+                    const more = { hiddenSettledCount, showMoreSettled, ...older };
+                    const queue = { tabs: sidebarTabs, renderRow: renderThreadRow, drafts: items };
+                    const drag = { sensors: dndSensors, onDragStart, settled, more };
+                    if (isQueue) return <ForkSidebar.SidebarQueue {...queue} {...drag} />;
                     for (const item of sidebarListItems) {
                       if (item.kind === "group") {
                         const outline = groupOutlines.get(item.key);
@@ -4722,7 +4698,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     }
                     return items;
                   })()}
-                  {settledShelfExpanded && hiddenSettledCount > 0 ? (
+                  {!isQueue && settledShelfExpanded && hiddenSettledCount > 0 ? (
                     <li className="list-none">
                       <button
                         type="button"

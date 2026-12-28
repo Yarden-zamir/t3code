@@ -10,6 +10,7 @@ import {
   isProviderNativeSubagentThread,
 } from "@t3tools/contracts/orchestrationV2";
 import { requestOutlivesRun } from "@t3tools/shared/agentAwareness";
+import { sameListedRequests } from "../fork/openRequests.ts";
 import { backgroundWorkNeedsUserAction } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
@@ -624,15 +625,14 @@ export function createEnvironmentThreadShellAtoms(input: {
     const key = `${environmentId}:${request ?? ""}:${remote}`;
     let value = byEnvironment.get(key);
     if (value === undefined || value.terminal !== terminal) {
-      const presented = presentThreadShell(environmentId, thread, request);
+      const shell = presentThreadShell(environmentId, thread, request);
       // Its own run, background wait, failure or unseen block outranks work it delegated elsewhere.
       const ownState =
-        threadRuntimeIsActive(presented.runtime) ||
-        presented.runtime?.status === "idle" ||
-        presented.runtime?.status === "failed" ||
-        hasUnseenPermissionDenial(presented);
-      const shell = { ...presented, remoteWorking: remote && !ownState };
-      value = terminal === undefined ? shell : { ...shell, terminal };
+        threadRuntimeIsActive(shell.runtime) ||
+        shell.runtime?.status === "idle" ||
+        shell.runtime?.status === "failed" ||
+        hasUnseenPermissionDenial(shell);
+      value = { ...shell, remoteWorking: remote && !ownState, ...(terminal && { terminal }) };
       byEnvironment.set(key, value);
     }
     // A reconnect flips the phase of every environment at once. Idle rows keep their
@@ -1115,6 +1115,7 @@ export function createEnvironmentThreadShellAtoms(input: {
             thread.environmentId === next[index]?.environmentId &&
             thread.id === next[index]?.id &&
             thread.title === next[index]?.title &&
+            sameListedRequests(thread, next[index]!) &&
             thread.hasPendingApprovals === next[index]?.hasPendingApprovals,
         )
       ) {

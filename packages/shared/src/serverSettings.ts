@@ -52,7 +52,7 @@ import {
   resolveBackgroundActivitySettings,
 } from "./backgroundActivitySettings.ts";
 import { forkListSettingsPatch } from "./forkListSettings.ts";
-import { applyMessagePinsPatch } from "./messagePins.ts";
+import { forkWholePatches } from "./messagePins.ts";
 
 // Only observability: a value the server migrates on load elsewhere in the file must not drop it.
 const ServerObservabilitySettingsJson = fromLenientJson(
@@ -624,7 +624,8 @@ export function applyServerSettingsPatch(
     sidebarTabs: sidebarTabsPatch,
     backgroundNetworkOverrides: backgroundNetworkOverridesPatch,
     setBackgroundNetworkKind,
-    pinnedMessages: pinnedMessagesPatch,
+    pinnedMessages: _pinnedMessages,
+    upNextRules: _upNextRules,
     projectAgentBrowserAccessOverrides: _legacyBrowserAccess,
     projectAutoPullOverrides: _legacyAutoPull,
     projectScriptOverrides: _legacyScripts,
@@ -748,9 +749,7 @@ export function applyServerSettingsPatch(
       : { threadCardLayouts: { ...current.threadCardLayouts, ...threadCardLayoutsPatch } }),
     ...(sidebarTabsPatch === undefined ? {} : { sidebarTabs: sidebarTabsPatch }),
     ...forkBackgroundNetworkPatch(next, backgroundNetworkOverridesPatch, setBackgroundNetworkKind),
-    ...(pinnedMessagesPatch === undefined
-      ? {}
-      : { pinnedMessages: applyMessagePinsPatch(current.pinnedMessages, pinnedMessagesPatch) }),
+    ...forkWholePatches(current, patch),
     favorites,
     providerModelPreferences: nextModelPreferences,
     ...(worktreeCleanupPatch === undefined

@@ -4,16 +4,19 @@
  * environment, and the machine map owns their sync: a change saves on the primary, then becomes
  * the shared value of the map (MM-411), which every machine applies.
  */
-import type { SidebarTab, SidebarTabRuleField, SidebarTabs } from "@t3tools/contracts/sidebarTabs";
+import type { SidebarTab, SidebarTabs } from "@t3tools/contracts/sidebarTabs";
+import type { ThreadRuleField } from "@t3tools/contracts/sidebarTabs";
 import {
   forkEffectiveSnoozed,
   forkThreadWokeAt,
 } from "@t3tools/client-runtime/state/fork-terminal-threads";
 import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+  buildThreadRuleContext,
+  buildThreadRuleOptions,
+  type ThreadRuleContext,
+} from "@t3tools/client-runtime/fork/threadRules";
 import { useAtomValue } from "@effect/atom-react";
+import { useMessages } from "gt-react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 
@@ -21,41 +24,41 @@ import { randomUUID } from "~/lib/utils";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import {
   useClientSettings,
-  usePrimarySettings,
+  useClientSettingsHydrated,
   usePrimarySettingsAvailable,
 } from "../../hooks/useSettings";
-import { useShareServerSettingsToMachineMap } from "../../machineMap/shareSettings";
-import { usePrimaryEnvironmentId } from "../../state/environments";
-import { primaryServerConfigAtom, serverEnvironment } from "../../state/server";
-import { useAtomCommand } from "../../state/use-atom-command";
+import { useSharedPrimarySetting } from "../../hooks/useSharedPrimarySetting";
+import { primaryServerConfigAtom } from "../../state/server";
 import { useThreadSelectionStore } from "../../threadSelectionStore";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { SidebarThreadSummary } from "../../types";
 import { useUiStateStore } from "../../uiStateStore";
 import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
-import { hasUnseenCompletion } from "@t3tools/client-runtime/state/thread-status";
-import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
-import { toastManager } from "../ui/toast";
 import { filterSidebarThreads, type SidebarFilter } from "../filters/sidebarFilters.logic";
-import { useSidebarTabStore } from "./sidebarTabStore";
+import { readHeldThread, useSidebarTabStore, writeHeldThread } from "./sidebarTabStore";
 import {
-  buildSidebarTabProjectFacts,
-  buildSidebarTabRuleOptions,
   createSidebarTab,
   DEFAULT_SIDEBAR_TAB_ID,
   sidebarDefaultTabName,
   updateSidebarDefaultTab,
   deleteSidebarTab,
   compileSidebarTabs,
+  endHold,
+  type HeldThread,
+  heldTabsKey,
+  holdOpenThread,
   moveSidebarTab,
   moveSidebarThreads,
   pruneSidebarTabAssignments,
   resolveSidebarTabStatus,
   resolveSidebarThreadTabId,
+  sidebarTabRuleOptions,
   SIDEBAR_TAB_ATTENTION_STATUSES,
+  sidebarTabIsView,
   sidebarTabShowsThread,
   sidebarTabThreadKey,
   updateSidebarTab,
+  withLocalVisit,
 } from "./sidebarTabs.logic";
 import { sidebarTabStatus, type SidebarTabStatus } from "./sidebarTabStatus";
 
@@ -101,22 +104,19 @@ function buildSidebarTabItems(input: {
 }): readonly SidebarTabItem[] {
   const { threads, localLastVisitedAt, settings, compiled, showsThread, singleThreadOpens } = input;
   const now = new Date().toISOString();
-  const states = threads.map((thread, index) => {
-    const lastVisitedAt = resolveThreadLastVisitedAt(
-      thread.lastVisitedAt,
-      localLastVisitedAt[index],
-    );
+  const states = threads.map((shell, index) => {
+    const thread = withLocalVisit(shell, localLastVisitedAt[index]);
+    const { lastVisitedAt } = thread;
     const wokeAt = forkThreadWokeAt(thread, { now });
     const settled = thread.settledOverride === "settled";
     return {
       thread,
       settled,
       asleep: settled || forkEffectiveSnoozed(thread, { now }),
-      isUnread: hasUnseenCompletion({ ...thread, lastVisitedAt }),
       isWoke:
         wokeAt !== null &&
         !settled &&
-        (lastVisitedAt === undefined || Date.parse(lastVisitedAt) < Date.parse(wokeAt)),
+        (lastVisitedAt == null || Date.parse(lastVisitedAt) < Date.parse(wokeAt)),
     };
   });
   const describe = (
@@ -147,6 +147,14 @@ function buildSidebarTabItems(input: {
   ];
 }
 
+/** Reads the clock like `buildSidebarTabItems`, so rules on "Woke up" see each snooze wake. */
+export function sidebarTabRuleContext(
+  projects: ReadonlyArray<EnvironmentProject>,
+  _clockKey: number,
+): ThreadRuleContext {
+  return buildThreadRuleContext(projects, new Date().toISOString());
+}
+
 export function useSidebarTabs(input: {
   /** Every thread shell, before any filter. */
   readonly threads: ReadonlyArray<SidebarThreadSummary>;
@@ -168,23 +176,29 @@ export function useSidebarTabs(input: {
   readonly snoozeWakeTick: number;
 }) {
   const { routeThreadKey, searching, clearSearch, snoozeWakeTick } = input;
+  const messages = useMessages();
   const enabledOnDevice = useClientSettings((s) => s.sidebarTabsEnabled);
+  const settingsHydrated = useClientSettingsHydrated();
   // The hosted app has no primary server to hold the tabs, so it shows none.
   const primaryAvailable = usePrimarySettingsAvailable();
   const enabled = enabledOnDevice && primaryAvailable;
-  const savedSettings = usePrimarySettings((s) => s.sidebarTabs);
+  const { value: savedSettings, canEdit, edit } = useSharedPrimarySetting("sidebarTabs");
   // Until the primary config arrives, the tabs read as empty, and every thread is in no tab.
   const ready = useAtomValue(primaryServerConfigAtom) !== null;
-  const singleThreadOpens = useClientSettings((s) => s.sidebarTabSingleThreadOpens);
+  // Up next has a page for each tab, so a tab never stands for its one thread there.
+  const singleThreadOpens = useClientSettings(
+    (s) => s.sidebarTabSingleThreadOpens && !s.upNextEnabled,
+  );
   const settings = enabled ? savedSettings : EMPTY_SETTINGS;
   const storedTabId = useSidebarTabStore((s) => s.tabId);
+  const selectedForThreadKey = useSidebarTabStore((s) => s.selectedForThreadKey);
   const setTabId = useSidebarTabStore((s) => s.setTabId);
   const tabId =
     enabled && settings.tabs.some((tab) => tab.id === storedTabId)
       ? storedTabId
       : DEFAULT_SIDEBAR_TAB_ID;
 
-  const projects = buildSidebarTabProjectFacts(input.projects);
+  const ruleContext = sidebarTabRuleContext(input.projects, snoozeWakeTick);
   // Non-archived sidebar threads: what the tabs hold and what an assignment can name.
   const liveThreads = filterVisibleThreadListThreads(input.threads, {
     delegatedUnderParent: input.delegatedUnderParent,
@@ -197,23 +211,80 @@ export function useSidebarTabs(input: {
     },
   );
 
+  // Unread and woke are row-local elsewhere; the tabs need them for every thread.
+  const localLastVisitedAt = useUiStateStore(
+    useShallow((state) =>
+      enabled
+        ? threads.map((thread) => state.threadLastVisitedAtById[sidebarTabThreadKey(thread)])
+        : [],
+    ),
+  );
+
   // Known rules and view flags, once per change of the tabs, not once per thread.
   const compiled = compileSidebarTabs(settings);
-  const tabIdByThreadKey = new Map(
-    threads.map((thread) => [
+  // The rules must read the visit that the row reads, also on servers that keep none.
+  const ruleThreadByKey = new Map(
+    threads.map((thread, index) => [
       sidebarTabThreadKey(thread),
-      resolveSidebarThreadTabId(thread, compiled, projects),
+      withLocalVisit(thread, localLastVisitedAt[index]),
+    ]),
+  );
+  const ruleTabIdByThreadKey = new Map(
+    Array.from(ruleThreadByKey, ([key, thread]) => [
+      key,
+      resolveSidebarThreadTabId(thread, compiled, ruleContext),
     ]),
   );
 
-  const showsThread = (tab: string, thread: SidebarThreadSummary) =>
+  const rulesShowThread = (
+    tab: string,
+    key: string,
+    thread: SidebarThreadSummary,
+    threadTabId: string,
+  ) =>
     sidebarTabShowsThread({
       tabId: tab,
-      thread,
-      threadTabId: tabIdByThreadKey.get(sidebarTabThreadKey(thread)) ?? DEFAULT_SIDEBAR_TAB_ID,
+      thread: ruleThreadByKey.get(key) ?? thread,
+      threadTabId,
       compiled,
-      projects,
+      context: ruleContext,
     });
+
+  const openThread = routeThreadKey === null ? undefined : ruleThreadByKey.get(routeThreadKey);
+  const openThreadTabId =
+    routeThreadKey === null ? null : (ruleTabIdByThreadKey.get(routeThreadKey) ?? null);
+  const [storedHold, setHold] = useState<HeldThread | null>(readHeldThread);
+  const nextHold = holdOpenThread(storedHold, {
+    threadKey: routeThreadKey,
+    tabsKey: routeThreadKey === null ? "" : heldTabsKey(settings, routeThreadKey),
+    tabId,
+    isView: sidebarTabIsView(compiled, tabId),
+    autoSelected: routeThreadKey !== null && selectedForThreadKey === routeThreadKey,
+    threadTabId: openThreadTabId,
+    shown:
+      routeThreadKey !== null &&
+      openThread !== undefined &&
+      openThreadTabId !== null &&
+      rulesShowThread(tabId, routeThreadKey, openThread, openThreadTabId),
+  });
+  // Before the tabs load, every thread resolves to the default tab.
+  const loadedHold = enabled && ready ? nextHold : storedHold;
+  const held = settingsHydrated && !enabledOnDevice ? null : loadedHold;
+  if (held !== storedHold) setHold(held);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the held row in sessionStorage for a reload
+  useEffect(() => writeHeldThread(held), [held]);
+  const tabIdByThreadKey =
+    held?.isHome === true
+      ? new Map(ruleTabIdByThreadKey).set(held.threadKey, held.tabId)
+      : ruleTabIdByThreadKey;
+
+  const showsThread = (tab: string, thread: SidebarThreadSummary) => {
+    const key = sidebarTabThreadKey(thread);
+    return (
+      (held?.phase === "held" && held.threadKey === key && held.tabId === tab) ||
+      rulesShowThread(tab, key, thread, tabIdByThreadKey.get(key) ?? DEFAULT_SIDEBAR_TAB_ID)
+    );
+  };
 
   /** The threads of the open tab. Search and a disabled feature see every thread. */
   const visibleThreads =
@@ -227,15 +298,6 @@ export function useSidebarTabs(input: {
     previousTabIdRef.current = tabId;
     clearSelection();
   }, [clearSelection, tabId]);
-
-  // Unread and woke are row-local elsewhere; the tabs need them for every thread.
-  const localLastVisitedAt = useUiStateStore(
-    useShallow((state) =>
-      enabled
-        ? threads.map((thread) => state.threadLastVisitedAtById[sidebarTabThreadKey(thread)])
-        : [],
-    ),
-  );
 
   const tabs = enabled
     ? buildSidebarTabItems({
@@ -254,6 +316,8 @@ export function useSidebarTabs(input: {
   // It waits for the tabs: before they load, every thread resolves to the default tab.
   const followedRouteKeyRef = useRef<string | null>(null);
   useEffect(() => {
+    // A draft or another page is open, so the next thread is opened anew, also the same one.
+    if (routeThreadKey === null) followedRouteKeyRef.current = null;
     if (!enabled || !ready || routeThreadKey === null) return;
     if (followedRouteKeyRef.current === routeThreadKey) return;
     const thread = threads.find((candidate) => sidebarTabThreadKey(candidate) === routeThreadKey);
@@ -263,7 +327,7 @@ export function useSidebarTabs(input: {
     const threadTabId = tabIdByThreadKey.get(routeThreadKey) ?? DEFAULT_SIDEBAR_TAB_ID;
     // A single-thread tab stands for its thread, so it is visible without a switch.
     if (tabs.some((tab) => tab.id === threadTabId && tab.singleThread !== null)) return;
-    setTabId(threadTabId);
+    setTabId(threadTabId, routeThreadKey);
   }, [
     enabled,
     tabIdByThreadKey,
@@ -276,59 +340,29 @@ export function useSidebarTabs(input: {
     threads,
   ]);
 
-  const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const persist = useAtomCommand(serverEnvironment.updateSettings, {
-    label: "sidebar tabs update",
-    reportFailure: false,
-  });
-  const shareToMachineMap = useShareServerSettingsToMachineMap();
-  // Each write replaces the tabs whole. Two quick edits chain through this ref, so the second
-  // does not undo the first before the server echoes it. Edits from two devices at the same
-  // moment still keep only the last one; revisit with per-tab commands if that bites.
-  const latestSettingsRef = useRef(savedSettings);
-  const savedSettingsRef = useRef(savedSettings);
-  useEffect(() => {
-    latestSettingsRef.current = savedSettings;
-    savedSettingsRef.current = savedSettings;
-  }, [savedSettings]);
-  const update = (change: (current: SidebarTabs) => SidebarTabs) => {
-    if (primaryEnvironmentId === null || !ready) return;
-    const current = latestSettingsRef.current;
-    const next = pruneSidebarTabAssignments(change(current));
-    if (JSON.stringify(next) === JSON.stringify(current)) return;
-    latestSettingsRef.current = next;
-    void persist({
-      environmentId: primaryEnvironmentId,
-      input: { patch: { sidebarTabs: next } },
-    }).then((result) => {
-      if (result._tag === "Success") {
-        shareToMachineMap(primaryEnvironmentId, ["sidebarTabs"]);
-        return;
-      }
-      // The next edit starts from the saved tabs, not from the edit that failed. An edit made
-      // on top of it in the meantime stays: its own save reports its own result.
-      if (latestSettingsRef.current === next) latestSettingsRef.current = savedSettingsRef.current;
-      if (isAtomCommandInterrupted(result)) return;
-      const error = squashAtomCommandFailure(result);
-      toastManager.add({
-        type: "error",
-        title: "Tabs not saved",
-        description: error instanceof Error ? error.message : "Try reconnecting and saving again.",
-      });
-    });
-  };
+  const update = (change: (current: SidebarTabs) => SidebarTabs) =>
+    edit((current) => pruneSidebarTabAssignments(change(current)));
 
   const threadsForRefs = (threadKeys: readonly string[]) => {
     const keys = new Set(threadKeys);
-    return liveThreads.filter((thread) => keys.has(sidebarTabThreadKey(thread)));
+    const visits = useUiStateStore.getState().threadLastVisitedAtById;
+    return liveThreads.flatMap((thread) => {
+      const key = sidebarTabThreadKey(thread);
+      return keys.has(key) ? [withLocalVisit(thread, visits[key])] : [];
+    });
   };
 
-  /** The id of the new tab, or null before the tabs load, when no edit can save. */
+  /** The id of the new tab, or null when no edit can save. */
   const createTab = (threadKeys: readonly string[]): string | null => {
-    if (!ready) return null;
+    if (!canEdit) return null;
     const id = randomUUID();
     update((current) =>
-      moveSidebarThreads(createSidebarTab(current, id), threadsForRefs(threadKeys), id, projects),
+      moveSidebarThreads(
+        createSidebarTab(current, id),
+        threadsForRefs(threadKeys),
+        id,
+        ruleContext,
+      ),
     );
     setTabId(id);
     return id;
@@ -341,8 +375,8 @@ export function useSidebarTabs(input: {
     tabsRef.current = tabs;
   }, [tabs]);
   const dropTargetAt = (point: { x: number; y: number }) => {
-    // Before the tabs load, no edit can save, so the tab bar takes no drop.
-    if (!enabled || !ready) return null;
+    // While no edit can save, the tab bar takes no drop.
+    if (!enabled || !canEdit) return null;
     const target =
       document
         .elementFromPoint(point.x, point.y)
@@ -368,10 +402,11 @@ export function useSidebarTabs(input: {
       if (target === null) return false;
       // A drop on the "more" button itself moves nothing: the open menu holds the targets.
       if (target === SIDEBAR_TAB_DROP_MORE) return true;
+      if (held !== null && threadKeys.includes(held.threadKey)) setHold(endHold(held));
       if (target === SIDEBAR_TAB_DROP_NEW) createTab(threadKeys);
       else
         update((current) =>
-          moveSidebarThreads(current, threadsForRefs(threadKeys), target, projects),
+          moveSidebarThreads(current, threadsForRefs(threadKeys), target, ruleContext),
         );
       return true;
     },
@@ -387,23 +422,39 @@ export function useSidebarTabs(input: {
         ? "No threads match the rules"
         : "Drag threads onto this tab";
 
-  const ruleOptions = (field: Exclude<SidebarTabRuleField, "title">, id: string) =>
-    buildSidebarTabRuleOptions({ field, tabId: id, threads, projects, settings });
+  const ruleOptions = (field: Exclude<ThreadRuleField, "title">, id: string) =>
+    buildThreadRuleOptions({
+      field,
+      threads,
+      context: ruleContext,
+      tabs: sidebarTabRuleOptions(settings, id),
+      resolve: messages,
+    });
 
   const renameTab = (id: string, name: string) => {
     const trimmed = name.trim();
     if (trimmed.length === 0) return;
     update((current) => updateSidebarTab(current, id, (tab) => ({ ...tab, name: trimmed })));
   };
-  const setTabRules = (id: string, rules: SidebarTab["rules"]) =>
-    update((current) => updateSidebarTab(current, id, (tab) => ({ ...tab, rules })));
+  const changeTabRules = (
+    id: string,
+    change: (rules: SidebarTab["rules"]) => SidebarTab["rules"],
+  ) =>
+    update((current) =>
+      updateSidebarTab(current, id, (tab) => ({ ...tab, rules: change(tab.rules) })),
+    );
   const setDefaultTab = (change: (tab: SidebarTabs["defaultTab"]) => SidebarTabs["defaultTab"]) =>
     update((current) => updateSidebarDefaultTab(current, change));
   const setTabLook = (id: string, look: { readonly icon?: string; readonly showName?: boolean }) =>
     update((current) => updateSidebarTab(current, id, (tab) => ({ ...tab, ...look })));
   const deleteTab = (id: string) => update((current) => deleteSidebarTab(current, id));
-  const moveTab = (id: string, toIndex: number) =>
-    update((current) => moveSidebarTab(current, id, toIndex));
+  /** `target` is a number of places, or the tab to take the place of. */
+  const moveTab = (id: string, target: 1 | -1 | string) =>
+    update((current) => {
+      const indexOf = (tabId: string) => current.tabs.findIndex((tab) => tab.id === tabId);
+      const toIndex = typeof target === "string" ? indexOf(target) : indexOf(id) + target;
+      return toIndex < 0 ? current : moveSidebarTab(current, id, toIndex);
+    });
 
   /** The user picked a tab. The pick ends a search, so the tab's threads show at once. */
   const selectTab = (id: string) => {
@@ -413,8 +464,8 @@ export function useSidebarTabs(input: {
 
   return {
     enabled,
-    /** The tabs have loaded, so edits can save. */
-    ready,
+    /** The tabs have loaded, and the user may change them. */
+    canEdit,
     emptyMessage,
     settings,
     tabId,
@@ -423,6 +474,9 @@ export function useSidebarTabs(input: {
     selectedTabId: searching ? null : tabId,
     tabs,
     visibleThreads,
+    /** The threads of any tab. The sidebar queue shows the tabs beside the open one too. */
+    threadsOf: (id: string) =>
+      enabled ? threads.filter((thread) => showsThread(id, thread)) : threads,
     ruleOptions,
     dropTargetId,
     moveDrag,
@@ -430,7 +484,7 @@ export function useSidebarTabs(input: {
     endDrag,
     createTab,
     renameTab,
-    setTabRules,
+    changeTabRules,
     setTabLook,
     setDefaultTab,
     deleteTab,

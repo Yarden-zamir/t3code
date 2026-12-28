@@ -1,6 +1,12 @@
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { invocableSkills, pinnedSkillPrompt } from "@t3tools/client-runtime/fork/pinnedSkills";
 import { resolveComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
+import { isInSideChatPane } from "../../lib/sideChatPane";
+import { hasActiveVoiceInputMatching } from "../../speech/voiceInputSession";
+import {
+  seedUserInputDraftAnswers,
+  userInputDraftKey,
+} from "@t3tools/client-runtime/state/thread-requests";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { skillNameFromCommand } from "@t3tools/contracts/forkKeybindings";
@@ -11,6 +17,7 @@ import { getMessages, type Msg, msg } from "gt-react";
 import * as Option from "effect/Option";
 
 import { planAdvanceToNextThread } from "../../advanceToNextThread";
+import { goOn, goOnAfterSend, isNextKey, readUpNext } from "../../upNext/upNextStore";
 import {
   type ComposerSubmissionIntent,
   composerSubmissionIntentForCommand,
@@ -23,6 +30,13 @@ import {
 import type { MessageResolver } from "../../i18n/messages";
 import type { ShortcutMatchContext } from "../../keybindings";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { buildPendingUserInputAnswers } from "@t3tools/client-runtime/state/pending-user-input";
+import {
+  countQuestionAttachments,
+  questionAttachmentDraftId,
+  usePendingUserInputAnswers,
+  usePendingUserInputQuestionIndex,
+} from "../../questionAttachments";
 import { runKeybindingCommand } from "../../shortcuts/commandRunner";
 import { readThreadShell } from "../../state/entities";
 import { readEnvironmentScope } from "../../state/session";
@@ -33,8 +47,14 @@ import {
 } from "../../state/threads";
 import { toastManager } from "../ui/toast";
 import type { ChatComposerProps } from "./ChatComposer";
+import { pendingDraftWork } from "./pendingDraftWork";
+import { hasPendingKeys } from "./pendingKeys";
+import { countPreparingComposerImages } from "./preparingComposerImages";
+import { heldComposerRequests } from "./useComposerTypingGuard";
 
-export function openNextUnreadThread(m: MessageResolver): void {
+export function openNextUnreadThread(m: MessageResolver, threadKey: string): void {
+  const goOnFromThread = goOnAfterSend(threadKey);
+  if (goOnFromThread !== null) return goOnFromThread();
   // The sidebar runs it; without a sidebar no thread is in view.
   if (runKeybindingCommand("thread.nextUnread")) return;
   toastManager.add({ type: "info", title: m(msg("No unread threads in view")) });
@@ -44,16 +64,18 @@ export function openNextUnreadThread(m: MessageResolver): void {
  * Whether the thread is loaded and nothing in it waits for the user. Read from the stores, because
  * the composer renders a loaded draft, request or reopened edit some time after they hold it.
  */
-function threadIsKnownEmpty(threadRef: ScopedThreadRef): boolean {
+function threadIsKnownEmpty(threadRef: ScopedThreadRef, asksMayWait = false): boolean {
   const { data, status } = appAtomRegistry.get(environmentThreadDetails.stateAtom(threadRef));
   if (Option.isNone(data)) return status === "deleted";
   const requests = appAtomRegistry.get(environmentThreadDetails.pendingRequestsAtom(threadRef));
-  if (requests !== null && requests.approvals.length + requests.userInputs.length > 0) return false;
+  const asks = requests !== null && requests.approvals.length + requests.userInputs.length > 0;
+  if (asks && !asksMayWait) return false;
   // Details can predate a request that the thread list already shows; a reopened thread is `live`
   // before its new subscription catches up. The shell's flags also count a sign-in in a background
   // command, which has nothing to answer here, so this reads the request itself.
   const listed = readThreadShell(threadRef)?.source.pendingRuntimeRequest?.kind;
-  if (listed && listed !== "auth_refresh" && listed !== "dynamic_tool_call") return false;
+  if (!asksMayWait && listed && listed !== "auth_refresh" && listed !== "dynamic_tool_call")
+    return false;
   const drafts = useComposerDraftStore.getState();
   if (composerDraftHasUserContent(drafts.getComposerDraft(threadRef))) return false;
   // As in `useQueuedRunEdit`: only an edit whose message is loaded reopens.
@@ -98,6 +120,168 @@ function childApprovalHolds(threadRef: ScopedThreadRef): boolean {
   );
 }
 
+/** The next key must not answer such a question, although an optional one could be sent empty. */
+export const isUntouchedQuestion = (question: ComposerContent | null) =>
+  question !== null && !question.hasContent && !question.isAttaching;
+
+/** An attachment that is still on its way into the draft, or a pasted key that is not stored yet. */
+const isAttaching = (draftKey: string) =>
+  countPreparingComposerImages(draftKey) > 0 ||
+  pendingDraftWork.has(draftKey) ||
+  hasPendingKeys(draftKey);
+
+interface ComposerContent {
+  readonly hasContent: boolean;
+  /** Something is still on its way into it. */
+  readonly isAttaching: boolean;
+}
+
+/**
+ * Whether the next key has something to send. A question owns the composer, so the draft and the
+ * queue of the thread wait behind it.
+ */
+export function hasSomethingToSend(composer: {
+  readonly question: ComposerContent | null;
+  readonly draft: ComposerContent;
+  readonly queuedCount: number;
+}): boolean {
+  const { question, draft, queuedCount } = composer;
+  const shown = question ?? draft;
+  return shown.hasContent || shown.isAttaching || (question === null && queuedCount > 0);
+}
+
+/**
+ * The question that the composer shows. It has something to send with a picked, typed or suggested
+ * answer or a file of the active question, and when the whole request is answered: the user touched
+ * it, and what is left is optional.
+ */
+function readQuestion(threadRef: ScopedThreadRef): ComposerContent | null {
+  const { environmentId, threadId } = threadRef;
+  const request = appAtomRegistry.get(
+    environmentThreadDetails.pendingRequestsAtom({ environmentId, threadId }),
+  )?.userInputs[0];
+  if (request === undefined) return null;
+  // The composer holds it back while the user types.
+  if (heldComposerRequests.get(scopedThreadKey(threadRef))?.has(request.requestId)) return null;
+  const { requestId, questions } = request;
+  const key = userInputDraftKey(environmentId, threadId, requestId);
+  const stored = usePendingUserInputAnswers.getState()[key] ?? {};
+  const filesOf = (questionId: string) =>
+    questionAttachmentDraftId(environmentId, threadId, requestId, questionId);
+  return questionContent({
+    questions,
+    answers: Object.fromEntries(
+      Object.entries(seedUserInputDraftAnswers(questions, stored)).map(([id, answer]) => [
+        id,
+        { ...answer, attachmentCount: countQuestionAttachments([filesOf(id)]) },
+      ]),
+    ),
+    touchedIds: questions
+      .filter(({ id }) => id in stored || countQuestionAttachments([filesOf(id)]) > 0)
+      .map(({ id }) => id),
+    index: usePendingUserInputQuestionIndex.getState()[key] ?? 0,
+    isAttaching: (id) => isAttaching(filesOf(id)),
+  });
+}
+
+/** See `readQuestion`. */
+export function questionContent(input: {
+  readonly questions: Parameters<typeof buildPendingUserInputAnswers>[0];
+  readonly answers: Parameters<typeof buildPendingUserInputAnswers>[1];
+  readonly touchedIds: ReadonlyArray<string>;
+  readonly index: number;
+  readonly isAttaching: (questionId: string) => boolean;
+}): ComposerContent {
+  const { questions, answers, touchedIds } = input;
+  const active = questions[Math.min(input.index, questions.length - 1)];
+  if (active === undefined) return { hasContent: false, isAttaching: false };
+  const answer = answers[active.id];
+  const hasAnswer =
+    (active.allowCustomAnswer !== false && (answer?.customAnswer ?? "").trim() !== "") ||
+    (answer?.selectedOptionValues?.length ?? 0) > 0 ||
+    (answer?.attachmentCount ?? 0) > 0;
+  const isComplete =
+    touchedIds.length > 0 && buildPendingUserInputAnswers(questions, answers) !== null;
+  return { hasContent: hasAnswer || isComplete, isAttaching: input.isAttaching(active.id) };
+}
+
+const sendsQueuedMessage = (
+  threadRef: ScopedThreadRef,
+  options: { readonly sendsQueuedMessage?: boolean } | undefined,
+) =>
+  options?.sendsQueuedMessage === true &&
+  appAtomRegistry.get(environmentThreadDetails.queuedCountAtom(threadRef)) > 0;
+
+// The user moved the focus to the header of the question, so Enter folds it as on any button.
+let choseQuestionHeader = false;
+const QUESTION_HEADER = "[data-pending-user-input-toggle]";
+
+/** Notes whether the focus of a question header came from the user or from opening the thread. */
+export function observeQuestionHeader(event: KeyboardEvent | PointerEvent): void {
+  const onHeader =
+    event.target instanceof Element && event.target.closest(QUESTION_HEADER) !== null;
+  // Tab can be on its way to the header. Any other key or click elsewhere can open a thread.
+  if (event instanceof KeyboardEvent && event.key === "Tab") choseQuestionHeader = true;
+  else if (event instanceof PointerEvent || !onHeader) choseQuestionHeader = onHeader;
+}
+
+/**
+ * An open question can have no text field, so opening its thread would leave the focus in the
+ * sidebar. The next key and the number keys of the answers need it on the question.
+ */
+export function focusQuestion(root: HTMLElement): void {
+  if (readUpNext() === null || window.matchMedia("(pointer: coarse)").matches) return;
+  if (root.contains(root.ownerDocument.activeElement)) return;
+  root.querySelector<HTMLElement>(QUESTION_HEADER)?.focus({ preventScroll: true });
+}
+
+/**
+ * Whether the next key means "go on" where it was pressed: in the composer of the main chat, and
+ * where opening a thread or a click on Approve leaves the focus. Every other place keeps the key: a
+ * terminal, a menu, a dialog, a field, a button, a side chat.
+ */
+export function takesNextKey(target: EventTarget | null, hasModifier: boolean): boolean {
+  if (!(target instanceof HTMLElement) || isInSideChatPane(target)) return false;
+  if (target === document.body || target.closest('[data-testid="composer-editor"]')) return true;
+  if (target.matches(QUESTION_HEADER)) return !choseQuestionHeader;
+  // Plain Enter presses a button of Up next, which goes on by itself.
+  if (hasModifier && target.closest("[data-up-next-line]") !== null) return true;
+  // A click into the chat focuses the box around the timeline and the composer.
+  return target.querySelector("[data-slot=composer-shell]") !== null;
+}
+
+/**
+ * Fork: the next key of Up next, before the composer sees it. It goes on when there is nothing to
+ * send: an empty composer, also of a new thread, and a question that has no answer yet. With text,
+ * an answer or a queued message the key belongs to the composer, which sends that.
+ */
+export function takeNextKey(event: KeyboardEvent): void {
+  const { route, routeKey } = readUpNext() ?? {};
+  if (!route || !routeKey || event.defaultPrevented || event.isComposing || !isNextKey(event))
+    return;
+  if (!takesNextKey(event.target, event.metaKey || event.ctrlKey)) return;
+  if (hasActiveVoiceInputMatching(() => true)) return;
+  const threadRef = typeof route === "string" ? null : route;
+  const question = threadRef === null ? null : readQuestion(threadRef);
+  const draft = {
+    hasContent: composerDraftHasUserContent(
+      useComposerDraftStore.getState().getComposerDraft(route),
+    ),
+    isAttaching: isAttaching(threadRef === null ? routeKey : scopedThreadKey(threadRef)),
+  };
+  const queuedCount =
+    threadRef === null
+      ? 0
+      : appAtomRegistry.get(environmentThreadDetails.queuedCountAtom(threadRef));
+  if (hasSomethingToSend({ question, draft, queuedCount })) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  // A reopened queued message is an edit that is not in the composer yet.
+  if (question !== null || threadRef === null || threadIsKnownEmpty(threadRef, true)) {
+    goOn({ kind: "press" });
+  }
+}
+
 /**
  * Fork: a send that goes on to another thread only goes on when the composer is empty, whatever the
  * thread is doing. While the thread cannot say yet that it is empty, the key does nothing. False
@@ -110,21 +294,30 @@ export function advanceFromEmptyComposer(
   m: MessageResolver,
   options: { readonly sendsQueuedMessage?: boolean } | undefined,
 ): boolean {
-  if (intent !== "next" && intent !== "nextUnread") return false;
+  const goesOn = intent === "next" || intent === "nextUnread";
+  if (!goesOn) return false;
+  const isOnList = readUpNext()?.routeKey === scopedThreadKey(threadRef);
+  // An older key listener can come before `takeNextKey` and submit the question that is open.
+  if (isOnList && isUntouchedQuestion(readQuestion(threadRef))) {
+    goOn({ kind: "press" });
+    return true;
+  }
   const context = readContext(null);
   if (!context.composerEmpty) return false;
+  // The key passes `takeNextKey` first. A click on a send button and a queued message come here.
+  if (isOnList) {
+    if (sendsQueuedMessage(threadRef, options)) return false;
+    if (threadIsKnownEmpty(threadRef, true)) goOn({ kind: "press" });
+    return true;
+  }
   if (context.approvalPending || !threadIsKnownEmpty(threadRef)) return true;
   if (childApprovalHolds(threadRef)) return true;
   if (intent === "nextUnread") {
-    openNextUnreadThread(m);
+    openNextUnreadThread(m, scopedThreadKey(threadRef));
     return true;
   }
   // The key is also Send now, which has a message to send.
-  if (
-    options?.sendsQueuedMessage &&
-    appAtomRegistry.get(environmentThreadDetails.queuedCountAtom(threadRef)) > 0
-  )
-    return false;
+  if (sendsQueuedMessage(threadRef, options)) return false;
   const advance = planAdvanceToNextThread(threadRef);
   // Without a sidebar there is no list; like after a send, open a new thread in this project.
   if (advance) advance();

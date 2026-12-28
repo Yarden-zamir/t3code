@@ -34,7 +34,13 @@
       "value": [],
       "locked": true
     },
-    "instanceRollover": { "value": { "enabled": false, "groups": [] }, "locked": true },
+    "instanceRollover": {
+      "value": {
+        "enabled": false,
+        "groups": []
+      },
+      "locked": true
+    },
     "keybindingSync": {
       "value": false,
       "locked": true
@@ -157,6 +163,13 @@
     },
     "toolOutputTruncateAfterDays": {
       "value": 14,
+      "locked": true
+    },
+    "upNextRules": {
+      "value": {
+        "rows": null,
+        "leaveOut": []
+      },
       "locked": true
     },
     "worktreeArtifactsAfterDays": {

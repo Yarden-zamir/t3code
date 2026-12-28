@@ -4,6 +4,7 @@ import {
   type MessagePin,
   type PinnedMessages,
 } from "@t3tools/contracts/forkSettings";
+import type { ServerSettings, ServerSettingsPatch } from "@t3tools/contracts/settings";
 
 import { assistantCitationsToPlainText } from "./assistantCitations.ts";
 
@@ -68,6 +69,14 @@ export function applyMessagePinsPatch(
   }
   return Object.fromEntries(next);
 }
+
+/** Fork: settings that a deep merge would break: `null` removes an entry, or the value is whole. */
+export const forkWholePatches = (current: ServerSettings, patch: ServerSettingsPatch) => ({
+  ...(patch.upNextRules && { upNextRules: patch.upNextRules }),
+  ...(patch.pinnedMessages && {
+    pinnedMessages: applyMessagePinsPatch(current.pinnedMessages, patch.pinnedMessages),
+  }),
+});
 
 export function messagePinsNewestFirst(pins: PinnedMessages): ReadonlyArray<MessagePin> {
   return Object.values(pins).sort((left, right) => right.pinnedAt.localeCompare(left.pinnedAt));

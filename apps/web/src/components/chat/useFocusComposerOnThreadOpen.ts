@@ -2,6 +2,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useEffect } from "react";
 
 import { restoreFocusOnThreadEnter } from "../../lib/terminalFocus";
+import { focusQuestion } from "./emptyComposerAdvance";
 import { canReturnFocusTo, requestWorkspaceFocus } from "../../lib/workspaceFocus";
 
 /** Restores thread focus as soon as the composer mounts. */
@@ -34,6 +35,7 @@ export function useFocusComposerOnThreadOpen(
           return;
         }
         focusComposer();
+        focusQuestion(root);
       },
     });
   }, [

@@ -1,0 +1,207 @@
+/**
+ * Fork: the Up next state of this window. `UpNextController` works out the list and publishes it
+ * here. The sidebar queue, the line under the composer and the next key read it, so none of them
+ * depends on the sidebar being there. `upNextMove` decides where each of them goes.
+ */
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  UP_NEXT_SECOND_PRESS_MS,
+  type UpNextEntry,
+  nextOf,
+  upNextMove,
+  type UpNextReason,
+  type UpNextStop,
+  type UpNextThread,
+} from "@t3tools/client-runtime/fork/upNext";
+import {
+  belowCursor,
+  followRound,
+  moveInRound,
+  NEW_ROUND,
+  type UpNextRound,
+} from "@t3tools/client-runtime/fork/upNextRound";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { UpNextTabs } from "@t3tools/contracts/forkUpNext";
+import { create } from "zustand";
+
+import type { DraftId } from "../composerDraftStore";
+import { getClientSettings } from "../hooks/useSettings";
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import { runKeybindingCommand } from "../shortcuts/commandRunner";
+import { primaryServerKeybindingsAtom } from "../state/server";
+import { environmentThreadDetails } from "../state/threads";
+import { useThreadSelectionStore } from "../threadSelectionStore";
+import { matchesNextKey } from "./nextKey";
+
+/** The open thread, or the listed thread that stands for an open helper thread. */
+export type UpNextOpenThread = Pick<UpNextEntry, "key" | "thread" | "waitsFor" | "event"> & {
+  /** It was in the list when it was opened, so "Later" makes sense for it. */
+  readonly fromList: boolean;
+  /** It waits for an answer, and the rules list it. The entries leave it out while it is open. */
+  readonly asks: boolean;
+};
+
+export interface UpNextSnapshot {
+  /** What wants the user, without the open thread, from below the open one around to it. */
+  readonly entries: ReadonlyArray<UpNextEntry>;
+  readonly tabs: UpNextTabs;
+  /** The thread of the route, also a helper thread, or the draft. */
+  readonly route: ScopedThreadRef | DraftId | null;
+  readonly routeKey: string | null;
+  readonly open: UpNextOpenThread | null;
+  /** False while the thread of the route, or what it asks, still loads. */
+  readonly isKnown: boolean;
+  readonly threads: ReadonlyMap<string, UpNextThread>;
+  /** False once a thread is settled, snoozed or hidden. It then leaves the round. */
+  readonly isListed: (key: string) => boolean;
+  /** The rules as text: other rules make another order. */
+  readonly rules: string;
+  readonly tabNames: ReadonlyMap<string, string>;
+  readonly workingCount: number;
+  /** The clock that woke the snoozed threads. */
+  readonly now: string;
+  /** The entries that offline machines would add. */
+  readonly offline: ReadonlyArray<UpNextEntry>;
+  /** The names of projects and machines, by `environmentId:projectId` and by environment id. */
+  readonly names: ReadonlyMap<string, string>;
+  readonly navigate: (ref: ScopedThreadRef) => void;
+}
+
+interface UpNextState {
+  readonly snapshot: UpNextSnapshot | null;
+  readonly round: UpNextRound;
+  /**
+   * What the next key said when it stayed. A second press counts only for the same visit, the same
+   * request and the same stop, which `for` names.
+   */
+  readonly stop: { readonly stop: UpNextStop; readonly for: string; readonly at: number } | null;
+}
+
+export const useUpNextStore = create<UpNextState>(() => ({
+  snapshot: null,
+  round: NEW_ROUND,
+  stop: null,
+}));
+
+const { getState, setState } = useUpNextStore;
+
+/** A reason from the main window itself names no thread. A click on the line is a press too. */
+type FromHere =
+  | { readonly kind: "press" }
+  | { readonly kind: "parked"; readonly keys: ReadonlySet<string> }
+  | { readonly kind: "later"; readonly key: string };
+
+let visit = 0;
+let keyRepeats = false;
+
+export const readUpNext = () => getState().snapshot;
+
+/** The next thread, or null at the end. */
+export const upNextThread = ({ entries }: Pick<UpNextSnapshot, "entries">) => nextOf(entries);
+
+const stopKey = (stop: UpNextStop, snapshot: UpNextSnapshot) =>
+  JSON.stringify([visit, snapshot.open?.event, stop]);
+
+/** The stop that a second press would confirm now. */
+export function currentUpNextStop(state: UpNextState): UpNextStop | null {
+  const { snapshot, stop } = state;
+  if (snapshot === null || stop === null) return null;
+  const to = upNextMove({ kind: "press", confirms: false, from: snapshot.routeKey }, snapshot);
+  const now = to.kind === "stay" ? to.stop : null;
+  return now !== null && stop.for === stopKey(now, snapshot) ? stop.stop : null;
+}
+
+/** The one way from the open thread to the next one. */
+export function goOn(reason: FromHere | Extract<UpNextReason, { kind: "sent" }>) {
+  const state = getState();
+  const { snapshot, stop } = state;
+  if (snapshot === null || (reason.kind === "press" && keyRepeats)) return;
+  const at = performance.now();
+  const pending = reason.kind === "press" ? currentUpNextStop(state) : null;
+  if (stop !== null && pending !== null && at - stop.at < UP_NEXT_SECOND_PRESS_MS) {
+    return setState({ stop: { ...stop, at } });
+  }
+  const from = snapshot.routeKey;
+  const to = upNextMove(
+    reason.kind === "press" ? { ...reason, confirms: pending !== null, from } : { from, ...reason },
+    snapshot,
+  );
+  const stays = to.kind === "stay" ? to.stop : null;
+  setState({ stop: stays === null ? null : { stop: stays, for: stopKey(stays, snapshot), at } });
+  if (to.kind === "thread") openUpNextEntry(to.key);
+  else if (to.kind === "newThread") runKeybindingCommand("chat.newLocal");
+}
+
+/** Puts a thread where another one is, until the round ends. */
+export function moveInUpNext(key: string, over: string): void {
+  const { snapshot } = getState();
+  const round = moveInRound(getState().round, key, over);
+  if (snapshot === null) return;
+  setState({ round, snapshot: { ...snapshot, entries: belowCursor(round, snapshot.entries) } });
+}
+
+function openUpNextEntry(key: string): void {
+  const { snapshot } = getState();
+  const thread = snapshot?.threads.get(key);
+  if (!snapshot || !thread) return;
+  useThreadSelectionStore.getState().clearSelection();
+  snapshot.navigate(scopeThreadRef(thread.environmentId, thread.id));
+}
+
+export function publishUpNext(snapshot: UpNextSnapshot): void {
+  const state = getState();
+  if (snapshot.routeKey !== state.snapshot?.routeKey) visit += 1;
+  const round = followRound(state.round, snapshot);
+  setState({ round, snapshot: { ...snapshot, entries: belowCursor(round, snapshot.entries) } });
+}
+
+const beforeInput = new Set<() => void>();
+/** Runs `run` before a key or a click counts: a swipe shows a tab a moment before it is open. */
+export function beforeUpNextInput(run: () => void): () => void {
+  beforeInput.add(run);
+  return () => void beforeInput.delete(run);
+}
+
+/** Sees each key and click first: a held key is no second press, and typing ends a stop. */
+export function observeUpNextInput(event: KeyboardEvent | PointerEvent): void {
+  keyRepeats = event instanceof KeyboardEvent && event.type === "keydown" && event.repeat;
+  if (event.type === "keyup") return;
+  for (const run of beforeInput) run();
+  const types = event instanceof KeyboardEvent && event.key.length === 1;
+  if (types && !event.metaKey && !event.ctrlKey && getState().stop !== null) {
+    setState({ stop: null });
+  }
+}
+
+/**
+ * Called when a message starts to leave the thread `threadKey` with the intent to go on. `answers` is the
+ * request that it answers. Call the result once the server took it: the user goes on if this thread
+ * still is in the main window since then. Null while Up next is off.
+ */
+export function goOnAfterSend(
+  threadKey: string,
+  answers: string | null = null,
+): (() => void) | null {
+  const { snapshot } = getState();
+  if (snapshot === null) return null;
+  const sentIn = visit;
+  // A new thread shows as its draft until the send opens it. No side chat is beside it yet.
+  const isDraft = typeof snapshot.route === "string";
+  const from = isDraft ? snapshot.routeKey : threadKey;
+  return () => {
+    if (sentIn === visit) goOn({ kind: "sent", answers, from });
+  };
+}
+
+export function isNextKey(event: KeyboardEvent): boolean {
+  const { open, route } = readUpNext() ?? {};
+  return matchesNextKey(event, appAtomRegistry.get(primaryServerKeybindingsAtom), {
+    isRunning: open?.thread.runtime?.status === "running",
+    sendShortcut: getClientSettings().sendShortcut,
+    prompt: "",
+    hasQueue:
+      typeof route === "object" &&
+      route !== null &&
+      appAtomRegistry.get(environmentThreadDetails.queuedCountAtom(route)) > 0,
+  });
+}

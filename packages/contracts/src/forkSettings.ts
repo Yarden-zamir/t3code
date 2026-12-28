@@ -23,6 +23,7 @@ import {
 import { ProjectScript } from "./project.ts";
 import { PullRequestAuthorAssociation } from "./pullRequest.ts";
 import { moveLegacySidebarTabKeys, SidebarTabs } from "./sidebarTabs.ts";
+import { UpNextRules, UpNextTabs, UpNextThreadKeys } from "./forkUpNext.ts";
 import { StoredThreadCardLayout, ThreadCardLayouts } from "./slotLayout.ts";
 
 // The exports list of this package is at its limit of fork lines.
@@ -255,6 +256,12 @@ export const ForkClientSettingsFields = {
    * tabs are the server setting `sidebarTabs`.
    */
   sidebarTabsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** Fork: Up next, one list of the threads that want the user. The next key follows it. */
+  upNextEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  upNextTabs: UpNextTabs.pipe(Schema.withDecodingDefault(Effect.succeed("first" as const))),
+  upNextThreadKeys: UpNextThreadKeys.pipe(
+    Schema.withDecodingDefault(Effect.succeed("sidebar" as const)),
+  ),
   /** Middle-click on the body of a sidebar thread row runs its Settle action. */
   sidebarMiddleClickToSettle: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** Fork: a click on a tab with one thread opens that thread. */
@@ -347,6 +354,9 @@ export const ForkClientSettingsPatchFields = {
   pullRequestFilters: Schema.optionalKey(Schema.Boolean),
   sidebarFilters: Schema.optionalKey(Schema.Array(SidebarFilter)),
   sidebarTabsEnabled: Schema.optionalKey(Schema.Boolean),
+  upNextEnabled: Schema.optionalKey(Schema.Boolean),
+  upNextTabs: Schema.optionalKey(UpNextTabs),
+  upNextThreadKeys: Schema.optionalKey(UpNextThreadKeys),
   sidebarMiddleClickToSettle: Schema.optionalKey(Schema.Boolean),
   sidebarTabSingleThreadOpens: Schema.optionalKey(Schema.Boolean),
   keyboardFocusLevels: Schema.optionalKey(Schema.Boolean),
@@ -655,6 +665,8 @@ export const ForkServerSettingsFields = {
    * client setting `sidebarTabsEnabled` is on.
    */
   sidebarTabs: SidebarTabs.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+  /** Fork: the rows of Up next. The machine map syncs them, like `sidebarTabs`. */
+  upNextRules: UpNextRules.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   /**
    * Fork: the machine map reports and applies the rules of `keybindings.json` as the server
    * setting `keybindings` (`KEYBINDINGS_SETTING_KEY`).
@@ -764,6 +776,8 @@ export const ForkServerSettingsPatchFields = {
   providerTypeIcons: Schema.optionalKey(ProviderTypeIconsPatch),
   /** Replaces the saved tabs whole: a merge would keep deleted tabs and assignments. */
   sidebarTabs: Schema.optionalKey(SidebarTabs),
+  /** Replaces the rows whole, like `sidebarTabs`. */
+  upNextRules: Schema.optionalKey(UpNextRules),
   /** Per surface: a patched layout replaces the saved one, and `null` restores the built-in card. */
   threadCardLayouts: Schema.optionalKey(
     Schema.Struct({

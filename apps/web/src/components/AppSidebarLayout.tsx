@@ -75,9 +75,9 @@ import { appAtomRegistry } from "../rpc/atomRegistry";
 import { registerCommands, registerMenuAction } from "../shortcuts/dispatcher";
 import { resolveThreadRouteRef } from "../threadRoutes";
 
-const KeyboardCheatSheet = lazy(() =>
-  import("./focusLevels/KeyboardCheatSheet").then((module) => ({
-    default: module.KeyboardCheatSheet,
+const ForkAppParts = lazy(() =>
+  import("./ForkAppParts").then((module) => ({
+    default: module.ForkAppParts,
   })),
 );
 
@@ -539,7 +539,7 @@ export function AppSidebarLayout({
         style={sidebarProviderStyle}
       >
         <Suspense fallback={null}>
-          <KeyboardCheatSheet />
+          <ForkAppParts />
         </Suspense>
         {showSidebar ? (
           <>

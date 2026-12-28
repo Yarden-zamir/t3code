@@ -5,6 +5,9 @@ import {
   updateComposerTypingGuard,
 } from "./composerTypingGuard";
 
+/** Fork: the requests that each composer holds back while the user types, by its scope. */
+export const heldComposerRequests = new Map<string, ReadonlySet<string>>();
+
 export function useComposerTypingGuard(scope: string, requestIds: readonly string[]) {
   const requestsKey = JSON.stringify(requestIds);
   const [snapshot, setSnapshot] = useState(() => ({
@@ -48,5 +51,10 @@ export function useComposerTypingGuard(scope: string, requestIds: readonly strin
     );
     return () => window.clearTimeout(timeout);
   }, [state.held, state.lastTypedAt, dispatch]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the next key reads the held requests outside React
+  useEffect(() => {
+    heldComposerRequests.set(scope, state.held);
+    return () => void heldComposerRequests.delete(scope);
+  }, [scope, state.held]);
   return { heldRequestIds: state.held, onDraftChange, onFocus, onBlur, onSend };
 }

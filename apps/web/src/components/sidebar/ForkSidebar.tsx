@@ -2,9 +2,16 @@
  * Fork parts of the sidebar thread list header (`Sidebar.tsx`): the Filter menu, the filter
  * chips and the sidebar tabs. The sidebar imports this module once and keeps one line per hook.
  */
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { ComponentProps } from "react";
 
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
+import { useUiStateStore } from "../../uiStateStore";
+import {
+  isSidebarThreadUnread,
+  resolveNextUnreadThreadKey,
+  resolveThreadLastVisitedAt,
+} from "../Sidebar.logic";
 import {
   buildSidebarFilterOptions,
   countHiddenThreadsNeedingUser,
@@ -20,9 +27,15 @@ import {
   type SidebarFilterProjectRows,
   type SidebarFilterSection,
 } from "./SidebarFilterMenu";
+import { getClientSettings } from "../../hooks/useSettings";
+import { runKeybindingCommand } from "../../shortcuts/commandRunner";
+import { goOn, readUpNext } from "../../upNext/upNextStore";
 import { SidebarTabBar } from "./SidebarTabBar";
+import { useQueueShown } from "./SidebarQueue";
 import type { useSidebarFilters } from "./useSidebarFilters";
 
+export { QueueTabs } from "./QueueTabs";
+export { SidebarQueue, useOutlines, useQueueShown, useQueueThreads } from "./SidebarQueue";
 export { makeSidebarFilterLabeler } from "./sidebarFilterLabels";
 export { useSidebarFilters } from "./useSidebarFilters";
 export { useSidebarTabs } from "./useSidebarTabs";
@@ -127,15 +140,68 @@ export function FilterChips({ view }: { readonly view: SidebarFilterView }) {
   );
 }
 
-/** Below the header: the filter chips and the sidebar tabs. */
+/**
+ * Below the header: the filter chips and the sidebar tabs. A single-thread tab is a tab pick too, so
+ * `onOpenThread` ends the search.
+ */
 export function HeaderFilterRows({
   filters: view,
   ...tabBar
 }: { readonly filters: SidebarFilterView } & ComponentProps<typeof SidebarTabBar>) {
+  // The queue has its own tabs, above the header.
+  const isQueueShown = useQueueShown();
   return (
     <>
       <FilterChips view={view} />
-      {tabBar.tabs.enabled ? <SidebarTabBar {...tabBar} /> : null}
+      {tabBar.tabs.enabled && !isQueueShown ? <SidebarTabBar {...tabBar} /> : null}
     </>
   );
+}
+
+/** Where settle and snooze go while Up next is on, or null for the order of the sidebar. */
+export const upNextAfterPark = (keys: ReadonlySet<string> = new Set()) =>
+  readUpNext() === null ? null : () => goOn({ kind: "parked", keys });
+
+export const projectGroupOf = (
+  groups: readonly SidebarProjectSnapshot[],
+  thread: Pick<EnvironmentThreadShell, "environmentId" | "projectId">,
+) =>
+  groups.find((group) =>
+    group.memberProjectRefs.some(
+      (ref) => ref.environmentId === thread.environmentId && ref.projectId === thread.projectId,
+    ),
+  ) ?? null;
+
+/** The first unread thread below the open one, in the order of the sidebar. */
+export function nextUnreadThread(
+  threadKeys: readonly string[],
+  currentThreadKey: string | null,
+  threadByKey: ReadonlyMap<string, EnvironmentThreadShell>,
+) {
+  const visits = useUiStateStore.getState().threadLastVisitedAtById;
+  const isUnread = (key: string) => {
+    const thread = threadByKey.get(key);
+    if (!thread) return false;
+    const lastVisitedAt = resolveThreadLastVisitedAt(thread.lastVisitedAt, visits[key]);
+    return isSidebarThreadUnread({ ...thread, lastVisitedAt });
+  };
+  const key = resolveNextUnreadThreadKey({ threadKeys, currentThreadKey, isUnread });
+  return key === null ? undefined : threadByKey.get(key);
+}
+
+/** "Next unread thread" goes to the next thread of Up next while it is on. */
+export function openUpNextThread(): boolean {
+  if (readUpNext() === null) return false;
+  goOn({ kind: "press" });
+  return true;
+}
+
+/** The keys for the thread below and above, when the user gave them to Up next. */
+export function traverseUpNext(direction: "previous" | "next", event: KeyboardEvent): boolean {
+  if (readUpNext() === null || getClientSettings().upNextThreadKeys !== "upNext") return false;
+  event.preventDefault();
+  event.stopPropagation();
+  if (direction === "next") goOn({ kind: "press" });
+  else runKeybindingCommand("navigation.back");
+  return true;
 }

@@ -8,7 +8,13 @@ import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/e
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { THREAD_ACTION_KEYBINDINGS, type ThreadActionMenuId } from "../threadActionMenu.logic";
 import { showThreadMenu, type ThreadMenuTarget } from "../sidebar/threadSkillMenu";
-import { focusLevel, focusLevelElement, focusLevelOf, SIDEBAR_ROW_SELECTOR } from "./focusLevels";
+import {
+  focusLevel,
+  focusLevelElement,
+  focusLevelOf,
+  SHOWN_SIDEBAR_ROW,
+  SIDEBAR_ROW_SELECTOR,
+} from "./focusLevels";
 import {
   type FocusLevelCommandHandler,
   registerFocusLevelCommands,
@@ -57,7 +63,7 @@ export function showThreadActionMenu(
 
 function sidebarRows(): HTMLElement[] {
   return Array.from(
-    focusLevelElement("sidebar")?.querySelectorAll<HTMLElement>(SIDEBAR_ROW_SELECTOR) ?? [],
+    focusLevelElement("sidebar")?.querySelectorAll<HTMLElement>(SHOWN_SIDEBAR_ROW) ?? [],
   );
 }
 
@@ -84,7 +90,7 @@ function focusRow(row: HTMLElement | undefined): boolean {
 /** Under the thread's row, so a submenu such as Snooze opens next to it. */
 function threadMenuPosition(threadKey: string): { x: number; y: number } {
   const row = focusLevelElement("sidebar")
-    ?.querySelector<HTMLElement>(`[data-thread-item="${CSS.escape(threadKey)}"]`)
+    ?.querySelector<HTMLElement>(`[data-thread-item="${CSS.escape(threadKey)}"]:not([inert] *)`)
     ?.querySelector<HTMLElement>(SIDEBAR_ROW_SELECTOR);
   const rect = row?.getBoundingClientRect();
   return rect

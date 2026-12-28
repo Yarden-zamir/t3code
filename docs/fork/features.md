@@ -607,7 +607,7 @@ Tabs under the sidebar search hold threads. A thread lives in one tab, so the ta
   - The first tab, "Threads", holds every thread that is in no other tab. It can be renamed, and it can show all threads.
   - Drag a thread onto a tab to assign it to that tab. During a drag, a + shows at the end of the bar. A drop on it makes a new tab.
   - Right-click the bar outside a tab and pick "New tab" to make an empty tab. Right-click a tab, or click the sliders button of the open tab, to rename it, pick its icon, edit its rules, move it or delete it.
-  - Rules put threads in a tab. A thread matches a tab when it matches every rule. Rules compare the repository, the repository owner, the status, the provider, the creator, the background work and the title. A repository rule matches on every machine.
+  - Rules put threads in a tab. A thread matches a tab when it matches every rule. Rules compare the repository, the repository owner, the status, whether the thread is unread or woke up from a snooze, the provider, the creator, the background work and the title. A finished thread that you have not opened has the status "Done" and also "Ready". For a terminal thread, a rule compares the status that its row shows. On web and desktop, the thread that you have open keeps its row in the tab when a rule stops matching, until you open another thread, switch the tab or change the tabs. A repository rule matches on every machine.
   - A thread lives in the tab that you assigned it to. Otherwise it lives in the first tab, from left to right, whose rules match. Otherwise it lives in "Threads".
   - A rule on "Tab" makes a view: a tab that shows the threads of other tabs. Pick Tab > "Any tab" for an "All" tab.
   - A tab shows the status of its most urgent thread. Settled and snoozed threads stay in the Settled and Snoozed shelves of their tab.
@@ -615,11 +615,41 @@ Tabs under the sidebar search hold threads. A thread lives in one tab, so the ta
   - Each tab has an icon, or a dot by default. Turn off "Show the name on the tab" to show the icon only.
   - Tabs that do not fit go to a "+N" menu. Drag a tab to move it; the first tab stays first.
   - Search covers every tab. A thread that you open from a link or a notification shows its tab.
+  - Quick changes to the tabs build on each other, also while the server still saves the first one.
 - **Limits:**
   - On mobile, "Single-thread tabs" does not apply, and a thread link does not switch to the tab of the thread. Revisit if users open threads from links on the phone often.
   - The hosted app at app.t3.codes has no primary server to keep the tabs, so it shows no tabs. Revisit if hosted clients get a place for shared settings.
   - When two devices change tabs at the same moment, the last change wins. Revisit if tabs get lost in practice.
   - A server that is not on kitshn keeps its tabs to itself.
+
+### Up next
+
+One ordered list of the threads that want you, from every machine. The next key follows it, so you can go through 30 threads with one key.
+
+- **Setting:** client settings `upNextEnabled` (off by default), `upNextTabs` ("This tab first") and `upNextThreadKeys` ("Rows of the sidebar"). Settings > General > Sidebar > "Up next". The rows are the server setting `upNextRules` of the primary environment, and kitshn syncs them.
+- **Works on:** web and desktop. The mobile apps ignore the settings. It comes to `apps/mobile-nitro` later, and `apps/mobile` gets no list.
+- **The list:** it replaces the thread list of the sidebar. The threads that want you are on top. The others are in folds below: Nothing new, Working, Waiting, Snoozed and Settled.
+  - The list stands still. Opening a thread moves your place to it. Next is the one below it, and after the last one the first. A dashed border and the key mark it.
+  - A thread that no longer waits stays dimmed in its place until you go back to the top.
+  - Drag a thread to another place, onto a tab, or into the chat.
+- **The tabs:** with sidebar tabs on, their names are above the search, each with the number of threads that want you. Each tab is a page. Swipe sideways with two fingers, point at a name, or use the tab keys. One swipe moves one tab. Keep pushing to go further. A right-click on a name has the tab editor, the order, a new tab and the rules of Up next.
+- **The next key** is the key of "Send and go to the next thread" (`composer.sendAndNextThread`). With an empty composer it opens the next thread. With text or a picked answer it sends first. The line under the composer shows where it goes.
+  - One press also leaves a thread that asks you something. The thread keeps its place, so you meet it again on the next way down.
+  - At the end the key stays. Press it again to open a new thread. With Up next off, the key opens a new thread at once.
+  - A message that you send with the key stays in the thread while a request is open that the message did not answer. A send from a side chat never moves the main window. A click on an answer, Approve or Decline stays.
+  - "Later" goes on, too. Its arrow offers the snooze times. T3 Code cannot snooze an approval, so an approval has no arrow.
+- **Order:** threads that need an answer, then woken, failed, done and usage limit. In a row the longest wait is first. The key stays in the open tab while something waits there.
+- **Rows:** Settings and the menu of the tabs open the same editor. Rows use the rules of [sidebar tabs](#sidebar-tabs). "Leave out" keeps threads out of every row.
+- **Not listed:** settled, archived and snoozed threads, helper threads (their parent stands for them), and threads that a sidebar filter hides. Threads of an offline machine are counted as hidden.
+- **Limits:**
+  - The order by hand is only in this window, until a reload. Revisit if people sort the list on one device and work through it on another.
+  - While questions in a tab stay open, the key goes around in that tab. Swipe to leave it. Revisit if that keeps people from the other tabs.
+  - Thread groups and project folders show as single threads. Single-thread tabs open their page. A touch screen has no swipe, so tap a name.
+  - A row with a rule from a newer version lists nothing. When two devices change the rows in the same moment, the last save wins.
+  - On a machine that is offline or reconnecting, the key can leave a thread that shows an old approval. When its chat was never loaded, the key in the composer does nothing there.
+  - A retry right after a send timed out can stay in the thread. An answer that is only a file does not count as started until you send it.
+  - A terminal thread is listed, but has no line yet.
+  - With [keyboard focus levels](#keyboard-focus-levels) on, opening a thread with Enter on its sidebar row puts the focus on the conversation, where the next key has another meaning. Go to the composer first.
 
 ### Waiting shelf
 
