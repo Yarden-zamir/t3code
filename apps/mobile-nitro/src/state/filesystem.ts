@@ -11,9 +11,13 @@ import { useMessages } from "../i18n/messages.ts";
 import { formatQueryError } from "./forge.ts";
 import { environmentCatalog, environmentPresentations } from "./environments.ts";
 import { environmentSession } from "./server.ts";
+import { environmentProjects } from "./threads.ts";
 
 /** Folders on an environment's disk: a project's tracked folders and its workspace file's. */
-export const filesystemEnvironment = createFilesystemEnvironmentAtoms(connectionAtomRuntime);
+export const filesystemEnvironment = createFilesystemEnvironmentAtoms(
+  connectionAtomRuntime,
+  environmentProjects,
+);
 
 /** Whether this session may read the environment's files, as apps/mobile checks it. */
 export function useFilesystemReadAccess(environmentId: EnvironmentId) {

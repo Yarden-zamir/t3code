@@ -23,6 +23,7 @@ import type { EnvironmentRegistry } from "../connection/registry.ts";
 import {
   canNavigateUp,
   collapsePosixRoot,
+  type createEnvironmentProjectAtoms,
   getBrowseDirectoryPath,
   getBrowseLeafPathSegment,
   getBrowseParentPath,
@@ -274,6 +275,7 @@ export function canPreloadBrowsePath(
 
 export function createFilesystemEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
+  projects: Pick<ReturnType<typeof createEnvironmentProjectAtoms>, "projectAtom">,
 ) {
   return {
     getMetadata: createEnvironmentRpcQueryAtomFamily(runtime, {
@@ -306,6 +308,14 @@ export function createFilesystemEnvironmentAtoms<R, E>(
       // Only worktree choices need Git to verify HEAD in every tracked repository.
       execute: ({ projectId, includeCommitStatus = false }) =>
         request(WS_METHODS.workspaceListFolders, { projectId, includeCommitStatus }),
+      // Settings refreshes its own list. A draft behind it still needs updated worktree choices.
+      refreshTrigger: ({ environmentId, input }) =>
+        input.includeCommitStatus
+          ? Atom.map(
+              projects.projectAtom({ environmentId, projectId: input.projectId }),
+              (project) => project?.trackedFolders,
+            )
+          : undefined,
       staleTimeMs: 0,
     }),
     /** The task folder a thread's `worktreePath` belongs to, with each repository's worktree. */
