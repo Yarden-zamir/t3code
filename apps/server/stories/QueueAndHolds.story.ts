@@ -417,14 +417,16 @@ describe("Spec: Queue and Holds", () => {
     );
   });
 
+  // Fork: the next message releases a provider failure's hold at once, so a Stop holds in the Send now stories.
   it.effect("Send now releases a held message when it skips an agent's compaction", () => {
     const story = Story.make({ name: "send-now-held-over-compaction" });
     const t1 = Thread.ref("held-over-compaction");
     return story(
       Story.runningTurn(t1, "active"),
       Story.when(Thread.queue(t1, "follow-up")),
-      Story.emit(Provider.turnFailed(t1, { message: "HTTP 502" })),
-      Story.runs(t1, ["failed", "queued:held"]),
+      Story.when(Thread.stop(t1)),
+      ...Story.turnInterrupts(t1),
+      Story.runs(t1, ["interrupted", "queued:held"]),
 
       Story.when(Thread.send(t1, "/compact", { createdBy: "agent", creationSource: "mcp" })),
       Story.call(Provider.compactThread, { threadId: t1 }),
@@ -437,7 +439,7 @@ describe("Spec: Queue and Holds", () => {
       Story.emit(Provider.turnInterrupted(t1)),
       Story.turnStarts(t1, "follow-up"),
       Story.emit(Provider.turnCompleted(t1)),
-      Story.runs(t1, ["failed", "interrupted", "completed"]),
+      Story.runs(t1, ["interrupted", "interrupted", "completed"]),
     );
   });
 
@@ -447,19 +449,20 @@ describe("Spec: Queue and Holds", () => {
     return story(
       Story.runningTurn(t1, "active"),
       Story.when(Thread.queue(t1, "/compact"), Thread.queue(t1, "still held")),
-      Story.emit(Provider.turnFailed(t1, { message: "HTTP 502" })),
-      Story.runs(t1, ["failed", "queued:held", "queued:held"]),
+      Story.when(Thread.stop(t1)),
+      ...Story.turnInterrupts(t1),
+      Story.runs(t1, ["interrupted", "queued:held", "queued:held"]),
 
       Story.when(Thread.send(t1, "agent work", { createdBy: "agent", creationSource: "mcp" })),
       Story.turnStarts(t1, /agent work/),
       Story.when(Thread.promoteQueued(t1, 0)),
-      Story.runs(t1, ["failed", "queued", "queued:held", "running"]),
+      Story.runs(t1, ["interrupted", "queued", "queued:held", "running"]),
       Story.emit(Provider.turnCompleted(t1)),
       Story.call(Provider.compactThread, { threadId: t1 }),
       Story.succeed(Provider.compactThread),
       Story.emit(Provider.turnRunning(t1)),
       Story.emit(Provider.turnCompleted(t1)),
-      Story.runs(t1, ["failed", "queued:held", "completed", "completed"]),
+      Story.runs(t1, ["interrupted", "queued:held", "completed", "completed"]),
     );
   });
 
@@ -510,8 +513,9 @@ describe("Spec: Queue and Holds", () => {
           }),
           Thread.queue(t1, "/compact", { modelSelection: altModel }),
         ),
-        Story.emit(Provider.turnFailed(t1, { message: "HTTP 502" })),
-        Story.runs(t1, [...earlier, "failed", "queued:held", "queued:held"]),
+        Story.when(Thread.stop(t1)),
+        ...Story.turnInterrupts(t1),
+        Story.runs(t1, [...earlier, "interrupted", "queued:held", "queued:held"]),
 
         Story.when(
           Thread.send(t1, "tick", {
@@ -529,7 +533,7 @@ describe("Spec: Queue and Holds", () => {
         Story.emit(Provider.turnCompleted(t1)),
         Story.turnStarts(t1, "agent-issue"),
         Story.emit(Provider.turnCompleted(t1)),
-        Story.runs(t1, [...earlier, "failed", "queued:held", "completed", "completed"]),
+        Story.runs(t1, [...earlier, "interrupted", "queued:held", "completed", "completed"]),
       );
     },
   );
@@ -540,15 +544,16 @@ describe("Spec: Queue and Holds", () => {
     return story(
       Story.runningTurn(t1, "active"),
       Story.when(Thread.queue(t1, "follow-up"), Thread.queue(t1, "still held")),
-      Story.emit(Provider.turnFailed(t1, { message: "HTTP 502" })),
+      Story.when(Thread.stop(t1)),
+      ...Story.turnInterrupts(t1),
       Story.when(Thread.send(t1, "agent work", { createdBy: "agent", creationSource: "mcp" })),
       Story.turnStarts(t1, /agent work/),
       Story.emit(Provider.turnCompleted(t1)),
-      Story.runs(t1, ["failed", "queued:held", "queued:held", "completed"]),
+      Story.runs(t1, ["interrupted", "queued:held", "queued:held", "completed"]),
       Story.when(Thread.promoteQueued(t1, 0)),
       Story.turnStarts(t1, "follow-up"),
       Story.emit(Provider.turnCompleted(t1)),
-      Story.runs(t1, ["failed", "queued:held", "completed", "completed"]),
+      Story.runs(t1, ["interrupted", "queued:held", "completed", "completed"]),
     );
   });
 });
