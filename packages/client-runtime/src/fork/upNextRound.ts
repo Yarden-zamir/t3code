@@ -20,7 +20,8 @@ export function followRound(
   round: UpNextRound,
   now: {
     readonly entries: ReadonlyArray<Pick<UpNextEntry, "key">>;
-    readonly open: Pick<UpNextEntry, "key" | "waitsFor"> | null;
+    /** `asks`: the rules would list it, because it waits for an answer. */
+    readonly open: { readonly key: string; readonly asks: boolean } | null;
     /** False once a thread is settled, snoozed, archived or gone: it leaves its place. */
     readonly isListed: (key: string) => boolean;
     readonly rules: string;
@@ -44,9 +45,8 @@ export function followRound(
       order = order.filter((key) => key === open.key || isWaiting.has(key));
     return { order, cursor: open.key, rules };
   }
-  // The list leaves the open thread out, so one that asks something joins here.
-  if (open !== null && open.waitsFor !== null && now.isListed(open.key))
-    return { order: [open.key, ...order], cursor: open.key, rules };
+  // The entries leave the open thread out, so one that asks something joins here.
+  if (open?.asks) return { order: [open.key, ...order], cursor: open.key, rules };
   // A thread that was settled leaves the cursor above its place, so the next one stays below it.
   const above = before.slice(0, before.indexOf(round.cursor ?? "") + 1);
   return { order, cursor: above.findLast((key) => order.includes(key)) ?? null, rules };

@@ -40,8 +40,7 @@ function TabName(props: {
   readonly isDropTarget: boolean;
   readonly canMove: boolean;
   readonly waitingCount: number;
-  /** Opens the tab while a search hides the pages. Null while they show. */
-  readonly onSelect: (() => void) | null;
+  readonly onSelect: () => void;
   readonly onMenu: (anchor: HTMLElement, at?: { readonly x: number; readonly y: number }) => void;
 }) {
   const { tab, index, waitingCount } = props;
@@ -75,7 +74,7 @@ function TabName(props: {
         // A name that slides under a resting pointer is not pointed at.
         const moves = event.movementX !== 0 || event.movementY !== 0;
         if (!moves || event.buttons !== 0 || event.pointerType !== "mouse") return;
-        if (props.onSelect !== null) return;
+        if (!sidebarPager.hasPages()) return;
         clearTimeout(dwell.current);
         const name = event.currentTarget;
         dwell.current = setTimeout(() => sidebarPager.goToName(name), DWELL_MS);
@@ -83,10 +82,11 @@ function TabName(props: {
       onPointerLeave={() => clearTimeout(dwell.current)}
       onClick={(event) => {
         clearTimeout(dwell.current);
-        if (props.onSelect !== null) {
+        if (!sidebarPager.hasPages()) {
           props.onSelect();
-          // The header shows recent searches for as long as something in it has the focus.
-          event.currentTarget.blur();
+          // The history of searches shows for as long as the search field or a name has the focus.
+          const { activeElement } = event.currentTarget.ownerDocument;
+          if (activeElement instanceof HTMLElement) activeElement.blur();
         } else if (index !== sidebarPager.index()) sidebarPager.go(index);
         // A tab key clicks the name too. Only a pointer has a click count.
         else if (event.detail > 0 && sidebarPager.openFor() > MENU_AFTER_MS)
@@ -192,8 +192,8 @@ function TabNames({ state }: { readonly state: SidebarTabsState }) {
   };
 
   const waiting = new Set(snapshot?.entries.map((entry) => entry.key));
-  // The list leaves the open thread out, but it still waits.
-  if (snapshot?.open?.waitsFor != null) waiting.add(snapshot.open.key);
+  // The entries leave the open thread out, but it still waits.
+  if (snapshot?.open?.asks) waiting.add(snapshot.open.key);
   const waitingIn = (tab: SidebarTabItem) =>
     state.threadsOf(tab.id).filter((thread) => waiting.has(upNextThreadKey(thread))).length;
   const isNewTarget = state.dropTargetId === SIDEBAR_TAB_DROP_NEW;
@@ -238,7 +238,7 @@ function TabNames({ state }: { readonly state: SidebarTabsState }) {
                 isDropTarget={state.dropTargetId === tab.id}
                 canMove={state.canEdit && !tab.isDefault}
                 waitingCount={waitingIn(tab)}
-                onSelect={state.selectedTabId === null ? () => state.selectTab(tab.id) : null}
+                onSelect={() => state.selectTab(tab.id)}
                 onMenu={(anchor, at) => {
                   const box = anchor.getBoundingClientRect();
                   void openMenu(tab, anchor, at ?? { x: box.left, y: box.bottom + 2 });

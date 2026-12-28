@@ -220,9 +220,9 @@ const QUESTION_HEADER = "[data-pending-user-input-toggle]";
 export function observeQuestionHeader(event: KeyboardEvent | PointerEvent): void {
   const onHeader =
     event.target instanceof Element && event.target.closest(QUESTION_HEADER) !== null;
-  if (event instanceof KeyboardEvent ? event.key === "Tab" : true) {
-    choseQuestionHeader = event instanceof KeyboardEvent || onHeader;
-  }
+  // Tab can be on its way to the header. Any other key or click elsewhere can open a thread.
+  if (event instanceof KeyboardEvent && event.key === "Tab") choseQuestionHeader = true;
+  else if (event instanceof PointerEvent || !onHeader) choseQuestionHeader = onHeader;
 }
 
 /**

@@ -152,7 +152,6 @@ export interface UpNextInput<T extends UpNextThread = UpNextThread> {
   /** Whether the open sidebar tab shows the thread. Always true without tabs. */
   readonly inOpenTab: (thread: T) => boolean;
   readonly tabIdOf: (thread: T) => string;
-  readonly openThreadKey: string | null;
 }
 
 const knownRules = (rules: UpNextRow["rules"]) => rules.filter(isKnownThreadRule);
@@ -163,7 +162,7 @@ const usableRules = (rules: UpNextRow["rules"]) => {
   return known.length === rules.length && known.length > 0 ? known : null;
 };
 
-/** The threads that want the user, in the order of the rules, without the open thread. */
+/** The threads that want the user, in the order of the rules. */
 export function buildUpNext<T extends UpNextThread>(
   input: UpNextInput<T>,
 ): ReadonlyArray<UpNextEntry<T>> {
@@ -176,7 +175,7 @@ export function buildUpNext<T extends UpNextThread>(
   const ruled: { readonly index: number; readonly entry: UpNextEntry<T> }[] = [];
   for (const thread of input.threads) {
     const key = upNextThreadKey(thread);
-    if (key === input.openThreadKey || thread.archivedAt !== null) continue;
+    if (thread.archivedAt !== null) continue;
     if (thread.settledOverride === "settled") continue;
     if (forkEffectiveSnoozed(thread, { now: context.now })) continue;
     const tabId = input.tabIdOf(thread);

@@ -78,7 +78,6 @@ const list = (threads: UpNextThread[], more: Partial<UpNextInput> = {}) =>
     tabs: "first",
     inOpenTab: () => true,
     tabIdOf: () => "default",
-    openThreadKey: null,
     ...more,
   });
 const ids = (entries: ReadonlyArray<{ readonly thread: UpNextThread }>) =>
@@ -153,7 +152,6 @@ describe("buildUpNext", () => {
   it("puts requests first and the longest wait first, and leaves seen threads out", () => {
     const threads = [done("b", 10), done("a", 40), seen(done("read", 5)), approval("ask", 2)];
     expect(ids(list(threads))).toEqual(["ask", "a", "b"]);
-    expect(ids(list(threads, { openThreadKey: key("ask") }))).toEqual(["a", "b"]);
   });
 
   it("drops a snoozed thread, and lists it as woken after its requests", () => {
@@ -345,7 +343,7 @@ it.each([
 
 describe("followRound", () => {
   type Now = Parameters<typeof followRound>[1];
-  const open = (id: string, waitsFor: "input" | null = null) => ({ key: id, waitsFor });
+  const open = (id: string, asks = false) => ({ key: id, asks });
   const now = (ids: string[], more: Partial<Now> = {}): Now => ({
     entries: ids.map((id) => ({ key: id })),
     open: null,
@@ -365,7 +363,7 @@ describe("followRound", () => {
   it("puts a new thread below the one before it in the rules, and an open question on top", () => {
     const more = followRound(inB, now(["a", "n", "c"], { open: open("b") }));
     expect(more.order).toEqual(["a", "n", "b", "c"]);
-    const asks = followRound(inB, now(["a"], { open: open("x", "input") }));
+    const asks = followRound(inB, now(["a"], { open: open("x", true) }));
     expect(asks).toMatchObject({ order: ["x", "a", "b", "c"], cursor: "x" });
   });
 
@@ -377,7 +375,7 @@ describe("followRound", () => {
     const isListed = (id: string) => id !== "b";
     const settled = followRound(inB, now(["a", "c"], { isListed }));
     expect(settled).toMatchObject({ order: ["a", "c"], cursor: "a" });
-    const asleep = followRound(inB, now(["a", "c"], { isListed, open: open("b", "input") }));
+    const asleep = followRound(inB, now(["a", "c"], { isListed, open: open("b") }));
     expect(asleep).toEqual(settled);
   });
 

@@ -37,6 +37,8 @@ import { matchesNextKey } from "./nextKey";
 export type UpNextOpenThread = Pick<UpNextEntry, "key" | "thread" | "waitsFor" | "event"> & {
   /** It was in the list when it was opened, so "Later" makes sense for it. */
   readonly fromList: boolean;
+  /** It waits for an answer, and the rules list it. The entries leave it out while it is open. */
+  readonly asks: boolean;
 };
 
 export interface UpNextSnapshot {

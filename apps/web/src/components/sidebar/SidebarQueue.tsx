@@ -147,11 +147,12 @@ export function useQueueThreads(
   listed: ReadonlyArray<SidebarThreadSummary>,
   settledRows: ReadonlyArray<SidebarThreadSummary>,
 ): ReadonlyArray<SidebarThreadSummary> {
+  const isShown = useQueueShown();
   const snapshot = useUpNextStore((state) => state.snapshot);
   const order = useUpNextStore((state) => state.round.order);
   const folds = useFolds();
   // The results of a search are the list then.
-  if (snapshot === null || tabs.selectedTabId === null) return listed;
+  if (!isShown || snapshot === null || tabs.selectedTabId === null) return listed;
   const page = pageThreads({
     threads: tabs.threadsOf(tabs.tabId),
     order,

@@ -35,6 +35,13 @@ it("goes on only where no control owns the key", () => {
   // The user tabs to the header of the question: Enter folds it again.
   observeQuestionHeader(new KeyboardEvent("keydown", { key: "Tab" }));
   expect(takes(false)).toEqual(["chat", "composer"]);
+
+  // A key on another control, such as Enter on a sidebar row, can open the next question.
+  window.addEventListener("keydown", observeQuestionHeader, { once: true });
+  root
+    .querySelector("#button")!
+    .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  expect(takes(false)).toEqual(["header", "chat", "composer"]);
 });
 
 const none = { hasContent: false, isAttaching: false };

@@ -303,6 +303,8 @@ export function createSwipePager() {
     /** Opens the tab of the page that shows, when the slide is not over yet. */
     flush,
     index: () => index,
+    /** False while a search or its history is in the place of the pages. */
+    hasPages: () => track !== null,
     /** How long the page has been open. A click right after pointing at a name is no second click. */
     openFor: () => performance.now() - wentAt,
     /** After each render: the names can have changed. */

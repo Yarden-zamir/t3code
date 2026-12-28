@@ -171,10 +171,12 @@ function ActiveUpNextController() {
           compiled: tabs.compiled,
           context,
         }),
-      openThreadKey: openKey,
     });
-  const entries = list(listed.filter(isOnline));
-  const offline = list(listed.filter((thread) => !isOnline(thread)));
+  const waiting = list(listed.filter(isOnline));
+  const entries = waiting.filter(({ key }) => key !== openKey);
+  const offline = list(listed.filter((thread) => !isOnline(thread))).filter(
+    ({ key }) => key !== openKey,
+  );
 
   const [visit, setVisit] = useState({ key: openKey, fromList: false });
   if (visit.key !== openKey) {
@@ -192,6 +194,7 @@ function ActiveUpNextController() {
     thread: openThread,
     waitsFor: event!.waitsFor,
     event: event!.id,
+    asks: event!.waitsFor !== null && waiting.some(({ key }) => key === openKey),
     fromList: visit.key === openKey && visit.fromList,
   };
   const inPlay = new Set(
