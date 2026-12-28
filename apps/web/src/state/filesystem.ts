@@ -14,7 +14,7 @@ import { environmentSession } from "./session";
 
 export const filesystemEnvironment = createFilesystemEnvironmentAtoms(
   connectionAtomRuntime,
-  environmentProjects,
+  (ref) => environmentProjects.projectAtom(ref),
 );
 
 export function useFilesystemReadAccess(

@@ -5,5 +5,5 @@ import { environmentProjects } from "./projects";
 
 export const filesystemEnvironment = createFilesystemEnvironmentAtoms(
   connectionAtomRuntime,
-  environmentProjects,
+  (ref) => environmentProjects.projectAtom(ref),
 );

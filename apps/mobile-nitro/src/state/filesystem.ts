@@ -16,7 +16,7 @@ import { environmentProjects } from "./threads.ts";
 /** Folders on an environment's disk: a project's tracked folders and its workspace file's. */
 export const filesystemEnvironment = createFilesystemEnvironmentAtoms(
   connectionAtomRuntime,
-  environmentProjects,
+  (ref) => environmentProjects.projectAtom(ref),
 );
 
 /** Whether this session may read the environment's files, as apps/mobile checks it. */

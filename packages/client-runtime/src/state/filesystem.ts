@@ -275,7 +275,7 @@ export function canPreloadBrowsePath(
 
 export function createFilesystemEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
-  projects: Pick<ReturnType<typeof createEnvironmentProjectAtoms>, "projectAtom">,
+  projectAtom: ReturnType<typeof createEnvironmentProjectAtoms>["projectAtom"],
 ) {
   return {
     getMetadata: createEnvironmentRpcQueryAtomFamily(runtime, {
@@ -312,7 +312,7 @@ export function createFilesystemEnvironmentAtoms<R, E>(
       refreshTrigger: ({ environmentId, input }) =>
         input.includeCommitStatus
           ? Atom.map(
-              projects.projectAtom({ environmentId, projectId: input.projectId }),
+              projectAtom({ environmentId, projectId: input.projectId }),
               (project) => project?.trackedFolders,
             )
           : undefined,
