@@ -2,7 +2,9 @@
 
 Up next turns the sidebar into one list of the threads that want you, from all your machines. Turn it on in **Settings → General → Sidebar → Up next**. It works on web and desktop.
 
-The threads that want you are on top. Threads that need an answer come first, then the ones that woke up, failed or finished. The longest wait is at the top. Everything else is in the folds below.
+The threads that want you are on top. Threads that need an answer come first, then the ones that woke up, failed or finished. The longest wait is at the top. Everything else is in the groups at the bottom.
+
+A thread with a message that you started and did not send is in the list too, until you send or discard it. The key passes it without sending.
 
 ## Go through the list
 
@@ -17,10 +19,16 @@ Click any thread to go on from there. Drag threads to put them in another order.
 
 ## Tabs
 
-With sidebar tabs on, the names of your tabs are at the top, each with the number of threads that want you. Swipe sideways with two fingers, or point at a name. One swipe moves one tab. Keep pushing to go further.
+With sidebar tabs on, the names of your tabs are at the top, each with the number of threads that want you. Swipe sideways with two fingers, or click a name. One swipe moves one tab. Keep pushing to go further.
 
 The key stays in the open tab while something waits there. **Tabs in Up next** can also treat all tabs as one list, or ask before it leaves a tab.
 
 Right-click a name to edit, move or delete the tab. Drag a thread onto a name to move it there, or onto the **+** for a new tab.
 
-To change which threads want you, choose **Rules of Up next** in the same menu, or open the settings.
+## Change many threads at once
+
+Right-click a group, such as **Nothing new** or **Snoozed**. You can mark its threads unread, snooze, wake, settle or archive them, or send a skill to all of them. The name of a tab has similar actions for its threads that are not snoozed or settled. Archiving and sending a skill ask first.
+
+## Rules
+
+To change which threads want you, choose **Rules of Up next** in the menu of a tab, or open the settings.

@@ -57,6 +57,9 @@ export const DEFAULT_UP_NEXT_ROWS: ReadonlyArray<UpNextRow> = [
   },
 ];
 
+/** After the rows of the rules: a message that the user began waits for them to send or discard it. */
+const DRAFT_ROW: UpNextRow = { id: "draft", name: msg("Unsent draft"), on: true, rules: [] };
+
 export const upNextThreadKey = (thread: { readonly environmentId: string; readonly id: string }) =>
   `${thread.environmentId}:${thread.id}`;
 
@@ -129,7 +132,7 @@ export function upNextEvent(
 export interface UpNextEntry<T extends UpNextThread = UpNextThread> {
   readonly key: string;
   readonly thread: T;
-  /** The rule row that lists it. */
+  /** The row that lists it. */
   readonly row: UpNextRow;
   readonly since: number;
   readonly waitsFor: OpenRequestKind | null;
@@ -146,6 +149,8 @@ export interface UpNextInput<T extends UpNextThread = UpNextThread> {
   readonly threads: ReadonlyArray<T>;
   /** The helper threads that ask through a thread, by the key of that thread. */
   readonly helpers: ReadonlyMap<string, ReadonlyArray<UpNextThread>>;
+  /** The threads with an unsent message on this device, by key. No rule leaves them out. */
+  readonly drafts: ReadonlySet<string>;
   readonly rules: UpNextRules;
   readonly context: ThreadRuleContext;
   readonly tabs: UpNextTabs;
@@ -181,15 +186,16 @@ export function buildUpNext<T extends UpNextThread>(
     const tabId = input.tabIdOf(thread);
     const matches = (rules: ReadonlyArray<ThreadRule>) =>
       rules.every((rule) => threadRuleMatches(rule, thread, context, tabId));
-    if (leaveOut !== null && matches(leaveOut)) continue;
-    const index = rows.findIndex(({ rules }) => matches(rules));
-    if (index === -1) continue;
+    const isLeftOut = leaveOut !== null && matches(leaveOut);
+    const ruledBy = isLeftOut ? -1 : rows.findIndex(({ rules }) => matches(rules));
+    if (ruledBy === -1 && !input.drafts.has(key)) continue;
+    const index = ruledBy === -1 ? rows.length : ruledBy;
     const event = upNextEvent(thread, input.helpers.get(key) ?? [], context.now);
     const inOpenTab = input.inOpenTab(thread);
     const entry: UpNextEntry<T> = {
       key,
       thread,
-      row: rows[index]!.row,
+      row: rows[index]?.row ?? DRAFT_ROW,
       since: event.since,
       waitsFor: event.waitsFor,
       event: event.id,

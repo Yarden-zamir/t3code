@@ -79,7 +79,7 @@ export function UpNextSettingsRows() {
     <>
       <SettingsRow
         {...searchableSetting("up-next")}
-        description={gt`The sidebar lists the threads that want you first, and the others in folds below. ${{ key }} goes through them. At the end of the list it stays. Press it again to open a new thread.`}
+        description={gt`The sidebar lists the threads that want you first, and the others in groups at the bottom. ${{ key }} goes through them. At the end of the list it stays. Press it again to open a new thread.`}
         resetAction={
           enabled === DEFAULT_CLIENT_SETTINGS.upNextEnabled ? null : (
             <SettingResetButton

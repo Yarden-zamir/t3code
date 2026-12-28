@@ -14,15 +14,24 @@ import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { upNextThreadKey } from "@t3tools/client-runtime/fork/upNext";
 import { forkPartitionThreadList } from "@t3tools/client-runtime/state/fork-terminal-threads";
 import { THREAD_LIST_SETTLED_PAGE_COUNT } from "@t3tools/client-runtime/state/thread-list";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 import { T, useGT } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { flushSync } from "react-dom";
 
 import { useClientSettings } from "../../hooks/useSettings";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { cn } from "../../lib/utils";
+import { loadAllSettledThreads } from "../../state/allSettledThreads";
 import type { SidebarThreadSummary } from "../../types";
 import { useNextKeyLabel } from "../../upNext/upNextParts";
 import {
@@ -35,6 +44,8 @@ import {
 import type { SidebarSection } from "../Sidebar.logic";
 import { Button } from "../ui/button";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
+import { toastManager } from "../ui/toast";
+import { type BulkThreadAction, useBulkThreadMenu } from "./bulkThreadMenu";
 import { sidebarPager } from "./swipePager";
 import { useSidebarOutlines } from "./SidebarThreadGroup";
 import type { SidebarTabsState } from "./useSidebarTabs";
@@ -58,7 +69,12 @@ interface QueueProps {
   readonly more: {
     readonly hiddenSettledCount: number;
     readonly showMoreSettled: () => void;
-    readonly olderSettledShelf: { readonly loading: boolean; readonly retry: () => void };
+    readonly olderSettledShelf: {
+      readonly loading: boolean;
+      readonly retry: () => void;
+      /** The machines that the filters of the sidebar show. */
+      readonly environments: ReadonlyMap<EnvironmentId, unknown>;
+    };
     readonly olderSettledFailed: boolean;
   };
 }
@@ -71,7 +87,11 @@ type FoldId = "quiet" | "working" | "waiting" | "snoozed" | "settled";
 interface PageFold {
   readonly id: FoldId;
   readonly section: SidebarSection;
+  /** All that this device holds of it. Older settled threads can still be on their machines. */
+  readonly threads: ReadonlyArray<SidebarThreadSummary>;
   readonly count: number;
+  /** More of them are on the machines, and only loading them tells which tab they are in. */
+  readonly hasMore: boolean;
   readonly isExpanded: boolean;
   /** The rows that show. A closed fold still shows the open thread, like the shelves do. */
   readonly rows: ReadonlyArray<SidebarThreadSummary>;
@@ -125,7 +145,15 @@ function pageThreads(input: {
     const rows = isExpanded
       ? threads
       : threads.filter((thread) => upNextThreadKey(thread) === openKey);
-    return { id, section, count: threads.length, isExpanded, rows: take(rows) };
+    return {
+      id,
+      section,
+      threads,
+      count: threads.length,
+      hasMore: false,
+      isExpanded,
+      rows: take(rows),
+    };
   };
   return {
     queue,
@@ -134,9 +162,14 @@ function pageThreads(input: {
       fold("working", "working", parts.workingThreads),
       fold("waiting", "waiting", parts.waitingThreads),
       fold("snoozed", "snoozed", parts.snoozedThreads),
-      settled === null
-        ? fold("settled", "settled", parts.settledThreads)
-        : { ...fold("settled", "settled", []), count: settled.count, rows: settled.rows },
+      {
+        ...fold("settled", "settled", parts.settledThreads),
+        ...(settled !== null && {
+          count: parts.settledThreads.length,
+          hasMore: settled.count > parts.settledThreads.length,
+          rows: settled.rows,
+        }),
+      },
     ],
   };
 }
@@ -163,6 +196,15 @@ export function useQueueThreads(
   });
   return [...page.queue, ...page.folds.flatMap((fold) => fold.rows)];
 }
+
+/** What the menu of a group offers for all of its threads. */
+const FOLD_ACTIONS: Record<FoldId, ReadonlyArray<BulkThreadAction>> = {
+  quiet: ["unread", "snooze", "settle", "archive"],
+  working: ["snooze"],
+  waiting: ["snooze"],
+  snoozed: ["wake", "wakeUnread", "settle", "archive"],
+  settled: ["unsettle", "archive"],
+};
 
 const NO_OUTLINES: ReturnType<typeof useSidebarOutlines>["outlines"] = new Map();
 
@@ -253,7 +295,48 @@ function Page(
     row.scrollIntoView({ block: "nearest" });
   });
 
-  const waiting = new Set(snapshot.entries.map((entry) => entry.key));
+  const openBulkMenu = useBulkThreadMenu();
+  const latest = useRef(page.folds);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a menu reads the threads again after it loaded more of them, and after its question
+  useLayoutEffect(() => {
+    latest.current = page.folds;
+  });
+  const loadAllSettled = async () => {
+    const load = await loadAllSettledThreads([...props.more.olderSettledShelf.environments.keys()]);
+    // The threads reach this component with its next render.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (load.isComplete) return load;
+    load.release();
+    toastManager.add({ type: "error", title: gt`Could not load older threads. Retry` });
+    return null;
+  };
+  const openFoldMenu = async (fold: PageFold, event: MouseEvent<HTMLElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const { id, isExpanded } = fold;
+    // The menu key sends no position.
+    const box = event.currentTarget.getBoundingClientRect();
+    const isKey = event.clientX === 0 && event.clientY === 0;
+    const picked = await openBulkMenu({
+      threads: fold.threads,
+      readThreads: () => latest.current.find((item) => item.id === id)?.threads ?? [],
+      actions: FOLD_ACTIONS[id],
+      ...(id === "settled" && { loadAll: loadAllSettled }),
+      after: [
+        {
+          id: "toggle",
+          label: isExpanded
+            ? gt`Hide ${{ section: labels[id] }}`
+            : gt`Show ${{ section: labels[id] }}`,
+        },
+      ],
+      position: isKey ? { x: box.left + 8, y: box.bottom } : { x: event.clientX, y: event.clientY },
+      source: isKey ? "keyboard" : "mouse",
+    });
+    if (picked === "toggle") folds[id][1](!isExpanded);
+  };
+
+  const waiting = new Set(snapshot.waiting);
   const here = new Set(threads.map(upNextThreadKey));
   const next = upNextThread(snapshot);
   // Opening a tab makes its first thread the next one, so the mark slides in with the page. With
@@ -296,74 +379,86 @@ function Page(
     snoozed: gt({ context: "sidebar section" })`Snoozed`,
     settled: gt({ context: "sidebar section" })`Settled`,
   };
+  const shownFolds = page.folds.filter(({ count, hasMore }) => count > 0 || hasMore);
   return (
     <section
       ref={list}
       aria-label={props.name === "" ? gt`Up next` : props.name}
-      className="relative h-full w-full shrink-0 overflow-y-auto pt-1 pb-6 [contain:strict] [scrollbar-width:none]"
+      className="relative h-full w-full shrink-0 overflow-y-auto [contain:strict] [scrollbar-width:none]"
     >
-      <DndContext
-        sensors={props.sensors}
-        collisionDetection={closestCenter}
-        autoScroll={AUTO_SCROLL}
-        onDragStart={({ active }) => props.onDragStart(String(active.id))}
-        onDragEnd={({ active, over }: DragEndEvent) => {
-          if (over === null || over.id === active.id) return;
-          skipGlide();
-          moveInUpNext(String(active.id), String(over.id));
-        }}
-      >
-        <SortableContext
-          items={page.queue.map(upNextThreadKey)}
-          strategy={verticalListSortingStrategy}
+      <div role="presentation" className="flex min-h-full flex-col pt-1 pb-2">
+        <DndContext
+          sensors={props.sensors}
+          collisionDetection={closestCenter}
+          autoScroll={AUTO_SCROLL}
+          onDragStart={({ active }) => props.onDragStart(String(active.id))}
+          onDragEnd={({ active, over }: DragEndEvent) => {
+            if (over === null || over.id === active.id) return;
+            skipGlide();
+            moveInUpNext(String(active.id), String(over.id));
+          }}
         >
-          {isOpen ? props.drafts : null}
-          {page.queue.map(card)}
-          {page.queue.length === 0 ? (
-            <div className="px-2.5 pt-3 text-base font-bold">
-              <T>Nothing waits here</T>
-            </div>
-          ) : null}
-          {next === null || isNextElsewhere ? (
-            <div className="px-2.5 pb-3 text-sm text-muted-foreground">
-              {next === null
-                ? page.queue.length === 0
-                  ? gt`All caught up.`
-                  : null
-                : nextTab === undefined
-                  ? null
-                  : gt`Next goes to ${{ tab: nextTab }}.`}
-            </div>
-          ) : null}
-          {isOpen ? <OfflineNote snapshot={snapshot} /> : null}
-          {page.folds.map(({ id, section, count, isExpanded, rows }) =>
-            count === 0 ? null : (
-              <div key={id} role="presentation">
-                <div data-queue-item={`fold:${id}`} data-queue-fold={id} className="mx-0.5 mt-1">
-                  <CollapsibleSectionHeader
-                    data-sidebar-row={`shelf:${id}`}
-                    expanded={isExpanded}
-                    onClick={() => folds[id][1](!isExpanded)}
-                    accessory={<span className="font-normal tabular-nums">{count}</span>}
-                  >
-                    {labels[id]}
-                  </CollapsibleSectionHeader>
-                </div>
-                {rows.map((thread) => (
-                  <div
-                    key={upNextThreadKey(thread)}
-                    role="presentation"
-                    data-queue-item={upNextThreadKey(thread)}
-                  >
-                    {renderRow(thread, section)}
-                  </div>
-                ))}
-                {id === "settled" && isOpen && isExpanded ? <MoreSettled {...props.more} /> : null}
+          <SortableContext
+            items={page.queue.map(upNextThreadKey)}
+            strategy={verticalListSortingStrategy}
+          >
+            {isOpen ? props.drafts : null}
+            {page.queue.map(card)}
+            {page.queue.length === 0 ? (
+              <div className="px-2.5 pt-3 text-base font-bold">
+                <T>Nothing waits here</T>
               </div>
-            ),
-          )}
-        </SortableContext>
-      </DndContext>
+            ) : null}
+            {next === null || isNextElsewhere ? (
+              <div className="px-2.5 pb-3 text-sm text-muted-foreground">
+                {next === null
+                  ? page.queue.length === 0
+                    ? gt`All caught up.`
+                    : null
+                  : nextTab === undefined
+                    ? null
+                    : gt`Next goes to ${{ tab: nextTab }}.`}
+              </div>
+            ) : null}
+            {isOpen ? <OfflineNote snapshot={snapshot} /> : null}
+            {shownFolds.map((fold, index) => {
+              const { id, section, count, hasMore, isExpanded, rows } = fold;
+              return (
+                // The groups are at the bottom, also when the list above is short.
+                <div key={id} role="presentation" className={cn(index === 0 && "mt-auto pt-3")}>
+                  <div data-queue-item={`fold:${id}`} data-queue-fold={id} className="mx-0.5 mt-1">
+                    <CollapsibleSectionHeader
+                      data-sidebar-row={`shelf:${id}`}
+                      expanded={isExpanded}
+                      onClick={() => folds[id][1](!isExpanded)}
+                      onContextMenu={(event) => void openFoldMenu(fold, event)}
+                      accessory={
+                        <span className="font-normal tabular-nums">
+                          {hasMore ? `${count}+` : count}
+                        </span>
+                      }
+                    >
+                      {labels[id]}
+                    </CollapsibleSectionHeader>
+                  </div>
+                  {rows.map((thread) => (
+                    <div
+                      key={upNextThreadKey(thread)}
+                      role="presentation"
+                      data-queue-item={upNextThreadKey(thread)}
+                    >
+                      {renderRow(thread, section)}
+                    </div>
+                  ))}
+                  {id === "settled" && isOpen && isExpanded ? (
+                    <MoreSettled {...props.more} />
+                  ) : null}
+                </div>
+              );
+            })}
+          </SortableContext>
+        </DndContext>
+      </div>
     </section>
   );
 }

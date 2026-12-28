@@ -295,17 +295,12 @@ export function createSwipePager() {
     listen,
     /** Slides to the page and opens its tab. */
     go: (to: number) => go(to, { tell: true }),
-    /** Slides to the page of a name, unless the name is gone by now. */
-    goToName: (name: Element) => {
-      const to = [...(strip?.querySelectorAll('[role="tab"]') ?? [])].indexOf(name);
-      if (to !== -1) go(to, { tell: true });
-    },
     /** Opens the tab of the page that shows, when the slide is not over yet. */
     flush,
     index: () => index,
     /** False while a search or its history is in the place of the pages. */
     hasPages: () => track !== null,
-    /** How long the page has been open. A click right after pointing at a name is no second click. */
+    /** How long the page has been open. The second click of a double click opens no menu. */
     openFor: () => performance.now() - wentAt,
     /** After each render: the names can have changed. */
     attachStrip: (element: HTMLElement | null) => {

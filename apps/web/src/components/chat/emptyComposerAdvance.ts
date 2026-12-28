@@ -17,7 +17,13 @@ import { getMessages, type Msg, msg } from "gt-react";
 import * as Option from "effect/Option";
 
 import { planAdvanceToNextThread } from "../../advanceToNextThread";
-import { goOn, goOnAfterSend, isNextKey, readUpNext } from "../../upNext/upNextStore";
+import {
+  goOn,
+  goOnAfterSend,
+  isNextKey,
+  readUpNext,
+  useUpNextStore,
+} from "../../upNext/upNextStore";
 import {
   type ComposerSubmissionIntent,
   composerSubmissionIntentForCommand,
@@ -273,11 +279,12 @@ export function takeNextKey(event: KeyboardEvent): void {
     threadRef === null
       ? 0
       : appAtomRegistry.get(environmentThreadDetails.queuedCountAtom(threadRef));
-  if (hasSomethingToSend({ question, draft, queuedCount })) return;
+  const isPassing = question === null && useUpNextStore.getState().passingDraft === routeKey;
+  if (!isPassing && hasSomethingToSend({ question, draft, queuedCount })) return;
   event.preventDefault();
   event.stopImmediatePropagation();
   // A reopened queued message is an edit that is not in the composer yet.
-  if (question !== null || threadRef === null || threadIsKnownEmpty(threadRef, true)) {
+  if (isPassing || question !== null || threadRef === null || threadIsKnownEmpty(threadRef, true)) {
     goOn({ kind: "press" });
   }
 }
@@ -297,8 +304,10 @@ export function advanceFromEmptyComposer(
   const goesOn = intent === "next" || intent === "nextUnread";
   if (!goesOn) return false;
   const isOnList = readUpNext()?.routeKey === scopedThreadKey(threadRef);
-  // An older key listener can come before `takeNextKey` and submit the question that is open.
-  if (isOnList && isUntouchedQuestion(readQuestion(threadRef))) {
+  const isPassing =
+    isOnList && useUpNextStore.getState().passingDraft === scopedThreadKey(threadRef);
+  // An older key listener can come before `takeNextKey` and submit what is open.
+  if (isPassing || (isOnList && isUntouchedQuestion(readQuestion(threadRef)))) {
     goOn({ kind: "press" });
     return true;
   }

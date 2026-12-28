@@ -628,11 +628,13 @@ One ordered list of the threads that want you, from every machine. The next key 
 
 - **Setting:** client settings `upNextEnabled` (off by default), `upNextTabs` ("This tab first") and `upNextThreadKeys` ("Rows of the sidebar"). Settings > General > Sidebar > "Up next". The rows are the server setting `upNextRules` of the primary environment, and kitshn syncs them.
 - **Works on:** web and desktop. The mobile apps ignore the settings. It comes to `apps/mobile-nitro` later, and `apps/mobile` gets no list.
-- **The list:** it replaces the thread list of the sidebar. The threads that want you are on top. The others are in folds below: Nothing new, Working, Waiting, Snoozed and Settled.
+- **The list:** it replaces the thread list of the sidebar. The threads that want you are on top. The others are in groups at the bottom: Nothing new, Working, Waiting, Snoozed and Settled.
+  - A thread with an unsent message is in the list too, after everything else, until you send or discard the message. No rule leaves it out. When the next key opens it, the key goes on from there and sends nothing until you do something in the thread.
   - The list stands still. Opening a thread moves your place to it. Next is the one below it, and after the last one the first. A dashed border and the key mark it.
   - A thread that no longer waits stays dimmed in its place until you go back to the top.
   - Drag a thread to another place, onto a tab, or into the chat.
-- **The tabs:** with sidebar tabs on, their names are above the search, each with the number of threads that want you. Each tab is a page. Swipe sideways with two fingers, point at a name, or use the tab keys. One swipe moves one tab. Keep pushing to go further. A right-click on a name has the tab editor, the order, a new tab and the rules of Up next.
+- **The tabs:** with sidebar tabs on, their names are above the search, each with the number of threads that want you. Each tab is a page. Swipe sideways with two fingers, click a name, or use the tab keys. One swipe moves one tab. Keep pushing to go further. A right-click on a name has the tab editor, the order, a new tab, the rules of Up next and actions for the threads of the tab that are awake.
+- **All threads at once:** right-click a group. Mark its threads unread, snooze, wake, settle, un-settle or archive them, or send a skill such as `catch-up` to all of them, whatever fits the group. A tab name has read, unread, snooze, settle and the skills for its threads that are not snoozed or settled. The number says how many threads can take the action. The others stay as they are, and so does a thread that left the group meanwhile. Settle and archive also leave threads alone that work, have work waiting or ask something. Snooze takes a thread that works, like the snooze of one thread, because its work goes on. Archive and skills ask first. For the settled group, T3 Code first loads the older threads that the list does not hold.
 - **The next key** is the key of "Send and go to the next thread" (`composer.sendAndNextThread`). With an empty composer it opens the next thread. With text or a picked answer it sends first. The line under the composer shows where it goes.
   - One press also leaves a thread that asks you something. The thread keeps its place, so you meet it again on the next way down.
   - At the end the key stays. Press it again to open a new thread. With Up next off, the key opens a new thread at once.
@@ -649,6 +651,8 @@ One ordered list of the threads that want you, from every machine. The next key 
   - On a machine that is offline or reconnecting, the key can leave a thread that shows an old approval. When its chat was never loaded, the key in the composer does nothing there.
   - A retry right after a send timed out can stay in the thread. An answer that is only a file does not count as started until you send it.
   - A terminal thread is listed, but has no line yet.
+  - Only a thread whose last run ended with a result can be marked unread. An unsent message counts only on the device that has it.
+  - With tabs on, the number of settled threads ends with "+" while older ones are not loaded, because only loading tells which tab they are in.
   - With [keyboard focus levels](#keyboard-focus-levels) on, opening a thread with Enter on its sidebar row puts the focus on the conversation, where the next key has another meaning. Go to the composer first.
 
 ### Waiting shelf

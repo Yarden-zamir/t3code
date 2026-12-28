@@ -7,17 +7,18 @@ import { restrictToHorizontalAxis } from "@dnd-kit/modifiers";
 import { horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { upNextThreadKey } from "@t3tools/client-runtime/fork/upNext";
+import { forkEffectiveSnoozed } from "@t3tools/client-runtime/state/fork-terminal-threads";
 import { useGT } from "gt-react";
 import { PlusIcon } from "lucide-react";
 import { type MouseEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
-import { showContextMenuFallback } from "../../contextMenuFallback";
-import { requestForkContextMenu } from "../../forkContextMenu";
 import { observeResize } from "../../lib/observeResize";
 import { cn } from "../../lib/utils";
+import type { SidebarThreadSummary } from "../../types";
 import { UpNextRulesEditor } from "../../upNext/UpNextRulesEditor";
 import { useUpNextStore } from "../../upNext/upNextStore";
 import { Popover, PopoverPopup } from "../ui/popover";
+import { useBulkThreadMenu } from "./bulkThreadMenu";
 import { type EditedSidebarTab, SidebarTabEditorPopover } from "./SidebarTabBar";
 import { sidebarPager } from "./swipePager";
 import {
@@ -27,9 +28,7 @@ import {
   type SidebarTabsState,
 } from "./useSidebarTabs";
 
-/** Pointing at a name for this long opens its tab. A pointer that only passes by does not. */
-const DWELL_MS = 160;
-/** A click on the open tab opens its menu, but not one that comes right after pointing at it. */
+/** A click on the open tab opens its menu, but not the second one of a double click. */
 const MENU_AFTER_MS = 600;
 const DROP_TARGET_CLASS = "bg-primary/20 ring-2 ring-inset ring-primary";
 
@@ -45,7 +44,6 @@ function TabName(props: {
 }) {
   const { tab, index, waitingCount } = props;
   const gt = useGT();
-  const dwell = useRef<ReturnType<typeof setTimeout>>(undefined);
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: tab.id,
     disabled: !props.canMove,
@@ -70,18 +68,7 @@ function TabName(props: {
         isDragging && "z-10 opacity-70",
         props.isDropTarget && DROP_TARGET_CLASS,
       )}
-      onPointerMove={(event) => {
-        // A name that slides under a resting pointer is not pointed at.
-        const moves = event.movementX !== 0 || event.movementY !== 0;
-        if (!moves || event.buttons !== 0 || event.pointerType !== "mouse") return;
-        if (!sidebarPager.hasPages()) return;
-        clearTimeout(dwell.current);
-        const name = event.currentTarget;
-        dwell.current = setTimeout(() => sidebarPager.goToName(name), DWELL_MS);
-      }}
-      onPointerLeave={() => clearTimeout(dwell.current)}
       onClick={(event) => {
-        clearTimeout(dwell.current);
         if (!sidebarPager.hasPages()) {
           props.onSelect();
           // The history of searches shows for as long as the search field or a name has the focus.
@@ -95,7 +82,6 @@ function TabName(props: {
       onContextMenu={(event: MouseEvent<HTMLElement>) => {
         event.preventDefault();
         event.stopPropagation();
-        clearTimeout(dwell.current);
         props.onMenu(event.currentTarget, { x: event.clientX, y: event.clientY });
       }}
     >
@@ -127,6 +113,12 @@ function TabNames({ state }: { readonly state: SidebarTabsState }) {
   const [rulesAnchor, setRulesAnchor] = useState<HTMLElement | null>(null);
   const bar = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLDivElement>(null);
+  const openBulkMenu = useBulkThreadMenu();
+  const latest = useRef(state);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a menu reads the threads of the tab again after its question
+  useLayoutEffect(() => {
+    latest.current = state;
+  });
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const saved = state.settings.tabs;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- gives the names in the DOM to the pager, which slides them outside React
@@ -146,6 +138,9 @@ function TabNames({ state }: { readonly state: SidebarTabsState }) {
     };
   }, []);
 
+  const isAwake = (thread: SidebarThreadSummary) =>
+    thread.settledOverride !== "settled" &&
+    !forkEffectiveSnoozed(thread, { now: snapshot?.now ?? new Date().toISOString() });
   const addTab = () => {
     const tabId = state.createTab([]);
     if (tabId !== null && bar.current !== null) setEditing({ tabId, anchor: bar.current });
@@ -158,7 +153,7 @@ function TabNames({ state }: { readonly state: SidebarTabsState }) {
     const at = tab === null ? -1 : saved.findIndex((item) => item.id === tab.id);
     const disabled = !state.canEdit;
     const canMove = tab !== null && !tab.isDefault;
-    const items = [
+    const before = [
       ...(tab === null ? [] : [{ id: "edit", label: gt`Edit tab…` }]),
       ...(canMove
         ? [
@@ -168,20 +163,22 @@ function TabNames({ state }: { readonly state: SidebarTabsState }) {
         : []),
       { id: "new", label: gt`New tab…`, disabled, separatorBefore: tab !== null },
       { id: "rules", label: gt`Rules of Up next…` },
-      ...(canMove
-        ? [
-            {
-              id: "delete",
-              label: gt`Delete tab`,
-              destructive: true,
-              disabled,
-              separatorBefore: true,
-            },
-          ]
-        : []),
     ];
-    const picked = await (requestForkContextMenu(items, position) ??
-      showContextMenuFallback(items, position));
+    const after = canMove
+      ? [{ id: "delete", label: gt`Delete tab`, destructive: true, disabled }]
+      : [];
+    const threadsOf = (tabs: SidebarTabsState) =>
+      tab === null ? [] : tabs.threadsOf(tab.id).filter(isAwake);
+    const picked = await openBulkMenu({
+      before,
+      after,
+      // Asleep and settled threads have menus of their own, on their groups.
+      threads: threadsOf(latest.current),
+      readThreads: () => threadsOf(latest.current),
+      actions: ["read", "unread", "snooze", "settle"],
+      position,
+      source: "mouse",
+    });
     if (picked === "new") addTab();
     else if (picked === "rules") setRulesAnchor(bar.current);
     else if (tab === null) return;
@@ -191,9 +188,7 @@ function TabNames({ state }: { readonly state: SidebarTabsState }) {
     else if (picked === "delete") state.deleteTab(tab.id);
   };
 
-  const waiting = new Set(snapshot?.entries.map((entry) => entry.key));
-  // The entries leave the open thread out, but it still waits.
-  if (snapshot?.open?.asks) waiting.add(snapshot.open.key);
+  const waiting = new Set(snapshot?.waiting);
   const waitingIn = (tab: SidebarTabItem) =>
     state.threadsOf(tab.id).filter((thread) => waiting.has(upNextThreadKey(thread))).length;
   const isNewTarget = state.dropTargetId === SIDEBAR_TAB_DROP_NEW;

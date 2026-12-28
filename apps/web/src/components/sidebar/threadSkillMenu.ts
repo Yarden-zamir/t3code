@@ -11,6 +11,7 @@ import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { commandForSkill } from "@t3tools/contracts/forkKeybindings";
 import type { ContextMenuItem, ContextMenuSource, LocalApi } from "@t3tools/contracts/ipc";
+import type { ServerProviderSkill } from "@t3tools/contracts/server";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import { type M, msg } from "gt-react";
 
@@ -43,17 +44,33 @@ export interface ThreadMenuTarget {
   readonly m: M;
   /** Omitted where the thread is open already, so the message offers no "Open". */
   readonly openThread?: (ref: ScopedThreadRef) => void;
+  /** Where the skills go. Without it they come before Rename or Delete. */
+  readonly skillsAt?: number;
+  /**
+   * For the threads of a whole group: lists every skill, asks before one goes out, and returns the
+   * threads that are still in the group then.
+   */
+  readonly confirmSend?: (
+    name: string,
+    threads: ReadonlyArray<EnvironmentThreadShell>,
+  ) => Promise<ReadonlyArray<EnvironmentThreadShell>>;
 }
 
 type SkillMenuItem = ForkContextMenuItem & { readonly run?: () => void };
 
 type Scan = Awaited<ReturnType<typeof threadSkills.scan>>;
+type Skills = ReadonlyArray<ServerProviderSkill>;
 
-/** The pinned skills, then every skill of one thread. `onScan` gets its folder, or null. */
+/**
+ * The pinned skills, then every skill of the threads. `onScan` gets the folder of one thread, or
+ * null. A thread without a picked skill refuses it.
+ */
 function skillItems(
   target: ThreadMenuTarget,
-  onScan: (scanned: Scan) => void,
+  onScan: (scanned: Scan, found?: Skills, isScanning?: boolean) => void,
   scanned?: Scan,
+  found: Skills = [],
+  isScanning = false,
 ): SkillMenuItem[] {
   const { threads, m } = target;
   const label = m(msg({ context: "submenu, the agent skills of a thread" })`Skills`);
@@ -63,7 +80,8 @@ function skillItems(
   if (first === undefined) return [];
   if (open.length === 0)
     return [{ id: "fork-skills", label, detail: m(first.block ?? ""), disabled: true }];
-  const many = threads.length > 1;
+  const isGroup = target.confirmSend !== undefined;
+  const many = isGroup || threads.length > 1;
   const skillItem = (name: string, title: string, sendTo: ThreadMenuTarget["threads"]) => ({
     id: `fork-skill:${name}`,
     label: many ? `${title} (${sendTo.length})` : title,
@@ -77,7 +95,48 @@ function skillItems(
     const having = pinned.filter((pin) => pin.name === name).map((pin) => pin.thread);
     return { ...skillItem(name, title, having), icon: "box" };
   });
-  if (many) return pins;
+  if (many && !isGroup) return pins;
+  if (many) {
+    let left = 0;
+    if (scanned === undefined) {
+      // One folder for each agent of a machine: the skills of the user are in every folder.
+      const agents = new Map(
+        open.map((state) => {
+          const { environmentId, modelSelection } = state.thread;
+          return [`${environmentId}:${modelSelection.instanceId}`, state];
+        }),
+      );
+      const all: ServerProviderSkill[] = [];
+      for (const state of agents.values()) {
+        if (state.known?.fresh === true) continue;
+        left += 1;
+        void threadSkills.scan(state).then((providers) => {
+          all.push(...(threadSkills.read(state.thread, undefined, providers)?.known?.skills ?? []));
+          left -= 1;
+          onScan(null, all, left > 0);
+        });
+      }
+    }
+    const listed = [...open.flatMap(({ known }) => known?.skills ?? []), ...found];
+    const skills = new Map(listed.map((skill) => [skill.name, skill]));
+    const sendTo = open.map(({ thread }) => thread);
+    const children = [...skills.values()].map((skill) => ({
+      ...skillItem(skill.name, formatProviderSkillDisplayName(skill), sendTo),
+      label: formatProviderSkillDisplayName(skill),
+      // A pinned one has its own item above, for the machines that pin it.
+      id: `fork-skill:all:${skill.name}`,
+    }));
+    const loading = { id: "fork-skills-loading", label: m(msg("Loading skills…")), disabled: true };
+    if (children.length === 0 && left === 0 && !isScanning) return pins;
+    return [
+      ...pins,
+      {
+        id: "fork-skills",
+        label: `${label} (${sendTo.length})`,
+        children: children.length > 0 ? children : [loading],
+      },
+    ];
+  }
   const { known, thread } = first;
   if (known?.fresh !== true && scanned === undefined) void threadSkills.scan(first).then(onScan);
   if (known?.skills.length === 0) return pins;
@@ -107,7 +166,9 @@ function pinAction(environmentId: ScopedThreadRef["environmentId"], name: string
   };
 }
 
-async function send({ threads, m, openThread }: ThreadMenuTarget, name: string): Promise<void> {
+async function send(target: ThreadMenuTarget, name: string): Promise<void> {
+  const { m, openThread, confirmSend } = target;
+  const threads = confirmSend ? await confirmSend(name, target.threads) : target.threads;
   const results = await Promise.all(threads.map((thread) => threadSkills.send(thread, name)));
   const sent = results.filter((result) => result._tag === "Success").length;
   const failure = results.find((result) => result._tag === "Failure");
@@ -146,18 +207,23 @@ export async function showThreadMenu<T extends string>(
   items: ReadonlyArray<ContextMenuItem<T>>,
   ...place: [{ x: number; y: number }?, ContextMenuSource?, { minWidth: number }?]
 ): Promise<T | null> {
-  const at = items.findIndex((item) => item.id === "rename" || item.id === "delete");
+  const at =
+    target.skillsAt ?? items.findIndex((item) => item.id === "rename" || item.id === "delete");
   let skills: SkillMenuItem[] = [];
-  const build = (scanned?: Scan): ReadonlyArray<ContextMenuItem> => {
-    skills = at < 0 ? [] : skillItems(target, onScan, scanned);
+  const build = (...scan: Partial<Parameters<typeof onScan>>): ReadonlyArray<ContextMenuItem> => {
+    skills = at < 0 ? [] : skillItems(target, onScan, ...scan);
     return [
       ...items.slice(0, at),
       ...skills.map((item, index) => ({ ...item, separatorBefore: at > 0 && index === 0 })),
       ...items.slice(at),
     ];
   };
-  const onScan = (scanned: Scan) => replaceForkContextMenuItems(shown, build(scanned));
-  const shown = build();
+  const onScan = (scanned: Scan, found?: Skills, isScanning?: boolean) => {
+    const next = build(scanned, found, isScanning);
+    replaceForkContextMenuItems(shown, next);
+    shown = next;
+  };
+  let shown = build();
   const picked = await target.api.contextMenu.show(shown, ...place);
   const own: SkillMenuItem[] = skills.flatMap((item) => [item, ...(item.children ?? [])]);
   const skill = own.find((item) => item.id === picked);

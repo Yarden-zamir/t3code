@@ -35,6 +35,7 @@ import { useSidebarFilters } from "../components/sidebar/useSidebarFilters";
 import { useSidebarTabStore } from "../components/sidebar/sidebarTabStore";
 import { withLocalVisit } from "../components/sidebar/sidebarTabs.logic";
 import { sidebarTabRuleContext } from "../components/sidebar/useSidebarTabs";
+import { useUnsentDraftKeysStore } from "../composerDraftStore";
 import { useClientSettings } from "../hooks/useSettings";
 import { useSharedPrimarySetting } from "../hooks/useSharedPrimarySetting";
 import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
@@ -150,6 +151,7 @@ function ActiveUpNextController() {
       : environmentPresentations.connectionPhaseAtom(routeRef.environmentId),
   );
   const live = useAtomValue(upNextLiveRequestsAtom(routeRef === null ? null : routeKey));
+  const drafts = useUnsentDraftKeysStore((state) => state.keys);
   const tabIdOf = (thread: UpNextThread) =>
     tabs === null
       ? DEFAULT_SIDEBAR_TAB_ID
@@ -158,6 +160,7 @@ function ActiveUpNextController() {
     buildUpNext({
       threads,
       helpers,
+      drafts,
       rules,
       context,
       tabs: tabsMode,
@@ -194,7 +197,6 @@ function ActiveUpNextController() {
     thread: openThread,
     waitsFor: event!.waitsFor,
     event: event!.id,
-    asks: event!.waitsFor !== null && waiting.some(({ key }) => key === openKey),
     fromList: visit.key === openKey && visit.fromList,
   };
   const inPlay = new Set(
@@ -206,8 +208,12 @@ function ActiveUpNextController() {
       )
       .map(upNextThreadKey),
   );
+  // Opening a finished thread ends its wait. A question and an unsent message stay.
+  const openStays =
+    openKey !== null && (event?.waitsFor != null || drafts.has(openKey)) ? openKey : null;
   const snapshot = {
     entries,
+    waiting: waiting.flatMap(({ key }) => (key !== openKey || key === openStays ? key : [])),
     tabs: tabsMode,
     routeKey,
     route: routeRef ?? draftId,
@@ -252,7 +258,7 @@ function ActiveUpNextController() {
     window.addEventListener("keydown", takeNextKey, options);
     return () => {
       abort.abort();
-      useUpNextStore.setState({ snapshot: null, round: NEW_ROUND, stop: null });
+      useUpNextStore.setState({ snapshot: null, round: NEW_ROUND, stop: null, passingDraft: null });
     };
   }, []);
   return null;
