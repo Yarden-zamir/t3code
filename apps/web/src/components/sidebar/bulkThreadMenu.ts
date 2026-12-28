@@ -351,8 +351,10 @@ export function useBulkThreadMenu() {
               ? await requestCustomSnooze()
               : pickSnoozePreset(presets, choice, timestampFormat, threads[0]!.environmentId, m);
           if (!until) return null;
-          leaveIfOpen(threads);
-          await run("snooze", threads, input.readThreads, (thread) =>
+          // The dialog for a time can stay open for long.
+          const rest = ableTo("snooze", stillIn(threads));
+          leaveIfOpen(rest);
+          await run("snooze", rest, input.readThreads, (thread) =>
             actions.snoozeThread(refOf(thread), until.snoozedUntil),
           );
           return null;
