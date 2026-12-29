@@ -34,6 +34,7 @@ import { SidebarTabBar } from "./SidebarTabBar";
 import { useQueueShown } from "./SidebarQueue";
 import type { useSidebarFilters } from "./useSidebarFilters";
 
+export { hasReadState } from "../../upNext/ignoresRead";
 export { QueueTabs } from "./QueueTabs";
 export { SidebarQueue, useOutlines, useQueueShown, useQueueThreads } from "./SidebarQueue";
 export { makeSidebarFilterLabeler } from "./sidebarFilterLabels";

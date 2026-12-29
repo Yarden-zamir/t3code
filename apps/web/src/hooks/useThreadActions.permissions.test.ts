@@ -239,6 +239,7 @@ vi.mock("../components/ui/toast", () => ({
 }));
 vi.mock("./useHandleNewThread", () => ({ useNewThreadHandler: () => async () => {} }));
 vi.mock("./useSettings", () => ({
+  getClientSettings: () => ({ upNextEnabled: false }),
   useClientSettings: (select: (settings: unknown) => unknown) =>
     select({
       sidebarThreadSortOrder: "createdAt",

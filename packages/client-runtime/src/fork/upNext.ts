@@ -25,7 +25,7 @@ import {
 } from "./threadRules.ts";
 
 export type UpNextThread = ThreadRuleThread &
-  Pick<EnvironmentThreadShell, "archivedAt" | "pendingUserInputAt">;
+  Pick<EnvironmentThreadShell, "archivedAt" | "pendingUserInputAt" | "pinnedAt" | "remoteWorking">;
 
 const is = (field: ThreadRule["field"], ...values: string[]): ThreadRule => ({
   field,
@@ -56,6 +56,19 @@ export const DEFAULT_UP_NEXT_ROWS: ReadonlyArray<UpNextRow> = [
     rules: [is("status", "limited"), is("unread", "yes")],
   },
 ];
+
+/** Without "read", a thread is the turn of the user until they answer, settle or snooze it. */
+const TURN_ROW: UpNextRow = { id: "turn", name: msg("Your turn"), on: true, rules: [] };
+
+/** The visit of a thread that nobody opened yet. */
+export const NEVER_VISITED = "1970-01-01T00:00:00.000Z";
+
+/**
+ * Whether a look at the thread changes nothing, because only a decision ends the turn of the user.
+ * A pinned thread is never settled, so a look still ends its news.
+ */
+export const outlastsVisits = (thread: { readonly pinnedAt?: string | null | undefined }) =>
+  thread.pinnedAt == null;
 
 /** After the rows of the rules: a message that the user began waits for them to send or discard it. */
 const DRAFT_ROW: UpNextRow = { id: "draft", name: msg("Unsent draft"), on: true, rules: [] };
@@ -154,6 +167,8 @@ export interface UpNextInput<T extends UpNextThread = UpNextThread> {
   readonly drafts: ReadonlySet<string>;
   /** Explicit picks in this window, the newest first. They survive the row filters until opened. */
   readonly queued?: ReadonlySet<string>;
+  /** Reading a thread does not end its wait. See `outlastsVisits`. */
+  readonly ignoresRead: boolean;
   readonly rules: UpNextRules;
   readonly context: ThreadRuleContext;
   readonly tabs: UpNextTabs;
@@ -176,30 +191,44 @@ export function buildUpNext<T extends UpNextThread>(
 ): ReadonlyArray<UpNextEntry<T>> {
   const { context } = input;
   const rows = (input.rules.rows ?? DEFAULT_UP_NEXT_ROWS).flatMap((row) => {
-    const rules = row.on ? usableRules(row.rules) : null;
+    const rules = usableRules(row.rules);
     return rules === null ? [] : [{ row, rules }];
   });
   const leaveOut = usableRules(input.rules.leaveOut);
-  const ruled: { readonly index: number; readonly entry: UpNextEntry<T> }[] = [];
+  const found: { readonly index: number; readonly entry: UpNextEntry<T> }[] = [];
   for (const thread of input.threads) {
     const key = upNextThreadKey(thread);
     if (thread.archivedAt !== null) continue;
     if (thread.settledOverride === "settled") continue;
     if (forkEffectiveSnoozed(thread, { now: context.now })) continue;
     const tabId = input.tabIdOf(thread);
+    const isTurn = input.ignoresRead && outlastsVisits(thread);
+    const ruled = isTurn ? { ...thread, lastVisitedAt: NEVER_VISITED } : thread;
     const matches = (rules: ReadonlyArray<ThreadRule>) =>
-      rules.every((rule) => threadRuleMatches(rule, thread, context, tabId));
-    const isLeftOut = leaveOut !== null && matches(leaveOut);
-    const ruledBy = isLeftOut ? -1 : rows.findIndex(({ rules }) => matches(rules));
-    const queued = input.queued?.has(key) === true;
-    if (ruledBy === -1 && !input.drafts.has(key) && !queued) continue;
-    const index = ruledBy === -1 ? rows.length : ruledBy;
+      rules.every((rule) => threadRuleMatches(rule, ruled, context, tabId));
     const event = upNextEvent(thread, input.helpers.get(key) ?? [], context.now);
+    // While an agent works it is not the turn of the user, unless it asks something.
+    const isBusy =
+      input.ignoresRead &&
+      event.waitsFor === null &&
+      (thread.remoteWorking === true ||
+        ["working", "waiting"].includes(threadRuleRowStatus(thread)));
+    const isOut = isBusy || (leaveOut !== null && matches(leaveOut));
+    // Without "read" the first row that matches decides, so one that is off keeps its threads out.
+    const matched = isOut
+      ? -1
+      : rows.findIndex(({ row, rules }) => (row.on || isTurn) && matches(rules));
+    const isOff = matched !== -1 && !rows[matched]!.row.on;
+    const ruledBy = isOff ? -1 : matched;
+    const queued = input.queued?.has(key) === true;
+    const isYours = isTurn && !isOut && !isOff;
+    if (ruledBy === -1 && !input.drafts.has(key) && !queued && !isYours) continue;
+    const index = ruledBy === -1 ? rows.length : ruledBy;
     const inOpenTab = input.inOpenTab(thread);
     const entry: UpNextEntry<T> = {
       key,
       thread,
-      row: rows[index]?.row ?? (input.drafts.has(key) ? DRAFT_ROW : null),
+      row: rows[index]?.row ?? (input.drafts.has(key) ? DRAFT_ROW : isYours ? TURN_ROW : null),
       queued,
       since: event.since,
       waitsFor: event.waitsFor,
@@ -208,16 +237,16 @@ export function buildUpNext<T extends UpNextThread>(
       inOpenTab,
       elsewhere: input.tabs !== "all" && !inOpenTab,
     };
-    ruled.push({ index, entry });
+    found.push({ index, entry });
   }
-  ruled.sort(
+  found.sort(
     (a, b) =>
       Number(a.entry.elsewhere) - Number(b.entry.elsewhere) ||
       a.index - b.index ||
       a.entry.since - b.entry.since ||
       (a.entry.key < b.entry.key ? -1 : a.entry.key > b.entry.key ? 1 : 0),
   );
-  return ruled.map(({ entry }) => entry);
+  return found.map(({ entry }) => entry);
 }
 
 /** A pick of the user comes first, also from another tab. Then comes the open tab. */

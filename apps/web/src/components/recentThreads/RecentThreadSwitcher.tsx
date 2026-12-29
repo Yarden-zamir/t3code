@@ -71,6 +71,7 @@ import {
   recordThreadVisit,
   setRecentThreadSwitcherOpen,
 } from "./recentThreadVisitsStore";
+import { useIgnoresRead, withoutRead } from "../../upNext/ignoresRead";
 
 const SHOW_DELAY_MS = 200;
 const EMPTY_PROVIDER_ENTRIES: ReadonlyMap<string, SidebarProviderEntry> = new Map();
@@ -406,6 +407,7 @@ function RecentThreadRow(props: {
     return composer ? composerDraftPreview(composer, resolve) : "";
   });
   const gt = useGT();
+  const ignoresRead = useIgnoresRead();
   const localLastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById[threadKey]);
   const target = thread ?? draft;
   if (!target || (thread !== null && thread.archivedAt !== null)) return null;
@@ -417,7 +419,9 @@ function RecentThreadRow(props: {
   const environmentLabel = props.environmentLabelById.get(target.environmentId) ?? null;
   const threadStatus =
     thread &&
-    resolveSidebarThreadStatus(
+    withoutRead(
+      ignoresRead,
+      resolveSidebarThreadStatus,
       thread,
       resolveThreadLastVisitedAt(thread.lastVisitedAt, localLastVisitedAt),
       threadWokeAt(thread, { now: view.now }),

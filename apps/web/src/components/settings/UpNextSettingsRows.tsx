@@ -73,6 +73,8 @@ export function UpNextSettingsRows() {
   const enabled = useClientSettings((settings) => settings.upNextEnabled);
   const tabs = useClientSettings((settings) => settings.upNextTabs);
   const threadKeys = useClientSettings((settings) => settings.upNextThreadKeys);
+  const ignoresRead = useClientSettings((settings) => settings.upNextIgnoresRead);
+  const setIgnoresRead = (upNextIgnoresRead: boolean) => update({ upNextIgnoresRead });
   const key = useNextKeyLabel() ?? gt`The next key`;
   const setEnabled = (upNextEnabled: boolean) => update({ upNextEnabled });
   return (
@@ -98,6 +100,25 @@ export function UpNextSettingsRows() {
       />
       {enabled ? (
         <>
+          <SettingsRow
+            {...searchableSetting("up-next-read")}
+            description={gt`Reading a thread does not take it off the list. It stays until you reply, settle, snooze or archive it, so nothing is read or unread. A pinned thread comes up only with news.`}
+            resetAction={
+              ignoresRead === DEFAULT_CLIENT_SETTINGS.upNextIgnoresRead ? null : (
+                <SettingResetButton
+                  ariaLabel={gt`Reset ${{ name: gt`Threads wait until you decide` }} to default`}
+                  onClick={() => setIgnoresRead(DEFAULT_CLIENT_SETTINGS.upNextIgnoresRead)}
+                />
+              )
+            }
+            control={
+              <Switch
+                checked={ignoresRead}
+                onCheckedChange={(checked) => setIgnoresRead(Boolean(checked))}
+                aria-label={gt`Threads wait until you decide`}
+              />
+            }
+          />
           <ChoiceRow
             id="up-next-tabs"
             value={tabs}

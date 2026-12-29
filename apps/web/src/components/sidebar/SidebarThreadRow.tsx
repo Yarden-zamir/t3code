@@ -89,6 +89,7 @@ import {
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { parseTimestampDate } from "../../timestampFormat";
 import type { SidebarThreadSummary } from "../../types";
+import { useRowStatus } from "../../upNext/ignoresRead";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
@@ -309,7 +310,6 @@ export function SidebarProviderStack(props: {
   return <ProviderStackIcons entries={entries} showCurrentBadge={showInstanceBadge} />;
 }
 
-/** Fork: the hover card rows that set a sidebar filter to the thread's value. */
 export type SidebarFilterShortcutField = "project" | "machine" | "model";
 
 /** Fork: a hover card row, as a button when it has an action and as text without one. */
@@ -1015,7 +1015,6 @@ export type SidebarThreadRowProps = {
   onUnpin: (threadRef: ScopedThreadRef) => void;
   onAcknowledgeWoke: (threadRef: ScopedThreadRef, visitedAt: string) => void;
   onFileDropThreads?: ((threadRef: ScopedThreadRef, files: File[]) => void) | undefined;
-  /** Fork: the hover card rows set a sidebar filter to this thread's value. */
   onShowOnly?:
     | ((thread: SidebarThreadSummary, field: SidebarFilterShortcutField) => void)
     | undefined;
@@ -1192,7 +1191,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     ? resolveThreadCurrentPullRequestLink(thread.pullRequests)
     : null;
 
-  const { isUnread, status, isWoke, topStatus } = resolveSidebarThreadStatus(
+  const { isUnread, showsUnread, status, isWoke, topStatus } = useRowStatus(
+    resolveSidebarThreadStatus,
     thread,
     lastVisitedAt,
     props.wokeAt,
@@ -1651,7 +1651,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       ) : null}
     </>
   );
-  // Fork: the card layouts' branch slot.
   const branchLabel = checkoutThread.branch ? (
     <ThreadCardBranch
       branch={checkoutThread.branch}
@@ -1763,8 +1762,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       </SharedTooltipTrigger>
     ) : null;
   // A time that ends the top line sits in the status slot, where hover swaps it for row controls.
-  // Read from the layout: agents folded in from another line join after it. A fork card layout
-  // keeps its own status slot.
+  // Read from the layout: folded agents join after it. A fork card layout has its own slot.
   const slotTime = props.layout.top.at(-1)?.id === "time" ? props.layout.top.at(-1) : undefined;
   const timeInStatusSlot = cardLayout !== null || slotTime !== undefined;
   // A hidden time leaves the status in the corner, so a status never goes missing.
@@ -1795,8 +1793,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             ? undefined
             : cn(
                 "pointer-events-none group-has-[:focus-visible]/sidebar-status-slot:absolute group-has-[:focus-visible]/sidebar-status-slot:right-0 group-has-[:focus-visible]/sidebar-status-slot:opacity-0 group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0 group-any-hover/sidebar-row:opacity-0",
-                // The open menu takes the row's hover, so it holds the label where hover
-                // put it.
+                // The open menu takes the row's hover, so it holds the label in place.
                 snoozeMenuOpen && "absolute right-0 opacity-0",
               ),
           THREAD_CARD_STATUS_LABEL_CLASS,
@@ -2512,7 +2509,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 ...threadCardInfoNodes({
                   info: resolveThreadCardInfo(thread),
                   modelLabel,
-                  unread: isUnread,
+                  unread: showsUnread,
                   timestampFormat: props.timestampFormat,
                 }),
               }}

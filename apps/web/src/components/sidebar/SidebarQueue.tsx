@@ -12,6 +12,7 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { upNextThreadKey } from "@t3tools/client-runtime/fork/upNext";
+import { fromCursor } from "@t3tools/client-runtime/fork/upNextRound";
 import { forkPartitionThreadList } from "@t3tools/client-runtime/state/fork-terminal-threads";
 import { THREAD_LIST_SETTLED_PAGE_COUNT } from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -22,6 +23,7 @@ import {
   type MouseEvent,
   type ReactNode,
   type RefObject,
+  use,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -34,6 +36,7 @@ import { cn } from "../../lib/utils";
 import { loadAllSettledThreads } from "../../state/allSettledThreads";
 import type { SidebarThreadSummary } from "../../types";
 import { useNextKeyLabel } from "../../upNext/upNextParts";
+import { IgnoresRead, useIgnoresRead } from "../../upNext/ignoresRead";
 import {
   beforeUpNextInput,
   moveInUpNext,
@@ -275,7 +278,8 @@ function Page(
 ) {
   const { tabs, tabId, isOpen, snapshot, renderRow } = props;
   const gt = useGT();
-  const order = useUpNextStore((state) => state.round.order);
+  const round = useUpNextStore((state) => state.round);
+  const { order } = round;
   const folds = useFolds();
   const list = useRef<HTMLElement>(null);
   const skipGlide = useGlide(list);
@@ -339,12 +343,16 @@ function Page(
   const waiting = new Set(snapshot.waiting);
   const here = new Set(threads.map(upNextThreadKey));
   const next = upNextThread(snapshot);
-  // Opening a tab makes its first thread the next one, so the mark slides in with the page. With
-  // all tabs in one list there is only one next thread, whatever tab is open.
+  // Each page marks the thread that is next once its tab is open, so the mark slides in with it.
+  // With all tabs in one list there is only one next thread, whatever tab is open.
   const nextKey =
     snapshot.tabs === "all" || next?.queued
       ? next?.key
-      : snapshot.entries.find((entry) => here.has(entry.key))?.key;
+      : isOpen
+        ? snapshot.entries.find((entry) => here.has(entry.key))?.key
+        : fromCursor(round, (key) => here.has(key)).find(
+            (key) => here.has(key) && waiting.has(key) && key !== openKey,
+          );
   const nextTab = next === null ? undefined : snapshot.tabNames.get(next.tabId);
   const isNextElsewhere = next !== null && !here.has(next.key);
 
@@ -372,8 +380,9 @@ function Page(
       </div>
     );
   };
+  const ignoresRead = use(IgnoresRead);
   const labels: Record<FoldId, string> = {
-    quiet: gt`Nothing new`,
+    quiet: ignoresRead ? gt`Not in the list` : gt`Nothing new`,
     working: gt({ context: "sidebar section" })`Working`,
     waiting: gt({ context: "sidebar section" })`Waiting`,
     snoozed: gt({ context: "sidebar section" })`Snoozed`,
@@ -510,7 +519,12 @@ function OfflineNote({ snapshot }: { readonly snapshot: UpNextSnapshot }) {
 
 export function SidebarQueue(props: QueueProps) {
   const snapshot = useUpNextStore((state) => state.snapshot);
-  return snapshot === null ? null : <Pages {...props} snapshot={snapshot} />;
+  const ignoresRead = useIgnoresRead();
+  return snapshot === null ? null : (
+    <IgnoresRead value={ignoresRead}>
+      <Pages {...props} snapshot={snapshot} />
+    </IgnoresRead>
+  );
 }
 
 function Pages(props: QueueProps & { readonly snapshot: UpNextSnapshot }) {

@@ -59,6 +59,8 @@ export interface UpNextSnapshot {
   readonly threads: ReadonlyMap<string, UpNextThread>;
   /** False once a thread is settled, snoozed or hidden. It then leaves the round. */
   readonly isListed: (key: string) => boolean;
+  /** Whether the open tab shows the thread. Always true without tabs, or with all as one list. */
+  readonly isInOpenTab: (key: string) => boolean;
   readonly canQueue: (key: string) => boolean;
   /** The rules as text: other rules make another order. */
   readonly rules: string;
@@ -168,13 +170,15 @@ export function moveInUpNext(key: string, over: string): void {
   const { snapshot, ...state } = getState();
   if (snapshot === null) return;
   const round = moveInRound(state.round, key, over);
+  // Picks stand below the cursor, whatever tab is open.
   const moved = belowCursor(round, snapshot.entries);
   const queued = movePick(
     state.queued,
     moved.map((entry) => entry.key),
     key,
   );
-  const entries = moved.map((entry) => ({ ...entry, queued: queued.has(entry.key) }));
+  const marked = moved.map((entry) => ({ ...entry, queued: queued.has(entry.key) }));
+  const entries = belowCursor(round, marked, snapshot.isInOpenTab);
   setState({ round, queued, snapshot: { ...snapshot, entries } });
 }
 
@@ -201,7 +205,7 @@ export function publishUpNext(snapshot: UpNextSnapshot): void {
     round,
     leaving: leaving.size === state.leaving.size ? state.leaving : leaving,
     queued: queued.size === state.queued.size ? state.queued : queued,
-    snapshot: { ...snapshot, entries: belowCursor(round, snapshot.entries) },
+    snapshot: { ...snapshot, entries: belowCursor(round, snapshot.entries, snapshot.isInOpenTab) },
   });
 }
 

@@ -8,6 +8,7 @@ import {
   TERMINAL_PROGRAMS_DELETE_NOTICE,
 } from "@t3tools/client-runtime/state/fork-terminal-threads";
 
+import { hasReadState } from "../upNext/ignoresRead";
 import type { ThreadArchiveBlock } from "../components/threadActionMenu.logic";
 
 /**
@@ -17,7 +18,7 @@ import type { ThreadArchiveBlock } from "../components/threadActionMenu.logic";
  * Revisit if a user needs to mark a seen program end unread.
  */
 export function readForkThreadMenuState(
-  thread: Pick<EnvironmentThreadShell, "providerInstanceId" | "runtime" | "terminal">,
+  thread: Pick<EnvironmentThreadShell, "providerInstanceId" | "runtime" | "terminal" | "pinnedAt">,
 ): {
   readonly archiveBlock: ThreadArchiveBlock | null;
   readonly titleRegeneration: boolean;
@@ -30,7 +31,7 @@ export function readForkThreadMenuState(
         ? "program"
         : null,
     titleRegeneration: !isTerminalThread(thread),
-    markUnread: !isTerminalThread(thread),
+    markUnread: !isTerminalThread(thread) && hasReadState(thread),
   };
 }
 

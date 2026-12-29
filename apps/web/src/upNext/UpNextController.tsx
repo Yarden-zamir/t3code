@@ -4,6 +4,7 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import {
   buildUpNext,
   isOpenThreadKnown,
+  outlastsVisits,
   upNextEvent,
   type UpNextThread,
   upNextThreadKey,
@@ -127,6 +128,7 @@ function ActiveUpNextController() {
   const shells = useAtomValue(upNextThreadShellsAtom);
   const { value: rules } = useSharedPrimarySetting("upNextRules");
   const tabsMode = useClientSettings((settings) => settings.upNextTabs);
+  const ignoresRead = useClientSettings((settings) => settings.upNextIgnoresRead);
   const machines = useEnvironmentIdentities();
   const connected = new Set(useConnectedEnvironmentIds());
   const isOnline = (thread: EnvironmentThreadShell) => connected.has(thread.environmentId);
@@ -157,25 +159,27 @@ function ActiveUpNextController() {
     tabs === null
       ? DEFAULT_SIDEBAR_TAB_ID
       : resolveSidebarThreadTabId(thread, tabs.compiled, context);
+  const inOpenTab = (thread: EnvironmentThreadShell) =>
+    tabs === null ||
+    sidebarTabShowsThread({
+      tabId: tabs.tabId,
+      thread,
+      threadTabId: tabIdOf(thread),
+      compiled: tabs.compiled,
+      context,
+    });
   const list = (threads: ReadonlyArray<EnvironmentThreadShell>) =>
     buildUpNext({
       threads,
       helpers,
       drafts,
       queued,
+      ignoresRead,
       rules,
       context,
       tabs: tabsMode,
       tabIdOf,
-      inOpenTab: (thread) =>
-        tabs === null ||
-        sidebarTabShowsThread({
-          tabId: tabs.tabId,
-          thread,
-          threadTabId: tabIdOf(thread),
-          compiled: tabs.compiled,
-          context,
-        }),
+      inOpenTab,
     });
   const waiting = list(listed.filter(isOnline));
   const entries = waiting.filter(({ key }) => key !== openKey);
@@ -210,9 +214,12 @@ function ActiveUpNextController() {
       )
       .map(upNextThreadKey),
   );
-  // Opening a finished thread ends its wait. A question and an unsent message stay.
+  // Opening a finished thread can end its wait. A question and an unsent message stay.
+  const outlasts = ignoresRead && openThread !== undefined && outlastsVisits(openThread);
   const openStays =
-    openKey !== null && (event?.waitsFor != null || drafts.has(openKey)) ? openKey : null;
+    event?.waitsFor != null || outlasts || (openKey !== null && drafts.has(openKey))
+      ? openKey
+      : null;
   const snapshot = {
     entries,
     waiting: waiting.flatMap(({ key }) => (key !== openKey || key === openStays ? key : [])),
@@ -228,7 +235,12 @@ function ActiveUpNextController() {
         phase: phase ?? null,
       }),
     threads,
-    isListed: (key: string) => inPlay.has(key),
+    // Without "read" no card stays behind dimmed: a thread is in the list or in its group.
+    isListed: (key: string) => !ignoresRead && inPlay.has(key),
+    isInOpenTab: (key: string) => {
+      const thread = threads.get(key);
+      return tabsMode === "all" || thread === undefined || inOpenTab(thread);
+    },
     canQueue: (key: string) => {
       const thread = threads.get(key);
       return (
@@ -239,7 +251,7 @@ function ActiveUpNextController() {
         isOnline(thread)
       );
     },
-    rules: JSON.stringify(rules),
+    rules: JSON.stringify([rules, ignoresRead]),
     tabNames: tabs?.names ?? NO_NAMES,
     workingCount: listed.filter(
       (thread) => isOnline(thread) && threadRuleRowStatus(thread) === "working",

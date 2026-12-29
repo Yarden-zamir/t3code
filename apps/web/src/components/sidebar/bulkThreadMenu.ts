@@ -32,6 +32,7 @@ import { readThreadShell } from "../../state/entities";
 import { readEnvironmentScope } from "../../state/session";
 import type { SidebarThreadSummary } from "../../types";
 import { useUiStateStore } from "../../uiStateStore";
+import { hasReadState } from "../../upNext/ignoresRead";
 import { goOn, leaveUpNext, readUpNext } from "../../upNext/upNextStore";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
 import { pickSnoozePreset, resolveSnoozePresets } from "../Sidebar.snooze";
@@ -86,7 +87,7 @@ export function canTake(
 ): boolean {
   switch (action) {
     case "read":
-      return isThreadUnread(thread);
+      return isThreadUnread(thread) && hasReadState(thread);
     case "unread":
       return canBeUnread(thread) && !isThreadUnread(thread);
     // One without a result of its own only wakes.
@@ -230,7 +231,9 @@ export function useBulkThreadMenu() {
         const label = action === "archive" ? gt`Archive all…` : gt`Un-settle all…`;
         return [{ id: `${BULK}${action}`, label }];
       }
-      const count = ableTo(action, input.threads).length;
+      const able = ableTo(action, input.threads);
+      if (action === "wakeUnread" && !able.some(canBeUnread)) return [];
+      const count = able.length;
       if (count === 0) return [];
       const item = { id: `${BULK}${action}`, label: label[action](count) };
       if (action !== "snooze") return [item];

@@ -7,6 +7,7 @@ import { type LiveRequest, openRequests } from "./openRequests.ts";
 import { buildThreadRuleContext } from "./threadRules.ts";
 import {
   buildUpNext,
+  DEFAULT_UP_NEXT_ROWS,
   isOpenThreadKnown,
   isUpNextNews,
   upNextEvent,
@@ -74,6 +75,7 @@ const list = (threads: UpNextThread[], more: Partial<UpNextInput> = {}) =>
     threads,
     helpers: new Map(),
     drafts: new Set(),
+    ignoresRead: false,
     rules: { rows: null, leaveOut: [] },
     context: buildThreadRuleContext([], NOW),
     tabs: "first",
@@ -221,6 +223,51 @@ describe("buildUpNext", () => {
     expect(ids(list(threads, { drafts, rules: { rows: null, leaveOut } }))).toEqual(["a", "draft"]);
     const settled = seen(done("draft", 90, { settledOverride: "settled" }));
     expect(ids(list([settled], { drafts }))).toEqual([]);
+  });
+
+  it("keeps a thread until the user decides, when reading does not count", () => {
+    const stopped = { ...done("stopped", 3).latestRun!, status: "interrupted" as const };
+    const threads = [
+      seen(done("read", 50)),
+      approval("ask", 2),
+      seen(done("stopped", 3, { latestRun: stopped })),
+      done("works", 9, { runtime: { status: "running" } as never }),
+      seen(done("pinned", 40, { pinnedAt: at(900) })),
+      done("news", 30, { pinnedAt: at(900) }),
+      seen(done("settled", 20, { settledOverride: "settled" })),
+    ];
+    expect(ids(list(threads))).toEqual(["ask", "news"]);
+    expect(ids(list(threads, { ignoresRead: true }))).toEqual(["ask", "read", "news", "stopped"]);
+  });
+
+  it("keeps out what a rule or a row that is off leaves out, also when reading does not count", () => {
+    const threads = [seen(done("a", 50)), seen(done("b", 40))];
+    const title = (value: string) => [{ field: "title", operator: "is", values: [value] }];
+    const rows = [
+      { id: "off", name: "off", on: false, rules: title("a") },
+      { id: "on", name: "on", on: true, rules: title("nothing") },
+    ];
+    expect(ids(list(threads, { ignoresRead: true, rules: { rows, leaveOut: [] } }))).toEqual(["b"]);
+    expect(
+      ids(list(threads, { ignoresRead: true, rules: { rows: null, leaveOut: title("b") } })),
+    ).toEqual(["a"]);
+  });
+
+  it("lists no thread that an agent works on, whatever row takes it, when reading does not count", () => {
+    const runs = { runtime: { status: "running" } as never };
+    const woke = { snoozedAt: at(9), snoozedUntil: at(5) };
+    const threads = [
+      done("woke", 9, { ...runs, ...woke }),
+      done("remote", 9, { remoteWorking: true }),
+      done("pinned", 9, { ...runs, ...woke, pinnedAt: at(900) }),
+      approval("asks", 2, runs),
+    ];
+    expect(ids(list(threads, { ignoresRead: true }))).toEqual(["asks"]);
+    // The row for woken threads is off, and the one for finished threads does not take them over.
+    const rows = DEFAULT_UP_NEXT_ROWS.map((row) => ({ ...row, on: row.id !== "woke" }));
+    const rules = { rows, leaveOut: [] };
+    const awake = [seen(done("a", 50, woke)), done("b", 40)];
+    expect(ids(list(awake, { ignoresRead: true, rules }))).toEqual(["b"]);
   });
 
   it("leaves threads out, and matches nothing with a rule it does not know", () => {
@@ -434,6 +481,8 @@ describe("followRound", () => {
     const waiting = list([done("a", 9), done("b", 8), done("c", 7)]);
     const round = { order: ["a", "b", "c"].map(key), cursor: key("b"), rules: "" };
     expect(ids(belowCursor(round, waiting))).toEqual(["c", "a", "b"]);
+    // The open thread is in another tab, so this one starts at its top.
+    expect(ids(belowCursor(round, waiting, (id) => id !== key("b")))).toEqual(["a", "b", "c"]);
   });
 
   it("moves a thread by hand, up and down", () => {

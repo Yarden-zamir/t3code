@@ -2,7 +2,9 @@
 
 Up next turns the sidebar into one list of the threads that want you, from all your machines. Turn it on in **Settings → General → Sidebar → Up next**. It works on web and desktop.
 
-The threads that want you are on top. Threads that need an answer come first, then the ones that woke up, failed or finished. The longest wait is at the top. Everything else is in the groups at the bottom.
+The threads that want you are on top. A thread stays there until you decide: reply to it, settle it, snooze it or archive it. Reading it changes nothing. A pinned thread comes up only when it has news.
+
+Threads that need an answer come first, then the ones that woke up, failed or finished. The longest wait is at the top. Everything else is in the groups at the bottom.
 
 A thread with a message that you started and did not send is in the list too, until you send or discard it. The key passes it without sending.
 
@@ -33,8 +35,10 @@ Right-click a name to edit, move or delete the tab. Drag a thread onto a name to
 
 ## Change many threads at once
 
-Right-click a group, such as **Nothing new** or **Snoozed**. You can mark its threads unread, snooze, wake, settle or archive them, or send a skill to all of them. The name of a tab has similar actions for its threads that are not snoozed or settled. Archiving and sending a skill ask first.
+Right-click a group, such as **Snoozed** or **Settled**. You can snooze, wake, settle or archive them, or send a skill to all of them. The name of a tab has similar actions for its threads that are not snoozed or settled. Archiving and sending a skill ask first.
 
 ## Rules
 
 To change which threads want you, choose **Rules of Up next** in the menu of a tab, or open the settings.
+
+If you prefer that opening a thread takes it off the list, turn off **Threads wait until you decide** in the settings. Read and unread then work as before.

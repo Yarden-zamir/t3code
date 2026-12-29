@@ -262,6 +262,8 @@ export const ForkClientSettingsFields = {
   upNextThreadKeys: UpNextThreadKeys.pipe(
     Schema.withDecodingDefault(Effect.succeed("sidebar" as const)),
   ),
+  /** While Up next is on, a thread waits until the user decides, also after they read it. */
+  upNextIgnoresRead: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** Middle-click on the body of a sidebar thread row runs its Settle action. */
   sidebarMiddleClickToSettle: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** Fork: a click on a tab with one thread opens that thread. */
@@ -357,6 +359,7 @@ export const ForkClientSettingsPatchFields = {
   upNextEnabled: Schema.optionalKey(Schema.Boolean),
   upNextTabs: Schema.optionalKey(UpNextTabs),
   upNextThreadKeys: Schema.optionalKey(UpNextThreadKeys),
+  upNextIgnoresRead: Schema.optionalKey(Schema.Boolean),
   sidebarMiddleClickToSettle: Schema.optionalKey(Schema.Boolean),
   sidebarTabSingleThreadOpens: Schema.optionalKey(Schema.Boolean),
   keyboardFocusLevels: Schema.optionalKey(Schema.Boolean),

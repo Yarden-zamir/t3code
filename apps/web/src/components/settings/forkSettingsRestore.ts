@@ -51,6 +51,7 @@ const FORK_RESTORED_SETTINGS = [
   ["sidebarTabsEnabled", "Sidebar tabs"],
   ["sidebarTabSingleThreadOpens", "Single-thread tabs"],
   ["upNextEnabled", "Up next"],
+  ["upNextIgnoresRead", "Read and unread in Up next"],
   ["upNextTabs", "Tabs in Up next"],
   ["upNextThreadKeys", "Keys for the thread below and above"],
   ["worktreePathTemplate", "Worktree path template"],
