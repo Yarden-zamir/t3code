@@ -21,6 +21,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 
+import { scopeThreadRef, scopedThreadKey } from "../environment/scoped.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import type { ThreadListStatus } from "./threadStatus.ts";
 import { isThreadWorking, sortWorkingThreadsBySend } from "./threadInbox.ts";
@@ -30,6 +31,7 @@ import {
   type PartitionableThread,
   type PartitionThreadListInput,
   type ThreadListPartition,
+  type ThreadListSection,
 } from "./threadList.ts";
 import { effectiveSnoozed, threadWokeAt, type ThreadSnoozeShell } from "./threadSettled.ts";
 
@@ -315,13 +317,29 @@ export function forkPartitionThreadList<
       "terminal" | "lastVisitedAt" | "blockedOnThreadWait" | "pendingBackgroundTasks"
     >,
 >(
-  input: PartitionThreadListInput<T>,
+  {
+    heldRow,
+    ...input
+  }: Omit<PartitionThreadListInput<T>, "heldRow"> & {
+    /** Upstream's held row, which here can also stay in Waiting. */
+    readonly heldRow?:
+      | { readonly key: string; readonly section: ThreadListSection | "waiting" }
+      | null
+      | undefined;
+  },
   { splitWaiting = true }: { readonly splitWaiting?: boolean } = {},
 ): ThreadListPartition<T> & { readonly waitingThreads: readonly T[] } {
   const isWorking = input.isWorking ?? forkThreadIsWorking;
   const queuedThreadKeys = input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined;
+  const isWaiting = (thread: T) =>
+    heldRow?.key === scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))
+      ? heldRow.section === "waiting"
+      : forkThreadIsWaiting(thread);
   const partition = partitionThreadList({
     ...input,
+    heldRow: heldRow
+      ? { key: heldRow.key, section: heldRow.section === "waiting" ? "working" : heldRow.section }
+      : null,
     isWorking,
     inboxReturnAt: forkInboxReturnAt(input.inboxReturnAt),
     overrideThread: (thread, threadKey) => {
@@ -352,8 +370,8 @@ export function forkPartitionThreadList<
       ? sortWorkingThreadsBySend(partition.activeThreads, forkInboxReturnAt<T>(undefined))
       : partition.activeThreads,
     workingThreads: splitWaiting
-      ? partition.workingThreads.filter((thread) => !forkThreadIsWaiting(thread))
+      ? partition.workingThreads.filter((thread) => !isWaiting(thread))
       : partition.workingThreads,
-    waitingThreads: splitWaiting ? partition.workingThreads.filter(forkThreadIsWaiting) : [],
+    waitingThreads: splitWaiting ? partition.workingThreads.filter(isWaiting) : [],
   };
 }

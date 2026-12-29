@@ -26,6 +26,7 @@ const childCode = `
     listener.listen(0, "127.0.0.1", () => process.send(listener.address().port));
     setTimeout(() => listener.close(), 30_000).unref();
   });
+  process.send("running");
 `;
 
 const launcherCode = `
@@ -45,7 +46,9 @@ const launcherCode = `
     stdio: ["ignore", "ignore", "inherit", "ipc"],
     detached: true,
   });
-  await once(backend, "spawn");
+  // Fork: under Vite+'s file tracer on Linux, "spawn" fires while the process still runs the
+  // tracer's helper, before that becomes Node.
+  await once(backend, "message");
   const record = await recovery.track(backend.pid);
   if (!record) throw new Error("Backend fixture was not recorded");
   const listening = once(backend, "message");

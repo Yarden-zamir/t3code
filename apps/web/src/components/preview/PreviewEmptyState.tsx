@@ -20,6 +20,7 @@ interface Props {
   recentEntries: ReadonlyArray<BrowserHistoryEntry>;
   onRemoveRecent: (url: string) => void;
   onOpenUrl: (url: string) => void;
+  openDisabled: boolean;
 }
 
 export function PreviewEmptyState({
@@ -29,6 +30,7 @@ export function PreviewEmptyState({
   recentEntries,
   onRemoveRecent,
   onOpenUrl,
+  openDisabled,
 }: Props) {
   const servers = useDiscoveredLocalServers({
     environmentId,
@@ -72,6 +74,7 @@ export function PreviewEmptyState({
                   key={entry.url}
                   threadRef={threadRef}
                   entry={entry}
+                  disabled={openDisabled}
                   onOpen={() => onOpenUrl(entry.url)}
                   onRemove={() => onRemoveRecent(entry.url)}
                 />
@@ -90,6 +93,7 @@ export function PreviewEmptyState({
             <ForkLocalServerSections
               threadRef={threadRef}
               sections={sections}
+              disabled={openDisabled}
               onOpenUrl={onOpenUrl}
             />
             <p className="px-1 text-xs text-muted-foreground">

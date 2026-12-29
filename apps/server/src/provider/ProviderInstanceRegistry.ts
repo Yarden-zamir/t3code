@@ -125,6 +125,9 @@ const withLivePresentation = (
       if (stamped) next[key] = stamped;
       else delete next[key];
     }
+    if (current.usageAccess === "denied" && snapshot.usageLimits?.needsUsageAccess) {
+      next.usageLimits = { ...snapshot.usageLimits, usageAccessDenied: true };
+    }
     return withCustomIcon<S>(next, current.customIcon);
   };
   const { snapshot, snapshotForCwd } = instance;

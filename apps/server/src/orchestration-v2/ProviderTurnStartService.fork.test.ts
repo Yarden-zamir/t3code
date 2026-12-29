@@ -170,6 +170,7 @@ function startWithMissingWorktree(
           pruneWorktrees,
           createWorktree,
           listLocalBranchNames,
+          findSavedWorktreeHead: () => Effect.succeed(null),
         }),
         Layer.mock(ProjectService.ProjectService)({
           getById: () =>

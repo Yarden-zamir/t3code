@@ -11,6 +11,7 @@ import { PencilIcon, QuoteIcon } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
+  useId,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
@@ -25,7 +26,7 @@ import {
   openAssistantCitation,
   useSideChatParentId,
 } from "../../lib/assistantCitationNavigation";
-import { useOwnerWindow } from "../../lib/ownerWindow";
+import { isHTMLElementOfAnyWindow, useOwnerWindow } from "../../lib/ownerWindow";
 import { cn } from "~/lib/utils";
 import { ContextChip, ContextChipAction, ContextChipLabel } from "../ContextChip";
 import { copyFromObjectMenu, showObjectMenu } from "../../objectMenu";
@@ -248,6 +249,8 @@ export function AssistantCitationChip({
   const commentInputRef = useRef<HTMLTextAreaElement>(null);
   const commentPopupRef = useRef<HTMLDivElement>(null);
   const commentTriggerRef = useRef<HTMLButtonElement>(null);
+  const focusMovedToControlRef = useRef(false);
+  const anchorName = `--citation-${useId()}`;
   const draftCommentRef = useRef<string | null>(null);
   const editorRef = useRef<AssistantCitationCommentEditorHandle>(null);
   const [voiceSetupOpen, setVoiceSetupOpen] = useState(false);
@@ -292,6 +295,7 @@ export function AssistantCitationChip({
     if (!anchor) return;
     const stopObserving = observeAssistantCitationCommentSource({
       anchor,
+      anchorName,
       citation,
       onUnavailable: onSourceUnavailable,
     });
@@ -309,7 +313,7 @@ export function AssistantCitationChip({
       viewport.removeEventListener("scroll", checkInView, { capture: true });
       stopObserving();
     };
-  }, [citation, commentOpen, sourceAnchor, unavailableSourceAnchor, view]);
+  }, [anchorName, citation, commentOpen, sourceAnchor, unavailableSourceAnchor, view]);
   // The card sits above its chip, inside the main pane. Anchored at the cited text, it could
   // cover the sidebar or the chip.
   // An element anchor, so the card follows the chip when the composer scrolls.
@@ -357,6 +361,13 @@ export function AssistantCitationChip({
               eventDetails.cancel();
               return;
             }
+            // The popup closes during focusout, while the document's active element is still the body.
+            const focusTarget =
+              eventDetails.reason === "focus-out" && "relatedTarget" in eventDetails.event
+                ? eventDetails.event.relatedTarget
+                : null;
+            focusMovedToControlRef.current =
+              isHTMLElementOfAnyWindow(focusTarget) && focusTarget.tabIndex >= 0;
             commentEditor.onOpenChange(open);
           }}
         >
@@ -389,9 +400,12 @@ export function AssistantCitationChip({
               finalFocus={
                 commentEditor.onRestoreFocus
                   ? () => {
-                      const activeElement = document.activeElement;
+                      const focusMovedToControl = focusMovedToControlRef.current;
+                      focusMovedToControlRef.current = false;
+                      if (focusMovedToControl) return false;
+                      const { activeElement, body } = view.document;
                       if (
-                        activeElement === document.body ||
+                        activeElement === body ||
                         (activeElement !== null && commentPopupRef.current?.contains(activeElement))
                       ) {
                         commentEditor.onRestoreFocus?.();

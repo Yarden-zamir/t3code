@@ -42,7 +42,8 @@ options.
 | `uv run .agents/skills/fork-repair/scripts/checks.py`                       | Run the install, `vp run check` (format, lint and type errors of the whole workspace), the migration check, the adopted pull request check and `vp run i18n:check`. On a `fork-fix/` branch, then run `vp run fork:check`. On a `fork-sync/` branch, then run `vp run knip:check` and list the active upstream workflows with their `gh workflow disable` commands. |
 
 - `worktree.py` reads the container (the folder that holds `.bare/`) from git, so it works on every machine.
-- `fork_tests.py` selects the fork tests that [Fork merge](../../../docs/fork/operations.md#fork-merge) describes. It removes
+- `fork_tests.py` selects the fork tests that [Fork merge](../../../docs/fork/operations.md#fork-merge) describes. It isolates
+  Git configuration and removes the thread credentials, `GIT_TEMPLATE_DIR` and
   `T3_SERVICE_LAUNCHER_CONTEXT` from the test environment. It installs the Electron binary and
   Playwright Chromium when the selected tests need them.
 - `--jobs <n>` runs n chunks at the same time, for a machine with spare cores and memory. Use it

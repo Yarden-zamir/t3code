@@ -12,15 +12,17 @@ interface Props {
   server: PreviewableServer;
   /** Fork: the check state of a grouped listener (forkLocalServerGroups.ts). */
   note?: string | null;
+  disabled: boolean;
   onOpen: () => void;
 }
 
-export function PreviewLocalServerCard({ threadRef, server, note, onOpen }: Props) {
+export function PreviewLocalServerCard({ threadRef, server, note, disabled, onOpen }: Props) {
   const m = useMessages();
   const subtitle = describeServer(server, m);
   return (
     <DiscoveryListRow
       onClick={onOpen}
+      disabled={disabled}
       icon={<PreviewFaviconIcon threadRef={threadRef} url={server.requestedUrl} />}
       title={subtitle}
       description={`${server.host}:${server.port}${note ? ` · ${note}` : ""}`}
