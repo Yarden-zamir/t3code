@@ -17,12 +17,9 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { resolveShortcutCommand, type ShortcutMatchContext } from "~/keybindings";
-import {
-  captureAssistantTextSelection,
-  withCiteClick,
-  type AssistantCitationSourceAnchor,
-} from "~/lib/assistantTextSelection";
+import { withCiteClick, type AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { isEditableFocused } from "~/lib/editableFocus";
+import { captureReplySelection } from "~/lib/forkReplySelection";
 import {
   isSelectionRectVisible,
   observeSelectionActions,
@@ -34,6 +31,7 @@ import {
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { AssistantSelectionMenu } from "./AssistantSelectionMenu";
+import { clearOfOverlays, placementAfterScroll } from "./forkSelectionToolbar";
 import { usePortalContainer } from "../ui/portal-container";
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
 
@@ -76,6 +74,13 @@ export function AssistantSelectionToolbar({
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const view = useOwnerWindow();
   const portalContainer = usePortalContainer();
+  const followScroll = useEffectEvent((scroller: Node) => {
+    if (!selection || !viewport || selection.sourceAnchor.source.contains(scroller)) return false;
+    const { placement, sourceAnchor } = selection;
+    const next = placementAfterScroll(placement, sourceAnchor.range, viewport);
+    if (next) setSelection({ ...selection, placement: next });
+    return next !== null;
+  });
   const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
     const toolbar = toolbarRef.current;
     if (!toolbar || event.isComposing || event.defaultPrevented) return;
@@ -88,7 +93,7 @@ export function AssistantSelectionToolbar({
         resolveShortcutCommand(event, keybindings, { context }) === "chat.citeSelection" &&
         // Screen readers can select reply text while focus stays in the composer.
         (!context.editableFocus ||
-          (viewport !== null && captureAssistantTextSelection(viewport, view.getSelection())))
+          (viewport !== null && captureReplySelection(viewport, view.getSelection())))
       ) {
         event.preventDefault();
         event.stopPropagation();
@@ -129,28 +134,8 @@ export function AssistantSelectionToolbar({
       size: { width: toolbar.offsetWidth, height: toolbar.offsetHeight },
       viewport,
     });
-    // Fork: the composer and the "Scroll to end" pill float over the bottom of the timeline, so
-    // the toolbar moves up past each one it meets.
-    const height = toolbar.offsetHeight;
-    const blockers = [
-      ...document.querySelectorAll('[data-chat-composer-stack="true"], [data-scroll-to-end]'),
-    ].map((element) => element.getBoundingClientRect());
-    const blockerAt = (candidateTop: number) =>
-      blockers.find(
-        (blocker) =>
-          position.x < blocker.right &&
-          position.x + toolbar.offsetWidth > blocker.left &&
-          candidateTop < blocker.bottom &&
-          candidateTop + height > blocker.top,
-      );
-    let top = position.y;
-    for (let tries = 0; tries < blockers.length; tries += 1) {
-      const blocker = blockerAt(top);
-      if (!blocker) break;
-      top = blocker.top - height - 4;
-    }
     toolbar.style.left = `${position.x}px`;
-    toolbar.style.top = `${Math.max(8, top)}px`;
+    toolbar.style.top = `${clearOfOverlays(toolbar, position)}px`;
   });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the working row can move the selection without a scroll or selectionchange
@@ -164,7 +149,7 @@ export function AssistantSelectionToolbar({
     const clear = () => setSelection(null);
     const update = (release: SelectionPoint | null) => {
       const nativeSelection = view.getSelection();
-      const captured = captureAssistantTextSelection(viewport, nativeSelection);
+      const captured = captureReplySelection(viewport, nativeSelection);
       const messageId = captured?.source.dataset.assistantCitationSource;
       if (!captured || !messageId) {
         clear();
@@ -225,6 +210,7 @@ export function AssistantSelectionToolbar({
       getActionElement: () => toolbarRef.current,
       restoreAfterScroll: true,
       immediateMultiClick: true,
+      followScroll,
       onSelection: update,
       onDismiss: clear,
     });

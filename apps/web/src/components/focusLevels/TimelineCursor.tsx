@@ -6,10 +6,8 @@ import { MessageId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { LegendListRef } from "@legendapp/list/react";
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
-import {
-  type AssistantCitationSourceAnchor,
-  captureAssistantTextRange,
-} from "~/lib/assistantTextSelection";
+import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
+import { captureReplyRange } from "~/lib/forkReplySelection";
 import { toastManager } from "../ui/toast";
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "../chat/composerFocusRedirect";
 import { useForkCopyMessageLink } from "../chat/ForkCopyMessageLink";
@@ -504,9 +502,8 @@ export function TimelineCursor(props: {
         const selection = viewport?.ownerDocument.getSelection();
         const live =
           selection?.rangeCount === 1 && !selection.isCollapsed ? selection.getRangeAt(0) : null;
-        const hasToolbarSelection =
-          button && live && viewport?.contains(live.commonAncestorContainer);
-        if (hasToolbarSelection) {
+        const offered = button && live && viewport && captureReplyRange(viewport, live);
+        if (button && offered) {
           const target = event.target;
           if (
             !(target instanceof Element) ||
@@ -518,7 +515,7 @@ export function TimelineCursor(props: {
           )
             return false;
         } else if (!active()) return false;
-        const selected = hasToolbarSelection ? live : freshSelection();
+        const selected = offered ? offered.range : freshSelection();
         const fromMouse = selected && !selected.collapsed ? selected : null;
         const at = fromMouse ? cursorAt(fromMouse) : (adoptSelection() ?? current());
         if (at && !fromMouse) show(at, !onScreen(at));
@@ -530,7 +527,7 @@ export function TimelineCursor(props: {
         }
         const range = fromMouse ?? (at ? selectedRange(at) : null);
         if (!range || !viewport || !threadRef || !onCite) return true;
-        const captured = captureAssistantTextRange(viewport, range);
+        const captured = offered || captureReplyRange(viewport, range);
         const messageId = captured?.source.dataset.assistantCitationSource;
         if (!captured || !messageId) {
           toastManager.add({ type: "warning", title: "Only assistant text can be cited" });

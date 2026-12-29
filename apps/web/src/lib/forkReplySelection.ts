@@ -1,0 +1,63 @@
+import { mathWrapperOf } from "@t3tools/shared/markdownClipboard";
+
+import { captureAssistantTextRange, EXCLUDED_SELECTOR } from "./assistantTextSelection";
+import { isSelectionRectVisible } from "./selectionActions";
+
+/** The part of `range` in a reply, without a control or label at its ends. */
+function partInReply(source: HTMLElement, range: Range): Range | null {
+  const part = range.cloneRange();
+  if (!source.contains(part.startContainer)) part.setStart(source, 0);
+  if (!source.contains(part.endContainer)) part.setEnd(source, source.childNodes.length);
+  const startOf = (text: Text) => (text === part.startContainer ? part.startOffset : 0);
+  const endOf = (text: Text) => (text === part.endContainer ? part.endOffset : text.length);
+  const isQuotable = (text: Text) => {
+    const element = mathWrapperOf(text.parentElement) ?? text.parentElement;
+    return (
+      element !== null &&
+      element.closest(EXCLUDED_SELECTOR) === null &&
+      element.ownerDocument.defaultView?.getComputedStyle(element).userSelect !== "none"
+    );
+  };
+  const texts: Text[] = [];
+  const walker = source.ownerDocument.createTreeWalker(source, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+    if (!part.intersectsNode(node)) continue;
+    const selected = node.data.slice(startOf(node), endOf(node));
+    // Blank text counts only where the user put the end of the selection.
+    const isEnd = node === part.startContainer || node === part.endContainer;
+    if (isEnd ? selected !== "" : selected.trim() !== "") texts.push(node);
+  }
+  const first = texts.find(isQuotable);
+  const last = texts.findLast(isQuotable);
+  if (!first || !last) return null;
+  const [start, end] = [startOf(first), endOf(last)];
+  part.setStart(first, start);
+  part.setEnd(last, end);
+  return part;
+}
+
+/**
+ * Fork: a drag easily leaves the reply, for example over the time below it, the panel beside it or
+ * the composer. Then the reply on screen with the most selected text is quoted, up to its own edges.
+ */
+export function captureReplyRange(viewport: HTMLElement, range: Range) {
+  const exact = captureAssistantTextRange(viewport, range);
+  if (exact) return exact;
+  const clip = [viewport.getBoundingClientRect()];
+  let best: ReturnType<typeof captureAssistantTextRange> = null;
+  let bestScore = -Infinity;
+  for (const source of viewport.querySelectorAll<HTMLElement>("[data-assistant-citation-source]")) {
+    const part = range.intersectsNode(source) ? partInReply(source, range) : null;
+    const captured = part && captureAssistantTextRange(viewport, part);
+    if (!captured) continue;
+    const isVisible = isSelectionRectVisible(captured.range.getBoundingClientRect(), clip);
+    const score = captured.selector.text.length * (isVisible ? 1 : -1);
+    if (score > bestScore) [best, bestScore] = [captured, score];
+  }
+  return best;
+}
+
+export function captureReplySelection(viewport: HTMLElement, selection: Selection | null) {
+  if (selection === null || selection.isCollapsed || selection.rangeCount !== 1) return null;
+  return captureReplyRange(viewport, selection.getRangeAt(0));
+}

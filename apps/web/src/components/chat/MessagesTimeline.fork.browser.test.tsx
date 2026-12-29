@@ -201,9 +201,15 @@ it("cites the mouse selection with Enter while the reply has focus", async () =>
   expect(source).toHaveFocus();
   await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
   expect(onCite).not.toHaveBeenCalled();
+  // The drag went back into a panel before the chat.
+  const word = getSelection()!.anchorNode!;
+  const panel = document.createElement("p");
+  panel.textContent = "A panel";
+  screen.container.prepend(panel);
+  getSelection()!.setBaseAndExtent(word, 8, panel.firstChild!, 3);
   await userEvent.keyboard("{Enter}");
   expect(onCite).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ text: "selected" }),
+    expect.objectContaining({ text: "Before selected" }),
     expect.objectContaining({ source }),
   );
   expect(getSelection()?.isCollapsed).toBe(true);
@@ -263,4 +269,100 @@ it("uses a rebound timeline cite shortcut and keeps the selection when the compo
   );
   expect(getSelection()?.toString()).toBe("select");
   await expect.element(cite).toBeVisible();
+});
+
+function message(id: string, role: "assistant" | "user", text: string) {
+  return {
+    kind: "message",
+    id: `${id}-row`,
+    createdAt: CREATED_AT,
+    message: {
+      id: MessageId.make(id),
+      role,
+      text,
+      runId: null,
+      createdAt: CREATED_AT,
+      updatedAt: CREATED_AT,
+      streaming: false,
+    },
+  } satisfies TimelineProps["timelineEntries"][number];
+}
+
+it("offers to cite the reply part of a selection that leaves the reply", async () => {
+  const onCite = vi.fn(() => true);
+  await using screen = await render(
+    <Timeline
+      timelineEntries={[
+        message("question", "user", "My question"),
+        message("short", "assistant", "Short reply."),
+        message("follow-up", "user", "Go on"),
+        message("long", "assistant", "A much longer second reply."),
+      ]}
+      onCiteAssistantText={onCite}
+    />,
+    { container: paneContainer() },
+  );
+  const beside = document.createElement("p");
+  beside.textContent = "A panel beside the chat";
+  screen.container.append(beside);
+  const textOf = async (text: string) => {
+    const element = screen.getByText(text, { exact: true });
+    await expect.element(element).toBeVisible();
+    return element.element().firstChild!;
+  };
+  const question = await textOf("My question");
+  const short = await textOf("Short reply.");
+  const long = await textOf("A much longer second reply.");
+  const cite = page.getByRole("button", { name: "Cite selection in composer" });
+  // A key press before the selection: the toolbar ignores a selection that nobody made.
+  for (const [from, offset, to, end, text] of [
+    [long, 7, beside.firstChild!, 7, "longer second reply."],
+    [question, 3, short, 5, "Short"],
+    [short, 6, long, 27, "A much longer second reply."],
+  ] as const) {
+    await userEvent.keyboard("{Shift}");
+    getSelection()!.setBaseAndExtent(from, offset, to, end);
+    await expect.element(cite).toBeVisible();
+    await cite.click();
+    expect(onCite).toHaveBeenLastCalledWith(expect.objectContaining({ text }), expect.anything());
+    await expect.element(cite).not.toBeInTheDocument();
+  }
+  await userEvent.keyboard("{Shift}");
+  getSelection()!.setBaseAndExtent(long, 0, long, 8);
+  await expect.element(cite).toBeVisible();
+  getSelection()!.setBaseAndExtent(question, 0, question, 4);
+  await expect.element(cite).not.toBeInTheDocument();
+});
+
+it("keeps the cite prompt at its text while the chat scrolls", async () => {
+  const container = paneContainer();
+  container.style.height = "400px";
+  const lines = Array.from({ length: 60 }, (_, index) => `Line ${index}`).join("\n\n");
+  await using screen = await render(
+    <Timeline
+      timelineEntries={[message("reply", "assistant", lines)]}
+      onCiteAssistantText={() => false}
+    />,
+    { container },
+  );
+  const line = screen.getByText("Line 55", { exact: true });
+  await expect.element(line).toBeVisible();
+  const scroller = screen.container.querySelector(".messages-timeline-scroll")!;
+  await line.dblClick({ position: { x: 8, y: 8 } });
+  const cite = page.getByRole("button", { name: "Cite selection in composer" });
+  await expect.element(cite).toBeVisible();
+  const button = cite.element();
+  const distance = () =>
+    button.getBoundingClientRect().top - line.element().getBoundingClientRect().top;
+  const before = distance();
+  for (let step = 0; step < 4; step += 1) {
+    const top = line.element().getBoundingClientRect().top;
+    scroller.scrollTop -= 15;
+    await vi.waitFor(() => {
+      expect(line.element().getBoundingClientRect().top).toBeGreaterThan(top);
+      expect(distance()).toBeCloseTo(before, 0);
+    });
+  }
+  // The same element: it did not close and open again.
+  expect(button.isConnected).toBe(true);
 });
