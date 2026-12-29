@@ -61,7 +61,7 @@ const pairs = Effect.fn("test.pairs")(function* () {
 describe("ForkSavedConnections", () => {
   it.effect("refuses a pairing before the first read of the list is done", () =>
     Effect.gen(function* () {
-      vi.stubGlobal("window", { desktopBridge: {} });
+      vi.stubGlobal("window", { desktopBridge: {}, addEventListener: () => {} });
       vi.stubGlobal("navigator", { platform: "MacIntel" });
       vi.resetModules();
       yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllGlobals()));

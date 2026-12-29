@@ -35,6 +35,15 @@ export type SavedConnectionsState =
 /** The desktop app keeps the list in a file that can fail to open. A browser starts a new one. */
 const isDesktop = () => typeof window !== "undefined" && window.desktopBridge !== undefined;
 
+let isTouched = false;
+/** Whether anybody used this page since it opened. It counts from the first script of the page. */
+export const isPageTouched = () => isTouched;
+if (isDesktop()) {
+  for (const type of ["pointerdown", "keydown", "input", "paste", "drop"]) {
+    window.addEventListener(type, () => (isTouched = true), { capture: true, once: true });
+  }
+}
+
 export const savedConnectionsAtom = Atom.make<SavedConnectionsState>(
   isDesktop() ? "loading" : "ready",
 ).pipe(Atom.keepAlive, Atom.withLabel("fork-saved-connections"));
