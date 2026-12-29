@@ -16,8 +16,8 @@ import {
 import {
   belowCursor,
   followRound,
-  makeNextInRound,
   moveInRound,
+  movePick,
   NEW_ROUND,
   type UpNextRound,
 } from "@t3tools/client-runtime/fork/upNextRound";
@@ -157,22 +157,22 @@ export function goOn(reason: FromHere | Extract<UpNextReason, { kind: "sent" }>)
 export const leaveUpNext = (keys: ReadonlyArray<string>) => setState({ leaving: new Set(keys) });
 
 export function makeThreadNext(key: string): boolean {
-  const { snapshot, round, queued } = getState();
+  const { snapshot, queued } = getState();
   if (!snapshot?.canQueue(key)) return false;
-  setState({ round: makeNextInRound(round, key), queued: new Set([key, ...queued]), stop: null });
+  setState({ queued: new Set([key, ...queued]), stop: null });
   return true;
 }
 
 /** Puts a thread where another one is, until the round ends. */
 export function moveInUpNext(key: string, over: string): void {
-  const { snapshot } = getState();
-  const round = moveInRound(getState().round, key, over);
+  const { snapshot, ...state } = getState();
   if (snapshot === null) return;
+  const round = moveInRound(state.round, key, over);
   const moved = belowCursor(round, snapshot.entries);
-  // What the user dragged above a pick comes before it, so it is a pick too.
-  const picked = moved.slice(0, moved.findLastIndex((entry) => entry.queued) + 1);
-  const queued = new Set(
-    picked.flatMap((entry) => (entry.queued || !entry.elsewhere ? entry.key : [])),
+  const queued = movePick(
+    state.queued,
+    moved.map((entry) => entry.key),
+    key,
   );
   const entries = moved.map((entry) => ({ ...entry, queued: queued.has(entry.key) }));
   setState({ round, queued, snapshot: { ...snapshot, entries } });
@@ -189,14 +189,14 @@ function openUpNextEntry(key: string): void {
 export function publishUpNext(snapshot: UpNextSnapshot): void {
   const state = getState();
   if (snapshot.routeKey !== state.snapshot?.routeKey) visit += 1;
+  const queued = new Set([...state.queued].filter(snapshot.canQueue));
   const round = followRound(state.round, {
     ...snapshot,
     openKey: snapshot.open?.key ?? null,
-    queued: state.queued,
+    picks: queued,
     isListed: (key) => snapshot.isListed(key) && !state.leaving.has(key),
   });
   const leaving = new Set(round.order.filter((key) => state.leaving.has(key)));
-  const queued = new Set([...state.queued].filter(snapshot.canQueue));
   setState({
     round,
     leaving: leaving.size === state.leaving.size ? state.leaving : leaving,
@@ -206,6 +206,8 @@ export function publishUpNext(snapshot: UpNextSnapshot): void {
 }
 
 const MODIFIER_KEYS = new Set(["Meta", "Control", "Shift", "Alt"]);
+/** They only move the focus, for example to a notification. */
+const FOCUS_KEYS = new Set(["Tab", "F6"]);
 const beforeInput = new Set<() => void>();
 /** Runs `run` before a key or a click counts: a swipe shows a tab a moment before it is open. */
 export function beforeUpNextInput(run: () => void): () => void {
@@ -219,7 +221,8 @@ export function observeUpNextInput(event: KeyboardEvent | PointerEvent): void {
   if (event.type === "keyup") return;
   for (const run of beforeInput) run();
   const passes =
-    event instanceof KeyboardEvent && (MODIFIER_KEYS.has(event.key) || isNextKey(event));
+    event instanceof KeyboardEvent &&
+    (MODIFIER_KEYS.has(event.key) || FOCUS_KEYS.has(event.key) || isNextKey(event));
   // Picking the next thread is not work on the draft, so the next key must still not send it.
   if (
     !passes &&

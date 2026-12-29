@@ -9,20 +9,13 @@ import {
   buildUpNext,
   isOpenThreadKnown,
   isUpNextNews,
-  nextOf,
   upNextEvent,
   upNextMove,
   type UpNextReason,
   type UpNextInput,
   type UpNextThread,
 } from "./upNext.ts";
-import {
-  belowCursor,
-  followRound,
-  makeNextInRound,
-  moveInRound,
-  NEW_ROUND,
-} from "./upNextRound.ts";
+import { belowCursor, followRound, moveInRound, movePick, NEW_ROUND } from "./upNextRound.ts";
 
 const environmentId = EnvironmentId.make("mac");
 const NOW = "2026-12-27T12:00:00.000Z";
@@ -259,7 +252,7 @@ describe("buildUpNext", () => {
       leaveOut: [{ field: "title", operator: "is", values: ["picked"] }],
     };
     const queued = new Set(["picked", "asleep", "settled", "archived"].map(key));
-    expect(ids(list(threads, { rules, queued }))).toEqual(["picked", "ask"]);
+    expect(ids(list(threads, { rules, queued }))).toEqual(["ask", "picked"]);
     expect(ids(list(threads, { rules }))).toEqual(["ask"]);
   });
 });
@@ -449,46 +442,32 @@ describe("followRound", () => {
     expect(moveInRound(start, "a", "gone")).toBe(start);
   });
 
-  it("keeps the picks of the user first, in their order, when another thread starts to wait", () => {
-    const [ask, picked, older, other, late] = [
-      approval("a", 1),
-      done("picked", 2),
-      done("older", 3),
-      done("other", 4),
-      approval("late", 5),
-    ] as const;
-    const queued = new Set([key("picked"), key("older")]);
-    const next = (from: typeof NEW_ROUND, open: string, threads: ReadonlyArray<UpNextThread>) => {
-      const entries = list([...threads], { queued });
-      const waiting = entries.map((entry) => entry.key);
-      const round = followRound(from, {
-        waiting,
-        queued,
-        openKey: key(open),
-        isListed: () => true,
-        rules: "",
-      });
-      const below = belowCursor(round, entries).filter((entry) => entry.key !== key(open));
-      return { round, order: round.order, next: nextOf(below)?.key };
-    };
-    const before = next(NEW_ROUND, "a", [ask, other]);
-    const round = makeNextInRound(makeNextInRound(before.round, key("older")), key("picked"));
-    const threads = [ask, picked, older, other, late];
-    const after = next(round, "a", threads);
-    expect(after.order).toEqual(["a", "picked", "older", "late", "other"].map(key));
-    expect(after.next).toEqual(key("picked"));
-    // Opening another thread by hand does not undo the pick.
-    expect(next(after.round, "other", threads).next).toEqual(key("picked"));
-    // Other rules make a new round.
-    expect(next(NEW_ROUND, "a", threads).next).toEqual(key("picked"));
+  it("keeps the picks right below the open thread, in their order, whatever else changes", () => {
+    const picks = new Set(["e", "b"]);
+    const follow = (from: typeof NEW_ROUND, waiting: string[], openKey: string | null) =>
+      followRound(from, { ...now(waiting, openKey), picks });
+    const all = ["a", "b", "c", "d", "e"];
+    const inC = follow({ order: all, cursor: "a", rules: "" }, all, "c");
+    expect(inC).toMatchObject({ order: ["a", "c", "e", "b", "d"], cursor: "c" });
+    // Going back up, a new request and other rules leave them first.
+    const inA = follow(inC, all, "a");
+    expect(inA.order).toEqual(["a", "e", "b", "c", "d"]);
+    expect(follow(inA, ["a", "late", "b", "c", "d", "e"], "a").order.join()).toBe("a,e,b,late,c,d");
+    expect(follow(NEW_ROUND, all, null).order).toEqual(["e", "b", "a", "c", "d"]);
+    // The last open thread can be picked again after it left the window.
+    expect(follow({ order: ["a", "b"], cursor: "b", rules: "" }, ["a", "b"], null)).toMatchObject({
+      order: ["a", "b"],
+      cursor: "a",
+    });
   });
 
-  it("puts notifications directly below the cursor without duplicates or moving the cursor", () => {
-    const picked = makeNextInRound(inB, "a");
-    expect(picked).toMatchObject({ order: ["b", "a", "c"], cursor: "b" });
-    expect(makeNextInRound(picked, "a")).toEqual(picked);
-    expect(makeNextInRound(picked, "d").order).toEqual(["b", "d", "a", "c"]);
-    expect(makeNextInRound(start, "c").order).toEqual(["c", "a", "b"]);
-    expect(makeNextInRound(inB, "b")).toMatchObject({ order: ["b", "a", "c"], cursor: null });
+  it.each([
+    ["an unrelated move", ["p", "q", "d", "c"], "d", ["p", "q"]],
+    ["a thread above a pick", ["p", "c", "q", "d"], "c", ["p", "c", "q"]],
+    ["a pick above another", ["q", "p", "c", "d"], "q", ["q", "p"]],
+    ["the last pick at its place", ["p", "q", "c", "d"], "q", ["p", "q"]],
+    ["a pick below the others", ["p", "c", "q", "d"], "q", ["p"]],
+  ])("updates the picks after %s", (_, below, moved, picks) => {
+    expect([...movePick(new Set(["p", "q"]), below, moved)]).toEqual(picks);
   });
 });

@@ -175,7 +175,6 @@ export function buildUpNext<T extends UpNextThread>(
   input: UpNextInput<T>,
 ): ReadonlyArray<UpNextEntry<T>> {
   const { context } = input;
-  const picks = [...(input.queued ?? [])];
   const rows = (input.rules.rows ?? DEFAULT_UP_NEXT_ROWS).flatMap((row) => {
     const rules = row.on ? usableRules(row.rules) : null;
     return rules === null ? [] : [{ row, rules }];
@@ -213,8 +212,6 @@ export function buildUpNext<T extends UpNextThread>(
   }
   ruled.sort(
     (a, b) =>
-      Number(b.entry.queued) - Number(a.entry.queued) ||
-      (a.entry.queued ? picks.indexOf(a.entry.key) - picks.indexOf(b.entry.key) : 0) ||
       Number(a.entry.elsewhere) - Number(b.entry.elsewhere) ||
       a.index - b.index ||
       a.entry.since - b.entry.since ||

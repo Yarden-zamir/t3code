@@ -1,6 +1,7 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { T } from "gt-react";
+import { useEffect } from "react";
 
 import { getClientSettings } from "./hooks/useSettings";
 import { threadNotificationTag } from "./threadNotifications";
@@ -11,41 +12,70 @@ import {
   inAppNotificationTimeout,
 } from "./forkInAppNotifications.logic";
 
-type ThreadToast = { readonly threadKey: string; readonly data: ThreadToastData | undefined };
-const openToasts = new Map<string, Map<string, ThreadToast>>();
+interface ThreadToast {
+  readonly tag: string;
+  readonly threadKey: string;
+  readonly data: ThreadToastData | undefined;
+  id: string;
+  /** Whether it shows "Make this next". */
+  offersNext: boolean;
+}
+const openToasts = new Set<ThreadToast>();
 
-const canQueue = (threadKey: string, snapshot = readUpNext()) =>
-  snapshot?.canQueue(threadKey) ?? false;
+const canQueue = (threadKey: string) => readUpNext()?.canQueue(threadKey) ?? false;
 
 // Spread, because the props type of the toast knows no data attributes. See `observeUpNextInput`.
 const PICK_ATTRIBUTE = { "data-up-next-pick": "" };
 
-function toastData(toastId: () => string, { threadKey, data }: ThreadToast): ThreadToastData {
-  if (!canQueue(threadKey)) return data ?? {};
+function toastData(toast: ThreadToast): ThreadToastData {
+  const { data, threadKey } = toast;
+  const leadingIcon = (
+    <>
+      {data?.leadingIcon}
+      <ThreadToastLink toast={toast} />
+    </>
+  );
+  if (!toast.offersNext) return { ...data, leadingIcon };
   return {
     ...data,
+    leadingIcon,
     actionLayout: "stacked-end",
     secondaryActionProps: {
       ...PICK_ATTRIBUTE,
       children: <T>Make this next</T>,
       onClick: () => {
-        if (makeThreadNext(threadKey)) toastManager.close(toastId());
+        if (makeThreadNext(threadKey)) toastManager.close(toast.id);
       },
     },
   };
 }
 
-// A notification can arrive before its sidebar row, or outlive it. One listener for all of them:
-// a provider that unmounts drops its toasts without `onRemove`.
-useUpNextStore.subscribe(({ snapshot }, previous) => {
-  for (const toasts of openToasts.values()) {
-    for (const [id, toast] of toasts) {
-      if (canQueue(toast.threadKey, snapshot) === canQueue(toast.threadKey, previous.snapshot))
-        continue;
-      toastManager.update(id, { data: toastData(() => id, toast) });
-    }
-  }
-});
+/** The toast can arrive before the sidebar row of its thread, or outlive it. */
+function followThread(toast: ThreadToast): () => void {
+  const sync = () => {
+    const offersNext = canQueue(toast.threadKey);
+    if (offersNext === toast.offersNext) return;
+    toast.offersNext = offersNext;
+    toastManager.update(toast.id, { data: toastData(toast) });
+  };
+  openToasts.add(toast);
+  const unsubscribe = useUpNextStore.subscribe(sync);
+  sync();
+  return () => {
+    unsubscribe();
+    openToasts.delete(toast);
+  };
+}
+
+/**
+ * Lives in the toast, so its record and its listener end with it, also when the provider drops its
+ * toasts without `onRemove`.
+ */
+function ThreadToastLink({ toast }: { readonly toast: ThreadToast }) {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the toast manager, which lives outside React, in step with the Up next store
+  useEffect(() => followThread(toast), [toast]);
+  return null;
+}
 
 /**
  * Fork: adds an in-app thread notification with the in-app notification settings, or shows
@@ -58,22 +88,17 @@ export function addThreadToast(
 ): string | null {
   const timeout = inAppNotificationTimeout(kind, getClientSettings());
   if (timeout === null) return null;
-  const key = threadNotificationTag(thread.environmentId, thread.threadId);
-  const toasts = openToasts.get(key) ?? new Map<string, ThreadToast>();
-  const toast = { threadKey: scopedThreadKey(thread), data: options.data };
-  const toastId: string = toastManager.add({
-    ...options,
-    data: toastData(() => toastId, toast),
-    timeout,
-    onRemove: () => {
-      options.onRemove?.();
-      toasts.delete(toastId);
-      if (toasts.size === 0 && openToasts.get(key) === toasts) openToasts.delete(key);
-    },
-  });
-  toasts.set(toastId, toast);
-  openToasts.set(key, toasts);
-  return toastId;
+  const threadKey = scopedThreadKey(thread);
+  const toast: ThreadToast = {
+    tag: threadNotificationTag(thread.environmentId, thread.threadId),
+    threadKey,
+    data: options.data,
+    id: "",
+    offersNext: canQueue(threadKey),
+  };
+  toast.id = toastManager.add({ ...options, data: toastData(toast), timeout });
+  openToasts.add(toast);
+  return toast.id;
 }
 
 /**
@@ -82,9 +107,11 @@ export function addThreadToast(
  */
 export function closeThreadToasts(environmentId: EnvironmentId, threadId: ThreadId): boolean {
   if (!getClientSettings().inAppNotificationClosesOnOpen) return false;
-  const key = threadNotificationTag(environmentId, threadId);
-  const toasts = openToasts.get(key);
-  openToasts.delete(key);
-  for (const toastId of toasts?.keys() ?? []) toastManager.close(toastId);
+  const tag = threadNotificationTag(environmentId, threadId);
+  for (const toast of openToasts) {
+    if (toast.tag !== tag) continue;
+    openToasts.delete(toast);
+    toastManager.close(toast.id);
+  }
   return true;
 }
