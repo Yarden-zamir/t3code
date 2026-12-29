@@ -17,6 +17,12 @@ Press the key for **Send and go to the next thread** (`mod+Enter`, or the one yo
 
 Click any thread to go on from there. Drag threads to put them in another order. The order lasts until you reload.
 
+## Pick the next thread from a notification
+
+Choose **Make this next** on an in-app notification to finish what you’re doing first. The notification closes and the thread appears below the composer as your next stop. If it’s already in Up next, it moves there without adding a second copy. **Open thread** takes you there right away.
+
+Your pick takes priority over the automatic rules and the current tab. **One tab at a time** still asks before switching tabs. The choice lasts in this window until you open the thread or reload.
+
 ## Tabs
 
 With sidebar tabs on, the names of your tabs are at the top, each with the number of threads that want you. Swipe sideways with two fingers, or click a name. One swipe moves one tab. Keep pushing to go further.

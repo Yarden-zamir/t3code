@@ -152,6 +152,7 @@ function ActiveUpNextController() {
   );
   const live = useAtomValue(upNextLiveRequestsAtom(routeRef === null ? null : routeKey));
   const drafts = useUnsentDraftKeysStore((state) => state.keys);
+  const queued = useUpNextStore((state) => state.queued);
   const tabIdOf = (thread: UpNextThread) =>
     tabs === null
       ? DEFAULT_SIDEBAR_TAB_ID
@@ -161,6 +162,7 @@ function ActiveUpNextController() {
       threads,
       helpers,
       drafts,
+      queued,
       rules,
       context,
       tabs: tabsMode,
@@ -227,6 +229,16 @@ function ActiveUpNextController() {
       }),
     threads,
     isListed: (key: string) => inPlay.has(key),
+    canQueue: (key: string) => {
+      const thread = threads.get(key);
+      return (
+        key !== openKey &&
+        inPlay.has(key) &&
+        thread != null &&
+        thread.archivedAt === null &&
+        isOnline(thread)
+      );
+    },
     rules: JSON.stringify(rules),
     tabNames: tabs?.names ?? NO_NAMES,
     workingCount: listed.filter(
@@ -258,7 +270,13 @@ function ActiveUpNextController() {
     window.addEventListener("keydown", takeNextKey, options);
     return () => {
       abort.abort();
-      useUpNextStore.setState({ snapshot: null, round: NEW_ROUND, stop: null, passingDraft: null });
+      useUpNextStore.setState({
+        snapshot: null,
+        round: NEW_ROUND,
+        queued: new Set(),
+        stop: null,
+        passingDraft: null,
+      });
     };
   }, []);
   return null;

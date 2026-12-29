@@ -342,7 +342,7 @@ function Page(
   // Opening a tab makes its first thread the next one, so the mark slides in with the page. With
   // all tabs in one list there is only one next thread, whatever tab is open.
   const nextKey =
-    snapshot.tabs === "all"
+    snapshot.tabs === "all" || next?.queued
       ? next?.key
       : snapshot.entries.find((entry) => here.has(entry.key))?.key;
   const nextTab = next === null ? undefined : snapshot.tabNames.get(next.tabId);

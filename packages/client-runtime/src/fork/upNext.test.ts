@@ -15,7 +15,7 @@ import {
   type UpNextInput,
   type UpNextThread,
 } from "./upNext.ts";
-import { belowCursor, followRound, moveInRound, NEW_ROUND } from "./upNextRound.ts";
+import { belowCursor, followRound, moveInRound, movePick, NEW_ROUND } from "./upNextRound.ts";
 
 const environmentId = EnvironmentId.make("mac");
 const NOW = "2026-12-27T12:00:00.000Z";
@@ -236,6 +236,25 @@ describe("buildUpNext", () => {
     };
     expect(ids(list([thread], { rules: { rows: [future], leaveOut: [] } }))).toEqual([]);
   });
+
+  it("accepts a notification outside the rules once, without reviving parked threads", () => {
+    const target = seen(done("picked", 2));
+    const threads = [
+      approval("ask", 5),
+      target,
+      { ...target, environmentId: EnvironmentId.make("other") },
+      done("settled", 5, { settledOverride: "settled" }),
+      done("asleep", 5, { snoozedAt: at(1), snoozedUntil: "2026-12-27T13:00:00.000Z" }),
+      done("archived", 5, { archivedAt: at(3) }),
+    ];
+    const rules: UpNextRules = {
+      rows: null,
+      leaveOut: [{ field: "title", operator: "is", values: ["picked"] }],
+    };
+    const queued = new Set(["picked", "asleep", "settled", "archived"].map(key));
+    expect(ids(list(threads, { rules, queued }))).toEqual(["ask", "picked"]);
+    expect(ids(list(threads, { rules }))).toEqual(["ask"]);
+  });
 });
 
 describe("upNextMove", () => {
@@ -336,6 +355,16 @@ describe("upNextMove", () => {
     expect(upNextMove(press(), { ...state, open: asking }).kind).toBe("stay");
     expect(upNextMove(press(true), { ...state, open: asking }).kind).toBe("newThread");
   });
+
+  it("picks a notification in another tab first but keeps the requested confirmation", () => {
+    const entries = list([a.thread, elsewhere.thread], {
+      queued: new Set([key("far")]),
+      inOpenTab: (thread) => thread.id !== "far",
+    });
+    expect(move(press(), quiet, entries)).toEqual(key("far"));
+    expect(move(press(), quiet, entries, { tabs: "one" })).toEqual("tab");
+    expect(move(press(true), quiet, entries, { tabs: "one" })).toEqual(key("far"));
+  });
 });
 
 it.each([
@@ -411,5 +440,35 @@ describe("followRound", () => {
     expect(moveInRound(start, "c", "a").order).toEqual(["c", "a", "b"]);
     expect(moveInRound(start, "a", "c").order).toEqual(["b", "c", "a"]);
     expect(moveInRound(start, "a", "gone")).toBe(start);
+  });
+
+  it("keeps the picks right below the open thread, in their order, whatever else changes", () => {
+    const picks = new Set(["e", "b"]);
+    const follow = (from: typeof NEW_ROUND, waiting: string[], openKey: string | null) =>
+      followRound(from, { ...now(waiting, openKey), picks });
+    const all = ["a", "b", "c", "d", "e"];
+    const inC = follow({ order: all, cursor: "a", rules: "" }, all, "c");
+    expect(inC).toMatchObject({ order: ["a", "c", "e", "b", "d"], cursor: "c" });
+    // Going back up, a new request and other rules leave them first.
+    const inA = follow(inC, all, "a");
+    expect(inA.order).toEqual(["a", "e", "b", "c", "d"]);
+    expect(follow(inA, ["a", "late", "b", "c", "d", "e"], "a").order.join()).toBe("a,e,b,late,c,d");
+    expect(follow(NEW_ROUND, all, null).order).toEqual(["e", "b", "a", "c", "d"]);
+    // The last open thread can be picked again after it left the window.
+    expect(follow({ order: ["a", "b"], cursor: "b", rules: "" }, ["a", "b"], null)).toMatchObject({
+      order: ["a", "b"],
+      cursor: "a",
+    });
+  });
+
+  it.each([
+    ["an unrelated move", ["p", "q", "d", "c"], "d", ["p", "q"]],
+    ["a card that no longer waits", ["p", "q", "c"], "d", ["p", "q"]],
+    ["a thread above a pick", ["p", "c", "q", "d"], "c", ["p", "c", "q"]],
+    ["a pick above another", ["q", "p", "c", "d"], "q", ["q", "p"]],
+    ["the last pick at its place", ["p", "q", "c", "d"], "q", ["p", "q"]],
+    ["a pick below the others", ["p", "c", "q", "d"], "q", ["p"]],
+  ])("updates the picks after %s", (_, below, moved, picks) => {
+    expect([...movePick(new Set(["p", "q"]), below, moved)]).toEqual(picks);
   });
 });

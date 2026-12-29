@@ -91,7 +91,7 @@ The fork uses the same data folder as upstream, `~/.t3`, and gets its updates fr
 - **[Auto-settle waits for background commands](docs/fork/features.md#auto-settle-waits-for-background-commands):** auto-settle skips a thread while its agent runs a background command (off by default).
 - **[Middle-click to settle](docs/fork/features.md#middle-click-to-settle):** on web and desktop, a middle click settles a sidebar thread without opening it.
 - **[Sidebar tabs](docs/fork/features.md#sidebar-tabs):** tabs above the sidebar list that hold threads, filled by drag or by rules. Mobile shows and edits them too.
-- **[Up next](docs/fork/features.md#up-next):** one list of the threads that want you, from every machine, and one key that goes through it.
+- **[Up next](docs/fork/features.md#up-next):** one key takes you through threads from every machine. Pick the next thread from a notification.
 - **[Waiting shelf](docs/fork/features.md#waiting-shelf):** threads that wait on other threads or background work get their own shelf under Working.
 - **[Message pins](docs/fork/features.md#message-pins):** pin messages, and list the pins in thread details, in the sidebar and in the mobile Settings.
 - **[Pinned skills](docs/fork/features.md#pinned-skills):** a skill as a composer button with its own key, and skills in thread menus that send without opening the thread.
@@ -129,7 +129,7 @@ The fork uses the same data folder as upstream, `~/.t3`, and gets its updates fr
 **Web app and look**
 
 - **[Installed web app](docs/fork/features.md#installed-web-app):** each server web app installs as an app, with an offline page and an app badge.
-- **[In-app notification options](docs/fork/features.md#in-app-notification-options):** how long in-app notifications show, which ones show, and when they close.
+- **[In-app notification options](docs/fork/features.md#in-app-notification-options):** choose which notifications appear and how long they stay. Open a thread now or make it next.
 - **[Web Push](docs/fork/features.md#web-push):** a phone gets thread notifications from the installed web app while the app is closed.
 - **[Native push](docs/fork/features.md#native-push):** the fork Android APK gets encrypted thread notifications from each server through FCM, without T3 Connect.
 - **[Thread card layouts](docs/fork/features.md#thread-card-layouts):** build the thread card from its elements, for desktop, mobile and the browser extension.

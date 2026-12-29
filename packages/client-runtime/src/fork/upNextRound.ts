@@ -25,12 +25,19 @@ export function followRound(
     /** False once a thread is settled, snoozed, archived or gone: it leaves its place. */
     readonly isListed: (key: string) => boolean;
     readonly rules: string;
+    /** What the user put first, in that order. It always stands right below the cursor. */
+    readonly picks?: ReadonlySet<string>;
   },
 ): UpNextRound {
-  const { waiting, openKey, rules } = now;
-  const isWaiting = new Set(waiting);
+  const { openKey, rules } = now;
+  const isWaiting = new Set(now.waiting);
+  const picks = [...(now.picks ?? [])].filter((key) => isWaiting.has(key));
+  const isPick = new Set(picks);
+  const waiting = now.waiting.filter((key) => !isPick.has(key));
   const before = round.rules === rules ? round.order : [];
-  const placed = before.filter((key) => isWaiting.has(key) || now.isListed(key));
+  const placed = before.filter(
+    (key) => !isPick.has(key) && (isWaiting.has(key) || now.isListed(key)),
+  );
   let order = placed.length === 0 ? [...waiting] : placed;
   // A new thread goes below the one that the rules put before it.
   const isPlaced = new Set(order);
@@ -38,16 +45,20 @@ export function followRound(
     if (isPlaced.has(key)) return;
     order.splice(index === 0 ? 0 : order.indexOf(waiting[index - 1]!) + 1, 0, key);
   });
+  const withPicks = (cursor: string | null): UpNextRound => {
+    const at = cursor === null ? 0 : order.indexOf(cursor) + 1;
+    return { order: [...order.slice(0, at), ...picks, ...order.slice(at)], cursor, rules };
+  };
   if (openKey !== null && order.includes(openKey)) {
     // Going back up starts a new round, without the threads that no longer wait. A thread that
     // joins while it is open went nowhere.
     if (before.includes(openKey) && order.indexOf(openKey) < order.indexOf(round.cursor ?? ""))
       order = order.filter((key) => key === openKey || isWaiting.has(key));
-    return { order, cursor: openKey, rules };
+    return withPicks(openKey);
   }
   // A thread that was settled leaves the cursor above its place, so the next one stays below it.
   const above = before.slice(0, before.indexOf(round.cursor ?? "") + 1);
-  return { order, cursor: above.findLast((key) => order.includes(key)) ?? null, rules };
+  return withPicks(above.findLast((key) => order.includes(key)) ?? null);
 }
 
 /** What waits, from below the cursor to the end, then from the top. */
@@ -67,4 +78,23 @@ export function moveInRound(round: UpNextRound, key: string, over: string): UpNe
   const order = round.order.filter((item) => item !== key);
   order.splice(to, 0, key);
   return { ...round, order };
+}
+
+/**
+ * The picks after the user moved `key` by hand. `below` is what waits, from below the cursor. Above
+ * a pick it becomes one, and out of the picks it stops being one. No other pick changes.
+ */
+export function movePick(
+  picks: ReadonlySet<string>,
+  below: ReadonlyArray<string>,
+  key: string,
+): ReadonlySet<string> {
+  const at = below.indexOf(key);
+  // A card that no longer waits only keeps its place in the sidebar.
+  if (at === -1) return picks;
+  const others = [...picks].filter((pick) => pick !== key);
+  const after = others.findIndex((pick) => below.indexOf(pick) > at);
+  if (after !== -1) return new Set([...others.slice(0, after), key, ...others.slice(after)]);
+  const isLast = picks.has(key) && (at === 0 || others.includes(below[at - 1] ?? ""));
+  return new Set(isLast ? [...others, key] : others);
 }
