@@ -108,6 +108,7 @@ export function observeSelectionActions({
   getActionElement,
   restoreAfterScroll = false,
   immediateMultiClick = false,
+  followScroll,
   onSelection,
   onDismiss,
 }: {
@@ -119,6 +120,8 @@ export function observeSelectionActions({
    * interval. The action must then sit clear of the spot where a following click lands.
    */
   immediateMultiClick?: boolean;
+  /** Fork: moves shown actions along with their text; false hides them until the scroll ends. */
+  followScroll?: (scroller: Node) => boolean;
   /** `release` is where a single-click mouse or pen drag let go; null for every other selection. */
   onSelection: (release: SelectionPoint | null) => void;
   onDismiss: (reason: "interaction" | "cancel") => void;
@@ -134,6 +137,7 @@ export function observeSelectionActions({
   let timer: number | null = null;
   let frame: number | null = null;
   let touch = false;
+  let showsNow = false;
 
   const isActionTarget = (target: EventTarget | null) =>
     target !== null && (getActionElement?.()?.contains(target as Node) ?? false);
@@ -161,6 +165,7 @@ export function observeSelectionActions({
     restorable = true;
     release = point;
     cancelPending();
+    showsNow = delay === 0;
     timer = view.setTimeout(() => {
       timer = null;
       frame = view.requestAnimationFrame(() => {
@@ -255,6 +260,11 @@ export function observeSelectionActions({
   };
   const onScroll = (event: Event) => {
     if (!scrollMovesSelection(event.target as Node)) return;
+    // Fork: a chat that follows a working agent scrolls all the time.
+    if (followScroll && !pointerDown && !dismissed) {
+      if (showsNow && (timer !== null || frame !== null)) return;
+      if (followScroll(event.target as Node)) return;
+    }
     cancelPending();
     release = null;
     // Autoscroll during a drag must not cancel that gesture's eventual release.
@@ -286,6 +296,11 @@ export function observeSelectionActions({
     cancel,
     selectionChanged() {
       if (isActionTarget(document.activeElement)) return;
+      // Fork: a drag that selects text counts wherever it began, also on a message that is a button.
+      if (pointerDown && document.getSelection()?.isCollapsed === false) {
+        gestureActive = true;
+        dismissed = false;
+      }
       if (pointerDown || gestureActive) {
         onDismiss("cancel");
       } else if (!dismissed && timer === null && frame === null) {
