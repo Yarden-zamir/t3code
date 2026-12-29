@@ -3,7 +3,6 @@ import { msg, T, useGT, useMessages } from "gt-react";
 import { KeyRoundIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { useLateConnections } from "../connection/forkLateConnections";
 import {
   type SavedConnectionsState,
   savedConnectionsAtom,
@@ -88,7 +87,6 @@ export function LateMachineNotice({ fallback }: { readonly fallback: ReactNode }
 
 /** The fork items in the sidebar footer. */
 export function ForkSidebarItems() {
-  useLateConnections();
   const m = useMessages();
   const state = useNoticeState();
   return (

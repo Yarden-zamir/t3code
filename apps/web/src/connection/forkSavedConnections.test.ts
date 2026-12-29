@@ -27,6 +27,7 @@ const denied = failure("protection failed during check-encryption-availability a
 const open = Effect.fn("test.open_catalog")(function* (platform = "MacIntel") {
   vi.stubGlobal("navigator", { platform });
   yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllGlobals()));
+  appAtomRegistry.set(ForkSavedConnections.savedConnectionsAtom, "loading");
   const answer = yield* Deferred.make<string, ConnectionTransientError>();
   let writes = 0;
   const store = yield* makeCatalogStore({
@@ -36,7 +37,7 @@ const open = Effect.fn("test.open_catalog")(function* (platform = "MacIntel") {
   const opening = yield* Effect.forkChild(ForkSavedConnections.openCatalogWithin(store), {
     startImmediately: true,
   });
-  return { answer, writes: () => writes, opening };
+  return { answer, store, writes: () => writes, opening };
 });
 
 const expectUnknown = Effect.fn("test.expect_unknown")(function* (
@@ -88,7 +89,7 @@ describe("ForkSavedConnections", () => {
 
   it.effect("opens while the keychain waits, and has the list after a late answer", () =>
     Effect.gen(function* () {
-      const { answer, writes, opening } = yield* open();
+      const { answer, store, writes, opening } = yield* open();
       yield* TestClock.adjust("2 seconds");
       const catalog = yield* Fiber.join(opening);
       expect(state()).toBe("waiting");
@@ -99,13 +100,17 @@ describe("ForkSavedConnections", () => {
       yield* Deferred.succeed(answer, stored);
       yield* TestClock.adjust("1 second");
       expect(state()).toBe("loaded");
-      const saved = [EnvironmentId.make("saved")];
-      expect((yield* catalog.readStored).disabledEnvironmentIds).toEqual(saved);
-      // The machines are still not connected, so a pairing could add one of them again.
+      // This registry started without the list, so its writes stay refused.
+      yield* expectUnknown(catalog);
+      expect(writes()).toBe(0);
+
+      const again = yield* ForkSavedConnections.openCatalogWithin(store);
+      expect((yield* again.readStored).disabledEnvironmentIds).toEqual([
+        EnvironmentId.make("saved"),
+      ]);
+      expect(appAtomRegistry.get(ForkSavedConnections.lateEnvironmentIdsAtom)).toEqual([]);
+      // The views do not show the machines yet, so a pairing could add one of them again.
       expect(yield* pairs()).toBe(false);
-      yield* catalog.update((document) => document);
-      expect((yield* catalog.read).disabledEnvironmentIds).toEqual(saved);
-      expect(writes()).toBe(1);
     }),
   );
 
