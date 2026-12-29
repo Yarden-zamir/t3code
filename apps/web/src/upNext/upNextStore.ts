@@ -170,13 +170,15 @@ export function moveInUpNext(key: string, over: string): void {
   const { snapshot, ...state } = getState();
   if (snapshot === null) return;
   const round = moveInRound(state.round, key, over);
-  const moved = belowCursor(round, snapshot.entries, snapshot.isInOpenTab);
+  // Picks stand below the cursor, whatever tab is open.
+  const moved = belowCursor(round, snapshot.entries);
   const queued = movePick(
     state.queued,
     moved.map((entry) => entry.key),
     key,
   );
-  const entries = moved.map((entry) => ({ ...entry, queued: queued.has(entry.key) }));
+  const marked = moved.map((entry) => ({ ...entry, queued: queued.has(entry.key) }));
+  const entries = belowCursor(round, marked, snapshot.isInOpenTab);
   setState({ round, queued, snapshot: { ...snapshot, entries } });
 }
 

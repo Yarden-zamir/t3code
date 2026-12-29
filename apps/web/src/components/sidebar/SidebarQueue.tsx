@@ -348,9 +348,11 @@ function Page(
   const nextKey =
     snapshot.tabs === "all" || next?.queued
       ? next?.key
-      : fromCursor(round, (key) => here.has(key)).find(
-          (key) => here.has(key) && waiting.has(key) && key !== openKey,
-        );
+      : isOpen
+        ? snapshot.entries.find((entry) => here.has(entry.key))?.key
+        : fromCursor(round, (key) => here.has(key)).find(
+            (key) => here.has(key) && waiting.has(key) && key !== openKey,
+          );
   const nextTab = next === null ? undefined : snapshot.tabNames.get(next.tabId);
   const isNextElsewhere = next !== null && !here.has(next.key);
 
