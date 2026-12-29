@@ -259,6 +259,7 @@ describe("buildUpNext", () => {
     const threads = [
       done("woke", 9, { ...runs, ...woke }),
       done("remote", 9, { remoteWorking: true }),
+      done("pinned", 9, { ...runs, ...woke, pinnedAt: at(900) }),
       approval("asks", 2, runs),
     ];
     expect(ids(list(threads, { ignoresRead: true }))).toEqual(["asks"]);

@@ -209,7 +209,7 @@ export function buildUpNext<T extends UpNextThread>(
     const event = upNextEvent(thread, input.helpers.get(key) ?? [], context.now);
     // While an agent works it is not the turn of the user, unless it asks something.
     const isBusy =
-      isTurn &&
+      input.ignoresRead &&
       event.waitsFor === null &&
       (thread.remoteWorking === true ||
         ["working", "waiting"].includes(threadRuleRowStatus(thread)));

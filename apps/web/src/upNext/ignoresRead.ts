@@ -1,6 +1,9 @@
 /** Fork: whether read and unread mean nothing on this device, because Up next runs on decisions. */
 import { NEVER_VISITED, outlastsVisits } from "@t3tools/client-runtime/fork/upNext";
-import { forkEffectiveSnoozed } from "@t3tools/client-runtime/state/fork-terminal-threads";
+import {
+  forkEffectiveSnoozed,
+  terminalThreadStatusLabel,
+} from "@t3tools/client-runtime/state/fork-terminal-threads";
 import type { ClientSettings } from "@t3tools/contracts/settings";
 import { createContext, use } from "react";
 
@@ -13,10 +16,16 @@ export const useIgnoresRead = () => useClientSettings(select);
 export const readIgnoresRead = () => select(getClientSettings());
 
 /** Without a visit, a status label keeps a failure and never says Completed. */
-export const useVisitForLabel = (
-  thread: Parameters<typeof outlastsVisits>[0],
+export function useVisitForLabel(
+  thread: Pick<SidebarThreadSummary, "pinnedAt" | "terminal">,
   visitedAt: string | undefined,
-) => (useIgnoresRead() && outlastsVisits(thread) ? undefined : visitedAt);
+): string | undefined {
+  if (!useIgnoresRead() || !outlastsVisits(thread)) return visitedAt;
+  // A terminal program that ended well reads as Completed until a visit after it.
+  return terminalThreadStatusLabel(thread.terminal, undefined) === "Completed"
+    ? (thread.terminal?.attention?.at ?? visitedAt)
+    : undefined;
+}
 
 /** The list reads the setting once for all of its rows. */
 export const IgnoresRead = createContext(false);

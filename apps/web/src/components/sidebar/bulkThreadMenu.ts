@@ -231,8 +231,9 @@ export function useBulkThreadMenu() {
         const label = action === "archive" ? gt`Archive all…` : gt`Un-settle all…`;
         return [{ id: `${BULK}${action}`, label }];
       }
-      if (action === "wakeUnread" && !input.threads.some(canBeUnread)) return [];
-      const count = ableTo(action, input.threads).length;
+      const able = ableTo(action, input.threads);
+      if (action === "wakeUnread" && !able.some(canBeUnread)) return [];
+      const count = able.length;
       if (count === 0) return [];
       const item = { id: `${BULK}${action}`, label: label[action](count) };
       if (action !== "snooze") return [item];
