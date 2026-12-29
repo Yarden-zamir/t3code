@@ -89,8 +89,10 @@ export function movePick(
   below: ReadonlyArray<string>,
   key: string,
 ): ReadonlySet<string> {
-  const others = [...picks].filter((pick) => pick !== key);
   const at = below.indexOf(key);
+  // A card that no longer waits only keeps its place in the sidebar.
+  if (at === -1) return picks;
+  const others = [...picks].filter((pick) => pick !== key);
   const after = others.findIndex((pick) => below.indexOf(pick) > at);
   if (after !== -1) return new Set([...others.slice(0, after), key, ...others.slice(after)]);
   const isLast = picks.has(key) && (at === 0 || others.includes(below[at - 1] ?? ""));

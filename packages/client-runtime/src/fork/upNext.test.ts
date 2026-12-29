@@ -463,6 +463,7 @@ describe("followRound", () => {
 
   it.each([
     ["an unrelated move", ["p", "q", "d", "c"], "d", ["p", "q"]],
+    ["a card that no longer waits", ["p", "q", "c"], "d", ["p", "q"]],
     ["a thread above a pick", ["p", "c", "q", "d"], "c", ["p", "c", "q"]],
     ["a pick above another", ["q", "p", "c", "d"], "q", ["q", "p"]],
     ["the last pick at its place", ["p", "q", "c", "d"], "q", ["p", "q"]],
