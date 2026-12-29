@@ -133,6 +133,9 @@ function StopText({ snapshot }: { readonly snapshot: UpNextSnapshot }) {
   switch (stop.kind) {
     case "tab": {
       const tab = tabNames.get(stop.tabId) ?? "";
+      if (snapshot.entries.some((entry) => !entry.elsewhere)) {
+        return gt`Press ${{ key }} again to switch to ${{ tab }}`;
+      }
       return gt`This tab is done. ${{ key }} again for ${{ tab }}`;
     }
     case "newThread":

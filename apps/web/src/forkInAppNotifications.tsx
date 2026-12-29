@@ -1,8 +1,11 @@
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { T } from "gt-react";
 
 import { getClientSettings } from "./hooks/useSettings";
 import { threadNotificationTag } from "./threadNotifications";
-import { toastManager } from "./components/ui/toast";
+import { type ThreadToastData, toastManager } from "./components/ui/toast";
+import { makeThreadNext, readUpNext, useUpNextStore } from "./upNext/upNextStore";
 import {
   type InAppNotificationKind,
   inAppNotificationTimeout,
@@ -23,14 +26,37 @@ export function addThreadToast(
   if (timeout === null) return null;
   const key = threadNotificationTag(thread.environmentId, thread.threadId);
   const ids = openToasts.get(key) ?? new Set<string>();
+  const threadKey = scopedThreadKey(thread);
+  const data = (canQueue: boolean): ThreadToastData =>
+    canQueue
+      ? {
+          ...options.data,
+          actionLayout: "stacked-end",
+          secondaryActionProps: {
+            children: <T>Make this next</T>,
+            onClick: () => {
+              if (makeThreadNext(threadKey)) toastManager.close(toastId);
+            },
+          },
+        }
+      : (options.data ?? {});
   const toastId = toastManager.add({
     ...options,
+    data: data(readUpNext()?.canQueue(threadKey) ?? false),
     timeout,
     onRemove: () => {
+      unsubscribe();
       options.onRemove?.();
       ids.delete(toastId);
       if (ids.size === 0 && openToasts.get(key) === ids) openToasts.delete(key);
     },
+  });
+  // A notification can arrive before its sidebar row, or outlive it.
+  const unsubscribe = useUpNextStore.subscribe(({ snapshot }, previous) => {
+    const canQueue = snapshot?.canQueue(threadKey) ?? false;
+    if (canQueue !== (previous.snapshot?.canQueue(threadKey) ?? false)) {
+      toastManager.update(toastId, { data: data(canQueue) });
+    }
   });
   ids.add(toastId);
   openToasts.set(key, ids);

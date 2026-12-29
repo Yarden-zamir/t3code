@@ -16,6 +16,7 @@ import {
 import {
   belowCursor,
   followRound,
+  makeNextInRound,
   moveInRound,
   NEW_ROUND,
   type UpNextRound,
@@ -58,6 +59,7 @@ export interface UpNextSnapshot {
   readonly threads: ReadonlyMap<string, UpNextThread>;
   /** False once a thread is settled, snoozed or hidden. It then leaves the round. */
   readonly isListed: (key: string) => boolean;
+  readonly canQueue: (key: string) => boolean;
   /** The rules as text: other rules make another order. */
   readonly rules: string;
   readonly tabNames: ReadonlyMap<string, string>;
@@ -74,6 +76,8 @@ export interface UpNextSnapshot {
 interface UpNextState {
   readonly snapshot: UpNextSnapshot | null;
   readonly round: UpNextRound;
+  /** Threads picked from notifications, until opened or no longer eligible. */
+  readonly queued: ReadonlySet<string>;
   /**
    * What the next key said when it stayed. A second press counts only for the same visit, the same
    * request and the same stop, which `for` names.
@@ -91,6 +95,7 @@ interface UpNextState {
 export const useUpNextStore = create<UpNextState>(() => ({
   snapshot: null,
   round: NEW_ROUND,
+  queued: new Set(),
   stop: null,
   passingDraft: null,
   leaving: new Set(),
@@ -151,6 +156,13 @@ export function goOn(reason: FromHere | Extract<UpNextReason, { kind: "sent" }>)
 /** These threads give up their place as soon as they no longer wait, not only in the next round. */
 export const leaveUpNext = (keys: ReadonlyArray<string>) => setState({ leaving: new Set(keys) });
 
+export function makeThreadNext(key: string): boolean {
+  const { snapshot, round, queued } = getState();
+  if (!snapshot?.canQueue(key)) return false;
+  setState({ round: makeNextInRound(round, key), queued: new Set(queued).add(key), stop: null });
+  return true;
+}
+
 /** Puts a thread where another one is, until the round ends. */
 export function moveInUpNext(key: string, over: string): void {
   const { snapshot } = getState();
@@ -176,8 +188,13 @@ export function publishUpNext(snapshot: UpNextSnapshot): void {
     isListed: (key) => snapshot.isListed(key) && !state.leaving.has(key),
   });
   const leaving = new Set(round.order.filter((key) => state.leaving.has(key)));
-  if (leaving.size !== state.leaving.size) setState({ leaving });
-  setState({ round, snapshot: { ...snapshot, entries: belowCursor(round, snapshot.entries) } });
+  const queued = new Set([...state.queued].filter(snapshot.canQueue));
+  setState({
+    round,
+    leaving: leaving.size === state.leaving.size ? state.leaving : leaving,
+    queued: queued.size === state.queued.size ? state.queued : queued,
+    snapshot: { ...snapshot, entries: belowCursor(round, snapshot.entries) },
+  });
 }
 
 const MODIFIER_KEYS = new Set(["Meta", "Control", "Shift", "Alt"]);
@@ -195,7 +212,14 @@ export function observeUpNextInput(event: KeyboardEvent | PointerEvent): void {
   for (const run of beforeInput) run();
   const passes =
     event instanceof KeyboardEvent && (MODIFIER_KEYS.has(event.key) || isNextKey(event));
-  if (!passes && getState().passingDraft !== null) setState({ passingDraft: null });
+  // Interacting with a notification must not arm the next key to send an untouched draft.
+  if (
+    !passes &&
+    getState().passingDraft !== null &&
+    !(event.target instanceof Element && event.target.closest('[data-slot="toast-viewport"]'))
+  ) {
+    setState({ passingDraft: null });
+  }
   const types = event instanceof KeyboardEvent && event.key.length === 1;
   if (types && !event.metaKey && !event.ctrlKey && getState().stop !== null) {
     setState({ stop: null });

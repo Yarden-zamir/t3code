@@ -60,6 +60,14 @@ export function belowCursor<T extends UpNextThread>(
   return [...order.slice(at + 1), ...order.slice(0, at + 1)].flatMap((key) => byKey.get(key) ?? []);
 }
 
+/** A notification may be new, already waiting, or the last cursor after leaving the list. */
+export function makeNextInRound(round: UpNextRound, key: string): UpNextRound {
+  const order = round.order.filter((item) => item !== key);
+  const cursor = round.cursor === key ? null : round.cursor;
+  order.splice(cursor === null ? 0 : order.indexOf(cursor) + 1, 0, key);
+  return { ...round, order, cursor };
+}
+
 /** Puts a thread where another one is, by hand. */
 export function moveInRound(round: UpNextRound, key: string, over: string): UpNextRound {
   const to = round.order.indexOf(over);

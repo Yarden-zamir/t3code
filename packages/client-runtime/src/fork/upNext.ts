@@ -132,8 +132,9 @@ export function upNextEvent(
 export interface UpNextEntry<T extends UpNextThread = UpNextThread> {
   readonly key: string;
   readonly thread: T;
-  /** The row that lists it. */
-  readonly row: UpNextRow;
+  /** Null when the user added it from a notification and no row matches. */
+  readonly row: UpNextRow | null;
+  readonly queued: boolean;
   readonly since: number;
   readonly waitsFor: OpenRequestKind | null;
   /** The id of its event. */
@@ -151,6 +152,8 @@ export interface UpNextInput<T extends UpNextThread = UpNextThread> {
   readonly helpers: ReadonlyMap<string, ReadonlyArray<UpNextThread>>;
   /** The threads with an unsent message on this device, by key. No rule leaves them out. */
   readonly drafts: ReadonlySet<string>;
+  /** Explicit picks in this window survive the row filters until opened. */
+  readonly queued?: ReadonlySet<string>;
   readonly rules: UpNextRules;
   readonly context: ThreadRuleContext;
   readonly tabs: UpNextTabs;
@@ -188,14 +191,16 @@ export function buildUpNext<T extends UpNextThread>(
       rules.every((rule) => threadRuleMatches(rule, thread, context, tabId));
     const isLeftOut = leaveOut !== null && matches(leaveOut);
     const ruledBy = isLeftOut ? -1 : rows.findIndex(({ rules }) => matches(rules));
-    if (ruledBy === -1 && !input.drafts.has(key)) continue;
+    const queued = input.queued?.has(key) === true;
+    if (ruledBy === -1 && !input.drafts.has(key) && !queued) continue;
     const index = ruledBy === -1 ? rows.length : ruledBy;
     const event = upNextEvent(thread, input.helpers.get(key) ?? [], context.now);
     const inOpenTab = input.inOpenTab(thread);
     const entry: UpNextEntry<T> = {
       key,
       thread,
-      row: rows[index]?.row ?? DRAFT_ROW,
+      row: rows[index]?.row ?? (input.drafts.has(key) ? DRAFT_ROW : null),
+      queued,
       since: event.since,
       waitsFor: event.waitsFor,
       event: event.id,
@@ -207,6 +212,7 @@ export function buildUpNext<T extends UpNextThread>(
   }
   ruled.sort(
     (a, b) =>
+      Number(b.entry.queued) - Number(a.entry.queued) ||
       Number(a.entry.elsewhere) - Number(b.entry.elsewhere) ||
       a.index - b.index ||
       a.entry.since - b.entry.since ||
@@ -215,9 +221,9 @@ export function buildUpNext<T extends UpNextThread>(
   return ruled.map(({ entry }) => entry);
 }
 
-/** The next thread of a list that starts below the open one: the open tab comes first. */
+/** A notification picked by hand can come before the open tab. */
 export const nextOf = <T extends UpNextThread>(entries: ReadonlyArray<UpNextEntry<T>>) =>
-  entries.find((entry) => !entry.elsewhere) ?? entries[0] ?? null;
+  entries.find((entry) => entry.queued || !entry.elsewhere) ?? entries[0] ?? null;
 
 /**
  * Why the user goes on from the open thread. Every key, click and menu names its reason, and the

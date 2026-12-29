@@ -15,7 +15,13 @@ import {
   type UpNextInput,
   type UpNextThread,
 } from "./upNext.ts";
-import { belowCursor, followRound, moveInRound, NEW_ROUND } from "./upNextRound.ts";
+import {
+  belowCursor,
+  followRound,
+  makeNextInRound,
+  moveInRound,
+  NEW_ROUND,
+} from "./upNextRound.ts";
 
 const environmentId = EnvironmentId.make("mac");
 const NOW = "2026-12-27T12:00:00.000Z";
@@ -236,6 +242,25 @@ describe("buildUpNext", () => {
     };
     expect(ids(list([thread], { rules: { rows: [future], leaveOut: [] } }))).toEqual([]);
   });
+
+  it("accepts a notification outside the rules once, without reviving parked threads", () => {
+    const target = seen(done("picked", 2));
+    const threads = [
+      approval("ask", 5),
+      target,
+      { ...target, environmentId: EnvironmentId.make("other") },
+      done("settled", 5, { settledOverride: "settled" }),
+      done("asleep", 5, { snoozedAt: at(1), snoozedUntil: "2026-12-27T13:00:00.000Z" }),
+      done("archived", 5, { archivedAt: at(3) }),
+    ];
+    const rules: UpNextRules = {
+      rows: null,
+      leaveOut: [{ field: "title", operator: "is", values: ["picked"] }],
+    };
+    const queued = new Set(["picked", "asleep", "settled", "archived"].map(key));
+    expect(ids(list(threads, { rules, queued }))).toEqual(["picked", "ask"]);
+    expect(ids(list(threads, { rules }))).toEqual(["ask"]);
+  });
 });
 
 describe("upNextMove", () => {
@@ -336,6 +361,16 @@ describe("upNextMove", () => {
     expect(upNextMove(press(), { ...state, open: asking }).kind).toBe("stay");
     expect(upNextMove(press(true), { ...state, open: asking }).kind).toBe("newThread");
   });
+
+  it("picks a notification in another tab first but keeps the requested confirmation", () => {
+    const entries = list([a.thread, elsewhere.thread], {
+      queued: new Set([key("far")]),
+      inOpenTab: (thread) => thread.id !== "far",
+    });
+    expect(move(press(), quiet, entries)).toEqual(key("far"));
+    expect(move(press(), quiet, entries, { tabs: "one" })).toEqual("tab");
+    expect(move(press(true), quiet, entries, { tabs: "one" })).toEqual(key("far"));
+  });
 });
 
 it.each([
@@ -411,5 +446,14 @@ describe("followRound", () => {
     expect(moveInRound(start, "c", "a").order).toEqual(["c", "a", "b"]);
     expect(moveInRound(start, "a", "c").order).toEqual(["b", "c", "a"]);
     expect(moveInRound(start, "a", "gone")).toBe(start);
+  });
+
+  it("puts notifications directly below the cursor without duplicates or moving the cursor", () => {
+    const picked = makeNextInRound(inB, "a");
+    expect(picked).toMatchObject({ order: ["b", "a", "c"], cursor: "b" });
+    expect(makeNextInRound(picked, "a")).toEqual(picked);
+    expect(makeNextInRound(picked, "d").order).toEqual(["b", "d", "a", "c"]);
+    expect(makeNextInRound(start, "c").order).toEqual(["c", "a", "b"]);
+    expect(makeNextInRound(inB, "b")).toMatchObject({ order: ["b", "a", "c"], cursor: null });
   });
 });

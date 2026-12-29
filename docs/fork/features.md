@@ -633,6 +633,7 @@ One ordered list of the threads that want you, from every machine. The next key 
   - The list stands still. Opening a thread moves your place to it. Next is the one below it, and after the last one the first. A dashed border and the key mark it.
   - A thread that no longer waits stays dimmed in its place until you go back to the top.
   - Drag a thread to another place, onto a tab, or into the chat.
+  - **Make this next** on an in-app notification puts that thread next in this window, even if a row rule left it out. Picking the same thread again moves its existing card. Opening it, hiding it, parking it, losing its connection or reloading clears the choice.
 - **The tabs:** with sidebar tabs on, their names are above the search, each with the number of threads that want you. Each tab is a page. Swipe sideways with two fingers, click a name, or use the tab keys. One swipe moves one tab. Keep pushing to go further. A right-click on a name has the tab editor, the order, a new tab, the rules of Up next and actions for the threads of the tab that are awake.
 - **All threads at once:** right-click a group. Mark its threads unread, snooze, wake, settle, un-settle or archive them, or send a skill such as `catch-up` to all of them, whatever fits the group. A tab name has read, unread, snooze, settle and the skills for its threads that are not snoozed or settled. The number says how many threads can take the action. The others stay as they are, and so does a thread that left the group meanwhile. Settle and archive also leave threads alone that work, have work waiting or ask something. Snooze takes a thread that works, like the snooze of one thread, because its work goes on. Archive and skills ask first. For the settled group, T3 Code first loads the older threads that the list does not hold.
 - **The next key** is the key of "Send and go to the next thread" (`composer.sendAndNextThread`). With an empty composer it opens the next thread. With text or a picked answer it sends first. The line under the composer shows where it goes.
@@ -983,6 +984,7 @@ In-app notifications of threads can show for a chosen time, skip finished thread
 - **Setting:** client settings `inAppNotificationSeconds` (5 by default), `inAppNotificationCompletions` (on by default), `inAppNotificationAttentionStays` and `inAppNotificationClosesOnOpen` (both off by default). Settings > General > Notifications, below "In-app notifications".
 - **Works on:** web, desktop. The options apply to agent threads and terminal threads.
 - "Keep notifications that need you" covers input, approval, a usage limit and a failure. Finished threads keep the chosen time.
+- With [Up next](#up-next) on, **Make this next** closes the notification and keeps your current chat open. It works for thread and terminal notifications with an available sidebar row. **Open thread** still opens it immediately.
 - **Limits:** the mobile app has no in-app notifications. Revisit if it gets them.
 
 ### Web Push
