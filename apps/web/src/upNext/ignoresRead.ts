@@ -1,6 +1,8 @@
 /** Fork: whether read and unread mean nothing on this device, because Up next runs on decisions. */
 import { NEVER_VISITED, outlastsVisits } from "@t3tools/client-runtime/fork/upNext";
+import { forkEffectiveSnoozed } from "@t3tools/client-runtime/state/fork-terminal-threads";
 import type { ClientSettings } from "@t3tools/contracts/settings";
+import { createContext, use } from "react";
 
 import { getClientSettings, useClientSettings } from "../hooks/useSettings";
 import type { SidebarThreadSummary } from "../types";
@@ -8,31 +10,58 @@ import type { SidebarThreadSummary } from "../types";
 const select = (settings: ClientSettings) => settings.upNextEnabled && settings.upNextIgnoresRead;
 
 export const useIgnoresRead = () => useClientSettings(select);
-const readIgnoresRead = () => select(getClientSettings());
+export const readIgnoresRead = () => select(getClientSettings());
+
+/** Without a visit, a status label keeps a failure and never says Completed. */
+export const useVisitForLabel = (
+  thread: Parameters<typeof outlastsVisits>[0],
+  visitedAt: string | undefined,
+) => (useIgnoresRead() && outlastsVisits(thread) ? undefined : visitedAt);
+
+/** The list reads the setting once for all of its rows. */
+export const IgnoresRead = createContext(false);
 
 /** Mark read and unread are left to the threads that a look still changes. */
 export const hasReadState = (thread: Parameters<typeof outlastsVisits>[0]) =>
   !readIgnoresRead() || !outlastsVisits(thread);
 
-type Resolved = {
+interface RowStatus {
   readonly isUnread: boolean;
+  readonly isWoke: boolean;
   readonly topStatus: { readonly icon: string } | null;
-};
+}
 
 /**
- * The status of a sidebar row. Without read and unread, a failure stays one until the user decides,
- * and no row says Done, because every thread of the list is. A parked row keeps its quiet look.
+ * The status of a thread row from `resolveSidebarThreadStatus`. Without read and unread, a failure
+ * stays one until the user decides, no row steps back, and none says Done, because every finished
+ * thread is. "Woke" stays a notice that a look or its button dismisses.
  */
-export function useRowStatus<Status extends Resolved, Rest extends ReadonlyArray<unknown>>(
-  resolve: (thread: SidebarThreadSummary, visitedAt: string | undefined, ...rest: Rest) => Status,
-  isParked: boolean,
+export function withoutRead<Status extends RowStatus, Gt>(
+  ignoresRead: boolean,
+  resolve: (
+    thread: SidebarThreadSummary,
+    visitedAt: string | undefined,
+    wokeAt: string | null,
+    gt: Gt,
+  ) => Status,
   thread: SidebarThreadSummary,
   visitedAt: string | undefined,
-  ...rest: Rest
+  wokeAt: string | null,
+  gt: Gt,
 ): Status & { readonly showsUnread: boolean } {
-  const ignoresRead = useIgnoresRead() && !isParked && outlastsVisits(thread);
-  const status = resolve(thread, ignoresRead ? NEVER_VISITED : visitedAt, ...rest);
-  if (!ignoresRead) return { ...status, showsUnread: status.isUnread };
+  const seen = resolve(thread, visitedAt, wokeAt, gt);
+  const isParked =
+    thread.settledOverride === "settled" ||
+    forkEffectiveSnoozed(thread, { now: new Date().toISOString() });
+  if (!ignoresRead || isParked || !outlastsVisits(thread))
+    return { ...seen, showsUnread: seen.isUnread };
+  const status = resolve(thread, NEVER_VISITED, seen.isWoke ? wokeAt : null, gt);
   const topStatus = status.topStatus?.icon === "done" ? null : status.topStatus;
-  return { ...status, topStatus, showsUnread: false };
+  return { ...status, topStatus, isUnread: true, showsUnread: false };
 }
+
+export const useRowStatus = <Status extends RowStatus, Gt>(
+  ...args: Parameters<typeof withoutRead<Status, Gt>> extends [boolean, ...infer Rest]
+    ? Rest
+    : never
+) => withoutRead<Status, Gt>(use(IgnoresRead), ...args);

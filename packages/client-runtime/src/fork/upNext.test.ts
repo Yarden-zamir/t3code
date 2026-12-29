@@ -7,6 +7,7 @@ import { type LiveRequest, openRequests } from "./openRequests.ts";
 import { buildThreadRuleContext } from "./threadRules.ts";
 import {
   buildUpNext,
+  DEFAULT_UP_NEXT_ROWS,
   isOpenThreadKnown,
   isUpNextNews,
   upNextEvent,
@@ -250,6 +251,22 @@ describe("buildUpNext", () => {
     expect(
       ids(list(threads, { ignoresRead: true, rules: { rows: null, leaveOut: title("b") } })),
     ).toEqual(["a"]);
+  });
+
+  it("lists no thread that an agent works on, whatever row takes it, when reading does not count", () => {
+    const runs = { runtime: { status: "running" } as never };
+    const woke = { snoozedAt: at(9), snoozedUntil: at(5) };
+    const threads = [
+      done("woke", 9, { ...runs, ...woke }),
+      done("remote", 9, { remoteWorking: true }),
+      approval("asks", 2, runs),
+    ];
+    expect(ids(list(threads, { ignoresRead: true }))).toEqual(["asks"]);
+    // The row for woken threads is off, and the one for finished threads does not take them over.
+    const rows = DEFAULT_UP_NEXT_ROWS.map((row) => ({ ...row, on: row.id !== "woke" }));
+    const rules = { rows, leaveOut: [] };
+    const awake = [seen(done("a", 50, woke)), done("b", 40)];
+    expect(ids(list(awake, { ignoresRead: true, rules }))).toEqual(["b"]);
   });
 
   it("leaves threads out, and matches nothing with a rule it does not know", () => {

@@ -98,6 +98,7 @@ import { environmentThreadDetails } from "../../state/threads";
 import { type SideThreadOpenIntent, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { openSideThread, resolveThreadOpenRoute } from "../../lib/sideChatPane";
 import type { useLocalDispatchState } from "./useLocalDispatchState";
+import { hasReadState } from "../../upNext/ignoresRead";
 const RELATED_THREAD_SHELL_WAIT_MS = 1_000;
 
 function actionErrorMessage(error: unknown, m: M): string {
@@ -768,6 +769,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       const thread = readThreadShell(activeThreadRef);
       if (
         !thread ||
+        !hasReadState(thread) ||
         (thread.lastVisitedAt !== undefined &&
           !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) ||
         !canMarkLatestRunUnread(thread.latestRun) ||

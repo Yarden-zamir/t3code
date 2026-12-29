@@ -234,7 +234,8 @@ function ActiveUpNextController() {
         phase: phase ?? null,
       }),
     threads,
-    isListed: (key: string) => inPlay.has(key),
+    // Without "read" no card stays behind dimmed: a thread is in the list or in its group.
+    isListed: (key: string) => !ignoresRead && inPlay.has(key),
     canQueue: (key: string) => {
       const thread = threads.get(key);
       return (

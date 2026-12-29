@@ -25,7 +25,7 @@ import {
 } from "./threadRules.ts";
 
 export type UpNextThread = ThreadRuleThread &
-  Pick<EnvironmentThreadShell, "archivedAt" | "pendingUserInputAt" | "pinnedAt">;
+  Pick<EnvironmentThreadShell, "archivedAt" | "pendingUserInputAt" | "pinnedAt" | "remoteWorking">;
 
 const is = (field: ThreadRule["field"], ...values: string[]): ThreadRule => ({
   field,
@@ -191,13 +191,9 @@ export function buildUpNext<T extends UpNextThread>(
 ): ReadonlyArray<UpNextEntry<T>> {
   const { context } = input;
   const rows = (input.rules.rows ?? DEFAULT_UP_NEXT_ROWS).flatMap((row) => {
-    const rules = row.on ? usableRules(row.rules) : null;
+    const rules = usableRules(row.rules);
     return rules === null ? [] : [{ row, rules }];
   });
-  // What the user turned off stays out, also when every other thread is in.
-  const rowsOff = (input.rules.rows ?? []).flatMap((row) =>
-    row.on ? [] : [usableRules(row.rules) ?? []],
-  );
   const leaveOut = usableRules(input.rules.leaveOut);
   const found: { readonly index: number; readonly entry: UpNextEntry<T> }[] = [];
   for (const thread of input.threads) {
@@ -210,17 +206,24 @@ export function buildUpNext<T extends UpNextThread>(
     const ruled = isTurn ? { ...thread, lastVisitedAt: NEVER_VISITED } : thread;
     const matches = (rules: ReadonlyArray<ThreadRule>) =>
       rules.every((rule) => threadRuleMatches(rule, ruled, context, tabId));
-    const isLeftOut = leaveOut !== null && matches(leaveOut);
-    const ruledBy = isLeftOut ? -1 : rows.findIndex(({ rules }) => matches(rules));
-    const queued = input.queued?.has(key) === true;
-    const isYours =
+    const event = upNextEvent(thread, input.helpers.get(key) ?? [], context.now);
+    // While an agent works it is not the turn of the user, unless it asks something.
+    const isBusy =
       isTurn &&
-      !isLeftOut &&
-      !["working", "waiting"].includes(threadRuleRowStatus(thread)) &&
-      !rowsOff.some((rules) => rules.length > 0 && matches(rules));
+      event.waitsFor === null &&
+      (thread.remoteWorking === true ||
+        ["working", "waiting"].includes(threadRuleRowStatus(thread)));
+    const isOut = isBusy || (leaveOut !== null && matches(leaveOut));
+    // Without "read" the first row that matches decides, so one that is off keeps its threads out.
+    const matched = isOut
+      ? -1
+      : rows.findIndex(({ row, rules }) => (row.on || isTurn) && matches(rules));
+    const isOff = matched !== -1 && !rows[matched]!.row.on;
+    const ruledBy = isOff ? -1 : matched;
+    const queued = input.queued?.has(key) === true;
+    const isYours = isTurn && !isOut && !isOff;
     if (ruledBy === -1 && !input.drafts.has(key) && !queued && !isYours) continue;
     const index = ruledBy === -1 ? rows.length : ruledBy;
-    const event = upNextEvent(thread, input.helpers.get(key) ?? [], context.now);
     const inOpenTab = input.inOpenTab(thread);
     const entry: UpNextEntry<T> = {
       key,

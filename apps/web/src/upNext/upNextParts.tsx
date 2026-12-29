@@ -2,7 +2,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
 import type { OpenRequestKind } from "@t3tools/client-runtime/fork/openRequests";
-import type { UpNextEntry } from "@t3tools/client-runtime/fork/upNext";
+import {
+  NEVER_VISITED,
+  outlastsVisits,
+  type UpNextEntry,
+} from "@t3tools/client-runtime/fork/upNext";
 import { isWoke } from "@t3tools/client-runtime/fork/threadRules";
 import { resolveSidebarTabStatus } from "@t3tools/client-runtime/state/sidebarTabs";
 import * as Atom from "effect/reactivity/Atom";
@@ -18,6 +22,7 @@ import { primaryServerKeybindingsAtom } from "../state/server";
 import { environmentThreadDetails } from "../state/threads";
 import { nextKeyLabel } from "./nextKey";
 import { useUpNextStore } from "./upNextStore";
+import { useIgnoresRead } from "./ignoresRead";
 
 const { queuedCountAtom } = environmentThreadDetails;
 const NO_QUEUE_ATOM = Atom.make(0);
@@ -57,13 +62,18 @@ export function UpNextStatusIcon(props: {
   const { thread, waitsFor } = props.entry;
   const now = minuteIso(useNowMinute());
   const waiting = waitsFor === null ? null : WAITING_STATUS[waitsFor];
+  const ignoresRead = useIgnoresRead() && outlastsVisits(thread);
+  const shown = ignoresRead ? { ...thread, lastVisitedAt: NEVER_VISITED } : thread;
+  const status = resolveSidebarTabStatus([{ thread: shown, isWoke: isWoke(thread, now) }]);
   const kind =
     waiting === null
-      ? resolveSidebarTabStatus([{ thread, isWoke: isWoke(thread, now) }])
+      ? ignoresRead && status === "done"
+        ? null
+        : status
       : waiting === "action"
         ? "input"
         : waiting;
   if (kind === null) return <ListIcon className="size-3.5 shrink-0 text-muted-foreground" />;
-  const status = sidebarTabStatus(kind);
-  return <AppIcon slot={status.slot} className={cn("size-3.5", status.className)} />;
+  const { slot, className } = sidebarTabStatus(kind);
+  return <AppIcon slot={slot} className={cn("size-3.5", className)} />;
 }

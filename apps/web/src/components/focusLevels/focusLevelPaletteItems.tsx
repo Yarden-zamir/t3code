@@ -22,6 +22,7 @@ import {
   hasRegisteredFocusLevelCommand,
   runRegisteredFocusLevelCommand,
 } from "./useFocusLevelShortcuts";
+import { readIgnoresRead } from "../../upNext/ignoresRead";
 
 const FOCUS_ITEMS: ReadonlyArray<[ForkKeybindingCommand, FocusLevel, string, LucideIcon]> = [
   ["focus.composer", "composer", "Focus composer", TextCursorInputIcon],
@@ -131,16 +132,16 @@ export function focusLevelPaletteItems(
         };
       },
     ),
-    ...THREAD_ITEMS.filter(([command]) => !(terminalThread && command === "thread.markUnread")).map(
-      ([command, title, Icon]) => ({
-        kind: "action" as const,
-        value: `action:${command}`,
-        searchTerms: ["thread", title],
-        title,
-        icon: <Icon className={iconClassName} />,
-        shortcutCommand: command,
-        run: () => afterPaletteCloses(() => void runRegisteredFocusLevelCommand(command)),
-      }),
-    ),
+    ...THREAD_ITEMS.filter(
+      ([command]) => command !== "thread.markUnread" || !(terminalThread || readIgnoresRead()),
+    ).map(([command, title, Icon]) => ({
+      kind: "action" as const,
+      value: `action:${command}`,
+      searchTerms: ["thread", title],
+      title,
+      icon: <Icon className={iconClassName} />,
+      shortcutCommand: command,
+      run: () => afterPaletteCloses(() => void runRegisteredFocusLevelCommand(command)),
+    })),
   ];
 }

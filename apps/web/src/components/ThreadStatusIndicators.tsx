@@ -103,9 +103,8 @@ import {
 
 import type { SidebarThreadSummary } from "../types";
 import { PreviewCard, PreviewCardTrigger } from "./ui/preview-card";
-
 import { ThreadHoverCardPopup } from "./ThreadHoverCard";
-
+import { useVisitForLabel } from "../upNext/ignoresRead";
 import { formatWorktreePathForDisplay } from "../worktreeCleanup";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
@@ -1332,7 +1331,7 @@ export function ThreadRowLeadingStatus({ thread }: { thread: SidebarThreadSummar
   const threadStatus = resolveThreadStatusPill({
     thread: {
       ...thread,
-      lastVisitedAt,
+      lastVisitedAt: useVisitForLabel(thread, lastVisitedAt),
     },
     goal: thread.goal?.status === "active",
   });

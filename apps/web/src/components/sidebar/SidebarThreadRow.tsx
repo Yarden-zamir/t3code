@@ -1193,7 +1193,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
 
   const { isUnread, showsUnread, status, isWoke, topStatus } = useRowStatus(
     resolveSidebarThreadStatus,
-    props.variant === "slim",
     thread,
     lastVisitedAt,
     props.wokeAt,

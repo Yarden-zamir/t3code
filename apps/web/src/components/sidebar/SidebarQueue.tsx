@@ -22,6 +22,7 @@ import {
   type MouseEvent,
   type ReactNode,
   type RefObject,
+  use,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -34,7 +35,7 @@ import { cn } from "../../lib/utils";
 import { loadAllSettledThreads } from "../../state/allSettledThreads";
 import type { SidebarThreadSummary } from "../../types";
 import { useNextKeyLabel } from "../../upNext/upNextParts";
-import { useIgnoresRead } from "../../upNext/ignoresRead";
+import { IgnoresRead, useIgnoresRead } from "../../upNext/ignoresRead";
 import {
   beforeUpNextInput,
   moveInUpNext,
@@ -373,7 +374,7 @@ function Page(
       </div>
     );
   };
-  const ignoresRead = useIgnoresRead();
+  const ignoresRead = use(IgnoresRead);
   const labels: Record<FoldId, string> = {
     quiet: ignoresRead ? gt`Not in the list` : gt`Nothing new`,
     working: gt({ context: "sidebar section" })`Working`,
@@ -512,7 +513,12 @@ function OfflineNote({ snapshot }: { readonly snapshot: UpNextSnapshot }) {
 
 export function SidebarQueue(props: QueueProps) {
   const snapshot = useUpNextStore((state) => state.snapshot);
-  return snapshot === null ? null : <Pages {...props} snapshot={snapshot} />;
+  const ignoresRead = useIgnoresRead();
+  return snapshot === null ? null : (
+    <IgnoresRead value={ignoresRead}>
+      <Pages {...props} snapshot={snapshot} />
+    </IgnoresRead>
+  );
 }
 
 function Pages(props: QueueProps & { readonly snapshot: UpNextSnapshot }) {
