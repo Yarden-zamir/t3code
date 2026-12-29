@@ -503,7 +503,7 @@ export function TimelineCursor(props: {
         const live =
           selection?.rangeCount === 1 && !selection.isCollapsed ? selection.getRangeAt(0) : null;
         const hasToolbarSelection =
-          button && live && viewport?.contains(live.commonAncestorContainer);
+          button && live && viewport && captureReplyRange(viewport, live) !== null;
         if (hasToolbarSelection) {
           const target = event.target;
           if (

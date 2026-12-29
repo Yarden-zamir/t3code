@@ -22,7 +22,10 @@ function partInReply(source: HTMLElement, range: Range): Range | null {
   const walker = source.ownerDocument.createTreeWalker(source, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
     if (!part.intersectsNode(node)) continue;
-    if (node.data.slice(startOf(node), endOf(node)).trim() !== "") texts.push(node);
+    const selected = node.data.slice(startOf(node), endOf(node));
+    // Blank text counts only where the user put the end of the selection.
+    const isEnd = node === part.startContainer || node === part.endContainer;
+    if (isEnd ? selected !== "" : selected.trim() !== "") texts.push(node);
   }
   const first = texts.find(isQuotable);
   const last = texts.findLast(isQuotable);
