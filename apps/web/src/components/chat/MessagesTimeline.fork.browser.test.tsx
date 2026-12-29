@@ -201,14 +201,15 @@ it("cites the mouse selection with Enter while the reply has focus", async () =>
   expect(source).toHaveFocus();
   await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
   expect(onCite).not.toHaveBeenCalled();
-  // The drag went on into a panel beside the chat.
+  // The drag went back into a panel before the chat.
   const word = getSelection()!.anchorNode!;
-  const beside = screen.container.appendChild(document.createElement("p"));
-  beside.textContent = "A panel";
-  getSelection()!.setBaseAndExtent(word, 0, beside.firstChild!, 3);
+  const panel = document.createElement("p");
+  panel.textContent = "A panel";
+  screen.container.prepend(panel);
+  getSelection()!.setBaseAndExtent(word, 8, panel.firstChild!, 3);
   await userEvent.keyboard("{Enter}");
   expect(onCite).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ text: "selected after." }),
+    expect.objectContaining({ text: "Before selected" }),
     expect.objectContaining({ source }),
   );
   expect(getSelection()?.isCollapsed).toBe(true);

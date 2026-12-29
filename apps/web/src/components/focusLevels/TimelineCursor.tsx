@@ -502,9 +502,8 @@ export function TimelineCursor(props: {
         const selection = viewport?.ownerDocument.getSelection();
         const live =
           selection?.rangeCount === 1 && !selection.isCollapsed ? selection.getRangeAt(0) : null;
-        const hasToolbarSelection =
-          button && live && viewport && captureReplyRange(viewport, live) !== null;
-        if (hasToolbarSelection) {
+        const offered = button && live && viewport && captureReplyRange(viewport, live);
+        if (button && offered) {
           const target = event.target;
           if (
             !(target instanceof Element) ||
@@ -516,7 +515,7 @@ export function TimelineCursor(props: {
           )
             return false;
         } else if (!active()) return false;
-        const selected = hasToolbarSelection ? live : freshSelection();
+        const selected = offered ? offered.range : freshSelection();
         const fromMouse = selected && !selected.collapsed ? selected : null;
         const at = fromMouse ? cursorAt(fromMouse) : (adoptSelection() ?? current());
         if (at && !fromMouse) show(at, !onScreen(at));
@@ -528,7 +527,7 @@ export function TimelineCursor(props: {
         }
         const range = fromMouse ?? (at ? selectedRange(at) : null);
         if (!range || !viewport || !threadRef || !onCite) return true;
-        const captured = captureReplyRange(viewport, range);
+        const captured = offered || captureReplyRange(viewport, range);
         const messageId = captured?.source.dataset.assistantCitationSource;
         if (!captured || !messageId) {
           toastManager.add({ type: "warning", title: "Only assistant text can be cited" });
