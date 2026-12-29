@@ -5788,12 +5788,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         });
       }
       // An open watch keeps its news until the queued wake runs, so the next wake tells all of it.
-      // Limit: until then the reactor rereads the pull request each sweep.
-      // Revisit if busy threads with many watches strain the host quota.
-      // An approval batch joins the queued wake instead (extendQueuedApproval).
+      // Limit: until then the reactor rereads the pull request each sweep; revisit if that strains
+      // the host quota. Approvals and check failures combine with their queued notice instead
+      // (combineQueuedCheckNotice), so neither piles up.
       if (
         wake !== undefined &&
-        !(wake.notification.source.kind === "monitor" && wake.notification.source.approvalBatch) &&
+        !(
+          wake.notification.source.kind === "monitor" &&
+          (wake.notification.source.approvalBatch || wake.notification.source.failureBatch)
+        ) &&
         entries.some(({ entry }, index) => entry.watch !== null && queued[index]!.runs.length > 0)
       ) {
         return yield* new WakeHeldErrors.OrchestratorPullRequestWakeHeldError({

@@ -1183,6 +1183,16 @@ it.layer(layerTest)("PullRequestWatchReactor", (it) => {
           { name: "lint", status: "success", description: null, url: null, required: true },
         ];
         yield* TestClock.adjust("2 minutes");
+        // Fork: an open watch keeps other news until its queued wakes are gone.
+        const { runs } = yield* orchestrator.getThreadProjection(threadId);
+        for (const run of runs.filter(({ status }) => status === "queued")) {
+          yield* orchestrator.dispatch({
+            type: "queued-run.cancel",
+            commandId: CommandId.make(`pr-watch-host-event-cancel-${run.id}`),
+            threadId,
+            runId: run.id,
+          });
+        }
         yield* reactor.sweep;
         assert.isFalse((yield* watch)?.checksPending);
 

@@ -13,6 +13,17 @@ from typing import NoReturn
 # Agents read the output through a pipe. Without line buffering, progress shows only at the end.
 sys.stdout.reconfigure(line_buffering=True)
 
+SHELL_ONLY_ENV = frozenset(
+    {
+        "GIT_EDITOR",
+        "GIT_TEMPLATE_DIR",
+        "KITSHN_ATTEST",
+        "KITSHN_ATTEST_FILE",
+        "T3_ACP_MCP_AUTHORIZATION",
+        "T3_ACP_MCP_ENDPOINT",
+        "T3_SERVICE_LAUNCHER_CONTEXT",
+    }
+)
 # GitHub logs carry color codes. Their length and parameters vary, so a pattern is the simplest match.
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07")
 
@@ -74,10 +85,12 @@ def strip_ansi(text: str) -> str:
 
 
 def test_env(root: Path) -> dict[str, str]:
-    """The VPS server sets T3_SERVICE_LAUNCHER_CONTEXT, and some tests fail when they inherit it.
-    Tests that spawn `vp` need it on PATH, which a non-login shell does not give."""
-    env = dict(os.environ)
-    env.pop("T3_SERVICE_LAUNCHER_CONTEXT", None)
+    """Tests must not inherit the thread credentials, the Git setup or the service context of the
+    agent shell. A GIT_TEMPLATE_DIR without an `info` folder, for example, fails tests that write
+    `.git/info/exclude`. Tests that spawn `vp` need it on PATH, which a non-login shell does not
+    give."""
+    env = {name: value for name, value in os.environ.items() if name not in SHELL_ONLY_ENV}
+    env |= {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
     env["PATH"] = f"{root / 'node_modules' / '.bin'}{os.pathsep}{env.get('PATH', '')}"
     return env
 
