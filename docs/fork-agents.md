@@ -31,7 +31,7 @@ Use the [delivery workflow](fork/WORKFLOW.md) for ownership, review and release.
 - Never deploy a server by hand unless the owner asks. Merge to main. A server with `forkUpdateMode` `automatic` installs the release itself.
 - Never put secrets in the repository, a commit, a pull request or a comment. Secrets stay in `_shared/`, in the folder that holds `.bare/`. `git rev-parse --git-common-dir` in a worktree prints the path of `.bare`.
 - The repository is public. In documents, name a path by a rule ("the main worktree", `git worktree list`), not by a machine. Write no machine names, addresses or account names.
-- Never add a model, harness or AI credit line to a commit, a pull request or a comment. This rule replaces the line in `AGENTS.md` that asks for one.
+- Never add a model, harness or AI credit line to a commit, a pull request or a comment.
 
 Mobile testers: read [Android emulator on a Mac](fork/operations.md#android-emulator-on-a-mac) before testing on a Mac.
 
