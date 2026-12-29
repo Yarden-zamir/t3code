@@ -3,6 +3,7 @@ import { msg, T, useGT, useMessages } from "gt-react";
 import { KeyRoundIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { useLateConnections } from "../connection/forkLateConnections";
 import {
   type SavedConnectionsState,
   savedConnectionsAtom,
@@ -22,7 +23,7 @@ const NOTICES: Record<
   waiting: {
     title: msg("Waiting for the Mac keychain"),
     text: msg(
-      "Enter your Mac password in the window of macOS and choose Always Allow. After that, a reload brings the connections to other machines. This Mac works meanwhile.",
+      "Enter your Mac password in the window of macOS and choose Always Allow. The chats of your other machines appear after that. This Mac works meanwhile.",
     ),
   },
   unavailable: {
@@ -87,6 +88,7 @@ export function LateMachineNotice({ fallback }: { readonly fallback: ReactNode }
 
 /** The fork items in the sidebar footer. */
 export function ForkSidebarItems() {
+  useLateConnections();
   const m = useMessages();
   const state = useNoticeState();
   return (

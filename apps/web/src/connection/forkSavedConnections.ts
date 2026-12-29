@@ -21,8 +21,9 @@ type CatalogStore = Effect.Success<ReturnType<typeof makeCatalogStore>>;
 
 /**
  * `loading`: the first read runs. `waiting`: the Mac keychain has not answered. `unavailable`: it
- * refused. `unreadable`: the read failed for another reason. `loaded`: the read ended after the app
- * opened. Only `ready` says that the list is complete.
+ * refused. `unreadable`: the read failed for another reason. `loaded`: the list came after the app
+ * opened, and `loadLateConnections` still has to connect it. Only `ready` says that the list is
+ * complete.
  */
 export type SavedConnectionsState =
   | "ready"
@@ -82,7 +83,7 @@ const READ_WAIT = "2 seconds";
 /**
  * Fork: opens the app without the saved connections while the Mac keychain waits for a password,
  * so the environment of this machine works meanwhile. The list is unknown then, not empty: a
- * write fails, because it would replace the stored one. A reload of the window brings a late list.
+ * write fails, because it would replace the stored one. Once the late list is read, the store works.
  */
 export const openCatalogWithin = Effect.fn("web.fork.savedConnections.open")(function* (
   store: CatalogStore,
@@ -96,16 +97,20 @@ export const openCatalogWithin = Effect.fn("web.fork.savedConnections.open")(fun
     yield* setState("ready");
     return store;
   }
+  let isRead = false;
   yield* setState(Option.isSome(read) ? stateAfter(read.value) : "waiting");
   yield* Fiber.join(reading).pipe(
+    Effect.tap((late) => Effect.sync(() => (isRead = Exit.isSuccess(late)))),
     Effect.flatMap((late) => setState(stateAfter(late))),
     Effect.forkScoped,
   );
   const unknown = whenListed(Effect.die("The saved connections are listed."));
   return {
-    read: Effect.succeed(EMPTY_CONNECTION_CATALOG_DOCUMENT),
-    readStored: unknown,
-    update: () => unknown,
+    read: Effect.suspend(() =>
+      isRead ? store.read : Effect.succeed(EMPTY_CONNECTION_CATALOG_DOCUMENT),
+    ),
+    readStored: Effect.suspend(() => (isRead ? store.readStored : unknown)),
+    update: (...change) => Effect.suspend(() => (isRead ? store.update(...change) : unknown)),
   } satisfies CatalogStore;
 });
 
