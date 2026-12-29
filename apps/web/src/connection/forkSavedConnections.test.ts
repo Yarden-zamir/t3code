@@ -27,7 +27,6 @@ const denied = failure("protection failed during check-encryption-availability a
 const open = Effect.fn("test.open_catalog")(function* (platform = "MacIntel") {
   vi.stubGlobal("navigator", { platform });
   yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllGlobals()));
-  appAtomRegistry.set(ForkSavedConnections.savedConnectionsAtom, "loading");
   const answer = yield* Deferred.make<string, ConnectionTransientError>();
   let writes = 0;
   const store = yield* makeCatalogStore({
@@ -37,15 +36,16 @@ const open = Effect.fn("test.open_catalog")(function* (platform = "MacIntel") {
   const opening = yield* Effect.forkChild(ForkSavedConnections.openCatalogWithin(store), {
     startImmediately: true,
   });
-  return { answer, store, writes: () => writes, opening };
+  return { answer, writes: () => writes, opening };
 });
 
 const expectUnknown = Effect.fn("test.expect_unknown")(function* (
   catalog: Effect.Success<ReturnType<typeof ForkSavedConnections.openCatalogWithin>>,
 ) {
   expect(yield* catalog.read).toEqual(EMPTY_CONNECTION_CATALOG_DOCUMENT);
-  // The registry reads this to start. A refusal took the environment of this machine down too.
+  // The registry starts with one read of the stored list. It failed, and took this machine down.
   expect(yield* catalog.readStored).toEqual(EMPTY_CONNECTION_CATALOG_DOCUMENT);
+  expect(Exit.isFailure(yield* Effect.exit(catalog.readStored))).toBe(true);
   expect(Exit.isFailure(yield* Effect.exit(catalog.update((document) => document)))).toBe(true);
 });
 
@@ -87,30 +87,20 @@ describe("ForkSavedConnections", () => {
     }),
   );
 
-  it.effect("opens while the keychain waits, and has the list after a late answer", () =>
+  it.effect("opens while the keychain waits, and keeps codes and the list until the reload", () =>
     Effect.gen(function* () {
-      const { answer, store, writes, opening } = yield* open();
+      const { answer, writes, opening } = yield* open();
       yield* TestClock.adjust("2 seconds");
       const catalog = yield* Fiber.join(opening);
       expect(state()).toBe("waiting");
-      yield* expectUnknown(catalog);
       expect(yield* pairs()).toBe(false);
-      expect(writes()).toBe(0);
 
       yield* Deferred.succeed(answer, stored);
       yield* TestClock.adjust("1 second");
       expect(state()).toBe("loaded");
-      // This registry started without the list, so its writes stay refused.
       yield* expectUnknown(catalog);
-      expect(writes()).toBe(0);
-
-      const again = yield* ForkSavedConnections.openCatalogWithin(store);
-      expect((yield* again.readStored).disabledEnvironmentIds).toEqual([
-        EnvironmentId.make("saved"),
-      ]);
-      expect(appAtomRegistry.get(ForkSavedConnections.lateEnvironmentIdsAtom)).toEqual([]);
-      // The views do not show the machines yet, so a pairing could add one of them again.
       expect(yield* pairs()).toBe(false);
+      expect(writes()).toBe(0);
     }),
   );
 

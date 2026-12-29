@@ -69,7 +69,7 @@ After an update, macOS can ask for the keychain password, because it knows the a
 
 - **Setting:** none. It replaces a hang.
 - **Works on:** the desktop app on macOS. Windows and Linux ask no such question.
-- **Where:** a key icon in the sidebar footer, and "Saved connections" in Settings > Connections. After the password, choose **Always Allow**. The chats of the other machines then appear by themselves. If they cannot connect, the notice offers **Reload**.
+- **Where:** a key icon in the sidebar footer, and "Saved connections" in Settings > Connections. After the password, choose **Always Allow**. The window then reloads once and shows the chats of the other machines. If you already clicked or typed in the app, it does not reload by itself, and a message offers **Reload**.
 - **After Deny:** the saved list stays on disk as it is, and nothing can overwrite it. **Restart and try again** asks once more. Electron asks only once per process, so this restarts the app and stops running work on this Mac.
 - **Damaged file, or one of a newer version:** on macOS, Windows and Linux, the notice says that the saved connections cannot be read. It offers no restart, because that does not help, and the file stays as it is.
 - **Pairing:** a pairing code, an SSH setup and a kitshn device invite are refused before their one-time code is used.
