@@ -159,6 +159,15 @@ function ActiveUpNextController() {
     tabs === null
       ? DEFAULT_SIDEBAR_TAB_ID
       : resolveSidebarThreadTabId(thread, tabs.compiled, context);
+  const inOpenTab = (thread: EnvironmentThreadShell) =>
+    tabs === null ||
+    sidebarTabShowsThread({
+      tabId: tabs.tabId,
+      thread,
+      threadTabId: tabIdOf(thread),
+      compiled: tabs.compiled,
+      context,
+    });
   const list = (threads: ReadonlyArray<EnvironmentThreadShell>) =>
     buildUpNext({
       threads,
@@ -170,15 +179,7 @@ function ActiveUpNextController() {
       context,
       tabs: tabsMode,
       tabIdOf,
-      inOpenTab: (thread) =>
-        tabs === null ||
-        sidebarTabShowsThread({
-          tabId: tabs.tabId,
-          thread,
-          threadTabId: tabIdOf(thread),
-          compiled: tabs.compiled,
-          context,
-        }),
+      inOpenTab,
     });
   const waiting = list(listed.filter(isOnline));
   const entries = waiting.filter(({ key }) => key !== openKey);
@@ -236,6 +237,10 @@ function ActiveUpNextController() {
     threads,
     // Without "read" no card stays behind dimmed: a thread is in the list or in its group.
     isListed: (key: string) => !ignoresRead && inPlay.has(key),
+    isInOpenTab: (key: string) => {
+      const thread = threads.get(key);
+      return tabsMode === "all" || thread === undefined || inOpenTab(thread);
+    },
     canQueue: (key: string) => {
       const thread = threads.get(key);
       return (

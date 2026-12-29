@@ -632,7 +632,7 @@ One ordered list of the threads that want you, from every machine. The next key 
   - Every thread that no agent works on is your turn, also after you read it. It leaves the list when you reply, settle, snooze or archive it. Nothing is read or unread then: no Done label, no Mark read and no Mark unread. A pinned thread is never settled, so it comes up only with news, a failure or a question. The group Nothing new becomes **Not in the list**, with the pinned threads and the ones that your rules leave out.
   - With "Threads wait until you decide" off, opening a finished thread ends its wait, and it goes to Nothing new.
   - A thread with an unsent message is in the list too, after everything else, until you send or discard the message. No rule leaves it out. When the next key opens it, the key goes on from there and sends nothing until you do something in the thread.
-  - The list stands still. Opening a thread moves your place to it. Next is the one below it, and after the last one the first. A dashed border and the key mark it.
+  - The list stands still. Opening a thread moves your place to it. Next is the one below it, and after the last one the first. A tab that does not show the open thread starts at its top. A dashed border and the key mark it.
   - With read and unread, a thread that no longer waits stays dimmed in its place until you go back to the top.
   - Drag a thread to another place, onto a tab, or into the chat.
   - **Make this next** on an in-app notification puts that thread next in this window, even if a row rule left it out. Picking the same thread again moves its existing card. Opening it, hiding it, parking it, losing its connection or reloading clears the choice.

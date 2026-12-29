@@ -12,6 +12,7 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { upNextThreadKey } from "@t3tools/client-runtime/fork/upNext";
+import { fromCursor } from "@t3tools/client-runtime/fork/upNextRound";
 import { forkPartitionThreadList } from "@t3tools/client-runtime/state/fork-terminal-threads";
 import { THREAD_LIST_SETTLED_PAGE_COUNT } from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -277,7 +278,8 @@ function Page(
 ) {
   const { tabs, tabId, isOpen, snapshot, renderRow } = props;
   const gt = useGT();
-  const order = useUpNextStore((state) => state.round.order);
+  const round = useUpNextStore((state) => state.round);
+  const { order } = round;
   const folds = useFolds();
   const list = useRef<HTMLElement>(null);
   const skipGlide = useGlide(list);
@@ -341,12 +343,14 @@ function Page(
   const waiting = new Set(snapshot.waiting);
   const here = new Set(threads.map(upNextThreadKey));
   const next = upNextThread(snapshot);
-  // Opening a tab makes its first thread the next one, so the mark slides in with the page. With
-  // all tabs in one list there is only one next thread, whatever tab is open.
+  // Each page marks the thread that is next once its tab is open, so the mark slides in with it.
+  // With all tabs in one list there is only one next thread, whatever tab is open.
   const nextKey =
     snapshot.tabs === "all" || next?.queued
       ? next?.key
-      : snapshot.entries.find((entry) => here.has(entry.key))?.key;
+      : fromCursor(round, (key) => here.has(key)).find(
+          (key) => here.has(key) && waiting.has(key) && key !== openKey,
+        );
   const nextTab = next === null ? undefined : snapshot.tabNames.get(next.tabId);
   const isNextElsewhere = next !== null && !here.has(next.key);
 

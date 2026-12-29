@@ -61,14 +61,26 @@ export function followRound(
   return withPicks(above.findLast((key) => order.includes(key)) ?? null);
 }
 
-/** What waits, from below the cursor to the end, then from the top. */
-export function belowCursor<T extends UpNextThread>(
+/**
+ * The keys of the round as the next key meets them in a tab: from below the cursor to the end, then
+ * from the top. A tab that does not hold the cursor starts at its top.
+ */
+export function fromCursor(
   { order, cursor }: UpNextRound,
+  isInTab: (key: string) => boolean,
+): ReadonlyArray<string> {
+  const at = cursor === null || !isInTab(cursor) ? -1 : order.indexOf(cursor);
+  return [...order.slice(at + 1), ...order.slice(0, at + 1)];
+}
+
+/** What waits, in the order of `fromCursor` for the open tab. */
+export function belowCursor<T extends UpNextThread>(
+  round: UpNextRound,
   entries: ReadonlyArray<UpNextEntry<T>>,
+  isInOpenTab: (key: string) => boolean = () => true,
 ): ReadonlyArray<UpNextEntry<T>> {
-  const at = cursor === null ? -1 : order.indexOf(cursor);
   const byKey = new Map(entries.map((entry) => [entry.key, entry]));
-  return [...order.slice(at + 1), ...order.slice(0, at + 1)].flatMap((key) => byKey.get(key) ?? []);
+  return fromCursor(round, isInOpenTab).flatMap((key) => byKey.get(key) ?? []);
 }
 
 /** Puts a thread where another one is, by hand. */

@@ -15,16 +15,21 @@ const select = (settings: ClientSettings) => settings.upNextEnabled && settings.
 export const useIgnoresRead = () => useClientSettings(select);
 export const readIgnoresRead = () => select(getClientSettings());
 
-/** Without a visit, a status label keeps a failure and never says Completed. */
-export function useVisitForLabel(
+/**
+ * What a status label reads of the visit and the terminal. Without read and unread it has no visit,
+ * which keeps every failure, and no end of a program that went well, so it never says Completed.
+ */
+export function useLabelFacts(
   thread: Pick<SidebarThreadSummary, "pinnedAt" | "terminal">,
-  visitedAt: string | undefined,
-): string | undefined {
-  if (!useIgnoresRead() || !outlastsVisits(thread)) return visitedAt;
-  // A terminal program that ended well reads as Completed until a visit after it.
-  return terminalThreadStatusLabel(thread.terminal, undefined) === "Completed"
-    ? (thread.terminal?.attention?.at ?? visitedAt)
-    : undefined;
+  lastVisitedAt: string | undefined,
+) {
+  const { terminal } = thread;
+  if (!useIgnoresRead() || !outlastsVisits(thread)) return { lastVisitedAt, terminal };
+  const endedWell = terminalThreadStatusLabel(terminal, undefined) === "Completed";
+  return {
+    lastVisitedAt: undefined,
+    terminal: terminal && endedWell ? { ...terminal, attention: null } : terminal,
+  };
 }
 
 /** The list reads the setting once for all of its rows. */

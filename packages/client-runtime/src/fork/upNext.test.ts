@@ -481,6 +481,8 @@ describe("followRound", () => {
     const waiting = list([done("a", 9), done("b", 8), done("c", 7)]);
     const round = { order: ["a", "b", "c"].map(key), cursor: key("b"), rules: "" };
     expect(ids(belowCursor(round, waiting))).toEqual(["c", "a", "b"]);
+    // The open thread is in another tab, so this one starts at its top.
+    expect(ids(belowCursor(round, waiting, (id) => id !== key("b")))).toEqual(["a", "b", "c"]);
   });
 
   it("moves a thread by hand, up and down", () => {
