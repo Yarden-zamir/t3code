@@ -43,6 +43,8 @@ const expectUnknown = Effect.fn("test.expect_unknown")(function* (
   catalog: Effect.Success<ReturnType<typeof ForkSavedConnections.openCatalogWithin>>,
 ) {
   expect(yield* catalog.read).toEqual(EMPTY_CONNECTION_CATALOG_DOCUMENT);
+  // The registry starts with one read of the stored list. It failed, and took this machine down.
+  expect(yield* catalog.readStored).toEqual(EMPTY_CONNECTION_CATALOG_DOCUMENT);
   expect(Exit.isFailure(yield* Effect.exit(catalog.readStored))).toBe(true);
   expect(Exit.isFailure(yield* Effect.exit(catalog.update((document) => document)))).toBe(true);
 });
@@ -59,7 +61,7 @@ const pairs = Effect.fn("test.pairs")(function* () {
 describe("ForkSavedConnections", () => {
   it.effect("refuses a pairing before the first read of the list is done", () =>
     Effect.gen(function* () {
-      vi.stubGlobal("window", { desktopBridge: {} });
+      vi.stubGlobal("window", { desktopBridge: {}, addEventListener: () => {} });
       vi.stubGlobal("navigator", { platform: "MacIntel" });
       vi.resetModules();
       yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllGlobals()));

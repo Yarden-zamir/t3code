@@ -22,7 +22,7 @@ const NOTICES: Record<
   waiting: {
     title: msg("Waiting for the Mac keychain"),
     text: msg(
-      "Enter your Mac password in the window of macOS and choose Always Allow. After that, a reload brings the connections to other machines. This Mac works meanwhile.",
+      "Enter your Mac password in the window of macOS and choose Always Allow. The chats of your other machines appear after that. This Mac works meanwhile.",
     ),
   },
   unavailable: {

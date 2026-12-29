@@ -35,6 +35,15 @@ export type SavedConnectionsState =
 /** The desktop app keeps the list in a file that can fail to open. A browser starts a new one. */
 const isDesktop = () => typeof window !== "undefined" && window.desktopBridge !== undefined;
 
+let isTouched = false;
+/** Whether anybody used this page since it opened. It counts from the first script of the page. */
+export const isPageTouched = () => isTouched;
+if (isDesktop()) {
+  for (const type of ["pointerdown", "keydown", "input", "paste", "drop"]) {
+    window.addEventListener(type, () => (isTouched = true), { capture: true, once: true });
+  }
+}
+
 export const savedConnectionsAtom = Atom.make<SavedConnectionsState>(
   isDesktop() ? "loading" : "ready",
 ).pipe(Atom.keepAlive, Atom.withLabel("fork-saved-connections"));
@@ -82,7 +91,7 @@ const READ_WAIT = "2 seconds";
 /**
  * Fork: opens the app without the saved connections while the Mac keychain waits for a password,
  * so the environment of this machine works meanwhile. The list is unknown then, not empty: a
- * write fails, because it would replace the stored one. A reload of the window brings a late list.
+ * write fails, because it would replace the stored one. `useLateConnections` brings a late list.
  */
 export const openCatalogWithin = Effect.fn("web.fork.savedConnections.open")(function* (
   store: CatalogStore,
@@ -102,9 +111,16 @@ export const openCatalogWithin = Effect.fn("web.fork.savedConnections.open")(fun
     Effect.forkScoped,
   );
   const unknown = whenListed(Effect.die("The saved connections are listed."));
+  let isRegistryStarted = false;
   return {
     read: Effect.succeed(EMPTY_CONNECTION_CATALOG_DOCUMENT),
-    readStored: unknown,
+    // The registry reads the list to start, and without an answer no machine works, not even this
+    // one. Later reads decide about removals and sign-outs, which need the real list.
+    readStored: Effect.suspend(() => {
+      if (isRegistryStarted) return unknown;
+      isRegistryStarted = true;
+      return Effect.succeed(EMPTY_CONNECTION_CATALOG_DOCUMENT);
+    }),
     update: () => unknown,
   } satisfies CatalogStore;
 });
