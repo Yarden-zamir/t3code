@@ -4,6 +4,7 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import {
   buildUpNext,
   isOpenThreadKnown,
+  outlastsVisits,
   upNextEvent,
   type UpNextThread,
   upNextThreadKey,
@@ -127,6 +128,7 @@ function ActiveUpNextController() {
   const shells = useAtomValue(upNextThreadShellsAtom);
   const { value: rules } = useSharedPrimarySetting("upNextRules");
   const tabsMode = useClientSettings((settings) => settings.upNextTabs);
+  const ignoresRead = useClientSettings((settings) => settings.upNextIgnoresRead);
   const machines = useEnvironmentIdentities();
   const connected = new Set(useConnectedEnvironmentIds());
   const isOnline = (thread: EnvironmentThreadShell) => connected.has(thread.environmentId);
@@ -163,6 +165,7 @@ function ActiveUpNextController() {
       helpers,
       drafts,
       queued,
+      ignoresRead,
       rules,
       context,
       tabs: tabsMode,
@@ -210,9 +213,12 @@ function ActiveUpNextController() {
       )
       .map(upNextThreadKey),
   );
-  // Opening a finished thread ends its wait. A question and an unsent message stay.
+  // Opening a finished thread can end its wait. A question and an unsent message stay.
+  const outlasts = ignoresRead && openThread !== undefined && outlastsVisits(openThread);
   const openStays =
-    openKey !== null && (event?.waitsFor != null || drafts.has(openKey)) ? openKey : null;
+    event?.waitsFor != null || outlasts || (openKey !== null && drafts.has(openKey))
+      ? openKey
+      : null;
   const snapshot = {
     entries,
     waiting: waiting.flatMap(({ key }) => (key !== openKey || key === openStays ? key : [])),
@@ -239,7 +245,7 @@ function ActiveUpNextController() {
         isOnline(thread)
       );
     },
-    rules: JSON.stringify(rules),
+    rules: JSON.stringify([rules, ignoresRead]),
     tabNames: tabs?.names ?? NO_NAMES,
     workingCount: listed.filter(
       (thread) => isOnline(thread) && threadRuleRowStatus(thread) === "working",

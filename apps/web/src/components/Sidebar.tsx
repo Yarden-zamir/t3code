@@ -1322,8 +1322,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     useUiStateStore.getState().setSidebarProjectScopeOperator("is");
     scrollSidebarToTop(sidebarContentRef.current);
   });
-  // A scope whose project is gone or archived reads as all projects once every snapshot has
-  // loaded. The stored keys stay, so the scope returns with its project.
+  // A scope whose project is gone reads as all projects once loaded. Its stored keys stay.
   // Fork: a hidden scope finds no group. Hidden projects ("is_not") are out of the groups already.
   const scopeGroups = pickableProjectGroups(projectGroups);
   const resolveProjectScope = (keys: readonly string[]) =>
@@ -3263,6 +3262,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const markUnreadThreads = selectedThreads.filter(
         (thread) =>
           canMarkLatestRunUnread(thread.latestRun, thread.source) &&
+          ForkSidebar.hasReadState(thread) &&
           threadRuntimeCanArchive(thread.runtime),
       );
       // Presets sync across environments, so the first selected thread's stand for all.

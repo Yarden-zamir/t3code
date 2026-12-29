@@ -74,6 +74,7 @@ const list = (threads: UpNextThread[], more: Partial<UpNextInput> = {}) =>
     threads,
     helpers: new Map(),
     drafts: new Set(),
+    ignoresRead: false,
     rules: { rows: null, leaveOut: [] },
     context: buildThreadRuleContext([], NOW),
     tabs: "first",
@@ -221,6 +222,34 @@ describe("buildUpNext", () => {
     expect(ids(list(threads, { drafts, rules: { rows: null, leaveOut } }))).toEqual(["a", "draft"]);
     const settled = seen(done("draft", 90, { settledOverride: "settled" }));
     expect(ids(list([settled], { drafts }))).toEqual([]);
+  });
+
+  it("keeps a thread until the user decides, when reading does not count", () => {
+    const stopped = { ...done("stopped", 3).latestRun!, status: "interrupted" as const };
+    const threads = [
+      seen(done("read", 50)),
+      approval("ask", 2),
+      seen(done("stopped", 3, { latestRun: stopped })),
+      done("works", 9, { runtime: { status: "running" } as never }),
+      seen(done("pinned", 40, { pinnedAt: at(900) })),
+      done("news", 30, { pinnedAt: at(900) }),
+      seen(done("settled", 20, { settledOverride: "settled" })),
+    ];
+    expect(ids(list(threads))).toEqual(["ask", "news"]);
+    expect(ids(list(threads, { ignoresRead: true }))).toEqual(["ask", "read", "news", "stopped"]);
+  });
+
+  it("keeps out what a rule or a row that is off leaves out, also when reading does not count", () => {
+    const threads = [seen(done("a", 50)), seen(done("b", 40))];
+    const title = (value: string) => [{ field: "title", operator: "is", values: [value] }];
+    const rows = [
+      { id: "off", name: "off", on: false, rules: title("a") },
+      { id: "on", name: "on", on: true, rules: title("nothing") },
+    ];
+    expect(ids(list(threads, { ignoresRead: true, rules: { rows, leaveOut: [] } }))).toEqual(["b"]);
+    expect(
+      ids(list(threads, { ignoresRead: true, rules: { rows: null, leaveOut: title("b") } })),
+    ).toEqual(["a"]);
   });
 
   it("leaves threads out, and matches nothing with a rule it does not know", () => {

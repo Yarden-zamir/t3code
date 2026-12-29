@@ -34,6 +34,7 @@ import { cn } from "../../lib/utils";
 import { loadAllSettledThreads } from "../../state/allSettledThreads";
 import type { SidebarThreadSummary } from "../../types";
 import { useNextKeyLabel } from "../../upNext/upNextParts";
+import { useIgnoresRead } from "../../upNext/ignoresRead";
 import {
   beforeUpNextInput,
   moveInUpNext,
@@ -372,8 +373,9 @@ function Page(
       </div>
     );
   };
+  const ignoresRead = useIgnoresRead();
   const labels: Record<FoldId, string> = {
-    quiet: gt`Nothing new`,
+    quiet: ignoresRead ? gt`Not in the list` : gt`Nothing new`,
     working: gt({ context: "sidebar section" })`Working`,
     waiting: gt({ context: "sidebar section" })`Waiting`,
     snoozed: gt({ context: "sidebar section" })`Snoozed`,

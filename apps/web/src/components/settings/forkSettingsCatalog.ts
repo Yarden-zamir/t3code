@@ -193,7 +193,7 @@ const FORK_SETTING_GROUPS = [
       { ids: ["sidebar-middle-click-settle"], place: "general-sidebar" },
       { ids: ["sidebar-tabs", "sidebar-tab-single-thread"], place: "general-sidebar" },
       {
-        ids: ["up-next", "up-next-tabs", "up-next-thread-keys", "up-next-rows"],
+        ids: ["up-next", "up-next-read", "up-next-tabs", "up-next-thread-keys", "up-next-rows"],
         place: "general-sidebar",
       },
       { ids: ["message-pins"], place: "general-display" },

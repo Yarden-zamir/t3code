@@ -159,6 +159,12 @@ export const ORGANIZATION_ITEMS = [
     searchTerms: [msg("queue stack next thread list order attention inbox later skip")],
   },
   {
+    id: "up-next-read",
+    title: msg("Threads wait until you decide"),
+    to: "/settings/general",
+    searchTerms: [msg("up next queue read unread seen done disable settle inbox zero")],
+  },
+  {
     id: "up-next-tabs",
     title: msg("Tabs in Up next"),
     to: "/settings/general",
