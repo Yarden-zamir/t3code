@@ -700,10 +700,7 @@ function PullRequestBadge({
 
 type ThreadLinkBadgeSide = "top" | "right";
 
-/**
- * The trigger carries the state color as `--thread-link-tone` and its name as
- * `data-thread-link-tone`, so a theme can paint the badge from its meaning.
- */
+/** `--thread-link-tone` and `data-thread-link-tone` let a theme paint the badge. */
 export function ThreadLinkBadge({
   control,
   Icon,
