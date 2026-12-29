@@ -26,6 +26,7 @@ import { useClientSettings } from "../hooks/useSettings";
 import { useNowMinute } from "../hooks/useNowMinute";
 import { useThreadActions } from "../hooks/useThreadActions";
 import { snoozeAndAdvance } from "../settleAndAdvance";
+import { cn } from "../lib/utils";
 import { useEnvironmentScopeDenied } from "../state/session";
 import { minuteIso, UpNextStatusIcon, useNextKeyLabel } from "./upNextParts";
 import {
@@ -148,7 +149,10 @@ function StopText({ snapshot }: { readonly snapshot: UpNextSnapshot }) {
 export function UpNextLine() {
   const snapshot = useUpNextStore((state) => state.snapshot);
   const stopped = useUpNextStore((state) => currentUpNextStop(state) !== null);
-  const passesDraft = useUpNextStore((state) => state.passingDraft !== null);
+  const passesDraft = useUpNextStore(
+    ({ passingDraft, snapshot: shown }) =>
+      passingDraft !== null && passingDraft === shown?.routeKey,
+  );
   const nextKey = useNextKeyLabel();
   const gt = useGT();
   if (snapshot === null) return null;
@@ -163,7 +167,12 @@ export function UpNextLine() {
   return (
     <div
       data-up-next-line=""
-      className="pointer-events-auto mx-auto flex min-h-8 w-full max-w-(--chat-content-max-width) items-center gap-2 px-2 pt-1.5 text-xs text-muted-foreground"
+      className={cn(
+        "pointer-events-auto relative mx-auto flex min-h-8 w-full max-w-(--chat-content-max-width) items-center gap-2 px-2 pt-1.5 text-xs text-muted-foreground",
+        // Hides the chat behind the line and the space below it. No `isolate` here: the glass goes under
+        // the composer, or it would cover the shadow of a theme.
+        "before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:-bottom-[calc(env(safe-area-inset-bottom)+1rem)] before:-z-1 before:surface-glass sm:before:-bottom-[calc(env(safe-area-inset-bottom)+1.25rem)]",
+      )}
     >
       {open !== null && (open.waitsFor !== null || open.fromList) ? (
         <LaterButton open={open} />

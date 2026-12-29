@@ -9,6 +9,7 @@ import {
   buildUpNext,
   isOpenThreadKnown,
   isUpNextNews,
+  nextOf,
   upNextEvent,
   upNextMove,
   type UpNextReason,
@@ -446,6 +447,40 @@ describe("followRound", () => {
     expect(moveInRound(start, "c", "a").order).toEqual(["c", "a", "b"]);
     expect(moveInRound(start, "a", "c").order).toEqual(["b", "c", "a"]);
     expect(moveInRound(start, "a", "gone")).toBe(start);
+  });
+
+  it("keeps the picks of the user first, in their order, when another thread starts to wait", () => {
+    const [ask, picked, older, other, late] = [
+      approval("a", 1),
+      done("picked", 2),
+      done("older", 3),
+      done("other", 4),
+      approval("late", 5),
+    ] as const;
+    const queued = new Set([key("picked"), key("older")]);
+    const next = (from: typeof NEW_ROUND, open: string, threads: ReadonlyArray<UpNextThread>) => {
+      const entries = list([...threads], { queued });
+      const waiting = entries.map((entry) => entry.key);
+      const round = followRound(from, {
+        waiting,
+        queued,
+        openKey: key(open),
+        isListed: () => true,
+        rules: "",
+      });
+      const below = belowCursor(round, entries).filter((entry) => entry.key !== key(open));
+      return { round, order: round.order, next: nextOf(below)?.key };
+    };
+    const before = next(NEW_ROUND, "a", [ask, other]);
+    const round = makeNextInRound(makeNextInRound(before.round, key("older")), key("picked"));
+    const threads = [ask, picked, older, other, late];
+    const after = next(round, "a", threads);
+    expect(after.order).toEqual(["a", "picked", "older", "late", "other"].map(key));
+    expect(after.next).toEqual(key("picked"));
+    // Opening another thread by hand does not undo the pick.
+    expect(next(after.round, "other", threads).next).toEqual(key("picked"));
+    // Other rules make a new round.
+    expect(next(NEW_ROUND, "a", threads).next).toEqual(key("picked"));
   });
 
   it("puts notifications directly below the cursor without duplicates or moving the cursor", () => {

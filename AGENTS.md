@@ -90,7 +90,7 @@ See [00_development.md](docs/operations/00_development.md) for setup, ports, see
 
 ## Pull requests
 
-- A request to fix or change something includes its delivery on the developer's own fork: open the PR, get an independent review, merge the reviewed revision once checks pass, and verify the release. Do not ask again for any of these steps. A question, review or plan does not authorize a PR, and an explicit limit such as "local only" or "keep it a draft" wins. Ask first only for a real product choice, a material risk or a missing permission. Never open one on `pingdotgg/t3code`, and leave other agents' PRs to them unless asked.
+- A request to fix or change something includes its delivery on the developer's own fork: get an independent review, open the PR, merge the reviewed revision once checks pass, and verify the release. Do not ask again for any of these steps. A question, review or plan does not authorize a PR, and an explicit limit such as "local only" or "keep it a draft" wins. Ask first only for a real product choice, a material risk or a missing permission. Never open one on `pingdotgg/t3code`, and leave other agents' PRs to them unless asked.
 - `origin` is not always GitHub. Check `git remote get-url origin` before your first forge command and use that forge's CLI and skill. See [Forge mirror](docs/operations/00_development.md#forge-mirror-optional).
 - Conventional commit titles, plain language: `fix(web): new threads no longer spike CPU`.
 - Body: the problem in a sentence or two, then how you fixed it. In Verification, list your proof (including ephemeral repro output or captures); `Tests kept: none` is normal when a fix does not clear the keep bar. Never credit a model, harness or AI tool.

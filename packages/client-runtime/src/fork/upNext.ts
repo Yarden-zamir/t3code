@@ -152,7 +152,7 @@ export interface UpNextInput<T extends UpNextThread = UpNextThread> {
   readonly helpers: ReadonlyMap<string, ReadonlyArray<UpNextThread>>;
   /** The threads with an unsent message on this device, by key. No rule leaves them out. */
   readonly drafts: ReadonlySet<string>;
-  /** Explicit picks in this window survive the row filters until opened. */
+  /** Explicit picks in this window, the newest first. They survive the row filters until opened. */
   readonly queued?: ReadonlySet<string>;
   readonly rules: UpNextRules;
   readonly context: ThreadRuleContext;
@@ -175,6 +175,7 @@ export function buildUpNext<T extends UpNextThread>(
   input: UpNextInput<T>,
 ): ReadonlyArray<UpNextEntry<T>> {
   const { context } = input;
+  const picks = [...(input.queued ?? [])];
   const rows = (input.rules.rows ?? DEFAULT_UP_NEXT_ROWS).flatMap((row) => {
     const rules = row.on ? usableRules(row.rules) : null;
     return rules === null ? [] : [{ row, rules }];
@@ -213,6 +214,7 @@ export function buildUpNext<T extends UpNextThread>(
   ruled.sort(
     (a, b) =>
       Number(b.entry.queued) - Number(a.entry.queued) ||
+      (a.entry.queued ? picks.indexOf(a.entry.key) - picks.indexOf(b.entry.key) : 0) ||
       Number(a.entry.elsewhere) - Number(b.entry.elsewhere) ||
       a.index - b.index ||
       a.entry.since - b.entry.since ||
@@ -221,9 +223,12 @@ export function buildUpNext<T extends UpNextThread>(
   return ruled.map(({ entry }) => entry);
 }
 
-/** A notification picked by hand can come before the open tab. */
+/** A pick of the user comes first, also from another tab. Then comes the open tab. */
 export const nextOf = <T extends UpNextThread>(entries: ReadonlyArray<UpNextEntry<T>>) =>
-  entries.find((entry) => entry.queued || !entry.elsewhere) ?? entries[0] ?? null;
+  entries.find((entry) => entry.queued) ??
+  entries.find((entry) => !entry.elsewhere) ??
+  entries[0] ??
+  null;
 
 /**
  * Why the user goes on from the open thread. Every key, click and menu names its reason, and the

@@ -11,7 +11,41 @@ import {
   inAppNotificationTimeout,
 } from "./forkInAppNotifications.logic";
 
-const openToasts = new Map<string, Set<string>>();
+type ThreadToast = { readonly threadKey: string; readonly data: ThreadToastData | undefined };
+const openToasts = new Map<string, Map<string, ThreadToast>>();
+
+const canQueue = (threadKey: string, snapshot = readUpNext()) =>
+  snapshot?.canQueue(threadKey) ?? false;
+
+// Spread, because the props type of the toast knows no data attributes. See `observeUpNextInput`.
+const PICK_ATTRIBUTE = { "data-up-next-pick": "" };
+
+function toastData(toastId: () => string, { threadKey, data }: ThreadToast): ThreadToastData {
+  if (!canQueue(threadKey)) return data ?? {};
+  return {
+    ...data,
+    actionLayout: "stacked-end",
+    secondaryActionProps: {
+      ...PICK_ATTRIBUTE,
+      children: <T>Make this next</T>,
+      onClick: () => {
+        if (makeThreadNext(threadKey)) toastManager.close(toastId());
+      },
+    },
+  };
+}
+
+// A notification can arrive before its sidebar row, or outlive it. One listener for all of them:
+// a provider that unmounts drops its toasts without `onRemove`.
+useUpNextStore.subscribe(({ snapshot }, previous) => {
+  for (const toasts of openToasts.values()) {
+    for (const [id, toast] of toasts) {
+      if (canQueue(toast.threadKey, snapshot) === canQueue(toast.threadKey, previous.snapshot))
+        continue;
+      toastManager.update(id, { data: toastData(() => id, toast) });
+    }
+  }
+});
 
 /**
  * Fork: adds an in-app thread notification with the in-app notification settings, or shows
@@ -25,41 +59,20 @@ export function addThreadToast(
   const timeout = inAppNotificationTimeout(kind, getClientSettings());
   if (timeout === null) return null;
   const key = threadNotificationTag(thread.environmentId, thread.threadId);
-  const ids = openToasts.get(key) ?? new Set<string>();
-  const threadKey = scopedThreadKey(thread);
-  const data = (canQueue: boolean): ThreadToastData =>
-    canQueue
-      ? {
-          ...options.data,
-          actionLayout: "stacked-end",
-          secondaryActionProps: {
-            children: <T>Make this next</T>,
-            onClick: () => {
-              if (makeThreadNext(threadKey)) toastManager.close(toastId);
-            },
-          },
-        }
-      : (options.data ?? {});
-  const toastId = toastManager.add({
+  const toasts = openToasts.get(key) ?? new Map<string, ThreadToast>();
+  const toast = { threadKey: scopedThreadKey(thread), data: options.data };
+  const toastId: string = toastManager.add({
     ...options,
-    data: data(readUpNext()?.canQueue(threadKey) ?? false),
+    data: toastData(() => toastId, toast),
     timeout,
     onRemove: () => {
-      unsubscribe();
       options.onRemove?.();
-      ids.delete(toastId);
-      if (ids.size === 0 && openToasts.get(key) === ids) openToasts.delete(key);
+      toasts.delete(toastId);
+      if (toasts.size === 0 && openToasts.get(key) === toasts) openToasts.delete(key);
     },
   });
-  // A notification can arrive before its sidebar row, or outlive it.
-  const unsubscribe = useUpNextStore.subscribe(({ snapshot }, previous) => {
-    const canQueue = snapshot?.canQueue(threadKey) ?? false;
-    if (canQueue !== (previous.snapshot?.canQueue(threadKey) ?? false)) {
-      toastManager.update(toastId, { data: data(canQueue) });
-    }
-  });
-  ids.add(toastId);
-  openToasts.set(key, ids);
+  toasts.set(toastId, toast);
+  openToasts.set(key, toasts);
   return toastId;
 }
 
@@ -70,8 +83,8 @@ export function addThreadToast(
 export function closeThreadToasts(environmentId: EnvironmentId, threadId: ThreadId): boolean {
   if (!getClientSettings().inAppNotificationClosesOnOpen) return false;
   const key = threadNotificationTag(environmentId, threadId);
-  const ids = openToasts.get(key);
+  const toasts = openToasts.get(key);
   openToasts.delete(key);
-  for (const toastId of ids ?? []) toastManager.close(toastId);
+  for (const toastId of toasts?.keys() ?? []) toastManager.close(toastId);
   return true;
 }

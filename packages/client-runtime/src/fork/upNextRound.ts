@@ -25,9 +25,11 @@ export function followRound(
     /** False once a thread is settled, snoozed, archived or gone: it leaves its place. */
     readonly isListed: (key: string) => boolean;
     readonly rules: string;
+    /** The picks of the user. What joins the round goes below them. */
+    readonly queued?: ReadonlySet<string>;
   },
 ): UpNextRound {
-  const { waiting, openKey, rules } = now;
+  const { waiting, openKey, rules, queued } = now;
   const isWaiting = new Set(waiting);
   const before = round.rules === rules ? round.order : [];
   const placed = before.filter((key) => isWaiting.has(key) || now.isListed(key));
@@ -36,7 +38,9 @@ export function followRound(
   const isPlaced = new Set(order);
   waiting.forEach((key, index) => {
     if (isPlaced.has(key)) return;
-    order.splice(index === 0 ? 0 : order.indexOf(waiting[index - 1]!) + 1, 0, key);
+    let at = index === 0 ? 0 : order.indexOf(waiting[index - 1]!) + 1;
+    while (at < order.length && queued?.has(order[at]!)) at += 1;
+    order.splice(at, 0, key);
   });
   if (openKey !== null && order.includes(openKey)) {
     // Going back up starts a new round, without the threads that no longer wait. A thread that
