@@ -105,11 +105,13 @@ export const openCatalogWithin = Effect.fn("web.fork.savedConnections.open")(fun
     Effect.forkScoped,
   );
   const unknown = whenListed(Effect.die("The saved connections are listed."));
+  const readWith = (stored: CatalogStore["read"]) =>
+    Effect.suspend(() => (isRead ? stored : Effect.succeed(EMPTY_CONNECTION_CATALOG_DOCUMENT)));
   return {
-    read: Effect.suspend(() =>
-      isRead ? store.read : Effect.succeed(EMPTY_CONNECTION_CATALOG_DOCUMENT),
-    ),
-    readStored: Effect.suspend(() => (isRead ? store.readStored : unknown)),
+    // Every read answers: the registry reads the list to start, and without it no machine works.
+    // Refusing the writes is enough to keep the stored list.
+    read: readWith(store.read),
+    readStored: readWith(store.readStored),
     update: (...change) => Effect.suspend(() => (isRead ? store.update(...change) : unknown)),
   } satisfies CatalogStore;
 });

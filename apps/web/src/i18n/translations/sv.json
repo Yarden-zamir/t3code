@@ -13020,7 +13020,7 @@
   "0ae7947d50482b3f": "Skriv > för att bara visa åtgärder",
   "f791a15eaf95c8d2": "Skriv @ för att bara visa trådar",
   "1e12ebce75c20ea9": "Väntar på Macens nyckelring",
-  "fce3fb33a8b4c48b": "Ange lösenordet till din Mac i macOS-fönstret och välj ”Tillåt alltid”. Läs sedan in igen så visas anslutningarna till andra datorer. Under tiden fungerar den här Macen.",
+  "c6944067486103a3": "Ange lösenordet till din Mac i macOS-fönstret och välj ”Tillåt alltid”. Därefter visas chattarna från dina andra datorer. Under tiden fungerar den här Macen.",
   "80583ede42fe6b4b": "Ingen åtkomst till Macens nyckelring",
   "70996f06e90d92c3": "Anslutningarna till andra datorer är inte inlästa. De är fortfarande sparade. För att fråga igen måste T3 Code startas om, vilket stoppar pågående arbete på den här Macen.",
   "1b5529f4925cbe8f": "Det gick inte att läsa de sparade anslutningarna",

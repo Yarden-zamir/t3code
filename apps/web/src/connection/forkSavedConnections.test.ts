@@ -43,7 +43,8 @@ const expectUnknown = Effect.fn("test.expect_unknown")(function* (
   catalog: Effect.Success<ReturnType<typeof ForkSavedConnections.openCatalogWithin>>,
 ) {
   expect(yield* catalog.read).toEqual(EMPTY_CONNECTION_CATALOG_DOCUMENT);
-  expect(Exit.isFailure(yield* Effect.exit(catalog.readStored))).toBe(true);
+  // The registry reads this to start. A refusal took the environment of this machine down too.
+  expect(yield* catalog.readStored).toEqual(EMPTY_CONNECTION_CATALOG_DOCUMENT);
   expect(Exit.isFailure(yield* Effect.exit(catalog.update((document) => document)))).toBe(true);
 });
 
@@ -85,20 +86,26 @@ describe("ForkSavedConnections", () => {
     }),
   );
 
-  it.effect("opens while the keychain waits, and keeps codes and the list until the reload", () =>
+  it.effect("opens while the keychain waits, and has the list after a late answer", () =>
     Effect.gen(function* () {
       const { answer, writes, opening } = yield* open();
       yield* TestClock.adjust("2 seconds");
       const catalog = yield* Fiber.join(opening);
       expect(state()).toBe("waiting");
+      yield* expectUnknown(catalog);
       expect(yield* pairs()).toBe(false);
+      expect(writes()).toBe(0);
 
       yield* Deferred.succeed(answer, stored);
       yield* TestClock.adjust("1 second");
       expect(state()).toBe("loaded");
-      yield* expectUnknown(catalog);
+      const saved = [EnvironmentId.make("saved")];
+      expect((yield* catalog.readStored).disabledEnvironmentIds).toEqual(saved);
+      // The machines are still not connected, so a pairing could add one of them again.
       expect(yield* pairs()).toBe(false);
-      expect(writes()).toBe(0);
+      yield* catalog.update((document) => document);
+      expect((yield* catalog.read).disabledEnvironmentIds).toEqual(saved);
+      expect(writes()).toBe(1);
     }),
   );
 
