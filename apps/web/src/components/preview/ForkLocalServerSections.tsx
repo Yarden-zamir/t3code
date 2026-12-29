@@ -13,6 +13,7 @@ import { PreviewLocalServerCard } from "./PreviewLocalServerCard";
 export function ForkLocalServerSections(props: {
   readonly threadRef: ScopedThreadRef;
   readonly sections: ReadonlyArray<ForkLocalServerSection>;
+  readonly disabled: boolean;
   readonly onOpenUrl: (url: string) => void;
 }) {
   return props.sections.map((section) => (
@@ -31,6 +32,7 @@ export function ForkLocalServerSections(props: {
                 threadRef={props.threadRef}
                 server={server}
                 note={note}
+                disabled={props.disabled}
                 onOpen={() => props.onOpenUrl(server.requestedUrl)}
               />
             </div>
