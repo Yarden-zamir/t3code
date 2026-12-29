@@ -138,7 +138,6 @@ export function observeSelectionActions({
   let frame: number | null = null;
   let touch = false;
   let showsNow = false;
-  let pressedInside = false;
 
   const isActionTarget = (target: EventTarget | null) =>
     target !== null && (getActionElement?.()?.contains(target as Node) ?? false);
@@ -184,7 +183,6 @@ export function observeSelectionActions({
     cancelPending();
     pointerDown = event.button === 0;
     const inside = element.contains(event.target as Node);
-    pressedInside = inside;
     gestureActive = false;
     dismissed = true;
     restorable = restoreOnFocus = false;
@@ -301,11 +299,6 @@ export function observeSelectionActions({
     cancel,
     selectionChanged() {
       if (isActionTarget(document.activeElement)) return;
-      // Fork: a drag that selects text counts also when it began on a message that is a button.
-      if (pointerDown && pressedInside && document.getSelection()?.isCollapsed === false) {
-        gestureActive = true;
-        dismissed = false;
-      }
       if (pointerDown || gestureActive) {
         onDismiss("cancel");
       } else if (!dismissed && timer === null && frame === null) {
