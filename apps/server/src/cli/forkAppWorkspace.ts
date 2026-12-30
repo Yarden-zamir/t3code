@@ -20,8 +20,9 @@ interface Checkout {
   readonly branch: string | null;
 }
 
-/** The request has a size limit, and a repository can have hundreds of worktrees. */
-const MAX_CHECKOUTS = 250;
+/** The app refuses a request of more than 64 KiB, and a repository can have hundreds of worktrees. */
+const MAX_CHECKOUTS_BYTES = 48 * 1024;
+const encoder = new TextEncoder();
 const HEADS = "refs/heads/";
 const ORIGIN = "refs/remotes/origin/";
 
@@ -48,12 +49,14 @@ export const resolveOpenWorkspace = Effect.fn("cli.app.resolveOpenWorkspace")(fu
   const isFile = (yield* fileSystem.stat(opened).pipe(Effect.option)).pipe(
     Option.exists((info) => info.type === "File"),
   );
-  const directory = isFile ? path.dirname(opened) : opened;
+  // A link to a file opens where the file is.
+  const directory = isFile ? path.dirname(yield* realPath(opened)) : opened;
+  const physical = yield* realPath(directory);
   const asFolder: OpenWorkspace = { workspaceRoot: directory };
 
   /** The folder with the `.bare` repository that holds a path outside every checkout. */
   const findContainer = Effect.fn(function* () {
-    for (let folder = directory; ; folder = path.dirname(folder)) {
+    for (let folder = physical; ; folder = path.dirname(folder)) {
       const bare = path.join(folder, ".bare");
       if (yield* fileSystem.exists(bare).pipe(Effect.orElseSucceed(() => false))) return bare;
       if (folder === path.dirname(folder)) return null;
@@ -61,14 +64,18 @@ export const resolveOpenWorkspace = Effect.fn("cli.app.resolveOpenWorkspace")(fu
   });
   const place = yield* git(
     "-C",
-    directory,
+    physical,
     "rev-parse",
-    "--path-format=absolute",
     "--show-toplevel",
     "--git-common-dir",
     "--git-dir",
   );
-  const [topLevel = null, commonDir = "", gitDir = ""] = place?.trimEnd().split("\n") ?? [];
+  // Git before 2.31 has no `--path-format`, and can answer relative to the folder.
+  const [topLevel = null, commonDir = "", gitDir = ""] =
+    place
+      ?.trimEnd()
+      .split("\n")
+      .map((line) => path.resolve(physical, line)) ?? [];
   // The main checkout of an ordinary clone opens like any folder.
   if (topLevel !== null && commonDir === gitDir) return asFolder;
   const repository = topLevel === null ? yield* findContainer() : commonDir;
@@ -81,9 +88,8 @@ export const resolveOpenWorkspace = Effect.fn("cli.app.resolveOpenWorkspace")(fu
     (yield* inRepository("worktree", "list", "--porcelain"))?.replaceAll("\n", "\0") ??
     "";
   const records = list.split("\0\0").map((record) => record.split("\0"));
-  const checkouts = records.flatMap(([first = "", ...attributes]): Checkout[] => {
-    const isGone = attributes.some((attribute) => attribute.startsWith("prunable"));
-    if (!first.startsWith("worktree ") || attributes.includes("bare") || isGone) return [];
+  const registered = records.flatMap(([first = "", ...attributes]): Checkout[] => {
+    if (!first.startsWith("worktree ") || attributes.includes("bare")) return [];
     const branch = attributes.find((attribute) => attribute.startsWith(`branch ${HEADS}`));
     return [
       {
@@ -91,6 +97,19 @@ export const resolveOpenWorkspace = Effect.fn("cli.app.resolveOpenWorkspace")(fu
         branch: branch?.slice(`branch ${HEADS}`.length) ?? null,
       },
     ];
+  });
+  // Git keeps a locked worktree in the list while its drive is away, and lists a worktree under the
+  // path that it got, which can lead through a link.
+  const checkouts = yield* Effect.filter(
+    registered,
+    ({ worktreePath }) => fileSystem.exists(worktreePath).pipe(Effect.orElseSucceed(() => false)),
+    { concurrency: 16 },
+  );
+  const findCheckout = Effect.fn(function* (folder: string) {
+    for (const checkout of checkouts)
+      if (checkout.worktreePath === folder || (yield* realPath(checkout.worktreePath)) === folder)
+        return checkout;
+    return undefined;
   });
 
   const findPrimary = Effect.fn(function* () {
@@ -106,8 +125,7 @@ export const resolveOpenWorkspace = Effect.fn("cli.app.resolveOpenWorkspace")(fu
       // The folder with the name of the branch can be detached.
       const folder = yield* realPath(path.join(path.dirname(repository), branch));
       const found =
-        checkouts.find((checkout) => checkout.branch === branch) ??
-        checkouts.find((checkout) => checkout.worktreePath === folder);
+        checkouts.find((checkout) => checkout.branch === branch) ?? (yield* findCheckout(folder));
       if (found !== undefined) return found;
     }
     return undefined;
@@ -116,19 +134,21 @@ export const resolveOpenWorkspace = Effect.fn("cli.app.resolveOpenWorkspace")(fu
   const current =
     topLevel === null
       ? primary
-      : (checkouts.find((checkout) => checkout.worktreePath === topLevel) ?? {
-          worktreePath: topLevel,
-          branch: null,
-        });
-  if (current === undefined) return asFolder;
+      : ((yield* findCheckout(topLevel)) ?? { worktreePath: topLevel, branch: null });
   const root = primary ?? current;
+  let bytes = 0;
+  const known = {
+    openedPath: directory,
+    checkouts: checkouts.flatMap(({ worktreePath }) => {
+      bytes += encoder.encode(JSON.stringify(worktreePath)).byteLength + 1;
+      return bytes <= MAX_CHECKOUTS_BYTES ? [worktreePath] : [];
+    }),
+  };
+  // A folder beside the worktrees, without a main checkout: only a project that is there helps.
+  if (root === undefined || current === undefined) return { ...asFolder, repository: known };
   return {
     workspaceRoot: root.worktreePath,
     ...(root.worktreePath === current.worktreePath ? {} : { checkout: current }),
-    repository: {
-      openedPath: directory,
-      openedCheckout: current,
-      checkouts: checkouts.slice(0, MAX_CHECKOUTS).map(({ worktreePath }) => worktreePath),
-    },
+    repository: { ...known, openedCheckout: current },
   } satisfies OpenWorkspace;
 });

@@ -61,6 +61,8 @@ it.layer(layer)("resolveOpenWorkspace", (it) => {
       inBare("symbolic-ref", "HEAD", "refs/heads/parked");
       expect(yield* opens(folder, "repo/fix/src")).toBe("repo/fix");
       expect(yield* opens(folder, "repo")).toBe("repo");
+      const beside = yield* resolveOpenWorkspace(NodePath.join(repo, "_shared"));
+      expect(beside.repository?.checkouts).toEqual([NodePath.join(repo, "fix")]);
 
       addWorktree("develop");
       inBare("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/develop");
@@ -68,6 +70,16 @@ it.layer(layer)("resolveOpenWorkspace", (it) => {
       expect(yield* opens(folder, "repo/fix/src/a.ts")).toBe("repo/develop < repo/fix (fix)");
       expect(yield* opens(folder, "repo/develop")).toBe("repo/develop");
       expect(yield* opens(folder, "repo/_shared")).toBe("repo/develop");
+
+      // A link to a file opens where the file is.
+      NodeFS.symlinkSync(NodePath.join(repo, "fix/src/a.ts"), NodePath.join(folder, "link.ts"));
+      expect(yield* opens(folder, "link.ts")).toBe("repo/develop < repo/fix (fix)");
+
+      // A locked worktree stays in the list of Git while its drive is away.
+      inBare("worktree", "lock", NodePath.join(repo, "develop"));
+      NodeFS.renameSync(NodePath.join(repo, "develop"), NodePath.join(folder, "away"));
+      expect(yield* opens(folder, "repo/fix")).toBe("repo/fix");
+      NodeFS.renameSync(NodePath.join(folder, "away"), NodePath.join(repo, "develop"));
 
       // The default branch of origin wins over HEAD, also when its folder is detached.
       inBare("symbolic-ref", "HEAD", "refs/heads/fix");

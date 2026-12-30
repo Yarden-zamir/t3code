@@ -100,7 +100,7 @@ export function useOpenLocalWorkspace() {
             reportProjectFailure(m(msg("Failed to unarchive project")), result, m),
           );
         }
-        return openThread(projectRef, activationWorkspace(checkout, router));
+        return openThread(projectRef, activationWorkspace(projectRef, checkout, router));
       },
     });
 

@@ -19,7 +19,8 @@ export type DesktopAppActivationCheckout = typeof DesktopAppActivationCheckout.T
 // has at any checkout of it. `workspaceRoot` and `checkout` are what to open without one.
 export const DesktopAppActivationRepository = Schema.Struct({
   openedPath: TrimmedNonEmptyString,
-  openedCheckout: DesktopAppActivationCheckout,
+  // Absent for a folder beside the checkouts.
+  openedCheckout: Schema.optionalKey(DesktopAppActivationCheckout),
   checkouts: Schema.Array(TrimmedNonEmptyString),
 });
 export type DesktopAppActivationRepository = typeof DesktopAppActivationRepository.Type;

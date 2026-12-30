@@ -33,6 +33,15 @@ describe("findActivationProject", () => {
     expect(find("/repo/feature/src")).toEqual({ project: "/repo/feature/src", checkout: null });
   });
 
+  it("finds a project for a folder beside the checkouts, without a checkout of its own", () => {
+    const { checkout: _checkout, ...beside } = request;
+    const { openedCheckout: _opened, ...repository } = request.repository;
+    const project = findActivationProject({ ...beside, repository }, (root) =>
+      root === "/repo/old" ? root : null,
+    );
+    expect(project).toEqual({ project: "/repo/old", checkout: null });
+  });
+
   it("asks for a project at the chosen root when there is none", () => {
     expect(find()).toEqual({ project: null, checkout: feature });
     const { repository: _repository, checkout: _checkout, ...folder } = request;

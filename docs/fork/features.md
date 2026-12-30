@@ -1198,6 +1198,7 @@ An HTTP MCP server's `oauth` takes `callbackPort` (1024 to 65535). T3 then sends
 - **App not running:** on macOS, the `t3` command that the app sets up starts the app and waits up to 30 seconds. It does not start it for another T3 home, because the app would use its own.
 - **Request:** version 1 of the desktop open-workspace request also takes `checkout` and `repository`. An app without them ignores them.
 - **Limits:**
+  - The command names at most 48 KiB of checkout paths, about 500 worktrees. A project at one that did not fit is not found.
   - On Windows and Linux the app must run already. Revisit if somebody starts `t3 app` there from a launcher.
   - The app answers within 15 seconds after it listens. A start that waits for the keychain password can take longer, and the command then reports a timeout. Run it again.
 

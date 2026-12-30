@@ -213,7 +213,8 @@ async function sendDesktopAppActivationRequest(
         resolve(unavailable(error));
         return;
       }
-      finish({ type: "failure", error });
+      // Fork: without its code, so that a request that was sent is never sent again.
+      finish({ type: "failure", error: new Error(error.message, { cause: error }) });
     });
     socket.once("end", () => {
       finish({ type: "failure", error: new Error("The desktop app closed the connection.") });
