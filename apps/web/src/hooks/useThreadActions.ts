@@ -50,7 +50,8 @@ import {
   refreshArchivedThreadsForEnvironment,
 } from "../lib/archivedThreadsState";
 import { releaseComposerDraftUploads } from "../lib/composerDraftUploads";
-import { forgetDeletedSideThreads, forgetSideChatsOf } from "../lib/deletedSideThreads";
+import { forgetDeletedSideThreads } from "../lib/deletedSideThreads";
+import { forgetSideChatsOf } from "../lib/forgetSideChats";
 import { announce } from "../lib/announce";
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
 import { readLocalApi } from "../localApi";
