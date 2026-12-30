@@ -3,17 +3,12 @@ package com.margelo.nitro.app.t3platform
 import android.media.MediaDataSource
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
-import android.net.Uri
-import android.os.Handler
-import android.os.Looper
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
-import android.widget.VideoView
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -216,31 +211,9 @@ object ForkRequestHeaders {
     if (hasHeaders(url)) retriever.setDataSource(Media(url))
     else retriever.setDataSource(url, HashMap())
 
-  private val main = Handler(Looper.getMainLooper())
-  private val probes = Executors.newCachedThreadPool()
-
-  /**
-   * `VideoView` takes no data source, only a URL with headers. The probe proves first that this URL
-   * itself answers, and the player may not follow a redirect to another host after it.
-   */
+  /** Whether a player must read this address through [play], which keeps the headers to itself. */
   @JvmStatic
-  fun play(view: VideoView, url: String, isCurrent: () -> Boolean) {
-    val headers = headersFor(parse(url))
-    if (headers.isEmpty()) return view.setVideoURI(Uri.parse(url))
-    probes.execute {
-      val direct = runCatching {
-        client.newBuilder().followRedirects(false).build()
-          .newCall(Request.Builder().url(url).header("Range", "bytes=0-0").build())
-          .execute().use { it.isSuccessful && !it.isPage() }
-      }.getOrDefault(false)
-      main.post {
-        if (!isCurrent()) return@post
-        // Without headers the player reports the failure through its own listener.
-        val sent = if (direct) headers.toMap() else emptyMap()
-        view.setVideoURI(Uri.parse(url), sent + ("android-allow-cross-domain-redirect" to "0"))
-      }
-    }
-  }
+  fun needsHeaders(url: String): Boolean = hasHeaders(url)
 
   /**
    * A page's own requests for the signed files of a machine. Only those paths: a page that an agent
@@ -263,7 +236,8 @@ object ForkRequestHeaders {
         type?.charset()?.name(),
         response.code,
         response.message.ifEmpty { "HTTP ${response.code}" },
-        response.headers.toMap(),
+        // A cookie of the gate is for this app's own requests, not for the page.
+        response.headers.newBuilder().removeAll("Set-Cookie").build().toMap(),
         response.body?.byteStream(),
       )
     } catch (_: Exception) {
