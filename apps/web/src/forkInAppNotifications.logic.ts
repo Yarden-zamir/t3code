@@ -153,6 +153,11 @@ export function createThreadNotificationList<Content, View>(host: {
     close(id: string): void {
       for (const notification of all) if (notification.id === id) close(notification);
     },
+    closeWhere(shouldClose: (content: Content) => boolean): void {
+      // Together, so that no waiting one takes the place of a closed one and then closes too.
+      const closing = [...all].filter(({ content }) => shouldClose(content));
+      for (const notification of closing) close(notification);
+    },
     /** The user opened the thread, so nothing of it has to wait. */
     threadOpened(threadKey: string, closesToasts: boolean): void {
       for (const notification of all)

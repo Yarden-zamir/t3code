@@ -1,34 +1,73 @@
-import { expect, it, onTestFinished, vi } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../test/render";
 import { HistorySwipeNavigation } from "./HistorySwipeNavigation";
 import { sidebarPager } from "./sidebar/swipePager";
 
-it.each([
-  { name: "a swipe that turns the pages of the sidebar does not go back", pages: 3, moves: 0 },
-  { name: "a swipe over a sidebar with one page goes back", pages: 1, moves: 1 },
-])("$name", async ({ pages, moves }) => {
-  using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
-  using back = vi.spyOn(window.navigation, "back").mockReturnValue({});
+let clock = 0;
+const swipe = (element: Element, ...deltas: number[]) => {
+  for (const deltaX of deltas) {
+    const event = new WheelEvent("wheel", { deltaX, bubbles: true, cancelable: true });
+    Object.defineProperty(event, "timeStamp", { value: (clock += 16) });
+    element.dispatchEvent(event);
+  }
+};
+
+async function setup(pages: number, hasTabs: boolean) {
+  // The pager takes a sooner swipe for the momentum of the one in the test before.
+  clock += 1000;
+  const stack = new AsyncDisposableStack();
+  stack.use(vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel"));
+  const back = stack.use(
+    vi
+      .spyOn(window.navigation, "back")
+      .mockImplementation(() => ({ committed: Promise.reject(new Error("not a real move")) })),
+  );
   const start = location.href;
   history.pushState({}, "", "#thread");
-  onTestFinished(() => history.replaceState({}, "", start));
-  await using screen = await render(<HistorySwipeNavigation />);
+  stack.defer(() => history.replaceState({}, "", start));
+  const screen = stack.use(await render(<HistorySwipeNavigation />));
+  const chat = screen.container.appendChild(document.createElement("p"));
   const sidebar = screen.container.appendChild(document.createElement("div"));
   sidebar.innerHTML = "<div><p>Card</p></div>";
   const stop = sidebarPager.listen(sidebar);
-  const page = { index: pages - 1, count: pages, order: "", onSelect: () => {} };
+  const page = { index: pages - 1, count: pages, order: "", hasTabs, onSelect: () => {} };
   sidebarPager.attachPages(sidebar.querySelector("div"), page);
-  onTestFinished(() => {
+  stack.defer(() => {
     sidebarPager.attachPages(null, { ...page, count: 0 });
     stop();
   });
+  return {
+    back,
+    chat,
+    card: sidebar.querySelector("p")!,
+    [Symbol.asyncDispose]: () => stack.disposeAsync(),
+  };
+}
 
-  // The empty event ends the swipe, which then goes back at once. The arrow has the same condition.
-  for (const deltaX of [-60, -80, -70, 0]) {
-    const event = new WheelEvent("wheel", { deltaX, bubbles: true, cancelable: true });
-    sidebar.querySelector("p")!.dispatchEvent(event);
-  }
-  expect(back).toHaveBeenCalledTimes(moves);
+// The empty event ends the swipe, which then goes back at once. The arrow has the same condition.
+it.each([
+  { name: "a swipe that turns the pages of the sidebar does not go back", pages: 3, moves: 0 },
+  { name: "a swipe over the only tab does not go back", pages: 1, moves: 0 },
+  { name: "a swipe over a sidebar without tabs goes back", pages: 1, hasTabs: false, moves: 1 },
+])("$name", async ({ pages, hasTabs = true, moves }) => {
+  await using app = await setup(pages, hasTabs);
+  swipe(app.card, -60, -80, -70, 0);
+  expect(app.back).toHaveBeenCalledTimes(moves);
   expect(sidebarPager.index()).toBe(Math.max(0, pages - 2));
+});
+
+it("a swipe from the chat into the sidebar only changes the tab", async () => {
+  await using app = await setup(3, true);
+  swipe(app.chat, -60, -80);
+  swipe(app.card, -70, 0);
+  expect(app.back).not.toHaveBeenCalled();
+  expect(sidebarPager.index()).toBe(1);
+});
+
+it("a swipe over the chat still goes back", async () => {
+  await using app = await setup(3, true);
+  swipe(app.chat, -60, -80, -70, 0);
+  expect(app.back).toHaveBeenCalledOnce();
+  expect(sidebarPager.index()).toBe(2);
 });

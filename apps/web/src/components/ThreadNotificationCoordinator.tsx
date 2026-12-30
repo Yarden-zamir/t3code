@@ -68,6 +68,8 @@ import { useUiStateStore } from "../uiStateStore";
 import { environmentProjects } from "../state/projects";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { closeThreadToast, closeThreadToasts, threadToasts } from "../forkInAppNotifications";
+import { closeThreadToastsWhere } from "../forkInAppNotifications";
+import { hidesEveryProject, sidebarScopeKeys } from "../forkSidebarScope";
 import { isMutedByOpenTab } from "../forkNotificationTabs";
 import { showInstalledAppNotification } from "../installedApp";
 import { watchForkTerminalThreadNotifications } from "./ForkTerminalThreadNotifications";
@@ -232,6 +234,7 @@ export function startThreadNotifications(
     else openToasts.set(key, remaining);
   };
   const closeToasts = (shouldClose: (key: string) => boolean) => {
+    closeThreadToastsWhere(shouldClose);
     for (const [key, toastIds] of openToasts) {
       if (!shouldClose(key)) continue;
       for (const toastId of toastIds) closeThreadToast(toastId);
@@ -464,7 +467,9 @@ export function startThreadNotifications(
       (!isOnScreen(environmentId, thread) || isThreadPoppedOut(threadRef))
     ) {
       const toastKey = threadKey({ environmentId, threadId: thread.id });
-      const toastId: ToastId = threadToasts(threadRef, kind).add({
+      const isPending = () =>
+        watched.get(environmentId)?.previous.get(thread.id)?.attention === state.attention;
+      const toastId: ToastId = threadToasts(threadRef, kind, isPending).add({
         onRemove: (): void => forgetToast(toastKey, toastId),
         type: kind === "completion" ? "success" : status === "failed" ? "error" : "warning",
         title,
@@ -711,6 +716,7 @@ export function startThreadNotifications(
       router,
       environmentId,
       trackNotification,
+      inSidebarScope,
     });
     entry.unsubscribe = () => {
       unsubscribeShell();
@@ -787,11 +793,7 @@ export function startThreadNotifications(
   };
 
   const syncSidebarScope = () => {
-    const {
-      sidebarExcludedEnvironmentIds,
-      sidebarProjectScopeKeys: keys,
-      sidebarProjectScopeOperator: operator,
-    } = useUiStateStore.getState();
+    const { sidebarExcludedEnvironmentIds } = useUiStateStore.getState();
     excludedEnvironmentIds = new Set(sidebarExcludedEnvironmentIds);
     const settings = selectProjectGroupingSettings(getClientSettings());
     const groups = buildSidebarProjectSnapshots(
@@ -805,18 +807,12 @@ export function startThreadNotifications(
       },
       mSource,
     );
-    // Fork: "is_not" keys name the hidden projects, so the scope is every other project.
     const scope = resolveSidebarProjectScope({
       groups,
-      keys:
-        operator === "is" || keys.length === 0
-          ? keys
-          : groups
-              .filter((group) => !keys.includes(group.projectKey))
-              .map((group) => group.projectKey),
+      keys: sidebarScopeKeys(groups),
       settings,
     });
-    scopedProjectKeys = scope.scopedProjectKeys;
+    scopedProjectKeys = hidesEveryProject(groups) ? new Set() : scope.scopedProjectKeys;
     closeHiddenPending();
   };
   const unsubscribeSidebarScope = useUiStateStore.subscribe((state, previous) => {

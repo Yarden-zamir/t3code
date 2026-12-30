@@ -107,7 +107,7 @@ function lockSwipeAxis(
   ) {
     return { kind: "ignored" };
   }
-  if (hasHorizontalScroller(path) || sidebarPager.takesSwipe(path)) return { kind: "ignored" };
+  if (hasHorizontalScroller(path)) return { kind: "ignored" };
   const direction = sumX < 0 ? "back" : "forward";
   if (!canNavigateHistory(direction)) return { kind: "ignored" };
   return {
@@ -172,7 +172,7 @@ export function HistorySwipeNavigation() {
       gesture = null;
     });
     const onWheel = (event: WheelEvent) => {
-      if (event.shiftKey) {
+      if (event.shiftKey || sidebarPager.takesSwipe(event.composedPath())) {
         if (gesture?.kind === "tracking") hideIndicator();
         gesture = { kind: "ignored" };
         return;

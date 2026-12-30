@@ -83,9 +83,10 @@ self.addEventListener("push", (event) => {
   );
 });
 
-// Page notifications come from `showInstalledAppNotification`. A click focuses an open window and
-// hands the tag back, so the page runs the same click action as a page notification. A push
-// notification has no action in the page, so the focused window opens its path.
+// Page notifications come from `showInstalledAppNotification`. A click brings one open window to
+// the front, and only that window answers. It runs its click action for the tag, or opens the path
+// when another window, a closed one or an earlier page showed the notification. A push notification
+// has no action in the page, so the window opens its path.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const { tag } = event.notification;
@@ -101,16 +102,16 @@ self.addEventListener("notificationclick", (event) => {
         return;
       }
       const target = windows.find((client) => client.focused) ?? windows[0];
-      await target.focus();
-      if (data?.push === true) {
-        // oxlint-disable-next-line unicorn/require-post-message-target-origin -- `Client.postMessage` has no target origin. The clients of a worker share its origin.
-        target.postMessage({ type: "t3code:open-url", url });
+      try {
+        await target.focus();
+      } catch {
+        // The window closed meanwhile, or the browser does not let it come to the front.
+        await self.clients.openWindow(url);
         return;
       }
-      for (const client of windows) {
-        // oxlint-disable-next-line unicorn/require-post-message-target-origin -- `Client.postMessage` has no target origin. The clients of a worker share its origin.
-        client.postMessage({ type: "t3code:notification-click", tag });
-      }
+      const type = data?.push === true ? "t3code:open-url" : "t3code:notification-click";
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- `Client.postMessage` has no target origin. The clients of a worker share its origin.
+      target.postMessage({ type, tag, url });
     })(),
   );
 });

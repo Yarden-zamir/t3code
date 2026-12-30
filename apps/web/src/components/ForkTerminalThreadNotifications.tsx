@@ -1,6 +1,7 @@
 import { AuthTerminalReadScope, sessionGrantsScope } from "@t3tools/contracts/auth";
 import { DEFAULT_TERMINAL_ID, type TerminalSummary } from "@t3tools/contracts/terminal";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { AnyRouter } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
@@ -16,6 +17,7 @@ import { showInstalledAppNotification } from "../installedApp";
 import { environmentSession } from "../state/session";
 import { environmentShell } from "../state/shell";
 import { terminalEnvironment } from "../state/terminal";
+import { environmentThreadShells } from "../state/threads";
 import {
   hasDesktopNotifications,
   hasNotificationSound,
@@ -26,7 +28,8 @@ import type { TrackNotification } from "./ThreadNotificationCoordinator";
 
 // Null while terminal reads are not granted or the metadata loads or fails, so that only real
 // metadata counts as the first sight.
-const terminalSummariesAtom = Atom.family((environmentId: EnvironmentId) =>
+/** @public Read by a test. */
+export const terminalSummariesAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get): ReadonlyArray<TerminalSummary> | null => {
     const session = get(environmentSession.sessionStateAtom(environmentId));
     const sessionValue = Option.getOrNull(AsyncResult.value(session));
@@ -53,8 +56,13 @@ export function watchForkTerminalThreadNotifications(input: {
   readonly router: AnyRouter;
   readonly environmentId: EnvironmentId;
   readonly trackNotification: TrackNotification;
+  /** False while the sidebar hides the project or the machine. */
+  readonly inSidebarScope: (
+    environmentId: EnvironmentId,
+    thread: { readonly projectId: ProjectId },
+  ) => boolean;
 }): () => void {
-  const { registry, router, environmentId, trackNotification } = input;
+  const { registry, router, environmentId, trackNotification, inSidebarScope } = input;
   const shellAtom = environmentShell.stateValueAtom(environmentId);
   const summariesAtom = terminalSummariesAtom(environmentId);
   const activeThreadId = () => {
@@ -86,6 +94,12 @@ export function watchForkTerminalThreadNotifications(input: {
       if (firstSight || previous.get(threadId) === attention.at) continue;
       const thread = threads.find((candidate) => candidate.id === threadId);
       if (!thread || thread.archivedAt !== null) continue;
+      const hiddenKeys = registry.get(environmentThreadShells.hiddenThreadKeysAtom);
+      if (
+        !inSidebarScope(environmentId, thread) ||
+        hiddenKeys.has(threadKey({ environmentId, threadId }))
+      )
+        continue;
       const failed = attention.kind === "finished" && (attention.exitCode ?? 0) !== 0;
       notifyTerminalThread({
         environmentId,
@@ -96,6 +110,15 @@ export function watchForkTerminalThreadNotifications(input: {
           : Number.NEGATIVE_INFINITY,
         outcome: attention.kind === "bell" ? "input" : failed ? "failed" : "done",
         viewing: activeThreadId() === threadId,
+        isPending: () =>
+          registry
+            .get(summariesAtom)
+            ?.some(
+              (current) =>
+                current.threadId === threadId &&
+                current.terminalId === DEFAULT_TERMINAL_ID &&
+                current.attention?.at === attention.at,
+            ) === true,
         router,
         trackNotification,
       });
@@ -142,6 +165,8 @@ function notifyTerminalThread(input: {
   readonly visitedAtMs: number;
   readonly outcome: keyof typeof OUTCOME_PRESENTATION;
   readonly viewing: boolean;
+  /** Whether the terminal still has this attention. */
+  readonly isPending: () => boolean;
   readonly router: AnyRouter;
   readonly trackNotification: TrackNotification;
 }) {
@@ -163,6 +188,7 @@ function notifyTerminalThread(input: {
     const toastId: string = threadToasts(
       { environmentId, threadId },
       input.outcome === "done" ? "completion" : "input",
+      input.isPending,
     ).add({
       type: toastType,
       title,

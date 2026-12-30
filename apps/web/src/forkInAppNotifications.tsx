@@ -1,4 +1,5 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { T, Var } from "gt-react";
@@ -30,6 +31,8 @@ interface Content {
   readonly options: ToastOptions;
   /** The last visit of the thread when the notification came. */
   readonly visitedAt: string | null | undefined;
+  /** Whether what the notification tells still holds. Another device can answer a question. */
+  readonly isPending: () => boolean;
   /** What the toast shows besides its options, to update it only on a change. */
   shown: string;
 }
@@ -46,10 +49,10 @@ const notifications = createThreadNotificationList<Content, NotificationTabs>({
   look: readNotificationTabs,
   isMuted: ({ thread }, tabs) => tabs.otherTabOf(thread)?.isMuted === true,
   // It can have waited for long, so the user may know by now.
-  isNews: ({ thread, kind, visitedAt }, tabs) => {
+  isNews: ({ thread, kind, visitedAt, isPending }, tabs) => {
     const visit = tabs.visitOf(thread);
     const isUnseen = visit !== undefined && visit === (visitedAt ?? null);
-    return isUnseen && !tabs.isOpen(thread) && timeoutOf(kind) !== null;
+    return isUnseen && !tabs.isOpen(thread) && isPending() && timeoutOf(kind) !== null;
   },
   show: (notification, toast, tabs): string => {
     const { shown, ...parts } = toastParts(notification, toast, tabs);
@@ -159,7 +162,11 @@ function observe(): void {
  * their settings. While the open tab mutes the tab of the thread, a notification waits without a
  * toast. The id is for `closeThreadToast`.
  */
-export const threadToasts = (thread: ScopedThreadRef, kind: "completion" | "input") => ({
+export const threadToasts = (
+  thread: ScopedThreadRef,
+  kind: "completion" | "input",
+  isPending: () => boolean,
+) => ({
   add(options: ToastOptions): string {
     const inAppKind = kind === "input" ? "attention" : kind;
     if (timeoutOf(inAppKind) === null) {
@@ -169,7 +176,7 @@ export const threadToasts = (thread: ScopedThreadRef, kind: "completion" | "inpu
     }
     const tabs = readNotificationTabs();
     const visitedAt = tabs.visitOf(thread);
-    const content: Content = { thread, kind: inAppKind, options, visitedAt, shown: "" };
+    const content: Content = { thread, kind: inAppKind, options, visitedAt, isPending, shown: "" };
     const id = notifications.add(scopedThreadKey(thread), content, tabs);
     observe();
     return id;
@@ -178,6 +185,10 @@ export const threadToasts = (thread: ScopedThreadRef, kind: "completion" | "inpu
 
 /** Closes one in-app notification, also while it waits. */
 export const closeThreadToast = (id: string): void => notifications.close(id);
+
+/** Closes the in-app notifications of agent and terminal threads by `threadKey`, also waiting ones. */
+export const closeThreadToastsWhere = (shouldClose: (key: string) => boolean): void =>
+  notifications.closeWhere(({ thread }) => shouldClose(threadKey(thread)));
 
 /**
  * Fork: the user opened a thread. What waits of it goes, and with `inAppNotificationClosesOnOpen`

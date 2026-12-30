@@ -28,15 +28,22 @@ export function clearOfOverlays(toolbar: HTMLElement, position: { x: number; y: 
 
 type Rect = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
 
-/** Fork: the placement after the chat scrolled, or null when the text left the view. */
-export function placementAfterScroll<
-  Placement extends {
-    bounds: Rect;
-    selection: Pick<Rect, "top" | "bottom">;
+/** Fork: moves the toolbar along after the chat scrolled. False when the text left the view. */
+export function followSelection<
+  Shown extends {
+    placement: { bounds: Rect; selection: Pick<Rect, "top" | "bottom"> };
+    sourceAnchor: { source: HTMLElement; range: Range };
   },
->(placement: Placement, range: Range, viewport: HTMLElement): Placement | null {
-  const selection = range.getBoundingClientRect();
+>(
+  shown: Shown | null,
+  scroller: Node,
+  viewport: HTMLElement | null,
+  move: (next: Shown) => void,
+): boolean {
+  if (!shown || !viewport || shown.sourceAnchor.source.contains(scroller)) return false;
+  const selection = shown.sourceAnchor.range.getBoundingClientRect();
   const bounds = viewport.getBoundingClientRect();
-  if (!isSelectionRectVisible(selection, [bounds])) return null;
-  return { ...placement, bounds, selection };
+  if (!isSelectionRectVisible(selection, [bounds])) return false;
+  move({ ...shown, placement: { ...shown.placement, bounds, selection } });
+  return true;
 }

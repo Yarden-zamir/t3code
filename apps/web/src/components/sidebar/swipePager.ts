@@ -26,12 +26,14 @@ const GESTURE_GAP_MS = 70;
 interface Pages {
   readonly index: number;
   readonly count: number;
+  /** False for the one page of a sidebar without tabs. */
+  readonly hasTabs: boolean;
   /** Changes when the pages change their order, which must not look like a swipe. */
   readonly order: string;
   readonly onSelect: (index: number) => void;
 }
 
-const NO_PAGES: Pages = { index: 0, count: 0, order: "", onSelect: () => {} };
+const NO_PAGES: Pages = { index: 0, count: 0, hasTabs: false, order: "", onSelect: () => {} };
 const reducesMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function createSwipePager() {
@@ -298,9 +300,12 @@ export function createSwipePager() {
 
   return {
     listen,
-    /** Whether a sideways swipe over these elements turns the pages, so it must not go back too. */
+    /**
+     * Whether a sideways swipe over these elements belongs to the tabs, also to a single one. Then
+     * it must not go back, wherever the swipe began.
+     */
     takesSwipe: (path: readonly EventTarget[]) =>
-      pages.count > 1 && path.some((element) => areas.has(element)),
+      pages.hasTabs && path.some((element) => areas.has(element)),
     /** Slides to the page and opens its tab. */
     go: (to: number) => go(to, { tell: true }),
     /** Opens the tab of the page that shows, when the slide is not over yet. */

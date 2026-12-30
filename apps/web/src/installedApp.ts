@@ -63,34 +63,38 @@ export async function showInstalledAppNotification(
   return shown ?? null;
 }
 
+// The worker sends each click to one window. A click can come before the app is ready to open a path.
+let openPath: ((url: string) => void) | null = null;
+let waitingPath: string | null = null;
+
+function onWorkerMessage(event: MessageEvent<unknown>): void {
+  const message = event.data;
+  if (typeof message !== "object" || message === null || !("type" in message)) return;
+  if (message.type !== OPEN_URL && message.type !== NOTIFICATION_CLICK) return;
+  if (message.type === NOTIFICATION_CLICK && "tag" in message && typeof message.tag === "string") {
+    const action = clickActions.get(message.tag);
+    clickActions.delete(message.tag);
+    if (action) return action();
+  }
+  if (!("url" in message) || typeof message.url !== "string" || !message.url.startsWith("/")) {
+    return;
+  }
+  if (openPath) openPath(message.url);
+  else waitingPath = message.url;
+}
+if (supported()) navigator.serviceWorker.addEventListener("message", onWorkerMessage);
+
 /**
- * Runs the click action of a worker notification. The click on a Web Push notification, which has
- * no action in this page, opens its path with `openUrl`. Returns the cleanup for the listener.
+ * Opens the path of a clicked notification that has no click action in this page, with `openUrl`.
+ * Returns the cleanup.
  */
 export function listenForInstalledAppNotificationClicks(
   openUrl: (url: string) => void,
 ): () => void {
-  if (!supported()) return () => undefined;
-  const onMessage = (event: MessageEvent<unknown>) => {
-    const message = event.data;
-    if (typeof message !== "object" || message === null || !("type" in message)) return;
-    if (message.type === OPEN_URL) {
-      if ("url" in message && typeof message.url === "string" && message.url.startsWith("/")) {
-        openUrl(message.url);
-      }
-      return;
-    }
-    if (
-      message.type !== NOTIFICATION_CLICK ||
-      !("tag" in message) ||
-      typeof message.tag !== "string"
-    ) {
-      return;
-    }
-    const action = clickActions.get(message.tag);
-    clickActions.delete(message.tag);
-    action?.();
+  openPath = openUrl;
+  if (waitingPath !== null) openUrl(waitingPath);
+  waitingPath = null;
+  return () => {
+    if (openPath === openUrl) openPath = null;
   };
-  navigator.serviceWorker.addEventListener("message", onMessage);
-  return () => navigator.serviceWorker.removeEventListener("message", onMessage);
 }
