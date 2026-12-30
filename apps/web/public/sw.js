@@ -83,35 +83,45 @@ self.addEventListener("push", (event) => {
   );
 });
 
-// Page notifications come from `showInstalledAppNotification`. A click brings one open window to
-// the front, and only that window answers. It runs its click action for the tag, or opens the path
-// when another window, a closed one or an earlier page showed the notification. A push notification
-// has no action in the page, so the window opens its path.
+/** Whether the app runs in the window, so that it can open a path. Other pages do not answer. */
+function canOpen(client) {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = (event) => resolve(event.data === true);
+    setTimeout(() => resolve(false), 400);
+    client.postMessage({ type: "t3code:can-open" }, [port2]);
+  });
+}
+
+// Page notifications come from `showInstalledAppNotification`. A click goes to one window that can
+// open the thread, the one in front first. That window runs its click action for the tag, or opens
+// the path when another window showed the notification. Without such a window, a new one opens.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const { tag } = event.notification;
-  const data = event.notification.data;
-  const path = typeof data === "string" ? data : data?.url;
-  const url = typeof path === "string" && path.startsWith("/") ? path : "/";
+  const { tag, data } = event.notification;
+  const { origin } = self.location;
+  const target = new URL((typeof data === "string" ? data : data?.url) ?? "/", origin);
+  const url =
+    target.origin === origin
+      ? target.pathname.replace(/^\/+/, "/") + target.search + target.hash
+      : "/";
   event.waitUntil(
     (async () => {
       // The push workers control no page, so they also look at windows they do not control.
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-      if (windows.length === 0) {
-        await self.clients.openWindow(url);
-        return;
-      }
-      const target = windows.find((client) => client.focused) ?? windows[0];
+      const answers = await Promise.all(windows.map(canOpen));
+      const able = windows.filter((_client, index) => answers[index]);
+      const client = able.find((candidate) => candidate.focused) ?? able[0];
       try {
-        await target.focus();
+        await client.focus();
       } catch {
-        // The window closed meanwhile, or the browser does not let it come to the front.
+        // No window, or it closed meanwhile, or the browser does not let it come to the front.
         await self.clients.openWindow(url);
         return;
       }
       const type = data?.push === true ? "t3code:open-url" : "t3code:notification-click";
       // oxlint-disable-next-line unicorn/require-post-message-target-origin -- `Client.postMessage` has no target origin. The clients of a worker share its origin.
-      target.postMessage({ type, tag, url });
+      client.postMessage({ type, tag, url });
     })(),
   );
 });

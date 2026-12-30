@@ -1,3 +1,4 @@
+import type { DesktopBridge } from "@t3tools/contracts/ipc";
 import { expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../test/render";
@@ -16,6 +17,7 @@ const swipe = (element: Element, ...deltas: number[]) => {
 async function setup(pages: number, hasTabs: boolean) {
   // The pager takes a sooner swipe for the momentum of the one in the test before.
   clock += 1000;
+  sidebarPager.startSwipe();
   const stack = new AsyncDisposableStack();
   stack.use(vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel"));
   const back = stack.use(
@@ -70,4 +72,26 @@ it("a swipe over the chat still goes back", async () => {
   swipe(app.chat, -60, -80, -70, 0);
   expect(app.back).toHaveBeenCalledOnce();
   expect(sidebarPager.index()).toBe(2);
+});
+
+it("the momentum of a swipe that went back does not change the tab, and the next swipe does", async () => {
+  await using app = await setup(3, true);
+  let begin = () => {};
+  window.desktopBridge = {
+    getWindowZoomFactor: () => 1,
+    onTrackpadScrollBegin: (listener: () => void) => {
+      begin = listener;
+      return () => {};
+    },
+    onTrackpadScrollEnd: () => () => {},
+  } as unknown as DesktopBridge;
+  using _bridge = { [Symbol.dispose]: () => void delete window.desktopBridge };
+  await using _screen = await render(<HistorySwipeNavigation />);
+  swipe(app.chat, -60, -100, -80, -64, -51, -41, -33);
+  expect(app.back).toHaveBeenCalled();
+  swipe(app.card, -40, -36, -33, -30);
+  expect(sidebarPager.index()).toBe(2);
+  begin();
+  swipe(app.card, -40, -36);
+  expect(sidebarPager.index()).toBe(1);
 });

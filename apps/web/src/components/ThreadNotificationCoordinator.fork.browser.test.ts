@@ -28,7 +28,7 @@ const project = {
   repositoryIdentity: null,
 };
 
-function thread(id: string, request: string | null = null) {
+function thread(id: string, request: string | null = null, kind = "command") {
   return {
     id,
     title: id,
@@ -47,7 +47,7 @@ function thread(id: string, request: string | null = null) {
     latestRunId: `run-${id}`,
     activeRunId: null,
     status: "running",
-    pendingRuntimeRequest: request && { id: request, kind: "command", createdAt: AT },
+    pendingRuntimeRequest: request && { id: request, kind, createdAt: AT },
     latestVisibleMessage: null,
     latestUserMessageAt: null,
     hasActionableProposedPlan: false,
@@ -88,6 +88,9 @@ function setup() {
       snapshot: Option.some({ threads }),
     });
   };
+  const loseTerminals = () => feed(terminalSummariesAtom(ONE), null);
+  const loseConnection = () =>
+    feed(environmentShell.stateValueAtom(ONE), { status: "stale", snapshot: Option.none() });
   const ring = (...threadIds: string[]) =>
     feed(
       terminalSummariesAtom(ONE),
@@ -113,7 +116,10 @@ function setup() {
       .mockImplementation((atom) => (sources.has(atom) ? registry.get(fed(atom)) : readApp(atom))),
   );
   stack.use(vi.spyOn(document, "hasFocus").mockReturnValue(true));
-  const toasts = new Map<string, { readonly text: string; readonly gone: () => void }>();
+  const toasts = new Map<
+    string,
+    { readonly text: string; readonly title: string; readonly gone: () => void }
+  >();
   let count = 0;
   const close = (id?: string) => {
     const toast = toasts.get(id ?? "");
@@ -125,6 +131,7 @@ function setup() {
       const id = `toast-${(count += 1)}`;
       toasts.set(id, {
         text: String(options.description),
+        title: String(options.title),
         gone: () => options.onClose?.(),
       });
       return id;
@@ -149,6 +156,11 @@ function setup() {
   } as unknown as AnyRouter;
   return {
     setThreads,
+    setProjects: (...projects: unknown[]) => feed(environmentProjects.projectsAtom, projects),
+    setRequests: (requests: ReadonlyMap<string, unknown>) =>
+      feed(environmentThreadShells.pendingSubagentRequestsAtom(ONE), requests),
+    loseTerminals,
+    loseConnection,
     ring,
     start: () => {
       stack.defer(
@@ -164,6 +176,7 @@ function setup() {
     },
     removeMachine: () => feed(environmentSummaries.environmentIdsAtom, []),
     shown: () => [...toasts.values()].map(({ text }) => text),
+    titleOf: (text: string) => [...toasts.values()].find((toast) => toast.text === text)?.title,
     closeToast: (text: string) => close([...toasts].find(([, toast]) => toast.text === text)![0]),
     [Symbol.dispose]: () => stack.dispose(),
   };
@@ -196,6 +209,107 @@ describe("notifications that wait", () => {
     await Promise.resolve();
     if (request === "request-2") expect(app.shown().filter((name) => name === "a")).toHaveLength(1);
     else expect(app.shown()).toEqual(shown);
+  });
+});
+
+describe("what a waiting notification says", () => {
+  /** Four threads ask, so the first one waits. */
+  async function waiting(app: ReturnType<typeof setup>) {
+    app.setThreads(...NAMES.map((name) => thread(name)));
+    app.start();
+    for (let asking = 1; asking <= NAMES.length; asking += 1) {
+      app.setThreads(
+        ...NAMES.map((name, at) => thread(name, at < asking ? `request-${name}` : null)),
+      );
+      await vi.waitFor(() => expect(app.shown()).toContain(NAMES[asking - 1]));
+    }
+    expect(app.shown()).toEqual(["b", "c", "d"]);
+  }
+  const asking = (first: ReturnType<typeof thread>) => [
+    first,
+    ...NAMES.slice(1).map((name) => thread(name, `request-${name}`)),
+  ];
+
+  it("comes back to an older question after a newer one was answered elsewhere", async () => {
+    using app = setup();
+    const more = ["e", "f", "g"];
+    const ask = async (first: string, others: readonly string[], shows: string) => {
+      const all = [...NAMES.slice(1), ...more];
+      app.setThreads(
+        thread("a", first),
+        ...all.map((name) => thread(name, others.includes(name) ? `request-${name}` : null)),
+      );
+      await vi.waitFor(() => expect(app.shown()).toContain(shows));
+    };
+    app.setThreads(...[...NAMES, ...more].map((name) => thread(name)));
+    app.start();
+    await ask("request-a", [], "a");
+    for (const at of [2, 3, 4]) await ask("request-a", NAMES.slice(1, at), NAMES[at - 1]!);
+    // The newer question takes the place of the older one, and then waits too.
+    await ask("newer", NAMES.slice(1), "a");
+    for (const at of [1, 2, 3]) {
+      await ask("newer", [...NAMES.slice(1), ...more.slice(0, at)], more[at - 1]!);
+    }
+    expect(app.shown()).toEqual(more);
+    app.setThreads(
+      thread("a", "request-a"),
+      ...[...NAMES.slice(1), ...more].map((name) => thread(name)),
+    );
+    for (const name of more) app.closeToast(name);
+    await vi.waitFor(() => expect(app.shown()).toEqual(["a"]));
+  });
+
+  it("names what the thread asks when it shows", async () => {
+    using app = setup();
+    await waiting(app);
+    app.setThreads(...asking(thread("a", "request-a", "user_input")));
+    app.closeToast("d");
+    await vi.waitFor(() => expect(app.titleOf("a")).toBe("Input needed"));
+  });
+
+  it("waits while the connection is away, and shows once it is back", async () => {
+    using app = setup();
+    await waiting(app);
+    app.loseConnection();
+    app.closeToast("d");
+    await Promise.resolve();
+    expect(app.shown()).toEqual(["b", "c"]);
+    app.setThreads(...asking(thread("a", "request-a")));
+    await vi.waitFor(() => expect(app.shown()).toContain("a"));
+  });
+
+  it("keeps a bell while the terminals cannot be read", async () => {
+    using app = setup();
+    app.setThreads(...NAMES.map((name) => thread(name)));
+    app.start();
+    app.ring(...NAMES);
+    expect(app.shown()).toEqual(["b", "c", "d"]);
+    app.loseTerminals();
+    app.closeToast("d");
+    await Promise.resolve();
+    expect(app.shown()).toEqual(["b", "c"]);
+    app.ring(...NAMES);
+    expect(app.shown()).toEqual(["b", "c", "a"]);
+  });
+});
+
+describe("hidden projects", () => {
+  const archived = { ...project, id: "old", workspaceRoot: "/repo/old", archivedAt: AT };
+  const hideProject = () =>
+    useUiStateStore.setState({
+      sidebarProjectScopeKeys: ["one:/repo/project"],
+      sidebarProjectScopeOperator: "is_not",
+    });
+
+  it("stay quiet next to an archived project, whose listed threads still notify", () => {
+    using app = setup();
+    app.setProjects(project, archived);
+    app.setThreads(thread("hidden"), { ...thread("listed"), projectId: "old" });
+    app.start();
+    hideProject();
+    app.ring("hidden", "listed");
+    expect(app.shown()).toEqual(["listed"]);
+    useUiStateStore.setState({ sidebarProjectScopeOperator: "is" });
   });
 });
 

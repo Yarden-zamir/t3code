@@ -31,7 +31,7 @@ import {
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { AssistantSelectionMenu } from "./AssistantSelectionMenu";
-import { clearOfOverlays, followSelection } from "./forkSelectionToolbar";
+import { clearOfOverlays, followSelection, pressesCite } from "./forkSelectionToolbar";
 import { usePortalContainer } from "../ui/portal-container";
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
 
@@ -78,6 +78,8 @@ export function AssistantSelectionToolbar({
     followSelection(selection, scroller, viewport, setSelection),
   );
   const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (pressesCite(event, keybindings, getShortcutContext))
+      flushSync(() => actionsRef.current?.refresh());
     const toolbar = toolbarRef.current;
     if (!toolbar || event.isComposing || event.defaultPrevented) return;
     const citeButton = citeButtonRef.current;
@@ -93,7 +95,6 @@ export function AssistantSelectionToolbar({
       ) {
         event.preventDefault();
         event.stopPropagation();
-        flushSync(() => actionsRef.current?.refresh());
         citeButton.click();
         return;
       }

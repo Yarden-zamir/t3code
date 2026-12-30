@@ -45,8 +45,11 @@ export function createThreadNotificationList<Content, View>(host: {
   readonly look: () => View;
   /** Whether the open tab mutes the thread. */
   readonly isMuted: (content: Content, view: View) => boolean;
-  /** Whether a notification that waited still tells the user something. */
-  readonly isNews: (content: Content, view: View) => boolean;
+  /**
+   * Whether a notification that waited still tells the user something. It also reads what the
+   * thread asks now. Null when that cannot be read, so the notification goes on waiting.
+   */
+  readonly isNews: (content: Content, view: View) => boolean | null;
   /** Returns the id of the toast. */
   readonly show: (
     notification: ThreadNotification<Content>,
@@ -110,8 +113,10 @@ export function createThreadNotificationList<Content, View>(host: {
       }
     }
     for (const notification of waiting) {
-      if (!host.isNews(notification.content, view)) end(notification);
-      else if (shown < MAX_SHOWN) {
+      if (shown >= MAX_SHOWN) return;
+      const isNews = host.isNews(notification.content, view);
+      if (isNews === false) end(notification);
+      else if (isNews) {
         shown += 1;
         show(notification, view);
       }

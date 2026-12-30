@@ -613,7 +613,7 @@ Tabs under the sidebar search hold threads. A thread lives in one tab, so the ta
   - A tab shows the status of its most urgent thread. Settled and snoozed threads stay in the Settled and Snoozed shelves of their tab.
   - With "Single-thread tabs", a tab with one thread shows that thread on its tab, and a click opens it.
   - Each tab has an icon, or a dot by default. Turn off "Show the name on the tab" to show the icon only.
-  - **Mute other tabs** in the editor of a tab: while that tab is open and the window has the focus, in-app notifications and sounds of threads in other tabs wait. A bell with a line marks the open tab. Go to another tab and the notifications show, without a sound. Go back and they hide again. One that you no longer need does not show, because you opened its thread meanwhile or answered on another device. Of each thread that waits, only the last one shows. At most three in-app notifications of threads show at a time. The others wait until one goes. While the window does not have the focus, system notifications come as before.
+  - **Mute other tabs** in the editor of a tab: while that tab is open and the window has the focus, in-app notifications and sounds of threads in other tabs wait. A bell with a line marks the open tab. Go to another tab and the notifications show, without a sound. Go back and they hide again. A notification that waited says what the thread asks when it shows. It does not show when you opened the thread meanwhile or answered on another device. While its machine is not connected, it goes on waiting. Of each thread that waits, only the last one shows. At most three in-app notifications of threads show at a time. The others wait until one goes. While the window does not have the focus, system notifications come as before.
   - Tabs that do not fit go to a "+N" menu. Drag a tab to move it; the first tab stays first.
   - Search covers every tab. A thread that you open from a link or a notification shows its tab.
   - Quick changes to the tabs build on each other, also while the server still saves the first one.
@@ -977,7 +977,7 @@ Each server web app installs as an app, with an offline page, notifications and 
 - **Works on:** web browsers. Desktop Chrome and Edge show "Install" in the address bar. Android Chrome shows "Install app" in its menu. On iPhone, use Share > Add to Home Screen.
 - The app has shortcuts for a new thread, pull requests and settings. On Android, long-press the app icon.
 - The offline page shows when the device is offline, or when the tunnel answers but the server is down.
-- Android and iPhone show thread and review guide notifications. Turn on notifications in Settings > General first. A click brings one window to the front and opens the thread there, also when another window showed the notification.
+- Android and iPhone show thread and review guide notifications. Turn on notifications in Settings > General first. A click brings one window with the app to the front and opens the thread or guide there, also when another window showed the notification. Without such a window, a new one opens.
 - The app icon shows the same count as the browser tab icon.
 - The service worker caches only the offline page. A new build thus shows at once, and Cloudflare Access can ask for a new sign-in.
 

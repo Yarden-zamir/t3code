@@ -1,3 +1,6 @@
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
+import { resolveShortcutCommand, type ShortcutMatchContext } from "~/keybindings";
+import { isEditableFocused } from "~/lib/editableFocus";
 import { isSelectionRectVisible } from "~/lib/selectionActions";
 
 /**
@@ -46,4 +49,15 @@ export function followSelection<
   if (!isSelectionRectVisible(selection, [bounds])) return false;
   move({ ...shown, placement: { ...shown.placement, bounds, selection } });
   return true;
+}
+
+/** Fork: the shortcut can come before the toolbar shows the selection it means. */
+export function pressesCite(
+  event: KeyboardEvent,
+  keybindings: ResolvedKeybindingsConfig,
+  getContext: ((target?: EventTarget | null) => ShortcutMatchContext) | undefined,
+): boolean {
+  if (event.isComposing || event.defaultPrevented) return false;
+  const context = getContext?.(event.target) ?? { editableFocus: isEditableFocused(event.target) };
+  return resolveShortcutCommand(event, keybindings, { context }) === "chat.citeSelection";
 }

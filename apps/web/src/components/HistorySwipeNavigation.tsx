@@ -159,12 +159,14 @@ export function HistorySwipeNavigation() {
         gesture.distance >= SWIPE_TRIGGER_DISTANCE
       ) {
         navigateHistory(gesture.direction);
+        sidebarPager.spendSwipe();
       }
       gesture = { kind: "ignored" };
       hideIndicator();
     };
     // Chromium brackets each trackpad scroll, momentum included, with these.
     const unsubscribeScrollBegin = window.desktopBridge?.onTrackpadScrollBegin(() => {
+      sidebarPager.startSwipe();
       if (gesture?.kind === "ignored") gesture = null;
     });
     const unsubscribeScrollEnd = window.desktopBridge?.onTrackpadScrollEnd(() => {

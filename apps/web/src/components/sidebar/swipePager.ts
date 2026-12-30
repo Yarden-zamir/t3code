@@ -22,6 +22,8 @@ const SELECT_AFTER_MS = 260;
 /** Momentum can last a second. The redraw does not wait longer than this. */
 const SELECT_LATEST_MS = 480;
 const GESTURE_GAP_MS = 70;
+/** A swipe that went back is over after this pause, when nothing says that a new one began. */
+const SPENT_GAP_MS = 400;
 
 interface Pages {
   readonly index: number;
@@ -195,8 +197,15 @@ export function createSwipePager() {
     else go(to, { tell: true });
   };
 
+  let isSpent = false;
+  let spentAt: number | null = null;
   const onWheel = (event: WheelEvent) => {
     const now = event.timeStamp;
+    if (isSpent) {
+      isSpent = now - (spentAt ?? now) < SPENT_GAP_MS;
+      spentAt = now;
+      if (isSpent) return event.preventDefault();
+    }
     const size = Math.abs(event.deltaX);
     const direction = Math.sign(event.deltaX);
     const gap = now - last;
@@ -306,6 +315,13 @@ export function createSwipePager() {
      */
     takesSwipe: (path: readonly EventTarget[]) =>
       pages.hasTabs && path.some((element) => areas.has(element)),
+    /** This swipe went back or forward, so the rest of it changes no tab. */
+    spendSwipe: () => {
+      isSpent = true;
+      spentAt = null;
+    },
+    /** The fingers begin a new swipe. */
+    startSwipe: () => void (isSpent = false),
     /** Slides to the page and opens its tab. */
     go: (to: number) => go(to, { tell: true }),
     /** Opens the tab of the page that shows, when the slide is not over yet. */

@@ -1,5 +1,6 @@
 import { RegistryContext } from "@effect/atom-react";
 import { type LegendListRef } from "@legendapp/list/react";
+import { ASSISTANT_CITATION_MAX_TEXT_LENGTH } from "@t3tools/contracts/assistantCitations";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { EnvironmentId, MessageId } from "@t3tools/contracts/baseSchemas";
 import {
@@ -402,6 +403,14 @@ it("the cite shortcut quotes the selection of this moment, and none without one"
     press("Shift", { ctrlKey: true, shiftKey: true });
     press("Y", { code: "KeyY", ctrlKey: true, shiftKey: true });
   };
+  // Before the prompt shows at all.
+  getSelection()!.setBaseAndExtent(word, 0, word, 5);
+  pressCite();
+  expect(onCite).toHaveBeenLastCalledWith(
+    expect.objectContaining({ text: "First" }),
+    expect.anything(),
+  );
+  onCite.mockClear();
   await userEvent.keyboard("{Shift}");
   getSelection()!.setBaseAndExtent(word, 0, word, 5);
   await expect.element(cite).toBeVisible();
@@ -445,6 +454,53 @@ it("a modifier key does not leave the cite prompt at an older selection", async 
   await act(() => (cite.element() as HTMLButtonElement).click());
   expect(onCite).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ text: "First second" }),
+    expect.anything(),
+  );
+});
+
+it("the cite shortcut takes a selection that just became short enough", async () => {
+  const registry = AtomRegistry.make({
+    initialValues: [
+      Atom.initialValue(
+        primaryServerKeybindingsAtom,
+        compileResolvedKeybindingsConfig([{ key: "ctrl+shift+y", command: "chat.citeSelection" }]),
+      ),
+    ],
+  });
+  onTestFinished(() => registry.dispose());
+  const onCite = vi.fn(() => true);
+  const long = "word ".repeat(ASSISTANT_CITATION_MAX_TEXT_LENGTH / 5 + 10).trim();
+  await using screen = await render(
+    <RegistryContext value={registry}>
+      <Timeline
+        timelineEntries={[message("reply", "assistant", long)]}
+        onCiteAssistantText={onCite}
+      />
+    </RegistryContext>,
+    { container: paneContainer() },
+  );
+  const text = screen.getByText(/^word word/);
+  await expect.element(text).toBeVisible();
+  const words = text.element().firstChild!;
+  await userEvent.keyboard("{Shift}");
+  getSelection()!.setBaseAndExtent(words, 0, words, long.length);
+  await expect
+    .element(page.getByRole("button", { name: "Selection is too long to cite" }))
+    .toBeVisible();
+  // The end of the reply, because the chat stands there.
+  getSelection()!.setBaseAndExtent(words, long.length - 4, words, long.length);
+  text.element().dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: "Y",
+      code: "KeyY",
+      ctrlKey: true,
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  expect(onCite).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ text: "word" }),
     expect.anything(),
   );
 });

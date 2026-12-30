@@ -23,12 +23,14 @@ function makeBrowser() {
         for (const other of windows) other.client.focused = other.client === client;
         return client;
       },
-      postMessage: (data: unknown) => page.dispatchEvent(new MessageEvent("message", { data })),
+      postMessage: (data: unknown, ports: MessagePort[] = []) =>
+        page.dispatchEvent(new MessageEvent("message", { data, ports })),
     };
     return { name, client, page };
   };
   const listeners = new Map<string, (event: unknown) => void>();
   const self = {
+    location: { origin: "https://t3.example" },
     addEventListener: (type: string, listener: (event: unknown) => void) =>
       listeners.set(type, listener),
     clients: {
@@ -61,6 +63,7 @@ function makeBrowser() {
         userAgent: "Chrome",
         serviceWorker: window.page,
       });
+      vi.stubGlobal("window", { location: { origin: "https://t3.example" } });
       const app = await import("./installedAppClicks");
       return {
         show: () => app.setNotificationClickAction("thread", () => went.push(`${name} action`)),
@@ -94,24 +97,43 @@ describe("a click on a notification of the installed app", () => {
     expect(went).toEqual(["B /one/thread", "A action"]);
   });
 
-  it("opens the thread after its window closed or loaded again", async () => {
+  it("opens the thread in another window after its window closed or loaded again", async () => {
     const browser = makeBrowser();
     const went: string[] = [];
     const a = await browser.open("A", went);
     a.listen();
     a.show();
     a.close();
+    // The page loads, is a pairing or guest page, or runs an older version: it does not say yes.
     const again = await browser.open("A again", went);
-    // The click comes before the page is ready for it.
+    await again.focus();
     await browser.worker.click("/one/thread");
-    expect(went).toEqual([]);
-    again.listen();
-    expect(went).toEqual(["A again /one/thread"]);
-    again.listen();
-    expect(went).toHaveLength(1);
-    again.close();
+    expect([went, browser.opened]).toEqual([[], ["/one/thread"]]);
+    const b = await browser.open("B", went);
+    b.listen();
+    await again.focus();
     await browser.worker.click("/one/thread");
-    expect(browser.opened).toEqual(["/one/thread"]);
+    expect(went).toEqual(["B /one/thread"]);
+    again.listen();
+    await browser.worker.click("/one/thread");
+    expect(went).toEqual(["B /one/thread", "B /one/thread"]);
+    expect(browser.opened).toHaveLength(1);
+  });
+
+  it.each([
+    ["https://t3.example/one/thread?a=1#guide=x", "/one/thread?a=1#guide=x"],
+    ["//evil.example/one", "/"],
+    ["/\\evil.example/one", "/"],
+    ["https://t3.example//evil.example", "/evil.example"],
+    ["https://evil.example/one", "/"],
+  ])("keeps the click on this server: %s", async (address, path) => {
+    const browser = makeBrowser();
+    await browser.worker.click(address);
+    expect(browser.opened).toEqual([path]);
+    const went: string[] = [];
+    (await browser.open("A", went)).listen();
+    await browser.worker.click({ url: address, push: true });
+    expect(went).toEqual([`A ${path}`]);
   });
 
   it("opens a new window when the open one does not come to the front", async () => {

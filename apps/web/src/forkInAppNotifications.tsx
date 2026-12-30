@@ -18,6 +18,7 @@ import {
   type NotificationTabs,
   observeNotificationTabs,
   readNotificationTabs,
+  withoutSound,
 } from "./forkNotificationTabs";
 import { getClientSettings } from "./hooks/useSettings";
 import { randomUUID } from "./lib/utils";
@@ -27,16 +28,41 @@ type ToastOptions = Parameters<typeof toastManager.add>[0];
 
 interface Content {
   readonly thread: ScopedThreadRef;
-  readonly kind: InAppNotificationKind;
-  readonly options: ToastOptions;
+  id: string;
+  kind: InAppNotificationKind;
+  options: ToastOptions;
   /** The last visit of the thread when the notification came. */
   readonly visitedAt: string | null | undefined;
-  /** Whether what the notification tells still holds. Another device can answer a question. */
-  readonly isPending: () => boolean;
+  readonly askAgain: AskAgain;
   /** What the toast shows besides its options, to update it only on a change. */
   shown: string;
 }
 type Notification = ThreadNotification<Content>;
+
+/**
+ * Presents the thread again with what it asks now, and nothing when it asks nothing. "unknown" when
+ * that cannot be read, for example without a connection.
+ */
+export type AskAgain = () => "unknown" | void;
+
+/** While a waiting notification asks its thread again, `add` hands its toast over here. */
+let reading: { readonly id: string; found: Pick<Content, "kind" | "options"> | null } | null = null;
+
+/** Reads what the thread asks now. Null when it cannot say, or while nobody looks at the window. */
+function readAgain(content: Content): boolean | null {
+  if (document.visibilityState !== "visible" || !document.hasFocus()) return null;
+  const current: NonNullable<typeof reading> = { id: content.id, found: null };
+  reading = current;
+  try {
+    if (withoutSound(content.askAgain) === "unknown") return null;
+  } finally {
+    reading = null;
+  }
+  if (current.found === null) return false;
+  content.kind = current.found.kind;
+  content.options = current.found.options;
+  return true;
+}
 
 /** Null when the settings turn the notification off. */
 function timeoutOf(kind: InAppNotificationKind): number | null {
@@ -49,10 +75,14 @@ const notifications = createThreadNotificationList<Content, NotificationTabs>({
   look: readNotificationTabs,
   isMuted: ({ thread }, tabs) => tabs.otherTabOf(thread)?.isMuted === true,
   // It can have waited for long, so the user may know by now.
-  isNews: ({ thread, kind, visitedAt, isPending }, tabs) => {
+  isNews: (content, tabs) => {
+    if (!getClientSettings().inAppNotificationsEnabled) return false;
+    const isAsking = readAgain(content);
+    if (!isAsking) return isAsking;
+    const { thread, kind, visitedAt } = content;
     const visit = tabs.visitOf(thread);
     const isUnseen = visit !== undefined && visit === (visitedAt ?? null);
-    return isUnseen && !tabs.isOpen(thread) && isPending() && timeoutOf(kind) !== null;
+    return isUnseen && !tabs.isOpen(thread) && timeoutOf(kind) !== null;
   },
   show: (notification, toast, tabs): string => {
     const { shown, ...parts } = toastParts(notification, toast, tabs);
@@ -73,7 +103,7 @@ const notifications = createThreadNotificationList<Content, NotificationTabs>({
     toastManager.update(toast.id, parts);
   },
   hide: (toastId) => toastManager.close(toastId),
-  onEnd: ({ options }) => options.onRemove?.(),
+  onEnd: () => {},
 });
 
 // Spread, because the props type of the toast knows no data attributes. See `observeUpNextInput`.
@@ -139,18 +169,22 @@ function ThreadToastLink(props: {
 }
 
 let stopObserving: (() => void) | null = null;
+/** Shows and hides what the open tab and the threads allow now. Also after a machine is back. */
+export function syncThreadToasts(): void {
+  if (!notifications.isEmpty()) return notifications.sync();
+  stopObserving?.();
+  stopObserving = null;
+}
+
 /** Only while there are notifications, because the threads change often. */
 function observe(): void {
   if (stopObserving !== null) return;
-  const sync = () => {
-    if (!notifications.isEmpty()) return notifications.sync();
-    stopObserving?.();
-    stopObserving = null;
-  };
+  window.addEventListener("focus", syncThreadToasts);
   const stops = [
-    observeNotificationTabs(sync),
+    () => window.removeEventListener("focus", syncThreadToasts),
+    observeNotificationTabs(syncThreadToasts),
     // A toast can arrive before the sidebar row of its thread.
-    useUpNextStore.subscribe(sync),
+    useUpNextStore.subscribe(syncThreadToasts),
   ];
   stopObserving = () => {
     for (const stop of stops) stop();
@@ -160,26 +194,34 @@ function observe(): void {
 /**
  * Fork: takes the place of `toastManager` for the in-app notifications of a thread, and applies
  * their settings. While the open tab mutes the tab of the thread, a notification waits without a
- * toast. The id is for `closeThreadToast`.
+ * toast. When it shows, it says what the thread asks then. The id is for `closeThreadToast`.
  */
 export const threadToasts = (
   thread: ScopedThreadRef,
   kind: "completion" | "input",
-  isPending: () => boolean,
+  askAgain: AskAgain,
 ) => ({
   add(options: ToastOptions): string {
     const inAppKind = kind === "input" ? "attention" : kind;
-    if (timeoutOf(inAppKind) === null) {
-      // The caller learns of the end, like after a toast.
-      queueMicrotask(() => options.onRemove?.());
-      return randomUUID();
+    if (reading !== null) {
+      reading.found = { kind: inAppKind, options };
+      return reading.id;
     }
+    if (timeoutOf(inAppKind) === null) return randomUUID();
     const tabs = readNotificationTabs();
     const visitedAt = tabs.visitOf(thread);
-    const content: Content = { thread, kind: inAppKind, options, visitedAt, isPending, shown: "" };
-    const id = notifications.add(scopedThreadKey(thread), content, tabs);
+    const content: Content = {
+      id: "",
+      thread,
+      kind: inAppKind,
+      options,
+      visitedAt,
+      askAgain,
+      shown: "",
+    };
+    content.id = notifications.add(scopedThreadKey(thread), content, tabs);
     observe();
-    return id;
+    return content.id;
   },
 });
 

@@ -1,19 +1,22 @@
+import {
+  filterSidebarProjectGroups,
+  type SidebarFilter,
+  sidebarProjectGroupMemberKeys,
+} from "./components/filters/sidebarFilters.logic";
+import type { SidebarProjectSnapshot } from "./sidebarProjectGrouping";
 import { useUiStateStore } from "./uiStateStore";
 
-/** Fork: the keys in scope of the sidebar. "is_not" keys name the hidden projects, so every other project is. */
-export function sidebarScopeKeys(
-  groups: ReadonlyArray<{ readonly projectKey: string }>,
-): ReadonlyArray<string> {
-  const { sidebarProjectScopeKeys: keys, sidebarProjectScopeOperator: operator } =
+/**
+ * Fork: the projects that the sidebar shows while some are hidden with "is not", as in
+ * `useSidebarFilters`, or null while none are. The keys are `environmentId:projectId`.
+ */
+export function shownProjectKeys(
+  groups: ReadonlyArray<SidebarProjectSnapshot>,
+): ReadonlySet<string> | null {
+  const { sidebarProjectScopeKeys: values, sidebarProjectScopeOperator: operator } =
     useUiStateStore.getState();
-  if (operator === "is" || keys.length === 0) return keys;
-  return groups.map((group) => group.projectKey).filter((key) => !keys.includes(key));
+  if (operator !== "is_not") return null;
+  const hidden: SidebarFilter = { field: "project", operator, values };
+  const shown = filterSidebarProjectGroups(groups, [hidden]);
+  return shown === groups ? null : sidebarProjectGroupMemberKeys(shown);
 }
-
-/** Without keys the scope is everything, so it cannot say that every project is hidden. */
-export const hidesEveryProject = (
-  groups: ReadonlyArray<{ readonly projectKey: string }>,
-): boolean =>
-  groups.length > 0 &&
-  sidebarScopeKeys(groups).length === 0 &&
-  useUiStateStore.getState().sidebarProjectScopeKeys.length > 0;

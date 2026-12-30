@@ -10,17 +10,21 @@ import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { CircleAlertIcon, CircleCheckIcon, MessageCircleQuestionIcon } from "lucide-react";
 
-import { closeThreadToast, closeThreadToasts, threadToasts } from "../forkInAppNotifications";
-import { isMutedByOpenTab } from "../forkNotificationTabs";
+import {
+  type AskAgain,
+  closeThreadToast,
+  closeThreadToasts,
+  syncThreadToasts,
+  threadToasts,
+} from "../forkInAppNotifications";
+import { hasThreadSound, showThroughWorker } from "../forkThreadAttention";
 import { getClientSettings } from "../hooks/useSettings";
-import { showInstalledAppNotification } from "../installedApp";
 import { environmentSession } from "../state/session";
 import { environmentShell } from "../state/shell";
 import { terminalEnvironment } from "../state/terminal";
 import { environmentThreadShells } from "../state/threads";
 import {
   hasDesktopNotifications,
-  hasNotificationSound,
   playNotificationSound,
   threadNotificationTag,
 } from "../threadNotifications";
@@ -75,14 +79,44 @@ export function watchForkTerminalThreadNotifications(input: {
   // The attention that each thread had last time; the first sight of a thread only records it.
   let seen: Map<string, string> | null = null;
 
+  const readThreads = () => {
+    const shell = registry.get(shellAtom);
+    return shell.status === "live" && Option.isSome(shell.snapshot)
+      ? shell.snapshot.value.threads
+      : null;
+  };
+  /** Also for a notification that waited: it tells the attention of this moment. */
+  const present = (threadId: ThreadId): "unknown" | void => {
+    const summaries = registry.get(summariesAtom);
+    const threads = readThreads();
+    if (summaries === null || threads === null) return "unknown";
+    const attention = summaries.find(
+      (summary) => summary.threadId === threadId && summary.terminalId === DEFAULT_TERMINAL_ID,
+    )?.attention;
+    const thread = threads.find((candidate) => candidate.id === threadId);
+    if (!attention || !thread || thread.archivedAt !== null) return;
+    const hiddenKeys = registry.get(environmentThreadShells.hiddenThreadKeysAtom);
+    if (!inSidebarScope(environmentId, thread)) return;
+    if (hiddenKeys.has(threadKey({ environmentId, threadId }))) return;
+    const failed = attention.kind === "finished" && (attention.exitCode ?? 0) !== 0;
+    notifyTerminalThread({
+      environmentId,
+      threadId,
+      threadTitle: thread.title,
+      visitedAtMs: thread.lastVisitedAt
+        ? DateTime.toEpochMillis(thread.lastVisitedAt)
+        : Number.NEGATIVE_INFINITY,
+      outcome: attention.kind === "bell" ? "input" : failed ? "failed" : "done",
+      viewing: activeThreadId() === threadId,
+      askAgain: () => present(threadId),
+      router,
+      trackNotification,
+    });
+  };
+
   const observe = () => {
     const summaries = registry.get(summariesAtom);
-    const shell = registry.get(shellAtom);
-    const threads =
-      shell.status === "live" && Option.isSome(shell.snapshot)
-        ? shell.snapshot.value.threads
-        : null;
-    if (summaries === null || threads === null) return;
+    if (summaries === null || readThreads() === null) return;
     const firstSight = seen === null;
     const previous = seen ?? new Map<string, string>();
     const next = new Map<string, string>();
@@ -91,39 +125,10 @@ export function watchForkTerminalThreadNotifications(input: {
       if (summary.terminalId !== DEFAULT_TERMINAL_ID || !attention) continue;
       const threadId = summary.threadId as ThreadId;
       next.set(threadId, attention.at);
-      if (firstSight || previous.get(threadId) === attention.at) continue;
-      const thread = threads.find((candidate) => candidate.id === threadId);
-      if (!thread || thread.archivedAt !== null) continue;
-      const hiddenKeys = registry.get(environmentThreadShells.hiddenThreadKeysAtom);
-      if (
-        !inSidebarScope(environmentId, thread) ||
-        hiddenKeys.has(threadKey({ environmentId, threadId }))
-      )
-        continue;
-      const failed = attention.kind === "finished" && (attention.exitCode ?? 0) !== 0;
-      notifyTerminalThread({
-        environmentId,
-        threadId,
-        threadTitle: thread.title,
-        visitedAtMs: thread.lastVisitedAt
-          ? DateTime.toEpochMillis(thread.lastVisitedAt)
-          : Number.NEGATIVE_INFINITY,
-        outcome: attention.kind === "bell" ? "input" : failed ? "failed" : "done",
-        viewing: activeThreadId() === threadId,
-        isPending: () =>
-          registry
-            .get(summariesAtom)
-            ?.some(
-              (current) =>
-                current.threadId === threadId &&
-                current.terminalId === DEFAULT_TERMINAL_ID &&
-                current.attention?.at === attention.at,
-            ) === true,
-        router,
-        trackNotification,
-      });
+      if (!firstSight && previous.get(threadId) !== attention.at) present(threadId);
     }
     seen = next;
+    syncThreadToasts();
   };
 
   const unsubscribes = [
@@ -165,8 +170,7 @@ function notifyTerminalThread(input: {
   readonly visitedAtMs: number;
   readonly outcome: keyof typeof OUTCOME_PRESENTATION;
   readonly viewing: boolean;
-  /** Whether the terminal still has this attention. */
-  readonly isPending: () => boolean;
+  readonly askAgain: AskAgain;
   readonly router: AnyRouter;
   readonly trackNotification: TrackNotification;
 }) {
@@ -175,12 +179,9 @@ function notifyTerminalThread(input: {
   const { title, toastType, icon } = OUTCOME_PRESENTATION[input.outcome];
   const openThread = () =>
     void router.navigate({ to: "/$environmentId/$threadId", params: { environmentId, threadId } });
-  if (hasNotificationSound(mode) && !isMutedByOpenTab({ environmentId, threadId })) {
-    void playNotificationSound(
-      input.outcome === "input" ? "input" : "completion",
-      () =>
-        hasNotificationSound(getClientSettings().notificationMode) &&
-        !isMutedByOpenTab({ environmentId, threadId }),
+  if (hasThreadSound(mode, environmentId, threadId)) {
+    void playNotificationSound(input.outcome === "input" ? "input" : "completion", () =>
+      hasThreadSound(getClientSettings().notificationMode, environmentId, threadId),
     );
   }
   const focused = document.visibilityState === "visible" && document.hasFocus();
@@ -188,7 +189,7 @@ function notifyTerminalThread(input: {
     const toastId: string = threadToasts(
       { environmentId, threadId },
       input.outcome === "done" ? "completion" : "input",
-      input.isPending,
+      input.askAgain,
     ).add({
       type: toastType,
       title,
@@ -223,17 +224,10 @@ function notifyTerminalThread(input: {
     });
   } catch {
     // Some browsers expose Notification but reject desktop presentation.
-    void showInstalledAppNotification(
-      title,
-      { body: threadTitle, tag, url: `/${environmentId}/${threadId}` },
+    showThroughWorker(
+      { title, body: threadTitle, tag, environmentId, threadId, visitedAtMs },
       openThread,
-    )
-      .then((shown) => {
-        if (shown)
-          trackNotification({ tag, environmentId, threadId, visitedAtMs }, shown, {
-            replacedByTag: true,
-          });
-      })
-      .catch(() => undefined);
+      trackNotification,
+    );
   }
 }
