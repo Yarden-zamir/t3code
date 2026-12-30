@@ -341,7 +341,7 @@ export function shouldDockDraftHeroForSubmission(input: {
   submissionIntent: ComposerSubmissionIntent;
 }): boolean {
   return (
-    input.submissionIntent === "foreground" &&
+    (input.submissionIntent === "foreground" || input.submissionIntent === "next") &&
     input.isDraftHeroState &&
     input.activeThreadKey !== null
   );

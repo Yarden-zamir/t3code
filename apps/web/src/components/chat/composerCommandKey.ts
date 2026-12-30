@@ -15,9 +15,9 @@ import {
   type ComposerSubmissionIntent,
   type ComposerTrigger,
   collapseExpandedComposerCursor,
-  composerSubmissionIntentForKey,
   isComposerMenuShown,
 } from "../../composer-logic";
+import { intentForKey } from "./emptyComposerAdvance";
 import { promptSuggestionToAccept } from "./usePromptSuggestion";
 import type {
   EnvironmentContextRecord,
@@ -238,7 +238,7 @@ export function composerCommandKeyHandler(input: {
   };
 
   const onComposerCommandKey = (key: string, event: KeyboardEvent, isTaskItem = false) => {
-    const submissionIntent = composerSubmissionIntentForKey({
+    const submissionIntent = intentForKey({
       event,
       keybindings,
       context: () => getShortcutContext(event.target),
