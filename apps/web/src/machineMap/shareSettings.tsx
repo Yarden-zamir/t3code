@@ -17,7 +17,6 @@ import {
 import { toastManager } from "../components/ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
 import { usePrimaryEnvironmentId } from "../state/environments";
-import { appAtomRegistry } from "../rpc/atomRegistry";
 import { useMachineMapState } from "../state/machineMap";
 import { serverEnvironment } from "../state/server";
 import { useAtomCommand } from "../state/use-atom-command";
@@ -58,12 +57,12 @@ export function useKeybindingSave<K extends "upsertKeybinding" | "removeKeybindi
     const { environmentId, input } = request;
     const ids = scope.scope.kind === "all" ? connectedIds(scope) : [];
     const publisher = forAll.publisherOf(ids);
-    if (environmentId === publisher) {
-      const target = scope.targets.find((candidate) => candidate.environmentId === publisher);
+    if (environmentId === publisher?.id) {
+      const target = scope.targets.find((candidate) => candidate.environmentId === environmentId);
       if (target?.settings.keybindingSync === true) {
         return forAll.save(publisher, { [kind]: input }, { reportFailure: false });
       }
-      if (appAtomRegistry.get(forAll.machinesAtom).get(publisher)?.isOnKitshn === true) {
+      if (publisher.isKnown) {
         toastManager.add({
           type: "info",
           title: "Keybindings not shared",

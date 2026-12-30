@@ -41,6 +41,12 @@ interface SettingsSave {
   readonly input: { readonly patch: ServerSettingsPatch };
 }
 
+/** `isKnown`: the app knew at the choice that this machine is on kitshn. */
+interface Publisher {
+  readonly id: EnvironmentId;
+  readonly isKnown: boolean;
+}
+
 export function createSaveForAll<R, E, SaveError>(app: {
   readonly runtime: Atom.AtomRuntime<EnvironmentRegistry.EnvironmentRegistry | R, E>;
   readonly registry: AtomRegistry.AtomRegistry;
@@ -78,13 +84,15 @@ export function createSaveForAll<R, E, SaveError>(app: {
   const machines = () => app.registry.get(machinesAtom);
 
   /** The machine that publishes: one on kitshn, else one that may be on it and then says so. */
-  const publisherOf = (connected: ReadonlyArray<EnvironmentId>) => {
+  const publisherOf = (connected: ReadonlyArray<EnvironmentId>): Publisher | null => {
     const able = connected.filter(
       (id) => machines().get(id)?.canShare === true && app.canWrite(id),
     );
     const find = (isOnKitshn: true | null) =>
       able.find((id) => machines().get(id)?.isOnKitshn === isOnKitshn);
-    return find(true) ?? find(null) ?? null;
+    const known = find(true);
+    const id = known ?? find(null);
+    return id === undefined ? null : { id, isKnown: known !== undefined };
   };
 
   const tell = (status: SaveForAllResult["status"], keys: ReadonlyArray<string>) => {
@@ -93,15 +101,18 @@ export function createSaveForAll<R, E, SaveError>(app: {
     if (status === "notOnKitshn" && !isExpected) return;
     for (const key of keys) app.show(key, status === "published");
   };
-  /** These settings are saved, but not for all machines: no publisher, or it did not answer. */
-  const notShared = (scope: SettingScope, patch: object, publisher: EnvironmentId | null) =>
+  /**
+   * These settings are saved, but not for all machines: no publisher, or it did not answer. A
+   * machine that only may be on kitshn gives no notice to a person without kitshn.
+   */
+  const notShared = (scope: SettingScope, patch: object, publisher: Publisher | null) =>
     tell(
-      publisher === null ? "notOnKitshn" : "failed",
+      publisher?.isKnown === true ? "failed" : "notOnKitshn",
       Object.keys(patch).filter((key) => !isMachineLocalSetting(scope, key)),
     );
 
-  const save = (publisher: EnvironmentId, input: SaveForAllInput, options?: AtomCommandOptions) => {
-    const target = { environmentId: publisher, input };
+  const save = (publisher: Publisher, input: SaveForAllInput, options?: AtomCommandOptions) => {
+    const target = { environmentId: publisher.id, input };
     const sent = runAtomCommand(app.registry, command, target, options);
     void sent.then((result) => {
       if (result._tag === "Success") tell(result.value.status, result.value.keys);
@@ -113,13 +124,13 @@ export function createSaveForAll<R, E, SaveError>(app: {
 
   /** The usual save of one machine, which the publisher also gives to kitshn. */
   const saveSettings = async (
-    publisher: EnvironmentId | null,
+    publisher: Publisher | null,
     request: SettingsSave,
     options?: AtomCommandOptions,
   ): Promise<AtomCommandResult<ServerSettings, unknown>> => {
     const { deviceHosts, ...patch } = request.input.patch;
     // The usual save checks SSH hosts, and they belong to one machine.
-    if (request.environmentId !== publisher || deviceHosts !== undefined) {
+    if (publisher?.id !== request.environmentId || deviceHosts !== undefined) {
       return runAtomCommand(app.registry, app.updateSettings, request, options);
     }
     const result = await save(publisher, { patch }, options);
@@ -129,16 +140,16 @@ export function createSaveForAll<R, E, SaveError>(app: {
   };
   /** After the saves of `patch`, which `saved` took. */
   const settle = (
-    publisher: EnvironmentId | null,
+    publisher: Publisher | null,
     saved: ReadonlyArray<EnvironmentId>,
     patch: ServerSettingsPatch,
   ) => {
-    if (saved.length > 0 && !saved.some((id) => id === publisher))
+    if (saved.length > 0 && !saved.some((id) => id === publisher?.id))
       notShared("server", patch, publisher);
   };
 
   interface Step {
-    readonly publisher: EnvironmentId;
+    readonly publisher: Publisher;
     readonly values: SettingValues;
   }
   /** The last step of each setting that only the app stores. Settings of one step go together. */
@@ -156,7 +167,7 @@ export function createSaveForAll<R, E, SaveError>(app: {
     saveSettings,
     settle,
     /** Shares what this app stored for all machines, one pause after the last step of each value. */
-    shareLater: (publisher: EnvironmentId | null, stored: SettingValues) => {
+    shareLater: (publisher: Publisher | null, stored: SettingValues) => {
       const values = withoutMachineLocalSettings("client", stored);
       for (const key of Object.keys(values)) waiting.delete(key);
       if (publisher === null) return notShared("client", values, null);
