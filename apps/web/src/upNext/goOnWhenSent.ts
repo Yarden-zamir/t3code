@@ -118,7 +118,11 @@ export function goOnWithAnswer(threadRef: ScopedThreadRef, requestId: RuntimeReq
   const answer = answers.get(answerKey(threadRef, requestId));
   if (answer === undefined) return;
   // It left and the view stayed, for example at the border of a tab, which another press confirms.
-  if (answer.isSent && answer.goOn !== null) return goOn({ kind: "press" });
+  // A side chat or a popped-out thread never moves the main window.
+  if (answer.isSent && answer.goOn !== null) {
+    if (readUpNext()?.routeKey === scopedThreadKey(threadRef)) goOn({ kind: "press" });
+    return;
+  }
   answer.goOn = goOnAfterSend(scopedThreadKey(threadRef), requestId);
   goOnWith(answer);
 }

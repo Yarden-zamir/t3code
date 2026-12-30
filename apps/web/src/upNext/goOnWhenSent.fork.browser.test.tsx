@@ -197,6 +197,16 @@ it("confirms the way out of the tab while the answer is still on its way", () =>
   answer.end();
 });
 
+it("never moves the main window with an answer of a side chat or a popped-out thread", () => {
+  using queue = list("env:open");
+  const request = RuntimeRequestId.make("side");
+  const answer = answerOnward(ref("side"), request, "next");
+  answer.sent();
+  goOnWithAnswer(ref("side"), request);
+  expect(queue.opened).toEqual([]);
+  answer.end();
+});
+
 it("counts work in the thread, not in a menu, a side chat or a shortcut that opens something", () => {
   const root = document.createElement("div");
   using _queue = list("env:draft");
