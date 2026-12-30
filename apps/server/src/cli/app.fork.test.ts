@@ -94,9 +94,10 @@ it.layer(layer)("t3 app and the version of the app", (it) => {
       const { clone, topic, baseDir, app } = yield* fixture;
       const received = yield* standInApp(baseDir, () => ({}));
 
-      const error = yield* app(topic).pipe(Effect.flip);
+      NodeFS.mkdirSync(NodePath.join(topic, "src"));
+      const error = yield* app(NodePath.join(topic, "src")).pipe(Effect.flip);
       const message = CliError.getUserMessage(error) ?? String(error);
-      expect(message).toContain(topic);
+      expect(message).toContain(`the worktree ${topic}.`);
       expect(message).toContain(clone);
       expect(message).toMatch(/update/i);
       expect(received).toHaveLength(1);
@@ -114,6 +115,15 @@ it.layer(layer)("t3 app and the version of the app", (it) => {
 
       yield* app(topic);
       expect(received.map((request) => request.checkout?.worktreePath)).toEqual([topic]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("names the worktree that the app could not open", () =>
+    Effect.gen(function* () {
+      const { topic, baseDir, app } = yield* fixture;
+      yield* standInApp(baseDir, () => ({ ok: false, code: "thread-open-failed", message: "no" }));
+      const error = yield* app(topic).pipe(Effect.flip);
+      expect(String(error)).toContain(`could not open ${topic} `);
     }).pipe(Effect.scoped),
   );
 

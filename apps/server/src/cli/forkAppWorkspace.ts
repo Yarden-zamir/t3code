@@ -39,7 +39,7 @@ export const confirmOpened = Effect.fn("cli.app.confirmOpened")(function* (
   { openedPath }: Pick<DesktopAppActivationSuccess, "openedPath">,
 ) {
   if (openedPath !== undefined || checkout === undefined) return openedPath ?? workspaceRoot;
-  const userMessage = `T3 Code did not confirm that it opened the worktree ${opened}. The running app is older than this command and may have opened ${workspaceRoot} instead. Update the desktop app, then run \`t3 app\` again.`;
+  const userMessage = `T3 Code did not confirm that it opened the worktree ${checkout.worktreePath}. The running app is older than this command and may have opened ${workspaceRoot} instead. Update the desktop app, then run \`t3 app\` again.`;
   return yield* new CliError.UserError({ cause: new Error(userMessage), userMessage });
 });
 
@@ -65,6 +65,8 @@ export const resolveOpenWorkspace = Effect.fn("cli.app.resolveOpenWorkspace")(fu
 
   const isFile = yield* fileSystem.stat(opened).pipe(
     Effect.map((info) => info.type === "File"),
+    // Git cannot enter a folder without this right, and would leave the project beside it.
+    Effect.tap((isFile) => (isFile ? Effect.void : fileSystem.stat(`${opened}/.`))),
     // Without this, a deleted worktree would open the project beside it.
     Effect.mapError((cause) => {
       const isMissing = cause.reason._tag === "NotFound";

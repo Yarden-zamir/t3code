@@ -11,7 +11,10 @@ export const DESKTOP_APP_ACTIVATION_PROTOCOL_VERSION = 1 as const;
 export const DesktopAppActivationPlatform = Schema.Literals(["darwin", "linux", "win32"]);
 export type DesktopAppActivationPlatform = typeof DesktopAppActivationPlatform.Type;
 
-export type { DesktopAppActivationCheckout } from "./forkDesktopAppActivation.ts";
+export type {
+  DesktopAppActivationCancel,
+  DesktopAppActivationCheckout,
+} from "./forkDesktopAppActivation.ts";
 
 export const DesktopAppActivationRequest = Schema.Struct({
   version: Schema.Literal(DESKTOP_APP_ACTIVATION_PROTOCOL_VERSION),

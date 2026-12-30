@@ -2,23 +2,50 @@ import type {
   DesktopAppActivationCheckout,
   DesktopAppActivationRequest,
 } from "@t3tools/contracts/desktopAppActivation";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { AnyRouter } from "@tanstack/react-router";
 
 import { hasPendingKeys } from "./components/chat/pendingKeys";
 import { countPreparingComposerImages } from "./components/chat/preparingComposerImages";
 import { composerDraftHasUserContent, useComposerDraftStore } from "./composerDraftStore";
-import { dropPendingWorktree } from "./lib/forkDraftCheckout";
+import type { DesktopAppActivationDependencies } from "./desktopAppActivation";
+import { announceDeparture } from "./lib/forkSendDestination";
 import { resolveThreadRouteTarget } from "./threadRoutes";
 
+const creations = new Map<string, Promise<ProjectId>>();
+
 /**
- * Throws when the command stopped waiting. It reported a timeout, and the user may have opened
- * something else since. The desktop app sets the time, on the clock of the same machine.
+ * Fork: ends a request at its next step once its command stopped waiting. A project that is being
+ * added cannot be stopped, so the next request for that folder joins it.
  */
-export function assertNotExpired({ expiresAt }: DesktopAppActivationRequest): void {
-  if (expiresAt !== undefined && Date.now() >= expiresAt) {
-    throw new Error("The command stopped waiting before T3 Code could open the project.");
-  }
+export function untilCancelled(
+  signal: AbortSignal | undefined,
+  dependencies: DesktopAppActivationDependencies,
+): DesktopAppActivationDependencies {
+  return {
+    ...dependencies,
+    createProject: async (environmentId, workspaceRoot) => {
+      signal?.throwIfAborted();
+      const key = `${environmentId}:${workspaceRoot}`;
+      const creation =
+        creations.get(key) ??
+        dependencies
+          .createProject(environmentId, workspaceRoot)
+          // Listed first: until then a next request would not find it, and add it again.
+          .then(async (projectId) => {
+            await dependencies.waitForProject({ environmentId, projectId });
+            return projectId;
+          })
+          .finally(() => creations.delete(key));
+      creations.set(key, creation);
+      return creation;
+    },
+    openThread: async (project, checkout) => {
+      signal?.throwIfAborted();
+      return dependencies.openThread(project, checkout);
+    },
+  };
 }
 
 /**
@@ -68,7 +95,8 @@ export function activationWorkspace(
     !hasPendingKeys(draftId) &&
     countPreparingComposerImages(draftId) === 0 &&
     !composerDraftHasUserContent(getComposerDraft(draftId));
-  if (isReused) dropPendingWorktree(draftId);
+  // The user chose this folder, also when the draft has it already and a checkout is on its way.
+  if (isReused) announceDeparture(draftId);
   return isReused && draft.worktreePath != null
     ? ({ worktreePath: null, branch: null, envMode: "local" } as const)
     : undefined;

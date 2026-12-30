@@ -1,3 +1,4 @@
+import { announceDeparture } from "../lib/forkSendDestination";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { type MessageResolver } from "../i18n/messages";
@@ -680,6 +681,7 @@ function OpenCommandPaletteDialog(props: {
     const draftId = addProjectDraftId;
     const request = Symbol();
     latestProjectOpen.set(draftId, request);
+    announceDeparture(draftId);
     let draftProjectChanged = false;
     const assignment =
       draftId === null ? null : useComposerDraftStore.getState().getDraftSession(draftId);
@@ -2023,9 +2025,7 @@ function OpenCommandPaletteDialog(props: {
       description: gt`Moves it to the sidebar as its own thread. You cannot undo this.`,
       icon: <MessageSquareIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "sideChat.openAsThread",
-      run: async () => {
-        runKeybindingCommand("sideChat.openAsThread");
-      },
+      run: async () => void runKeybindingCommand("sideChat.openAsThread"),
     });
   }
 

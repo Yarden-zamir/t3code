@@ -8,8 +8,11 @@ import type { DesktopAppActivationRequest } from "@t3tools/contracts/desktopAppA
 import { useRouter } from "@tanstack/react-router";
 import { useMessages, msg } from "gt-react";
 
-import { handleDesktopAppActivationRequest } from "../desktopAppActivation";
-import { activationWorkspace } from "../forkDesktopAppActivation";
+import {
+  type DesktopAppActivationDependencies,
+  handleDesktopAppActivationRequest,
+} from "../desktopAppActivation";
+import { activationWorkspace, untilCancelled } from "../forkDesktopAppActivation";
 
 import { newProjectId } from "../lib/utils";
 import { readProjects, waitForProject } from "../state/entities";
@@ -41,8 +44,8 @@ export function useOpenLocalWorkspace() {
   const shellHasSnapshot = useEnvironmentShellHasSnapshot(localEnvironmentId);
   const ready = localConnectedWithConfig && shellHasSnapshot;
 
-  const open = (request: DesktopAppActivationRequest) =>
-    handleDesktopAppActivationRequest(request, {
+  const open = (request: DesktopAppActivationRequest, signal?: AbortSignal) => {
+    const dependencies: DesktopAppActivationDependencies = {
       getTarget: () => {
         if (localEnvironmentId === null) return null;
         const localEnvironment = readEnvironment(localEnvironmentId);
@@ -102,7 +105,9 @@ export function useOpenLocalWorkspace() {
         }
         return openThread(projectRef, activationWorkspace(projectRef, checkout, router));
       },
-    });
+    };
+    return handleDesktopAppActivationRequest(request, untilCancelled(signal, dependencies));
+  };
 
   return { ready, open };
 }

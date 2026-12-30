@@ -1,3 +1,4 @@
+import appCss from "~/index.css?inline";
 import {
   BearerConnectionCredential,
   BearerConnectionProfile,
@@ -5,6 +6,8 @@ import {
   BearerConnectionTarget,
 } from "@t3tools/client-runtime/connection";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   ORCHESTRATION_V2_WS_METHODS,
@@ -18,9 +21,16 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { type DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { environmentCatalog } from "~/connection/catalog";
 import { activationWorkspace } from "~/forkDesktopAppActivation";
+import { draftFanoutSelectionsAtom } from "./chat/chatViewSend";
 import { createNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { answerRpc, ENVIRONMENT_ID, installFakeEnvironment } from "../../test/fakeEnvironment";
+import {
+  answerRpc,
+  ENVIRONMENT_ID,
+  installFakeEnvironment,
+  publishFakeServerConfig,
+} from "../../test/fakeEnvironment";
+import { readEnvironment } from "~/state/environments";
 import { openApp } from "../../test/openApp";
 import { act } from "../../test/render";
 import {
@@ -29,6 +39,8 @@ import {
 } from "./chat/preparingComposerImages";
 import { prepareDraftCheckout } from "./pullRequest/usePullRequestActions";
 
+// The client keeps `t3.json` and the branches of a folder, and the folder has the title of the
+// project. So each test has titles of its own, or a later test finds nothing to wait for.
 const editor = page.getByTestId("composer-editor");
 const send = page.getByRole("button", { name: "Submit message" });
 const changed = page.getByText(/^Draft changed while preparing/).first();
@@ -37,15 +49,29 @@ const sentOrKept = (sent: ReadonlyArray<string>) =>
   vi.waitFor(() => expect(sent.length > 0 || changed.query() !== null).toBe(true));
 const text = (value: string) => userEvent.click(editor).then(() => userEvent.keyboard(value));
 
-async function wideWindow() {
+async function startTest() {
   const { innerWidth, innerHeight } = window;
   await page.viewport(1400, 900);
-  return { [Symbol.asyncDispose]: () => page.viewport(innerWidth, innerHeight) };
+  // Long lists render only the rows that fit, which needs the styles.
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  // Each project asks for its icon. The client has a few such requests open at once, so the ones
+  // that the fake leaves unanswered would block the uploads of later tests.
+  const assets = answerRpc(WS_METHODS.assetsCreateUrl, () => Effect.die("No assets here"));
+  return {
+    [Symbol.asyncDispose]: async () => {
+      assets[Symbol.dispose]();
+      style.remove();
+      await page.viewport(innerWidth, innerHeight);
+    },
+  };
 }
 
 /** Every message that left, as `machine project folder: text`. */
 function recordLaunches() {
   const sent: string[] = [];
+  const { promise: over, resolve: end } = Promise.withResolvers<void>();
   const answer = answerRpc(
     ORCHESTRATION_V2_WS_METHODS.launchThread,
     (
@@ -61,10 +87,17 @@ function recordLaunches() {
       const folder =
         "worktreePath" in strategy && strategy.worktreePath ? strategy.worktreePath : strategy.type;
       sent.push(`${environmentId} ${projectId} ${folder}: ${initialMessage?.text}`);
-      return Effect.never;
+      // Launches that nobody ever answers would block the messages of later tests.
+      return Effect.promise(() => over).pipe(Effect.andThen(Effect.die("The test is over")));
     },
   );
-  return { sent, [Symbol.dispose]: () => answer[Symbol.dispose]() };
+  return {
+    sent,
+    [Symbol.dispose]: () => {
+      end();
+      answer[Symbol.dispose]();
+    },
+  };
 }
 
 const noFile = { relativePath: "t3.json", contents: "", byteLength: 0, exists: false };
@@ -130,7 +163,7 @@ const pullRequestCheckout = (worktreePath: string): Awaited<Checkout> =>
   }) as Awaited<Checkout>;
 
 it("a checkout that finishes late leaves the draft where the user opened it since", async () => {
-  await using _window = await wideWindow();
+  await using _start = await startTest();
   const projectId = ProjectId.make("project-late-checkout");
   using _environment = installFakeEnvironment([], {
     extraProjects: [{ id: projectId, title: "late" }],
@@ -168,7 +201,7 @@ it("a checkout that finishes late leaves the draft where the user opened it sinc
 });
 
 it("a message that waits for its image stays here once the user picks another machine", async () => {
-  await using _window = await wideWindow();
+  await using _start = await startTest();
   const repositoryIdentity = {
     canonicalKey: "github.com/render/two-machines",
     locator: {
@@ -223,14 +256,14 @@ it("a message that waits for its image stays here once the user picks another ma
 });
 
 it("a message that waits for the workspace approval stays here once its draft moves", async () => {
-  await using _window = await wideWindow();
+  await using _start = await startTest();
   const from = ProjectId.make("project-approval-from");
   const to = ProjectId.make("project-approval-to");
   using _environment = installFakeEnvironment([], {
     settings: { defaultThreadEnvMode: "worktree" },
     extraProjects: [
-      { id: from, title: "origin" },
-      { id: to, title: "docs" },
+      { id: from, title: "approval-from" },
+      { id: to, title: "approval-to" },
     ],
   });
   using _files = answerRpc(WS_METHODS.projectsReadFile, () => Effect.succeed(noFile));
@@ -253,9 +286,9 @@ it("a message that waits for the workspace approval stays here once its draft mo
   // A background send keeps the project picker on screen while it waits.
   await text("start in docs{ControlOrMeta>}{Enter}{/ControlOrMeta}");
   await vi.waitFor(() => expect(reads).toEqual([from]));
-  await userEvent.click(page.getByRole("combobox", { name: "origin" }));
-  await userEvent.click(page.getByRole("option", { name: /docs$/ }));
-  await expect.element(page.getByRole("combobox", { name: "docs" })).toBeVisible();
+  await userEvent.click(page.getByRole("combobox", { name: "approval-from" }));
+  await userEvent.click(page.getByRole("option", { name: /approval-to$/ }));
+  await expect.element(page.getByRole("combobox", { name: "approval-to" })).toBeVisible();
   read.resolve();
   await sentOrKept(launches.sent);
   expect(launches.sent).toEqual([]);
@@ -264,4 +297,209 @@ it("a message that waits for the workspace approval stays here once its draft mo
   await send.click();
   await vi.waitFor(() => expect(launches.sent).toHaveLength(1));
   expect(launches.sent[0]).toMatch(`${ENVIRONMENT_ID} ${to} `);
+});
+
+const background = "{ControlOrMeta>}{Enter}{/ControlOrMeta}";
+const draftOf = (draftId: DraftId) => useComposerDraftStore.getState().getDraftSession(draftId)!;
+
+it("a checkout from the dialog leaves the draft where the user opened it since", async () => {
+  await using _start = await startTest();
+  const projectId = ProjectId.make("project-dialog-checkout");
+  using _environment = installFakeEnvironment([], {
+    extraProjects: [{ id: projectId, title: "dialog" }],
+  });
+  using _files = answerRpc(WS_METHODS.projectsReadFile, () => Effect.succeed(noFile));
+  using _refs = answerRefs();
+  const pullRequest = {
+    number: 1,
+    title: "pr-1",
+    url: "https://github.com/owner/repo/pull/1",
+    baseBranch: "main",
+    headBranch: "pr-1",
+    state: "open",
+  };
+  using _resolve = answerRpc(WS_METHODS.gitResolvePullRequest, () =>
+    Effect.succeed({ pullRequest }),
+  );
+  // The checkout waits its turn behind these, which the fake would leave unanswered.
+  using _status = answerRpc(WS_METHODS.vcsRefreshStatus, () => Effect.die("No status here"));
+  using _branch = answerRpc(WS_METHODS.vcsRefreshBranch, () => Effect.die("No branch here"));
+  const late = Promise.withResolvers<void>();
+  const checkouts: unknown[] = [];
+  using _checkout = answerRpc(WS_METHODS.gitPreparePullRequestThread, (input: unknown) => {
+    checkouts.push(input);
+    return Effect.promise(() => late.promise).pipe(
+      Effect.as({
+        pullRequest,
+        branch: "pr-1",
+        worktreePath: "/worktrees/pull-request",
+        isOnPullRequestHead: true,
+      }),
+    );
+  });
+  using launches = recordLaunches();
+  await using app = await openApp("/");
+  const project = { environmentId: ENVIRONMENT_ID, projectId };
+  const newThread = createNewThreadHandler(app.router);
+  const { draftId } = (await act(() => newThread(project)))!;
+  await userEvent.click(page.getByRole("combobox", { name: /^Branch: / }).first());
+  await userEvent.fill(page.getByPlaceholder("Search refs..."), pullRequest.url);
+  await userEvent.click(page.getByRole("option", { name: /^Checkout pull request/ }));
+  const dialog = page.getByRole("dialog", { name: /^Checkout pull request/ });
+  await dialog.getByRole("button", { name: "Worktree" }).click();
+  await vi.waitFor(() => expect(checkouts).toHaveLength(1));
+
+  const since = { worktreePath: "/worktrees/opened-since", branch: "since" };
+  await act(() => newThread(project, activationWorkspace(project, since, app.router)));
+  late.resolve();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(draftOf(draftId).worktreePath).toBe(since.worktreePath);
+  await text("into the later one");
+  await send.click();
+  await vi.waitFor(() => expect(launches.sent).toHaveLength(1));
+  expect(launches.sent[0]).toContain(since.worktreePath);
+});
+
+it("a message that waits for its image stays here once the user starts without a project", async () => {
+  await using _start = await startTest();
+  const projectId = ProjectId.make("project-before-scratch");
+  using _environment = installFakeEnvironment([], {
+    extraProjects: [{ id: projectId, title: "before-scratch" }],
+    scratchWorkspaceRoot: "/workspace/scratch",
+  });
+  using _files = answerRpc(WS_METHODS.projectsReadFile, () => Effect.succeed(noFile));
+  using _refs = answerRefs();
+  using _scratch = answerRpc(WS_METHODS.projectsEnsureScratch, () => Effect.never);
+  using launches = recordLaunches();
+  await using app = await openApp("/");
+  const { draftId } = (await act(() =>
+    createNewThreadHandler(app.router)({ environmentId: ENVIRONMENT_ID, projectId }),
+  ))!;
+  await text("needs no project");
+  holdImage(draftId);
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByRole("button", { name: "Sending when ready" })).toBeVisible();
+  await page
+    .getByRole("button", { name: /without a project/i })
+    .first()
+    .click();
+  finishImage(draftId);
+  await sentOrKept(launches.sent);
+  expect(launches.sent).toEqual([]);
+  await expect.element(editor).toHaveTextContent("needs no project");
+});
+
+it("a message stays here once another folder set or base is chosen while it waits", async () => {
+  await using _start = await startTest();
+  const projectId = ProjectId.make("project-other-parts");
+  using _environment = installFakeEnvironment([], {
+    settings: { defaultThreadEnvMode: "worktree" },
+    extraProjects: [{ id: projectId, title: "other-parts" }],
+  });
+  using _files = answerRpc(WS_METHODS.projectsReadFile, () => Effect.succeed(noFile));
+  using _refs = answerRefs();
+  const unapproved = { kind: "create", command: "./setup.sh", approved: false } as const;
+  let answerCommands: (commands: ReadonlyArray<typeof unapproved>) => void = () => {};
+  let reads = 0;
+  using _layoutCommands = answerRpc(WS_METHODS.workspaceLayoutCommands, () => {
+    reads += 1;
+    const { promise, resolve } = Promise.withResolvers<ReadonlyArray<typeof unapproved>>();
+    answerCommands = resolve;
+    return Effect.promise(() => promise).pipe(Effect.map((commands) => ({ commands })));
+  });
+  using launches = recordLaunches();
+  await using app = await openApp("/");
+  const { draftId } = (await act(() =>
+    createNewThreadHandler(app.router)({ environmentId: ENVIRONMENT_ID, projectId }),
+  ))!;
+  const store = useComposerDraftStore.getState();
+  act(() => store.setDraftThreadContext(draftId, { branch: "main" }));
+  await text("with other parts");
+  for (const change of [
+    { worktreeRepositories: ["one"] },
+    { branch: "develop" },
+    { worktreeRepositories: ["one", "two"] },
+  ]) {
+    const before = reads;
+    await userEvent.click(editor);
+    await userEvent.keyboard(background);
+    await vi.waitFor(() => expect(reads).toBe(before + 1));
+    act(() => store.setDraftThreadContext(draftId, change));
+    // The commands of the destination that the draft left are neither awaited nor asked about.
+    await expect.element(changed).toBeVisible();
+    await act(async () => answerCommands([unapproved]));
+    expect(page.getByText(unapproved.command).query()).toBeNull();
+    expect(launches.sent).toEqual([]);
+    await expect.element(editor).toHaveTextContent("with other parts");
+  }
+});
+
+it("a send to several models stays here once its base changes during the uploads", async () => {
+  await using _start = await startTest();
+  const projectId = ProjectId.make("project-several-models");
+  using _environment = installFakeEnvironment([], {
+    settings: { defaultThreadEnvMode: "worktree" },
+    extraProjects: [{ id: projectId, title: "several-models" }],
+  });
+  using _files = answerRpc(WS_METHODS.projectsReadFile, () => Effect.succeed(noFile));
+  using _refs = answerRefs();
+  using _layoutCommands = answerRpc(WS_METHODS.workspaceLayoutCommands, () =>
+    Effect.succeed({ commands: [] }),
+  );
+  const upload = Promise.withResolvers<void>();
+  let uploads = 0;
+  using _uploads = answerRpc(WS_METHODS.attachmentsCreateUploadUrl, () => {
+    uploads += 1;
+    return Effect.promise(() => upload.promise).pipe(
+      Effect.as({ attachmentId: "upload-1", relativeUrl: "/upload", expiresAt: 0 }),
+    );
+  });
+  using _verify = answerRpc(WS_METHODS.assetsCreateUrl, () =>
+    Effect.succeed({ relativeUrl: "/upload-1", expiresAt: 0 }),
+  );
+  using _status = vi.spyOn(XMLHttpRequest.prototype, "status", "get").mockReturnValue(200);
+  using _xhr = vi.spyOn(XMLHttpRequest.prototype, "send").mockImplementation(function (
+    this: XMLHttpRequest,
+  ) {
+    queueMicrotask(() => this.dispatchEvent(new ProgressEvent("load")));
+  });
+  using launches = recordLaunches();
+  await using app = await openApp("/");
+  const { draftId, threadId } = (await act(() =>
+    createNewThreadHandler(app.router)({ environmentId: ENVIRONMENT_ID, projectId }),
+  ))!;
+  const { environment } = readEnvironment(ENVIRONMENT_ID)!.serverConfig!;
+  const capabilities = { ...environment.capabilities, requiredWorktreeBootstrap: true as const };
+  act(() => publishFakeServerConfig({ environment: { ...environment, capabilities } }));
+  const store = useComposerDraftStore.getState();
+  await text("ask both");
+  act(() => {
+    store.setDraftThreadContext(draftId, { branch: "main" });
+    appAtomRegistry.set(
+      draftFanoutSelectionsAtom(scopedThreadKey(scopeThreadRef(ENVIRONMENT_ID, threadId))),
+      ["gpt-5.4", "gpt-5.5"].map((model) => ({
+        instanceId: ProviderInstanceId.make("codex"),
+        model,
+      })),
+    );
+    store.addImages(draftId, [
+      {
+        type: "image",
+        id: "several-models-shot",
+        name: image.name,
+        mimeType: "image/png",
+        sizeBytes: image.size,
+        previewUrl: URL.createObjectURL(image),
+        file: image,
+      },
+    ]);
+  });
+  await userEvent.click(editor);
+  await userEvent.keyboard(background);
+  await vi.waitFor(() => expect(uploads).toBeGreaterThan(0));
+  act(() => store.setDraftThreadContext(draftId, { branch: "develop" }));
+  upload.resolve();
+  await sentOrKept(launches.sent);
+  expect(launches.sent).toEqual([]);
+  await expect.element(editor).toHaveTextContent("ask both");
 });

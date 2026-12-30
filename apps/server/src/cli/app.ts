@@ -249,7 +249,7 @@ const runAppCommand = Effect.fn("cli.app")(function* (flags: {
     Option.getOrUndefined(flags.workspaceRoot) ?? (yield* HostProcess.WorkingDirectory);
   const opened = path.resolve(yield* expandHomePath(rawWorkspaceRoot));
   const workspace = yield* resolveOpenWorkspace(opened);
-  const { workspaceRoot } = workspace;
+  const workspaceRoot = workspace.checkout?.worktreePath ?? workspace.workspaceRoot;
   const tempDir = yield* desktopTempDir(NodeOS.tmpdir());
   const userId = yield* HostProcess.UserId;
   const resolveAddress = (stateSubdirectory: "userdata" | "dev") =>

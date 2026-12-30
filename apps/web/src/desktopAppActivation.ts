@@ -10,7 +10,7 @@ import type {
   ScopedProjectRef,
 } from "@t3tools/contracts/environment";
 
-import { assertNotExpired, findActivationProject } from "./forkDesktopAppActivation";
+import { findActivationProject } from "./forkDesktopAppActivation";
 
 export interface DesktopAppActivationProject {
   readonly id: ProjectId;
@@ -86,7 +86,6 @@ export async function handleDesktopAppActivationRequest(
   let projectId = project?.id ?? null;
   if (projectId === null) {
     try {
-      assertNotExpired(request);
       projectId = await dependencies.createProject(target.environmentId, request.workspaceRoot);
       await dependencies.waitForProject({ environmentId: target.environmentId, projectId });
     } catch (error) {
@@ -99,7 +98,6 @@ export async function handleDesktopAppActivationRequest(
   }
 
   try {
-    assertNotExpired(request);
     const opened = await dependencies.openThread(
       { environmentId: target.environmentId, projectId },
       checkout,

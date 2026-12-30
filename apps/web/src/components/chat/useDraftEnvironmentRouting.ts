@@ -34,7 +34,7 @@ import { type EnvironmentPresentation, useEnvironmentProviders } from "../../sta
 import { currentClientMetadata } from "../../connection/platform";
 import { readProject, readProjects, subscribeProjects, useProjects } from "../../state/entities";
 import { useReadableThreadEnvironments } from "./forkReadableThreads";
-import { cancelHeldSendOfMovedDraft } from "./preparingComposerImages";
+import { announceDeparture } from "../../lib/forkSendDestination";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import type { DraftSessionState } from "../../composerDraftStore";
@@ -481,7 +481,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       });
       return;
     }
-    cancelHeldSendOfMovedDraft(draftId);
+    announceDeparture(draftId);
     environmentChangeRef.current?.controller.abort();
     environmentChangeRef.current = null;
     setBusyEnvironmentChange(null);
@@ -520,7 +520,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       (env) => env.environmentId === nextEnvironmentId,
     );
     if (!target) return;
-    cancelHeldSendOfMovedDraft(draftId);
+    announceDeparture(draftId);
     environmentChangeRef.current?.controller.abort();
     const request = {
       controller: new AbortController(),
@@ -682,13 +682,12 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
 
   return {
     needsLoadBalancing,
-    loadBalancing,
+    loadBalancing: { ...loadBalancing, readableThreadEnvironmentIds },
     refreshBeforeSend,
     onAutoEnvironmentStable,
     autoEnvironmentLabel,
     isEnvironmentChanging,
     readPendingEnvironmentChange,
     onEnvironmentChangeStable,
-    readableThreadEnvironmentIds,
   };
 }

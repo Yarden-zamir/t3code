@@ -1,10 +1,13 @@
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { DesktopAppActivationResponse } from "@t3tools/contracts/desktopAppActivation";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   handleDesktopAppActivationRequest,
   type DesktopAppActivationDependencies,
 } from "./desktopAppActivation";
+import { createActivationQueue } from "./forkActivationQueue";
+import { untilCancelled } from "./forkDesktopAppActivation";
 
 const environmentId = EnvironmentId.make("primary");
 const existingProjectId = ProjectId.make("project-existing");
@@ -55,32 +58,44 @@ describe("desktop app activation", () => {
     );
   });
 
-  it("opens nothing for a command that gave up, also when its project arrives late", async () => {
-    vi.useFakeTimers({ now: 0 });
-    using _clock = { [Symbol.dispose]: () => vi.useRealTimers() };
+  it("frees the queue for a command that gave up, and opens nothing for it later", async () => {
     const created = Promise.withResolvers<ProjectId>();
-    let project: ReturnType<DesktopAppActivationDependencies["findProject"]> = null;
+    const known = { id: ProjectId.make("known"), environmentId, workspaceRoot: "/workspace/known" };
     const deps = {
       ...dependencies(),
-      findProject: () => project,
+      findProject: (_: EnvironmentId, root: string) =>
+        root === known.workspaceRoot ? known : null,
       createProject: vi.fn(() => created.promise),
     };
-    const late = handleDesktopAppActivationRequest({ ...request, expiresAt: 15_000 }, deps);
-    vi.setSystemTime(20_000);
-    project = { id: existingProjectId, environmentId, workspaceRoot: request.workspaceRoot };
-    created.resolve(existingProjectId);
-    expect(await late).toMatchObject({ ok: false });
-    expect(deps.openThread).not.toHaveBeenCalled();
+    const complete = vi.fn(async (_: DesktopAppActivationResponse) => {});
+    const queue = createActivationQueue({
+      open: (next, signal) => handleDesktopAppActivationRequest(next, untilCancelled(signal, deps)),
+      complete,
+    });
+    queue.receive({ ...request, requestId: "slow" });
+    queue.receive({ ...request, requestId: "waiting" });
+    queue.receive({ ...request, requestId: "known", workspaceRoot: known.workspaceRoot });
+    await vi.waitFor(() => expect(deps.createProject).toHaveBeenCalledOnce());
+    queue.receive({ type: "cancel", requestId: "waiting" });
+    expect(complete).not.toHaveBeenCalled();
 
-    // The second try opens, once. One that waited in the queue past its time does nothing at all.
-    const checkout = { worktreePath: "/workspace/second", branch: null };
-    await handleDesktopAppActivationRequest({ ...request, checkout, expiresAt: 30_000 }, deps);
-    project = null;
-    await handleDesktopAppActivationRequest({ ...request, expiresAt: 19_000 }, deps);
-    expect(deps.openThread).toHaveBeenCalledExactlyOnceWith(
-      { environmentId, projectId: existingProjectId },
-      checkout,
-    );
+    // The next request does not wait for the project of the first one.
+    queue.receive({ type: "cancel", requestId: "slow" });
+    await vi.waitFor(() => expect(complete).toHaveBeenCalledOnce());
+    expect(complete.mock.lastCall?.[0]).toMatchObject({ requestId: "known", ok: true });
+
+    // A second try for the slow folder joins the project that is still being added.
+    queue.receive({ ...request, requestId: "again" });
+    created.resolve(existingProjectId);
+    await vi.waitFor(() => expect(complete).toHaveBeenCalledTimes(2));
     expect(deps.createProject).toHaveBeenCalledOnce();
+    expect(vi.mocked(deps.openThread).mock.calls.map(([project]) => project.projectId)).toEqual([
+      known.id,
+      existingProjectId,
+    ]);
+
+    queue.receive({ ...request, requestId: "closing", workspaceRoot: known.workspaceRoot });
+    queue.cancelAll();
+    await vi.waitFor(() => expect(deps.openThread).toHaveBeenCalledTimes(2));
   });
 });

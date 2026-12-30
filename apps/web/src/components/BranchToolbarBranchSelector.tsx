@@ -1,3 +1,4 @@
+import { announceDeparture } from "../lib/forkSendDestination";
 import { ThreadDetailsControl } from "./chat/ThreadDetailsControl";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import { ComposerContextLabel } from "./ComposerContextLabel";
@@ -285,6 +286,7 @@ export function BranchToolbarBranchSelector({
       currentWorktreePath: activeWorktreePath,
       effectiveEnvMode,
     });
+    if (!automatic) announceDeparture(draftId);
     setDraftThreadContext(draftId ?? threadRef, {
       branch,
       worktreePath,

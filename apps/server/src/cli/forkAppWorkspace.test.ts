@@ -73,6 +73,12 @@ it.layer(layer)("resolveOpenWorkspace", (it) => {
       const deleted = yield* opens(folder, "repo/deleted").pipe(Effect.flip);
       expect(deleted.message).toContain(`${NodePath.join(repo, "deleted")} does not exist`);
 
+      // A folder that nobody may enter must not become the project beside it.
+      const closed = NodePath.join(repo, "closed");
+      NodeFS.mkdirSync(closed, { mode: 0o600 });
+      const denied = yield* opens(folder, "repo/closed").pipe(Effect.flip);
+      expect(denied.message).toContain(`${closed} cannot be read`);
+
       // A link to a file opens where the file is.
       NodeFS.symlinkSync(NodePath.join(repo, "fix/src/a.ts"), NodePath.join(folder, "link.ts"));
       expect(yield* opens(folder, "link.ts")).toBe("repo/develop < repo/fix (fix)");

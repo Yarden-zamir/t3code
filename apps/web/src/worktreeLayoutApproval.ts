@@ -5,8 +5,7 @@ import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { WorktreeLayoutCommand } from "@t3tools/contracts/workspaceFolders";
 import { getMessages, msg } from "gt-react";
 
-import type { DraftId } from "./composerDraftStore";
-import { watchDestination } from "./lib/forkDraftCheckout";
+import { stayingWithDraft } from "./lib/forkLayoutApproval";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { filesystemEnvironment } from "./state/filesystem";
 import { environmentPresentations } from "./state/presentation";
@@ -82,23 +81,13 @@ export type WorktreeLayoutApprovalOutcome =
  * written, shows them and records the user's approval. The server refuses unapproved commands
  * either way, so a read that fails here lets the send go on to that answer.
  */
-export async function ensureWorktreeLayoutApproved(
-  input: Parameters<typeof askWorktreeLayoutApproval>[0] & {
-    /** Fork: the draft of the message, which stays in it when the draft moves during the wait. */
-    readonly draftId?: DraftId | null;
-  },
-): Promise<WorktreeLayoutApprovalOutcome> {
-  const hasDestinationChanged = watchDestination(input.draftId, input);
-  const outcome = await askWorktreeLayoutApproval(input);
-  if (outcome.status !== "proceed" || !hasDestinationChanged()) return outcome;
-  const changed = msg("Draft changed while preparing this message. Review it and send again.");
-  return { status: "blocked", message: (await getMessages())(changed) };
-}
+export const ensureWorktreeLayoutApproved = stayingWithDraft(askWorktreeLayoutApproval);
 
 async function askWorktreeLayoutApproval(input: {
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId;
   readonly projectTitle: string;
+  readonly signal?: AbortSignal;
 }): Promise<WorktreeLayoutApprovalOutcome> {
   const m = await getMessages();
   const { environmentId, projectId } = input;
@@ -109,6 +98,7 @@ async function askWorktreeLayoutApproval(input: {
     { environmentId, input: { projectId } },
     { reportFailure: false, reportDefect: false },
   );
+  if (input.signal?.aborted) return { status: "cancelled" };
   if (read._tag !== "Success") return { status: "proceed" };
   const commands = read.value.commands.filter((command) => !command.approved);
   if (commands.length === 0) return { status: "proceed" };
@@ -128,7 +118,12 @@ async function askWorktreeLayoutApproval(input: {
       ),
     };
   }
-  if (!(await requestWorktreeLayoutApproval({ projectTitle: input.projectTitle, commands }))) {
+  const answer = requestWorktreeLayoutApproval({ projectTitle: input.projectTitle, commands });
+  const { request } = state;
+  input.signal?.addEventListener("abort", () => {
+    if (request) respondToWorktreeLayoutApproval(request.id, false);
+  });
+  if (!(await answer) || input.signal?.aborted) {
     return { status: "cancelled" };
   }
   const approved = await runAtomCommand(

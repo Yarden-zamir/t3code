@@ -54,6 +54,8 @@ interface PullRequestThreadDialogProps {
     worktreePath: string | null;
     pullRequestUrl: string;
   }) => Promise<void> | void;
+  /** Fork: a checkout started. Returns whether its draft still wants it. */
+  onPreparing: (mode: "local" | "worktree", applied: Promise<boolean>) => () => boolean;
 }
 
 function pullRequestStatusTone(state: string | undefined): string {
@@ -77,6 +79,7 @@ export function PullRequestThreadDialog({
   initialReference,
   onOpenChange,
   onPrepared,
+  onPreparing,
 }: PullRequestThreadDialogProps) {
   const m = useMessages();
   const gt = useGT();
@@ -164,13 +167,17 @@ export function PullRequestThreadDialog({
     }
     setCheckoutError(null);
     setPreparingMode(mode);
+    const applied = Promise.withResolvers<boolean>();
+    const isWanted = onPreparing(mode, applied.promise);
     const result = await preparePullRequestThreadAction.run({
       reference: parsedReference,
       mode,
       ...(mode === "worktree" ? { threadId } : {}),
     });
     setPreparingMode(null);
+    if (!isWanted()) return onOpenChange(false);
     if (result._tag === "Failure") {
+      applied.resolve(false);
       if (!isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
         setCheckoutError({
@@ -194,6 +201,7 @@ export function PullRequestThreadDialog({
       worktreePath: result.value.worktreePath,
       pullRequestUrl: result.value.pullRequest.url,
     });
+    applied.resolve(true);
     if (!result.value.isOnPullRequestHead) {
       toastManager.add(offHeadPullRequestCheckoutToast(terminology, m));
     }

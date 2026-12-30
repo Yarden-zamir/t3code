@@ -767,6 +767,10 @@ it("a message that waits for t3.json is not sent once its draft moves or is empt
   await sendAndWait("cleared");
   await userEvent.click(editor);
   await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
+  await vi.waitFor(() => expect(editor.element().textContent?.trim()).toBe(""));
+  expect(useComposerDraftStore.getState().getComposerDraft(emptied!.draftId)?.prompt ?? "").toBe(
+    "",
+  );
   await expect.element(busy).not.toBeInTheDocument();
   expect(await openDraft()).toEqual(emptied);
 
@@ -865,11 +869,13 @@ it("a message that waits for an image or a base branch ends with its draft too",
   await expect.element(page.getByRole("button", { name: "Preview shot.png" })).toBeVisible();
   await expect.element(editor).toHaveTextContent("look at this");
 
-  await openDraft();
+  const cleared = (await openDraft())!;
   await expect.element(editor).toHaveTextContent("");
   await userEvent.click(editor);
   await userEvent.keyboard("cleared{Enter}");
   await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}{Backspace}");
+  await vi.waitFor(() => expect(editor.element().textContent?.trim()).toBe(""));
+  expect(useComposerDraftStore.getState().getComposerDraft(cleared.draftId)?.prompt ?? "").toBe("");
   await userEvent.keyboard("the next one{Enter}");
   expect(page.getByText("Still sending your previous message.").query()).toBeNull();
   refs.resolve();

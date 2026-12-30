@@ -12,7 +12,7 @@ import {
   type ComposerThreadTarget,
   useComposerDraftStore,
 } from "../../composerDraftStore";
-import { goesElsewhere } from "../../lib/forkDraftCheckout";
+import { takeDestination, watchDestination } from "../../lib/forkSendDestination";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { composerDraftContentChanged } from "./composerSend.logic";
 import { joinUnsavedContent } from "~/unsavedContent";
@@ -193,14 +193,6 @@ export function cancelHeldComposerSend(targetKey: string): void {
   heldSends.get(targetKey)?.({ status: "cancelled" });
 }
 
-/** Fork: the draft goes elsewhere, so its message stays in it. Also called when a move starts. */
-export function cancelHeldSendOfMovedDraft(targetKey: string): void {
-  // Not a static import: this module loads before the toasts can.
-  if (heldSends.has(targetKey))
-    void import("./forkMessageStayed").then((notice) => notice.reportMessageStayed());
-  cancelHeldComposerSend(targetKey);
-}
-
 /** Inserts finished images into the draft without counting as an edit to a held send. */
 export function joinPreparedImagesToDraft<T>(insert: () => T): T {
   preparedImagesJoiningDraft = true;
@@ -273,12 +265,14 @@ export function holdComposerSend(
   if (heldSends.has(targetKey)) return Promise.resolve({ status: "cancelled" });
   return new Promise((resolve) => {
     let draft = useComposerDraftStore.getState().getComposerDraft(draftTarget);
-    const sentFrom = useComposerDraftStore.getState().getDraftThread(draftTarget);
+    const draftId = typeof draftTarget === "string" ? draftTarget : null;
+    const sentFrom = takeDestination(draftId);
     const settle = (result: HeldComposerSendResult) => {
       if (heldSends.get(targetKey) !== settle) return;
       heldSends.delete(targetKey);
       stopWatchingImages();
       stopWatchingDraft();
+      stopWatchingDestination();
       useHeldSendStore.setState((state) => {
         const targetKeys = { ...state.targetKeys };
         delete targetKeys[targetKey];
@@ -294,8 +288,6 @@ export function holdComposerSend(
     });
     const stopWatchingDraft = useComposerDraftStore.subscribe((state) => {
       const next = state.getComposerDraft(draftTarget);
-      if (sentFrom && goesElsewhere(sentFrom, state.getDraftThread(draftTarget)))
-        cancelHeldSendOfMovedDraft(targetKey);
       if (
         !preparedImagesJoiningDraft &&
         (composerDraftContentChanged(draft, next) || composerSendSettingsChanged(draft, next))
@@ -304,6 +296,13 @@ export function holdComposerSend(
       }
       draft = next;
     });
+    const leave = () => {
+      settle({ status: "cancelled" });
+      // Not a static import: this module loads before the toasts can.
+      void import("./forkMessageStayed").then((notice) => notice.reportMessageStayed());
+    };
+    const stopWatchingDestination =
+      draftId && sentFrom ? watchDestination(draftId, sentFrom, leave) : () => {};
     useHeldSendStore.setState((state) => ({
       targetKeys: { ...state.targetKeys, [targetKey]: true },
     }));

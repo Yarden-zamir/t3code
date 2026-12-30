@@ -24,10 +24,13 @@ const DesktopAppActivationRepository = Schema.Struct({
 export const forkActivationRequestFields = {
   checkout: Schema.optionalKey(DesktopAppActivationCheckout),
   repository: Schema.optionalKey(DesktopAppActivationRepository),
-  // Set by the desktop app: when the command stops waiting, in milliseconds since the epoch.
-  // Nothing may open after it.
-  expiresAt: Schema.optionalKey(Schema.Number),
 };
+
+/** From the desktop app to its window: the command of this request stopped waiting. */
+export interface DesktopAppActivationCancel {
+  readonly type: "cancel";
+  readonly requestId: string;
+}
 
 export const forkActivationSuccessFields = {
   // The folder of the new thread. An app that does not know `checkout` leaves this out, so the
