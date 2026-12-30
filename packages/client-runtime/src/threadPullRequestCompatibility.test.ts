@@ -1,7 +1,10 @@
 import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ExecutionEnvironmentCapabilities } from "@t3tools/contracts/environment";
 import { describe, expect, it } from "@effect/vitest";
-import { planThreadPullRequestMutation } from "./threadPullRequestCompatibility.ts";
+import {
+  canStartThreadPullRequestWatch,
+  planThreadPullRequestMutation,
+} from "./threadPullRequestCompatibility.ts";
 
 const reference = {
   host: "github.example",
@@ -32,4 +35,15 @@ describe("thread pull request capability negotiation", () => {
       },
     });
   });
+});
+
+it("lets a delegated subagent start a watch, not a provider's own subagent", () => {
+  const canStart = (creationSource: "mcp" | "provider") =>
+    canStartThreadPullRequestWatch({
+      archivedAt: null,
+      settledAt: null,
+      settledOverride: null,
+      source: { lineage: { relationshipToParent: "subagent" }, creationSource },
+    } as unknown as Parameters<typeof canStartThreadPullRequestWatch>[0]);
+  expect([canStart("mcp"), canStart("provider")]).toEqual([true, false]);
 });

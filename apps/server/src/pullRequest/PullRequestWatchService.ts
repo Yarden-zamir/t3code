@@ -14,6 +14,8 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import { PullRequestWatchRefusedError, familyWatcherOf } from "../fork/subagentPullRequestWatch.ts";
 import * as PullRequestService from "./PullRequestService.ts";
 import {
   namesPullRequest,
@@ -45,7 +47,7 @@ export class PullRequestWatchFromSubagentError extends Schema.TaggedError<PullRe
   {},
 ) {
   override get message(): string {
-    return "This thread is a subagent, so it cannot watch pull requests. Its parent thread owns the pull request: finish your task and report back instead.";
+    return "The parent thread or another of its subagents watches this pull request already. Finish your task and report back instead.";
   }
 }
 
@@ -80,6 +82,7 @@ export class PullRequestWatchService extends Context.Service<
       },
       | PullRequestWatchFailedError
       | PullRequestWatchFromSubagentError
+      | PullRequestWatchRefusedError
       | PullRequestWatchThreadNotFoundError
       | PullRequestTargetError
       | PullRequestBranchHasNoneError
@@ -90,6 +93,7 @@ export class PullRequestWatchService extends Context.Service<
 
 const make = Effect.gen(function* () {
   const engine = yield* Orchestrator.OrchestratorV2;
+  const projections = yield* ProjectionStore.ProjectionStoreV2;
   const pullRequests = yield* PullRequestService.PullRequestService;
   const random = yield* SecureRandom.SecureRandom;
   // Calls are ordered as they arrive. A start must not register its watch after a later stop
@@ -168,8 +172,16 @@ const make = Effect.gen(function* () {
       threadPullRequestsOf(shell).find(
         (link) => link.source !== "stack-dismissed" && threadPullRequestKeysEqual(link, key),
       );
-    if (watching && thread.lineage.relationshipToParent === "subagent") {
-      return yield* new PullRequestWatchFromSubagentError();
+    if (watching) {
+      if (thread.delegatedFrom != null)
+        return yield* new PullRequestWatchRefusedError({ watcherId: null });
+      const candidates = yield* projections
+        .getThreadsWithPullRequests(undefined, { watchCandidatesOnly: true })
+        .pipe(Effect.mapError((cause) => new PullRequestWatchFailedError({ cause })));
+      const watcher = familyWatcherOf(thread, target, before, candidates);
+      if (watcher?.isSubagentOfCaller)
+        return yield* new PullRequestWatchRefusedError({ watcherId: watcher.threadId });
+      if (watcher) return yield* new PullRequestWatchFromSubagentError();
     }
     const wasWatching = before?.watch !== undefined;
     // A watch on an ended PR could only report that it ended, so report it now instead.

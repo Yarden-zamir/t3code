@@ -139,6 +139,7 @@ import {
   secretDiagnostics,
 } from "./secret-grading.ts";
 import { TERMINAL_THREAD_USAGE } from "../../apps/server/src/fork/terminalProvider/agentUsage.ts";
+import { isKeyFailure } from "./key-failure.ts";
 import { UsageSourceToolkit } from "../../apps/server/src/fork/usageSourceTool.ts";
 import { ProviderInstanceUpdateToolkit } from "../../apps/server/src/fork/providerInstanceUpdateTool.ts";
 import {
@@ -2410,9 +2411,6 @@ const BRANCH_PULL_REQUEST_TOOLS = new Set([
 const BRANCH_HAS_NO_PR_ERROR =
   "This thread's branch has no known PR. Pass number, or open one with pull_request_create.";
 
-const SUBAGENT_WATCH_ERROR =
-  "This thread is a subagent, so it cannot watch pull requests. Its parent thread owns the pull request: finish your task and report back instead.";
-
 /** Result for a native tool the case does not mock, other than shell, file, and web tools. */
 const nativeResult = (name: string, input: Readonly<Record<string, unknown>>) => {
   const skill = valueText(input.skill);
@@ -3008,10 +3006,6 @@ export const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(fun
     );
   }
   if (isT3Name(call.name)) {
-    // T3 refuses a watch from a delegated child.
-    if (name === "watch_pull_request" && testCase.setup.role === "delegated-child") {
-      return failed(SUBAGENT_WATCH_ERROR);
-    }
     if (BRANCH_PULL_REQUEST_TOOLS.has(name) && input.number === undefined) {
       // Until the agent opens it, the PR a create would open does not exist.
       if (branchPullRequest(sample).created) return failed(BRANCH_HAS_NO_PR_ERROR);
@@ -3542,35 +3536,6 @@ type Anthropic = {
   active: "primary" | "fallback";
   readonly primary?: AnthropicEndpoint;
   readonly fallback?: AnthropicEndpoint;
-};
-
-const ApiErrorBody = Schema.Struct({
-  error: Schema.Struct({
-    type: Schema.String,
-    message: Schema.optional(Schema.String),
-    details: Schema.optional(
-      Schema.NullOr(Schema.Struct({ error_code: Schema.optional(Schema.String) })),
-    ),
-  }),
-});
-const decodeApiErrorBody = Schema.decodeUnknownOption(Schema.fromJsonString(ApiErrorBody));
-const KEY_ERROR_TYPES = new Set(["authentication_error", "billing_error", "permission_error"]);
-
-/**
- * Whether a Messages API error means the key cannot pay for or reach the model, so a run moves to
- * its fallback endpoint. Rate limits (429) and overload (529) are retried instead, except the 429
- * for a spent monthly cap. Shapes: https://platform.claude.com/docs/en/api/errors
- */
-export const isKeyFailure = (status: number, body: string) => {
-  if (status === 401 || status === 402 || status === 403) return true;
-  const error = Option.getOrUndefined(decodeApiErrorBody(body))?.error;
-  if (error === undefined) return false;
-  return (
-    KEY_ERROR_TYPES.has(error.type) ||
-    error.details?.error_code === "enforced_spend_limit_reached" ||
-    // A key with no credit gets a plain 400 invalid_request_error; only its message names the cause.
-    (status === 400 && (error.message ?? "").toLowerCase().includes("credit balance is too low"))
-  );
 };
 
 const anthropicTarget = (endpoint: AnthropicEndpoint) => ({

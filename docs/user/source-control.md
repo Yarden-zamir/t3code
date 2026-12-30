@@ -99,7 +99,7 @@ Without a supported hosting integration, the link is saved but its status cannot
 - **Watch / babysit a PR**: Ask an agent to watch or babysit a PR (or toggle it in **Linked items** / click the eye icon in thread details). The server checks watched PRs every 2 minutes. On hosts like Forgejo that offer separate check results but no live updates, it also polls running checks every 30 seconds. It wakes the agent when a check fails or needs maintainer approval, required checks pass, someone else comments or reviews, a conflict appears, the PR leaves the merge queue, or the PR merges or closes.
   - To wake it only for some authors, set **Roles that wake agents** or **Logins that wake agents** under **Settings > Source control > Pull request watch**. A role is the author's role on the repository on GitHub, such as Owner or Collaborator. With either set, your own comments wake the agent too. A comment that contains the **Agent remark marker**, such as `<!-- agent -->`, never wakes it.
   - Watched threads stay in the **Working** section while checks run (or until merge/close if the agent is waiting to act) and never auto-settle.
-  - Watching stops automatically on merge/close, Stop, settle/archive, 10 comment-only wakes in a row, or 8 consecutive read failures. Subagents cannot watch PRs—the parent thread watches instead.
+  - Watching stops automatically on merge/close, Stop, settle/archive, 10 comment-only wakes in a row, or 8 consecutive read failures. A subagent watches the PRs it opened, and each result goes to its parent thread.
 
 ## GitHub stacks
 

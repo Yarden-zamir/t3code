@@ -53,7 +53,8 @@ import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as AgentPullRequestEnds from "./AgentPullRequestEnds.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
-import { isWakeHeldError } from "../fork/wakeHeldErrors.ts";
+import { endWatchOf, ownsWatchOf } from "../fork/subagentPullRequestWatch.ts";
+import { logWakeFailure } from "../fork/wakeHeldErrors.ts";
 import { isTerminalRunStatus } from "./ThreadManagementService.ts";
 import {
   combinePullRequestWatchWakes,
@@ -110,9 +111,6 @@ const providerFailureReason = (cause: Cause.Cause<PullRequestService.PullRequest
         ? error.cause.reason
         : null,
   });
-
-const isWakeHeld = <E>(cause: Cause.Cause<E>) =>
-  Option.match(Cause.findErrorOption(cause), { onNone: () => false, onSome: isWakeHeldError });
 
 const logFailure =
   (message: string, fields: Record<string, unknown>) =>
@@ -187,7 +185,6 @@ type WatchEndReason =
   | "comment-limit"
   | "settled"
   | "moved"
-  | "subagent"
   | "stopped";
 
 interface WatchLife {
@@ -391,7 +388,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
   const lastReads = new Map<string, LastRead>();
   const { byThread: agentEnds } = yield* AgentPullRequestEnds.AgentPullRequestEnds;
   const agentEndsOf = (target: WatchTarget) =>
-    [...(agentEnds.get(target.thread.id)?.values() ?? [])].filter((end) =>
+    endWatchOf(target.thread, agentEnds).filter((end) =>
       AgentPullRequestEnds.endsPullRequest(end, target.link.number),
     );
   const threadTails = new Map<
@@ -567,11 +564,10 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
       Effect.tap(() => (item.reason === undefined ? Effect.void : ended(item.target, item.reason))),
       Effect.catchCause((cause) => {
         lastReads.delete(item.groupKey);
-        const fields = { threadId: item.target.thread.id, pullRequest: item.groupKey };
-        // Fork: a held wake is expected while the thread works; the next sweep reads again.
-        return isWakeHeld(cause)
-          ? Effect.logDebug("pull request watch wake held behind a queued wake", fields)
-          : logFailure("pull request watch update failed", fields)(cause);
+        return logWakeFailure("pull request watch update failed", {
+          threadId: item.target.thread.id,
+          pullRequest: item.groupKey,
+        })(cause);
       }),
     );
 
@@ -690,9 +686,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
       ? "moved"
       : thread.settledOverride === "settled" || thread.settledAt !== null
         ? "settled"
-        : thread.lineage.relationshipToParent === "subagent"
-          ? "subagent"
-          : undefined;
+        : undefined;
 
   const eachTarget = <E>(
     group: WatchGroup,
@@ -703,13 +697,10 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
         Effect.as(true),
         Effect.catchCause((cause) => {
           lastReads.delete(group.key);
-          const fields = { threadId: target.thread.id, pullRequest: group.key };
-          // Fork: a held wake is expected while the thread works; the next sweep reads again.
-          return (
-            isWakeHeld(cause)
-              ? Effect.logDebug("pull request watch wake held behind a queued wake", fields)
-              : logFailure("pull request watch update failed", fields)(cause)
-          ).pipe(Effect.as(false));
+          return logWakeFailure("pull request watch update failed", {
+            threadId: target.thread.id,
+            pullRequest: group.key,
+          })(cause).pipe(Effect.as(false));
         }),
       ),
     ).pipe(Effect.map((landed) => landed.every(Boolean)));
@@ -1156,10 +1147,10 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
 
   // A full read, since an unchanged fingerprint or snapshot would otherwise skip the detail.
   const readThreadWatches = (threadId: ThreadId) =>
-    projections.getThreadsWithPullRequests(threadId).pipe(
+    projections.getThreadsWithPullRequests(undefined, { watchCandidatesOnly: true }).pipe(
       Effect.flatMap((threads) =>
         Effect.forEach(
-          threads.flatMap((thread) =>
+          threads.filter(ownsWatchOf(threadId)).flatMap((thread) =>
             visibleThreadPullRequests(thread.pullRequests ?? [])
               .filter((link) => link.watch !== undefined)
               .map((link) => [thread.projectId, threadPullRequestKeyOf(link)] as const),

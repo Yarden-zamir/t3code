@@ -137,7 +137,6 @@ import {
   pullRequestWatchChecksRunning,
   combineQueuedCheckNotice,
   type PullRequestWatchWake,
-  pullRequestWakeMessagePrefix,
 } from "./pullRequestWatch.ts";
 import { outputRequestProblem, wasCutOwingOutput } from "./runOutput.ts";
 import { BACKGROUND_WORK_REFUSALS, userFacingDispatchErrorMessage } from "./UserFacingErrors.ts";
@@ -282,6 +281,8 @@ import {
   isQuietRunForShell,
   isSilentRunForShell,
 } from "./ProjectionStore.ts";
+import { readLiveSideChatIds, readSideChatAncestorIds } from "../fork/liveSideChats.ts";
+import { readQueuedPullRequestWakes } from "../fork/queuedPullRequestWakes.ts";
 import { ProviderAdapterRegistryV2 } from "./ProviderAdapterRegistry.ts";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
@@ -332,6 +333,7 @@ import {
 } from "./forkDelegatedWork.ts";
 import { ISSUE_WATCH_MESSAGE_PREFIX, issueWatchPaused } from "./issueWatch.ts";
 import * as InstanceRollover from "../fork/InstanceRollover.ts";
+import * as PrWatch from "../fork/subagentPullRequestWatch.ts";
 import * as WakeHeldErrors from "../fork/wakeHeldErrors.ts";
 
 const isMessageQuestionAnswer = Schema.is(
@@ -1202,8 +1204,8 @@ function mayStartSubagentFollowup(
   if (command.scheduledTaskId !== undefined || command.restartContinuationOfRunId !== undefined)
     return false;
   if (isCompactionCommandMessage({ role: "user", ...command })) return false;
-  // Fork: a nested task that ended or asked wakes this child, and that can start a follow-up.
-  if (command.delegatedCompletion !== undefined) return true;
+  // Fork: a nested task that ended or asked, or a pull request, wakes this child for a follow-up.
+  if (command.delegatedCompletion !== undefined || PrWatch.isPullRequestWake(command)) return true;
   if (command.notification !== undefined)
     return (
       command.notification.source.kind !== "monitor" || command.notification.outcome !== "updated"
@@ -2596,34 +2598,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
    * Side chats live inside their parent, so deleting or archiving the parent takes them too, and
    * the side chats they started. Parents come before their children.
    */
-  const liveSideChatIds = Effect.fn("Orchestrator.liveSideChatIds")(
-    function* (threadId: ThreadId) {
-      const visited = new Set<ThreadId>([threadId]);
-      const queue: Array<ThreadId> = [threadId];
-      for (let index = 0; index < queue.length; index += 1) {
-        const parentId = queue[index]!;
-        const { contextTransfers } = yield* projectionStore
-          .getThreadRecords(parentId, ["contextTransfers"])
-          .pipe(
-            Effect.catchTags({
-              ProjectionStoreThreadNotFoundError: () => Effect.succeed({ contextTransfers: [] }),
-            }),
-          );
-        for (const transfer of contextTransfers) {
-          if (transfer.type !== "fork" || transfer.sourceThreadId !== parentId) continue;
-          if (visited.has(transfer.targetThreadId)) continue;
-          const child = yield* projectionStore.findThread(transfer.targetThreadId);
-          if (child?.lineage.sideChat === true && child.deletedAt === null) {
-            visited.add(child.id);
-            queue.push(child.id);
-          }
-        }
-      }
-      return queue.slice(1);
-    },
-    (effect, threadId) =>
-      effect.pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause }))),
-  );
+  const liveSideChatIds = (threadId: ThreadId) =>
+    readLiveSideChatIds(projectionStore, threadId).pipe(
+      Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
+    );
 
   /**
    * Deleting a thread also takes its side chats and the subagents working for it, nested ones too.
@@ -2650,19 +2628,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   });
 
   /** The threads a side chat lives inside, outermost first: its parent, and further up while that is a side chat too. */
-  const sideChatAncestorIds = Effect.fnUntraced(function* (threadId: ThreadId) {
-    const ancestors: Array<ThreadId> = [];
-    const visited = new Set<ThreadId>([threadId]);
-    let current = yield* findThread(threadId);
-    while (current?.lineage.sideChat === true && current.lineage.parentThreadId !== null) {
-      const parentId = current.lineage.parentThreadId;
-      if (visited.has(parentId)) break;
-      visited.add(parentId);
-      ancestors.unshift(parentId);
-      current = yield* findThread(parentId);
-    }
-    return ancestors;
-  });
+  const sideChatAncestorIds = (threadId: ThreadId) => readSideChatAncestorIds(findThread, threadId);
 
   const getProjectionWithPendingEvents =
     /* This helper runs for individual orchestration events; the enclosing operation owns the span. */
@@ -5677,24 +5643,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   });
 
   // Fork: a wake waits in the queue while the thread works, so it can outlive its watch.
-  const queuedPullRequestWakes = Effect.fn("orchestrationV2.queuedPullRequestWakes")(function* (
-    command: Extract<
-      OrchestrationV2ServerCommand,
-      {
-        readonly type: "thread.pull-request.unlink" | "thread.pull-request-watch.sync";
-      }
-    >,
+  const queuedPullRequestWakes = (
+    command: Parameters<typeof readQueuedPullRequestWakes>[1],
     key = normalizeThreadPullRequestKey(command),
-  ) {
-    const prefix = pullRequestWakeMessagePrefix(key);
-    const { runs } = yield* projectionStore
-      .getThreadRecords(command.threadId, ["runs"])
-      .pipe(mapDispatchError(command));
-    return {
-      prefix,
-      runs: runs.filter((run) => run.status === "queued" && run.userMessageId.startsWith(prefix)),
-    };
-  });
+  ) => readQueuedPullRequestWakes(projectionStore, command, key).pipe(mapDispatchError(command));
 
   const cancelQueuedPullRequestWakes = Effect.fn("orchestrationV2.cancelQueuedPullRequestWakes")(
     function* (
@@ -5715,6 +5667,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
     },
   );
+
+  // Fork: the result of a subagent that a watch woke goes to its parent.
+  const dispatchWatchWake = (...[message, events, effects]: Parameters<typeof dispatchMessage>) =>
+    dispatchMessage(message, events, effects).pipe(
+      Effect.andThen(recordSubagentFollowup(message, events)),
+      mapDispatchError(message),
+    );
 
   // Recheck under the lock after reading the host. Record the watch first so wake events carry it.
   const dispatchPullRequestWatchSync = Effect.fn("orchestrationV2.dispatch.pullRequestWatchSync")(
@@ -5847,7 +5806,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ? { section: sections[index] }
           : {}),
       }));
-      yield* dispatchMessage(
+      yield* dispatchWatchWake(
         {
           type: "message.dispatch",
           commandId: command.commandId,
@@ -6170,18 +6129,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: `Thread ${command.threadId} is settled or archived and cannot watch pull requests.`,
       });
     }
-    // Child tasks report to their parent, which owns PR monitoring; child watches would cause unrelated wakes.
-    if (
-      command.type === "thread.pull-request.watch" &&
-      command.watching &&
-      thread.lineage.relationshipToParent === "subagent"
-    ) {
-      return yield* new OrchestratorDispatchError({
-        commandId: command.commandId,
-        commandType: command.type,
-        cause: `Thread ${command.threadId} is a subagent; its parent thread watches pull requests.`,
-      });
-    }
+    yield* PrWatch.refuseSecond(projectionStore, command, thread).pipe(mapDispatchError(command));
     // Agent watches use the latest executed run to catch calls racing Stop; users can still watch.
     if (
       command.type === "thread.pull-request.watch" &&
@@ -13159,7 +13107,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ),
       );
       const followups = records.runs
-        .filter((row) => row.id !== run.id && row.delegatedTaskId !== undefined)
+        .filter((row) => row.id !== run.id && PrWatch.isLiveFollowup(row))
         .toSorted((a, b) => b.ordinal - a.ordinal);
       latestFollowupId = (followups.find((row) => workRunIds.has(row.id)) ?? followups[0])
         ?.delegatedTaskId;
@@ -13178,7 +13126,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ];
       if (forkParentCancelledChild(newestTasks, child.id)) return;
     }
-    const openFollowup = openFollowups.find((task) => task.id === latestFollowupId);
+    const openFollowup = openFollowups.find(
+      (task) => task.id === latestFollowupId && !PrWatch.isPullRequestWake(command),
+    );
     if (openFollowup !== undefined) {
       yield* emit(
         events,
@@ -19668,7 +19618,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         updatedAt: now,
         // The cancelling parent gets no wake, and the task records the run it settled from.
         ...(cancelled ? { cancelledRunId: childRun.id } : {}),
-        ...(cancelled || followedUpAfterSettle || isQuietFollowup(task, childControls.thread)
+        ...(cancelled || followedUpAfterSettle || PrWatch.isQuiet(task, childControls, childRun)
           ? { completionDelivery: { state: "disposed" as const, observedByRunId: null } }
           : {}),
       };
@@ -21823,7 +21773,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           : dispatch,
       );
     // Answering a message-mode question can also start a follow-up.
-    return yield* command.type === "runtime-request.respond"
+    return yield* command.type === "runtime-request.respond" || PrWatch.needsParentLock(command)
       ? withSubagentParentLock(command.threadId, dispatch)
       : dispatch;
   });

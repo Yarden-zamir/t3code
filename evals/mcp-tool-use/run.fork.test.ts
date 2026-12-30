@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest";
-import { isKeyFailure, summarize } from "./run.ts";
+import { isKeyFailure } from "./key-failure.ts";
+import { summarize } from "./run.ts";
 
 const apiError = (type: string, message = "", details?: unknown) =>
   JSON.stringify({ type: "error", error: { type, message, ...(details ? { details } : {}) } });
