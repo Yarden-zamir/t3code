@@ -2140,7 +2140,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this sidebar's list order in the module-level advanceToNextThread registry
   useEffect(() => registerAdvanceToNextThread(planNextThreadStable), [planNextThreadStable]);
-  const settleThreads = (threadKeys: readonly string[], isGroup: boolean) => {
+  const settleThreads = (threadKeys: readonly string[], isGroup?: boolean) => {
     const coSettlingKeys = new Set(threadKeys);
     const threads = threadKeys.map((key) => threadByKeyRef.current.get(key));
     const settled = settleTogether(threads, isGroup);
@@ -4491,7 +4491,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 for (const member of outline.members)
                                   attemptUnsettle(scopeThreadRef(member.environmentId, member.id));
                               } else {
-                                settleThreads(outline.members.map(threadShellKey), true);
+                                settleThreads(outline.members.map(threadShellKey));
                               }
                             }}
                             newThreadDestinations={() =>

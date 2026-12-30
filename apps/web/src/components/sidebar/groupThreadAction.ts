@@ -260,7 +260,7 @@ export const settleTogether =
     runGroup: ReturnType<typeof useGroupThreadAction>,
     settleThread: (ref: ScopedThreadRef, options: OnlyIfIdle) => Promise<Result>,
   ) =>
-  (threads: ReadonlyArray<SidebarThreadSummary | undefined>, isGroup: boolean) => {
+  (threads: ReadonlyArray<SidebarThreadSummary | undefined>, isGroup = threads.length > 1) => {
     if (!isGroup) return undefined;
     const group = threads.filter((thread) => thread !== undefined);
     const answers = new Map(
