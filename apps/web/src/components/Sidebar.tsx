@@ -3261,7 +3261,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const markUnreadThreads = selectedThreads.filter(
         (thread) =>
           canMarkLatestRunUnread(thread.latestRun, thread.source) &&
-          ForkSidebar.hasReadState(thread) &&
+          ForkSidebar.hasReadState() &&
           threadRuntimeCanArchive(thread.runtime),
       );
       // Presets sync across environments, so the first selected thread's stand for all.

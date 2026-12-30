@@ -31,7 +31,7 @@ export function readForkThreadMenuState(
         ? "program"
         : null,
     titleRegeneration: !isTerminalThread(thread),
-    markUnread: !isTerminalThread(thread) && hasReadState(thread),
+    markUnread: !isTerminalThread(thread) && hasReadState(),
   };
 }
 

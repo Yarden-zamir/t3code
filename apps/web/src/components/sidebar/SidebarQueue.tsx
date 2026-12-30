@@ -89,7 +89,11 @@ interface QueueProps {
 /** Whether the queue is the list of the sidebar, also while it still loads. */
 export const useQueueShown = () => useClientSettings((settings) => settings.upNextEnabled);
 
-type FoldId = "pinned" | "quiet" | "working" | "waiting" | "snoozed" | "settled";
+type FoldId = "quiet" | "working" | "waiting" | "snoozed" | "settled";
+
+/** A pinned thread shows it at a glance, because it stands among the others. */
+const PINNED_ROW =
+  "before:pointer-events-none before:absolute before:inset-y-2 before:left-0 before:z-10 before:w-0.75 before:rounded-full before:bg-primary [&_.lucide-pin]:fill-current [&_.lucide-pin]:text-primary";
 
 interface PageFold {
   readonly id: FoldId;
@@ -104,14 +108,12 @@ interface PageFold {
   readonly rows: ReadonlyArray<SidebarThreadSummary>;
 }
 
-const OPEN_FOLDS: ReadonlySet<FoldId> = new Set(["pinned", "quiet"]);
 const useFold = (id: FoldId) =>
-  useLocalStorage(`t3code:sidebar:${id}-expanded`, OPEN_FOLDS.has(id), Schema.Boolean);
+  useLocalStorage(`t3code:sidebar:${id}-expanded`, id === "quiet", Schema.Boolean);
 
-/** The shelves of the sidebar, open or closed as they are there. "Pinned" and "quiet" are only in the queue. */
+/** The shelves of the sidebar, open or closed as they are there. "Quiet" is only in the queue. */
 function useFolds() {
   return {
-    pinned: useFold("pinned"),
     quiet: useFold("quiet"),
     working: useFold("working"),
     waiting: useFold("waiting"),
@@ -166,7 +168,6 @@ function pageThreads(input: {
   return {
     queue,
     folds: [
-      fold("pinned", "active", groups.pinned),
       fold("quiet", "active", groups.quiet),
       fold("working", "working", groups.working),
       fold("waiting", "waiting", groups.waiting),
@@ -208,7 +209,6 @@ export function useQueueThreads(
 
 /** What the menu of a group offers for all of its threads. */
 const FOLD_ACTIONS: Record<FoldId, ReadonlyArray<BulkThreadAction>> = {
-  pinned: ["unread", "snooze", "settle", "archive"],
   quiet: ["unread", "snooze", "settle", "archive"],
   working: ["snooze"],
   waiting: ["snooze"],
@@ -375,8 +375,10 @@ function Page(
         data-queue-item={key}
         data-queue-next={isNext ? "" : undefined}
         data-queue-done={isDone ? "" : undefined}
+        data-queue-pinned={thread.pinnedAt == null ? undefined : ""}
         className={cn(
           "relative rounded-lg transition-opacity",
+          thread.pinnedAt != null && PINNED_ROW,
           isDone && "opacity-45",
           isNext &&
             "bg-foreground/4 outline-1 -outline-offset-1 outline-foreground/30 outline-dashed",
@@ -389,7 +391,6 @@ function Page(
   };
   const ignoresRead = use(IgnoresRead);
   const labels: Record<FoldId, string> = {
-    pinned: gt({ context: "sidebar section" })`Pinned`,
     quiet: ignoresRead ? gt`Not in the list` : gt`Nothing new`,
     working: gt({ context: "sidebar section" })`Working`,
     waiting: gt({ context: "sidebar section" })`Waiting`,
@@ -463,6 +464,8 @@ function Page(
                       key={upNextThreadKey(thread)}
                       role="presentation"
                       data-queue-item={upNextThreadKey(thread)}
+                      data-queue-pinned={thread.pinnedAt == null ? undefined : ""}
+                      className={cn("relative", thread.pinnedAt != null && PINNED_ROW)}
                     >
                       {/* The arrow keys go from the heading to its rows and back. */}
                       {cloneElement(renderRow(thread, section), {

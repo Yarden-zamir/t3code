@@ -87,7 +87,7 @@ export function canTake(
 ): boolean {
   switch (action) {
     case "read":
-      return isThreadUnread(thread) && hasReadState(thread);
+      return isThreadUnread(thread) && hasReadState();
     case "unread":
       return canBeUnread(thread) && !isThreadUnread(thread);
     // One without a result of its own only wakes.

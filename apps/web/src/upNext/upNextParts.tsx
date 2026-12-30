@@ -2,11 +2,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
 import type { OpenRequestKind } from "@t3tools/client-runtime/fork/openRequests";
-import {
-  NEVER_VISITED,
-  outlastsVisits,
-  type UpNextEntry,
-} from "@t3tools/client-runtime/fork/upNext";
+import { NEVER_VISITED, type UpNextEntry } from "@t3tools/client-runtime/fork/upNext";
 import { isWoke } from "@t3tools/client-runtime/fork/threadRules";
 import { resolveSidebarTabStatus } from "@t3tools/client-runtime/state/sidebarTabs";
 import * as Atom from "effect/reactivity/Atom";
@@ -62,7 +58,7 @@ export function UpNextStatusIcon(props: {
   const { thread, waitsFor } = props.entry;
   const now = minuteIso(useNowMinute());
   const waiting = waitsFor === null ? null : WAITING_STATUS[waitsFor];
-  const ignoresRead = useIgnoresRead() && outlastsVisits(thread);
+  const ignoresRead = useIgnoresRead();
   const shown = ignoresRead ? { ...thread, lastVisitedAt: NEVER_VISITED } : thread;
   const status = resolveSidebarTabStatus([{ thread: shown, isWoke: isWoke(thread, now) }]);
   const kind =
