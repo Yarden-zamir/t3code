@@ -4,6 +4,7 @@ import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { mSource, getMessages, msg, plural, part } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
+import { tellFailedSend } from "../upNext/goOnWhenSent";
 import type { AssetCreateUrlInput, AssetCreateUrlResult } from "@t3tools/contracts/assets";
 import {
   type RunAttemptId,
@@ -1434,6 +1435,7 @@ export function makeThreadErrorSetter(input: {
       serverThreadRef.environmentId === routeThreadRef.environmentId &&
       serverThreadRef.threadId === targetThreadId
     ) {
+      tellFailedSend(routeThreadRef, nextError);
       input.setLocalServerErrorsByThreadKey((existing) => {
         if ((existing[input.routeThreadKey]?.message ?? null) === nextError) {
           return existing;

@@ -1,3 +1,4 @@
+import { goOnWhenSent } from "../../upNext/goOnWhenSent";
 import { goOnAfterSend } from "../../upNext/upNextStore";
 import type { ComposerSubmissionIntent } from "../../composer-logic";
 import { useMessages, msg } from "gt-react";
@@ -505,6 +506,7 @@ export function usePendingThreadRequests(input: {
         return;
       }
       if (questionDrafts.some(({ target }) => notifyIfDraftWorkPending(target, m))) return;
+      goOnWhenSent(scopedThreadKey(threadRef), () => true, goOnToNextThread)();
       const result = await respondToThreadUserInput({
         environmentId,
         input: {
@@ -517,7 +519,6 @@ export function usePendingThreadRequests(input: {
             : {}),
         },
       });
-      if (result._tag === "Success") goOnToNextThread?.();
       if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
         setThreadError(

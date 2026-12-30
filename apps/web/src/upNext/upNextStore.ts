@@ -141,13 +141,17 @@ export function goOn(reason: FromHere | Extract<UpNextReason, { kind: "sent" }>)
   const { snapshot, stop } = state;
   if (snapshot === null || (reason.kind === "press" && keyRepeats)) return;
   const at = performance.now();
-  const pending = reason.kind === "press" ? currentUpNextStop(state) : null;
+  // "Later" can confirm the stop too, because it only goes on.
+  const canConfirm = reason.kind === "press" || reason.kind === "later";
+  const pending = canConfirm ? currentUpNextStop(state) : null;
   if (stop !== null && pending !== null && at - stop.at < UP_NEXT_SECOND_PRESS_MS) {
     return setState({ stop: { ...stop, at } });
   }
   const from = snapshot.routeKey;
   const to = upNextMove(
-    reason.kind === "press" ? { ...reason, confirms: pending !== null, from } : { from, ...reason },
+    reason.kind === "press" || pending !== null
+      ? { kind: "press", confirms: pending !== null, from }
+      : { from, ...reason },
     snapshot,
   );
   const stays = to.kind === "stay" ? to.stop : null;
@@ -218,10 +222,28 @@ const MODIFIER_KEYS = new Set(["Meta", "Control", "Shift", "Alt"]);
 /** They only move the focus, for example to a notification. */
 const FOCUS_KEYS = new Set(["Tab", "F6"]);
 const beforeInput = new Set<() => void>();
+/** Counts the clicks and presses of Enter, each of which can start another send. */
+let submits = 0;
+export const countUpNextSubmits = () => submits;
 /** Runs `run` before a key or a click counts: a swipe shows a tab a moment before it is open. */
 export function beforeUpNextInput(run: () => void): () => void {
   beforeInput.add(run);
   return () => void beforeInput.delete(run);
+}
+
+/** These change the text, while other shortcuts only open something, such as the command palette. */
+const EDIT_KEYS = new Set(["v", "x", "y", "z"]);
+
+/** Whether a key or a click is work on the open thread, not on a menu or another part of the app. */
+export function worksInThread(event: KeyboardEvent | PointerEvent): boolean {
+  const { target } = event;
+  if (!(target instanceof Element) || !target.closest("[data-chat-column]")) return false;
+  if (target.closest("[data-up-next-line], [data-chat-header]")) return false;
+  if (!(event instanceof KeyboardEvent)) return true;
+  if (MODIFIER_KEYS.has(event.key) || FOCUS_KEYS.has(event.key) || event.key === "Escape")
+    return false;
+  if (event.metaKey || event.ctrlKey) return EDIT_KEYS.has(event.key.toLowerCase());
+  return !isNextKey(event);
 }
 
 /** Sees each key and click first: a held key is no second press, and typing ends a stop. */
@@ -229,17 +251,9 @@ export function observeUpNextInput(event: KeyboardEvent | PointerEvent): void {
   keyRepeats = event instanceof KeyboardEvent && event.type === "keydown" && event.repeat;
   if (event.type === "keyup") return;
   for (const run of beforeInput) run();
-  const passes =
-    event instanceof KeyboardEvent &&
-    (MODIFIER_KEYS.has(event.key) || FOCUS_KEYS.has(event.key) || isNextKey(event));
-  // Picking the next thread is not work on the draft, so the next key must still not send it.
-  if (
-    !passes &&
-    getState().passingDraft !== null &&
-    !(event.target instanceof Element && event.target.closest("[data-up-next-pick]"))
-  ) {
-    setState({ passingDraft: null });
-  }
+  if (!(event instanceof KeyboardEvent) || event.key === "Enter") submits += 1;
+  // Until the user works in the thread, the next key must not send its draft.
+  if (getState().passingDraft !== null && worksInThread(event)) setState({ passingDraft: null });
   const types = event instanceof KeyboardEvent && event.key.length === 1;
   if (types && !event.metaKey && !event.ctrlKey && getState().stop !== null) {
     setState({ stop: null });
@@ -248,8 +262,8 @@ export function observeUpNextInput(event: KeyboardEvent | PointerEvent): void {
 
 /**
  * Called when a message starts to leave the thread `threadKey` with the intent to go on. `answers` is the
- * request that it answers. Call the result once the server took it: the user goes on if this thread
- * still is in the main window since then. Null while Up next is off.
+ * request that it answers. Call the result once it left: the user goes on if this thread still is in
+ * the main window since then. Null while Up next is off.
  */
 export function goOnAfterSend(
   threadKey: string,

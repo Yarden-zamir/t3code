@@ -264,7 +264,7 @@ export const nextOf = <T extends UpNextThread>(entries: ReadonlyArray<UpNextEntr
 export type UpNextReason = { readonly from: string | null } & (
   | /** The next key with nothing to send, or a click on the line. `confirms`: the second press. */
     { readonly kind: "press"; readonly confirms: boolean }
-  /** The next key sent a message, or the answer to the request `answers`, and it arrived. */
+  /** The next key sent a message, or the answer to the request `answers`, and it left. */
   | { readonly kind: "sent"; readonly answers: string | null }
   /** The open thread was settled or snoozed, together with these threads. */
   | { readonly kind: "parked"; readonly keys: ReadonlySet<string> }
@@ -326,8 +326,7 @@ export function upNextMove(
   const parked = reason.kind === "parked" ? reason.keys : null;
   const next = nextOf(state.entries.filter(({ key }) => parked?.has(key) !== true));
   if (next !== null) {
-    const isBorder = state.tabs === "one" && open !== null && next.elsewhere;
-    return isBorder && (wasSent || (reason.kind === "press" && !confirms))
+    return state.tabs === "one" && next.elsewhere && !confirms
       ? stay({ kind: "tab", key: next.key, tabId: next.tabId })
       : { kind: "thread", key: next.key };
   }

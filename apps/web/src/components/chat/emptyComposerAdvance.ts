@@ -53,10 +53,13 @@ import {
 } from "../../state/threads";
 import { toastManager } from "../ui/toast";
 import type { ChatComposerProps } from "./ChatComposer";
+import { goOnAfterFirstMessage } from "../../upNext/goOnWhenSent";
 import { pendingDraftWork } from "./pendingDraftWork";
 import { hasPendingKeys } from "./pendingKeys";
 import { countPreparingComposerImages } from "./preparingComposerImages";
 import { heldComposerRequests } from "./useComposerTypingGuard";
+
+export { goOnWhenSent as leave } from "../../upNext/goOnWhenSent";
 
 export function openNextUnreadThread(m: MessageResolver, threadKey: string): void {
   const goOnFromThread = goOnAfterSend(threadKey);
@@ -280,9 +283,17 @@ export function takeNextKey(event: KeyboardEvent): void {
       ? 0
       : appAtomRegistry.get(environmentThreadDetails.queuedCountAtom(threadRef));
   const isPassing = question === null && useUpNextStore.getState().passingDraft === routeKey;
-  if (!isPassing && hasSomethingToSend({ question, draft, queuedCount })) return;
+  const sends = !isPassing && hasSomethingToSend({ question, draft, queuedCount });
+  // A question owns the key also where the focus is on its header, and while the agent runs. So
+  // does the first message of a new thread, whose own binding starts it in the background.
+  const sendsFromHere = sends && (question !== null || threadRef === null);
+  if (sends && !sendsFromHere) return;
   event.preventDefault();
   event.stopImmediatePropagation();
+  if (sendsFromHere) {
+    if (!event.repeat) runKeybindingCommand("composer.sendAndNextThread");
+    return;
+  }
   // A reopened queued message is an edit that is not in the composer yet.
   if (isPassing || question !== null || threadRef === null || threadIsKnownEmpty(threadRef, true)) {
     goOn({ kind: "press" });
@@ -394,12 +405,19 @@ export function submitComposerCommand(input: {
     submitPinnedSkill(input, skill);
     return true;
   }
-  const intent = composerSubmissionIntentForCommand(input.command, {
-    isDraftThread: input.composer.routeKind === "draft",
-    isRunning: running,
-  });
+  const isDraftThread = input.composer.routeKind === "draft";
+  // With Up next, a new thread starts like any send, and the user goes on when it leaves.
+  const goesOnFromDraft =
+    isDraftThread && input.command === "composer.sendAndNextThread" && readUpNext() !== null;
+  const intent = goesOnFromDraft
+    ? "foreground"
+    : composerSubmissionIntentForCommand(input.command, { isDraftThread, isRunning: running });
   if (intent === null) return false;
-  input.submit(
+  const submit = goesOnFromDraft
+    ? (...args: Parameters<typeof input.submit>) =>
+        goOnAfterFirstMessage(() => input.submit(...args))
+    : input.submit;
+  submit(
     undefined,
     resolveComposerDispatchMode({
       running,

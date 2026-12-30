@@ -26,6 +26,7 @@ import { useClientSettings } from "../hooks/useSettings";
 import { useNowMinute } from "../hooks/useNowMinute";
 import { useThreadActions } from "../hooks/useThreadActions";
 import { snoozeAndAdvance } from "../settleAndAdvance";
+import { useOwnerWindow } from "../lib/ownerWindow";
 import { cn } from "../lib/utils";
 import { useEnvironmentScopeDenied } from "../state/session";
 import { minuteIso, UpNextStatusIcon, useNextKeyLabel } from "./upNextParts";
@@ -155,7 +156,9 @@ export function UpNextLine() {
   );
   const nextKey = useNextKeyLabel();
   const gt = useGT();
-  if (snapshot === null) return null;
+  // The list belongs to the main window. In a popped-out thread its buttons would act on that one.
+  const isMainWindow = useOwnerWindow() === window;
+  if (snapshot === null || !isMainWindow) return null;
   const { open, entries } = snapshot;
   const next = upNextThread(snapshot);
   const askCount = entries.filter((entry) => entry.waitsFor !== null).length;
