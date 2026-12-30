@@ -141,6 +141,19 @@ describe("createThreadNotificationList", () => {
     expect(shown()).toEqual(["b", "c", "a"]);
   });
 
+  it("shows a thread that lost its places only once again", async () => {
+    const { add, ended, shown, closeToast } = setup();
+    add("a", "bell");
+    add("a", "done");
+    for (const thread of ["b", "c", "d"]) add(thread, thread);
+    expect(shown()).toEqual(["b", "c", "d"]);
+    expect(ended).toEqual(["bell"]);
+    closeToast("b");
+    closeToast("c");
+    await Promise.resolve();
+    expect(shown()).toEqual(["d", "done"]);
+  });
+
   it("fills the places after a move between two tabs that both mute", () => {
     const { add, list, view, shown } = setup();
     view.mutedPrefix = "b";

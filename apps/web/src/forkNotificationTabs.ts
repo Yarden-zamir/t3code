@@ -30,6 +30,7 @@ import { appAtomRegistry } from "./rpc/atomRegistry";
 import { environmentProjects } from "./state/projects";
 import { primaryServerConfigAtom } from "./state/server";
 import { environmentThreadShells } from "./state/threads";
+import { isThreadPoppedOut } from "./threadPopoutStore";
 import { useUiStateStore } from "./uiStateStore";
 
 interface OtherTab {
@@ -87,7 +88,8 @@ export function readNotificationTabs() {
       return tab;
     },
     /** The sidebar shows the tab of an opened thread a moment before the visit counts. */
-    isOpen: (ref: ScopedThreadRef): boolean => scopedThreadKey(ref) === held?.threadKey,
+    isOpen: (ref: ScopedThreadRef): boolean =>
+      scopedThreadKey(ref) === held?.threadKey && !isThreadPoppedOut(ref),
     /** When the user last visited the thread, or undefined when it is gone or archived. */
     visitOf(ref: ScopedThreadRef): string | null | undefined {
       const key = scopedThreadKey(ref);

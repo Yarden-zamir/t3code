@@ -80,26 +80,29 @@ export function createThreadNotificationList<Content, View>(host: {
     end(notification);
     if (notification.toast !== null) host.hide(notification.toast.id);
   };
-  /** The notification stays, and waits for the next chance. */
+  /** The notification waits for the next chance. Of a thread that waits, only the last news counts. */
   const takeToast = (notification: ThreadNotification<Content>) => {
     const { toast } = notification;
     notification.toast = null;
     if (toast !== null) host.hide(toast.id);
+    let isOlder = true;
+    for (const other of all) {
+      if (other === notification) isOlder = false;
+      else if (other.threadKey !== notification.threadKey) continue;
+      else if (!isOlder) return end(notification);
+      else if (other.toast === null) end(other);
+    }
   };
   /** Shows, hides or updates each toast for the open tab. */
   function sync(): void {
     if (all.size === 0) return;
     const view = host.look();
-    const last = new Map([...all].map((item) => [item.threadKey, item]));
     const waiting: ThreadNotification<Content>[] = [];
     let shown = 0;
     for (const notification of all) {
-      const { content, toast, threadKey } = notification;
-      if (host.isMuted(content, view)) {
-        takeToast(notification);
-        // Of a thread that waits, only the last news counts.
-        if (last.get(threadKey) !== notification) end(notification);
-      } else if (toast === null) waiting.push(notification);
+      const { content, toast } = notification;
+      if (host.isMuted(content, view)) takeToast(notification);
+      else if (toast === null) waiting.push(notification);
       else {
         shown += 1;
         host.update(notification, toast, view);
