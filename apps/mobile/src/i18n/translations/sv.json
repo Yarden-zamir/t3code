@@ -8431,6 +8431,7 @@
   "2c8f51a7f93d34b7": "Terminaltråd",
   "ef5edd2b47698b04": "Väntar på ditt svar",
   "9702d8beeca18406": "Det gick inte att läsa mappens färdigheter",
+  "9f737718b1246f9f": "Tråden finns inte längre i gruppen",
   "59fd64ab3e2ffcb3": ["Tråden har inte färdigheten ", ["name"]],
   "e59856a251390a12": "Läser in färdigheter…",
   "5e6ce4c67ac073f5": ["Skickade ", ["name"], " till ”", ["title"], "”"],

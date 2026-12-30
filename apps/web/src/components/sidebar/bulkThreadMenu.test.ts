@@ -50,6 +50,14 @@ it.each<[string, SidebarThreadSummary, BulkThreadAction[]]>([
     thread({ latestRun: { status: "interrupted", completedAt: NOW } }),
     ["snooze", "settle", "archive"],
   ],
+  [
+    "one whose queued message Stop held back",
+    thread({
+      latestRun: { status: "interrupted", completedAt: NOW },
+      source: { pendingRuntimeRequest: null, handoffBlocked: true },
+    }),
+    ["snooze"],
+  ],
   ["a settled one", thread({ settledOverride: "settled" }), ["unread", "snooze", "archive"]],
 ])("changes %s", (_, target, expected) => {
   const all: BulkThreadAction[] = ["read", "unread", "snooze", "settle", "archive"];

@@ -1,8 +1,11 @@
 import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
+import { THREAD_NOT_IDLE_CODE } from "@t3tools/contracts/forkOnlyIfIdle";
 import { ORCHESTRATION_V2_BACKGROUND_WORK_RUNNING_CODE } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import * as Predicate from "effect/Predicate";
 import * as SqlError from "effect/sql/SqlError";
+
+import { THREAD_NOT_IDLE_MESSAGE } from "../fork/onlyIfIdle.ts";
 
 const GENERIC_ERROR_PREFIXES = [
   "Failed to dispatch orchestration V2 command",
@@ -25,6 +28,7 @@ const backgroundWorkRefusals: ReadonlySet<string> = new Set(
 
 /** Read from the text because command receipts replay a rejection as text alone. */
 export function dispatchErrorCode(detail: string | undefined): string | undefined {
+  if (detail === THREAD_NOT_IDLE_MESSAGE) return THREAD_NOT_IDLE_CODE;
   return detail !== undefined && backgroundWorkRefusals.has(detail)
     ? ORCHESTRATION_V2_BACKGROUND_WORK_RUNNING_CODE
     : undefined;

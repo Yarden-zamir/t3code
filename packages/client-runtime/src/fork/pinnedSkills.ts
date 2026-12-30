@@ -177,20 +177,23 @@ export function createThreadSkills(client: {
   /**
    * Sends a skill to a thread that need not be open, and leaves its unsent draft alone. The thread
    * is read again after a scan of its folder, because an approval can arrive meanwhile. A name
-   * that the thread does not have never goes out as plain text.
+   * that the thread does not have never goes out as plain text. `isWanted` says whether the user
+   * still means this thread, which was picked before the scan.
    */
   const sendOnce = async (
     target: Parameters<typeof read>[0],
     name: string,
+    isWanted: () => boolean = () => true,
   ): Promise<SkillSendResult> => {
     let state = read(target);
     const refuse = (reason: string | Msg) => ({ _tag: "Refused", reason }) as const;
-    if (state?.block === null && state.known?.fresh !== true) {
+    if (state?.block === null && state.known?.fresh !== true && isWanted()) {
       const scanned = await scan(state);
       if (scanned === null) return refuse(FOLDER_UNREADABLE);
       state = read(target, undefined, scanned);
     }
     if (state?.block) return refuse(state.block);
+    if (!isWanted()) return refuse(msg("Thread is no longer in this group"));
     if (state?.known === null) return refuse(FOLDER_UNREADABLE);
     if (!state?.known.skills.some((skill) => skill.name === name))
       return refuse(msg`This thread has no skill ${{ name }}`);
@@ -217,12 +220,12 @@ export function createThreadSkills(client: {
 
   // A scan can take half a minute, and a second click in that time must not send again.
   const sending = new Set<string>();
-  const send: typeof sendOnce = async (target, name) => {
+  const send: typeof sendOnce = async (target, name, isWanted) => {
     const key = JSON.stringify([target.environmentId, target.id, name]);
     if (sending.has(key)) return { _tag: "Refused", reason: msg("Loading skills…") };
     sending.add(key);
     try {
-      return await sendOnce(target, name);
+      return await sendOnce(target, name, isWanted);
     } finally {
       sending.delete(key);
     }

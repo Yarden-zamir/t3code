@@ -8831,6 +8831,7 @@
   "2c8f51a7f93d34b7": "Terminal-Thread",
   "ef5edd2b47698b04": "Wartet auf deine Antwort",
   "9702d8beeca18406": "Die Skills dieses Ordners konnten nicht gelesen werden",
+  "9f737718b1246f9f": "Der Thread ist nicht mehr in dieser Gruppe",
   "59fd64ab3e2ffcb3": ["Dieser Thread hat keinen Skill ", ["name"]],
   "e59856a251390a12": "Skills werden geladen…",
   "5e6ce4c67ac073f5": [["name"], " an „", ["title"], "“ gesendet"],

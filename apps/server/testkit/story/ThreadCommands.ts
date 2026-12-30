@@ -9,6 +9,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import type { OnlyIfIdle } from "@t3tools/contracts/forkOnlyIfIdle";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type {
   OrchestrationV2Command,
@@ -469,7 +470,7 @@ export const Thread = {
 
   settle: (
     threadId: ThreadId,
-    options: { readonly expectedLatestRunIndex?: number } = {},
+    options: { readonly expectedLatestRunIndex?: number; readonly onlyIfIdle?: boolean } = {},
   ): CommandBuilder => ({
     _tag: "CommandBuilder",
     label: "thread.settle",
@@ -484,6 +485,7 @@ export const Thread = {
         commandId: ctx.nextCommandId("settle"),
         threadId: tid,
         ...(expectedLatestRunId === undefined ? {} : { expectedLatestRunId }),
+        ...(options.onlyIfIdle === undefined ? {} : { onlyIfIdle: options.onlyIfIdle }),
       };
     }),
   }),
@@ -747,12 +749,13 @@ export const Thread = {
       }),
   }),
 
-  archive: (threadId: ThreadId): CommandBuilder => ({
+  archive: (threadId: ThreadId, options: OnlyIfIdle = {}): CommandBuilder => ({
     _tag: "CommandBuilder",
     label: "thread.archive",
     threadId,
     build: (ctx, tid) =>
       Effect.succeed({
+        ...options,
         type: "thread.archive",
         commandId: ctx.nextCommandId("archive"),
         threadId: tid,

@@ -8179,6 +8179,7 @@
   "2c8f51a7f93d34b7": "Terminal thread",
   "ef5edd2b47698b04": "Waiting for your answer",
   "9702d8beeca18406": "Could not read the skills of this folder",
+  "9f737718b1246f9f": "Thread is no longer in this group",
   "59fd64ab3e2ffcb3": ["This thread has no skill ", ["name"]],
   "e59856a251390a12": "Loading skills…",
   "5e6ce4c67ac073f5": ["Sent ", ["name"], " to “", ["title"], "”"],

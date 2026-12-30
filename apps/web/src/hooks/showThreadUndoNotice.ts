@@ -14,6 +14,7 @@ import { announce, cancelAnnouncement } from "../lib/announce";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
+import { addUndoNotice, endBatchesOf, hasRunningBatch } from "./threadUndoBatch";
 
 type UndoResult =
   | AtomCommandResult<unknown, unknown>
@@ -168,6 +169,7 @@ let shortcutClaimed = false;
 function scheduleExpiry() {
   clearTimeout(expiry);
   expiry = setTimeout(() => {
+    if (hasRunningBatch(liveUndos)) return scheduleExpiry();
     const expired = liveUndos;
     liveUndos = [];
     for (const { claim, commit } of expired) {
@@ -200,6 +202,7 @@ function refreshNotice() {
     undo: async () => {
       const current = group.filter((entry) => liveUndos.includes(entry) && entry.claim.isCurrent());
       if (current.length === 0) return;
+      endBatchesOf(current);
       // Remove before awaiting to prevent repeated actions restoring a group twice.
       liveUndos = liveUndos.filter((entry) => !group.includes(entry));
       refreshNotice();
@@ -286,7 +289,7 @@ export function releaseThreadUndoShortcut() {
 /** Shows one compact confirmation for the currently undoable thread actions. */
 export function showThreadUndoNotice(options: UndoOptions) {
   if (!options.claim.isCurrent()) return;
-  liveUndos.push(options);
+  if (!addUndoNotice(liveUndos, options)) return;
   shortcutClaimed = true;
   refreshNotice();
   scheduleExpiry();

@@ -333,6 +333,7 @@ import {
 } from "./forkDelegatedWork.ts";
 import { ISSUE_WATCH_MESSAGE_PREFIX, issueWatchPaused } from "./issueWatch.ts";
 import * as InstanceRollover from "../fork/InstanceRollover.ts";
+import * as OnlyIfIdle from "../fork/onlyIfIdle.ts";
 import * as PrWatch from "../fork/subagentPullRequestWatch.ts";
 import * as WakeHeldErrors from "../fork/wakeHeldErrors.ts";
 
@@ -381,10 +382,7 @@ export class OrchestratorDispatchError extends Schema.TaggedError<OrchestratorDi
   }
 }
 
-/**
- * Fork: every model selection that a command carries for an existing thread passes here: the
- * selection commands and the messages of users, agents, schedules and Settings edits.
- */
+/** Fork: every model selection that a command carries for an existing thread passes here. */
 const refuseThreadKindChange = (
   command: { readonly commandId: CommandId; readonly type: string },
   thread: { readonly providerInstanceId: string },
@@ -6106,6 +6104,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: `Thread ${command.threadId} is deleted.`,
       });
     }
+    yield* OnlyIfIdle.refuseBusy(projectionStore, command).pipe(mapDispatchError(command));
     if (
       command.type === "thread.pull-request.watch" &&
       command.watching &&

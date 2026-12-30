@@ -12,6 +12,7 @@ import { hasCloudPublicConfig, resolveCloudPublicConfig } from "./cloud/publicCo
 import { isElectron } from "./env";
 import { startAppServices } from "./appInit";
 import { AppRoot } from "./AppRoot";
+import { joinUnstoredAttachments, startComposerDraftSync } from "./forkComposerDraftSync";
 import { preloadConnectOnboardingDialog } from "./components/cloud/ConnectOnboardingDialogHost";
 import { whenLocaleReady } from "./i18n/runtime";
 import { chunkLoadState } from "./lib/chunkReloadGuard";
@@ -19,6 +20,8 @@ import { chunkLoadState } from "./lib/chunkReloadGuard";
 const stopTrackingKeyboardLayout = trackKeyboardLayout();
 import.meta.hot?.dispose(stopTrackingKeyboardLayout);
 
+joinUnstoredAttachments();
+startComposerDraftSync();
 const router = startAppServices();
 
 const cloudConfig = resolveCloudPublicConfig();

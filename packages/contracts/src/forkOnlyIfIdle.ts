@@ -1,0 +1,18 @@
+/**
+ * Fork: `onlyIfIdle` of `thread.archive` and `thread.settle`, for an action on many threads. The
+ * client chose the threads a while ago, so the server looks again and refuses one that has work.
+ */
+import * as Schema from "effect/Schema";
+
+export const OnlyIfIdle = Schema.Struct({
+  /**
+   * Refuses the command while the thread, or a side chat that it takes along, works, has work or a
+   * message waiting, or asks something. Older servers drop the field and end that work, so a
+   * client sends such a command only to a server with the `threadOnlyIfIdle` capability.
+   */
+  onlyIfIdle: Schema.optional(Schema.Boolean),
+});
+export type OnlyIfIdle = typeof OnlyIfIdle.Type;
+
+/** The `code` of the refusal. */
+export const THREAD_NOT_IDLE_CODE = "thread_not_idle";

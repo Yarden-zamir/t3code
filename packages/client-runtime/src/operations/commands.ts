@@ -18,6 +18,7 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment, UploadChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { ThreadEnvMode } from "@t3tools/contracts/environment";
+import type { OnlyIfIdle } from "@t3tools/contracts/forkOnlyIfIdle";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
   ORCHESTRATION_V2_WS_METHODS,
@@ -107,7 +108,6 @@ export interface DeleteProjectInput extends CommandMetadata {
   readonly snapshotSequence?: number;
 }
 
-/** Fork: terminal threads are created before their first turn (`forkTerminalThreadCreation.ts`). */
 export interface CreateThreadInput extends CommandMetadata {
   readonly threadId: ThreadId;
   readonly projectId: ProjectId;
@@ -127,9 +127,9 @@ export interface DeleteThreadInput extends ThreadCommandInput {
   /** The server deletes only a thread with no runs and no messages. */
   readonly onlyIfUnused?: boolean;
 }
-export type ArchiveThreadInput = ThreadCommandInput;
+export type ArchiveThreadInput = ThreadCommandInput & OnlyIfIdle;
 export type UnarchiveThreadInput = ThreadCommandInput;
-export type SettleThreadInput = ThreadCommandInput;
+export type SettleThreadInput = ThreadCommandInput & OnlyIfIdle;
 
 export interface UnsettleThreadInput extends ThreadCommandInput {
   readonly reason: "user";
@@ -669,18 +669,11 @@ export const createThread = Effect.fn("EnvironmentCommands.createThread")(functi
   input: CreateThreadInput,
 ) {
   return yield* dispatch({
+    ...input,
     type: "thread.create",
     commandId: yield* allocateCommandId(input),
     createdBy: "user",
     creationSource: input.creationSource ?? "web",
-    threadId: input.threadId,
-    projectId: input.projectId,
-    title: input.title,
-    modelSelection: input.modelSelection,
-    runtimeMode: input.runtimeMode,
-    interactionMode: input.interactionMode,
-    branch: input.branch,
-    worktreePath: input.worktreePath,
   });
 });
 
@@ -692,10 +685,12 @@ function simpleThreadCommand(
     | "thread.settle"
     | "thread.pin"
     | "thread.unpin",
-  input: ThreadCommandInput,
+  input: ThreadCommandInput & OnlyIfIdle,
 ) {
   return allocateCommandId(input).pipe(
-    Effect.flatMap((commandId) => dispatch({ type, commandId, threadId: input.threadId })),
+    Effect.flatMap((commandId) =>
+      dispatch({ type, commandId, threadId: input.threadId, onlyIfIdle: input.onlyIfIdle }),
+    ),
   );
 }
 

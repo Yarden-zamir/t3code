@@ -23,7 +23,6 @@ import {
   type MouseEvent,
   type ReactElement,
   type ReactNode,
-  type RefObject,
   use,
   useEffect,
   useLayoutEffect,
@@ -52,6 +51,7 @@ import { toastManager } from "../ui/toast";
 import { type BulkThreadAction, useBulkThreadMenu } from "./bulkThreadMenu";
 import { sidebarPager } from "./swipePager";
 import { useSidebarOutlines } from "./SidebarThreadGroup";
+import { useQueueGlide } from "./useQueueGlide";
 import type { SidebarTabsState } from "./useSidebarTabs";
 
 /** A page beside the open one has this many rows: enough for the slide. */
@@ -239,42 +239,6 @@ function NextKey() {
   );
 }
 
-/** Cards that change their place glide there, and new ones fade in. */
-function useGlide(list: RefObject<HTMLElement | null>) {
-  const isStill = useRef(false);
-  const before = useRef<ReadonlyMap<string, number> | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures where the cards moved to in the DOM, to animate them from where they were
-  useLayoutEffect(() => {
-    const items = [...(list.current?.querySelectorAll<HTMLElement>("[data-queue-item]") ?? [])];
-    const now = new Map(items.map((item) => [item.dataset.queueItem!, item.offsetTop]));
-    const old = before.current;
-    before.current = now;
-    const isPlaced = isStill.current;
-    isStill.current = false;
-    if (old === null || isPlaced || window.matchMedia("(prefers-reduced-motion: reduce)").matches)
-      return;
-    for (const item of items) {
-      const key = item.dataset.queueItem!;
-      const from = old.get(key);
-      if (from === undefined) {
-        item.animate([{ opacity: 0 }, {}], { duration: 200, easing: "ease-out" });
-      } else if (from !== now.get(key)) {
-        // It can still be on its way from the change before.
-        const moving = new DOMMatrix(getComputedStyle(item).transform).m42;
-        const by = from - now.get(key)! + moving;
-        item.animate([{ transform: `translate3d(0,${by}px,0)` }, { transform: "none" }], {
-          duration: 320,
-          easing: "cubic-bezier(0.25, 0.9, 0.3, 1)",
-        });
-      }
-    }
-  });
-  /** After a drop the cards already stand where they end up. */
-  return () => {
-    isStill.current = true;
-  };
-}
-
 function Page(
   props: QueueProps & {
     readonly snapshot: UpNextSnapshot;
@@ -289,7 +253,7 @@ function Page(
   const { order } = round;
   const folds = useFolds();
   const list = useRef<HTMLElement>(null);
-  const skipGlide = useGlide(list);
+  const skipGlide = useQueueGlide(list);
   const threads = tabs.threadsOf(tabId);
   const openKey = snapshot.open?.key ?? null;
   const settled = isOpen ? props.settled : null;

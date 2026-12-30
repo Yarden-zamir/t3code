@@ -12,7 +12,6 @@ import {
 } from "@t3tools/client-runtime/environment";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
-import { sideChatDescendantIds } from "@t3tools/client-runtime/state/thread-relationships";
 import { forkThreadWokeAt } from "@t3tools/client-runtime/state/fork-terminal-threads";
 import {
   AuthOrchestrationOperateScope,
@@ -22,6 +21,7 @@ import {
 } from "@t3tools/contracts/auth";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { OnlyIfIdle } from "@t3tools/contracts/forkOnlyIfIdle";
 import { resolveWorktreeCleanup } from "@t3tools/shared/projectSettings";
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
@@ -50,7 +50,7 @@ import {
   refreshArchivedThreadsForEnvironment,
 } from "../lib/archivedThreadsState";
 import { releaseComposerDraftUploads } from "../lib/composerDraftUploads";
-import { confirmDeletedThreads, forgetDeletedSideThreads } from "../lib/deletedSideThreads";
+import { forgetDeletedSideThreads, forgetSideChatsOf } from "../lib/deletedSideThreads";
 import { announce } from "../lib/announce";
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
 import { readLocalApi } from "../localApi";
@@ -494,7 +494,10 @@ export function useThreadActions() {
     return result;
   };
 
-  const archiveThread = async (target: ScopedThreadRef, opts: { onArchived?: () => void } = {}) => {
+  const archiveThread = async (
+    target: ScopedThreadRef,
+    opts: OnlyIfIdle & { onArchived?: () => void } = {},
+  ) => {
     const resolved = resolveThreadTarget(target);
     if (!resolved) return AsyncResult.success(undefined);
     const { thread, threadRef } = resolved;
@@ -525,7 +528,7 @@ export function useThreadActions() {
     const action = ThreadUndo.begin("archive", scopedThreadKey(threadRef));
     const archiveResult = await archiveThreadMutation({
       environmentId: threadRef.environmentId,
-      input: { threadId: threadRef.threadId },
+      input: { threadId: threadRef.threadId, onlyIfIdle: opts.onlyIfIdle },
     }).finally(stopWatchingHistory);
     if (archiveResult._tag === "Failure") {
       action.finish();
@@ -591,15 +594,7 @@ export function useThreadActions() {
       });
       if (result._tag === "Success") {
         forgetDeletedSideThreads([target], clearComposerDraftForThread);
-        // The server deletes the thread's side chats with it, unless one was promoted meanwhile.
-        const sideChatRefs = sideChatDescendantIds(threads, target.threadId).map((id) =>
-          scopeThreadRef(target.environmentId, id),
-        );
-        if (sideChatRefs.length > 0) {
-          void confirmDeletedThreads(target.environmentId, sideChatRefs).then((deleted) =>
-            forgetDeletedSideThreads(deleted, clearComposerDraftForThread),
-          );
-        }
+        forgetSideChatsOf(target, threads, clearComposerDraftForThread);
         expireThreadUndos(target, [...LIST_PLACEMENT_UNDO_KINDS, "archive"]);
         refreshArchivedThreadsForEnvironment(target.environmentId);
         clearTerminalUiState(target);
@@ -808,15 +803,7 @@ export function useThreadActions() {
     refreshArchivedThreadsForEnvironment(threadRef.environmentId);
     releaseComposerDraftUploads(threadRef);
     clearComposerDraftForThread(threadRef);
-    // The server deletes the thread's side chats with it, unless one was promoted meanwhile.
-    const sideChatRefs = sideChatDescendantIds(entries, threadRef.threadId).map((id) =>
-      scopeThreadRef(threadRef.environmentId, id),
-    );
-    if (sideChatRefs.length > 0) {
-      void confirmDeletedThreads(threadRef.environmentId, sideChatRefs).then((deleted) =>
-        forgetDeletedSideThreads(deleted, clearComposerDraftForThread),
-      );
-    }
+    forgetSideChatsOf(threadRef, entries, clearComposerDraftForThread);
     clearProjectDraftThreadById(
       scopeProjectRef(threadRef.environmentId, thread.projectId),
       threadRef,
@@ -1025,7 +1012,7 @@ export function useThreadActions() {
     return result;
   };
 
-  const settleThread = async (target: ScopedThreadRef) => {
+  const settleThread = async (target: ScopedThreadRef, { onlyIfIdle }: OnlyIfIdle = {}) => {
     if (!readEnvironmentServerConfigLoaded(target.environmentId)) {
       return AsyncResult.failure(
         Cause.fail(
@@ -1047,7 +1034,7 @@ export function useThreadActions() {
     const action = ThreadUndo.begin("settle", scopedThreadKey(target));
     const result = await settleThreadMutation({
       environmentId: target.environmentId,
-      input: { threadId: target.threadId },
+      input: { threadId: target.threadId, onlyIfIdle },
     });
     if (result._tag !== "Success") {
       action.finish();

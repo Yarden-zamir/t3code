@@ -27,6 +27,7 @@ import {
   ProviderInteractionMode,
   ProviderUserInputAnswers,
 } from "@t3tools/contracts/providerPolicy";
+import { OnlyIfIdle } from "@t3tools/contracts/forkOnlyIfIdle";
 import { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import {
   OrchestrationSearchThreadsInput,
@@ -62,6 +63,7 @@ const ThreadOrganizeTool = Tool.make("t3_thread_organize", {
       "mark_unread",
     ]),
     snoozedUntil: Schema.optional(IsoDateTime),
+    ...OnlyIfIdle.fields,
   }),
   success: Schema.Union([
     OrchestrationV2DispatchCommandResult,

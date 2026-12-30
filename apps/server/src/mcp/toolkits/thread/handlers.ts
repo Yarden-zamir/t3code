@@ -38,10 +38,7 @@ import * as ScheduledTasks from "../../../scheduledTasks/ScheduledTaskService.ts
 import { queuedRunsInDeliveryOrder } from "../../../orchestration-v2/QueuedRunOrder.ts";
 import { rejectionText } from "../../../orchestration-v2/runOutput.ts";
 import { ThreadToolkit } from "./tools.ts";
-import {
-  refuseTerminalThreadWithoutExec,
-  scheduledTaskRunsWith,
-} from "../../../fork/machineMap/terminalThreadExec.ts";
+import * as TerminalExec from "../../../fork/machineMap/terminalThreadExec.ts";
 
 function cutQueuedText(text: string, limit: number) {
   const kept = graphemePrefixByCodePoints(text, limit);
@@ -173,8 +170,7 @@ const required = <A>(value: A | undefined, name: string) =>
 const writesThread = <P extends { readonly threadId?: ThreadId | undefined }, A, E, R>(
   handle: (params: P) => Effect.Effect<A, E, R>,
 ) => McpToolAccess.writesThreads((params: P) => [params.threadId], handle);
-// Fork (MM-1923): a metadata write neither runs nor stops code, so a terminal thread takes it
-// without exec. In the queue, a cancel or a reorder sends nothing, unlike an edit or a promote.
+// Fork (MM-1923): a metadata write runs no code, so a terminal thread takes it without exec.
 const writesThreadMetadata = <P extends { readonly threadId?: ThreadId | undefined }, A, E, R>(
   handle: (params: P) => Effect.Effect<A, E, R>,
 ) => McpToolAccess.writesThreads((params: P) => [params.threadId], handle, { metadataOnly: true });
@@ -217,9 +213,9 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
           message: "The scheduled task was not found.",
         });
       // A project-default task lists the project default as its model.
-      yield* refuseTerminalThreadWithoutExec(
+      yield* TerminalExec.refuseTerminalThreadWithoutExec(
         (yield* McpInvocationContext.McpInvocationContext).requestNamespace,
-        scheduledTaskRunsWith(yield* ThreadManagement.ThreadManagementService, found),
+        TerminalExec.scheduledTaskRunsWith(yield* ThreadManagement.ThreadManagementService, found),
       );
       const { task, threadId } = yield* scheduler
         .runNow({ id: input.taskId })
@@ -553,7 +549,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
       const { threads, projection, caller } = yield* readThread(input.threadId);
       const common = { commandId: yield* newCommandId(), threadId: projection.thread.id };
       const byOwnAgent = caller?.id === projection.thread.id;
-      if (input.action === "settle" || (input.action === "archive" && byOwnAgent)) {
+      if (byOwnAgent && (input.action === "settle" || input.action === "archive")) {
         return yield* threads
           .closeThread({ ...common, action: input.action, byOwnAgent })
           .pipe(Effect.mapError(dispatchFailure));
@@ -583,7 +579,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
           break;
         }
         default:
-          command = { ...common, type: `thread.${input.action}` };
+          command = { ...common, type: `thread.${input.action}`, onlyIfIdle: input.onlyIfIdle };
       }
       const result = yield* threads.dispatch(command).pipe(Effect.mapError(dispatchFailure));
       return { sequence: result.sequence };
