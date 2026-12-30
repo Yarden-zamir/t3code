@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 
 import { ToastProvider } from "../components/ui/toast";
 import { render } from "../../test/render";
-import { answerOnward, goOnWithAnswer, leave, tellIfLeft } from "./goOnWhenSent";
+import { answerOnward, goOnWithAnswer, isAnswerUnderway, leave, tellIfLeft } from "./goOnWhenSent";
 import {
   goOnAfterSend,
   publishUpNext,
@@ -22,16 +22,21 @@ const environmentId = EnvironmentId.make("env");
 const ref = (id: string) => ({ environmentId, threadId: ThreadId.make(id) });
 
 /** The open thread, and one more that waits. Opening a thread shows it, as the route does. */
-function list(routeKey: string, { waits = ["env:next"], route = null as string | null } = {}) {
+function list(
+  routeKey: string,
+  { waits = ["env:next"], route = null as string | null, elsewhere = false } = {},
+) {
   const opened: string[] = [];
   const show = (key: string) =>
     publishUpNext({
-      entries: waits.filter((entry) => entry !== key).map((entry) => ({ key: entry })),
+      entries: waits
+        .filter((entry) => entry !== key)
+        .map((entry) => ({ key: entry, tabId: "other", elsewhere })),
       waiting: waits,
-      tabs: "first",
+      tabs: elsewhere ? "one" : "first",
       routeKey: key,
       route: key === route ? route : null,
-      open: null,
+      open: { key, thread: { runtime: null }, event: "ended:1", waitsFor: null },
       isKnown: true,
       threads: new Map(
         ["env:open", ...waits].map((id) => [
@@ -163,10 +168,11 @@ it.effect("tells about a failed send only when the user left its thread for it",
 it("goes on with an answer that a picked option already sends, and sends it once", () => {
   using queue = list("env:open");
   const request = RuntimeRequestId.make("request");
-  expect(goOnWithAnswer(ref("open"), request)).toBe(false);
+  expect(isAnswerUnderway(ref("open"), request)).toBe(false);
   const picked = answerOnward(ref("open"), request, undefined);
   // The key comes while the files of the answer still load, so it waits for them.
-  expect(goOnWithAnswer(ref("open"), request)).toBe(true);
+  expect(isAnswerUnderway(ref("open"), request)).toBe(true);
+  goOnWithAnswer(ref("open"), request);
   expect(queue.opened).toEqual([]);
   // The view of the thread was closed and opened again, and answers once more.
   expect([picked, answerOnward(ref("open"), request, "next")].map((it) => it.isUnderway)).toEqual([
@@ -176,6 +182,19 @@ it("goes on with an answer that a picked option already sends, and sends it once
   picked.sent();
   expect(queue.opened).toEqual(["next"]);
   picked.end();
+});
+
+it("confirms the way out of the tab while the answer is still on its way", () => {
+  using queue = list("env:open", { elsewhere: true });
+  const request = RuntimeRequestId.make("border");
+  const answer = answerOnward(ref("open"), request, "next");
+  answer.sent();
+  expect(queue.opened).toEqual([]);
+  // A second press counts only after a pause, so the stop is older here.
+  useUpNextStore.setState(({ stop }) => ({ stop: stop && { ...stop, at: stop.at - 1_000 } }));
+  goOnWithAnswer(ref("open"), request);
+  expect(queue.opened).toEqual(["next"]);
+  answer.end();
 });
 
 it("counts work in the thread, not in a menu, a side chat or a shortcut that opens something", () => {

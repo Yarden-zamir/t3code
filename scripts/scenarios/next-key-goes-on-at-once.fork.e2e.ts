@@ -71,6 +71,9 @@ test(
     await browser.keyboard.press("1");
     await goOn();
     await t3.open(asks, { upNextEnabled: true });
-    await expect(screen.getByText("Choose an option above")).toBeHidden();
+    // The agent got the answer: the thread waits as a finished one, not with its question.
+    const row = browser.locator(`[data-queue-item$="${asks.threadId}"]`);
+    await expect(row).toBeVisible();
+    await expect(row).not.toContainText("Input");
   },
 );

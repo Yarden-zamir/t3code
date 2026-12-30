@@ -54,7 +54,7 @@ import {
 } from "../../state/threads";
 import { toastManager } from "../ui/toast";
 import type { ChatComposerProps } from "./ChatComposer";
-import { goOnWithAnswer } from "../../upNext/goOnWhenSent";
+import { goOnWithAnswer, isAnswerUnderway } from "../../upNext/goOnWhenSent";
 import { pendingDraftWork } from "./pendingDraftWork";
 import { hasPendingKeys } from "./pendingKeys";
 import { countPreparingComposerImages } from "./preparingComposerImages";
@@ -300,7 +300,10 @@ function isNextKeyWithOwnMeaning(): boolean {
   if (event.isComposing || event.keyCode === 229 || event.repeat) return false;
   if (!takesNextKey(event.target, event.metaKey || event.ctrlKey)) return false;
   const send = sendOfNextKey();
-  return (send === "answer" || send === "firstMessage") && isNextKey(event, { sends: true });
+  // A question owns the composer, whose own text waits behind it, so the key is the one of an empty
+  // composer, as the line shows it.
+  if (send === "answer") return isNextKey(event);
+  return send === "firstMessage" && isNextKey(event, { sends: true });
 }
 
 /** The intent of a key in the composer, with the meaning that Up next gives it. */
@@ -334,8 +337,11 @@ export function takeNextKey(event: KeyboardEvent): void {
     event.stopImmediatePropagation();
   };
   // The composer refuses every send while an answer is on its way.
-  if (threadRef !== null && request !== null && goOnWithAnswer(threadRef, request.requestId))
-    return take();
+  if (threadRef !== null && request !== null && isAnswerUnderway(threadRef, request.requestId)) {
+    take();
+    if (!event.repeat) goOnWithAnswer(threadRef, request.requestId);
+    return;
+  }
   const send = sendOfNextKey();
   if (send !== null) {
     // A question without a text field has the focus on its header, where no composer listens.

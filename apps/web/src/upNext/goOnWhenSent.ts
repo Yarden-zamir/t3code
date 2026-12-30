@@ -14,7 +14,7 @@ import { getMessages, msg } from "gt-react";
 import { toastManager } from "../components/ui/toast";
 import type { ComposerSubmissionIntent } from "../composer-logic";
 import { composerDraftHasUserContent, useComposerDraftStore } from "../composerDraftStore";
-import { goOnAfterSend, readUpNext } from "./upNextStore";
+import { goOn, goOnAfterSend, readUpNext } from "./upNextStore";
 
 const goesOn = (intent: ComposerSubmissionIntent | undefined) =>
   intent === "next" || intent === "nextUnread";
@@ -110,13 +110,17 @@ function goOnWith(answer: Answer): void {
   answer.left = true;
 }
 
-/** Goes on once the answer to this request leaves. False when none is on its way. */
-export function goOnWithAnswer(threadRef: ScopedThreadRef, requestId: RuntimeRequestId): boolean {
+export const isAnswerUnderway = (threadRef: ScopedThreadRef, requestId: RuntimeRequestId) =>
+  answers.has(answerKey(threadRef, requestId));
+
+/** Goes on once the answer to this request leaves, if one is on its way. */
+export function goOnWithAnswer(threadRef: ScopedThreadRef, requestId: RuntimeRequestId): void {
   const answer = answers.get(answerKey(threadRef, requestId));
-  if (answer === undefined) return false;
+  if (answer === undefined) return;
+  // It left and the view stayed, for example at the border of a tab, which another press confirms.
+  if (answer.isSent && answer.goOn !== null) return goOn({ kind: "press" });
   answer.goOn = goOnAfterSend(scopedThreadKey(threadRef), requestId);
   goOnWith(answer);
-  return true;
 }
 
 export function answerOnward(
