@@ -2,6 +2,7 @@ import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { cn, isMacPlatform } from "../lib/utils";
+import { sidebarPager } from "./sidebar/swipePager";
 import { canNavigateHistory, navigateHistory, type HistoryDirection } from "../navigationHistory";
 
 const SWIPE_TRIGGER_DISTANCE = 120;
@@ -106,7 +107,7 @@ function lockSwipeAxis(
   ) {
     return { kind: "ignored" };
   }
-  if (hasHorizontalScroller(path)) return { kind: "ignored" };
+  if (hasHorizontalScroller(path) || sidebarPager.takesSwipe(path)) return { kind: "ignored" };
   const direction = sumX < 0 ? "back" : "forward";
   if (!canNavigateHistory(direction)) return { kind: "ignored" };
   return {

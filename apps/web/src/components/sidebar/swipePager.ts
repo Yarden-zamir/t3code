@@ -44,6 +44,7 @@ export function createSwipePager() {
   let select: ReturnType<typeof setTimeout> | undefined;
   let back: ReturnType<typeof setTimeout> | undefined;
   const running = new Set<Animation>();
+  const areas = new Set<EventTarget>();
   const width = () => track?.clientWidth || 1;
 
   /* Where the pages are, as a page number, and how fast they go. A new target keeps the speed. */
@@ -283,7 +284,11 @@ export function createSwipePager() {
   const listen = (element: HTMLElement) => {
     // React cannot add this listener: only one that is not passive may stop the scroll.
     element.addEventListener("wheel", onWheel, { passive: false });
-    return () => element.removeEventListener("wheel", onWheel);
+    areas.add(element);
+    return () => {
+      areas.delete(element);
+      element.removeEventListener("wheel", onWheel);
+    };
   };
   /** Stands where it should after a name or a size changed, unless it moves right now. */
   const settle = () => {
@@ -293,6 +298,9 @@ export function createSwipePager() {
 
   return {
     listen,
+    /** Whether a sideways swipe over these elements turns the pages, so it must not go back too. */
+    takesSwipe: (path: readonly EventTarget[]) =>
+      pages.count > 1 && path.some((element) => areas.has(element)),
     /** Slides to the page and opens its tab. */
     go: (to: number) => go(to, { tell: true }),
     /** Opens the tab of the page that shows, when the slide is not over yet. */
