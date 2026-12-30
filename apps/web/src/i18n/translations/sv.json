@@ -13554,5 +13554,9 @@
   "783bc75769839629": "Lägg till konto",
   "f8dad33f444aa1b0": "Konton och deras grupper",
   "6557bfea10d80bda": "lägg till konto andra Claude logga in ut gräns fullt till ordning byt namn dela",
-  "cd95cea031e0937f": "Dela igen"
+  "cd95cea031e0937f": "Dela igen",
+  "6bce683335f4255e": "Tysta andra flikar",
+  "f3c87fd77382e9a2": "Tysta andra flikar",
+  "27555c292d4f5d31": "Medan den här fliken är öppen väntar aviseringar från andra flikar utan ljud.",
+  "81f11989b43e9bdc": ["I fliken ", { "i": 1, "k": "tab", "v": "v" }]
 }

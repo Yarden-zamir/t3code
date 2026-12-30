@@ -613,6 +613,7 @@ Tabs under the sidebar search hold threads. A thread lives in one tab, so the ta
   - A tab shows the status of its most urgent thread. Settled and snoozed threads stay in the Settled and Snoozed shelves of their tab.
   - With "Single-thread tabs", a tab with one thread shows that thread on its tab, and a click opens it.
   - Each tab has an icon, or a dot by default. Turn off "Show the name on the tab" to show the icon only.
+  - **Mute other tabs** in the editor of a tab: while that tab is open and the window has the focus, in-app notifications and sounds of threads in other tabs wait. A bell with a line marks the open tab. Go to another tab and the notifications show, without a sound. Go back and they hide again. One that you no longer need, because you opened its thread meanwhile, does not show. Of each thread that waits, only the last one shows. At most three in-app notifications of threads show at a time. The others wait until one goes. While the window does not have the focus, system notifications come as before.
   - Tabs that do not fit go to a "+N" menu. Drag a tab to move it; the first tab stays first.
   - Search covers every tab. A thread that you open from a link or a notification shows its tab.
   - Quick changes to the tabs build on each other, also while the server still saves the first one.
@@ -988,6 +989,7 @@ In-app notifications of threads can show for a chosen time, skip finished thread
 - **Works on:** web, desktop. The options apply to agent threads and terminal threads.
 - "Keep notifications that need you" covers input, approval, a usage limit and a failure. Finished threads keep the chosen time.
 - With [Up next](#up-next) on, **Make this next** closes the notification and keeps your current chat open. It works for thread and terminal notifications with an available sidebar row. **Open thread** still opens it immediately.
+- With [sidebar tabs](#sidebar-tabs) on, a notification from a thread that the open tab does not show names its tab. A tab can mute the other tabs.
 - **Limits:** the mobile app has no in-app notifications. Revisit if it gets them.
 
 ### Web Push

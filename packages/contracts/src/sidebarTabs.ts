@@ -25,12 +25,16 @@ const SidebarTabLook = {
   showName: Schema.optional(Schema.Boolean),
 };
 
+/** While the tab is open, in-app notifications and sounds of threads in other tabs wait. */
+const mutesOtherTabs = Schema.optional(Schema.Boolean);
+
 /** A tab. A thread matches the tab when it matches every known rule. */
 export const SidebarTab = Schema.Struct({
   id: TrimmedNonEmptyString,
   name: TrimmedNonEmptyString,
   rules: Schema.Array(StoredThreadRule).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   ...SidebarTabLook,
+  mutesOtherTabs,
 });
 export type SidebarTab = typeof SidebarTab.Type;
 
@@ -53,6 +57,7 @@ export const SidebarTabs = Schema.Struct({
     name: Schema.optional(TrimmedNonEmptyString),
     show: Schema.optional(Schema.String),
     ...SidebarTabLook,
+    mutesOtherTabs,
   }).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
 });
 export type SidebarTabs = typeof SidebarTabs.Type;

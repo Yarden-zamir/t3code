@@ -7,7 +7,8 @@ import type { SidebarTab, SidebarTabs } from "@t3tools/contracts/sidebarTabs";
 import { isKnownThreadRule } from "@t3tools/contracts/sidebarTabs";
 import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
 import { SIDEBAR_TAB_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts/forkKeybindings";
-import { BanIcon, PlusIcon } from "lucide-react";
+import { T, useGT } from "gt-react";
+import { BanIcon, BellOffIcon, PlusIcon } from "lucide-react";
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { AppIcon, SidebarTabIcon, TAB_ICON_IDS } from "../AppIcon";
@@ -123,6 +124,13 @@ function TabLabel(props: {
   );
 }
 
+/** The open tab shows that it keeps the notifications of other tabs back. */
+function MuteMark({ tab }: { tab: SidebarTabItem }) {
+  return tab.mutesOtherTabs ? (
+    <BellOffIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+  ) : null;
+}
+
 const TAB_BOX_CLASS = "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs";
 const TAB_DRAG_MODIFIERS = [restrictToHorizontalAxis, restrictToParentElement];
 
@@ -210,6 +218,7 @@ function TabButton(props: {
         }
       >
         <TabLabel tab={tab} project={props.project} squeezed={props.squeezed} />
+        {selected ? <MuteMark tab={tab} /> : null}
       </ShortcutTrigger>
       <TooltipPopup side="bottom">
         {tooltip}
@@ -496,6 +505,7 @@ export function SidebarTabBar(props: {
                 tab={tab}
                 project={tab.singleThread === null ? null : props.projectFor(tab.singleThread)}
               />
+              <MuteMark tab={tab} />
             </span>
           ))}
           <span data-sidebar-tab-more="" className={cn(TAB_BOX_CLASS, "shrink-0 gap-0.5")}>
@@ -618,7 +628,7 @@ function SidebarTabEditor(props: {
   tabCount: number;
   ruleOptions: ThreadRuleSetProps["ruleOptions"];
   onRename: (name: string) => void;
-  onSetLook: (look: TabLook) => void;
+  onSetLook: (look: TabLook & { readonly mutesOtherTabs?: boolean }) => void;
   onChangeRules: ThreadRuleSetProps["onChangeRules"];
   onMove: (by: 1 | -1) => void;
   onDelete: () => void;
@@ -655,6 +665,11 @@ function SidebarTabEditor(props: {
         }}
       />
       <TabLookEditor look={tab} onChange={props.onSetLook} canEdit={props.canEdit} />
+      <MuteOtherTabsSwitch
+        checked={tab.mutesOtherTabs === true}
+        onChange={(mutesOtherTabs) => props.onSetLook({ mutesOtherTabs })}
+        canEdit={props.canEdit}
+      />
       <div className="flex flex-col gap-1.5">
         <span className="text-xs text-muted-foreground">
           {knownRules.length === 0
@@ -761,6 +776,33 @@ function TabLookEditor(props: {
   );
 }
 
+function MuteOtherTabsSwitch(props: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  canEdit: boolean;
+}) {
+  const gt = useGT();
+  return (
+    <label className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+      <span className="flex flex-col gap-0.5">
+        <span className="text-foreground">
+          <T>Mute other tabs</T>
+        </span>
+        <span>
+          <T>While this tab is open, notifications from other tabs wait without a sound.</T>
+        </span>
+      </span>
+      <Switch
+        size="sm"
+        aria-label={gt`Mute other tabs`}
+        checked={props.checked}
+        disabled={!props.canEdit}
+        onCheckedChange={(checked) => props.onChange(Boolean(checked))}
+      />
+    </label>
+  );
+}
+
 /** The first tab: its name and look, and whether it shows every thread or the threads in no other tab. */
 function SidebarDefaultTabEditor(props: {
   defaultTab: SidebarTabs["defaultTab"];
@@ -800,6 +842,11 @@ function SidebarDefaultTabEditor(props: {
       <TabLookEditor
         look={defaultTab}
         onChange={(look) => props.onChange((tab) => ({ ...tab, ...look }))}
+        canEdit={props.canEdit}
+      />
+      <MuteOtherTabsSwitch
+        checked={defaultTab.mutesOtherTabs === true}
+        onChange={(mutesOtherTabs) => props.onChange((tab) => ({ ...tab, mutesOtherTabs }))}
         canEdit={props.canEdit}
       />
       <div className="flex flex-col gap-1.5">

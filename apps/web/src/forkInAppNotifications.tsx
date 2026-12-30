@@ -1,117 +1,190 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { T } from "gt-react";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { T, Var } from "gt-react";
 import { useEffect } from "react";
 
-import { getClientSettings } from "./hooks/useSettings";
-import { threadNotificationTag } from "./threadNotifications";
+import { SidebarTabIcon } from "./components/AppIcon";
 import { type ThreadToastData, toastManager } from "./components/ui/toast";
-import { makeThreadNext, readUpNext, useUpNextStore } from "./upNext/upNextStore";
 import {
+  createThreadNotificationList,
   type InAppNotificationKind,
   inAppNotificationTimeout,
+  type ShownToast,
+  type ThreadNotification,
 } from "./forkInAppNotifications.logic";
+import {
+  type NotificationTabs,
+  observeNotificationTabs,
+  readNotificationTabs,
+} from "./forkNotificationTabs";
+import { getClientSettings } from "./hooks/useSettings";
+import { randomUUID } from "./lib/utils";
+import { makeThreadNext, readUpNext, useUpNextStore } from "./upNext/upNextStore";
 
-interface ThreadToast {
-  readonly tag: string;
-  readonly threadKey: string;
-  readonly data: ThreadToastData | undefined;
-  id: string;
-  /** Whether it shows "Make this next". */
-  offersNext: boolean;
+type ToastOptions = Parameters<typeof toastManager.add>[0];
+
+interface Content {
+  readonly thread: ScopedThreadRef;
+  readonly kind: InAppNotificationKind;
+  readonly options: ToastOptions;
+  /** The last visit of the thread when the notification came. */
+  readonly visitedAt: string | null | undefined;
+  /** What the toast shows besides its options, to update it only on a change. */
+  shown: string;
 }
-const openToasts = new Set<ThreadToast>();
+type Notification = ThreadNotification<Content>;
 
-const canQueue = (threadKey: string) => readUpNext()?.canQueue(threadKey) ?? false;
+/** Null when the settings turn the notification off. */
+function timeoutOf(kind: InAppNotificationKind): number | null {
+  const settings = getClientSettings();
+  return settings.inAppNotificationsEnabled ? inAppNotificationTimeout(kind, settings) : null;
+}
+
+const notifications = createThreadNotificationList<Content, NotificationTabs>({
+  newId: randomUUID,
+  look: readNotificationTabs,
+  isMuted: ({ thread }, tabs) => tabs.otherTabOf(thread)?.isMuted === true,
+  // It can have waited for long, so the user may know by now.
+  isNews: ({ thread, kind, visitedAt }, tabs) => {
+    const visit = tabs.visitOf(thread);
+    const isUnseen = visit !== undefined && visit === (visitedAt ?? null);
+    return isUnseen && !tabs.isOpen(thread) && timeoutOf(kind) !== null;
+  },
+  show: (notification, toast, tabs): string => {
+    const { shown, ...parts } = toastParts(notification, toast, tabs);
+    notification.content.shown = shown;
+    const onClose = (): void => notifications.toastClosed(notification, toast);
+    return toastManager.add({
+      ...notification.content.options,
+      ...parts,
+      timeout: timeoutOf(notification.content.kind) ?? undefined,
+      onClose,
+      onRemove: onClose,
+    });
+  },
+  update: (notification, toast, tabs) => {
+    const { shown, ...parts } = toastParts(notification, toast, tabs);
+    if (shown === notification.content.shown) return;
+    notification.content.shown = shown;
+    toastManager.update(toast.id, parts);
+  },
+  hide: (toastId) => toastManager.close(toastId),
+  onEnd: ({ options }) => options.onRemove?.(),
+});
 
 // Spread, because the props type of the toast knows no data attributes. See `observeUpNextInput`.
 const PICK_ATTRIBUTE = { "data-up-next-pick": "" };
 
-function toastData(toast: ThreadToast): ThreadToastData {
-  const { data, threadKey } = toast;
+/** Which tab the thread is in, and "Make this next" while the thread can be next. */
+function toastParts(notification: Notification, toast: ShownToast, tabs: NotificationTabs) {
+  const { id, threadKey, content } = notification;
+  const { options, thread } = content;
+  const tab = tabs.otherTabOf(thread);
+  const offersNext = readUpNext()?.canQueue(threadKey) ?? false;
   const leadingIcon = (
     <>
-      {data?.leadingIcon}
-      <ThreadToastLink toast={toast} />
+      {options.data?.leadingIcon}
+      <ThreadToastLink notification={notification} toast={toast} />
     </>
   );
-  if (!toast.offersNext) return { ...data, leadingIcon };
-  return {
-    ...data,
-    leadingIcon,
-    actionLayout: "stacked-end",
-    secondaryActionProps: {
-      ...PICK_ATTRIBUTE,
-      children: <T>Make this next</T>,
-      onClick: () => {
-        if (makeThreadNext(threadKey)) toastManager.close(toast.id);
-      },
-    },
-  };
+  const data: ThreadToastData = offersNext
+    ? {
+        ...options.data,
+        leadingIcon,
+        actionLayout: "stacked-end",
+        secondaryActionProps: {
+          ...PICK_ATTRIBUTE,
+          children: <T>Make this next</T>,
+          onClick: () => {
+            if (makeThreadNext(threadKey)) closeThreadToast(id);
+          },
+        },
+      }
+    : { ...options.data, leadingIcon };
+  const description =
+    tab === null ? (
+      options.description
+    ) : (
+      <>
+        {options.description}
+        <span
+          data-notification-tab=""
+          className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
+        >
+          <SidebarTabIcon icon={tab.icon} className="size-3 shrink-0" />
+          <span className="truncate">
+            <T>
+              In tab <Var name="tab">{tab.name}</Var>
+            </T>
+          </span>
+        </span>
+      </>
+    );
+  return { shown: JSON.stringify([offersNext, tab?.name, tab?.icon]), data, description };
 }
 
-/** The toast can arrive before the sidebar row of its thread, or outlive it. */
-function followThread(toast: ThreadToast): () => void {
-  const sync = () => {
-    const offersNext = canQueue(toast.threadKey);
-    if (offersNext === toast.offersNext) return;
-    toast.offersNext = offersNext;
-    toastManager.update(toast.id, { data: toastData(toast) });
-  };
-  openToasts.add(toast);
-  const unsubscribe = useUpNextStore.subscribe(sync);
-  sync();
-  return () => {
-    unsubscribe();
-    openToasts.delete(toast);
-  };
-}
-
-/**
- * Lives in the toast, so its record and its listener end with it, also when the provider drops its
- * toasts without `onRemove`.
- */
-function ThreadToastLink({ toast }: { readonly toast: ThreadToast }) {
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the toast manager, which lives outside React, in step with the Up next store
-  useEffect(() => followThread(toast), [toast]);
+/** Lives in the toast, so the notification goes with it when the provider drops its toasts. */
+function ThreadToastLink(props: {
+  readonly notification: Notification;
+  readonly toast: ShownToast;
+}) {
+  const { notification, toast } = props;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- forgets a notification whose toast left the page without a close
+  useEffect(() => notifications.toastMounted(notification, toast), [notification, toast]);
   return null;
 }
 
-/**
- * Fork: adds an in-app thread notification with the in-app notification settings, or shows
- * nothing when they turn this kind off. The toast is kept by thread for `closeThreadToasts`.
- */
-export function addThreadToast(
-  thread: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId },
-  kind: InAppNotificationKind,
-  options: Parameters<typeof toastManager.add>[0],
-): string | null {
-  const timeout = inAppNotificationTimeout(kind, getClientSettings());
-  if (timeout === null) return null;
-  const threadKey = scopedThreadKey(thread);
-  const toast: ThreadToast = {
-    tag: threadNotificationTag(thread.environmentId, thread.threadId),
-    threadKey,
-    data: options.data,
-    id: "",
-    offersNext: canQueue(threadKey),
+let stopObserving: (() => void) | null = null;
+/** Only while there are notifications, because the threads change often. */
+function observe(): void {
+  if (stopObserving !== null) return;
+  const sync = () => {
+    if (!notifications.isEmpty()) return notifications.sync();
+    stopObserving?.();
+    stopObserving = null;
   };
-  toast.id = toastManager.add({ ...options, data: toastData(toast), timeout });
-  openToasts.add(toast);
-  return toast.id;
+  const stops = [
+    observeNotificationTabs(sync),
+    // A toast can arrive before the sidebar row of its thread.
+    useUpNextStore.subscribe(sync),
+  ];
+  stopObserving = () => {
+    for (const stop of stops) stop();
+  };
 }
 
 /**
- * Fork: with `inAppNotificationClosesOnOpen` on, closes the in-app notifications of a thread once,
- * also when several route listeners ask. Returns whether the setting is on.
+ * Fork: takes the place of `toastManager` for the in-app notifications of a thread, and applies
+ * their settings. While the open tab mutes the tab of the thread, a notification waits without a
+ * toast. The id is for `closeThreadToast`.
+ */
+export const threadToasts = (thread: ScopedThreadRef, kind: "completion" | "input") => ({
+  add(options: ToastOptions): string {
+    const inAppKind = kind === "input" ? "attention" : kind;
+    if (timeoutOf(inAppKind) === null) {
+      // The caller learns of the end, like after a toast.
+      queueMicrotask(() => options.onRemove?.());
+      return randomUUID();
+    }
+    const tabs = readNotificationTabs();
+    const visitedAt = tabs.visitOf(thread);
+    const content: Content = { thread, kind: inAppKind, options, visitedAt, shown: "" };
+    const id = notifications.add(scopedThreadKey(thread), content, tabs);
+    observe();
+    return id;
+  },
+});
+
+/** Closes one in-app notification, also while it waits. */
+export const closeThreadToast = (id: string): void => notifications.close(id);
+
+/**
+ * Fork: the user opened a thread. What waits of it goes, and with `inAppNotificationClosesOnOpen`
+ * on its toasts too, once, also when several route listeners ask. Returns whether the setting is on.
  */
 export function closeThreadToasts(environmentId: EnvironmentId, threadId: ThreadId): boolean {
-  if (!getClientSettings().inAppNotificationClosesOnOpen) return false;
-  const tag = threadNotificationTag(environmentId, threadId);
-  for (const toast of openToasts) {
-    if (toast.tag !== tag) continue;
-    openToasts.delete(toast);
-    toastManager.close(toast.id);
-  }
-  return true;
+  const closesToasts = getClientSettings().inAppNotificationClosesOnOpen;
+  notifications.threadOpened(scopedThreadKey({ environmentId, threadId }), closesToasts);
+  return closesToasts;
 }

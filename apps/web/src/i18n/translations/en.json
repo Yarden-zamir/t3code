@@ -13280,5 +13280,9 @@
   "783bc75769839629": "Add account",
   "f8dad33f444aa1b0": "Accounts and their groups",
   "6557bfea10d80bda": "add account second Claude login sign in sign out limit full until order rename share",
-  "cd95cea031e0937f": "Share again"
+  "cd95cea031e0937f": "Share again",
+  "6bce683335f4255e": "Mute other tabs",
+  "f3c87fd77382e9a2": "Mute other tabs",
+  "27555c292d4f5d31": "While this tab is open, notifications from other tabs wait without a sound.",
+  "81f11989b43e9bdc": ["In tab ", { "i": 1, "k": "tab", "v": "v" }]
 }

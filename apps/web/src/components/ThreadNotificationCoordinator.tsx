@@ -58,7 +58,6 @@ import {
   type ThreadNotificationObservation,
 } from "./ThreadNotificationCoordinator.logic";
 import { isThreadPoppedOut, isThreadPopoutFocused, revealThreadPopout } from "../threadPopoutStore";
-import { toastManager } from "./ui/toast";
 import { hasUnseenPermissionDenial } from "@t3tools/client-runtime/state/thread-settled";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import {
@@ -68,7 +67,8 @@ import {
 import { useUiStateStore } from "../uiStateStore";
 import { environmentProjects } from "../state/projects";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
-import { addThreadToast, closeThreadToasts } from "../forkInAppNotifications";
+import { closeThreadToast, closeThreadToasts, threadToasts } from "../forkInAppNotifications";
+import { isMutedByOpenTab } from "../forkNotificationTabs";
 import { showInstalledAppNotification } from "../installedApp";
 import { watchForkTerminalThreadNotifications } from "./ForkTerminalThreadNotifications";
 
@@ -85,7 +85,7 @@ interface NotificationState extends ThreadNotificationObservation {
   readonly status: ThreadListStatus;
 }
 
-type ToastId = ReturnType<typeof toastManager.add>;
+type ToastId = string;
 /** A shown notification; on Windows desktop it lives in the main process and has no events here. */
 type PendingNotification = Pick<Notification, "close"> &
   Partial<Pick<Notification, "addEventListener">> & { nativeId?: string };
@@ -234,7 +234,7 @@ export function startThreadNotifications(
   const closeToasts = (shouldClose: (key: string) => boolean) => {
     for (const [key, toastIds] of openToasts) {
       if (!shouldClose(key)) continue;
-      for (const toastId of toastIds) toastManager.close(toastId);
+      for (const toastId of toastIds) closeThreadToast(toastId);
       openToasts.delete(key);
     }
   };
@@ -440,9 +440,12 @@ export function startThreadNotifications(
               : status === "request"
                 ? m(msg("Guest request"))
                 : m(msg("Input needed"));
-    if (hasNotificationSound(mode)) {
-      void playNotificationSound(kind, () =>
-        hasNotificationSound(getClientSettings().notificationMode),
+    if (hasNotificationSound(mode) && !isMutedByOpenTab({ environmentId, threadId: thread.id })) {
+      void playNotificationSound(
+        kind,
+        () =>
+          hasNotificationSound(getClientSettings().notificationMode) &&
+          !isMutedByOpenTab({ environmentId, threadId: thread.id }),
       );
     }
     const threadRef = { environmentId, threadId: thread.id };
@@ -461,44 +464,36 @@ export function startThreadNotifications(
       (!isOnScreen(environmentId, thread) || isThreadPoppedOut(threadRef))
     ) {
       const toastKey = threadKey({ environmentId, threadId: thread.id });
-      // Fork: `addThreadToast` applies the in-app notification settings.
-      const toastId = addThreadToast(
-        { environmentId, threadId: thread.id },
-        kind === "completion" ? "completion" : "attention",
-        {
-          onRemove: (): void => {
-            if (toastId !== null) forgetToast(toastKey, toastId);
-          },
-          type: kind === "completion" ? "success" : status === "failed" ? "error" : "warning",
-          title,
-          description: thread.title,
-          data: {
-            hideCopyButton: true,
-            leadingIcon:
-              kind === "completion" ? (
-                <CircleCheckIcon aria-hidden className="size-4 text-success-foreground" />
-              ) : status === "approval" ? (
-                <ShieldQuestionIcon aria-hidden className="size-4 text-warning-foreground" />
-              ) : status === "limited" ? (
-                <CircleAlertIcon aria-hidden className="size-4 text-warning-foreground" />
-              ) : status === "failed" ? (
-                <CircleAlertIcon aria-hidden className="size-4 text-destructive-foreground" />
-              ) : (
-                <MessageCircleQuestionIcon aria-hidden className="size-4 text-info-foreground" />
-              ),
-          },
-          actionProps: {
-            children: m(msg("Open thread")),
-            onClick: () => {
-              if (toastId !== null) toastManager.close(toastId);
-              if (revealThreadPopout(threadRef)) return;
-              openThread();
-            },
+      const toastId: ToastId = threadToasts(threadRef, kind).add({
+        onRemove: (): void => forgetToast(toastKey, toastId),
+        type: kind === "completion" ? "success" : status === "failed" ? "error" : "warning",
+        title,
+        description: thread.title,
+        data: {
+          hideCopyButton: true,
+          leadingIcon:
+            kind === "completion" ? (
+              <CircleCheckIcon aria-hidden className="size-4 text-success-foreground" />
+            ) : status === "approval" ? (
+              <ShieldQuestionIcon aria-hidden className="size-4 text-warning-foreground" />
+            ) : status === "limited" ? (
+              <CircleAlertIcon aria-hidden className="size-4 text-warning-foreground" />
+            ) : status === "failed" ? (
+              <CircleAlertIcon aria-hidden className="size-4 text-destructive-foreground" />
+            ) : (
+              <MessageCircleQuestionIcon aria-hidden className="size-4 text-info-foreground" />
+            ),
+        },
+        actionProps: {
+          children: m(msg("Open thread")),
+          onClick: () => {
+            closeThreadToast(toastId);
+            if (revealThreadPopout(threadRef)) return;
+            openThread();
           },
         },
-      );
-      if (toastId !== null)
-        openToasts.set(toastKey, [...(openToasts.get(toastKey) ?? []), toastId]);
+      });
+      openToasts.set(toastKey, [...(openToasts.get(toastKey) ?? []), toastId]);
       return;
     }
     if (
