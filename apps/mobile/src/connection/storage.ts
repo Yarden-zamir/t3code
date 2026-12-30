@@ -1,5 +1,6 @@
 import {
   lastConnectedRoutesFromCatalog,
+  putCredentialInCatalog,
   putRemoteDpopTokenInCatalog,
   registerConnectionInCatalog,
   forgetRemovedConnectionsInCatalog,
@@ -7,7 +8,7 @@ import {
   setConnectionEnabledInCatalog,
   setConnectionPinnedInCatalog,
   setLastConnectedRouteInCatalog,
-  setRoutesInCatalog,
+  updateRoutesInCatalog,
   removeCatalogValue,
   replaceCatalogValue,
   Persistence,
@@ -92,9 +93,9 @@ export const layer = Layer.effectContext(
             .pipe(Effect.mapError((error) => targetPersistenceError("register-connection", error))),
       ),
       setRoutes: Effect.fn("Persistence.ConnectionRegistrationStore.setRoutes")(
-        (environmentId, routes) =>
+        (environmentId, routes, known) =>
           catalog
-            .update((document) => setRoutesInCatalog(document, environmentId, routes))
+            .update((document) => updateRoutesInCatalog(document, environmentId, routes, known))
             .pipe(
               Effect.mapError((error) => targetPersistenceError("set-connection-routes", error)),
             ),
@@ -166,13 +167,7 @@ export const layer = Layer.effectContext(
           ),
         ),
       put: (connectionId, credential) =>
-        catalog.update((document) => ({
-          ...document,
-          credentials: replaceCatalogValue(document.credentials, (value) => value.connectionId, {
-            connectionId,
-            credential,
-          }),
-        })),
+        catalog.update((document) => putCredentialInCatalog(document, connectionId, credential)),
       remove: (connectionId) =>
         catalog.update((document) => ({
           ...document,

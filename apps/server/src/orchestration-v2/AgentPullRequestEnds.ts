@@ -2,8 +2,6 @@ import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 
-import { parentEndsOf } from "../fork/subagentPullRequestWatch.ts";
-
 /** A merge or close command an agent ran, with the pull requests it names. */
 export interface AgentPullRequestEnd {
   readonly named: ReadonlySet<number> | "any";
@@ -17,16 +15,10 @@ export interface AgentPullRequestEnd {
  */
 export class AgentPullRequestEnds extends Context.Service<
   AgentPullRequestEnds,
-  {
-    readonly byThread: Map<ThreadId, Map<string, AgentPullRequestEnd>>;
-    readonly ofParent: ReturnType<typeof parentEndsOf>;
-  }
+  { readonly byThread: Map<ThreadId, Map<string, AgentPullRequestEnd>> }
 >()("t3/orchestration-v2/AgentPullRequestEnds") {}
 
-export const layer = Layer.sync(AgentPullRequestEnds, () => {
-  const byThread = new Map<ThreadId, Map<string, AgentPullRequestEnd>>();
-  return { byThread, ofParent: parentEndsOf(byThread) };
-});
+export const layer = Layer.sync(AgentPullRequestEnds, () => ({ byThread: new Map() }));
 
 export const endsPullRequest = ({ named }: AgentPullRequestEnd, number: number) =>
   named === "any" || named.has(number);

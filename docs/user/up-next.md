@@ -13,7 +13,7 @@ A thread with a message that you started and did not send is in the list too, un
 Press the key for **Send and go to the next thread** (`mod+Enter`, or the one you set). It opens the thread with the dashed border. That is the one below the thread you are in, and after the last one the first.
 
 - **A thread asks you something:** answer it, or press the key to leave it. It keeps its place and you meet it again on the next way down.
-- **You typed a message or picked an answer:** the key sends it first. It stays in the thread if something there still needs you.
+- **You typed a message or picked an answer:** the key sends it and goes on at once, also from a new thread. It stays in the thread if something there still needs you. If the message cannot be sent, a notice names the thread, and your text waits there.
 - **Later** goes on too. The arrow next to it has your snooze times. An approval has no arrow, because it cannot be snoozed.
 - **At the end of the list** the key stays. Press it again to start a new thread.
 
@@ -23,7 +23,7 @@ Click any thread to go on from there. Drag threads to put them in another order.
 
 Choose **Make this next** on an in-app notification to finish what you’re doing first. The notification closes and the thread appears below the composer as your next stop. If it’s already in Up next, it moves there without adding a second copy. **Open thread** takes you there right away.
 
-Your pick takes priority over the automatic rules and the current tab. **One tab at a time** still asks before switching tabs. The choice lasts in this window until you open the thread or reload.
+Your pick takes priority over the automatic rules and the current tab. **One tab at a time** still asks before it leaves the tab, whatever you did in it. The choice lasts in this window until you open the thread or reload.
 
 ## Tabs
 

@@ -15,7 +15,7 @@ export {
   openIdleInstallPromptIfWorkRuns,
   useIdleInstallArmed,
 } from "../desktop/DesktopUpdateIdleInstall";
-export { prepareNewestUpdateInstall } from "../desktop/DesktopUpdateNewerCheck";
+export { prepareClickedUpdateInstall } from "../desktop/DesktopUpdateNewerCheck";
 
 const selectForkChangelogEnabled = (settings: ClientSettings) => settings.forkChangelogEnabled;
 

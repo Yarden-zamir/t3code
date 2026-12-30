@@ -1,0 +1,159 @@
+name: Fork Android Nitro
+
+# Builds the signed fork Nitro APK (apps/mobile-nitro) and adds it to the release that Fork Release
+# published for the same commit, like fork-android.yml does for apps/mobile. Each app has its own
+# package, file name and check of what changed. See docs/fork/operations.md "Nitro APK build".
+
+on:
+  workflow_run:
+    workflows: [Fork Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit of main whose release gets the APK. Empty means the newest main. Ignored on a branch.
+        type: string
+        default: ""
+      release_tag:
+        description: Release that gets the APK, for example v0.0.46-nightly.20261011.180000. Replaces sha. Ignored on a branch.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  # Decides before `apk` joins its concurrency group, so a skipped release never
+  # cancels a running build.
+  plan:
+    name: Plan
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    uses: ./.github/workflows/fork-android-plan.yml
+    with:
+      asset: '^t3nitro-.+\.apk$'
+      paths: '^(apps/mobile-nitro/|apps/mobile/|native/libghostty-vt/|packages/|pnpm-lock\.yaml$|patches/|scripts/fork-android-(nitro-)?apk\.sh$|\.github/workflows/fork-android-nitro\.yml$)'
+      sha: ${{ inputs.sha }}
+      release_tag: ${{ inputs.release_tag }}
+
+  apk:
+    name: Nitro APK
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    # On the job, so only a run that passes `if` joins the group: a cancelled or
+    # failed Fork Release, or a release without app changes, never cancels a
+    # running build. A newer main release makes an APK for an older one
+    # pointless. A manual run for one release has a group of its own, and so has a
+    # branch. `publish` is outside the group, so nothing cancels an upload.
+    concurrency:
+      group: fork-android-nitro-${{ github.event_name == 'workflow_run' && 'main' || needs.plan.outputs.publish == 'true' && needs.plan.outputs.tag || github.ref_name }}
+      cancel-in-progress: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      # `persist-credentials: false` makes checkout walk the submodules, and a
+      # submodule link under .repos/ has no URL. Drop the stored token here
+      # instead, before any build code runs. checkout v6 keeps it in a config
+      # file that .git/config includes.
+      - name: Remove the checkout token
+        run: |
+          set -euo pipefail
+          for key in $(git config --local --name-only --get-regexp '^includeif\.' || true); do
+            rm -f "$(git config --local --get "$key")"
+            git config --local --unset-all "$key"
+          done
+          git config --local --unset-all http.https://github.com/.extraheader || true
+          if git config --get-regexp 'extraheader' >/dev/null; then
+            echo "The checkout token is still configured." >&2
+            exit 1
+          fi
+      # Restores the Linux x64 pnpm store of Fork CI and saves none.
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/mobile-nitro...
+          save-pnpm-store: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install ccache
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ccache
+          {
+            echo "CCACHE_DIR=$HOME/.cache/ccache"
+            echo "CCACHE_MAXSIZE=500M"
+            echo "CCACHE_COMPILERCHECK=%compiler% -v"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+            echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
+            echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+          } >> "$GITHUB_ENV"
+          echo "native=$(node apps/mobile-nitro/scripts/native-fingerprint.ts android)" >> "$GITHUB_OUTPUT"
+        id: native
+      # Not setup-gradle: its entries share a key prefix with Fork Android's, and
+      # fork-actions-cache-prune.ts keeps only the newest entry of a prefix. Only
+      # compiler results, because all caches of the repository share 10 GB.
+      - name: Restore the build cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &cache_paths |
+            ~/.cache/ccache
+            ~/.gradle/caches/build-cache-1
+          key: fork-nitro-android-v1-${{ steps.native.outputs.native }}
+          restore-keys: fork-nitro-android-v1-
+
+      # The only secret of this job. The Firebase config turns on push if it names this package.
+      - name: Build unsigned APK
+        env:
+          T3CODE_MOBILE_VERSION: ${{ needs.plan.outputs.version }}
+          FORK_ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.FORK_ANDROID_GOOGLE_SERVICES_JSON }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$FORK_ANDROID_GOOGLE_SERVICES_JSON" ]]; then
+            export T3CODE_ANDROID_GOOGLE_SERVICES_FILE="$RUNNER_TEMP/google-services.json"
+            trap 'rm -f "$T3CODE_ANDROID_GOOGLE_SERVICES_FILE"' EXIT
+            printf '%s' "$FORK_ANDROID_GOOGLE_SERVICES_JSON" > "$T3CODE_ANDROID_GOOGLE_SERVICES_FILE"
+          fi
+          scripts/fork-android-nitro-apk.sh build "$RUNNER_TEMP/unsigned.apk"
+
+      - name: Save the build cache
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *cache_paths
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fork-android-nitro-apk
+          path: ${{ runner.temp }}/unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish
+    needs: [plan, apk]
+    uses: ./.github/workflows/fork-android-publish.yml
+    permissions:
+      contents: write
+    with:
+      artifact: fork-android-nitro-apk
+      package: com.yardenzamir.t3code.nitro
+      file: t3nitro-${{ needs.plan.outputs.version }}.apk
+      tag: ${{ needs.plan.outputs.tag }}
+      publish: ${{ needs.plan.outputs.publish }}
+    secrets:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}

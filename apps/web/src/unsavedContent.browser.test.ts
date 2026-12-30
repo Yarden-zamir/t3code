@@ -6,14 +6,14 @@ import { unsavedContent } from "./windowContent";
 describe("unsavedContent", () => {
   it("names each kind of content once, only while something holds it", () => {
     let typed = false;
-    const leaveComment = joinUnsavedContent("a comment", () => typed);
-    const leaveOther = joinUnsavedContent("a comment", () => true);
-    const leaveFile = joinUnsavedContent("a file", () => true);
-    expect(unsavedContent()).toEqual(["a comment", "a file"]);
+    const leaveComment = joinUnsavedContent("a comment on a file", () => typed);
+    const leaveOther = joinUnsavedContent("a comment on a file", () => true);
+    const leaveFile = joinUnsavedContent("a dictation", () => true);
+    expect(unsavedContent()).toEqual(["a comment on a file", "a dictation"]);
     leaveOther();
-    expect(unsavedContent()).toEqual(["a file"]);
+    expect(unsavedContent()).toEqual(["a dictation"]);
     typed = true;
-    expect(unsavedContent()).toEqual(["a comment", "a file"]);
+    expect(unsavedContent()).toEqual(["a comment on a file", "a dictation"]);
     leaveComment();
     leaveFile();
     expect(unsavedContent()).toEqual([]);

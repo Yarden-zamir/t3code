@@ -38,6 +38,7 @@ import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.t
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { withoutWatchedLeads } from "../fork/subagentPullRequestWatch.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -255,12 +256,7 @@ function pullRequestSettles(
   return pullRequestAtMs >= userAnchorMs;
 }
 
-/**
- * Fork: settling stops the provider session, which kills a running background command before it
- * can wake its agent. A command left running, such as a dev server, holds the thread until the
- * provider session releases its silent background work (DEFAULT_MAX_IDLE_PIN_MS in
- * ProviderSessionManager.ts).
- */
+// Fork: settling kills a running command before its wake. It holds until DEFAULT_MAX_IDLE_PIN_MS.
 function hasPendingBackgroundCommand(
   tasks: ReadonlyArray<Pick<OrchestrationV2PendingBackgroundTask, "kind">>,
 ): boolean {
@@ -493,7 +489,9 @@ export const make = Effect.gen(function* () {
     if (mergedPullRequest !== null) yield* pauseQuietReads();
     const settings = yield* settingsService.getSettings;
     const automaticSettlementEnabled = autoSettlementConfigured(settings);
-    const threads = yield* projections.getSettlementCandidates(threadId);
+    const threads = yield* projections
+      .getSettlementCandidates(threadId)
+      .pipe(Effect.flatMap(withoutWatchedLeads(projections)));
     if (threads.length === 0) return;
     let projectShells = threadId === undefined ? yield* projectStore.listShells() : [];
     const nowMs = DateTime.toEpochMillis(yield* DateTime.now);

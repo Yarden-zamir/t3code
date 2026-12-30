@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { isMacMetered } from "./forkMacNetworkCost.ts";
 
 export class DesktopNetworkCost extends Context.Service<
   DesktopNetworkCost,
@@ -63,6 +64,7 @@ const make = Effect.gen(function* () {
         const metered = (yield* spawner.string(networkManagerMeteredQuery)).trim();
         return metered === "u 1" || metered === "u 3";
       }
+      if (platform === "darwin") return yield* isMacMetered(spawner);
       return false;
     },
     // Windows PowerShell often needs several seconds to cold-start.

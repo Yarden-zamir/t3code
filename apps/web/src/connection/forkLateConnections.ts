@@ -4,6 +4,7 @@ import { useEffect } from "react";
 
 import { toastManager } from "../components/ui/toast";
 import { isConfirmDialogActive } from "../confirmDialog";
+import { reloadWindow } from "../reloadWindow";
 import { unsavedContent } from "../windowContent";
 import { isPageTouched, savedConnectionsAtom } from "./forkSavedConnections";
 
@@ -37,7 +38,7 @@ export function useLateConnections() {
       title: m(msg("The saved connections are ready")),
       description: m(msg("Reload the window to use the connections to other machines.")),
       timeout: 0,
-      actionProps: { children: m(msg("Reload")), onClick: () => window.location.reload() },
+      actionProps: { children: m(msg("Reload")), onClick: () => void reloadWindow() },
     });
     return () => toastManager.close(toastId);
   }, [isLate, m]);
