@@ -43,3 +43,15 @@ it("sends the headers of a machine with every kind of handshake to its exact ori
   // Android's Nitro socket sends no headers, so a gated ticket socket must not use it.
   expect(usesNitroNetworking("android", opened[0] ?? {})).toBe(false);
 });
+
+it("adds no headers on iOS, where nothing keeps them at their origin yet", () => {
+  setRequestHeaderRules([
+    { origin: "https://mac.example.com", headers: [{ name: "X-Gate", value: "open" }] },
+  ]);
+  const opened: Array<unknown> = [];
+  withRequestHeaderRules("ios", (_url, options) => {
+    opened.push(options);
+    return makeConstructor(() => native)("wss://mac.example.com/ws");
+  })("wss://mac.example.com/ws");
+  expect(opened).toEqual([undefined]);
+});

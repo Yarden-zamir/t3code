@@ -54,9 +54,7 @@ class ForkVideoView(context: Context) : VideoView(context) {
         surface = null
         if (source == null) return
         resumeAt = currentPosition
-        val playing = wantsToPlay
         release()
-        wantsToPlay = playing
       }
     })
   }
@@ -81,7 +79,9 @@ class ForkVideoView(context: Context) : VideoView(context) {
   private fun open() {
     val url = source ?: return
     val target = surface ?: return
+    val play = wantsToPlay
     release()
+    wantsToPlay = play
     val next = MediaPlayer()
     player = next
     next.setOnPreparedListener { mp ->
@@ -91,10 +91,12 @@ class ForkVideoView(context: Context) : VideoView(context) {
       if (videoWidth > 0 && videoHeight > 0) target.setFixedSize(videoWidth, videoHeight)
       requestLayout()
       controls?.isEnabled = true
-      if (resumeAt > 0) mp.seekTo(resumeAt)
-      val again = wantsToPlay
+      val position = resumeAt
+      val play = wantsToPlay
       onPrepared?.onPrepared(mp)
-      if (again) start()
+      // After the listener, which goes to the first picture. A return stays paused where it was.
+      if (position > 0) seekTo(position)
+      if (play) start()
     }
     next.setOnVideoSizeChangedListener { _, newWidth, newHeight ->
       if (newWidth <= 0 || newHeight <= 0) return@setOnVideoSizeChangedListener

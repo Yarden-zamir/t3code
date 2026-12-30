@@ -3,6 +3,7 @@ package com.margelo.nitro.app.t3platform
 import android.media.MediaDataSource
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
+import android.util.LruCache
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import java.io.IOException
@@ -10,11 +11,13 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
+import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import okio.Buffer
 import org.json.JSONObject
 
 /**
@@ -30,6 +33,8 @@ object ForkRequestHeaders {
   const val STARTUP_PREFETCH = false
 
   private const val CATALOG_KEY = "t3code.connection-catalog.v1"
+  private const val MEDIA_BLOCK_BYTES = 512L * 1024
+  private const val MEDIA_BLOCKS = 8
   private const val LOGIN_PAGE = "The machine answered with a login page."
 
   private class Rules(val source: String?, val byOrigin: Map<String, List<Pair<String, String>>>)
@@ -105,10 +110,14 @@ object ForkRequestHeaders {
   }
 
   /** Loads from a machine with headers. An answer from another origin is the gate's, not its own. */
-  private fun get(url: String, headers: Map<String, String> = emptyMap()): Response {
+  private fun get(
+    url: String,
+    headers: Map<String, String> = emptyMap(),
+    onCall: (Call) -> Unit = {},
+  ): Response {
     val request = Request.Builder().url(url)
     for ((name, value) in headers) request.header(name, value)
-    val response = client.newCall(request.build()).execute()
+    val response = client.newCall(request.build()).also(onCall).execute()
     if (origin(response.request.url) != parse(url)?.let(::origin)) {
       response.close()
       throw IOException(LOGIN_PAGE)
@@ -148,57 +157,63 @@ object ForkRequestHeaders {
     }
   }
 
-  /** Reads a media file in ranges, because the platform's own HTTP reader follows redirects. */
+  /**
+   * Reads a media file in blocks, because the platform's own HTTP reader would need the headers. A
+   * player jumps between sound and picture all the time, so the last blocks stay in memory.
+   */
   private class Media(private val url: String) : MediaDataSource() {
-    private var response: Response? = null
-    private var stream: InputStream? = null
-    private var position = -1L
+    private val blocks = LruCache<Long, ByteArray>(MEDIA_BLOCKS)
     private var length = -1L
+    @Volatile private var call: Call? = null
+    @Volatile private var closed = false
 
-    private fun seek(target: Long) {
-      close()
-      val next = get(url, mapOf("Range" to "bytes=$target-", "Accept-Encoding" to "identity"))
-      response = next
-      if (!next.isSuccessful || next.isPage()) throw IOException("HTTP ${next.code}")
-      val body = checkNotNull(next.body)
-      stream = body.byteStream()
-      // A server without ranges sends the whole file.
-      if (next.code == 206) {
-        if (body.contentLength() >= 0) length = target + body.contentLength()
-      } else {
-        length = body.contentLength()
-        var left = target
-        while (left > 0) {
-          val skipped = body.byteStream().skip(left)
-          if (skipped <= 0) throw IOException("The file ended early.")
-          left -= skipped
+    private fun block(index: Long): ByteArray {
+      blocks.get(index)?.let { return it }
+      val start = index * MEDIA_BLOCK_BYTES
+      val range = mapOf("Range" to "bytes=$start-${start + MEDIA_BLOCK_BYTES - 1}", "Accept-Encoding" to "identity")
+      val bytes = get(url, range) { call = it; if (closed) it.cancel() }.use { response ->
+        if (!response.isSuccessful || response.isPage()) throw IOException("HTTP ${response.code}")
+        val source = checkNotNull(response.body).source()
+        if (response.code == 206) {
+          val total = response.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
+          if (total != null) length = total
+        } else {
+          // A server without ranges sends the whole file.
+          length = checkNotNull(response.body).contentLength()
+          source.skip(start)
         }
+        val buffer = Buffer()
+        while (buffer.size < MEDIA_BLOCK_BYTES) {
+          if (source.read(buffer, MEDIA_BLOCK_BYTES - buffer.size) == -1L) break
+        }
+        buffer.readByteArray()
       }
-      position = target
+      blocks.put(index, bytes)
+      return bytes
     }
 
     @Synchronized
     override fun readAt(target: Long, buffer: ByteArray, offset: Int, size: Int): Int {
       if (size == 0) return 0
       if (length in 0..target) return -1
-      if (target != position) seek(target)
-      val read = checkNotNull(stream).read(buffer, offset, size)
-      if (read > 0) position += read
-      return read
+      val bytes = block(target / MEDIA_BLOCK_BYTES)
+      val from = (target % MEDIA_BLOCK_BYTES).toInt()
+      if (from >= bytes.size) return -1
+      val count = minOf(size, bytes.size - from)
+      bytes.copyInto(buffer, offset, from, from + count)
+      return count
     }
 
     @Synchronized
     override fun getSize(): Long {
-      if (length < 0 && response == null) seek(0)
+      if (length < 0) block(0)
       return length
     }
 
-    @Synchronized
+    /** Takes no lock: it ends a read that waits for the network. */
     override fun close() {
-      response?.close()
-      response = null
-      stream = null
-      position = -1L
+      closed = true
+      call?.cancel()
     }
   }
 
