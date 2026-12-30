@@ -76,7 +76,7 @@ class MainActivity : NitroActivity() {
       return
     }
     var consumed = false
-    val url = intent.dataString
+    val url = ForkLinkScheme.toAppLink(intent.dataString)
     if (url != null) {
       if (
         url.startsWith("t3nitro://") ||

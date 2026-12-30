@@ -1,0 +1,137 @@
+name: Fork Android plan
+
+# Fork Android and Fork Android Nitro call this. It finds the release that gets the APK, and decides
+# whether the app changed since the newest earlier release that has an APK of the same app.
+
+on:
+  workflow_call:
+    inputs:
+      asset:
+        description: Regular expression of the app's APK name on a release. It must not match the other app's.
+        type: string
+        required: true
+      paths:
+        description: Extended regular expression of the paths that change the app.
+        type: string
+        required: true
+      sha:
+        type: string
+        default: ""
+      release_tag:
+        type: string
+        default: ""
+    outputs:
+      sha:
+        value: ${{ jobs.plan.outputs.sha }}
+      tag:
+        value: ${{ jobs.plan.outputs.tag }}
+      version:
+        value: ${{ jobs.plan.outputs.version }}
+      publish:
+        value: ${{ jobs.plan.outputs.publish }}
+      build:
+        value: ${{ jobs.plan.outputs.build }}
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Decide whether to build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.target.outputs.sha }}
+      tag: ${{ steps.target.outputs.tag }}
+      version: ${{ steps.target.outputs.version }}
+      publish: ${{ steps.target.outputs.publish }}
+      build: ${{ steps.changes.outputs.build }}
+    steps:
+      # `publish` is true for main. A branch run names the APK after the newest release.
+      - id: target
+        name: Resolve commit and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha || inputs.sha }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" != "workflow_run" && "$GITHUB_REF" != "refs/heads/main" ]]; then
+            build_sha="$GITHUB_SHA"
+            tag="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty')"
+            publish=false
+          elif [[ -n "$RELEASE_TAG" ]]; then
+            if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json tagName >/dev/null; then
+              echo "::error title=No release::The fork has no release $RELEASE_TAG. See https://github.com/$GITHUB_REPOSITORY/releases for the tags."
+              exit 1
+            fi
+            tag="$RELEASE_TAG"
+            build_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)"
+            publish=true
+          else
+            build_sha="${RUN_SHA:-$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)}"
+            if [[ ! "$build_sha" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error title=Bad commit::The commit must be 40 lowercase hexadecimal characters."
+              exit 1
+            fi
+            # Fork Release names each release "... (<first 12 characters of the commit>)".
+            tag="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 50 --json tagName,name \
+              --jq "[.[] | select(.name | contains(\"(${build_sha:0:12})\"))][0].tagName // empty")"
+            publish=true
+          fi
+          if [[ -z "$tag" ]]; then
+            echo "::error title=No release::Fork Release has no release for ${build_sha}. This workflow only adds the APK to an existing release."
+            exit 1
+          fi
+          {
+            echo "sha=$build_sha"
+            echo "tag=$tag"
+            echo "version=${tag#v}"
+            echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
+
+      # Known limit: a release that changed none of these paths has no APK, so
+      # update tools must fall back to an older release. Revisit when the app
+      # starts to depend on a path outside this list.
+      - id: changes
+        name: Check whether the app changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.target.outputs.sha }}
+          TAG: ${{ steps.target.outputs.tag }}
+          ASSET: ${{ inputs.asset }}
+          PATHS: ${{ inputs.paths }}
+        run: |
+          set -euo pipefail
+          # A manual run forces a build.
+          if [[ "$GITHUB_EVENT_NAME" != "workflow_run" ]]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Releases come newest first; take the first older one with an APK.
+          base="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '
+            [.[] | select(.draft | not)] as $releases
+            | ($releases | map(.tag_name) | index(env.TAG)) as $index
+            | if $index == null then "" else
+                [$releases[$index + 1:][] | select(any(.assets[]; .name | test(env.ASSET)))][0].tag_name // ""
+              end')"
+          if [[ -z "$base" ]]; then
+            echo "No earlier release has an APK. Building."
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files="$(gh api "repos/$GITHUB_REPOSITORY/compare/${base}...${SHA}" --jq '.files[].filename')"
+          # The compare API lists at most 300 files, so a longer list may hide an app change.
+          if (( $(grep -c '' <<<"$files") >= 300 )); then
+            echo "More than 300 files changed since ${base}. Building."
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          file="$(grep -Em1 "$PATHS" <<<"$files" || true)"
+          if [[ -n "$file" ]]; then
+            echo "${file} changed since ${base}. Building."
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "::notice title=No APK for ${TAG}::No app files changed since ${base}, the newest earlier release with an APK. Skipping the build."
+          echo "build=false" >> "$GITHUB_OUTPUT"

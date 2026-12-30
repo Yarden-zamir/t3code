@@ -94,7 +94,7 @@ internal object T3AndroidWidgetStore {
     }
     stored.apply()
 
-    val receiver = ComponentName(context.packageName, "${context.packageName}.T3WidgetExpiryReceiver")
+    val receiver = ComponentName(context.packageName, "com.t3tools.nitrotrial.T3WidgetExpiryReceiver")
     val intent = Intent("$ACTION_EXPIRE_PREFIX$kind")
       .setComponent(receiver)
       .putExtra(EXTRA_KIND, kind)
@@ -113,9 +113,9 @@ internal object T3AndroidWidgetStore {
 
   private fun providerComponent(context: Context, kind: String): ComponentName? {
     val className = when (kind) {
-      "SubscriptionUsage" -> "${context.packageName}.SubscriptionUsageWidgetProvider"
-      "AgentActivity" -> "${context.packageName}.AgentActivityWidgetProvider"
-      "HomeWidget" -> "${context.packageName}.HomeWidgetProvider"
+      "SubscriptionUsage" -> "com.t3tools.nitrotrial.SubscriptionUsageWidgetProvider"
+      "AgentActivity" -> "com.t3tools.nitrotrial.AgentActivityWidgetProvider"
+      "HomeWidget" -> "com.t3tools.nitrotrial.HomeWidgetProvider"
       else -> return null
     }
     return ComponentName(context.packageName, className)
