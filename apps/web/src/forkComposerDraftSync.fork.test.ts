@@ -2,6 +2,8 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vite-plus/test";
 
+// Loaded once here, so that a window below only evaluates it again.
+import "./forkComposerDraftSync";
 import { createMemoryStorage } from "./lib/storage";
 
 const STORAGE_KEY = "t3code:composer-drafts:v1";
