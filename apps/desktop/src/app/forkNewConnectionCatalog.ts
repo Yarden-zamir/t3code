@@ -91,7 +91,7 @@ export const withRecovery = Effect.fn("desktop.fork.withRecovery")(function* (
   // write the file at any time, so the last look comes right before the replacement.
   const replaceUnreadable = Effect.gen(function* () {
     const contents = yield* readFile;
-    if ((yield* isReadable) || Option.isNone(contents)) return;
+    if ((yield* isReadable) || Option.isNone(contents)) return null;
     const raw = contents.value;
     yield* file.preserve(
       raw,
@@ -104,12 +104,24 @@ export const withRecovery = Effect.fn("desktop.fork.withRecovery")(function* (
         Option.isSome(now) && now.value === raw ? Effect.void : Effect.fail(changed),
       ),
     );
-    yield* file.write(yield* encodeCatalog(EMPTY_CONNECTION_CATALOG_DOCUMENT), isSame);
+    const empty = yield* encodeCatalog(EMPTY_CONNECTION_CATALOG_DOCUMENT);
+    yield* file.write(empty, isSame);
+    return empty;
   }).pipe(Effect.retry({ times: MAX_READS - 1, while: (error) => error === changed }));
+  // A save can pass an older one that still waits for the keychain. Each save is the whole list, so
+  // the older one then has nothing to add. A save that failed replaces nothing. A
+  // recovery that replaced the file counts as a save.
+  let arrivals = 0;
+  let saved: { readonly number: number; readonly catalog: string } | null = null;
   // The person can take minutes to answer the keychain, so the question comes before the lock.
   const startNew = Effect.gen(function* () {
+    const number = (arrivals += 1);
     if (!(yield* encryptionAvailable)) return "failed" as const;
-    yield* writes.withPermits(1)(replaceUnreadable);
+    yield* writes.withPermits(1)(
+      Effect.map(replaceUnreadable, (catalog) => {
+        if (catalog !== null) saved = { number, catalog };
+      }),
+    );
     return "ready" as const;
   }).pipe(
     Effect.catch((error) =>
@@ -122,10 +134,6 @@ export const withRecovery = Effect.fn("desktop.fork.withRecovery")(function* (
       ),
     ),
   );
-  // A save can pass an older one that still waits for the keychain. Each save is the whole list, so
-  // the older one then has nothing to add. A save that failed replaces nothing.
-  let arrivals = 0;
-  let saved: { readonly number: number; readonly catalog: string } | null = null;
   const set: Service["set"] = Effect.fn("desktop.fork.connectionCatalog.set")(function* (catalog) {
     const number = (arrivals += 1);
     yield* encryptionAvailable;

@@ -471,6 +471,39 @@ describe("ForkMacKeychain", () => {
   it.effect("an older save does not replace a newer one that passed it", () => overtake(false));
   it.effect("an older save is written when the newer one failed", () => overtake(true));
 
+  it.effect("a save from before the recovery does not bring its machines back", () => {
+    const keychain = makeKeychain();
+    const add = '{"schemaVersion":1,"disabledEnvironmentIds":["old"]}';
+    let questions = 0;
+    const calls = {
+      ...keychain.calls,
+      isEncryptionAvailable: Effect.suspend(() =>
+        (questions += 1) === 1 ? keychain.calls.isEncryptionAvailable : Effect.succeed(true),
+      ),
+      encryptString: (value: string) =>
+        value === "newer"
+          ? Effect.fail(
+              new ElectronSafeStorage.ElectronSafeStorageEncryptError({ cause: "refused" }),
+            )
+          : Effect.succeed(Buffer.from(`v10${value}`)),
+      decryptString: (value: Uint8Array) =>
+        Effect.succeed(Buffer.from(value).toString().slice("v10".length)),
+    };
+    return withStoredCatalog(calls, "damaged", ({ store }) =>
+      Effect.gen(function* () {
+        const older = yield* Effect.forkChild(store.set(add), { startImmediately: true });
+        yield* keychain.asked;
+        assert.equal(yield* store.startNew, "ready");
+        const empty = Option.getOrThrow(yield* store.get);
+        assert.isTrue(Exit.isFailure(yield* Effect.exit(store.set("newer"))));
+        keychain.answer(true);
+        yield* Fiber.join(older);
+        assert.deepEqual(yield* store.get, Option.some(empty));
+        assert.equal(yield* store.newestSaved(add), empty);
+      }),
+    );
+  });
+
   it.effect("ends the process at exit only while the keychain waits", () =>
     Effect.gen(function* () {
       const keychain = makeKeychain();
