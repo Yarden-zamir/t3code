@@ -71,7 +71,7 @@ import { closeThreadToast, closeThreadToasts, threadToasts } from "../forkInAppN
 import { closeThreadToastsWhere, syncThreadToasts } from "../forkInAppNotifications";
 import { shownProjectKeys } from "../forkSidebarScope";
 import { hasThreadSound, presentCurrentAttention, showThroughWorker } from "../forkThreadAttention";
-import { expectNews, newsOf } from "../forkThreadAttention";
+import { expectNews, isWithdrawn } from "../forkThreadAttention";
 import { watchForkTerminalThreadNotifications } from "./ForkTerminalThreadNotifications";
 
 export type TrackNotification = (
@@ -645,7 +645,7 @@ export function startThreadNotifications(
           announced();
           if (watched.get(environmentId) !== entry) return;
           const current = entry.previous.get(threadId);
-          if (current && newsOf(current) !== newsOf(state)) return;
+          if (current && isWithdrawn(state, current)) return;
           if (current && visitedAtMs(current.thread) <= visitedAtMs(state.thread)) {
             present(environmentId, state, kind, m);
           }

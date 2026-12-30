@@ -11,9 +11,11 @@ import { __setClientSettingsForTests } from "../hooks/useSettings";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentSummaries } from "../state/presentation";
 import { environmentProjects } from "../state/projects";
+import { primaryServerConfigAtom, primaryServerSettingsAtom } from "../state/server";
 import { environmentShell } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
 import { useUiStateStore } from "../uiStateStore";
+import { useSidebarTabStore } from "./sidebar/sidebarTabStore";
 import { terminalSummariesAtom } from "./ForkTerminalThreadNotifications";
 import { startThreadNotifications } from "./ThreadNotificationCoordinator";
 import { toastManager } from "./ui/toast";
@@ -149,12 +151,14 @@ function setup() {
     notificationMode: "off",
     inAppNotificationsEnabled: true,
     inAppNotificationAttentionStays: true,
+    sidebarTabsEnabled: true,
   });
   stack.defer(() => __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS));
   const resetScope = () =>
     useUiStateStore.setState({ sidebarProjectScopeKeys: [], sidebarExcludedEnvironmentIds: [] });
   resetScope();
   stack.defer(resetScope);
+  stack.defer(() => useSidebarTabStore.setState({ tabId: "default" }));
   const router = {
     state: { matches: [{ params: {} }] },
     navigate: () => undefined,
@@ -179,6 +183,19 @@ function setup() {
           router,
         ),
       );
+    },
+    titles: () => [...toasts.values()].map(({ title }) => title),
+    /** Whether the open tab mutes the threads of the test. */
+    mute: (isMuted: boolean) => {
+      feed(primaryServerConfigAtom, {});
+      feed(primaryServerSettingsAtom, {
+        sidebarTabs: {
+          tabs: [{ id: "open", name: "Open", rules: [], mutesOtherTabs: true }],
+          assignments: {},
+          defaultTab: {},
+        },
+      });
+      useSidebarTabStore.setState({ tabId: isMuted ? "open" : "default" });
     },
     removeMachine: () => feed(environmentSummaries.environmentIdsAtom, []),
     shown: () => [...toasts.values()].map(({ text }) => text),
@@ -343,6 +360,27 @@ describe("what a waiting notification says", () => {
     await settled();
     expect(app.shown()).toEqual(["b", "c"]);
   });
+
+  it.each([
+    ["in front", false],
+    ["muted", true],
+  ] as const)(
+    "keeps the first of two questions of one moment, with the tab %s",
+    async (_tab, isMuted) => {
+      using app = setup();
+      app.setThreads(thread("a"));
+      app.start();
+      app.mute(isMuted);
+      app.setThreads(thread("a", "first"));
+      app.setThreads(thread("a", "second", "user_input"));
+      await settled();
+      // The second one was answered on another device, so the first one is open again.
+      app.setThreads(thread("a", "first"));
+      await settled();
+      app.mute(false);
+      await vi.waitFor(() => expect(app.titles()).toContain("Approval needed"));
+    },
+  );
 
   it("shows nothing for a request that was withdrawn before its text loaded", async () => {
     using app = setup();

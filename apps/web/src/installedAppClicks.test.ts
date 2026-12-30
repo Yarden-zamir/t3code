@@ -212,7 +212,8 @@ describe("a click on a notification of the installed app", () => {
     busy.listen();
     const work = busy.hold();
     const clicked = browser.worker.click("/one/thread");
-    await vi.advanceTimersByTimeAsync(1000);
+    // The very moment in which the worker gives the click to a new window.
+    await vi.advanceTimersByTimeAsync(300);
     await clicked;
     expect(browser.opened).toEqual(["/one/thread"]);
     work();
