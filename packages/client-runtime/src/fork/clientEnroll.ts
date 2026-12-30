@@ -9,7 +9,11 @@ import { AuthPairingCredentialResult } from "@t3tools/contracts/auth";
 import * as Schema from "effect/Schema";
 
 import type { DeviceTransport } from "./deviceInvite.ts";
-import { addRequestHeadersTo, isCloudflareAccessChallenged } from "./requestHeaderRules.ts";
+import {
+  addRequestHeadersTo,
+  isCloudflareAccessChallenged,
+  requestHeaderOrigin,
+} from "./requestHeaderRules.ts";
 
 const decodePairingCredential = Schema.decodeUnknownSync(
   Schema.toCodecJson(AuthPairingCredentialResult),
@@ -62,9 +66,14 @@ export async function issueMachinePairingCredential(
       `${origin}/api/auth/cloudflare-access/pairing-credential`,
       { method: "POST" },
     );
-    // fetch follows the Access login redirect, so a refused token can end as a 200 login page.
+    // fetch follows the login redirect of a gate, so a refused token can end as a 200 login page.
+    const answeredElsewhere =
+      response.url !== "" && requestHeaderOrigin(response.url) !== requestHeaderOrigin(origin);
     const refused =
-      response.status === 401 || response.status === 403 || isCloudflareAccessChallenged(origin);
+      response.status === 401 ||
+      response.status === 403 ||
+      answeredElsewhere ||
+      isCloudflareAccessChallenged(origin);
     if (response.ok && !refused) return decodePairingCredential(await response.json()).credential;
     // Right after sleep, the machine or its tunnel answers 5xx until kitshn is back.
     const notReady = response.status >= 500;

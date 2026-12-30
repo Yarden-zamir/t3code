@@ -13,6 +13,7 @@ import type { DeviceMachineList } from "./deviceInvite.ts";
 import type { ClientMachine } from "@t3tools/contracts/machineMap";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Stream from "effect/Stream";
+import { msg } from "gt-i18n";
 
 /**
  * A session that the machine refused: the level of the client changed, its arrow expired, the
@@ -142,16 +143,19 @@ export function planMachineSync(input: {
 }
 
 // The action comes first, because the lists cut a long reason after a few words.
-export const TOKEN_REFUSED_MESSAGE =
-  "Add this phone on the kitshn map again: kitshn refused its device token.";
+export const TOKEN_REFUSED_MESSAGE = msg(
+  "Add this phone on the kitshn map again: kitshn refused its device token.",
+);
 
-export const REPAIRING_MESSAGE = "Pairing again with the app token of this phone...";
+export const REPAIRING_MESSAGE = msg("Pairing again with the app token of this phone...");
 
-export const NO_ACCESS_MESSAGE =
-  "No access to this machine now. Share its T3 app card with this phone on the kitshn map.";
+export const NO_ACCESS_MESSAGE = msg(
+  "No access to this machine now. Share its T3 app card with this phone on the kitshn map.",
+);
 
-export const EMPTY_LIST_MESSAGE =
-  "kitshn lists no machines for this phone yet. The saved machines stay as they are.";
+export const EMPTY_LIST_MESSAGE = msg(
+  "kitshn lists no machines for this phone yet. The saved machines stay as they are.",
+);
 
 export function clearedByMachineList(error: string, canRepair: boolean): boolean {
   return (

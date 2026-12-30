@@ -4,6 +4,7 @@ import * as Atom from "effect/reactivity/Atom";
 
 import { PAIRING_REVOKED_MESSAGE } from "../connection/errors.ts";
 import { ConnectionBlockedError, type SupervisorConnectionState } from "../connection/model.ts";
+import { translatableDetail } from "../errors/translatable.ts";
 import { REPAIRING_MESSAGE } from "./appTokenClient.ts";
 
 /**
@@ -45,7 +46,7 @@ export function withAppTokenRepair<E>(
         ...state,
         lastFailure: new ConnectionBlockedError({
           reason: failure._tag === "ConnectionBlockedError" ? failure.reason : "authentication",
-          detail: message,
+          ...translatableDetail(message),
           ...(failure.traceId === undefined ? {} : { traceId: failure.traceId }),
         }),
       });

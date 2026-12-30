@@ -1,4 +1,6 @@
 /** Fork: how the mobile apps edit the Cloudflare Access service token of one server origin. */
+import { msg } from "gt-i18n";
+
 import {
   type CloudflareAccessServiceToken,
   cloudflareAccessServiceToken,
@@ -21,7 +23,7 @@ export function accessTokenFromForm(
   const clientId = form.clientId.trim();
   const clientSecret = form.clientSecret.trim();
   if ((clientId === "") !== (clientSecret === "")) {
-    return { error: "Enter both the Client ID and the Client Secret, or neither." };
+    return { error: msg("Enter both the Client ID and the Client Secret, or neither.") };
   }
   return { token: clientId === "" ? null : { clientId, clientSecret } };
 }
@@ -44,7 +46,7 @@ export function makeAccessTokenStore(headers: {
   ): Promise<string | null> => {
     const error = requestHeadersError(next);
     if (error !== null) return error;
-    return (await headers.save(origin, next)) ? null : "Could not save the service token.";
+    return (await headers.save(origin, next)) ? null : msg("Could not save the service token.");
   };
   return {
     write,
@@ -56,7 +58,7 @@ export function makeAccessTokenStore(headers: {
       { readonly previous: ReadonlyArray<RequestHeader> } | { readonly error: string }
     > => {
       const current = await headers.read(origin);
-      if (current === null) return { error: "Could not read the saved headers." };
+      if (current === null) return { error: msg("Could not read the saved headers.") };
       const next = change(cloudflareAccessServiceToken(current));
       const error = await write(origin, withCloudflareAccessServiceToken(current, next));
       return error === null ? { previous: current } : { error };
