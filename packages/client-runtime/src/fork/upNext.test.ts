@@ -626,6 +626,7 @@ describe("groupOutsideUpNext", () => {
         thread("works", busy),
         thread("pinned works", { ...busy, ...pin }),
         thread("grouped works", { ...busy, group: { id: "group", name: "Group" } }),
+        thread("waits", { ...busy, ...waits }),
         thread("pinned waits", { ...busy, ...pin, ...waits }),
         thread("pinned sleeps", { ...pin, snoozedUntil: at(-60), snoozedAt: at(1) }),
         thread("settled", { settledOverride: "settled" }),
@@ -642,7 +643,7 @@ describe("groupOutsideUpNext", () => {
         (names: string[]) => names.toSorted().join() === "beside pinned,quiet",
       ),
       working: ["pinned works", expect.any(String), expect.any(String)],
-      waiting: ["pinned waits"],
+      waiting: ["pinned waits", "waits"],
       snoozed: ["pinned sleeps"],
       settled: ["settled"],
     });
