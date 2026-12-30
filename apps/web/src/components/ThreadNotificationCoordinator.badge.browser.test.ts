@@ -4,6 +4,7 @@ import type {
   DesktopThreadNotification,
   DesktopThreadNotificationEvent,
 } from "@t3tools/contracts/ipc";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
@@ -85,28 +86,25 @@ vi.mock(import("../state/projects"), async (original) => {
     },
   };
 });
-vi.mock(import("../hooks/useSettings"), async (original) => {
-  // Fork: in-app toasts read the fork in-app notification settings, so start from the defaults.
-  const { DEFAULT_CLIENT_SETTINGS } = await import("@t3tools/contracts/settings");
-  return {
-    ...(await original()),
-    isClientSettingsHydrated: () => true,
-    subscribeClientSettingsHydration: () => () => undefined,
-    subscribeClientSettings: ((listener: () => void) => {
-      state.settingsListeners.add(listener);
-      return () => state.settingsListeners.delete(listener);
-    }) as never,
-    getClientSettings: (() => ({
-      ...DEFAULT_CLIENT_SETTINGS,
-      inAppNotificationClosesOnOpen: true,
-      notificationMode: state.mode,
-      inAppNotificationsEnabled: state.inApp,
-      notificationsOnlyWhenNeeded: state.onlyWhenNeeded,
-      sidebarProjectGroupingMode: "repository",
-      sidebarProjectGroupingOverrides: {},
-    })) as never,
-  };
-});
+vi.mock(import("../hooks/useSettings"), async (original) => ({
+  ...(await original()),
+  isClientSettingsHydrated: () => true,
+  subscribeClientSettingsHydration: () => () => undefined,
+  subscribeClientSettings: ((listener: () => void) => {
+    state.settingsListeners.add(listener);
+    return () => state.settingsListeners.delete(listener);
+  }) as never,
+  getClientSettings: (() => ({
+    // Fork: in-app toasts read the fork in-app notification settings, so start from the defaults.
+    ...DEFAULT_CLIENT_SETTINGS,
+    inAppNotificationClosesOnOpen: true,
+    notificationMode: state.mode,
+    inAppNotificationsEnabled: state.inApp,
+    notificationsOnlyWhenNeeded: state.onlyWhenNeeded,
+    sidebarProjectGroupingMode: "repository",
+    sidebarProjectGroupingOverrides: {},
+  })) as never,
+}));
 vi.mock(import("../threadNotifications"), async (original) => ({
   ...(await original()),
   playNotificationSound: state.sound,
