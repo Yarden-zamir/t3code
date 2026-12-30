@@ -251,12 +251,23 @@ Nightly desktop builds for macOS (Apple silicon), Windows and Linux, plus Linux 
 A signed Android APK of fork main, on fork releases that changed the app. It installs next to the store app and speaks the protocol of fork main.
 
 - **Install:** on the phone, add the app in Obtainium from `https://apk.yarden-zamir.com/index.html` (HTML source) with the link filter `t3code-.*-android\.apk`. Each new build shows as an update and downloads from Cloudflare. The GitHub repo `https://github.com/Yarden-zamir/t3code` also works as a source, with "Include prereleases" on and the APK filter `android\.apk$`, but downloads from GitHub.
-- **Mirror:** `apk.yarden-zamir.com` is a kitshn Worker app (`kitshn.recipe.ts`, `scripts/apk-mirror/worker.js`). It lists the release APKs, redirects `/latest/t3code-android.apk` to the newest one, and serves each APK from Cloudflare's cache. The list refreshes within 5 minutes of a release. When GitHub refuses the Worker's call, the last good list stays in use for 30 days.
+- **Mirror:** `apk.yarden-zamir.com` is a kitshn Worker app (`kitshn.recipe.ts`, `scripts/apk-mirror/worker.js`). It lists the release APKs, redirects `/latest/t3code-android.apk` to the newest one, and serves each APK from Cloudflare's cache. The list refreshes within 5 minutes of a release. It holds only finished uploads. For an app without an APK on the newest 30 releases, it looks through up to 120, and then offers the last APK that it knows, unless its release no longer has it. When GitHub refuses the Worker's call, the last good list stays in use for 30 days.
 - **Install by hand:** open the APK of the newest release that has one, and allow installs from that browser. Install a newer APK over it to update. Most releases have no APK, because only a release that changed the app builds one.
 - **Limits:**
   - Push notifications come from each connected server, not from T3 Connect. See [Native push](#native-push). Ongoing activity and Live Updates need T3 Connect, so the APK does not show them.
   - `t3code://` links open the Play Store app, because the APK uses the `t3code-preview` scheme. `t3-thread://` links open the APK, see [Thread addressing](#thread-addressing).
   - No over-the-air updates, because those come from the upstream Expo project. Update with Obtainium.
+  - arm64 phones only.
+
+### Nitro APK
+
+A second signed Android app, "T3 Nitro", built from `apps/mobile-nitro`. It will replace the [Android APK](#android-apk) after a trial. Both apps can stay installed, because each has its own package, name, icon and links. As with the old app, only a release that changed the app has an APK.
+
+- **Install:** add the app in Obtainium from `https://apk.yarden-zamir.com/nitro/index.html` (HTML source) with the link filter `t3nitro-.*\.apk`. `https://apk.yarden-zamir.com/nitro/latest/t3nitro.apk` leads to the newest APK. Until the first release with one, the list says that no APK is available. The filter of the old app never matches this APK, so keep that entry as it is.
+- **Links:** the app opens `t3nitro-fork://` links. `t3-thread://` links still open the old app, `t3nitro://` links open upstream's Nitro app, and `https://app.t3.codes` links open neither fork app by themselves.
+- **Limits:**
+  - No data moves from the old app. Connect the machines again.
+  - No push notifications until the fork's Firebase project has the package `com.yardenzamir.t3code.nitro`.
   - arm64 phones only.
 
 ### Updates

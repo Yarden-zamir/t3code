@@ -8,7 +8,7 @@ name: Fork Actions cache prune
 
 on:
   workflow_run:
-    workflows: [Fork CI, Fork Release, Fork Android]
+    workflows: [Fork CI, Fork Release, Fork Android, Fork Android Nitro]
     types: [completed]
     branches: [main]
   workflow_dispatch:
