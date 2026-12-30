@@ -3,10 +3,8 @@ import { useEffect } from "react";
 
 import { useClientSettings, useClientSettingsHydrated } from "../hooks/useSettings";
 import { clearPushRegistrationFailure, startPushRegistration } from "../forkWebPushRegistration";
-import {
-  listenForInstalledAppNotificationClicks,
-  syncInstalledAppServiceWorker,
-} from "../installedApp";
+import { syncInstalledAppServiceWorker } from "../installedApp";
+import { listenForInstalledAppNotificationClicks } from "../installedAppClicks";
 import { useConnectedEnvironmentIds } from "../state/environments";
 import { useAtomCommand } from "../state/use-atom-command";
 import { webPushPublicKey, webPushSubscribe } from "../state/webPush";

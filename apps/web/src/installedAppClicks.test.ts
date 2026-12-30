@@ -56,24 +56,14 @@ function makeBrowser() {
       const window = makeWindow(name, options.focuses !== false);
       windows.push(window);
       vi.resetModules();
-      const registration = {
-        active: {},
-        showNotification: async () => undefined,
-        getNotifications: async () => [],
-      };
       vi.stubGlobal("navigator", {
         platform: "MacIntel",
         userAgent: "Chrome",
-        serviceWorker: Object.assign(window.page, { getRegistration: async () => registration }),
+        serviceWorker: window.page,
       });
-      const app = await import("./installedApp");
+      const app = await import("./installedAppClicks");
       return {
-        show: () =>
-          app.showInstalledAppNotification(
-            "Done",
-            { body: "", tag: "thread", url: "/one/thread" },
-            () => went.push(`${name} action`),
-          ),
+        show: () => app.setNotificationClickAction("thread", () => went.push(`${name} action`)),
         listen: () =>
           app.listenForInstalledAppNotificationClicks((url) => went.push(`${name} ${url}`)),
         focus: () => window.client.focus(),
@@ -93,7 +83,7 @@ describe("a click on a notification of the installed app", () => {
     const went: string[] = [];
     const a = await browser.open("A", went);
     a.listen();
-    await a.show();
+    a.show();
     const b = await browser.open("B", went);
     b.listen();
     await b.focus();
@@ -109,7 +99,7 @@ describe("a click on a notification of the installed app", () => {
     const went: string[] = [];
     const a = await browser.open("A", went);
     a.listen();
-    await a.show();
+    a.show();
     a.close();
     const again = await browser.open("A again", went);
     // The click comes before the page is ready for it.
