@@ -823,7 +823,11 @@ export const make = Effect.gen(function* () {
     if (next.addressesChanged) {
       yield* forgetRoutingTrust(environmentId, "set-connection-routes");
     }
-    yield* registrations.setRoutes(environmentId, persistedRoutes(next.entry));
+    yield* registrations.setRoutes(
+      environmentId,
+      persistedRoutes(next.entry),
+      persistedRoutes(previous),
+    );
     yield* installEntryLocked(next.entry);
   });
 
@@ -1200,7 +1204,11 @@ export const make = Effect.gen(function* () {
           }
           yield* profiles.put(profile);
         }
-        yield* registrations.setRoutes(input.environmentId, persistedRoutes(next));
+        yield* registrations.setRoutes(
+          input.environmentId,
+          persistedRoutes(next),
+          persistedRoutes(entry),
+        );
         const lease = (yield* SubscriptionRef.get(serviceScopes)).get(input.environmentId);
         if (lease !== undefined) {
           yield* lease.supervisor.updateEntry?.(next) ?? Effect.void;
@@ -1325,7 +1333,11 @@ export const make = Effect.gen(function* () {
         if (routes === null) return Option.none<ConnectionCatalogEntry>();
         const next = entryWithRoutes(entry, routes);
         if (!(yield* Ref.get(platformEnvironmentIds)).has(environmentId)) {
-          yield* registrations.setRoutes(environmentId, persistedRoutes(next));
+          yield* registrations.setRoutes(
+            environmentId,
+            persistedRoutes(next),
+            persistedRoutes(entry),
+          );
         }
         // The live service keeps running: only the labels changed.
         const lease = (yield* SubscriptionRef.get(serviceScopes)).get(environmentId);

@@ -1,0 +1,131 @@
+name: Fork Android publish
+
+# Fork Android and Fork Android Nitro call this. It signs the APK of their build job with the fork key
+# and adds it to the release. It runs on a fresh runner and treats the APK as data, so no code of a
+# build or of its dependencies ever runs beside the signing key or a token that can write.
+
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        description: Artifact of this run that holds unsigned.apk.
+        type: string
+        required: true
+      package:
+        description: The only package that this call may sign.
+        type: string
+        required: true
+      file:
+        description: File name of the signed APK.
+        type: string
+        required: true
+      tag:
+        type: string
+        required: true
+      publish:
+        description: '"true" adds the APK to the release. Otherwise the run uploads it as an artifact.'
+        type: string
+        required: true
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: true
+      ANDROID_KEYSTORE_PASSWORD:
+        required: true
+      ANDROID_KEY_ALIAS:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    name: Sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # The signing script of the commit that this workflow comes from, and nothing else.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: scripts/fork-android-apk.sh
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: ${{ inputs.artifact }}
+          path: ${{ runner.temp }}/unsigned
+      - name: Sign APK
+        env:
+          PACKAGE: ${{ inputs.package }}
+          FILE: ${{ inputs.file }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" || -z "$ANDROID_KEYSTORE_PASSWORD" || -z "$ANDROID_KEY_ALIAS" ]]; then
+            echo "ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS are required." >&2
+            exit 1
+          fi
+          apk="$RUNNER_TEMP/unsigned/unsigned.apk"
+          built="$("$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2" dump packagename "$apk")"
+          if [[ "$built" != "$PACKAGE" ]]; then
+            echo "The APK has the package ${built}, not ${PACKAGE}. Not signing it." >&2
+            exit 1
+          fi
+          export ANDROID_KEYSTORE="$RUNNER_TEMP/fork-release.jks"
+          trap 'rm -f "$ANDROID_KEYSTORE"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE"
+          mkdir -p "$RUNNER_TEMP/signed"
+          scripts/fork-android-apk.sh sign "$apk" "$RUNNER_TEMP/signed/$FILE"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signed-${{ inputs.artifact }}
+          path: ${{ runner.temp }}/signed/*
+          if-no-files-found: error
+          retention-days: 3
+
+  release:
+    name: Add to the release
+    needs: sign
+    if: inputs.publish == 'true'
+    # Two runs for one release must not upload at the same time.
+    concurrency:
+      group: ${{ inputs.artifact }}-${{ inputs.tag }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: signed-${{ inputs.artifact }}
+          path: signed
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          FILE: ${{ inputs.file }}
+        run: |
+          set -euo pipefail
+          # Never replace a working APK: a failed upload would then leave the release without one.
+          state="$(gh release view "$TAG" --json assets --jq '
+            [.assets[] | select(.name == env.FILE)][0]
+            | if . == null then "missing"
+              elif .state == "uploaded" and .size > 0 then "ready"
+              else "incomplete" end')"
+          case "$state" in
+            ready)
+              echo "::notice title=APK kept::${TAG} already has ${FILE}. Skipping the upload."
+              exit 0
+              ;;
+            incomplete)
+              echo "${FILE} on ${TAG} is an unfinished upload. Replacing it."
+              gh release delete-asset "$TAG" "$FILE" --yes
+              ;;
+            missing) ;;
+            *)
+              echo "Unexpected state of ${FILE}: ${state}" >&2
+              exit 1
+              ;;
+          esac
+          gh release upload "$TAG" "signed/$FILE"

@@ -1,6 +1,6 @@
 /** Fork: the windows of this app and what a restart of them would lose, with `unsavedContent.ts`. */
 import { useThreadPopoutStore } from "./threadPopoutStore";
-import { heldContentLabels } from "./unsavedContent";
+import { heldContentLabels, type UnsavedLabel } from "./unsavedContent";
 
 /** This window and the thread windows it draws. */
 export const windowDocuments = (): Document[] => [
@@ -25,7 +25,7 @@ const hasOpenForm = () =>
   );
 
 /** The labels of everything that a restart would lose now. */
-export function unsavedContent(): string[] {
+export function unsavedContent(): UnsavedLabel[] {
   const labels = heldContentLabels();
   if (hasOpenForm()) labels.push("text in an open form");
   return [...new Set(labels)];

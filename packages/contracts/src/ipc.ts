@@ -1361,7 +1361,7 @@ export interface DesktopBridge {
   downloadUpdate: () => Promise<DesktopUpdateActionResult>;
   /** With a version, installs only that downloaded build. */
   installUpdate: (expectedVersion?: string) => Promise<DesktopUpdateActionResult>;
-  retrySavedConnections?: () => Promise<void>;
+  recoverSavedConnections?: (way: "restart" | "new-list") => Promise<"ready" | "denied" | "failed">;
   checkBeforeUpdateInstall: (automatic?: boolean) => Promise<DesktopUpdateInstallCheck>;
   installUpdateUnattended: (version: string) => Promise<DesktopUpdateActionResult>;
   onUpdateState: (listener: (state: DesktopUpdateState) => void) => () => void;

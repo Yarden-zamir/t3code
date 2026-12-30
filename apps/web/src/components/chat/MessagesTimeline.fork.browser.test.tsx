@@ -1,5 +1,6 @@
 import { RegistryContext } from "@effect/atom-react";
 import { type LegendListRef } from "@legendapp/list/react";
+import { ASSISTANT_CITATION_MAX_TEXT_LENGTH } from "@t3tools/contracts/assistantCitations";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { EnvironmentId, MessageId } from "@t3tools/contracts/baseSchemas";
 import {
@@ -365,4 +366,145 @@ it("keeps the cite prompt at its text while the chat scrolls", async () => {
   }
   // The same element: it did not close and open again.
   expect(button.isConnected).toBe(true);
+});
+
+it("the cite shortcut quotes the selection of this moment, and none without one", async () => {
+  const registry = AtomRegistry.make({
+    initialValues: [
+      Atom.initialValue(
+        primaryServerKeybindingsAtom,
+        compileResolvedKeybindingsConfig([{ key: "ctrl+shift+y", command: "chat.citeSelection" }]),
+      ),
+    ],
+  });
+  onTestFinished(() => registry.dispose());
+  const onCite = vi.fn(() => true);
+  await using screen = await render(
+    <RegistryContext value={registry}>
+      <Timeline
+        timelineEntries={[message("reply", "assistant", "First second third.")]}
+        onCiteAssistantText={onCite}
+      />
+    </RegistryContext>,
+    { container: paneContainer() },
+  );
+  const text = screen.getByText("First second third.", { exact: true });
+  await expect.element(text).toBeVisible();
+  const word = text.element().firstChild!;
+  const cite = page.getByRole("button", { name: "Cite selection in composer" });
+  const press = (key: string, options: KeyboardEventInit = {}) =>
+    text
+      .element()
+      .dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...options }),
+      );
+  const pressCite = () => {
+    press("Control", { ctrlKey: true });
+    press("Shift", { ctrlKey: true, shiftKey: true });
+    press("Y", { code: "KeyY", ctrlKey: true, shiftKey: true });
+  };
+  // Before the prompt shows at all.
+  getSelection()!.setBaseAndExtent(word, 0, word, 5);
+  pressCite();
+  expect(onCite).toHaveBeenLastCalledWith(
+    expect.objectContaining({ text: "First" }),
+    expect.anything(),
+  );
+  onCite.mockClear();
+  await userEvent.keyboard("{Shift}");
+  getSelection()!.setBaseAndExtent(word, 0, word, 5);
+  await expect.element(cite).toBeVisible();
+  // The selection is gone, and its prompt not yet.
+  getSelection()!.collapse(word, 3);
+  pressCite();
+  expect(onCite).not.toHaveBeenCalled();
+
+  await userEvent.keyboard("{Shift}");
+  getSelection()!.setBaseAndExtent(word, 0, word, 5);
+  await expect.element(cite).toBeVisible();
+  getSelection()!.setBaseAndExtent(word, 0, word, 12);
+  pressCite();
+  expect(onCite).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ text: "First second" }),
+    expect.anything(),
+  );
+});
+
+it("a modifier key does not leave the cite prompt at an older selection", async () => {
+  const onCite = vi.fn(() => true);
+  await using screen = await render(
+    <Timeline
+      timelineEntries={[message("reply", "assistant", "First second third.")]}
+      onCiteAssistantText={onCite}
+    />,
+    { container: paneContainer() },
+  );
+  const text = screen.getByText("First second third.", { exact: true });
+  await expect.element(text).toBeVisible();
+  const word = text.element().firstChild!;
+  const cite = page.getByRole("button", { name: "Cite selection in composer" });
+  await userEvent.keyboard("{Shift}");
+  getSelection()!.setBaseAndExtent(word, 0, word, 5);
+  await expect.element(cite).toBeVisible();
+  using _timers = fakeTimers();
+  getSelection()!.setBaseAndExtent(word, 0, word, 12);
+  document.dispatchEvent(new Event("selectionchange"));
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Meta", bubbles: true }));
+  await act(() => vi.advanceTimersByTime(100));
+  await act(() => (cite.element() as HTMLButtonElement).click());
+  expect(onCite).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ text: "First second" }),
+    expect.anything(),
+  );
+});
+
+it("the cite shortcut takes a selection that just became short enough", async () => {
+  const registry = AtomRegistry.make({
+    initialValues: [
+      Atom.initialValue(
+        primaryServerKeybindingsAtom,
+        compileResolvedKeybindingsConfig([{ key: "ctrl+shift+y", command: "chat.citeSelection" }]),
+      ),
+    ],
+  });
+  onTestFinished(() => registry.dispose());
+  const onCite = vi.fn(() => true);
+  const long = "word ".repeat(ASSISTANT_CITATION_MAX_TEXT_LENGTH / 5 + 10).trim();
+  await using screen = await render(
+    <RegistryContext value={registry}>
+      <Timeline
+        timelineEntries={[message("reply", "assistant", long)]}
+        onCiteAssistantText={onCite}
+      />
+    </RegistryContext>,
+    { container: paneContainer() },
+  );
+  const text = screen.getByText(/^word word/);
+  await expect.element(text).toBeVisible();
+  const words = text.element().firstChild!;
+  const tooLong = page.getByRole("button", { name: "Selection is too long to cite" });
+  // The chat still moves to its end, and a scroll can dismiss the first selection.
+  await vi.waitFor(() => {
+    if (tooLong.query()) return;
+    text.element().dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true }));
+    getSelection()!.removeAllRanges();
+    getSelection()!.setBaseAndExtent(words, 0, words, long.length);
+    throw new Error("The prompt does not show yet.");
+  });
+  // The end of the reply, because the chat stands there.
+  getSelection()!.setBaseAndExtent(words, long.length - 4, words, long.length);
+  text.element().dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: "Y",
+      code: "KeyY",
+      ctrlKey: true,
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  expect(onCite).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ text: "word" }),
+    expect.anything(),
+  );
 });

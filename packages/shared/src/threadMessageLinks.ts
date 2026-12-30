@@ -2,6 +2,15 @@ import { MessageId } from "@t3tools/contracts/baseSchemas";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+// Refuses a part of an id at once. Without it, each shorter part scans the rest of a long id again.
+const WHOLE_ID = "(?![.:/]*[A-Za-z0-9_%-])";
+/**
+ * Fork: the end of a bare thread link, as regular expression source: the whole thread id, then an
+ * optional message fragment. Without `=`, so app state stays text. Sentence punctuation at the end
+ * is no part of an id.
+ */
+export const BARE_MESSAGE_FRAGMENT = `${WHOLE_ID}(?:#[A-Za-z0-9_%-]+(?:[.:]+[A-Za-z0-9_%-]+)*${WHOLE_ID})?`;
+
 const decodeMessageId = Schema.decodeUnknownOption(MessageId);
 
 /**

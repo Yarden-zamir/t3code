@@ -101,11 +101,23 @@ export function readNotificationTabs() {
 }
 export type NotificationTabs = ReturnType<typeof readNotificationTabs>;
 
+let isSilent = false;
+/** A notification that shows after a wait makes no sound. */
+export function withoutSound<A>(present: () => A): A {
+  isSilent = true;
+  try {
+    return present();
+  } finally {
+    isSilent = false;
+  }
+}
+
 /** Whether the open tab keeps the sound of this thread back. Without the focus no tab is in use. */
 export const isMutedByOpenTab = (ref: ScopedThreadRef): boolean =>
-  document.visibilityState === "visible" &&
-  document.hasFocus() &&
-  readNotificationTabs().otherTabOf(ref)?.isMuted === true;
+  isSilent ||
+  (document.visibilityState === "visible" &&
+    document.hasFocus() &&
+    readNotificationTabs().otherTabOf(ref)?.isMuted === true);
 
 // Streaming ticks do not reach it.
 const threadShellsAtom = quietThreadShellList(environmentThreadShells.visibleThreadShellsAtom);

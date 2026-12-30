@@ -72,9 +72,9 @@ After an update, macOS can ask for the keychain password, because it knows the a
 
 - **Setting:** none. It replaces a hang.
 - **Works on:** the desktop app on macOS. Windows and Linux ask no such question.
-- **Where:** a key icon in the sidebar footer, and "Saved connections" in Settings > Connections. After the password, choose **Always Allow**. The window then reloads once and shows the chats of the other machines. If you already clicked or typed in the app, it does not reload by itself, and a message offers **Reload**.
+- **Where:** a key icon in the sidebar footer, and "Saved connections" in Settings > Connections. After the password, choose **Always Allow**. The window then reloads once and shows the chats of the other machines. If you already clicked or typed in the app, it does not reload by itself, and a message offers **Reload**. While something is not saved, such as a file or an attachment, **Reload** names it and asks first. **Restart and try again**, an update that you install by a click, a switch of the update track, and the settings for the local environment, network access, Tailscale HTTPS and tunnel pairing ask in the same way.
 - **After Deny:** the saved list stays on disk as it is, and nothing can overwrite it. **Restart and try again** asks once more. Electron asks only once per process, so this restarts the app and stops running work on this Mac.
-- **Damaged file, or one of a newer version:** on macOS, Windows and Linux, the notice says that the saved connections cannot be read. It offers no restart, because that does not help, and the file stays as it is.
+- **Damaged file, one with a lost key, or one of a newer version:** on macOS, Windows and Linux, the notice says that the saved connections cannot be read, and the file stays as it is. **Start a new list** replaces it after a question, and keeps a copy next to it in the state folder. It replaces only a file that the app read and could not decrypt or understand. Until then no other machine can be added.
 - **Pairing:** a pairing code, an SSH setup and a kitshn device invite are refused before their one-time code is used.
 - **Limits:** a link to a thread on another machine is not kept during the wait, so open it again after the reload. A sign-in to T3 Connect during the wait cannot save its session. Revisit when the fork gets T3 Connect. The question comes back with each new build. A quit or an update during the question ends the app at once, because Chromium would wait for the answer.
 
@@ -200,7 +200,7 @@ The `@` menu lists the threads of this machine and of the machines that its kits
 
 kitshn keeps a shared plugin state for all machines and one plugin state for each machine. The shared state holds the shared part of the T3 settings. The machine state holds the part of this machine. This server applies the shared part, then its own part, over its settings file. Both parts hold server and client settings.
 
-T3 waits until it knows both parts. When kitshn has no shared part yet, T3 stores an empty one. A server value then applies once, when it changes in kitshn. A local change of the same key stays, also after a restart, until the value changes in kitshn again. A key that leaves kitshn keeps its local value. T3 records what applied in `kitshn-applied-settings.json` in its state folder, so a start also applies what changed while T3 was off. When both sides changed, the kitshn value wins. The record belongs to one join of the machine. Limit: when a managed policy locks one of the changed keys, T3 saves the keys one by one, so settings that belong together, such as `automaticGitFetchInterval` and `backgroundActivityProfile`, can apply only in part. Without a record, a first start applies all settings once, but keeps a `keybindings.json` that already syncs.
+T3 waits until it knows both parts. When kitshn has no shared part yet, T3 stores an empty one. A server value then applies once, when it changes in kitshn. A local change of the same key stays, also after a restart, until the value changes in kitshn again. A key that leaves kitshn keeps its local value. T3 records what applied in `kitshn-applied-settings.json` in its state folder, so a start also applies what changed while T3 was off. When both sides changed, the kitshn value wins. The record belongs to one join of the machine. Limit: when a managed policy locks one of the changed keys, T3 saves the keys one by one, so settings that belong together, such as `automaticGitFetchInterval` and `backgroundActivityProfile`, can apply only in part. Without a record, a first start applies all settings once, but keeps a `keybindings.json` that already syncs. When the record cannot be read, nothing applies until a later try reads it, and clients get no kitshn state while kitshn is away too. When the record is damaged, this machine keeps its settings, and only later changes in kitshn apply.
 
 - Custom themes (the `themes/` folder, as `sharedThemes`), `defaultTheme` and `defaultAppearance` apply from that part too.
 - Keybindings apply from that part while `keybindingSync` is on (off by default). The switch of the machine decides, until its value changes in kitshn. The value replaces the whole `keybindings.json`, and the machine keeps the file before it as `keybindings.json.bak`.
@@ -259,12 +259,23 @@ Nightly desktop builds for macOS (Apple silicon), Windows and Linux, plus Linux 
 A signed Android APK of fork main, on fork releases that changed the app. It installs next to the store app and speaks the protocol of fork main.
 
 - **Install:** on the phone, add the app in Obtainium from `https://apk.yarden-zamir.com/index.html` (HTML source) with the link filter `t3code-.*-android\.apk`. Each new build shows as an update and downloads from Cloudflare. The GitHub repo `https://github.com/Yarden-zamir/t3code` also works as a source, with "Include prereleases" on and the APK filter `android\.apk$`, but downloads from GitHub.
-- **Mirror:** `apk.yarden-zamir.com` is a kitshn Worker app (`kitshn.recipe.ts`, `scripts/apk-mirror/worker.js`). It lists the release APKs, redirects `/latest/t3code-android.apk` to the newest one, and serves each APK from Cloudflare's cache. The list refreshes within 5 minutes of a release. When GitHub refuses the Worker's call, the last good list stays in use for 30 days.
+- **Mirror:** `apk.yarden-zamir.com` is a kitshn Worker app (`kitshn.recipe.ts`, `scripts/apk-mirror/worker.js`). It lists the release APKs, redirects `/latest/t3code-android.apk` to the newest one, and serves each APK from Cloudflare's cache. The list refreshes within 5 minutes of a release. It holds only finished uploads. For an app without an APK on the newest 30 releases, it looks through up to 120, and then offers the last APK that it knows, unless its release no longer has it. When GitHub refuses the Worker's call, the last good list stays in use for 30 days.
 - **Install by hand:** open the APK of the newest release that has one, and allow installs from that browser. Install a newer APK over it to update. Most releases have no APK, because only a release that changed the app builds one.
 - **Limits:**
   - Push notifications come from each connected server, not from T3 Connect. See [Native push](#native-push). Ongoing activity and Live Updates need T3 Connect, so the APK does not show them.
   - `t3code://` links open the Play Store app, because the APK uses the `t3code-preview` scheme. `t3-thread://` links open the APK, see [Thread addressing](#thread-addressing).
   - No over-the-air updates, because those come from the upstream Expo project. Update with Obtainium.
+  - arm64 phones only.
+
+### Nitro APK
+
+A second signed Android app, "T3 Nitro", built from `apps/mobile-nitro`. It will replace the [Android APK](#android-apk) after a trial. Both apps can stay installed, because each has its own package, name, icon and links. As with the old app, only a release that changed the app has an APK.
+
+- **Install:** add the app in Obtainium from `https://apk.yarden-zamir.com/nitro/index.html` (HTML source) with the link filter `t3nitro-.*\.apk`. `https://apk.yarden-zamir.com/nitro/latest/t3nitro.apk` leads to the newest APK. Until the first release with one, the list says that no APK is available. The filter of the old app never matches this APK, so keep that entry as it is.
+- **Links:** the app opens `t3nitro-fork://` links. `t3-thread://` links still open the old app, `t3nitro://` links open upstream's Nitro app, and `https://app.t3.codes` links open neither fork app by themselves.
+- **Limits:**
+  - No data moves from the old app. Connect the machines again.
+  - No push notifications until the fork's Firebase project has the package `com.yardenzamir.t3code.nitro`.
   - arm64 phones only.
 
 ### Updates
@@ -277,7 +288,7 @@ One update policy for the desktop app and the server. Only the last step differs
   - When idle: no agent turn and no background shell runs. A program in a terminal thread holds the update for at most 6 hours (`TERMINAL_UPDATE_HOLD_MAX_HOURS` in `packages/contracts/src/forkTerminalThreads.ts`). Then its terminal shows a notice, and the update installs about 10 minutes later and ends the program. The desktop app asks its server again right before each install that nobody clicked, and it also waits while a person used its window in the last 5 minutes, and while the window holds something that a restart loses: an unsaved file or save conflict, a comment, answer or commit message that is not sent, a message on its way, a dictation, an attachment that is not stored, or text in an open form. Without an answer it waits. A click on the update button shows what it waits for and offers "Stop waiting".
   - The `t3` command follows: after the update, `t3 --version` names the new version.
 - **Checks:** a fresh install checks for updates by default ([Block background network contact](#block-background-network-contact) allows `appUpdates`). With `manual`, the desktop app offers an update, and the server does not check on its own. A machine that its server measured as always on also downloads the update by itself, but it installs only after a click.
-- **Setting:** server setting `forkUpdateMode`, `manual` (default) or `automatic`. It is a shared setting, so a machine joined to kitshn gets the shared value. The older setting `forkAutoUpdate` has no effect. Settings > Maintenance > Updates > "Automatic updates". With `automatic`, the server checks the fork releases every 5 minutes and installs when idle. The desktop app checks 15 seconds after its start, each hour and after a wake, downloads a new version without a click and installs it when idle. A failed download is tried again at the next check, and only the update button shows the error. On a metered network the app downloads only after a click. The desktop app installs a version at most once without a click, also after a restart, so a failed install cannot repeat itself. A managed policy for this setting counts in both. A switch to `manual` cancels these waits, but not a wait from "Install when idle". The desktop app reads the setting of its own server.
+- **Setting:** server setting `forkUpdateMode`, `manual` (default) or `automatic`. It is a shared setting, so a machine joined to kitshn gets the shared value. The older setting `forkAutoUpdate` has no effect. Settings > Maintenance > Updates > "Automatic updates". With `automatic`, the server checks the fork releases every 5 minutes and installs when idle. The desktop app checks 15 seconds after its start, each hour and after a wake, downloads a new version without a click and installs it when idle. A failed download is tried again at the next check, and only the update button shows the error. On a metered network the app downloads only after a click. On a Mac, that is a phone hotspot or a network in Low Data Mode, also below a VPN. Without a clear answer from macOS it counts as metered until the next check. On Windows and Linux it counts as not metered then. The desktop app installs a version at most once without a click, also after a restart, so a failed install cannot repeat itself. A managed policy for this setting counts in both. A switch to `manual` cancels these waits, but not a wait from "Install when idle". The desktop app reads the setting of its own server.
 - **Start an update by hand:**
   - Desktop: the update button. While agents, background shells or terminal programs run, it offers "Install when idle" next to "Install now".
   - Server: `t3 update` on the machine. It installs at once and does not wait for idle.
@@ -442,6 +453,19 @@ Selects which comments and reviews wake an agent that watches a pull request.
 - A remark that contains `agentMarker`, for example `<!-- agent -->`, never wakes the agent.
 - Check, conflict and push news and the comment wake limit do not change.
 - **Limits:** a GitHub App bot has no role, and only GitHub reports roles. On other hosts, and for bots, use `authorLogins`.
+
+### Subagents watch pull requests
+
+A subagent watches the pull requests that it opened, and each result goes to its parent. Upstream lets only the parent watch. See [Subagents and delegation](../user/subagents.md).
+
+- One thread watches a pull request among an outermost parent and all subagents below it, at any depth.
+- Archiving or settling a parent ends the watches below it within two minutes, without a wake. No wake starts a turn meanwhile. A parent that comes back before that hears its subagents as before. Nobody can start a watch below an archived or settled parent. T3 says so and asks to open the parent again. Another thread of the family can take over the pull request at once.
+- Automatic settling waits until the watches below a thread ended. A thread with such a watch therefore stays in the active list.
+- To end a watch below without a wake, merge with `pull_request_merge`. It ends the watches for exactly the pull requests that it merged, also without a number and in a stack. After a merge or close in the shell, the subagent wakes once and reports it.
+- The newest work decides whether a cancelled subagent reports. A message of another agent does not count.
+- **Setting:** no toggle.
+- **Works on:** server, for every provider with T3's agent tools. Not for a subagent on a linked machine.
+- **Limits:** the subagent also wakes once when a merge that the host only queued lands, and when T3 reads the merge before the tool ended the watch.
 
 ### Agent session import limits
 
@@ -621,7 +645,7 @@ Tabs under the sidebar search hold threads. A thread lives in one tab, so the ta
   - A tab shows the status of its most urgent thread. Settled and snoozed threads stay in the Settled and Snoozed shelves of their tab.
   - With "Single-thread tabs", a tab with one thread shows that thread on its tab, and a click opens it.
   - Each tab has an icon, or a dot by default. Turn off "Show the name on the tab" to show the icon only.
-  - **Mute other tabs** in the editor of a tab: while that tab is open and the window has the focus, in-app notifications and sounds of threads in other tabs wait. A bell with a line marks the open tab. Go to another tab and the notifications show, without a sound. Go back and they hide again. One that you no longer need, because you opened its thread meanwhile, does not show. Of each thread that waits, only the last one shows. At most three in-app notifications of threads show at a time. The others wait until one goes. While the window does not have the focus, system notifications come as before.
+  - **Mute other tabs** in the editor of a tab: while that tab is open and the window has the focus, in-app notifications and sounds of threads in other tabs wait. A bell with a line marks the open tab. Go to another tab and the notifications show, without a sound. Go back and they hide again. A notification that waited says what the thread asks when it shows. It does not show when you opened the thread meanwhile or answered on another device. While its machine is not connected, it goes on waiting. Of each thread that waits, only the last one shows. At most three in-app notifications of threads show at a time. The others wait until one goes. While the window does not have the focus, system notifications come as before.
   - Tabs that do not fit go to a "+N" menu. Drag a tab to move it; the first tab stays first.
   - Search covers every tab. A thread that you open from a link or a notification shows its tab.
   - Quick changes to the tabs build on each other, also while the server still saves the first one.
@@ -645,9 +669,9 @@ One ordered list of the threads that want you, from every machine. The next key 
   - With read and unread, a thread that no longer waits stays dimmed in its place until you go back to the top.
   - Drag a thread to another place, onto a tab, or into the chat.
   - **Make this next** on an in-app notification puts that thread next in this window, even if a row rule left it out. Picking the same thread again moves its existing card. Opening it, hiding it, parking it, losing its connection or reloading clears the choice.
-- **The tabs:** with sidebar tabs on, their names are above the search, each with the number of threads that want you. Each tab is a page. Swipe sideways with two fingers, click a name, or use the tab keys. One swipe moves one tab. Keep pushing to go further. A swipe over the tabs or their threads does not go back or forward. A right-click on a name has the tab editor, the order, a new tab, the rules of Up next and actions for the threads of the tab that are awake.
+- **The tabs:** with sidebar tabs on, their names are above the search, each with the number of threads that want you. Each tab is a page. Swipe sideways with two fingers, click a name, or use the tab keys. One swipe moves one tab. Keep pushing to go further. A swipe over the tabs or their threads does not go back or forward, also with one tab, or when it began over the chat. A right-click on a name has the tab editor, the order, a new tab, the rules of Up next and actions for the threads of the tab that are awake.
 - **All threads at once:** right-click a group. Mark its threads unread (where that counts), snooze, wake, settle, un-settle or archive them, or send a skill such as `catch-up` to all of them, whatever fits the group. A tab name has read, unread, snooze, settle and the skills for its threads that are not snoozed or settled. The number says how many threads can take the action. The others stay as they are, and so does a thread that left the group meanwhile. Settle and archive also leave threads alone that work, have work waiting or ask something. Snooze takes a thread that works, like the snooze of one thread, because its work goes on. Archive and skills ask first. For the settled group, T3 Code first loads the older threads that the list does not hold.
-- **The next key** is the key of "Send and go to the next thread" (`composer.sendAndNextThread`). With an empty composer it opens the next thread. With text or a picked answer it sends first. The line under the composer shows where it goes.
+- **The next key** is the key of "Send and go to the next thread" (`composer.sendAndNextThread`). With an empty composer it opens the next thread. With text or a picked answer it sends first, and goes on as the message leaves, without waiting for the server. A send that then fails shows a notice with the thread. The line under the composer shows where it goes.
   - One press also leaves a thread that asks you something. The thread keeps its place, so you meet it again on the next way down.
   - At the end the key stays. Press it again to open a new thread. With Up next off, the key opens a new thread at once.
   - A message that you send with the key stays in the thread while a request is open that the message did not answer. A send from a side chat never moves the main window. A click on an answer, Approve or Decline stays.
@@ -709,7 +733,7 @@ Thread links in chat open the thread in T3 Code, each message has a link of its 
   - A `t3-thread://` link to a thread on another machine opens that thread when this client knows its environment.
   - A link that names a message shows a marker: `#` on web and desktop, a message icon on mobile.
 - **Message links:** a thread link that names a message opens the thread at that message. The app loads earlier history and opens a folded turn when needed, scrolls to the message and highlights it for a moment.
-  - **Forms:** `t3-thread://v2/<environmentId>/<threadId>#<messageId>`, `t3-thread://v1/<threadId>#<messageId>`, and a thread address or app link with `#<messageId>` or `?message=<messageId>`. Agents take `messageId` from `t3_thread_read`, also for a thread on another machine.
+  - **Forms:** `t3-thread://v2/<environmentId>/<threadId>#<messageId>`, `t3-thread://v1/<threadId>#<messageId>`, and a thread address or app link with `#<messageId>` or `?message=<messageId>`. A bare `t3-thread://` link in plain text works too, unless its message id has characters other than letters, digits and `_ % - . :`. Agents take `messageId` from `t3_thread_read`, also for a thread on another machine.
   - A message that the thread does not have shows "Message not found", and the thread stays open.
   - **History:** on web and desktop, each jump to a message is a history entry. This includes links, pins and citations. Back and Forward return to where you were in each entry. A scroll by hand adds no entry. No setting turns this off.
 - **Desktop app:** only web browser tabs redirect. The desktop app, the installed web app and app.t3.codes never redirect.
@@ -985,7 +1009,7 @@ Each server web app installs as an app, with an offline page, notifications and 
 - **Works on:** web browsers. Desktop Chrome and Edge show "Install" in the address bar. Android Chrome shows "Install app" in its menu. On iPhone, use Share > Add to Home Screen.
 - The app has shortcuts for a new thread, pull requests and settings. On Android, long-press the app icon.
 - The offline page shows when the device is offline, or when the tunnel answers but the server is down.
-- Android and iPhone show thread and review guide notifications. Turn on notifications in Settings > General first.
+- Android and iPhone show thread and review guide notifications. Turn on notifications in Settings > General first. A click brings one window with the app to the front and opens the thread or guide there, also when another window showed the notification. Without such a window, a new one opens.
 - The app icon shows the same count as the browser tab icon.
 - The service worker caches only the offline page. A new build thus shows at once, and Cloudflare Access can ask for a new sign-in.
 
@@ -995,6 +1019,7 @@ In-app notifications of threads can show for a chosen time, skip finished thread
 
 - **Setting:** client settings `inAppNotificationSeconds` (5 by default), `inAppNotificationCompletions` (on by default), `inAppNotificationAttentionStays` and `inAppNotificationClosesOnOpen` (both off by default). Settings > General > Notifications, below "In-app notifications".
 - **Works on:** web, desktop. The options apply to agent threads and terminal threads.
+- Projects and machines that the sidebar hides send no notifications, from agent threads or terminal threads. Notifications that show go when you hide or remove their project or machine.
 - "Keep notifications that need you" covers input, approval, a usage limit and a failure. Finished threads keep the chosen time.
 - With [Up next](#up-next) on, **Make this next** closes the notification and keeps your current chat open. It works for thread and terminal notifications with an available sidebar row. **Open thread** still opens it immediately.
 - With [sidebar tabs](#sidebar-tabs) on, a notification from a thread that the open tab does not show names its tab. A tab can mute the other tabs.

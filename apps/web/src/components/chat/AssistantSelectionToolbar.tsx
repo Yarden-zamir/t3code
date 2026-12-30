@@ -15,7 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { resolveShortcutCommand, type ShortcutMatchContext } from "~/keybindings";
 import { withCiteClick, type AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { isEditableFocused } from "~/lib/editableFocus";
@@ -31,7 +31,7 @@ import {
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { AssistantSelectionMenu } from "./AssistantSelectionMenu";
-import { clearOfOverlays, placementAfterScroll } from "./forkSelectionToolbar";
+import { clearOfOverlays, followSelection, pressesCite } from "./forkSelectionToolbar";
 import { usePortalContainer } from "../ui/portal-container";
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
 
@@ -74,14 +74,12 @@ export function AssistantSelectionToolbar({
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const view = useOwnerWindow();
   const portalContainer = usePortalContainer();
-  const followScroll = useEffectEvent((scroller: Node) => {
-    if (!selection || !viewport || selection.sourceAnchor.source.contains(scroller)) return false;
-    const { placement, sourceAnchor } = selection;
-    const next = placementAfterScroll(placement, sourceAnchor.range, viewport);
-    if (next) setSelection({ ...selection, placement: next });
-    return next !== null;
-  });
+  const followScroll = useEffectEvent((scroller: Node) =>
+    followSelection(selection, scroller, viewport, setSelection),
+  );
   const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (pressesCite(event, keybindings, getShortcutContext))
+      flushSync(() => actionsRef.current?.refresh());
     const toolbar = toolbarRef.current;
     if (!toolbar || event.isComposing || event.defaultPrevented) return;
     const citeButton = citeButtonRef.current;

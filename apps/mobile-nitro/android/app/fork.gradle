@@ -1,0 +1,24 @@
+// Fork: `-PnitroApplicationId=<id>` builds an app that installs beside upstream's Nitro app and the
+// fork's apps/mobile APK. Without it, everything stays upstream's. The Kotlin namespace never
+// changes, so native code names classes with "com.t3tools.nitrotrial.", not with the package name.
+// Groovy, because a Kotlin script plugin cannot see the Android plugin's types.
+def forkId = providers.gradleProperty("nitroApplicationId").orNull
+
+android {
+  defaultConfig {
+    // The fork app has a scheme of its own (ForkLinkScheme.kt), and leaves https://app.t3.codes to
+    // the store apps: its assetlinks.json does not name the fork.
+    manifestPlaceholders.putAll([
+      linkScheme: forkId ? "t3nitro-fork" : "t3nitro",
+      webLinkScheme: forkId ? "t3nitro-fork" : "https",
+    ])
+    if (forkId) applicationId = forkId
+  }
+  if (forkId) {
+    // Name and icon. Build type resources win over src/main/res.
+    sourceSets {
+      debug.res.srcDir "src/fork/res"
+      release.res.srcDir "src/fork/res"
+    }
+  }
+}

@@ -265,7 +265,8 @@ function ActiveUpNextController() {
       const thread = threads.get(key);
       return !thread || tabsMode === "all" || inOpenTab(thread) ? "" : tabIdOf(thread);
     },
-    rules: JSON.stringify([rules, ignoresRead, pinnedFirst]),
+    // One list for all tabs has another order than one that starts with the open tab.
+    rules: JSON.stringify([rules, ignoresRead, pinnedFirst, tabsMode === "all"]),
     tabNames: tabs?.names ?? NO_NAMES,
     workingCount: listed.filter(
       (thread) => isOnline(thread) && threadRuleRowStatus(thread) === "working",

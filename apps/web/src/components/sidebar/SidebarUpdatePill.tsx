@@ -194,7 +194,7 @@ export async function installLocalUpdate(
   // Fork: a newer release replaces the download first, unless the caller pinned this build.
   const version = pinned
     ? expectedVersion
-    : await ForkUpdate.prepareNewestUpdateInstall(bridge, expectedVersion, { reportError });
+    : await ForkUpdate.prepareClickedUpdateInstall(bridge, expectedVersion, { reportError });
   if (version === null) return false;
   try {
     const result = await installDesktopUpdate(bridge, version);

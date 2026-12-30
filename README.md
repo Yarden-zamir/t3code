@@ -65,6 +65,7 @@ The fork uses the same data folder as upstream, `~/.t3`, and gets its updates fr
 - **[Fork releases](docs/fork/features.md#fork-releases):** nightly desktop apps for macOS, Windows and Linux, and Linux server archives, from fork main.
 - **[Daily release](docs/fork/operations.md#daily-release):** at most once a day, the newest complete nightly becomes a release with highlighted notes. One with a Mac app goes first. A day without a new nightly has no release.
 - **[Android APK](docs/fork/features.md#android-apk):** a signed APK of fork main that installs next to the store app.
+- **[Nitro APK](docs/fork/features.md#nitro-apk):** a second Android app, built from `apps/mobile-nitro`, that installs next to the Android APK.
 - **[Updates](docs/fork/features.md#updates):** one install command per OS, and one update policy for the desktop app and the server: the newest release, when idle, automatic or manual.
 - **[Changelog](docs/fork/features.md#changelog):** a timeline of fork releases, the upstream commits that the fork does not have yet, and the open upstream merge.
 - **[Machine checks in t3 doctor](docs/fork/features.md#machine-checks-in-t3-doctor):** `t3 doctor` names conflicting `service.env` keys, missing provider executables, broken scheduled task dependencies and wrong file owners, with a fix for each.
@@ -77,6 +78,7 @@ The fork uses the same data folder as upstream, `~/.t3`, and gets its updates fr
 - **[Continue on the next account](docs/fork/features.md#continue-on-the-next-account):** at a usage limit, a thread continues on another account of the same provider that has room, in the same thread and with the same conversation.
 - **[Background work details](docs/fork/features.md#background-work-details):** background work notifications name their tasks and output files.
 - **[Pull requests from origin](docs/fork/features.md#pull-requests-from-origin):** a fork checkout uses the pull requests of its fork, not of upstream.
+- **[Subagents watch pull requests](docs/fork/features.md#subagents-watch-pull-requests):** a subagent handles the checks and comments of the pull requests it opened and reports each result to its parent.
 - **[Pull request watch remark filter](docs/fork/features.md#pull-request-watch-remark-filter):** select which comments and reviews wake a watching agent.
 - **[Agent session import limits](docs/fork/features.md#agent-session-import-limits):** the import window and the message limit for imported sessions.
 - **[Issue tracker bindings for agents](docs/fork/features.md#issue-tracker-bindings-for-agents):** agents list tracker accounts and bind projects to Jira projects or Linear teams.

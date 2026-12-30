@@ -20,6 +20,7 @@ import {
 import { DEFAULT_TERMINAL_ID } from "@t3tools/contracts/terminal";
 import { type EnvironmentId, type ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { terminalThreadLaunch } from "@t3tools/shared/terminalThreadLaunch";
+import { useGT } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Platform, ScrollView, View } from "react-native";
 import { ScreenStack } from "react-native-screens";
@@ -45,6 +46,7 @@ import { useAdaptiveWorkspaceLayout } from "../layout/AdaptiveWorkspaceLayout";
 import {
   existingTerminalWorktrees,
   newWorktreeBaseBranch,
+  REPOSITORY_DEFAULTS_BASE,
   terminalFolderChoiceOfDraft,
   terminalThreadFolder,
   type TerminalFolderChoice,
@@ -63,6 +65,8 @@ export type NewTerminalThreadTarget = {
   readonly workspace: TerminalThreadWorkspace;
   /** The Start from origin choice of the draft, which follows the project setting. */
   readonly startFromOrigin: boolean;
+  /** The repositories that a plain project folder gives a worktree. Absent for the default. */
+  readonly repositories?: ReadonlyArray<{ readonly path: string }>;
 };
 
 type Creation =
@@ -91,7 +95,8 @@ export function ForkNewTerminalThreadSheet({ route }: StaticScreenProps<NewTermi
   const { layout } = useAdaptiveWorkspaceLayout();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
-  const { environmentId, projectId, workspace } = route.params;
+  const { environmentId, projectId, workspace, repositories } = route.params;
+  const gt = useGT();
   const project = useProject(scopeProjectRef(environmentId, projectId));
   const workspaceRoot = project?.workspaceRoot ?? null;
   const shells = terminalShellOptions(useEnvironmentServerConfig(environmentId)?.providers ?? []);
@@ -115,7 +120,8 @@ export function ForkNewTerminalThreadSheet({ route }: StaticScreenProps<NewTermi
         ]
       : worktrees;
   const isGitRepo = refsResult?.isRepo === true;
-  const baseBranch = newWorktreeBaseBranch(workspace, refs);
+  const baseBranch = newWorktreeBaseBranch(workspace, refs, refsResult?.isRepo);
+  const startsFromDefaults = baseBranch === REPOSITORY_DEFAULTS_BASE;
   const [startFromOrigin, setStartFromOrigin] = useState(route.params.startFromOrigin);
   const [threadId] = useState(() => ThreadId.make(uuidv4()));
   const [creation, setCreation] = useState<Creation>({ phase: "idle" });
@@ -203,7 +209,13 @@ export function ForkNewTerminalThreadSheet({ route }: StaticScreenProps<NewTermi
       setCreation({ phase: "preparing" });
       const prepared = await prepareWorktree({
         environmentId,
-        input: { projectId, threadId, baseRef: baseBranch, startFromOrigin },
+        input: {
+          projectId,
+          threadId,
+          baseRef: baseBranch,
+          startFromOrigin,
+          ...(repositories === undefined ? {} : { repositories }),
+        },
       });
       if (prepared._tag === "Failure") {
         // A cancel from the setup progress interrupts the preparation.
@@ -312,7 +324,7 @@ export function ForkNewTerminalThreadSheet({ route }: StaticScreenProps<NewTermi
       <ListSection
         title="Folder"
         footer={
-          folder.kind === "new-worktree" && baseBranch !== null
+          folder.kind === "new-worktree" && baseBranch !== null && !startsFromDefaults
             ? `The worktree starts from ${startFromOrigin ? `origin/${baseBranch}` : baseBranch}. To start from another branch, choose it as the base branch of the new thread first.`
             : undefined
         }
@@ -344,7 +356,13 @@ export function ForkNewTerminalThreadSheet({ route }: StaticScreenProps<NewTermi
         {isGitRepo || folder.kind === "new-worktree" ? (
           <ListChoiceRow
             label="New worktree"
-            description={baseBranch === null ? undefined : `From ${baseBranch}`}
+            description={
+              startsFromDefaults
+                ? gt`Each repository starts from its default branch.`
+                : baseBranch === null
+                  ? undefined
+                  : `From ${baseBranch}`
+            }
             selected={folder.kind === "new-worktree"}
             separated
             disabled={locked}

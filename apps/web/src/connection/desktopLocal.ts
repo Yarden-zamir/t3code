@@ -11,6 +11,9 @@ export function desktopLocalConnectionId(backendId: string): string {
   return `${DESKTOP_LOCAL_CONNECTION_ID_PREFIX}${backendId}`;
 }
 
+export const isDesktopLocalConnectionId = (connectionId: string): boolean =>
+  connectionId.startsWith(DESKTOP_LOCAL_CONNECTION_ID_PREFIX);
+
 export function isDesktopLocalConnectionTarget(
   target: ConnectionTarget,
 ): target is Extract<ConnectionTarget, { readonly _tag: "BearerConnectionTarget" }> {

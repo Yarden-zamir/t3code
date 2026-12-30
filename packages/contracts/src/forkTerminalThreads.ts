@@ -6,8 +6,15 @@
  */
 import * as Schema from "effect/Schema";
 
-import { NonNegativeInt, ProjectId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  NonBlankString,
+  NonNegativeInt,
+  ProjectId,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 import type { ModelSelection } from "./modelSelection.ts";
+import { PROJECT_TRACKED_FOLDERS_MAX } from "./project.ts";
 import { ProviderInstanceId } from "./providerInstance.ts";
 
 export const TERMINAL_THREAD_INSTANCE_ID = ProviderInstanceId.make("terminal");
@@ -244,6 +251,12 @@ export const ForkPrepareDraftWorktreeInput = Schema.Struct({
   threadId: ThreadId,
   baseRef: TrimmedNonEmptyString,
   startFromOrigin: Schema.Boolean,
+  /** The tracked repositories to give a worktree, as in the launch of a chat thread. */
+  repositories: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ path: NonBlankString })).check(
+      Schema.isMaxLength(PROJECT_TRACKED_FOLDERS_MAX),
+    ),
+  ),
 });
 export type ForkPrepareDraftWorktreeInput = typeof ForkPrepareDraftWorktreeInput.Type;
 

@@ -68,8 +68,10 @@ import { useUiStateStore } from "../uiStateStore";
 import { environmentProjects } from "../state/projects";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { closeThreadToast, closeThreadToasts, threadToasts } from "../forkInAppNotifications";
-import { isMutedByOpenTab } from "../forkNotificationTabs";
-import { showInstalledAppNotification } from "../installedApp";
+import { closeThreadToastsWhere, syncThreadToasts } from "../forkInAppNotifications";
+import { shownProjectKeys } from "../forkSidebarScope";
+import { hasThreadSound, presentCurrentAttention, showThroughWorker } from "../forkThreadAttention";
+import { expectNews, isWithdrawn } from "../forkThreadAttention";
 import { watchForkTerminalThreadNotifications } from "./ForkTerminalThreadNotifications";
 
 export type TrackNotification = (
@@ -224,20 +226,7 @@ export function startThreadNotifications(
     entry.notification.close();
     forgetNotification(tag, entry.notification);
   };
-  // Toast ids by thread key, so hiding or opening a thread, or removing its environment, closes them.
-  const openToasts = new Map<string, Array<ToastId>>();
-  const forgetToast = (key: string, toastId: ToastId) => {
-    const remaining = (openToasts.get(key) ?? []).filter((id) => id !== toastId);
-    if (remaining.length === 0) openToasts.delete(key);
-    else openToasts.set(key, remaining);
-  };
-  const closeToasts = (shouldClose: (key: string) => boolean) => {
-    for (const [key, toastIds] of openToasts) {
-      if (!shouldClose(key)) continue;
-      for (const toastId of toastIds) closeThreadToast(toastId);
-      openToasts.delete(key);
-    }
-  };
+  const closeToasts = closeThreadToastsWhere;
   const closeMatchingNotifications = (shouldClose: (key: string) => boolean) => {
     closeToasts(shouldClose);
     const count = badged.size;
@@ -251,9 +240,7 @@ export function startThreadNotifications(
   };
   const closeThreadNotifications = (environmentId: EnvironmentId, threadId: ThreadId) => {
     // Fork: `closeThreadToasts` applies `inAppNotificationClosesOnOpen`.
-    if (closeThreadToasts(environmentId, threadId)) {
-      openToasts.delete(threadKey({ environmentId, threadId }));
-    }
+    closeThreadToasts(environmentId, threadId);
     if (macDesktop) {
       const tag = threadNotificationTag(environmentId, threadId);
       const entry = pending.get(tag);
@@ -352,16 +339,7 @@ export function startThreadNotifications(
       });
     } catch {
       // Some browsers expose Notification but reject desktop presentation.
-      // Fork: the installed app shows it through its service worker.
-      void showInstalledAppNotification(
-        input.title,
-        { body: input.body, tag, url: `/${input.environmentId}/${input.threadId}` },
-        () => openNotification(input, false),
-      )
-        .then((shown) => {
-          if (shown) trackNotification(input, shown, { replacedByTag: true });
-        })
-        .catch(() => undefined);
+      showThroughWorker(input, () => openNotification(input, false), trackNotification);
     }
   };
   const fallback = (input: DesktopThreadNotification) => {
@@ -440,12 +418,9 @@ export function startThreadNotifications(
               : status === "request"
                 ? m(msg("Guest request"))
                 : m(msg("Input needed"));
-    if (hasNotificationSound(mode) && !isMutedByOpenTab({ environmentId, threadId: thread.id })) {
-      void playNotificationSound(
-        kind,
-        () =>
-          hasNotificationSound(getClientSettings().notificationMode) &&
-          !isMutedByOpenTab({ environmentId, threadId: thread.id }),
+    if (hasThreadSound(mode, environmentId, thread.id)) {
+      void playNotificationSound(kind, () =>
+        hasThreadSound(getClientSettings().notificationMode, environmentId, thread.id),
       );
     }
     const threadRef = { environmentId, threadId: thread.id };
@@ -463,9 +438,11 @@ export function startThreadNotifications(
       // The main window has only a placeholder for a popped-out thread.
       (!isOnScreen(environmentId, thread) || isThreadPoppedOut(threadRef))
     ) {
-      const toastKey = threadKey({ environmentId, threadId: thread.id });
-      const toastId: ToastId = threadToasts(threadRef, kind).add({
-        onRemove: (): void => forgetToast(toastKey, toastId),
+      const askAgain = () =>
+        presentCurrentAttention(watched.get(environmentId), thread.id, (now, nowKind) =>
+          present(environmentId, now, nowKind, m),
+        );
+      const toastId: ToastId = threadToasts(threadRef, kind, state, askAgain).add({
         type: kind === "completion" ? "success" : status === "failed" ? "error" : "warning",
         title,
         description: thread.title,
@@ -493,7 +470,6 @@ export function startThreadNotifications(
           },
         },
       });
-      openToasts.set(toastKey, [...(openToasts.get(toastKey) ?? []), toastId]);
       return;
     }
     if (
@@ -650,6 +626,7 @@ export function startThreadNotifications(
         snoozed: isSnoozedForNotification(state.thread, state.completedAt, now),
       });
     }
+    syncThreadToasts();
   };
 
   const watchEnvironment = (environmentId: EnvironmentId): WatchedEnvironment => {
@@ -663,9 +640,12 @@ export function startThreadNotifications(
         if (!state) return;
         // A run that ended on blocked tool calls alerts like a finished one, but asks for the user.
         const kind = hasUnseenPermissionDenial(state.thread) ? "input" : gateKind;
+        const announced = expectNews(environmentId, threadId, state);
         void getMessages().then((m) => {
+          announced();
           if (watched.get(environmentId) !== entry) return;
           const current = entry.previous.get(threadId);
+          if (current && isWithdrawn(state, current)) return;
           if (current && visitedAtMs(current.thread) <= visitedAtMs(state.thread)) {
             present(environmentId, state, kind, m);
           }
@@ -711,6 +691,7 @@ export function startThreadNotifications(
       router,
       environmentId,
       trackNotification,
+      inSidebarScope,
     });
     entry.unsubscribe = () => {
       unsubscribeShell();
@@ -787,11 +768,7 @@ export function startThreadNotifications(
   };
 
   const syncSidebarScope = () => {
-    const {
-      sidebarExcludedEnvironmentIds,
-      sidebarProjectScopeKeys: keys,
-      sidebarProjectScopeOperator: operator,
-    } = useUiStateStore.getState();
+    const { sidebarExcludedEnvironmentIds, sidebarProjectScopeKeys } = useUiStateStore.getState();
     excludedEnvironmentIds = new Set(sidebarExcludedEnvironmentIds);
     const settings = selectProjectGroupingSettings(getClientSettings());
     const groups = buildSidebarProjectSnapshots(
@@ -805,18 +782,12 @@ export function startThreadNotifications(
       },
       mSource,
     );
-    // Fork: "is_not" keys name the hidden projects, so the scope is every other project.
     const scope = resolveSidebarProjectScope({
       groups,
-      keys:
-        operator === "is" || keys.length === 0
-          ? keys
-          : groups
-              .filter((group) => !keys.includes(group.projectKey))
-              .map((group) => group.projectKey),
+      keys: sidebarProjectScopeKeys,
       settings,
     });
-    scopedProjectKeys = scope.scopedProjectKeys;
+    scopedProjectKeys = shownProjectKeys(groups) ?? scope.scopedProjectKeys;
     closeHiddenPending();
   };
   const unsubscribeSidebarScope = useUiStateStore.subscribe((state, previous) => {

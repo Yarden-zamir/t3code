@@ -87,6 +87,8 @@ export class ConnectionRegistrationStore extends Context.Service<
     readonly setRoutes: (
       environmentId: EnvironmentId,
       routes: ReadonlyArray<PersistedConnectionTarget>,
+      /** Fork: the routes that the change was made for. */
+      known: ReadonlyArray<PersistedConnectionTarget>,
     ) => Effect.Effect<void, ConnectionPersistenceError>;
     /**
      * `connectOnly` drops just the T3 Connect routes. It is decided on the stored routes, so one

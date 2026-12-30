@@ -12,6 +12,7 @@ import {
   EMPTY_CONNECTION_CATALOG_DOCUMENT,
   lastConnectedRoutesFromCatalog,
   Persistence,
+  putCredentialInCatalog,
   putRemoteDpopTokenInCatalog,
   registerConnectionInCatalog,
   removeCatalogValue,
@@ -21,7 +22,7 @@ import {
   setConnectionEnabledInCatalog,
   setConnectionPinnedInCatalog,
   setLastConnectedRouteInCatalog,
-  setRoutesInCatalog,
+  updateRoutesInCatalog,
   ThreadTriageOutboxStore,
 } from "@t3tools/client-runtime/platform";
 import { setRequestHeaderRules } from "@t3tools/client-runtime/fork/requestHeaderRules";
@@ -192,9 +193,9 @@ export const layer = Layer.effectContext(
             .pipe(Effect.mapError(targetError("register-connection"))),
       ),
       setRoutes: Effect.fn("Persistence.ConnectionRegistrationStore.setRoutes")(
-        (environmentId, routes) =>
+        (environmentId, routes, known) =>
           catalog
-            .update((document) => setRoutesInCatalog(document, environmentId, routes))
+            .update((document) => updateRoutesInCatalog(document, environmentId, routes, known))
             .pipe(Effect.mapError(targetError("set-connection-routes"))),
       ),
       remove: Effect.fn("Persistence.ConnectionRegistrationStore.remove")(
@@ -270,13 +271,7 @@ export const layer = Layer.effectContext(
           ),
         ),
       put: (connectionId, credential) =>
-        catalog.update((document) => ({
-          ...document,
-          credentials: replaceCatalogValue(document.credentials, (value) => value.connectionId, {
-            connectionId,
-            credential,
-          }),
-        })),
+        catalog.update((document) => putCredentialInCatalog(document, connectionId, credential)),
       remove: (connectionId) =>
         catalog.update((document) => ({
           ...document,

@@ -1,12 +1,15 @@
 import { useAtomValue } from "@effect/atom-react";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { getMessages, msg, T, useGT, useMessages } from "gt-react";
 import { KeyRoundIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import {
   type SavedConnectionsState,
   savedConnectionsAtom,
+  startNewSavedConnections,
 } from "../connection/forkSavedConnections";
+import { requestConfirmDialog } from "../confirmDialog";
+import { mayLoseUnsavedContent, reloadWindow } from "../reloadWindow";
 import { ForkSidebarPinsItem } from "./chat/ForkMessagePins";
 import { ForkSettingsSlot } from "./settings/ForkSettingsSlot";
 import { SettingsRow, SettingsSection } from "./settings/settingsLayout";
@@ -14,6 +17,7 @@ import { Button } from "./ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "./ui/popover";
 import { SidebarMenuButton, SidebarMenuItem } from "./ui/sidebar";
+import { toastManager } from "./ui/toast";
 
 const NOTICES: Record<
   Exclude<SavedConnectionsState, "ready" | "loading">,
@@ -43,20 +47,40 @@ const NOTICES: Record<
   },
 };
 
+async function restartForKeychain() {
+  if (await mayLoseUnsavedContent())
+    await window.desktopBridge?.recoverSavedConnections?.("restart");
+}
+
+async function startNewList() {
+  const m = await getMessages();
+  const confirmed = await requestConfirmDialog(
+    `${m(msg("Start a new list of connections?"))}\n${m(msg("You have to connect your other machines again. T3 Code keeps a copy of the unreadable file."))}`,
+    { variant: "destructive" },
+  );
+  const bridge = window.desktopBridge;
+  if (confirmed !== true || bridge === undefined) return;
+  if (await startNewSavedConnections(bridge).catch(() => false)) return reloadWindow();
+  toastManager.add({ type: "error", title: m(msg("Could not start a new list of connections")) });
+}
+
 function NoticeAction({ state }: { readonly state: SavedConnectionsState }) {
   if (state === "unavailable") {
     return (
-      <Button
-        size="xs"
-        variant="outline"
-        onClick={() => void window.desktopBridge?.retrySavedConnections?.()}
-      >
+      <Button size="xs" variant="outline" onClick={() => void restartForKeychain()}>
         <T>Restart and try again</T>
       </Button>
     );
   }
+  if (state === "unreadable") {
+    return (
+      <Button size="xs" variant="outline" onClick={() => void startNewList()}>
+        <T>Start a new list</T>
+      </Button>
+    );
+  }
   return state === "loaded" ? (
-    <Button size="xs" variant="outline" onClick={() => window.location.reload()}>
+    <Button size="xs" variant="outline" onClick={() => void reloadWindow()}>
       <T>Reload</T>
     </Button>
   ) : null;

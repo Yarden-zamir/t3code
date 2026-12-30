@@ -244,20 +244,37 @@ const make = Effect.gen(function* () {
   });
 
   const appliedPath = path.join(config.stateDir, APPLIED_FILE);
-  const readApplied = Effect.gen(function* () {
-    if (!(yield* fileSystem.exists(appliedPath))) return null;
-    return yield* decodeApplied(yield* fileSystem.readFileString(appliedPath));
-  }).pipe(
+  let applied: typeof AppliedRecord.Type | null = null;
+  /** `unread` after a failed read: nothing applies until the record is here. */
+  let record: "unread" | "read" | "damaged" = "unread";
+  /** The last client values from kitshn. Clients get them until both parts are here again. */
+  let lastClient: { readonly machineId: string; readonly values: SettingValues } | null = null;
+  const loadRecord = Effect.gen(function* () {
+    if (record !== "unread") return;
+    const contents = (yield* fileSystem.exists(appliedPath))
+      ? yield* fileSystem.readFileString(appliedPath)
+      : null;
+    const decoded = contents === null ? null : yield* decodeApplied(contents).pipe(Effect.option);
+    // Two callers can read at once. The first one counts.
+    if (record !== "unread") return;
+    record = "read";
+    if (decoded === null) return;
+    if (Option.isNone(decoded)) {
+      record = "damaged";
+      return yield* Effect.logWarning(
+        "kitshn settings: the record of what applied before is damaged. This machine keeps its settings until kitshn changes them.",
+      );
+    }
+    applied = decoded.value;
+    lastClient = { machineId: applied.machineId, values: applied.client ?? {} };
+  });
+  yield* loadRecord.pipe(
     Effect.catch((error) =>
-      Effect.logWarning("kitshn settings: could not read what applied before.", {
+      Effect.logWarning("kitshn settings: could not read what applied before. It tries again.", {
         cause: error.message,
-      }).pipe(Effect.as(null)),
+      }),
     ),
   );
-
-  let applied = yield* readApplied;
-  /** The last client values from kitshn. Clients get them until both parts are here again. */
-  let lastClient = applied && { machineId: applied.machineId, values: applied.client ?? {} };
 
   const run: KitshnSettingsSync["Service"]["run"] = Effect.gen(function* () {
     let last: KitshnProvider.KitshnSettingsParts | null = null;
@@ -270,11 +287,17 @@ const make = Effect.gen(function* () {
       const { machineId } = parts;
       const whole = wholeSettings(parts);
       if (machineId === undefined || whole === null) return;
+      yield* loadRecord;
       if (parts !== last || retry.size > 0) {
         unsaved ||= !sameValue(lastClient?.values, whole.client);
         lastClient = { machineId, values: whole.client };
         const values = withRenamedRules(whole.server);
-        const before = applied?.machineId === machineId ? withRenamedRules(applied.server) : null;
+        const before =
+          record === "damaged"
+            ? values
+            : applied?.machineId === machineId
+              ? withRenamedRules(applied.server)
+              : null;
         const again = parts === last;
         const isRecorded = (key: string) =>
           before !== null && Object.hasOwn(before, key) && sameValue(before[key], values[key]);
@@ -290,8 +313,9 @@ const make = Effect.gen(function* () {
           outcomes.has(key) ? outcomes.get(key) === "applied" : changed.has(key) || isRecorded(key);
         const server = Object.fromEntries(Object.entries(values).filter(([key]) => holds(key)));
         retry = new Set([...outcomes.keys()].filter((key) => outcomes.get(key) === "failed"));
-        unsaved ||= before === null || !sameValue(before, server);
+        unsaved ||= record === "damaged" || before === null || !sameValue(before, server);
         applied = { machineId, server };
+        record = "read";
         last = parts;
       }
       if (!unsaved || applied === null) return;
@@ -329,6 +353,14 @@ const make = Effect.gen(function* () {
     provider.connection,
     Stream.tick(CLIENT_STATE_REFRESH),
   ).pipe(
+    // An empty state makes the clients forget what they applied. So without the record, they wait
+    // for kitshn or for the next try to read it.
+    Stream.filterEffect(([, parts]) =>
+      loadRecord.pipe(
+        Effect.ignore,
+        Effect.map(() => record === "read" || wholeSettings(parts) !== null),
+      ),
+    ),
     Stream.mapEffect(([state, parts, connection]) =>
       Effect.all([grants.active, grants.machine, provider.linkSocket, acceptedMcp]).pipe(
         Effect.map(([joined, machine, linkSocket, mcpOrigin]): MachineMapClientState => ({

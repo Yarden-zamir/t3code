@@ -461,10 +461,8 @@ export function createVcsEnvironmentAtoms<R, E>(
     prepareDraftWorktree: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:vcs:prepare-draft-worktree",
       tag: WS_METHODS.vcsPrepareDraftWorktree,
-      concurrency: {
-        mode: "singleFlight",
-        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.threadId]),
-      },
+      // The whole request, so a click with other choices never gets the worktree of the first one.
+      concurrency: { mode: "singleFlight", key: (target) => JSON.stringify(target) },
     }),
     createWorktreeAhead: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:vcs:create-worktree-ahead",

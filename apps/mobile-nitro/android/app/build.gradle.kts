@@ -52,3 +52,5 @@ dependencies {
   val runtime = project(":runtime")
   implementation(runtime)
 }
+
+apply(from = "fork.gradle")
