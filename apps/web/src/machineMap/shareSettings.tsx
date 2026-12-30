@@ -153,7 +153,7 @@ export function UnsharedSettingsNote() {
           <span
             tabIndex={0}
             role="status"
-            className="inline-flex items-center gap-1 text-xs text-warning-foreground"
+            className="-mt-6 inline-flex items-center gap-1 self-start px-3 text-xs text-warning-foreground first:mt-0 sm:px-4"
           />
         }
       >
