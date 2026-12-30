@@ -9,7 +9,8 @@ import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { CircleAlertIcon, CircleCheckIcon, MessageCircleQuestionIcon } from "lucide-react";
 
-import { addThreadToast, closeThreadToasts } from "../forkInAppNotifications";
+import { closeThreadToast, closeThreadToasts, threadToasts } from "../forkInAppNotifications";
+import { isMutedByOpenTab } from "../forkNotificationTabs";
 import { getClientSettings } from "../hooks/useSettings";
 import { showInstalledAppNotification } from "../installedApp";
 import { environmentSession } from "../state/session";
@@ -22,7 +23,6 @@ import {
   threadNotificationTag,
 } from "../threadNotifications";
 import type { TrackNotification } from "./ThreadNotificationCoordinator";
-import { toastManager } from "./ui/toast";
 
 // Null while terminal reads are not granted or the metadata loads or fails, so that only real
 // metadata counts as the first sight.
@@ -150,30 +150,29 @@ function notifyTerminalThread(input: {
   const { title, toastType, icon } = OUTCOME_PRESENTATION[input.outcome];
   const openThread = () =>
     void router.navigate({ to: "/$environmentId/$threadId", params: { environmentId, threadId } });
-  if (hasNotificationSound(mode)) {
+  if (hasNotificationSound(mode) && !isMutedByOpenTab({ environmentId, threadId })) {
     void playNotificationSound(input.outcome === "input" ? "input" : "completion", () =>
       hasNotificationSound(getClientSettings().notificationMode),
     );
   }
   const focused = document.visibilityState === "visible" && document.hasFocus();
   if (inAppNotificationsEnabled && focused && !input.viewing) {
-    const toastId = addThreadToast(
+    const toastId: string = threadToasts(
       { environmentId, threadId },
-      input.outcome === "done" ? "completion" : "attention",
-      {
-        type: toastType,
-        title,
-        description: threadTitle,
-        data: { hideCopyButton: true, leadingIcon: icon },
-        actionProps: {
-          children: "Open thread",
-          onClick: () => {
-            if (toastId !== null) toastManager.close(toastId);
-            openThread();
-          },
+      input.outcome === "done" ? "completion" : "input",
+    ).add({
+      type: toastType,
+      title,
+      description: threadTitle,
+      data: { hideCopyButton: true, leadingIcon: icon },
+      actionProps: {
+        children: "Open thread",
+        onClick: () => {
+          closeThreadToast(toastId);
+          openThread();
         },
       },
-    );
+    });
     return;
   }
   if (

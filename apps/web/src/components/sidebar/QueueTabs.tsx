@@ -9,7 +9,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { upNextThreadKey } from "@t3tools/client-runtime/fork/upNext";
 import { forkEffectiveSnoozed } from "@t3tools/client-runtime/state/fork-terminal-threads";
 import { useGT } from "gt-react";
-import { PlusIcon } from "lucide-react";
+import { BellOffIcon, PlusIcon } from "lucide-react";
 import { type MouseEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
 import { observeResize } from "../../lib/observeResize";
@@ -95,6 +95,12 @@ function TabName(props: {
         >
           {waitingCount}
         </span>
+      ) : null}
+      {tab.mutesOtherTabs ? (
+        <BellOffIcon
+          aria-hidden
+          className="mt-1 hidden size-3 shrink-0 text-muted-foreground group-data-active:block"
+        />
       ) : null}
     </button>
   );

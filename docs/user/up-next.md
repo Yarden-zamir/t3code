@@ -33,6 +33,8 @@ The key stays in the open tab while something waits there. **Tabs in Up next** c
 
 Right-click a name to edit, move or delete the tab. Drag a thread onto a name to move it there, or onto the **+** for a new tab.
 
+To work on one tab in peace, right-click its name, choose **Edit tab…** and turn on **Mute other tabs**. While that tab is open, notifications from other tabs wait without a sound. They show when you go to another tab, and hide again when you come back.
+
 ## Change many threads at once
 
 Right-click a group, such as **Snoozed** or **Settled**. You can snooze, wake, settle or archive them, or send a skill to all of them. The name of a tab has similar actions for its threads that are not snoozed or settled. Archiving and sending a skill ask first.

@@ -76,6 +76,7 @@ export interface SidebarTabItem {
   /** An id of the tab icon set, `none`, or undefined for the default dot. */
   readonly icon: string | undefined;
   readonly showName: boolean;
+  readonly mutesOtherTabs: boolean;
   /** Threads that the tab shows, without the settled ones. */
   readonly threadCount: number;
   /** The status of the most urgent thread that is not asleep. */
@@ -123,7 +124,7 @@ function buildSidebarTabItems(input: {
     id: string,
     name: string,
     tab: SidebarTab | null,
-    look: { readonly icon?: string | undefined; readonly showName?: boolean | undefined },
+    look: SidebarTabs["defaultTab"],
   ): SidebarTabItem => {
     const shown = states.filter((state) => showsThread(id, state.thread));
     const open = shown.filter((state) => !state.settled);
@@ -135,6 +136,7 @@ function buildSidebarTabItems(input: {
       isView: tab !== null && compiled.byId.get(tab.id)?.isView === true,
       icon: look.icon,
       showName: look.showName !== false,
+      mutesOtherTabs: look.mutesOtherTabs === true,
       threadCount: open.length,
       status: kind === null ? null : sidebarTabStatus(kind),
       needsAttention: kind !== null && SIDEBAR_TAB_ATTENTION_STATUSES.has(kind),
@@ -445,7 +447,7 @@ export function useSidebarTabs(input: {
     );
   const setDefaultTab = (change: (tab: SidebarTabs["defaultTab"]) => SidebarTabs["defaultTab"]) =>
     update((current) => updateSidebarDefaultTab(current, change));
-  const setTabLook = (id: string, look: { readonly icon?: string; readonly showName?: boolean }) =>
+  const setTabLook = (id: string, look: Partial<Omit<SidebarTab, "id" | "name" | "rules">>) =>
     update((current) => updateSidebarTab(current, id, (tab) => ({ ...tab, ...look })));
   const deleteTab = (id: string) => update((current) => deleteSidebarTab(current, id));
   /** `target` is a number of places, or the tab to take the place of. */

@@ -13774,5 +13774,9 @@
   "783bc75769839629": "Adicionar conta",
   "f8dad33f444aa1b0": "Contas e seus grupos",
   "6557bfea10d80bda": "adicionar conta segunda Claude login entrar sair limite cheia até ordem renomear compartilhar",
-  "cd95cea031e0937f": "Compartilhar de novo"
+  "cd95cea031e0937f": "Compartilhar de novo",
+  "6bce683335f4255e": "Silenciar outras abas",
+  "f3c87fd77382e9a2": "Silenciar outras abas",
+  "27555c292d4f5d31": "Enquanto esta aba está aberta, as notificações de outras abas aguardam sem som.",
+  "81f11989b43e9bdc": ["Na aba ", { "i": 1, "k": "tab", "v": "v" }]
 }

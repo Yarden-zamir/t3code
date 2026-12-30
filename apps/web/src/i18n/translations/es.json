@@ -13820,5 +13820,9 @@
   "783bc75769839629": "Añadir cuenta",
   "f8dad33f444aa1b0": "Cuentas y sus grupos",
   "6557bfea10d80bda": "añadir cuenta segunda Claude iniciar cerrar sesión límite llena hasta orden renombrar compartir",
-  "cd95cea031e0937f": "Compartir de nuevo"
+  "cd95cea031e0937f": "Compartir de nuevo",
+  "6bce683335f4255e": "Silenciar otras pestañas",
+  "f3c87fd77382e9a2": "Silenciar otras pestañas",
+  "27555c292d4f5d31": "Mientras esta pestaña está abierta, las notificaciones de otras pestañas esperan sin sonido.",
+  "81f11989b43e9bdc": ["En la pestaña ", { "i": 1, "k": "tab", "v": "v" }]
 }
