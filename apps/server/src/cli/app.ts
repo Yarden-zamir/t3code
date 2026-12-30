@@ -29,7 +29,10 @@ import * as CliError from "effect/cli/CliError";
 import * as Command from "effect/cli/Command";
 
 import { expandHomePath, resolveBaseDir } from "../os-jank.ts";
+import * as ProcessRunner from "../processRunner.ts";
 import { baseDirFlag } from "./config.ts";
+import { desktopTempDir, orStartDesktopApp } from "./forkAppLaunch.ts";
+import { resolveOpenWorkspace } from "./forkAppWorkspace.ts";
 
 const CLI_RESPONSE_TIMEOUT_MS = 17_000;
 const SOCKET_RETRY_MS = 200;
@@ -243,13 +246,16 @@ const runAppCommand = Effect.fn("cli.app")(function* (flags: {
   const allowDevFallback = Option.isNone(flags.baseDir) && !environment.t3Home?.trim();
   const rawWorkspaceRoot =
     Option.getOrUndefined(flags.workspaceRoot) ?? (yield* HostProcess.WorkingDirectory);
-  const workspaceRoot = path.resolve(yield* expandHomePath(rawWorkspaceRoot));
+  const opened = path.resolve(yield* expandHomePath(rawWorkspaceRoot));
+  const workspace = yield* resolveOpenWorkspace(opened);
+  const { workspaceRoot } = workspace;
+  const tempDir = yield* desktopTempDir(NodeOS.tmpdir());
   const userId = yield* HostProcess.UserId;
   const resolveAddress = (stateSubdirectory: "userdata" | "dev") =>
     resolveDesktopAppControlAddress({
       stateDir: path.join(baseDir, stateSubdirectory),
       platform: hostPlatform,
-      tempDir: NodeOS.tmpdir(),
+      tempDir,
       userId,
       joinPath: path.join,
     });
@@ -259,7 +265,7 @@ const runAppCommand = Effect.fn("cli.app")(function* (flags: {
     version: DESKTOP_APP_ACTIVATION_PROTOCOL_VERSION,
     requestId,
     type: "open-workspace",
-    workspaceRoot,
+    ...workspace,
     platform: hostPlatform,
   };
   const address = resolveAddress("userdata");
@@ -284,6 +290,7 @@ const runAppCommand = Effect.fn("cli.app")(function* (flags: {
         cause,
       }),
   }).pipe(
+    orStartDesktopApp(baseDir, (error) => isSocketUnavailable(error.cause)),
     // A desktop app that is not running is an expected outcome: print its message, not a stack.
     Effect.catchIf(
       (error) => isSocketUnavailable(error.cause),
@@ -299,8 +306,8 @@ const runAppCommand = Effect.fn("cli.app")(function* (flags: {
     });
   }
 
-  yield* Console.log(`Opened ${workspaceRoot} in T3 Code.`);
-});
+  yield* Console.log(`Opened ${opened} in T3 Code.`);
+}, Effect.provide(ProcessRunner.layer));
 
 export const appCommand = Command.make("app", {
   baseDir: baseDirFlag,

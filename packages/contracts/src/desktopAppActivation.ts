@@ -15,12 +15,22 @@ export const DesktopAppActivationCheckout = Schema.Struct({
 });
 export type DesktopAppActivationCheckout = typeof DesktopAppActivationCheckout.Type;
 
+// Fork: the Git repository of the opened path, so that the app can use a project that it already
+// has at any checkout of it. `workspaceRoot` and `checkout` are what to open without one.
+export const DesktopAppActivationRepository = Schema.Struct({
+  openedPath: TrimmedNonEmptyString,
+  openedCheckout: DesktopAppActivationCheckout,
+  checkouts: Schema.Array(TrimmedNonEmptyString),
+});
+export type DesktopAppActivationRepository = typeof DesktopAppActivationRepository.Type;
+
 export const DesktopAppActivationRequest = Schema.Struct({
   version: Schema.Literal(DESKTOP_APP_ACTIVATION_PROTOCOL_VERSION),
   requestId: TrimmedNonEmptyString,
   type: Schema.Literal("open-workspace"),
   workspaceRoot: TrimmedNonEmptyString,
   checkout: Schema.optionalKey(DesktopAppActivationCheckout),
+  repository: Schema.optionalKey(DesktopAppActivationRepository),
   platform: DesktopAppActivationPlatform,
 });
 export type DesktopAppActivationRequest = typeof DesktopAppActivationRequest.Type;
