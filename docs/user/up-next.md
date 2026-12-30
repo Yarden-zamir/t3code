@@ -6,7 +6,7 @@ The threads that want you are on top. A thread stays there until you decide: rep
 
 Pinned threads come first, with a colored line at their left edge and a filled pin. They stay on top until you reply, snooze, settle or archive them. After them come the threads that need an answer, then the ones that woke up, failed or finished. The longest wait is at the top. Everything else is in the groups at the bottom. **Working** and **Waiting** have the threads that are busy, the pinned ones first. **Not in the list** has the threads that your rules leave out, or whose machine is offline.
 
-A thread with a message that you started and did not send is in the list too, until you send or discard it. That works from any window of T3 Code in the same browser or app. A text that you changed in another window stays there. The key passes it without sending.
+A thread with a message that you started and did not send is in the list too, until you send or discard it. The key passes it without sending.
 
 ## Go through the list
 
@@ -39,9 +39,11 @@ To work on one tab in peace, right-click its name, choose **Edit tab…** and tu
 
 Right-click a group, such as **Snoozed** or **Settled**. You can snooze, wake, settle or archive them, or send a skill to all of them. The name of a tab has similar actions for its threads that are not snoozed or settled. Archiving and sending a skill ask first.
 
-Settle and archive leave a thread alone that works, asks something, or has a message in its queue, also one that Stop held back. The machine of the thread looks again before it acts, so work that started on another device goes on. A machine with an older T3 Code cannot do that, so its threads stay too, until you update it. T3 Code tells you how many threads it left.
+Settle and archive leave a thread alone that works, asks something, or goes on by itself after a usage limit. The same goes for one with a message in its queue, also one that Stop held back, or with a program in its terminal. The machine of the thread looks again right before the change, so work that started on another device goes on. A machine that is offline, or that has an older T3 Code, cannot look, so its threads stay too.
 
-**Undo** takes back the whole action, also while it still runs.
+At the end T3 Code names the threads that it left and says why. A machine that does not answer within 15 seconds is not asked again. T3 Code then says for how many threads the result is unknown.
+
+**Undo** is there from the start. It takes back the whole action, also the answers that come late, and stops the rest. A thread that you change on its own meanwhile has its own Undo.
 
 ## Rules
 

@@ -3,7 +3,7 @@
  * chips and the sidebar tabs. The sidebar imports this module once and keeps one line per hook.
  */
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { OnlyIfIdle } from "@t3tools/contracts/forkOnlyIfIdle";
+import * as Schema from "effect/Schema";
 import type { ComponentProps } from "react";
 
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
@@ -28,6 +28,7 @@ import {
   type SidebarFilterProjectRows,
   type SidebarFilterSection,
 } from "./SidebarFilterMenu";
+import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { getClientSettings } from "../../hooks/useSettings";
 import { runKeybindingCommand } from "../../shortcuts/commandRunner";
 import { goOn, readUpNext } from "../../upNext/upNextStore";
@@ -50,6 +51,7 @@ export {
   readForkDeleteNotice,
   readForkThreadMenuState,
 } from "../../hooks/useForkTerminalThreadState";
+export { type SettledTogether, useSettleTogether } from "./groupThreadAction";
 export { showThreadMenu } from "./threadSkillMenu";
 export {
   showThreadActionMenu,
@@ -57,12 +59,9 @@ export {
   useSidebarKeyboard,
 } from "../focusLevels/useSidebarKeyboard";
 
-/**
- * Several threads were selected a while ago, so the server looks for work once more. One thread
- * that the user settles by hand settles as always.
- */
-export const settleOptions = (keys: ReadonlySet<string> | undefined): OnlyIfIdle =>
-  keys !== undefined && keys.size > 1 ? { onlyIfIdle: true } : {};
+/** Whether the Waiting shelf is open. */
+export const useWaitingShelf = () =>
+  useLocalStorage("t3code:sidebar:waiting-expanded", false, Schema.Boolean);
 
 type FilterState = Pick<
   ReturnType<typeof useSidebarFilters>,

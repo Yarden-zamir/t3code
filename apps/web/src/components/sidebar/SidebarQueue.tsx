@@ -48,10 +48,12 @@ import type { SidebarSection } from "../Sidebar.logic";
 import { Button } from "../ui/button";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { toastManager } from "../ui/toast";
-import { type BulkThreadAction, useBulkThreadMenu } from "./bulkThreadMenu";
+import { useBulkThreadMenu } from "./bulkThreadMenu";
+import type { BulkThreadAction } from "./groupThreadAction";
 import { sidebarPager } from "./swipePager";
 import { useSidebarOutlines } from "./SidebarThreadGroup";
 import { useQueueGlide } from "./useQueueGlide";
+import { useWhileShown } from "./useWhileShown";
 import type { SidebarTabsState } from "./useSidebarTabs";
 
 /** A page beside the open one has this many rows: enough for the slide. */
@@ -271,11 +273,7 @@ function Page(
   });
 
   const openBulkMenu = useBulkThreadMenu();
-  const latest = useRef(page.folds);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a menu reads the threads again after it loaded more of them, and after its question
-  useLayoutEffect(() => {
-    latest.current = page.folds;
-  });
+  const readFolds = useWhileShown(page.folds);
   const loadAllSettled = async () => {
     const load = await loadAllSettledThreads([...props.more.olderSettledShelf.environments.keys()]);
     // The threads reach this component with its next render.
@@ -294,7 +292,7 @@ function Page(
     const isKey = event.clientX === 0 && event.clientY === 0;
     const picked = await openBulkMenu({
       threads: fold.threads,
-      readThreads: () => latest.current.find((item) => item.id === id)?.threads ?? [],
+      readThreads: () => readFolds()?.find((item) => item.id === id)?.threads ?? [],
       actions: FOLD_ACTIONS[id],
       ...(id === "settled" && { loadAll: loadAllSettled }),
       after: [

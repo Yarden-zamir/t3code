@@ -2220,6 +2220,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const worktreeSetupTracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
   const projectionStore = yield* ProjectionStoreV2;
   const rollover = yield* InstanceRollover.InstanceRollover;
+  const refuseBusy = yield* OnlyIfIdle.makeRefuseBusy(projectionStore);
   const effectOutbox = yield* EffectOutbox.EffectOutboxV2;
   const nextTurnItemOrdinal = (
     projection: Pick<OrchestrationV2ThreadProjection, "thread"> &
@@ -6104,7 +6105,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: `Thread ${command.threadId} is deleted.`,
       });
     }
-    yield* OnlyIfIdle.refuseBusy(projectionStore, command).pipe(mapDispatchError(command));
+    yield* refuseBusy(command).pipe(mapDispatchError(command));
     if (
       command.type === "thread.pull-request.watch" &&
       command.watching &&

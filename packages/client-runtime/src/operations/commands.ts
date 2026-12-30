@@ -53,6 +53,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { setBackgroundUse } from "../connection/backgroundUse.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
+import { dispatchOnlyIfIdle, isGuarded } from "./forkCommands.ts";
 import {
   currentSession,
   EnvironmentRpcUnavailableError,
@@ -380,6 +381,7 @@ export function withCommandDispatch<A, E, R, D>(
 
 const dispatch = Effect.fnUntraced(function* (command: OrchestrationV2Command) {
   const observe = yield* CommandDispatchObserver;
+  if (isGuarded(command)) return yield* dispatchOnlyIfIdle(command, observe);
   if (observe === undefined)
     return yield* request(ORCHESTRATION_V2_WS_METHODS.dispatchCommand, command);
   const session = yield* currentSession();

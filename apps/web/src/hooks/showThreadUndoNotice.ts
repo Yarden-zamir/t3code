@@ -14,13 +14,14 @@ import { announce, cancelAnnouncement } from "../lib/announce";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
-import { addUndoNotice, endBatchesOf, hasRunningBatch } from "./threadUndoBatch";
+import { joinThreadUndoBatch, type ThreadUndoBatch } from "./threadUndoBatch";
 
 type UndoResult =
   | AtomCommandResult<unknown, unknown>
   | { readonly _tag: "Refused"; readonly message: string };
 
 type UndoOptions = {
+  batch?: ThreadUndoBatch;
   action: "Settled" | "Snoozed" | "Unpinned" | "Archived" | "Discarded";
   undo: () => Promise<UndoResult>;
   failureTitle: string;
@@ -29,6 +30,7 @@ type UndoOptions = {
 };
 
 type UndoNotice = {
+  batch: ThreadUndoBatch | undefined;
   action: UndoOptions["action"];
   count: number;
   undo: () => Promise<void>;
@@ -145,7 +147,7 @@ let announcedSummary: string | null = null;
 // separately from the alert that shows it.
 function setNotice(notice: UndoNotice | null) {
   useThreadUndoNotice.setState({ notice });
-  if (!notice) {
+  if (!notice || notice.batch?.isOpen()) {
     announcedSummary = null;
     cancelAnnouncement("thread-undo-notice");
     return;
@@ -169,9 +171,8 @@ let shortcutClaimed = false;
 function scheduleExpiry() {
   clearTimeout(expiry);
   expiry = setTimeout(() => {
-    if (hasRunningBatch(liveUndos)) return scheduleExpiry();
-    const expired = liveUndos;
-    liveUndos = [];
+    const expired = liveUndos.filter(({ batch }) => !batch?.isOpen());
+    liveUndos = liveUndos.filter((entry) => !expired.includes(entry));
     for (const { claim, commit } of expired) {
       claim.finish();
       commit?.();
@@ -193,16 +194,16 @@ function refreshNotice() {
   const group: UndoOptions[] = [];
   for (let index = liveUndos.length - 1; index >= 0; index--) {
     const entry = liveUndos[index]!;
-    if (entry.action !== latest.action) break;
+    if (entry.action !== latest.action || entry.batch !== latest.batch) break;
     group.push(entry);
   }
   setNotice({
     action: latest.action,
-    count: group.length,
+    batch: latest.batch,
+    count: latest.batch?.count() ?? group.length,
     undo: async () => {
       const current = group.filter((entry) => liveUndos.includes(entry) && entry.claim.isCurrent());
       if (current.length === 0) return;
-      endBatchesOf(current);
       // Remove before awaiting to prevent repeated actions restoring a group twice.
       liveUndos = liveUndos.filter((entry) => !group.includes(entry));
       refreshNotice();
@@ -233,7 +234,7 @@ function refreshNotice() {
               return;
             }
             claim.finish();
-            if (result._tag === "Success") undone++;
+            if (result._tag === "Success") undone += entry.batch?.undone() ?? 1;
             else if (!isAtomCommandInterrupted(result)) {
               reportFailure(squashAtomCommandFailure(result));
             }
@@ -289,7 +290,8 @@ export function releaseThreadUndoShortcut() {
 /** Shows one compact confirmation for the currently undoable thread actions. */
 export function showThreadUndoNotice(options: UndoOptions) {
   if (!options.claim.isCurrent()) return;
-  if (!addUndoNotice(liveUndos, options)) return;
+  if (joinThreadUndoBatch(options)) return;
+  if (!liveUndos.includes(options)) liveUndos.push(options);
   shortcutClaimed = true;
   refreshNotice();
   scheduleExpiry();

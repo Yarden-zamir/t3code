@@ -39,6 +39,7 @@ import { queuedRunsInDeliveryOrder } from "../../../orchestration-v2/QueuedRunOr
 import { rejectionText } from "../../../orchestration-v2/runOutput.ts";
 import { ThreadToolkit } from "./tools.ts";
 import * as TerminalExec from "../../../fork/machineMap/terminalThreadExec.ts";
+import * as ForkWrites from "../../../fork/threadToolWrites.ts";
 
 function cutQueuedText(text: string, limit: number) {
   const kept = graphemePrefixByCodePoints(text, limit);
@@ -170,21 +171,6 @@ const required = <A>(value: A | undefined, name: string) =>
 const writesThread = <P extends { readonly threadId?: ThreadId | undefined }, A, E, R>(
   handle: (params: P) => Effect.Effect<A, E, R>,
 ) => McpToolAccess.writesThreads((params: P) => [params.threadId], handle);
-// Fork (MM-1923): a metadata write runs no code, so a terminal thread takes it without exec.
-const writesThreadMetadata = <P extends { readonly threadId?: ThreadId | undefined }, A, E, R>(
-  handle: (params: P) => Effect.Effect<A, E, R>,
-) => McpToolAccess.writesThreads((params: P) => [params.threadId], handle, { metadataOnly: true });
-const writesThreadQueue = <
-  P extends { readonly threadId?: ThreadId | undefined; readonly action: string },
-  A,
-  E,
-  R,
->(
-  handle: (params: P) => Effect.Effect<A, E, R>,
-) =>
-  McpToolAccess.writesThreads((params: P) => [params.threadId], handle, {
-    metadataOnly: (input) => input.action === "cancel" || input.action === "reorder",
-  });
 
 // The tool is hidden while the setting is off. A call that still arrives is refused here too.
 const threadGroupsOn = McpInvocationContext.McpInvocationContext.pipe(
@@ -471,7 +457,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
         );
       }),
     ),
-    writesThreadQueue((input) =>
+    ForkWrites.writesThreadQueue((input) =>
       Effect.gen(function* () {
         const runId = yield* required(input.queuedRunId, "queuedRunId");
         switch (input.action) {
@@ -544,12 +530,13 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
       }),
     ),
   ),
-  t3_thread_organize: writesThreadMetadata((input) =>
+  t3_thread_organize: ForkWrites.writesThreadMetadata((input) =>
     Effect.gen(function* () {
       const { threads, projection, caller } = yield* readThread(input.threadId);
       const common = { commandId: yield* newCommandId(), threadId: projection.thread.id };
       const byOwnAgent = caller?.id === projection.thread.id;
       if (byOwnAgent && (input.action === "settle" || input.action === "archive")) {
+        if (input.onlyIfIdle) return yield* ForkWrites.ownThreadNotIdle;
         return yield* threads
           .closeThread({ ...common, action: input.action, byOwnAgent })
           .pipe(Effect.mapError(dispatchFailure));

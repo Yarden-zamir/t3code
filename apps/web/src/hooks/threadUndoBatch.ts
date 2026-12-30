@@ -1,60 +1,45 @@
 /**
- * Fork: one Undo for an action on many threads. Such an action runs for a while, because a machine
- * can answer late. Undo then takes back what is done, stops what was not sent, and takes back the
- * rest when its answer comes. It waits for no machine.
+ * Fork: one Undo for an action on many threads. It has a notice of its own from the start, apart
+ * from the ones of single actions. Undo stops what was not sent, takes back what is done, and takes
+ * back the rest when its answer comes.
  */
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
-  type AtomCommandResult,
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
+import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { getMessages, msg } from "gt-react";
 
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
+import type { showThreadUndoNotice } from "./showThreadUndoNotice";
 
-interface Entry {
-  readonly claim: ReturnType<typeof ThreadUndo.begin>;
-  readonly undo: () => Promise<
-    AtomCommandResult<unknown, unknown> | { readonly _tag: "Refused"; readonly message: string }
-  >;
-  readonly failureTitle: string;
+type UndoOptions = Parameters<typeof showThreadUndoNotice>[0];
+
+const ACTIONS = { archive: "Archived", settle: "Settled", snooze: "Snoozed" } as const;
+
+export interface ThreadUndoBatch {
+  readonly total: number;
+  /** False once every machine answered or ran out of time. */
+  readonly isOpen: () => boolean;
+  /** The threads that Undo takes back now. */
+  readonly count: () => number;
+  /** How many the last Undo took back. */
+  readonly undone: () => number;
 }
 
-interface Batch {
-  isUndone: boolean;
-  readonly onUndo: () => void;
-  /** The threads that wait for an answer, by the key of their claim. */
-  readonly sent: Set<string>;
-}
+/** What the notice says while the action still runs, or null. */
+export const undoProgress = ({ batch }: { readonly batch: ThreadUndoBatch | undefined }) =>
+  batch?.isOpen() === true ? msg`${{ done: batch.count() }} of ${{ total: batch.total }},` : null;
 
-const running = new Set<Batch>();
-const batches = new WeakMap<Entry["claim"], Batch>();
+/** The threads of each action that wait for an answer, by the key of their claim. */
+const waiting = new Map<string, (done: UndoOptions) => void>();
 
-/** Starts the Undo of an action. `kind` is the one that the action gives to `ThreadUndo.begin`. */
-export function startThreadUndoBatch(kind: "archive" | "settle" | "snooze", onUndo: () => void) {
-  const batch: Batch = { isUndone: false, onUndo, sent: new Set() };
-  running.add(batch);
-  return {
-    isUndone: () => batch.isUndone,
-    /** Sends the action for one thread. Its Undo notice belongs to this batch. */
-    send: async <A>(threadKey: string, act: () => Promise<A>): Promise<A> => {
-      const key = JSON.stringify([kind, threadKey]);
-      batch.sent.add(key);
-      try {
-        return await act();
-      } finally {
-        batch.sent.delete(key);
-      }
-    },
-    finish: () => void running.delete(batch),
-  };
-}
-
-async function takeBack({ claim, undo, failureTitle }: Entry) {
+/** Returns whether the action took back one thread. */
+async function takeBack({ claim, undo, failureTitle }: UndoOptions): Promise<boolean> {
   const m = await getMessages();
-  const failed = (error: unknown) =>
+  const failed = (error: unknown) => {
     toastManager.add(
       stackedThreadToast({
         type: "error",
@@ -62,48 +47,79 @@ async function takeBack({ claim, undo, failureTitle }: Entry) {
         description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
       }),
     );
+    return false;
+  };
   try {
     const result = await undo();
-    if (result._tag === "Refused") failed(new Error(result.message));
-    else if (result._tag === "Failure" && !isAtomCommandInterrupted(result))
-      failed(squashAtomCommandFailure(result));
+    if (result._tag === "Success") return true;
+    if (result._tag === "Refused") return failed(new Error(result.message));
+    return isAtomCommandInterrupted(result) ? false : failed(squashAtomCommandFailure(result));
   } catch (error) {
-    failed(error);
+    return failed(error);
   } finally {
     claim.finish();
   }
 }
 
-/**
- * Puts a new notice into `list`, the oldest first. One of a batch goes to the others of its batch,
- * so that a single action in between does not split them. One whose batch was undone is taken back
- * at once. Returns whether the list has it.
- */
-export function addUndoNotice<E extends Entry>(list: E[], entry: E): boolean {
-  const batch = [...running].find(({ sent }) => sent.has(entry.claim.key));
-  if (batch === undefined) return list.push(entry) > 0;
-  if (batch.isUndone) {
-    void takeBack(entry);
-    return false;
-  }
-  batches.set(entry.claim, batch);
-  const last = list.findLastIndex(({ claim }) => batches.get(claim) === batch);
-  list.splice(last === -1 ? list.length : last + 1, 0, entry);
-  return true;
+/** `show` is `showThreadUndoNotice`, which reads this file. */
+export function startThreadUndoBatch(
+  kind: keyof typeof ACTIONS,
+  total: number,
+  show: (notice: UndoOptions) => void,
+) {
+  let done: UndoOptions[] = [];
+  let isOpen = true;
+  let isUndone = false;
+  let undone = 0;
+  const count = () => done.filter(({ claim }) => claim.isCurrent()).length;
+  const notice: UndoOptions = {
+    action: ACTIONS[kind],
+    batch: { total, isOpen: () => isOpen, count, undone: () => undone },
+    // It lives as long as there is something to take back, so a late answer shows it again.
+    claim: {
+      key: "",
+      isCurrent: () => !isUndone && (isOpen || count() > 0),
+      finish: () => {},
+    },
+    failureTitle: "",
+    undo: async () => {
+      isUndone = true;
+      const results = await Promise.all(
+        done.filter(({ claim }) => claim.isCurrent()).map(takeBack),
+      );
+      undone = results.filter(Boolean).length;
+      return AsyncResult.success(undefined);
+    },
+  };
+  show(notice);
+  return {
+    isUndone: () => isUndone,
+    /** Sends the action for one thread. What it did belongs to this Undo, however late. */
+    send: async <A>(threadKey: string, act: () => Promise<A>): Promise<A> => {
+      const key = ThreadUndo.keyOf(kind, threadKey);
+      waiting.set(key, (one) => {
+        if (isUndone) return void takeBack(one);
+        done.push(one);
+        show(notice);
+      });
+      try {
+        return await act();
+      } finally {
+        waiting.delete(key);
+      }
+    },
+    /** All that could be asked was asked. Undo stays for as long as after a single action. */
+    close: () => {
+      isOpen = false;
+      if (count() > 0) show(notice);
+      else ThreadUndo.changed();
+    },
+  };
 }
 
-/** A notice stays while its action still runs. */
-export const hasRunningBatch = (entries: ReadonlyArray<Entry>) =>
-  entries.some(({ claim }) => {
-    const batch = batches.get(claim);
-    return batch !== undefined && running.has(batch);
-  });
-
-/** Undo of `entries` ends the actions that they belong to. */
-export function endBatchesOf(entries: ReadonlyArray<Entry>) {
-  for (const batch of new Set(entries.map(({ claim }) => batches.get(claim)))) {
-    if (batch === undefined || batch.isUndone) continue;
-    batch.isUndone = true;
-    batch.onUndo();
-  }
+/** Gives a finished action to the group that it belongs to. Returns false for a single action. */
+export function joinThreadUndoBatch(done: UndoOptions): boolean {
+  const join = waiting.get(done.claim.key);
+  join?.(done);
+  return join !== undefined;
 }

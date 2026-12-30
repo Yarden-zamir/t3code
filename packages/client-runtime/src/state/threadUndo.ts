@@ -21,6 +21,11 @@ export function subscribe(listener: () => void) {
   };
 }
 
+/** Fork: the name of a claim. */
+export const keyOf = (kind: string, threadKey: string) => JSON.stringify([kind, threadKey]);
+/** Fork: tells the notices to look at their claims again. */
+export const changed = () => notify();
+
 function notify() {
   for (const listener of listeners) listener();
 }

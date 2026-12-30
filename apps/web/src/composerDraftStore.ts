@@ -135,7 +135,7 @@ import { UnifiedSettings } from "@t3tools/contracts/settings";
 
 const isElementContextDetails = Schema.is(ElementContextDetails);
 import { ReviewCommentContextSchema, type ReviewCommentContext } from "./reviewCommentContext";
-import { withoutEditedElsewhere } from "./lib/composerDraftWindows";
+import { joinUnsavedContent } from "~/unsavedContent";
 const isRuntimeMode = Schema.is(RuntimeMode);
 const isProviderDriverKind = Schema.is(ProviderDriverKind);
 const isReviewCommentContext = Schema.is(ReviewCommentContextSchema);
@@ -211,7 +211,7 @@ function mergeComposerDraftStates(
   return {
     draftsByThreadKey: mergeTabRecord(
       stored.draftsByThreadKey,
-      withoutEditedElsewhere(stored, local, baseline),
+      local.draftsByThreadKey,
       baseline.draftsByThreadKey,
       // An edit that leaves this tab's images alone keeps the ones another tab added, replaced or
       // removed. A message typed after a send has no images of its own and must not gain any.
@@ -4981,6 +4981,9 @@ export const hasLosableAttachment = (
       draft.nonPersistedImageIds.includes(id) ||
       !draft.persistedAttachments.some((stored) => stored.id === id),
   ) || draft.files.some((file) => file.file !== null && file.uploadedAttachmentId === undefined);
+joinUnsavedContent("an attachment that is not stored", () =>
+  Object.values(composerDraftStore.getState().draftsByThreadKey).some(hasLosableAttachment),
+);
 
 export function subscribeComposerDraftModelReconciliation(input: {
   readonly registry: AtomRegistry.AtomRegistry;

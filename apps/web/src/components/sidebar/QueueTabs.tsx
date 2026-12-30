@@ -19,6 +19,7 @@ import { UpNextRulesEditor } from "../../upNext/UpNextRulesEditor";
 import { useUpNextStore } from "../../upNext/upNextStore";
 import { Popover, PopoverPopup } from "../ui/popover";
 import { useBulkThreadMenu } from "./bulkThreadMenu";
+import { useWhileShown } from "./useWhileShown";
 import { type EditedSidebarTab, SidebarTabEditorPopover } from "./SidebarTabBar";
 import { sidebarPager } from "./swipePager";
 import {
@@ -120,11 +121,7 @@ function TabNames({ state }: { readonly state: SidebarTabsState }) {
   const bar = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const openBulkMenu = useBulkThreadMenu();
-  const latest = useRef(state);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a menu reads the threads of the tab again after its question
-  useLayoutEffect(() => {
-    latest.current = state;
-  });
+  const readTabs = useWhileShown(state);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const saved = state.settings.tabs;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- gives the names in the DOM to the pager, which slides them outside React
@@ -173,14 +170,14 @@ function TabNames({ state }: { readonly state: SidebarTabsState }) {
     const after = canMove
       ? [{ id: "delete", label: gt`Delete tab`, destructive: true, disabled }]
       : [];
-    const threadsOf = (tabs: SidebarTabsState) =>
-      tab === null ? [] : tabs.threadsOf(tab.id).filter(isAwake);
+    const threadsOf = (tabs: SidebarTabsState | null) =>
+      tab === null || tabs === null ? [] : tabs.threadsOf(tab.id).filter(isAwake);
     const picked = await openBulkMenu({
       before,
       after,
       // Asleep and settled threads have menus of their own, on their groups.
-      threads: threadsOf(latest.current),
-      readThreads: () => threadsOf(latest.current),
+      threads: threadsOf(readTabs()),
+      readThreads: () => threadsOf(readTabs()),
       actions: ["read", "unread", "snooze", "settle"],
       position,
       source: "mouse",

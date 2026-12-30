@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import type { SidebarThreadSummary } from "../../types";
-import { type BulkThreadAction, canTake } from "./bulkThreadMenu";
+import { type BulkThreadAction, canTake } from "./groupThreadAction";
 
 const NOW = "2026-12-28T20:00:00.000Z";
 const thread = (more: object = {}) =>
@@ -57,6 +57,11 @@ it.each<[string, SidebarThreadSummary, BulkThreadAction[]]>([
       source: { pendingRuntimeRequest: null, handoffBlocked: true },
     }),
     ["snooze"],
+  ],
+  [
+    "one that goes on by itself after a usage limit",
+    thread({ limitRecovery: { runId: "run", resetAt: NOW, autoResume: true } }),
+    ["unread", "snooze"],
   ],
   ["a settled one", thread({ settledOverride: "settled" }), ["unread", "snooze", "archive"]],
 ])("changes %s", (_, target, expected) => {

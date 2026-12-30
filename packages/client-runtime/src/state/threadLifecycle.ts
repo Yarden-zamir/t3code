@@ -186,11 +186,13 @@ export function createOptimisticThreadLifecycle<R, E>(
     CE,
   >(
     command: AtomCommand<Target<Input>, A, CE>,
-    toAction: (input: Input) => PendingThreadTriage["action"],
+    /** Fork: null for a change that is only sent now, and never kept for later. */
+    toAction: (input: Input) => PendingThreadTriage["action"] | null,
   ) =>
-    through(command, (queue, target, sent) =>
-      queue.queueWhenOffline(threadOf(target), toAction(target.input), sent),
-    );
+    through(command, (queue, target, sent) => {
+      const action = toAction(target.input);
+      return action === null ? sent : queue.queueWhenOffline(threadOf(target), action, sent);
+    });
 
   const cancelQueued = <
     Input extends { readonly threadId: ThreadId },

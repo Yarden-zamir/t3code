@@ -428,7 +428,6 @@ const REVEAL_ROW_CLASS_NAME =
 const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
 const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
-const WAITING_SHELF_EXPANDED_KEY = "t3code:sidebar:waiting-expanded";
 
 const inboxReturns = createInboxReturnTracker();
 const sortSettled = createMemoizedSettledThreadSorter<EnvironmentThreadShell>();
@@ -621,11 +620,7 @@ function useSidebarThreads(input: {
     false,
     Schema.Boolean,
   );
-  const [waitingShelfExpanded, setWaitingShelfExpanded] = useLocalStorage(
-    WAITING_SHELF_EXPANDED_KEY,
-    false,
-    Schema.Boolean,
-  );
+  const [waitingShelfExpanded, setWaitingShelfExpanded] = ForkSidebar.useWaitingShelf();
   // Shared with the old per-project sidebar, so folders keep their open state.
   const projectExpandedById = useUiStateStore((store) => store.projectExpandedById);
   const setProjectExpanded = useUiStateStore((store) => store.setProjectExpanded);
@@ -2097,9 +2092,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     };
   };
 
+  const settleTogether = ForkSidebar.useSettleTogether(settleThread);
   const attemptSettle = (
     threadRef: ScopedThreadRef,
-    opts: { coSettlingKeys?: ReadonlySet<string> } = {},
+    opts: { coSettlingKeys?: ReadonlySet<string>; settled?: ForkSidebar.SettledTogether } = {},
   ) => {
     void (async () => {
       const threadKey = scopedThreadKey(threadRef);
@@ -2107,7 +2103,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       settlingThreadKeysRef.current.add(threadKey);
       const navigateAfterSettle = planForwardNavigation(threadKey, opts.coSettlingKeys);
       if (navigateAfterSettle) departRouteThread(threadKey);
-      const result = await settleThread(threadRef, ForkSidebar.settleOptions(opts.coSettlingKeys));
+      const result = await (opts.settled?.(threadKey) ?? settleThread(threadRef));
       settlingThreadKeysRef.current.delete(threadKey);
       if (result._tag === "Failure") {
         stayOnRouteThread(threadKey);
@@ -2150,10 +2146,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   useEffect(() => registerAdvanceToNextThread(planNextThreadStable), [planNextThreadStable]);
   const settleThreads = (threadKeys: readonly string[]) => {
     const coSettlingKeys = new Set(threadKeys);
+    const settled = settleTogether(threadKeys.map((key) => threadByKeyRef.current.get(key)));
     for (const threadKey of threadKeys) {
       const thread = threadByKeyRef.current.get(threadKey);
       if (!thread || thread.settledOverride === "settled") continue;
-      attemptSettle(scopeThreadRef(thread.environmentId, thread.id), { coSettlingKeys });
+      attemptSettle(scopeThreadRef(thread.environmentId, thread.id), { coSettlingKeys, settled });
     }
   };
   const attemptUnsettle = (threadRef: ScopedThreadRef) => {
@@ -3856,7 +3853,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     (threadRef: ScopedThreadRef, position: { x: number; y: number }, source: ContextMenuSource) =>
       handleThreadContextMenu(threadRef, position, source, undefined, true),
   );
-
   const openNextUnreadThread = useStableCallback(() => {
     if (ForkSidebar.openUpNextThread()) return;
     const target = ForkSidebar.nextUnreadThread(orderedThreadKeys, routeRowThreadKey, threadByKey);
