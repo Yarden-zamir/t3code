@@ -38,6 +38,7 @@ import { serverEnvironment } from "./server";
 import { environmentShell } from "./shell";
 import { terminalEnvironment } from "./terminal";
 import { environmentPresentations } from "./presentation";
+import { tellIfLeft } from "../upNext/goOnWhenSent";
 
 export const threadFamilies = createThreadFamilyAtoms(
   connectionAtomRuntime,
@@ -63,7 +64,7 @@ export const environmentThreadDetails = createEnvironmentThreadDetailAtoms(
 export const startComposerTurn: typeof threadEnvironment.startTurn = {
   label: threadEnvironment.startTurn.label,
   run: (registry, target) => {
-    const dispatch = threadEnvironment.startTurn.run(registry, target);
+    const dispatch = tellIfLeft(target, threadEnvironment.startTurn.run(registry, target));
     const { environmentId, input } = target;
     if (input.bootstrap) return dispatch;
     const runEnded = AtomRegistry.toStream(

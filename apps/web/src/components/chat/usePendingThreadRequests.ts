@@ -1,8 +1,6 @@
-import { goOnWhenSent } from "../../upNext/goOnWhenSent";
-import { goOnAfterSend } from "../../upNext/upNextStore";
+import { answerOnward } from "../../upNext/goOnWhenSent";
 import type { ComposerSubmissionIntent } from "../../composer-logic";
 import { useMessages, msg } from "gt-react";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
@@ -418,14 +416,8 @@ export function usePendingThreadRequests(input: {
     const pendingInput = pendingUserInputs.find((input) => input.requestId === requestId);
     if (!pendingInput || pendingInput.responseCapability === "not_resumable") return;
     const responseKey = JSON.stringify([environmentId, activeThreadId, requestId]);
-    const threadRef = { environmentId, threadId: activeThreadId };
-    const goOnToNextThread =
-      intent === "next" || intent === "nextUnread"
-        ? goOnAfterSend(scopedThreadKey(threadRef), requestId)
-        : null;
-    const goOnNow = goOnWhenSent(scopedThreadKey(threadRef), () => true, goOnToNextThread);
-    // A picked option can send the answer by itself, before the user presses the key to go on.
-    if (userInputResponsesInFlight.current.has(responseKey)) return goOnNow();
+    const onward = answerOnward({ environmentId, threadId: activeThreadId }, requestId, intent);
+    if (userInputResponsesInFlight.current.has(responseKey)) return;
     userInputResponsesInFlight.current.add(responseKey);
     const answerDraftKey = userInputDraftKey(environmentId, activeThreadId, requestId);
     const answerDraftBeforePreparation = usePendingUserInputAnswers.getState()[answerDraftKey];
@@ -508,12 +500,12 @@ export function usePendingThreadRequests(input: {
         return;
       }
       if (questionDrafts.some(({ target }) => notifyIfDraftWorkPending(target, m))) return;
-      goOnNow();
       const result = await respondToThreadUserInput({
         environmentId,
         input: {
           threadId: activeThreadId,
           requestId,
+          onSent: onward.sent,
           answers: providerAnswers,
           ...questionAnswerModel(pendingInput, serverProjection?.thread.modelSelection, pick),
           ...(attachmentsByQuestionId.size > 0
@@ -523,6 +515,7 @@ export function usePendingThreadRequests(input: {
       });
       if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
+        onward.failed(error);
         setThreadError(
           activeThreadId,
           thrownErrorMessage(error, m) ?? m(msg("Failed to submit user input.")),
@@ -531,6 +524,7 @@ export function usePendingThreadRequests(input: {
       return result;
     };
     return prepareAndRespond().finally(() => {
+      onward.end();
       userInputResponsesInFlight.current.delete(responseKey);
       setRespondingUserInputRequestIds((existing) => existing.filter((id) => id !== requestId));
     });

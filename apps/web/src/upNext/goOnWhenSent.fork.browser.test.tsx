@@ -1,0 +1,185 @@
+import { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Schema from "effect/Schema";
+
+import { ToastProvider } from "../components/ui/toast";
+import { render } from "../../test/render";
+import { answerOnward, firstMessageIntent, leave, tellIfLeft } from "./goOnWhenSent";
+import { publishUpNext, type UpNextSnapshot, useUpNextStore, worksInThread } from "./upNextStore";
+
+class Refused extends Schema.TaggedError<Refused>()("Refused", { message: Schema.String }) {}
+
+const environmentId = EnvironmentId.make("env");
+const ref = (id: string) => ({ environmentId, threadId: ThreadId.make(id) });
+
+/** The open thread, and one more that waits. Opening a thread shows it, as the route does. */
+function list(routeKey: string, { waits = ["env:next"], tabs = "first" as const } = {}) {
+  const opened: string[] = [];
+  const show = (key: string) =>
+    publishUpNext({
+      entries: waits.filter((entry) => entry !== key).map((entry) => ({ key: entry })),
+      waiting: waits,
+      tabs,
+      routeKey: key,
+      route: null,
+      open: null,
+      isKnown: true,
+      threads: new Map(
+        ["env:open", ...waits].map((id) => [
+          id,
+          { ...ref(id.slice(4)), id: id.slice(4), title: id },
+        ]),
+      ),
+      isListed: () => true,
+      isInOpenTab: () => true,
+      canQueue: () => false,
+      pinned: new Set(),
+      groupOf: () => "",
+      rules: "",
+      navigate: ({ threadId }: { threadId: string }) => {
+        opened.push(threadId);
+        show(`env:${threadId}`);
+      },
+    } as unknown as UpNextSnapshot);
+  show(routeKey);
+  return {
+    opened,
+    [Symbol.dispose]: () => useUpNextStore.setState({ snapshot: null, passingDraft: null }),
+  };
+}
+
+const plan = () =>
+  leave(
+    "next",
+    () => true,
+    null,
+    () => {},
+  );
+
+it.effect("goes on as the message leaves, once, while the server has not answered", () =>
+  Effect.gen(function* () {
+    using queue = list("env:open");
+    const answer = yield* Deferred.make<void>();
+    const onSent = plan();
+    const send = yield* Effect.sync(onSent).pipe(
+      Effect.andThen(Deferred.await(answer)),
+      Effect.forkChild({ startImmediately: true }),
+    );
+    expect(queue.opened).toEqual(["next"]);
+    onSent();
+    yield* Deferred.succeed(answer, undefined);
+    yield* Fiber.join(send);
+    expect(queue.opened).toEqual(["next"]);
+  }),
+);
+
+it("stays when the message did not leave, or its thread is not in view", () => {
+  using queue = list("env:open");
+  plan();
+  leave(
+    "next",
+    () => false,
+    null,
+    () => {},
+  )();
+  leave(
+    "foreground",
+    () => true,
+    null,
+    () => {},
+  )();
+  expect(queue.opened).toEqual([]);
+});
+
+it("starts a new thread in view when no other one waits", () => {
+  {
+    using _queue = list("draft");
+    expect(firstMessageIntent()).toBe("next");
+  }
+  using _queue = list("draft", { waits: [] });
+  expect(firstMessageIntent()).toBe("foreground");
+});
+
+it.effect("tells about a failed send only when the user left its thread for it", () =>
+  Effect.gen(function* () {
+    const screen = yield* Effect.promise(() => render(<ToastProvider>chat</ToastProvider>));
+    using _queue = list("env:open");
+    const fail = (onSent?: () => void) =>
+      tellIfLeft(
+        { environmentId, input: { ...ref("open"), ...(onSent && { onSent }) } },
+        Effect.fail(new Refused({ message: "The machine said no." })),
+      ).pipe(Effect.exit);
+    // Another command of the thread fails, and a message that stayed.
+    yield* fail();
+    yield* fail(
+      leave(
+        "foreground",
+        () => true,
+        null,
+        () => {},
+      ),
+    );
+    const onSent = leave(
+      "next",
+      () => true,
+      () => {},
+      () => {},
+    );
+    onSent();
+    useUpNextStore.setState(({ snapshot }) => ({
+      snapshot: { ...snapshot!, routeKey: "env:next" },
+    }));
+    yield* fail(onSent);
+    yield* Effect.promise(() =>
+      expect.element(screen.getByText("env:open: The machine said no.")).toBeVisible(),
+    );
+    expect(screen.getByText("Message not sent").all()).toHaveLength(1);
+    yield* Effect.promise(() => screen.unmount());
+  }),
+);
+
+it("goes on with an answer that a picked option already sent", () => {
+  using queue = list("env:open");
+  const answer = (intent?: "next") =>
+    answerOnward(ref("open"), RuntimeRequestId.make("request"), intent);
+  const picked = answer();
+  // The key comes while the files of the answer still load, so it waits for them.
+  answer("next");
+  expect(queue.opened).toEqual([]);
+  picked.sent();
+  expect(queue.opened).toEqual(["next"]);
+  picked.end();
+});
+
+it("counts work in the thread, not in a menu, a side chat or a shortcut that opens something", () => {
+  const root = document.createElement("div");
+  using _queue = list("env:draft");
+  using _cleanup = { [Symbol.dispose]: () => root.remove() };
+  root.innerHTML = `
+    <div data-chat-column><button id="menu" data-chat-header></button><p id="reply"></p>
+      <div id="composer" data-testid="composer-editor"></div>
+      <div data-up-next-line><button id="line"></button></div></div>
+    <div data-side-chat-pane><div data-chat-column><p id="side"></p></div></div>
+    <input id="palette" />`;
+  document.body.append(root);
+  const counts = (id: string, event: KeyboardEvent | PointerEvent) => {
+    let counted = false;
+    const listen = (seen: Event) => (counted = worksInThread(seen as KeyboardEvent));
+    window.addEventListener(event.type, listen, { once: true, capture: true });
+    root.querySelector(`#${id}`)!.dispatchEvent(event);
+    return counted;
+  };
+  const key = (name: string, more: KeyboardEventInit = {}) =>
+    new KeyboardEvent("keydown", { key: name, bubbles: true, ...more });
+  const click = () => new PointerEvent("pointerdown", { bubbles: true });
+  expect(counts("composer", key("a"))).toBe(true);
+  expect(counts("composer", key("v", { metaKey: true }))).toBe(true);
+  expect(counts("reply", click())).toBe(true);
+  expect(counts("composer", key("k", { metaKey: true }))).toBe(false);
+  expect(counts("composer", key("Escape"))).toBe(false);
+  for (const id of ["palette", "side"]) expect(counts(id, key("a"))).toBe(false);
+  for (const id of ["menu", "line", "side"]) expect(counts(id, click())).toBe(false);
+});

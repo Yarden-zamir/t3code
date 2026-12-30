@@ -27,6 +27,7 @@ import {
 import {
   type ComposerSubmissionIntent,
   composerSubmissionIntentForCommand,
+  composerSubmissionIntentForKey,
 } from "../../composer-logic";
 import {
   composerDraftHasUserContent,
@@ -53,13 +54,13 @@ import {
 } from "../../state/threads";
 import { toastManager } from "../ui/toast";
 import type { ChatComposerProps } from "./ChatComposer";
-import { goOnAfterFirstMessage } from "../../upNext/goOnWhenSent";
+import { firstMessageIntent } from "../../upNext/goOnWhenSent";
 import { pendingDraftWork } from "./pendingDraftWork";
 import { hasPendingKeys } from "./pendingKeys";
 import { countPreparingComposerImages } from "./preparingComposerImages";
 import { heldComposerRequests } from "./useComposerTypingGuard";
 
-export { goOnWhenSent as leave } from "../../upNext/goOnWhenSent";
+export { leave as go } from "../../upNext/goOnWhenSent";
 
 export function openNextUnreadThread(m: MessageResolver, threadKey: string): void {
   const goOnFromThread = goOnAfterSend(threadKey);
@@ -259,6 +260,20 @@ export function takesNextKey(target: EventTarget | null, hasModifier: boolean): 
   return target.querySelector("[data-slot=composer-shell]") !== null;
 }
 
+/** What the key that is handled right now means for a send of the composer. */
+let nextPress: "answer" | "firstMessage" | null = null;
+function meansNext(isFirstMessage: boolean): void {
+  nextPress = isFirstMessage ? "firstMessage" : "answer";
+  setTimeout(() => (nextPress = null), 0);
+}
+
+/** The intent of a key in the composer, with the meaning that Up next gives it. */
+export function intentForKey(input: Parameters<typeof composerSubmissionIntentForKey>[0]) {
+  const intent = composerSubmissionIntentForKey(input);
+  if (intent === null || nextPress === null) return intent;
+  return nextPress === "answer" ? "next" : firstMessageIntent();
+}
+
 /**
  * Fork: the next key of Up next, before the composer sees it. It goes on when there is nothing to
  * send: an empty composer, also of a new thread, and a question that has no answer yet. With text,
@@ -266,8 +281,8 @@ export function takesNextKey(target: EventTarget | null, hasModifier: boolean): 
  */
 export function takeNextKey(event: KeyboardEvent): void {
   const { route, routeKey } = readUpNext() ?? {};
-  if (!route || !routeKey || event.defaultPrevented || event.isComposing || !isNextKey(event))
-    return;
+  if (!route || !routeKey || event.defaultPrevented || !isNextKey(event)) return;
+  if (event.isComposing || event.keyCode === 229) return;
   if (!takesNextKey(event.target, event.metaKey || event.ctrlKey)) return;
   if (hasActiveVoiceInputMatching(() => true)) return;
   const threadRef = typeof route === "string" ? null : route;
@@ -283,17 +298,19 @@ export function takeNextKey(event: KeyboardEvent): void {
       ? 0
       : appAtomRegistry.get(environmentThreadDetails.queuedCountAtom(threadRef));
   const isPassing = question === null && useUpNextStore.getState().passingDraft === routeKey;
-  const sends = !isPassing && hasSomethingToSend({ question, draft, queuedCount });
-  // A question owns the key also where the focus is on its header, and while the agent runs. So
-  // does the first message of a new thread, whose own binding starts it in the background.
-  const sendsFromHere = sends && (question !== null || threadRef === null);
-  if (sends && !sendsFromHere) return;
-  event.preventDefault();
-  event.stopImmediatePropagation();
-  if (sendsFromHere) {
+  if (!isPassing && hasSomethingToSend({ question, draft, queuedCount })) {
+    // An answer while the agent runs and the first message of a new thread have another binding for
+    // this key. The composer still decides first: its menus and an input method take Enter too.
+    if (question !== null || threadRef === null) meansNext(threadRef === null);
+    // A question without a text field has the focus on its header, where no composer listens.
+    if (question === null || !(event.target as HTMLElement).matches(QUESTION_HEADER)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
     if (!event.repeat) runKeybindingCommand("composer.sendAndNextThread");
     return;
   }
+  event.preventDefault();
+  event.stopImmediatePropagation();
   // A reopened queued message is an edit that is not in the composer yet.
   if (isPassing || question !== null || threadRef === null || threadIsKnownEmpty(threadRef, true)) {
     goOn({ kind: "press" });
@@ -406,18 +423,13 @@ export function submitComposerCommand(input: {
     return true;
   }
   const isDraftThread = input.composer.routeKind === "draft";
-  // With Up next, a new thread starts like any send, and the user goes on when it leaves.
   const goesOnFromDraft =
     isDraftThread && input.command === "composer.sendAndNextThread" && readUpNext() !== null;
   const intent = goesOnFromDraft
-    ? "foreground"
+    ? firstMessageIntent()
     : composerSubmissionIntentForCommand(input.command, { isDraftThread, isRunning: running });
   if (intent === null) return false;
-  const submit = goesOnFromDraft
-    ? (...args: Parameters<typeof input.submit>) =>
-        goOnAfterFirstMessage(() => input.submit(...args))
-    : input.submit;
-  submit(
+  input.submit(
     undefined,
     resolveComposerDispatchMode({
       running,

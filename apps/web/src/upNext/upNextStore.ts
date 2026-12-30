@@ -32,6 +32,7 @@ import {
 } from "../composerDraftStore";
 import { getClientSettings } from "../hooks/useSettings";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { isInSideChatPane } from "../lib/sideChatPane";
 import { runKeybindingCommand } from "../shortcuts/commandRunner";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { environmentThreadDetails } from "../state/threads";
@@ -222,9 +223,6 @@ const MODIFIER_KEYS = new Set(["Meta", "Control", "Shift", "Alt"]);
 /** They only move the focus, for example to a notification. */
 const FOCUS_KEYS = new Set(["Tab", "F6"]);
 const beforeInput = new Set<() => void>();
-/** Counts the clicks and presses of Enter, each of which can start another send. */
-let submits = 0;
-export const countUpNextSubmits = () => submits;
 /** Runs `run` before a key or a click counts: a swipe shows a tab a moment before it is open. */
 export function beforeUpNextInput(run: () => void): () => void {
   beforeInput.add(run);
@@ -238,6 +236,7 @@ const EDIT_KEYS = new Set(["v", "x", "y", "z"]);
 export function worksInThread(event: KeyboardEvent | PointerEvent): boolean {
   const { target } = event;
   if (!(target instanceof Element) || !target.closest("[data-chat-column]")) return false;
+  if (isInSideChatPane(target)) return false;
   if (target.closest("[data-up-next-line], [data-chat-header]")) return false;
   if (!(event instanceof KeyboardEvent)) return true;
   if (MODIFIER_KEYS.has(event.key) || FOCUS_KEYS.has(event.key) || event.key === "Escape")
@@ -251,7 +250,6 @@ export function observeUpNextInput(event: KeyboardEvent | PointerEvent): void {
   keyRepeats = event instanceof KeyboardEvent && event.type === "keydown" && event.repeat;
   if (event.type === "keyup") return;
   for (const run of beforeInput) run();
-  if (!(event instanceof KeyboardEvent) || event.key === "Enter") submits += 1;
   // Until the user works in the thread, the next key must not send its draft.
   if (getState().passingDraft !== null && worksInThread(event)) setState({ passingDraft: null });
   const types = event instanceof KeyboardEvent && event.key.length === 1;
@@ -275,9 +273,21 @@ export function goOnAfterSend(
   // A new thread shows as its draft until the send opens it. No side chat is beside it yet.
   const isDraft = typeof snapshot.route === "string";
   const from = isDraft ? snapshot.routeKey : threadKey;
+  let isUsed = false;
   return () => {
-    if (sentIn === visit) goOn({ kind: "sent", answers, from });
+    // Once: the user may have begun something else in the thread before the server answers.
+    if (isUsed || sentIn !== visit) return;
+    isUsed = true;
+    goOn({ kind: "sent", answers, from });
   };
+}
+
+/** Whether a message that leaves the open thread now takes the user to another one. */
+export function wouldGoOnAfterSend(): boolean {
+  const { snapshot } = getState();
+  if (snapshot === null) return false;
+  const reason = { kind: "sent", answers: null, from: snapshot.routeKey } as const;
+  return upNextMove(reason, snapshot).kind === "thread";
 }
 
 export function isNextKey(event: KeyboardEvent): boolean {

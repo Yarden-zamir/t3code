@@ -19,6 +19,7 @@ import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { msg } from "gt-i18n";
 
 import { translatableMessage } from "../errors/translatable.ts";
+import { withSent } from "../fork/withSent.ts";
 import { EnvironmentRpcUnavailableError, isLostTransportCause } from "../rpc/client.ts";
 import { createOptimisticThreadLifecycle } from "./threadLifecycle.ts";
 import { type EnvironmentShellState, shellCommandHistoryInvalidated } from "./environmentShells.ts";
@@ -366,7 +367,7 @@ export function createThreadEnvironmentAtoms<R, E>(
     startTurn: threadCommand("start-turn", startTurn),
     interruptTurn: threadCommand("interrupt-turn", interruptTurn),
     respondToApproval: threadCommand("respond-to-approval", respondToThreadApproval),
-    respondToUserInput: threadCommand("respond-to-user-input", respondToThreadUserInput),
+    respondToUserInput: threadCommand("respond-to-user-input", withSent(respondToThreadUserInput)),
     dismissUserInput: threadCommand("dismiss-user-input", dismissThreadUserInput),
     revertCheckpoint: threadCommand("revert-checkpoint", revertThreadCheckpoint),
     stopSession: threadCommand("stop-session", stopThreadSession),
