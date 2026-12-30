@@ -41,6 +41,7 @@ import type { FollowUpBehavior } from "../lib/followUpBehavior";
 import type { ReviewDefaultSection } from "../features/review/reviewModel";
 import { isMicrophoneKind, type MicrophoneEntry } from "../lib/microphonePriority";
 import { MOBILE_THEME_IDS, type MobileThemeId, type MobileThemeMode } from "../lib/mobileTheme";
+import { type AppTokenPreferences, appTokenPreferences } from "./forkAppTokenPreferences";
 import * as MobileDatabase from "./mobile-database";
 import * as MobileSecureStorage from "./mobile-secure-storage";
 import { MobileStorageDecodeError, MobileStorageEncodeError } from "./mobile-storage";
@@ -150,13 +151,6 @@ const ScratchProjectRef = Schema.Struct({ environmentId: EnvironmentId, projectI
 export type ScratchProjectRef = typeof ScratchProjectRef.Type;
 const isScratchProjectRef = Schema.is(ScratchProjectRef);
 const isMobileNewThreadProject = Schema.is(MobileNewThreadProject);
-const AppTokenClient = Schema.Struct({
-  machinesUrl: Schema.String,
-  clientId: Schema.optionalKey(Schema.String),
-});
-export type AppTokenClient = typeof AppTokenClient.Type;
-const isAppTokenClient = Schema.is(AppTokenClient);
-const isStringArray = Schema.is(Schema.Array(Schema.String));
 const ThreadProject = Schema.Struct({
   environmentId: Schema.NonEmptyString,
   projectId: Schema.NonEmptyString,
@@ -164,7 +158,7 @@ const ThreadProject = Schema.Struct({
 const isThreadProject = Schema.is(ThreadProject);
 const isAppliedClientSettings = Schema.is(Schema.Record(Schema.String, Schema.String));
 
-export interface Preferences {
+export interface Preferences extends AppTokenPreferences {
   readonly readAloud?: ReadAloudSettings;
   readonly navigationTabOrder?: readonly string[];
   readonly hiddenNavigationTabs?: readonly string[];
@@ -269,11 +263,6 @@ export interface Preferences {
   readonly newThreadProjectMode?: MobileNewThreadProject;
   /** Fork: the open sidebar tab of the home thread list. */
   readonly sidebarTabId?: string;
-  /** Fork: environments that the app token repair disabled because the portal no longer lists them. */
-  readonly appTokenDisabledEnvironmentIds?: ReadonlyArray<string>;
-  readonly appTokenRemovedOrigins?: ReadonlyArray<string>;
-  /** Fork: the app token client of this phone (MM-913) and its machine list (MM-914). */
-  readonly appTokenClient?: AppTokenClient;
   /** Fork, MM-416: the shared client values that the app applied last. */
   readonly machineMapAppliedClientSettings?: Readonly<Record<string, string>>;
   /** Fork: the Android assistant panel and read aloud. */
@@ -405,15 +394,12 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     scratchProject?: ScratchProjectRef;
     newThreadProjectMode?: MobileNewThreadProject;
     sidebarTabId?: string;
-    appTokenDisabledEnvironmentIds?: ReadonlyArray<string>;
-    appTokenRemovedOrigins?: ReadonlyArray<string>;
-    appTokenClient?: AppTokenClient;
     machineMapAppliedClientSettings?: Readonly<Record<string, string>>;
     voice?: VoicePreferences;
     workspaceSelections?: WorkspaceSelections;
     pullRequestSavedViews?: ReadonlyArray<PullRequestSavedView>;
     issueSavedViews?: ReadonlyArray<IssueSavedView>;
-  } = {};
+  } & AppTokenPreferences = {};
 
   if (isReadAloudSettings(parsed.readAloud)) preferences.readAloud = parsed.readAloud;
 
@@ -702,18 +688,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (typeof parsed.sidebarTabId === "string") {
     preferences.sidebarTabId = parsed.sidebarTabId;
   }
-  if (
-    Array.isArray(parsed.appTokenDisabledEnvironmentIds) &&
-    parsed.appTokenDisabledEnvironmentIds.every((value: unknown) => typeof value === "string")
-  ) {
-    preferences.appTokenDisabledEnvironmentIds = parsed.appTokenDisabledEnvironmentIds;
-  }
-  if (isStringArray(parsed.appTokenRemovedOrigins)) {
-    preferences.appTokenRemovedOrigins = parsed.appTokenRemovedOrigins;
-  }
-  if (isAppTokenClient(parsed.appTokenClient)) {
-    preferences.appTokenClient = parsed.appTokenClient;
-  }
+  Object.assign(preferences, appTokenPreferences(parsed));
   if (isAppliedClientSettings(parsed.machineMapAppliedClientSettings)) {
     preferences.machineMapAppliedClientSettings = parsed.machineMapAppliedClientSettings;
   }
