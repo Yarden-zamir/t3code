@@ -28,6 +28,7 @@ import {
 } from "./catalog.ts";
 import * as ConnectionCredentialStore from "./credentialStore.ts";
 import * as ConnectionProfileStore from "./profileStore.ts";
+import { saveChangedRoutes } from "./forkStoredRoutes.ts";
 import * as Connectivity from "./connectivity.ts";
 import type {
   ConnectionAttemptError,
@@ -823,11 +824,7 @@ export const make = Effect.gen(function* () {
     if (next.addressesChanged) {
       yield* forgetRoutingTrust(environmentId, "set-connection-routes");
     }
-    yield* registrations.setRoutes(
-      environmentId,
-      persistedRoutes(next.entry),
-      persistedRoutes(previous),
-    );
+    yield* saveChangedRoutes(registrations, next.entry, previous);
     yield* installEntryLocked(next.entry);
   });
 
@@ -1204,11 +1201,7 @@ export const make = Effect.gen(function* () {
           }
           yield* profiles.put(profile);
         }
-        yield* registrations.setRoutes(
-          input.environmentId,
-          persistedRoutes(next),
-          persistedRoutes(entry),
-        );
+        yield* saveChangedRoutes(registrations, next, entry);
         const lease = (yield* SubscriptionRef.get(serviceScopes)).get(input.environmentId);
         if (lease !== undefined) {
           yield* lease.supervisor.updateEntry?.(next) ?? Effect.void;
@@ -1333,11 +1326,7 @@ export const make = Effect.gen(function* () {
         if (routes === null) return Option.none<ConnectionCatalogEntry>();
         const next = entryWithRoutes(entry, routes);
         if (!(yield* Ref.get(platformEnvironmentIds)).has(environmentId)) {
-          yield* registrations.setRoutes(
-            environmentId,
-            persistedRoutes(next),
-            persistedRoutes(entry),
-          );
+          yield* saveChangedRoutes(registrations, next, entry);
         }
         // The live service keeps running: only the labels changed.
         const lease = (yield* SubscriptionRef.get(serviceScopes)).get(environmentId);

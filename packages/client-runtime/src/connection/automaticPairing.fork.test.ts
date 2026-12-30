@@ -16,9 +16,9 @@ import {
   registerConnectionInCatalog,
   removeConnectionFromCatalog,
   setConnectionEnabledInCatalog,
-  setRoutesInCatalog,
 } from "../platform/storageDocument.ts";
 import { reconnectWithToken } from "../fork/tokenReconnect.ts";
+import { putCredentialInCatalog, updateRoutesInCatalog } from "../platform/forkCatalogUpdates.ts";
 import * as RpcHttp from "../rpc/http.ts";
 import * as Connectivity from "./connectivity.ts";
 import * as ConnectionCredentialStore from "./credentialStore.ts";
@@ -31,6 +31,7 @@ import {
   PullRequestRoutingPermissions,
 } from "./pullRequestRoutingPermissions.ts";
 import * as EnvironmentRegistry from "./registry.ts";
+import { connectionRouteId } from "./routes.ts";
 import * as ConnectionWakeups from "./wakeups.ts";
 
 const macId = EnvironmentId.make("environment-mac");
@@ -84,7 +85,8 @@ const startApp = Effect.fn("startApp")(function* () {
     Layer.succeed(Persistence.ConnectionRegistrationStore, {
       register: (registration, routes) =>
         update((current) => registerConnectionInCatalog(current, registration, routes)),
-      setRoutes: (id, routes) => update((current) => setRoutesInCatalog(current, id, routes)),
+      setRoutes: (id, routes, known) =>
+        update((current) => updateRoutesInCatalog(current, id, routes, known)),
       remove: (id, options) =>
         update((current) => removeConnectionFromCatalog(current, id, options)),
       setEnabled: (id, enabled) =>
@@ -116,7 +118,7 @@ const startApp = Effect.fn("startApp")(function* () {
     }),
     Layer.succeed(ConnectionCredentialStore.ConnectionCredentialStore, {
       get: () => Effect.succeedNone,
-      put: () => nothing,
+      put: (id, credential) => update((current) => putCredentialInCatalog(current, id, credential)),
       remove: () => nothing,
     }),
     Layer.effect(
@@ -226,6 +228,48 @@ describe("automatic pairing", () => {
       yield* app.registry.remove(macId);
       yield* app.onboarding.registerPairing({ pairingUrl, automatic: {} });
       expect(Option.map(yield* app.mac, (entry) => entry.enabled)).toEqual(Option.some(true));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("an invite stores a removed machine again, and its later changes apply", () =>
+    Effect.gen(function* () {
+      const app = yield* startApp();
+      // The switch of the repair, which an invite does not take over to the machine added again.
+      expect(yield* app.registry.setEnabled(macId, false)).toBe(true);
+      expect(yield* app.registry.setEnabled(macId, false)).toBe(false);
+      expect(app.stored().disabledEnvironmentIds).toEqual([macId]);
+      yield* app.registry.remove(macId);
+      expect(app.stored()).toMatchObject({
+        targets: [],
+        credentials: [],
+        disabledEnvironmentIds: [],
+      });
+      yield* app.onboarding.registerPairing({ pairingUrl, automatic: {} });
+      expect(app.stored().removedEnvironmentIds).toEqual([]);
+      expect(app.stored().credentials).toHaveLength(1);
+      expect(yield* app.registry.setEnabled(macId, false)).toBe(true);
+      expect(app.stored().disabledEnvironmentIds).toEqual([macId]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("a machine with a new address keeps both routes, until the person removes one", () =>
+    Effect.gen(function* () {
+      const app = yield* startApp();
+      const [old] = app.stored().targets.map(connectionRouteId);
+      yield* app.onboarding.registerPairing({
+        pairingUrl: "https://t3-studio.example.com/#token=CODE",
+        expectedEnvironmentId: macId,
+      });
+      const both = app.stored().targets.map(connectionRouteId);
+      expect(both).toHaveLength(2);
+      expect(both).toContain(old);
+      yield* app.registry.reorderRoutes(macId, both.toReversed());
+      expect(app.stored().targets.map(connectionRouteId)).toEqual(both.toReversed());
+      yield* app.registry.removeRoute(macId, old!);
+      const profiles = app.stored().profiles.map((profile) => profile.connectionId);
+      expect(app.stored().targets.map(connectionRouteId)).toEqual(profiles);
+      expect(profiles).not.toContain(old);
+      expect(Option.isSome(yield* app.mac)).toBe(true);
     }).pipe(Effect.scoped),
   );
 });
