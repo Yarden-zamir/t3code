@@ -1,6 +1,8 @@
 import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import { describe, expect, it } from "@effect/vitest";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -15,27 +17,34 @@ const idle = {
   limitRecovery: null,
 } as unknown as OrchestrationV2ThreadShell;
 
-const terminals = (options: { readonly polled?: string; readonly active?: string } = {}) =>
+const terminals = (busy?: string) =>
   Layer.succeed(TerminalManager.TerminalManager, {
-    listMetadata: Effect.succeed([
-      { threadId: options.polled ?? "none", terminalId: "a", hasRunningSubprocess: true },
-      { threadId, terminalId: "b", hasRunningSubprocess: false },
-    ]),
-    hasActiveSubprocess: ({ threadId }: { readonly threadId: string }) =>
-      Effect.succeed(threadId === options.active),
+    forkMayRunProgram: ({ threadId }: { readonly threadId: string }) =>
+      Effect.succeed(threadId === busy),
   } as unknown as TerminalManager.TerminalManager["Service"]);
 
 const answer = (
   shell: OrchestrationV2ThreadShell | null,
   onlyIfIdle: boolean | undefined,
-  type: "thread.archive" | "thread.settle" = "thread.archive",
+  recovery: { readonly candidate?: object; readonly isStopped?: boolean } = {},
 ) =>
   Effect.gen(function* () {
-    const refuseBusy = yield* makeRefuseBusy({
-      getThreadShell: () => Effect.succeed(shell),
-      getThreadRecords: () => Effect.succeed({ turnItems: [], runs: [] }),
-    } as unknown as ProjectionStoreV2["Service"]);
-    return yield* refuseBusy({ type, threadId, onlyIfIdle }).pipe(
+    const refuseBusy = yield* makeRefuseBusy(
+      {
+        getThreadShell: () => Effect.succeed(shell),
+        getThreadRecords: () => Effect.succeed({ turnItems: [], runs: [] }),
+        getLimitRecoveryCandidates: () =>
+          Effect.succeed(recovery.candidate === undefined ? [] : [recovery.candidate]),
+        hasRunInterruptRequest: () => Effect.succeed(recovery.isStopped === true),
+      } as unknown as ProjectionStoreV2["Service"],
+      {
+        getSettings: Effect.succeed({
+          ...DEFAULT_SERVER_SETTINGS,
+          autoResumeLimitedThreads: true,
+        }),
+      },
+    );
+    return yield* refuseBusy({ type: "thread.settle", threadId, onlyIfIdle }).pipe(
       Effect.match({ onFailure: (message) => message, onSuccess: () => "taken" }),
     );
   });
@@ -48,24 +57,38 @@ describe("onlyIfIdle", () => {
     }).pipe(Effect.provide(terminals())),
   );
 
-  it.effect("leaves a thread alone that goes on by itself after a usage limit", () =>
+  const limited = {
+    id: threadId,
+    status: "failed",
+    lastErrorClass: "usage_limit",
+    usageLimitResetAt: "1970-01-01T01:00:00.000Z",
+    latestRunId: "run",
+    latestRunCompletedAt: DateTime.makeUnsafe(0),
+    archivedAt: null,
+    settledOverride: null,
+    pendingRuntimeRequest: null,
+    limitRecovery: null,
+    snoozedUntil: null,
+  };
+  const armed = { runId: "run", resetAt: limited.usageLimitResetAt, autoResume: true };
+
+  it.effect("leaves a thread alone that goes on by itself after its last usage limit", () =>
     Effect.gen(function* () {
-      const recovery = { runId: "run", resetAt: "2026-12-30T20:00:00.000Z" };
-      const armed = { ...idle, limitRecovery: { ...recovery, autoResume: true } };
-      expect(yield* answer(armed as never, true, "thread.settle")).toBe(THREAD_NOT_IDLE_MESSAGE);
-      const off = { ...idle, limitRecovery: { ...recovery, autoResume: false } };
-      expect(yield* answer(off as never, true, "thread.settle")).toBe("taken");
+      const candidate = { ...limited, limitRecovery: armed };
+      expect(yield* answer(idle, true, { candidate })).toBe(THREAD_NOT_IDLE_MESSAGE);
+      // The recovery worker did not get to it yet.
+      expect(yield* answer(idle, true, { candidate: limited })).toBe(THREAD_NOT_IDLE_MESSAGE);
+      expect(yield* answer(idle, true, { candidate: limited, isStopped: true })).toBe("taken");
+      // An old flag of a thread that went on since.
+      const finished = { ...idle, limitRecovery: armed } as never;
+      expect(yield* answer(finished, true)).toBe("taken");
     }).pipe(Effect.provide(terminals())),
   );
 
-  it.effect.each([
-    ["one that settle leaves running", { active: threadId }],
-    ["one that settle would stop", { polled: threadId }],
-  ] as const)("leaves a thread alone while a program runs in a terminal: %s", ([, options]) =>
-    answer(idle, true).pipe(
-      Effect.tap((result) => Effect.sync(() => expect(result).toBe(THREAD_NOT_IDLE_MESSAGE))),
-      Effect.provide(terminals(options)),
-    ),
+  it.effect("leaves a thread alone while a program can run in a terminal", () =>
+    Effect.gen(function* () {
+      expect(yield* answer(idle, true)).toBe(THREAD_NOT_IDLE_MESSAGE);
+    }).pipe(Effect.provide(terminals(threadId))),
   );
 
   it.effect("leaves a thread alone when nobody can say what runs in its terminals", () =>

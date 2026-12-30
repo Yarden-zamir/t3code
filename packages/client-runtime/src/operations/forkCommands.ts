@@ -4,7 +4,10 @@ import {
   OrchestrationV2DispatchCommandError,
   type OrchestrationV2Command,
 } from "@t3tools/contracts/orchestrationV2";
-import { THREAD_GUARD_UNSUPPORTED_CODE } from "@t3tools/contracts/forkOnlyIfIdle";
+import {
+  THREAD_GUARD_UNSUPPORTED_CODE,
+  THREAD_OUTCOME_UNKNOWN_CODE,
+} from "@t3tools/contracts/forkOnlyIfIdle";
 import { msg } from "gt-i18n";
 import * as Effect from "effect/Effect";
 
@@ -58,3 +61,39 @@ export const dispatchOnlyIfIdle = Effect.fn("EnvironmentCommands.dispatchOnlyIfI
 
 export const isGuarded = (command: OrchestrationV2Command) =>
   "onlyIfIdle" in command && command.onlyIfIdle === true;
+
+/** What a click changes about the row of a thread. None of them carries a text of the user. */
+const ROW_CHANGES: ReadonlySet<OrchestrationV2Command["type"]> = new Set([
+  "thread.archive",
+  "thread.unarchive",
+  "thread.settle",
+  "thread.unsettle",
+  "thread.snooze",
+  "thread.unsnooze",
+]);
+
+/**
+ * Ends the wait for a server that took a row change and does not answer. The change then no longer
+ * shows, the next command of the thread goes out, and the list of the server says what happened.
+ * The error is not "unavailable", because the outbox would send such a change again.
+ */
+export const boundRowChange = <A, E, R>(
+  answer: Effect.Effect<A, E, R>,
+  command: OrchestrationV2Command,
+) =>
+  ROW_CHANGES.has(command.type)
+    ? answer.pipe(
+        Effect.timeoutOrElse({
+          duration: "60 seconds",
+          orElse: () =>
+            Effect.fail(
+              new OrchestrationV2DispatchCommandError({
+                commandId: command.commandId,
+                commandType: command.type,
+                message: "The machine did not answer within 60 seconds.",
+                code: THREAD_OUTCOME_UNKNOWN_CODE,
+              }),
+            ),
+        }),
+      )
+    : answer;

@@ -2,6 +2,7 @@ import { CommandId } from "@t3tools/contracts/baseSchemas";
 import {
   THREAD_GUARD_UNSUPPORTED_CODE,
   THREAD_NOT_IDLE_CODE,
+  THREAD_OUTCOME_UNKNOWN_CODE,
 } from "@t3tools/contracts/forkOnlyIfIdle";
 import { OrchestrationV2DispatchCommandError } from "@t3tools/contracts/orchestrationV2";
 import { EnvironmentRpcUnavailableError } from "@t3tools/client-runtime/rpc";
@@ -10,9 +11,14 @@ import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
-import { MACHINE_ANSWERS_WITHIN_MS, runForThreads } from "../components/sidebar/bulkThreadRun";
-import { showThreadUndoNotice, useThreadUndoNotice } from "./showThreadUndoNotice";
-import { startThreadUndoBatch, undoProgress } from "./threadUndoBatch";
+import { runForThreads } from "../components/sidebar/bulkThreadRun";
+import {
+  releaseThreadUndoShortcut,
+  showThreadUndoNotice,
+  threadUndoClaimsShortcut,
+  useThreadUndoNotice,
+} from "./showThreadUndoNotice";
+import { ThreadUndoBatch } from "./threadUndoBatch";
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => {
@@ -30,14 +36,18 @@ interface Row {
 const rows = (environmentId: string, ...keys: string[]): Row[] =>
   keys.map((key) => ({ environmentId, key }));
 
+const isRunning = () => notice()?.progress != null;
+
 /** Threads that each answer when the test says so, and the ones that are snoozed by now. */
 function machines() {
   const snoozed = new Set<string>();
-  const answers = new Map<string, () => void>();
+  const answers = new Map<string, (() => void)[]>();
+  /** Changed again on another machine. */
+  const newer = new Set<string>();
   /** Like `snoozeThread` of `useThreadActions`. */
   const snooze = async (key: string) => {
     const claim = ThreadUndo.begin("snooze", key);
-    await new Promise<void>((resolve) => answers.set(key, resolve));
+    await new Promise<void>((resolve) => answers.set(key, [...(answers.get(key) ?? []), resolve]));
     snoozed.add(key);
     showThreadUndoNotice({
       action: "Snoozed",
@@ -51,30 +61,37 @@ function machines() {
     return AsyncResult.success(undefined);
   };
   const answer = async (...keys: string[]) => {
-    for (const key of keys) answers.get(key)!();
+    for (const key of keys) answers.get(key)!.shift()!();
     await tick();
   };
   const snoozeAll = (threads: ReadonlyArray<Row>) => {
-    const batch = startThreadUndoBatch("snooze", threads.length, showThreadUndoNotice);
+    const batch = new ThreadUndoBatch(
+      "Snoozed",
+      threads.length,
+      (key) => !newer.has(key),
+      showThreadUndoNotice,
+    );
     return runForThreads(
       threads,
-      ({ key }) => batch.send(key, () => snooze(key)),
-      batch.isUndone,
-    ).finally(batch.close);
+      ({ key }) => batch.send(() => snooze(key)),
+      () => batch.isUndone,
+    ).finally(() => batch.close());
   };
-  return { snoozed, answers, snooze, answer, snoozeAll };
+  const undo = async () => {
+    void notice()!.undo();
+    await tick();
+  };
+  return { snoozed, answers, newer, snooze, answer, snoozeAll, undo };
 }
 
 it("has one notice from the start, and Undo takes back what is still on its way", async () => {
-  const { snoozed, answers, answer, snoozeAll } = machines();
+  const { snoozed, answers, answer, snoozeAll, undo } = machines();
   const run = snoozeAll(rows("mac", "a", "b", "c", "d", "e", "f", "g"));
-  expect(notice()?.batch).toMatchObject({ total: 7 });
-  expect(undoProgress(notice()!)).not.toBeNull();
+  expect(isRunning()).toBe(true);
   await answer("b");
-  expect(notice()).toMatchObject({ action: "Snoozed", count: 1 });
+  expect([...snoozed]).toEqual(["b"]);
 
-  void notice()!.undo();
-  await tick();
+  await undo();
   expect([...snoozed]).toEqual([]);
   // Four at a time, and one place was free before Undo.
   await answer("e", "a", "d");
@@ -86,70 +103,95 @@ it("has one notice from the start, and Undo takes back what is still on its way"
 });
 
 it("can be stopped before the first answer", async () => {
-  const { snoozed, answer, snoozeAll } = machines();
+  const { snoozed, answer, snoozeAll, undo } = machines();
   void snoozeAll(rows("mac", "a", "b"));
-  void notice()!.undo();
-  await tick();
+  await undo();
   expect(notice()).toBeNull();
   await answer("a", "b");
   expect([...snoozed]).toEqual([]);
 });
 
-it("keeps a single action of the same kind apart", async () => {
-  const { snoozed, snooze, answer, snoozeAll } = machines();
-  void snoozeAll(rows("mac", "a", "b"));
+it("keeps a single action of the same kind apart, and both notices are seen", async () => {
+  const { snoozed, snooze, answer, snoozeAll, undo } = machines();
+  const run = snoozeAll(rows("mac", "a", "b"));
   await answer("a");
   void snooze("alone");
-  await tick();
   await answer("alone");
-  expect(notice()).toMatchObject({ count: 1, batch: undefined });
-  void notice()!.undo();
-  await tick();
-  expect([...snoozed]).toEqual(["a"]);
-  // The group goes on, and has its own Undo.
+  expect(notice()).toMatchObject({ count: 1, progress: undefined });
   await answer("b");
-  expect(notice()).toMatchObject({ count: 2 });
-  void notice()!.undo();
-  await tick();
-  expect([...snoozed]).toEqual([]);
+  await run;
+  // The one behind it gets its own five seconds once it shows.
+  await tick(4_900);
+  expect(notice()).toMatchObject({ count: 1 });
+  await tick(100);
+  expect(notice()).toMatchObject({ count: 2, progress: null });
+  await tick(4_900);
+  await undo();
+  expect([...snoozed]).toEqual(["alone"]);
 });
 
-it("gives up on a silent machine, reaches the others, and still owns a late answer", async () => {
-  const { snoozed, answers, answer, snoozeAll } = machines();
-  const run = snoozeAll([...rows("silent", "s1", "s2", "s3", "s4", "s5"), ...rows("mac", "m1")]);
-  await answer("m1");
-  await tick(MACHINE_ANSWERS_WITHIN_MS);
-  const left = await run;
-  expect(left.map(({ thread, why }) => [thread.key, why])).toEqual([
-    ["s1", "unknown"],
-    ["s5", "unreachable"],
-    ["s2", "unknown"],
-    ["s3", "unknown"],
-    ["s4", "unknown"],
-  ]);
-  expect(answers.has("s5")).toBe(false);
-  // The notice goes like any other, and does not hold up the ones beside it.
-  expect(undoProgress(notice()!)).toBeNull();
-  await tick(5_000);
-  expect(notice()).toBeNull();
-  await answer("s3");
-  expect(notice()).toMatchObject({ action: "Snoozed", count: 2 });
-  void notice()!.undo();
-  await tick();
-  expect([...snoozed]).toEqual([]);
-  // One more that comes after Undo.
-  await answer("s1");
-  expect([...snoozed]).toEqual([]);
-});
-
-it("lets the notice of a single action expire while a group still runs", async () => {
-  const { snooze, answer, snoozeAll } = machines();
+it("binds each answer to the action that asked, when a newer one has the same thread", async () => {
+  const { snoozed, answer, snoozeAll, undo } = machines();
   void snoozeAll(rows("mac", "a"));
-  void snooze("alone");
-  await tick();
-  await answer("alone");
-  await tick(5_000);
-  expect(notice()?.batch).toMatchObject({ total: 1 });
+  const second = snoozeAll(rows("mac", "a", "b"));
+  // The older answer comes first, and its claim gave way to the newer action.
+  await answer("a");
+  await answer("b", "a");
+  await second;
+  expect(notice()).toMatchObject({ count: 2, progress: null });
+  await undo();
+  expect([...snoozed]).toEqual([]);
+});
+
+it("leaves a thread alone that changed again since", async () => {
+  const { snoozed, newer, answer, snoozeAll, undo } = machines();
+  const run = snoozeAll(rows("mac", "a", "b"));
+  await answer("a", "b");
+  await run;
+  newer.add("a");
+  await undo();
+  expect([...snoozed]).toEqual(["a"]);
+});
+
+it("does not take the shortcut back from a text field with each answer", async () => {
+  const { answer, snoozeAll } = machines();
+  const run = snoozeAll(rows("mac", "a", "b"));
+  expect(threadUndoClaimsShortcut()).toBe(true);
+  releaseThreadUndoShortcut();
+  await answer("a", "b");
+  await run;
+  expect(threadUndoClaimsShortcut()).toBe(false);
+});
+
+it("does not ask a machine again that gave no answer, and reaches the others", async () => {
+  const asked: string[] = [];
+  const unknown = AsyncResult.failure(
+    Cause.fail(
+      new OrchestrationV2DispatchCommandError({
+        commandId: CommandId.make("command"),
+        commandType: "thread.settle",
+        message: "no answer",
+        code: THREAD_OUTCOME_UNKNOWN_CODE,
+      }),
+    ),
+  );
+  const left = await runForThreads(
+    [...rows("silent", "s1", "s2", "s3", "s4", "s5"), ...rows("mac", "m1")],
+    async ({ environmentId, key }) => {
+      asked.push(key);
+      return environmentId === "silent" ? unknown : AsyncResult.success(undefined);
+    },
+  );
+  expect(asked).toEqual(["s1", "s2", "s3", "s4", "m1"]);
+  expect(new Map(left.map(({ thread, why }) => [thread.key, why]))).toEqual(
+    new Map([
+      ["s1", "unknown"],
+      ["s2", "unknown"],
+      ["s3", "unknown"],
+      ["s4", "unknown"],
+      ["s5", "unreachable"],
+    ]),
+  );
 });
 
 it("says why a thread stayed", async () => {

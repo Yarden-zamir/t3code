@@ -12,8 +12,7 @@ const NOT_IDLE = /It stays as it is/;
 /** The terminals of the host, with a program in one of `threads`. */
 const terminalsOf = (...threads: string[]) => ({
   services: Layer.succeed(TerminalManager.TerminalManager, {
-    listMetadata: Effect.succeed([]),
-    hasActiveSubprocess: ({ threadId }: { readonly threadId: string }) =>
+    forkMayRunProgram: ({ threadId }: { readonly threadId: string }) =>
       Effect.succeed(threads.includes(threadId)),
   } as unknown as TerminalManager.TerminalManager["Service"]),
 });
@@ -100,6 +99,35 @@ describe("Fork spec: archive and settle only if idle", () => {
       Story.call(Provider.unloadThread, { threadId: parent }),
       Story.succeed(Provider.unloadThread),
       Story.projection(parent, (p) => assert.isNotNull(p.thread.settledAt)),
+    );
+  });
+
+  it.effect("leaves a thread alone until it went on after its usage limit", () => {
+    const t1 = Thread.ref("limited");
+    const story = Story.make({
+      name: "only-if-idle-limited",
+      extension: { ...terminalsOf(), settings: { autoResumeLimitedThreads: true } },
+    });
+    return story(
+      Story.runningTurn(t1, "hit the limit"),
+      Story.emit(
+        Provider.turnFailed(t1, {
+          message: "Plan limit reached.",
+          class: "usage_limit",
+          resetInMs: 60_000,
+        }),
+      ),
+      // No recovery worker runs here, so nothing is armed yet.
+      Story.projection(t1, (p) => assert.isNull(p.thread.limitRecovery ?? null)),
+      Story.when(Thread.settle(t1, IDLE)),
+      Story.rejected("OrchestratorDispatchError", NOT_IDLE),
+      Story.when(Thread.send(t1, "go on")),
+      Story.turnStarts(t1, "go on"),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.when(Thread.settle(t1, IDLE)),
+      Story.call(Provider.unloadThread, { threadId: t1 }),
+      Story.succeed(Provider.unloadThread),
+      Story.projection(t1, (p) => assert.isNotNull(p.thread.settledAt)),
     );
   });
 });

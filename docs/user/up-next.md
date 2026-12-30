@@ -39,11 +39,13 @@ To work on one tab in peace, right-click its name, choose **Edit tab…** and tu
 
 Right-click a group, such as **Snoozed** or **Settled**. You can snooze, wake, settle or archive them, or send a skill to all of them. The name of a tab has similar actions for its threads that are not snoozed or settled. Archiving and sending a skill ask first.
 
-Settle and archive leave a thread alone that works, asks something, or goes on by itself after a usage limit. The same goes for one with a message in its queue, also one that Stop held back, or with a program in its terminal. The machine of the thread looks again right before the change, so work that started on another device goes on. A machine that is offline, or that has an older T3 Code, cannot look, so its threads stay too.
+Settle and archive leave a thread alone that works, asks something, or goes on by itself after a usage limit. The same goes for one with a message in its queue, also one that Stop held back, or with a program in its terminal. A terminal with a shell of your own counts as a program, because T3 Code cannot tell what it runs. The machine of the thread looks again right before the change, so work that started on another device goes on. A machine that is offline, or that has an older T3 Code, cannot look, so its threads stay too.
 
-At the end T3 Code names the threads that it left and says why. A machine that does not answer within 15 seconds is not asked again. T3 Code then says for how many threads the result is unknown.
+At the end T3 Code names the threads that it left and says why. T3 Code waits up to 60 seconds for an answer. A machine that gives none is not asked again, and T3 Code says for how many threads the result is unknown.
 
-**Undo** is there from the start. It takes back the whole action, also the answers that come late, and stops the rest. A thread that you change on its own meanwhile has its own Undo.
+**Undo** is there from the start. It takes back the whole action and stops the rest. It leaves a thread alone that changed again since, for example on another machine. A thread that you change on its own meanwhile has its own Undo.
+
+You can close the sidebar meanwhile. A search in it stops the rest of the action, because T3 Code then no longer knows which threads are in the group.
 
 ## Rules
 

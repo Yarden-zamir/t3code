@@ -21,13 +21,21 @@ export function subscribe(listener: () => void) {
   };
 }
 
-/** Fork: the name of a claim. */
-export const keyOf = (kind: string, threadKey: string) => JSON.stringify([kind, threadKey]);
-/** Fork: tells the notices to look at their claims again. */
-export const changed = () => notify();
-
 function notify() {
   for (const listener of listeners) listener();
+}
+
+let owner: object | undefined;
+
+/** Fork: every claim that `act` begins before it first waits belongs to `next`. */
+export function ownedBy<A>(next: object, act: () => A): A {
+  const before = owner;
+  owner = next;
+  try {
+    return act();
+  } finally {
+    owner = before;
+  }
 }
 
 export function begin(kind: string, threadKey: string) {
@@ -37,7 +45,8 @@ export function begin(kind: string, threadKey: string) {
   notify();
   const isCurrent = () => currentActions.get(key) === token;
   return {
-    key,
+    owner,
+    threadKey,
     isCurrent,
     finish: () => {
       if (isCurrent()) {

@@ -6,6 +6,7 @@
 import type { TerminalSummary } from "@t3tools/contracts/terminal";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import type * as Scope from "effect/Scope";
 
 import { isTerminalThreadMainTerminal } from "./shellIntegration.ts";
@@ -168,3 +169,61 @@ export function makeAttachCounts() {
     );
   return { retain, has: (key: string) => counts.has(key) };
 }
+
+/** The terminal thread screens that no client attaches to. */
+export const unattachedThreadScreens = (
+  sessions: ReadonlyMap<string, ForkSessionHost & { readonly threadId: string; status: string }>,
+  attached: ReturnType<typeof makeAttachCounts>,
+) =>
+  [...sessions]
+    .filter(
+      ([key, session]) =>
+        // An exited draft shell holds its output; it goes too.
+        (session.status === "running" || session.status === "exited") &&
+        !attached.has(key) &&
+        isTerminalThreadMainTerminal(session.terminalId, session.runtimeEnv),
+    )
+    .map(([, session]) => ({
+      threadId: session.threadId,
+      programRuns: session.hasRunningSubprocess,
+    }));
+
+/**
+ * Whether one of the terminals can run a program, for an action that would end it. It asks the
+ * host now. True also when the host does not answer, or when nobody can tell: a shell that still
+ * starts, and a custom shell, which can be the program itself.
+ */
+export const mayRunProgram = Effect.fn("terminal.mayRunProgram")(function* <E, F>(
+  sessions: ReadonlyArray<
+    ForkSessionHost & {
+      readonly status: string;
+      readonly pid: number | null;
+      readonly shell: string | null;
+    }
+  >,
+  look: Effect.Effect<{
+    readonly inspector: Result.Result<
+      (
+        pid: number,
+        shell: string | null,
+      ) => Effect.Effect<{ readonly hasRunningSubprocess: boolean }, E>,
+      F
+    >;
+  }>,
+) {
+  const live = sessions.filter(({ status }) => status === "starting" || status === "running");
+  if (live.length === 0) return false;
+  const { inspector } = yield* look;
+  if (Result.isFailure(inspector)) return true;
+  for (const { pid, shell, fork } of live) {
+    if (pid === null || shell === null || fork.customShell) return true;
+    // The marks of the shell also know work without a process of its own.
+    if (fork.shell === "starting" || fork.shell === "running") return true;
+    const runs = yield* inspector.success(pid, shell).pipe(
+      Effect.map((result) => result.hasRunningSubprocess),
+      Effect.orElseSucceed(() => true),
+    );
+    if (runs) return true;
+  }
+  return false;
+});

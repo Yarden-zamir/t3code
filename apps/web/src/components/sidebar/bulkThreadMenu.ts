@@ -179,13 +179,19 @@ export function useBulkThreadMenu() {
         if (!(await api.dialogs.confirm([question, detail].join("\n")))) return null;
       }
       const threads = ableTo(name, stillIn(able));
-      const run = (action: BulkThreadAction, act: GroupAct, asked = threads) =>
+      const run = (
+        action: BulkThreadAction,
+        act: GroupAct,
+        asked = threads,
+        snoozedUntil?: string,
+      ) =>
         runGroup({
           action,
           group,
           asked,
           isMember: (thread) => stillIn([thread]).length > 0,
           act,
+          ...(snoozedUntil !== undefined && { snoozedUntil }),
         });
       const refOf = (thread: SidebarThreadSummary) =>
         scopeThreadRef(thread.environmentId, thread.id);
@@ -221,6 +227,7 @@ export function useBulkThreadMenu() {
             "snooze",
             (thread) => actions.snoozeThread(refOf(thread), until.snoozedUntil),
             rest,
+            until.snoozedUntil,
           );
           return null;
         }

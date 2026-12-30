@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef } from "react";
 
 /**
- * Fork: reads what a component shows, also long after a click. It answers null once the component
- * is gone: nobody knows then who is in the group, so an action leaves the rest as it is.
+ * Fork: reads what a component shows, also long after a click. A closed sidebar keeps its lists, so
+ * nothing stops then. A search takes the list out: it answers null, because the last list it knew
+ * can be old, and a skill must not go to a thread that left the group since.
  */
 export function useWhileShown<T>(shown: T): () => T | null {
   const latest = useRef<T | null>(null);

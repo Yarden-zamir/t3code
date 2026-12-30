@@ -18,3 +18,5 @@ export type OnlyIfIdle = typeof OnlyIfIdle.Type;
 export const THREAD_NOT_IDLE_CODE = "thread_not_idle";
 /** The `code` when a client does not send the command, because the server would drop the field. */
 export const THREAD_GUARD_UNSUPPORTED_CODE = "thread_guard_unsupported";
+/** The `code` when a server took the command and did not answer: it can have changed the thread. */
+export const THREAD_OUTCOME_UNKNOWN_CODE = "thread_outcome_unknown";

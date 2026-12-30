@@ -146,7 +146,7 @@ import {
   type NewThreadKind,
 } from "../lib/chatThreadActions";
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
-import { useClientSettings, usePrimarySettings } from "../hooks/useSettings";
+import { useClientSettings } from "../hooks/useSettings";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import {
@@ -252,7 +252,6 @@ import { stackedThreadToast, toastManager } from "./ui/toast";
 import { titleRegenerationToast } from "./threadTitleRegenerationToast";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
-import { knownSlotLayout, THREAD_CARD_ELEMENTS } from "@t3tools/contracts/slotLayout";
 import {
   forkEffectiveSnoozed,
   forkInboxReturnAt,
@@ -1117,10 +1116,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const confirmThreadDelete = useClientSettings((s) => s.confirmThreadDelete);
   const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
-  // Fork: the hosted app has no primary environment, so it keeps the built-in card.
-  const storedCardLayout = usePrimarySettings((s) => s.threadCardLayouts.desktop);
-  const cardLayout =
-    storedCardLayout === null ? null : knownSlotLayout(storedCardLayout, THREAD_CARD_ELEMENTS);
+  const cardLayout = ForkSidebar.useCardLayout();
   const threadPopoutWindowsEnabled = useClientSettings((s) => s.threadPopoutWindowsEnabled);
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
   const { groupVisibleProjectKeys, visibleProjectGroups } = filters;
@@ -2144,9 +2140,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this sidebar's list order in the module-level advanceToNextThread registry
   useEffect(() => registerAdvanceToNextThread(planNextThreadStable), [planNextThreadStable]);
-  const settleThreads = (threadKeys: readonly string[]) => {
+  const settleThreads = (threadKeys: readonly string[], isGroup = threadKeys.length > 1) => {
     const coSettlingKeys = new Set(threadKeys);
-    const settled = settleTogether(threadKeys.map((key) => threadByKeyRef.current.get(key)));
+    const threads = threadKeys.map((key) => threadByKeyRef.current.get(key));
+    const settled = settleTogether(threads, isGroup);
     for (const threadKey of threadKeys) {
       const thread = threadByKeyRef.current.get(threadKey);
       if (!thread || thread.settledOverride === "settled") continue;
@@ -2456,7 +2453,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         onEnd: () => {
           const keys = sweptKeys.filter(canApply);
           if (action === "settle") {
-            settleThreads(keys);
+            settleThreads(keys, sweptKeys.length > 1);
             return;
           }
           for (const key of keys) {
@@ -3430,6 +3427,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           actionTargets.map((thread) =>
             scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
           ),
+          selectedThreads.length > 1,
         );
         clearSelection();
         return;

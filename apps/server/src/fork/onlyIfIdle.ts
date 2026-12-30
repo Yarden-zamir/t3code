@@ -1,9 +1,13 @@
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ServerCommand } from "@t3tools/contracts/orchestrationV2";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
 import { isUnreadSteer } from "../orchestration-v2/NotificationMailbox.ts";
 import type { ProjectionStoreV2 } from "../orchestration-v2/ProjectionStore.ts";
+import { limitRecoveryCommand } from "../orchestration-v2/usageLimitRecovery.ts";
+import type { ServerSettingsService } from "../serverSettings.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
 
 /** Clients count these by `THREAD_NOT_IDLE_CODE`, and show the text of a single one. */
@@ -11,35 +15,60 @@ export const THREAD_NOT_IDLE_MESSAGE =
   "This thread works, has work or a message waiting, or asks something. It stays as it is.";
 
 /**
- * Whether a program runs in a terminal of the thread. Archive closes them all, and settle those
- * that `hasActiveSubprocess` leaves out, so the last poll of the manager answers for them.
- */
-const makeRunsProgram = Effect.gen(function* () {
-  const terminals = yield* Effect.serviceOption(TerminalManager.TerminalManager);
-  return Effect.fn("OnlyIfIdle.runsProgram")(function* (threadId: string) {
-    // Without the manager nobody knows, so the thread counts as busy.
-    if (Option.isNone(terminals)) return true;
-    const { hasActiveSubprocess, listMetadata } = terminals.value;
-    return (
-      (yield* listMetadata).some(
-        (terminal) => terminal.threadId === threadId && terminal.hasRunningSubprocess,
-      ) || (yield* hasActiveSubprocess({ threadId }))
-    );
-  });
-});
-
-/**
  * Fork: refuses an archive or settle with `onlyIfIdle` while the thread has anything to lose. It
  * runs under the lock of the thread, so no message or run can come in between. An archive asks for
  * each side chat that it takes along too, and one busy side chat refuses the whole archive.
  */
 export const makeRefuseBusy = Effect.fn("OnlyIfIdle.make")(function* (
-  projections: Pick<ProjectionStoreV2["Service"], "getThreadShell" | "getThreadRecords">,
+  projections: Pick<
+    ProjectionStoreV2["Service"],
+    "getThreadShell" | "getThreadRecords" | "getLimitRecoveryCandidates" | "hasRunInterruptRequest"
+  >,
+  settings: Pick<ServerSettingsService["Service"], "getSettings">,
 ) {
-  const runsProgram = yield* makeRunsProgram;
+  const terminals = yield* Effect.serviceOption(TerminalManager.TerminalManager);
+  // Without the manager nobody knows, so the thread counts as busy.
+  const mayRunProgram = (threadId: ThreadId) =>
+    Option.isNone(terminals)
+      ? Effect.succeed(true)
+      : terminals.value.forkMayRunProgram({ threadId });
+
+  /**
+   * Whether the thread goes on by itself after the usage limit that ended its last run: settle and
+   * archive would end that. The recovery worker can still have to arm it, as in auto-settle.
+   */
+  const resumesAfterLimit = Effect.fn("OnlyIfIdle.resumesAfterLimit")(function* (
+    threadId: ThreadId,
+  ) {
+    const { autoResumeLimitedThreads: autoResume, snoozeLimitedThreads: snooze } =
+      yield* settings.getSettings;
+    const now = yield* DateTime.now;
+    const [candidate] = yield* projections.getLimitRecoveryCandidates({
+      threadId,
+      now,
+      autoResume,
+      snooze,
+      includePendingResumes: true,
+    });
+    if (candidate === undefined) return false;
+    const armed = candidate.limitRecovery;
+    if (
+      armed?.autoResume === true &&
+      armed.runId === candidate.latestRunId &&
+      armed.resetAt === candidate.usageLimitResetAt
+    )
+      return true;
+    const next = limitRecoveryCommand(candidate, autoResume, DateTime.toEpochMillis(now), snooze);
+    return (
+      next?.type === "thread.metadata.update" &&
+      next.limitRecovery?.autoResume === true &&
+      !(yield* projections.hasRunInterruptRequest(threadId, next.limitRecovery.runId))
+    );
+  });
+
   return Effect.fn("OnlyIfIdle.refuseBusy")(function* (
     command: Pick<OrchestrationV2ServerCommand, "type"> & {
-      readonly threadId: Parameters<ProjectionStoreV2["Service"]["getThreadShell"]>[0];
+      readonly threadId: ThreadId;
       readonly onlyIfIdle?: boolean | undefined;
     },
   ) {
@@ -54,9 +83,8 @@ export const makeRefuseBusy = Effect.fn("OnlyIfIdle.make")(function* (
       (shell.pendingGuestMessageCount ?? 0) > 0 ||
       (shell.pendingBackgroundTasks ?? []).length > 0 ||
       (shell.runningSubagentCount ?? 0) > 0 ||
-      // It goes on by itself after a usage limit, and settle would turn that off.
-      shell.limitRecovery?.autoResume === true ||
-      (yield* runsProgram(command.threadId))
+      (yield* resumesAfterLimit(command.threadId)) ||
+      (yield* mayRunProgram(command.threadId))
     )
       return yield* Effect.fail(THREAD_NOT_IDLE_MESSAGE);
     // What an ended run still has to start again: a message it did not read, and a result of a

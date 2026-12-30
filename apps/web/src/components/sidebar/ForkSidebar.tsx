@@ -3,6 +3,7 @@
  * chips and the sidebar tabs. The sidebar imports this module once and keeps one line per hook.
  */
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { knownSlotLayout, THREAD_CARD_ELEMENTS } from "@t3tools/contracts/slotLayout";
 import * as Schema from "effect/Schema";
 import type { ComponentProps } from "react";
 
@@ -29,7 +30,7 @@ import {
   type SidebarFilterSection,
 } from "./SidebarFilterMenu";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
-import { getClientSettings } from "../../hooks/useSettings";
+import { getClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { runKeybindingCommand } from "../../shortcuts/commandRunner";
 import { goOn, readUpNext } from "../../upNext/upNextStore";
 import { SidebarTabBar } from "./SidebarTabBar";
@@ -58,6 +59,12 @@ export {
   type ThreadActionPreset,
   useSidebarKeyboard,
 } from "../focusLevels/useSidebarKeyboard";
+
+/** The card of a thread row. The hosted app has no primary machine, so it keeps the built-in one. */
+export function useCardLayout() {
+  const stored = usePrimarySettings((settings) => settings.threadCardLayouts.desktop);
+  return stored === null ? null : knownSlotLayout(stored, THREAD_CARD_ELEMENTS);
+}
 
 /** Whether the Waiting shelf is open. */
 export const useWaitingShelf = () =>

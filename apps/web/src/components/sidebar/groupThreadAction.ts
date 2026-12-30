@@ -1,5 +1,5 @@
 /** Fork: the one path for an action on several threads, in Up next and in the normal sidebar. */
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { parseScopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { openRequests } from "@t3tools/client-runtime/fork/openRequests";
 import { isThreadUnread } from "@t3tools/client-runtime/fork/threadRules";
@@ -21,7 +21,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT, useMessages } from "gt-react";
 
 import { showThreadUndoNotice } from "../../hooks/showThreadUndoNotice";
-import { startThreadUndoBatch } from "../../hooks/threadUndoBatch";
+import { ThreadUndoBatch } from "../../hooks/threadUndoBatch";
 import { readForkThreadMenuState } from "../../hooks/useForkTerminalThreadState";
 import { readThreadShell } from "../../state/entities";
 import { readEnvironmentScope } from "../../state/session";
@@ -65,8 +65,11 @@ const isIdle = (thread: SidebarThreadSummary, now: string) =>
   !hasQueuedTurnStart(thread, { now }) &&
   // Stop holds the queued messages back, and then the thread looks as if it has none.
   thread.source.handoffBlocked !== true &&
-  // It goes on by itself after a usage limit.
-  thread.limitRecovery?.autoResume !== true &&
+  // It goes on by itself after the usage limit of its last run.
+  !(
+    thread.limitRecovery?.autoResume === true &&
+    thread.limitRecovery.runId === thread.latestRun?.runId
+  ) &&
   (thread.pendingBackgroundTasks ?? []).length === 0 &&
   openRequests(thread, []).length === 0;
 
@@ -117,6 +120,25 @@ export const ableTo = (action: BulkThreadAction, threads: Threads) =>
     (thread) => canOperate(thread) && canTake(action, withVisit(thread), new Date().toISOString()),
   );
 
+/**
+ * Whether the thread is as the action left it, with nothing newer that an Undo would replace. Null
+ * is one that is not in the list, which only an archive explains.
+ */
+export function isAsLeft(
+  action: BulkThreadAction,
+  thread: SidebarThreadSummary | null,
+  snoozedUntil: string | undefined,
+): boolean {
+  if (action === "archive") return thread === null || thread.archivedAt !== null;
+  if (thread === null || thread.archivedAt !== null) return false;
+  return action === "snooze"
+    ? Date.parse(thread.snoozedUntil ?? "") === Date.parse(snoozedUntil ?? "") &&
+        thread.settledOverride !== "settled"
+    : thread.settledOverride === "settled" && thread.snoozedUntil === null && !thread.pinnedAt;
+}
+
+const NOTICES = { archive: "Archived", settle: "Settled", snooze: "Snoozed" } as const;
+
 /** A thread that is there already is not one that the action leaves alone. */
 const isThere = (action: BulkThreadAction, thread: SidebarThreadSummary) =>
   action === "settle" && thread.settledOverride === "settled";
@@ -165,13 +187,31 @@ export function useGroupThreadAction() {
     readonly asked: Threads;
     readonly isMember: (thread: SidebarThreadSummary) => boolean;
     readonly act: (thread: SidebarThreadSummary) => Promise<Result>;
+    /** The time that a snooze sets. */
+    readonly snoozedUntil?: string;
   }) => {
     const { action, asked, act } = input;
     const group = input.group.filter((thread) => !isThere(action, thread));
+    /** Changed again since, for example on another machine, so Undo leaves them alone. */
+    const newer: LeftThread<SidebarThreadSummary>[] = [];
     const askedKeys = new Set(asked.map(upNextThreadKey));
     const batch =
       asked.length > 0 && (action === "archive" || action === "settle" || action === "snooze")
-        ? startThreadUndoBatch(action, asked.length, showThreadUndoNotice)
+        ? new ThreadUndoBatch(
+            NOTICES[action],
+            asked.length,
+            (threadKey) => {
+              const ref = parseScopedThreadKey(threadKey);
+              const now = ref && readThreadShell(ref);
+              if (isAsLeft(action, now, input.snoozedUntil)) return true;
+              const thread = group.find((member) => upNextThreadKey(member) === threadKey);
+              // All of them are looked at in one go, and then said in one notice.
+              if (thread && newer.push({ thread, why: "changed" }) === 1)
+                queueMicrotask(() => sayLeft(newer.splice(0), group.length));
+              return false;
+            },
+            showThreadUndoNotice,
+          )
         : null;
     const working =
       batch === null && asked.length >= SHOWS_WORK
@@ -196,35 +236,33 @@ export function useGroupThreadAction() {
         if (!canOperate(current)) return "unreachable";
         // One that had work when the user was asked stays, also when that has ended by now.
         if (!askedKeys.has(key) || ableTo(action, [current]).length === 0) return "busy";
-        return batch ? batch.send(key, () => act(current)) : act(current);
+        return batch ? batch.send(() => act(current)) : act(current);
       },
-      batch?.isUndone,
+      () => batch?.isUndone === true,
     );
     batch?.close();
     if (working !== null) toastManager.close(working);
-    if (left.length > 0 && !batch?.isUndone()) sayLeft(left, group.length);
+    if (left.length > 0 && !batch?.isUndone) sayLeft(left, group.length);
   };
 }
 
 /** The group action says why a thread stayed, so its row says nothing. */
 const SAID_ALREADY: Result = AsyncResult.failure(Cause.interrupt());
 
-export type SettledTogether = ReturnType<ReturnType<typeof useSettleTogether>>;
+export type SettledTogether = ReturnType<ReturnType<typeof settleTogether>>;
 
 /**
- * Settle for several threads of the normal sidebar. It returns the answer for each thread, or
- * undefined for a single one, which settles as always.
+ * Settle for several threads of the normal sidebar. It returns the answer for each thread. It does
+ * so also when only one of them is left by now: `isGroup` is what the user chose.
  */
-export function useSettleTogether(
-  settleThread: (ref: ScopedThreadRef, options: OnlyIfIdle) => Promise<Result>,
-) {
-  const runGroup = useGroupThreadAction();
-  return (threads: ReadonlyArray<SidebarThreadSummary | undefined>) => {
-    const group = threads.filter(
-      (thread): thread is SidebarThreadSummary =>
-        thread !== undefined && !isThere("settle", thread),
-    );
-    if (group.length < 2) return undefined;
+export const settleTogether =
+  (
+    runGroup: ReturnType<typeof useGroupThreadAction>,
+    settleThread: (ref: ScopedThreadRef, options: OnlyIfIdle) => Promise<Result>,
+  ) =>
+  (threads: ReadonlyArray<SidebarThreadSummary | undefined>, isGroup: boolean) => {
+    if (!isGroup) return undefined;
+    const group = threads.filter((thread) => thread !== undefined);
     const answers = new Map(
       group.map((thread) => [upNextThreadKey(thread), Promise.withResolvers<Result>()]),
     );
@@ -244,6 +282,9 @@ export function useSettleTogether(
     }).finally(() => {
       for (const { resolve } of answers.values()) resolve(SAID_ALREADY);
     });
-    return (threadKey: string) => answers.get(threadKey)?.promise;
+    // Also for a thread that is gone by now: nothing of a group settles without the guard.
+    return async (threadKey: string) => (await answers.get(threadKey)?.promise) ?? SAID_ALREADY;
   };
-}
+
+export const useSettleTogether = (settleThread: Parameters<typeof settleTogether>[1]) =>
+  settleTogether(useGroupThreadAction(), settleThread);

@@ -342,6 +342,43 @@ it.layer(
     }),
   );
 
+  it.effect("says that a program can run in every terminal that an archive would end", () =>
+    Effect.gen(function* () {
+      const customShells = yield* Ref.make<ReadonlyArray<TerminalCustomShell>>([
+        { name: "python", executable: "uv", args: ["run", "python"] },
+      ]);
+      let state: "idle" | "busy" | "fails" = "idle";
+      const { manager } = yield* createManager({
+        customShells,
+        subprocessInspector: () =>
+          Effect.suspend(() =>
+            state === "fails"
+              ? Effect.fail("no answer" as never)
+              : Effect.succeed({
+                  hasRunningSubprocess: state === "busy",
+                  childCommand: null,
+                  processIds: [],
+                }),
+          ),
+      });
+      const { env: _env, shell: _shell, ...plain } = threadScreen("");
+      yield* manager.open({ ...plain, threadId: "managed", stopOnSettle: true });
+      yield* manager.open({ ...plain, threadId: "custom", shell: "python" });
+      const mayRun = (threadId: string) => manager.forkMayRunProgram({ threadId });
+
+      expect(yield* mayRun("without a terminal")).toBe(false);
+      expect(yield* mayRun("managed")).toBe(false);
+      // No poll ran since, so only a fresh look knows of the program.
+      state = "busy";
+      expect(yield* mayRun("managed")).toBe(true);
+      state = "fails";
+      expect(yield* mayRun("managed")).toBe(true);
+      // It can be the program itself, and then it has no child process.
+      state = "idle";
+      expect(yield* mayRun("custom")).toBe(true);
+    }).pipe(Effect.provideService(SpawnExecutableResolution, fakeExecutables)),
+  );
+
   it.effect("reports a program in a detected shell, not the child process of a custom shell", () =>
     Effect.gen(function* () {
       const customShells = yield* Ref.make<ReadonlyArray<TerminalCustomShell>>([

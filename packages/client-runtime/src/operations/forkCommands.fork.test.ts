@@ -2,19 +2,26 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   THREAD_GUARD_UNSUPPORTED_CODE,
   THREAD_NOT_IDLE_CODE,
+  THREAD_OUTCOME_UNKNOWN_CODE,
 } from "@t3tools/contracts/forkOnlyIfIdle";
 import {
   ORCHESTRATION_V2_WS_METHODS,
   OrchestrationV2DispatchCommandError,
   type OrchestrationV2Command,
+  type OrchestrationV2ShellSnapshot,
 } from "@t3tools/contracts/orchestrationV2";
 import { describe, expect, it } from "@effect/vitest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as TestClock from "effect/testing/TestClock";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
@@ -24,12 +31,43 @@ import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import type { RpcSession } from "../rpc/session.ts";
 import { EnvironmentThreads } from "../state/environmentThreads.ts";
 import { createThreadEnvironmentAtoms } from "../state/threadCommands.ts";
-import { ThreadCommandQueue } from "../state/threadCommandQueue.ts";
+import * as ThreadCommandQueue from "../state/threadCommandQueue.ts";
+import * as EnvironmentShells from "../state/environmentShells.ts";
+import {
+  makeThreadTriageOutboxStore,
+  ThreadTriageOutboxStore,
+} from "../platform/threadTriageOutboxStore.ts";
 
 const environmentId = EnvironmentId.make("remote");
 const input = { threadId: ThreadId.make("thread") };
 
-/** A machine with one session, or none, and an outbox that only writes down what it gets. */
+const SNAPSHOT = {
+  snapshotSequence: 1,
+  schemaVersion: 2,
+  archivedThreads: [],
+  projects: [],
+  threads: [
+    {
+      id: input.threadId,
+      projectId: "project",
+      title: "Remote thread",
+      status: "idle",
+      latestRunId: null,
+      itemCount: 0,
+      pendingRuntimeRequest: null,
+      createdAt: DateTime.makeUnsafe(0),
+      updatedAt: DateTime.makeUnsafe(0),
+      archivedAt: null,
+      settledOverride: null,
+      settledAt: null,
+      pullRequests: [],
+      latestUserMessageAt: null,
+      hasActionableProposedPlan: false,
+    },
+  ],
+} as unknown as OrchestrationV2ShellSnapshot;
+
+/** A machine with one session, or none, behind the real queue and outbox of the client. */
 const makeMachine = Effect.fn("TestForkCommands.makeMachine")(function* (options: {
   readonly connected?: boolean;
   readonly knowsGuard?: boolean;
@@ -39,13 +77,17 @@ const makeMachine = Effect.fn("TestForkCommands.makeMachine")(function* (options
   >;
 }) {
   const sent: OrchestrationV2Command[] = [];
-  const kept: string[] = [];
+  const asked = yield* Deferred.make<void>();
   const session = {
     client: {
       [ORCHESTRATION_V2_WS_METHODS.dispatchCommand]: (command: OrchestrationV2Command) =>
         Effect.suspend(() => {
           sent.push(command);
-          return options.answer ?? Effect.succeed({ sequence: 1 });
+          Deferred.doneUnsafe(asked, Effect.void);
+          // Only the first command meets the trouble of a test.
+          return (
+            (sent.length === 1 ? options.answer : undefined) ?? Effect.succeed({ sequence: 1 })
+          );
         }),
     },
     initialConfig: Effect.succeed({
@@ -59,39 +101,69 @@ const makeMachine = Effect.fn("TestForkCommands.makeMachine")(function* (options
       options.connected === false ? Option.none() : Option.some(session),
     ),
   } as EnvironmentSupervisor.EnvironmentSupervisor["Service"]);
-  const queue: Pick<ThreadCommandQueue["Service"], "serial" | "optimistic" | "queueWhenOffline"> = {
-    serial: (_thread, effect) => effect,
-    optimistic: (_thread, _update, effect) => effect,
-    queueWhenOffline: (_thread, action) =>
-      Effect.sync(() => {
-        kept.push(action.type);
-        return { sequence: 0 };
-      }),
+  let stored: string | null = null;
+  const outbox = makeThreadTriageOutboxStore((next) =>
+    Effect.sync(() => {
+      stored = next(stored) ?? stored;
+    }),
+  );
+  const shell = {
+    ...EnvironmentShells.EMPTY_SHELL_STATE,
+    snapshot: Option.some(SNAPSHOT),
+    status: options.connected === false ? ("cached" as const) : ("live" as const),
   };
   const registry = AtomRegistry.make();
   yield* Effect.addFinalizer(() => Effect.sync(() => registry.dispose()));
   const runtime = Atom.runtime(
-    Layer.mergeAll(
-      Layer.succeed(ThreadCommandQueue, queue as ThreadCommandQueue["Service"]),
-      Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, {
-        run: (_id, effect) =>
-          Effect.provideService(effect, EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
-      } as EnvironmentRegistry.EnvironmentRegistry["Service"]),
-      Layer.succeed(
-        SecureRandom.SecureRandom,
-        SecureRandom.make((size) => new Uint8Array(size)),
+    ThreadCommandQueue.layer.pipe(
+      Layer.provideMerge(
+        Layer.mergeAll(
+          Layer.succeed(EnvironmentShells.EnvironmentShells, {
+            changes: () => Stream.concat(Stream.succeed(shell), Stream.never),
+          }),
+          Layer.succeed(ThreadTriageOutboxStore, outbox),
+          Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, {
+            run: (_id, effect) =>
+              Effect.provideService(
+                effect,
+                EnvironmentSupervisor.EnvironmentSupervisor,
+                supervisor,
+              ),
+          } as EnvironmentRegistry.EnvironmentRegistry["Service"]),
+          Layer.succeed(
+            SecureRandom.SecureRandom,
+            SecureRandom.make((size) => new Uint8Array(size)),
+          ),
+          Layer.succeed(EnvironmentThreads, {} as EnvironmentThreads["Service"]),
+        ),
       ),
-      Layer.succeed(EnvironmentThreads, {} as EnvironmentThreads["Service"]),
     ),
   );
   const commands = createThreadEnvironmentAtoms(
     runtime,
-    () => Atom.make(null),
+    () => Atom.make<OrchestrationV2ShellSnapshot | null>(SNAPSHOT),
     () => Atom.make(undefined),
   );
-  const run = (name: "settle" | "archive", onlyIfIdle?: boolean) =>
-    Effect.exit(commands[name].run(registry, { environmentId, input: { ...input, onlyIfIdle } }));
-  return { sent, kept, run };
+  const shownAtom = commands.snapshotAtom(environmentId);
+  registry.mount(shownAtom);
+  const run = (name: "settle" | "archive" | "snooze", onlyIfIdle?: boolean) =>
+    Effect.exit(
+      name === "snooze"
+        ? commands.snooze.run(registry, {
+            environmentId,
+            input: { ...input, snoozedUntil: "2099-01-01T00:00:00.000Z" },
+          })
+        : commands[name].run(registry, { environmentId, input: { ...input, onlyIfIdle } }),
+    );
+  return {
+    sent,
+    asked: Deferred.await(asked),
+    run,
+    kept: outbox
+      .update((entries) => entries)
+      .pipe(Effect.map((entries) => entries.map(({ action }) => action.type))),
+    isSettled: () => registry.get(shownAtom)?.threads[0]?.settledOverride === "settled",
+  };
 });
 
 const failureOf = (exit: Exit.Exit<unknown, unknown>) =>
@@ -104,7 +176,7 @@ describe.each(["settle", "archive"] as const)("%s with onlyIfIdle", (name) => {
       const exit = yield* machine.run(name, true);
       expect(failureOf(exit)).toMatchObject({ _tag: "EnvironmentRpcUnavailableError" });
       expect(failureOf(exit)).not.toMatchObject({ outcomeUnknown: true });
-      expect([machine.sent, machine.kept]).toEqual([[], []]);
+      expect([machine.sent, yield* machine.kept]).toEqual([[], []]);
     }).pipe(Effect.scoped),
   );
 
@@ -145,7 +217,30 @@ describe.each(["settle", "archive"] as const)("%s with onlyIfIdle", (name) => {
 it.effect("a settle of one thread still waits for its machine", () =>
   Effect.gen(function* () {
     const machine = yield* makeMachine({ connected: false });
-    yield* machine.run("settle");
-    expect(machine.kept).toEqual(["settle"]);
+    expect(Exit.isSuccess(yield* machine.run("settle"))).toBe(true);
+    expect(yield* machine.kept).toEqual(["settle"]);
   }).pipe(Effect.scoped),
+);
+
+it.effect.each([true, undefined])(
+  "ends the wait for a silent server, and keeps nothing to send again (guarded: %s)",
+  (onlyIfIdle) =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine({ answer: Effect.never });
+      const settle = yield* Effect.forkChild(machine.run("settle", onlyIfIdle), {
+        startImmediately: true,
+      });
+      yield* machine.asked;
+      expect([machine.sent.length, machine.isSettled()]).toEqual([1, true]);
+      // The next change of the thread waits behind it.
+      const snooze = yield* Effect.forkChild(machine.run("snooze"), { startImmediately: true });
+      expect(machine.sent).toHaveLength(1);
+      yield* TestClock.adjust("60 seconds");
+      expect(failureOf(yield* Fiber.join(settle))).toMatchObject({
+        code: THREAD_OUTCOME_UNKNOWN_CODE,
+      });
+      expect(Exit.isSuccess(yield* Fiber.join(snooze))).toBe(true);
+      expect(machine.sent.map(({ type }) => type)).toEqual(["thread.settle", "thread.snooze"]);
+      expect([machine.isSettled(), yield* machine.kept]).toEqual([false, []]);
+    }).pipe(Effect.scoped),
 );
