@@ -45,6 +45,31 @@ export const endDraftProgress = Effect.fn("DraftWorktreeReservations.endDraftPro
   );
 });
 
+/**
+ * The tracker for the setup that runs now. A script can outlive its setup, so its changes stop
+ * when a newer setup of the thread begins.
+ */
+export const ownSetup = Effect.fn("DraftWorktreeReservations.ownSetup")(function* (
+  tracker: WorktreeSetupTracker.WorktreeSetupTracker["Service"],
+  threadId: ThreadId,
+) {
+  const attempt = (yield* tracker.get(threadId))?.attemptId;
+  const guarded =
+    <Args extends ReadonlyArray<unknown>>(change: (...args: Args) => Effect.Effect<void>) =>
+    (...args: Args) =>
+      tracker
+        .get(threadId)
+        .pipe(
+          Effect.flatMap((now) => (now?.attemptId === attempt ? change(...args) : Effect.void)),
+        );
+  return {
+    ...tracker,
+    update: guarded(tracker.update),
+    stageStatus: guarded(tracker.stageStatus),
+    appendTail: guarded(tracker.appendTail),
+  };
+});
+
 /** What a preparation is for, as the user chose it. */
 const describe = ({ baseRef, repositories = [] }: ForkPrepareDraftWorktreeInput) =>
   repositories.length > 0
@@ -71,7 +96,15 @@ export const makeDraftWorktreeReservations = (options: {
     }
   >();
 
-  return <A, E>(
+  /** Ends a preparation as Cancel does, with its cleanup, before an agent begins its own. */
+  const end = (threadId: ThreadId) =>
+    Effect.suspend(() => {
+      const reservation = running.get(threadId);
+      return reservation === undefined
+        ? Effect.void
+        : Effect.flatMap(Deferred.await(reservation.fiber), Fiber.interrupt);
+    });
+  const reserve = <A, E>(
     draft: ForkPrepareDraftWorktreeInput,
     /** The thread that the draft became, or null. */
     findThread: Effect.Effect<unknown, E>,
@@ -152,4 +185,5 @@ export const makeDraftWorktreeReservations = (options: {
         );
       }),
     );
+  return { reserve, end };
 };

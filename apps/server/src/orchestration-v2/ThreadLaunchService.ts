@@ -39,6 +39,7 @@ import {
   DRAFT_SETUP_STAGES,
   endDraftProgress,
   makeDraftWorktreeReservations,
+  ownSetup,
 } from "../fork/draftWorktreeReservations.ts";
 import { WORKTREE_SETUP_STAGE_ORDER } from "@t3tools/contracts/worktreeSetup";
 import * as Cause from "effect/Cause";
@@ -822,6 +823,7 @@ const make = Effect.gen(function* () {
     // Stop background renames before forgetting worktrees; completed renames record them again.
     let branchRename: Fiber.Fiber<unknown> | null = null;
     let stopBranchName: Effect.Effect<void> = Effect.void;
+    if (!draft) yield* drafts.end(threadId);
     if (input.workspaceStrategy.type === "worktree") {
       yield* setupTracker.begin({
         threadId,
@@ -1372,6 +1374,7 @@ const make = Effect.gen(function* () {
           .pipe(Effect.mapError(mapError(input, "update-thread", threadId)));
       }
       yield* setupTracker.stageStatus(threadId, "setup-script", "running");
+      const setupOfScript = yield* ownSetup(setupTracker, threadId);
       const setup =
         worktreePath === null || (yield* projectCommandsNow) !== "permitted"
           ? ({ status: "no-script" } as const)
@@ -1388,7 +1391,7 @@ const make = Effect.gen(function* () {
                   ? {
                       observeCompletion: {
                         onOutputLine: (line: string) =>
-                          setupTracker.appendTail(threadId, "setup-script", line),
+                          setupOfScript.appendTail(threadId, "setup-script", line),
                       },
                     }
                   : {}),
@@ -1402,6 +1405,7 @@ const make = Effect.gen(function* () {
 
       let awaitAsyncSetup = Effect.void;
       if (setup.status === "started") {
+        const setupTracker = setupOfScript;
         setupTerminalId = setup.terminalId;
         yield* setupTracker.update(threadId, (snapshot) => ({
           ...snapshot,
@@ -2221,7 +2225,7 @@ const make = Effect.gen(function* () {
     const commandId = CommandId.make(`fork-draft-worktree:${threadId}`);
     return { commandId, projectId, workspaceStrategy: { type: "worktree", ...choice } };
   };
-  const reserveDraft = makeDraftWorktreeReservations({
+  const drafts = makeDraftWorktreeReservations({
     tracker: setupTracker,
     scope: preparationScope,
     failureDetail,
@@ -2241,7 +2245,7 @@ const make = Effect.gen(function* () {
   const prepareDraftWorktree: ThreadLaunchService["Service"]["prepareDraftWorktree"] = (draft) => {
     const refuse = mapError(draftPreparation(draft), "provision-worktree", draft.threadId);
     const thread = threads.getThreadShell(draft.threadId).pipe(Effect.mapError(refuse));
-    return reserveDraft(draft, thread, prepareDraft(draft), refuse);
+    return drafts.reserve(draft, thread, prepareDraft(draft), refuse);
   };
 
   const resolveClientWorkspaceStrategy: ThreadLaunchService["Service"]["resolveClientWorkspaceStrategy"] =

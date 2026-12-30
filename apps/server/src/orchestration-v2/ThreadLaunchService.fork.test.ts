@@ -15,6 +15,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as GitWorkflow from "../git/GitWorkflowService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -694,5 +695,88 @@ it.effect("a draft request for a finished thread changes no progress", () => {
     });
     yield* launches.prepareDraftWorktree(draftOf(threadId, "/repo/api")).pipe(Effect.flip);
     assert.isNull(yield* tracker.get(threadId));
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect("the checkout of an agent ends a draft preparation that still checks", () => {
+  const check = Deferred.makeUnsafe<void>();
+  let checks = 0;
+  const harness = makeHarness({
+    // Only the check of the draft hangs.
+    hasCommit: () =>
+      Effect.suspend(() => (++checks === 1 ? Deferred.await(check) : Effect.void)).pipe(
+        Effect.as(true),
+      ),
+  });
+  // The checkout of the agent runs until it is cancelled.
+  harness.createWorktree.mockImplementation(() => Effect.never);
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const threadId = ThreadId.make("thread:draft-then-agent");
+    const draft = yield* launches
+      .prepareDraftWorktree({ projectId, threadId, baseRef: "main", startFromOrigin: false })
+      .pipe(Effect.forkChild);
+    const tracker = yield* started(threadId);
+    yield* launches.launch({
+      commandId: CommandId.make("launch:draft-then-agent"),
+      threadId,
+      projectId,
+      title: "Agent",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      createdBy: "user",
+      creationSource: "web",
+      workspaceStrategy: { type: "worktree", baseRef: "main", branch: "feature/agent" },
+      initialMessage: {
+        messageId: MessageId.make("message:draft-then-agent"),
+        text: "Start",
+        attachments: [],
+      },
+    });
+    const agent = yield* tracker.stream({ threadId }).pipe(
+      Stream.filter(
+        (setup) =>
+          setup?.stages.some(({ status, id }) => id === "checkout" && status === "running") ===
+            true && setup.branch === "feature/agent",
+      ),
+      Stream.runHead,
+    );
+    assert.isTrue(Option.isSome(agent));
+    yield* Deferred.succeed(check, undefined);
+    const ended = yield* Fiber.await(draft);
+    assert.isTrue(Exit.isFailure(ended) && Cause.hasInterruptsOnly(ended.cause));
+    assert.equal(harness.createWorktree.mock.calls.length, 1);
+    assert.equal((yield* tracker.get(threadId))?.branch, "feature/agent");
+    assert.isTrue(yield* tracker.cancel(threadId));
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect("an old async setup script changes nothing in a newer setup", () => {
+  const scriptEnds = Deferred.makeUnsafe<void>();
+  let printLine: (line: string) => Effect.Effect<void> = () => Effect.void;
+  const harness = makeHarness({
+    hasCommit: () => Effect.succeed(true),
+    runSetup: (input) => {
+      printLine = input.observeCompletion!.onOutputLine!;
+      return draftSetupStarted(
+        true,
+        Deferred.await(scriptEnds).pipe(Effect.as({ exitCode: 1, durationMs: 1 })),
+      );
+    },
+  });
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const tracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
+    const threadId = ThreadId.make("thread:draft-old-script");
+    yield* launches.prepareDraftWorktree(draftOf(threadId, "/repo/api"));
+    const newer = { threadId, branch: null, baseRef: "main", fiber: null };
+    yield* tracker.begin({ ...newer, stages: ["checkout", "setup-script"] });
+    const before = yield* tracker.get(threadId);
+    yield* printLine("old output");
+    yield* Deferred.succeed(scriptEnds, undefined);
+    // Past every step of the observer of the old script.
+    yield* TestClock.adjust("1 second");
+    assert.deepEqual(yield* tracker.get(threadId), before);
   }).pipe(Effect.provide(harness.layer));
 });
