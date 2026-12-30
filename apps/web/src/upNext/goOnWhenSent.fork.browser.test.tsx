@@ -7,8 +7,14 @@ import * as Schema from "effect/Schema";
 
 import { ToastProvider } from "../components/ui/toast";
 import { render } from "../../test/render";
-import { answerOnward, firstMessageIntent, leave, tellIfLeft } from "./goOnWhenSent";
-import { publishUpNext, type UpNextSnapshot, useUpNextStore, worksInThread } from "./upNextStore";
+import { answerOnward, leave, tellIfLeft } from "./goOnWhenSent";
+import {
+  goOnAfterSend,
+  publishUpNext,
+  type UpNextSnapshot,
+  useUpNextStore,
+  worksInThread,
+} from "./upNextStore";
 
 class Refused extends Schema.TaggedError<Refused>()("Refused", { message: Schema.String }) {}
 
@@ -16,15 +22,15 @@ const environmentId = EnvironmentId.make("env");
 const ref = (id: string) => ({ environmentId, threadId: ThreadId.make(id) });
 
 /** The open thread, and one more that waits. Opening a thread shows it, as the route does. */
-function list(routeKey: string, { waits = ["env:next"], tabs = "first" as const } = {}) {
+function list(routeKey: string, { waits = ["env:next"], route = null as string | null } = {}) {
   const opened: string[] = [];
   const show = (key: string) =>
     publishUpNext({
       entries: waits.filter((entry) => entry !== key).map((entry) => ({ key: entry })),
       waiting: waits,
-      tabs,
+      tabs: "first",
       routeKey: key,
-      route: null,
+      route: key === route ? route : null,
       open: null,
       isKnown: true,
       threads: new Map(
@@ -51,11 +57,11 @@ function list(routeKey: string, { waits = ["env:next"], tabs = "first" as const 
   };
 }
 
-const plan = () =>
+const plan = (goOn = goOnAfterSend("env:open")) =>
   leave(
     "next",
     () => true,
-    null,
+    goOn,
     () => {},
   );
 
@@ -94,13 +100,26 @@ it("stays when the message did not leave, or its thread is not in view", () => {
   expect(queue.opened).toEqual([]);
 });
 
-it("starts a new thread in view when no other one waits", () => {
+it("goes on from a new thread, and never for a thread in its own window", () => {
   {
-    using _queue = list("draft");
-    expect(firstMessageIntent()).toBe("next");
+    using queue = list("draft", { route: "draft" });
+    plan(null)();
+    expect(queue.opened).toEqual(["next"]);
   }
-  using _queue = list("draft", { waits: [] });
-  expect(firstMessageIntent()).toBe("foreground");
+  // The main window shows a draft while a popped-out thread sends.
+  using queue = list("draft", { route: "draft" });
+  plan(goOnAfterSend("env:popped-out"))();
+  expect(queue.opened).toEqual([]);
+});
+
+it("does not go on later from a thread that it stayed in", () => {
+  using queue = list("env:open", { waits: [] });
+  const goOn = goOnAfterSend("env:open");
+  plan(goOn)();
+  // Another thread begins to wait before the server answers, and the caller asks again.
+  using later = list("env:open");
+  goOn?.();
+  expect([...queue.opened, ...later.opened]).toEqual([]);
 });
 
 it.effect("tells about a failed send only when the user left its thread for it", () =>

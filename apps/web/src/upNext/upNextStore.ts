@@ -259,7 +259,7 @@ export function observeUpNextInput(event: KeyboardEvent | PointerEvent): void {
 }
 
 /**
- * Called when a message starts to leave the thread `threadKey` with the intent to go on. `answers` is the
+ * Called when a message starts to leave the thread or the draft `threadKey` with the intent to go on. `answers` is the
  * request that it answers. Call the result once it left: the user goes on if this thread still is in
  * the main window since then. Null while Up next is off.
  */
@@ -270,24 +270,13 @@ export function goOnAfterSend(
   const { snapshot } = getState();
   if (snapshot === null) return null;
   const sentIn = visit;
-  // A new thread shows as its draft until the send opens it. No side chat is beside it yet.
-  const isDraft = typeof snapshot.route === "string";
-  const from = isDraft ? snapshot.routeKey : threadKey;
   let isUsed = false;
   return () => {
     // Once: the user may have begun something else in the thread before the server answers.
     if (isUsed || sentIn !== visit) return;
     isUsed = true;
-    goOn({ kind: "sent", answers, from });
+    goOn({ kind: "sent", answers, from: threadKey });
   };
-}
-
-/** Whether a message that leaves the open thread now takes the user to another one. */
-export function wouldGoOnAfterSend(): boolean {
-  const { snapshot } = getState();
-  if (snapshot === null) return false;
-  const reason = { kind: "sent", answers: null, from: snapshot.routeKey } as const;
-  return upNextMove(reason, snapshot).kind === "thread";
 }
 
 export function isNextKey(event: KeyboardEvent): boolean {

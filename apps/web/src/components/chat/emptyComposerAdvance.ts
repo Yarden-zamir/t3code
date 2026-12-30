@@ -54,7 +54,6 @@ import {
 } from "../../state/threads";
 import { toastManager } from "../ui/toast";
 import type { ChatComposerProps } from "./ChatComposer";
-import { firstMessageIntent } from "../../upNext/goOnWhenSent";
 import { pendingDraftWork } from "./pendingDraftWork";
 import { hasPendingKeys } from "./pendingKeys";
 import { countPreparingComposerImages } from "./preparingComposerImages";
@@ -260,18 +259,17 @@ export function takesNextKey(target: EventTarget | null, hasModifier: boolean): 
   return target.querySelector("[data-slot=composer-shell]") !== null;
 }
 
-/** What the key that is handled right now means for a send of the composer. */
-let nextPress: "answer" | "firstMessage" | null = null;
-function meansNext(isFirstMessage: boolean): void {
-  nextPress = isFirstMessage ? "firstMessage" : "answer";
-  setTimeout(() => (nextPress = null), 0);
+/** The key that is handled right now is the next key, and sends an answer or a first message. */
+let isNextPress = false;
+function noteNextPress(): void {
+  isNextPress = true;
+  setTimeout(() => (isNextPress = false), 0);
 }
 
 /** The intent of a key in the composer, with the meaning that Up next gives it. */
 export function intentForKey(input: Parameters<typeof composerSubmissionIntentForKey>[0]) {
   const intent = composerSubmissionIntentForKey(input);
-  if (intent === null || nextPress === null) return intent;
-  return nextPress === "answer" ? "next" : firstMessageIntent();
+  return intent !== null && isNextPress ? "next" : intent;
 }
 
 /**
@@ -301,7 +299,7 @@ export function takeNextKey(event: KeyboardEvent): void {
   if (!isPassing && hasSomethingToSend({ question, draft, queuedCount })) {
     // An answer while the agent runs and the first message of a new thread have another binding for
     // this key. The composer still decides first: its menus and an input method take Enter too.
-    if (question !== null || threadRef === null) meansNext(threadRef === null);
+    if (question !== null || threadRef === null) noteNextPress();
     // A question without a text field has the focus on its header, where no composer listens.
     if (question === null || !(event.target as HTMLElement).matches(QUESTION_HEADER)) return;
     event.preventDefault();
@@ -423,11 +421,15 @@ export function submitComposerCommand(input: {
     return true;
   }
   const isDraftThread = input.composer.routeKind === "draft";
+  const asked = composerSubmissionIntentForCommand(input.command, {
+    isDraftThread,
+    isRunning: running,
+  });
+  // The shortcuts of the chat come here before the composer sees the key. With Up next, a new thread
+  // goes on to the next one as well.
   const goesOnFromDraft =
     isDraftThread && input.command === "composer.sendAndNextThread" && readUpNext() !== null;
-  const intent = goesOnFromDraft
-    ? firstMessageIntent()
-    : composerSubmissionIntentForCommand(input.command, { isDraftThread, isRunning: running });
+  const intent = goesOnFromDraft || (asked !== null && isNextPress) ? "next" : asked;
   if (intent === null) return false;
   input.submit(
     undefined,

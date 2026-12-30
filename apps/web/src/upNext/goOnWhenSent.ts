@@ -13,7 +13,8 @@ import { getMessages, msg } from "gt-react";
 
 import { toastManager } from "../components/ui/toast";
 import type { ComposerSubmissionIntent } from "../composer-logic";
-import { goOnAfterSend, readUpNext, wouldGoOnAfterSend } from "./upNextStore";
+import { composerDraftHasUserContent, useComposerDraftStore } from "../composerDraftStore";
+import { goOnAfterSend, readUpNext } from "./upNextStore";
 
 const goesOn = (intent: ComposerSubmissionIntent | undefined) =>
   intent === "next" || intent === "nextUnread";
@@ -35,8 +36,9 @@ export function leave(
   sent: () => void,
 ): OnSent {
   const upNext = readUpNext();
-  const isFirstMessage = goOn === null && intent === "next";
-  const way = isFirstMessage && upNext?.routeKey != null ? goOnAfterSend(upNext.routeKey) : goOn;
+  const draftId = typeof upNext?.route === "string" ? upNext.routeKey : null;
+  const isFirstMessage = goOn === null && intent === "next" && draftId !== null;
+  const way = isFirstMessage ? goOnAfterSend(draftId) : goOn;
   const onSent: OnSent = Object.assign(
     () => {
       sent();
@@ -49,10 +51,6 @@ export function leave(
   );
   return onSent;
 }
-
-/** What the next key means for the first message of a new thread. */
-export const firstMessageIntent = (): ComposerSubmissionIntent =>
-  wouldGoOnAfterSend() ? "next" : "foreground";
 
 function tellNotSent(threadRef: ScopedThreadRef, error: unknown): void {
   const upNext = readUpNext();
@@ -86,9 +84,12 @@ export const tellIfLeft = <A, E, R>(
     Effect.tapCause((cause) =>
       Effect.sync(() => {
         const { environmentId, input } = target;
+        const threadRef = { environmentId, threadId: input.threadId };
         const left = (input.onSent as Partial<OnSent> | undefined)?.left === true;
-        if (left && !Cause.hasInterruptsOnly(cause))
-          tellNotSent({ environmentId, threadId: input.threadId }, Cause.squash(cause));
+        if (!left || Cause.hasInterruptsOnly(cause)) return;
+        // The composer tells about it itself when it cannot put the text back over a newer draft.
+        const draft = useComposerDraftStore.getState().getComposerDraft(threadRef);
+        if (!composerDraftHasUserContent(draft)) tellNotSent(threadRef, Cause.squash(cause));
       }),
     ),
   );
