@@ -19619,7 +19619,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         updatedAt: now,
         // The cancelling parent gets no wake, and the task records the run it settled from.
         ...(cancelled ? { cancelledRunId: childRun.id } : {}),
-        ...(cancelled || followedUpAfterSettle || isQuietFollowup(task, childControls.thread)
+        ...(cancelled || followedUpAfterSettle || PrWatch.isQuiet(task, childControls, childRun)
           ? { completionDelivery: { state: "disposed" as const, observedByRunId: null } }
           : {}),
       };

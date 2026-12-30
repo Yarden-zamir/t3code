@@ -3,7 +3,10 @@
  * See `docs/user/subagents.md`.
  */
 import { ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { OrchestrationV2ServerCommand } from "@t3tools/contracts/orchestrationV2";
+import type {
+  OrchestrationV2Run,
+  OrchestrationV2ServerCommand,
+} from "@t3tools/contracts/orchestrationV2";
 import type {
   ThreadPullRequestKey,
   ThreadPullRequestLink,
@@ -16,6 +19,10 @@ import type {
   ProjectionStoreV2,
   ProjectionThreadPullRequests,
 } from "../orchestration-v2/ProjectionStore.ts";
+import {
+  cancelledBeforeStart,
+  isQuietFollowup,
+} from "../orchestration-v2/RestartBackgroundNote.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import {
   threadPullRequestKeysEqual,
@@ -47,6 +54,15 @@ export const isPullRequestWake = ({
   notification,
 }: Pick<Command<"message.dispatch">, "notification">) =>
   notification?.source.kind === "monitor" && notification.source.pullRequest !== undefined;
+
+/** A follow-up that wakes no parent: a quiet one, or a wake that its watch dropped before it ran. */
+export const isQuiet = (
+  task: Parameters<typeof isQuietFollowup>[0],
+  child: { readonly thread: Parameters<typeof isQuietFollowup>[1] },
+  run: OrchestrationV2Run,
+) =>
+  isQuietFollowup(task, child.thread) ||
+  (cancelledBeforeStart(run) && run.userMessageId.startsWith("message:pr-watch:"));
 
 /**
  * These take the lock of the parent too: a wake starts a follow-up there, and a new watch must not

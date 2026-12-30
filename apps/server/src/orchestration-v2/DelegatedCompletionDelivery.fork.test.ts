@@ -673,3 +673,26 @@ it.effect("a lead and its subagent that ask at the same time get one watch", () 
     assert.lengthOf(watchers, 1);
   }).pipe(Effect.provide(layerTest)),
 );
+
+it.effect("a wake that its watch drops before it runs tells the parent nothing", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const { parentThreadId, childThreadId, apply, now } =
+      yield* delegatedChildWithResult("dropped wake");
+    const messageId = yield* watchedPullRequestWake(childThreadId, "updated");
+    const wakeRun = (yield* orchestrator.getThreadProjection(childThreadId)).runs.find(
+      (run) => run.userMessageId === messageId,
+    )!;
+    yield* apply({
+      type: "run.updated",
+      threadId: childThreadId,
+      occurredAt: now,
+      payload: { ...wakeRun, status: "cancelled", startedAt: null, completedAt: now },
+    });
+    yield* orchestrator.recoverDelegatedTasks;
+    const { subagents } = yield* orchestrator.getThreadProjection(parentThreadId);
+    const dropped = subagents.find((task) => task.id === wakeRun.delegatedTaskId);
+    assert.equal(dropped?.status, "cancelled");
+    assert.equal(dropped?.completionDelivery?.state, "disposed");
+  }).pipe(Effect.provide(layerTest)),
+);
