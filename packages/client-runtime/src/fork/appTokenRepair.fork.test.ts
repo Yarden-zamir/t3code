@@ -364,6 +364,17 @@ describe("appTokenRepair", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("finds its token when the record names an id that no token has", () =>
+    Effect.gen(function* () {
+      const client = { machinesUrl: `${KITSHN}/device/machines`, clientId: "client-1" };
+      const phone = yield* startPhone({
+        saved: { appTokenClient: client },
+        answer: { status: 200, machines: [listed("mac")] },
+      });
+      expect(phone.saved().appTokenClient?.clientId).toBe("phone.access");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("renews the token of the enrollment before, and no token entered by hand", () =>
     Effect.gen(function* () {
       const vps = "https://t3-vps.example.com";

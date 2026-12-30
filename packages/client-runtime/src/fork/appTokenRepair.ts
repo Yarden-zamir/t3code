@@ -111,9 +111,13 @@ export interface AppTokenHost {
   readonly refusalOnMachines?: boolean;
 }
 
-/** The client id of the enrollment that a device invite saved, or null for an older record. */
+/** The client id of the token of the enrollment, or null for an older record, which names none. */
 const namedEnrollment = (client: AppTokenClient | null): string | null =>
-  client?.machinesUrl.endsWith("/device/machines") === true ? (client.clientId ?? null) : null;
+  client?.clientId !== undefined &&
+  client.machinesUrl.endsWith("/device/machines") &&
+  appTokenOrigins(requestHeaderRules(), client.clientId).size > 0
+    ? client.clientId
+    : null;
 
 /**
  * kitshn's `GET /device/machines` (K-1601), read with the token of the enrollment. An older record
@@ -321,6 +325,7 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
     byPerson: boolean,
   ) {
     const saved = host.readState().appTokenClient ?? null;
+    const named = namedEnrollment(saved) !== null;
     const portal = yield* readKitshn(saved, transport);
     if (isStale() || portal._tag === "none") return;
     if (portal._tag === "refused") {
@@ -348,7 +353,7 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
         if (byPerson) return true;
         // An older record: only a token that kitshn knows came from there.
         return (
-          namedEnrollment(saved) === null &&
+          !named &&
           (await readDeviceMachines(portal.machinesUrl, current, transport))._tag === "machines"
         );
       });

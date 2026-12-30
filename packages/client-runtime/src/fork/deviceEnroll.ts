@@ -60,8 +60,9 @@ export async function enrollWithDeviceInvite(
     );
   }
   const { machines } = t3AppMachines(enrolled);
+  // The id of the token itself, which finds the token later.
   const renewed = deps.saveClient(
-    { machinesUrl: enrolled.machinesUrl, clientId: enrolled.clientId },
+    { machinesUrl: enrolled.machinesUrl, clientId: enrolled.serviceToken.clientId },
     machines.flatMap((machine) => deviceTokenOrigin(machine.origin, invite.exchangeUrl) ?? []),
   );
 

@@ -26,7 +26,7 @@ const machine = (id: string, capability: string) => ({
 });
 
 const ENROLLED = Schema.decodeSync(ClientEnrollResponse)({
-  clientId: "pixel.access",
+  clientId: "client-1",
   name: "Pixel",
   serviceToken: TOKEN,
   machines: [
@@ -170,12 +170,12 @@ describe("enrollWithDeviceInvite", () => {
     const result = await enrollWithDeviceInvite(INVITE, {
       exchange: async () => ENROLLED,
       saveToken: async (origin) => void steps.push(`save ${origin}`),
-      saveClient: () => void steps.push("client"),
+      saveClient: ({ clientId }) => void steps.push(`client ${clientId}`),
       pair: async (paired) => void steps.push(`pair ${paired.id}`),
     });
     expect(steps).toEqual([
       "save https://kitshn.example.com",
-      "client",
+      "client pixel.access",
       "save https://t3-vps.example.com",
       "pair vps",
     ]);
