@@ -4,7 +4,7 @@ Up next turns the sidebar into one list of the threads that want you, from all y
 
 The threads that want you are on top. A thread stays there until you decide: reply to it, settle it, snooze it or archive it. Reading it changes nothing. A pinned thread comes up only when it has news.
 
-Pinned threads come first. After them come the threads that need an answer, then the ones that woke up, failed or finished. The longest wait is at the top. Everything else is in the groups at the bottom.
+Pinned threads come first. After them come the threads that need an answer, then the ones that woke up, failed or finished. The longest wait is at the top. Everything else is in the groups at the bottom. **Pinned** has your pinned threads that have no news. **Not in the list** has the threads that your rules leave out, or whose machine is offline.
 
 A thread with a message that you started and did not send is in the list too, until you send or discard it. The key passes it without sending.
 

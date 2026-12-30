@@ -9,7 +9,12 @@ import { msg } from "gt-i18n";
 
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
 import type { EnvironmentThreadShell } from "../state/models.ts";
-import { forkEffectiveSnoozed, forkThreadWokeAt } from "../state/forkTerminalThreads.ts";
+import {
+  forkEffectiveSnoozed,
+  forkPartitionThreadList,
+  forkThreadIsWorking,
+  forkThreadWokeAt,
+} from "../state/forkTerminalThreads.ts";
 import {
   type LiveRequest,
   type OpenRequestKind,
@@ -341,3 +346,36 @@ export function upNextMove(
 
 /** The pause before a second press counts, so that fast presses never pass a stop. */
 export const UP_NEXT_SECOND_PRESS_MS = 500;
+
+/**
+ * The threads that are not in the list, in the groups below it. A thread that works is in Working
+ * or Waiting, also when it is pinned or in a thread group, which the other lists keep in place.
+ */
+export function groupOutsideUpNext<T extends EnvironmentThreadShell>(
+  threads: ReadonlyArray<T>,
+  now: string,
+) {
+  const parts = forkPartitionThreadList({
+    threads,
+    now,
+    workingShelfEnabled: true,
+    overrideThread: (thread) =>
+      thread.settledOverride !== "settled" &&
+      !forkEffectiveSnoozed(thread, { now }) &&
+      forkThreadIsWorking(thread)
+        ? { thread, section: "working" }
+        : null,
+  });
+  const pinnedFirst = (group: ReadonlyArray<T>) => [
+    ...group.filter((thread) => thread.pinnedAt != null),
+    ...group.filter((thread) => thread.pinnedAt == null),
+  ];
+  return {
+    pinned: parts.pinnedThreads,
+    quiet: parts.activeThreads,
+    working: pinnedFirst(parts.workingThreads),
+    waiting: pinnedFirst(parts.waitingThreads),
+    snoozed: parts.snoozedThreads,
+    settled: parts.settledThreads,
+  };
+}
