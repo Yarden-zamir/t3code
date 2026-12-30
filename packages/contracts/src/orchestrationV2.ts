@@ -4013,8 +4013,6 @@ export const OrchestrationV2Command = Schema.Union([
      * looked. A stopped link whose last ended watch differs was stopped since, and stays stopped.
      */
     expectedEndedWatch: Schema.optional(Schema.NullOr(IsoDateTime)),
-    /** Fork: a start is refused when a lead of this subagent left since the caller asked. */
-    askedAt: Schema.optional(IsoDateTime),
     link: Schema.optional(
       Schema.Struct({
         url: TrimmedNonEmptyString,
@@ -4391,7 +4389,10 @@ const OrchestrationV2InternalCommand = Schema.Union([
     /** A push may change the head. A CI rerun keeps it. */
     afterPush: Schema.optional(Schema.Literal(true)),
   }),
-  /** Applied only while each watch is the one that was read, so a stop during the read wins. */
+  /**
+   * What the issue watch reactor read, for the watches of one thread. Applied only while each
+   * watch is the one that was read, so a stop or restart during the read wins.
+   */
   Schema.Struct({
     type: Schema.Literal("thread.issue-watch.sync"),
     commandId: CommandId,

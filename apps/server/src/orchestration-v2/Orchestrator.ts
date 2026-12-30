@@ -3338,13 +3338,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ) {
         return;
       }
+      const heard = yield* PrWatch.heardWatches(projectionStore, projection.thread);
       let storedQueuedRun =
         options?.queuedRunId === undefined
-          ? nextQueuedRun(projection)
+          ? nextQueuedRun(heard(projection))
           : projection.runs.find(
               (run) => run.id === options.queuedRunId && run.status === "queued",
             );
-      const heard = yield* PrWatch.heardWatches(projectionStore, projection.thread);
       while (
         storedQueuedRun !== undefined &&
         isStalePullRequestWatchWake(heard(projection), storedQueuedRun)
@@ -3358,7 +3358,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ),
         );
         projection = yield* readCommandProjection(threadId, recentRuns);
-        storedQueuedRun = nextQueuedRun(projection);
+        storedQueuedRun = nextQueuedRun(heard(projection));
       }
       // A wake that outlived some of its pull requests tells only the current ones.
       const currentWake =
@@ -5750,8 +5750,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             "The pull request watch ended, its thread settled or a push replaced its head while it was read.",
         });
       }
-      // Fork: only a wake for one pull request names it in its ID. A wake for several has no
-      // prefix, so holds and silent ends skip it; promotion trims or drops it instead.
+      // Fork: a wake for several names none in its ID, so promotion trims or drops it instead.
       const queued = yield* Effect.forEach(entries, ({ key }) =>
         queuedPullRequestWakes(command, key),
       );
@@ -5766,10 +5765,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           cause: `Pull request wake ${wake.messageId} must start with ${queued[0]!.prefix}.`,
         });
       }
-      // An open watch keeps its news until the queued wake runs, so the next wake tells all of it.
-      // Limit: until then the reactor rereads the pull request each sweep; revisit if that strains
-      // the host quota. Approvals and check failures combine with their queued notice instead
-      // (combineQueuedCheckNotice), so neither piles up.
+      // An open watch keeps its news until the queued wake runs, at the cost of a reread each sweep.
+      // Approvals and check failures combine with their queued notice (combineQueuedCheckNotice).
       if (
         wake !== undefined &&
         !(
@@ -5787,8 +5784,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         const { includesRemarks: _, ...mutation } = entry;
         yield* dispatchThreadMutation(mutation, events, effects);
       }
-      // A silent end drops the queued wakes. An end with a final notice keeps them; promotion
-      // drops them only when the pull request merged or closed (isStalePullRequestWatchWake).
+      // A silent end drops the queued wakes. After a final notice, isStalePullRequestWatchWake decides.
       if (wake === undefined) {
         for (const [index, { entry }] of entries.entries()) {
           if (entry.watch === null) {

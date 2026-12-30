@@ -676,6 +676,7 @@ const make = Effect.gen(function* () {
             number: linked.number,
           },
           watching: input.watching,
+          source: "manual",
         })
         .pipe(
           Effect.mapError(

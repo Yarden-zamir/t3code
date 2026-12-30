@@ -386,6 +386,10 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
   const passes = Semaphore.makeUnsafe(1);
   const lastReads = new Map<string, LastRead>();
   const { byThread: agentEnds } = yield* AgentPullRequestEnds.AgentPullRequestEnds;
+  const agentEndsOf = (target: WatchTarget) =>
+    [...(agentEnds.get(target.thread.id)?.values() ?? [])].filter((end) =>
+      AgentPullRequestEnds.endsPullRequest(end, target.link.number),
+    );
   const threadTails = new Map<
     string,
     {
@@ -647,7 +651,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
     detail: Pick<PullRequestDetail, "state" | "baseBranch" | "mergeCommitSha" | "mergedBy">,
   ) => {
     const reason = detail.state === "merged" ? "merged" : "closed";
-    const agentCommands = projections.endsOf(target, agentEnds);
+    const agentCommands = agentEndsOf(target);
     // The agent needs no wake for a merge or close it made itself. Anything ending later, as a
     // `--auto` merge does, is news.
     const endedByAgent = agentCommands.some(({ succeeded }) => succeeded);
@@ -1134,10 +1138,10 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
 
   // A full read, since an unchanged fingerprint or snapshot would otherwise skip the detail.
   const readThreadWatches = (threadId: ThreadId) =>
-    projections.getThreadsWithPullRequests(undefined, { watchCandidatesOnly: true }).pipe(
+    projections.getThreadsWithPullRequests(threadId).pipe(
       Effect.flatMap((threads) =>
         Effect.forEach(
-          threads.filter(projections.ownedBy(threadId)).flatMap((thread) =>
+          threads.flatMap((thread) =>
             visibleThreadPullRequests(thread.pullRequests ?? [])
               .filter((link) => link.watch !== undefined)
               .map((link) => [thread.projectId, threadPullRequestKeyOf(link)] as const),
@@ -1199,7 +1203,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
             ? commandIndicatesFailure(item)
             : item.type === "dynamic_tool" &&
               compactDynamicToolOutput(item.output, item.toolName)?.isError === true);
-        commands.set(item.id, { named: closes, succeeded, command: PrWatch.shellCommandOf(item) });
+        commands.set(item.id, { named: closes, succeeded });
         if (isOrchestrationV2WorkActive(item.status)) return Effect.void;
         finished.add(item.id);
         const done = Effect.sync(() => {
@@ -1250,7 +1254,6 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
     // clears a watch's checks answer, and its queued wakes wait for the read that sets it again.
     yield* forkParked(
       Stream.runForEach(engine.streamReactorEvents("lifecycle"), (event) => {
-        if (projections.leadLeft(event)) return readThreadWatches(event.threadId);
         if (event.type !== "thread.pull-request-synced") return Effect.void;
         const unread = visibleThreadPullRequests(event.payload.pullRequests ?? []).flatMap((link) =>
           link.watch === undefined ||

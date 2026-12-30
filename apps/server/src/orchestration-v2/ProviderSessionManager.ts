@@ -1041,7 +1041,6 @@ export const layerWithOptions = (
                 // Before the watches: a command gone from here has already ended its watch.
                 const agentEnds = [
                   ...(agentPullRequestEnds.byThread.get(threadId)?.values() ?? []),
-                  ...(yield* agentPullRequestEnds.ofParent(projectionStore, threadId)),
                 ];
                 const { thread, waiting } = yield* readDelegatedTaskWait(threadId);
                 if (waiting) return true;

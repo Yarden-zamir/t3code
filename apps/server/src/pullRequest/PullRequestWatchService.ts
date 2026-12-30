@@ -14,8 +14,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
-import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
-import { PullRequestWatchRefusedError, familyWatcherOf } from "../fork/subagentPullRequestWatch.ts";
+import { PullRequestWatchRefusedError, makeFindWatcher } from "../fork/subagentPullRequestWatch.ts";
 import * as PullRequestService from "./PullRequestService.ts";
 import {
   namesPullRequest,
@@ -69,6 +68,7 @@ export class PullRequestWatchService extends Context.Service<
       readonly target: PullRequestTarget;
       readonly watching: boolean;
       readonly until?: PullRequestWatchUntil | undefined;
+      readonly source?: "manual";
     }) => Effect.Effect<
       ResolvedTarget & {
         readonly watching: boolean;
@@ -93,7 +93,7 @@ export class PullRequestWatchService extends Context.Service<
 
 const make = Effect.gen(function* () {
   const engine = yield* Orchestrator.OrchestratorV2;
-  const projections = yield* ProjectionStore.ProjectionStoreV2;
+  const findWatcher = yield* makeFindWatcher;
   const pullRequests = yield* PullRequestService.PullRequestService;
   const random = yield* SecureRandom.SecureRandom;
   // Calls are ordered as they arrive. A start must not register its watch after a later stop
@@ -126,9 +126,9 @@ const make = Effect.gen(function* () {
     readonly target: PullRequestTarget;
     readonly watching: boolean;
     readonly until?: PullRequestWatchUntil | undefined;
+    readonly source?: "manual";
   }) {
     const { watching } = input;
-    const askedAt = DateTime.formatIso(yield* DateTime.now);
     const call = yield* Effect.acquireRelease(
       Effect.sync(() => {
         inFlight.add(++lastCall);
@@ -176,9 +176,7 @@ const make = Effect.gen(function* () {
     if (watching) {
       if (thread.delegatedFrom != null)
         return yield* new PullRequestWatchRefusedError({ watcherId: null });
-      const watcher = yield* familyWatcherOf(projections, thread, target, before).pipe(
-        Effect.mapError((cause) => new PullRequestWatchFailedError({ cause })),
-      );
+      const watcher = yield* findWatcher(PullRequestWatchFailedError, thread, target, before);
       if (watcher?.isSubagentOfCaller)
         return yield* new PullRequestWatchRefusedError({ watcherId: watcher.threadId });
       if (watcher) return yield* new PullRequestWatchFromSubagentError();
@@ -243,9 +241,9 @@ const make = Effect.gen(function* () {
           repository: key.repository,
           number: key.number,
           watching,
-          ...(watching ? { link: { url: target.url, source: "agent" as const } } : {}),
+          ...(watching ? { link: { url: target.url, source: input.source ?? "agent" } } : {}),
           ...(watching && input.until !== undefined && { until: input.until }),
-          ...(watching && { expectedEndedWatch, askedAt }),
+          ...(watching && { expectedEndedWatch }),
           ...(watching && checksPendingAtStart !== undefined
             ? { checksPending: checksPendingAtStart }
             : {}),

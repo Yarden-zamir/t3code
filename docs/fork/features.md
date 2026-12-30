@@ -440,14 +440,13 @@ Selects which comments and reviews wake an agent that watches a pull request.
 A subagent watches the pull requests that it opened, and each result goes to its parent. Upstream lets only the parent watch. See [Subagents and delegation](../user/subagents.md).
 
 - One thread watches a pull request among an outermost parent and all subagents below it, at any depth.
-- Archiving or settling a parent ends the watches below it. A watch that a person starts after that stays. A start by the agent that was still under way is refused.
+- Archiving or settling a parent ends the watches below it within two minutes, without a wake. No wake starts a turn meanwhile. A parent that comes back before that hears its subagents as before. A person can still start a watch in the subagent itself, its agent cannot.
 - Automatic settling waits until the watches below a thread ended. A thread with such a watch therefore stays in the active list.
-- A merge with `pull_request_merge` ends the watches below the caller for exactly the pull requests that it merged, also without a number and in a stack.
-- A merge or close of a parent in the shell counts only when the command names the pull request with its repository, by its URL or with `-R owner/repo`. When the server is not sure, it wakes the subagent.
+- To end a watch below without a wake, merge with `pull_request_merge`. It ends the watches for exactly the pull requests that it merged, also without a number and in a stack. After a merge or close in the shell, the subagent wakes once and reports it.
 - The newest work decides whether a cancelled subagent reports. A message of another agent does not count.
 - **Setting:** no toggle.
 - **Works on:** server, for every provider with T3's agent tools. Not for a subagent on a linked machine.
-- **Limits:** the subagent wakes once more after a shell merge without the repository, after a server restart during a shell merge, and when a merge that the host only queued lands.
+- **Limits:** the subagent also wakes once when a merge that the host only queued lands, and when T3 reads the merge before the tool ended the watch.
 
 ### Agent session import limits
 
