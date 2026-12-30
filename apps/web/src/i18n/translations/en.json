@@ -4165,6 +4165,8 @@
   "a2d36524ccd2b5fb": ["Lines ", ["lineStart"], "–", ["lineEnd"]],
   "f63fb71a692af97e": "File contents",
   "a74ff7b09cc64019": [["count", "plural", { "one": [["count"], " match"], "other": [["count"], " matches"] }]],
+  "3fc91f25f4fd8a09": "The choices for the worktree changed while it was made. Create it again.",
+  "e2df2b5fc6d2545b": "Each repository starts from its default branch.",
   "63f75ec36920cae5": "Clipboard API is unavailable while copying guest link.",
   "c7ba48a2a49be332": "Failed to copy guest link to the clipboard.",
   "8d28dd7db37deb81": "Could not create a guest link.",

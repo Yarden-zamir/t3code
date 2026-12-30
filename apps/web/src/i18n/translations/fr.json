@@ -4690,6 +4690,8 @@
   "a2d36524ccd2b5fb": ["Lignes ", ["lineStart"], "–", ["lineEnd"]],
   "f63fb71a692af97e": "Contenu du fichier",
   "a74ff7b09cc64019": [["count", "plural", { "one": [["count"], " correspondance"], "other": [["count"], " correspondances"] }]],
+  "3fc91f25f4fd8a09": "Les choix pour le worktree ont changé pendant sa création. Créez-le à nouveau.",
+  "e2df2b5fc6d2545b": "Chaque dépôt part de sa branche par défaut.",
   "63f75ec36920cae5": "L’API Presse-papiers n’est pas disponible pour copier le lien invité.",
   "c7ba48a2a49be332": "Impossible de copier le lien invité dans le presse-papiers.",
   "8d28dd7db37deb81": "Impossible de créer un lien invité.",

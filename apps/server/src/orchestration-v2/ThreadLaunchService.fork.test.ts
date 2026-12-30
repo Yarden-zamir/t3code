@@ -7,10 +7,15 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it, vi } from "@effect/vitest";
 import { CommandId, MessageId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import * as Cause from "effect/Cause";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as GitWorkflow from "../git/GitWorkflowService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -62,6 +67,7 @@ interface HarnessOptions {
   readonly managedFolders?: Layer.Layer<ManagedProjectFolders.ManagedProjectFolders>;
   readonly hasCommit?: GitWorkflow.GitWorkflowService["Service"]["hasCommit"];
   readonly serverSettings?: Parameters<typeof ServerSettings.layerTest>[0];
+  readonly taskFolders?: Partial<TaskFolders.TaskFolders["Service"]>;
   readonly git?: Partial<GitWorkflow.GitWorkflowService["Service"]>;
   readonly runSetup?: ProjectSetupScriptRunner.ProjectSetupScriptRunner["Service"]["runForThread"];
 }
@@ -135,7 +141,10 @@ function makeHarness(options: HarnessOptions = {}) {
     }),
     layerServerSettings,
     ProviderRegistryMock.layer(),
-    Layer.mock(TaskFolders.TaskFolders)({ plan: () => Effect.succeed(null) }),
+    Layer.mock(TaskFolders.TaskFolders)({
+      plan: () => Effect.succeed(null),
+      ...options.taskFolders,
+    }),
     options.managedFolders ??
       Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
         namedProjectsRoot: "/projects",
@@ -477,5 +486,297 @@ it.effect("removes a draft worktree whose setup script fails", () => {
       [[threadId, "setup-setup"]],
     );
     assert.equal((yield* tracker.get(threadId))?.phase, "failed");
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect("gives a draft worktree the repositories that the draft chose", () => {
+  const repositories = [{ path: "/repo/api" }];
+  const planned: Array<unknown> = [];
+  const harness = makeHarness({
+    taskFolders: {
+      plan: (input) =>
+        Effect.sync(() => {
+          planned.push(input.repositories);
+          return null;
+        }),
+    },
+    hasCommit: () => Effect.succeed(true),
+  });
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    yield* launches.prepareDraftWorktree({
+      projectId,
+      threadId: ThreadId.make("thread:draft-worktree-repositories"),
+      baseRef: "HEAD",
+      startFromOrigin: false,
+      repositories,
+    });
+    assert.isNotEmpty(planned);
+    for (const chosen of planned) assert.deepEqual(chosen, repositories);
+  }).pipe(Effect.provide(harness.layer));
+});
+
+const draftOf = (threadId: ThreadId, path: string) => ({
+  projectId,
+  threadId,
+  baseRef: "HEAD",
+  startFromOrigin: false,
+  repositories: [{ path }],
+});
+/** The first progress of a preparation, so that a test needs no wait for time. */
+const started = (threadId: ThreadId) =>
+  Effect.gen(function* () {
+    const tracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
+    yield* tracker.stream({ threadId }).pipe(
+      Stream.filter((setup) => setup?.phase === "running"),
+      Stream.runHead,
+    );
+    return tracker;
+  });
+
+it.effect("two clients that prepare the same draft get one worktree", () => {
+  const checkout = Deferred.makeUnsafe<void>();
+  const harness = makeHarness({ hasCommit: () => Effect.succeed(true) });
+  harness.createWorktree.mockImplementation((input) =>
+    Deferred.await(checkout).pipe(
+      Effect.as({
+        worktree: { path: "/repo-worktrees/feature", refName: input.newRefName, headSha: "abc" },
+      } as never),
+    ),
+  );
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const threadId = ThreadId.make("thread:draft-two-clients");
+    const api = draftOf(threadId, "/repo/api");
+    const first = yield* launches.prepareDraftWorktree(api).pipe(Effect.forkChild);
+    yield* started(threadId);
+    const second = yield* launches
+      .prepareDraftWorktree({ ...api })
+      .pipe(Effect.forkChild({ startImmediately: true }));
+    const refused = yield* launches
+      .prepareDraftWorktree(draftOf(threadId, "/repo/web"))
+      .pipe(Effect.flip);
+    assert.match(
+      ThreadLaunch.failureDetail(refused),
+      /already preparing a worktree for api\. Cancel it first\./u,
+    );
+    // A client that leaves does not end the preparation of the other one.
+    yield* Fiber.interrupt(first);
+    yield* Deferred.succeed(checkout, undefined);
+    assert.equal((yield* Fiber.join(second)).worktreePath, "/repo-worktrees/feature");
+    assert.equal(harness.createWorktree.mock.calls.length, 1);
+    assert.isEmpty(harness.removeWorktree.mock.calls);
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect("a repository check that hangs can be cancelled, and the draft prepared again", () => {
+  let hangs = true;
+  const harness = makeHarness({
+    hasCommit: () => Effect.suspend(() => (hangs ? Effect.never : Effect.succeed(true))),
+  });
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const threadId = ThreadId.make("thread:draft-check-hangs");
+    const draft = { projectId, threadId, baseRef: "main", startFromOrigin: false };
+    const waiting = yield* launches.prepareDraftWorktree(draft).pipe(Effect.forkChild);
+    const tracker = yield* started(threadId);
+    assert.isTrue(yield* tracker.cancel(threadId));
+    const exit = yield* Fiber.await(waiting);
+    assert.isTrue(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause));
+    assert.equal((yield* tracker.get(threadId))?.phase, "cancelled");
+    hangs = false;
+    // Other choices are fine too, because nothing runs any more.
+    yield* launches.prepareDraftWorktree({ ...draft, baseRef: "release" });
+    assert.equal(harness.createWorktree.mock.calls.length, 1);
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect("a draft can be prepared again after the checkout failed", () => {
+  const harness = makeHarness({ hasCommit: () => Effect.succeed(true) });
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const tracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
+    const threadId = ThreadId.make("thread:draft-again");
+    const draft = { projectId, threadId, baseRef: "main", startFromOrigin: false };
+    harness.createWorktree.mockImplementationOnce(() => Effect.die("no space left"));
+    const failure = yield* launches.prepareDraftWorktree(draft).pipe(Effect.exit);
+    assert.isTrue(Exit.isFailure(failure));
+    assert.equal((yield* tracker.get(threadId))?.phase, "failed");
+    yield* launches.prepareDraftWorktree(draft);
+    assert.equal(harness.createWorktree.mock.calls.length, 2);
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect("a request that ends right after its reservation leaves the draft free", () => {
+  const harness = makeHarness({ hasCommit: () => Effect.succeed(true) });
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const threadId = ThreadId.make("thread:draft-gone-at-once");
+    const gone = yield* launches
+      .prepareDraftWorktree(draftOf(threadId, "/repo/api"))
+      .pipe(Effect.forkChild({ startImmediately: true }));
+    yield* Fiber.interrupt(gone);
+    // Other choices, which a reservation that is left behind refuses.
+    yield* launches.prepareDraftWorktree(draftOf(threadId, "/repo/web"));
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect.each([
+  ["ends", Effect.succeed({ exitCode: 0, durationMs: 1 })],
+  ["cannot be watched", Effect.die("the terminal is gone")],
+] as const)("the progress of a draft ends when its async setup script %s", ([, outcome]) => {
+  const scriptEnds = Deferred.makeUnsafe<void>();
+  const harness = makeHarness({
+    hasCommit: () => Effect.succeed(true),
+    runSetup: () =>
+      draftSetupStarted(true, Deferred.await(scriptEnds).pipe(Effect.andThen(outcome))),
+  });
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const tracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
+    const threadId = ThreadId.make("thread:draft-async-setup");
+    yield* launches.prepareDraftWorktree(draftOf(threadId, "/repo/api"));
+    assert.equal((yield* tracker.get(threadId))?.phase, "running");
+    yield* Deferred.succeed(scriptEnds, undefined);
+    const ended = yield* tracker.stream({ threadId }).pipe(
+      Stream.filter((setup) => setup?.phase === "done"),
+      Stream.runHead,
+    );
+    assert.isTrue(Option.isSome(ended));
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect("a draft request leaves the running checkout of an agent alone", () => {
+  const harness = makeHarness({ hasCommit: () => Effect.succeed(true) });
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const tracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
+    const threadId = ThreadId.make("thread:agent-prepares");
+    const agent = yield* Effect.never.pipe(Effect.forkChild({ startImmediately: true }));
+    yield* tracker.begin({
+      threadId,
+      branch: "feature/agent",
+      baseRef: "main",
+      stages: ["checkout", "agent"],
+      fiber: agent,
+    });
+    const before = yield* tracker.get(threadId);
+    const refused = yield* launches
+      .prepareDraftWorktree(draftOf(threadId, "/repo/api"))
+      .pipe(Effect.flip);
+    assert.match(ThreadLaunch.failureDetail(refused), /is a thread already/u);
+    assert.deepEqual(yield* tracker.get(threadId), before);
+    assert.isTrue(yield* tracker.cancel(threadId));
+    assert.isTrue(Exit.isFailure(yield* Fiber.await(agent)));
+    assert.isEmpty(harness.createWorktree.mock.calls);
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect("a draft request for a finished thread changes no progress", () => {
+  const harness = makeHarness({ hasCommit: () => Effect.succeed(true) });
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const tracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
+    const threads = yield* ThreadManagement.ThreadManagementService;
+    const threadId = ThreadId.make("thread:draft-became-thread");
+    yield* threads.dispatch({
+      type: "thread.create",
+      commandId: CommandId.make("create:draft-became-thread"),
+      threadId,
+      projectId,
+      title: "Thread",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      createdBy: "user",
+      creationSource: "web",
+    });
+    yield* launches.prepareDraftWorktree(draftOf(threadId, "/repo/api")).pipe(Effect.flip);
+    assert.isNull(yield* tracker.get(threadId));
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect("the checkout of an agent ends a draft preparation that still checks", () => {
+  const check = Deferred.makeUnsafe<void>();
+  let checks = 0;
+  const harness = makeHarness({
+    // Only the check of the draft hangs.
+    hasCommit: () =>
+      Effect.suspend(() => (++checks === 1 ? Deferred.await(check) : Effect.void)).pipe(
+        Effect.as(true),
+      ),
+  });
+  // The checkout of the agent runs until it is cancelled.
+  harness.createWorktree.mockImplementation(() => Effect.never);
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const threadId = ThreadId.make("thread:draft-then-agent");
+    const draft = yield* launches
+      .prepareDraftWorktree({ projectId, threadId, baseRef: "main", startFromOrigin: false })
+      .pipe(Effect.forkChild);
+    const tracker = yield* started(threadId);
+    yield* launches.launch({
+      commandId: CommandId.make("launch:draft-then-agent"),
+      threadId,
+      projectId,
+      title: "Agent",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      createdBy: "user",
+      creationSource: "web",
+      workspaceStrategy: { type: "worktree", baseRef: "main", branch: "feature/agent" },
+      initialMessage: {
+        messageId: MessageId.make("message:draft-then-agent"),
+        text: "Start",
+        attachments: [],
+      },
+    });
+    const agent = yield* tracker.stream({ threadId }).pipe(
+      Stream.filter(
+        (setup) =>
+          setup?.stages.some(({ status, id }) => id === "checkout" && status === "running") ===
+            true && setup.branch === "feature/agent",
+      ),
+      Stream.runHead,
+    );
+    assert.isTrue(Option.isSome(agent));
+    yield* Deferred.succeed(check, undefined);
+    const ended = yield* Fiber.await(draft);
+    assert.isTrue(Exit.isFailure(ended) && Cause.hasInterruptsOnly(ended.cause));
+    assert.equal(harness.createWorktree.mock.calls.length, 1);
+    assert.equal((yield* tracker.get(threadId))?.branch, "feature/agent");
+    assert.isTrue(yield* tracker.cancel(threadId));
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect("an old async setup script changes nothing in a newer setup", () => {
+  const scriptEnds = Deferred.makeUnsafe<void>();
+  let printLine: (line: string) => Effect.Effect<void> = () => Effect.void;
+  const harness = makeHarness({
+    hasCommit: () => Effect.succeed(true),
+    runSetup: (input) => {
+      printLine = input.observeCompletion!.onOutputLine!;
+      return draftSetupStarted(
+        true,
+        Deferred.await(scriptEnds).pipe(Effect.as({ exitCode: 1, durationMs: 1 })),
+      );
+    },
+  });
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const tracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
+    const threadId = ThreadId.make("thread:draft-old-script");
+    yield* launches.prepareDraftWorktree(draftOf(threadId, "/repo/api"));
+    const newer = { threadId, branch: null, baseRef: "main", fiber: null };
+    yield* tracker.begin({ ...newer, stages: ["checkout", "setup-script"] });
+    const before = yield* tracker.get(threadId);
+    yield* printLine("old output");
+    yield* Deferred.succeed(scriptEnds, undefined);
+    // Past every step of the observer of the old script.
+    yield* TestClock.adjust("1 second");
+    assert.deepEqual(yield* tracker.get(threadId), before);
   }).pipe(Effect.provide(harness.layer));
 });

@@ -4829,6 +4829,8 @@
   "a2d36524ccd2b5fb": ["Zeilen ", ["lineStart"], "–", ["lineEnd"]],
   "f63fb71a692af97e": "Dateiinhalt",
   "a74ff7b09cc64019": [["count", "plural", { "one": [["count"], " Treffer"], "other": [["count"], " Treffer"] }]],
+  "3fc91f25f4fd8a09": "Die Auswahl für den Worktree hat sich geändert, während er erstellt wurde. Erstelle ihn erneut.",
+  "e2df2b5fc6d2545b": "Jedes Repository startet von seinem Standard-Branch.",
   "63f75ec36920cae5": "Die Zwischenablage-API ist beim Kopieren des Gast-Links nicht verfügbar.",
   "c7ba48a2a49be332": "Der Gast-Link konnte nicht in die Zwischenablage kopiert werden.",
   "8d28dd7db37deb81": "Gastlink konnte nicht erstellt werden.",

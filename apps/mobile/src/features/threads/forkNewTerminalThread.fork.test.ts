@@ -64,16 +64,23 @@ describe("newWorktreeBaseBranch", () => {
       newWorktreeBaseBranch(
         { kind: "new-worktree", baseBranch: "plain", startFromOrigin: true },
         refs,
+        true,
       ),
     ).toBe("plain");
   });
 
+  it("starts from the defaults of the repositories in a project folder without Git", () => {
+    const draft = { kind: "new-worktree", baseBranch: null, startFromOrigin: false } as const;
+    expect(newWorktreeBaseBranch(draft, [], false)).toBe("HEAD");
+    expect(newWorktreeBaseBranch(draft, [], undefined)).toBeNull();
+  });
+
   it("falls back to the default branch, then the current branch", () => {
     const local = { kind: "folder", worktreePath: null, branch: "feature" } as const;
-    expect(newWorktreeBaseBranch(local, refs)).toBe("main");
+    expect(newWorktreeBaseBranch(local, refs, true)).toBe("main");
     const noDefault = refs.map((candidate) => ({ ...candidate, isDefault: false }));
-    expect(newWorktreeBaseBranch(local, noDefault)).toBe("main");
-    expect(newWorktreeBaseBranch(local, [])).toBeNull();
+    expect(newWorktreeBaseBranch(local, noDefault, true)).toBe("main");
+    expect(newWorktreeBaseBranch(local, [], true)).toBeNull();
   });
 });
 

@@ -36,11 +36,19 @@ export function terminalFolderChoiceOfDraft(
     : { kind: "worktree", worktreePath: workspace.worktreePath, branch: workspace.branch };
 }
 
-/** The base of a new worktree: the base branch of the draft, else the default branch, else the current one. */
+/** The base of a project folder without Git: each tracked repository starts from its default branch. */
+export const REPOSITORY_DEFAULTS_BASE = "HEAD";
+
+/**
+ * The base of a new worktree: the base branch of the draft, else the default branch, else the
+ * current one. `isRepo` is undefined until the server answered.
+ */
 export function newWorktreeBaseBranch(
   workspace: TerminalThreadWorkspace,
   refs: ReadonlyArray<VcsRef>,
+  isRepo: boolean | undefined,
 ): string | null {
+  if (isRepo === false) return REPOSITORY_DEFAULTS_BASE;
   if (workspace.kind === "new-worktree" && workspace.baseBranch !== null) {
     return workspace.baseBranch;
   }
