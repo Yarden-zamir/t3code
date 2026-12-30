@@ -19,7 +19,12 @@ import {
   RequestHeaderStore,
 } from "../connection/requestHeaders.ts";
 import * as Persistence from "../platform/persistence.ts";
-import { EMPTY_LIST_MESSAGE, newAddressMessage, TOKEN_REFUSED_MESSAGE } from "./appTokenClient.ts";
+import {
+  EMPTY_LIST_MESSAGE,
+  newAddressMessage,
+  NO_ACCESS_MESSAGE,
+  TOKEN_REFUSED_MESSAGE,
+} from "./appTokenClient.ts";
 import * as AppTokenRepair from "./appTokenRepair.ts";
 import { appTokenProblemAtom, appTokenRepairErrorAtom } from "./appTokenRepairErrors.ts";
 import { requestHeaderRules, setRequestHeaderRules } from "./requestHeaderRules.ts";
@@ -425,6 +430,25 @@ describe("appTokenRepair", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("shows no refusal of a token that an invite replaced meanwhile", () =>
+    Effect.gen(function* () {
+      const phone = yield* startPhone({ answer: { status: 200, machines: [] } });
+      const client = { machinesUrl: `${KITSHN}/device/machines`, clientId: "phone.access" };
+      phone.hooks.onList = () => {
+        phone.answer.status = 403;
+        phone.save(AppTokenRepair.enrolledAppToken(phone.saved(), client, []));
+        // The next list does not arrive, so it cannot clear a refusal.
+        phone.hooks.onList = () => {
+          phone.answer.status = 500;
+        };
+      };
+      AppTokenRepair.requestAppTokenSync();
+      yield* phone.settle;
+      expect(phone.answer.status).toBe(500);
+      expect(phone.problem()).toBe(EMPTY_LIST_MESSAGE);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("forgets a removal once somebody added the machine again", () =>
     Effect.gen(function* () {
       const phone = yield* startPhone({
@@ -498,6 +522,19 @@ describe("appTokenRepair", () => {
       yield* phone.settle;
       expect(phone.switched).toEqual([]);
       expect(phone.error()).toBeNull();
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("turns no machine off while a listed one does not pair, and says why", () =>
+    Effect.gen(function* () {
+      const phone = yield* startPhone({ answer: { status: 200, machines: [] } });
+      const other = listed("other");
+      phone.answersAt.set(other.origin, EnvironmentId.make("environment-other"));
+      phone.answer.machines = [other];
+      AppTokenRepair.requestAppTokenSync();
+      yield* phone.settle;
+      expect(phone.switched).toEqual([]);
+      expect(phone.error()).toBe(NO_ACCESS_MESSAGE);
     }).pipe(Effect.scoped),
   );
 
