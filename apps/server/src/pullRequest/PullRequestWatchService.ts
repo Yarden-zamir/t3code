@@ -16,7 +16,7 @@ import * as Schema from "effect/Schema";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import {
   PullRequestWatchedBySubagentError,
-  subagentParentOf,
+  findFamilyWatcher,
 } from "../fork/subagentPullRequestWatch.ts";
 import * as PullRequestService from "./PullRequestService.ts";
 import {
@@ -49,7 +49,7 @@ export class PullRequestWatchFromSubagentError extends Schema.TaggedError<PullRe
   {},
 ) {
   override get message(): string {
-    return "The parent thread of this subagent watches this pull request already. Finish your task and report back instead.";
+    return "The parent thread or another of its subagents watches this pull request already. Finish your task and report back instead.";
   }
 }
 
@@ -173,23 +173,13 @@ const make = Effect.gen(function* () {
       threadPullRequestsOf(shell).find(
         (link) => link.source !== "stack-dismissed" && threadPullRequestKeysEqual(link, key),
       );
-    // Fork: a subagent watches its own pull requests, but never one together with its parent.
-    const parentId = watching ? subagentParentOf(thread) : null;
-    if (parentId !== null) {
-      const parent = yield* requireThread(parentId).pipe(Effect.orElseSucceed(() => null));
-      if (parent !== null && watchedLink(parent)?.watch !== undefined)
-        return yield* new PullRequestWatchFromSubagentError();
-    }
     if (watching) {
-      const children = yield* engine
-        .listAppOwnedChildThreadIds(thread.id)
-        .pipe(Effect.mapError((cause) => new PullRequestWatchFailedError({ cause })));
-      // The newest one first: a lead asks right after its subagent reported.
-      for (const threadId of children.toReversed()) {
-        const child = yield* requireThread(threadId).pipe(Effect.orElseSucceed(() => null));
-        if (child !== null && watchedLink(child)?.watch !== undefined)
-          return yield* new PullRequestWatchedBySubagentError({ threadId });
-      }
+      const isWatching = (other: typeof thread) => watchedLink(other)?.watch !== undefined;
+      const watcher = yield* findFamilyWatcher(engine, thread, isWatching).pipe(
+        Effect.mapError((cause) => new PullRequestWatchFailedError({ cause })),
+      );
+      if (watcher?.isSubagentOfCaller) return yield* new PullRequestWatchedBySubagentError(watcher);
+      if (watcher) return yield* new PullRequestWatchFromSubagentError();
     }
     const wasWatching = before?.watch !== undefined;
     // A watch on an ended PR could only report that it ended, so report it now instead.

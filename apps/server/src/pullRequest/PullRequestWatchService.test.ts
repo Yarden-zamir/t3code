@@ -166,7 +166,9 @@ const makeHarness = Effect.fn("makePullRequestWatchHarness")(function* (
     ...engine,
     listAppOwnedChildThreadIds: (threadId) =>
       Effect.succeed(
-        options.relative?.lineage.parentThreadId === threadId ? [options.relative.id] : [],
+        options.relative?.lineage.parentThreadId === threadId
+          ? [options.relative.id, thread.id]
+          : [],
       ),
     dispatch: (command) =>
       Ref.update(commands, (recorded) => [...recorded, command]).pipe(
@@ -406,53 +408,63 @@ describe("PullRequestWatchService", () => {
     ),
   );
 
-  it.effect("a subagent watches its own pull request, but never one together with its parent", () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const parentId = ThreadId.make("parent");
-        const link = makeLink(1, { headBranch: "feature" });
-        const thread = makeThread([link], {
-          lineage: {
-            rootThreadId: parentId,
-            parentThreadId: parentId,
-            relationshipToParent: "subagent",
-          },
-        });
-        const parentWith = (pullRequest: ThreadPullRequestLink) =>
-          makeThread([pullRequest], {
-            id: parentId,
-            lineage: { rootThreadId: parentId, parentThreadId: null, relationshipToParent: null },
-          });
-        const target = { repository: "t3tools/t3code", number: 1 };
-
-        const own = yield* makeHarness({ thread, relative: parentWith(link) });
-        yield* own.setWatching(true, target);
-        const { watch } = (yield* own.getThread())?.pullRequests?.[0] ?? {};
-        assert(watch !== undefined);
-
-        const both = yield* makeHarness({ thread, relative: parentWith({ ...link, watch }) });
-        const error = yield* both.setWatching(true, target).pipe(Effect.flip);
-        expect(error).toMatchObject({ _tag: "PullRequestWatchFromSubagentError" });
-        expect(yield* Ref.get(both.commands)).toEqual([]);
-
-        const childId = ThreadId.make("child");
-        const lead = yield* makeHarness({
-          thread: makeThread([link]),
-          relative: makeThread([{ ...link, watch }], {
-            id: childId,
+  it.effect(
+    "a subagent watches its own pull request, but never one that its lead or a sibling watches",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const parentId = ThreadId.make("parent");
+          const link = makeLink(1, { headBranch: "feature" });
+          const thread = makeThread([link], {
             lineage: {
-              rootThreadId: THREAD_ID,
-              parentThreadId: THREAD_ID,
+              rootThreadId: parentId,
+              parentThreadId: parentId,
               relationshipToParent: "subagent",
             },
-          }),
-        });
-        expect(yield* lead.setWatching(true, target).pipe(Effect.flip)).toMatchObject({
-          _tag: "PullRequestWatchedBySubagentError",
-          threadId: childId,
-        });
-      }),
-    ),
+          });
+          const parentWith = (pullRequest: ThreadPullRequestLink) =>
+            makeThread([pullRequest], {
+              id: parentId,
+              lineage: { rootThreadId: parentId, parentThreadId: null, relationshipToParent: null },
+            });
+          const target = { repository: "t3tools/t3code", number: 1 };
+
+          const own = yield* makeHarness({ thread, relative: parentWith(link) });
+          yield* own.setWatching(true, target);
+          const { watch } = (yield* own.getThread())?.pullRequests?.[0] ?? {};
+          assert(watch !== undefined);
+
+          const both = yield* makeHarness({ thread, relative: parentWith({ ...link, watch }) });
+          const error = yield* both.setWatching(true, target).pipe(Effect.flip);
+          expect(error).toMatchObject({ _tag: "PullRequestWatchFromSubagentError" });
+          expect(yield* Ref.get(both.commands)).toEqual([]);
+
+          const childId = ThreadId.make("child");
+          const lead = yield* makeHarness({
+            thread: makeThread([link]),
+            relative: makeThread([{ ...link, watch }], {
+              id: childId,
+              lineage: {
+                rootThreadId: THREAD_ID,
+                parentThreadId: THREAD_ID,
+                relationshipToParent: "subagent",
+              },
+            }),
+          });
+          expect(yield* lead.setWatching(true, target).pipe(Effect.flip)).toMatchObject({
+            _tag: "PullRequestWatchedBySubagentError",
+            threadId: childId,
+          });
+
+          const sibling = yield* makeHarness({
+            thread,
+            relative: makeThread([{ ...link, watch }], { id: childId, lineage: thread.lineage }),
+          });
+          expect(yield* sibling.setWatching(true, target).pipe(Effect.flip)).toMatchObject({
+            _tag: "PullRequestWatchFromSubagentError",
+          });
+        }),
+      ),
   );
 
   it.effect("does not end a watch silently on a thread snoozed with no end time", () =>

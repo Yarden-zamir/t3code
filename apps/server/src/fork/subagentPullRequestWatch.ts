@@ -3,9 +3,11 @@
  * See `docs/user/subagents.md`.
  */
 import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { AgentPullRequestEnd } from "../orchestration-v2/AgentPullRequestEnds.ts";
+import type { OrchestratorV2 } from "../orchestration-v2/Orchestrator.ts";
 import type { ProjectionThreadPullRequests } from "../orchestration-v2/ProjectionStore.ts";
 
 /** One thread watches a pull request, so that a lead and its subagent never work on it together. */
@@ -20,7 +22,7 @@ export class PullRequestWatchedBySubagentError extends Schema.TaggedError<PullRe
 
 type Watcher = Pick<ProjectionThreadPullRequests, "id" | "lineage">;
 
-export const subagentParentOf = ({ lineage }: Pick<Watcher, "lineage">) =>
+const subagentParentOf = ({ lineage }: Pick<Watcher, "lineage">) =>
   lineage.relationshipToParent === "subagent" ? lineage.parentThreadId : null;
 
 /**
@@ -38,3 +40,23 @@ export const endWatchOf = (
 /** Whether a merge or close by `threadId` can end a watch of this thread. */
 export const ownsWatchOf = (threadId: ThreadId) => (thread: Watcher) =>
   thread.id === threadId || subagentParentOf(thread) === threadId;
+
+type Shell = NonNullable<Effect.Success<ReturnType<OrchestratorV2["Service"]["getThreadShell"]>>>;
+
+/** The thread among a lead and its subagents, other than `thread` itself, that watches already. */
+export const findFamilyWatcher = Effect.fnUntraced(function* (
+  engine: Pick<OrchestratorV2["Service"], "getThreadShell" | "listAppOwnedChildThreadIds">,
+  thread: Watcher,
+  isWatching: (other: Shell) => boolean,
+) {
+  const leadId = subagentParentOf(thread) ?? thread.id;
+  // The newest subagent first: a lead asks right after it reported.
+  const children = (yield* engine.listAppOwnedChildThreadIds(leadId)).toReversed();
+  for (const threadId of [leadId, ...children]) {
+    if (threadId === thread.id) continue;
+    const other = yield* engine.getThreadShell(threadId);
+    if (other !== null && other.deletedAt === null && isWatching(other))
+      return { threadId, isSubagentOfCaller: leadId === thread.id };
+  }
+  return null;
+});

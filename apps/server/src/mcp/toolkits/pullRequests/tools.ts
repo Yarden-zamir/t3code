@@ -296,7 +296,7 @@ const PullRequestIdentity = {
 
 /** A delegated child's report is how its parent learns the PR, so the link result asks for it. */
 export const CHILD_PULL_REQUEST_REPORT_NEXT =
-  "While checks or reviews are open on a PR you opened, call watch_pull_request and end your turn. End your reply with: PR <full URL>, head <SHA>, checks and reviews <state>.";
+  "While checks or reviews are open on a PR you opened or pushed to, call watch_pull_request and end your turn. End your reply with: PR <full URL>, head <SHA>, checks and reviews <state>.";
 
 /** Small models link despite the standing instructions, but act on what a call just returned. */
 export const OPENED_PULL_REQUEST_NEXT =
