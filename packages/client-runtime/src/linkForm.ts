@@ -76,7 +76,7 @@ export function linkFailureMessage(failure: unknown, resolve: M = mSource): stri
   return detail ?? linkBatchFailureLabel(kind, resolve);
 }
 
-/** What a link's health means for the user, in a sentence. */
+/** What a link's health means for the user, in a sentence. @public Fork: clients use `arrowLinkStatus`. */
 export function peerLinkStatusText(health: PeerLinkHealth, resolve: M = mSource): string {
   switch (health.kind) {
     case "expired":

@@ -565,8 +565,10 @@ describe("Spec: Queue and Holds", () => {
       return story(
         Story.runningTurn(t1, "active"),
         Story.when(Thread.queue(t1, "follow-up"), Thread.queue(t1, "still held")),
-        Story.emit(Provider.turnFailed(t1, { message: "HTTP 502" })),
-        Story.runs(t1, ["failed", "queued:held", "queued:held"]),
+        // Fork: the next message releases a provider failure's hold at once, so a Stop holds instead.
+        Story.when(Thread.stop(t1)),
+        Story.turnInterrupts(t1),
+        Story.runs(t1, ["interrupted", "queued:held", "queued:held"]),
         Story.when(Thread.send(t1, "agent work", { createdBy: "agent", creationSource: "mcp" })),
         Story.turnStarts(t1, /agent work/),
         ...(outcome === "waits on an ended turn"

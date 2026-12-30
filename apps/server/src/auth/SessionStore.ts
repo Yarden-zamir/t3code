@@ -1029,7 +1029,10 @@ const make = Effect.gen(function* () {
   const readConnectApproval: SessionStore["Service"]["readConnectApproval"] = Effect.fn(
     "SessionStore.readConnectApproval",
   )(function* (token, proofKeyThumbprint) {
-    const [encodedPayload, signature, extra] = token.split(".");
+    const [encodedPayload, signature, extra] = stripCredentialPrefix(
+      token,
+      ACCESS_TOKEN_PREFIX,
+    ).split(".");
     if (!encodedPayload || !signature || extra !== undefined) {
       return yield* new MalformedSessionTokenError({});
     }

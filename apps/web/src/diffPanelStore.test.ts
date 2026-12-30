@@ -194,7 +194,8 @@ describe("diffPanelStore", () => {
   });
 
   it("keeps the picks another browser tab saved or removed after this tab loaded", async () => {
-    vi.stubGlobal("window", { localStorage: createMemoryStorage() });
+    // Fork: the draft store loads `unsavedContent`, whose windows listen for input.
+    vi.stubGlobal("window", { localStorage: createMemoryStorage(), addEventListener: () => {} });
     const openTab = async () => {
       vi.resetModules();
       return (await import("./diffPanelStore")).useDiffPanelStore;
