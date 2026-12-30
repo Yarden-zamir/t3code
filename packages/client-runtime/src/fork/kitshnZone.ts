@@ -1,7 +1,7 @@
 /**
  * Fork: which addresses belong to a kitshn. A device token stays with the kitshn that made it.
  *
- * It needs the list of public suffixes (128 KB), so the web app loads this file only when the
+ * It needs the list of public suffixes (258 KB in a web build), so the web app loads this file only when the
  * desktop app uses a device token.
  */
 import { kitshnHostOf } from "@t3tools/contracts/machineMap";
