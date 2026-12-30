@@ -89,13 +89,13 @@ function opens(client, click, ms) {
     const { port1, port2 } = new MessageChannel();
     port1.onmessage = (event) => resolve(event.data === true);
     setTimeout(() => resolve(false), ms);
-    client.postMessage(click, [port2]);
+    client.postMessage({ ...click, until: Date.now() + ms }, [port2]);
   });
 }
 
 // A click goes to one window after the other, the one in front first, until one answers that it opens
-// the thread, else to a new window. A late answer can then open it twice, which is better than not at
-// all. The browser allows one `focus` or `openWindow`, about a second after the click at the latest.
+// the thread, else to a new window. The browser allows that only shortly after the click. Chromium
+// allows one `focus` or `openWindow`, also a failed one. WebKit checks each of the two separately.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const { tag, data } = event.notification;
@@ -115,9 +115,13 @@ self.addEventListener("notificationclick", (event) => {
         const ms = Math.min(300, deadline - Date.now());
         if (ms <= 0) break;
         if (!(await opens(client, { type, tag, url }, ms))) continue;
-        // Refused, the thread is open there all the same, and a new window would be refused too.
-        await client.focus().catch(() => undefined);
-        return;
+        const isFocused = await client.focus().then(
+          () => true,
+          () => false,
+        );
+        // Without the focus the thread is open there all the same, unless the window is gone.
+        if (isFocused || (await self.clients.get(client.id))) return;
+        break;
       }
       await self.clients.openWindow(url);
     })(),

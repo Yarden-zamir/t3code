@@ -134,6 +134,13 @@ it("a letter that cites goes to the composer only without a selection to cite", 
   press("Main reply");
   press("Side chat reply");
   expect(insertTextAtEnd).not.toHaveBeenCalled();
+  // Scrolled out of view, Cite refuses it, so the letter belongs to the composer.
+  const chat = screen.getByText("Main reply").element().parentElement!;
+  chat.style.cssText = "height: 40px; overflow: auto;";
+  chat.append(Object.assign(document.createElement("div"), { style: "height: 400px" }));
+  chat.scrollTop = 300;
+  press("Main reply");
+  expect(insertTextAtEnd).toHaveBeenCalledExactlyOnceWith("q");
 });
 
 it("a popped-out thread has its own selection to cite", () => {

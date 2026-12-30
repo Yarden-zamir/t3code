@@ -1,6 +1,8 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { hasUnseenPermissionDenial } from "@t3tools/client-runtime/state/thread-settled";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 import {
   isSnoozedForNotification,
@@ -36,6 +38,28 @@ export function showThroughWorker(
     })
     .catch(() => undefined);
 }
+
+/** Names what a thread asks, or the completion that it tells. */
+export const newsOf = ({
+  attention,
+  completedAt,
+}: Pick<ThreadNotificationObservation, "attention" | "completedAt">): string =>
+  attention ?? `completed:${completedAt}`;
+
+const coming = new Set<string>();
+const comingKey = (thread: ScopedThreadRef, news: string) => `${scopedThreadKey(thread)} ${news}`;
+/** Fork: the gate announces this news once its text is loaded. Returns how to say that it did. */
+export function expectNews(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  state: ThreadNotificationObservation,
+): () => void {
+  const key = comingKey({ environmentId, threadId }, newsOf(state));
+  coming.add(key);
+  return () => void coming.delete(key);
+}
+export const isComing = (thread: ScopedThreadRef, news: string): boolean =>
+  coming.has(comingKey(thread, news));
 
 interface ThreadState extends ThreadNotificationObservation {
   readonly thread: EnvironmentThreadShell;

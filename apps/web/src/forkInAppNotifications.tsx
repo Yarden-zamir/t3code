@@ -22,6 +22,7 @@ import {
   withoutSound,
 } from "./forkNotificationTabs";
 import { getClientSettings } from "./hooks/useSettings";
+import { isComing, newsOf } from "./forkThreadAttention";
 import { randomUUID } from "./lib/utils";
 import { makeThreadNext, readUpNext, useUpNextStore } from "./upNext/upNextStore";
 
@@ -68,7 +69,9 @@ function readAgain(content: Content): boolean | null {
     reading = null;
   }
   if (current.found === null) return false;
-  if (!content.announced.has(current.found.news)) return null;
+  const { news } = current.found;
+  // Without an announcement to come, it was open before the start or is old. The sidebar shows it.
+  if (!content.announced.has(news)) return isComing(content.thread, news) ? null : false;
   content.kind = current.found.kind;
   content.options = current.found.options;
   return true;
@@ -211,12 +214,12 @@ function observe(): void {
 export const threadToasts = (
   thread: ScopedThreadRef,
   kind: "completion" | "input",
-  { attention, completedAt }: Pick<ThreadNotificationObservation, "attention" | "completedAt">,
+  state: Pick<ThreadNotificationObservation, "attention" | "completedAt">,
   askAgain: AskAgain,
 ) => ({
   add(options: ToastOptions): string {
     const inAppKind = kind === "input" ? "attention" : kind;
-    const news = attention ?? `completed:${completedAt}`;
+    const news = newsOf(state);
     if (reading !== null) {
       reading.found = { kind: inAppKind, options, news };
       return reading.id;

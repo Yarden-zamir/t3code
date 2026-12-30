@@ -2,7 +2,7 @@ import { ASSISTANT_CITATION_MAX_TEXT_LENGTH } from "@t3tools/contracts/assistant
 import { mathWrapperOf } from "@t3tools/shared/markdownClipboard";
 
 import { captureAssistantTextRange, EXCLUDED_SELECTOR } from "./assistantTextSelection";
-import { isSelectionRectVisible } from "./selectionActions";
+import { isSelectionRectVisible, selectionClipRects } from "./selectionActions";
 
 /** The part of `range` in a reply, without a control or label at its ends. */
 function partInReply(source: HTMLElement, range: Range): Range | null {
@@ -58,9 +58,35 @@ export function captureReplyRange(viewport: HTMLElement, range: Range) {
   return best;
 }
 
+/** Whether a line of the selected text is on screen, past the edges of the chat and of its blocks. */
+function isOnScreen(viewport: HTMLElement, range: Range): boolean {
+  const view = viewport.getBoundingClientRect();
+  const document = viewport.ownerDocument;
+  const root = range.commonAncestorContainer;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let node: Node | null = root.nodeType === 3 ? root : walker.nextNode();
+  for (; node; node = walker.nextNode()) {
+    if (!range.intersectsNode(node)) continue;
+    const parent = node.parentElement;
+    if (parent && document.defaultView?.getComputedStyle(parent).userSelect === "none") continue;
+    const part = document.createRange();
+    part.selectNodeContents(node);
+    if (node === range.startContainer) part.setStart(node, range.startOffset);
+    if (node === range.endContainer) part.setEnd(node, range.endOffset);
+    if (part.toString().trim() === "") continue;
+    const lines = [...part.getClientRects()].filter((line) => isSelectionRectVisible(line, [view]));
+    if (lines.length === 0) continue;
+    const clips = selectionClipRects(parent, viewport);
+    if (lines.some((line) => isSelectionRectVisible(line, [view, ...clips]))) return true;
+  }
+  return false;
+}
+
+/** What Cite quotes of the selection now. Null when nothing of it is in a reply on screen. */
 export function captureReplySelection(viewport: HTMLElement, selection: Selection | null) {
   if (selection === null || selection.isCollapsed || selection.rangeCount !== 1) return null;
-  return captureReplyRange(viewport, selection.getRangeAt(0));
+  const captured = captureReplyRange(viewport, selection.getRangeAt(0));
+  return captured && isOnScreen(viewport, captured.range) ? captured : null;
 }
 
 /** Whether the document has a selection now that a reply on it can cite, in any of its chats. */

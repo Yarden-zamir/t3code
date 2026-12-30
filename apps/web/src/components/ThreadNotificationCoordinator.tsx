@@ -71,6 +71,7 @@ import { closeThreadToast, closeThreadToasts, threadToasts } from "../forkInAppN
 import { closeThreadToastsWhere, syncThreadToasts } from "../forkInAppNotifications";
 import { shownProjectKeys } from "../forkSidebarScope";
 import { hasThreadSound, presentCurrentAttention, showThroughWorker } from "../forkThreadAttention";
+import { expectNews, newsOf } from "../forkThreadAttention";
 import { watchForkTerminalThreadNotifications } from "./ForkTerminalThreadNotifications";
 
 export type TrackNotification = (
@@ -639,9 +640,12 @@ export function startThreadNotifications(
         if (!state) return;
         // A run that ended on blocked tool calls alerts like a finished one, but asks for the user.
         const kind = hasUnseenPermissionDenial(state.thread) ? "input" : gateKind;
+        const announced = expectNews(environmentId, threadId, state);
         void getMessages().then((m) => {
+          announced();
           if (watched.get(environmentId) !== entry) return;
           const current = entry.previous.get(threadId);
+          if (current && newsOf(current) !== newsOf(state)) return;
           if (current && visitedAtMs(current.thread) <= visitedAtMs(state.thread)) {
             present(environmentId, state, kind, m);
           }

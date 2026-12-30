@@ -16,6 +16,7 @@ function makeBrowser() {
   const makeWindow = (name: string, focuses: boolean) => {
     const page = new EventTarget();
     const client = {
+      id: name,
       url: "https://t3.example/",
       focused: false,
       focus: async () => {
@@ -35,6 +36,7 @@ function makeBrowser() {
       listeners.set(type, listener),
     clients: {
       matchAll: async () => windows.map(({ client }) => client),
+      get: async (id: string) => windows.find(({ client }) => client.id === id)?.client,
       openWindow: async (url: string) => void opened.push(url),
     },
   };
@@ -70,6 +72,24 @@ function makeBrowser() {
         listen: () =>
           app.listenForInstalledAppNotificationClicks((url) => went.push(`${name} ${url}`)),
         focus: () => window.client.focus(),
+        /** Keeps the messages back until the returned function runs. */
+        hold: () => {
+          const deliver = window.client.postMessage;
+          const held: Parameters<typeof deliver>[] = [];
+          window.client.postMessage = (...message) => {
+            held.push(message);
+            return true;
+          };
+          return () => {
+            for (const message of held) deliver(...message);
+          };
+        },
+        closeOnFocus: () => {
+          window.client.focus = async () => {
+            windows.splice(windows.indexOf(window), 1);
+            throw new Error("gone");
+          };
+        },
         /** The window does not answer any more. */
         mute: () => void (window.client.postMessage = () => true),
         close: () => windows.splice(windows.indexOf(window), 1),
@@ -182,5 +202,31 @@ describe("a click on a notification of the installed app", () => {
     await late;
     expect([went, browser.opened]).toEqual([[], ["/one/thread"]]);
     vi.useRealTimers();
+  });
+
+  it("a busy window ignores a click that already went elsewhere", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const browser = makeBrowser();
+    const went: string[] = [];
+    const busy = await browser.open("A", went);
+    busy.listen();
+    const work = busy.hold();
+    const clicked = browser.worker.click("/one/thread");
+    await vi.advanceTimersByTimeAsync(1000);
+    await clicked;
+    expect(browser.opened).toEqual(["/one/thread"]);
+    work();
+    expect(went).toEqual([]);
+    vi.useRealTimers();
+  });
+
+  it("opens a new window when the one that answered is gone before its focus", async () => {
+    const browser = makeBrowser();
+    const went: string[] = [];
+    const a = await browser.open("A", went, { focuses: false });
+    a.listen();
+    a.closeOnFocus();
+    await browser.worker.click("/one/thread");
+    expect(browser.opened).toEqual(["/one/thread"]);
   });
 });

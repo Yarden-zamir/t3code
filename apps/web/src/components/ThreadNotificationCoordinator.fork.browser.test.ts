@@ -344,6 +344,40 @@ describe("what a waiting notification says", () => {
     expect(app.shown()).toEqual(["b", "c"]);
   });
 
+  it("shows nothing for a request that was withdrawn before its text loaded", async () => {
+    using app = setup();
+    app.setThreads(thread("a"));
+    app.start();
+    app.setThreads(thread("a", "short"));
+    app.setThreads(thread("a"));
+    await settled();
+    expect(app.shown()).toEqual([]);
+    app.setThreads(thread("a", "stays"));
+    await vi.waitFor(() => expect(app.shown()).toEqual(["a"]));
+  });
+
+  it("forgets a waiting one when only a question from before the start is left", async () => {
+    using app = setup();
+    const old = thread("a", "old");
+    const others = (count: number) =>
+      NAMES.slice(1).map((name, at) => thread(name, at < count ? `request-${name}` : null));
+    app.setThreads(old, ...others(0));
+    app.start();
+    app.setThreads(thread("a", "newer"), ...others(0));
+    await vi.waitFor(() => expect(app.shown()).toEqual(["a"]));
+    for (const count of [1, 2, 3]) {
+      app.setThreads(thread("a", "newer"), ...others(count));
+      await vi.waitFor(() => expect(app.shown()).toContain(NAMES[count]));
+    }
+    app.setThreads(old, ...others(3));
+    app.closeToast("d");
+    await settled();
+    // A place is free, and the newer question is open again without an announcement.
+    app.setThreads(thread("a", "newer"), ...others(3));
+    await settled();
+    expect(app.shown()).toEqual(["b", "c"]);
+  });
+
   it("keeps a bell while the terminals cannot be read", async () => {
     using app = setup();
     app.setThreads(...NAMES.map((name) => thread(name)));

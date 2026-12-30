@@ -340,6 +340,7 @@ it.each(["hasPendingApprovals"] as const)(
       });
     state.shells.set("one", waiting("turn-1", "request-1"));
     state.shells.set("one", waiting("turn-2", "request-1"));
+    await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(1));
     state.shells.set("one", waiting("turn-2", "request-2"));
     const title = flag === "hasPendingApprovals" ? "Approval needed" : "Input needed";
     await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(2));
@@ -665,6 +666,7 @@ it("gives each Windows notification for a thread its own tag and closes the prev
   const waiting = (pendingRequestId: string) =>
     shell({ hasPendingApprovals: true, pendingRequestId });
   state.shells.set("one", waiting("request-1"));
+  await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(1));
   state.shells.set("one", waiting("request-2"));
   await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(2));
   const [first, second] = TestNotification.sent;

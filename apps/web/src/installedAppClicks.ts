@@ -42,6 +42,8 @@ function onWorkerMessage(event: MessageEvent<unknown>): void {
   const message = event.data;
   if (typeof message !== "object" || message === null || !("type" in message)) return;
   if (message.type !== OPEN_URL && message.type !== NOTIFICATION_CLICK) return;
+  // After this time the worker gave the click to another window.
+  if ("until" in message && typeof message.until === "number" && Date.now() > message.until) return;
   const isOpening = openClicked(message);
   // An older worker sends no port and waits for no answer.
   event.ports[0]?.postMessage(isOpening);
