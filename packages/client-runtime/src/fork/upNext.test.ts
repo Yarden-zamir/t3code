@@ -515,6 +515,14 @@ describe("followRound", () => {
       });
     });
 
+    it("keep the place of the user in their own tab", () => {
+      const waiting = ["a", "far", "b", "c"];
+      const groupOf = (key: string) => (key === "far" ? "far" : "");
+      const round = { order: waiting, cursor: "b", rules: "" };
+      const closed = pin(round, waiting, null, ["b"], { groupOf });
+      expect(closed).toMatchObject({ order: ["b", "far", "a", "c"], cursor: "a" });
+    });
+
     it("come first in their own tab, and after a pick", () => {
       const waiting = ["a", "far-ask", "far-done", "b"];
       const round = { order: waiting, cursor: "a", rules: "" };

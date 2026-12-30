@@ -68,9 +68,10 @@ export function followRound(
   const cursor = above.findLast((key) => order.includes(key)) ?? null;
   if (cursor === null || !isFirst(cursor)) return withPicks(cursor);
   // A pin that takes the closed thread to the top must not take the place of the user along.
-  const passed = order.slice(0, order.indexOf(cursor)).filter((key) => !isFirst(key));
-  const jumps = passed.some((key) => groupOf(key) === groupOf(cursor));
-  return withPicks(jumps ? passed.at(-1)! : cursor);
+  const passed = order
+    .slice(0, order.indexOf(cursor))
+    .findLast((key) => !isFirst(key) && groupOf(key) === groupOf(cursor));
+  return withPicks(passed ?? cursor);
 }
 
 /** Within each group, the pinned threads before the others. Both keep their own order. */

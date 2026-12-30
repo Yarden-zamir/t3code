@@ -107,12 +107,14 @@ function useTabs() {
   const enabled = useClientSettings((settings) => settings.sidebarTabsEnabled);
   const { value: settings } = useSharedPrimarySetting("sidebarTabs");
   const storedTabId = useSidebarTabStore((store) => store.tabId);
+  const held = useSidebarTabStore((store) => store.held);
   if (!enabled) return null;
   const tabId = settings.tabs.some((tab) => tab.id === storedTabId)
     ? storedTabId
     : DEFAULT_SIDEBAR_TAB_ID;
   return {
     tabId,
+    heldKey: held?.phase === "held" && held.tabId === tabId ? held.threadKey : null,
     compiled: compileSidebarTabs(settings),
     names: new Map([
       [DEFAULT_SIDEBAR_TAB_ID, sidebarDefaultTabName(settings)],
@@ -162,6 +164,7 @@ function ActiveUpNextController() {
       : resolveSidebarThreadTabId(thread, tabs.compiled, context);
   const inOpenTab = (thread: EnvironmentThreadShell) =>
     tabs === null ||
+    tabs.heldKey === upNextThreadKey(thread) ||
     sidebarTabShowsThread({
       tabId: tabs.tabId,
       thread,

@@ -271,7 +271,7 @@ export function useSidebarTabs(input: {
   const loadedHold = enabled && ready ? nextHold : storedHold;
   const held = settingsHydrated && !enabledOnDevice ? null : loadedHold;
   if (held !== storedHold) setHold(held);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the held row in sessionStorage for a reload
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the held row in sessionStorage for a reload, and tells Up next about it
   useEffect(() => writeHeldThread(held), [held]);
   const tabIdByThreadKey =
     held?.isHome === true

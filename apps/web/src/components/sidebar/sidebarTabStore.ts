@@ -33,12 +33,15 @@ interface SidebarTabStoreState {
   readonly tabId: string;
   /** The thread that the tab was selected for by itself, or null after a pick by the user. */
   readonly selectedForThreadKey: string | null;
+  /** The row that the open tab keeps, also when the rules give it to another tab. */
+  readonly held: HeldThread | null;
   readonly setTabId: (tabId: string, selectedForThreadKey?: string) => void;
 }
 
 export const useSidebarTabStore = create<SidebarTabStoreState>((set) => ({
   tabId: readTabId(),
   selectedForThreadKey: null,
+  held: null,
   setTabId: (tabId, selectedForThreadKey) => {
     tryStorage(() => window.sessionStorage.setItem(STORAGE_KEY, tabId));
     tryStorage(() => window.localStorage.setItem(STORAGE_KEY, tabId));
@@ -58,6 +61,7 @@ export const readHeldThread = (): HeldThread | null =>
   });
 
 export function writeHeldThread(held: HeldThread | null): void {
+  useSidebarTabStore.setState({ held });
   tryStorage(() => {
     // Removed first: when the write fails, a reload must not bring an older row back.
     window.sessionStorage.removeItem(HELD_STORAGE_KEY);
