@@ -21,15 +21,18 @@ export const hasLosableAttachment = (
 export function joinUnsavedDrafts(drafts: {
   readonly read: () => Readonly<Record<string, ComposerThreadDraftState>>;
   readonly hasContent: (draft: ComposerThreadDraftState) => boolean;
-  /** Writes what waits now. With `again`, also what an earlier write lost. */
-  readonly write: (again: boolean) => void;
+  /**
+   * Writes what waits now, and with `again` also what an earlier write lost. False when it still
+   * waits, because the storage cannot be read.
+   */
+  readonly write: (again: boolean) => boolean;
 }): void {
   joinUnsavedContent("an attachment that is not stored", () =>
     Object.values(drafts.read()).some(hasLosableAttachment),
   );
   joinUnsavedContent("a message that could not be stored", () => {
     // The answer has to be true for this moment, so it does not wait for the next edit.
-    drafts.write(draftWrites.areFailing);
-    return draftWrites.areFailing && Object.values(drafts.read()).some(drafts.hasContent);
+    const isDone = drafts.write(draftWrites.areFailing) && !draftWrites.areFailing;
+    return !isDone && Object.values(drafts.read()).some(drafts.hasContent);
   });
 }

@@ -131,6 +131,14 @@ describe("reloadWindow", () => {
       expect(unsavedContent()).toContain(label);
     }
     expect(unsavedContent()).not.toContain(label);
-    expect(localStorage.getItem(COMPOSER_DRAFT_STORAGE_KEY)).toContain("Keep me");
+    {
+      using _unreadable = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+        throw new DOMException("denied", "SecurityError");
+      });
+      setPrompt(thread, "Keep me too");
+      expect(unsavedContent()).toContain(label);
+    }
+    expect(unsavedContent()).not.toContain(label);
+    expect(localStorage.getItem(COMPOSER_DRAFT_STORAGE_KEY)).toContain("Keep me too");
   });
 });

@@ -251,6 +251,61 @@ describe("ForkMacKeychain", () => {
     );
   });
 
+  it.effect("never replaces a list that is written during the recovery", () => {
+    const keychain = makeKeychain();
+    keychain.answer(true);
+    let onEncrypt = Effect.void;
+    const calls = {
+      ...keychain.calls,
+      encryptString: (value: string) =>
+        Effect.suspend(() => onEncrypt).pipe(Effect.andThen(keychain.calls.encryptString(value))),
+    };
+    return withStoredCatalog(calls, "damaged", ({ store, files, write }) =>
+      Effect.gen(function* () {
+        const readable = `{"version":1,"encryptedCatalog":"${Buffer.from(
+          'v10{"schemaVersion":1,"targets":[],"profiles":[],"credentials":[],"remoteDpopTokens":[]}',
+        ).toString("base64")}"}\n`;
+        onEncrypt = Effect.suspend(() => {
+          onEncrypt = Effect.void;
+          return write(readable);
+        });
+        assert.equal(yield* store.startNew, "ready");
+        assert.equal((yield* files).find(([name]) => name === FILE)![1], readable);
+      }),
+    );
+  });
+
+  it.effect("lets an ordinary save wait for the recovery", () => {
+    const keychain = makeKeychain();
+    keychain.answer(true);
+    return withStoredCatalog(keychain.calls, "damaged", ({ store }) =>
+      Effect.gen(function* () {
+        const saved =
+          '{"schemaVersion":1,"targets":[],"profiles":[],"credentials":[],"remoteDpopTokens":[],"disabledEnvironmentIds":["saved"]}';
+        const [result, isStored] = yield* Effect.all([store.startNew, store.set(saved)], {
+          concurrency: "unbounded",
+        });
+        assert.deepEqual([result, isStored], ["ready", true]);
+        assert.deepEqual(yield* store.get, Option.some(saved));
+      }),
+    );
+  });
+
+  it.effect("keeps a copy of each unreadable file, also at the same time of day", () => {
+    const keychain = makeKeychain();
+    keychain.answer(true);
+    return withStoredCatalog(keychain.calls, "v10stored", ({ store, files, write }) =>
+      Effect.gen(function* () {
+        for (const text of ["{first", "{second", "{second"]) {
+          yield* write(text);
+          assert.equal(yield* store.startNew, "ready");
+        }
+        const copies = (yield* files).filter(([name]) => name !== FILE).map(([, text]) => text);
+        assert.deepEqual(copies.toSorted(), ["{first", "{second"]);
+      }),
+    );
+  });
+
   it.effect("ends the process at exit only while the keychain waits", () =>
     Effect.gen(function* () {
       const keychain = makeKeychain();

@@ -8,6 +8,8 @@ import {
   BearerConnectionRegistration,
 } from "../connection/catalog.ts";
 import { BearerConnectionTarget } from "../connection/model.ts";
+import { connectionRouteId } from "../connection/routes.ts";
+import { updateRoutesInCatalog } from "./forkCatalogUpdates.ts";
 import {
   ConnectionCatalogDocument,
   EMPTY_CONNECTION_CATALOG_DOCUMENT,
@@ -116,5 +118,83 @@ describe("ConnectionCatalogDocument", () => {
     expect(
       removeConnectionFromCatalog(afterFirst, otherId).requestHeaders.map((value) => value.origin),
     ).toEqual(["https://unrelated.example.test"]);
+  });
+});
+
+describe("updateRoutesInCatalog", () => {
+  const machine = (address: string, label = "Remote") => {
+    const connectionId = `bearer:${address}`;
+    const target = new BearerConnectionTarget({
+      environmentId: ENVIRONMENT_ID,
+      label,
+      connectionId,
+    });
+    const profile = new BearerConnectionProfile({
+      connectionId,
+      environmentId: ENVIRONMENT_ID,
+      label,
+      httpBaseUrl: `https://${address}`,
+      wsBaseUrl: `wss://${address}`,
+    });
+    return {
+      target,
+      registration: new BearerConnectionRegistration({
+        target,
+        profile,
+        credential: BEARER_CREDENTIAL,
+      }),
+    };
+  };
+  const old = machine("old.example");
+  const moved = machine("new.example");
+  const renamedOld = machine("old.example", "Renamed").target;
+  const withOld = registerConnectionInCatalog(EMPTY_CONNECTION_CATALOG_DOCUMENT, old.registration);
+
+  it("changes nothing for a machine that was removed or registered again elsewhere", () => {
+    const removed = removeConnectionFromCatalog(withOld, ENVIRONMENT_ID);
+    expect(updateRoutesInCatalog(removed, ENVIRONMENT_ID, [renamedOld], [old.target])).toBe(
+      removed,
+    );
+    const again = registerConnectionInCatalog(removed, moved.registration);
+    expect(updateRoutesInCatalog(again, ENVIRONMENT_ID, [renamedOld], [old.target])).toBe(again);
+  });
+
+  it("applies a change to the routes that are stored now", () => {
+    const update = (
+      stored: ReadonlyArray<BearerConnectionTarget>,
+      routes: ReadonlyArray<BearerConnectionTarget>,
+      known: ReadonlyArray<BearerConnectionTarget>,
+    ) => {
+      const document = { ...withOld, targets: stored };
+      return updateRoutesInCatalog(document, ENVIRONMENT_ID, routes, known).targets.map(
+        (route) => `${connectionRouteId(route)} ${route.label}`,
+      );
+    };
+    const [a, b, c] = [old.target, moved.target, machine("third.example").target];
+    const renamedB = machine("new.example", "Renamed").target;
+    // A rename changes only the name, also of a route that another window added.
+    expect(update([a, b], [renamedOld], [a])).toEqual([
+      "bearer:old.example Renamed",
+      "bearer:new.example Renamed",
+    ]);
+    // Another change keeps a newer name.
+    expect(update([renamedOld, renamedB], [b, a], [a, b])).toEqual([
+      "bearer:new.example Renamed",
+      "bearer:old.example Renamed",
+    ]);
+    // A route that another window removed stays away, and one that it added stays.
+    expect(update([a, c], [b, a], [a, b])).toEqual([
+      "bearer:old.example Remote",
+      "bearer:third.example Remote",
+    ]);
+    expect(update([a, b], [a, c], [a])).toEqual([
+      "bearer:old.example Remote",
+      "bearer:third.example Remote",
+      "bearer:new.example Remote",
+    ]);
+    expect(update([a, b, c], [a], [a, b])).toEqual([
+      "bearer:old.example Remote",
+      "bearer:third.example Remote",
+    ]);
   });
 });

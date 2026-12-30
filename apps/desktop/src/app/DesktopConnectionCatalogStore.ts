@@ -29,7 +29,7 @@ import * as Schema from "effect/Schema";
 import * as ElectronSafeStorage from "../electron/ElectronSafeStorage.ts";
 import * as DesktopSavedEnvironments from "../settings/DesktopSavedEnvironments.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
-import { type NewCatalogResult, startNewCatalog } from "./forkNewConnectionCatalog.ts";
+import { type NewCatalogResult, withRecovery } from "./forkNewConnectionCatalog.ts";
 
 const EncryptedConnectionCatalogDocument = Schema.Struct({
   version: Schema.Literal(1),
@@ -413,6 +413,7 @@ export const make = Effect.gen(function* () {
 
   const writeCatalog = Effect.fn("desktop.connectionCatalogStore.writeCatalog")(function* (
     catalog: string,
+    mayReplace: Effect.Effect<boolean> = Effect.succeed(true),
   ) {
     const encryptedCatalog = Base64.encode(
       yield* safeStorage.encryptString(catalog).pipe(
@@ -440,6 +441,7 @@ export const make = Effect.gen(function* () {
       ),
     );
     const suffix = (yield* random.uuidV4()).replace(/-/g, "");
+    if (!(yield* mayReplace)) return false;
     yield* writeDocument({
       fileSystem,
       path,
@@ -561,10 +563,7 @@ export const make = Effect.gen(function* () {
     return Option.some(encoded);
   });
 
-  const store = DesktopConnectionCatalogStore.of({
-    startNew: Effect.suspend(() =>
-      startNewCatalog(store.get, encryptionAvailable, keepUnreadableCatalogFile, writeCatalog),
-    ),
+  const store: Pick<DesktopConnectionCatalogStore["Service"], "get" | "set"> = {
     get: Effect.gen(function* () {
       const document = yield* readDocument(fileSystem, catalogPath);
       if (Option.isNone(document)) {
@@ -573,14 +572,7 @@ export const make = Effect.gen(function* () {
       if (!(yield* encryptionAvailable)) {
         return Option.none<string>();
       }
-      const catalog = yield* decryptDocument(document.value);
-      if (Option.isSome(catalog)) return catalog;
-      // Fork: an empty list would hide the machines, and the next save would replace them.
-      return yield* new DesktopConnectionCatalogStoreDecodeError({
-        resource: "encryptedCatalog",
-        catalogPath,
-        cause: "The stored list cannot be decrypted.",
-      });
+      return yield* decryptDocument(document.value);
     }).pipe(Effect.withSpan("desktop.connectionCatalogStore.get")),
     set: Effect.fn("desktop.connectionCatalogStore.set")(function* (catalog) {
       if (!(yield* encryptionAvailable)) {
@@ -590,8 +582,14 @@ export const make = Effect.gen(function* () {
       yield* writeCatalog(catalog);
       return true;
     }),
+  };
+  return yield* withRecovery(store, {
+    fileSystem,
+    catalogPath,
+    encryptionAvailable,
+    preserve: preserveUndecryptableCatalog,
+    write: writeCatalog,
   });
-  return store;
 });
 
 export const layer = Layer.effect(DesktopConnectionCatalogStore, make);

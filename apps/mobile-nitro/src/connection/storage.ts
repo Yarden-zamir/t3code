@@ -187,9 +187,9 @@ export const layer = Layer.effectContext(
             .pipe(Effect.mapError(targetError("register-connection"))),
       ),
       setRoutes: Effect.fn("Persistence.ConnectionRegistrationStore.setRoutes")(
-        (environmentId, routes) =>
+        (environmentId, routes, known) =>
           catalog
-            .update((document) => updateRoutesInCatalog(document, environmentId, routes))
+            .update((document) => updateRoutesInCatalog(document, environmentId, routes, known))
             .pipe(Effect.mapError(targetError("set-connection-routes"))),
       ),
       remove: Effect.fn("Persistence.ConnectionRegistrationStore.remove")(

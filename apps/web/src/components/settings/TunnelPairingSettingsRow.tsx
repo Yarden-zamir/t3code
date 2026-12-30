@@ -46,7 +46,9 @@ export function TunnelPairingSettingsRow() {
       !readEnvironmentScope(primaryEnvironmentId, AuthEnvironmentMaintainScope)
     )
       return;
-    if (!(await mayLoseUnsavedContent())) return;
+    // Nothing restarts while pairing is off before and after the change.
+    const restarts = input.enabled || desktopServerExposureState?.tunnelPairingEnabled === true;
+    if (restarts && !(await mayLoseUnsavedContent())) return;
     setIsUpdatingTunnelPairing(true);
     // A promise handler, not try/finally: the React Compiler skips a component with `finally`.
     const error = await desktopBridge.setTunnelPairing(input).then(

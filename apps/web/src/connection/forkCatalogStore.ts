@@ -1,11 +1,15 @@
-import { ConnectionTransientError, RequestHeaderStore } from "@t3tools/client-runtime/connection";
+import {
+  ConnectionTransientError,
+  connectionRouteId,
+  RequestHeaderStore,
+} from "@t3tools/client-runtime/connection";
 import {
   type ConnectionCatalogDocument,
   setRequestHeadersInCatalog,
-  withoutOrphans,
 } from "@t3tools/client-runtime/platform";
 import * as Effect from "effect/Effect";
 
+import { isDesktopLocalConnectionId } from "./desktopLocal";
 import type { CatalogBackend, makeCatalogStore } from "./storage";
 
 type CatalogStore = Effect.Success<ReturnType<typeof makeCatalogStore>>;
@@ -48,6 +52,35 @@ export const writesOverLastRead = (
     }),
   };
 };
+
+/**
+ * `after` without the profiles and credentials that this update added for a machine that is not in
+ * the list. A late sign-in must not leave a credential of a removed machine behind. A backend on
+ * this computer has a credential without a saved machine.
+ */
+function withoutOrphans(
+  before: ConnectionCatalogDocument,
+  after: ConnectionCatalogDocument,
+): ConnectionCatalogDocument {
+  const machines = new Set(after.targets.map((target) => target.environmentId));
+  const connections = new Set(after.targets.map(connectionRouteId));
+  const profiles = new Set(before.profiles.map((profile) => profile.connectionId));
+  const credentials = new Set(before.credentials.map((credential) => credential.connectionId));
+  return {
+    ...after,
+    // The profile of a new route comes before the route itself.
+    profiles: after.profiles.filter(
+      ({ connectionId, environmentId }) =>
+        profiles.has(connectionId) || machines.has(environmentId),
+    ),
+    credentials: after.credentials.filter(
+      ({ connectionId }) =>
+        credentials.has(connectionId) ||
+        connections.has(connectionId) ||
+        isDesktopLocalConnectionId(connectionId),
+    ),
+  };
+}
 
 /**
  * Repeats a read and its write. It ends, because each repeat means that another window wrote. A
