@@ -5,7 +5,10 @@
  */
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ForkPrepareDraftWorktreeInput } from "@t3tools/contracts/forkTerminalThreads";
-import { WORKTREE_SETUP_STAGE_ORDER } from "@t3tools/contracts/worktreeSetup";
+import {
+  WORKTREE_SETUP_STAGE_ORDER,
+  type WorktreeSetupSnapshot,
+} from "@t3tools/contracts/worktreeSetup";
 import { stableStringify } from "@t3tools/shared/relaySigning";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
@@ -18,6 +21,29 @@ import type * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 
 /** Without the agent, which a draft does not start. */
 export const DRAFT_SETUP_STAGES = WORKTREE_SETUP_STAGE_ORDER.filter((stage) => stage !== "agent");
+
+const hasAgent = ({ stages }: WorktreeSetupSnapshot) => stages.some(({ id }) => id === "agent");
+
+/**
+ * Ends the progress of a prepared draft after its async setup script, however the script ends. It
+ * runs in `scope`, because the preparation itself is over by then.
+ */
+export const endDraftProgress = Effect.fn("DraftWorktreeReservations.endDraftProgress")(function* (
+  tracker: WorktreeSetupTracker.WorktreeSetupTracker["Service"],
+  threadId: ThreadId,
+  setup: Effect.Effect<void>,
+  scope: Scope.Scope,
+) {
+  const attempt = (yield* tracker.get(threadId))?.attemptId;
+  yield* Effect.exit(setup).pipe(
+    Effect.andThen(tracker.get(threadId)),
+    // A newer preparation of the draft has its own progress.
+    Effect.flatMap((now) =>
+      now?.attemptId === attempt ? tracker.finish(threadId, "done") : Effect.void,
+    ),
+    Effect.forkIn(scope),
+  );
+});
 
 /** What a preparation is for, as the user chose it. */
 const describe = ({ baseRef, repositories = [] }: ForkPrepareDraftWorktreeInput) =>
@@ -47,6 +73,8 @@ export const makeDraftWorktreeReservations = (options: {
 
   return <A, E>(
     draft: ForkPrepareDraftWorktreeInput,
+    /** The thread that the draft became, or null. */
+    findThread: Effect.Effect<unknown, E>,
     prepare: Effect.Effect<A, E>,
     refuse: (detail: string) => E,
   ): Effect.Effect<A, E> =>
@@ -71,7 +99,16 @@ export const makeDraftWorktreeReservations = (options: {
           };
           running.set(threadId, own);
           reservation = own;
+          let hasProgress = false;
           const fiber = yield* Effect.gen(function* () {
+            // A thread has its workspace, and its agent can prepare it right now. Nothing changes
+            // for it, so this comes before the first progress.
+            const thread = yield* findThread;
+            const progress = yield* tracker.get(threadId);
+            if (thread !== null || (progress?.phase === "running" && hasAgent(progress))) {
+              return yield* Effect.fail(refuse("The draft is a thread already."));
+            }
+            hasProgress = true;
             yield* tracker.begin({
               threadId,
               branch: null,
@@ -85,6 +122,7 @@ export const makeDraftWorktreeReservations = (options: {
             Effect.onExit((exit) =>
               Effect.gen(function* () {
                 running.delete(threadId);
+                if (!hasProgress) return;
                 // The preparation ends its own progress, but not when a check before it ends.
                 const progress = yield* tracker.get(threadId);
                 if (Exit.isSuccess(exit) || progress?.phase !== "running") return;
@@ -97,7 +135,8 @@ export const makeDraftWorktreeReservations = (options: {
                     );
               }),
             ),
-            Effect.forkIn(scope),
+            // At once, or an interrupt before the first step skips the cleanup above.
+            Effect.forkIn(scope, { startImmediately: true }),
           );
           yield* Deferred.succeed(own.fiber, fiber);
         }

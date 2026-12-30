@@ -410,7 +410,9 @@ function NewWorktreePanel(props: {
           />
         </div>
       ) : null}
-      {setupCard?.phase === "running" ? null : (
+      {/* A checkout that is ready can have a script that runs on, which holds nothing back. */}
+      {setupCard?.phase === "running" &&
+      (creation.phase === "creating" || setupCard.worktreePath === null) ? null : (
         <Button
           size="sm"
           disabled={disabledReason !== null || creation.phase === "creating"}

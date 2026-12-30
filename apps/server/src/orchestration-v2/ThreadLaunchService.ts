@@ -37,6 +37,7 @@ import {
 } from "@t3tools/contracts/workspaceFolders";
 import {
   DRAFT_SETUP_STAGES,
+  endDraftProgress,
   makeDraftWorktreeReservations,
 } from "../fork/draftWorktreeReservations.ts";
 import { WORKTREE_SETUP_STAGE_ORDER } from "@t3tools/contracts/worktreeSetup";
@@ -1443,7 +1444,8 @@ const make = Effect.gen(function* () {
                   failureDetail(Cause.squash(cause)),
                 ),
               ),
-              Effect.forkChild,
+              // Fork: the preparation of a draft ends before its script, so the script outlives it.
+              draft ? Effect.forkIn(preparationScope) : Effect.forkChild,
             );
             awaitAsyncSetup = Fiber.join(asyncSetup);
           } else {
@@ -1463,10 +1465,7 @@ const make = Effect.gen(function* () {
         workspaceRecorded = true;
         workspaceReleased = true;
         yield* releaseWorkspace;
-        yield* awaitAsyncSetup.pipe(
-          Effect.andThen(setupTracker.finish(threadId, "done")),
-          Effect.forkIn(preparationScope),
-        );
+        yield* endDraftProgress(setupTracker, threadId, awaitAsyncSetup, preparationScope);
         return {
           worktreePath: worktreePath ?? project.workspaceRoot,
           branch,
@@ -2234,22 +2233,16 @@ const make = Effect.gen(function* () {
     const { workspaceStrategy } = input;
     const refuse = mapError(input, "provision-worktree", draft.threadId);
     yield* checkWorktreeBase({ projectId: draft.projectId, workspaceStrategy });
-    // A thread has its workspace already. Its setup script would run a second time.
-    const existing = yield* threads
-      .getThreadShell(draft.threadId)
-      .pipe(Effect.mapError(mapError(input, "resolve-project", draft.threadId)));
-    if (existing !== null) return yield* refuse("The draft is a thread already.");
     const prepared = yield* prepareInBackground(input, draft.threadId, null, Effect.void, true);
     if (prepared === undefined)
       return yield* refuse("The worktree preparation ended without a worktree.");
     return prepared;
   });
-  const prepareDraftWorktree: ThreadLaunchService["Service"]["prepareDraftWorktree"] = (draft) =>
-    reserveDraft(
-      draft,
-      prepareDraft(draft),
-      mapError(draftPreparation(draft), "provision-worktree", draft.threadId),
-    );
+  const prepareDraftWorktree: ThreadLaunchService["Service"]["prepareDraftWorktree"] = (draft) => {
+    const refuse = mapError(draftPreparation(draft), "provision-worktree", draft.threadId);
+    const thread = threads.getThreadShell(draft.threadId).pipe(Effect.mapError(refuse));
+    return reserveDraft(draft, thread, prepareDraft(draft), refuse);
+  };
 
   const resolveClientWorkspaceStrategy: ThreadLaunchService["Service"]["resolveClientWorkspaceStrategy"] =
     Effect.fn("ThreadLaunchService.resolveClientWorkspaceStrategy")(function* (input) {

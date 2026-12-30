@@ -605,3 +605,94 @@ it.effect("a draft can be prepared again after the checkout failed", () => {
     assert.equal(harness.createWorktree.mock.calls.length, 2);
   }).pipe(Effect.provide(harness.layer));
 });
+
+it.effect("a request that ends right after its reservation leaves the draft free", () => {
+  const harness = makeHarness({ hasCommit: () => Effect.succeed(true) });
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const threadId = ThreadId.make("thread:draft-gone-at-once");
+    const gone = yield* launches
+      .prepareDraftWorktree(draftOf(threadId, "/repo/api"))
+      .pipe(Effect.forkChild({ startImmediately: true }));
+    yield* Fiber.interrupt(gone);
+    // Other choices, which a reservation that is left behind refuses.
+    yield* launches.prepareDraftWorktree(draftOf(threadId, "/repo/web"));
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect.each([
+  ["ends", Effect.succeed({ exitCode: 0, durationMs: 1 })],
+  ["cannot be watched", Effect.die("the terminal is gone")],
+] as const)("the progress of a draft ends when its async setup script %s", ([, outcome]) => {
+  const scriptEnds = Deferred.makeUnsafe<void>();
+  const harness = makeHarness({
+    hasCommit: () => Effect.succeed(true),
+    runSetup: () =>
+      draftSetupStarted(true, Deferred.await(scriptEnds).pipe(Effect.andThen(outcome))),
+  });
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const tracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
+    const threadId = ThreadId.make("thread:draft-async-setup");
+    yield* launches.prepareDraftWorktree(draftOf(threadId, "/repo/api"));
+    assert.equal((yield* tracker.get(threadId))?.phase, "running");
+    yield* Deferred.succeed(scriptEnds, undefined);
+    const ended = yield* tracker.stream({ threadId }).pipe(
+      Stream.filter((setup) => setup?.phase === "done"),
+      Stream.runHead,
+    );
+    assert.isTrue(Option.isSome(ended));
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect("a draft request leaves the running checkout of an agent alone", () => {
+  const harness = makeHarness({ hasCommit: () => Effect.succeed(true) });
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const tracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
+    const threadId = ThreadId.make("thread:agent-prepares");
+    const agent = yield* Effect.never.pipe(Effect.forkChild({ startImmediately: true }));
+    yield* tracker.begin({
+      threadId,
+      branch: "feature/agent",
+      baseRef: "main",
+      stages: ["checkout", "agent"],
+      fiber: agent,
+    });
+    const before = yield* tracker.get(threadId);
+    const refused = yield* launches
+      .prepareDraftWorktree(draftOf(threadId, "/repo/api"))
+      .pipe(Effect.flip);
+    assert.match(ThreadLaunch.failureDetail(refused), /is a thread already/u);
+    assert.deepEqual(yield* tracker.get(threadId), before);
+    assert.isTrue(yield* tracker.cancel(threadId));
+    assert.isTrue(Exit.isFailure(yield* Fiber.await(agent)));
+    assert.isEmpty(harness.createWorktree.mock.calls);
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect("a draft request for a finished thread changes no progress", () => {
+  const harness = makeHarness({ hasCommit: () => Effect.succeed(true) });
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const tracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
+    const threads = yield* ThreadManagement.ThreadManagementService;
+    const threadId = ThreadId.make("thread:draft-became-thread");
+    yield* threads.dispatch({
+      type: "thread.create",
+      commandId: CommandId.make("create:draft-became-thread"),
+      threadId,
+      projectId,
+      title: "Thread",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      createdBy: "user",
+      creationSource: "web",
+    });
+    yield* launches.prepareDraftWorktree(draftOf(threadId, "/repo/api")).pipe(Effect.flip);
+    assert.isNull(yield* tracker.get(threadId));
+  }).pipe(Effect.provide(harness.layer));
+});
