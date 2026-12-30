@@ -647,7 +647,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
     detail: Pick<PullRequestDetail, "state" | "baseBranch" | "mergeCommitSha" | "mergedBy">,
   ) => {
     const reason = detail.state === "merged" ? "merged" : "closed";
-    const agentCommands = projections.endsOf(target, agentEnds, detail);
+    const agentCommands = projections.endsOf(target, agentEnds);
     // The agent needs no wake for a merge or close it made itself. Anything ending later, as a
     // `--auto` merge does, is news.
     const endedByAgent = agentCommands.some(({ succeeded }) => succeeded);
@@ -1199,7 +1199,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
             ? commandIndicatesFailure(item)
             : item.type === "dynamic_tool" &&
               compactDynamicToolOutput(item.output, item.toolName)?.isError === true);
-        commands.set(item.id, { named: closes, succeeded, byTool: item.type === "dynamic_tool" });
+        commands.set(item.id, { named: closes, succeeded, command: PrWatch.shellCommandOf(item) });
         if (isOrchestrationV2WorkActive(item.status)) return Effect.void;
         finished.add(item.id);
         const done = Effect.sync(() => {
@@ -1250,7 +1250,7 @@ export const makeWithSource = Effect.fn("PullRequestWatchReactor.makeWithSource"
     // clears a watch's checks answer, and its queued wakes wait for the read that sets it again.
     yield* forkParked(
       Stream.runForEach(engine.streamReactorEvents("lifecycle"), (event) => {
-        if (PrWatch.leadLeft(event)) return readThreadWatches(event.threadId);
+        if (projections.leadLeft(event)) return readThreadWatches(event.threadId);
         if (event.type !== "thread.pull-request-synced") return Effect.void;
         const unread = visibleThreadPullRequests(event.payload.pullRequests ?? []).flatMap((link) =>
           link.watch === undefined ||

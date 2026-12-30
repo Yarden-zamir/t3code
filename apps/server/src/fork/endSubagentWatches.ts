@@ -1,5 +1,6 @@
 import { CommandId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ThreadPullRequestKey } from "@t3tools/contracts/threadPullRequest";
+import type * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 
@@ -17,6 +18,10 @@ export const makeEndSubagentWatches = Effect.gen(function* () {
   const engine = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const random = yield* SecureRandom.SecureRandom;
+  const logFailure = (threadId: ThreadId) =>
+    Effect.catchCause((cause: Cause.Cause<unknown>) =>
+      Effect.logWarning("Failed to end the watch of a merged pull request", { threadId, cause }),
+    );
   return Effect.fnUntraced(
     function* (
       leadId: ThreadId,
@@ -28,27 +33,22 @@ export const makeEndSubagentWatches = Effect.gen(function* () {
       const merged = layers.map(({ number }) => ({ host, repository, number }));
       for (const { thread, links } of yield* subagentWatchesOf(projections, leadId, merged)) {
         for (const link of links) {
-          yield* engine.dispatch({
-            type: "thread.pull-request-watch.sync",
-            commandId: CommandId.make(`server:pr-watch-merged:${yield* random.uuidV4()}`),
-            threadId: thread.id,
-            host: link.host,
-            repository: link.repository,
-            number: link.number,
-            startedAt: link.watch!.startedAt,
-            watch: null,
-          });
+          // One that was stopped meanwhile refuses this, which must not keep the others.
+          yield* engine
+            .dispatch({
+              type: "thread.pull-request-watch.sync",
+              commandId: CommandId.make(`server:pr-watch-merged:${yield* random.uuidV4()}`),
+              threadId: thread.id,
+              host: link.host,
+              repository: link.repository,
+              number: link.number,
+              startedAt: link.watch!.startedAt,
+              watch: null,
+            })
+            .pipe(Effect.asVoid, logFailure(thread.id));
         }
       }
     },
-    (effect, leadId) =>
-      effect.pipe(
-        Effect.catchCause((cause) =>
-          Effect.logWarning("Failed to end the watches of a merged pull request", {
-            threadId: leadId,
-            cause,
-          }),
-        ),
-      ),
+    (effect, leadId) => effect.pipe(logFailure(leadId)),
   );
 });

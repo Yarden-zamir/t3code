@@ -440,13 +440,14 @@ Selects which comments and reviews wake an agent that watches a pull request.
 A subagent watches the pull requests that it opened, and each result goes to its parent. Upstream lets only the parent watch. See [Subagents and delegation](../user/subagents.md).
 
 - One thread watches a pull request among an outermost parent and all subagents below it, at any depth.
-- Archiving or settling a parent ends the watches below it. A watch that starts after that stays, because a person went on with the subagent itself.
+- Archiving or settling a parent ends the watches below it. A watch that a person starts after that stays. A start by the agent that was still under way is refused.
 - Automatic settling waits until the watches below a thread ended. A thread with such a watch therefore stays in the active list.
 - A merge with `pull_request_merge` ends the watches below the caller for exactly the pull requests that it merged, also without a number and in a stack.
-- A merge or close in the shell must name the number. It also counts when the server restarts before it reads the pull request again.
+- A merge or close of a parent in the shell counts only when the command names the pull request with its repository, by its URL or with `-R owner/repo`. When the server is not sure, it wakes the subagent.
+- The newest work decides whether a cancelled subagent reports. A message of another agent does not count.
 - **Setting:** no toggle.
 - **Works on:** server, for every provider with T3's agent tools. Not for a subagent on a linked machine.
-- **Limits:** a shell command that names no number wakes the subagent once more. An equal number in two repositories can end the wrong watch silently, but only when both end in the same moment. A merge that the host only queued wakes the subagent when it lands.
+- **Limits:** the subagent wakes once more after a shell merge without the repository, after a server restart during a shell merge, and when a merge that the host only queued lands.
 
 ### Agent session import limits
 

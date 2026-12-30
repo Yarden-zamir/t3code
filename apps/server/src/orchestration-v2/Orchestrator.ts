@@ -3344,9 +3344,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           : projection.runs.find(
               (run) => run.id === options.queuedRunId && run.status === "queued",
             );
+      const heard = yield* PrWatch.heardWatches(projectionStore, projection.thread);
       while (
         storedQueuedRun !== undefined &&
-        isStalePullRequestWatchWake(projection, storedQueuedRun)
+        isStalePullRequestWatchWake(heard(projection), storedQueuedRun)
       ) {
         yield* writeSystemEvents(
           queuedRunCancellationEvents(
@@ -3363,7 +3364,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const currentWake =
         storedQueuedRun === undefined
           ? undefined
-          : currentPullRequestWatchWake(projection, storedQueuedRun);
+          : currentPullRequestWatchWake(heard(projection), storedQueuedRun);
       if (storedQueuedRun !== undefined && currentWake !== undefined) {
         const now = yield* DateTime.now;
         yield* writeSystemEvents([
@@ -13112,13 +13113,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       latestFollowupId = (followups.find((row) => workRunIds.has(row.id)) ?? followups[0])
         ?.delegatedTaskId;
     }
-    const tasks = { known: parent.subagents, followups: followupTasks, latestFollowupId };
-    if (
-      forkIsChildWake(command) &&
-      (yield* PrWatch.leadCancelledChild(projectionStore, child, run.id, tasks).pipe(
-        mapDispatchError(command),
-      ))
-    )
+    if (yield* PrWatch.leadIgnores(projectionStore, child, command).pipe(mapDispatchError(command)))
       return;
     const openFollowup = openFollowups.find(
       (task) => task.id === latestFollowupId && !PrWatch.isPullRequestWake(command),
@@ -20493,6 +20488,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             cause: `Thread ${command.threadId} has a queued run that may still start.`,
           });
         }
+        yield* PrWatch.refuseWatched(projectionStore, command).pipe(mapDispatchError(command));
         yield* dispatchThreadMutation(
           {
             type: "thread.settle",

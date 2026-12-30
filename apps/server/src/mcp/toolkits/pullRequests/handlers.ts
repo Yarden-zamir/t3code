@@ -1887,6 +1887,7 @@ const make = Effect.gen(function* () {
         // The host has acted by now, so a failed read is not a failed merge: an error here
         // would invite a second merge.
         return yield* pullRequests.summary({ ...ref, allowStale: false }).pipe(
+          Effect.tap(({ state }) => endSubagentWatches(thread.id, target, layers, state)),
           Effect.match({
             onSuccess: ({ state }) => mergeResult(state),
             onFailure: (error) => ({

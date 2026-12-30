@@ -152,9 +152,13 @@ const layer = (id: number) => ({
   headBranch: `layer-${id}`,
 });
 
-it.effect.each(["merged", "open"] as const)(
-  "a stack merge without a number that ends %s stops exactly the watches it merged",
-  (state) =>
+it.effect.each([
+  ["confirmed by the merge", "merged", "merged"],
+  ["confirmed by a later read", undefined, "merged"],
+  ["that the host only queued", "open", "open"],
+] as const)(
+  "a stack merge without a number, %s, stops exactly the watches it merged",
+  ([, answer, state]) =>
     Effect.gen(function* () {
       yield* createLead;
       const lower = yield* createWatcher("lower", "acme/app", 6);
@@ -193,7 +197,7 @@ it.effect.each(["merged", "open"] as const)(
               base: "main",
               layers: [layer(6), layer(7), layer(8)],
             }),
-          runAction: () => Effect.succeed(summary),
+          runAction: () => Effect.succeed(answer === undefined ? undefined : summary),
         }),
         Layer.succeed(PullRequestReviewGuideService.PullRequestReviewGuideService, {
           get: () => Effect.succeed(noGuide),

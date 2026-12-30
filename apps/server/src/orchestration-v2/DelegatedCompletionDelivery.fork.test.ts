@@ -898,3 +898,122 @@ it.effect("a wake that was read before the lead was archived starts no turn", ()
     assert.lengthOf((yield* orchestrator.getThreadProjection(childThreadId)).runs, 2);
   }).pipe(Effect.provide(layerTest)),
 );
+
+const commandWake = (threadId: ThreadId, text: string) =>
+  send(threadId, text, {
+    createdBy: "agent",
+    creationSource: "provider",
+    dispatchMode: { type: "queue_after_active" },
+    notification: { source: { kind: "command" }, outcome: "completed", summary: "Done" },
+  });
+
+it.effect("the newest task decides whether a cancelled child reports, not a peer's message", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const { parentThreadId, childThreadId, originalId } =
+      yield* delegatedChildWithResult("cancel and peer");
+    const taskOf = (messageId: MessageId) =>
+      orchestrator
+        .getThreadProjection(childThreadId)
+        .pipe(
+          Effect.map(
+            ({ runs }) => runs.find((run) => run.userMessageId === messageId)?.delegatedTaskId,
+          ),
+        );
+    yield* cancelChild(parentThreadId, childThreadId, originalId);
+    yield* TestClock.adjust("1 second");
+    const peer = yield* send(childThreadId, "a question of a peer", {
+      createdBy: "agent",
+      creationSource: "mcp",
+      dispatchMode: { type: "queue_after_active" },
+      senderThreadId: ThreadId.make("thread:peer"),
+    });
+    assert.isDefined(yield* taskOf(peer));
+    assert.isUndefined(yield* taskOf(yield* commandWake(childThreadId, "while the peer waits")));
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("a child whose finished follow-up was cancelled reports nothing more", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const { parentThreadId, childThreadId } = yield* delegatedChildWithResult("cancelled followup");
+    yield* TestClock.adjust("1 second");
+    const followupId = yield* finishRun(
+      childThreadId,
+      yield* send(childThreadId, "one more thing", {
+        createdBy: "agent",
+        creationSource: "mcp",
+        dispatchMode: { type: "queue_after_active" },
+        senderThreadId: parentThreadId,
+      }),
+    );
+    yield* cancelChild(parentThreadId, childThreadId, followupId!);
+    const late = yield* commandWake(childThreadId, "after the cancel");
+    const { runs } = yield* orchestrator.getThreadProjection(childThreadId);
+    assert.isUndefined(runs.find((run) => run.userMessageId === late)?.delegatedTaskId);
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect.each(["settled", "active"] as const)(
+  "a final notice that waits behind a turn meets a lead that is %s",
+  (lead) =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const { parentThreadId, childThreadId } = yield* delegatedChildWithResult(`final ${lead}`);
+      // Its result does not wake the lead, which would bring a settled one back.
+      const active = yield* send(childThreadId, "a long turn for a peer", {
+        createdBy: "agent",
+        creationSource: "mcp",
+        dispatchMode: { type: "queue_after_active" },
+        senderThreadId: ThreadId.make("thread:peer"),
+      });
+      const key = { host: "github.com", repository: "acme/app", number: 7 };
+      const startWatch = (number: number) =>
+        orchestrator.dispatch({
+          type: "thread.pull-request.watch",
+          commandId: CommandId.make(`final-watch:${number}`),
+          threadId: childThreadId,
+          ...key,
+          number,
+          watching: true,
+          link: { url: `https://github.com/acme/app/pull/${number}`, source: "agent" },
+        });
+      yield* startWatch(7);
+      const { thread } = yield* orchestrator.getThreadRecords(childThreadId, []);
+      const watch = thread.pullRequests![0]!.watch!;
+      const messageId = MessageId.make(`${pullRequestWakeMessagePrefix(key)}final`);
+      yield* orchestrator.dispatch({
+        type: "thread.pull-request-watch.sync",
+        commandId: CommandId.make("final-notice"),
+        threadId: childThreadId,
+        ...key,
+        startedAt: watch.startedAt,
+        watch: null,
+        endedWatch: watch,
+        wake: {
+          messageId,
+          text: "Pull request #7 closed",
+          notification: { source: { kind: "monitor" }, outcome: "updated", summary: "#7 closed" },
+        },
+      });
+      const statusOf = orchestrator
+        .getThreadProjection(childThreadId)
+        .pipe(
+          Effect.map(({ runs }) => runs.find((run) => run.userMessageId === messageId)?.status),
+        );
+      assert.equal(yield* statusOf, "queued");
+      yield* TestClock.adjust("1 second");
+      if (lead === "settled") {
+        yield* orchestrator.dispatch({
+          type: "thread.settle",
+          commandId: CommandId.make("settle:lead"),
+          threadId: parentThreadId,
+        });
+      }
+      yield* finishRun(childThreadId, active);
+      yield* TestClock.adjust("1 second");
+      // Any change of a watch starts the queue, as the end of a turn does.
+      yield* startWatch(8);
+      assert.equal(yield* statusOf, lead === "settled" ? "cancelled" : "starting");
+    }).pipe(Effect.provide(layerTest)),
+);

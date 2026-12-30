@@ -9,21 +9,22 @@ import type {
   OrchestrationV2DomainEvent,
   OrchestrationV2Run,
   OrchestrationV2ServerCommand,
-  OrchestrationV2Subagent,
+  OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
 import type {
   ThreadPullRequestKey,
   ThreadPullRequestLink,
 } from "@t3tools/contracts/threadPullRequest";
 import type { KeyedLock } from "@t3tools/shared/KeyedLock";
-import { commandIndicatesFailure } from "@t3tools/shared/toolOutput";
-import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { AgentPullRequestEnd } from "../orchestration-v2/AgentPullRequestEnds.ts";
-import { forkParentCancelledChild } from "../orchestration-v2/forkDelegatedWork.ts";
+import {
+  forkIsChildWake,
+  forkParentCancelledChild,
+} from "../orchestration-v2/forkDelegatedWork.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import {
   cancelledBeforeStart,
@@ -52,7 +53,7 @@ export class PullRequestWatchRefusedError extends Schema.TaggedError<PullRequest
   override get message(): string {
     return this.watcherId === null
       ? "You work for a thread on another machine, which would not hear of later changes. Report the pull request and its open checks now, and say that nobody watches it, so that your parent can."
-      : `Your subagent ${this.watcherId} watches this pull request already. It handles failed checks and comments, and each of its results wakes you. Do not watch, poll or change the pull request meanwhile: end your turn.`;
+      : `Your subagent ${this.watcherId} watches this pull request already. It handles failed checks and comments, and its results come to you, through the subagents in between if there are any. Do not watch, poll or change the pull request meanwhile: end your turn.`;
   }
 }
 
@@ -91,53 +92,46 @@ export const isQuiet = (
 ) => isQuietFollowup(task, child.thread) || isDroppedWake(run);
 
 /**
- * Whether the lead cancelled this child, so that the child's own wakes report nothing. The newest
- * task decides: the open follow-up that the wake belongs to, else the original. When a cancelled
- * child got new work since, that work decides, also after it ended.
+ * Whether the lead stopped listening, so that the child's own wakes report nothing. Its newest task
+ * decides, open or finished. A message of another agent and a wake that its watch dropped are no
+ * work that the lead gave or cancelled.
  */
-export const leadCancelledChild = Effect.fnUntraced(function* (
+export const leadIgnores = Effect.fnUntraced(function* (
   projections: Pick<Projections, "getThreadRecords">,
   child: Pick<OrchestrationV2AppThread, "id" | "forkedFrom" | "lineage">,
-  wakeRunId: OrchestrationV2Run["id"],
-  tasks: {
-    readonly known: ReadonlyArray<OrchestrationV2Subagent>;
-    readonly followups: ReadonlyArray<OrchestrationV2Subagent>;
-    readonly latestFollowupId: OrchestrationV2Subagent["id"] | undefined;
-  },
+  command: Command<"message.dispatch">,
 ) {
-  const { known, followups, latestFollowupId } = tasks;
-  const parentThreadId = child.lineage.parentThreadId;
-  if (parentThreadId === null) return false;
-  const readTasks = (subagentIds: ReadonlyArray<OrchestrationV2Subagent["id"]>) =>
-    projections
-      .getThreadRecords(parentThreadId, ["subagents"], { subagentIds })
-      .pipe(Effect.map(({ subagents }) => subagents));
-  if (latestFollowupId !== undefined) {
-    const latest = [...known, ...followups].filter((task) => task.id === latestFollowupId);
-    return forkParentCancelledChild(
-      [...known, ...(latest.length > 0 ? latest : yield* readTasks([latestFollowupId]))],
-      child.id,
-    );
-  }
-  if (!forkParentCancelledChild(known, child.id)) return false;
-  const { runs } = yield* projections.getThreadRecords(child.id, ["runs"]);
-  const taskIds = new Set(
-    runs
-      .filter((run) => run.id !== wakeRunId && isLiveFollowup(run))
-      .toSorted((a, b) => b.ordinal - a.ordinal)
-      .map((run) => run.delegatedTaskId!),
+  const { parentThreadId } = child.lineage;
+  if (!forkIsChildWake(command) || parentThreadId === null) return false;
+  const { subagents } = yield* projections.getThreadRecords(parentThreadId, ["subagents"], {
+    subagentChildThreadIds: [child.id],
+  });
+  const { runs } = yield* projections.getThreadRecords(child.id, ["runs"], {
+    runStatuses: ["cancelled"],
+  });
+  const dropped = new Set(runs.filter(isDroppedWake).map((run) => run.delegatedTaskId));
+  return forkParentCancelledChild(
+    subagents.filter((task) => !isQuietFollowup(task, child) && !dropped.has(task.id)),
+    child.id,
   );
-  if (taskIds.size === 0) return true;
-  const byId = new Map((yield* readTasks([...taskIds])).map((task) => [task.id, task]));
-  // A message of another agent says nothing about whether the lead wants reports again.
-  const newest = [...taskIds]
-    .flatMap((id) => byId.get(id) ?? [])
-    .find((task) => !isQuietFollowup(task, child));
-  return newest?.completionDelivery?.state === "disposed" || newest === undefined;
 });
 
 const leadIdOf = ({ lineage }: Pick<Watcher, "lineage">) =>
   lineage.relationshipToParent === "subagent" ? lineage.parentThreadId : null;
+
+/** Reads each lead once for a whole pass, however many subagents it has. */
+const readOnce = ({ findThread }: Pick<Projections, "findThread">) => {
+  const read = new Map<ThreadId, OrchestrationV2AppThread | null>();
+  return {
+    findThread: Effect.fnUntraced(function* (id: ThreadId) {
+      const known = read.get(id);
+      if (known !== undefined) return known;
+      const thread = yield* findThread(id);
+      read.set(id, thread);
+      return thread;
+    }),
+  };
+};
 
 /** The threads that a subagent works for, nearest first. Lineage never changes, so no lock is needed. */
 const leadsOf = Effect.fnUntraced(function* (
@@ -173,15 +167,24 @@ export const leadLocks = Effect.fnUntraced(function* (
     leads.reduce((locked, lead) => withLock(lead.id, locked), dispatch);
 });
 
+/** When a thread was archived or settled, if it still is. */
+const leftAtOf = ({
+  archivedAt,
+  settledAt,
+}: Pick<OrchestrationV2AppThread, "archivedAt" | "settledAt">) => {
+  const at = archivedAt ?? settledAt;
+  return at === null ? -Infinity : DateTime.toEpochMillis(at);
+};
+
 /**
  * Nobody hears the results of a watch once a lead was archived or settled. A watch that starts later
- * belongs to a person who went on with the subagent itself, so it stays.
+ * stays, because a person went on with the subagent itself.
  */
-const leftSince = (leads: ReadonlyArray<OrchestrationV2AppThread>, startedAt: string) =>
-  leads.some((lead) => {
-    const leftAt = lead.archivedAt ?? lead.settledAt;
-    return leftAt !== null && DateTime.toEpochMillis(leftAt) >= Date.parse(startedAt);
-  });
+const leftSince = (
+  leads: ReadonlyArray<OrchestrationV2AppThread>,
+  startedAt: string,
+  leftAt: (lead: OrchestrationV2AppThread) => number = leftAtOf,
+) => leads.some((lead) => leftAt(lead) >= Date.parse(startedAt));
 
 /** Read under the locks of the leads, so that a wake never starts work after a lead left. */
 export const leadGone = Effect.fnUntraced(function* (
@@ -194,36 +197,60 @@ export const leadGone = Effect.fnUntraced(function* (
   return [startedAt, ...others.map((other) => other.startedAt)].some((at) => leftSince(leads, at));
 });
 
-/** The end of a pull request as the host tells it. */
-interface HostEnd {
-  readonly state: string;
-  readonly mergedAt?: string | null;
-  readonly closedAt?: string | null;
-}
+/**
+ * What a queued wake may still tell when it starts: without the watches, ended ones too, whose lead
+ * left since. The orchestrator drops a wake, or its part, for a pull request without its watch.
+ */
+export const heardWatches = Effect.fnUntraced(function* (
+  projections: Pick<Projections, "findThread">,
+  thread: OrchestrationV2AppThread,
+) {
+  const leads = yield* leadsOf(projections, thread);
+  const isHeard = ({ watch, endedWatch }: ThreadPullRequestLink) =>
+    !leftSince(leads, (watch ?? endedWatch)?.startedAt ?? "");
+  return <Projection extends { readonly thread: OrchestrationV2AppThread }>(
+    projection: Projection,
+  ): Projection => ({
+    ...projection,
+    thread: {
+      ...projection.thread,
+      pullRequests: threadPullRequestsOf(projection.thread).filter(isHeard),
+    },
+  });
+});
 
-/** A command that ended before this server started, which no event tells about. */
-interface PastEnd extends AgentPullRequestEnd {
-  readonly startedAt: number;
-  readonly completedAt: number;
-}
+export const shellCommandOf = (item: OrchestrationV2TurnItem) =>
+  item.type === "command_execution" ? item.input : undefined;
 
-/** The clocks of the host and this machine can differ this much. */
-const CLOCK_SKEW_MS = 60_000;
-
-const endedDuring = ({ startedAt, completedAt }: PastEnd, { mergedAt, closedAt }: HostEnd) => {
-  const at = Date.parse(mergedAt ?? closedAt ?? "");
-  return at >= startedAt - CLOCK_SKEW_MS && at <= completedAt + CLOCK_SKEW_MS;
-};
+/** Whether a shell command surely merges or closes this pull request, whatever checkout it runs in. */
+const namesPullRequest = (command: string, link: ThreadPullRequestLink) =>
+  command.split(/[;&|\n]/u).some((part) => {
+    if (!isChangeRequestCloseCommand(part)) return false;
+    const named = changeRequestsClosedBy(part);
+    if (named === "any" || !named.has(link.number)) return false;
+    const words: ReadonlyArray<string> = part.toLowerCase().match(/[^\s"'=]+/gu) ?? [];
+    return words.some(
+      (word, index) =>
+        word === link.url.toLowerCase() ||
+        (["-r", "--repo"].includes(words[index - 1] ?? "") &&
+          namesOf(link).some(({ host, repository }) =>
+            [repository, `${host}/${repository}`].includes(word),
+          )),
+    );
+  });
 
 /**
- * A running command of a lead always counts, as its end reads the pull request again. Later it must
- * name the number, except `pull_request_merge`: that ended the exact watch itself
- * (`makeEndSubagentWatches`), so an equal number is a pull request of another repository.
+ * Whether a command ends this watch without a wake. A thread's own command does, as upstream has it.
+ * One of a lead must be sure, since an extra wake costs less than lost news. While it runs, the news
+ * waits, as its end reads again. `pull_request_merge` ends the exact watch itself.
  */
-export const endsWatch =
-  (threadId: ThreadId) =>
-  (leadId: ThreadId, { named, succeeded, byTool }: AgentPullRequestEnd) =>
-    leadId === threadId || !succeeded || (named !== "any" && byTool !== true);
+export const endsWatch = (
+  { named, succeeded, command }: AgentPullRequestEnd,
+  link: ThreadPullRequestLink,
+  own: boolean,
+) =>
+  (named === "any" || named.has(link.number)) &&
+  (own || !succeeded || (command !== undefined && namesPullRequest(command, link)));
 
 /** The commands of the leads, for a thread that is only known by its id. It sleeps on a sure end only. */
 export const parentEndsOf = (
@@ -241,76 +268,40 @@ export const parentEndsOf = (
     );
   });
 
-/** The successful merge and close commands of the newest runs, for a server that just started. */
-const readPastEnds = Effect.fnUntraced(function* (
-  projections: Pick<Projections, "getThreadRecords">,
-  threadId: ThreadId,
-) {
-  const { runs } = yield* projections.getThreadRecords(threadId, ["runs"], { latestRunLimit: 3 });
-  if (runs.length === 0) return [];
-  const { turnItems } = yield* projections.getThreadRecords(threadId, ["turnItems"], {
-    turnItemRunIds: runs.map((run) => run.id),
-    turnItemTypes: ["command_execution"],
-    turnItemStatuses: ["completed"],
-  });
-  return turnItems.flatMap((item): ReadonlyArray<PastEnd> => {
-    if (
-      item.type !== "command_execution" ||
-      item.completedAt === null ||
-      !isChangeRequestCloseCommand(item.input) ||
-      commandIndicatesFailure(item)
-    )
-      return [];
-    const completedAt = DateTime.toEpochMillis(item.completedAt);
-    return [
-      {
-        named: changeRequestsClosedBy(item.input),
-        succeeded: true,
-        startedAt: item.startedAt === null ? completedAt : DateTime.toEpochMillis(item.startedAt),
-        completedAt,
-      },
-    ];
-  });
-});
-
 /**
  * The projections of the watch reactor. It reads the leads with each watching thread, and shows a
  * watch whose lead left as one of a settled thread, which the reactor ends without a wake.
  */
 export const watchProjections = Effect.gen(function* () {
   const projections = yield* ProjectionStore.ProjectionStoreV2;
-  const bootedAt = yield* Clock.currentTimeMillis;
   const leadIds = new Map<ThreadId, ReadonlyArray<ThreadId>>();
-  const pastEnds = new Map<ThreadId, ReadonlyArray<PastEnd>>();
+  // From the events, so that a lead that came back at once still counts as gone in between.
+  const leftAt = new Map<ThreadId, number>();
+  const lastLeftAt = (lead: OrchestrationV2AppThread) =>
+    Math.max(leftAtOf(lead), leftAt.get(lead.id) ?? -Infinity);
   const familyOf = (threadId: ThreadId) => [threadId, ...(leadIds.get(threadId) ?? [])];
 
   const getThreadsWithPullRequests: Projections["getThreadsWithPullRequests"] = Effect.fnUntraced(
     function* (...args) {
       const threads = yield* projections.getThreadsWithPullRequests(...args);
+      const once = readOnce(projections);
       const read = yield* Effect.forEach(threads, (thread) =>
         Effect.gen(function* () {
-          const watches = (thread.pullRequests ?? []).flatMap((link) => link.watch ?? []);
-          if (watches.length === 0) return [thread];
-          const leads = yield* leadsOf(projections, thread);
+          const links = threadPullRequestsOf(thread);
+          if (!links.some((link) => link.watch !== undefined)) return [thread];
+          const leads = yield* leadsOf(once, thread);
           leadIds.set(
             thread.id,
             leads.map(({ id }) => id),
           );
-          if (watches.some((watch) => Date.parse(watch.startedAt) < bootedAt)) {
-            for (const id of familyOf(thread.id))
-              if (!pastEnds.has(id)) pastEnds.set(id, yield* readPastEnds(projections, id));
-          }
           const isLeft = ({ watch }: ThreadPullRequestLink) =>
-            watch !== undefined && leftSince(leads, watch.startedAt);
-          const left = (thread.pullRequests ?? []).filter(isLeft);
+            watch !== undefined && leftSince(leads, watch.startedAt, lastLeftAt);
+          const left = links.filter(isLeft);
           return left.length === 0
             ? [thread]
             : [
                 { ...thread, settledOverride: "settled" as const, pullRequests: left },
-                {
-                  ...thread,
-                  pullRequests: (thread.pullRequests ?? []).filter((link) => !isLeft(link)),
-                },
+                { ...thread, pullRequests: links.filter((link) => !isLeft(link)) },
               ];
         }),
       );
@@ -320,24 +311,17 @@ export const watchProjections = Effect.gen(function* () {
 
   return {
     getThreadsWithPullRequests,
-    /** The commands that `endsWatch` counts, and those from before a restart that ended it. */
+    /** The commands of the thread and its leads that end this watch without a wake. */
     endsOf: (
       {
-        thread: { id },
-        link: { number },
-      }: {
-        readonly thread: Pick<Watcher, "id">;
-        readonly link: Pick<ThreadPullRequestKey, "number">;
-      },
+        thread,
+        link,
+      }: { readonly thread: Pick<Watcher, "id">; readonly link: ThreadPullRequestLink },
       byThread: ReadonlyMap<ThreadId, ReadonlyMap<string, AgentPullRequestEnd>>,
-      hostEnd: HostEnd,
     ): ReadonlyArray<AgentPullRequestEnd> =>
-      familyOf(id).flatMap((ownerId) =>
-        [
-          ...(byThread.get(ownerId)?.values() ?? []),
-          ...(pastEnds.get(ownerId) ?? []).filter((end) => endedDuring(end, hostEnd)),
-        ].filter(
-          (end) => endsWatch(id)(ownerId, end) && (end.named === "any" || end.named.has(number)),
+      familyOf(thread.id).flatMap((id) =>
+        [...(byThread.get(id)?.values() ?? [])].filter((end) =>
+          endsWatch(end, link, id === thread.id),
         ),
       ),
     /** Whether a merge or close by `threadId`, or its archive, can end a watch of this thread. */
@@ -345,32 +329,64 @@ export const watchProjections = Effect.gen(function* () {
       (threadId: ThreadId) =>
       ({ id }: Pick<Watcher, "id">) =>
         familyOf(id).includes(threadId),
+    /** Whether a lead left, so that the watches below it end now and not with the next sweep. */
+    leadLeft: (event: OrchestrationV2DomainEvent) => {
+      if (event.type !== "thread.archived" && event.type !== "thread.settled") return false;
+      leftAt.set(event.threadId, leftAtOf(event.payload));
+      return true;
+    },
   };
 });
 
-/** A lead left, so the watches below it end now and not with the next sweep. */
-export const leadLeft = ({ type }: OrchestrationV2DomainEvent) =>
-  type === "thread.archived" || type === "thread.settled";
+/** The threads that subagents watch for. With `only`, it looks at the family of that thread alone. */
+const watchedLeads = Effect.fnUntraced(function* (
+  projections: Pick<
+    Projections,
+    "findThread" | "getThreadsWithPullRequests" | "listLiveNestedThreads"
+  >,
+  only?: ThreadId,
+) {
+  const family =
+    only === undefined
+      ? undefined
+      : new Set((yield* projections.listLiveNestedThreads(only)).map(({ threadId }) => threadId));
+  if (family?.size === 0) return new Set<ThreadId>();
+  const watchers = yield* projections.getThreadsWithPullRequests(undefined, {
+    watchCandidatesOnly: true,
+  });
+  const once = readOnce(projections);
+  const leads = yield* Effect.forEach(
+    watchers.filter(
+      (thread) =>
+        family?.has(thread.id) !== false &&
+        thread.pullRequests?.some((link) => link.watch !== undefined) === true,
+    ),
+    (thread) => leadsOf(once, thread),
+  );
+  return new Set(leads.flat().map(({ id }) => id));
+});
 
 /** Settling a lead ends the watches below it, so it settles by itself only after they ended. */
 export const withoutWatchedLeads =
-  (projections: Pick<Projections, "findThread" | "getThreadsWithPullRequests">) =>
+  (projections: Parameters<typeof watchedLeads>[0]) =>
   <Thread extends { readonly id: ThreadId }>(threads: ReadonlyArray<Thread>) =>
     Effect.gen(function* () {
       if (threads.length === 0) return threads;
-      const watchers = yield* projections.getThreadsWithPullRequests(undefined, {
-        watchCandidatesOnly: true,
-      });
-      const leads = yield* Effect.forEach(
-        watchers.filter(
-          (thread) =>
-            leadIdOf(thread) !== null && thread.pullRequests?.some((link) => link.watch) === true,
-        ),
-        (thread) => leadsOf(projections, thread),
+      const held = yield* watchedLeads(
+        projections,
+        threads.length === 1 ? threads[0]!.id : undefined,
       );
-      const held = new Set(leads.flat().map(({ id }) => id));
-      return held.size === 0 ? threads : threads.filter(({ id }) => !held.has(id));
+      return threads.filter(({ id }) => !held.has(id));
     });
+
+/** Checked again under the lock of the lead, which a new watch below it takes too. */
+export const refuseWatched = Effect.fnUntraced(function* (
+  projections: Parameters<typeof watchedLeads>[0],
+  { threadId }: { readonly threadId: ThreadId },
+) {
+  if ((yield* watchedLeads(projections, threadId)).has(threadId))
+    return yield* Effect.fail(`A subagent of thread ${threadId} watches a pull request.`);
+});
 
 /** A link made before a repository rename keeps the old name, while its URL names the new one. */
 const namesOf = (link: ThreadPullRequestLink): ReadonlyArray<ThreadPullRequestKey> => {
@@ -401,9 +417,10 @@ export const familyWatcherOf = Effect.fnUntraced(function* (
     watchCandidatesOnly: true,
   })).filter((other) => other.id !== thread.id && watchesOf(other, names).length > 0);
   if (watchers.length === 0) return null;
-  const outermost = (yield* leadsOf(projections, thread)).at(-1)?.id ?? thread.id;
+  const once = readOnce(projections);
+  const outermost = (yield* leadsOf(once, thread)).at(-1)?.id ?? thread.id;
   for (const watcher of watchers) {
-    const leads = yield* leadsOf(projections, watcher);
+    const leads = yield* leadsOf(once, watcher);
     if ((leads.at(-1)?.id ?? watcher.id) !== outermost) continue;
     return {
       threadId: watcher.id,
@@ -421,6 +438,12 @@ export const refuseSecond = Effect.fnUntraced(function* (
 ) {
   if (command.type !== "thread.pull-request.watch" || command.watching !== true) return;
   const target = command as Command<"thread.pull-request.watch">;
+  // The read of the host took a while, and the lead left meanwhile.
+  if (
+    target.askedAt !== undefined &&
+    leftSince(yield* leadsOf(projections, thread), target.askedAt)
+  )
+    return yield* Effect.fail("The thread that this subagent works for was archived or settled.");
   const watcher = yield* familyWatcherOf(
     projections,
     thread,
@@ -443,7 +466,8 @@ export const subagentWatchesOf = Effect.fnUntraced(function* (
     const links = watchesOf(thread, pullRequests);
     return links.length === 0 ? [] : [{ thread, links }];
   });
+  const once = readOnce(projections);
   return yield* Effect.filter(watchers, ({ thread }) =>
-    Effect.map(leadsOf(projections, thread), (leads) => leads.some((lead) => lead.id === leadId)),
+    Effect.map(leadsOf(once, thread), (leads) => leads.some((lead) => lead.id === leadId)),
   );
 });

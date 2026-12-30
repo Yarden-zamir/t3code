@@ -128,6 +128,7 @@ const make = Effect.gen(function* () {
     readonly until?: PullRequestWatchUntil | undefined;
   }) {
     const { watching } = input;
+    const askedAt = DateTime.formatIso(yield* DateTime.now);
     const call = yield* Effect.acquireRelease(
       Effect.sync(() => {
         inFlight.add(++lastCall);
@@ -244,7 +245,7 @@ const make = Effect.gen(function* () {
           watching,
           ...(watching ? { link: { url: target.url, source: "agent" as const } } : {}),
           ...(watching && input.until !== undefined && { until: input.until }),
-          ...(watching && { expectedEndedWatch }),
+          ...(watching && { expectedEndedWatch, askedAt }),
           ...(watching && checksPendingAtStart !== undefined
             ? { checksPending: checksPendingAtStart }
             : {}),
