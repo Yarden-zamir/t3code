@@ -45,8 +45,11 @@ export function createThreadNotificationList<Content, View>(host: {
   readonly look: () => View;
   /** Whether the open tab mutes the thread. */
   readonly isMuted: (content: Content, view: View) => boolean;
-  /** Whether a notification that waited still tells the user something. */
-  readonly isNews: (content: Content, view: View) => boolean;
+  /**
+   * Whether a notification that waited still tells the user something. It also reads what the
+   * thread asks now. Null when that cannot be read, so the notification goes on waiting.
+   */
+  readonly isNews: (content: Content, view: View) => boolean | null;
   /** Returns the id of the toast. */
   readonly show: (
     notification: ThreadNotification<Content>,
@@ -59,6 +62,8 @@ export function createThreadNotificationList<Content, View>(host: {
     view: View,
   ) => void;
   readonly hide: (toastId: string) => void;
+  /** Newer news of the thread takes the place of older news that nobody saw. */
+  readonly replace: (older: Content, newer: Content) => void;
   readonly onEnd: (content: Content) => void;
 }) {
   const all = new Set<ThreadNotification<Content>>();
@@ -80,6 +85,13 @@ export function createThreadNotificationList<Content, View>(host: {
     end(notification);
     if (notification.toast !== null) host.hide(notification.toast.id);
   };
+  const replace = (
+    older: ThreadNotification<Content>,
+    newer: Pick<ThreadNotification<Content>, "content">,
+  ) => {
+    host.replace(older.content, newer.content);
+    end(older);
+  };
   /** The notification waits for the next chance. Of a thread that waits, only the last news counts. */
   const takeToast = (notification: ThreadNotification<Content>) => {
     const { toast } = notification;
@@ -89,8 +101,8 @@ export function createThreadNotificationList<Content, View>(host: {
     for (const other of all) {
       if (other === notification) isOlder = false;
       else if (other.threadKey !== notification.threadKey) continue;
-      else if (!isOlder) return end(notification);
-      else if (other.toast === null) end(other);
+      else if (!isOlder) return replace(notification, other);
+      else if (other.toast === null) replace(other, notification);
     }
   };
   /** Shows, hides or updates each toast for the open tab. */
@@ -110,8 +122,10 @@ export function createThreadNotificationList<Content, View>(host: {
       }
     }
     for (const notification of waiting) {
-      if (!host.isNews(notification.content, view)) end(notification);
-      else if (shown < MAX_SHOWN) {
+      if (shown >= MAX_SHOWN) return;
+      const isNews = host.isNews(notification.content, view);
+      if (isNews === false) end(notification);
+      else if (isNews) {
         shown += 1;
         show(notification, view);
       }
@@ -122,7 +136,7 @@ export function createThreadNotificationList<Content, View>(host: {
     isEmpty: () => all.size === 0,
     add(threadKey: string, content: Content, view: View): string {
       for (const other of all)
-        if (other.toast === null && other.threadKey === threadKey) end(other);
+        if (other.toast === null && other.threadKey === threadKey) replace(other, { content });
       const notification: ThreadNotification<Content> = {
         id: host.newId(),
         threadKey,
@@ -152,6 +166,11 @@ export function createThreadNotificationList<Content, View>(host: {
     },
     close(id: string): void {
       for (const notification of all) if (notification.id === id) close(notification);
+    },
+    closeWhere(shouldClose: (content: Content) => boolean): void {
+      // Together, so that no waiting one takes the place of a closed one and then closes too.
+      const closing = [...all].filter(({ content }) => shouldClose(content));
+      for (const notification of closing) close(notification);
     },
     /** The user opened the thread, so nothing of it has to wait. */
     threadOpened(threadKey: string, closesToasts: boolean): void {

@@ -207,7 +207,8 @@ export function observeSelectionActions({
       }
       dismiss();
     } else if (!pointerDown) {
-      cancelPending();
+      // Fork: a modifier key alone does not change the selection.
+      if (!/^(?:Alt|Control|Meta|Shift)$/.test(event.key)) cancelPending();
       gestureActive = false;
       dismissed = false;
     }
@@ -280,6 +281,8 @@ export function observeSelectionActions({
       return timer !== null || frame !== null;
     },
     cancel,
+    /** Fork: a shortcut acts on the selection of this moment. */
+    refresh: () => onSelection(releaseX),
     selectionChanged() {
       if (isActionTarget(document.activeElement)) return;
       if (pointerDown || gestureActive) {

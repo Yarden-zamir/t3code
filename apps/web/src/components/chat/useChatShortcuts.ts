@@ -31,6 +31,7 @@ import {
   threadFindTakesEscape,
   TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR,
 } from "./composerFocusRedirect";
+import { hasCitableSelection, runChatCommand } from "./forkChatCommand";
 import { isSkillCommand, registerMainRunner } from "./forkComposerShortcuts";
 import { COMPOSER_SHORTCUT_COMMANDS, composerShortcut } from "./composerShortcuts";
 
@@ -267,9 +268,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     if (!inSideChatPane && shouldTypeToFocusComposer(event)) {
       const shortcutContext = getShortcutContext();
       const claimsCiteSelection =
-        (event.view?.document ?? document).querySelector(
-          '[data-assistant-cite-action="enabled"]',
-        ) !== null &&
+        hasCitableSelection(doc) &&
         resolveShortcutCommand(event, keybindings, { context: shortcutContext }) ===
           "chat.citeSelection";
       if (
@@ -361,16 +360,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     event.stopPropagation();
   });
   // Fork: a click on a command name, such as "Effort" in the model trigger tooltip, runs the command.
-  const runCommand = useEffectEvent((command: KeybindingCommand): boolean => {
-    if (!input.enabled) return false;
-    const run =
-      input.commands[command] ??
-      composerShortcut(command, input.composerRef, input.branchToolbarRef) ??
-      input.fallback(command);
-    if (!run) return false;
-    const event = new KeyboardEvent("keydown", { cancelable: true });
-    return run({ event, terminalFocusOwner: null }) !== false;
-  });
+  const runCommand = useEffectEvent((command: KeybindingCommand) => runChatCommand(input, command));
   const handleSideChatShortcut = useEffectEvent((event: KeyboardEvent, pane: HTMLElement) => {
     if (event.defaultPrevented || isCommandPaletteOpen(view)) return;
     if (sideChatOwnerFor(event.target) !== pane || !isSideChatCommandTarget(event.target)) return;

@@ -83,34 +83,47 @@ self.addEventListener("push", (event) => {
   );
 });
 
-// Page notifications come from `showInstalledAppNotification`. A click focuses an open window and
-// hands the tag back, so the page runs the same click action as a page notification. A push
-// notification has no action in the page, so the focused window opens its path.
+/** Sends the click to a window. True when it opens the thread, false without an answer in time. */
+function opens(client, click, ms) {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = (event) => resolve(event.data === true);
+    setTimeout(() => resolve(false), ms);
+    client.postMessage({ ...click, until: Date.now() + ms }, [port2]);
+  });
+}
+
+// A click goes to one window after the other, the one in front first, until one answers that it opens
+// the thread, else to a new window. The browser allows that only shortly after the click. Chromium
+// allows one `focus` or `openWindow`, also a failed one. WebKit checks each of the two separately.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const { tag } = event.notification;
-  const data = event.notification.data;
-  const path = typeof data === "string" ? data : data?.url;
-  const url = typeof path === "string" && path.startsWith("/") ? path : "/";
+  const { tag, data } = event.notification;
+  const { origin } = self.location;
+  const target = new URL((typeof data === "string" ? data : data?.url) ?? "/", origin);
+  const url =
+    target.origin === origin
+      ? target.pathname.replace(/^\/+/, "/") + target.search + target.hash
+      : "/";
   event.waitUntil(
     (async () => {
       // The push workers control no page, so they also look at windows they do not control.
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-      if (windows.length === 0) {
-        await self.clients.openWindow(url);
-        return;
+      const type = data?.push === true ? "t3code:open-url" : "t3code:notification-click";
+      const deadline = Date.now() + 800;
+      for (const client of windows.toSorted((one, other) => other.focused - one.focused)) {
+        const ms = Math.min(300, deadline - Date.now());
+        if (ms <= 0) break;
+        if (!(await opens(client, { type, tag, url }, ms))) continue;
+        const isFocused = await client.focus().then(
+          () => true,
+          () => false,
+        );
+        // Without the focus the thread is open there all the same, unless the window is gone.
+        if (isFocused || (await self.clients.get(client.id))) return;
+        break;
       }
-      const target = windows.find((client) => client.focused) ?? windows[0];
-      await target.focus();
-      if (data?.push === true) {
-        // oxlint-disable-next-line unicorn/require-post-message-target-origin -- `Client.postMessage` has no target origin. The clients of a worker share its origin.
-        target.postMessage({ type: "t3code:open-url", url });
-        return;
-      }
-      for (const client of windows) {
-        // oxlint-disable-next-line unicorn/require-post-message-target-origin -- `Client.postMessage` has no target origin. The clients of a worker share its origin.
-        client.postMessage({ type: "t3code:notification-click", tag });
-      }
+      await self.clients.openWindow(url);
     })(),
   );
 });

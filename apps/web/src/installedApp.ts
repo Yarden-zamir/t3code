@@ -5,10 +5,9 @@
  */
 import { isElectron } from "./env";
 import { getClientSettings } from "./hooks/useSettings";
+import { setNotificationClickAction } from "./installedAppClicks";
 
 const SERVICE_WORKER_URL = "/sw.js";
-const NOTIFICATION_CLICK = "t3code:notification-click";
-const OPEN_URL = "t3code:open-url";
 
 function supported(): boolean {
   return !isElectron && "serviceWorker" in navigator;
@@ -33,10 +32,6 @@ export function setInstalledAppBadge(count: number): void {
   (count > 0 ? navigator.setAppBadge(count) : navigator.clearAppBadge()).catch(() => undefined);
 }
 
-// Click actions of worker notifications, by tag. A tag is one thread or one guide run, so a newer
-// notification replaces the older action and the map stays as small as the thread list.
-const clickActions = new Map<string, () => void>();
-
 /**
  * Android Chrome and iOS refuse `new Notification()` and show notifications only through a
  * service worker. Returns the shown notification, or null when the worker is not active.
@@ -49,7 +44,7 @@ export async function showInstalledAppNotification(
   if (!supported() || !getClientSettings().installedAppEnabled) return null;
   const registration = await navigator.serviceWorker.getRegistration("/");
   if (!registration?.active) return null;
-  clickActions.set(options.tag, onClick);
+  setNotificationClickAction(options.tag, onClick);
   await registration.showNotification(title, {
     body: options.body,
     tag: options.tag,
@@ -61,36 +56,4 @@ export async function showInstalledAppNotification(
   });
   const [shown] = await registration.getNotifications({ tag: options.tag });
   return shown ?? null;
-}
-
-/**
- * Runs the click action of a worker notification. The click on a Web Push notification, which has
- * no action in this page, opens its path with `openUrl`. Returns the cleanup for the listener.
- */
-export function listenForInstalledAppNotificationClicks(
-  openUrl: (url: string) => void,
-): () => void {
-  if (!supported()) return () => undefined;
-  const onMessage = (event: MessageEvent<unknown>) => {
-    const message = event.data;
-    if (typeof message !== "object" || message === null || !("type" in message)) return;
-    if (message.type === OPEN_URL) {
-      if ("url" in message && typeof message.url === "string" && message.url.startsWith("/")) {
-        openUrl(message.url);
-      }
-      return;
-    }
-    if (
-      message.type !== NOTIFICATION_CLICK ||
-      !("tag" in message) ||
-      typeof message.tag !== "string"
-    ) {
-      return;
-    }
-    const action = clickActions.get(message.tag);
-    clickActions.delete(message.tag);
-    action?.();
-  };
-  navigator.serviceWorker.addEventListener("message", onMessage);
-  return () => navigator.serviceWorker.removeEventListener("message", onMessage);
 }
