@@ -20,6 +20,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Socket from "effect/socket/Socket";
 
+import { liveFetch } from "../lib/liveFetch";
 import * as AppWebSocket from "../native/nativeWebSocket";
 
 let rules: ReadonlyArray<OriginRequestHeaders> = [];
@@ -109,13 +110,13 @@ export const fetchWithRequestHeaders: typeof fetch = async (input, init) => {
   const extra = requestHeadersForUrl(rules, url);
   let response: Response;
   if (extra.length === 0) {
-    response = await fetch(input, init);
+    response = await liveFetch(input, init);
   } else {
     const headers = new Headers(
       init?.headers ?? (input instanceof Request ? input.headers : undefined),
     );
     for (const header of extra) headers.set(header.name, header.value);
-    response = await fetch(input, { ...init, headers });
+    response = await liveFetch(input, { ...init, headers });
   }
   const origin = requestHeaderOrigin(url);
   if (origin !== null) {
