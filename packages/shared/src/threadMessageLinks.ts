@@ -2,6 +2,12 @@ import { MessageId } from "@t3tools/contracts/baseSchemas";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+/**
+ * Fork: the optional message fragment of a bare thread link, as regular expression source. Without
+ * `=`, so app state stays text. Sentence punctuation at the end is no part of the id.
+ */
+export const BARE_MESSAGE_FRAGMENT = "(?:#[A-Za-z0-9_%-]+(?:[.:]+[A-Za-z0-9_%-]+)*)?";
+
 const decodeMessageId = Schema.decodeUnknownOption(MessageId);
 
 /**

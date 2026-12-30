@@ -62,6 +62,7 @@ interface HarnessOptions {
   readonly managedFolders?: Layer.Layer<ManagedProjectFolders.ManagedProjectFolders>;
   readonly hasCommit?: GitWorkflow.GitWorkflowService["Service"]["hasCommit"];
   readonly serverSettings?: Parameters<typeof ServerSettings.layerTest>[0];
+  readonly taskFolders?: Partial<TaskFolders.TaskFolders["Service"]>;
   readonly git?: Partial<GitWorkflow.GitWorkflowService["Service"]>;
   readonly runSetup?: ProjectSetupScriptRunner.ProjectSetupScriptRunner["Service"]["runForThread"];
 }
@@ -135,7 +136,10 @@ function makeHarness(options: HarnessOptions = {}) {
     }),
     layerServerSettings,
     ProviderRegistryMock.layer(),
-    Layer.mock(TaskFolders.TaskFolders)({ plan: () => Effect.succeed(null) }),
+    Layer.mock(TaskFolders.TaskFolders)({
+      plan: () => Effect.succeed(null),
+      ...options.taskFolders,
+    }),
     options.managedFolders ??
       Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
         namedProjectsRoot: "/projects",
@@ -477,5 +481,32 @@ it.effect("removes a draft worktree whose setup script fails", () => {
       [[threadId, "setup-setup"]],
     );
     assert.equal((yield* tracker.get(threadId))?.phase, "failed");
+  }).pipe(Effect.provide(harness.layer));
+});
+
+it.effect("gives a draft worktree the repositories that the draft chose", () => {
+  const repositories = [{ path: "/repo/api" }];
+  const planned: Array<unknown> = [];
+  const harness = makeHarness({
+    taskFolders: {
+      plan: (input) =>
+        Effect.sync(() => {
+          planned.push(input.repositories);
+          return null;
+        }),
+    },
+    hasCommit: () => Effect.succeed(true),
+  });
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    yield* launches.prepareDraftWorktree({
+      projectId,
+      threadId: ThreadId.make("thread:draft-worktree-repositories"),
+      baseRef: "HEAD",
+      startFromOrigin: false,
+      repositories,
+    });
+    assert.isNotEmpty(planned);
+    for (const chosen of planned) assert.deepEqual(chosen, repositories);
   }).pipe(Effect.provide(harness.layer));
 });

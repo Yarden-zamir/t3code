@@ -13,6 +13,7 @@ import {
   type ScheduledTaskId,
 } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import type { ForkPrepareDraftWorktreeInput } from "@t3tools/contracts/forkTerminalThreads";
 import { GitCommandError } from "@t3tools/contracts/git";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type {
@@ -178,13 +179,7 @@ export interface ThreadLaunchPreparationInput {
 }
 
 /** Fork: a new worktree for a draft that has no thread yet (`prepareDraftWorktree`). */
-export interface ThreadLaunchDraftWorktreeInput {
-  readonly projectId: ProjectId;
-  /** The thread id that the draft reserves. The setup script runs in a terminal of it. */
-  readonly threadId: ThreadId;
-  readonly baseRef: string;
-  readonly startFromOrigin: boolean;
-}
+export type ThreadLaunchDraftWorktreeInput = ForkPrepareDraftWorktreeInput;
 
 export interface ThreadLaunchDraftWorktree {
   readonly worktreePath: string;
@@ -2223,11 +2218,8 @@ const make = Effect.gen(function* () {
   const prepareDraftWorktree: ThreadLaunchService["Service"]["prepareDraftWorktree"] = Effect.fn(
     "ThreadLaunchService.prepareDraftWorktree",
   )(function* (draft) {
-    const workspaceStrategy = {
-      type: "worktree",
-      baseRef: draft.baseRef,
-      startFromOrigin: draft.startFromOrigin,
-    } as const;
+    const { projectId: _project, threadId: _thread, ...choice } = draft;
+    const workspaceStrategy = { type: "worktree", ...choice } as const;
     const input: PreparationInput = {
       commandId: CommandId.make(`fork-draft-worktree:${draft.threadId}:${yield* randomUuidV4}`),
       projectId: draft.projectId,

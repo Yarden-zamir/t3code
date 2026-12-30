@@ -1,7 +1,12 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
-import { formatThreadLink, parseThreadLinkHref } from "./threadLinks.ts";
+import {
+  bareThreadLinkMatches,
+  formatThreadLink,
+  parseThreadLinkHref,
+  replaceThreadLinks,
+} from "./threadLinks.ts";
 import { threadLinkMessageId } from "./threadMessageLinks.ts";
 
 describe("thread links", () => {
@@ -19,5 +24,40 @@ describe("thread links", () => {
       environmentId: null,
       threadId: "t1",
     });
+  });
+
+  const hrefs = (markdown: string) => {
+    const found: string[] = [];
+    replaceThreadLinks(markdown, (_link, _label, href) => void found.push(href));
+    return found;
+  };
+  const CUSTOM = "t3-thread://v2/env-1/thread:a#message:provider%3A_2_:x";
+  const HOSTED = "https://app.t3.codes/threads/env-1/t1#message:2";
+
+  it.each([CUSTOM, HOSTED, "t3-thread://v1/t1#m1"])("reads %s in each form of a link", (href) => {
+    for (const markdown of [
+      href,
+      `See ${href}.`,
+      `(${href}), then`,
+      `<${href}>`,
+      `[Message](${href})`,
+      `| ${href} |\n| --- |`,
+    ]) {
+      expect(hrefs(markdown), markdown).toEqual([href]);
+    }
+    expect(hrefs(`\`${href}\``)).toEqual([]);
+  });
+
+  it("matches a bare message link in plain text as one link", () => {
+    expect([...bareThreadLinkMatches(`Open ${CUSTOM}, please`)].map(([href]) => href)).toEqual([
+      CUSTOM,
+    ]);
+  });
+
+  it("leaves a bare link whose fragment is app state or no message as text", () => {
+    for (const fragment of ["#assistant-citation=a", "#codex-auth=x", "#", "#m1#m2", "#m1?x=1"]) {
+      expect(hrefs(`t3-thread://v2/env-1/t1${fragment}`), fragment).toEqual([]);
+      expect(hrefs(`https://app.t3.codes/threads/env-1/t1${fragment}`), fragment).toEqual([]);
+    }
   });
 });

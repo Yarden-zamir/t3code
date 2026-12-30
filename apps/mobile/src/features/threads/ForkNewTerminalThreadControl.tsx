@@ -32,6 +32,7 @@ export function ForkNewTerminalThreadControl(props: { readonly disabled: boolean
   const project = flow.selectedProject;
   const available = useTerminalThreadsAvailable(project?.environmentId ?? null);
   if (!available || project === null) return null;
+  const repositories = flow.worktreeRepositorySelection.strategyRepositories;
   return (
     <ComposerInlineControl
       accessibilityLabel="New terminal thread"
@@ -52,6 +53,7 @@ export function ForkNewTerminalThreadControl(props: { readonly disabled: boolean
             startFromOrigin: flow.startFromOrigin,
           }),
           startFromOrigin: flow.startFromOrigin,
+          ...(repositories === undefined ? {} : { repositories }),
         });
       }}
     />
