@@ -108,12 +108,13 @@ jobs:
             echo "build=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # Releases come newest first; take the first older one with an APK.
+          # Releases come newest first; take the first older one with an APK. An
+          # interrupted upload leaves an asset that is not "uploaded".
           base="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '
             [.[] | select(.draft | not)] as $releases
             | ($releases | map(.tag_name) | index(env.TAG)) as $index
             | if $index == null then "" else
-                [$releases[$index + 1:][] | select(any(.assets[]; .name | test(env.ASSET)))][0].tag_name // ""
+                [$releases[$index + 1:][] | select(any(.assets[]; .state == "uploaded" and .size > 0 and (.name | test(env.ASSET))))][0].tag_name // ""
               end')"
           if [[ -z "$base" ]]; then
             echo "No earlier release has an APK. Building."
