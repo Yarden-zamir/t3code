@@ -13510,6 +13510,7 @@
   "b736fa1e840d4921": "Lägg till telefonen på kitshn-kartan igen: kitshn avvisade dess enhetstoken.",
   "edc3952fe9a99dcb": "Parkopplar igen med telefonens apptoken...",
   "b37a544853c92162": "Ingen åtkomst till maskinen just nu. Dela dess T3-appkort med telefonen på kitshn-kartan.",
+  "bc9949944a9289ff": ["kitshn listar den här maskinen på en ny adress, ", ["address"], ". Öppna maskinen i Inställningar > Miljöer och använd ”Lägg till rutt” med den."],
   "7114749e13e47651": "kitshn listar inga maskiner för telefonen än. De sparade maskinerna förblir som de är.",
   "8baba8d4d17c3941": "Inget konto är konfigurerat på den här datorn. Lägg till ett under Leverantörer.",
   "3eef5ce347658b20": "Din session på den här datorn kan inte ändra dess konton.",

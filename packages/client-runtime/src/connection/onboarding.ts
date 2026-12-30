@@ -66,7 +66,7 @@ export interface PairingConnectionInput {
   readonly pairingCode?: string;
   readonly expectedEnvironmentId?: EnvironmentId;
   /** Fork: nobody chose this machine now, so one that is off stays off. */
-  readonly automatic?: "repair" | "invite";
+  readonly automatic?: { readonly onlyIf?: (saved: boolean) => boolean };
 }
 
 export interface SshConnectionInput {
@@ -242,8 +242,8 @@ const registerPairingConnection = Effect.fn(
   const registration = yield* preparePairingRegistration(input);
   const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
   const knownAddressOnly = input.expectedEnvironmentId === undefined;
-  const keepRemoved = input.automatic === "repair";
-  if (!(yield* registry.register(registration, { knownAddressOnly, keepRemoved }))) {
+  const onlyIf = input.automatic?.onlyIf;
+  if (!(yield* registry.register(registration, { knownAddressOnly, onlyIf }))) {
     return registration.target.environmentId;
   }
   yield* registry.setCompatibility(registration.target.environmentId, null);

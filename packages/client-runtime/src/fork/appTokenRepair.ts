@@ -3,7 +3,7 @@
  * start and on each return to the foreground, it reads its machines from kitshn (K-1601). An
  * empty or refused list disables nothing and shows its reason.
  */
-import { deviceMachinesUrl, movedKitshnUrl, sameKitshnZone } from "@t3tools/contracts/machineMap";
+import { movedKitshnUrl } from "@t3tools/contracts/machineMap";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -24,6 +24,7 @@ import {
   requestHeaderOrigin,
   withCloudflareAccessServiceToken,
 } from "../connection/requestHeaders.ts";
+import type { Marked } from "../errors/translatable.ts";
 import { connectionRoutes, routeHttpBaseUrl } from "../connection/routes.ts";
 import {
   appTokenOrigins,
@@ -35,6 +36,7 @@ import {
   clearedByMachineList,
   EMPTY_LIST_MESSAGE,
   isRefusedSession,
+  newAddressMessage,
   NO_ACCESS_MESSAGE,
   REPAIRING_MESSAGE,
   planMachineSync,
@@ -42,13 +44,15 @@ import {
   sessionRepairRequests,
   TOKEN_REFUSED_MESSAGE,
 } from "./appTokenClient.ts";
+import { noteAppTokenChange, watchAppTokenChanges } from "./appTokenChanges.ts";
 import {
   appTokenEnvironmentIdsAtom,
   appTokenProblemAtom,
   appTokenRepairErrorAtom,
 } from "./appTokenRepairErrors.ts";
 import { issueMachinePairingCredential, makeKitshnTransport } from "./clientEnroll.ts";
-import { type DeviceTransport, deviceTokenOrigin, readDeviceMachines } from "./deviceInvite.ts";
+import { type DeviceTransport, readDeviceMachines } from "./deviceInvite.ts";
+import { deviceMachinesUrl, deviceTokenOrigin, sameKitshnZone } from "./kitshnZone.ts";
 import { requestHeaderRules } from "./requestHeaderRules.ts";
 
 /** The machine refused to issue a pairing credential, or could not be reached. */
@@ -67,8 +71,22 @@ export interface AppTokenState {
   readonly appTokenClient?: AppTokenClient;
   /** The environments that the repair turned off, the only ones that it turns on again. */
   readonly appTokenDisabledEnvironmentIds?: ReadonlyArray<string>;
-  /** Listed machines that somebody removed here. A device invite empties it. */
+  /** Machines that somebody removed here. An invite takes out the ones that it names. */
   readonly appTokenRemovedOrigins?: ReadonlyArray<string>;
+}
+
+/** What to save when a person uses an invite that names the machines at `origins`. */
+export function enrolledAppToken(
+  state: AppTokenState,
+  appTokenClient: AppTokenClient,
+  origins: ReadonlyArray<string>,
+): AppTokenState {
+  noteAppTokenChange();
+  const removed = state.appTokenRemovedOrigins ?? [];
+  return {
+    appTokenClient,
+    appTokenRemovedOrigins: removed.filter((origin) => !origins.includes(origin)),
+  };
 }
 
 /** What each mobile app does its own way. */
@@ -118,6 +136,7 @@ const readKitshn = Effect.fn("mobile.appTokenRepair.readKitshn")(function* (
  */
 const adoptKitshnToken = Effect.fn("mobile.appTokenRepair.adoptKitshnToken")(function* (
   answer: Extract<DeviceListAnswer, { _tag: "machines" }>,
+  isStale: () => boolean,
 ) {
   const store = yield* RequestHeaderStore;
   const origins = new Set(
@@ -126,6 +145,7 @@ const adoptKitshnToken = Effect.fn("mobile.appTokenRepair.adoptKitshnToken")(fun
     ),
   );
   for (const write of deviceTokenWrites(requestHeaderRules(), origins, answer.token)) {
+    if (isStale()) return;
     yield* store.set(write.origin, write.headers).pipe(Effect.ignore);
   }
 });
@@ -158,15 +178,13 @@ const dropMovedKitshnHeaders = Effect.fn("mobile.appTokenRepair.dropMovedKitshnH
   yield* store.set(oldOrigin, nextHeaders).pipe(Effect.ignore);
 });
 
-/** The machine origin of each saved environment with a bearer route. */
-function bearerOrigin(entry: ConnectionCatalogEntry): string | null {
-  for (const route of connectionRoutes(entry)) {
-    if (route.target._tag !== "BearerConnectionTarget") continue;
+/** The machine origins of a saved environment, one per bearer route. */
+function bearerOrigins(entry: ConnectionCatalogEntry): ReadonlyArray<string> {
+  return connectionRoutes(entry).flatMap((route) => {
+    if (route.target._tag !== "BearerConnectionTarget") return [];
     const httpBaseUrl = routeHttpBaseUrl(route);
-    const origin = httpBaseUrl === null ? null : requestHeaderOrigin(httpBaseUrl);
-    if (origin !== null) return origin;
-  }
-  return null;
+    return httpBaseUrl === null ? [] : (requestHeaderOrigin(httpBaseUrl) ?? []);
+  });
 }
 
 let requestSyncFromApp: (() => void) | null = null;
@@ -190,7 +208,7 @@ export interface AppTokenConnections {
   >;
   readonly onboarding: Pick<
     ConnectionOnboarding.ConnectionOnboarding["Service"],
-    "registerPairing"
+    "registerPairing" | "reaches"
   >;
 }
 
@@ -201,7 +219,7 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
 ) {
   const { atomRegistry } = host;
   const transport = makeKitshnTransport(host.send);
-  const setError = (environmentId: EnvironmentId, message: string | null) =>
+  const setError = (environmentId: EnvironmentId, message: Marked | null) =>
     atomRegistry.set(appTokenRepairErrorAtom(environmentId), message);
   const syncRequests = yield* Queue.sliding<void>(1);
   const requestSync = () => Queue.offerUnsafe(syncRequests, undefined);
@@ -217,7 +235,11 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
   const repairOrigins = yield* SubscriptionRef.make<ReadonlyMap<EnvironmentId, string>>(new Map());
   let tokenClientId: string | null = null;
 
-  const pair = (origin: string, expectedEnvironmentId?: EnvironmentId) =>
+  const pair = (
+    origin: string,
+    onlyIf: (saved: boolean) => boolean,
+    expectedEnvironmentId?: EnvironmentId,
+  ) =>
     Effect.tryPromise({
       try: () => issueMachinePairingCredential(host.send, origin),
       catch: (cause) => new MachinePairingError({ cause }),
@@ -225,14 +247,11 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
       Effect.flatMap((credential) =>
         onboarding.registerPairing({
           pairingUrl: machinePairingUrl(origin, credential),
-          automatic: "repair",
+          automatic: { onlyIf },
           ...(expectedEnvironmentId === undefined ? {} : { expectedEnvironmentId }),
         }),
       ),
     );
-
-  const isSaved = (environmentId: EnvironmentId) =>
-    SubscriptionRef.get(registry.entries).pipe(Effect.map((entries) => entries.has(environmentId)));
 
   const disabledByRepair = (): ReadonlySet<EnvironmentId> =>
     new Set(
@@ -247,31 +266,33 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
         : [...current].filter((id) => id !== environmentId),
     });
   };
-  /** Whether the switch was saved. A failure keeps the mark, so the next list tries again. */
-  const switchMachine = (environmentId: EnvironmentId, enabled: boolean) =>
-    registry.setEnabled(environmentId, enabled).pipe(
-      Effect.as(true),
-      Effect.orElseSucceed(() => false),
-    );
+  const removedOrigins = () => host.readState().appTokenRemovedOrigins ?? [];
+  /** Turns a machine on that the repair turned off. A failure keeps the mark for the next list. */
+  const turnOn = Effect.fnUntraced(function* (environmentId: EnvironmentId) {
+    // Somebody can have switched it since the plan was made.
+    if (!disabledByRepair().has(environmentId)) return;
+    if (Option.isNone(yield* registry.setEnabled(environmentId, true).pipe(Effect.option))) return;
+    setDisabledByRepair(environmentId, false);
+    setError(environmentId, null);
+  });
 
-  const savedAppTokenEnvironments = Effect.gen(function* () {
+  const savedAppTokenEnvironments = Effect.fnUntraced(function* (listed: ReadonlySet<string>) {
     if (tokenClientId === null) return [] as ReadonlyArray<AppTokenEnvironment>;
     const origins = appTokenOrigins(requestHeaderRules(), tokenClientId);
     const entries = yield* SubscriptionRef.get(registry.entries);
     const saved: AppTokenEnvironment[] = [];
     for (const [environmentId, entry] of entries) {
-      const origin = bearerOrigin(entry);
-      if (origin !== null && origins.has(origin)) {
-        saved.push({ environmentId, origin, enabled: entry.enabled });
-      }
+      const own = bearerOrigins(entry).filter((origin) => origins.has(origin));
+      const origin = own.find((candidate) => listed.has(candidate)) ?? own[0];
+      if (origin !== undefined) saved.push({ environmentId, origin, enabled: entry.enabled });
     }
     return saved;
   });
 
-  const sync = Effect.gen(function* () {
+  const sync = Effect.fn("mobile.appTokenRepair.sync")(function* (isStale: () => boolean) {
     const saved = host.readState().appTokenClient ?? null;
     const portal = yield* readKitshn(saved?.machinesUrl ?? null, transport);
-    if (portal._tag === "none") return;
+    if (isStale() || portal._tag === "none") return;
     if (portal._tag === "refused") {
       yield* SubscriptionRef.set(repairOrigins, new Map());
       atomRegistry.set(appTokenProblemAtom, TOKEN_REFUSED_MESSAGE);
@@ -283,8 +304,7 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
           .map((rule) => rule.origin),
       );
       for (const [environmentId, entry] of yield* SubscriptionRef.get(registry.entries)) {
-        const origin = bearerOrigin(entry);
-        if (origin !== null && tokenOrigins.has(origin)) {
+        if (bearerOrigins(entry).some((origin) => tokenOrigins.has(origin))) {
           setError(environmentId, TOKEN_REFUSED_MESSAGE);
         }
       }
@@ -294,9 +314,11 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
     tokenClientId = token;
     atomRegistry.set(appTokenProblemAtom, portal.machines.length === 0 ? EMPTY_LIST_MESSAGE : null);
     if (portal.machines.length > 0) {
-      yield* adoptKitshnToken(portal);
+      yield* adoptKitshnToken(portal, isStale);
+      if (isStale()) return;
       if (saved !== null) {
         yield* dropMovedKitshnHeaders(saved.machinesUrl, portal.machinesUrl, token);
+        if (isStale()) return;
       }
     }
     if (saved?.machinesUrl !== portal.machinesUrl || saved.clientId !== token) {
@@ -308,12 +330,13 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
       const origin = deviceTokenOrigin(machine.origin, portal.machinesUrl);
       return origin === null ? [] : [{ ...machine, origin }];
     });
-    const savedEnvironments = yield* savedAppTokenEnvironments;
+    const savedEnvironments = yield* savedAppTokenEnvironments(
+      new Set(machines.map((machine) => machine.origin)),
+    );
     const savedOrigins = new Set(savedEnvironments.map((environment) => environment.origin));
-    const { appTokenRemovedOrigins = [] } = host.readState();
     // Somebody added these again.
-    const removed = appTokenRemovedOrigins.filter((origin) => !savedOrigins.has(origin));
-    if (removed.length !== appTokenRemovedOrigins.length) {
+    const removed = removedOrigins().filter((origin) => !savedOrigins.has(origin));
+    if (removed.length !== removedOrigins().length) {
       host.saveState({ appTokenRemovedOrigins: removed });
     }
     atomRegistry.set(
@@ -342,29 +365,52 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
         setError(environmentId, null);
       }
     }
-    for (const environmentId of plan.disable) {
-      if (!(yield* switchMachine(environmentId, false))) continue;
-      setDisabledByRepair(environmentId, true);
-      setError(environmentId, NO_ACCESS_MESSAGE);
-    }
     for (const environmentId of plan.enable) {
-      // Somebody can have switched it since the plan was made.
-      if (!disabledByRepair().has(environmentId)) continue;
-      if (!(yield* switchMachine(environmentId, true))) continue;
-      setDisabledByRepair(environmentId, false);
-      setError(environmentId, null);
+      if (isStale()) return;
+      yield* turnOn(environmentId);
     }
-    // A machine that gained an arrow; it needs the token headers for its origin first.
+    // A listed machine can be a saved one with a new address. Only the person adds that route.
+    const lost = new Set([
+      ...plan.disable,
+      ...[...disabledByRepair()].filter(
+        (id) =>
+          !plan.enable.includes(id) &&
+          savedEnvironments.some((saved) => saved.environmentId === id),
+      ),
+    ]);
+    let unanswered = false;
     for (const machine of plan.pair) {
-      if (!appTokenOrigins(requestHeaderRules(), token).has(machine.origin)) continue;
-      const paired = yield* pair(machine.origin).pipe(Effect.option);
-      // The registry kept a removed machine removed, so later lists need not ask it again.
-      if (Option.isSome(paired) && !(yield* isSaved(paired.value))) {
-        const { appTokenRemovedOrigins = [] } = host.readState();
-        host.saveState({ appTokenRemovedOrigins: [...appTokenRemovedOrigins, machine.origin] });
+      // It needs the token headers for its origin first.
+      if (!appTokenOrigins(requestHeaderRules(), token).has(machine.origin)) {
+        unanswered = true;
+        continue;
       }
+      const moved = yield* Effect.findFirst(lost, (environmentId) =>
+        onboarding.reaches({ host: machine.origin, environmentId }),
+      );
+      if (isStale()) return;
+      if (Option.isSome(moved)) {
+        lost.delete(moved.value);
+        yield* turnOn(moved.value);
+        setError(moved.value, newAddressMessage(machine.origin));
+        continue;
+      }
+      const onlyIf = () => !isStale() && !removedOrigins().includes(machine.origin);
+      const paired = yield* pair(machine.origin, onlyIf).pipe(Effect.option);
+      if (isStale()) return;
+      unanswered ||= Option.isNone(paired);
     }
-  }).pipe(Effect.withSpan("mobile.appTokenRepair.sync"));
+    for (const environmentId of plan.disable) {
+      if (!lost.has(environmentId)) continue;
+      if (isStale()) return;
+      setError(environmentId, NO_ACCESS_MESSAGE);
+      // The one that did not answer can be this machine, at its new address.
+      if (unanswered) continue;
+      const switched = yield* registry.setEnabled(environmentId, false).pipe(Effect.option);
+      // Somebody who turned it off a moment before did it, not the repair.
+      if (Option.getOrElse(switched, () => false)) setDisabledByRepair(environmentId, true);
+    }
+  });
 
   /** Pairs again until the session works, the environment leaves, or the token is refused. */
   const repair = Effect.fn("mobile.appTokenRepair.repair")(function* (
@@ -388,11 +434,11 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
       // The environment left, or connected again in the meantime.
       if (entry === undefined || !entry.enabled) return;
       if (Option.isNone(state) || !isRefusedSession(state.value)) return;
-      const origin = bearerOrigin(entry);
+      const origin = (yield* SubscriptionRef.get(repairOrigins)).get(environmentId);
       if (
         tokenClientId === null ||
-        origin === null ||
-        (yield* SubscriptionRef.get(repairOrigins)).get(environmentId) !== origin ||
+        origin === undefined ||
+        !bearerOrigins(entry).includes(origin) ||
         !appTokenOrigins(requestHeaderRules(), tokenClientId).has(origin)
       ) {
         return;
@@ -401,7 +447,7 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
       if (atomRegistry.get(appTokenRepairErrorAtom(environmentId)) === null) {
         setError(environmentId, REPAIRING_MESSAGE);
       }
-      const paired = yield* pair(origin, environmentId).pipe(Effect.exit);
+      const paired = yield* pair(origin, (saved) => saved, environmentId).pipe(Effect.exit);
       if (paired._tag === "Success") {
         setError(environmentId, null);
         const current = (yield* SubscriptionRef.get(registry.entries)).get(environmentId);
@@ -414,6 +460,17 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
   });
 
   const watched = new Map<EnvironmentId, Fiber.Fiber<void, unknown>>();
+  let known: ReadonlyMap<EnvironmentId, ConnectionCatalogEntry> = new Map();
+  /** The repair removes no machine, so one that leaves was removed by a person. */
+  const noteRemoved = (entries: typeof known) => {
+    const gone = [...known].flatMap(([id, entry]) => (entries.has(id) ? [] : bearerOrigins(entry)));
+    known = entries;
+    const added = gone.filter(
+      (origin) => origin.startsWith("https:") && !removedOrigins().includes(origin),
+    );
+    if (added.length === 0) return;
+    host.saveState({ appTokenRemovedOrigins: [...removedOrigins(), ...added] });
+  };
   const watch = (environmentId: EnvironmentId) =>
     sessionRepairRequests(
       environmentId,
@@ -440,6 +497,7 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
   yield* SubscriptionRef.changes(registry.entries).pipe(
     Stream.runForEach((entries) =>
       Effect.gen(function* () {
+        noteRemoved(entries);
         for (const [environmentId, fiber] of watched) {
           if (entries.has(environmentId)) continue;
           yield* Fiber.interrupt(fiber);
@@ -468,7 +526,13 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
   );
   yield* Stream.fromQueue(syncRequests).pipe(
     Stream.debounce("500 millis"),
-    Stream.runForEach(() => sync.pipe(Effect.ignoreCause)),
+    Stream.runForEach(() => {
+      const isStale = watchAppTokenChanges();
+      return sync(isStale).pipe(
+        Effect.ignoreCause,
+        Effect.andThen(Effect.sync(() => (isStale() ? requestSync() : undefined))),
+      );
+    }),
     Effect.forkScoped,
   );
   requestSync();

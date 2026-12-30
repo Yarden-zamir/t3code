@@ -100,8 +100,8 @@ export class PlatformEnvironmentRemovalError extends Schema.TaggedError<Platform
 
 interface RegistrationOptions {
   readonly knownAddressOnly?: boolean;
-  /** Fork: changes nothing for an environment that somebody removed here. */
-  readonly keepRemoved?: boolean;
+  /** Fork: asked under the lock of the environment, with whether it is saved. False changes nothing. */
+  readonly onlyIf?: ((saved: boolean) => boolean) | undefined;
   readonly sshTunnelClaim?: string;
   readonly adopt?: number;
   readonly directPairing?: { readonly generation: number; readonly routeId: string };
@@ -198,11 +198,12 @@ export class EnvironmentRegistry extends Context.Service<
       | PlatformEnvironmentRemovalError
     >;
     readonly retryNow: (environmentId: EnvironmentId) => Effect.Effect<void>;
+    /** Fork: true if this call switched it, false if it already was so. */
     readonly setEnabled: (
       environmentId: EnvironmentId,
       enabled: boolean,
     ) => Effect.Effect<
-      void,
+      boolean,
       | EnvironmentNotRegisteredError
       | Persistence.ConnectionPersistenceError
       | ConnectionBlockedError
@@ -750,9 +751,7 @@ export const make = Effect.gen(function* () {
           yield* assertKnownAddress(incoming);
         }
         const previous = (yield* SubscriptionRef.get(entries)).get(environmentId);
-        if (options?.keepRemoved === true && previous === undefined) {
-          if ((yield* storage.listRemoved).includes(environmentId)) return false;
-        }
+        if (options?.onlyIf?.(previous !== undefined) === false) return false;
         if (options?.adopt !== undefined) {
           if (
             options.adopt !== (yield* Ref.get(relayGeneration)) ||
@@ -1406,7 +1405,7 @@ export const make = Effect.gen(function* () {
     environmentId: EnvironmentId,
     enabled: boolean,
   ) {
-    yield* withLeaseLock(
+    return yield* withLeaseLock(
       environmentId,
       Effect.gen(function* () {
         const entry = yield* getEntry(environmentId);
@@ -1418,7 +1417,7 @@ export const make = Effect.gen(function* () {
           });
         }
         if (entry.enabled === enabled && !retryUnsupported) {
-          return;
+          return false;
         }
         if (!(yield* Ref.get(platformEnvironmentIds)).has(environmentId)) {
           yield* registrations.setEnabled(environmentId, enabled);
@@ -1456,6 +1455,7 @@ export const make = Effect.gen(function* () {
             }
           }
         }
+        return true;
       }),
     );
   });

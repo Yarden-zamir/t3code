@@ -4,7 +4,7 @@ import * as Atom from "effect/reactivity/Atom";
 
 import { PAIRING_REVOKED_MESSAGE } from "../connection/errors.ts";
 import { ConnectionBlockedError, type SupervisorConnectionState } from "../connection/model.ts";
-import { translatableDetail } from "../errors/translatable.ts";
+import { type Marked, translatableDetail } from "../errors/translatable.ts";
 import { REPAIRING_MESSAGE } from "./appTokenClient.ts";
 
 /**
@@ -12,7 +12,7 @@ import { REPAIRING_MESSAGE } from "./appTokenClient.ts";
  * environment, or null.
  */
 export const appTokenRepairErrorAtom = Atom.family((_environmentId: EnvironmentId) =>
-  Atom.make<string | null>(null).pipe(Atom.keepAlive),
+  Atom.make<Marked | null>(null).pipe(Atom.keepAlive),
 );
 
 /**

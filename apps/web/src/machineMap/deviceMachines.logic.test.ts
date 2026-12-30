@@ -42,6 +42,17 @@ describe("planDeviceMachines", () => {
     ).toEqual({ keep: [VPS], pair: [VPS], remove: [] });
   });
 
+  it("does not pair again with a machine that refuses the clock of this device", () => {
+    const plan = (clockWrong: boolean) =>
+      planDeviceMachines({
+        listed: [VPS],
+        managed: new Set([VPS]),
+        saved: [{ ...saved(VPS, "error"), clockWrong }],
+      }).pair;
+    expect(plan(true)).toEqual([]);
+    expect(plan(false)).toEqual([VPS]);
+  });
+
   it("removes a managed machine that the list dropped, but nothing for an empty list", () => {
     const managed = new Set([VPS, MAC]);
     expect(

@@ -8690,6 +8690,7 @@
   "b736fa1e840d4921": "Vuelve a añadir este teléfono en el mapa de kitshn: kitshn rechazó su token de dispositivo.",
   "edc3952fe9a99dcb": "Vinculando de nuevo con el token de la app de este teléfono...",
   "b37a544853c92162": "Sin acceso a esta máquina ahora. Comparte su tarjeta de la app T3 con este teléfono en el mapa de kitshn.",
+  "bc9949944a9289ff": ["kitshn muestra esta máquina en una dirección nueva, ", ["address"], ". Abre esta máquina en Ajustes > Entornos y usa «Añadir ruta» con ella."],
   "7114749e13e47651": "kitshn aún no muestra máquinas para este teléfono. Las máquinas guardadas quedan como están.",
   "7d9bcecb6a6ac0ad": [["from"], " está llena. Continúa en ", ["to"], "."],
   "5d56a7c965cd6b79": [["from"], " está llena hasta: ", ["time"], ". Continúa en ", ["to"], "."],

@@ -9,6 +9,7 @@ import {
   type OriginRequestHeaders,
   withCloudflareAccessServiceToken,
 } from "../connection/requestHeaders.ts";
+import type { Marked } from "../errors/translatable.ts";
 import type { DeviceMachineList } from "./deviceInvite.ts";
 import type { ClientMachine } from "@t3tools/contracts/machineMap";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -169,11 +170,14 @@ export const NO_ACCESS_MESSAGE = msg(
   "No access to this machine now. Share its T3 app card with this phone on the kitshn map.",
 );
 
+export const newAddressMessage = (origin: string) =>
+  msg`kitshn lists this machine at a new address, ${{ address: origin }}. Open this machine in Settings > Environments and use "Add route" with it.`;
+
 export const EMPTY_LIST_MESSAGE = msg(
   "kitshn lists no machines for this phone yet. The saved machines stay as they are.",
 );
 
-export function clearedByMachineList(error: string, canRepair: boolean): boolean {
+export function clearedByMachineList(error: Marked, canRepair: boolean): boolean {
   return (
     error === TOKEN_REFUSED_MESSAGE ||
     error === EMPTY_LIST_MESSAGE ||

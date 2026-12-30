@@ -3,7 +3,8 @@
  * machine list from the portal now (MM-914), so a machine that gained access pairs at once.
  */
 import { useAtomValue } from "@effect/atom-react";
-import { useGT } from "gt-react-native";
+import { appTokenProblemAtom } from "@t3tools/client-runtime/fork/appTokenRepairErrors";
+import { useGT, useMessages } from "gt-react-native";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 import { ListActionRow } from "../../components/ui/ListActionRow";
@@ -18,12 +19,16 @@ export function useAppTokenClient() {
 
 export function AppTokenSettingsSection() {
   const gt = useGT();
+  const m = useMessages();
   const client = useAppTokenClient();
+  // It belongs to the phone, so it shows also while no machine is saved.
+  const problem = useAtomValue(appTokenProblemAtom);
   // "Refresh machines" reads the device machine list of kitshn, which needs kitshn 3 support.
   if (client === undefined) return null;
   return (
     <SettingsSection
       title={gt`App token`}
+      problem={problem === null ? undefined : m(problem)}
       footer={gt`This phone checks kitshn when the app opens. If a machine ends its session, the phone pairs again automatically.`}
     >
       <ListActionRow

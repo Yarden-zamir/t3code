@@ -14630,6 +14630,7 @@
   "b736fa1e840d4921": "Dodaj ten telefon ponownie na mapie kitshn: kitshn odrzucił jego token urządzenia.",
   "edc3952fe9a99dcb": "Ponowne parowanie tokenem aplikacji tego telefonu...",
   "b37a544853c92162": "Brak teraz dostępu do tej maszyny. Udostępnij jej kartę aplikacji T3 temu telefonowi na mapie kitshn.",
+  "bc9949944a9289ff": ["kitshn podaje nowy adres tej maszyny, ", ["address"], ". Otwórz tę maszynę w Ustawienia > Środowiska i użyj opcji „Dodaj trasę” z tym adresem."],
   "7114749e13e47651": "kitshn nie podaje jeszcze maszyn dla tego telefonu. Zapisane maszyny pozostają bez zmian.",
   "8baba8d4d17c3941": "Na tym komputerze nie skonfigurowano żadnego konta. Dodaj je w sekcji Dostawcy.",
   "3eef5ce347658b20": "Twoja sesja na tym komputerze nie może zmieniać jego kont.",

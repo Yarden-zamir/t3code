@@ -3,7 +3,6 @@ import type {
   CloudflareAccessServiceToken,
   EnvironmentConnectionPhase,
 } from "@t3tools/client-runtime/connection";
-import { deviceTokenOrigin } from "@t3tools/client-runtime/fork/deviceInvite";
 import type { ClientMachine } from "@t3tools/contracts/machineMap";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
@@ -12,6 +11,8 @@ export interface SavedEnvironment {
   /** The http(s) origin of its saved route, or null. */
   readonly origin: string | null;
   readonly phase: EnvironmentConnectionPhase;
+  /** The machine refused the clock of this device. A new pairing does not set it right. */
+  readonly clockWrong?: boolean;
 }
 
 export interface DeviceMachinesPlan {
@@ -48,7 +49,8 @@ export function planDeviceMachines(input: {
     const saved = savedByOrigin.get(origin);
     if (saved !== undefined && !input.managed.has(origin)) continue;
     keep.push(origin);
-    if (saved === undefined || saved.phase === "error") pair.push(origin);
+    if (saved === undefined || (saved.phase === "error" && saved.clockWrong !== true))
+      pair.push(origin);
   }
   const remove =
     listed.size === 0
@@ -91,6 +93,7 @@ export async function giveDeviceToken(input: {
   readonly isStale: () => boolean;
 }): Promise<void> {
   const { token, isStale } = input;
+  const { deviceTokenOrigin } = await import("@t3tools/client-runtime/fork/kitshnZone");
   for (const origin of input.origins) {
     if (isStale()) return;
     if (deviceTokenOrigin(origin, input.machinesUrl) === null) continue;

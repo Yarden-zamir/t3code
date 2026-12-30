@@ -13,11 +13,11 @@ import {
 } from "@t3tools/client-runtime/connection";
 import {
   type DeviceTransport,
-  enrollWithDeviceInvite,
   exchangeDeviceInvite,
   parseDeviceInvite,
   readDeviceMachines,
 } from "@t3tools/client-runtime/fork/deviceInvite";
+import type { enrollWithDeviceInvite as EnrollWithDeviceInvite } from "@t3tools/client-runtime/fork/deviceEnroll";
 import type { CloudflareAccessServiceToken } from "@t3tools/client-runtime/connection";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { movedKitshnUrl } from "@t3tools/contracts/machineMap";
@@ -51,7 +51,7 @@ import {
   type SavedEnvironment,
   signsInAgain,
 } from "./deviceMachines.logic";
-import { hostRefusesSession, setSigningInOrigins } from "./deviceSignIn";
+import { hostRefusesClock, hostRefusesSession, setSigningInOrigins } from "./deviceSignIn";
 
 const CLIENT_KEY = "t3code:kitshn:device-client";
 const MANAGED_KEY = "t3code:kitshn:device-origins";
@@ -213,6 +213,10 @@ async function movedClient(
   return moved;
 }
 
+/** Loads with the list of public suffixes, which only a desktop app with a device token needs. */
+const enrollDesktop: typeof EnrollWithDeviceInvite = async (invite, deps) =>
+  (await import("@t3tools/client-runtime/fork/deviceEnroll")).enrollWithDeviceInvite(invite, deps);
+
 /** The join of Settings > Machines; the `t3code://join-device` link runs the same. */
 export function useJoinWithDeviceInvite() {
   const steps = useDeviceSteps();
@@ -229,7 +233,7 @@ export function useJoinWithDeviceInvite() {
       };
     }
     const managed = readManaged();
-    const result = await enrollWithDeviceInvite(invite, {
+    const result = await enrollDesktop(invite, {
       exchange: (next) => exchangeDeviceInvite(next, desktopDeviceName(), desktopTransport),
       saveToken: (origin, token) => {
         // A list read with the old token must not write it over this one.
@@ -332,7 +336,14 @@ export function DesktopDeviceMachines() {
     if (!isReady || document.visibilityState === "hidden") return;
     const managed = readManaged();
     const due = pairsDue({
-      waiting: planDeviceMachines({ listed: [...managed], managed, saved }).pair,
+      waiting: planDeviceMachines({
+        listed: [...managed],
+        managed,
+        saved: saved.map((entry) => ({
+          ...entry,
+          clockWrong: hostRefusesClock(entry.environmentId),
+        })),
+      }).pair,
       offline: offlineOrigins,
       attempts: pairAttempts,
       nowMs: Date.now(),

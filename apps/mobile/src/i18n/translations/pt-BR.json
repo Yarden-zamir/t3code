@@ -8654,6 +8654,7 @@
   "b736fa1e840d4921": "Adicione este telefone de novo no mapa do kitshn: o kitshn recusou o token de dispositivo dele.",
   "edc3952fe9a99dcb": "Pareando de novo com o token do app deste telefone...",
   "b37a544853c92162": "Sem acesso a esta máquina agora. Compartilhe o cartão do app T3 dela com este telefone no mapa do kitshn.",
+  "bc9949944a9289ff": ["O kitshn lista esta máquina em um novo endereço, ", ["address"], ". Abra esta máquina em Configurações > Ambientes e use \"Adicionar rota\" com ele."],
   "7114749e13e47651": "O kitshn ainda não lista máquinas para este telefone. As máquinas salvas ficam como estão.",
   "7d9bcecb6a6ac0ad": [["from"], " está sem cota. Continuou em ", ["to"], "."],
   "5d56a7c965cd6b79": [["from"], " está sem cota até ", ["time"], ". Continuou em ", ["to"], "."],

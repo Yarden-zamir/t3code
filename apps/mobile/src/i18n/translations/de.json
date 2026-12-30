@@ -8850,6 +8850,7 @@
   "b736fa1e840d4921": "Füge dieses Telefon in der kitshn-Karte erneut hinzu: kitshn hat sein Gerätetoken abgelehnt.",
   "edc3952fe9a99dcb": "Kopplung mit dem App-Token dieses Telefons wird erneuert …",
   "b37a544853c92162": "Derzeit kein Zugriff auf diesen Rechner. Gib seine T3-App-Karte in der kitshn-Karte für dieses Telefon frei.",
+  "bc9949944a9289ff": ["kitshn führt diesen Rechner unter einer neuen Adresse, ", ["address"], ". Öffne diesen Rechner unter Einstellungen > Umgebungen und nutze dort „Route hinzufügen“."],
   "7114749e13e47651": "kitshn nennt für dieses Telefon noch keine Rechner. Die gespeicherten Rechner bleiben, wie sie sind.",
   "7d9bcecb6a6ac0ad": [["from"], " ist voll. Weiter auf ", ["to"], "."],
   "5d56a7c965cd6b79": [["from"], " ist voll bis ", ["time"], ". Weiter auf ", ["to"], "."],

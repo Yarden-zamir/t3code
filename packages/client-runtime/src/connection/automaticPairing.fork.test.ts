@@ -180,7 +180,7 @@ describe("automatic pairing", () => {
     Effect.gen(function* () {
       const app = yield* startApp();
       yield* app.pairWhile(
-        { pairingUrl, expectedEnvironmentId: macId, automatic: "repair" },
+        { pairingUrl, expectedEnvironmentId: macId, automatic: { onlyIf: (saved) => saved } },
         app.registry.setEnabled(macId, false),
       );
       expect(Option.map(yield* app.mac, (entry) => entry.enabled)).toEqual(Option.some(false));
@@ -192,7 +192,7 @@ describe("automatic pairing", () => {
     Effect.gen(function* () {
       const app = yield* startApp();
       yield* app.pairWhile(
-        { pairingUrl, expectedEnvironmentId: macId, automatic: "repair" },
+        { pairingUrl, expectedEnvironmentId: macId, automatic: { onlyIf: (saved) => saved } },
         app.registry.remove(macId),
       );
       expect(yield* app.mac).toEqual(Option.none());
@@ -207,10 +207,10 @@ describe("automatic pairing", () => {
     Effect.gen(function* () {
       const app = yield* startApp();
       yield* app.registry.setEnabled(macId, false);
-      yield* app.onboarding.registerPairing({ pairingUrl, automatic: "invite" });
+      yield* app.onboarding.registerPairing({ pairingUrl, automatic: {} });
       expect(Option.map(yield* app.mac, (entry) => entry.enabled)).toEqual(Option.some(false));
       yield* app.registry.remove(macId);
-      yield* app.onboarding.registerPairing({ pairingUrl, automatic: "invite" });
+      yield* app.onboarding.registerPairing({ pairingUrl, automatic: {} });
       expect(Option.map(yield* app.mac, (entry) => entry.enabled)).toEqual(Option.some(true));
     }).pipe(Effect.scoped),
   );

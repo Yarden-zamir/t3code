@@ -5,12 +5,12 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   type DeviceResponse,
   type DeviceTransport,
-  enrollWithDeviceInvite,
   exchangeDeviceInvite,
   parseDeviceInvite,
   readDeviceInviteAppLink,
   readDeviceMachines,
 } from "./deviceInvite.ts";
+import { enrollWithDeviceInvite } from "./deviceEnroll.ts";
 
 const CODE = "0123456789abcdef0123456789abcdef";
 const INVITE = { exchangeUrl: "https://kitshn.example.com/join/device", code: CODE };

@@ -8,17 +8,9 @@ import {
   type ClientMachine,
   DeviceMachine,
   DeviceMachinesResponse,
-  sameKitshnZone,
   t3AppMachines,
 } from "@t3tools/contracts/machineMap";
 import * as Schema from "effect/Schema";
-
-/**
- * The origin of an `https:` URL in the zone of the kitshn at `kitshnUrl`, or null. A device token
- * goes to no other address. A machine in an additional zone gets its token by hand.
- */
-export const deviceTokenOrigin = (url: string, kitshnUrl: string): string | null =>
-  sameKitshnZone(url, kitshnUrl) ? new URL(url).origin : null;
 
 const INVITE_PATH = "/join/device";
 const CODE_LENGTH = 32;
@@ -192,73 +184,4 @@ export async function readDeviceMachines(
   return decoded._tag === "None"
     ? { _tag: "unreachable" }
     : { _tag: "machines", machines: t3AppMachines(decoded.value).machines };
-}
-
-export interface DeviceEnrollResult {
-  readonly name: string;
-  readonly paired: ReadonlyArray<string>;
-  readonly failed: ReadonlyArray<{
-    readonly name: string;
-    readonly reason: string;
-    /** The app does not try this one again: its token has to be entered by hand. */
-    readonly byHand?: true;
-  }>;
-}
-
-const reasonOf = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
-
-/**
- * K-1601: the steps of an invite, with the effects passed in. The token goes first to the origin
- * of the machine list, its home, so a later failure never loses the only copy of the secret. A
- * machine that does not pair stays saved, and the app's machine sync pairs it later.
- */
-export async function enrollWithDeviceInvite(
-  invite: DeviceInvite,
-  deps: {
-    readonly exchange: (invite: DeviceInvite) => Promise<ClientEnrollResponse>;
-    /** Saves the token for one origin; throws with the reason when it fails. */
-    readonly saveToken: (
-      origin: string,
-      token: ClientEnrollResponse["serviceToken"],
-    ) => Promise<void>;
-    readonly saveClient: (client: {
-      readonly machinesUrl: string;
-      readonly clientId: string;
-    }) => void;
-    /** Pairs with one machine; throws with the reason when it fails. */
-    readonly pair: (machine: ClientMachine) => Promise<void>;
-  },
-): Promise<DeviceEnrollResult> {
-  const enrolled = await deps.exchange(invite);
-  // The list belongs to the kitshn that answered, so its token goes to no other one.
-  const listOrigin = deviceTokenOrigin(enrolled.machinesUrl, invite.exchangeUrl);
-  if (listOrigin === null) throw new Error("kitshn sent an invalid machine list URL.");
-  try {
-    await deps.saveToken(listOrigin, enrolled.serviceToken);
-  } catch (cause) {
-    throw new Error(
-      `This app could not keep its new token: ${reasonOf(cause)} Ask the owner for a new invite.`,
-      { cause },
-    );
-  }
-  deps.saveClient({ machinesUrl: enrolled.machinesUrl, clientId: enrolled.clientId });
-
-  const paired: Array<string> = [];
-  const failed: Array<DeviceEnrollResult["failed"][number]> = [];
-  for (const machine of t3AppMachines(enrolled).machines) {
-    const origin = deviceTokenOrigin(machine.origin, invite.exchangeUrl);
-    if (origin === null) {
-      const reason = "It is not in the main zone of this kitshn. Add it by hand with its token.";
-      failed.push({ name: machine.name, reason, byHand: true });
-      continue;
-    }
-    try {
-      await deps.saveToken(origin, enrolled.serviceToken);
-      await deps.pair({ ...machine, origin });
-      paired.push(machine.name);
-    } catch (cause) {
-      failed.push({ name: machine.name, reason: reasonOf(cause) });
-    }
-  }
-  return { name: enrolled.name, paired, failed };
 }

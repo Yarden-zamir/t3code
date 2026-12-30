@@ -8198,6 +8198,7 @@
   "b736fa1e840d4921": "Add this phone on the kitshn map again: kitshn refused its device token.",
   "edc3952fe9a99dcb": "Pairing again with the app token of this phone...",
   "b37a544853c92162": "No access to this machine now. Share its T3 app card with this phone on the kitshn map.",
+  "bc9949944a9289ff": ["kitshn lists this machine at a new address, ", ["address"], ". Open this machine in Settings > Environments and use \"Add route\" with it."],
   "7114749e13e47651": "kitshn lists no machines for this phone yet. The saved machines stay as they are.",
   "7d9bcecb6a6ac0ad": [["from"], " is full. Continued on ", ["to"], "."],
   "5d56a7c965cd6b79": [["from"], " is full until ", ["time"], ". Continued on ", ["to"], "."],

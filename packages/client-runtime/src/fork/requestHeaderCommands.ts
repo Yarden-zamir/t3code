@@ -7,6 +7,7 @@ import type * as Atom from "effect/reactivity/Atom";
 
 import { type RequestHeader, RequestHeaderStore } from "../connection/requestHeaders.ts";
 import { createRuntimeCommand } from "../state/runtime.ts";
+import { noteAppTokenChange } from "./appTokenChanges.ts";
 
 export function createRequestHeaderCommands<R, ER>(
   runtime: Atom.AtomRuntime<RequestHeaderStore | R, ER>,
@@ -28,7 +29,10 @@ export function createRequestHeaderCommands<R, ER>(
         readonly origin: string;
         readonly headers: ReadonlyArray<RequestHeader>;
       }) =>
-        RequestHeaderStore.pipe(Effect.flatMap((store) => store.set(input.origin, input.headers))),
+        RequestHeaderStore.pipe(
+          Effect.tap(() => Effect.sync(noteAppTokenChange)),
+          Effect.flatMap((store) => store.set(input.origin, input.headers)),
+        ),
     }),
     /**
      * Moves the headers of `from` to `to` after an environment's address changes, so its token is
@@ -45,6 +49,7 @@ export function createRequestHeaderCommands<R, ER>(
         readonly keepFrom: boolean;
       }) =>
         RequestHeaderStore.pipe(
+          Effect.tap(() => Effect.sync(noteAppTokenChange)),
           Effect.flatMap((store) =>
             Effect.gen(function* () {
               const moved = yield* store.get(input.from);

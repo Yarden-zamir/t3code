@@ -8450,6 +8450,7 @@
   "b736fa1e840d4921": "Lägg till telefonen på kitshn-kartan igen: kitshn avvisade dess enhetstoken.",
   "edc3952fe9a99dcb": "Parkopplar igen med telefonens apptoken...",
   "b37a544853c92162": "Ingen åtkomst till maskinen just nu. Dela dess T3-appkort med telefonen på kitshn-kartan.",
+  "bc9949944a9289ff": ["kitshn listar den här maskinen på en ny adress, ", ["address"], ". Öppna maskinen i Inställningar > Miljöer och använd ”Lägg till rutt” med den."],
   "7114749e13e47651": "kitshn listar inga maskiner för telefonen än. De sparade maskinerna förblir som de är.",
   "7d9bcecb6a6ac0ad": [["from"], " är full. Fortsatte på ", ["to"], "."],
   "5d56a7c965cd6b79": [["from"], " är full till ", ["time"], ". Fortsatte på ", ["to"], "."],

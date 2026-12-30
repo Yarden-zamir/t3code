@@ -6,6 +6,7 @@ import android.media.MediaPlayer
 import android.util.LruCache
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -159,61 +160,109 @@ object ForkRequestHeaders {
 
   /**
    * Reads a media file in blocks, because the platform's own HTTP reader would need the headers. A
-   * player jumps between sound and picture all the time, so the last blocks stay in memory.
+   * player jumps between sound and picture all the time, so the last blocks stay in memory. The file
+   * keeps the length that it had at opening.
    */
   private class Media(private val url: String) : MediaDataSource() {
     private val blocks = LruCache<Long, ByteArray>(MEDIA_BLOCKS)
     private var length = -1L
+    /** The one answer of a server without ranges, read up to [streamAt]. Only seeking back asks again. */
+    private var stream: Response? = null
+    private var streamAt = 0L
     @Volatile private var call: Call? = null
     @Volatile private var closed = false
 
-    private fun block(index: Long): ByteArray {
-      blocks.get(index)?.let { return it }
-      val start = index * MEDIA_BLOCK_BYTES
-      val range = mapOf("Range" to "bytes=$start-${start + MEDIA_BLOCK_BYTES - 1}", "Accept-Encoding" to "identity")
-      val bytes = get(url, range) { call = it; if (closed) it.cancel() }.use { response ->
-        if (!response.isSuccessful || response.isPage()) throw IOException("HTTP ${response.code}")
-        val source = checkNotNull(response.body).source()
-        if (response.code == 206) {
-          val total = response.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
-          if (total != null) length = total
-        } else {
-          // A server without ranges sends the whole file.
-          length = checkNotNull(response.body).contentLength()
-          source.skip(start)
-        }
-        val buffer = Buffer()
-        while (buffer.size < MEDIA_BLOCK_BYTES) {
-          if (source.read(buffer, MEDIA_BLOCK_BYTES - buffer.size) == -1L) break
-        }
-        buffer.readByteArray()
+    private fun ask(headers: Map<String, String>): Response {
+      val response = get(url, headers + ("Accept-Encoding" to "identity")) {
+        call = it
+        if (closed) it.cancel()
       }
-      blocks.put(index, bytes)
-      return bytes
+      if (response.code == 416 || response.isSuccessful && !response.isPage()) return response
+      response.close()
+      throw IOException("HTTP ${response.code}")
+    }
+
+    private fun read(response: Response): ByteArray {
+      val source = checkNotNull(response.body).source()
+      val buffer = Buffer()
+      while (buffer.size < MEDIA_BLOCK_BYTES) {
+        if (source.read(buffer, MEDIA_BLOCK_BYTES - buffer.size) == -1L) break
+      }
+      return buffer.readByteArray()
+    }
+
+    private fun load(start: Long): ByteArray {
+      if (stream != null) return readOn(start)
+      val response = ask(mapOf("Range" to "bytes=$start-${start + MEDIA_BLOCK_BYTES - 1}"))
+      if (response.code == 206 || response.code == 416) {
+        if (length < 0) {
+          val total = response.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
+          length = total ?: if (response.code == 416) start else -1
+        }
+        // 416: the file ends before this block. An empty file has no first block either.
+        return response.use { if (it.code == 416) ByteArray(0) else read(it) }
+      }
+      if (length < 0) length = checkNotNull(response.body).contentLength()
+      stream = response
+      return readOn(start)
+    }
+
+    private fun restart() {
+      stream?.close()
+      stream = ask(emptyMap())
+      streamAt = 0
+    }
+
+    private fun readOn(start: Long): ByteArray {
+      if (start < streamAt) restart()
+      return try {
+        readStream(start)
+      } catch (error: IOException) {
+        // The server can end an answer that waited, for example during a pause.
+        if (closed) throw error
+        restart()
+        readStream(start)
+      }
+    }
+
+    private fun readStream(start: Long): ByteArray {
+      val response = checkNotNull(stream)
+      try {
+        checkNotNull(response.body).source().skip(start - streamAt)
+      } catch (_: EOFException) {
+        return ByteArray(0)
+      }
+      streamAt = start
+      return read(response).also { streamAt += it.size }
     }
 
     @Synchronized
     override fun readAt(target: Long, buffer: ByteArray, offset: Int, size: Int): Int {
       if (size == 0) return 0
       if (length in 0..target) return -1
-      val bytes = block(target / MEDIA_BLOCK_BYTES)
+      val index = target / MEDIA_BLOCK_BYTES
+      val bytes =
+        blocks.get(index) ?: load(index * MEDIA_BLOCK_BYTES).also { blocks.put(index, it) }
       val from = (target % MEDIA_BLOCK_BYTES).toInt()
-      if (from >= bytes.size) return -1
-      val count = minOf(size, bytes.size - from)
+      // The first block tells the length. A file can also grow while it plays.
+      val left = if (length < 0) Long.MAX_VALUE else length - target
+      val count = minOf(size.toLong(), (bytes.size - from).toLong(), left).toInt()
+      if (count <= 0) return -1
       bytes.copyInto(buffer, offset, from, from + count)
       return count
     }
 
     @Synchronized
     override fun getSize(): Long {
-      if (length < 0) block(0)
+      if (length < 0 && blocks.get(0) == null) blocks.put(0, load(0))
       return length
     }
 
-    /** Takes no lock: it ends a read that waits for the network. */
+    /** Cancels first, without the lock: that ends a read that waits for the network. */
     override fun close() {
       closed = true
       call?.cancel()
+      synchronized(this) { runCatching { stream?.close() } }
     }
   }
 

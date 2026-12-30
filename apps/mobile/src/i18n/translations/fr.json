@@ -8710,6 +8710,7 @@
   "b736fa1e840d4921": "Ajoutez de nouveau ce téléphone sur la carte kitshn : kitshn a refusé son jeton d’appareil.",
   "edc3952fe9a99dcb": "Nouvelle association avec le jeton d’app de ce téléphone...",
   "b37a544853c92162": "Pas d’accès à cette machine pour le moment. Partagez sa carte de l’app T3 avec ce téléphone sur la carte kitshn.",
+  "bc9949944a9289ff": ["kitshn indique une nouvelle adresse pour cette machine, ", ["address"], ". Ouvrez cette machine dans Paramètres > Environnements et utilisez « Ajouter une route » avec cette adresse."],
   "7114749e13e47651": "kitshn n’indique encore aucune machine pour ce téléphone. Les machines enregistrées restent telles quelles.",
   "7d9bcecb6a6ac0ad": [["from"], " est pleine. Suite sur ", ["to"], "."],
   "5d56a7c965cd6b79": [["from"], " est pleine jusqu’à ", ["time"], ". Suite sur ", ["to"], "."],

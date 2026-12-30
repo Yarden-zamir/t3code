@@ -8,10 +8,10 @@ import {
   type AccessTokenForm,
   accessTokenFromForm,
 } from "@t3tools/client-runtime/fork/accessToken";
-import { requestAppTokenSync } from "@t3tools/client-runtime/fork/appTokenRepair";
+import { enrolledAppToken, requestAppTokenSync } from "@t3tools/client-runtime/fork/appTokenRepair";
+import { enrollWithDeviceInvite } from "@t3tools/client-runtime/fork/deviceEnroll";
 import {
   type DeviceInvite,
-  enrollWithDeviceInvite,
   exchangeDeviceInvite,
   parseDeviceInvite,
 } from "@t3tools/client-runtime/fork/deviceInvite";
@@ -22,6 +22,7 @@ import * as Cause from "effect/Cause";
 import { msg } from "gt-i18n";
 
 import {
+  appTokenStateAtom,
   issueMachinePairingCredential,
   kitshnTransport,
   saveAppTokenState,
@@ -35,7 +36,11 @@ import { appAtomRegistry } from "../../state/registry.ts";
 import { buildPairingUrl } from "../settings/pairing.ts";
 import { routeRefusal } from "./forkInviteRoute.ts";
 
-const pairInvitedMachine = createInvitePairingCommand(connectionAtomRuntime, "nitro");
+const pairInvitedMachine = createInvitePairingCommand(
+  connectionAtomRuntime,
+  "nitro",
+  () => appAtomRegistry.get(appTokenStateAtom).appTokenRemovedOrigins ?? [],
+);
 
 type Outcome =
   | { readonly _tag: "Success" }
@@ -57,8 +62,10 @@ async function enroll(invite: DeviceInvite): Promise<Outcome> {
         const saved = await accessTokenStore.update(origin, () => token);
         if ("error" in saved) throw new Error(m(saved.error));
       },
-      saveClient: (client) =>
-        saveAppTokenState({ appTokenClient: client, appTokenRemovedOrigins: [] }),
+      saveClient: (client, machines) =>
+        saveAppTokenState(
+          enrolledAppToken(appAtomRegistry.get(appTokenStateAtom), client, machines),
+        ),
       pair: async (machine) => {
         const credential = await issueMachinePairingCredential(machine.origin);
         const paired = await runAtomCommand(

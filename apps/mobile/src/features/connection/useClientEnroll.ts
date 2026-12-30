@@ -4,15 +4,19 @@
  * failed machine does not stop the others; the app token repair pairs it later.
  */
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { useGT } from "gt-react-native";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
 import { useCallback } from "react";
 
 import {
   type DeviceEnrollResult,
-  type DeviceInvite,
   enrollWithDeviceInvite,
+} from "@t3tools/client-runtime/fork/deviceEnroll";
+import {
+  type DeviceInvite,
   exchangeDeviceInvite,
   parseDeviceInvite,
 } from "@t3tools/client-runtime/fork/deviceInvite";
@@ -23,11 +27,11 @@ import {
   kitshnTransport,
 } from "../../connection/clientEnroll";
 import { requestAppTokenSync } from "../../connection/forkAppTokenRepair";
+import { saveEnrolledClient } from "../../connection/forkAppTokenState";
 import { pairInvitedMachine } from "../../connection/requestHeaderCommands";
 import { useSaveCloudflareAccessToken } from "./CloudflareAccessFields";
 import { buildPairingUrl } from "./pairing";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { saveMobilePreferencesInBackground } from "../../state/forkSavePreferences";
 
 function message(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
@@ -44,8 +48,7 @@ function useEnrollClient() {
           const saved = await saveToken(origin, token);
           if ("error" in saved) throw new Error(saved.error);
         },
-        saveClient: (client) =>
-          saveMobilePreferencesInBackground({ appTokenClient: client, appTokenRemovedOrigins: [] }),
+        saveClient: saveEnrolledClient,
         pair: async (machine) => {
           const credential = await issueMachinePairingCredential(machine.origin);
           const paired = await pairMachine(buildPairingUrl(machine.origin, credential));
@@ -58,12 +61,15 @@ function useEnrollClient() {
 
 /**
  * Returns `enrollInvite(text)`. It starts the enroll and returns true when
- * `text` is a kitshn device invite, and returns false for any other text.
+ * `text` is a kitshn device invite, and returns false for any other text. "Add route" (`routeFor`)
+ * refuses an invite, because it would pair every machine.
  */
 export function useClientEnroll(
   setSubmitting: (submitting: boolean) => void,
   setError: (error: string | null) => void,
+  routeFor: EnvironmentId | undefined,
 ) {
+  const gt = useGT();
   const enrollClient = useEnrollClient();
   const navigation = useNavigation();
   const run = useCallback(
@@ -110,9 +116,14 @@ export function useClientEnroll(
     (text: string): boolean => {
       const invite = parseDeviceInvite(text);
       if (invite === null) return false;
-      void run(invite);
+      if (routeFor === undefined) void run(invite);
+      else {
+        setError(
+          gt`This is a kitshn invite for the whole phone, not a route of one machine. Use it in Settings > Environments > Add environment.`,
+        );
+      }
       return true;
     },
-    [run],
+    [gt, routeFor, run, setError],
   );
 }
