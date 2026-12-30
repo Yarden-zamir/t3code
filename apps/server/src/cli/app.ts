@@ -32,7 +32,7 @@ import { expandHomePath, resolveBaseDir } from "../os-jank.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { baseDirFlag } from "./config.ts";
 import { desktopTempDir, orStartDesktopApp } from "./forkAppLaunch.ts";
-import { resolveOpenWorkspace } from "./forkAppWorkspace.ts";
+import { confirmOpened, resolveOpenWorkspace } from "./forkAppWorkspace.ts";
 
 const CLI_RESPONSE_TIMEOUT_MS = 17_000;
 const SOCKET_RETRY_MS = 200;
@@ -307,7 +307,7 @@ const runAppCommand = Effect.fn("cli.app")(function* (flags: {
     });
   }
 
-  yield* Console.log(`Opened ${opened} in T3 Code.`);
+  yield* Console.log(`Opened ${yield* confirmOpened(opened, workspace, response)} in T3 Code.`);
 }, Effect.provide(ProcessRunner.layer));
 
 export const appCommand = Command.make("app", {

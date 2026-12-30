@@ -43,4 +43,44 @@ describe("desktop app activation", () => {
       checkout,
     );
   });
+
+  it("names the folder that it opened, so that the command can tell the truth", async () => {
+    const checkout = { worktreePath: "/workspace/feature", branch: "feat/feature" };
+
+    expect(
+      await handleDesktopAppActivationRequest({ ...request, checkout }, dependencies()),
+    ).toEqual(expect.objectContaining({ ok: true, openedPath: checkout.worktreePath }));
+    expect(await handleDesktopAppActivationRequest(request, dependencies())).toEqual(
+      expect.objectContaining({ ok: true, openedPath: request.workspaceRoot }),
+    );
+  });
+
+  it("opens nothing for a command that gave up, also when its project arrives late", async () => {
+    vi.useFakeTimers({ now: 0 });
+    using _clock = { [Symbol.dispose]: () => vi.useRealTimers() };
+    const created = Promise.withResolvers<ProjectId>();
+    let project: ReturnType<DesktopAppActivationDependencies["findProject"]> = null;
+    const deps = {
+      ...dependencies(),
+      findProject: () => project,
+      createProject: vi.fn(() => created.promise),
+    };
+    const late = handleDesktopAppActivationRequest({ ...request, expiresAt: 15_000 }, deps);
+    vi.setSystemTime(20_000);
+    project = { id: existingProjectId, environmentId, workspaceRoot: request.workspaceRoot };
+    created.resolve(existingProjectId);
+    expect(await late).toMatchObject({ ok: false });
+    expect(deps.openThread).not.toHaveBeenCalled();
+
+    // The second try opens, once. One that waited in the queue past its time does nothing at all.
+    const checkout = { worktreePath: "/workspace/second", branch: null };
+    await handleDesktopAppActivationRequest({ ...request, checkout, expiresAt: 30_000 }, deps);
+    project = null;
+    await handleDesktopAppActivationRequest({ ...request, expiresAt: 19_000 }, deps);
+    expect(deps.openThread).toHaveBeenCalledExactlyOnceWith(
+      { environmentId, projectId: existingProjectId },
+      checkout,
+    );
+    expect(deps.createProject).toHaveBeenCalledOnce();
+  });
 });

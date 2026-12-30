@@ -35,7 +35,7 @@ import { usePrimaryEnvironmentId } from "~/state/environments";
 import { type DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { usePreparePullRequestThreadAction } from "~/state/sourceControlActions";
-import { trackPendingDraftCheckout } from "~/lib/draftWorkspaceDefaults";
+import { trackDraftCheckout } from "~/lib/forkDraftCheckout";
 import type { ReviewCommentContext } from "~/reviewCommentContext";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 
@@ -443,9 +443,10 @@ export function prepareDraftCheckout(
       },
     )
     .catch(reject);
-  const isCurrent = trackPendingDraftCheckout(
+  const isCurrent = trackDraftCheckout(
     draftId,
     projectRef,
+    mode,
     result.then((prepared) => prepared._tag === "Success"),
   );
   return result;

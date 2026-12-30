@@ -18,6 +18,7 @@ import {
 } from "../../composerDraftStore";
 import type { ComposerHandleRef } from "../../composerHandleContext";
 import { releaseDraftAttachments } from "../../lib/attachmentUploadQueue";
+import { hasDraftLeft } from "../../lib/forkDraftCheckout";
 import type { buildMessageContext } from "../../lib/composerContextRecords";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { threadEnvironment } from "../../state/threads";
@@ -130,7 +131,10 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
     // fails every selection; the draft restore below still runs.
     const sendResult = await settlePromise(async () => {
       const attachments = await attachmentsPromise;
-      if (draftChangedDuringPreparation())
+      if (
+        draftChangedDuringPreparation() ||
+        hasDraftLeft(draftId, { environmentId, projectId: project.id })
+      )
         throw new Error(
           m(msg("Draft changed while preparing this message. Review it and send again.")),
         );

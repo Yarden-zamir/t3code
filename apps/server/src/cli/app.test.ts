@@ -216,6 +216,7 @@ describe("t3 app", () => {
         const platform = yield* HostProcess.Platform;
         const workingDirectory = root;
         const desktop = yield* fakeDesktop({ baseDir });
+        yield* Effect.promise(() => NodeFSP.mkdir(explicitPath));
 
         yield* runCli(["app"], { T3CODE_HOME: baseDir }).pipe(
           Effect.provideService(HostProcess.WorkingDirectory, workingDirectory),

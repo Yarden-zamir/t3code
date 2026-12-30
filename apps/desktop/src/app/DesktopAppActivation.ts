@@ -34,6 +34,7 @@ import * as DesktopWindow from "../window/DesktopWindow.ts";
 import { DesktopAppActivationBroker } from "./DesktopAppActivationBroker.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import { makeComponentLogger } from "./DesktopObservability.ts";
+import { withDeadline } from "./forkActivationDeadline.ts";
 
 const MAX_REQUEST_BYTES = 64 * 1024;
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -359,7 +360,7 @@ export const make = Effect.gen(function* () {
             ...address,
             platform: desktopEnvironment.platform,
             userId,
-            handle: (request) => broker.request(request),
+            handle: (request) => broker.request(withDeadline(request, REQUEST_TIMEOUT_MS)),
             cancel: (requestId) => broker.cancel(requestId),
             onReclaimError: (cause) =>
               void runPromise(

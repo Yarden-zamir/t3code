@@ -3,12 +3,15 @@
  * of its repository, in that checkout. The app knows its projects, so it gets every checkout of the
  * repository to look for one. See `docs/fork/features.md`, "Open workspace with a checkout".
  */
-import type { DesktopAppActivationRequest } from "@t3tools/contracts/desktopAppActivation";
+import type {
+  DesktopAppActivationRequest,
+  DesktopAppActivationSuccess,
+} from "@t3tools/contracts/desktopAppActivation";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as CliError from "effect/cli/CliError";
 
 import * as ProcessRunner from "../processRunner.ts";
 import { explicitBareRepositoryEnv, unsetInheritedRepositoryEnv } from "../vcs/VcsProcess.ts";
@@ -25,6 +28,20 @@ const MAX_CHECKOUTS_BYTES = 48 * 1024;
 const encoder = new TextEncoder();
 const HEADS = "refs/heads/";
 const ORIGIN = "refs/remotes/origin/";
+
+/**
+ * The folder that the app says it opened. An app that does not know worktrees opens the project
+ * folder and reports success without naming it, so then the command cannot say that it worked.
+ */
+export const confirmOpened = Effect.fn("cli.app.confirmOpened")(function* (
+  opened: string,
+  { workspaceRoot, checkout }: OpenWorkspace,
+  { openedPath }: Pick<DesktopAppActivationSuccess, "openedPath">,
+) {
+  if (openedPath !== undefined || checkout === undefined) return openedPath ?? workspaceRoot;
+  const userMessage = `T3 Code did not confirm that it opened the worktree ${opened}. The running app is older than this command and may have opened ${workspaceRoot} instead. Update the desktop app, then run \`t3 app\` again.`;
+  return yield* new CliError.UserError({ cause: new Error(userMessage), userMessage });
+});
 
 export const resolveOpenWorkspace = Effect.fn("cli.app.resolveOpenWorkspace")(function* (
   opened: string,
@@ -46,8 +63,14 @@ export const resolveOpenWorkspace = Effect.fn("cli.app.resolveOpenWorkspace")(fu
   const realPath = (target: string) =>
     fileSystem.realPath(target).pipe(Effect.orElseSucceed(() => target));
 
-  const isFile = (yield* fileSystem.stat(opened).pipe(Effect.option)).pipe(
-    Option.exists((info) => info.type === "File"),
+  const isFile = yield* fileSystem.stat(opened).pipe(
+    Effect.map((info) => info.type === "File"),
+    // Without this, a deleted worktree would open the project beside it.
+    Effect.mapError((cause) => {
+      const isMissing = cause.reason._tag === "NotFound";
+      const userMessage = `${opened} ${isMissing ? "does not exist" : "cannot be read"}. T3 Code opened nothing.`;
+      return new CliError.UserError({ cause, userMessage });
+    }),
   );
   // A link to a file opens where the file is.
   const directory = isFile ? path.dirname(yield* realPath(opened)) : opened;

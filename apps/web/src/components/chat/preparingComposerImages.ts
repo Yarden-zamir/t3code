@@ -12,7 +12,7 @@ import {
   type ComposerThreadTarget,
   useComposerDraftStore,
 } from "../../composerDraftStore";
-import { draftMoved } from "../../lib/draftWorkspaceDefaults";
+import { goesElsewhere } from "../../lib/forkDraftCheckout";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { composerDraftContentChanged } from "./composerSend.logic";
 import { joinUnsavedContent } from "~/unsavedContent";
@@ -193,6 +193,14 @@ export function cancelHeldComposerSend(targetKey: string): void {
   heldSends.get(targetKey)?.({ status: "cancelled" });
 }
 
+/** Fork: the draft goes elsewhere, so its message stays in it. Also called when a move starts. */
+export function cancelHeldSendOfMovedDraft(targetKey: string): void {
+  // Not a static import: this module loads before the toasts can.
+  if (heldSends.has(targetKey))
+    void import("./forkMessageStayed").then((notice) => notice.reportMessageStayed());
+  cancelHeldComposerSend(targetKey);
+}
+
 /** Inserts finished images into the draft without counting as an edit to a held send. */
 export function joinPreparedImagesToDraft<T>(insert: () => T): T {
   preparedImagesJoiningDraft = true;
@@ -286,10 +294,8 @@ export function holdComposerSend(
     });
     const stopWatchingDraft = useComposerDraftStore.subscribe((state) => {
       const next = state.getComposerDraft(draftTarget);
-      // Fork: the send still goes to the project and machine it was made for.
-      if (sentFrom && draftMoved(sentFrom, state.getDraftThread(draftTarget))) {
-        settle({ status: "cancelled" });
-      }
+      if (sentFrom && goesElsewhere(sentFrom, state.getDraftThread(draftTarget)))
+        cancelHeldSendOfMovedDraft(targetKey);
       if (
         !preparedImagesJoiningDraft &&
         (composerDraftContentChanged(draft, next) || composerSendSettingsChanged(draft, next))

@@ -33,7 +33,8 @@ import { useComposerDraftStore, DraftId } from "../../composerDraftStore";
 import { type EnvironmentPresentation, useEnvironmentProviders } from "../../state/environments";
 import { currentClientMetadata } from "../../connection/platform";
 import { readProject, readProjects, subscribeProjects, useProjects } from "../../state/entities";
-import { useReadableEnvironmentIdsByEnvironment } from "../../state/machineMap";
+import { useReadableThreadEnvironments } from "./forkReadableThreads";
+import { cancelHeldSendOfMovedDraft } from "./preparingComposerImages";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import type { DraftSessionState } from "../../composerDraftStore";
@@ -110,7 +111,6 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
   const m = useMessages();
   const gt = useGT();
   const {
-    environmentId,
     draftId,
     draftThread,
     envLocked,
@@ -146,14 +146,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       (!composerHasAttachments &&
         !draftThread?.promotedTo &&
         environmentById.get(balancedId)?.connection.phase !== "connected"));
-  // Fork: MM-1906. Only a draft with attached threads asks the machines what they can read.
-  const readableByEnvironment = useReadableEnvironmentIdsByEnvironment(
-    referencedThreadContexts.length > 0
-      ? [environmentId, ...logicalProjectEnvironments.map((candidate) => candidate.environmentId)]
-      : [],
-  );
-  const readableThreadEnvironmentIds = (target: EnvironmentId) =>
-    readableByEnvironment.get(target) ?? [target];
+  const readableThreadEnvironmentIds = useReadableThreadEnvironments(input);
   const eligibleEnvironmentIds = automaticEnvironment
     ? logicalProjectEnvironments
         .filter((candidate) => {
@@ -488,6 +481,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       });
       return;
     }
+    cancelHeldSendOfMovedDraft(draftId);
     environmentChangeRef.current?.controller.abort();
     environmentChangeRef.current = null;
     setBusyEnvironmentChange(null);
@@ -526,6 +520,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       (env) => env.environmentId === nextEnvironmentId,
     );
     if (!target) return;
+    cancelHeldSendOfMovedDraft(draftId);
     environmentChangeRef.current?.controller.abort();
     const request = {
       controller: new AbortController(),

@@ -1200,6 +1200,7 @@ export function useComposerSend(input: ComposerSendInput) {
         environmentId,
         projectId: activeProject.id,
         projectTitle: activeProject.title,
+        draftId,
       }).finally(() => {
         sendInFlightRef.current = false;
         if (showsWait && isCurrentRouteThread()) resetLocalDispatch();

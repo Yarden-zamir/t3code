@@ -70,6 +70,8 @@ it.layer(layer)("resolveOpenWorkspace", (it) => {
       expect(yield* opens(folder, "repo/fix/src/a.ts")).toBe("repo/develop < repo/fix (fix)");
       expect(yield* opens(folder, "repo/develop")).toBe("repo/develop");
       expect(yield* opens(folder, "repo/_shared")).toBe("repo/develop");
+      const deleted = yield* opens(folder, "repo/deleted").pipe(Effect.flip);
+      expect(deleted.message).toContain(`${NodePath.join(repo, "deleted")} does not exist`);
 
       // A link to a file opens where the file is.
       NodeFS.symlinkSync(NodePath.join(repo, "fix/src/a.ts"), NodePath.join(folder, "link.ts"));
@@ -129,7 +131,9 @@ it.layer(layer)("resolveOpenWorkspace", (it) => {
       NodeFS.mkdirSync(NodePath.join(folder, "topic"));
       const { repository: rest } = yield* resolveOpenWorkspace(NodePath.join(folder, "linked"));
       expect(rest?.checkouts).not.toContain(NodePath.join(folder, "topic"));
-      expect(yield* opens(folder, "missing")).toBe("missing");
+      expect((yield* opens(folder, "missing").pipe(Effect.flip)).message).toContain(
+        "does not exist",
+      );
     }).pipe(Effect.scoped),
   );
 });

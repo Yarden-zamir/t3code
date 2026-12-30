@@ -8,7 +8,18 @@ import type { AnyRouter } from "@tanstack/react-router";
 import { hasPendingKeys } from "./components/chat/pendingKeys";
 import { countPreparingComposerImages } from "./components/chat/preparingComposerImages";
 import { composerDraftHasUserContent, useComposerDraftStore } from "./composerDraftStore";
+import { dropPendingWorktree } from "./lib/forkDraftCheckout";
 import { resolveThreadRouteTarget } from "./threadRoutes";
+
+/**
+ * Throws when the command stopped waiting. It reported a timeout, and the user may have opened
+ * something else since. The desktop app sets the time, on the clock of the same machine.
+ */
+export function assertNotExpired({ expiresAt }: DesktopAppActivationRequest): void {
+  if (expiresAt !== undefined && Date.now() >= expiresAt) {
+    throw new Error("The command stopped waiting before T3 Code could open the project.");
+  }
+}
 
 /**
  * Fork: the project for a path from outside, and the checkout for its new thread. A project at the
@@ -57,6 +68,7 @@ export function activationWorkspace(
     !hasPendingKeys(draftId) &&
     countPreparingComposerImages(draftId) === 0 &&
     !composerDraftHasUserContent(getComposerDraft(draftId));
+  if (isReused) dropPendingWorktree(draftId);
   return isReused && draft.worktreePath != null
     ? ({ worktreePath: null, branch: null, envMode: "local" } as const)
     : undefined;
