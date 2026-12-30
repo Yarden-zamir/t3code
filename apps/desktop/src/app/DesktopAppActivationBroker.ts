@@ -2,6 +2,7 @@
 import {
   DESKTOP_APP_ACTIVATION_PROTOCOL_VERSION,
   type DesktopAppActivationFailure,
+  type DesktopAppActivationMessage,
   type DesktopAppActivationRequest,
   type DesktopAppActivationResponse,
 } from "@t3tools/contracts/desktopAppActivation";
@@ -13,7 +14,7 @@ interface PendingActivation {
   dispatched: boolean;
 }
 
-type RendererSender = (request: DesktopAppActivationRequest) => void;
+type RendererSender = (message: DesktopAppActivationMessage) => void;
 
 function failure(
   requestId: string,
@@ -97,7 +98,7 @@ export class DesktopAppActivationBroker {
   }
 
   complete(response: DesktopAppActivationResponse): void {
-    this.#settle(response);
+    this.#settle(response, true);
   }
 
   cancel(requestId: string): void {
@@ -134,12 +135,15 @@ export class DesktopAppActivationBroker {
     }
   }
 
-  #settle(response: DesktopAppActivationResponse): void {
+  #settle(response: DesktopAppActivationResponse, byRenderer = false): void {
     const pending = this.#pending.get(response.requestId);
     if (!pending) return;
     clearTimeout(pending.timeout);
     this.#pending.delete(response.requestId);
     pending.resolve(response);
+    // Fork: frees the queue of the window. Its deadline already passed, or its command left.
+    if (pending.dispatched && !byRenderer)
+      this.#renderer?.({ type: "cancel", requestId: response.requestId });
     this.#flush();
   }
 }

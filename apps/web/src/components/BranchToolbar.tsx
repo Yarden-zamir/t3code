@@ -89,6 +89,7 @@ import {
   MenuTrigger,
 } from "./ui/menu";
 import { Separator } from "./ui/separator";
+import { announceDeparture } from "../lib/forkSendDestination";
 import { ShortcutHint, ShortcutSharedTrigger } from "./focusLevels/ShortcutHint";
 import { MiddleTruncate } from "./ui/middle-truncate";
 import { ComposerSurface } from "./chat/ComposerSurface";
@@ -303,9 +304,11 @@ const RunContextSelector = memo(function RunContextSelector({
       showWorkspaceContextMenu(event, workspacePath, m);
     }
   };
+  const workspaceCommand = isPanel || isLocked || envModeLocked ? null : "composer.workspace";
+  const hostCommand = isPanel || isLocked || !showEnvironmentPicker ? null : "composer.host";
   const workspaceIcon = (
     <ShortcutSharedTrigger
-      command={isPanel || isLocked || envModeLocked ? null : "composer.workspace"}
+      command={workspaceCommand}
       render={<span className="inline-flex shrink-0" />}
       label={
         <>
@@ -320,9 +323,7 @@ const RunContextSelector = memo(function RunContextSelector({
           ) : (
             workspaceLabel
           )}
-          <ShortcutHint
-            command={isPanel || isLocked || envModeLocked ? null : "composer.workspace"}
-          />
+          <ShortcutHint command={workspaceCommand} />
         </>
       }
     >
@@ -331,14 +332,12 @@ const RunContextSelector = memo(function RunContextSelector({
   );
   const environmentIcon = (
     <ShortcutSharedTrigger
-      command={isPanel || isLocked || !showEnvironmentPicker ? null : "composer.host"}
+      command={hostCommand}
       render={<span className="relative inline-flex shrink-0" />}
       label={
         <>
           {badgeWorkspaceMode ? `${machineLabel} · ${workspaceLabel}` : machineLabel}
-          <ShortcutHint
-            command={isPanel || isLocked || !showEnvironmentPicker ? null : "composer.host"}
-          />
+          <ShortcutHint command={hostCommand} />
         </>
       }
     >
@@ -802,6 +801,7 @@ export const BranchToolbar = memo(function BranchToolbar({
     : null;
   const onUsePreviousWorktree = () => {
     if (!previousWorktreeSeed) return;
+    announceDeparture(draftId);
     setDraftThreadContext(draftId ?? threadRef, {
       branch: previousWorktreeSeed.branch,
       worktreePath: previousWorktreeSeed.worktreePath,

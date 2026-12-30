@@ -69,7 +69,7 @@ If you haven't added the Extras bucket, run `scoop bucket add extras` before ins
 
 The desktop app bundles `t3` and sets it up on first launch (manage anytime under **Settings → About → t3 command**). Use **Add to PATH** if needed, then open a new terminal.
 
-- **Open a folder in the desktop app**: Run `t3 app` (or `t3 app ../my-project`) from a terminal, or drag folders from your file manager onto the desktop sidebar. With `t3 app`, a Git worktree opens in the project of its repository. On macOS, the command starts the app when needed.
+- **Open a folder in the desktop app**: Run `t3 app` (or `t3 app ../my-project`) from a terminal, or drag folders from your file manager onto the desktop sidebar. With `t3 app`, a Git worktree opens in the project of its repository, and a folder that does not exist gives an error. On macOS, the command starts the app when needed.
 
 ### Windows Subsystem for Linux
 

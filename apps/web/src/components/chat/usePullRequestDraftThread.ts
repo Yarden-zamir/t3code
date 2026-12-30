@@ -19,6 +19,7 @@ import {
   useComposerDraftStore,
   DraftId,
 } from "../../composerDraftStore";
+import { startDialogCheckout } from "./forkDialogCheckout";
 import { openPullRequestThreadDialog } from "./ChatOverlayHosts";
 interface PullRequestDraftThreadInput {
   readonly routeKind: "server" | "draft";
@@ -62,7 +63,8 @@ export function usePullRequestDraftThread(input: PullRequestDraftThreadInput) {
       return;
     }
     if (activeThreadKey === null) return;
-    openPullRequestThreadDialog(activeThreadKey, reference);
+    const onPreparing = startDialogCheckout({ activeProject, projectGroupingSettings, draftId });
+    openPullRequestThreadDialog(activeThreadKey, onPreparing, reference);
   };
   const openPullRequestDialogStable = useStableCallback(openPullRequestDialog);
 

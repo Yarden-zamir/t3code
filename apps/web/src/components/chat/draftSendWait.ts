@@ -7,6 +7,7 @@ import {
   useComposerDraftStore,
 } from "../../composerDraftStore";
 import { draftMoved, readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
+import { watchDeparture } from "../../lib/forkSendDestination";
 import {
   countPreparingComposerImages,
   usePreparingComposerImageStore,
@@ -57,10 +58,13 @@ export function endWithDraft<T, Moved>(
     if (!draft || (draftMoved(sentFrom, draft) && !balanced)) end(moved);
     else if (isEmptyDraft(draftId, "")) end(false);
   };
+  // Another machine or folder that still opens: the message must not leave before it did.
+  const stopWatchingDeparture = watchDeparture(draftId, () => end(moved));
   const stopWatchingDraft = useComposerDraftStore.subscribe(check);
   // A prepared image can leave this store just before it joins the draft, in the same tick.
   const stopWatchingImages = usePreparingComposerImageStore.subscribe(() => queueMicrotask(check));
   return Promise.race([pending, ended]).finally(() => {
+    stopWatchingDeparture();
     stopWatchingDraft();
     stopWatchingImages();
   });

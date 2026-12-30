@@ -46,7 +46,8 @@ import {
 } from "../lib/chatThreadActions";
 import { prepareOpenedDraft } from "../lib/startDraftInGroup";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { dropWorkspaceDefault, trackPendingWorkspaceDefault } from "../lib/draftWorkspaceDefaults";
+import { trackPendingWorkspaceDefault } from "../lib/draftWorkspaceDefaults";
+import { dropPendingWorkspace } from "../lib/forkDraftCheckout";
 import { peekT3ProjectFile, readT3ProjectFile } from "../lib/t3ProjectFileDefaults";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentSummaries } from "../state/presentation";
@@ -375,7 +376,8 @@ export function createNewThreadHandler(router: AnyRouter) {
           threadId: emptyStoredDraftThread.threadId,
         };
         seedPrompt(emptyStoredDraftThread.draftId);
-        if (applyProjectFile) dropWorkspaceDefault(emptyStoredDraftThread.draftId);
+        if (workspaceContext)
+          dropPendingWorkspace(emptyStoredDraftThread.draftId, !applyProjectFile);
         applyProjectFile?.(emptyStoredDraftThread.draftId);
         const routeTargetAfterWrites = getCurrentRouteTarget();
         applyDraftKind(emptyStoredDraftThread.draftId);

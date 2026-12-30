@@ -50,7 +50,7 @@ const pendingCheckouts = new Map<DraftId, Promise<CheckoutOutcome>>();
 export function trackPendingDraftCheckout(
   draftId: DraftId,
   projectRef: ScopedProjectRef,
-  checkoutReady: Promise<boolean>,
+  checkoutReady: Promise<CheckoutOutcome>,
 ) {
   const { promise: settled, resolve } = Promise.withResolvers<CheckoutOutcome>();
   const isCurrent = () => pendingCheckouts.get(draftId) === settled;

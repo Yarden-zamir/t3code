@@ -1,3 +1,4 @@
+import { announceMoveToProject } from "../lib/forkAnnounceMove";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { type MessageResolver } from "../i18n/messages";
@@ -2023,9 +2024,7 @@ function OpenCommandPaletteDialog(props: {
       description: gt`Moves it to the sidebar as its own thread. You cannot undo this.`,
       icon: <MessageSquareIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "sideChat.openAsThread",
-      run: async () => {
-        runKeybindingCommand("sideChat.openAsThread");
-      },
+      run: async () => void runKeybindingCommand("sideChat.openAsThread"),
     });
   }
 
@@ -2237,13 +2236,8 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
-  const rootGroups = buildRootGroups(
-    {
-      actionItems: forkHideChatOnlyItems(actionItems, activeThread),
-      recentThreadItems,
-    },
-    messages,
-  );
+  const shownItems = forkHideChatOnlyItems(actionItems, activeThread);
+  const rootGroups = buildRootGroups({ actionItems: shownItems, recentThreadItems }, messages);
   const sourceSelectionViewValue =
     addProjectEnvironmentId === null ? null : `sources:${addProjectEnvironmentId}`;
   const activeGroups =
@@ -2532,6 +2526,7 @@ function OpenCommandPaletteDialog(props: {
       );
       return;
     }
+    announceMoveToProject(addProjectDraftId, input.environmentId);
     using projectOpen = captureProjectOpen();
     onProjectOpen(projectOpen.claim);
     const projectId = newProjectId();
@@ -2675,6 +2670,7 @@ function OpenCommandPaletteDialog(props: {
       return;
     }
     const closeProjectView = captureProjectViewClose();
+    announceMoveToProject(addProjectDraftId, newProjectFlow.environmentId);
     using projectOpen = captureProjectOpen();
     newProjectSubmittingRef.current = true;
     setIsCreatingNewProject(true);
@@ -2885,6 +2881,7 @@ function OpenCommandPaletteDialog(props: {
 
     const paletteAtStart = useCommandPaletteStore.getState();
     const flowGeneration = cloneLookupGeneration.current;
+    announceMoveToProject(addProjectDraftId, addProjectCloneFlow.environmentId);
     using projectOpen = captureProjectOpen();
     setIsRemoteProjectCloning(true);
     const startResult = await startProjectClone({

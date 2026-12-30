@@ -295,7 +295,6 @@ interface ComposerSendInput {
   readonly loadBalancing: DraftEnvironmentRouting["loadBalancing"];
   readonly refreshBeforeSend: DraftEnvironmentRouting["refreshBeforeSend"];
   readonly readPendingEnvironmentChange: DraftEnvironmentRouting["readPendingEnvironmentChange"];
-  readonly readableThreadEnvironmentIds: DraftEnvironmentRouting["readableThreadEnvironmentIds"];
   readonly pendingApprovals: PendingThreadRequests["pendingApprovals"];
   readonly respondingRequestIds: PendingThreadRequests["respondingRequestIds"];
   readonly activePendingUserInput: PendingThreadRequests["activePendingUserInput"];
@@ -397,7 +396,6 @@ export function useComposerSend(input: ComposerSendInput) {
     loadBalancing,
     refreshBeforeSend,
     readPendingEnvironmentChange,
-    readableThreadEnvironmentIds,
     pendingApprovals,
     respondingRequestIds,
     activePendingUserInput,
@@ -613,7 +611,7 @@ export function useComposerSend(input: ComposerSendInput) {
             candidateEnvironmentIds: logicalProjectEnvironments.map(
               (candidate) => candidate.environmentId,
             ),
-            readableEnvironmentIds: readableThreadEnvironmentIds,
+            readableEnvironmentIds: loadBalancing.readableThreadEnvironmentIds,
           },
           m,
         ),
@@ -1200,6 +1198,8 @@ export function useComposerSend(input: ComposerSendInput) {
         environmentId,
         projectId: activeProject.id,
         projectTitle: activeProject.title,
+        draftId,
+        draftThread,
       }).finally(() => {
         sendInFlightRef.current = false;
         if (showsWait && isCurrentRouteThread()) resetLocalDispatch();

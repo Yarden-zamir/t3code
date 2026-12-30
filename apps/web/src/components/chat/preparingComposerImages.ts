@@ -12,7 +12,7 @@ import {
   type ComposerThreadTarget,
   useComposerDraftStore,
 } from "../../composerDraftStore";
-import { draftMoved } from "../../lib/draftWorkspaceDefaults";
+import { takeDestination, watchDeparture, watchDestination } from "../../lib/forkSendDestination";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { composerDraftContentChanged } from "./composerSend.logic";
 import { joinUnsavedContent } from "~/unsavedContent";
@@ -265,12 +265,14 @@ export function holdComposerSend(
   if (heldSends.has(targetKey)) return Promise.resolve({ status: "cancelled" });
   return new Promise((resolve) => {
     let draft = useComposerDraftStore.getState().getComposerDraft(draftTarget);
-    const sentFrom = useComposerDraftStore.getState().getDraftThread(draftTarget);
+    const draftId = typeof draftTarget === "string" ? draftTarget : null;
+    const sentFrom = takeDestination(draftId);
     const settle = (result: HeldComposerSendResult) => {
       if (heldSends.get(targetKey) !== settle) return;
       heldSends.delete(targetKey);
       stopWatchingImages();
       stopWatchingDraft();
+      stopWatchingDestination();
       useHeldSendStore.setState((state) => {
         const targetKeys = { ...state.targetKeys };
         delete targetKeys[targetKey];
@@ -286,10 +288,6 @@ export function holdComposerSend(
     });
     const stopWatchingDraft = useComposerDraftStore.subscribe((state) => {
       const next = state.getComposerDraft(draftTarget);
-      // Fork: the send still goes to the project and machine it was made for.
-      if (sentFrom && draftMoved(sentFrom, state.getDraftThread(draftTarget))) {
-        settle({ status: "cancelled" });
-      }
       if (
         !preparedImagesJoiningDraft &&
         (composerDraftContentChanged(draft, next) || composerSendSettingsChanged(draft, next))
@@ -298,6 +296,15 @@ export function holdComposerSend(
       }
       draft = next;
     });
+    const leave = () => {
+      settle({ status: "cancelled" });
+      // Not a static import: this module loads before the toasts can.
+      void import("./forkMessageStayed").then((notice) => notice.reportMessageStayed());
+    };
+    const stopWatchingDestination =
+      draftId && sentFrom
+        ? watchDestination(draftId, sentFrom, leave)
+        : watchDeparture(targetKey, leave);
     useHeldSendStore.setState((state) => ({
       targetKeys: { ...state.targetKeys, [targetKey]: true },
     }));

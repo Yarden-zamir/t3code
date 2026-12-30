@@ -115,6 +115,7 @@ export async function handleDesktopAppActivationRequest(
       ok: true,
       projectId,
       threadId: opened.threadId,
+      openedPath: checkout?.worktreePath ?? project?.workspaceRoot ?? request.workspaceRoot,
     };
   } catch (error) {
     return failure(

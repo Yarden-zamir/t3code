@@ -18,6 +18,7 @@ import {
 } from "../../composerDraftStore";
 import type { ComposerHandleRef } from "../../composerHandleContext";
 import { releaseDraftAttachments } from "../../lib/attachmentUploadQueue";
+import { takeDestination, whileDestinationStays } from "../../lib/forkSendDestination";
 import type { buildMessageContext } from "../../lib/composerContextRecords";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { threadEnvironment } from "../../state/threads";
@@ -41,6 +42,7 @@ import {
   restoreComposerDraft,
   startFanoutThread,
 } from "./chatViewSend";
+import { presentFanoutSelections } from "./forkFanoutSelections";
 import type { useLocalDispatchState } from "./useLocalDispatchState";
 
 interface MultipleModelSendInput {
@@ -129,8 +131,12 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
     // Anything thrown here (an attachment the server can no longer take)
     // fails every selection; the draft restore below still runs.
     const sendResult = await settlePromise(async () => {
-      const attachments = await attachmentsPromise;
-      if (draftChangedDuringPreparation())
+      const attachments = await whileDestinationStays(
+        draftId,
+        takeDestination(draftId),
+        () => attachmentsPromise,
+      );
+      if (attachments === "left" || draftChangedDuringPreparation())
         throw new Error(
           m(msg("Draft changed while preparing this message. Review it and send again.")),
         );
@@ -258,7 +264,7 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
       setThreadError(threadId, thrownErrorMessage(error, m) ?? m(msg("Failed to send messages.")));
     }
     const restoreFailedDraft = () => {
-      appAtomRegistry.set(fanoutSelectionsAtom, failedSelections);
+      appAtomRegistry.set(presentFanoutSelections(draftId, routeThreadKey), failedSelections);
       if (clearedDraft) {
         restoreComposerDraft(composerDraftTarget, sendSnapshot);
         if (composerRef.current && currentRouteThreadKeyRef.current === routeThreadKey) {

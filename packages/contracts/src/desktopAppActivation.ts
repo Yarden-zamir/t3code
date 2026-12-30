@@ -1,40 +1,34 @@
 import * as Schema from "effect/Schema";
 
 import { ProjectId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  type DesktopAppActivationCancel,
+  forkActivationRequestFields,
+  forkActivationSuccessFields,
+} from "./forkDesktopAppActivation.ts";
 
 export const DESKTOP_APP_ACTIVATION_PROTOCOL_VERSION = 1 as const;
 
 export const DesktopAppActivationPlatform = Schema.Literals(["darwin", "linux", "win32"]);
 export type DesktopAppActivationPlatform = typeof DesktopAppActivationPlatform.Type;
 
-// A checkout of the project to start the new thread in, for example a sibling
-// worktree that an outside picker chose. Without it the thread uses the project's defaults.
-export const DesktopAppActivationCheckout = Schema.Struct({
-  worktreePath: TrimmedNonEmptyString,
-  branch: Schema.NullOr(TrimmedNonEmptyString),
-});
-export type DesktopAppActivationCheckout = typeof DesktopAppActivationCheckout.Type;
-
-// Fork: the Git repository of the opened path, so that the app can use a project that it already
-// has at any checkout of it. `workspaceRoot` and `checkout` are what to open without one.
-export const DesktopAppActivationRepository = Schema.Struct({
-  // The path itself, and the root of its checkout. A link can give that one two names.
-  openedPaths: Schema.Array(TrimmedNonEmptyString),
-  // Absent for a folder beside the checkouts.
-  openedCheckout: Schema.optionalKey(DesktopAppActivationCheckout),
-  checkouts: Schema.Array(TrimmedNonEmptyString),
-});
+export type {
+  DesktopAppActivationCancel,
+  DesktopAppActivationCheckout,
+} from "./forkDesktopAppActivation.ts";
 
 export const DesktopAppActivationRequest = Schema.Struct({
   version: Schema.Literal(DESKTOP_APP_ACTIVATION_PROTOCOL_VERSION),
   requestId: TrimmedNonEmptyString,
   type: Schema.Literal("open-workspace"),
   workspaceRoot: TrimmedNonEmptyString,
-  checkout: Schema.optionalKey(DesktopAppActivationCheckout),
-  repository: Schema.optionalKey(DesktopAppActivationRepository),
+  ...forkActivationRequestFields,
   platform: DesktopAppActivationPlatform,
 });
 export type DesktopAppActivationRequest = typeof DesktopAppActivationRequest.Type;
+
+/** What the desktop app sends to its window. A window ignores a `type` that it does not know. */
+export type DesktopAppActivationMessage = DesktopAppActivationRequest | DesktopAppActivationCancel;
 
 export const DesktopAppActivationErrorCode = Schema.Literals([
   "invalid-request",
@@ -54,6 +48,7 @@ export const DesktopAppActivationSuccess = Schema.Struct({
   ok: Schema.Literal(true),
   projectId: ProjectId,
   threadId: ThreadId,
+  ...forkActivationSuccessFields,
 });
 export type DesktopAppActivationSuccess = typeof DesktopAppActivationSuccess.Type;
 

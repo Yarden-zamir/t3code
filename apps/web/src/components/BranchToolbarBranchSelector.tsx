@@ -1,3 +1,4 @@
+import { announceDeparture, watchDeparture } from "../lib/forkSendDestination";
 import { ThreadDetailsControl } from "./chat/ThreadDetailsControl";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import { ComposerContextLabel } from "./ComposerContextLabel";
@@ -514,6 +515,7 @@ export function BranchToolbarBranchSelector({
     const target = draftId ?? threadRef;
     const targetId = draftId ?? store.getDraftIdByRef(threadRef);
     if (!targetId) return () => latestSelectionRef.current === token;
+    announceDeparture(targetId);
     latestDraftPicks.get(targetId)?.stop();
     // Watches the draft for the pick's own lifetime, not the selector's: closing Thread Details
     // must not drop a checkout that lands later, but any workspace change in between must.
@@ -533,6 +535,12 @@ export function BranchToolbarBranchSelector({
       previous = current;
     });
     latestDraftPicks.set(targetId, { token, stop });
+    // Fork: a later choice ends this pick too, for example a checkout that the user submits.
+    const stopWatching = watchDeparture(targetId, () => {
+      stopWatching();
+      stop();
+      if (latestDraftPicks.get(targetId)?.token === token) latestDraftPicks.delete(targetId);
+    });
     return () => latestDraftPicks.get(targetId)?.token === token;
   };
 
@@ -847,7 +855,6 @@ export function BranchToolbarBranchSelector({
 
   function selectPickerItem(itemValue: string) {
     if (itemValue === checkoutPullRequestItemValue && prReference && onCheckoutPullRequestRequest) {
-      beginBranchPick();
       handleOpenChange(false);
       onCheckoutPullRequestRequest(prReference);
     } else if (itemValue === createBranchItemValue) {
