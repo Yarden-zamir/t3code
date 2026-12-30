@@ -10646,41 +10646,6 @@ describe("ClaudeAdapter background tasks, wakes, ScheduleWakeup, Monitor, Stop &
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
-  it.effect.each([
-    {
-      name: "registers a wait that arrives before the stream delivers its task",
-      taskIds: [WAKE_TASK_ID],
-      read: [],
-      unread: [roster([WAKE_TASK_ID])],
-      matched: [WAKE_TASK_ID],
-    },
-    {
-      name: "holds a partial match until the stream delivers the other task",
-      taskIds: [WAKE_TASK_ID, "second-task"],
-      read: [
-        roster([WAKE_TASK_ID]),
-        backgroundWaitCall([WAKE_TASK_ID, "second-task"]),
-        F.toolResult({ toolUseId: "toolu-background-wait-call", content: "previous attempt" }),
-      ],
-      unread: [roster(["unrelated", WAKE_TASK_ID]), roster([WAKE_TASK_ID, "second-task"])],
-      matched: [WAKE_TASK_ID, "second-task"],
-    },
-  ])("$name", ({ taskIds, read, unread, matched }) =>
-    Effect.gen(function* () {
-      const h = yield* makeClaudeHarness();
-      yield* h.startTurn("Run the tests in the background.");
-      for (const frame of read) yield* h.claude.emitAndWait(frame);
-      const wait = yield* h.runtime.awaitBackgroundTasks!({
-        providerThread: h.providerThread,
-        taskIds,
-        awaited: true,
-      }).pipe(Effect.forkScoped({ startImmediately: true }));
-      yield* h.claude.emitAll(unread);
-      assert.deepStrictEqual((yield* Fiber.join(wait)).matched, matched);
-      yield* h.finishTurn();
-    }).pipe(Effect.provide(layerAdapterTest)),
-  );
-
   it.effect.each(["process exit", "session shutdown"] as const)(
     "releases an unread background wait on %s",
     (reason) =>

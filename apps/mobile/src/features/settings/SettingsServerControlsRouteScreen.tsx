@@ -57,8 +57,8 @@ import {
 } from "./components/SourceControlWritingSections";
 import { InstructionsSheet } from "./InstructionsSheet";
 import { SettingsProjectOverridesSection } from "./components/SettingsProjectOverridesSection";
-import { ModelSettingRow } from "./ModelSetting";
 import { ForkMobileNewThreadsServerSection, ForkMobileThreadsSection } from "./forkMobileSettings";
+import { ModelSettingRow } from "./ModelSetting";
 import { SaveTextsOnLeave, useWorktreeTexts } from "./useWorktreeTexts";
 import {
   BRANCH_NAMING_CHOICES,
@@ -535,9 +535,14 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                       .join(" ") || undefined
                   }
                 >
-                <ForkMobileNewThreadsServerSection />
-                <AutoSettleSettingsRows write={write} pending={pendingWrites > 0} />
-                <ForkMobileThreadsSection />
+                  {choiceRow(
+                    "responseStreamingMode",
+                    "text.alignleft",
+                    gt({ context: "when an agent's answer appears" })`Streaming`,
+                    STREAMING_CHOICES,
+                  )}
+                  {projectSelected ? null : (
+                    <ScopedSwitchRow
                       icon="text.bubble"
                       label={gt`Suggest next prompt`}
                       description={gt`After each turn`}
@@ -555,7 +560,9 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     onChange={(value) => write({ enableAgentBrowserAccess: value })}
                   />
                 </SettingsSection>
+                <ForkMobileNewThreadsServerSection />
                 <AutoSettleSettingsRows write={write} pending={pendingWrites > 0} />
+                <ForkMobileThreadsSection />
                 <SettingsSection
                   separated
                   title={gt`Text generation`}

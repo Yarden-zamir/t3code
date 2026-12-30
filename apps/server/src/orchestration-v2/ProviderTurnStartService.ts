@@ -4392,19 +4392,23 @@ export const layer: Layer.Layer<
           Effect.catchCauseIf(
             (cause) => input.willRetry !== true && !Cause.hasInterruptsOnly(cause),
             (cause) =>
-              start(
-                {
-                  ...input,
-                  startFailure: {
-                    signal: "provider-turn-start-failure",
-                    title: "Provider turn failed to start",
-                    error: squashError(cause),
-                  },
-                },
-                () => {},
-                undefined,
-                undefined,
-              ).pipe(
+              makeNativeFork(providerSessions.holdForTurnStart).pipe(
+                Effect.flatMap((nativeFork) =>
+                  start(
+                    {
+                      ...input,
+                      startFailure: {
+                        signal: "provider-turn-start-failure",
+                        title: "Provider turn failed to start",
+                        error: squashError(cause),
+                      },
+                    },
+                    () => {},
+                    undefined,
+                    undefined,
+                    nativeFork,
+                  ),
+                ),
                 Effect.scoped,
                 Effect.ignoreCause({ log: true }),
                 Effect.andThen(Effect.failCause(cause)),

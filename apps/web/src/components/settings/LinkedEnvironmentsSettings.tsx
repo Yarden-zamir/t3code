@@ -4,7 +4,7 @@ import {
   linkBatchFailureLabel,
   linkWithMintedCode,
 } from "@t3tools/client-runtime/link-batch";
-import { linkFormTarget, peerLinkStatusText } from "@t3tools/client-runtime/link-form";
+import { linkFormTarget } from "@t3tools/client-runtime/link-form";
 import {
   ANOTHER_ADDRESS,
   type LinkPairingInput,

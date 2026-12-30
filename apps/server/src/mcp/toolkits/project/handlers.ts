@@ -322,11 +322,7 @@ const withSavedProjectSettings = Effect.gen(function* () {
           ? resolved.settings.defaultThreadEnvMode
           : null,
       scripts: resolveProjectScripts(settings, project),
-      // Fork: the project's own env mode (null when it inherits) and its auto-pull setting.
-      defaultThreadEnvMode:
-        resolved.sources.defaultThreadEnvMode === "project"
-          ? resolved.settings.defaultThreadEnvMode
-          : null,
+      // Fork: the project's auto-pull setting.
       autoPull: resolved.settings.defaultAutoPull,
       providerInstances: settings.projectSettingsOverrides[project.id]?.providerInstances ?? {},
     };

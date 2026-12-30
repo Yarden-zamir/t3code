@@ -20,7 +20,6 @@ import {
   filterAvailableSettingsSearchItems,
   getThreadAutoSettlementSearchAvailability,
 } from "./settingsSearch";
-import { useClientSettings } from "~/hooks/useSettings";
 import { hasToolOutputRetentionEnvironment } from "./forkHistoryRetention";
 
 /** Any environment whose server enables secret providers; gates the Secrets page, nav and search. */
