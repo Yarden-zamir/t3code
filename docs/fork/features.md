@@ -1186,9 +1186,21 @@ An HTTP MCP server's `oauth` takes `callbackPort` (1024 to 65535). T3 then sends
 
 ### Open workspace with a checkout
 
-The desktop open-workspace request accepts a checkout.
+`t3 app <path>` opens a path of a worktree in the project of its repository, and the new thread starts in that worktree. Upstream adds each worktree as a project of its own.
 
-- **Works on:** desktop.
+- **Works on:** the desktop app with the `t3` command of the same machine. A folder that you drop on the sidebar still opens as it is.
+- **The project:** a project at the path itself, or at its worktree, opens as it is. Otherwise the app looks for a project at any other checkout of the repository. Git says which checkouts belong together (`git worktree list`).
+- **Without a project,** the app adds one:
+  - In a clone, at its main checkout.
+  - In a folder with a `.bare` repository, at the checkout of the default branch of origin, then at the checkout of the HEAD branch of `.bare`. The folder with the name of the branch counts too when it is detached.
+  - Else at the opened worktree.
+- A file opens its folder. A folder beside the worktrees of a `.bare` repository opens the project of that repository. The main checkout of a clone, and a folder outside Git, open as before.
+- **App not running:** on macOS, the `t3` command that the app sets up starts the app and waits up to 30 seconds. It does not start it for another T3 home, because the app would use its own.
+- **Request:** version 1 of the desktop open-workspace request also takes `checkout` and `repository`. An app without them ignores them.
+- **Limits:**
+  - The command names at most 48 KiB of checkout paths, about 500 worktrees. A project at one that did not fit is not found.
+  - On Windows and Linux the app must run already. Revisit if somebody starts `t3 app` there from a launcher.
+  - The app answers within 15 seconds after it listens. A start that waits for the keychain password can take longer, and the command then reports a timeout. Run it again.
 
 ### Browser extension
 

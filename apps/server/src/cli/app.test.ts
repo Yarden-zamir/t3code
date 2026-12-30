@@ -214,10 +214,12 @@ describe("t3 app", () => {
         const baseDir = NodePath.join(root, "t3-home");
         const explicitPath = NodePath.join(root, "project");
         const platform = yield* HostProcess.Platform;
-        const workingDirectory = yield* HostProcess.WorkingDirectory;
+        const workingDirectory = root;
         const desktop = yield* fakeDesktop({ baseDir });
 
-        yield* runCli(["app"], { T3CODE_HOME: baseDir });
+        yield* runCli(["app"], { T3CODE_HOME: baseDir }).pipe(
+          Effect.provideService(HostProcess.WorkingDirectory, workingDirectory),
+        );
         yield* runCli(["app", explicitPath, "--base-dir", baseDir]);
 
         expect(desktop.received.map((request) => request.workspaceRoot)).toEqual([

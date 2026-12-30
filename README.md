@@ -146,7 +146,7 @@ The fork uses the same data folder as upstream, `~/.t3`, and gets its updates fr
 
 - **[`t3 tool`](docs/fork/features.md#t3-tool):** `t3 tool list`, `describe` and `call` run T3 MCP tools from the command line.
 - **[MCP OAuth redirect port](docs/fork/features.md#mcp-oauth-redirect-port):** an MCP server's OAuth sign-in can use a fixed `localhost` redirect port, for example for Slack.
-- **[Open workspace with a checkout](docs/fork/features.md#open-workspace-with-a-checkout):** the desktop open-workspace request accepts a checkout.
+- **[Open workspace with a checkout](docs/fork/features.md#open-workspace-with-a-checkout):** `t3 app <path>` opens a worktree in the project of its repository, and starts the desktop app on macOS when it does not run.
 - **[Browser extension](docs/fork/features.md#browser-extension):** a Chromium extension shows live T3 thread cards on GitHub and Jira, with watch toggles and Ask T3, and sends any page or selection to a thread.
 
 ## Fork fixes
