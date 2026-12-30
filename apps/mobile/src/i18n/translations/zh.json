@@ -7766,6 +7766,8 @@
   "e59856a251390a12": "正在加载技能…",
   "5e6ce4c67ac073f5": ["已将 ", ["name"], " 发送到“", ["title"], "”"],
   "4267d2e7f49b7303": ["无法发送 ", ["name"]],
+  "bc01227aa4f3ca8f": ["未共享：", ["setting"]],
+  "04713840f7f6f6db": "你的其他机器没有收到此更改。请再次更改以共享。",
   "a9231646633da9d7": "Browser extension read",
   "17c2f8595ae3f8ca": "Read related thread cards, live status, themes, and this extension’s settings. Cannot read messages, diffs, or files.",
   "c823ed46238000a2": "Browser extension watch",

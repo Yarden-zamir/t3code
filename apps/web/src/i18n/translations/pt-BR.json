@@ -13702,6 +13702,8 @@
   "59fd64ab3e2ffcb3": ["Esta thread não tem o skill ", ["name"]],
   "5e6ce4c67ac073f5": [["name"], " enviado para “", ["title"], "”"],
   "4267d2e7f49b7303": ["Não foi possível enviar ", ["name"]],
+  "bc01227aa4f3ca8f": ["Não compartilhado: ", ["setting"]],
+  "04713840f7f6f6db": "Suas outras máquinas não receberam isso. Altere novamente para compartilhar.",
   "ed5f6a35a5bd8543": "limite de uso cota trocar conta provedor instância grupo ordem",
   "c266dc0057320c24": "Adicionar grupo",
   "9ec4dd97e6a86181": "A máquina não respondeu. Tente novamente.",

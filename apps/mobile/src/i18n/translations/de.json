@@ -8867,6 +8867,8 @@
   "e59856a251390a12": "Skills werden geladen…",
   "5e6ce4c67ac073f5": [["name"], " an „", ["title"], "“ gesendet"],
   "4267d2e7f49b7303": [["name"], " konnte nicht gesendet werden"],
+  "bc01227aa4f3ca8f": ["Nicht geteilt: ", ["setting"]],
+  "04713840f7f6f6db": "Deine anderen Rechner haben es nicht erhalten. Ändere es noch einmal, um es zu teilen.",
   "a9231646633da9d7": "Browser extension read",
   "17c2f8595ae3f8ca": "Read related thread cards, live status, themes, and this extension’s settings. Cannot read messages, diffs, or files.",
   "c823ed46238000a2": "Browser extension watch",

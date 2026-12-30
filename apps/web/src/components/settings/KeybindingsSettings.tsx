@@ -54,7 +54,6 @@ import { isElectron } from "../../env";
 import { useOpenInPreferredEditor } from "../../editorPreferences";
 import { formatShortcutKeyParts, formatShortcutLabel } from "../../keybindings";
 import { cn } from "../../lib/utils";
-import { serverEnvironment } from "../../state/server";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { useClientSettings } from "../../hooks/useSettings";
 import { Badge } from "../ui/badge";
@@ -113,12 +112,11 @@ import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsL
 import { keybindingSearchAnchorId, useSearchableSetting } from "./settingsSearch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { objectMenuEntriesProps } from "../../objectMenu";
 import { ObjectMenuEntryItems } from "../ObjectMenuEntryItems";
 import { ForkSettingsSlot } from "./ForkSettingsSlot";
-import { reportPartialKeybindingWrite } from "./forkKeybindingWriteResults";
-import { useShareKeybindingsToMachineMap } from "../../machineMap/shareSettings";
+import { reportPartialWrite } from "./forkKeybindingWriteResults";
+import { useKeybindingSave } from "../../machineMap/shareSettings";
 
 function KeybindingPill({ shortcut }: { shortcut: KeybindingShortcut }) {
   const parts = formatShortcutKeyParts(shortcut);
@@ -1639,7 +1637,6 @@ export function KeybindingsSettingsPanel() {
     connectedEnvironments,
     configPending,
   } = useSettingsScope();
-  const shareKeybindings = useShareKeybindingsToMachineMap();
   const canOpenKeybindingsFile = useEnvironmentScope(
     primaryEnvironment?.environmentId ?? null,
     AuthOrchestrationOperateScope,
@@ -1652,12 +1649,8 @@ export function KeybindingsSettingsPanel() {
     connectedEnvironments.every((target) => writableIds.has(target.environmentId));
   const keybindingsConfigPath = primaryEnvironment?.serverConfig?.keybindingsConfigPath ?? null;
   const availableEditors = primaryEnvironment?.serverConfig?.availableEditors ?? [];
-  const upsertKeybinding = useAtomCommand(serverEnvironment.upsertKeybinding, {
-    reportFailure: false,
-  });
-  const removeKeybindingMutation = useAtomCommand(serverEnvironment.removeKeybinding, {
-    reportFailure: false,
-  });
+  const upsertKeybinding = useKeybindingSave("upsertKeybinding");
+  const removeKeybindingMutation = useKeybindingSave("removeKeybinding");
   const openInPreferredEditor = useOpenInPreferredEditor(
     primaryEnvironment?.environmentId ?? null,
     availableEditors,
@@ -1754,17 +1747,9 @@ export function KeybindingsSettingsPanel() {
       const failed = results.find((result) => result._tag === "Failure");
       if (
         !failed ||
-        reportPartialKeybindingWrite(
-          "save",
-          primaryEnvironment.environmentId,
-          connectedEnvironments,
-          results,
-          gt,
-          m,
-        )
+        reportPartialWrite("save", primaryEnvironment, connectedEnvironments, results, gt, m)
       ) {
         if (closesNewRow) closeAdd();
-        shareKeybindings();
         return;
       }
       if (!isAtomCommandInterrupted(failed)) {
@@ -1802,18 +1787,10 @@ export function KeybindingsSettingsPanel() {
       setSavingCommand(null);
       const result = results.find((entry) => entry._tag === "Failure") ?? results[0];
       if (
-        result?._tag === "Success" ||
-        reportPartialKeybindingWrite(
-          "remove",
-          primaryEnvironment.environmentId,
-          connectedEnvironments,
-          results,
-          gt,
-          m,
-        )
+        result?._tag === "Failure" &&
+        !reportPartialWrite("remove", primaryEnvironment, connectedEnvironments, results, gt, m) &&
+        !isAtomCommandInterrupted(result)
       ) {
-        shareKeybindings();
-      } else if (result?._tag === "Failure" && !isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
         toastManager.add({
           title: gt`Unable to remove keybinding`,

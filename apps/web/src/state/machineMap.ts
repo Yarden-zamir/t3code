@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { createReadableThreadEnvironmentAtoms } from "@t3tools/client-runtime/state/readableThreadEnvironments";
 import {
-  createEnvironmentRpcCommand,
   createEnvironmentRpcQueryAtomFamily,
   createEnvironmentRpcSubscriptionAtomFamily,
 } from "@t3tools/client-runtime/state/runtime";
@@ -13,18 +12,11 @@ import { connectionAtomRuntime } from "../connection/runtime";
 import { useEnvironmentQuery } from "./query";
 
 /** Fork: this server's kitshn client state, pushed whole again on each change. */
-const machineMapState = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
+export const machineMapState = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
   label: "environment-data:machine-map:state",
   tag: WS_METHODS.machineMapSubscribe,
   // The last reader that unmounts ends the stream at once. The server sends the whole state again.
   idleTtlMs: 0,
-});
-
-/** MM-411 on kitshn: a change saved for all environments goes into the shared `t3.settings`. */
-export const shareMachineMapSettings = createEnvironmentRpcCommand(connectionAtomRuntime, {
-  label: "environment-data:machine-map:share-settings",
-  tag: WS_METHODS.machineMapShareSettings,
-  concurrency: { mode: "serial", key: ({ environmentId }) => environmentId },
 });
 
 export function useMachineMapState(environmentId: EnvironmentId | null): {

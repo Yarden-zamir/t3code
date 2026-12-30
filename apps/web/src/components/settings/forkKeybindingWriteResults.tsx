@@ -55,15 +55,15 @@ export function partialKeybindingWriteOutcome(
  * Keybinding writes go to every connected environment. When some saved it, the write still
  * counts: warn about the others and return true. Returns false when the shown one did not save it.
  */
-export function reportPartialKeybindingWrite(
+export function reportPartialWrite(
   kind: "save" | "remove",
-  shownEnvironmentId: string,
+  shown: { readonly environmentId: string },
   targets: ReadonlyArray<KeybindingWriteTarget>,
   results: ReadonlyArray<AtomCommandResult<unknown, unknown>>,
   gt: ReturnType<typeof useGT>,
   resolve: ReturnType<typeof useMessages>,
 ): boolean {
-  const outcome = partialKeybindingWriteOutcome(shownEnvironmentId, targets, results, resolve);
+  const outcome = partialKeybindingWriteOutcome(shown.environmentId, targets, results, resolve);
   if (outcome === null) return false;
   if (outcome.failures.length === 0) return true;
   const servers = outcome.savedOn.join(", ");

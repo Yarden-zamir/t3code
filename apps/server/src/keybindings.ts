@@ -232,6 +232,8 @@ const isSameResolvedKeybindingRule = Schema.toEquivalence(ResolvedKeybindingRule
 export interface KeybindingsConfigState {
   readonly keybindings: ResolvedKeybindingsConfig;
   readonly issues: readonly ServerConfigIssue[];
+  /** Fork: what a save wrote to the file. */
+  readonly entries?: ReadonlyArray<unknown>;
 }
 
 const isSameKeybindingsConfigState = Schema.toEquivalence(
@@ -467,21 +469,7 @@ const make = Effect.gen(function* () {
     if (entries._tag === "Failure") return;
     const renamed = renameLegacySidebarTabCommands(entries.value);
     if (renamed === null) return;
-    yield* encodeRawKeybindingsEntriesPrettyJson(renamed).pipe(
-      Effect.flatMap((encoded) =>
-        writeFileStringAtomically({ filePath: keybindingsConfigPath, contents: `${encoded}\n` }),
-      ),
-      Effect.provideService(FileSystem.FileSystem, fs),
-      Effect.provideService(Path.Path, path),
-      Effect.mapError(
-        (cause) =>
-          new KeybindingsConfigError({
-            configPath: keybindingsConfigPath,
-            detail: "failed to rename sidebar tab keybindings",
-            cause,
-          }),
-      ),
-    );
+    yield* writeConfigAtomically(renamed);
   });
 
   const writeConfigAtomically = (entries: ReadonlyArray<unknown>) => {
@@ -901,7 +889,7 @@ const make = Effect.gen(function* () {
             });
           }
           yield* writeConfigAtomically(nextConfig);
-          return yield* reloadAndEmit;
+          return { ...(yield* reloadAndEmit), entries: nextConfig };
         }),
       ),
     removeKeybindingRule: (input) =>
@@ -913,7 +901,7 @@ const make = Effect.gen(function* () {
             ({ rule }) => !rule || !isSameKeybindingRule(rule, target),
           );
           yield* writeConfigAtomically(nextConfig.map(({ value }) => value));
-          return yield* reloadAndEmit;
+          return { ...(yield* reloadAndEmit), entries: nextConfig.map(({ value }) => value) };
         }),
       ),
   } satisfies Keybindings["Service"];

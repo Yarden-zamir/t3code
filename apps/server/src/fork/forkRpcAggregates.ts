@@ -7,6 +7,7 @@ export const FORK_RPC_AGGREGATES = {
   [FORK_WS_METHODS.forkChangelogUpstreamPending]: "forkChangelog",
   [FORK_WS_METHODS.machineMapSubscribe]: "machineMap",
   [FORK_WS_METHODS.machineMapShareSettings]: "machineMap",
+  [FORK_WS_METHODS.machineMapSaveForAll]: "machineMap",
   [FORK_WS_METHODS.machineMapReadableEnvironments]: "machineMap",
   [FORK_WS_METHODS.webPushPublicKey]: "webPush",
   [FORK_WS_METHODS.webPushSubscribe]: "webPush",

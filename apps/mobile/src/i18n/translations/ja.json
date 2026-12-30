@@ -8723,6 +8723,8 @@
   "e59856a251390a12": "スキルを読み込んでいます…",
   "5e6ce4c67ac073f5": ["「", ["title"], "」に ", ["name"], " を送信しました"],
   "4267d2e7f49b7303": [["name"], " を送信できませんでした"],
+  "bc01227aa4f3ca8f": ["未共有: ", ["setting"]],
+  "04713840f7f6f6db": "ほかのマシンには届いていません。共有するには、もう一度変更してください。",
   "a9231646633da9d7": "Browser extension read",
   "17c2f8595ae3f8ca": "Read related thread cards, live status, themes, and this extension’s settings. Cannot read messages, diffs, or files.",
   "c823ed46238000a2": "Browser extension watch",

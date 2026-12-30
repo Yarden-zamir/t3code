@@ -13748,6 +13748,8 @@
   "59fd64ab3e2ffcb3": ["Este hilo no tiene el skill ", ["name"]],
   "5e6ce4c67ac073f5": [["name"], " enviado a «", ["title"], "»"],
   "4267d2e7f49b7303": ["No se pudo enviar ", ["name"]],
+  "bc01227aa4f3ca8f": ["No compartido: ", ["setting"]],
+  "04713840f7f6f6db": "Tus otras máquinas no lo recibieron. Cámbialo de nuevo para compartirlo.",
   "ed5f6a35a5bd8543": "límite de uso cuota cambiar cuenta proveedor instancia grupo orden",
   "c266dc0057320c24": "Añadir grupo",
   "9ec4dd97e6a86181": "El equipo no respondió. Inténtalo de nuevo.",

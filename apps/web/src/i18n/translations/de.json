@@ -13996,6 +13996,8 @@
   "59fd64ab3e2ffcb3": ["Dieser Thread hat keinen Skill ", ["name"]],
   "5e6ce4c67ac073f5": [["name"], " an „", ["title"], "“ gesendet"],
   "4267d2e7f49b7303": [["name"], " konnte nicht gesendet werden"],
+  "bc01227aa4f3ca8f": ["Nicht geteilt: ", ["setting"]],
+  "04713840f7f6f6db": "Deine anderen Rechner haben es nicht erhalten. Ändere es noch einmal, um es zu teilen.",
   "ed5f6a35a5bd8543": "nutzungslimit kontingent wechseln konto anbieter instanz gruppe reihenfolge",
   "c266dc0057320c24": "Gruppe hinzufügen",
   "9ec4dd97e6a86181": "Der Rechner hat nicht geantwortet. Versuch es noch einmal.",

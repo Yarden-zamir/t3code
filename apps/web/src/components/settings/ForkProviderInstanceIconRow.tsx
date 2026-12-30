@@ -11,8 +11,7 @@ import type { ProviderInstanceConfig } from "@t3tools/contracts/providerInstance
 import { T, useGT } from "gt-react";
 import { lazy, Suspense, useState } from "react";
 
-import { useUpdateEnvironmentSettings } from "../../hooks/useSettings";
-import { useShareServerSettingsToMachineMap } from "../../machineMap/shareSettings";
+import { saveSettingsForAll } from "../../machineMap/saveForAll";
 import { useMachineMapState } from "../../state/machineMap";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { serverEnvironment } from "../../state/server";
@@ -44,8 +43,6 @@ export function ForkProviderInstanceIconRow(props: {
   const [forType, setForType] = useState(false);
   const configAtom = serverEnvironment.configValueAtom(props.environmentId);
   const config = useAtomValue(configAtom);
-  const updateSettings = useUpdateEnvironmentSettings(props.environmentId);
-  const shareSettings = useShareServerSettingsToMachineMap();
   // An older server drops the setting without an error.
   const typeKey = config?.environment.capabilities.providerTypeIcons
     ? providerTypeKey(props.instance)
@@ -64,10 +61,8 @@ export function ForkProviderInstanceIconRow(props: {
     if (typeKey === null) return;
     // The newest map that this client knows, so another machine's change of another kind stays.
     const latest = appAtomRegistry.get(configAtom)?.settings.providerTypeIcons ?? {};
-    updateSettings(
-      { providerTypeIcons: withProviderTypeIcon(latest, typeKey, next) },
-      { onSaved: () => shareSettings(props.environmentId, ["providerTypeIcons"]) },
-    );
+    const patch = { providerTypeIcons: withProviderTypeIcon(latest, typeKey, next) };
+    void saveSettingsForAll(props.environmentId, patch);
   };
   const save = (next: ProviderInstanceCustomIcon | null) => {
     (forType ? updateType : updateOwn)(next);

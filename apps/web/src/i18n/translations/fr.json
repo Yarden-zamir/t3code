@@ -13801,6 +13801,8 @@
   "59fd64ab3e2ffcb3": ["Cette conversation n’a pas de skill ", ["name"]],
   "5e6ce4c67ac073f5": [["name"], " envoyé à « ", ["title"], " »"],
   "4267d2e7f49b7303": ["Impossible d’envoyer ", ["name"]],
+  "bc01227aa4f3ca8f": ["Non partagé : ", ["setting"]],
+  "04713840f7f6f6db": "Vos autres machines ne l’ont pas reçu. Modifiez-le à nouveau pour le partager.",
   "ed5f6a35a5bd8543": "limite d’utilisation quota changer compte fournisseur instance groupe ordre",
   "c266dc0057320c24": "Ajouter un groupe",
   "9ec4dd97e6a86181": "La machine n’a pas répondu. Réessayez.",

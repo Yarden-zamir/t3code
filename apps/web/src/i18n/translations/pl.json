@@ -14602,6 +14602,8 @@
   "59fd64ab3e2ffcb3": ["Ten wątek nie ma umiejętności ", ["name"]],
   "5e6ce4c67ac073f5": ["Wysłano ", ["name"], " do „", ["title"], "”"],
   "4267d2e7f49b7303": ["Nie udało się wysłać ", ["name"]],
+  "bc01227aa4f3ca8f": ["Nie udostępniono: ", ["setting"]],
+  "04713840f7f6f6db": "Inne maszyny tego nie otrzymały. Zmień to ponownie, aby udostępnić.",
   "ed5f6a35a5bd8543": "limit użycia przełącz konto dostawca instancja grupa kolejność",
   "c266dc0057320c24": "Dodaj grupę",
   "9ec4dd97e6a86181": "Komputer nie odpowiedział. Spróbuj ponownie.",

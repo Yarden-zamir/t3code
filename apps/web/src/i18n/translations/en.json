@@ -13208,6 +13208,8 @@
   "59fd64ab3e2ffcb3": ["This thread has no skill ", ["name"]],
   "5e6ce4c67ac073f5": ["Sent ", ["name"], " to “", ["title"], "”"],
   "4267d2e7f49b7303": ["Could not send ", ["name"]],
+  "bc01227aa4f3ca8f": ["Not shared: ", ["setting"]],
+  "04713840f7f6f6db": "Your other machines did not get it. Change it again to share it.",
   "ed5f6a35a5bd8543": "usage limit quota switch account provider instance group order rollover",
   "c266dc0057320c24": "Add group",
   "9ec4dd97e6a86181": "The machine did not answer. Try again.",

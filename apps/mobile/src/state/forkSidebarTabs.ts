@@ -8,13 +8,10 @@ import {
   pruneSidebarTabAssignments,
 } from "@t3tools/client-runtime/state/sidebarTabs";
 import {
-  createEnvironmentRpcCommand,
   isAtomCommandInterrupted,
-  runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
-import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { SidebarTabs } from "@t3tools/contracts/sidebarTabs";
 import type { NavigationProp } from "@react-navigation/native";
@@ -22,10 +19,10 @@ import * as Equal from "effect/Equal";
 import * as Atom from "effect/reactivity/Atom";
 
 import * as Dialog from "../components/ui/Dialog";
-import { connectionAtomRuntime } from "../connection/runtime";
 import { uuidv4 } from "../lib/uuid";
 import { appAtomRegistry } from "./atom-registry";
-import { environmentServerConfigsAtom, serverEnvironment } from "./server";
+import { forAll } from "./forkSaveForAll";
+import { environmentServerConfigsAtom } from "./server";
 import { readEnvironmentScope } from "./session";
 
 let previousTabs: SidebarTabs | null = null;
@@ -52,12 +49,6 @@ export const editedSidebarTabIdAtom = Atom.make<string | null>(null).pipe(
   Atom.keepAlive,
   Atom.withLabel("mobile:fork-sidebar-tab-edited"),
 );
-
-const shareMachineMapSettings = createEnvironmentRpcCommand(connectionAtomRuntime, {
-  label: "environment-data:machine-map:share-settings",
-  tag: WS_METHODS.machineMapShareSettings,
-  concurrency: { mode: "serial", key: ({ environmentId }) => environmentId },
-});
 
 // Each write replaces the tabs whole. Two quick edits chain through this value, so the second
 // does not undo the first before the server echoes it.
@@ -87,26 +78,22 @@ export function editSidebarTabs(change: (current: SidebarTabs) => SidebarTabs): 
   const next = pruneSidebarTabAssignments(change(current));
   if (Equal.equals(next, current)) return;
   pendingTabs = next;
+  const publisher = forAll.publisherOf(targets);
+  const patch = { sidebarTabs: next };
   void Promise.all(
     targets.map((environmentId) =>
-      runAtomCommand(
-        appAtomRegistry,
-        serverEnvironment.updateSettings,
-        { environmentId, input: { patch: { sidebarTabs: next } } },
-        { label: "sidebar tabs update", reportFailure: false },
-      ).then((result) => ({ environmentId, result })),
+      forAll
+        .saveSettings(publisher, { environmentId, input: { patch } }, { reportFailure: false })
+        .then((result) => ({ environmentId, result })),
     ),
   ).then((writes) => {
     if (pendingTabs === next) pendingTabs = null;
-    const shared = writes.find((write) => write.result._tag === "Success");
-    if (shared !== undefined) {
-      void runAtomCommand(
-        appAtomRegistry,
-        shareMachineMapSettings,
-        { environmentId: shared.environmentId, input: { server: ["sidebarTabs"], client: {} } },
-        { reportFailure: false },
-      );
-    }
+    const saved = writes.filter(({ result }) => result._tag === "Success");
+    forAll.settle(
+      publisher,
+      saved.map(({ environmentId }) => environmentId),
+      patch,
+    );
     const failed = writes.find(
       (write) => write.result._tag === "Failure" && !isAtomCommandInterrupted(write.result),
     );

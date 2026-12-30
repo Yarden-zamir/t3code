@@ -4,7 +4,11 @@ import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts/chatAttachment";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
-import { DEFAULT_SERVER_SETTINGS, type ServerSettingsPatch } from "@t3tools/contracts/settings";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  ServerSettingsError,
+  type ServerSettingsPatch,
+} from "@t3tools/contracts/settings";
 import {
   compileResolvedKeybindingsConfig,
   mergeWithDefaultKeybindings,
@@ -115,6 +119,16 @@ it("a pinned skill sends one message with the composer text, inserts, and unpins
   await vi.waitFor(() =>
     expect(saved.patches).toEqual([{ pinnedSkills: ["agent-only", "not-here", "tools:review"] }]),
   );
+  {
+    using _failing = answerRpc(WS_METHODS.serverUpdateSettings, () =>
+      Effect.fail(new ServerSettingsError({ settingsPath: "", operation: "write-file" })),
+    );
+    await userEvent.click(page.getByRole("button", { name: "Send skill tools:review" }), {
+      button: "right",
+    });
+    await page.getByRole("menuitem", { name: "Unpin" }).click();
+    await expect.element(page.getByText("Setting not saved")).toBeVisible();
+  }
 
   // A key for a skill that the thread lacks says so, and keeps the text.
   await userEvent.click(editor);

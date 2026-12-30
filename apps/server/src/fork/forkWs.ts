@@ -9,6 +9,12 @@ import { FORK_WS_METHODS, ForkWsRpcGroup } from "@t3tools/contracts/forkRpc";
 import { OrchestrationV2ThreadLaunchError } from "@t3tools/contracts/orchestrationV2";
 import type { AccountError } from "@t3tools/contracts/forkInstanceRollover";
 import { StorageRetentionError } from "@t3tools/contracts/forkStorageCleanup";
+import type { KeybindingsConfigError } from "@t3tools/contracts/keybindings";
+import { KEYBINDINGS_SETTING_KEY, type SettingValues } from "@t3tools/contracts/machineMap";
+import type {
+  ServerSettings as ServerSettingsValue,
+  ServerSettingsError,
+} from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
@@ -18,7 +24,9 @@ import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 import type * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as Keybindings from "../keybindings.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { syncedKeybindingRules } from "./machineMap/keybindingSync.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
 import * as ForkChangelog from "./ForkChangelog.ts";
 import { sessionAllowed } from "./kitshn/kitshnGrantRules.ts";
@@ -113,6 +121,8 @@ export const layerForkWsRpc = (currentSession: EnvironmentAuth.AuthenticatedSess
       // The server provides it; a bare RPC layer, as in tests, reads only this environment.
       const machinePeers = yield* Effect.serviceOption(MachinePeers.MachinePeers);
       const environment = yield* ServerEnvironment.ServerEnvironment;
+      const serverSettings = yield* ServerSettings.ServerSettingsService;
+      const keybindings = yield* Keybindings.Keybindings;
       const webPush = yield* WebPush.WebPush;
       const nativePush = yield* NativePush.NativePush;
       const portDiscovery = yield* PortScanner.PortDiscovery;
@@ -161,7 +171,33 @@ export const layerForkWsRpc = (currentSession: EnvironmentAuth.AuthenticatedSess
           forkChangelog.releaseChanges(input),
         [FORK_WS_METHODS.forkChangelogUpstreamPending]: (_input) => forkChangelog.upstreamPending,
         [FORK_WS_METHODS.machineMapSubscribe]: (_input) => settingsSync.clientState,
-        [FORK_WS_METHODS.machineMapShareSettings]: (input) => settingsSync.share(input),
+        // Older apps name settings without the values of their save.
+        [FORK_WS_METHODS.machineMapShareSettings]: () => Effect.succeed({ shared: false }),
+        [FORK_WS_METHODS.machineMapSaveForAll]: Effect.fn("ForkWs.saveForAll")(function* (input) {
+          const { patch, upsertKeybinding, removeKeybinding } = input;
+          const entriesOf = ({ entries = [] }: Keybindings.KeybindingsConfigState) => ({
+            [KEYBINDINGS_SETTING_KEY]: syncedKeybindingRules(entries),
+          });
+          let saved: ServerSettingsValue | undefined;
+          const save: Effect.Effect<SettingValues, ServerSettingsError | KeybindingsConfigError> =
+            patch
+              ? serverSettings.updateSettings(patch).pipe(
+                  Effect.tap((settings) => Effect.sync(() => (saved = settings))),
+                  Effect.flatMap((settings) => settingsSync.savedValues(settings, patch)),
+                )
+              : upsertKeybinding
+                ? keybindings.upsertKeybindingRule(upsertKeybinding).pipe(Effect.map(entriesOf))
+                : removeKeybinding
+                  ? keybindings.removeKeybindingRule(removeKeybinding).pipe(Effect.map(entriesOf))
+                  : Effect.succeed({});
+          const result = yield* settingsSync.saveForAll(save, input.client);
+          if (saved === undefined) return result;
+          const client = { secretReferences: false };
+          return {
+            ...result,
+            settings: ServerSettings.redactServerSettingsForClient(saved, client),
+          };
+        }),
         [FORK_WS_METHODS.machineMapReadableEnvironments]: (_input) => readableEnvironments(),
         [FORK_WS_METHODS.webPushPublicKey]: (_input) =>
           webPush.publicKey.pipe(Effect.map((publicKey) => ({ publicKey }))),

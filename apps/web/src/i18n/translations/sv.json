@@ -13482,6 +13482,8 @@
   "59fd64ab3e2ffcb3": ["Tråden har inte färdigheten ", ["name"]],
   "5e6ce4c67ac073f5": ["Skickade ", ["name"], " till ”", ["title"], "”"],
   "4267d2e7f49b7303": ["Det gick inte att skicka ", ["name"]],
+  "bc01227aa4f3ca8f": ["Inte delat: ", ["setting"]],
+  "04713840f7f6f6db": "Dina andra datorer fick det inte. Ändra det igen för att dela det.",
   "ed5f6a35a5bd8543": "användningsgräns kvot byt konto leverantör instans grupp ordning",
   "c266dc0057320c24": "Lägg till grupp",
   "9ec4dd97e6a86181": "Datorn svarade inte. Försök igen.",

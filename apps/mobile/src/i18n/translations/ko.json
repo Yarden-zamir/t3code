@@ -7987,6 +7987,8 @@
   "e59856a251390a12": "스킬을 불러오는 중…",
   "5e6ce4c67ac073f5": ["“", ["title"], "”에 ", ["name"], " 보냄"],
   "4267d2e7f49b7303": [["name"], "을(를) 보낼 수 없습니다"],
+  "bc01227aa4f3ca8f": ["공유되지 않음: ", ["setting"]],
+  "04713840f7f6f6db": "다른 컴퓨터에는 전달되지 않았습니다. 공유하려면 다시 변경하세요.",
   "a9231646633da9d7": "Browser extension read",
   "17c2f8595ae3f8ca": "Read related thread cards, live status, themes, and this extension’s settings. Cannot read messages, diffs, or files.",
   "c823ed46238000a2": "Browser extension watch",
