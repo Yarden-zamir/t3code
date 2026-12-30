@@ -2,6 +2,7 @@ import { notSharedNotice, sharedKeys } from "@t3tools/client-runtime/fork/saveFo
 import { type AtomCommandOptions, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { SaveForAllInput, SaveForAllResult } from "@t3tools/contracts/forkSaveForAll";
+import type { SettingValues } from "@t3tools/contracts/machineMap";
 import type { ServerSettingsPatch } from "@t3tools/contracts/settings";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { getMessages } from "gt-react";
@@ -71,6 +72,28 @@ export function saveForAll(
     void notify(sharedKeys(share), status, retry);
   });
   return save;
+}
+
+/** A slider saves at each step. The other machines get one change after this pause. */
+const SHARE_PAUSE_MS = 1_000;
+let waiting: { readonly environmentId: EnvironmentId; readonly values: SettingValues } | null =
+  null;
+let pause: ReturnType<typeof setTimeout> | undefined;
+
+function shareWaiting() {
+  clearTimeout(pause);
+  const share = waiting;
+  waiting = null;
+  if (share !== null) void saveForAll(share.environmentId, { client: share.values });
+}
+globalThis.addEventListener?.("pagehide", shareWaiting);
+
+/** Shares settings that this app stored for all machines, with the last value of each setting. */
+export function shareAppSettings(environmentId: EnvironmentId, values: SettingValues) {
+  if (waiting?.environmentId !== environmentId) shareWaiting();
+  waiting = { environmentId, values: { ...waiting?.values, ...values } };
+  clearTimeout(pause);
+  pause = setTimeout(shareWaiting, SHARE_PAUSE_MS);
 }
 
 /** `serverEnvironment.updateSettings` for all machines. */

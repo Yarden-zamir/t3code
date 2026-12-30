@@ -21,7 +21,7 @@ import { useMachineMapState } from "../state/machineMap";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { serverEnvironment } from "../state/server";
 import { useAtomCommand } from "../state/use-atom-command";
-import { saveForAll, updateSettingsForAll } from "./saveForAll";
+import { saveForAll, shareAppSettings, updateSettingsForAll } from "./saveForAll";
 
 /** MM-411: the server that publishes, and how a save with "All environments" uses it. */
 export function useSaveForAll() {
@@ -38,7 +38,7 @@ export function useSaveForAll() {
           }),
     onSaved: ({ hasClientWrite, clientPatch }: ReturnType<typeof planScopedSettingsPatch>) => {
       if (hasClientWrite && publisherId !== null) {
-        void saveForAll(publisherId, { client: clientPatch });
+        shareAppSettings(publisherId, clientPatch);
       }
     },
   };

@@ -10,8 +10,10 @@ import * as Stream from "effect/Stream";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
+import { getClientSettings } from "~/hooks/useSettings";
 import {
   answerRpc,
+  ENVIRONMENT_ID,
   installFakeEnvironment,
   publishFakeServerConfig,
 } from "../../test/fakeEnvironment";
@@ -35,6 +37,19 @@ const share = (value: string): SaveForAllResult["share"] => ({
   replaces: { server: { branchNamePrefix: "t3" }, client: {} },
 });
 const decodeDescriptor = Schema.decodeUnknownSync(ExecutionEnvironmentDescriptor);
+
+const KEYS: Record<string, string> = {
+  "Glass opacity": "glassOpacity",
+  Contrast: "appearanceContrast",
+};
+
+/** The server learns `machineMap.saveForAll`, as after an update. */
+async function updateServer() {
+  const response = await fetch("/.well-known/t3/environment");
+  const environment = decodeDescriptor(await response.json());
+  const capabilities = { ...environment.capabilities, saveForAll: true };
+  act(() => publishFakeServerConfig({ environment: { ...environment, capabilities } }));
+}
 
 it("a save for all environments is one command, and a failed share offers its old value", async () => {
   await using stack = new AsyncDisposableStack();
@@ -73,10 +88,7 @@ it("a save for all environments is one command, and a failed share offers its ol
   expect(usual).toEqual([{ branchNamePrefix: "older" }]);
   expect(forAll).toEqual([]);
 
-  const response = await fetch("/.well-known/t3/environment");
-  const environment = decodeDescriptor(await response.json());
-  const capabilities = { ...environment.capabilities, saveForAll: true };
-  act(() => publishFakeServerConfig({ environment: { ...environment, capabilities } }));
+  await updateServer();
   await userEvent.fill(prefix, "all");
   await userEvent.tab();
   await expect.element(page.getByText(/kitshn did not take it/)).toBeVisible();
@@ -91,4 +103,44 @@ it("a save for all environments is one command, and a failed share offers its ol
   expect(forAll[1]).toEqual({ retry: share("all") });
   await expect.element(page.getByText(/Another machine changed it meanwhile/)).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+});
+
+it("a slider for all environments shares its last value once, and no value of one machine", async () => {
+  using _environment = installFakeEnvironment([]);
+  using _state = answerRpc(WS_METHODS.machineMapSubscribe, () =>
+    Stream.concat(Stream.make(JOINED), Stream.never),
+  );
+  const forAll: Array<SaveForAllInput> = [];
+  using _forAll = answerRpc(WS_METHODS.machineMapSaveForAll, (input: SaveForAllInput) => {
+    forAll.push(input);
+    // oxlint-disable-next-line t3code/no-rpc-permission-bypass -- the client settings, not an RPC client.
+    const values = { server: {}, client: input.client ?? {} };
+    return Effect.succeed({ status: "published", share: { values, replaces: values } });
+  });
+  await using app = await openApp("/settings/appearance");
+  await updateServer();
+  await expect.element(page.getByRole("slider", { name: "Glass opacity" })).toBeVisible();
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  // Without a wait between two steps, so a slow machine cannot end the pause in between.
+  const slide = (name: string, value: number) => {
+    const slider = page.getByRole("slider", { name }).element();
+    act(() => {
+      setValue.call(slider, String(value));
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    // This app shows each step at once.
+    expect(getClientSettings()).toMatchObject({ [KEYS[name]!]: value });
+  };
+  const steps = Array.from({ length: 20 }, (_, step) => (step % 2 === 0 ? 60 : 65));
+  for (const value of steps) slide("Glass opacity", value);
+  slide("Contrast", 120);
+  expect(forAll).toEqual([]);
+
+  await app.router.navigate({
+    to: "/settings/appearance",
+    search: { machine: ENVIRONMENT_ID },
+  });
+  slide("Contrast", 130);
+  await vi.waitFor(() => expect(forAll).toHaveLength(1), { timeout: 5_000 });
+  expect(forAll).toEqual([{ client: { glassOpacity: 65, appearanceContrast: 120 } }]);
 });
