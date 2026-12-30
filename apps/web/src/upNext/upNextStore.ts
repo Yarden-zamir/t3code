@@ -241,8 +241,9 @@ export function worksInThread(event: KeyboardEvent | PointerEvent): boolean {
   if (!(event instanceof KeyboardEvent)) return true;
   if (MODIFIER_KEYS.has(event.key) || FOCUS_KEYS.has(event.key) || event.key === "Escape")
     return false;
-  if (event.metaKey || event.ctrlKey) return EDIT_KEYS.has(event.key.toLowerCase());
-  return !isNextKey(event);
+  // The next key can be bound to a chord that edits text.
+  if (isNextKey(event)) return false;
+  return !(event.metaKey || event.ctrlKey) || EDIT_KEYS.has(event.key.toLowerCase());
 }
 
 /** Sees each key and click first: a held key is no second press, and typing ends a stop. */
@@ -279,7 +280,8 @@ export function goOnAfterSend(
   };
 }
 
-export function isNextKey(event: KeyboardEvent): boolean {
+/** Whether the key is the next key. `sends` asks for the one that the line shows beside a text. */
+export function isNextKey(event: KeyboardEvent, { sends = false } = {}): boolean {
   const { open, route, routeKey } = readUpNext() ?? {};
   const keybindings = appAtomRegistry.get(primaryServerKeybindingsAtom);
   const context = {
@@ -291,8 +293,8 @@ export function isNextKey(event: KeyboardEvent): boolean {
       route !== null &&
       appAtomRegistry.get(environmentThreadDetails.queuedCountAtom(route)) > 0,
   };
-  if (matchesNextKey(event, keybindings, context)) return true;
-  if (!route || getState().passingDraft !== routeKey) return false;
+  if (!sends && matchesNextKey(event, keybindings, context)) return true;
+  if (!route || (!sends && getState().passingDraft !== routeKey)) return false;
   // With something in the composer another key can be the one that goes on.
   const prompt = useComposerDraftStore.getState().getComposerDraft(route)?.prompt ?? "";
   return matchesNextKey(event, keybindings, { ...context, prompt, hasContent: true });

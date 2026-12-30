@@ -10,12 +10,15 @@ test(
   WEB,
   async ({ t3, browser, screen }) => {
     const project = await t3.project("demo");
-    const start = (title: string, model?: string) =>
-      t3.thread({ project, title, messages: ["Go"], ...(model && { model }) });
+    const start = async (title: string, model?: string) => ({
+      title,
+      ...(await t3.thread({ project, title, messages: ["Go"], ...(model && { model }) })),
+    });
     const home = await start("Home");
-    await start("First stop");
-    await start("Second stop");
+    const first = await start("First stop");
+    const second = await start("Second stop");
     const asks = await start("Asks something", "question");
+    const others = [first, second, asks];
 
     // The answers of the server arrive late, in their order, while `lateBy` is set.
     await browser.addInitScript(() => {
@@ -44,21 +47,30 @@ test(
     const line = browser.locator("[data-up-next-line]");
     const path = () => browser.evaluate(() => decodeURIComponent(location.pathname));
 
+    /** Presses the key, and expects the thread that the line named before. */
+    const goOn = async () => {
+      const shown = (await line.textContent()) ?? "";
+      const next = others.find(({ title }) => shown.includes(title));
+      expect(next).toBeDefined();
+      await answerLate(LATE_ANSWER_MS);
+      await browser.keyboard.press("ControlOrMeta+Enter");
+      await expect.poll(path, { timeout: 4_000 }).toContain(next!.threadId);
+      await answerLate(0);
+    };
+
     await t3.open(home, { upNextEnabled: true });
     await expect(line).toContainText("Enter");
     await composer.fill("One more");
-    await answerLate(LATE_ANSWER_MS);
-    await browser.keyboard.press("ControlOrMeta+Enter");
-    await expect.poll(path, { timeout: 4_000 }).not.toContain(home.threadId);
-    await answerLate(0);
+    await goOn();
+    await t3.open(home, { upNextEnabled: true });
+    await expect(screen.getByText("One more", { exact: true })).toHaveCount(1);
 
     // A question without a text field: the focus is on its header.
     await t3.open(asks, { upNextEnabled: true });
     await expect(screen.getByText("Strict schemas (Recommended)")).toBeVisible();
     await browser.keyboard.press("1");
-    await answerLate(LATE_ANSWER_MS);
-    await browser.keyboard.press("ControlOrMeta+Enter");
-    await expect.poll(path, { timeout: 4_000 }).not.toContain(asks.threadId);
-    await answerLate(0);
+    await goOn();
+    await t3.open(asks, { upNextEnabled: true });
+    await expect(screen.getByText("Choose an option above")).toBeHidden();
   },
 );

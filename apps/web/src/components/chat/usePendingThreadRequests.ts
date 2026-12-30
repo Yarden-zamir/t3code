@@ -417,7 +417,7 @@ export function usePendingThreadRequests(input: {
     if (!pendingInput || pendingInput.responseCapability === "not_resumable") return;
     const responseKey = JSON.stringify([environmentId, activeThreadId, requestId]);
     const onward = answerOnward({ environmentId, threadId: activeThreadId }, requestId, intent);
-    if (userInputResponsesInFlight.current.has(responseKey)) return;
+    if (onward.isUnderway || userInputResponsesInFlight.current.has(responseKey)) return;
     userInputResponsesInFlight.current.add(responseKey);
     const answerDraftKey = userInputDraftKey(environmentId, activeThreadId, requestId);
     const answerDraftBeforePreparation = usePendingUserInputAnswers.getState()[answerDraftKey];

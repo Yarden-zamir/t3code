@@ -101,29 +101,40 @@ interface Answer {
 }
 /** The answers on their way. A picked option sends one by itself, and the key to go on can follow. */
 const answers = new Map<string, Answer>();
+const answerKey = (threadRef: ScopedThreadRef, requestId: RuntimeRequestId) =>
+  `${scopedThreadKey(threadRef)}:${requestId}`;
+
+function goOnWith(answer: Answer): void {
+  if (!answer.isSent || answer.goOn === null) return;
+  answer.goOn();
+  answer.left = true;
+}
+
+/** Goes on once the answer to this request leaves. False when none is on its way. */
+export function goOnWithAnswer(threadRef: ScopedThreadRef, requestId: RuntimeRequestId): boolean {
+  const answer = answers.get(answerKey(threadRef, requestId));
+  if (answer === undefined) return false;
+  answer.goOn = goOnAfterSend(scopedThreadKey(threadRef), requestId);
+  goOnWith(answer);
+  return true;
+}
 
 export function answerOnward(
   threadRef: ScopedThreadRef,
   requestId: RuntimeRequestId,
   intent: ComposerSubmissionIntent | undefined,
 ) {
-  const threadKey = scopedThreadKey(threadRef);
-  const key = `${threadKey}:${requestId}`;
-  const answer = answers.get(key) ?? { goOn: null, isSent: false, left: false };
+  const key = answerKey(threadRef, requestId);
+  const underway = answers.get(key);
+  const answer = underway ?? { goOn: null, isSent: false, left: false };
   answers.set(key, answer);
-  const go = () => {
-    if (!answer.isSent || answer.goOn === null) return;
-    answer.goOn();
-    answer.left = true;
-  };
-  if (goesOn(intent)) {
-    answer.goOn = goOnAfterSend(threadKey, requestId);
-    go();
-  }
+  if (goesOn(intent)) goOnWithAnswer(threadRef, requestId);
   return {
+    /** The thread can have been closed and opened again since, so the view does not know. */
+    isUnderway: underway !== undefined,
     sent: () => {
       answer.isSent = true;
-      go();
+      goOnWith(answer);
     },
     failed: (error: unknown) => {
       if (answer.left) tellNotSent(threadRef, error);

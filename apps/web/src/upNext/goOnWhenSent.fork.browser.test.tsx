@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 
 import { ToastProvider } from "../components/ui/toast";
 import { render } from "../../test/render";
-import { answerOnward, leave, tellIfLeft } from "./goOnWhenSent";
+import { answerOnward, goOnWithAnswer, leave, tellIfLeft } from "./goOnWhenSent";
 import {
   goOnAfterSend,
   publishUpNext,
@@ -160,14 +160,19 @@ it.effect("tells about a failed send only when the user left its thread for it",
   }),
 );
 
-it("goes on with an answer that a picked option already sent", () => {
+it("goes on with an answer that a picked option already sends, and sends it once", () => {
   using queue = list("env:open");
-  const answer = (intent?: "next") =>
-    answerOnward(ref("open"), RuntimeRequestId.make("request"), intent);
-  const picked = answer();
+  const request = RuntimeRequestId.make("request");
+  expect(goOnWithAnswer(ref("open"), request)).toBe(false);
+  const picked = answerOnward(ref("open"), request, undefined);
   // The key comes while the files of the answer still load, so it waits for them.
-  answer("next");
+  expect(goOnWithAnswer(ref("open"), request)).toBe(true);
   expect(queue.opened).toEqual([]);
+  // The view of the thread was closed and opened again, and answers once more.
+  expect([picked, answerOnward(ref("open"), request, "next")].map((it) => it.isUnderway)).toEqual([
+    false,
+    true,
+  ]);
   picked.sent();
   expect(queue.opened).toEqual(["next"]);
   picked.end();
