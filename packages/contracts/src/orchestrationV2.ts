@@ -68,6 +68,7 @@ import {
 } from "./checkpointDiff.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { InstanceRolloverNotice, OrchestrationV2NotificationTask } from "./forkNotifications.ts";
+import { OnlyIfIdle } from "./forkOnlyIfIdle.ts";
 import {
   ThreadIssueKey,
   ThreadIssueLink,
@@ -3796,6 +3797,7 @@ export const OrchestrationV2Command = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("thread.archive"),
+    ...OnlyIfIdle.fields,
     commandId: CommandId,
     threadId: ThreadId,
   }),
@@ -3832,6 +3834,7 @@ export const OrchestrationV2Command = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("thread.settle"),
+    ...OnlyIfIdle.fields,
     commandId: CommandId,
     threadId: ThreadId,
     expectedLatestRunId: Schema.optional(RunId),
@@ -4389,10 +4392,7 @@ const OrchestrationV2InternalCommand = Schema.Union([
     /** A push may change the head. A CI rerun keeps it. */
     afterPush: Schema.optional(Schema.Literal(true)),
   }),
-  /**
-   * What the issue watch reactor read, for the watches of one thread. Applied only while each
-   * watch is the one that was read, so a stop or restart during the read wins.
-   */
+  /** What the issue watch reactor read. A stop or restart of a watch during the read wins. */
   Schema.Struct({
     type: Schema.Literal("thread.issue-watch.sync"),
     commandId: CommandId,

@@ -1,6 +1,13 @@
 import * as DateTime from "effect/DateTime";
-import { describe, expect, it } from "vite-plus/test";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import { describe, expect, it } from "@effect/vitest";
 
+import {
+  makeForkTerminalSession,
+  mayRunProgram,
+  resetForkSessionForStart,
+} from "./terminalSessionFork.ts";
 import {
   applyShellItems,
   forgetUnconfirmedShellState,
@@ -16,6 +23,7 @@ const fresh = (): ShellStateHolder => ({
     shellConfirmedAt: 0,
     attention: null,
     command: null,
+    commandIsOpen: false,
     commandStartedAt: 0,
     commandEndedAt: null,
   },
@@ -146,4 +154,42 @@ describe("forgetUnconfirmedShellState", () => {
     applyShellItems(session, [{ type: "prompt" }], t0);
     expect(forgetUnconfirmedShellState(session, false, Date.parse(t1) + 60_000)).toBe(false);
   });
+});
+
+describe("mayRunProgram", () => {
+  // `read x` waits in the shell itself, so no child process ever shows it.
+  it.effect(
+    "still knows a builtin after the display forgot it, until the shell says it ended",
+    () =>
+      Effect.gen(function* () {
+        const session = {
+          ...fresh(),
+          fork: makeForkTerminalSession(null),
+          terminalId: "main",
+          runtimeEnv: null,
+          history: { append: () => {}, value: () => "" },
+          childCommandLabel: null,
+          status: "running",
+          pid: 1,
+          shell: "/bin/zsh",
+        };
+        const noChild = {
+          inspector: Result.succeed(() => Effect.succeed({ hasRunningSubprocess: false })),
+        };
+        const mayRun = () => mayRunProgram([session], Effect.succeed(noChild));
+
+        applyShellItems(session, [{ type: "prompt" }], t0);
+        expect(yield* mayRun()).toBe(false);
+        applyShellItems(session, [{ type: "commandStart", commandLine: "read x" }], t0);
+        forgetUnconfirmedShellState(session, false, Date.parse(t0) + 24 * 60 * 60 * 1_000);
+        expect(session).toMatchObject({ hasRunningSubprocess: false, fork: { shell: null } });
+        expect(yield* mayRun()).toBe("openCommand");
+
+        applyShellItems(session, [{ type: "commandEnd", exitCode: 0 }], tLong);
+        expect(yield* mayRun()).toBe(false);
+        applyShellItems(session, [{ type: "commandStart", commandLine: null }], tLong);
+        resetForkSessionForStart(session);
+        expect(yield* mayRun()).toBe(false);
+      }),
+  );
 });

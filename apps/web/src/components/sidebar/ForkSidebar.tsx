@@ -3,6 +3,8 @@
  * chips and the sidebar tabs. The sidebar imports this module once and keeps one line per hook.
  */
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { knownSlotLayout, THREAD_CARD_ELEMENTS } from "@t3tools/contracts/slotLayout";
+import * as Schema from "effect/Schema";
 import type { ComponentProps } from "react";
 
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
@@ -27,7 +29,8 @@ import {
   type SidebarFilterProjectRows,
   type SidebarFilterSection,
 } from "./SidebarFilterMenu";
-import { getClientSettings } from "../../hooks/useSettings";
+import { useLocalStorage } from "../../hooks/useLocalStorage";
+import { getClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { runKeybindingCommand } from "../../shortcuts/commandRunner";
 import { goOn, readUpNext } from "../../upNext/upNextStore";
 import { SidebarTabBar } from "./SidebarTabBar";
@@ -42,17 +45,30 @@ export { useSidebarFilters } from "./useSidebarFilters";
 export { useSidebarTabs } from "./useSidebarTabs";
 export { ForkNewTerminalThreadButton } from "./ForkNewTerminalThreadButton";
 export { isProjectPinShortcut } from "../ProjectPinButton";
+export { useSidebarProjectGroupSnapshots } from "../../hooks/useSidebarProjectGroups";
+export { registerCommandRunner } from "../../shortcuts/commandRunner";
 export { refuseBlockedArchive } from "../../hooks/refuseBlockedArchive";
 export {
   readForkDeleteNotice,
   readForkThreadMenuState,
 } from "../../hooks/useForkTerminalThreadState";
+export { type SettledTogether, useSettleTogether } from "./groupThreadAction";
 export { showThreadMenu } from "./threadSkillMenu";
 export {
   showThreadActionMenu,
   type ThreadActionPreset,
   useSidebarKeyboard,
 } from "../focusLevels/useSidebarKeyboard";
+
+/** The card of a thread row. The hosted app has no primary machine, so it keeps the built-in one. */
+export function useCardLayout() {
+  const stored = usePrimarySettings((settings) => settings.threadCardLayouts.desktop);
+  return stored === null ? null : knownSlotLayout(stored, THREAD_CARD_ELEMENTS);
+}
+
+/** Whether the Waiting shelf is open. */
+export const useWaitingShelf = () =>
+  useLocalStorage("t3code:sidebar:waiting-expanded", false, Schema.Boolean);
 
 type FilterState = Pick<
   ReturnType<typeof useSidebarFilters>,

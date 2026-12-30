@@ -27,6 +27,7 @@ import {
   ProviderInteractionMode,
   ProviderUserInputAnswers,
 } from "@t3tools/contracts/providerPolicy";
+import { OnlyIfIdle } from "@t3tools/contracts/forkOnlyIfIdle";
 import { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import {
   OrchestrationSearchThreadsInput,
@@ -46,7 +47,7 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
 const ThreadOrganizeTool = Tool.make("t3_thread_organize", {
   description:
-    "Pin, snooze, settle, archive, or mark a thread unread. Omit `threadId` for this thread, `snoozedUntil` to never wake. This thread settles or archives at turn end; a failed turn or queued message cancels it.",
+    "Pin, snooze, settle, archive or mark unread. No `threadId`: this thread, which settles/archives at turn end; failure or queued messages cancel. No `snoozedUntil`: never wake.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     threadId: Schema.optional(ThreadId),
@@ -62,6 +63,7 @@ const ThreadOrganizeTool = Tool.make("t3_thread_organize", {
       "mark_unread",
     ]),
     snoozedUntil: Schema.optional(IsoDateTime),
+    ...OnlyIfIdle.fields,
   }),
   success: Schema.Union([
     OrchestrationV2DispatchCommandResult,

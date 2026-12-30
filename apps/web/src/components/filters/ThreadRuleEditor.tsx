@@ -117,6 +117,8 @@ export interface ThreadRuleSetProps {
   readonly ruleOptions: RuleOptions;
   /** The change runs on the saved rules, which another device can have changed meanwhile. */
   readonly onChangeRules: (change: (rules: Rules) => Rules) => void;
+  /** False where "any tab" would only mean every thread, as in the rules of Up next. */
+  readonly keepsAnyTab?: boolean;
 }
 
 /** The rules of one set as chips, with the controls that add one. */
@@ -156,13 +158,15 @@ function ThreadRuleChips(props: ThreadRuleSetProps) {
 
 /** "Add rule" with a submenu per field, and a field for a rule on the title. */
 function AddThreadRule(props: ThreadRuleSetProps) {
-  const { rules, onChangeRules } = props;
+  const { rules, onChangeRules, keepsAnyTab = true } = props;
   const gt = useGT();
   const m = useMessages();
   const [titleText, setTitleText] = useState("");
   const knownRules = rules.filter(isKnownThreadRule);
   const toggleValue = (field: ThreadRuleField, value: string | null, checked: boolean) =>
-    onChangeRules((current) => toggleThreadRuleValue(current, field, value, checked));
+    onChangeRules((current) =>
+      toggleThreadRuleValue(current, field, value, checked, { keepsAnyTab }),
+    );
   return (
     <div className="flex items-center gap-1.5">
       <Menu>
@@ -176,7 +180,7 @@ function AddThreadRule(props: ThreadRuleSetProps) {
               <MenuSub key={field}>
                 <MenuSubTrigger>{threadRuleFieldLabel(field, m)}</MenuSubTrigger>
                 <MenuSubPopup className="max-h-80 max-w-64 overflow-y-auto">
-                  {field === "tab" ? (
+                  {field === "tab" && keepsAnyTab ? (
                     <MenuItem
                       onClick={() =>
                         onChangeRules((current) => [

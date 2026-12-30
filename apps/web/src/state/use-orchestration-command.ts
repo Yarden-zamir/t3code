@@ -13,6 +13,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useMessages, msg } from "gt-react";
 
 import { readEnvironmentScope, readEnvironmentScopeDenied } from "./session";
+import { readThreadTitle, sayUnknownOutcome } from "./forkUnknownOutcome";
 import { useAtomCommand } from "./use-atom-command";
 
 const ORCHESTRATION_OPERATE_DENIED_MESSAGE = msg(
@@ -51,6 +52,6 @@ export function useOrchestrationCommand<W extends { readonly environmentId: Envi
         ),
       );
     }
-    return run(value);
+    return sayUnknownOutcome(run(value), value, readThreadTitle, m);
   };
 }

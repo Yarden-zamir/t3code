@@ -144,6 +144,7 @@ describe("pinned skills", () => {
           },
         ],
       });
+    const slow = Promise.withResolvers<void>();
     const scans: Record<string, Effect.Effect<unknown, string>> = {
       hangs: Effect.never,
       fails: Effect.fail("gone"),
@@ -151,6 +152,8 @@ describe("pinned skills", () => {
       working: answer("working", false),
       idle: answer("idle", false),
       unknown: answer("unknown", false),
+      moved: Effect.promise(() => slow.promise).pipe(Effect.andThen(answer("moved", false))),
+      gone: answer("gone", false),
     };
     const runtimes: Record<string, unknown> = {
       working: { status: "running" },
@@ -191,13 +194,20 @@ describe("pinned skills", () => {
       },
     } as unknown as Parameters<typeof createThreadSkills>[0]);
     const environmentId = EnvironmentId.make("environment");
+    const left = new Set(["gone"]);
     const results = Promise.all(
-      Object.keys(scans).map((id) => threads.send({ environmentId, id: ThreadId.make(id) }, "a")),
+      Object.keys(scans).map((id) =>
+        threads.send({ environmentId, id: ThreadId.make(id) }, "a", () => !left.has(id)),
+      ),
     );
+    // It leaves the group while its folder is read.
+    left.add("moved");
+    slow.resolve();
     // A second click while the first one still reads the folder.
     const again = await threads.send({ environmentId, id: ThreadId.make("idle") }, "a");
     expect(again._tag).toBe("Refused");
     await vi.advanceTimersByTimeAsync(30_000);
+    expect((await results).slice(-2).map(({ _tag }) => _tag)).toEqual(["Refused", "Refused"]);
     const notices = (await results).map((result) => skillSendNotice(result, "a", "Thread"));
     expect(notices.slice(0, 3)).toEqual([FOLDER_UNREADABLE, FOLDER_UNREADABLE, FOLDER_UNREADABLE]);
     expect(sent).toEqual([

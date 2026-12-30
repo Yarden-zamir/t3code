@@ -115,6 +115,7 @@ export function UpNextRulesEditor() {
               </Button>
             </div>
             <ThreadRuleSet
+              keepsAnyTab={false}
               rules={row.rules}
               ruleOptions={ruleOptions}
               onChangeRules={(change) => setRow(row.id, ({ rules }) => ({ rules: change(rules) }))}
@@ -134,6 +135,7 @@ export function UpNextRulesEditor() {
           <T>Threads that match all of these are in no row.</T>
         </p>
         <ThreadRuleSet
+          keepsAnyTab={false}
           rules={rules.leaveOut}
           ruleOptions={ruleOptions}
           onChangeRules={(change) =>

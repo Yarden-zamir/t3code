@@ -19,6 +19,7 @@ import { UpNextRulesEditor } from "../../upNext/UpNextRulesEditor";
 import { useUpNextStore } from "../../upNext/upNextStore";
 import { Popover, PopoverPopup } from "../ui/popover";
 import { useBulkThreadMenu } from "./bulkThreadMenu";
+import { useWhileShown } from "./useWhileShown";
 import { type EditedSidebarTab, SidebarTabEditorPopover } from "./SidebarTabBar";
 import { sidebarPager } from "./swipePager";
 import {
@@ -107,12 +108,27 @@ function TabName(props: {
 }
 
 /** Shows only while Up next and the sidebar tabs are both on. */
-export function QueueTabs({ tabs: state }: { readonly tabs: SidebarTabsState }) {
+export function QueueTabs({
+  tabs: state,
+  isListShown,
+}: {
+  readonly tabs: SidebarTabsState;
+  /** False while a search has the place of the list. */
+  readonly isListShown: boolean;
+}) {
   const snapshot = useUpNextStore((store) => store.snapshot);
-  return snapshot === null || !state.enabled ? null : <TabNames state={state} />;
+  return snapshot === null || !state.enabled ? null : (
+    <TabNames state={state} isListShown={isListShown} />
+  );
 }
 
-function TabNames({ state }: { readonly state: SidebarTabsState }) {
+function TabNames({
+  state,
+  isListShown,
+}: {
+  readonly state: SidebarTabsState;
+  readonly isListShown: boolean;
+}) {
   const gt = useGT();
   const snapshot = useUpNextStore((store) => store.snapshot);
   const [editing, setEditing] = useState<EditedSidebarTab | null>(null);
@@ -120,11 +136,8 @@ function TabNames({ state }: { readonly state: SidebarTabsState }) {
   const bar = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const openBulkMenu = useBulkThreadMenu();
-  const latest = useRef(state);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a menu reads the threads of the tab again after its question
-  useLayoutEffect(() => {
-    latest.current = state;
-  });
+  // A search stops the action of a tab as it stops the one of a group, whose list it takes out.
+  const readTabs = useWhileShown(isListShown ? state : null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const saved = state.settings.tabs;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- gives the names in the DOM to the pager, which slides them outside React
@@ -173,14 +186,14 @@ function TabNames({ state }: { readonly state: SidebarTabsState }) {
     const after = canMove
       ? [{ id: "delete", label: gt`Delete tab`, destructive: true, disabled }]
       : [];
-    const threadsOf = (tabs: SidebarTabsState) =>
-      tab === null ? [] : tabs.threadsOf(tab.id).filter(isAwake);
+    const threadsOf = (tabs: SidebarTabsState | null) =>
+      tab === null || tabs === null ? [] : tabs.threadsOf(tab.id).filter(isAwake);
     const picked = await openBulkMenu({
       before,
       after,
       // Asleep and settled threads have menus of their own, on their groups.
-      threads: threadsOf(latest.current),
-      readThreads: () => threadsOf(latest.current),
+      threads: threadsOf(readTabs()),
+      readThreads: () => threadsOf(readTabs()),
       actions: ["read", "unread", "snooze", "settle"],
       position,
       source: "mouse",

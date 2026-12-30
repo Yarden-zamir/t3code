@@ -4,6 +4,8 @@ import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import * as Predicate from "effect/Predicate";
 import * as SqlError from "effect/sql/SqlError";
 
+import { guardRefusalCode } from "../fork/onlyIfIdle.ts";
+
 const GENERIC_ERROR_PREFIXES = [
   "Failed to dispatch orchestration V2 command",
   "Failed to dispatch orchestration command ",
@@ -25,6 +27,7 @@ const backgroundWorkRefusals: ReadonlySet<string> = new Set(
 
 /** Read from the text because command receipts replay a rejection as text alone. */
 export function dispatchErrorCode(detail: string | undefined): string | undefined {
+  if (guardRefusalCode(detail)) return guardRefusalCode(detail);
   return detail !== undefined && backgroundWorkRefusals.has(detail)
     ? ORCHESTRATION_V2_BACKGROUND_WORK_RUNNING_CODE
     : undefined;

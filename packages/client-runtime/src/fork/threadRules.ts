@@ -257,16 +257,16 @@ export const isAnyTabRule = (rule: ThreadRule) =>
   rule.field === "tab" && rule.operator === "is_not" && rule.values.length === 0;
 
 /**
- * Checks or unchecks one value of a field in the rule editor. A field has one rule. Checking a
- * tab in an "any tab" view turns it into "tab is X". Unchecking the last value removes the
- * rule, so no rule is left with no values: "is not (nothing)" would match every thread. A view
- * keeps its tab rule as "any tab", so it does not turn into a tab that takes threads.
+ * Checks or unchecks one value in the rule editor. A field has one rule, and unchecking its last
+ * value removes it: "is not (nothing)" matches every thread. Only a sidebar view keeps that as
+ * "any tab" (`keepsAnyTab`), so it does not turn into a tab that takes threads.
  */
 export function toggleThreadRuleValue(
   rules: ReadonlyArray<StoredThreadRule>,
   field: ThreadRuleField,
   value: string | null,
   checked: boolean,
+  { keepsAnyTab = true }: { readonly keepsAnyTab?: boolean | undefined } = {},
 ): ReadonlyArray<StoredThreadRule> {
   const index = rules.findIndex((rule) => isKnownThreadRule(rule) && rule.field === field);
   const current = index === -1 ? null : rules[index]!;
@@ -281,7 +281,7 @@ export function toggleThreadRuleValue(
   const kept: ThreadRule | null =
     next.values.length > 0
       ? next
-      : field === "tab"
+      : field === "tab" && keepsAnyTab
         ? { field, operator: "is_not", values: [] }
         : null;
   return kept === null

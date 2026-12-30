@@ -6,6 +6,8 @@
 import type { TerminalSummary } from "@t3tools/contracts/terminal";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import type * as Scope from "effect/Scope";
 
 import { isTerminalThreadMainTerminal } from "./shellIntegration.ts";
@@ -43,6 +45,7 @@ export const makeForkTerminalSession = (shellName: string | null): ForkTerminalS
   shellConfirmedAt: 0,
   shellMarks: null,
   command: null,
+  commandIsOpen: false,
   commandStartedAt: 0,
   commandEndedAt: null,
   shellName,
@@ -73,6 +76,7 @@ export function resetForkSessionForStart(session: ForkSessionHost): void {
   session.fork.attention = null;
   session.fork.shell = null;
   session.fork.command = null;
+  session.fork.commandIsOpen = false;
   session.fork.commandEndedAt = null;
   resetForkShellMarks(session);
 }
@@ -168,3 +172,70 @@ export function makeAttachCounts() {
     );
   return { retain, has: (key: string) => counts.has(key) };
 }
+
+/** The terminal thread screens that no client attaches to. */
+export const unattachedThreadScreens = (
+  sessions: ReadonlyMap<string, ForkSessionHost & { readonly threadId: string; status: string }>,
+  attached: ReturnType<typeof makeAttachCounts>,
+) =>
+  [...sessions]
+    .filter(
+      ([key, session]) =>
+        // An exited draft shell holds its output; it goes too.
+        (session.status === "running" || session.status === "exited") &&
+        !attached.has(key) &&
+        isTerminalThreadMainTerminal(session.terminalId, session.runtimeEnv),
+    )
+    .map(([, session]) => ({
+      threadId: session.threadId,
+      programRuns: session.hasRunningSubprocess,
+    }));
+
+export type ProgramState = "program" | "openCommand" | "customShell" | false;
+/** False only when it is sure that no terminal of the thread runs anything. */
+export type MayRunProgram = (input: { readonly threadId: string }) => Effect.Effect<ProgramState>;
+
+/**
+ * Whether one of the terminals can run a program, for an action that would end it. What the
+ * session knows comes first, and the host is only asked when that leaves it open. No answer counts
+ * as a program. Nobody can tell for a custom shell, which can be the program itself.
+ */
+export const mayRunProgram = Effect.fn("terminal.mayRunProgram")(function* <E, F>(
+  sessions: ReadonlyArray<
+    ForkSessionHost & {
+      readonly status: string;
+      readonly pid: number | null;
+      readonly shell: string | null;
+    }
+  >,
+  look: Effect.Effect<{
+    readonly inspector: Result.Result<
+      (
+        pid: number,
+        shell: string | null,
+      ) => Effect.Effect<{ readonly hasRunningSubprocess: boolean }, E>,
+      F
+    >;
+  }>,
+): Effect.fn.Return<ProgramState> {
+  const live = sessions.filter(({ status }) => status === "starting" || status === "running");
+  const isKnown = live.some(
+    ({ pid, shell, fork }) =>
+      pid === null || shell === null || fork.shell === "starting" || fork.shell === "running",
+  );
+  if (isKnown) return "program";
+  // The shell said that a command started, and never that it ended. The command waits in the shell
+  // itself, or the shell stopped reporting, for example after `exec bash --norc`.
+  if (live.some(({ fork }) => fork.commandIsOpen)) return "openCommand";
+  if (live.some(({ fork }) => fork.customShell)) return "customShell";
+  if (live.length === 0) return false;
+  const { inspector } = yield* look;
+  if (Result.isFailure(inspector)) return "program";
+  const runs = yield* Effect.findFirst(live, ({ pid, shell }) =>
+    inspector.success(pid!, shell).pipe(
+      Effect.map((result) => result.hasRunningSubprocess),
+      Effect.orElseSucceed(() => true),
+    ),
+  );
+  return Option.isSome(runs) && "program";
+});

@@ -46,14 +46,15 @@ export interface ThreadMenuTarget {
   readonly openThread?: (ref: ScopedThreadRef) => void;
   /** Where the skills go. Without it they come before Rename or Delete. */
   readonly skillsAt?: number;
-  /**
-   * For the threads of a whole group: lists every skill, asks before one goes out, and returns the
-   * threads that are still in the group then.
-   */
-  readonly confirmSend?: (
-    name: string,
-    threads: ReadonlyArray<EnvironmentThreadShell>,
-  ) => Promise<ReadonlyArray<EnvironmentThreadShell>>;
+  /** For the threads of a whole group: lists every skill, and asks before one goes out. */
+  readonly group?: {
+    readonly confirmSend: (
+      name: string,
+      threads: ReadonlyArray<EnvironmentThreadShell>,
+    ) => Promise<boolean>;
+    /** Read after the question, and again after the scan of a folder, which can be slow. */
+    readonly has: (thread: EnvironmentThreadShell) => boolean;
+  };
 }
 
 type SkillMenuItem = ForkContextMenuItem & { readonly run?: () => void };
@@ -80,7 +81,7 @@ function skillItems(
   if (first === undefined) return [];
   if (open.length === 0)
     return [{ id: "fork-skills", label, detail: m(first.block ?? ""), disabled: true }];
-  const isGroup = target.confirmSend !== undefined;
+  const isGroup = target.group !== undefined;
   const many = isGroup || threads.length > 1;
   const skillItem = (name: string, title: string, sendTo: ThreadMenuTarget["threads"]) => ({
     id: `fork-skill:${name}`,
@@ -167,9 +168,12 @@ function pinAction(environmentId: ScopedThreadRef["environmentId"], name: string
 }
 
 async function send(target: ThreadMenuTarget, name: string): Promise<void> {
-  const { m, openThread, confirmSend } = target;
-  const threads = confirmSend ? await confirmSend(name, target.threads) : target.threads;
-  const results = await Promise.all(threads.map((thread) => threadSkills.send(thread, name)));
+  const { m, openThread, group } = target;
+  const { threads } = target;
+  if (group && !(await group.confirmSend(name, threads))) return;
+  const results = await Promise.all(
+    threads.map((thread) => threadSkills.send(thread, name, group && (() => group.has(thread)))),
+  );
   const sent = results.filter((result) => result._tag === "Success").length;
   const failure = results.find((result) => result._tag === "Failure");
   const refused = results.find((result) => result._tag === "Refused");

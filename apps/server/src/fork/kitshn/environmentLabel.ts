@@ -24,7 +24,7 @@ export const withKitshnMachineLabel = Effect.fn("KitshnGrants.withKitshnMachineL
   const descriptor = upstream.pipe(
     Effect.map((current) => ({
       ...current,
-      capabilities: { ...current.capabilities, providerTypeIcons: true },
+      capabilities: { ...current.capabilities, providerTypeIcons: true, threadOnlyIfIdle: true },
     })),
   );
   const grants = yield* Effect.serviceOption(KitshnGrants.KitshnGrants);

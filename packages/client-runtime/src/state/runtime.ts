@@ -18,6 +18,7 @@ import {
   type EnvironmentId as EnvironmentIdType,
 } from "@t3tools/contracts/baseSchemas";
 import type { ClientGuardedRpcTag } from "@t3tools/contracts/clientRpcPermissions";
+import { THREAD_OUTCOME_UNKNOWN_CODE } from "@t3tools/contracts/forkOnlyIfIdle";
 import { OrchestrationV2DispatchCommandError } from "@t3tools/contracts/orchestrationV2";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
@@ -424,6 +425,7 @@ export function isAtomCommandOutcomeUnknown(result: AtomCommandResult<unknown, u
   if (result._tag !== "Failure") return false;
   if (isLostTransportCause(result.cause) || Cause.hasDies(result.cause)) return true;
   const error = Cause.squash(result.cause);
+  if (isDispatchError(error) && error.code === THREAD_OUTCOME_UNKNOWN_CODE) return true;
   if (isDispatchError(error) && error.commandType === "message.dispatch") {
     // The RPC carries the server's cause as a defect. Its name survives the wire, its tag does not.
     return !(error.cause instanceof Error) || error.cause.name === "OrchestratorDispatchError";

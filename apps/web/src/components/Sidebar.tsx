@@ -146,7 +146,7 @@ import {
   type NewThreadKind,
 } from "../lib/chatThreadActions";
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
-import { useClientSettings, usePrimarySettings } from "../hooks/useSettings";
+import { useClientSettings } from "../hooks/useSettings";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import {
@@ -252,7 +252,6 @@ import { stackedThreadToast, toastManager } from "./ui/toast";
 import { titleRegenerationToast } from "./threadTitleRegenerationToast";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
-import { knownSlotLayout, THREAD_CARD_ELEMENTS } from "@t3tools/contracts/slotLayout";
 import {
   forkEffectiveSnoozed,
   forkInboxReturnAt,
@@ -312,8 +311,6 @@ import {
   SidebarSectionHeader,
   SidebarSectionPlaceholder,
 } from "./sidebar/SidebarListMarkers";
-import { useSidebarProjectGroupSnapshots } from "../hooks/useSidebarProjectGroups";
-import { registerCommandRunner } from "../shortcuts/commandRunner";
 import * as ForkSidebar from "./sidebar/ForkSidebar";
 import {
   sidebarFiltersShow,
@@ -430,7 +427,6 @@ const REVEAL_ROW_CLASS_NAME =
 const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
 const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
-const WAITING_SHELF_EXPANDED_KEY = "t3code:sidebar:waiting-expanded";
 
 const inboxReturns = createInboxReturnTracker();
 const sortSettled = createMemoizedSettledThreadSorter<EnvironmentThreadShell>();
@@ -623,11 +619,7 @@ function useSidebarThreads(input: {
     false,
     Schema.Boolean,
   );
-  const [waitingShelfExpanded, setWaitingShelfExpanded] = useLocalStorage(
-    WAITING_SHELF_EXPANDED_KEY,
-    false,
-    Schema.Boolean,
-  );
+  const [waitingShelfExpanded, setWaitingShelfExpanded] = ForkSidebar.useWaitingShelf();
   // Shared with the old per-project sidebar, so folders keep their open state.
   const projectExpandedById = useUiStateStore((store) => store.projectExpandedById);
   const setProjectExpanded = useUiStateStore((store) => store.setProjectExpanded);
@@ -1003,7 +995,7 @@ function useSidebarLookups(excludedEnvironmentIds: ReadonlySet<EnvironmentId>) {
       : new Set([...allServerConfigs].filter((id) => !excludedEnvironmentIds.has(id)));
   const providerEntriesByEnvironment = useAtomValue(sidebarProviderEntriesAtom);
   const { unsortedProjectGroups, projectGroups } =
-    useSidebarProjectGroupSnapshots(excludedEnvironmentIds);
+    ForkSidebar.useSidebarProjectGroupSnapshots(excludedEnvironmentIds);
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
   const projectIconFallbacksByKey = useAtomValue(
     projectIconFallbacksByKeyAtom(projectGroupingSettings),
@@ -1124,10 +1116,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const confirmThreadDelete = useClientSettings((s) => s.confirmThreadDelete);
   const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
-  // Fork: the hosted app has no primary environment, so it keeps the built-in card.
-  const storedCardLayout = usePrimarySettings((s) => s.threadCardLayouts.desktop);
-  const cardLayout =
-    storedCardLayout === null ? null : knownSlotLayout(storedCardLayout, THREAD_CARD_ELEMENTS);
+  const cardLayout = ForkSidebar.useCardLayout();
   const threadPopoutWindowsEnabled = useClientSettings((s) => s.threadPopoutWindowsEnabled);
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
   const { groupVisibleProjectKeys, visibleProjectGroups } = filters;
@@ -2099,9 +2088,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     };
   };
 
+  const settleTogether = ForkSidebar.useSettleTogether(settleThread);
   const attemptSettle = (
     threadRef: ScopedThreadRef,
-    opts: { coSettlingKeys?: ReadonlySet<string> } = {},
+    opts: { coSettlingKeys?: ReadonlySet<string>; settled?: ForkSidebar.SettledTogether } = {},
   ) => {
     void (async () => {
       const threadKey = scopedThreadKey(threadRef);
@@ -2109,7 +2099,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       settlingThreadKeysRef.current.add(threadKey);
       const navigateAfterSettle = planForwardNavigation(threadKey, opts.coSettlingKeys);
       if (navigateAfterSettle) departRouteThread(threadKey);
-      const result = await settleThread(threadRef);
+      const result = await (opts.settled?.(threadKey) ?? settleThread(threadRef));
       settlingThreadKeysRef.current.delete(threadKey);
       if (result._tag === "Failure") {
         stayOnRouteThread(threadKey);
@@ -2150,12 +2140,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this sidebar's list order in the module-level advanceToNextThread registry
   useEffect(() => registerAdvanceToNextThread(planNextThreadStable), [planNextThreadStable]);
-  const settleThreads = (threadKeys: readonly string[]) => {
+  const settleThreads = (threadKeys: readonly string[], isGroup?: boolean) => {
     const coSettlingKeys = new Set(threadKeys);
+    const threads = threadKeys.map((key) => threadByKeyRef.current.get(key));
+    const settled = settleTogether(threads, isGroup);
     for (const threadKey of threadKeys) {
       const thread = threadByKeyRef.current.get(threadKey);
       if (!thread || thread.settledOverride === "settled") continue;
-      attemptSettle(scopeThreadRef(thread.environmentId, thread.id), { coSettlingKeys });
+      attemptSettle(scopeThreadRef(thread.environmentId, thread.id), { coSettlingKeys, settled });
     }
   };
   const attemptUnsettle = (threadRef: ScopedThreadRef) => {
@@ -2461,7 +2453,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         onEnd: () => {
           const keys = sweptKeys.filter(canApply);
           if (action === "settle") {
-            settleThreads(keys);
+            settleThreads(keys, sweptKeys.length > 1);
             return;
           }
           for (const key of keys) {
@@ -3435,6 +3427,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           actionTargets.map((thread) =>
             scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
           ),
+          selectedThreads.length > 1,
         );
         clearSelection();
         return;
@@ -3858,7 +3851,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     (threadRef: ScopedThreadRef, position: { x: number; y: number }, source: ContextMenuSource) =>
       handleThreadContextMenu(threadRef, position, source, undefined, true),
   );
-
   const openNextUnreadThread = useStableCallback(() => {
     if (ForkSidebar.openUpNextThread()) return;
     const target = ForkSidebar.nextUnreadThread(orderedThreadKeys, routeRowThreadKey, threadByKey);
@@ -3868,7 +3860,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- runs thread.nextUnread for a click on its name and for the composer after "Send and go to next unread thread"
   useEffect(
     () =>
-      registerCommandRunner((command) => {
+      ForkSidebar.registerCommandRunner((command) => {
         if (command !== "thread.nextUnread") return false;
         openNextUnreadThread();
         return true;
@@ -4060,7 +4052,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               if (showRecentSearches) clearSearchHighlight();
             }}
           >
-            <ForkSidebar.QueueTabs tabs={sidebarTabs} />
+            <ForkSidebar.QueueTabs tabs={sidebarTabs} isListShown={showThreadList} />
             <SidebarThreadHeader
               hasProjects={projectGroups.length > 0}
               terminalThreadButton={

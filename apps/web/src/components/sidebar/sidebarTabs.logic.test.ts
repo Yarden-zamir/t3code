@@ -316,5 +316,9 @@ describe("toggleThreadRuleValue", () => {
     ]);
     const status: SidebarTab["rules"] = [{ field: "status", operator: "is", values: ["input"] }];
     expect(toggleThreadRuleValue(status, "status", "input", false)).toEqual([]);
+    // Under "Leave out" of Up next, "any tab" would leave out every thread.
+    expect(toggleThreadRuleValue(view, "tab", "monitors", false, { keepsAnyTab: false })).toEqual(
+      [],
+    );
   });
 });
