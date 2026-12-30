@@ -13,11 +13,12 @@ import {
 } from "@t3tools/contracts/machineMap";
 import * as Schema from "effect/Schema";
 
-/** The origin of an `https:` URL, or null. A device token goes to no other address. */
-export function secureOrigin(url: string): string | null {
-  const parsed = URL.parse(url);
-  return parsed?.protocol === "https:" ? parsed.origin : null;
-}
+/**
+ * The origin of an `https:` URL in the zone of the kitshn at `kitshnUrl`, or null. A device token
+ * goes to no other address. A machine in an additional zone gets its token by hand.
+ */
+export const deviceTokenOrigin = (url: string, kitshnUrl: string): string | null =>
+  sameKitshnZone(url, kitshnUrl) ? new URL(url).origin : null;
 
 const INVITE_PATH = "/join/device";
 const CODE_LENGTH = 32;
@@ -225,9 +226,7 @@ export async function enrollWithDeviceInvite(
 ): Promise<DeviceEnrollResult> {
   const enrolled = await deps.exchange(invite);
   // The list belongs to the kitshn that answered, so its token goes to no other one.
-  const listOrigin = sameKitshnZone(enrolled.machinesUrl, invite.exchangeUrl)
-    ? secureOrigin(enrolled.machinesUrl)
-    : null;
+  const listOrigin = deviceTokenOrigin(enrolled.machinesUrl, invite.exchangeUrl);
   if (listOrigin === null) throw new Error("kitshn sent an invalid machine list URL.");
   try {
     await deps.saveToken(listOrigin, enrolled.serviceToken);
@@ -243,8 +242,12 @@ export async function enrollWithDeviceInvite(
   const failed: Array<{ name: string; reason: string }> = [];
   for (const machine of t3AppMachines(enrolled).machines) {
     try {
-      const origin = secureOrigin(machine.origin);
-      if (origin === null) throw new Error("kitshn sent an invalid machine address.");
+      const origin = deviceTokenOrigin(machine.origin, invite.exchangeUrl);
+      if (origin === null) {
+        throw new Error(
+          "It is not in the main zone of this kitshn. Add it by hand with its token.",
+        );
+      }
       await deps.saveToken(origin, enrolled.serviceToken);
       await deps.pair({ ...machine, origin });
       paired.push(machine.name);

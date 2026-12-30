@@ -13,7 +13,11 @@ import {
   ConnectionBlockedError,
   type SupervisorConnectionState,
 } from "../connection/model.ts";
-import { type OriginRequestHeaders, RequestHeaderStore } from "../connection/requestHeaders.ts";
+import {
+  cloudflareAccessServiceToken,
+  type OriginRequestHeaders,
+  RequestHeaderStore,
+} from "../connection/requestHeaders.ts";
 import * as Persistence from "../platform/persistence.ts";
 import { EMPTY_LIST_MESSAGE, TOKEN_REFUSED_MESSAGE } from "./appTokenClient.ts";
 import * as AppTokenRepair from "./appTokenRepair.ts";
@@ -76,12 +80,15 @@ const startPhone = Effect.fn("startPhone")(function* (options: {
   readonly otherRules?: ReadonlyArray<OriginRequestHeaders>;
   readonly answer: { status: number; machines: ReadonlyArray<ReturnType<typeof listed>> };
 }) {
+  const otherRules = options.otherRules ?? [];
+  const macToken = token(options.macOrigin ?? macOrigin);
   setRequestHeaderRules([
-    token(options.macOrigin ?? macOrigin),
+    ...(otherRules.some((rule) => rule.origin === macToken.origin) ? [] : [macToken]),
+    ...otherRules,
     token(KITSHN),
-    ...(options.otherRules ?? []),
   ]);
   const { answer } = options;
+  const written: Array<{ readonly origin: string; readonly clientId: string | undefined }> = [];
   const entries = yield* SubscriptionRef.make<ReadonlyMap<EnvironmentId, ConnectionCatalogEntry>>(
     new Map(
       options.empty === true
@@ -161,7 +168,13 @@ const startPhone = Effect.fn("startPhone")(function* (options: {
     Effect.provideService(RequestHeaderStore, {
       get: () => Effect.succeed([]),
       set: (origin, headers) =>
-        Effect.sync(() => setRequestHeaderRules([...requestHeaderRules(), { origin, headers }])),
+        Effect.sync(() => {
+          written.push({ origin, clientId: cloudflareAccessServiceToken(headers)?.clientId });
+          setRequestHeaderRules([
+            ...requestHeaderRules().filter((rule) => rule.origin !== origin),
+            { origin, headers },
+          ]);
+        }),
     }),
   );
   /** Lets the debounced sync and the plain promises of its requests finish. */
@@ -174,6 +187,7 @@ const startPhone = Effect.fn("startPhone")(function* (options: {
   yield* settle;
   return {
     answer,
+    written,
     asked,
     entries,
     failing,
@@ -293,6 +307,34 @@ describe("appTokenRepair", () => {
       expect(phone.paired.map(({ url }) => url)).toEqual([
         "https://t3-other.example.com/#token=CODE",
       ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("gives its token to machines of its own zone only", () =>
+    Effect.gen(function* () {
+      const other = (origin: string): OriginRequestHeaders => ({
+        origin,
+        headers: [
+          { name: "CF-Access-Client-Id", value: "by-hand.access" },
+          { name: "CF-Access-Client-Secret", value: "made-up" },
+        ],
+      });
+      const extra = { ...listed("nas"), origin: "https://t3-nas.extra-zone.test" };
+      const unknown = { ...listed("new"), origin: "https://t3-new.extra-zone.test" };
+      const vps = listed("vps");
+      const phone = yield* startPhone({
+        macOrigin: extra.origin,
+        otherRules: [other(extra.origin), other(vps.origin)],
+        answer: { status: 200, machines: [vps, extra, unknown] },
+      });
+      const clientIds = (origin: string) =>
+        phone.written.filter((write) => write.origin === origin).map((write) => write.clientId);
+      expect(clientIds(vps.origin)).toEqual(["phone.access"]);
+      expect(clientIds(extra.origin)).toEqual([]);
+      expect(clientIds(unknown.origin)).toEqual([]);
+      // Its entry stays as it is, and the new one is left to the person.
+      expect(phone.switched).toEqual([]);
+      expect(phone.paired.map(({ url }) => url)).toEqual([`${vps.origin}/#token=CODE`]);
     }).pipe(Effect.scoped),
   );
 

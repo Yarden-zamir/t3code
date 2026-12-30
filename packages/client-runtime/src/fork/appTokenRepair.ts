@@ -48,7 +48,7 @@ import {
   appTokenRepairErrorAtom,
 } from "./appTokenRepairErrors.ts";
 import { issueMachinePairingCredential, makeKitshnTransport } from "./clientEnroll.ts";
-import { type DeviceTransport, readDeviceMachines, secureOrigin } from "./deviceInvite.ts";
+import { type DeviceTransport, deviceTokenOrigin, readDeviceMachines } from "./deviceInvite.ts";
 import { requestHeaderRules } from "./requestHeaderRules.ts";
 
 /** The machine refused to issue a pairing credential, or could not be reached. */
@@ -122,7 +122,7 @@ const adoptKitshnToken = Effect.fn("mobile.appTokenRepair.adoptKitshnToken")(fun
   const store = yield* RequestHeaderStore;
   const origins = new Set(
     [answer.machinesUrl, ...answer.machines.map((machine) => machine.origin)].flatMap(
-      (url) => secureOrigin(url) ?? [],
+      (url) => deviceTokenOrigin(url, answer.machinesUrl) ?? [],
     ),
   );
   for (const write of deviceTokenWrites(requestHeaderRules(), origins, answer.token)) {
@@ -305,7 +305,7 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
       });
     }
     const machines = portal.machines.flatMap((machine) => {
-      const origin = secureOrigin(machine.origin);
+      const origin = deviceTokenOrigin(machine.origin, portal.machinesUrl);
       return origin === null ? [] : [{ ...machine, origin }];
     });
     const savedEnvironments = yield* savedAppTokenEnvironments;

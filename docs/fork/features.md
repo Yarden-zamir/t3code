@@ -230,7 +230,7 @@ A phone or a desktop app joins kitshn with its own device token (K-1601). On the
 - When a machine refuses an expired session, for example after it slept, the desktop app pairs again at once and shows "Signing in to <machine> again". If the machine or kitshn refuses the pairing too, the app shows that the machine did not accept this device, and waits 5 minutes, then 10. If the machine does not answer or is not ready, the app waits 30 seconds, doubled up to 10 minutes, and shows the failure after three tries. It pairs only while its window is visible, and does not contact a machine that the list shows offline.
 - An empty or refused list disables or removes no saved machine. The desktop app and `apps/mobile` show the reason on the machine. `apps/mobile-nitro` shows it once, under App token in Settings > Environments, also without a saved machine.
 - A phone never turns on a machine that somebody turned off, and does not add a machine again that somebody removed. Pair with that machine, or use a new invite, to add it again.
-- A device token stays with the kitshn that made it: the phone asks only that kitshn with it, and sends it only to `https:` addresses.
+- A device token stays with the kitshn that made it: the phone asks only that kitshn with it, and uses it only for `https:` machines in the main zone of that kitshn. A machine in an additional zone needs its token by hand.
 - If kitshn is paused (423), Cloudflare refused the new token (502), or kitshn has no Cloudflare API token (503), the invite stays: try it again. A lost answer uses the invite up, so ask the owner for a new one.
 
 ### Machines panel

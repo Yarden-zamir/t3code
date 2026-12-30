@@ -203,5 +203,12 @@ describe("enrollWithDeviceInvite", () => {
     expect(result.paired).toEqual([]);
     expect(result.failed).toHaveLength(1);
     expect(saved).toEqual(["https://kitshn.example.com"]);
+
+    saved.length = 0;
+    const extra = { ...vps!, name: "NAS", origin: "https://t3-nas.extra-zone.test" };
+    const both = await enroll({ machines: [vps!, extra] });
+    expect(saved).toEqual(["https://kitshn.example.com", "https://t3-vps.example.com"]);
+    expect(both.paired).toEqual(["VPS"]);
+    expect(both.failed.map(({ name }) => name)).toEqual(["NAS"]);
   });
 });
