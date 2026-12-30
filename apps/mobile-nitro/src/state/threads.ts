@@ -118,9 +118,6 @@ export const threadEnvironment = createThreadEnvironmentAtoms(
   environmentShell.commandHistoryAtom,
 );
 
-// The trial has no thread-tag filter setting, so no tag hides a thread.
-const NO_HIDDEN_TAGS = Atom.make<ReadonlyArray<string> | null>(null);
-
 const terminalThreadStatesAtom = createTerminalThreadStatesAtom({
   metadata: terminalEnvironment.metadata,
   sessionState: environmentSession.sessionStateAtom,
@@ -152,7 +149,7 @@ export const environmentThreadShells = createEnvironmentThreadShellAtoms({
   snapshotAtom: threadEnvironment.snapshotAtom,
   shellStateAtom: environmentShell.stateValueAtom,
   threadFamilyAtom: threadFamilies.familyAtom,
-  hiddenThreadTagsAtom: () => NO_HIDDEN_TAGS,
+  hiddenThreadTagsAtom: serverEnvironment.hiddenThreadTagsAtom,
   threadGroupsEnabledAtom: serverEnvironment.threadGroupsEnabledAtom,
 });
 export const projectHasThreadsAtom = createProjectHasThreadsAtom({
@@ -276,7 +273,7 @@ export const steadyNavigationThreadShellsAtom = createEnvironmentThreadShellAtom
   snapshotAtom: steadyShells.snapshotAtom,
   shellStateAtom: environmentShell.stateValueAtom,
   threadFamilyAtom: threadFamilies.familyAtom,
-  hiddenThreadTagsAtom: () => NO_HIDDEN_TAGS,
+  hiddenThreadTagsAtom: serverEnvironment.hiddenThreadTagsAtom,
   threadGroupsEnabledAtom: serverEnvironment.threadGroupsEnabledAtom,
 }).navigationThreadShellsAtom;
 

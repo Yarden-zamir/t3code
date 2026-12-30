@@ -11,6 +11,7 @@ import { resolveCloudPublicConfig } from "../features/cloud/publicConfig";
 import { withSyncTimings } from "../features/diagnostics/forkSyncTimings";
 import * as Tracing from "../features/observability/tracing";
 import * as Persistence from "../persistence/layer";
+import { liveFetch } from "./liveFetch";
 import { disposeOnFoundationReplace, type FoundationHotModule } from "./foundation-fast-refresh";
 import { isProtectedDataAvailableSync, whenProtectedDataAvailable } from "./protectedData";
 
@@ -20,7 +21,7 @@ function configuredRelayUrl(): string {
   return resolveCloudPublicConfig().relay.url ?? "http://relay.invalid";
 }
 
-const layerHttpClient = layerRemoteHttpClient(RequestHeaders.fetchWithRequestHeaders);
+const layerHttpClient = layerRemoteHttpClient(RequestHeaders.addRequestHeadersTo(liveFetch));
 
 type RuntimeLayerSource =
   | ReturnType<typeof ManagedRelayLayer.layer>

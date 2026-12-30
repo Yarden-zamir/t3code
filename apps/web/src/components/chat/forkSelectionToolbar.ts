@@ -1,4 +1,4 @@
-import { isSelectionRectVisible, type SelectionPoint } from "~/lib/selectionActions";
+import { isSelectionRectVisible } from "~/lib/selectionActions";
 
 /**
  * Fork: the composer and the "Scroll to end" pill float over the bottom of the timeline, so the
@@ -33,15 +33,10 @@ export function placementAfterScroll<
   Placement extends {
     bounds: Rect;
     selection: Pick<Rect, "top" | "bottom">;
-    release?: SelectionPoint | null;
   },
 >(placement: Placement, range: Range, viewport: HTMLElement): Placement | null {
   const selection = range.getBoundingClientRect();
   const bounds = viewport.getBoundingClientRect();
   if (!isSelectionRectVisible(selection, [bounds])) return null;
-  const release = placement.release && {
-    x: placement.release.x,
-    y: placement.release.y + selection.top - placement.selection.top,
-  };
-  return { ...placement, bounds, selection, release };
+  return { ...placement, bounds, selection };
 }

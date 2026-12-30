@@ -1,6 +1,6 @@
 /** Fork: whether a person used this window, or a thread window that it draws, a short time ago. */
 import { useThreadPopoutStore } from "./threadPopoutStore";
-import { windowDocuments } from "./unsavedContent";
+import { windowDocuments } from "./windowContent";
 
 const RECENT_MS = 5 * 60_000;
 const USE_EVENTS = ["keydown", "pointerdown", "pointermove", "wheel", "focus"] as const;

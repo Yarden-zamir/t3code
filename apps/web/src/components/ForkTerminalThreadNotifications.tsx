@@ -186,7 +186,7 @@ function notifyTerminalThread(input: {
   const tag = threadNotificationTag(environmentId, threadId);
   try {
     const notification = new Notification(title, { body: threadTitle, tag, silent: true });
-    trackNotification(environmentId, threadId, visitedAtMs, notification);
+    trackNotification({ tag, environmentId, threadId, visitedAtMs }, notification);
     notification.addEventListener("click", () => {
       notification.close();
       window.focus();
@@ -201,7 +201,10 @@ function notifyTerminalThread(input: {
       openThread,
     )
       .then((shown) => {
-        if (shown) trackNotification(environmentId, threadId, visitedAtMs, shown, "replacedByTag");
+        if (shown)
+          trackNotification({ tag, environmentId, threadId, visitedAtMs }, shown, {
+            replacedByTag: true,
+          });
       })
       .catch(() => undefined);
   }

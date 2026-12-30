@@ -103,27 +103,31 @@ export function isCloudflareAccessChallenged(url: string): boolean {
   return origin !== null && challengedOrigins.has(origin);
 }
 
-/** `fetch` that adds the headers of the request origin and records Access logins. */
-export const fetchWithRequestHeaders: typeof fetch = async (input, init) => {
-  const url = requestUrl(input);
-  const extra = requestHeadersForUrl(rules, url);
-  let response: Response;
-  if (extra.length === 0) {
-    response = await fetch(input, init);
-  } else {
-    const headers = new Headers(
-      init?.headers ?? (input instanceof Request ? input.headers : undefined),
-    );
-    for (const header of extra) headers.set(header.name, header.value);
-    response = await fetch(input, { ...init, headers });
-  }
-  const origin = requestHeaderOrigin(url);
-  if (origin !== null) {
-    if (isCloudflareAccessResponse(response)) challengedOrigins.add(origin);
-    else challengedOrigins.delete(origin);
-  }
-  return response;
-};
+/** Wraps `send` to add the headers of the request origin and record Access logins. */
+export const addRequestHeadersTo =
+  (send: typeof fetch): typeof fetch =>
+  async (input, init) => {
+    const url = requestUrl(input);
+    const extra = requestHeadersForUrl(rules, url);
+    let response: Response;
+    if (extra.length === 0) {
+      response = await send(input, init);
+    } else {
+      const headers = new Headers(
+        init?.headers ?? (input instanceof Request ? input.headers : undefined),
+      );
+      for (const header of extra) headers.set(header.name, header.value);
+      response = await send(input, { ...init, headers });
+    }
+    const origin = requestHeaderOrigin(url);
+    if (origin !== null) {
+      if (isCloudflareAccessResponse(response)) challengedOrigins.add(origin);
+      else challengedOrigins.delete(origin);
+    }
+    return response;
+  };
+
+export const fetchWithRequestHeaders = addRequestHeadersTo((input, init) => fetch(input, init));
 
 // React Native's WebSocket takes handshake headers as a third argument. The DOM
 // type this project compiles against does not declare it.

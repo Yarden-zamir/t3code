@@ -1,12 +1,9 @@
+import { droppedSettingKeys } from "@t3tools/client-runtime/settings-save-queue";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  applyPendingScopedWrites,
-  droppedSettingKeys,
-  planScopedSettingsPatch,
-} from "./scopedSettings";
+import { applyPendingScopedWrites, planScopedSettingsPatch } from "./scopedSettings";
 import { resolveSettingsScope } from "./settingsScope";
 
 const environment = (id: string) => ({

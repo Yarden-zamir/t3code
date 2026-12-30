@@ -1,3 +1,4 @@
+import { LISTENER_OWNER_ENV, listenerOwner } from "@t3tools/provider-core/server/listenerOwner";
 import * as Channel from "effect/Channel";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -138,6 +139,8 @@ export interface AcpClientTerminalsOptions {
   /** Devin sends shell source in command, rather than an executable plus args. */
   readonly shellCommands?: boolean | undefined;
   readonly defaultCwd: string;
+  /** The provider session these terminals close with. */
+  readonly providerSessionId: string;
   readonly environment?: NodeJS.ProcessEnv | undefined;
   readonly environmentForSession?:
     | ((sessionId: string) => NodeJS.ProcessEnv | undefined)
@@ -281,6 +284,8 @@ export const makeAcpClientTerminals = Effect.fn("makeAcpClientTerminals")(functi
               ...threadCredentialEnvironment(undefined),
               ...sessionEnvironment,
             }).filter(([name]) => name.startsWith("KITSHN_ATTEST")),
+            // Last, so neither the host nor the request can name another session as the owner.
+            [[LISTENER_OWNER_ENV, listenerOwner(options.providerSessionId)]],
           ]);
           // Agents that send shell source write bash; Node's shell on Windows is cmd.exe.
           const gitExecutable =
