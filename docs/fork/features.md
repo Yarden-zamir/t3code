@@ -17,6 +17,9 @@ A saved environment sends its own request headers, for example a Cloudflare Acce
 - **Setting:** per saved environment. On desktop, edit them in Settings > Environments. On mobile, enter the token under "Cloudflare Access service token" in Add environment, or in the settings of the environment.
 - **Works on:** desktop, mobile. The mobile app sends the headers on API requests, the WebSocket, attachment uploads and downloads, the attachment text preview, and project, attachment and Markdown images (also SVG).
 - **Limits:** the mobile app does not send them for provider icons, the media gallery, audio and video, thread link previews and web views. Web views cannot limit their sub-requests and redirects to one origin. Revisit when a missing request type blocks a real use.
+- **Nitro (`apps/mobile-nitro`, Android):** the token fields are in Add environment and on the page of each route. Every fetch, socket, upload, download, image, PDF, audio and video sends the headers, and so do the signed files (`/api/assets/`) that a web view loads. A header goes only to its exact origin: each redirect hop is checked again, uploads and sockets follow no redirect, and `patches/nitro-networking@0.6.1.patch` stops the fetch of Nitro from carrying headers to another origin. Native code reads the headers from the encrypted connection catalog ([ForkRequestHeaders.kt](../../apps/mobile-nitro/Modules/T3Platform/android/src/main/java/com/margelo/nitro/app/t3platform/ForkRequestHeaders.kt)).
+- **Nitro, off on purpose:** upstream asks each saved machine before JavaScript runs. The fork turns that early request off, because native code cannot tell a login page from the answer of the machine.
+- **Nitro limits:** the sockets and uploads that a web page opens itself, in the browser preview and the device viewer, send no headers. Revisit when one of them is needed behind Access. iOS adds the headers to fetch and sockets only, and its fetch keeps them on a redirect to another origin.
 
 ### Tunnel pairing
 
@@ -51,9 +54,9 @@ The server and the desktop app make only the background network contact that the
 - **Changes while running:** turning kitshn off ends a running kitshn connection, and turning it on again reconnects, without a restart.
 - **Saved values:** a machine that saved any kind keeps its own record when the defaults change. A settings file that the server cannot read or decode blocks every kind, and so does the desktop app when it cannot read the file. A missing file means the defaults.
 - **Managed policy:** a kind that the administrator's policy turns off stays blocked, whatever the user sets: `limits.telemetry: false` blocks usage telemetry, `limits.updates.mode: "off"` blocks automatic update checks, and `limits.connect: false` (or `limits.clients` without `remote`) blocks T3 Connect. The row of that kind, in Settings and on the Welcome page, is off, locked and says "Set by your organization's policy". A policy that locks `backgroundNetworkOverrides` locks every per-kind switch; the desktop update poll applies the policy's locks and defaults for these two settings, as the server does.
-- **Works on:** server, desktop (update polls, and T3 Connect sign-in at launch; a missing settings file means the defaults). Web and mobile show the setting with the same switches under Advanced. The `apps/mobile-nitro` client has no such setting yet.
+- **Works on:** server, desktop (update polls, and T3 Connect sign-in at launch; a missing settings file means the defaults). Web and mobile show the setting with the same switches under Advanced. The `apps/mobile-nitro` client shows it in Settings > Maintenance.
 - **Agents:** `t3_environment_preferences_update` sets both values on each machine. They are machine-local, so kitshn does not sync them.
-- **Limits:** the desktop app reads the setting for T3 Connect sign-in once at launch. A change applies after a restart of the app. The mobile app has no launch gate: fork builds of the app ship without T3 Connect sign-in.
+- **Limits:** the desktop app reads the setting for T3 Connect sign-in once at launch. A change applies after a restart of the app. The mobile apps have no launch gate: fork builds of them ship without T3 Connect sign-in. In `apps/mobile-nitro`, `T3_CONNECT` in `src/cloud/forkConnect.ts` turns off Clerk, the relay and its push, and hides their rows.
 
 ### Quiet reconnect after restart
 
@@ -220,7 +223,7 @@ Settings > Machines shows how to join this machine to kitshn, and the kitshn set
 
 A phone or a desktop app joins kitshn with its own device token (K-1601). On the kitshn map, "Add device" gives a one-time link `https://<kitshn>/join/device#code=…`. It works once and expires after 15 minutes.
 
-- **Phone:** scan the link in Add environment, or paste it in Address.
+- **Phone:** scan the link in Add environment, or paste it in Address. Both mobile apps do this. In `apps/mobile-nitro`, "Refresh machines" is in Settings > Environments.
 - **Desktop:** open the invite in T3 Code from the kitshn invite page, and confirm the kitshn host. Or paste the link in Settings > Machines > "Join with a device invite". The desktop app never uses the machine token of the kitshn daemon.
 - Cloudflare Access refuses the CORS preflight of the app's requests to these machines. The desktop main process answers the preflight itself, only for the app's own page and for origins with request headers. The real request still goes through Access with the token.
 - The app keeps only the cards with `external:t3` that the token opens, and pairs with each machine. It reads the list at start, when it comes back to the foreground, and on Settings > Fork settings > App token > Refresh machines (phone). An enrolled phone can refresh even when all servers are disconnected. When the list returns, the phone retries a refused session for a listed, enabled machine. The desktop app also reads it at most every 5 minutes while its window is visible, never while it is hidden, adds each new machine as an environment, and removes an environment that it added when the list drops the machine.
