@@ -19,7 +19,9 @@ import * as Schema from "effect/Schema";
 import { T, useGT } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
 import {
+  cloneElement,
   type MouseEvent,
+  type ReactElement,
   type ReactNode,
   type RefObject,
   use,
@@ -61,9 +63,7 @@ interface QueueProps {
   readonly renderRow: (
     thread: SidebarThreadSummary,
     section: SidebarSection,
-    /** The row that the left arrow key goes to, and the right one comes from. */
-    parentRow?: string,
-  ) => ReactNode;
+  ) => ReactElement<{ readonly navigationParent?: string | undefined }>;
   readonly drafts: ReactNode;
   /** The sensor of the sidebar: it also drops threads on a tab and in the chat. */
   readonly sensors: SensorDescriptor<SensorOptions>[];
@@ -464,7 +464,10 @@ function Page(
                       role="presentation"
                       data-queue-item={upNextThreadKey(thread)}
                     >
-                      {renderRow(thread, section, `shelf:${id}`)}
+                      {/* The arrow keys go from the heading to its rows and back. */}
+                      {cloneElement(renderRow(thread, section), {
+                        navigationParent: `shelf:${id}`,
+                      })}
                     </div>
                   ))}
                   {id === "settled" && isOpen && isExpanded ? (
