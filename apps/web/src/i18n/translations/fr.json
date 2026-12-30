@@ -13781,7 +13781,7 @@
   "871aeef9fbe44580": ["Non partagé : ", ["settings"]],
   "b56c825dc17a2605": "C’est enregistré, mais kitshn ne l’a pas pris pour vos autres machines.",
   "6e3fd4f9a22c650a": "Une autre machine l’a modifié entre-temps, et cette valeur reste.",
-  "1c025ec100c4ddc7": "C’est enregistré sur les machines connectées. Mettez à jour T3 Code sur ce serveur pour le partager.",
+  "83de02fffb40f7f1": "C’est enregistré sur les machines connectées, mais aucune n’a pu le partager. Mettez-y à jour T3 Code.",
   "ed5f6a35a5bd8543": "limite d’utilisation quota changer compte fournisseur instance groupe ordre",
   "c266dc0057320c24": "Ajouter un groupe",
   "9ec4dd97e6a86181": "La machine n’a pas répondu. Réessayez.",

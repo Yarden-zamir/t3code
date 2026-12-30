@@ -13188,7 +13188,7 @@
   "871aeef9fbe44580": ["Not shared: ", ["settings"]],
   "b56c825dc17a2605": "It is saved, but kitshn did not take it for your other machines.",
   "6e3fd4f9a22c650a": "Another machine changed it meanwhile, and that value stays.",
-  "1c025ec100c4ddc7": "It is saved on the connected machines. Update T3 Code on this server to share.",
+  "83de02fffb40f7f1": "It is saved on the connected machines, but none of them could share it. Update T3 Code there.",
   "ed5f6a35a5bd8543": "usage limit quota switch account provider instance group order rollover",
   "c266dc0057320c24": "Add group",
   "9ec4dd97e6a86181": "The machine did not answer. Try again.",

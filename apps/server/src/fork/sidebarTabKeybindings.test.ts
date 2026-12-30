@@ -9,6 +9,7 @@ import * as Schema from "effect/Schema";
 
 import * as ServerConfig from "../config.ts";
 import * as Keybindings from "../keybindings.ts";
+import { syncedKeybindingRules } from "./machineMap/keybindingSync.ts";
 
 const decodeKeybindingsConfigJson = Schema.decodeUnknownEffect(
   Schema.fromJsonString(KeybindingsConfig),
@@ -67,6 +68,9 @@ it.layer(NodeServices.layer)("sidebar tab keybindings", (it) => {
       assert.deepEqual(saved.entries, (yield* read) as never);
       assert.deepInclude(saved.entries ?? [], newer as never);
       assert.deepInclude(saved.entries ?? [], rule as never);
+      // Another machine gets rules only, without the fields that a hand edit left in the file.
+      const byHand = [{ ...newer, note: "mine" }, { command: "no key" }];
+      assert.deepEqual(syncedKeybindingRules(byHand), [newer]);
       const removed = yield* keybindings.removeKeybindingRule(rule);
       assert.deepEqual(removed.entries, (yield* read) as never);
       assert.lengthOf(removed.entries ?? [], (saved.entries?.length ?? 0) - 1);

@@ -26,7 +26,7 @@ import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as Keybindings from "../keybindings.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { keybindingsProblem } from "./machineMap/keybindingSync.ts";
+import { syncedKeybindingRules } from "./machineMap/keybindingSync.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
 import * as ForkChangelog from "./ForkChangelog.ts";
 import { sessionAllowed } from "./kitshn/kitshnGrantRules.ts";
@@ -176,19 +176,14 @@ export const layerForkWsRpc = (currentSession: EnvironmentAuth.AuthenticatedSess
         [FORK_WS_METHODS.machineMapSaveForAll]: Effect.fn("ForkWs.saveForAll")(function* (input) {
           const { patch, upsertKeybinding, removeKeybinding } = input;
           const entriesOf = ({ entries = [] }: Keybindings.KeybindingsConfigState) => ({
-            // One entry that is no rule must not hold back the others.
-            [KEYBINDINGS_SETTING_KEY]: entries.filter(
-              (rule) => keybindingsProblem([rule]) === null,
-            ),
+            [KEYBINDINGS_SETTING_KEY]: syncedKeybindingRules(entries),
           });
           let saved: ServerSettingsValue | undefined;
           const save: Effect.Effect<SettingValues, ServerSettingsError | KeybindingsConfigError> =
             patch
               ? serverSettings.updateSettings(patch).pipe(
                   Effect.tap((settings) => Effect.sync(() => (saved = settings))),
-                  Effect.flatMap((settings) =>
-                    settingsSync.savedValues(settings, Object.keys(patch)),
-                  ),
+                  Effect.flatMap((settings) => settingsSync.savedValues(settings, patch)),
                 )
               : upsertKeybinding
                 ? keybindings.upsertKeybindingRule(upsertKeybinding).pipe(Effect.map(entriesOf))

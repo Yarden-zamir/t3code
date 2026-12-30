@@ -14582,7 +14582,7 @@
   "871aeef9fbe44580": ["Nie udostępniono: ", ["settings"]],
   "b56c825dc17a2605": "Zapisano, ale kitshn nie przyjął tego dla innych maszyn.",
   "6e3fd4f9a22c650a": "W międzyczasie zmieniła to inna maszyna i ta wartość pozostaje.",
-  "1c025ec100c4ddc7": "Zapisano na połączonych maszynach. Aby udostępnić, zaktualizuj T3 Code na tym serwerze.",
+  "83de02fffb40f7f1": "Zapisano na połączonych maszynach, ale żadna nie mogła tego udostępnić. Zaktualizuj na nich T3 Code.",
   "ed5f6a35a5bd8543": "limit użycia przełącz konto dostawca instancja grupa kolejność",
   "c266dc0057320c24": "Dodaj grupę",
   "9ec4dd97e6a86181": "Komputer nie odpowiedział. Spróbuj ponownie.",

@@ -7,6 +7,7 @@ import {
   AuthTerminalOperateScope,
 } from "@t3tools/contracts/auth";
 import { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { requiredScopesForSaveForAll } from "@t3tools/contracts/forkSaveForAll";
 import { RpcScopeAuthorization, WS_METHODS, WsRpcGroup } from "@t3tools/contracts/rpc";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -181,6 +182,16 @@ it.effect.each([
     missing: AuthSettingsWriteScope,
   },
   { scopes: [AuthOrchestrationReadScope], input: { client: {} }, missing: AuthSettingsWriteScope },
+  {
+    scopes: [AuthSettingsWriteScope],
+    input: {
+      retry: {
+        values: { server: { autoUpdateProviders: true }, client: {} },
+        replaces: { server: {}, client: {} },
+      },
+    },
+    missing: AuthProvidersManageScope,
+  },
 ])("rejects a save for all machines without $missing", ({ scopes, input, missing }) =>
   Effect.gen(function* () {
     const handled: Array<string> = [];
@@ -202,3 +213,9 @@ it.effect.each([
     expect(handled).toEqual([]);
   }).pipe(Effect.scoped),
 );
+
+it("a form of a save for all machines without a rule is refused", () => {
+  expect(() => requiredScopesForSaveForAll({ later: { autoUpdateProviders: true } })).toThrow(
+    /later/u,
+  );
+});

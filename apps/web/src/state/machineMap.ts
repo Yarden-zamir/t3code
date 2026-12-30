@@ -1,13 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { createReadableThreadEnvironmentAtoms } from "@t3tools/client-runtime/state/readableThreadEnvironments";
 import {
   createEnvironmentRpcCommand,
   createEnvironmentRpcQueryAtomFamily,
   createEnvironmentRpcSubscriptionAtomFamily,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { MachineMapClientState } from "@t3tools/contracts/machineMapClient";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 
@@ -35,6 +36,22 @@ export const readMachineMapState = (environmentId: EnvironmentId) =>
   Option.getOrNull(
     AsyncResult.value(appAtomRegistry.get(machineMapState({ environmentId, input: {} }))),
   );
+
+const joinedEnvironments = Atom.family((ids: string) =>
+  Atom.make((get) =>
+    ids
+      .split("\u0000")
+      .filter((id) => {
+        if (id === "") return false;
+        const target = { environmentId: EnvironmentId.make(id), input: {} };
+        return Option.getOrNull(AsyncResult.value(get(machineMapState(target))))?.joined === true;
+      })
+      .join("\u0000"),
+  ),
+);
+/** Which of the environments are on kitshn, as each says itself. */
+export const useJoinedEnvironments = (ids: ReadonlyArray<EnvironmentId>) =>
+  useAtomValue(joinedEnvironments(ids.join("\u0000"))).split("\u0000");
 
 export function useMachineMapState(environmentId: EnvironmentId | null): {
   readonly state: MachineMapClientState | null;

@@ -9215,7 +9215,7 @@
   "871aeef9fbe44580": ["Nie udostępniono: ", ["settings"]],
   "b56c825dc17a2605": "Zapisano, ale kitshn nie przyjął tego dla innych maszyn.",
   "6e3fd4f9a22c650a": "W międzyczasie zmieniła to inna maszyna i ta wartość pozostaje.",
-  "1c025ec100c4ddc7": "Zapisano na połączonych maszynach. Aby udostępnić, zaktualizuj T3 Code na tym serwerze.",
+  "83de02fffb40f7f1": "Zapisano na połączonych maszynach, ale żadna nie mogła tego udostępnić. Zaktualizuj na nich T3 Code.",
   "a9231646633da9d7": "Browser extension read",
   "17c2f8595ae3f8ca": "Read related thread cards, live status, themes, and this extension’s settings. Cannot read messages, diffs, or files.",
   "c823ed46238000a2": "Browser extension watch",

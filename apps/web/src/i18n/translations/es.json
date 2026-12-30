@@ -13728,7 +13728,7 @@
   "871aeef9fbe44580": ["No compartido: ", ["settings"]],
   "b56c825dc17a2605": "Se guardó, pero kitshn no lo aceptó para tus otras máquinas.",
   "6e3fd4f9a22c650a": "Otra máquina lo cambió mientras tanto, y ese valor se mantiene.",
-  "1c025ec100c4ddc7": "Se guardó en las máquinas conectadas. Actualiza T3 Code en este servidor para compartirlo.",
+  "83de02fffb40f7f1": "Se guardó en las máquinas conectadas, pero ninguna pudo compartirlo. Actualiza T3 Code en ellas.",
   "ed5f6a35a5bd8543": "límite de uso cuota cambiar cuenta proveedor instancia grupo orden",
   "c266dc0057320c24": "Añadir grupo",
   "9ec4dd97e6a86181": "El equipo no respondió. Inténtalo de nuevo.",

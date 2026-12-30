@@ -3,7 +3,11 @@ import { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
 import type { SaveForAllInput, SaveForAllResult } from "@t3tools/contracts/forkSaveForAll";
 import type { MachineMapClientState } from "@t3tools/contracts/machineMapClient";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
-import { DEFAULT_SERVER_SETTINGS, type ServerSettingsPatch } from "@t3tools/contracts/settings";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  ServerSettingsError,
+  type ServerSettingsPatch,
+} from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -19,11 +23,12 @@ import {
 } from "../../test/fakeEnvironment";
 import { openApp } from "../../test/openApp";
 import { act } from "../../test/render";
+import { toastManager } from "../components/ui/toast";
 
 const JOINED: MachineMapClientState = {
   joined: true,
   machine: { id: "place-self", name: "studio" },
-  settings: { server: {}, client: {} },
+  settings: { server: {}, client: { glassOpacity: 80 } },
   connection: {
     status: "registered",
     detail: null,
@@ -43,6 +48,23 @@ const KEYS: Record<string, string> = {
   Contrast: "appearanceContrast",
 };
 
+const toasts = (...titles: ReadonlyArray<string>) =>
+  vi.waitFor(() => {
+    const shown = [...document.querySelectorAll('[data-slot="toast-title"]')];
+    expect(shown.map(({ textContent }) => textContent).toSorted()).toEqual(titles.toSorted());
+  });
+
+async function styledPage() {
+  const stack = new AsyncDisposableStack();
+  const { innerWidth, innerHeight } = window;
+  stack.defer(() => page.viewport(innerWidth, innerHeight));
+  await page.viewport(1100, 800);
+  const css = document.head.appendChild(document.createElement("style"));
+  css.textContent = appCss;
+  stack.defer(() => css.remove());
+  return stack;
+}
+
 /** The server learns `machineMap.saveForAll`, as after an update. */
 async function updateServer() {
   const response = await fetch("/.well-known/t3/environment");
@@ -52,13 +74,7 @@ async function updateServer() {
 }
 
 it("a save for all environments is one command, and a failed share offers its old value", async () => {
-  await using stack = new AsyncDisposableStack();
-  const { innerWidth, innerHeight } = window;
-  stack.defer(() => page.viewport(innerWidth, innerHeight));
-  await page.viewport(1100, 800);
-  const css = document.head.appendChild(document.createElement("style"));
-  css.textContent = appCss;
-  stack.defer(() => css.remove());
+  await using _page = await styledPage();
   using _environment = installFakeEnvironment([], { settings: { branchNamingMode: "static" } });
   using _state = answerRpc(WS_METHODS.machineMapSubscribe, () =>
     Stream.concat(Stream.make(JOINED), Stream.never),
@@ -84,7 +100,7 @@ it("a save for all environments is one command, and a failed share offers its ol
   // An older server only saves, and the person learns that nothing was shared.
   await userEvent.fill(prefix, "older");
   await userEvent.tab();
-  await expect.element(page.getByText(/Update T3 Code on this server to share/)).toBeVisible();
+  await expect.element(page.getByText(/none of them could share it/)).toBeVisible();
   expect(usual).toEqual([{ branchNamePrefix: "older" }]);
   expect(forAll).toEqual([]);
 
@@ -105,7 +121,52 @@ it("a save for all environments is one command, and a failed share offers its ol
   await expect.element(page.getByRole("button", { name: "Try again" })).not.toBeInTheDocument();
 });
 
+it("a notice keeps the settings that a newer save does not share, and other toasts stay", async () => {
+  await using _page = await styledPage();
+  using _environment = installFakeEnvironment([], { settings: { branchNamingMode: "static" } });
+  using _state = answerRpc(WS_METHODS.machineMapSubscribe, () =>
+    Stream.concat(Stream.make(JOINED), Stream.never),
+  );
+  const both = (from: SaveForAllResult["share"]["values"]["server"]) => ({
+    server: { ...from, deleteOldToolCalls: true },
+    client: {},
+  });
+  const { values, replaces } = share("first");
+  const forAll: Array<SaveForAllInput> = [];
+  using _forAll = answerRpc(WS_METHODS.machineMapSaveForAll, (input: SaveForAllInput) => {
+    forAll.push(input);
+    const settings = { ...DEFAULT_SERVER_SETTINGS, ...input.patch };
+    return Effect.succeed(
+      forAll.length === 1
+        ? {
+            status: "failed",
+            settings,
+            share: { values: both(values.server), replaces: both(replaces.server) },
+          }
+        : { status: "published", settings, share: input.retry ?? share("second") },
+    );
+  });
+  await using _app = await openApp("/settings/worktrees");
+  await updateServer();
+  const title = "Another toast";
+  const other = toastManager.add({ title, timeout: 0 });
+  const prefix = page.getByRole("textbox", { name: "Branch prefix" });
+  await userEvent.fill(prefix, "first");
+  await userEvent.tab();
+  await toasts(title, "Not shared: Branch name prefix, Delete old tool calls");
+  await userEvent.fill(prefix, "second");
+  await userEvent.tab();
+  await toasts(title, "Not shared: Delete old tool calls");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await vi.waitFor(() => expect(forAll).toHaveLength(3));
+  const rest = { server: { deleteOldToolCalls: true }, client: {} };
+  expect(forAll[2]).toEqual({ retry: { values: rest, replaces: rest } });
+  await toasts(title);
+  toastManager.close(other);
+});
+
 it("a slider for all environments shares its last value once, and no value of one machine", async () => {
+  await using _page = await styledPage();
   using _environment = installFakeEnvironment([]);
   using _state = answerRpc(WS_METHODS.machineMapSubscribe, () =>
     Stream.concat(Stream.make(JOINED), Stream.never),
@@ -115,7 +176,14 @@ it("a slider for all environments shares its last value once, and no value of on
     forAll.push(input);
     // oxlint-disable-next-line t3code/no-rpc-permission-bypass -- the client settings, not an RPC client.
     const values = { server: {}, client: input.client ?? {} };
-    return Effect.succeed({ status: "published", share: { values, replaces: values } });
+    // The first request is lost on its way.
+    if (forAll.length === 1) {
+      return Effect.fail(new ServerSettingsError({ settingsPath: "", operation: "write-file" }));
+    }
+    return Effect.succeed({
+      status: "published",
+      share: input.retry ?? { values, replaces: values },
+    });
   });
   await using app = await openApp("/settings/appearance");
   await updateServer();
@@ -139,6 +207,20 @@ it("a slider for all environments shares its last value once, and no value of on
     search: { machine: ENVIRONMENT_ID },
   });
   slide("Contrast", 130);
-  await vi.waitFor(() => expect(forAll).toHaveLength(1), { timeout: 5_000 });
-  expect(forAll).toEqual([{ client: { glassOpacity: 65, appearanceContrast: 120 } }]);
+  await vi.waitFor(() => expect(forAll).toHaveLength(2), { timeout: 5_000 });
+  expect(forAll).toEqual([
+    { client: { glassOpacity: 65 } },
+    { client: { appearanceContrast: 120 } },
+  ]);
+
+  await expect.element(page.getByText("Not shared: Glass opacity")).toBeVisible();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await vi.waitFor(() => expect(forAll).toHaveLength(3));
+  expect(forAll[2]).toEqual({
+    retry: {
+      values: { server: {}, client: { glassOpacity: 65 } },
+      replaces: { server: {}, client: { glassOpacity: 80 } },
+    },
+  });
+  await toasts();
 });

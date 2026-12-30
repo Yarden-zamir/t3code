@@ -51,7 +51,7 @@ import {
 import * as KitshnConnection from "./KitshnConnection.ts";
 import * as KitshnGrants from "./KitshnGrants.ts";
 import * as KitshnProvider from "./KitshnProvider.ts";
-import { settingChangeProblem } from "./kitshnSettingRules.ts";
+import { mergedSetting, settingChangeProblem, settingFieldsLike } from "./kitshnSettingRules.ts";
 
 const decodePatch = Schema.decodeUnknownEffect(ServerSettingsPatch);
 const CLIENT_STATE_REFRESH = Duration.seconds(30);
@@ -121,10 +121,10 @@ export class KitshnSettingsSync extends Context.Service<
       save: Effect.Effect<SettingValues, E>,
       input: Pick<SaveForAllInput, "client" | "retry">,
     ) => Effect.Effect<Omit<SaveForAllResult, "settings">, E>;
-    /** The encoded values of `keys` in `saved`, as other machines get them. */
+    /** What `patch` wrote in `saved`, encoded as other machines get it. */
     readonly savedValues: (
       saved: ServerSettingsValue,
-      keys: ReadonlyArray<string>,
+      patch: ServerSettingsPatch,
     ) => Effect.Effect<SettingValues>;
   }
 >()("t3/fork/kitshn/KitshnSettingsSync") {}
@@ -395,29 +395,42 @@ const make = Effect.gen(function* () {
     values: ScopedSettingValues,
     failed: ScopedSettingValues | undefined,
   ) {
+    /** What `values` replaces in `from`. */
     const pick = (from: ScopedSettingValues): ScopedSettingValues => ({
-      server: Struct.pick(from.server, Object.keys(values.server)),
+      server: Object.fromEntries(
+        Object.keys(values.server)
+          .filter((key) => Object.hasOwn(from.server, key))
+          .map((key) => [key, settingFieldsLike(key, from.server[key], values.server[key])]),
+      ),
       client: Struct.pick(from.client, Object.keys(values.client)),
     });
     let isRefused = false;
     let replaces = failed ?? pick(yield* knownShared);
     const sent = yield* provider
-      .updateSharedSettings((shared) => {
-        const now = pick(shared);
-        const isChanged = SCOPES.some((scope) =>
-          Object.entries(values[scope]).some(
-            ([key, value]) =>
-              !sameValue(now[scope][key], value) &&
-              !sameValue(now[scope][key], replaces[scope][key]),
-          ),
-        );
-        if (failed !== undefined && isChanged) {
-          isRefused = true;
-          return shared;
+      .updateSharedSettings((shared, hasArrived) => {
+        // Before the first push, `shared` is empty and says nothing about a change.
+        if (hasArrived) {
+          const now = pick(shared);
+          if (sameValue(now, values)) return shared;
+          const isChanged = SCOPES.some((scope) =>
+            Object.entries(values[scope]).some(
+              ([key, value]) =>
+                !sameValue(now[scope][key], value) &&
+                !sameValue(now[scope][key], replaces[scope][key]),
+            ),
+          );
+          if (failed !== undefined && isChanged) {
+            isRefused = true;
+            return shared;
+          }
+          replaces = now;
         }
-        replaces = now;
+        const server = Object.entries(values.server).map(([key, value]) => [
+          key,
+          mergedSetting(key, shared.server[key], value),
+        ]);
         return {
-          server: { ...shared.server, ...values.server },
+          server: { ...shared.server, ...Object.fromEntries(server) },
           client: { ...shared.client, ...values.client },
         };
       })
@@ -453,8 +466,13 @@ const make = Effect.gen(function* () {
   return KitshnSettingsSync.of({
     run,
     clientState,
-    savedValues: Effect.fn("KitshnSettingsSync.savedValues")(function* (saved, keys) {
-      return Struct.pick(yield* reportedServerSettings(saved).pipe(Effect.orDie), keys);
+    savedValues: Effect.fn("KitshnSettingsSync.savedValues")(function* (saved, patch) {
+      const values = yield* reportedServerSettings(saved).pipe(Effect.orDie);
+      return Object.fromEntries(
+        Object.entries(patch)
+          .filter(([key]) => Object.hasOwn(values, key))
+          .map(([key, value]) => [key, settingFieldsLike(key, values[key], value, null)]),
+      );
     }),
     saveForAll,
   });

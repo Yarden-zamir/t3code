@@ -13682,7 +13682,7 @@
   "871aeef9fbe44580": ["Não compartilhado: ", ["settings"]],
   "b56c825dc17a2605": "Foi salvo, mas o kitshn não aceitou para suas outras máquinas.",
   "6e3fd4f9a22c650a": "Outra máquina alterou isso nesse meio-tempo, e esse valor permanece.",
-  "1c025ec100c4ddc7": "Foi salvo nas máquinas conectadas. Atualize o T3 Code neste servidor para compartilhar.",
+  "83de02fffb40f7f1": "Foi salvo nas máquinas conectadas, mas nenhuma pôde compartilhar. Atualize o T3 Code nelas.",
   "ed5f6a35a5bd8543": "limite de uso cota trocar conta provedor instância grupo ordem",
   "c266dc0057320c24": "Adicionar grupo",
   "9ec4dd97e6a86181": "A máquina não respondeu. Tente novamente.",

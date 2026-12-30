@@ -130,7 +130,7 @@ function useRunScopedPlan() {
       },
       persistClientSettingsPatch,
     ).then(({ failedEnvironments, savedEnvironments, savedEnvironmentCount }) => {
-      onSaved?.(plan);
+      onSaved?.(plan, savedEnvironments);
       if (failedEnvironments.length === 0) return;
       onFailed?.();
       toastManager.add({

@@ -3,7 +3,12 @@
  * machine map syncs them, like on web (useSidebarTabs.ts). The app shows them while a connected
  * server has `mobileSidebarTabs` on.
  */
-import { notSharedNotice, sharedKeys } from "@t3tools/client-runtime/fork/saveForAll";
+import {
+  choosePublisher,
+  notSharedNotice,
+  type NotSharedReason,
+  sharedKeys,
+} from "@t3tools/client-runtime/fork/saveForAll";
 import {
   createSidebarTab,
   pruneSidebarTabAssignments,
@@ -17,7 +22,7 @@ import {
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { SaveForAllInput, SaveForAllResult } from "@t3tools/contracts/forkSaveForAll";
+import type { SaveForAllInput } from "@t3tools/contracts/forkSaveForAll";
 import type { SidebarTabs } from "@t3tools/contracts/sidebarTabs";
 import type { NavigationProp } from "@react-navigation/native";
 import * as Equal from "effect/Equal";
@@ -80,8 +85,12 @@ async function saveForAll(environmentId: EnvironmentId, input: SaveForAllInput) 
   const result = await runAtomCommand(appAtomRegistry, saveForAllMachines, target, {
     reportFailure: false,
   });
-  if (result._tag === "Success") {
-    const { status, share } = result.value;
+  const answer =
+    result._tag === "Success"
+      ? result.value
+      : input.retry && { status: "failed" as const, share: input.retry };
+  if (answer !== undefined) {
+    const { status, share } = answer;
     void notify(sharedKeys(share), status, () => {
       if (save === lastSave) void saveForAll(environmentId, { retry: share });
     });
@@ -91,7 +100,7 @@ async function saveForAll(environmentId: EnvironmentId, input: SaveForAllInput) 
 
 async function notify(
   keys: ReadonlyArray<string>,
-  status: SaveForAllResult["status"] | "older",
+  status: NotSharedReason,
   tryAgain: () => void = () => undefined,
 ) {
   const notice = notSharedNotice(keys, status, await getMessages());
@@ -130,8 +139,10 @@ export function editSidebarTabs(change: (current: SidebarTabs) => SidebarTabs): 
   if (Equal.equals(next, current)) return;
   pendingTabs = next;
   const configs = appAtomRegistry.get(environmentServerConfigsAtom);
-  const publisher = targets.find(
+  const publisher = choosePublisher(
+    targets,
     (environmentId) => configs.get(environmentId)?.environment.capabilities.saveForAll === true,
+    isOnKitshn,
   );
   void Promise.all(
     targets.map((environmentId) =>
@@ -148,7 +159,11 @@ export function editSidebarTabs(change: (current: SidebarTabs) => SidebarTabs): 
     ),
   ).then((writes) => {
     if (pendingTabs === next) pendingTabs = null;
-    if (publisher === undefined && isOnKitshn(targets[0]!)) void notify(["sidebarTabs"], "older");
+    const saved = writes.filter(({ result }) => result._tag === "Success");
+    const isPublished = saved.some(({ environmentId }) => environmentId === publisher);
+    if (saved.length > 0 && !isPublished && targets.some(isOnKitshn)) {
+      void notify(["sidebarTabs"], "nobody");
+    }
     const failed = writes.find(
       (write) => write.result._tag === "Failure" && !isAtomCommandInterrupted(write.result),
     );

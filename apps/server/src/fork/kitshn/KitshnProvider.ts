@@ -275,9 +275,12 @@ export class KitshnProvider extends Context.Service<
     readonly settled: Effect.Effect<void>;
     /** The connection now, then each change. */
     readonly connection: Stream.Stream<KitshnConnectionStatus>;
-    /** Changes the shared part of the T3 settings, from its last pushed value. */
+    /**
+     * Changes the shared part of the T3 settings, from its last pushed value. Before the first
+     * push, `current` is empty. The same object back writes nothing.
+     */
     readonly updateSharedSettings: (
-      update: (current: ScopedSettingValues) => ScopedSettingValues,
+      update: (current: ScopedSettingValues, hasArrived: boolean) => ScopedSettingValues,
     ) => Effect.Effect<void, KitshnConnection.KitshnRequestError>;
   }
 >()("t3/fork/kitshn/KitshnProvider") {}
@@ -485,18 +488,20 @@ const make = Effect.gen(function* () {
           });
         }
         const { value, rev } = current.value ?? { value: empty, rev: null };
-        yield* storeState(scope, stored, update(value), rev);
+        const next = update(value);
+        if (next !== value) yield* storeState(scope, stored, next, rev);
       }),
     );
   const writePluginState = (update: (current: PluginState) => PluginState) =>
     writeState("machine", pluginState, EMPTY_PLUGIN_STATE, update);
   const updateSharedSettings = Effect.fn("KitshnProvider.updateSharedSettings")(function* (
-    update: (current: ScopedSettingValues) => ScopedSettingValues,
+    update: (current: ScopedSettingValues, hasArrived: boolean) => ScopedSettingValues,
   ) {
-    yield* writeState("shared", sharedState, EMPTY_SHARED_STATE, (current) => ({
-      ...current,
-      settings: update(settingsPart(current.settings)),
-    }));
+    yield* writeState("shared", sharedState, EMPTY_SHARED_STATE, (current) => {
+      const part = settingsPart(current.settings);
+      const next = update(part, current !== EMPTY_SHARED_STATE);
+      return next === part ? current : { ...current, settings: next };
+    });
   });
 
   /**

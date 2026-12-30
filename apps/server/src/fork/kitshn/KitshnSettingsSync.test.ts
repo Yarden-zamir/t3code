@@ -2,18 +2,25 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import type * as PlatformError from "effect/PlatformError";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Stream from "effect/Stream";
 
 import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
 import type { SharedSave } from "@t3tools/contracts/forkSaveForAll";
-import type { ScopedSettingValues } from "@t3tools/contracts/machineMap";
-import { ServerSettingsError, type ServerSettingsPatch } from "@t3tools/contracts/settings";
+import { isMachineLocalSetting, type ScopedSettingValues } from "@t3tools/contracts/machineMap";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  ServerSettingsError,
+  type ServerSettingsPatch,
+} from "@t3tools/contracts/settings";
+import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import * as ServerConfig from "../../config.ts";
 import * as EnvironmentTheme from "../../environmentTheme.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
@@ -22,6 +29,7 @@ import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import { SELF } from "../machineMap/MachineMap.testkit.ts";
 import { KitshnRequestError } from "./KitshnConnection.ts";
+import { MERGED_SERVER_SETTINGS } from "./kitshnSettingRules.ts";
 import * as KitshnGrants from "./KitshnGrants.ts";
 import { fixedKitshnGrants } from "./KitshnGrants.testkit.ts";
 import * as KitshnProvider from "./KitshnProvider.ts";
@@ -102,6 +110,9 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
   const kitshn = {
     shared: { server: {}, client: {} } as ScopedSettingValues,
     answers: true,
+    /** False: no push of the shared part came yet. */
+    hasArrived: true,
+    writes: 0,
     /** Runs before kitshn takes a change. */
     before: Effect.void as Effect.Effect<unknown>,
   };
@@ -116,7 +127,10 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
               KitshnProvider.KitshnProvider.of({
                 run: Effect.void,
                 state: Stream.suspend(() =>
-                  Stream.make({ ...NOTHING_SAID, sharedSettings: kitshn.shared }),
+                  Stream.make({
+                    ...NOTHING_SAID,
+                    sharedSettings: kitshn.hasArrived ? kitshn.shared : null,
+                  }),
                 ).pipe(Stream.concat(Stream.never)),
                 settingsParts,
                 linkSocket: Effect.succeed(null),
@@ -127,10 +141,14 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
                 updateSharedSettings: (update) =>
                   Effect.gen(function* () {
                     yield* kitshn.before;
+                    const known = kitshn.hasArrived ? kitshn.shared : { server: {}, client: {} };
+                    const next = update(known, kitshn.hasArrived);
+                    if (next === known) return;
                     if (!kitshn.answers) {
                       return yield* new KitshnRequestError({ message: "no answer" });
                     }
-                    kitshn.shared = update(kitshn.shared);
+                    kitshn.writes += 1;
+                    kitshn.shared = next;
                   }),
               }),
             ),
@@ -152,7 +170,7 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
         sync.saveForAll(
           settings
             .updateSettings(patch)
-            .pipe(Effect.flatMap((saved) => sync.savedValues(saved, Object.keys(patch)))),
+            .pipe(Effect.flatMap((saved) => sync.savedValues(saved, patch))),
           client ? { client } : {},
         ),
       ),
@@ -682,6 +700,8 @@ describe("saveForAll", () => {
         }),
       ]);
       expect(kitshn.shared.server).toEqual({ ...other, ...prefix(shared) });
+      // kitshn keeps each write as a revision, so an answer without a change is no write.
+      expect(kitshn.writes).toBe(Object.hasOwn(other, "branchNamePrefix") ? 0 : 1);
       expect((yield* machine.settings.getSettings).branchNamePrefix).toBe("mine");
     }).pipe(Effect.provide(machineLayer())),
   );
@@ -697,6 +717,112 @@ describe("saveForAll", () => {
       ]);
       expect(machine.kitshn.shared.server).toEqual({ keybindingSync: true });
       expect(yield* machine.commands()).toEqual(["terminal.toggle"]);
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
+  const RETENTION = { storageCleanup: { worktreeAfterDays: 5 } } as const;
+  const retention = Effect.fnUntraced(function* (
+    machine: Effect.Success<ReturnType<typeof makeMachine>>,
+  ) {
+    const { worktreeAfterDays, logsAfterDays } = (yield* machine.settings.getSettings)
+      .storageCleanup;
+    return { worktreeAfterDays, logsAfterDays };
+  });
+
+  it.effect("shares only the fields that the save changed, and a machine keeps its others", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      const { kitshn } = machine;
+      kitshn.shared = { server: { storageCleanup: { worktreeOnMerge: true } }, client: {} };
+      yield* machine.settings.updateSettings({
+        storageCleanup: { logsAfterDays: 9 },
+        worktreeCleanup: { mode: "custom", rules: { worktreeOnDelete: true } },
+      });
+      yield* machine.live([
+        machine.saveForAll({
+          ...RETENTION,
+          worktreeCleanup: { mode: "custom", rules: RETENTION.storageCleanup },
+          usageModelAliases: { gone: null },
+        }),
+      ]);
+      expect(kitshn.shared.server).toEqual({
+        storageCleanup: { worktreeOnMerge: true, worktreeAfterDays: 5 },
+        worktreeCleanup: { mode: "custom", rules: { worktreeAfterDays: 5 } },
+        usageModelAliases: { gone: null },
+      });
+      // The same files as another machine, with its own log retention.
+      yield* machine.settings.updateSettings({
+        storageCleanup: { logsAfterDays: 30, worktreeAfterDays: 90 },
+      });
+      yield* machine.live([both({}, kitshn.shared.server)]);
+      expect(yield* retention(machine)).toEqual({ worktreeAfterDays: 5, logsAfterDays: 30 });
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
+  it.effect("a retry looks only at the fields of its save", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      const { kitshn } = machine;
+      const shared = (storageCleanup: Values): ScopedSettingValues => ({
+        server: { storageCleanup },
+        client: {},
+      });
+      kitshn.shared = shared({ worktreeAfterDays: 1, logsAfterDays: 1 });
+      yield* machine.live([
+        Effect.gen(function* () {
+          kitshn.answers = false;
+          const { share } = yield* machine.saveForAll(RETENTION);
+          kitshn.answers = true;
+          kitshn.shared = shared({ worktreeAfterDays: 1, logsAfterDays: 2 });
+          expect((yield* machine.tryAgain(share)).status).toBe("published");
+          expect(kitshn.shared).toEqual(shared({ worktreeAfterDays: 5, logsAfterDays: 2 }));
+        }),
+      ]);
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
+  it("knows each setting that a save merges field by field", () => {
+    const isMerged = (key: string) => {
+      const current = { ...DEFAULT_SERVER_SETTINGS, [key]: { own: 1 } };
+      const saved: Values = applyServerSettingsPatch(current, { [key]: {} });
+      return Object.hasOwn(saved[key] as Values, "own");
+    };
+    const objects = Object.entries(DEFAULT_SERVER_SETTINGS).filter(
+      ([key, value]) =>
+        !isMachineLocalSetting("server", key) &&
+        // One choice with a base and overrides, which the save fills in whole.
+        key !== "backgroundActivity" &&
+        Predicate.isObject(value) &&
+        !Duration.isDuration(value),
+    );
+    expect(
+      objects
+        .map(([key]) => key)
+        .filter(isMerged)
+        .toSorted(),
+    ).toEqual([...MERGED_SERVER_SETTINGS].toSorted());
+  });
+
+  it.effect("a retry after a start without kitshn compares with what kitshn said last", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      const { kitshn } = machine;
+      kitshn.shared = { server: prefix("old"), client: {} };
+      yield* machine.live([both({}, prefix("old"))]);
+      kitshn.hasArrived = false;
+      kitshn.answers = false;
+      yield* machine.live([
+        Effect.gen(function* () {
+          const first = yield* machine.saveForAll(prefix("all"));
+          expect(first.share.replaces.server).toEqual(prefix("old"));
+          const second = yield* machine.tryAgain(first.share);
+          expect(second.status).toBe("failed");
+          kitshn.hasArrived = true;
+          kitshn.answers = true;
+          expect((yield* machine.tryAgain(second.share)).status).toBe("published");
+        }),
+      ]);
+      expect(kitshn.shared.server).toEqual(prefix("all"));
     }).pipe(Effect.provide(machineLayer())),
   );
 });

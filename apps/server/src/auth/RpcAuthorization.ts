@@ -44,6 +44,10 @@ import * as Schema from "effect/Schema";
 import * as Layer from "effect/Layer";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import { FORK_RPC_READ_SCOPES, isAccountsWrite } from "@t3tools/contracts/forkRpc";
+import {
+  requiredScopesForSaveForAll,
+  type SaveForAllInput,
+} from "@t3tools/contracts/forkSaveForAll";
 import { isProviderSignOutPrompt } from "../orchestration-v2/CommandPolicy.ts";
 
 type WsRpcMethod = RpcGroup.Rpcs<typeof WsRpcGroup>["_tag"];
@@ -376,8 +380,7 @@ const requiredScopesForRpcCall = (
     return [AuthSourceControlWriteScope, AuthOrchestrationOperateScope];
   }
   if (method === WS_METHODS.machineMapSaveForAll) {
-    const scopes = requiredScopesForSettingsUpdate({ patch: {}, ...(payload as object) });
-    return [...new Set([AuthSettingsWriteScope, ...scopes])];
+    return requiredScopesForSaveForAll(payload as SaveForAllInput);
   }
   if (isAccountsWrite(method)) return [AuthProvidersManageScope, AuthSettingsWriteScope];
   if (method === WS_METHODS.serverUpdateSettings) return requiredScopesForSettingsUpdate(payload);
