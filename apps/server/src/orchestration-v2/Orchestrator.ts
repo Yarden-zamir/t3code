@@ -13107,7 +13107,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ),
       );
       const followups = records.runs
-        .filter((row) => row.id !== run.id && row.delegatedTaskId !== undefined)
+        .filter((row) => row.id !== run.id && PrWatch.isLiveFollowup(row))
         .toSorted((a, b) => b.ordinal - a.ordinal);
       latestFollowupId = (followups.find((row) => workRunIds.has(row.id)) ?? followups[0])
         ?.delegatedTaskId;
@@ -13126,7 +13126,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ];
       if (forkParentCancelledChild(newestTasks, child.id)) return;
     }
-    // Fork: each wake of a pull request has a result of its own, also while an earlier one works.
     const openFollowup = openFollowups.find(
       (task) => task.id === latestFollowupId && !PrWatch.isPullRequestWake(command),
     );

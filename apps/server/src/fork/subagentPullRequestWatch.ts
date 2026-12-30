@@ -49,20 +49,28 @@ type Command<Type extends OrchestrationV2ServerCommand["type"]> = Extract<
   { readonly type: Type }
 >;
 
-/** A wake of a watched pull request is work, also when only a comment came in. */
+/**
+ * A wake of a watched pull request is work, also when only a comment came in. Each one has a result
+ * of its own, so it never joins the follow-up of an earlier one that still works.
+ */
 export const isPullRequestWake = ({
   notification,
 }: Pick<Command<"message.dispatch">, "notification">) =>
   notification?.source.kind === "monitor" && notification.source.pullRequest !== undefined;
+
+const isDroppedWake = (run: OrchestrationV2Run) =>
+  cancelledBeforeStart(run) && run.userMessageId.startsWith("message:pr-watch:");
+
+/** A dropped wake says nothing about the child: its parent did not cancel it. */
+export const isLiveFollowup = (run: OrchestrationV2Run) =>
+  run.delegatedTaskId !== undefined && !isDroppedWake(run);
 
 /** A follow-up that wakes no parent: a quiet one, or a wake that its watch dropped before it ran. */
 export const isQuiet = (
   task: Parameters<typeof isQuietFollowup>[0],
   child: { readonly thread: Parameters<typeof isQuietFollowup>[1] },
   run: OrchestrationV2Run,
-) =>
-  isQuietFollowup(task, child.thread) ||
-  (cancelledBeforeStart(run) && run.userMessageId.startsWith("message:pr-watch:"));
+) => isQuietFollowup(task, child.thread) || isDroppedWake(run);
 
 /**
  * These take the lock of the parent too: a wake starts a follow-up there, and a new watch must not

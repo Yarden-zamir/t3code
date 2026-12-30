@@ -696,3 +696,27 @@ it.effect("a wake that its watch drops before it runs tells the parent nothing",
     assert.equal(dropped?.completionDelivery?.state, "disposed");
   }).pipe(Effect.provide(layerTest)),
 );
+
+it.effect("a wake after a dropped one still reports, also while an earlier one works", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const { childThreadId, apply, now } = yield* delegatedChildWithResult("after a dropped wake");
+    yield* watchedPullRequestWake(childThreadId, "failed");
+    const runOf = (messageId: MessageId) =>
+      orchestrator
+        .getThreadProjection(childThreadId)
+        .pipe(Effect.map(({ runs }) => runs.find((run) => run.userMessageId === messageId)!));
+    yield* TestClock.adjust("1 second");
+    const dropped = yield* runOf(yield* watchedPullRequestWake(childThreadId, "updated", 2));
+    yield* apply({
+      type: "run.updated",
+      threadId: childThreadId,
+      occurredAt: now,
+      payload: { ...dropped, status: "cancelled", startedAt: null, completedAt: now },
+    });
+    yield* orchestrator.recoverDelegatedTasks;
+    yield* TestClock.adjust("1 second");
+    const next = yield* runOf(yield* watchedPullRequestWake(childThreadId, "failed", 3));
+    assert.isDefined(next.delegatedTaskId);
+  }).pipe(Effect.provide(layerTest)),
+);
