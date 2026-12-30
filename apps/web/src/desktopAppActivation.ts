@@ -10,6 +10,8 @@ import type {
   ScopedProjectRef,
 } from "@t3tools/contracts/environment";
 
+import { findActivationProject } from "./forkDesktopAppActivation";
+
 export interface DesktopAppActivationProject {
   readonly id: ProjectId;
   readonly environmentId: EnvironmentId;
@@ -78,7 +80,10 @@ export async function handleDesktopAppActivationRequest(
     );
   }
 
-  let projectId = dependencies.findProject(target.environmentId, request.workspaceRoot)?.id ?? null;
+  const { project, checkout } = findActivationProject(request, (workspaceRoot) =>
+    dependencies.findProject(target.environmentId, workspaceRoot),
+  );
+  let projectId = project?.id ?? null;
   if (projectId === null) {
     try {
       projectId = await dependencies.createProject(target.environmentId, request.workspaceRoot);
@@ -95,7 +100,7 @@ export async function handleDesktopAppActivationRequest(
   try {
     const opened = await dependencies.openThread(
       { environmentId: target.environmentId, projectId },
-      request.checkout ?? null,
+      checkout,
     );
     if (opened === null) {
       return failure(

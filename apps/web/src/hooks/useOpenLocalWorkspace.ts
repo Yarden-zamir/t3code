@@ -5,9 +5,11 @@ import {
 } from "@t3tools/client-runtime/state/projects";
 import { useAtomValue } from "@effect/atom-react";
 import type { DesktopAppActivationRequest } from "@t3tools/contracts/desktopAppActivation";
+import { useRouter } from "@tanstack/react-router";
 import { useMessages, msg } from "gt-react";
 
 import { handleDesktopAppActivationRequest } from "../desktopAppActivation";
+import { activationWorkspace } from "../forkDesktopAppActivation";
 
 import { newProjectId } from "../lib/utils";
 import { readProjects, waitForProject } from "../state/entities";
@@ -35,6 +37,7 @@ export function useOpenLocalWorkspace() {
     label: "project unarchive",
   });
   const openThread = useNewThreadHandler();
+  const router = useRouter();
   const shellHasSnapshot = useEnvironmentShellHasSnapshot(localEnvironmentId);
   const ready = localConnectedWithConfig && shellHasSnapshot;
 
@@ -97,12 +100,7 @@ export function useOpenLocalWorkspace() {
             reportProjectFailure(m(msg("Failed to unarchive project")), result, m),
           );
         }
-        return openThread(
-          projectRef,
-          checkout === null
-            ? undefined
-            : { worktreePath: checkout.worktreePath, branch: checkout.branch, envMode: "worktree" },
-        );
+        return openThread(projectRef, activationWorkspace(projectRef, checkout, router));
       },
     });
 
