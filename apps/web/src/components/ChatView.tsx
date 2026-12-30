@@ -2264,7 +2264,6 @@ export default function ChatView(props: ChatViewProps) {
     isEnvironmentChanging,
     readPendingEnvironmentChange,
     onEnvironmentChangeStable,
-    readableThreadEnvironmentIds,
   } = useDraftEnvironmentRouting({
     environmentId,
     draftId,
@@ -3843,7 +3842,6 @@ export default function ChatView(props: ChatViewProps) {
     refreshBeforeSend: (isGitRepo) =>
       endWithDraft(draftId, refreshBeforeSend(isGitRepo), "changed"),
     readPendingEnvironmentChange,
-    readableThreadEnvironmentIds,
     pendingApprovals,
     respondingRequestIds,
     activePendingUserInput,

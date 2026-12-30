@@ -29,10 +29,9 @@ import * as CliError from "effect/cli/CliError";
 import * as Command from "effect/cli/Command";
 
 import { expandHomePath, resolveBaseDir } from "../os-jank.ts";
-import * as ProcessRunner from "../processRunner.ts";
 import { baseDirFlag } from "./config.ts";
-import { desktopTempDir, orStartDesktopApp } from "./forkAppLaunch.ts";
-import { resolveOpenWorkspace } from "./forkAppWorkspace.ts";
+import { desktopTempDir, openFailure, orStartDesktopApp, withDeadline } from "./forkAppLaunch.ts";
+import { confirmOpened, resolveOpenWorkspace } from "./forkAppWorkspace.ts";
 
 const CLI_RESPONSE_TIMEOUT_MS = 17_000;
 const SOCKET_RETRY_MS = 200;
@@ -89,7 +88,7 @@ export class DesktopAppRequestFailedError extends Schema.TaggedError<DesktopAppR
   },
 ) {
   override get message(): string {
-    return `T3 Code could not open ${this.workspaceRoot} (${this.code}).`;
+    return openFailure(this);
   }
 }
 
@@ -162,6 +161,7 @@ async function sendDesktopAppActivationRequest(
       else reject(result.error);
     };
 
+    const request = withDeadline(input.request, CLI_RESPONSE_TIMEOUT_MS);
     const timeout = setTimeout(() => {
       finish({
         type: "failure",
@@ -171,7 +171,7 @@ async function sendDesktopAppActivationRequest(
 
     socket.once("connect", () => {
       connected = true;
-      socket.write(`${JSON.stringify(input.request)}\n`);
+      socket.write(`${JSON.stringify(request)}\n`);
     });
     socket.on("data", (chunk) => {
       buffer += chunk;
@@ -247,9 +247,8 @@ const runAppCommand = Effect.fn("cli.app")(function* (flags: {
   const allowDevFallback = Option.isNone(flags.baseDir) && !environment.t3Home?.trim();
   const rawWorkspaceRoot =
     Option.getOrUndefined(flags.workspaceRoot) ?? (yield* HostProcess.WorkingDirectory);
-  const opened = path.resolve(yield* expandHomePath(rawWorkspaceRoot));
-  const workspace = yield* resolveOpenWorkspace(opened);
-  const { workspaceRoot } = workspace;
+  const workspaceRoot = path.resolve(yield* expandHomePath(rawWorkspaceRoot));
+  const workspace = yield* resolveOpenWorkspace(workspaceRoot);
   const tempDir = yield* desktopTempDir(NodeOS.tmpdir());
   const userId = yield* HostProcess.UserId;
   const resolveAddress = (stateSubdirectory: "userdata" | "dev") =>
@@ -307,8 +306,8 @@ const runAppCommand = Effect.fn("cli.app")(function* (flags: {
     });
   }
 
-  yield* Console.log(`Opened ${opened} in T3 Code.`);
-}, Effect.provide(ProcessRunner.layer));
+  yield* Console.log(`Opened ${yield* confirmOpened(workspace, response)} in T3 Code.`);
+});
 
 export const appCommand = Command.make("app", {
   baseDir: baseDirFlag,

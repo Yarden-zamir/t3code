@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import type { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
@@ -62,13 +63,18 @@ export function useThreadOverlay<T>(
 
 const pullRequestThreadDialogAtom = makeThreadOverlayAtom<{
   readonly initialReference: string | null;
+  readonly onPreparing: ComponentProps<typeof PullRequestThreadDialog>["onPreparing"];
   readonly key: number;
 }>("pull-request-thread-dialog");
 
-export function openPullRequestThreadDialog(threadKey: string, reference?: string): void {
+export function openPullRequestThreadDialog(
+  threadKey: string,
+  onPreparing: ComponentProps<typeof PullRequestThreadDialog>["onPreparing"],
+  reference?: string,
+): void {
   appAtomRegistry.set(pullRequestThreadDialogAtom, {
     threadKey,
-    value: { initialReference: reference ?? null, key: Date.now() },
+    value: { initialReference: reference ?? null, onPreparing, key: Date.now() },
   });
 }
 
@@ -98,6 +104,7 @@ export function PullRequestThreadDialogHost(props: {
       onOpenChange={(open) => {
         if (!open && isCurrent()) closeThreadOverlay(pullRequestThreadDialogAtom);
       }}
+      onPreparing={state.onPreparing}
       onPrepared={(input) => (isCurrent() ? props.onPrepared(input) : undefined)}
     />
   );

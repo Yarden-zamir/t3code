@@ -27,6 +27,7 @@ import { sourceControlClients } from "@t3tools/client-runtime/source-control-cli
 import { useEnvironmentQuery } from "~/state/query";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { vcsEnvironment } from "~/state/vcs";
+import type { startDialogCheckout } from "./chat/forkDialogCheckout";
 import { offHeadPullRequestCheckoutToast } from "./pullRequest/pullRequestCheckoutToast";
 import { Button } from "./ui/button";
 import {
@@ -54,6 +55,7 @@ interface PullRequestThreadDialogProps {
     worktreePath: string | null;
     pullRequestUrl: string;
   }) => Promise<void> | void;
+  onPreparing: ReturnType<typeof startDialogCheckout>;
 }
 
 function pullRequestStatusTone(state: string | undefined): string {
@@ -77,6 +79,7 @@ export function PullRequestThreadDialog({
   initialReference,
   onOpenChange,
   onPrepared,
+  onPreparing,
 }: PullRequestThreadDialogProps) {
   const m = useMessages();
   const gt = useGT();
@@ -164,13 +167,17 @@ export function PullRequestThreadDialog({
     }
     setCheckoutError(null);
     setPreparingMode(mode);
+    const applied = Promise.withResolvers<boolean>();
+    const checkout = onPreparing(mode, applied.promise);
     const result = await preparePullRequestThreadAction.run({
       reference: parsedReference,
       mode,
       ...(mode === "worktree" ? { threadId } : {}),
     });
     setPreparingMode(null);
+    if (!checkout.isWanted()) return onOpenChange(false);
     if (result._tag === "Failure") {
+      applied.resolve(false);
       if (!isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
         setCheckoutError({
@@ -189,11 +196,12 @@ export function PullRequestThreadDialog({
       }
       return;
     }
-    await onPrepared({
+    await (checkout.apply ?? onPrepared)({
       branch: result.value.branch,
       worktreePath: result.value.worktreePath,
       pullRequestUrl: result.value.pullRequest.url,
     });
+    applied.resolve(true);
     if (!result.value.isOnPullRequestHead) {
       toastManager.add(offHeadPullRequestCheckoutToast(terminology, m));
     }

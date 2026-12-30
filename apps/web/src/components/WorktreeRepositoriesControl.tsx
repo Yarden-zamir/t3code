@@ -10,7 +10,12 @@ import { FolderGitIcon } from "lucide-react";
 import { T, useGT, useMessages } from "gt-react";
 import { Fragment, memo, useEffect, useEffectEvent, useState } from "react";
 
-import { type ComposerThreadTarget, useComposerDraftStore } from "../composerDraftStore";
+import {
+  composerTargetKey,
+  type ComposerThreadTarget,
+  useComposerDraftStore,
+} from "../composerDraftStore";
+import { announceDeparture } from "../lib/forkSendDestination";
 import { useWorktreeRepositoryChoices } from "../hooks/useWorktreeRepositoryChoices";
 import {
   rememberWorktreeRepositories,
@@ -83,6 +88,7 @@ export const WorktreeRepositoriesControl = memo(function WorktreeRepositoriesCon
   const selection = resolveWorktreeRepositorySelection({ choices, chosen: effective }, messages);
   const selected = new Set(selection.selected);
   const choose = (paths: ReadonlyArray<string>) => {
+    announceDeparture(composerTargetKey(props.draftTarget));
     setDraftThreadContext(props.draftTarget, { worktreeRepositories: paths });
     rememberWorktreeRepositories(props.project, paths);
   };
@@ -171,12 +177,13 @@ export const WorktreeRepositoriesControl = memo(function WorktreeRepositoriesCon
                 <MenuSearchInput
                   dir="ltr"
                   value={baseBranch}
-                  onChange={(event) =>
+                  onChange={(event) => {
+                    announceDeparture(composerTargetKey(props.draftTarget));
                     setWorktreeBaseBranch(
                       props.project,
                       trimAsciiWhitespace(event.currentTarget.value),
-                    )
-                  }
+                    );
+                  }}
                   placeholder={gt`Each repository's default branch`}
                   aria-label={gt`Base branch`}
                 />

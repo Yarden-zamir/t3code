@@ -58,6 +58,7 @@ import { InlineButton } from "../ui/button";
 import { DraftProjectName } from "./DraftProjectName";
 import { DraftHeroProjectHeading } from "./DraftHeroProjectHeading";
 import { TriageDraftHero } from "./TriageDraftHero";
+import { announceMoveToProject } from "~/lib/forkAnnounceMove";
 import { isDraftInTerminalMode, useDraftTerminalShell } from "~/forkDraftTerminalStore";
 import { ShortcutHint, ShortcutTrigger } from "../focusLevels/ShortcutHint";
 
@@ -169,7 +170,6 @@ export function DraftHeroHeadline({
     if (!moveDraftToProject(draftId, project)) {
       const projectRef = scopeProjectRef(project.environmentId, project.id);
       const group = useComposerDraftStore.getState().getDraftSession(draftId)?.group;
-      // Fork: a draft in Terminal mode opens the other project's draft in Terminal mode too.
       const kind = isDraftInTerminalMode(draftId) ? "terminal" : "chat";
       return openProjectDraft(projectRef, group ? { kind, group } : { kind });
     }
@@ -181,6 +181,7 @@ export function DraftHeroHeadline({
     const request = Symbol("scratch");
     pendingScratchRef.current = request;
     const requestedTarget = draftTargetKey();
+    announceMoveToProject(draftId, scratchTargetEnvironmentId);
     const project = await openScratchProject(scratchTargetEnvironmentId);
     if (!project || pendingScratchRef.current !== request || draftTargetKey() !== requestedTarget) {
       return false;
@@ -271,7 +272,6 @@ export function DraftHeroHeadline({
           {isScratchDraft ? (
             <T>What should we work on?</T>
           ) : hasResolvedProject ? (
-            // Fork: a draft in Terminal mode (`useDraftTerminalShell`).
             <T>
               Open a terminal in <Var>{projectSelector}</Var>
             </T>

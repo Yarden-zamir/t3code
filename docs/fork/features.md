@@ -1221,7 +1221,10 @@ An HTTP MCP server's `oauth` takes `callbackPort` (1024 to 65535). T3 then sends
   - Else at the opened worktree.
 - A file opens its folder. A folder beside the worktrees of a `.bare` repository opens the project of that repository. The main checkout of a clone, and a folder outside Git, open as before.
 - **App not running:** on macOS, the `t3` command that the app sets up starts the app and waits up to 30 seconds. It does not start it for another T3 home, because the app would use its own.
-- **Request:** version 1 of the desktop open-workspace request also takes `checkout` and `repository`. An app without them ignores them.
+- **A path that does not exist, or a folder that you may not enter:** the command names it, fails, and asks the app for nothing.
+- **The command and the app can have different versions.** Version 1 of the request also takes `checkout` and `repository`, and an app without them ignores them. The answer names the folder that it opened in `openedPath`. When an app leaves that out after a request for a worktree, the command fails: it says that the app did not confirm the worktree, and which project folder it may have opened instead. An older command ignores `openedPath`. An older window ignores the deadline and the cancel, and can still open a project late. A window ignores a kind of message that it does not know.
+- **A command that stopped waiting:** the request has a deadline (`expiresAt`), and the window opens nothing after it. The desktop app reports the timeout a little later than that, and tells its window to go on with the next request. The command then says that the project may be in the list already, and that you can run it again. A project that it was adding at that moment stays in the list, and a second try joins it.
+- **A checkout of a pull request that is still prepared** does not move the draft once you gave it another machine, project, folder, base branch or set of repositories. A message that still waits stays in the draft for the same reason, and the app says so (`apps/web/src/lib/forkSendDestination.ts`).
 - **Limits:**
   - The command names at most 48 KiB of checkout paths, about 500 worktrees. A project at one that did not fit is not found.
   - On Windows and Linux the app must run already. Revisit if somebody starts `t3 app` there from a launcher.
