@@ -267,6 +267,7 @@ function antigravityEnvironment(
 /**
  * Separates what belongs to one thread, which a process that serves several must not carry. That is
  * every T3 Code variable the thread adds: one left in would also keep each thread from sharing.
+ * Fork: the kitshn identity of the thread too.
  */
 export const splitSessionEnvironment = (
   environment: NodeJS.ProcessEnv,
@@ -275,7 +276,7 @@ export const splitSessionEnvironment = (
   const session: Record<string, string> = {};
   const process: NodeJS.ProcessEnv = {};
   for (const [name, value] of Object.entries(environment)) {
-    if (/^T3(?:CODE)?_/.test(name) && value !== instanceEnvironment[name]) {
+    if (/^(?:T3(?:CODE)?|KITSHN)_/.test(name) && value !== instanceEnvironment[name]) {
       if (value !== undefined) session[name] = value;
     } else process[name] = value;
   }

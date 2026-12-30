@@ -82,6 +82,7 @@ import type { AntigravityAcpRuntimeInput } from "../acp/AntigravityAcpSupport.ts
 import { makeAntigravitySessionShell } from "../acp/AntigravitySessionShell.ts";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
 import { makeSharedAcpProcesses } from "@t3tools/provider-acp/server/SharedAcpProcess";
+import { threadCredentialEnvironment } from "@t3tools/provider-core/server/forkThreadCredential";
 import type { ServerProviderDraft } from "@t3tools/provider-core/server/snapshotProbe";
 import {
   removeAntigravitySessionFiles,
@@ -877,7 +878,12 @@ export const AntigravityDriver: ProviderDriver<
                   start: startSharedProcess(
                     spawnAcpAgent,
                     // The process outlives this thread, so it must not hold on to its worktree.
-                    { ...spawn, cwd: profileDirectory, env: shared.process },
+                    // Fork: a command that misses the session shell has no identity of any thread.
+                    {
+                      ...spawn,
+                      cwd: profileDirectory,
+                      env: { ...shared.process, ...threadCredentialEnvironment(undefined) },
+                    },
                     profileMcpLogFile,
                   ),
                   onSession: ({ shell }, sessionId) =>

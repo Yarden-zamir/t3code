@@ -171,6 +171,7 @@ describe("Antigravity process environment", () => {
           T3CODE_THREAD_ID: thread,
           T3CODE_ADDED_LATER: `owner ${thread}`,
           T3_ACP_MCP_AUTHORIZATION: `Bearer ${thread}`,
+          KITSHN_ATTEST_FILE: `/attest/${thread}`,
         },
         instance,
       );
@@ -180,6 +181,7 @@ describe("Antigravity process environment", () => {
         T3CODE_THREAD_ID: "one",
         T3CODE_ADDED_LATER: "owner one",
         T3_ACP_MCP_AUTHORIZATION: "Bearer one",
+        KITSHN_ATTEST_FILE: "/attest/one",
       },
       process: {
         PATH: "/bin",
