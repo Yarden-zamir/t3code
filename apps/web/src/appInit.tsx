@@ -77,8 +77,7 @@ import { environmentProjects } from "./state/projects";
 import { primaryRelayTracingAllowedAtom, primaryServerConfigAtom } from "./state/server";
 import { getActiveThemeFonts, subscribeToActiveThemeFonts } from "./forkThemeStyle";
 import { environmentShell } from "./state/shell";
-import { installContextMenuKeybindings } from "./keybindingsMenu";
-import { installObjectMenus } from "./objectMenu";
+import { startForkAppServices } from "./forkAppServices";
 import { startWorkspaceFocus } from "./lib/workspaceFocus";
 import { startI18n, whenLocaleReady } from "./i18n/runtime";
 import { guardDomAgainstPageTranslation } from "./lib/pageTranslationGuard";
@@ -356,10 +355,7 @@ export function startAppServices(): AppRouter {
   if (isElectron) startElectronBrowserHost();
   startPreviewTitleRecording();
   startBrowserProfileReporting();
-  installObjectMenus();
-  installContextMenuKeybindings((command) => {
-    void router.navigate({ to: "/settings/keybindings", search: { command, add: true } });
-  });
+  startForkAppServices(router);
   registerOpenFavoriteEditorCommand();
   startThreadOverlayRetention(router);
   // Drafts promote as their server threads arrive, wherever the user is.

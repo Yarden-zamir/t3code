@@ -685,12 +685,10 @@ function simpleThreadCommand(
     | "thread.settle"
     | "thread.pin"
     | "thread.unpin",
-  input: ThreadCommandInput & OnlyIfIdle,
+  { threadId, onlyIfIdle, ...input }: ThreadCommandInput & OnlyIfIdle,
 ) {
   return allocateCommandId(input).pipe(
-    Effect.flatMap((commandId) =>
-      dispatch({ type, commandId, threadId: input.threadId, onlyIfIdle: input.onlyIfIdle }),
-    ),
+    Effect.flatMap((commandId) => dispatch({ type, commandId, threadId, onlyIfIdle })),
   );
 }
 
@@ -763,11 +761,8 @@ export const unarchiveThread = Effect.fn("EnvironmentCommands.unarchiveThread")(
   return yield* simpleThreadCommand("thread.unarchive", input);
 });
 
-export const promoteSideChat = Effect.fn("EnvironmentCommands.promoteSideChat")(function* (
-  input: ThreadCommandInput,
-) {
-  return yield* simpleThreadCommand("thread.side-chat.promote", input);
-});
+export const promoteSideChat = (input: ThreadCommandInput) =>
+  simpleThreadCommand("thread.side-chat.promote", input);
 
 export const settleThread = Effect.fn("EnvironmentCommands.settleThread")(function* (
   input: SettleThreadInput,
