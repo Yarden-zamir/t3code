@@ -101,8 +101,9 @@ export function createThreadNotificationList<Content, View>(host: {
     let shown = 0;
     for (const notification of all) {
       const { content, toast } = notification;
-      if (host.isMuted(content, view)) takeToast(notification);
-      else if (toast === null) waiting.push(notification);
+      if (host.isMuted(content, view)) {
+        if (toast !== null) takeToast(notification);
+      } else if (toast === null) waiting.push(notification);
       else {
         shown += 1;
         host.update(notification, toast, view);
