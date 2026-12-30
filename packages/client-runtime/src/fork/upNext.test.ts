@@ -490,36 +490,50 @@ describe("followRound", () => {
       more: Partial<Parameters<typeof followRound>[1]> = {},
     ) => followRound(from, { ...now(waiting, openKey), pinned: new Set(pinned), ...more });
 
-    it("move a thread at once, but leave a card that the user dragged since", () => {
-      const pinned = pin(inB, ["c", "a", "b"], "b", ["c"]);
-      expect(pinned).toMatchObject({ order: ["c", "a", "b"], cursor: "b" });
-      const dragged = moveInRound(pinned, "c", "b");
-      expect(pin(dragged, ["c", "a", "b"], "b", ["c"]).order).toEqual(["a", "b", "c"]);
-      // It stops waiting and gets news again: still the same pin.
-      const quiet = pin(dragged, ["a", "b"], "b", ["c"]);
-      expect(pin(quiet, ["c", "a", "b"], "b", ["c"]).order).toEqual(["a", "b", "c"]);
-      expect(pin(pinned, ["a", "c", "b"], "b", []).order).toEqual(["a", "c", "b"]);
+    it("stand above the others while they wait, whatever happened before", () => {
+      const all = ["a", "b", "c"];
+      const inB = pin(start, all, "b", ["b"]);
+      expect(inB).toMatchObject({ order: ["b", "a", "c"], cursor: "b" });
+      // A second pin joins the first one, and a drag cannot take one below the others.
+      const both = pin(inB, all, "b", ["b", "c"]);
+      expect(both.order).toEqual(["b", "c", "a"]);
+      expect(pin(moveInRound(both, "b", "c"), all, "b", ["b", "c"]).order).toEqual(["c", "b", "a"]);
+      expect(pin(moveInRound(both, "b", "a"), all, "b", ["b", "c"]).order).toEqual(["c", "b", "a"]);
+      // A pin without news stays where it is, and an unpinned thread too.
+      expect(pin(start, ["a", "b"], "a", ["c"]).order).toEqual(all);
     });
 
-    it("move the open thread only after the user left it, and keep their place", () => {
-      const open = pin(inB, ["b", "a", "c"], "b", ["b"]);
-      expect(open).toMatchObject({ order: ["a", "b", "c"], cursor: "b" });
-      expect(pin(open, ["b", "a", "c"], "c", ["b"])).toMatchObject({
+    it("keep the place of the user when no thread is open", () => {
+      expect(pin(inB, ["a", "b", "c"], null, ["b"])).toMatchObject({
         order: ["b", "a", "c"],
-        cursor: "c",
+        cursor: "a",
       });
-      // In a new chat no thread is open. The next one is still "c".
-      expect(pin(inB, ["b", "a", "c"], null, ["b"])).toMatchObject({
-        order: ["b", "a", "c"],
+      const inA = followRound(start, now(["a", "b", "c"], "a"));
+      expect(pin(inA, ["a", "b", "c"], null, ["a"])).toMatchObject({
+        order: ["a", "b", "c"],
         cursor: "a",
       });
     });
 
-    it("move a thread among the cards of its own tab", () => {
+    it("come first in their own tab, and after a pick", () => {
+      const waiting = ["a", "far-ask", "far-done", "b"];
+      const round = { order: waiting, cursor: "a", rules: "" };
       const groupOf = (key: string) => (key.startsWith("far") ? "far" : "");
-      const round = { order: ["far-ask", "far-done", "a"], cursor: "a", rules: "" };
-      const moved = pin(round, ["a", "far-done", "far-ask"], "a", ["far-done"], { groupOf });
-      expect(moved.order).toEqual(["far-done", "far-ask", "a"]);
+      const tabs = pin(round, waiting, "a", ["far-done"], { groupOf });
+      expect(tabs.order).toEqual(["a", "far-done", "far-ask", "b"]);
+      expect(pin(tabs, waiting, "a", ["far-done"]).order).toEqual([
+        "far-done",
+        "a",
+        "far-ask",
+        "b",
+      ]);
+      const picks = new Set(["b"]);
+      expect(pin(round, waiting, "a", ["far-done"], { picks }).order).toEqual([
+        "far-done",
+        "a",
+        "b",
+        "far-ask",
+      ]);
     });
   });
 

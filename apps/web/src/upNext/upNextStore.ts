@@ -181,9 +181,10 @@ export function moveInUpNext(key: string, over: string): void {
     moved.map((entry) => entry.key),
     key,
   );
-  const marked = moved.map((entry) => ({ ...entry, queued: queued.has(entry.key) }));
-  const entries = belowCursor(round, marked, snapshot.isInOpenTab);
-  setState({ round, queued, snapshot: { ...snapshot, entries } });
+  const entries = moved.map((entry) => ({ ...entry, queued: queued.has(entry.key) }));
+  setState({ round, queued });
+  // Picks and pins keep their places above what the user moved.
+  publishUpNext({ ...snapshot, entries });
 }
 
 function openUpNextEntry(key: string): void {

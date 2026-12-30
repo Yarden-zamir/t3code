@@ -17,7 +17,7 @@ Press the key for **Send and go to the next thread** (`mod+Enter`, or the one yo
 - **Later** goes on too. The arrow next to it has your snooze times. An approval has no arrow, because it cannot be snoozed.
 - **At the end of the list** the key stays. Press it again to start a new thread.
 
-Click any thread to go on from there. Drag threads to put them in another order. The order lasts until you reload.
+Click any thread to go on from there. Drag threads to put them in another order. Pinned threads stay on top. The order lasts until you reload.
 
 ## Pick the next thread from a notification
 
