@@ -1,9 +1,20 @@
-// Fork: the Android APK of each fork release through Cloudflare's cache (kitshn.recipe.ts).
-// Obtainium reads /index.html as an HTML source with the link filter `t3code-.*-android\.apk`.
-// GitHub counts the Worker's calls against Cloudflare's shared addresses, so the public API often
-// answers 403: the last good list stays 30 days, and a secret KITSHN_GITHUB_TOKEN lifts the limit.
+// Fork: the Android APKs of each fork release through Cloudflare's cache (kitshn.recipe.ts). Obtainium
+// reads /index.html and /nitro/index.html as HTML sources; docs/fork/features.md has the link filters.
+// GitHub often answers 403, because its limit counts Cloudflare's shared addresses: the last good list
+// stays 30 days, and a secret KITSHN_GITHUB_TOKEN lifts the limit.
 
-const APK = /^t3code-.+-android\.apk$/;
+// Each app has its own names, so no list or "latest" address ever offers the other app's APK.
+const MOBILE = {
+  apk: /^t3code-.+-android\.apk$/,
+  title: "T3 Code fork Android builds",
+  latest: "latest/t3code-android.apk",
+};
+const NITRO = {
+  apk: /^t3nitro-.+\.apk$/,
+  title: "T3 Nitro fork Android builds",
+  latest: "nitro/latest/t3nitro.apk",
+};
+const APPS = [MOBILE, NITRO];
 const INDEX_TTL = 300;
 const LIST_KEEP = 30 * 24 * 3600;
 
@@ -13,10 +24,14 @@ export default {
       return new Response("GET only", { status: 405 });
     const name = decodeURIComponent(new URL(request.url).pathname.slice(1));
     try {
-      if (name === "" || name === "index.html") return await index(env, ctx);
-      if (name === "latest/t3code-android.apk" || name === "latest")
-        return await latest(request, env, ctx);
-      if (!APK.test(name)) return new Response("Not found", { status: 404 });
+      if (name === "" || name === "index.html") return await index(MOBILE, env, ctx);
+      if (name === "nitro" || name === "nitro/index.html") return await index(NITRO, env, ctx);
+      if (name === MOBILE.latest || name === "latest")
+        return await latest(MOBILE, request, env, ctx);
+      if (name === NITRO.latest || name === "nitro/latest")
+        return await latest(NITRO, request, env, ctx);
+      if (!APPS.some((app) => app.apk.test(name)))
+        return new Response("Not found", { status: 404 });
       return await apk(name, request, env, ctx);
     } catch (error) {
       if (!(error instanceof NoReleaseList)) throw error;
@@ -27,7 +42,7 @@ export default {
 
 class NoReleaseList extends Error {}
 
-/** The APK assets of the newest releases, newest first; the last good list when GitHub refuses. */
+/** The APKs of both apps, newest first; the last good list when GitHub refuses. */
 async function releases(env, ctx) {
   const key = new Request(`https://releases.invalid/${env.REPO}`);
   const kept = await caches.default.match(key).then((hit) => hit?.json());
@@ -46,7 +61,7 @@ async function releases(env, ctx) {
   const list = (await response.json())
     .flatMap((release) =>
       release.assets
-        .filter((asset) => APK.test(asset.name))
+        .filter((asset) => APPS.some((app) => app.apk.test(asset.name)))
         .map((asset) => ({
           name: asset.name,
           size: asset.size,
@@ -66,12 +81,14 @@ async function releases(env, ctx) {
   return list;
 }
 
-async function index(env, ctx) {
-  const rows = (await releases(env, ctx)).map(
-    (asset) =>
-      `<li><a href="/${asset.name}">${asset.name}</a> ${(asset.size / 1e6).toFixed(0)} MB ${asset.publishedAt}</li>`,
-  );
-  const html = `<!doctype html><meta charset="utf-8"><title>T3 Code fork Android builds</title><h1>T3 Code fork Android builds</h1><p><a href="/latest/t3code-android.apk">latest</a></p><ul>${rows.join("")}</ul>`;
+async function index(app, env, ctx) {
+  const rows = (await releases(env, ctx))
+    .filter((asset) => app.apk.test(asset.name))
+    .map(
+      (asset) =>
+        `<li><a href="/${asset.name}">${asset.name}</a> ${(asset.size / 1e6).toFixed(0)} MB ${asset.publishedAt}</li>`,
+    );
+  const html = `<!doctype html><meta charset="utf-8"><title>${app.title}</title><h1>${app.title}</h1><p><a href="/${app.latest}">latest</a></p><ul>${rows.join("")}</ul>`;
   return new Response(html, {
     headers: {
       "content-type": "text/html; charset=utf-8",
@@ -80,8 +97,8 @@ async function index(env, ctx) {
   });
 }
 
-async function latest(request, env, ctx) {
-  const [newest] = await releases(env, ctx);
+async function latest(app, request, env, ctx) {
+  const newest = (await releases(env, ctx)).find((asset) => app.apk.test(asset.name));
   if (!newest) return new Response("No release", { status: 404 });
   return Response.redirect(new URL(`/${newest.name}`, request.url).toString(), 302);
 }

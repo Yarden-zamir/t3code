@@ -102,7 +102,8 @@ jobs:
           echo "native=$(node apps/mobile-nitro/scripts/native-fingerprint.ts android)" >> "$GITHUB_OUTPUT"
         id: native
       # Not setup-gradle: its entries share a key prefix with Fork Android's, and
-      # fork-actions-cache-prune.ts keeps only the newest entry of a prefix.
+      # fork-actions-cache-prune.ts keeps only the newest entry of a prefix. Only
+      # compiler results, because all caches of the repository share 10 GB.
       - name: Restore the build cache
         id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -110,9 +111,6 @@ jobs:
           path: &cache_paths |
             ~/.cache/ccache
             ~/.gradle/caches/build-cache-1
-            ~/.gradle/caches/modules-2
-            ~/.gradle/wrapper
-            apps/mobile-nitro/Modules/T3Markdown/vendor
           key: fork-nitro-android-v1-${{ steps.native.outputs.native }}
           restore-keys: fork-nitro-android-v1-
 

@@ -259,6 +259,17 @@ A signed Android APK of fork main, on fork releases that changed the app. It ins
   - No over-the-air updates, because those come from the upstream Expo project. Update with Obtainium.
   - arm64 phones only.
 
+### Nitro APK
+
+A second signed Android app, "T3 Nitro", built from `apps/mobile-nitro`. It will replace the [Android APK](#android-apk) after a trial. Both apps can stay installed, because each has its own package, name, icon and links.
+
+- **Install:** add the app in Obtainium from `https://apk.yarden-zamir.com/nitro/index.html` (HTML source) with the link filter `t3nitro-.*\.apk`. `https://apk.yarden-zamir.com/nitro/latest/t3nitro.apk` leads to the newest APK. The filter of the old app never matches this APK, so keep that entry as it is.
+- **Links:** the app opens `t3nitro-fork://` links. `t3-thread://` links still open the old app, `t3nitro://` links open upstream's Nitro app, and `https://app.t3.codes` links open neither fork app by themselves.
+- **Limits:**
+  - No data moves from the old app. Connect the machines again.
+  - No push notifications until the fork's Firebase project has the package `com.yardenzamir.t3code.nitro`.
+  - arm64 phones only.
+
 ### Updates
 
 One update policy for the desktop app and the server. Only the last step differs: the desktop app replaces itself with its updater (Squirrel.Mac, NSIS on Windows, the AppImage on Linux), and the server switches its runtime through the service launcher. How it works for maintainers: [Update and install](operations.md#update-and-install).
