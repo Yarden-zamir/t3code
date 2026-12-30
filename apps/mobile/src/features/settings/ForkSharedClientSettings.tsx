@@ -1,4 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { sharedSettingsToApply } from "@t3tools/client-runtime/fork/sharedClientSettings";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { SettingValues } from "@t3tools/contracts/machineMap";
@@ -11,6 +11,7 @@ import { useEffect } from "react";
 import { mobilePreferencesFromSharedClientSettings } from "../../lib/forkSharedClientSettings";
 import { useEnvironments } from "../../state/environments";
 import { machineMapState } from "../../state/forkMachineMap";
+import { forAll } from "../../state/forkSaveForAll";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { saveMobilePreferencesInBackground } from "../../state/forkSavePreferences";
 
@@ -39,6 +40,7 @@ const firstSharedClientSettings = Atom.family((joinedIds: string) =>
  */
 export function ForkSharedClientSettings() {
   const { environments } = useEnvironments();
+  useAtomMount(forAll.kitshnMachinesAtom);
   const desired = useAtomValue(
     firstSharedClientSettings(
       environments.map(({ environmentId }) => environmentId).join("\u0000"),

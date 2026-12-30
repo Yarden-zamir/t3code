@@ -11,8 +11,7 @@ import type { ProviderInstanceConfig } from "@t3tools/contracts/providerInstance
 import { T, useGT } from "gt-react";
 import { lazy, Suspense, useState } from "react";
 
-import { useUpdateEnvironmentSettings } from "../../hooks/useSettings";
-import { updateSettingsForAll } from "../../machineMap/saveForAll";
+import { saveSettingsForAll } from "../../machineMap/saveForAll";
 import { useMachineMapState } from "../../state/machineMap";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { serverEnvironment } from "../../state/server";
@@ -44,7 +43,6 @@ export function ForkProviderInstanceIconRow(props: {
   const [forType, setForType] = useState(false);
   const configAtom = serverEnvironment.configValueAtom(props.environmentId);
   const config = useAtomValue(configAtom);
-  const updateSettings = useUpdateEnvironmentSettings(props.environmentId);
   // An older server drops the setting without an error.
   const typeKey = config?.environment.capabilities.providerTypeIcons
     ? providerTypeKey(props.instance)
@@ -64,10 +62,7 @@ export function ForkProviderInstanceIconRow(props: {
     // The newest map that this client knows, so another machine's change of another kind stays.
     const latest = appAtomRegistry.get(configAtom)?.settings.providerTypeIcons ?? {};
     const patch = { providerTypeIcons: withProviderTypeIcon(latest, typeKey, next) };
-    void updateSettingsForAll({ environmentId: props.environmentId, input: { patch } }).then(
-      // The usual save reports the failure to the user.
-      (result) => result._tag === "Failure" && updateSettings(patch),
-    );
+    void saveSettingsForAll(props.environmentId, patch);
   };
   const save = (next: ProviderInstanceCustomIcon | null) => {
     (forType ? updateType : updateOwn)(next);

@@ -1,6 +1,6 @@
 import appCss from "~/index.css?inline";
 import { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
-import type { SaveForAllInput, SaveForAllResult } from "@t3tools/contracts/forkSaveForAll";
+import type { SaveForAllInput } from "@t3tools/contracts/forkSaveForAll";
 import type { MachineMapClientState } from "@t3tools/contracts/machineMapClient";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import {
@@ -28,7 +28,7 @@ import { toastManager } from "../components/ui/toast";
 const JOINED: MachineMapClientState = {
   joined: true,
   machine: { id: "place-self", name: "studio" },
-  settings: { server: {}, client: { glassOpacity: 80 } },
+  settings: { server: {}, client: {} },
   connection: {
     status: "registered",
     detail: null,
@@ -37,10 +37,6 @@ const JOINED: MachineMapClientState = {
     cardError: null,
   },
 };
-const share = (value: string): SaveForAllResult["share"] => ({
-  values: { server: { branchNamePrefix: value }, client: {} },
-  replaces: { server: { branchNamePrefix: "t3" }, client: {} },
-});
 const decodeDescriptor = Schema.decodeUnknownSync(ExecutionEnvironmentDescriptor);
 
 const KEYS: Record<string, string> = {
@@ -73,7 +69,7 @@ async function updateServer() {
   await act(() => publishFakeServerConfig({ environment: { ...environment, capabilities } }));
 }
 
-it("a save for all environments is one command, and a failed share offers its old value", async () => {
+it("a save for all environments is one command, and a notice stays until a share works", async () => {
   await using _page = await styledPage();
   using _environment = installFakeEnvironment([], { settings: { branchNamingMode: "static" } });
   using _state = answerRpc(WS_METHODS.machineMapSubscribe, () =>
@@ -90,9 +86,9 @@ it("a save for all environments is one command, and a failed share offers its ol
   const forAll: Array<SaveForAllInput> = [];
   using _forAll = answerRpc(WS_METHODS.machineMapSaveForAll, (input: SaveForAllInput) => {
     forAll.push(input);
-    if (input.retry) return Effect.succeed({ status: "refused", share: input.retry });
     const settings = { ...DEFAULT_SERVER_SETTINGS, ...input.patch };
-    return Effect.succeed({ status: "failed", settings, share: share(settings.branchNamePrefix) });
+    const status = forAll.length === 1 ? "failed" : "published";
+    return Effect.succeed({ status, settings, keys: ["branchNamePrefix"] });
   });
   await using _app = await openApp("/settings/worktrees");
   const prefix = page.getByRole("textbox", { name: "Branch prefix" });
@@ -100,50 +96,36 @@ it("a save for all environments is one command, and a failed share offers its ol
   // An older server only saves, and the person learns that nothing was shared.
   await userEvent.fill(prefix, "older");
   await userEvent.tab();
-  await expect.element(page.getByText(/none of them could share it/)).toBeVisible();
+  await expect.element(page.getByText("Not shared: Branch name prefix")).toBeVisible();
   expect(usual).toEqual([{ branchNamePrefix: "older" }]);
   expect(forAll).toEqual([]);
 
   await updateServer();
   await userEvent.fill(prefix, "all");
   await userEvent.tab();
-  await expect.element(page.getByText(/kitshn did not take it/)).toBeVisible();
+  await vi.waitFor(() => expect(forAll).toEqual([{ patch: { branchNamePrefix: "all" } }]));
   // The new notice takes the place of the old one.
-  const title = page.getByText("Not shared: Branch name prefix");
-  await vi.waitFor(() => expect(title.elements()).toHaveLength(1));
-  expect(forAll).toEqual([{ patch: { branchNamePrefix: "all" } }]);
+  await toasts("Not shared: Branch name prefix");
   expect(usual).toHaveLength(1);
-
-  await page.getByRole("button", { name: "Try again" }).click();
-  await vi.waitFor(() => expect(forAll).toHaveLength(2));
-  expect(forAll[1]).toEqual({ retry: share("all") });
-  await expect.element(page.getByText(/Another machine changed it meanwhile/)).toBeVisible();
-  await expect.element(page.getByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+  await userEvent.fill(prefix, "again");
+  await userEvent.tab();
+  await toasts();
 });
 
-it("a notice keeps the settings that a newer save does not share, and other toasts stay", async () => {
+it("each setting has its own notice, and other toasts stay", async () => {
   await using _page = await styledPage();
   using _environment = installFakeEnvironment([], { settings: { branchNamingMode: "static" } });
   using _state = answerRpc(WS_METHODS.machineMapSubscribe, () =>
     Stream.concat(Stream.make(JOINED), Stream.never),
   );
-  const both = (from: SaveForAllResult["share"]["values"]["server"]) => ({
-    server: { ...from, deleteOldToolCalls: true },
-    client: {},
-  });
-  const { values, replaces } = share("first");
   const forAll: Array<SaveForAllInput> = [];
   using _forAll = answerRpc(WS_METHODS.machineMapSaveForAll, (input: SaveForAllInput) => {
     forAll.push(input);
     const settings = { ...DEFAULT_SERVER_SETTINGS, ...input.patch };
     return Effect.succeed(
       forAll.length === 1
-        ? {
-            status: "failed",
-            settings,
-            share: { values: both(values.server), replaces: both(replaces.server) },
-          }
-        : { status: "published", settings, share: input.retry ?? share("second") },
+        ? { status: "failed", settings, keys: ["branchNamePrefix", "deleteOldToolCalls"] }
+        : { status: "published", settings, keys: ["branchNamePrefix"] },
     );
   });
   await using _app = await openApp("/settings/worktrees");
@@ -153,15 +135,10 @@ it("a notice keeps the settings that a newer save does not share, and other toas
   const prefix = page.getByRole("textbox", { name: "Branch prefix" });
   await userEvent.fill(prefix, "first");
   await userEvent.tab();
-  await toasts(title, "Not shared: Branch name prefix, Delete old tool calls");
+  await toasts(title, "Not shared: Branch name prefix", "Not shared: Delete old tool calls");
   await userEvent.fill(prefix, "second");
   await userEvent.tab();
   await toasts(title, "Not shared: Delete old tool calls");
-  await page.getByRole("button", { name: "Try again" }).click();
-  await vi.waitFor(() => expect(forAll).toHaveLength(3));
-  const rest = { server: { deleteOldToolCalls: true }, client: {} };
-  expect(forAll[2]).toEqual({ retry: { values: rest, replaces: rest } });
-  await toasts(title);
   toastManager.close(other);
 });
 
@@ -174,16 +151,11 @@ it("a slider for all environments shares its last value once, and no value of on
   const forAll: Array<SaveForAllInput> = [];
   using _forAll = answerRpc(WS_METHODS.machineMapSaveForAll, (input: SaveForAllInput) => {
     forAll.push(input);
-    // oxlint-disable-next-line t3code/no-rpc-permission-bypass -- the client settings, not an RPC client.
-    const values = { server: {}, client: input.client ?? {} };
     // The first request is lost on its way.
     if (forAll.length === 1) {
       return Effect.fail(new ServerSettingsError({ settingsPath: "", operation: "write-file" }));
     }
-    return Effect.succeed({
-      status: "published",
-      share: input.retry ?? { values, replaces: values },
-    });
+    return Effect.succeed({ status: "published", keys: ["appearanceContrast"] });
   });
   await using app = await openApp("/settings/appearance");
   await updateServer();
@@ -213,14 +185,5 @@ it("a slider for all environments shares its last value once, and no value of on
     { client: { appearanceContrast: 120 } },
   ]);
 
-  await expect.element(page.getByText("Not shared: Glass opacity")).toBeVisible();
-  await page.getByRole("button", { name: "Try again" }).click();
-  await vi.waitFor(() => expect(forAll).toHaveLength(3));
-  expect(forAll[2]).toEqual({
-    retry: {
-      values: { server: {}, client: { glassOpacity: 65 } },
-      replaces: { server: {}, client: { glassOpacity: 80 } },
-    },
-  });
-  await toasts();
+  await toasts("Not shared: Glass opacity");
 });

@@ -21,6 +21,6 @@ export async function togglePinnedSkill(environmentId: EnvironmentId, name: stri
   const pins = settings?.pinnedSkills ?? NO_PINS;
   const pinnedSkills = pins.includes(name) ? pins.filter((pin) => pin !== name) : [...pins, name];
   // On demand: it brings UI code, which can import this file again.
-  const { updateSettingsForAll } = await import("../machineMap/saveForAll");
-  await updateSettingsForAll({ environmentId, input: { patch: { pinnedSkills } } });
+  const { saveSettingsForAll } = await import("../machineMap/saveForAll");
+  await saveSettingsForAll(environmentId, { pinnedSkills });
 }

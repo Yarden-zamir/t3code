@@ -37,7 +37,7 @@ import {
   type SettingField,
 } from "./scopedSettings";
 import { targetsLackingModel } from "./useScopedModelAvailability";
-import { useSaveForAll } from "../../machineMap/shareSettings";
+import { saveForAllScope } from "../../machineMap/shareSettings";
 
 const readSettings = (environmentId: EnvironmentId) =>
   readEnvironment(environmentId)?.serverConfig?.settings ?? null;
@@ -70,7 +70,7 @@ function useRunScopedPlan() {
     planner: Parameters<typeof writeScopedSettings>[1],
     options?: {
       readonly onFailed?: () => void;
-    } & Partial<ReturnType<typeof useSaveForAll>>,
+    } & Partial<ReturnType<typeof saveForAllScope>>,
   ) => {
     const onFailed = options?.onFailed;
     const onSaved = options?.onSaved;
@@ -158,9 +158,9 @@ function useRunScopedPlan() {
 
 export function useUpdateScopedSettings() {
   const m = useMessages();
-  const { scope, environments, deviceOnly, targets, target } = useSettingsScope();
+  const context = useSettingsScope();
+  const { scope, environments, deviceOnly, targets, target } = context;
   const run = useRunScopedPlan();
-  const forAll = useSaveForAll();
   /**
    * `onFailed` runs when any target rejects or drops the patch, so a draft can fall back. `source`
    * is the target the values come from, when that is not the one shown.
@@ -196,7 +196,7 @@ export function useUpdateScopedSettings() {
       {
         ...(options?.onFailed === undefined ? {} : { onFailed: options.onFailed }),
         // Fork: MM-411. A change for all environments also becomes the shared value of the map.
-        ...(scope.kind === "all" ? forAll : {}),
+        ...(scope.kind === "all" ? saveForAllScope(context) : {}),
       },
     );
   };

@@ -1,88 +1,159 @@
-/** Fork: what the apps say when a save with "All environments" did not reach kitshn (MM-411). */
-import type { SaveForAllResult, SharedSave } from "@t3tools/contracts/forkSaveForAll";
-import type { ScopedSettingValues, SettingValues } from "@t3tools/contracts/machineMap";
+/** Fork: a save with "All environments" that one connected machine gives to kitshn (MM-411). */
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { SaveForAllInput, SaveForAllResult } from "@t3tools/contracts/forkSaveForAll";
+import {
+  isMachineLocalSetting,
+  type SettingScope,
+  type SettingValues,
+} from "@t3tools/contracts/machineMap";
+import type { MachineMapClientState } from "@t3tools/contracts/machineMapClient";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { ServerSettings, ServerSettingsPatch } from "@t3tools/contracts/settings";
 import * as Struct from "effect/Struct";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { type M, msg } from "gt-i18n";
 
-export type NotSharedReason = SaveForAllResult["status"] | "nobody";
+import type * as EnvironmentRegistry from "../connection/registry.ts";
+import type { EnvironmentPresentation } from "../connection/presentation.ts";
+import {
+  type AtomCommand,
+  type AtomCommandOptions,
+  type AtomCommandResult,
+  createEnvironmentRpcCommand,
+  runAtomCommand,
+} from "../state/runtime.ts";
 
-/** A setting key as words, such as "Branch name prefix". */
-const settingName = (key: string) => {
+/** The notice of a setting that did not reach the other machines. */
+export function notSharedText(key: string, m: M) {
   const words = key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
-
-export const sharedKeys = ({ values }: SharedSave) => [
-  ...Object.keys(values.server),
-  ...Object.keys(values.client),
-];
-
-/** What stays of a share after a newer save of `keys`. */
-export const withoutKeys = (share: SharedSave, keys: ReadonlyArray<string>): SharedSave => {
-  const rest = (part: ScopedSettingValues): ScopedSettingValues => ({
-    server: Struct.omit(part.server, keys),
-    client: Struct.omit(part.client, keys),
-  });
-  return { values: rest(share.values), replaces: rest(share.replaces) };
-};
-
-/** One of the connected machines publishes: the first that can, and rather one on kitshn. */
-export const choosePublisher = <Id>(
-  connected: ReadonlyArray<Id>,
-  canSave: (id: Id) => boolean,
-  isOnKitshn: (id: Id) => boolean,
-): Id | null => {
-  const able = connected.filter(canSave);
-  return able.find(isOnKitshn) ?? able[0] ?? null;
-};
-
-/**
- * Collects the steps of a slider. Each value goes out one pause after its own last step. `later`
- * runs its argument after the pause.
- */
-export function createSharePause<Id>(
-  send: (publisher: Id, share: SharedSave) => void,
-  later: (flush: () => void) => void,
-) {
-  /** The last step of each setting. Settings of one step go in one request. */
-  const waiting = new Map<string, object>();
-  const steps = new Set<() => void>();
+  const setting = words.charAt(0).toUpperCase() + words.slice(1);
   return {
-    /** `known` are the shared values of now, to see later whether another machine changed one. */
-    add: (publisher: Id, values: SettingValues, known: SettingValues) => {
-      const flush = () => {
-        steps.delete(flush);
-        const keys = Object.keys(values).filter((key) => waiting.get(key) === flush);
-        for (const key of keys) waiting.delete(key);
-        if (keys.length === 0) return;
-        const pick = (from: SettingValues) => ({ server: {}, client: Struct.pick(from, keys) });
-        send(publisher, { values: pick(values), replaces: pick(known) });
-      };
-      for (const key of Object.keys(values)) waiting.set(key, flush);
-      steps.add(flush);
-      later(flush);
-    },
-    flush: () => {
-      for (const flush of steps) flush();
-    },
+    title: m(msg`Not shared: ${{ setting }}`),
+    description: m(msg("Your other machines did not get it. Change it again to share it.")),
   };
 }
 
-/** Null when the user has nothing to know. `nobody`: no connected machine could publish. */
-export function notSharedNotice(keys: ReadonlyArray<string>, status: NotSharedReason, m: M) {
-  if (status === "published" || status === "notOnKitshn") return null;
+interface SettingsSave {
+  readonly environmentId: EnvironmentId;
+  readonly input: { readonly patch: ServerSettingsPatch };
+}
+
+export function createSaveForAll<R, E, SaveError>(app: {
+  readonly runtime: Atom.AtomRuntime<EnvironmentRegistry.EnvironmentRegistry | R, E>;
+  readonly registry: AtomRegistry.AtomRegistry;
+  readonly presentationsAtom: Atom.Atom<ReadonlyMap<EnvironmentId, EnvironmentPresentation>>;
+  readonly machineMapState: (target: {
+    readonly environmentId: EnvironmentId;
+    readonly input: {};
+  }) => Atom.Atom<AsyncResult.AsyncResult<MachineMapClientState, unknown>>;
+  readonly updateSettings: AtomCommand<SettingsSave, ServerSettings, SaveError>;
+  readonly canWrite: (environmentId: EnvironmentId) => boolean;
+  /** Runs its argument after the last step of a slider. */
+  readonly later: (share: () => void) => void;
+  /** Shows the notice of one setting, or closes it once a share worked. */
+  readonly show: (key: string, isShared: boolean) => void;
+}) {
+  const command = createEnvironmentRpcCommand(app.runtime, {
+    label: "environment-data:machine-map:save-for-all",
+    tag: WS_METHODS.machineMapSaveForAll,
+    concurrency: { mode: "serial", key: ({ environmentId }) => environmentId },
+  });
+  /** The connected machines on kitshn. Mounted, because a save reads it at once. */
+  const kitshnMachinesAtom = Atom.make((get) => {
+    const machines = new Map<EnvironmentId, { canShare: boolean }>();
+    for (const [environmentId, { connection, serverConfig }] of get(app.presentationsAtom)) {
+      if (connection.phase !== "connected") continue;
+      const result = get(app.machineMapState({ environmentId, input: {} }));
+      if (!AsyncResult.isSuccess(result) || !result.value.joined) continue;
+      machines.set(environmentId, {
+        canShare: serverConfig?.environment.capabilities.saveForAll === true,
+      });
+    }
+    return machines;
+  });
+  const kitshnMachines = () => app.registry.get(kitshnMachinesAtom);
+
+  /** The machine that publishes: the first of `connected` that is on kitshn and can share. */
+  const publisherOf = (connected: ReadonlyArray<EnvironmentId>) =>
+    connected.find((id) => kitshnMachines().get(id)?.canShare === true && app.canWrite(id)) ?? null;
+
+  const tell = (status: SaveForAllResult["status"], keys: ReadonlyArray<string>) => {
+    // Without kitshn on a connected machine, nobody expects a share.
+    if (status === "notOnKitshn" && kitshnMachines().size === 0) return;
+    for (const key of keys) app.show(key, status === "published");
+  };
+  /** These settings are saved, but not for all machines. */
+  const notShared = (scope: SettingScope, patch: object) =>
+    tell(
+      "notOnKitshn",
+      Object.keys(patch).filter((key) => !isMachineLocalSetting(scope, key)),
+    );
+
+  const save = (publisher: EnvironmentId, input: SaveForAllInput, options?: AtomCommandOptions) => {
+    const target = { environmentId: publisher, input };
+    const sent = runAtomCommand(app.registry, command, target, options);
+    void sent.then((result) => {
+      if (result._tag === "Success") tell(result.value.status, result.value.keys);
+      // The app holds these already, so no error of a save tells that the request was lost.
+      else if (input.client) notShared("client", input.client);
+    });
+    return sent;
+  };
+
+  /** The usual save of one machine, which the publisher also gives to kitshn. */
+  const saveSettings = async (
+    publisher: EnvironmentId | null,
+    request: SettingsSave,
+    options?: AtomCommandOptions,
+  ): Promise<AtomCommandResult<ServerSettings, unknown>> => {
+    const { deviceHosts, ...patch } = request.input.patch;
+    // The usual save checks SSH hosts, and they belong to one machine.
+    if (request.environmentId !== publisher || deviceHosts !== undefined) {
+      return runAtomCommand(app.registry, app.updateSettings, request, options);
+    }
+    const result = await save(publisher, { patch }, options);
+    return result._tag === "Success"
+      ? AsyncResult.success(result.value.settings!)
+      : AsyncResult.failure(result.cause);
+  };
+  /** After the saves of `patch`, which `saved` took. */
+  const settle = (
+    publisher: EnvironmentId | null,
+    saved: ReadonlyArray<EnvironmentId>,
+    patch: ServerSettingsPatch,
+  ) => {
+    if (saved.length > 0 && !saved.some((id) => id === publisher)) notShared("server", patch);
+  };
+
+  interface Step {
+    readonly publisher: EnvironmentId;
+    readonly values: SettingValues;
+  }
+  /** The last step of each setting that only the app stores. Settings of one step go together. */
+  const waiting = new Map<string, Step>();
+  const shareStep = (step: Step) => {
+    const keys = Object.keys(step.values).filter((key) => waiting.get(key) === step);
+    for (const key of keys) waiting.delete(key);
+    if (keys.length > 0) void save(step.publisher, { client: Struct.pick(step.values, keys) });
+  };
   return {
-    title: m(msg`Not shared: ${{ settings: keys.map(settingName).join(", ") }}`),
-    description:
-      status === "failed"
-        ? m(msg("It is saved, but kitshn did not take it for your other machines."))
-        : status === "refused"
-          ? m(msg("Another machine changed it meanwhile, and that value stays."))
-          : m(
-              msg(
-                "It is saved on the connected machines, but none of them could share it. Update T3 Code there.",
-              ),
-            ),
-    tryAgain: status === "failed" ? m(msg("Try again")) : null,
+    kitshnMachinesAtom,
+    publisherOf,
+    notShared,
+    save,
+    saveSettings,
+    settle,
+    /** Shares what this app stored for all machines, one pause after the last step of each value. */
+    shareLater: (publisher: EnvironmentId | null, values: SettingValues) => {
+      if (publisher === null) return notShared("client", values);
+      const step = { publisher, values };
+      for (const key of Object.keys(values)) waiting.set(key, step);
+      app.later(() => shareStep(step));
+    },
+    shareNow: () => {
+      for (const step of new Set(waiting.values())) shareStep(step);
+    },
   };
 }

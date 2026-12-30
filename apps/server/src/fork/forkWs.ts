@@ -190,7 +190,7 @@ export const layerForkWsRpc = (currentSession: EnvironmentAuth.AuthenticatedSess
                 : removeKeybinding
                   ? keybindings.removeKeybindingRule(removeKeybinding).pipe(Effect.map(entriesOf))
                   : Effect.succeed({});
-          const result = yield* settingsSync.saveForAll(save, input);
+          const result = yield* settingsSync.saveForAll(save, input.client);
           if (saved === undefined) return result;
           const client = { secretReferences: false };
           return {

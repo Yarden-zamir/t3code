@@ -1,3 +1,4 @@
+import { useAtomMount } from "@effect/atom-react";
 import {
   type AppliedSharedSettings,
   sharedSettingsToApply,
@@ -19,6 +20,7 @@ import {
 import { isElectron } from "../env";
 import { usePrimaryEnvironmentId } from "../state/environments";
 import { useMachineMapState } from "../state/machineMap";
+import { forAll } from "../machineMap/saveForAll";
 
 const APPLIED_KEY = "t3code:machine-map:applied-client-settings";
 const decodeApplied = Schema.decodeUnknownOption(
@@ -39,6 +41,7 @@ function readApplied(): AppliedSharedSettings {
  */
 export function KitshnClientSettings() {
   const environmentId = usePrimaryEnvironmentId();
+  useAtomMount(forAll.kitshnMachinesAtom);
   return environmentId === null ? null : <BrowserSettingsSync environmentId={environmentId} />;
 }
 

@@ -4,39 +4,25 @@
  * server has `mobileSidebarTabs` on.
  */
 import {
-  choosePublisher,
-  notSharedNotice,
-  type NotSharedReason,
-  sharedKeys,
-} from "@t3tools/client-runtime/fork/saveForAll";
-import {
   createSidebarTab,
   pruneSidebarTabAssignments,
 } from "@t3tools/client-runtime/state/sidebarTabs";
 import {
-  createEnvironmentRpcCommand,
   isAtomCommandInterrupted,
-  runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
-import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { SaveForAllInput } from "@t3tools/contracts/forkSaveForAll";
 import type { SidebarTabs } from "@t3tools/contracts/sidebarTabs";
 import type { NavigationProp } from "@react-navigation/native";
 import * as Equal from "effect/Equal";
-import * as Option from "effect/Option";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import { getMessages } from "gt-react-native";
 
 import * as Dialog from "../components/ui/Dialog";
-import { connectionAtomRuntime } from "../connection/runtime";
 import { uuidv4 } from "../lib/uuid";
 import { appAtomRegistry } from "./atom-registry";
-import { environmentServerConfigsAtom, serverEnvironment } from "./server";
-import { machineMapState } from "./forkMachineMap";
+import { forAll } from "./forkSaveForAll";
+import { environmentServerConfigsAtom } from "./server";
 import { readEnvironmentScope } from "./session";
 
 let previousTabs: SidebarTabs | null = null;
@@ -58,57 +44,11 @@ export const sidebarTabsAtom = Atom.make((get): SidebarTabs | null => {
   return next;
 }).pipe(Atom.withLabel("mobile:fork-sidebar-tabs"));
 
-const isOnKitshn = (environmentId: EnvironmentId) =>
-  Option.getOrNull(
-    AsyncResult.value(appAtomRegistry.get(machineMapState({ environmentId, input: {} }))),
-  )?.joined === true;
-
 /** The tab that the tab editor shows, or `default` for the first tab. */
 export const editedSidebarTabIdAtom = Atom.make<string | null>(null).pipe(
   Atom.keepAlive,
   Atom.withLabel("mobile:fork-sidebar-tab-edited"),
 );
-
-const saveForAllMachines = createEnvironmentRpcCommand(connectionAtomRuntime, {
-  label: "environment-data:machine-map:save-for-all",
-  tag: WS_METHODS.machineMapSaveForAll,
-  concurrency: { mode: "serial", key: ({ environmentId }) => environmentId },
-});
-
-/** The number of the last save. A dialog stays open, so an old one must not send old tabs. */
-let lastSave = 0;
-
-/** Saves on `environmentId`, which also publishes the values to kitshn (MM-411). */
-async function saveForAll(environmentId: EnvironmentId, input: SaveForAllInput) {
-  const save = ++lastSave;
-  const target = { environmentId, input };
-  const result = await runAtomCommand(appAtomRegistry, saveForAllMachines, target, {
-    reportFailure: false,
-  });
-  const answer =
-    result._tag === "Success"
-      ? result.value
-      : input.retry && { status: "failed" as const, share: input.retry };
-  if (answer !== undefined) {
-    const { status, share } = answer;
-    void notify(sharedKeys(share), status, () => {
-      if (save === lastSave) void saveForAll(environmentId, { retry: share });
-    });
-  }
-  return result;
-}
-
-async function notify(
-  keys: ReadonlyArray<string>,
-  status: NotSharedReason,
-  tryAgain: () => void = () => undefined,
-) {
-  const notice = notSharedNotice(keys, status, await getMessages());
-  if (notice === null) return;
-  const { title, description: message, tryAgain: confirmText } = notice;
-  if (confirmText === null) Dialog.alert(title, message);
-  else await Dialog.confirm({ title, message, confirmText, onConfirm: tryAgain });
-}
 
 // Each write replaces the tabs whole. Two quick edits chain through this value, so the second
 // does not undo the first before the server echoes it.
@@ -138,32 +78,22 @@ export function editSidebarTabs(change: (current: SidebarTabs) => SidebarTabs): 
   const next = pruneSidebarTabAssignments(change(current));
   if (Equal.equals(next, current)) return;
   pendingTabs = next;
-  const configs = appAtomRegistry.get(environmentServerConfigsAtom);
-  const publisher = choosePublisher(
-    targets,
-    (environmentId) => configs.get(environmentId)?.environment.capabilities.saveForAll === true,
-    isOnKitshn,
-  );
+  const publisher = forAll.publisherOf(targets);
+  const patch = { sidebarTabs: next };
   void Promise.all(
     targets.map((environmentId) =>
-      // One server publishes. The others get the usual save.
-      (environmentId === publisher
-        ? saveForAll(environmentId, { patch: { sidebarTabs: next } })
-        : runAtomCommand(
-            appAtomRegistry,
-            serverEnvironment.updateSettings,
-            { environmentId, input: { patch: { sidebarTabs: next } } },
-            { label: "sidebar tabs update", reportFailure: false },
-          )
-      ).then((result) => ({ environmentId, result })),
+      forAll
+        .saveSettings(publisher, { environmentId, input: { patch } }, { reportFailure: false })
+        .then((result) => ({ environmentId, result })),
     ),
   ).then((writes) => {
     if (pendingTabs === next) pendingTabs = null;
     const saved = writes.filter(({ result }) => result._tag === "Success");
-    const isPublished = saved.some(({ environmentId }) => environmentId === publisher);
-    if (saved.length > 0 && !isPublished && targets.some(isOnKitshn)) {
-      void notify(["sidebarTabs"], "nobody");
-    }
+    forAll.settle(
+      publisher,
+      saved.map(({ environmentId }) => environmentId),
+      patch,
+    );
     const failed = writes.find(
       (write) => write.result._tag === "Failure" && !isAtomCommandInterrupted(write.result),
     );

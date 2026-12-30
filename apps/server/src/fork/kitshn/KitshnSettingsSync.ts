@@ -11,7 +11,7 @@ import {
   withoutAllMachinesSettings,
   withoutMachineLocalSettings,
 } from "@t3tools/contracts/machineMap";
-import type { SaveForAllInput, SaveForAllResult } from "@t3tools/contracts/forkSaveForAll";
+import type { SaveForAllResult } from "@t3tools/contracts/forkSaveForAll";
 import type { MachineMapClientState } from "@t3tools/contracts/machineMapClient";
 import {
   ServerSettings as ServerSettingsSchema,
@@ -51,13 +51,12 @@ import {
 import * as KitshnConnection from "./KitshnConnection.ts";
 import * as KitshnGrants from "./KitshnGrants.ts";
 import * as KitshnProvider from "./KitshnProvider.ts";
-import { mergedSetting, settingChangeProblem, settingFieldsLike } from "./kitshnSettingRules.ts";
+import { settingChangeProblem } from "./kitshnSettingRules.ts";
 
 const decodePatch = Schema.decodeUnknownEffect(ServerSettingsPatch);
 const CLIENT_STATE_REFRESH = Duration.seconds(30);
 /** A save answers after this time also without an answer of kitshn. */
 const PUBLISH_LIMIT = Duration.seconds(5);
-const SCOPES = ["server", "client"] as const;
 
 /**
  * The effective server settings as they last applied here, and the machine that they belong to. A
@@ -119,7 +118,7 @@ export class KitshnSettingsSync extends Context.Service<
      */
     readonly saveForAll: <E>(
       save: Effect.Effect<SettingValues, E>,
-      input: Pick<SaveForAllInput, "client" | "retry">,
+      client?: SettingValues,
     ) => Effect.Effect<Omit<SaveForAllResult, "settings">, E>;
     /** What `patch` wrote in `saved`, encoded as other machines get it. */
     readonly savedValues: (
@@ -381,86 +380,33 @@ const make = Effect.gen(function* () {
 
   // The saves reach kitshn in the order of their writes.
   const saves = yield* Semaphore.make(1);
-  /** The shared part that kitshn said last, also without a connection. */
-  const knownShared = provider.state.pipe(
-    Stream.runHead,
-    Effect.map(Option.getOrUndefined),
-    Effect.map((state) =>
-      state?.sharedSettings
-        ? KitshnProvider.settingsPart(state.sharedSettings)
-        : { server: applied?.server ?? {}, client: lastClient?.values ?? {} },
-    ),
-  );
-  const publish = Effect.fn("KitshnSettingsSync.publish")(function* (
-    values: ScopedSettingValues,
-    failed: ScopedSettingValues | undefined,
-  ) {
-    /** What `values` replaces in `from`. */
-    const pick = (from: ScopedSettingValues): ScopedSettingValues => ({
-      server: Object.fromEntries(
-        Object.keys(values.server)
-          .filter((key) => Object.hasOwn(from.server, key))
-          .map((key) => [key, settingFieldsLike(key, from.server[key], values.server[key])]),
-      ),
-      client: Struct.pick(from.client, Object.keys(values.client)),
-    });
-    let isRefused = false;
-    let replaces = failed ?? pick(yield* knownShared);
-    const sent = yield* provider
-      .updateSharedSettings((shared, hasArrived) => {
-        // Before the first push, `shared` is empty and says nothing about a change.
-        if (hasArrived) {
-          const now = pick(shared);
-          if (sameValue(now, values)) return shared;
-          const isChanged = SCOPES.some((scope) =>
-            Object.entries(values[scope]).some(
-              ([key, value]) =>
-                !sameValue(now[scope][key], value) &&
-                !sameValue(now[scope][key], replaces[scope][key]),
-            ),
-          );
-          if (failed !== undefined && isChanged) {
-            isRefused = true;
-            return shared;
-          }
-          replaces = now;
-        }
-        const server = Object.entries(values.server).map(([key, value]) => [
-          key,
-          mergedSetting(key, shared.server[key], value),
-        ]);
-        return {
-          server: { ...shared.server, ...Object.fromEntries(server) },
-          client: { ...shared.client, ...values.client },
-        };
-      })
-      .pipe(Effect.timeout(PUBLISH_LIMIT), Effect.result);
-    const share = { values, replaces };
-    if (sent._tag === "Success")
-      return { status: isRefused ? "refused" : "published", share } as const;
-    yield* Effect.logWarning("kitshn settings: could not store the shared settings.", {
-      cause: sent.failure.message,
-    });
-    return { status: "failed", share } as const;
-  });
   const saveForAll = Effect.fn("KitshnSettingsSync.saveForAll")(function* <E>(
     save: Effect.Effect<SettingValues, E>,
-    { client = {}, retry }: Pick<SaveForAllInput, "client" | "retry">,
+    client: SettingValues = {},
   ) {
     const written = { server: yield* save, client };
-    const sent = retry?.values ?? written;
     const valid = (scope: SettingScope) =>
       Object.fromEntries(
-        Object.entries(sent[scope]).filter(
+        Object.entries(written[scope]).filter(
           ([key, value]) => settingChangeProblem({ scope, key, value }, {}) === null,
         ),
       );
     const values = { server: valid("server"), client: valid("client") };
-    const isEmpty = SCOPES.every((scope) => Object.keys(values[scope]).length === 0);
-    if (isEmpty || !(yield* grants.active)) {
-      return { status: "notOnKitshn", share: { values, replaces: values } } as const;
+    const keys = [...Object.keys(values.server), ...Object.keys(values.client)];
+    if (keys.length === 0 || !(yield* grants.active)) {
+      return { status: "notOnKitshn", keys } as const;
     }
-    return yield* publish(values, retry?.replaces);
+    const sent = yield* provider
+      .updateSharedSettings((shared) => ({
+        server: { ...shared.server, ...values.server },
+        client: { ...shared.client, ...values.client },
+      }))
+      .pipe(Effect.timeout(PUBLISH_LIMIT), Effect.result);
+    if (sent._tag === "Success") return { status: "published", keys } as const;
+    yield* Effect.logWarning("kitshn settings: could not store the shared settings.", {
+      cause: sent.failure.message,
+    });
+    return { status: "failed", keys } as const;
   }, saves.withPermit);
 
   return KitshnSettingsSync.of({
@@ -468,11 +414,7 @@ const make = Effect.gen(function* () {
     clientState,
     savedValues: Effect.fn("KitshnSettingsSync.savedValues")(function* (saved, patch) {
       const values = yield* reportedServerSettings(saved).pipe(Effect.orDie);
-      return Object.fromEntries(
-        Object.entries(patch)
-          .filter(([key]) => Object.hasOwn(values, key))
-          .map(([key, value]) => [key, settingFieldsLike(key, values[key], value, null)]),
-      );
+      return Struct.pick(values, Object.keys(patch));
     }),
     saveForAll,
   });

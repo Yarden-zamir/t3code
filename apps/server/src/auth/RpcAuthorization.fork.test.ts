@@ -182,16 +182,6 @@ it.effect.each([
     missing: AuthSettingsWriteScope,
   },
   { scopes: [AuthOrchestrationReadScope], input: { client: {} }, missing: AuthSettingsWriteScope },
-  {
-    scopes: [AuthSettingsWriteScope],
-    input: {
-      retry: {
-        values: { server: { autoUpdateProviders: true }, client: {} },
-        replaces: { server: {}, client: {} },
-      },
-    },
-    missing: AuthProvidersManageScope,
-  },
 ])("rejects a save for all machines without $missing", ({ scopes, input, missing }) =>
   Effect.gen(function* () {
     const handled: Array<string> = [];
@@ -215,7 +205,7 @@ it.effect.each([
 );
 
 it("a form of a save for all machines without a rule is refused", () => {
-  expect(() => requiredScopesForSaveForAll({ later: { autoUpdateProviders: true } })).toThrow(
-    /later/u,
-  );
+  expect(() =>
+    requiredScopesForSaveForAll({ later: { autoUpdateProviders: true } } as never),
+  ).toThrow(/later/u);
 });

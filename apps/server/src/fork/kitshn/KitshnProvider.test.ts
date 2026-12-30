@@ -785,15 +785,6 @@ describe("KitshnProvider restart of the daemon", () => {
     }).pipe(Effect.scoped, Effect.provide(Layer.merge(layerTest, Logger.layer([logger]))));
   });
 
-  it.effect("a change that changes nothing makes no revision", () =>
-    Effect.gen(function* () {
-      const { daemon, provider } = yield* registeredForAMinute();
-      const before = daemon.sharedWrites();
-      yield* provider.updateSharedSettings((part) => part);
-      expect(daemon.sharedWrites()).toBe(before);
-    }).pipe(Effect.scoped, Effect.provide(layerTest)),
-  );
-
   it.effect("a write waits for the revision of the last one, and says when it does not come", () =>
     Effect.gen(function* () {
       const { daemon, provider } = yield* registeredForAMinute();
