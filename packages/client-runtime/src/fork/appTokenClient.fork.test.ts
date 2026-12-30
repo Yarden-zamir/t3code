@@ -20,7 +20,7 @@ import {
   planMachineSync,
   repairDelayMs,
   sessionRepairRequests,
-} from "./forkAppTokenClient";
+} from "./appTokenClient.ts";
 
 const mac = { id: MachineId.make("mac"), name: "Mac", origin: "https://mac.example.com" };
 const vps = { id: MachineId.make("vps"), name: "VPS", origin: "https://vps.example.com" };

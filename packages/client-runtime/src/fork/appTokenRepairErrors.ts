@@ -1,16 +1,13 @@
-import {
-  ConnectionBlockedError,
-  PAIRING_REVOKED_MESSAGE,
-  type SupervisorConnectionState,
-} from "@t3tools/client-runtime/connection";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 
-import { REPAIRING_MESSAGE } from "../connection/forkAppTokenClient";
+import { PAIRING_REVOKED_MESSAGE } from "../connection/errors.ts";
+import { ConnectionBlockedError, type SupervisorConnectionState } from "../connection/model.ts";
+import { REPAIRING_MESSAGE } from "./appTokenClient.ts";
 
 /**
- * Fork: why the app token repair (connection/forkAppTokenRepair.ts) cannot reconnect an
+ * Fork: why the app token repair (appTokenRepair.ts) cannot reconnect an
  * environment, or null.
  */
 export const appTokenRepairErrorAtom = Atom.family((_environmentId: EnvironmentId) =>

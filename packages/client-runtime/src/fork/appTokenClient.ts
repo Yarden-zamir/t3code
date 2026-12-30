@@ -1,5 +1,5 @@
 /**
- * Fork: the decisions of the app token repair (forkAppTokenRepair.ts).
+ * Fork: the decisions of the app token repair (appTokenRepair.ts).
  * An app token client is a phone that a portal invite enrolled
  * (MM-913); it reaches each machine with its own Cloudflare Access service token.
  */
@@ -8,8 +8,8 @@ import {
   cloudflareAccessServiceToken,
   type OriginRequestHeaders,
   withCloudflareAccessServiceToken,
-} from "@t3tools/client-runtime/connection";
-import type { DeviceMachineList } from "@t3tools/client-runtime/fork/deviceInvite";
+} from "../connection/requestHeaders.ts";
+import type { DeviceMachineList } from "./deviceInvite.ts";
 import type { ClientMachine } from "@t3tools/contracts/machineMap";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Stream from "effect/Stream";
