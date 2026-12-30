@@ -91,9 +91,9 @@ export const useQueueShown = () => useClientSettings((settings) => settings.upNe
 
 type FoldId = "quiet" | "working" | "waiting" | "snoozed" | "settled";
 
-/** A pinned thread shows it at a glance, because it stands among the others. */
+/** A pinned thread shows it at a glance. The line is on the row itself, so it moves with a drag. */
 const PINNED_ROW =
-  "before:pointer-events-none before:absolute before:inset-y-2 before:left-0 before:z-10 before:w-0.75 before:rounded-full before:bg-primary [&_.lucide-pin]:fill-current [&_.lucide-pin]:text-primary";
+  "[&>li]:relative [&>li]:before:pointer-events-none [&>li]:before:absolute [&>li]:before:inset-y-2 [&>li]:before:start-0 [&>li]:before:z-10 [&>li]:before:w-0.75 [&>li]:before:rounded-full [&>li]:before:bg-primary [&_.lucide-pin]:fill-current [&_.lucide-pin]:text-primary";
 
 interface PageFold {
   readonly id: FoldId;
@@ -363,6 +363,11 @@ function Page(
   const nextTab = next === null ? undefined : snapshot.tabNames.get(next.tabId);
   const isNextElsewhere = next !== null && !here.has(next.key);
 
+  // A card layout can leave the pin out, so a screen reader takes it from here.
+  const pinnedRole = (thread: SidebarThreadSummary) =>
+    thread.pinnedAt == null
+      ? { role: "presentation" }
+      : { role: "group", "aria-label": gt`Pinned` };
   const card = (thread: SidebarThreadSummary) => {
     const key = upNextThreadKey(thread);
     const isNext = key === nextKey;
@@ -371,7 +376,7 @@ function Page(
     return (
       <div
         key={key}
-        role="presentation"
+        {...pinnedRole(thread)}
         data-queue-item={key}
         data-queue-next={isNext ? "" : undefined}
         data-queue-done={isDone ? "" : undefined}
@@ -462,10 +467,10 @@ function Page(
                   {rows.map((thread) => (
                     <div
                       key={upNextThreadKey(thread)}
-                      role="presentation"
+                      {...pinnedRole(thread)}
                       data-queue-item={upNextThreadKey(thread)}
                       data-queue-pinned={thread.pinnedAt == null ? undefined : ""}
-                      className={cn("relative", thread.pinnedAt != null && PINNED_ROW)}
+                      className={cn(thread.pinnedAt != null && PINNED_ROW)}
                     >
                       {/* The arrow keys go from the heading to its rows and back. */}
                       {cloneElement(renderRow(thread, section), {
