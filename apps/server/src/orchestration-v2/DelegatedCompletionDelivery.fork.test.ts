@@ -954,7 +954,7 @@ it.effect("a child whose finished follow-up was cancelled reports nothing more",
   }).pipe(Effect.provide(layerTest)),
 );
 
-it.effect.each(["settled", "active"] as const)(
+it.effect.each(["settled", "settled back in time", "active"] as const)(
   "a final notice that waits behind a turn meets a lead that is %s",
   (lead) =>
     Effect.gen(function* () {
@@ -968,17 +968,23 @@ it.effect.each(["settled", "active"] as const)(
         senderThreadId: ThreadId.make("thread:peer"),
       });
       const key = { host: "github.com", repository: "acme/app", number: 7 };
-      const startWatch = (number: number, source: "agent" | "manual") =>
-        orchestrator.dispatch({
-          type: "thread.pull-request.watch",
-          commandId: CommandId.make(`final-watch:${number}`),
-          threadId: childThreadId,
-          ...key,
-          number,
-          watching: true,
-          link: { url: `https://github.com/acme/app/pull/${number}`, source },
-        });
-      yield* startWatch(7, "agent");
+      yield* orchestrator.dispatch({
+        type: "thread.pull-request.watch",
+        commandId: CommandId.make("final-watch"),
+        threadId: childThreadId,
+        ...key,
+        watching: true,
+        link: { url: "https://github.com/acme/app/pull/7", source: "agent" },
+      });
+      yield* orchestrator.dispatch({
+        type: "thread.pull-request.link",
+        commandId: CommandId.make("link:other"),
+        threadId: childThreadId,
+        ...key,
+        number: 8,
+        url: "https://github.com/acme/app/pull/8",
+        source: "manual",
+      });
       const { thread } = yield* orchestrator.getThreadRecords(childThreadId, []);
       const watch = thread.pullRequests![0]!.watch!;
       const messageId = MessageId.make(`${pullRequestWakeMessagePrefix(key)}final`);
@@ -1010,86 +1016,27 @@ it.effect.each(["settled", "active"] as const)(
           threadId: parentThreadId,
         });
       }
+      if (lead === "settled back in time") {
+        // As the automatic settlement does, to the time of the last activity.
+        const { thread: idle } = yield* orchestrator.getThreadRecords(parentThreadId, []);
+        yield* orchestrator.dispatch({
+          type: "thread.auto-settle",
+          commandId: CommandId.make("auto-settle:lead"),
+          threadId: parentThreadId,
+          snapshotAt: idle.updatedAt,
+          settledAt: DateTime.makeUnsafe("1969-01-01T00:00:00.000Z"),
+        });
+      }
       yield* finishRun(childThreadId, active);
       yield* TestClock.adjust("1 second");
-      // Any change of a watch starts the queue, as the end of a turn does.
-      yield* startWatch(8, "manual");
-      assert.equal(yield* statusOf, lead === "settled" ? "cancelled" : "starting");
-    }).pipe(Effect.provide(layerTest)),
-);
-
-it.effect("a wake that loses a part nobody hears still waits for the checks of the other", () =>
-  Effect.gen(function* () {
-    const orchestrator = yield* Orchestrator.OrchestratorV2;
-    const { parentThreadId, childThreadId } = yield* delegatedChildWithResult("combined");
-    const active = yield* send(childThreadId, "a long turn for a peer", {
-      createdBy: "agent",
-      creationSource: "mcp",
-      dispatchMode: { type: "queue_after_active" },
-      senderThreadId: ThreadId.make("thread:peer"),
-    });
-    const key = (number: number) => ({ host: "github.com", repository: "acme/app", number });
-    let nth = 0;
-    const setWatching = (number: number, watching: boolean, byAgent = false) =>
-      orchestrator.dispatch({
-        type: "thread.pull-request.watch",
-        commandId: CommandId.make(`combined-watch:${nth++}`),
+      // Unlinking another pull request starts the queue, as the end of a turn does.
+      yield* orchestrator.dispatch({
+        type: "thread.pull-request.unlink",
+        commandId: CommandId.make("unlink:other"),
         threadId: childThreadId,
-        ...key(number),
-        watching,
-        ...(byAgent && {
-          link: { url: `https://github.com/acme/app/pull/${number}`, source: "agent" as const },
-        }),
+        ...key,
+        number: 8,
       });
-    yield* setWatching(7, true, true);
-    yield* setWatching(8, true, true);
-    const { thread } = yield* orchestrator.getThreadRecords(childThreadId, []);
-    const watchOf = (number: number) =>
-      thread.pullRequests!.find((link) => link.number === number)!.watch!;
-    const messageId = MessageId.make("message:pr-watch:combined");
-    const section = (summary: string) => ({ text: summary, outcome: "failed" as const, summary });
-    yield* orchestrator.dispatch({
-      type: "thread.pull-request-watch.sync",
-      commandId: CommandId.make("combined-wake"),
-      threadId: childThreadId,
-      ...key(7),
-      startedAt: watchOf(7).startedAt,
-      watch: null,
-      endedWatch: watchOf(7),
-      others: [
-        {
-          ...key(8),
-          startedAt: watchOf(8).startedAt,
-          watch: { ...watchOf(8), headSha: "abc1234", checksPending: false },
-        },
-      ],
-      wake: {
-        messageId,
-        text: "#7 closed, #8 failed",
-        notification: { source: { kind: "monitor" }, outcome: "failed", summary: "Two changes" },
-        sections: [section("#7 closed"), section("#8 failed")],
-      },
-    });
-    yield* TestClock.adjust("1 second");
-    yield* orchestrator.dispatch({
-      type: "thread.settle",
-      commandId: CommandId.make("combined-settle"),
-      threadId: parentThreadId,
-    });
-    yield* TestClock.adjust("1 second");
-    // A person goes on with #8, and a push waits for its new checks.
-    yield* setWatching(8, false);
-    yield* setWatching(8, true);
-    yield* orchestrator.dispatch({
-      type: "thread.pull-request-watch.checks-reopen",
-      commandId: CommandId.make("combined-push"),
-      threadId: childThreadId,
-      afterPush: true,
-    });
-    yield* finishRun(childThreadId, active);
-    yield* TestClock.adjust("1 second");
-    yield* setWatching(8, true);
-    const { runs } = yield* orchestrator.getThreadProjection(childThreadId);
-    assert.equal(runs.find((run) => run.userMessageId === messageId)?.status, "queued");
-  }).pipe(Effect.provide(layerTest)),
+      assert.equal(yield* statusOf, lead === "active" ? "starting" : "cancelled");
+    }).pipe(Effect.provide(layerTest)),
 );

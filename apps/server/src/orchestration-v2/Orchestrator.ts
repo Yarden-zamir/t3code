@@ -3341,7 +3341,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const heard = yield* PrWatch.heardWatches(projectionStore, projection.thread);
       let storedQueuedRun =
         options?.queuedRunId === undefined
-          ? nextQueuedRun(heard(projection))
+          ? nextQueuedRun(projection)
           : projection.runs.find(
               (run) => run.id === options.queuedRunId && run.status === "queued",
             );
@@ -3358,13 +3358,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ),
         );
         projection = yield* readCommandProjection(threadId, recentRuns);
-        storedQueuedRun = nextQueuedRun(heard(projection));
+        storedQueuedRun = nextQueuedRun(projection);
       }
       // A wake that outlived some of its pull requests tells only the current ones.
       const currentWake =
         storedQueuedRun === undefined
           ? undefined
-          : currentPullRequestWatchWake(heard(projection), storedQueuedRun);
+          : currentPullRequestWatchWake(projection, storedQueuedRun);
       if (storedQueuedRun !== undefined && currentWake !== undefined) {
         const now = yield* DateTime.now;
         yield* writeSystemEvents([
@@ -5716,7 +5716,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         thread.handoff?.state === "departing" ||
         thread.handoff?.state === "departed" ||
         isProviderNativeSubagentThread(thread) ||
-        (yield* PrWatch.leadGone(projectionStore, thread, command).pipe(mapDispatchError(command)));
+        (yield* PrWatch.wakesNobody(projectionStore, thread, command).pipe(
+          mapDispatchError(command),
+        ));
       // An idle thread dispatches immediately, bypassing queued-wake validation.
       const outdated = entries.map(
         ({ entry, link }) =>
@@ -5750,7 +5752,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             "The pull request watch ended, its thread settled or a push replaced its head while it was read.",
         });
       }
-      // Fork: a wake for several names none in its ID, so promotion trims or drops it instead.
+      // Fork: only a wake for one pull request names it in its ID. A wake for several has no
+      // prefix, so holds and silent ends skip it; promotion trims or drops it instead.
       const queued = yield* Effect.forEach(entries, ({ key }) =>
         queuedPullRequestWakes(command, key),
       );
@@ -5765,8 +5768,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           cause: `Pull request wake ${wake.messageId} must start with ${queued[0]!.prefix}.`,
         });
       }
-      // An open watch keeps its news until the queued wake runs, at the cost of a reread each sweep.
-      // Approvals and check failures combine with their queued notice (combineQueuedCheckNotice).
+      // An open watch keeps its news until the queued wake runs, so the next wake tells all of it.
+      // Limit: until then the reactor rereads the pull request each sweep; revisit if that strains
+      // the host quota. Approvals and check failures combine with their queued notice instead
+      // (combineQueuedCheckNotice), so neither piles up.
       if (
         wake !== undefined &&
         !(
@@ -5784,7 +5789,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         const { includesRemarks: _, ...mutation } = entry;
         yield* dispatchThreadMutation(mutation, events, effects);
       }
-      // A silent end drops the queued wakes. After a final notice, isStalePullRequestWatchWake decides.
+      // A silent end drops the queued wakes. An end with a final notice keeps them; promotion
+      // drops them only when the pull request merged or closed (isStalePullRequestWatchWake).
       if (wake === undefined) {
         for (const [index, { entry }] of entries.entries()) {
           if (entry.watch === null) {

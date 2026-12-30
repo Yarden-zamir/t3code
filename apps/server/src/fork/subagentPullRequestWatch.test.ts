@@ -12,6 +12,9 @@ import { familyWatcherOf, withoutWatchedLeads } from "./subagentPullRequestWatch
 
 const thread = (id: string, relationshipToParent: "subagent" | "fork" | null, parent = "lead") => ({
   id: ThreadId.make(id),
+  archivedAt: null,
+  settledAt: null,
+  settledOverride: null,
   lineage: {
     rootThreadId: ThreadId.make("lead"),
     parentThreadId: relationshipToParent === null ? null : ThreadId.make(parent),
@@ -152,7 +155,7 @@ describe("withoutWatchedLeads", () => {
       expect(leaf.reads).toEqual(["below a"]);
       const held = counted();
       expect(yield* withoutWatchedLeads(held.projections)([lead])).toEqual([]);
-      expect(held.reads).toEqual(["below lead", "below a", "below b", "below c", "watchers"]);
+      expect(held.reads).toEqual(["below lead", "watchers", "lead"]);
     }),
   );
 });

@@ -221,7 +221,7 @@ const putAway = (type: "thread.archive" | "thread.settle", threadId: ThreadId) =
   );
 
 it.effect.each(["thread.archive", "thread.settle"] as const)(
-  "%s of a lead ends the watches below it, and only a person can start one later",
+  "%s of a lead ends the watches below it, and nobody can start one there",
   (type) =>
     Effect.gen(function* () {
       const lead = yield* createLead;
@@ -230,19 +230,14 @@ it.effect.each(["thread.archive", "thread.settle"] as const)(
       yield* watch(nested);
       yield* TestClock.adjust("1 minute");
       yield* putAway(type, lead);
-      const host = { detail: {} };
-      const reactor = yield* boot(host);
+      const reactor = yield* boot({ detail: {} });
       yield* reactor.sweep;
       assert.deepEqual(yield* stateOf(nested), { watching: false, wakes: 0 });
 
       yield* TestClock.adjust("1 minute");
       assert.equal((yield* Effect.exit(watch(child)))._tag, "Failure");
+      assert.equal((yield* Effect.exit(watchByPerson(child)))._tag, "Failure");
       assert.isFalse((yield* stateOf(child)).watching);
-      yield* watchByPerson(child);
-      yield* reactor.sweep;
-      host.detail = failing;
-      yield* reactor.sweep;
-      assert.deepEqual(yield* stateOf(child), { watching: true, wakes: 1 });
     }).pipe(Effect.provide(layerTest)),
 );
 
@@ -265,6 +260,24 @@ it.effect("a lead that came back before the next sweep hears its subagent as bef
     host.detail = failing;
     yield* reactor.sweep;
     assert.deepEqual(yield* stateOf(child), { watching: true, wakes: 1 });
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("a lead takes over at once from a watch that nobody hears any more", () =>
+  Effect.gen(function* () {
+    const lead = yield* createLead;
+    const child = yield* createSubagent(lead, "child");
+    const nested = yield* createSubagent(child, "nested");
+    yield* watch(nested);
+    yield* TestClock.adjust("1 second");
+    assert.equal((yield* Effect.exit(watch(lead)))._tag, "Failure");
+    yield* putAway("thread.settle", child);
+    yield* watchByPerson(lead);
+    assert.isTrue((yield* stateOf(lead)).watching);
+    const reactor = yield* boot({ detail: {} });
+    yield* reactor.sweep;
+    assert.isTrue((yield* stateOf(lead)).watching);
+    assert.isFalse((yield* stateOf(nested)).watching);
   }).pipe(Effect.provide(layerTest)),
 );
 

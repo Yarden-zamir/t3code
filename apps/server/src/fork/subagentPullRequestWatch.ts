@@ -12,10 +12,8 @@ import type {
 import type {
   ThreadPullRequestKey,
   ThreadPullRequestLink,
-  ThreadPullRequestWatch,
 } from "@t3tools/contracts/threadPullRequest";
 import type { KeyedLock } from "@t3tools/shared/KeyedLock";
-import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -36,15 +34,19 @@ import {
   threadPullRequestsOf,
 } from "../sourceControl/threadPullRequests.ts";
 
+const LEAD_AWAY =
+  "The parent of this subagent is archived or settled, so nobody would hear of later changes. Open the parent again to watch this pull request.";
+
 /**
- * Why an agent may not watch: its own subagent does, or it works for a thread on another machine
- * (`watcherId` null), which hears only the result of the task and nothing after it.
+ * Why a thread may not watch: its own subagent does, a lead of it is away, or it works for a thread
+ * on another machine, which hears only the result of the task and nothing after it.
  */
 export class PullRequestWatchRefusedError extends Schema.TaggedError<PullRequestWatchRefusedError>()(
   "PullRequestWatchRefusedError",
-  { watcherId: Schema.NullOr(ThreadId) },
+  { watcherId: Schema.NullOr(ThreadId), leadAway: Schema.optional(Schema.Literal(true)) },
 ) {
   override get message(): string {
+    if (this.leadAway) return LEAD_AWAY;
     return this.watcherId === null
       ? "You work for a thread on another machine, which would not hear of later changes. Report the pull request and its open checks now, and say that nobody watches it, so that your parent can."
       : `Your subagent ${this.watcherId} watches this pull request already. It handles failed checks and comments, and its results come to you, through the subagents in between if there are any. Do not watch, poll or change the pull request meanwhile: end your turn.`;
@@ -162,76 +164,52 @@ export const leadLocks = Effect.fnUntraced(function* (
 });
 
 /**
- * Nobody hears the results of a watch while a lead above it is archived or settled. A watch that
- * starts after that stays, because a person went on with the subagent itself.
+ * Nobody hears a subagent while a lead above it is archived or settled, so its watches wake nobody
+ * and end. The state alone decides: automatic settling sets `settledAt` back in time.
  */
-const isUnheard = (
-  leads: ReadonlyArray<OrchestrationV2AppThread>,
-  watch: Pick<ThreadPullRequestWatch, "startedAt"> | undefined,
-) =>
-  watch !== undefined &&
-  leads.some(({ archivedAt, settledAt }) => {
-    const leftAt = archivedAt ?? settledAt;
-    return leftAt !== null && DateTime.toEpochMillis(leftAt) >= Date.parse(watch.startedAt);
-  });
-
-/** Read under the locks of the leads, so that a wake never starts work after a lead left. */
-export const leadGone = Effect.fnUntraced(function* (
+const isUnheard = Effect.fnUntraced(function* (
   projections: Pick<Projections, "findThread">,
-  thread: Watcher,
-  command: Command<"thread.pull-request-watch.sync">,
+  thread: Pick<Watcher, "lineage">,
 ) {
-  if (command.wake === undefined) return false;
-  const leads = yield* leadsOf(projections, thread);
-  return [command, ...(command.others ?? [])].some((watch) => isUnheard(leads, watch));
+  return (yield* leadsOf(projections, thread)).some(
+    (lead) =>
+      lead.archivedAt !== null || lead.settledAt !== null || lead.settledOverride === "settled",
+  );
 });
 
-/**
- * What a queued wake may still tell when it starts: without the watches, ended ones too, whose lead
- * left since. The orchestrator drops a wake, or its part, for a pull request without its watch.
- */
+/** Read under the locks of the leads, so that a wake never starts work after a lead left. */
+export const wakesNobody = (
+  projections: Pick<Projections, "findThread">,
+  thread: Watcher,
+  { wake }: Command<"thread.pull-request-watch.sync">,
+) => (wake === undefined ? Effect.succeed(false) : isUnheard(projections, thread));
+
+/** What a queued wake may tell when it starts. One for a pull request without its watch is dropped. */
 export const heardWatches = Effect.fnUntraced(function* (
   projections: Pick<Projections, "findThread">,
   thread: OrchestrationV2AppThread,
 ) {
-  const leads = yield* leadsOf(projections, thread);
-  const isHeard = ({ watch, endedWatch }: ThreadPullRequestLink) =>
-    !isUnheard(leads, watch ?? endedWatch);
+  const unheard = yield* isUnheard(projections, thread);
   return <Projection extends { readonly thread: OrchestrationV2AppThread }>(
     projection: Projection,
-  ): Projection => ({
-    ...projection,
-    thread: {
-      ...projection.thread,
-      pullRequests: threadPullRequestsOf(projection.thread).filter(isHeard),
-    },
-  });
+  ): Projection =>
+    unheard ? { ...projection, thread: { ...projection.thread, pullRequests: [] } } : projection;
 });
 
 /**
- * The projections of the watch reactor: a watch that nobody hears looks like one of a settled
- * thread, which each pass ends without a wake.
+ * The projections of the watch reactor: a thread that nobody hears looks settled, so each pass ends
+ * its watches without a wake.
  */
 export const watchProjections = Effect.map(ProjectionStore.ProjectionStoreV2, (projections) => ({
   getThreadsWithPullRequests: Effect.fnUntraced(function* (
     ...args: Parameters<Projections["getThreadsWithPullRequests"]>
   ) {
     const once = readOnce(projections);
-    const threads = yield* projections.getThreadsWithPullRequests(...args);
-    const read = yield* Effect.forEach(threads, (thread) =>
-      Effect.gen(function* () {
-        const links = threadPullRequestsOf(thread);
-        if (!links.some((link) => link.watch !== undefined)) return [thread];
-        const leads = yield* leadsOf(once, thread);
-        const unheard = links.filter((link) => isUnheard(leads, link.watch));
-        if (unheard.length === 0) return [thread];
-        return [
-          { ...thread, settledOverride: "settled" as const, pullRequests: unheard },
-          { ...thread, pullRequests: links.filter((link) => !unheard.includes(link)) },
-        ];
-      }),
+    return yield* Effect.forEach(yield* projections.getThreadsWithPullRequests(...args), (thread) =>
+      Effect.map(isUnheard(once, thread), (unheard) =>
+        unheard ? { ...thread, settledOverride: "settled" as const } : thread,
+      ),
     );
-    return read.flat();
   }),
 }));
 
@@ -240,50 +218,40 @@ type SettlementReads = Pick<
   "findThread" | "getThreadsWithPullRequests" | "listAppOwnedChildThreadIds"
 >;
 
-const watchingThreads = (projections: SettlementReads) =>
-  projections
-    .getThreadsWithPullRequests(undefined, { watchCandidatesOnly: true })
-    .pipe(
-      Effect.map((threads) =>
-        threads.filter((thread) => thread.pullRequests?.some((link) => link.watch !== undefined)),
-      ),
-    );
-
-/** Whether a subagent below this thread watches. A thread without subagents costs one small read. */
-const isWatchedLead = Effect.fnUntraced(function* (
+/** The leads of all watches, found upwards from them. A single thread without subagents has none. */
+const watchedLeads = Effect.fnUntraced(function* (
   projections: SettlementReads,
-  threadId: ThreadId,
+  [first, ...rest]: ReadonlyArray<{ readonly id: ThreadId }>,
 ) {
-  const below = new Set<ThreadId>([threadId]);
-  // A set also visits what is added on the way.
-  for (const id of below)
-    for (const childId of yield* projections.listAppOwnedChildThreadIds(id)) below.add(childId);
-  if (below.size === 1) return false;
-  return (yield* watchingThreads(projections)).some(({ id }) => id !== threadId && below.has(id));
+  const held = new Set<ThreadId>();
+  if (first === undefined) return held;
+  if (rest.length === 0 && (yield* projections.listAppOwnedChildThreadIds(first.id)).length === 0)
+    return held;
+  const once = readOnce(projections);
+  const threads = yield* projections.getThreadsWithPullRequests(undefined, {
+    watchCandidatesOnly: true,
+  });
+  for (const thread of threads) {
+    if (!thread.pullRequests?.some((link) => link.watch !== undefined)) continue;
+    for (const { id } of yield* leadsOf(once, thread)) held.add(id);
+  }
+  return held;
 });
 
 /** Settling a lead ends the watches below it, so it settles by itself only after they ended. */
 export const withoutWatchedLeads =
   (projections: SettlementReads) =>
   <Thread extends { readonly id: ThreadId }>(threads: ReadonlyArray<Thread>) =>
-    Effect.gen(function* () {
-      const [first, ...rest] = threads;
-      if (first === undefined) return threads;
-      if (rest.length === 0) return (yield* isWatchedLead(projections, first.id)) ? [] : threads;
-      const once = readOnce(projections);
-      const leads = yield* Effect.forEach(yield* watchingThreads(projections), (thread) =>
-        leadsOf(once, thread),
-      );
-      const held = new Set(leads.flat().map(({ id }) => id));
-      return threads.filter(({ id }) => !held.has(id));
-    });
+    Effect.map(watchedLeads(projections, threads), (held) =>
+      threads.filter(({ id }) => !held.has(id)),
+    );
 
 /** Checked again under the lock of the lead, which a new watch below it takes too. */
 export const refuseWatched = Effect.fnUntraced(function* (
   projections: SettlementReads,
   { threadId }: { readonly threadId: ThreadId },
 ) {
-  if (yield* isWatchedLead(projections, threadId))
+  if ((yield* watchedLeads(projections, [{ id: threadId }])).has(threadId))
     return yield* Effect.fail(`A subagent of thread ${threadId} watches a pull request.`);
 });
 
@@ -304,7 +272,10 @@ const watchesOf = (
       namesOf(link).some((name) => names.some((own) => threadPullRequestKeysEqual(name, own))),
   );
 
-/** The thread that watches the pull request already, among all that work for the same outermost lead. */
+/**
+ * The thread that watches the pull request already, among all that work for the same outermost lead.
+ * A watch that nobody hears is about to end, so another thread may take over at once.
+ */
 export const familyWatcherOf = Effect.fnUntraced(function* (
   projections: Pick<Projections, "findThread" | "getThreadsWithPullRequests">,
   thread: Watcher,
@@ -320,7 +291,8 @@ export const familyWatcherOf = Effect.fnUntraced(function* (
   const outermost = (yield* leadsOf(once, thread)).at(-1)?.id ?? thread.id;
   for (const watcher of watchers) {
     const leads = yield* leadsOf(once, watcher);
-    if ((leads.at(-1)?.id ?? watcher.id) !== outermost) continue;
+    if ((leads.at(-1)?.id ?? watcher.id) !== outermost || (yield* isUnheard(once, watcher)))
+      continue;
     return {
       threadId: watcher.id,
       isSubagentOfCaller: leads.some((lead) => lead.id === thread.id),
@@ -329,6 +301,7 @@ export const familyWatcherOf = Effect.fnUntraced(function* (
   return null;
 });
 
+/** Refuses a watch that nobody would hear, else finds the thread that watches already. */
 export const makeFindWatcher = Effect.map(
   ProjectionStore.ProjectionStoreV2,
   (projections) =>
@@ -338,9 +311,12 @@ export const makeFindWatcher = Effect.map(
       target: ThreadPullRequestKey,
       linked: ThreadPullRequestLink | undefined,
     ) =>
-      familyWatcherOf(projections, thread, target, linked).pipe(
-        Effect.mapError((cause) => new Failure({ cause })),
-      ),
+      Effect.gen(function* () {
+        const failed = Effect.mapError((cause: unknown) => new Failure({ cause }));
+        if (yield* isUnheard(projections, thread).pipe(failed))
+          return yield* new PullRequestWatchRefusedError({ watcherId: null, leadAway: true });
+        return yield* familyWatcherOf(projections, thread, target, linked).pipe(failed);
+      }),
 );
 
 /** One thread watches a pull request, so that a lead and its subagent never work on it together. */
@@ -351,12 +327,7 @@ export const refuseSecond = Effect.fnUntraced(function* (
 ) {
   if (command.type !== "thread.pull-request.watch" || command.watching !== true) return;
   const target = command as Command<"thread.pull-request.watch">;
-  // Nobody would hear an agent's watch. A person may still go on with the subagent itself.
-  if (
-    target.link?.source === "agent" &&
-    (yield* leadsOf(projections, thread)).some((lead) => lead.archivedAt ?? lead.settledAt)
-  )
-    return yield* Effect.fail("The thread that this subagent works for was archived or settled.");
+  if (yield* isUnheard(projections, thread)) return yield* Effect.fail(LEAD_AWAY);
   const watcher = yield* familyWatcherOf(
     projections,
     thread,
