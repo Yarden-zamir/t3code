@@ -71,7 +71,6 @@ import {
 } from "./chat/preparingComposerImages";
 import { act, render } from "../../test/render";
 import "./PinnedSkills.fork.browser";
-import "../machineMap/shareSettings.fork.browser";
 
 it("restores Subagents when switching threads and shows each row's hover details", async () => {
   await using stack = new AsyncDisposableStack();

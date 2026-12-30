@@ -46,25 +46,16 @@ export type MachineMapReadableEnvironment = typeof MachineMapReadableEnvironment
 
 /**
  * MM-411 on kitshn: "All environments" settings become the shared part of `t3.settings`.
- * `server` names server settings keys, and `serverValues` has the value of the save for each of
- * them. The server never reads its current value, because that one can be for one machine only.
+ * `server` names server settings keys; the server reads their saved values.
  */
 export const MachineMapShareSettingsInput = Schema.Struct({
   server: Schema.Array(Schema.String),
-  /** Optional on the wire, because an older app sends only the names. Such a share is refused. */
-  serverValues: Schema.optionalKey(SettingValues),
   client: SettingValues,
-  /** Values that this server saved too, while another environment shares them. */
-  saved: Schema.optionalKey(SettingValues),
 });
 export type MachineMapShareSettingsInput = typeof MachineMapShareSettingsInput.Type;
 
 /** False when this server is not a kitshn provider: the change stays a bulk edit. */
-export const MachineMapShareSettingsResult = Schema.Struct({
-  shared: Schema.Boolean,
-  /** This server is on kitshn, but the other machines do not have the values. */
-  failed: Schema.optionalKey(Schema.Boolean),
-});
+export const MachineMapShareSettingsResult = Schema.Struct({ shared: Schema.Boolean });
 export type MachineMapShareSettingsResult = typeof MachineMapShareSettingsResult.Type;
 
 export class MachineMapRequestError extends Schema.TaggedError<MachineMapRequestError>()(

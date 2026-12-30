@@ -4,11 +4,6 @@
  * server has `mobileSidebarTabs` on.
  */
 import {
-  createSettingsSharer,
-  savedSettingValues,
-  settingsShare,
-} from "@t3tools/client-runtime/fork/shareSettings";
-import {
   createSidebarTab,
   pruneSidebarTabAssignments,
 } from "@t3tools/client-runtime/state/sidebarTabs";
@@ -25,8 +20,6 @@ import type { SidebarTabs } from "@t3tools/contracts/sidebarTabs";
 import type { NavigationProp } from "@react-navigation/native";
 import * as Equal from "effect/Equal";
 import * as Atom from "effect/reactivity/Atom";
-
-import { getMessages, msg } from "gt-react-native";
 
 import * as Dialog from "../components/ui/Dialog";
 import { connectionAtomRuntime } from "../connection/runtime";
@@ -64,41 +57,6 @@ const shareMachineMapSettings = createEnvironmentRpcCommand(connectionAtomRuntim
   label: "environment-data:machine-map:share-settings",
   tag: WS_METHODS.machineMapShareSettings,
   concurrency: { mode: "serial", key: ({ environmentId }) => environmentId },
-});
-
-const ANSWER_WITHIN_MS = 15_000;
-const SHARE_PAUSE_MS = 1_000;
-
-const shareSavedSettings = createSettingsSharer({
-  send: async (environmentId, input) => {
-    const timeout = new AbortController();
-    const timer = setTimeout(() => timeout.abort(), ANSWER_WITHIN_MS);
-    const result = await runAtomCommand(
-      appAtomRegistry,
-      shareMachineMapSettings,
-      { environmentId, input },
-      { reportFailure: false, signal: timeout.signal },
-    );
-    clearTimeout(timer);
-    return result._tag === "Success" ? result.value : null;
-  },
-  showFailure: (names, tryAgain) => {
-    let isClosed = false;
-    void getMessages().then((m) => {
-      if (isClosed) return;
-      void Dialog.confirm({
-        title: m(msg`Not shared: ${{ settings: names }}`),
-        message: m(msg("It is saved, but your other machines do not have it yet.")),
-        confirmText: m(msg("Try again")),
-        // A dialog stays open, so an old one must not send an old value.
-        onConfirm: () => (isClosed ? undefined : tryAgain()),
-      });
-    });
-    return () => {
-      isClosed = true;
-    };
-  },
-  pause: () => new Promise((resolve) => setTimeout(resolve, SHARE_PAUSE_MS)),
 });
 
 // Each write replaces the tabs whole. Two quick edits chain through this value, so the second
@@ -140,15 +98,15 @@ export function editSidebarTabs(change: (current: SidebarTabs) => SidebarTabs): 
     ),
   ).then((writes) => {
     if (pendingTabs === next) pendingTabs = null;
-    const saved = new Map(
-      writes.flatMap(({ environmentId, result }) =>
-        result._tag === "Success"
-          ? [[environmentId, savedSettingValues(result.value, ["sidebarTabs"])] as const]
-          : [],
-      ),
-    );
-    const share = settingsShare({ saved, preferred: null });
-    if (share !== null) shareSavedSettings(share);
+    const shared = writes.find((write) => write.result._tag === "Success");
+    if (shared !== undefined) {
+      void runAtomCommand(
+        appAtomRegistry,
+        shareMachineMapSettings,
+        { environmentId: shared.environmentId, input: { server: ["sidebarTabs"], client: {} } },
+        { reportFailure: false },
+      );
+    }
     const failed = writes.find(
       (write) => write.result._tag === "Failure" && !isAtomCommandInterrupted(write.result),
     );

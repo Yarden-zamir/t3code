@@ -37,7 +37,7 @@ import {
   type SettingField,
 } from "./scopedSettings";
 import { targetsLackingModel } from "./useScopedModelAvailability";
-import { type OnScopedSettingsSaved, useShareToMachineMap } from "../../machineMap/shareSettings";
+import { useShareToMachineMap } from "../../machineMap/shareSettings";
 
 const readSettings = (environmentId: EnvironmentId) =>
   readEnvironment(environmentId)?.serverConfig?.settings ?? null;
@@ -70,7 +70,11 @@ function useRunScopedPlan() {
     planner: Parameters<typeof writeScopedSettings>[1],
     options?: {
       readonly onFailed?: () => void;
-      readonly onSaved?: OnScopedSettingsSaved;
+      // Fork: MM-411. Runs after the save with the first plan and the environments that saved it.
+      readonly onSaved?: (
+        plan: ReturnType<typeof planScopedSettingsPatch>,
+        saved: readonly { readonly environmentId: EnvironmentId }[],
+      ) => void;
     },
   ) => {
     const onFailed = options?.onFailed;
@@ -86,7 +90,6 @@ function useRunScopedPlan() {
       return;
     }
     const save = {};
-    const answers = new Map<EnvironmentId, ServerSettings>();
     const settle = (environmentId: EnvironmentId, saved?: ServerSettings) =>
       appAtomRegistry.update(pendingScopedWritesAtom, (writes) =>
         settlePendingScopedWrites(
@@ -128,12 +131,11 @@ function useRunScopedPlan() {
               throw error;
             });
         settle(request.environmentId, result._tag === "Success" ? result.value : undefined);
-        if (result._tag === "Success") answers.set(request.environmentId, result.value);
         return result;
       },
       persistClientSettingsPatch,
     ).then(({ failedEnvironments, savedEnvironments, savedEnvironmentCount }) => {
-      onSaved?.(plan, savedEnvironments, answers);
+      onSaved?.(plan, savedEnvironments);
       if (failedEnvironments.length === 0) return;
       onFailed?.();
       toastManager.add({

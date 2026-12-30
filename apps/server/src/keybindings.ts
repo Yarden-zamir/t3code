@@ -7,7 +7,6 @@ import {
   ResolvedKeybindingRule,
   ResolvedKeybindingsConfig,
 } from "@t3tools/contracts/keybindings";
-import { syncedRules } from "./fork/machineMap/keybindingSync.ts";
 import { renameLegacySidebarTabCommands } from "@t3tools/contracts/sidebarTabs";
 import {
   type ServerRemoveKeybindingInput,
@@ -233,8 +232,6 @@ const isSameResolvedKeybindingRule = Schema.toEquivalence(ResolvedKeybindingRule
 export interface KeybindingsConfigState {
   readonly keybindings: ResolvedKeybindingsConfig;
   readonly issues: readonly ServerConfigIssue[];
-  /** Fork: the rules of the file right after a save, for the share with other machines. */
-  readonly rules?: ReadonlyArray<unknown>;
 }
 
 const isSameKeybindingsConfigState = Schema.toEquivalence(
@@ -470,7 +467,21 @@ const make = Effect.gen(function* () {
     if (entries._tag === "Failure") return;
     const renamed = renameLegacySidebarTabCommands(entries.value);
     if (renamed === null) return;
-    yield* writeConfigAtomically(renamed);
+    yield* encodeRawKeybindingsEntriesPrettyJson(renamed).pipe(
+      Effect.flatMap((encoded) =>
+        writeFileStringAtomically({ filePath: keybindingsConfigPath, contents: `${encoded}\n` }),
+      ),
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Path.Path, path),
+      Effect.mapError(
+        (cause) =>
+          new KeybindingsConfigError({
+            configPath: keybindingsConfigPath,
+            detail: "failed to rename sidebar tab keybindings",
+            cause,
+          }),
+      ),
+    );
   });
 
   const writeConfigAtomically = (entries: ReadonlyArray<unknown>) => {
@@ -890,7 +901,7 @@ const make = Effect.gen(function* () {
             });
           }
           yield* writeConfigAtomically(nextConfig);
-          return { ...(yield* reloadAndEmit), rules: syncedRules(nextConfig) };
+          return yield* reloadAndEmit;
         }),
       ),
     removeKeybindingRule: (input) =>
@@ -902,8 +913,7 @@ const make = Effect.gen(function* () {
             ({ rule }) => !rule || !isSameKeybindingRule(rule, target),
           );
           yield* writeConfigAtomically(nextConfig.map(({ value }) => value));
-          const rules = syncedRules(nextConfig.map(({ value }) => value));
-          return { ...(yield* reloadAndEmit), rules };
+          return yield* reloadAndEmit;
         }),
       ),
   } satisfies Keybindings["Service"];

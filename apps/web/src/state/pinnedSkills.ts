@@ -3,8 +3,8 @@ import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
-import { shareServerSettings } from "../machineMap/shareSavedSettings";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { shareMachineMapSettings } from "./machineMap";
 import { serverEnvironment } from "./server";
 import { useEnvironmentScope } from "./session";
 
@@ -29,5 +29,11 @@ export async function togglePinnedSkill(environmentId: EnvironmentId, name: stri
     { label: "pinned skills update" },
   );
   if (saved._tag === "Failure") return;
-  shareServerSettings(environmentId, ["pinnedSkills"], saved.value);
+  const input = { server: ["pinnedSkills"], client: {} };
+  await runAtomCommand(
+    appAtomRegistry,
+    shareMachineMapSettings,
+    { environmentId, input },
+    { reportFailure: false },
+  );
 }

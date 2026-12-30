@@ -16,7 +16,6 @@ import {
   clientSettingsPatchFromDesired,
   withoutDesktopOnlyClientSettings,
 } from "../machineMap/clientSettings.logic";
-import { savedClientSettings } from "../machineMap/shareSavedSettings";
 import { isElectron } from "../env";
 import { usePrimaryEnvironmentId } from "../state/environments";
 import { useMachineMapState } from "../state/machineMap";
@@ -51,15 +50,10 @@ function BrowserSettingsSync({ environmentId }: { readonly environmentId: Enviro
 
   const apply = useEffectEvent(async () => {
     if (desiredClient === null) return;
-    const { changed: fresh, applied } = sharedSettingsToApply(
+    const { changed, applied } = sharedSettingsToApply(
       isElectron ? desiredClient : withoutDesktopOnlyClientSettings(desiredClient),
       readApplied(),
     );
-    const changed: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(fresh)) {
-      if (!savedClientSettings.isEcho(key, value)) changed[key] = value;
-      savedClientSettings.settle(key, value);
-    }
     if (Object.keys(changed).length > 0) {
       // Before hydration the snapshot holds the defaults, not the saved settings.
       await ensureClientSettingsHydrated();

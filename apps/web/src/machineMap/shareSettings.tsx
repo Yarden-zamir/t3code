@@ -3,11 +3,8 @@
  * A change saved for all environments becomes the shared value of the map, so offline and new
  * machines get it too. A row shows a marker when the map syncs its value.
  */
-import { savedSettingValues, settingsShare } from "@t3tools/client-runtime/fork/shareSettings";
-import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { KEYBINDINGS_SETTING_KEY } from "@t3tools/contracts/machineMap";
-import type { ServerUpsertKeybindingResult } from "@t3tools/contracts/server";
 import type { ServerSettings } from "@t3tools/contracts/settings";
 import { RefreshCwIcon } from "lucide-react";
 
@@ -19,49 +16,98 @@ import {
 import { toastManager } from "../components/ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
 import { usePrimaryEnvironmentId } from "../state/environments";
-import { useMachineMapState } from "../state/machineMap";
-import { shareSavedSettings } from "./shareSavedSettings";
+import { shareMachineMapSettings, useMachineMapState } from "../state/machineMap";
+import { useAtomCommand } from "../state/use-atom-command";
 
-/** MM-411: runs after a scoped save, with its first plan and the environments that saved it. */
-export type OnScopedSettingsSaved = (
-  plan: ReturnType<typeof planScopedSettingsPatch>,
-  saved: readonly { readonly environmentId: EnvironmentId }[],
-  /** What each environment answered to its save. */
-  answers: ReadonlyMap<EnvironmentId, ServerSettings>,
-) => void;
+type Share = {
+  environmentId: EnvironmentId;
+  server: Set<string>;
+  clientSettings: Record<string, unknown>;
+};
+
+/**
+ * A slider or a number field saves at each step. The share waits until the edits stop, so the map
+ * gets one revision with the last value, not one for each step.
+ */
+const SHARE_DELAY_MS = 1_000;
+let pending: Share | null = null;
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+type SendShare = (request: {
+  environmentId: EnvironmentId;
+  input: { server: string[]; client: Record<string, unknown> };
+}) => unknown;
+
+function queueShare(
+  send: SendShare,
+  environmentId: EnvironmentId,
+  server: readonly string[],
+  client: Record<string, unknown>,
+) {
+  if (server.length === 0 && Object.keys(client).length === 0) return;
+  if (pending !== null && pending.environmentId !== environmentId) flush();
+  pending ??= { environmentId, server: new Set(), clientSettings: {} };
+  for (const key of server) pending.server.add(key);
+  Object.assign(pending.clientSettings, client);
+  clearTimeout(timer);
+  timer = setTimeout(flush, SHARE_DELAY_MS);
+
+  function flush() {
+    const next = pending;
+    pending = null;
+    if (next === null) return;
+    // A machine off the map or offline answers `shared: false`: the save already applied.
+    void send({
+      environmentId: next.environmentId,
+      input: { server: [...next.server], client: next.clientSettings },
+    });
+  }
+}
 
 /** MM-411: call after a save for all environments, with the environments that saved it. */
 export function useShareToMachineMap() {
-  const preferred = usePrimaryEnvironmentId();
-  const onSaved: OnScopedSettingsSaved = (plan, saved, answers) => {
-    const keys = [...new Set(plan.serverWrites.flatMap(({ patch }) => Object.keys(patch)))];
-    const values = new Map(
-      saved.flatMap(({ environmentId }) => {
-        const answer = answers.get(environmentId);
-        return answer === undefined
-          ? []
-          : [[environmentId, savedSettingValues(answer, keys)] as const];
-      }),
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const share = useAtomCommand(shareMachineMapSettings, { reportFailure: false });
+  return (
+    plan: ReturnType<typeof planScopedSettingsPatch>,
+    saved: readonly { readonly environmentId: EnvironmentId }[],
+  ) => {
+    // One environment shares. Another one can hold a different full value for a partial patch.
+    const environmentId =
+      saved.find((target) => target.environmentId === primaryEnvironmentId)?.environmentId ??
+      saved[0]?.environmentId ??
+      primaryEnvironmentId;
+    if (environmentId === null) return;
+    const write = plan.serverWrites.find((target) => target.environmentId === environmentId);
+    queueShare(
+      share,
+      environmentId,
+      Object.keys(write?.patch ?? {}),
+      plan.hasClientWrite ? plan.clientPatch : {},
     );
-    const client = plan.hasClientWrite ? plan.clientPatch : {};
-    const share = settingsShare({ saved: values, preferred, client });
-    if (share !== null) shareSavedSettings(share);
   };
-  return onSaved;
 }
 
 /**
- * MM-414: call after a keybinding save or remove with the answer of each environment. With "All
- * environments" selected, the rules of the primary environment become the shared `keybindings`.
+ * MM-411 for a value that a feature saves outside T3 Settings, such as the sidebar groups: call
+ * after the save on `environmentId` succeeds, so the saved value becomes the shared value.
+ */
+export function useShareServerSettingsToMachineMap() {
+  const share = useAtomCommand(shareMachineMapSettings, { reportFailure: false });
+  return (environmentId: EnvironmentId, keys: readonly (keyof ServerSettings)[]) =>
+    queueShare(share, environmentId, keys, {});
+}
+
+/**
+ * MM-414: call after a keybinding save or remove succeeds. With "All environments" selected, the
+ * file of the primary environment becomes the shared `keybindings` value.
  */
 export function useShareKeybindingsToMachineMap() {
   const { scope, environment, targets } = useSettingsScope();
   const environmentId = scope.kind === "all" ? (environment?.environmentId ?? null) : null;
   const { state } = useMachineMapState(environmentId);
-  return (
-    saves: readonly { readonly environmentId: EnvironmentId }[],
-    answers: readonly AtomCommandResult<ServerUpsertKeybindingResult, unknown>[],
-  ) => {
+  const share = useAtomCommand(shareMachineMapSettings, { reportFailure: false });
+  return () => {
     if (environmentId === null || state === null || !state.joined) return;
     const syncOn = targets.find((target) => target.environmentId === environmentId)?.settings
       .keybindingSync;
@@ -74,18 +120,7 @@ export function useShareKeybindingsToMachineMap() {
       });
       return;
     }
-    const saved = new Map(
-      saves.flatMap(({ environmentId: id }, index) => {
-        const answer = answers[index];
-        return answer?._tag === "Success" && answer.value.rules !== undefined
-          ? [[id, { [KEYBINDINGS_SETTING_KEY]: answer.value.rules }] as const]
-          : [];
-      }),
-    );
-    const share = saved.has(environmentId)
-      ? settingsShare({ saved, preferred: environmentId })
-      : null;
-    if (share !== null) shareSavedSettings(share);
+    queueShare(share, environmentId, [KEYBINDINGS_SETTING_KEY], {});
   };
 }
 

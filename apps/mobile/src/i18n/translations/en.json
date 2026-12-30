@@ -5211,8 +5211,6 @@
   "0a60a223d64956ab": ["Voice transcription could not prepare this language. Check ", ["service"], " and try again."],
   "aa738d5fa6a52e05": "This connection cannot change attachments.",
   "887ada5ce3e05577": "Remove attachments from the composer before editing this message.",
-  "871aeef9fbe44580": ["Not shared: ", ["settings"]],
-  "597adce5bb8f90ad": "It is saved, but your other machines do not have it yet.",
   "47405be6479f2642": "Thread",
   "3326a14ee3ac5341": "Add to chat",
   "3751256d2cd6d469": "Copy full path",

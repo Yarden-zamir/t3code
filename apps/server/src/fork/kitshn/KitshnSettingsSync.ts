@@ -5,6 +5,7 @@
  */
 import {
   KEYBINDINGS_SETTING_KEY,
+  isMachineLocalSetting,
   ScopedSettingValues,
   SettingValues,
   withoutAllMachinesSettings,
@@ -23,7 +24,6 @@ import {
 } from "@t3tools/contracts/settings";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { stableStringify } from "@t3tools/shared/relaySigning";
-import { makeSavedForAllMachines } from "@t3tools/shared/savedForAllMachines";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -97,18 +97,22 @@ export const effectiveSettings = (state: {
   };
 };
 
-/** MM-411: why `input` cannot go into the shared part, or null when it can. */
-export const shareProblem = (input: MachineMapShareSettingsInput): string | null => {
-  const values = { server: input.serverValues ?? {}, client: input.client };
-  const unknown = input.server.find((key) => !Object.hasOwn(values.server, key));
-  if (unknown !== undefined) return `${unknown} came without the value of its save.`;
-  for (const scope of ["server", "client"] as const) {
-    for (const [key, value] of Object.entries(values[scope])) {
-      const problem = settingChangeProblem({ scope, key, value }, {});
-      if (problem !== null) return problem;
+/** MM-411: the shared part with the saved values of `input.server` and the `input.client` values. */
+export const sharedPartAfterShare = (
+  shared: ScopedSettingValues,
+  savedServer: SettingValues,
+  input: MachineMapShareSettingsInput,
+): ScopedSettingValues => {
+  const server = { ...shared.server };
+  for (const key of input.server) {
+    if (!isMachineLocalSetting("server", key) && Object.hasOwn(savedServer, key)) {
+      server[key] = savedServer[key];
     }
   }
-  return null;
+  return {
+    server,
+    client: { ...shared.client, ...withoutMachineLocalSettings("client", input.client) },
+  };
 };
 
 /** The effective settings of `parts`, or null while a part did not arrive. */
@@ -126,9 +130,8 @@ export class KitshnSettingsSync extends Context.Service<
     /** What a client needs of the kitshn connection, then each change (`machineMap.subscribe`). */
     readonly clientState: Stream.Stream<MachineMapClientState>;
     /**
-     * MM-411: puts the saved values of `input` in the shared part. `failed` says that kitshn does
-     * not have them. Without it, `shared` is false when this server is not on kitshn: the change
-     * stays a bulk edit.
+     * MM-411: puts the saved values of `input.server` and the `input.client` values in the shared
+     * part. `shared` is false when this server is not on kitshn: the change stays a bulk edit.
      */
     readonly share: (
       input: MachineMapShareSettingsInput,
@@ -272,8 +275,6 @@ const make = Effect.gen(function* () {
       }),
     ),
   );
-  const savedForAll = makeSavedForAllMachines();
-  const noteSaved = (values: SettingValues) => savedForAll.note(withRenamedRules(values));
 
   const run: KitshnSettingsSync["Service"]["run"] = Effect.gen(function* () {
     let last: KitshnProvider.KitshnSettingsParts | null = null;
@@ -300,24 +301,21 @@ const make = Effect.gen(function* () {
         const again = parts === last;
         const isRecorded = (key: string) =>
           before !== null && Object.hasOwn(before, key) && sameValue(before[key], values[key]);
-        const fresh = again ? [] : Object.keys(values).filter((key) => !isRecorded(key));
-        const echoes = new Set(fresh.filter((key) => savedForAll.isEcho(key, values[key])));
-        const changed = again ? retry : new Set(fresh.filter((key) => !echoes.has(key)));
+        const changed = again
+          ? retry
+          : new Set(Object.keys(values).filter((key) => !isRecorded(key)));
         const applying = applyServerSettings(values, changed, before);
         const outcomes = yield* again
           ? applying.pipe(Effect.provideService(References.MinimumLogLevel, "Error"))
           : applying;
         // The rules also go into the file when only the switch changed, so the outcome comes first.
         const holds = (key: string) =>
-          outcomes.has(key)
-            ? outcomes.get(key) === "applied"
-            : changed.has(key) || echoes.has(key) || isRecorded(key);
+          outcomes.has(key) ? outcomes.get(key) === "applied" : changed.has(key) || isRecorded(key);
         const server = Object.fromEntries(Object.entries(values).filter(([key]) => holds(key)));
         retry = new Set([...outcomes.keys()].filter((key) => outcomes.get(key) === "failed"));
         unsaved ||= record === "damaged" || before === null || !sameValue(before, server);
         applied = { machineId, server };
         record = "read";
-        for (const key of fresh) savedForAll.settle(key, values[key]);
         last = parts;
       }
       if (!unsaved || applied === null) return;
@@ -394,29 +392,23 @@ const make = Effect.gen(function* () {
   return KitshnSettingsSync.of({
     run,
     clientState,
-    share: Effect.fn("KitshnSettingsSync.share")(function* (input) {
-      if (!(yield* grants.active)) return { shared: false };
-      noteSaved(input.saved ?? {});
-      const { serverValues = {}, client } = input;
-      if (input.server.length === 0 && Object.keys(client).length === 0) return { shared: false };
-      const failed = (cause: string) =>
-        Effect.logWarning("kitshn settings: could not store the shared settings.", { cause }).pipe(
-          Effect.as({ shared: false, failed: true }),
+    share: Effect.fn("KitshnSettingsSync.share")(
+      function* (input) {
+        if (!(yield* grants.active)) return { shared: false };
+        const saved = yield* reportedServerSettings(yield* settings.getSettings);
+        yield* provider.updateSharedSettings((shared) =>
+          sharedPartAfterShare(shared, saved, input),
         );
-      const problem = shareProblem(input);
-      if (problem !== null) return yield* failed(problem);
-      // Before the request, because the push can be here before its answer.
-      noteSaved(serverValues);
-      return yield* provider
-        .updateSharedSettings((shared) => ({
-          server: { ...shared.server, ...serverValues },
-          client: { ...shared.client, ...client },
-        }))
-        .pipe(
-          Effect.as({ shared: true }),
-          Effect.catch((error) => failed(error.message)),
-        );
-    }),
+        return { shared: true };
+      },
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+      Effect.catch((error) =>
+        Effect.logWarning("kitshn settings: could not store the shared settings.", {
+          cause: error.message,
+        }).pipe(Effect.as({ shared: false })),
+      ),
+    ),
   });
 });
 

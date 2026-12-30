@@ -12808,8 +12808,6 @@
   "e5a2c30f2ec3fc56": "Open",
   "5be8547d8819f32d": ["The connection to ", ["host"], " was lost during the update, and its result is unknown. Check the provider version before you update again."],
   "38d30aaf5c4699ff": ["Signing in to ", ["host"], " again"],
-  "871aeef9fbe44580": ["Not shared: ", ["settings"]],
-  "597adce5bb8f90ad": "It is saved, but your other machines do not have it yet.",
   "6bd7e3ebf64a55d4": "Enter a port from 1024 to 65535.",
   "cc2c8c880b5a5f1a": "Start a side chat from inside another side chat, at any depth. It opens as a tab next to the one it came from.",
   "957cb1814ba23d25": "Side chats in side chats",

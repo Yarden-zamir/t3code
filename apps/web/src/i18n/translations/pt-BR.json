@@ -13302,8 +13302,6 @@
   "e5a2c30f2ec3fc56": "Abrir",
   "5be8547d8819f32d": ["A conexão com ", ["host"], " foi perdida durante a atualização, e o resultado é desconhecido. Verifique a versão do provedor antes de atualizar novamente."],
   "38d30aaf5c4699ff": ["Entrando novamente em ", ["host"]],
-  "871aeef9fbe44580": ["Não compartilhado: ", ["settings"]],
-  "597adce5bb8f90ad": "Foi salvo, mas suas outras máquinas ainda não têm.",
   "6bd7e3ebf64a55d4": "Digite uma porta de 1024 a 65535.",
   "cc2c8c880b5a5f1a": "Inicie um chat lateral de dentro de outro chat lateral, em qualquer profundidade. Ele abre como uma aba ao lado do chat de onde veio.",
   "957cb1814ba23d25": "Chats laterais dentro de chats laterais",

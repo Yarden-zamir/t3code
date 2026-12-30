@@ -14202,8 +14202,6 @@
   "e5a2c30f2ec3fc56": "Otwórz",
   "5be8547d8819f32d": ["Połączenie z ", ["host"], " zostało przerwane podczas aktualizacji, a jej wynik jest nieznany. Sprawdź wersję dostawcy, zanim ponowisz aktualizację."],
   "38d30aaf5c4699ff": ["Ponowne logowanie do hosta ", ["host"]],
-  "871aeef9fbe44580": ["Nie udostępniono: ", ["settings"]],
-  "597adce5bb8f90ad": "Zapisano, ale inne maszyny jeszcze tego nie mają.",
   "6bd7e3ebf64a55d4": "Wpisz port od 1024 do 65535.",
   "cc2c8c880b5a5f1a": "Rozpocznij czat poboczny z wnętrza innego czatu pobocznego, na dowolnej głębokości. Otwiera się jako karta obok czatu, z którego powstał.",
   "957cb1814ba23d25": "Czaty poboczne w czatach pobocznych",

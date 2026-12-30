@@ -15,9 +15,9 @@ import { create } from "zustand";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { toastManager } from "../components/ui/toast";
-import { shareServerSettings } from "../machineMap/shareSavedSettings";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { usePrimaryEnvironmentId } from "../state/environments";
+import { shareMachineMapSettings } from "../state/machineMap";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
 import {
   primaryServerConfigAtom,
@@ -59,7 +59,10 @@ async function save(environmentId: EnvironmentId, key: SharedKey, value: Value) 
   const { updateSettings } = serverEnvironment;
   const result = await runAtomCommand(appAtomRegistry, updateSettings, patch, options);
   if (result._tag === "Success") {
-    shareServerSettings(environmentId, [key], result.value);
+    void runAtomCommand(appAtomRegistry, shareMachineMapSettings, {
+      environmentId,
+      input: { server: [key], client: {} },
+    });
     return { value: result.value[key], isConfirmed: true };
   }
   if (!options.signal.aborted && !isAtomCommandOutcomeUnknown(result)) {
