@@ -40,9 +40,11 @@ describe("createThreadNotificationList", () => {
       newId: () => `${(id += 1)}`,
       isMuted: () => state.isMuted,
       isNews: () => state.isNews,
-      show: (notification, toastId) => {
+      show: (notification, toast) => {
+        const toastId = `toast ${(id += 1)}`;
         toasts.set(toastId, notification.content);
-        closeByHand.set(notification.content, () => list.toastClosed(notification, toastId));
+        closeByHand.set(notification.content, () => list.toastClosed(notification, toast));
+        return toastId;
       },
       update: () => {},
       hide: (toastId) => {

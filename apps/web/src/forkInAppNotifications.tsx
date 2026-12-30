@@ -10,6 +10,7 @@ import {
   createThreadNotificationList,
   type InAppNotificationKind,
   inAppNotificationTimeout,
+  type ShownToast,
   type ThreadNotification,
 } from "./forkInAppNotifications.logic";
 import { isUnseenSince, observeOpenTab, otherTabOf } from "./forkNotificationTabs";
@@ -39,24 +40,23 @@ const notifications = createThreadNotificationList<Content>({
   isMuted: ({ thread }) => otherTabOf(thread)?.isMuted === true,
   // It can have waited for long, so the user may know by now.
   isNews: ({ thread, kind }, at) => timeoutOf(kind) !== null && isUnseenSince(thread, at),
-  show: (notification, toastId) => {
-    const { shown, ...parts } = toastParts(notification, toastId);
+  show: (notification, toast): string => {
+    const { shown, ...parts } = toastParts(notification, toast);
     notification.content.shown = shown;
-    const onClose = () => notifications.toastClosed(notification, toastId);
-    toastManager.add({
+    const onClose = (): void => notifications.toastClosed(notification, toast);
+    return toastManager.add({
       ...notification.content.options,
       ...parts,
-      id: toastId,
       timeout: timeoutOf(notification.content.kind) ?? undefined,
       onClose,
       onRemove: onClose,
     });
   },
-  update: (notification, toastId) => {
-    const { shown, ...parts } = toastParts(notification, toastId);
+  update: (notification, toast) => {
+    const { shown, ...parts } = toastParts(notification, toast);
     if (shown === notification.content.shown) return;
     notification.content.shown = shown;
-    toastManager.update(toastId, parts);
+    toastManager.update(toast.id, parts);
   },
   hide: (toastId) => toastManager.close(toastId),
   onEnd: ({ options }) => options.onRemove?.(),
@@ -66,7 +66,7 @@ const notifications = createThreadNotificationList<Content>({
 const PICK_ATTRIBUTE = { "data-up-next-pick": "" };
 
 /** Which tab the thread is in, and "Make this next" while the thread can be next. */
-function toastParts(notification: Notification, toastId: string) {
+function toastParts(notification: Notification, toast: ShownToast) {
   const { id, threadKey, content } = notification;
   const { options, thread } = content;
   const tab = otherTabOf(thread);
@@ -74,7 +74,7 @@ function toastParts(notification: Notification, toastId: string) {
   const leadingIcon = (
     <>
       {options.data?.leadingIcon}
-      <ThreadToastLink notification={notification} toastId={toastId} />
+      <ThreadToastLink notification={notification} toast={toast} />
     </>
   );
   const data: ThreadToastData = offersNext
@@ -114,10 +114,13 @@ function toastParts(notification: Notification, toastId: string) {
 }
 
 /** Lives in the toast, so the notification goes with it when the provider drops its toasts. */
-function ThreadToastLink(props: { readonly notification: Notification; readonly toastId: string }) {
-  const { notification, toastId } = props;
+function ThreadToastLink(props: {
+  readonly notification: Notification;
+  readonly toast: ShownToast;
+}) {
+  const { notification, toast } = props;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- forgets a notification whose toast left the page without a close
-  useEffect(() => notifications.toastMounted(notification, toastId), [notification, toastId]);
+  useEffect(() => notifications.toastMounted(notification, toast), [notification, toast]);
   return null;
 }
 

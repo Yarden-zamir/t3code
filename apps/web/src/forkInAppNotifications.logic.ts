@@ -18,6 +18,11 @@ export function inAppNotificationTimeout(
   return settings.inAppNotificationSeconds * 1000;
 }
 
+/** A toast on the screen. The toast manager gives it its id. */
+export interface ShownToast {
+  id: string;
+}
+
 /** Fork: a notification outlives its toast. A tab that mutes other tabs takes only the toast. */
 export interface ThreadNotification<Content> {
   readonly id: string;
@@ -25,7 +30,7 @@ export interface ThreadNotification<Content> {
   readonly at: number;
   readonly content: Content;
   /** Null while the open tab mutes it. */
-  toastId: string | null;
+  toast: ShownToast | null;
   isEnded: boolean;
 }
 
@@ -36,8 +41,9 @@ export function createThreadNotificationList<Content>(host: {
   readonly isMuted: (content: Content) => boolean;
   /** Whether a notification that waited since `at` still tells the user something. */
   readonly isNews: (content: Content, at: number) => boolean;
-  readonly show: (notification: ThreadNotification<Content>, toastId: string) => void;
-  readonly update: (notification: ThreadNotification<Content>, toastId: string) => void;
+  /** Returns the id of the toast. */
+  readonly show: (notification: ThreadNotification<Content>, toast: ShownToast) => string;
+  readonly update: (notification: ThreadNotification<Content>, toast: ShownToast) => void;
   readonly hide: (toastId: string) => void;
   readonly onEnd: (content: Content) => void;
 }) {
@@ -49,25 +55,25 @@ export function createThreadNotificationList<Content>(host: {
     host.onEnd(notification.content);
   };
   const show = (notification: ThreadNotification<Content>) => {
-    const toastId = host.newId();
-    notification.toastId = toastId;
-    host.show(notification, toastId);
+    const toast: ShownToast = { id: "" };
+    notification.toast = toast;
+    toast.id = host.show(notification, toast);
   };
   const close = (notification: ThreadNotification<Content>) => {
     end(notification);
-    if (notification.toastId !== null) host.hide(notification.toastId);
+    if (notification.toast !== null) host.hide(notification.toast.id);
   };
   return {
     add(threadKey: string, content: Content, at: number): string {
       // Of a thread that waits, only the last news counts.
       for (const other of all)
-        if (other.toastId === null && other.threadKey === threadKey) end(other);
+        if (other.toast === null && other.threadKey === threadKey) end(other);
       const notification = {
         id: host.newId(),
         threadKey,
         at,
         content,
-        toastId: null,
+        toast: null,
         isEnded: false,
       };
       all.add(notification);
@@ -77,22 +83,22 @@ export function createThreadNotificationList<Content>(host: {
     /** Shows, hides or updates each toast for the open tab. */
     sync(): void {
       for (const notification of all) {
-        const { content, toastId } = notification;
+        const { content, toast } = notification;
         if (host.isMuted(content)) {
-          notification.toastId = null;
-          if (toastId !== null) host.hide(toastId);
-        } else if (toastId !== null) host.update(notification, toastId);
+          notification.toast = null;
+          if (toast !== null) host.hide(toast.id);
+        } else if (toast !== null) host.update(notification, toast);
         else if (host.isNews(content, notification.at)) show(notification);
         else end(notification);
       }
     },
     /** A toast is gone. It ends its notification, unless a muting tab took it. */
-    toastClosed(notification: ThreadNotification<Content>, toastId: string): void {
-      if (notification.toastId === toastId) end(notification);
+    toastClosed(notification: ThreadNotification<Content>, toast: ShownToast): void {
+      if (notification.toast === toast) end(notification);
     },
     /** The toast is in the page. Its cleanup runs when the provider drops the toast without a close. */
-    toastMounted(notification: ThreadNotification<Content>, toastId: string): () => void {
-      const isCurrent = () => notification.toastId === toastId && !notification.isEnded;
+    toastMounted(notification: ThreadNotification<Content>, toast: ShownToast): () => void {
+      const isCurrent = () => notification.toast === toast && !notification.isEnded;
       if (isCurrent()) all.add(notification);
       return () => {
         if (isCurrent()) all.delete(notification);

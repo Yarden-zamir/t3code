@@ -822,6 +822,7 @@ it.each(["macOS notification", "toast"])(
     cleanup.defer(() => useRightPanelStore.getState().removeThread(parentRef));
     state.inApp = true;
     focused = surface === "toast";
+    state.toast.mockReturnValue("side-chat-toast");
     state.shells.set("one", sideChat(thread.latestTurn));
     app.start();
     app.openThread("one", "elsewhere");
@@ -835,8 +836,7 @@ it.each(["macOS notification", "toast"])(
     focused = true;
     window.dispatchEvent(new Event("focus"));
     app.openThread("one", "parent");
-    if (surface === "toast")
-      expect(state.closeToast).toHaveBeenCalledWith(state.toast.mock.calls[0]![0].id);
+    if (surface === "toast") expect(state.closeToast).toHaveBeenCalledWith("side-chat-toast");
     else expect(TestNotification.sent[0]!.close).toHaveBeenCalledOnce();
   },
 );
