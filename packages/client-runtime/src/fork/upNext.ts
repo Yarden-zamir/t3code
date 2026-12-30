@@ -370,9 +370,11 @@ export function groupOutsideUpNext<T extends EnvironmentThreadShell>(
     ...group.filter((thread) => thread.pinnedAt != null),
     ...group.filter((thread) => thread.pinnedAt == null),
   ];
+  // A pinned member takes its whole thread group to the pinned ones, but no group shows here.
+  const idle = [...parts.pinnedThreads, ...parts.activeThreads];
   return {
-    pinned: parts.pinnedThreads,
-    quiet: parts.activeThreads,
+    pinned: idle.filter((thread) => thread.pinnedAt != null),
+    quiet: idle.filter((thread) => thread.pinnedAt == null),
     working: pinnedFirst(parts.workingThreads),
     waiting: pinnedFirst(parts.waitingThreads),
     snoozed: parts.snoozedThreads,

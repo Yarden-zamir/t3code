@@ -58,7 +58,12 @@ const AUTO_SCROLL = { threshold: { x: 0, y: 0.1 } };
 
 interface QueueProps {
   readonly tabs: SidebarTabsState;
-  readonly renderRow: (thread: SidebarThreadSummary, section: SidebarSection) => ReactNode;
+  readonly renderRow: (
+    thread: SidebarThreadSummary,
+    section: SidebarSection,
+    /** The row that the left arrow key goes to, and the right one comes from. */
+    parentRow?: string,
+  ) => ReactNode;
   readonly drafts: ReactNode;
   /** The sensor of the sidebar: it also drops threads on a tab and in the chat. */
   readonly sensors: SensorDescriptor<SensorOptions>[];
@@ -459,7 +464,7 @@ function Page(
                       role="presentation"
                       data-queue-item={upNextThreadKey(thread)}
                     >
-                      {renderRow(thread, section)}
+                      {renderRow(thread, section, `shelf:${id}`)}
                     </div>
                   ))}
                   {id === "settled" && isOpen && isExpanded ? (

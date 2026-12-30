@@ -621,7 +621,8 @@ describe("groupOutsideUpNext", () => {
     const groups = groupOutsideUpNext(
       [
         thread("quiet"),
-        thread("pinned", pin),
+        thread("pinned", { ...pin, group: { id: "other", name: "Other" } }),
+        thread("beside pinned", { group: { id: "other", name: "Other" } }),
         thread("works", busy),
         thread("pinned works", { ...busy, ...pin }),
         thread("grouped works", { ...busy, group: { id: "group", name: "Group" } }),
@@ -637,7 +638,9 @@ describe("groupOutsideUpNext", () => {
     ]);
     expect(Object.fromEntries(names)).toEqual({
       pinned: ["pinned"],
-      quiet: ["quiet"],
+      quiet: expect.toSatisfy(
+        (names: string[]) => names.toSorted().join() === "beside pinned,quiet",
+      ),
       working: ["pinned works", expect.any(String), expect.any(String)],
       waiting: ["pinned waits"],
       snoozed: ["pinned sleeps"],
