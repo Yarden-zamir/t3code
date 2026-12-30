@@ -30,6 +30,7 @@ import { pullRequestWakeMessagePrefix } from "../orchestration-v2/pullRequestWat
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import {
   normalizeThreadPullRequestKey,
+  threadPullRequestKeyOf,
   threadPullRequestKeysEqual,
   threadPullRequestsOf,
 } from "../sourceControl/threadPullRequests.ts";
@@ -197,19 +198,45 @@ export const heardWatches = Effect.fnUntraced(function* (
 });
 
 /**
- * The projections of the watch reactor: a thread that nobody hears looks settled, so each pass ends
- * its watches without a wake.
+ * The projections of the watch reactor. A watch to end looks like one of a settled thread, which each
+ * pass ends without a wake: one that nobody hears, and one that another thread of the family took
+ * over since. Of two on a pull request, the one that started later stays.
  */
 export const watchProjections = Effect.map(ProjectionStore.ProjectionStoreV2, (projections) => ({
   getThreadsWithPullRequests: Effect.fnUntraced(function* (
     ...args: Parameters<Projections["getThreadsWithPullRequests"]>
   ) {
     const once = readOnce(projections);
-    return yield* Effect.forEach(yield* projections.getThreadsWithPullRequests(...args), (thread) =>
-      Effect.map(isUnheard(once, thread), (unheard) =>
-        unheard ? { ...thread, settledOverride: "settled" as const } : thread,
-      ),
+    const newest = new Map<string, { readonly threadId: ThreadId; readonly startedAt: string }>();
+    const threads = yield* Effect.forEach(
+      yield* projections.getThreadsWithPullRequests(...args),
+      (thread) =>
+        Effect.gen(function* () {
+          const outermost = (yield* leadsOf(once, thread)).at(-1)?.id ?? thread.id;
+          const keyOf = (link: ThreadPullRequestLink) =>
+            `${outermost} ${threadPullRequestKeyOf(namesOf(link).at(-1)!)}`;
+          const unheard = yield* isUnheard(once, thread);
+          for (const link of unheard ? [] : threadPullRequestsOf(thread)) {
+            if (link.watch === undefined || link.source === "stack-dismissed") continue;
+            const { startedAt } = link.watch;
+            const other = newest.get(keyOf(link));
+            if (other === undefined || Date.parse(startedAt) > Date.parse(other.startedAt))
+              newest.set(keyOf(link), { threadId: thread.id, startedAt });
+          }
+          return { thread, keyOf };
+        }),
     );
+    return threads.flatMap(({ thread, keyOf }) => {
+      const links = threadPullRequestsOf(thread);
+      const ending = links.filter(
+        (link) => link.watch !== undefined && newest.get(keyOf(link))?.threadId !== thread.id,
+      );
+      if (ending.length === 0) return [thread];
+      return [
+        { ...thread, settledOverride: "settled" as const, pullRequests: ending },
+        { ...thread, pullRequests: links.filter((link) => !ending.includes(link)) },
+      ];
+    });
   }),
 }));
 
