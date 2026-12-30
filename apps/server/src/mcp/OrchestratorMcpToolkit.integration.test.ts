@@ -789,6 +789,11 @@ describe("orchestrator MCP toolkit", () => {
         // Archiving detaches the provider session, so it must not land under the caller's own turn.
         const beforeSelfArchive = yield* orchestrator.getThreadProjection(parentThreadId);
         expect(beforeSelfArchive.runs.map((run) => run.status)).toContain("running");
+        const guarded = yield* invoke("t3_thread_organize", {
+          action: "archive",
+          onlyIfIdle: true,
+        });
+        expect(JSON.stringify(guarded)).toContain("does not work on your own thread");
         yield* invoke("t3_thread_organize", { action: "archive" });
         const afterSelfArchive = yield* orchestrator.getThreadProjection(parentThreadId);
         expect(afterSelfArchive.thread.archivedAt).toBeNull();

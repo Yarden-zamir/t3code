@@ -18,6 +18,7 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment, UploadChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { ThreadEnvMode } from "@t3tools/contracts/environment";
+import type { OnlyIfIdle } from "@t3tools/contracts/forkOnlyIfIdle";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
   ORCHESTRATION_V2_WS_METHODS,
@@ -52,6 +53,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { setBackgroundUse } from "../connection/backgroundUse.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
+import { boundAnswer, dispatchOnlyIfIdle, isGuarded } from "./forkCommands.ts";
 import {
   currentSession,
   EnvironmentRpcUnavailableError,
@@ -107,7 +109,6 @@ export interface DeleteProjectInput extends CommandMetadata {
   readonly snapshotSequence?: number;
 }
 
-/** Fork: terminal threads are created before their first turn (`forkTerminalThreadCreation.ts`). */
 export interface CreateThreadInput extends CommandMetadata {
   readonly threadId: ThreadId;
   readonly projectId: ProjectId;
@@ -127,9 +128,9 @@ export interface DeleteThreadInput extends ThreadCommandInput {
   /** The server deletes only a thread with no runs and no messages. */
   readonly onlyIfUnused?: boolean;
 }
-export type ArchiveThreadInput = ThreadCommandInput;
+export type ArchiveThreadInput = ThreadCommandInput & OnlyIfIdle;
 export type UnarchiveThreadInput = ThreadCommandInput;
-export type SettleThreadInput = ThreadCommandInput;
+export type SettleThreadInput = ThreadCommandInput & OnlyIfIdle;
 
 export interface UnsettleThreadInput extends ThreadCommandInput {
   readonly reason: "user";
@@ -380,12 +381,13 @@ export function withCommandDispatch<A, E, R, D>(
 
 const dispatch = Effect.fnUntraced(function* (command: OrchestrationV2Command) {
   const observe = yield* CommandDispatchObserver;
+  if (isGuarded(command)) return yield* dispatchOnlyIfIdle(command, observe);
   if (observe === undefined)
     return yield* request(ORCHESTRATION_V2_WS_METHODS.dispatchCommand, command);
   const session = yield* currentSession();
   observe(session);
   return yield* requestInSession(session, ORCHESTRATION_V2_WS_METHODS.dispatchCommand, command);
-});
+}, boundAnswer);
 
 // The socket can close after the server accepted the frame but before it answered.
 // The server replays an accepted commandId from its receipt, so the same command
@@ -669,18 +671,11 @@ export const createThread = Effect.fn("EnvironmentCommands.createThread")(functi
   input: CreateThreadInput,
 ) {
   return yield* dispatch({
+    ...input,
     type: "thread.create",
     commandId: yield* allocateCommandId(input),
     createdBy: "user",
     creationSource: input.creationSource ?? "web",
-    threadId: input.threadId,
-    projectId: input.projectId,
-    title: input.title,
-    modelSelection: input.modelSelection,
-    runtimeMode: input.runtimeMode,
-    interactionMode: input.interactionMode,
-    branch: input.branch,
-    worktreePath: input.worktreePath,
   });
 });
 
@@ -692,10 +687,10 @@ function simpleThreadCommand(
     | "thread.settle"
     | "thread.pin"
     | "thread.unpin",
-  input: ThreadCommandInput,
+  { threadId, onlyIfIdle, ...input }: ThreadCommandInput & OnlyIfIdle,
 ) {
   return allocateCommandId(input).pipe(
-    Effect.flatMap((commandId) => dispatch({ type, commandId, threadId: input.threadId })),
+    Effect.flatMap((commandId) => dispatch({ type, commandId, threadId, onlyIfIdle })),
   );
 }
 
@@ -768,11 +763,8 @@ export const unarchiveThread = Effect.fn("EnvironmentCommands.unarchiveThread")(
   return yield* simpleThreadCommand("thread.unarchive", input);
 });
 
-export const promoteSideChat = Effect.fn("EnvironmentCommands.promoteSideChat")(function* (
-  input: ThreadCommandInput,
-) {
-  return yield* simpleThreadCommand("thread.side-chat.promote", input);
-});
+export const promoteSideChat = (input: ThreadCommandInput) =>
+  simpleThreadCommand("thread.side-chat.promote", input);
 
 export const settleThread = Effect.fn("EnvironmentCommands.settleThread")(function* (
   input: SettleThreadInput,
@@ -1520,11 +1512,7 @@ export const unlinkThreadIssue = Effect.fn("EnvironmentCommands.unlinkThreadIssu
     commandId: yield* allocateCommandId(input),
   });
 });
-export type WatchThreadIssueInput = Omit<
-  Extract<OrchestrationV2Command, { type: "thread.issue.watch" }>,
-  "type" | "commandId"
-> &
-  CommandMetadata;
+export type WatchThreadIssueInput = UnlinkThreadIssueInput & { readonly watching: boolean };
 export const watchThreadIssue = Effect.fn("EnvironmentCommands.watchThreadIssue")(function* (
   input: WatchThreadIssueInput,
 ) {

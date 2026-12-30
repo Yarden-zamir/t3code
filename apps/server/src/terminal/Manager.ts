@@ -116,12 +116,15 @@ import {
   applyForkProcessPoll,
   applyForkShellOutput,
   type ForkTerminalSession,
+  type MayRunProgram,
   forkShellSpawned,
   forkSummaryFields,
   makeAttachCounts,
   makeForkTerminalSession,
+  mayRunProgram,
   resetForkSessionForStart,
   resetForkShellMarks,
+  unattachedThreadScreens,
 } from "../fork/terminalSessionFork.ts";
 import {
   customShellCandidate,
@@ -364,6 +367,8 @@ export class TerminalManager extends Context.Service<
     readonly forkUnattachedThreadScreens: Effect.Effect<
       ReadonlyArray<{ readonly threadId: string; readonly programRuns: boolean }>
     >;
+
+    readonly forkMayRunProgram: MayRunProgram;
 
     /**
      * Fork: moves a running session, with its process and its output, to a key that has no
@@ -4983,19 +4988,13 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
 
   const forkUnattachedThreadScreens: TerminalManager["Service"]["forkUnattachedThreadScreens"] =
     readManagerState.pipe(
-      Effect.map((state) =>
-        [...state.sessions.entries()]
-          .filter(
-            ([key, session]) =>
-              // An exited draft shell holds its output; it goes too.
-              (session.status === "running" || session.status === "exited") &&
-              !forkAttachCounts.has(key) &&
-              isTerminalThreadMainTerminal(session.terminalId, session.runtimeEnv),
-          )
-          .map(([, session]) => ({
-            threadId: session.threadId,
-            programRuns: session.hasRunningSubprocess,
-          })),
+      Effect.map(({ sessions }) => unattachedThreadScreens(sessions, forkAttachCounts)),
+    );
+
+  const forkMayRunProgram: MayRunProgram = ({ threadId }) =>
+    sessionsForThread(threadId).pipe(
+      Effect.flatMap((sessions) =>
+        mayRunProgram(sessions, acquireSubprocessInspector(CLOSE_IDLE_QUERY_TIMEOUT.win32)),
       ),
     );
 
@@ -5704,6 +5703,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     listMetadata,
     subscribeMetadata,
     forkUnattachedThreadScreens,
+    forkMayRunProgram,
     forkRetainAttach,
     forkPrintNotice,
     forkSavedOutputStream,

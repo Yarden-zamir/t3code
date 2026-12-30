@@ -20,6 +20,11 @@ export interface ShellState {
   attention: TerminalAttention | null;
   /** The program and subcommand of the last command that started (`terminalCommandTitle`). */
   command: string | null;
+  /**
+   * A command started, and no prompt or end came since. Unlike `shell`, no poll forgets it: an
+   * action that would end the command asks this, and shows nothing.
+   */
+  commandIsOpen: boolean;
   /** Epoch milliseconds of the start of the last command. */
   commandStartedAt: number;
   /** When the last command ended, however short. A draft becomes a thread on it. */
@@ -94,9 +99,11 @@ export function applyShellItems(
       case "continuation":
         break;
       case "prompt":
+        state.commandIsOpen = false;
         setShell("prompt", false);
         break;
       case "commandStart": {
+        state.commandIsOpen = true;
         setShell("running", true);
         state.commandStartedAt = Date.parse(at);
         const command = terminalCommandTitle(item.commandLine ?? undefined)?.slice(
@@ -110,6 +117,7 @@ export function applyShellItems(
         break;
       }
       case "commandEnd":
+        state.commandIsOpen = false;
         // The first prompt of a shell reports an end without a command.
         if (state.shell === "running") {
           state.commandEndedAt = at;

@@ -39,6 +39,14 @@ To work on one tab in peace, right-click its name, choose **Edit tab…** and tu
 
 Right-click a group, such as **Snoozed** or **Settled**. You can snooze, wake, settle or archive them, or send a skill to all of them. The name of a tab has similar actions for its threads that are not snoozed or settled. Archiving and sending a skill ask first.
 
+Settle and archive leave a thread alone that works, asks something, or goes on by itself after a usage limit. The same goes for one with a message in its queue, also one that Stop held back, or with a program in its terminal. A terminal with a custom shell counts as one, because T3 Code cannot see whether something runs in it. So does one whose shell started a command and never said that it ended: close or restart that terminal to include the thread. The machine of the thread looks again right before the change, so work that started on another device goes on. A machine that is offline, or that has an older T3 Code, cannot look, so its threads stay too.
+
+At the end T3 Code names the threads that it left and says why. T3 Code waits up to 60 seconds for an answer. A machine that gives none is not asked again, and T3 Code names the threads that may still change, also after an Undo.
+
+**Undo** is there from the start. It takes back the whole action and stops the rest. It leaves a thread alone that changed again since, for example on another machine. A thread that you change on its own meanwhile has its own Undo.
+
+You can close the sidebar meanwhile. A search in it stops the rest of the action, because T3 Code then no longer knows which threads are in the group.
+
 ## Rules
 
 To change which threads want you, choose **Rules of Up next** in the menu of a tab, or open the settings. Turn off **Pinned threads first** in the settings to sort pinned threads like all others.

@@ -25,6 +25,21 @@ function notify() {
   for (const listener of listeners) listener();
 }
 
+let owner: object | undefined;
+/** Fork: the owner of what begins now, see `ownedBy`. */
+export const currentOwner = () => owner;
+
+/** Fork: every claim that `act` begins before it first waits belongs to `next`. */
+export function ownedBy<A>(next: object, act: () => A): A {
+  const before = owner;
+  owner = next;
+  try {
+    return act();
+  } finally {
+    owner = before;
+  }
+}
+
 export function begin(kind: string, threadKey: string) {
   const key = JSON.stringify([kind, threadKey]);
   const token = Symbol();
@@ -32,6 +47,8 @@ export function begin(kind: string, threadKey: string) {
   notify();
   const isCurrent = () => currentActions.get(key) === token;
   return {
+    owner,
+    threadKey,
     isCurrent,
     finish: () => {
       if (isCurrent()) {

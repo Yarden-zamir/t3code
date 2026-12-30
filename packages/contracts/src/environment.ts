@@ -10,6 +10,7 @@ import {
   TrimmedNonEmptyString,
   TrimmedString,
 } from "./baseSchemas.ts";
+import { ForkCapabilities } from "./forkCapabilities.ts";
 import { SourceControlProviderKind } from "./sourceControl.ts";
 
 export const ORCHESTRATION_PROTOCOL_VERSION = 2;
@@ -92,6 +93,7 @@ export const ServerSelfUpdateCapability = Schema.Literals([
 export type ServerSelfUpdateCapability = typeof ServerSelfUpdateCapability.Type;
 
 export const ExecutionEnvironmentCapabilities = Schema.Struct({
+  ...ForkCapabilities.fields,
   repositoryIdentity: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   connectionProbe: Schema.optionalKey(Schema.Boolean),
   /** A DPoP session from a pairing link renews at /oauth/token; pair with a bearer where absent. */
@@ -123,8 +125,6 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   threadAutoSettlement: Schema.optionalKey(Schema.Boolean),
   storageCleanup: Schema.optionalKey(Schema.Boolean),
   storageCleanupRun: Schema.optionalKey(Schema.Boolean),
-  /** Fork: storage cleanup honors `toolOutputTruncateAfterDays` and `toolOutputClearAfterDays`. */
-  toolOutputRetention: Schema.optionalKey(Schema.Boolean),
   /** Honors the deleteOldToolCalls setting. */
   deleteOldToolCalls: Schema.optionalKey(Schema.Boolean),
   databaseStorage: Schema.optionalKey(Schema.Boolean),
@@ -139,8 +139,6 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   projectWorktreeCleanup: Schema.optionalKey(Schema.Boolean),
   settledWorktreeCleanup: Schema.optionalKey(Schema.Boolean),
   worktreesDirectory: Schema.optionalKey(Schema.Boolean),
-  /** Fork: server honors the `worktreePathTemplate` setting. */
-  worktreePathTemplate: Schema.optionalKey(Schema.Boolean),
   /** Sent by servers that honor the fastWorktreeCheckout setting. */
   fastWorktreeCheckout: Schema.optionalKey(Schema.Boolean),
   createWorktreeAhead: Schema.optionalKey(Schema.Boolean),
@@ -149,8 +147,6 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   projectSettingsOverrides: Schema.optionalKey(Schema.Boolean),
   /** Hide the switch when absent; older servers silently drop per-project provider patches. */
   projectProviderInstanceOverrides: Schema.optionalKey(Schema.Boolean),
-  /** Fork: honors `idleCompaction` in per-project provider overrides; older servers drop it. */
-  projectIdleCompactionOverrides: Schema.optionalKey(Schema.Boolean),
   threadSnooze: Schema.optionalKey(Schema.Boolean),
   /** Serves `orchestration.forceStopThread`; hide Force stop where it is absent. */
   threadForceStop: Schema.optionalKey(Schema.Boolean),
@@ -223,8 +219,6 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   threadHandoffBlocked: Schema.optionalKey(Schema.Boolean),
   /** Server has the Thread groups beta and its `threadGroupsEnabled` setting. */
   threadGroups: Schema.optionalKey(Schema.Boolean),
-  /** Fork: server has the `nestedSideChatsEnabled` Labs setting. */
-  nestedSideChats: Schema.optionalKey(Schema.Boolean),
   /** Server's `/mcp` narrows an OAuth client's modes from `T3-Mode-Limit`, so
       a linked environment's calls keep its agent's limits. Another environment
       links to this one only when it is set. */
@@ -233,16 +227,6 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
       (`linkOrigin`). Another environment links to this one only when it is
       set, since without it that work could change the user's own threads. */
   linkFence: Schema.optionalKey(Schema.Boolean),
-  /** Checks the original machine and the delegated app against local kitshn grants. */
-  kitshnMcpDelegation: Schema.optionalKey(Schema.Boolean),
-  /** Fork: honors the background network settings. A client decodes their defaults from any server. */
-  backgroundNetworkControl: Schema.optionalKey(Schema.Boolean),
-  /** Fork: Cloudflare Access pairing takes a PKCE `code_challenge`; older servers ignore it. */
-  pairingExchangeChallenge: Schema.optionalKey(Schema.Boolean),
-  /** Fork: has `machineMap.saveForAll`. */
-  saveForAll: Schema.optionalKey(Schema.Boolean),
-  /** Fork: honors the `providerTypeIcons` setting; older servers drop it. */
-  providerTypeIcons: Schema.optionalKey(Schema.Boolean),
   /** Serves a thread's stream, history pages and item detail to a link's session
       (`PEER_LINK_THREAD_STREAM_ROUTE`), so a client of the linking environment can read it. */
   linkThreadStream: Schema.optionalKey(Schema.Boolean),
@@ -328,7 +312,10 @@ export const ExecutionEnvironmentDescriptor = Schema.Struct({
    * for it or report it as failing. Absent on older servers and until two days are measured.
    */
   alwaysOn: Schema.optionalKey(Schema.Boolean),
-  /** Fork: true when `label` is the kitshn machine name. Clients then rename their saved entry. */
+  /**
+   * Fork: true when `label` is the kitshn machine name. Clients then rename their saved entry.
+   * Absent on older servers, which renamed by `environmentLabelFromMachineMap` alone.
+   */
   labelFromKitshn: Schema.optionalKey(Schema.Boolean),
   capabilities: ExecutionEnvironmentCapabilities,
 });

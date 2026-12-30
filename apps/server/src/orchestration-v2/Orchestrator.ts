@@ -332,6 +332,7 @@ import {
 } from "./forkDelegatedWork.ts";
 import { ISSUE_WATCH_MESSAGE_PREFIX, issueWatchPaused } from "./issueWatch.ts";
 import * as InstanceRollover from "../fork/InstanceRollover.ts";
+import * as OnlyIfIdle from "../fork/onlyIfIdle.ts";
 import * as PrWatch from "../fork/subagentPullRequestWatch.ts";
 import * as WakeHeldErrors from "../fork/wakeHeldErrors.ts";
 
@@ -380,10 +381,7 @@ export class OrchestratorDispatchError extends Schema.TaggedError<OrchestratorDi
   }
 }
 
-/**
- * Fork: every model selection that a command carries for an existing thread passes here: the
- * selection commands and the messages of users, agents, schedules and Settings edits.
- */
+/** Fork: every model selection that a command carries for an existing thread passes here. */
 const refuseThreadKindChange = (
   command: { readonly commandId: CommandId; readonly type: string },
   thread: { readonly providerInstanceId: string },
@@ -2246,6 +2244,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const backgroundCompactions = yield* BackgroundCompactions;
   const providerSwitchService = yield* ProviderSwitchServiceV2;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
+  const refuseBusy = yield* OnlyIfIdle.makeRefuseBusy(projectionStore, serverSettings);
   const runtimePolicy = yield* RuntimePolicyV2;
   // Dispatch records the checkpoint root. ProviderTurnStartService discovers the live folders after commit.
   const resolveCheckpointCwd = (thread: OrchestrationV2AppThread, modelSelection: ModelSelection) =>
@@ -6109,6 +6108,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: `Thread ${command.threadId} is deleted.`,
       });
     }
+    yield* refuseBusy(command).pipe(mapDispatchError(command));
     if (
       command.type === "thread.pull-request.watch" &&
       command.watching &&
