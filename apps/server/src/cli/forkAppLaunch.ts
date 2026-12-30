@@ -1,4 +1,5 @@
 /** Fork: lets `t3 app` find and start the desktop app that it belongs to. macOS only. */
+import type { DesktopAppActivationRequest } from "@t3tools/contracts/desktopAppActivation";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -33,7 +34,7 @@ export const desktopTempDir = Effect.fn("cli.app.desktopTempDir")(function* (fal
     .run({ command: "/usr/bin/getconf", args: ["DARWIN_USER_TEMP_DIR"] })
     .pipe(Effect.orElseSucceed(() => null));
   return (result?.code === 0 && result.stdout.trim()) || fallback;
-});
+}, Effect.provide(ProcessRunner.layer));
 
 /**
  * Starts the app whose bundle holds this command. False when there is none, or when another T3
@@ -63,7 +64,7 @@ const startDesktopApp = Effect.fn("cli.app.startDesktopApp")(function* (baseDir:
     })
     .pipe(Effect.orElseSucceed(() => null));
   return result?.code === 0;
-});
+}, Effect.provide(ProcessRunner.layer));
 
 /** Starts the app when the request finds none, and asks again until it listens. */
 export const orStartDesktopApp =
@@ -81,3 +82,17 @@ const untilStarted = <E>(isAppDown: (error: E) => boolean) => ({
   while: isAppDown,
   schedule: Schedule.spaced("500 millis").pipe(Schedule.upTo({ duration: START_TIMEOUT })),
 });
+
+export const openFailure = (failed: { readonly workspaceRoot: string; readonly code: string }) =>
+  failed.code === "request-timeout"
+    ? `T3 Code was too slow to open ${failed.workspaceRoot}. Its project may already be in the list. Run the command again.`
+    : `T3 Code could not open ${failed.workspaceRoot} (${failed.code}).`;
+
+/** The app may open the project a little shorter than this command waits for its answer. */
+export function withDeadline(
+  request: DesktopAppActivationRequest,
+  patienceMs: number,
+): DesktopAppActivationRequest {
+  // oxlint-disable-next-line effecttsgo/global-date -- The app compares this with its own clock, in another process.
+  return { ...request, expiresAt: Date.now() + patienceMs - 1_000 };
+}

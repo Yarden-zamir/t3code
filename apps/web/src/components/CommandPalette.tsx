@@ -1,4 +1,4 @@
-import { announceDeparture } from "../lib/forkSendDestination";
+import { announceMoveToProject } from "../lib/forkAnnounceMove";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { type MessageResolver } from "../i18n/messages";
@@ -681,7 +681,7 @@ function OpenCommandPaletteDialog(props: {
     const draftId = addProjectDraftId;
     const request = Symbol();
     latestProjectOpen.set(draftId, request);
-    announceDeparture(draftId);
+    announceMoveToProject(draftId, browseEnvironmentId);
     let draftProjectChanged = false;
     const assignment =
       draftId === null ? null : useComposerDraftStore.getState().getDraftSession(draftId);

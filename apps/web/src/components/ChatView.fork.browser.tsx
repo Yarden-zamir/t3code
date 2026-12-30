@@ -1300,3 +1300,55 @@ it("a skill from an open thread menu is not sent once the thread waits for an ap
   await expect.element(page.getByText("Waiting for your answer")).toBeVisible();
   expect(dispatched()).toEqual([]);
 });
+
+it("a message that waits for t3.json stays here once the user picks the previous worktree", async () => {
+  await using stack = new AsyncDisposableStack();
+  const { innerWidth, innerHeight } = window;
+  stack.defer(() => page.viewport(innerWidth, innerHeight));
+  await page.viewport(1400, 900);
+  const projectId = ProjectId.make("project-previous-worktree");
+  const earlier = threadWithHistory("previous-worktree", 1);
+  using _environment = installFakeEnvironment([earlier], {
+    extraProjects: [{ id: projectId, title: "previous-worktree" }],
+  });
+  // An icon request that is never answered would block the uploads of later tests.
+  using _assets = answerRpc(WS_METHODS.assetsCreateUrl, () => Effect.die("No assets here"));
+  const file = Promise.withResolvers<void>();
+  using _files = answerRpc(WS_METHODS.projectsReadFile, () =>
+    Effect.promise(() => file.promise).pipe(
+      Effect.as({ relativePath: "t3.json", contents: "", byteLength: 0, exists: false }),
+    ),
+  );
+  const sent: string[] = [];
+  using _launch = answerRpc(
+    ORCHESTRATION_V2_WS_METHODS.launchThread,
+    (input: { readonly workspaceStrategy: { readonly worktreePath?: string } }) => {
+      sent.push(input.workspaceStrategy.worktreePath ?? "root");
+      return Effect.never;
+    },
+  );
+  await using app = await openApp("/");
+  await act(async () =>
+    listApproval(earlier.id, true, {
+      projectId,
+      branch: "earlier",
+      worktreePath: "/worktrees/earlier",
+      pendingRuntimeRequest: null,
+    }),
+  );
+  await act(() => createNewThreadHandler(app.router)({ environmentId: ENVIRONMENT_ID, projectId }));
+  const editor = page.getByTestId("composer-editor");
+  await userEvent.click(editor);
+  await userEvent.keyboard("where I wrote it");
+  await page.getByRole("button", { name: "Submit message" }).click();
+  await expect.element(page.getByRole("button", { name: "Submitting message" })).toBeDisabled();
+  await userEvent.click(page.getByRole("combobox", { name: "Workspace" }).first());
+  await userEvent.click(page.getByRole("option", { name: /earlier/ }));
+  file.resolve();
+  const notice = page.getByText(/^Draft changed while preparing/);
+  await vi.waitFor(() => expect(sent.length > 0 || notice.query() !== null).toBe(true));
+  expect(sent).toEqual([]);
+  await expect.element(editor).toHaveTextContent("where I wrote it");
+  await page.getByRole("button", { name: "Submit message" }).click();
+  await vi.waitFor(() => expect(sent).toEqual(["/worktrees/earlier"]));
+});

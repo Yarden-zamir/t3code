@@ -520,7 +520,6 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       (env) => env.environmentId === nextEnvironmentId,
     );
     if (!target) return;
-    announceDeparture(draftId);
     environmentChangeRef.current?.controller.abort();
     const request = {
       controller: new AbortController(),
@@ -649,6 +648,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       finish();
       return;
     }
+    announceDeparture(draftId);
     const prepareTriagePrompt = async () => {
       const prepared = await prepareTriage({
         environmentId: target.environmentId,

@@ -1,5 +1,6 @@
+import { movableDraftOf } from "../lib/forkDraftMove";
 import { announceDeparture } from "../lib/forkSendDestination";
-import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-request";
+import { carryFanoutSelections } from "./chat/useDraftEnvironmentRouting";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useParams } from "@tanstack/react-router";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
@@ -211,15 +212,9 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
   const openClonedProject = (targetRef: ScopedProjectRef) => {
     const drafts = useComposerDraftStore.getState();
     const draftId = routeDraftId as DraftId | undefined;
-    const draft = draftId ? drafts.getDraftSession(draftId) : null;
-    if (
-      draftId &&
-      draft &&
-      !draft.promotedTo &&
-      draft.environmentId === request.projectRef.environmentId &&
-      draft.projectId === request.projectRef.projectId &&
-      pastedSecretReferenceFiles(drafts.getComposerDraft(draftId)?.prompt ?? "").length === 0
-    ) {
+    const draft = movableDraftOf(request.projectRef, draftId, targetRef.environmentId);
+    if (draftId && draft) {
+      carryFanoutSelections(draft, targetRef.environmentId);
       drafts.setDraftThreadContext(draftId, {
         projectRef: targetRef,
         environmentSelection: "manual",
@@ -248,7 +243,10 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
     }
     setSubmitting(true);
     setError(null);
-    announceDeparture(routeDraftId);
+    // A handoff clones for a thread, and `openClonedProject` moves only a draft of this project.
+    const draftId = request.onReady ? null : (routeDraftId as DraftId | undefined);
+    if (movableDraftOf(request.projectRef, draftId, target.environmentId))
+      announceDeparture(draftId);
     const requestedId = newProjectId();
     // The clone list can arrive before the start reply.
     const releaseToastHold = holdProjectCloneToasts(

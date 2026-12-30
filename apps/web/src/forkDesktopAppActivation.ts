@@ -8,10 +8,20 @@ import type { AnyRouter } from "@tanstack/react-router";
 
 import { hasPendingKeys } from "./components/chat/pendingKeys";
 import { countPreparingComposerImages } from "./components/chat/preparingComposerImages";
-import { composerDraftHasUserContent, useComposerDraftStore } from "./composerDraftStore";
+import {
+  composerDraftHasUserContent,
+  type DraftId,
+  useComposerDraftStore,
+} from "./composerDraftStore";
 import type { DesktopAppActivationDependencies } from "./desktopAppActivation";
 import { announceDeparture } from "./lib/forkSendDestination";
 import { resolveThreadRouteTarget } from "./threadRoutes";
+
+/** Whether the command of the request stopped waiting. */
+export const isGivenUp = (
+  { expiresAt = Infinity }: DesktopAppActivationRequest,
+  signal: AbortSignal | undefined,
+): boolean => signal?.aborted === true || Date.now() >= expiresAt;
 
 const creations = new Map<string, Promise<ProjectId>>();
 
@@ -21,13 +31,12 @@ const creations = new Map<string, Promise<ProjectId>>();
  * request for that folder joins it.
  */
 export function untilCancelled(
-  { expiresAt = Infinity }: DesktopAppActivationRequest,
+  request: DesktopAppActivationRequest,
   signal: AbortSignal | undefined,
   dependencies: DesktopAppActivationDependencies,
 ): DesktopAppActivationDependencies {
   const assertAwaited = () => {
-    signal?.throwIfAborted();
-    if (Date.now() >= expiresAt) throw new Error("The command stopped waiting.");
+    if (isGivenUp(request, signal)) throw new Error("The command stopped waiting.");
   };
   return {
     ...dependencies,
@@ -91,16 +100,22 @@ export function activationWorkspace(
   const chosen = checkout && ({ ...checkout, envMode: "worktree" } as const);
   if (open?.kind !== "draft") return chosen ?? undefined;
   const { draftId } = open;
-  const { getComposerDraft, getDraftSession } = useComposerDraftStore.getState();
+  const { getComposerDraft, getDraftSession, getDraftSessionByLogicalProjectKey } =
+    useComposerDraftStore.getState();
+  const isEmpty = (id: DraftId) =>
+    !hasPendingKeys(id) &&
+    countPreparingComposerImages(id) === 0 &&
+    !composerDraftHasUserContent(getComposerDraft(id));
   const draft = getDraftSession(draftId);
-  // The new thread handler reuses a draft on these conditions, and makes a new one otherwise.
+  const stored = draft && getDraftSessionByLogicalProjectKey(draft.logicalProjectKey);
+  // The new thread handler reuses a draft on these conditions, and makes a new one otherwise. It
+  // prefers the stored draft of the project to the one that is open.
   const isReused =
     draft?.projectId === project.projectId &&
     draft.environmentId === project.environmentId &&
     draft.group == null &&
-    !hasPendingKeys(draftId) &&
-    countPreparingComposerImages(draftId) === 0 &&
-    !composerDraftHasUserContent(getComposerDraft(draftId));
+    isEmpty(draftId) &&
+    (!stored || stored.draftId === draftId || !!stored.promotedTo || !isEmpty(stored.draftId));
   // The user chose this folder, also when the draft has it already and a checkout is on its way.
   if (isReused) announceDeparture(draftId);
   if (chosen) return chosen;

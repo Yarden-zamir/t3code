@@ -58,7 +58,7 @@ import { InlineButton } from "../ui/button";
 import { DraftProjectName } from "./DraftProjectName";
 import { DraftHeroProjectHeading } from "./DraftHeroProjectHeading";
 import { TriageDraftHero } from "./TriageDraftHero";
-import { announceDeparture } from "~/lib/forkSendDestination";
+import { announceMoveToProject } from "~/lib/forkAnnounceMove";
 import { isDraftInTerminalMode, useDraftTerminalShell } from "~/forkDraftTerminalStore";
 import { ShortcutHint, ShortcutTrigger } from "../focusLevels/ShortcutHint";
 
@@ -181,7 +181,7 @@ export function DraftHeroHeadline({
     const request = Symbol("scratch");
     pendingScratchRef.current = request;
     const requestedTarget = draftTargetKey();
-    announceDeparture(draftId);
+    announceMoveToProject(draftId, scratchTargetEnvironmentId);
     const project = await openScratchProject(scratchTargetEnvironmentId);
     if (!project || pendingScratchRef.current !== request || draftTargetKey() !== requestedTarget) {
       return false;

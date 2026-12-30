@@ -24,6 +24,8 @@ import { environmentCatalog } from "~/connection/catalog";
 import { activationWorkspace } from "~/forkDesktopAppActivation";
 import { draftFanoutSelectionsAtom } from "./chat/chatViewSend";
 import { createNewThreadHandler } from "~/hooks/useHandleNewThread";
+import { __setClientSettingsForTests, getClientSettings } from "~/hooks/useSettings";
+import { openAddProjectToMachine } from "./AddProjectToMachineDialog";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import {
   answerRpc,
@@ -235,7 +237,7 @@ it("a message that waits for its image stays here once the user picks another ma
   ))!;
 
   await text("run on the other one");
-  holdImage(draftId);
+  await holdImage(draftId);
   await userEvent.keyboard("{Enter}");
   const held = page.getByRole("button", { name: "Sending when ready" });
   await expect.element(held).toBeVisible();
@@ -243,7 +245,7 @@ it("a message that waits for its image stays here once the user picks another ma
   // The fake gives both machines one name. The first is this one.
   await userEvent.click(page.getByRole("option", { name: "Render scenarios" }).nth(1));
   // The image is ready first, while the picked machine still loads.
-  finishImage(draftId);
+  await finishImage(draftId);
   await sentOrKept(launches.sent);
   expect(launches.sent).toEqual([]);
   loaded.resolve();
@@ -442,14 +444,14 @@ it("a message that waits for its image stays here once the user starts without a
     createNewThreadHandler(app.router)({ environmentId: ENVIRONMENT_ID, projectId }),
   ))!;
   await text("needs no project");
-  holdImage(draftId);
+  await holdImage(draftId);
   await userEvent.keyboard("{Enter}");
   await expect.element(page.getByRole("button", { name: "Sending when ready" })).toBeVisible();
   await page
     .getByRole("button", { name: /without a project/i })
     .first()
     .click();
-  finishImage(draftId);
+  await finishImage(draftId);
   await sentOrKept(launches.sent);
   expect(launches.sent).toEqual([]);
   await expect.element(editor).toHaveTextContent("needs no project");
@@ -479,7 +481,7 @@ it("a message stays here once another folder set or base is chosen while it wait
     createNewThreadHandler(app.router)({ environmentId: ENVIRONMENT_ID, projectId }),
   ))!;
   const store = useComposerDraftStore.getState();
-  act(() => store.setDraftThreadContext(draftId, { branch: "main" }));
+  await act(() => store.setDraftThreadContext(draftId, { branch: "main" }));
   await text("with other parts");
   for (const change of [
     { worktreeRepositories: ["one"] },
@@ -490,7 +492,7 @@ it("a message stays here once another folder set or base is chosen while it wait
     await userEvent.click(editor);
     await userEvent.keyboard(background);
     await vi.waitFor(() => expect(reads).toBe(before + 1));
-    act(() => store.setDraftThreadContext(draftId, change));
+    await act(() => store.setDraftThreadContext(draftId, change));
     // The commands of the destination that the draft left are neither awaited nor asked about.
     await expect.element(changed).toBeVisible();
     await act(async () => answerCommands([unapproved]));
@@ -536,10 +538,10 @@ it("a send to several models stays here once its base changes during the uploads
   ))!;
   const { environment } = readEnvironment(ENVIRONMENT_ID)!.serverConfig!;
   const capabilities = { ...environment.capabilities, requiredWorktreeBootstrap: true as const };
-  act(() => publishFakeServerConfig({ environment: { ...environment, capabilities } }));
+  await act(() => publishFakeServerConfig({ environment: { ...environment, capabilities } }));
   const store = useComposerDraftStore.getState();
   await text("ask both");
-  act(() => {
+  await act(() => {
     store.setDraftThreadContext(draftId, { branch: "main" });
     appAtomRegistry.set(
       draftFanoutSelectionsAtom(scopedThreadKey(scopeThreadRef(ENVIRONMENT_ID, threadId))),
@@ -563,7 +565,7 @@ it("a send to several models stays here once its base changes during the uploads
   await userEvent.click(editor);
   await userEvent.keyboard(background);
   await vi.waitFor(() => expect(uploads).toBeGreaterThan(0));
-  act(() => store.setDraftThreadContext(draftId, { branch: "develop" }));
+  await act(() => store.setDraftThreadContext(draftId, { branch: "develop" }));
   upload.resolve();
   await sentOrKept(launches.sent);
   expect(launches.sent).toEqual([]);
@@ -602,7 +604,7 @@ it("a held message stays here when the user picks a worktree or a mode, also bef
   const held = page.getByRole("button", { name: "Sending when ready" });
   await text("in the picked place");
   for (const pick of ["worktree", "mode"] as const) {
-    holdImage(draftId);
+    await holdImage(draftId);
     await userEvent.click(editor);
     await userEvent.keyboard("{Enter}");
     await expect.element(held).toBeVisible();
@@ -613,7 +615,7 @@ it("a held message stays here when the user picks a worktree or a mode, also bef
       await userEvent.click(page.getByRole("combobox", { name: "Workspace" }).first());
       await userEvent.click(page.getByRole("option", { name: /^New worktree/ }));
     }
-    finishImage(draftId);
+    await finishImage(draftId);
     await sentOrKept(launches.sent);
     expect(launches.sent).toEqual([]);
     await expect.element(editor).toHaveTextContent("in the picked place");
@@ -668,11 +670,11 @@ it("a restored send to several models leaves out the one that worked, also on an
   ))!;
   const { environment } = readEnvironment(ENVIRONMENT_ID)!.serverConfig!;
   const capabilities = { ...environment.capabilities, requiredWorktreeBootstrap: true as const };
-  act(() => publishFakeServerConfig({ environment: { ...environment, capabilities } }));
+  await act(() => publishFakeServerConfig({ environment: { ...environment, capabilities } }));
   const selectionsOn = (environmentId: EnvironmentId) =>
     draftFanoutSelectionsAtom(scopedThreadKey(scopeThreadRef(environmentId, threadId)));
   await text("ask both again");
-  act(() => {
+  await act(() => {
     useComposerDraftStore.getState().setDraftThreadContext(draftId, { branch: "main" });
     appAtomRegistry.set(
       selectionsOn(ENVIRONMENT_ID),
@@ -695,4 +697,157 @@ it("a restored send to several models leaves out the one that worked, also on an
   expect(appAtomRegistry.get(selectionsOn(other.environmentId))?.map(({ model }) => model)).toEqual(
     ["gpt-5.5"],
   );
+});
+
+it("a held message leaves when the checkout dialog is only looked at, and stays once it is submitted", async () => {
+  await using _start = await startTest();
+  const projectId = ProjectId.make("project-dialog-look");
+  using _environment = installFakeEnvironment([], {
+    extraProjects: [{ id: projectId, title: "dialog-look" }],
+  });
+  using _files = answerRpc(WS_METHODS.projectsReadFile, () => Effect.succeed(noFile));
+  using _refs = answerRefs();
+  const pullRequest = {
+    number: 1,
+    title: "pr-1",
+    url: "https://github.com/owner/repo/pull/1",
+    baseBranch: "main",
+    headBranch: "pr-1",
+    state: "open",
+  };
+  using _resolve = answerRpc(WS_METHODS.gitResolvePullRequest, () =>
+    Effect.succeed({ pullRequest }),
+  );
+  using _status = answerRpc(WS_METHODS.vcsRefreshStatus, () => Effect.die("No status here"));
+  using _branch = answerRpc(WS_METHODS.vcsRefreshBranch, () => Effect.die("No branch here"));
+  using _checkout = answerRpc(WS_METHODS.gitPreparePullRequestThread, () =>
+    Effect.die("No checkout here"),
+  );
+  using launches = recordLaunches();
+  await using app = await openApp("/");
+  const project = { environmentId: ENVIRONMENT_ID, projectId };
+  const dialog = page.getByRole("dialog", { name: /^Checkout pull request/ });
+  const sendAndOpenDialog = async (message: string) => {
+    const { draftId } = (await act(() => createNewThreadHandler(app.router)(project)))!;
+    await expect.element(editor).toHaveTextContent("");
+    await text(message);
+    await holdImage(draftId);
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByRole("button", { name: "Sending when ready" })).toBeVisible();
+    await userEvent.click(page.getByRole("combobox", { name: /^Branch: / }).first());
+    await userEvent.fill(page.getByPlaceholder("Search refs..."), pullRequest.url);
+    await userEvent.click(page.getByRole("option", { name: /^Checkout pull request/ }));
+    await expect.element(dialog).toBeVisible();
+    return draftId;
+  };
+
+  const submitted = await sendAndOpenDialog("checked out");
+  await dialog.getByRole("button", { name: "Worktree" }).click();
+  await finishImage(submitted);
+  await sentOrKept(launches.sent);
+  expect(launches.sent).toEqual([]);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect.element(editor).toHaveTextContent("checked out");
+
+  const looked = await sendAndOpenDialog("only looked");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await finishImage(looked);
+  await vi.waitFor(() =>
+    expect(launches.sent).toEqual([`${ENVIRONMENT_ID} ${projectId} root: only looked`]),
+  );
+});
+
+it("adding a project to a machine ends the held message of a draft that moves along, and no other", async () => {
+  await using _start = await startTest();
+  const identity = (name: string) => ({
+    canonicalKey: `github.com/render/${name}`,
+    locator: {
+      source: "git-remote" as const,
+      remoteName: "origin",
+      remoteUrl: `https://github.com/render/${name}`,
+    },
+  });
+  const [own, foreign] = ["add-own", "add-foreign"].map((title) => ({
+    id: ProjectId.make(`project-${title}`),
+    title,
+    repositoryIdentity: identity(title),
+  }));
+  using _environment = installFakeEnvironment([], { extraProjects: [own!, foreign!] });
+  using _files = answerRpc(WS_METHODS.projectsReadFile, () => Effect.succeed(noFile));
+  using _refs = answerRefs();
+  // One clone starts at a time, so each step ends its own.
+  let endClone: (succeeds: boolean) => void = () => {};
+  const clones: string[] = [];
+  using _clone = answerRpc(
+    WS_METHODS.projectCloneStart,
+    (input: { readonly projectId: string; readonly remoteUrl: string }) => {
+      clones.push(input.projectId);
+      const { promise, resolve } = Promise.withResolvers<boolean>();
+      endClone = resolve;
+      const { remoteUrl } = input;
+      const cloned = { projectId: own!.id, cwd: "/checkout", remoteUrl, repository: null };
+      return Effect.promise(() => promise).pipe(
+        Effect.flatMap((succeeds) => (succeeds ? Effect.succeed(cloned) : Effect.die("No clone"))),
+      );
+    },
+  );
+  using launches = recordLaunches();
+  await using app = await openApp("/");
+  // The machines keep their projects apart, so the other one can still get this project.
+  __setClientSettingsForTests({ ...getClientSettings(), sidebarProjectGroupingMode: "separate" });
+  await using other = await pairMachine("environment-add-project");
+  const target = { targetEnvironmentId: other.environmentId };
+  const held = page.getByRole("button", { name: "Sending when ready" });
+  for (const [projectId, onReady, leaves] of [
+    [foreign!.id, () => {}, true],
+    [own!.id, () => {}, true],
+    [own!.id, undefined, false],
+  ] as const) {
+    const message = `${projectId} ${onReady ? "handoff" : "move"}`;
+    const { draftId } = (await act(() =>
+      createNewThreadHandler(app.router)({ environmentId: ENVIRONMENT_ID, projectId: own!.id }),
+    ))!;
+    await expect.element(editor).toHaveTextContent("");
+    await text(message);
+    await holdImage(draftId);
+    await userEvent.keyboard("{Enter}");
+    await expect.element(held).toBeVisible();
+    const started = clones.length;
+    await act(() =>
+      openAddProjectToMachine({
+        projectRef: { environmentId: ENVIRONMENT_ID, projectId },
+        ...target,
+        ...(onReady ? { onReady } : {}),
+      }),
+    );
+    await page.getByRole("textbox", { name: /^Folder on/ }).fill("/checkout");
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => expect(clones.length).toBeGreaterThan(started));
+    await finishImage(draftId);
+    if (leaves) {
+      await vi.waitFor(() => expect(launches.sent.at(-1)).toContain(message));
+    } else {
+      await sentOrKept(launches.sent.filter((sent) => sent.includes(message)));
+      expect(launches.sent.filter((sent) => sent.includes(message))).toEqual([]);
+    }
+    const folder = page.getByRole("textbox", { name: /^Folder on/ });
+    if (leaves) {
+      await act(async () => endClone(false));
+      await userEvent.keyboard("{Escape}");
+    } else {
+      // The models that were selected for the draft go with it.
+      const { threadId } = draftOf(draftId);
+      const selectionsOn = (environmentId: EnvironmentId) =>
+        draftFanoutSelectionsAtom(scopedThreadKey(scopeThreadRef(environmentId, threadId)));
+      const selections = ["gpt-5.4", "gpt-5.5"].map((model) => ({
+        instanceId: ProviderInstanceId.make("codex"),
+        model,
+      }));
+      await act(() => appAtomRegistry.set(selectionsOn(ENVIRONMENT_ID), selections));
+      await act(async () => endClone(true));
+      await vi.waitFor(() => expect(draftOf(draftId).environmentId).toBe(other.environmentId));
+      expect(appAtomRegistry.get(selectionsOn(other.environmentId))).toEqual(selections);
+    }
+    await expect.element(folder).not.toBeInTheDocument();
+  }
 });

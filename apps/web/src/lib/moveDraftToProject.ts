@@ -1,4 +1,3 @@
-import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-request";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
   deriveLogicalProjectKeyFromSettings,
@@ -18,6 +17,7 @@ import {
 import { getClientSettings } from "../hooks/useSettings";
 import { hasActiveVoiceInput } from "../speech/voiceInputSession";
 import { trackPendingWorkspaceDefault } from "./draftWorkspaceDefaults";
+import { movableDraft } from "./forkDraftMove";
 import { announceDeparture } from "./forkSendDestination";
 import { retargetDraftWorkspace } from "./retargetDraftWorkspace";
 import { seedDraftModelSelection } from "./seedDraftModelSelection";
@@ -40,15 +40,8 @@ export function draftHasUnsentWork(draftId: DraftId): boolean {
  */
 export function moveDraftToProject(draftId: DraftId, project: EnvironmentProject): boolean {
   const store = useComposerDraftStore.getState();
-  const session = store.getDraftSession(draftId);
-  const draft = store.getComposerDraft(draftId);
-  if (
-    session === null ||
-    session.promotedTo != null ||
-    (session.environmentId !== project.environmentId &&
-      pastedSecretReferenceFiles(draft?.prompt ?? "").length > 0) ||
-    !draftHasUnsentWork(draftId)
-  ) {
+  const session = movableDraft(draftId, project.environmentId);
+  if (session === null || !draftHasUnsentWork(draftId)) {
     return false;
   }
   announceDeparture(draftId);

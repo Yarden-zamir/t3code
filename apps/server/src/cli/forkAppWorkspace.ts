@@ -42,15 +42,6 @@ export const confirmOpened = Effect.fn("cli.app.confirmOpened")(function* (
   return yield* new CliError.UserError({ cause: new Error(userMessage), userMessage });
 });
 
-/** The app may open the project a little shorter than this command waits for its answer. */
-export function withDeadline(
-  request: DesktopAppActivationRequest,
-  patienceMs: number,
-): DesktopAppActivationRequest {
-  // oxlint-disable-next-line effecttsgo/global-date -- The app compares this with its own clock, in another process.
-  return { ...request, expiresAt: Date.now() + patienceMs - 1_000 };
-}
-
 export const resolveOpenWorkspace = Effect.fn("cli.app.resolveOpenWorkspace")(function* (
   opened: string,
 ) {
@@ -193,4 +184,4 @@ export const resolveOpenWorkspace = Effect.fn("cli.app.resolveOpenWorkspace")(fu
     repository: { ...known, openedCheckout: current },
   };
   return inCheckout;
-});
+}, Effect.provide(ProcessRunner.layer));

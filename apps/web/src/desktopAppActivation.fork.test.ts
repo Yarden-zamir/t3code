@@ -71,7 +71,11 @@ describe("desktop app activation", () => {
     const opening = openWorkspaceUntilCancelled(late, undefined, deps);
     vi.setSystemTime(15_000);
     created.resolve(existingProjectId);
-    expect(await opening).toMatchObject({ ok: false });
+    expect(await opening).toMatchObject({
+      ok: false,
+      code: "request-timeout",
+      message: expect.stringContaining("may already be in the list"),
+    });
     expect(deps.openThread).not.toHaveBeenCalled();
     expect(
       await openWorkspaceUntilCancelled(

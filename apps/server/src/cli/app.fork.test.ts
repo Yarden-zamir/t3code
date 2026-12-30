@@ -12,6 +12,7 @@ import type { DesktopAppActivationRequest } from "@t3tools/contracts/desktopAppA
 import { resolveDesktopAppControlAddress } from "@t3tools/shared/desktopAppControl";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
+import * as Clock from "effect/Clock";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -39,9 +40,10 @@ const git = (...args: string[]) =>
 const standInApp = Effect.fn(function* (
   baseDir: string,
   answer: (request: DesktopAppActivationRequest) => Record<string, unknown>,
+  state: "userdata" | "dev" = "userdata",
 ) {
   const { address, directory } = resolveDesktopAppControlAddress({
-    stateDir: NodePath.join(baseDir, "userdata"),
+    stateDir: NodePath.join(baseDir, state),
     platform: yield* HostProcess.Platform,
     tempDir: NodeOS.tmpdir(),
     userId: yield* HostProcess.UserId,
@@ -125,6 +127,16 @@ it.layer(layer)("t3 app and the version of the app", (it) => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("says after a timeout that the project may be there, and that it can run again", () =>
+    Effect.gen(function* () {
+      const { topic, baseDir, app } = yield* fixture;
+      yield* standInApp(baseDir, () => ({ ok: false, code: "request-timeout", message: "late" }));
+      const error = String(yield* app(topic).pipe(Effect.flip));
+      expect(error).toContain("may already be in the list");
+      expect(error).toContain("again");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("names the worktree that the app could not open", () =>
     Effect.gen(function* () {
       const { topic, baseDir, app } = yield* fixture;
@@ -146,3 +158,29 @@ it.layer(layer)("t3 app and the version of the app", (it) => {
     }).pipe(Effect.scoped),
   );
 });
+
+// The timer of a connection starts with it, and so must its deadline: on a Mac the command asks
+// for the socket of the installed app for over a second, before it asks a development build.
+it.live("gives a connection after retries its full time", () =>
+  Effect.gen(function* () {
+    const { folder } = yield* fixture;
+    const clock = yield* Clock.Clock;
+    const connected: number[] = [];
+    const received = yield* standInApp(
+      NodePath.join(folder, ".t3"),
+      () => {
+        connected.push(clock.currentTimeMillisUnsafe());
+        return {};
+      },
+      "dev",
+    );
+    yield* runCliWith(["app", folder], { version: "0" }).pipe(
+      Effect.provideService(HostProcess.HomeDirectory, folder),
+    );
+    expect(received[0]!.expiresAt! - connected[0]!).toBeGreaterThan(15_000);
+  }).pipe(
+    Effect.scoped,
+    Effect.provideService(HostProcess.Platform, "darwin"),
+    Effect.provide(layer),
+  ),
+);

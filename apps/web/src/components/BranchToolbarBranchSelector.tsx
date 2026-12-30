@@ -507,7 +507,7 @@ export function BranchToolbarBranchSelector({
   };
 
   const latestSelectionRef = useRef<symbol | null>(null);
-  const beginBranchPick = () => {
+  const beginBranchPick = (isConfirmed = true) => {
     const token = Symbol();
     latestSelectionRef.current = token;
     if (hasServerThread) return () => latestSelectionRef.current === token;
@@ -515,7 +515,7 @@ export function BranchToolbarBranchSelector({
     const target = draftId ?? threadRef;
     const targetId = draftId ?? store.getDraftIdByRef(threadRef);
     if (!targetId) return () => latestSelectionRef.current === token;
-    announceDeparture(targetId);
+    if (isConfirmed) announceDeparture(targetId);
     latestDraftPicks.get(targetId)?.stop();
     // Watches the draft for the pick's own lifetime, not the selector's: closing Thread Details
     // must not drop a checkout that lands later, but any workspace change in between must.
@@ -849,7 +849,7 @@ export function BranchToolbarBranchSelector({
 
   function selectPickerItem(itemValue: string) {
     if (itemValue === checkoutPullRequestItemValue && prReference && onCheckoutPullRequestRequest) {
-      beginBranchPick();
+      beginBranchPick(false);
       handleOpenChange(false);
       onCheckoutPullRequestRequest(prReference);
     } else if (itemValue === createBranchItemValue) {

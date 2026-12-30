@@ -28,10 +28,9 @@ function isElsewhere(from: DraftThreadState, now: DraftThreadState | null): bool
 const departures = new Map<string, Set<() => void>>();
 
 /**
- * The user chose a destination: a machine, project, folder, checkout, mode or base. Every place
- * where they can do that calls this once, for the draft of the choice, before it waits for
- * something, and also when the choice is the one that the draft has already. What still waits for
- * the old destination ends: a message, or a checkout. `key` is a draft id or a thread key.
+ * A choice calls this exactly when it changes or confirms the destination of THIS draft, also the
+ * one that it has already, before it waits for something. An open menu or dialog is no choice, and
+ * neither is work on another draft. What waits for the old destination ends. `key`: draft or thread.
  */
 export function announceDeparture(key: string | null | undefined): void {
   for (const leave of departures.get(key ?? "") ?? []) leave();
