@@ -1198,10 +1198,7 @@ const environmentThemeFields = {
       dark: Schema.optional(EnvironmentThemeColors),
     }),
   ),
-  /**
-   * Optional shape and texture fields. Each one is absent by default, and an
-   * absent field keeps the stock look.
-   */
+  /** Optional shape and texture fields. An absent field keeps the stock look. */
   radius: Schema.optional(EnvironmentThemeLength),
   borderWidth: Schema.optional(EnvironmentThemeLength),
   /** A CSS box-shadow for raised surfaces, e.g. `4px 4px 0 0 #000`. */
@@ -1290,9 +1287,8 @@ export const ServerConfig = Schema.Struct({
   /** Hints only; verify each address answers as this environment. */
   directEndpoints: Schema.optionalKey(ForwardCompatibleArray(ServerDirectEndpoint)),
   /**
-   * Fork: https origins this server lets call it with cookies
-   * (T3CODE_TRUSTED_BROWSER_ORIGINS). A page served by this server sends
-   * cookies to these origins when they are siblings. Absent when unset.
+   * Fork: https origins this server lets call it with cookies (T3CODE_TRUSTED_BROWSER_ORIGINS).
+   * A page of this server sends cookies to these siblings. Absent when unset.
    */
   trustedBrowserOrigins: Schema.optionalKey(Schema.Array(TrimmedNonEmptyString)),
   observability: ServerObservability,
@@ -1433,6 +1429,8 @@ export const ServerUpsertKeybindingResult = Schema.Struct({
   keybindings: ResolvedKeybindingsConfig,
   issues: ServerConfigIssues,
   overridesOnly: Schema.optionalKey(Schema.Literal(true)),
+  /** Fork: the rules of `keybindings.json` right after this save (`KeybindingsConfigState`). */
+  rules: Schema.optionalKey(Schema.Array(Schema.Unknown)),
 });
 export type ServerUpsertKeybindingResult = typeof ServerUpsertKeybindingResult.Type;
 

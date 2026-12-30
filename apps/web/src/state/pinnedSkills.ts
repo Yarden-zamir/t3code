@@ -1,10 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import { savedSettingsToShare } from "@t3tools/client-runtime/fork/sharedClientSettings";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
-import { shareSavedSettings } from "../machineMap/shareSavedSettings";
+import { shareServerSettings } from "../machineMap/shareSavedSettings";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { serverEnvironment } from "./server";
 import { useEnvironmentScope } from "./session";
@@ -30,5 +29,5 @@ export async function togglePinnedSkill(environmentId: EnvironmentId, name: stri
     { label: "pinned skills update" },
   );
   if (saved._tag === "Failure") return;
-  await shareSavedSettings(environmentId, savedSettingsToShare(saved.value, ["pinnedSkills"]));
+  shareServerSettings(environmentId, ["pinnedSkills"], saved.value);
 }

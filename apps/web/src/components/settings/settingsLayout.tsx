@@ -47,7 +47,7 @@ import {
   type SettingOverridingProject,
 } from "./SettingInheritance";
 import { objectMenuActionsProps, objectMenuProps } from "../../objectMenu";
-import { MachineMapSyncedMarker, UnsharedSettingsNote } from "../../machineMap/shareSettings";
+import { MachineMapSyncedMarker } from "../../machineMap/shareSettings";
 import { ForkRowMarker, ForkSectionMarker } from "./ForkSettingMarker";
 
 const EMPTY_SETTING_KEYS: readonly (keyof ServerSettings)[] = [];
@@ -552,6 +552,7 @@ export function SettingsRow({
                 {renderedReset}
               </span>
             ) : null}
+            {/* Fork: MM-412. */}
             {serverScoped ? <MachineMapSyncedMarker keys={settingKeys} /> : null}
             <ForkRowMarker id={rowProps.id} />
             {renderedInheritance ? (
@@ -822,7 +823,6 @@ export function SettingsPageContainer({
         <WorkspacePageContainer width={width} className={cn("gap-8", className)}>
           {banner}
           <SettingsScopeSentence />
-          <UnsharedSettingsNote />
           {children}
         </WorkspacePageContainer>
       </div>

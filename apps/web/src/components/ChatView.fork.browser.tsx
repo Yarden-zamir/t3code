@@ -70,7 +70,6 @@ import {
   removePreparingComposerImages,
 } from "./chat/preparingComposerImages";
 import { act, render } from "../../test/render";
-import "./ForkDraftTerminal.fork.browser";
 import "./PinnedSkills.fork.browser";
 import "../machineMap/shareSettings.fork.browser";
 

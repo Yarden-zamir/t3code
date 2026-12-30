@@ -10,6 +10,7 @@ import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
+import type { ScopedSettingValues } from "@t3tools/contracts/machineMap";
 import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
 import { ServerSettingsError } from "@t3tools/contracts/settings";
 import * as ServerConfig from "../../config.ts";
@@ -19,12 +20,13 @@ import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import { SELF } from "../machineMap/MachineMap.testkit.ts";
+import { KitshnRequestError } from "./KitshnConnection.ts";
 import * as KitshnGrants from "./KitshnGrants.ts";
 import { fixedKitshnGrants } from "./KitshnGrants.testkit.ts";
 import * as KitshnProvider from "./KitshnProvider.ts";
 import * as KitshnSettingsSync from "./KitshnSettingsSync.ts";
 
-const { effectiveSettings, valuesToShare } = KitshnSettingsSync;
+const { effectiveSettings, shareProblem } = KitshnSettingsSync;
 
 describe("effectiveSettings", () => {
   it("applies the machine part over the shared part, and ignores what only the shared part holds", () => {
@@ -47,30 +49,23 @@ describe("effectiveSettings", () => {
   });
 });
 
-describe("valuesToShare", () => {
-  it("shares the saved values of the named keys, and never a machine-local setting", () => {
-    expect(
-      valuesToShare(
-        { theme: "dark", providerInstances: { secret: true } },
-        {
-          server: ["theme", "providerInstances", "notSaved"],
-          client: { font: "mono", browserProfiles: [] },
-        },
-      ),
-    ).toEqual({ server: { theme: "dark" }, client: { font: "mono" } });
-  });
-
-  it("takes the values of the save over later ones, unless a value does not apply", () => {
-    expect(
-      valuesToShare(
-        { branchNamePrefix: "later", terminalThreads: true },
-        {
-          server: ["branchNamePrefix", "terminalThreads"],
-          serverValues: { branchNamePrefix: "shared", terminalThreads: "broken", notNamed: 1 },
-          client: {},
-        },
-      ).server,
-    ).toEqual({ branchNamePrefix: "shared", terminalThreads: true });
+describe("shareProblem", () => {
+  it("refuses a value that is missing, is invalid or belongs to one machine", () => {
+    const problem = (
+      server: ReadonlyArray<string>,
+      serverValues?: Record<string, unknown>,
+      client: Record<string, unknown> = {},
+    ) => shareProblem({ server, client, ...(serverValues ? { serverValues } : {}) });
+    expect(problem(["branchNamePrefix"], { branchNamePrefix: "all" }, { chatWidth: "x" })).toEqual(
+      expect.any(String),
+    );
+    expect(problem(["branchNamePrefix"], { branchNamePrefix: "all" })).toBeNull();
+    // An older app sends only the names.
+    expect(problem(["branchNamePrefix"])).toContain("without the value");
+    expect(problem(["branchNamePrefix"], { branchNamePrefix: 7 })).not.toBeNull();
+    expect(problem(["worktreesDirectory"], { worktreesDirectory: "/tmp" })).not.toBeNull();
+    expect(problem([], { retiredSetting: 1 })).not.toBeNull();
+    expect(problem([], {}, { browserProfiles: [] })).not.toBeNull();
   });
 });
 
@@ -123,6 +118,8 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
           (JSON.parse(text) as ReturnType<typeof rules>).map(({ command }) => command),
         ),
       );
+  const kitshn = { shared: { server: {}, client: {} } as ScopedSettingValues, answers: true };
+  let sync: KitshnSettingsSync.KitshnSettingsSync["Service"];
   const start = (settingsParts: Stream.Stream<Parts>) =>
     Layer.build(
       KitshnSettingsSync.layer.pipe(
@@ -139,7 +136,13 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
                 connection: Stream.make({ status: "connecting" as const, detail: null }).pipe(
                   Stream.concat(Stream.never),
                 ),
-                updateSharedSettings: () => Effect.void,
+                updateSharedSettings: (update) => {
+                  if (!kitshn.answers) {
+                    return Effect.fail(new KitshnRequestError({ message: "no answer" }));
+                  }
+                  kitshn.shared = update(kitshn.shared);
+                  return Effect.void;
+                },
               }),
             ),
             Layer.succeed(KitshnGrants.KitshnGrants, fixedKitshnGrants(false)),
@@ -153,6 +156,11 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
     settings,
     commands,
     edit,
+    kitshn,
+    prefix: settings.getSettings.pipe(Effect.map((saved) => saved.branchNamePrefix)),
+    save: (branchNamePrefix: string) => settings.updateSettings({ branchNamePrefix }),
+    /** What the app does after a save for all machines. `T3` runs then, so use it in `live`. */
+    share: (input: Parameters<typeof sync.share>[0]) => Effect.suspend(() => sync.share(input)),
     recordPath: `${config.stateDir}/kitshn-applied-settings.json`,
     editBoth: Effect.andThen(
       edit(LOCAL[0]!),
@@ -174,7 +182,8 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
           ),
           Stream.flattenIterable,
         );
-        yield* (yield* start(settingsParts)).run;
+        sync = yield* start(settingsParts);
+        yield* sync.run;
       }).pipe(Effect.scoped),
     /** The client settings that a client gets first from a T3 that starts and knows `parts`. */
     clientAfterStart: (parts: Parts) =>
@@ -505,7 +514,7 @@ describe("run", () => {
       const oldNames = { ...SHARED, keybindings: rules("sidebar.nextGroup") };
       yield* machine.live([both({}, { ...oldNames, setMcpServerEager: { id: "a", eager: true } })]);
       const record = yield* fs.readFileString(machine.recordPath);
-      expect(JSON.stringify(JSON.parse(record).server)).not.toContain("setMcpServerEager");
+      expect(record).not.toContain("setMcpServerEager");
       expect(yield* machine.commands()).toEqual(["sidebar.nextTab"]);
       // As an older version recorded it.
       yield* fs.writeFileString(
@@ -598,6 +607,100 @@ describe("run", () => {
       ]);
       yield* machine.live([FIRST]);
       expect(yield* machine.holds).toEqual(LOCAL);
+    }).pipe(Effect.provide(machineLayer())),
+  );
+});
+
+const prefix = (branchNamePrefix: string) => ({ branchNamePrefix });
+const forAll = (value: string) => ({
+  server: ["branchNamePrefix"],
+  serverValues: prefix(value),
+  client: {},
+});
+
+describe("share", () => {
+  it.effect.each([
+    { who: "the server that shares", input: forAll("all") },
+    {
+      who: "another server that saved it",
+      input: { server: [], client: {}, saved: prefix("all") },
+    },
+  ])("a later local value stays when the shared one comes back: $who", ({ who, input }) =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      yield* machine.live([
+        both({}, prefix("old")),
+        machine.save("all"),
+        // The share of the first save arrives after the second save.
+        machine.save("mine"),
+        machine.share(input),
+        // A push of another setting before the shared value.
+        both({}, { ...prefix("old"), terminalThreads: true }),
+        both({}, prefix("all")),
+        both({}, prefix("all")),
+      ]);
+      expect(yield* machine.prefix).toBe("mine");
+      if (who === "the server that shares") {
+        expect(machine.kitshn.shared.server).toEqual(prefix("all"));
+      }
+      // It is on the record, so a restart keeps the local value too. Later changes apply.
+      yield* machine.live([both({}, prefix("all"))]);
+      expect(yield* machine.prefix).toBe("mine");
+      yield* machine.live([both({}, prefix("theirs")), both({}, prefix("all"))]);
+      expect(yield* machine.prefix).toBe("all");
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
+  it.effect("two quick saves for all machines end with the second one", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      yield* machine.live([
+        both({}, prefix("old")),
+        machine.save("first"),
+        machine.share(forAll("first")),
+        machine.save("second"),
+        machine.share(forAll("second")),
+        both({}, prefix("first")),
+        both({}, prefix("second")),
+      ]);
+      expect(yield* machine.prefix).toBe("second");
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
+  it.effect("a value of another machine between the save and its echo ends with the echo", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      yield* machine.live([
+        both({}, prefix("old")),
+        machine.save("all"),
+        machine.share(forAll("all")),
+        both({}, prefix("theirs")),
+        both({}, prefix("all")),
+      ]);
+      expect(yield* machine.prefix).toBe("all");
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
+  it.effect("a refused share never publishes the current value of the machine", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      const answers: Array<unknown> = [];
+      const share = (input: Parameters<typeof machine.share>[0]) =>
+        machine.share(input).pipe(Effect.map((answer) => answers.push(answer)));
+      const down = Effect.sync(() => {
+        machine.kitshn.answers = false;
+      });
+      yield* machine.live([
+        both({}, null),
+        machine.save("private"),
+        share({ server: ["branchNamePrefix"], client: {} }),
+        share({ server: ["keybindings"], client: {} }),
+        down,
+        share(forAll("all")),
+      ]);
+      expect(answers).toEqual(answers.map(() => ({ shared: false, failed: true })));
+      expect(answers).toHaveLength(3);
+      expect(machine.kitshn.shared).toEqual({ server: {}, client: {} });
     }).pipe(Effect.provide(machineLayer())),
   );
 });

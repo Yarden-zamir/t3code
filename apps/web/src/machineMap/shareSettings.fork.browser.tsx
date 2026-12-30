@@ -4,9 +4,12 @@ import type {
   MachineMapShareSettingsInput,
 } from "@t3tools/contracts/machineMapClient";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
-import { DEFAULT_SERVER_SETTINGS, type ServerSettingsPatch } from "@t3tools/contracts/settings";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  ServerSettingsError,
+  type ServerSettingsPatch,
+} from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
-import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -27,46 +30,56 @@ const JOINED: MachineMapClientState = {
   },
 };
 
-it("a save for all environments shares its own value, and shows while kitshn did not take it", async () => {
+it("a save for all environments shares its own value, and a failure offers to try again", async () => {
+  await using stack = new AsyncDisposableStack();
+  const { innerWidth, innerHeight } = window;
+  stack.defer(() => page.viewport(innerWidth, innerHeight));
   await page.viewport(1100, 800);
   using _environment = installFakeEnvironment([], { settings: { branchNamingMode: "static" } });
   const css = document.head.appendChild(document.createElement("style"));
   css.textContent = appCss;
   using _css = { [Symbol.dispose]: () => css.remove() };
-  using _save = answerRpc(
-    WS_METHODS.serverUpdateSettings,
-    ({ patch }: { readonly patch: ServerSettingsPatch }) =>
-      Effect.succeed({ ...DEFAULT_SERVER_SETTINGS, ...patch }),
+  using _state = answerRpc(WS_METHODS.machineMapSubscribe, () =>
+    Stream.concat(Stream.make(JOINED), Stream.never),
   );
-  const states = Effect.runSync(Queue.unbounded<MachineMapClientState>());
-  Effect.runSync(Queue.offer(states, JOINED));
-  using _state = answerRpc(WS_METHODS.machineMapSubscribe, () => Stream.fromQueue(states));
   const shared: Array<MachineMapShareSettingsInput> = [];
   using _share = answerRpc(
     WS_METHODS.machineMapShareSettings,
     (input: MachineMapShareSettingsInput) => {
       shared.push(input);
-      return Effect.succeed({ shared: true });
+      const failed = shared.length === 1;
+      return Effect.succeed(failed ? { shared: false, failed } : { shared: true });
     },
+  );
+  let refuses = false;
+  using _save = answerRpc(
+    WS_METHODS.serverUpdateSettings,
+    ({ patch }: { readonly patch: ServerSettingsPatch }) =>
+      refuses
+        ? Effect.fail(new ServerSettingsError({ settingsPath: "/test", operation: "write-file" }))
+        : Effect.succeed({ ...DEFAULT_SERVER_SETTINGS, ...patch }),
   );
   await using _app = await openApp("/settings/worktrees");
 
   const prefix = page.getByRole("textbox", { name: "Branch prefix" });
   await userEvent.fill(prefix, "for-all");
   await userEvent.tab();
-  await vi.waitFor(() => expect(shared).toHaveLength(1));
-  expect(shared[0]).toEqual({
+  const saved = {
     server: ["branchNamePrefix"],
     serverValues: { branchNamePrefix: "for-all" },
     client: {},
-  });
+  };
+  const notice = page.getByText("Not shared: Branch name prefix").first();
+  await expect.element(notice).toBeVisible();
+  expect(shared).toEqual([saved]);
+  await page.getByRole("button", { name: "Try again" }).first().click();
+  await vi.waitFor(() => expect(shared).toEqual([saved, saved]));
+  await expect.element(notice).not.toBeInTheDocument();
 
-  const note = page.getByText("1 setting not shared yet");
-  await expect.element(note).not.toBeInTheDocument();
-  const waiting = { ...JOINED, unshared: { server: ["branchNamePrefix"], client: [] } };
-  Effect.runSync(Queue.offer(states, waiting));
-  await expect.element(note).toBeVisible();
-  await expect.element(page.getByLabelText("Not shared yet")).toBeVisible();
-  Effect.runSync(Queue.offer(states, JOINED));
-  await expect.element(note).not.toBeInTheDocument();
+  // No server saved this one, so there is nothing to share.
+  refuses = true;
+  await userEvent.fill(prefix, "refused");
+  await userEvent.tab();
+  await expect.element(page.getByText("Setting not saved").first()).toBeVisible();
+  expect(shared).toHaveLength(2);
 });

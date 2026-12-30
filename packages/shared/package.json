@@ -81,6 +81,7 @@
     "./orchestrationTiming": "./src/orchestrationTiming.ts",
     "./remote": "./src/remote.ts",
     "./relaySigning": "./src/relaySigning.ts",
+    "./savedForAllMachines": "./src/savedForAllMachines.ts",
     "./dpop": "./src/dpop.ts",
     "./desktopBootstrapToken": "./src/desktopBootstrapToken.ts",
     "./desktopReadinessProof": "./src/desktopReadinessProof.ts",

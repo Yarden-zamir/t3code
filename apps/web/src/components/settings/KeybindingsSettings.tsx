@@ -1764,7 +1764,7 @@ export function KeybindingsSettingsPanel() {
         )
       ) {
         if (closesNewRow) closeAdd();
-        shareKeybindings();
+        shareKeybindings(connectedEnvironments, results);
         return;
       }
       if (!isAtomCommandInterrupted(failed)) {
@@ -1812,7 +1812,7 @@ export function KeybindingsSettingsPanel() {
           m,
         )
       ) {
-        shareKeybindings();
+        shareKeybindings(connectedEnvironments, results);
       } else if (result?._tag === "Failure" && !isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
         toastManager.add({

@@ -40,7 +40,13 @@ const encodeKeybindingsFile = Schema.encodeEffect(fromJsonStringPretty(SyncedKey
 
 const syncOn = (values: Readonly<Record<string, unknown>>) => values[SYNC_SETTING_KEY] === true;
 
-/** Entries that are not rules stay out, like the keybindings loader skips them. */
+/** The rules of a keybindings file. Other entries stay out, like the keybindings loader skips them. */
+export const syncedRules = (entries: ReadonlyArray<unknown>) =>
+  entries.flatMap((entry) => {
+    const rule = decodeRule(entry);
+    return rule._tag === "Success" ? [rule.value] : [];
+  });
+
 const readKeybindingsFile = Effect.fn("MachineMap.readKeybindingsFile")(function* (
   fs: FileSystem.FileSystem,
   keybindingsPath: string,
@@ -48,11 +54,7 @@ const readKeybindingsFile = Effect.fn("MachineMap.readKeybindingsFile")(function
   if (!(yield* fs.exists(keybindingsPath))) return { _tag: "Missing" } as const;
   const entries = decodeFileEntries(yield* fs.readFileString(keybindingsPath));
   if (entries._tag === "Failure") return { _tag: "NotAnArray" } as const;
-  const rules = entries.value.flatMap((entry) => {
-    const rule = decodeRule(entry);
-    return rule._tag === "Success" ? [rule.value] : [];
-  });
-  return { _tag: "Rules", rules } as const;
+  return { _tag: "Rules", rules: syncedRules(entries.value) } as const;
 });
 
 /**

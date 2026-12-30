@@ -54,6 +54,22 @@ describe("thread links", () => {
     ]);
   });
 
+  /* oxlint-disable t3code/no-wall-clock-in-tests -- it compares two sizes of the same match in one run, so a slow machine slows both */
+  it.each(["_", "_:"])("reads a long broken fragment of %s in linear time", (part) => {
+    const fastest = (length: number) => {
+      const text = `t3-thread://v1/t1#m${part.repeat(length / part.length)}=bad`;
+      const times = Array.from({ length: 5 }, () => {
+        const start = performance.now();
+        expect([...bareThreadLinkMatches(text)]).toEqual([]);
+        return performance.now() - start;
+      });
+      return Math.min(...times);
+    };
+    // 16 times the text: a linear match takes about 16 times as long, a quadratic one 256 times.
+    expect(fastest(64_000) / fastest(4_000)).toBeLessThan(80);
+  });
+  /* oxlint-enable t3code/no-wall-clock-in-tests */
+
   it("leaves a bare link whose fragment is app state or no message as text", () => {
     for (const fragment of ["#assistant-citation=a", "#codex-auth=x", "#", "#m1#m2", "#m1?x=1"]) {
       expect(hrefs(`t3-thread://v2/env-1/t1${fragment}`), fragment).toEqual([]);

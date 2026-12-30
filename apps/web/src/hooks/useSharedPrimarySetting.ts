@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import { savedSettingsToShare } from "@t3tools/client-runtime/fork/sharedClientSettings";
 import {
   createEnvironmentRpcCommand,
   isAtomCommandInterrupted,
@@ -16,7 +15,7 @@ import { create } from "zustand";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { toastManager } from "../components/ui/toast";
-import { shareSavedSettings } from "../machineMap/shareSavedSettings";
+import { shareServerSettings } from "../machineMap/shareSavedSettings";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { usePrimaryEnvironmentId } from "../state/environments";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
@@ -60,7 +59,7 @@ async function save(environmentId: EnvironmentId, key: SharedKey, value: Value) 
   const { updateSettings } = serverEnvironment;
   const result = await runAtomCommand(appAtomRegistry, updateSettings, patch, options);
   if (result._tag === "Success") {
-    void shareSavedSettings(environmentId, savedSettingsToShare(result.value, [key]));
+    shareServerSettings(environmentId, [key], result.value);
     return { value: result.value[key], isConfirmed: true };
   }
   if (!options.signal.aborted && !isAtomCommandOutcomeUnknown(result)) {

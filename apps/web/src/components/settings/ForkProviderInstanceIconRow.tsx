@@ -12,7 +12,7 @@ import { T, useGT } from "gt-react";
 import { lazy, Suspense, useState } from "react";
 
 import { useUpdateEnvironmentSettings } from "../../hooks/useSettings";
-import { shareServerSettings } from "../../machineMap/shareSettings";
+import { shareServerSettings } from "../../machineMap/shareSavedSettings";
 import { useMachineMapState } from "../../state/machineMap";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { serverEnvironment } from "../../state/server";
@@ -65,14 +65,11 @@ export function ForkProviderInstanceIconRow(props: {
     const latest = appAtomRegistry.get(configAtom)?.settings;
     if (latest === undefined) return;
     const providerTypeIcons = withProviderTypeIcon(latest.providerTypeIcons, typeKey, next);
+    const saved = { ...latest, providerTypeIcons };
     updateSettings(
       { providerTypeIcons },
       {
-        onSaved: () =>
-          shareServerSettings(props.environmentId, ["providerTypeIcons"], {
-            ...latest,
-            providerTypeIcons,
-          }),
+        onSaved: () => shareServerSettings(props.environmentId, ["providerTypeIcons"], saved),
       },
     );
   };

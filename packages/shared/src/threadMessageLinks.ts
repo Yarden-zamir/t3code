@@ -4,9 +4,11 @@ import * as Schema from "effect/Schema";
 
 /**
  * Fork: the optional message fragment of a bare thread link, as regular expression source. Without
- * `=`, so app state stays text. Sentence punctuation at the end is no part of the id.
+ * `=`, so app state stays text. Sentence punctuation at the end is no part of the id. The last
+ * lookahead refuses a part of an id at once. Without it, each shorter part scans the rest again.
  */
-export const BARE_MESSAGE_FRAGMENT = "(?:#[A-Za-z0-9_%-]+(?:[.:]+[A-Za-z0-9_%-]+)*)?";
+export const BARE_MESSAGE_FRAGMENT =
+  "(?:#[A-Za-z0-9_%-]+(?:[.:]+[A-Za-z0-9_%-]+)*(?![.:]*[A-Za-z0-9_%-]))?";
 
 const decodeMessageId = Schema.decodeUnknownOption(MessageId);
 

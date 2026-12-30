@@ -3,7 +3,11 @@
  * machine map syncs them, like on web (useSidebarTabs.ts). The app shows them while a connected
  * server has `mobileSidebarTabs` on.
  */
-import { savedSettingsToShare } from "@t3tools/client-runtime/fork/sharedClientSettings";
+import {
+  createSettingsSharer,
+  savedSettingValues,
+  settingsShare,
+} from "@t3tools/client-runtime/fork/shareSettings";
 import {
   createSidebarTab,
   pruneSidebarTabAssignments,
@@ -20,8 +24,6 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { SidebarTabs } from "@t3tools/contracts/sidebarTabs";
 import type { NavigationProp } from "@react-navigation/native";
 import * as Equal from "effect/Equal";
-import * as Option from "effect/Option";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 
 import { getMessages, msg } from "gt-react-native";
@@ -31,7 +33,6 @@ import { connectionAtomRuntime } from "../connection/runtime";
 import { uuidv4 } from "../lib/uuid";
 import { appAtomRegistry } from "./atom-registry";
 import { environmentServerConfigsAtom, serverEnvironment } from "./server";
-import { machineMapState } from "./forkMachineMap";
 import { readEnvironmentScope } from "./session";
 
 let previousTabs: SidebarTabs | null = null;
@@ -53,17 +54,6 @@ export const sidebarTabsAtom = Atom.make((get): SidebarTabs | null => {
   return next;
 }).pipe(Atom.withLabel("mobile:fork-sidebar-tabs"));
 
-/** A server saved the tabs for all machines, but kitshn did not take them yet. */
-export const sidebarTabsUnsharedAtom = Atom.make((get): boolean =>
-  [...get(environmentServerConfigsAtom)].some(([environmentId, config]) => {
-    if (!config.settings.mobileSidebarTabs) return false;
-    const state = Option.getOrNull(
-      AsyncResult.value(get(machineMapState({ environmentId, input: {} }))),
-    );
-    return state?.unshared?.server.includes("sidebarTabs") === true;
-  }),
-).pipe(Atom.withLabel("mobile:fork-sidebar-tabs-unshared"));
-
 /** The tab that the tab editor shows, or `default` for the first tab. */
 export const editedSidebarTabIdAtom = Atom.make<string | null>(null).pipe(
   Atom.keepAlive,
@@ -74,6 +64,41 @@ const shareMachineMapSettings = createEnvironmentRpcCommand(connectionAtomRuntim
   label: "environment-data:machine-map:share-settings",
   tag: WS_METHODS.machineMapShareSettings,
   concurrency: { mode: "serial", key: ({ environmentId }) => environmentId },
+});
+
+const ANSWER_WITHIN_MS = 15_000;
+const SHARE_PAUSE_MS = 1_000;
+
+const shareSavedSettings = createSettingsSharer({
+  send: async (environmentId, input) => {
+    const timeout = new AbortController();
+    const timer = setTimeout(() => timeout.abort(), ANSWER_WITHIN_MS);
+    const result = await runAtomCommand(
+      appAtomRegistry,
+      shareMachineMapSettings,
+      { environmentId, input },
+      { reportFailure: false, signal: timeout.signal },
+    );
+    clearTimeout(timer);
+    return result._tag === "Success" ? result.value : null;
+  },
+  showFailure: (names, tryAgain) => {
+    let isClosed = false;
+    void getMessages().then((m) => {
+      if (isClosed) return;
+      void Dialog.confirm({
+        title: m(msg`Not shared: ${{ settings: names }}`),
+        message: m(msg("It is saved, but your other machines do not have it yet.")),
+        confirmText: m(msg("Try again")),
+        // A dialog stays open, so an old one must not send an old value.
+        onConfirm: () => (isClosed ? undefined : tryAgain()),
+      });
+    });
+    return () => {
+      isClosed = true;
+    };
+  },
+  pause: () => new Promise((resolve) => setTimeout(resolve, SHARE_PAUSE_MS)),
 });
 
 // Each write replaces the tabs whole. Two quick edits chain through this value, so the second
@@ -115,23 +140,15 @@ export function editSidebarTabs(change: (current: SidebarTabs) => SidebarTabs): 
     ),
   ).then((writes) => {
     if (pendingTabs === next) pendingTabs = null;
-    const shared = writes.find((write) => write.result._tag === "Success");
-    if (shared !== undefined && shared.result._tag === "Success") {
-      const input = savedSettingsToShare(shared.result.value, ["sidebarTabs"]);
-      void runAtomCommand(
-        appAtomRegistry,
-        shareMachineMapSettings,
-        { environmentId: shared.environmentId, input },
-        { reportFailure: false },
-      ).then(async (result) => {
-        if (result._tag === "Success") return;
-        const m = await getMessages();
-        Dialog.alert(
-          m(msg("Not shared with your other machines")),
-          m(msg("The setting is saved, but the server did not answer. Save it again to share it.")),
-        );
-      });
-    }
+    const saved = new Map(
+      writes.flatMap(({ environmentId, result }) =>
+        result._tag === "Success"
+          ? [[environmentId, savedSettingValues(result.value, ["sidebarTabs"])] as const]
+          : [],
+      ),
+    );
+    const share = settingsShare({ saved, preferred: null });
+    if (share !== null) shareSavedSettings(share);
     const failed = writes.find(
       (write) => write.result._tag === "Failure" && !isAtomCommandInterrupted(write.result),
     );

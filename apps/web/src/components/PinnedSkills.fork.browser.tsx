@@ -74,7 +74,15 @@ function recordSettings() {
       return Effect.succeed({ ...DEFAULT_SERVER_SETTINGS, ...input.patch });
     },
   );
-  return { patches, [Symbol.dispose]: () => answer[Symbol.dispose]() };
+  // Without an answer, the shares of the next test wait behind this one.
+  const share = answerRpc(WS_METHODS.machineMapShareSettings, () =>
+    Effect.succeed({ shared: false }),
+  );
+  const dispose = () => {
+    answer[Symbol.dispose]();
+    share[Symbol.dispose]();
+  };
+  return { patches, [Symbol.dispose]: dispose };
 }
 
 const messages = () =>

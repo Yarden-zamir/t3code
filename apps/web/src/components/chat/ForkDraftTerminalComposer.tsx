@@ -19,7 +19,7 @@ import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThre
 import { resolveProjectScripts, setupProjectScript } from "@t3tools/shared/projectScripts";
 import { terminalThreadLaunch } from "@t3tools/shared/terminalThreadLaunch";
 import { useNavigate } from "@tanstack/react-router";
-import { T } from "gt-react";
+import { getMessages, msg, T } from "gt-react";
 import {
   BotIcon,
   FolderGit2Icon,
@@ -46,7 +46,7 @@ import {
   setDraftTerminalShell,
   useDraftOpensAsThread,
 } from "../../forkDraftTerminalStore";
-import { resolveDraftTerminalWorkspace } from "../../forkDraftTerminalWorkspace";
+import { resolveDraftTerminalWorkspace, worktreeChoices } from "../../forkDraftTerminalWorkspace";
 import { terminalThreadOpenInput } from "../../forkTerminalThreadOpen";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useProject } from "../../state/entities";
@@ -60,6 +60,7 @@ import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { vcsEnvironment } from "../../state/vcs";
 import { waitForAtomValue } from "../../state/waitForAtomValue";
 import {
+  readWorktreeBaseBranch,
   useRememberedWorktreeRepositories,
   useWorktreeBaseBranch,
 } from "../../worktreeRepositoryChoiceStore";
@@ -253,7 +254,7 @@ type WorktreeCreation =
   | {
       readonly phase: "failed";
       readonly workspaceRoot: string;
-      readonly baseBranch: string;
+      readonly baseBranch: string | null;
       readonly message: string;
     };
 
@@ -286,7 +287,7 @@ function NewWorktreePanel(props: {
   const failure =
     creation.phase === "failed" &&
     creation.workspaceRoot === props.workspaceRoot &&
-    creation.baseBranch === baseBranch
+    (creation.baseBranch === null || creation.baseBranch === baseBranch)
       ? creation.message
       : null;
   const setup = useEnvironmentQuery(
@@ -301,8 +302,15 @@ function NewWorktreePanel(props: {
       ? setup
       : null;
 
+  // What the toolbar chose for the worktree. It stays editable while the worktree is made.
+  const choices = () =>
+    worktreeChoices(
+      useComposerDraftStore.getState().getDraftSession(draftId),
+      readWorktreeBaseBranch({ environmentId, id: draft.projectId }),
+    );
   const create = async (base: string) => {
     setCreation({ phase: "creating" });
+    const requested = choices();
     const result = await prepareWorktree({
       environmentId,
       input: {
@@ -339,6 +347,17 @@ function NewWorktreePanel(props: {
       current.envMode !== "worktree" ||
       current.worktreePath !== null
     ) {
+      return;
+    }
+    if (choices() !== requested) {
+      const m = await getMessages();
+      setCreation({
+        phase: "failed",
+        workspaceRoot: props.workspaceRoot,
+        // The user can have changed the base branch, and the message must still show.
+        baseBranch: null,
+        message: m(msg("The choices for the worktree changed while it was made. Create it again.")),
+      });
       return;
     }
     store.setDraftThreadContext(draftId, {

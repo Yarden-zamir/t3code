@@ -44,3 +44,16 @@ export function resolveDraftTerminalWorkspace(
     startFromOrigin: draft.startFromOrigin,
   });
 }
+
+/** The choices that a new worktree of `draft` depends on, to compare before and after. */
+export function worktreeChoices(
+  draft: Pick<DraftThreadState, "branch" | "startFromOrigin" | "worktreeRepositories"> | null,
+  plainProjectBaseBranch: string,
+): string {
+  return JSON.stringify([
+    draft?.branch,
+    draft?.startFromOrigin,
+    draft?.worktreeRepositories,
+    plainProjectBaseBranch,
+  ]);
+}

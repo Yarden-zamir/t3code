@@ -1,9 +1,13 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ForkPrepareDraftWorktreeInput } from "@t3tools/contracts/forkTerminalThreads";
+import type {
+  ForkPrepareDraftWorktreeInput,
+  ForkPrepareDraftWorktreeResult,
+} from "@t3tools/contracts/forkTerminalThreads";
 import type { VcsStatusStreamEvent } from "@t3tools/contracts/git";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type { WorkspaceListFoldersResult } from "@t3tools/contracts/workspaceFolders";
+import type * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
@@ -16,9 +20,21 @@ import {
   answerRpc,
   CODEX_PROVIDER,
   ENVIRONMENT_ID,
+  type FakeDriver,
   installFakeEnvironment,
 } from "../../test/fakeEnvironment";
 import { openApp } from "../../test/openApp";
+import { act } from "../../test/render";
+
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- the stand-in for a server of ChatView.browser.test.tsx; in that file this test leaves state behind that later tests trip over
+vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (importOriginal) => {
+  const [actual, { fakeDriver }, Layer] = await Promise.all([
+    importOriginal<{ readonly ConnectionDriver: Context.Key<unknown, FakeDriver> }>(),
+    import("../../test/fakeEnvironment"),
+    import("effect/Layer"),
+  ]);
+  return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
+});
 
 const NO_GIT: VcsStatusStreamEvent = {
   _tag: "snapshot",
@@ -50,8 +66,8 @@ it("a terminal draft with New worktree opens no shell in a plain folder of repos
     providers: [CODEX_PROVIDER, TERMINAL_PROVIDER],
     settings: { terminalThreads: true },
   });
-  using _status = answerRpc(WS_METHODS.subscribeVcsStatus, () =>
-    Stream.concat(Stream.make(NO_GIT), Stream.never),
+  using _status = answerRpc(WS_METHODS.subscribeVcsStatus, ({ cwd }: { readonly cwd: string }) =>
+    cwd === "/workspace/shop" ? Stream.concat(Stream.make(NO_GIT), Stream.never) : Stream.never,
   );
   const folders = Deferred.makeUnsafe<WorkspaceListFoldersResult>();
   using _folders = answerRpc(WS_METHODS.workspaceListFolders, () => Deferred.await(folders));
@@ -60,12 +76,13 @@ it("a terminal draft with New worktree opens no shell in a plain folder of repos
     shells.push(input);
     return Stream.never;
   });
+  const worktree = Deferred.makeUnsafe<ForkPrepareDraftWorktreeResult>();
   const prepared: Array<ForkPrepareDraftWorktreeInput> = [];
   using _prepare = answerRpc(
     WS_METHODS.vcsPrepareDraftWorktree,
     (input: ForkPrepareDraftWorktreeInput) => {
       prepared.push(input);
-      return Effect.never;
+      return Deferred.await(worktree);
     },
   );
   const draftId = DraftId.make("draft-terminal-shop");
@@ -84,8 +101,9 @@ it("a terminal draft with New worktree opens no shell in a plain folder of repos
 
   // The folders of the project are not known yet.
   await expect.element(page.getByText("This terminal runs in a new worktree.")).toBeVisible();
-  await Effect.runPromise(
-    Deferred.succeed(folders, {
+  Deferred.doneUnsafe(
+    folders,
+    Effect.succeed({
       folders: ["api", "web"].map((name) => ({
         name,
         path: `/workspace/shop/${name}`,
@@ -104,5 +122,18 @@ it("a terminal draft with New worktree opens no shell in a plain folder of repos
     baseRef: "HEAD",
     repositories: [{ path: "/workspace/shop/api" }],
   });
+
+  // Another choice while the worktree is made: the late worktree is not the wanted one.
+  act(() =>
+    useComposerDraftStore
+      .getState()
+      .setDraftThreadContext(draftId, { worktreeRepositories: ["/workspace/shop/web"] }),
+  );
+  Deferred.doneUnsafe(
+    worktree,
+    Effect.succeed({ worktreePath: "/worktrees/shop", branch: "t3/late" }),
+  );
+  await expect.element(page.getByText(/The choices for the worktree changed/)).toBeVisible();
+  expect(useComposerDraftStore.getState().getDraftSession(draftId)?.worktreePath).toBeNull();
   expect(shells).toEqual([]);
 });
