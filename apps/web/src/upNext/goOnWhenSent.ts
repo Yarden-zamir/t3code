@@ -5,25 +5,19 @@
  */
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import type { RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Cause from "effect/Cause";
-import * as Effect from "effect/Effect";
 import { getMessages, msg } from "gt-react";
 
 import { toastManager } from "../components/ui/toast";
 import type { ComposerSubmissionIntent } from "../composer-logic";
 import { composerDraftHasUserContent, useComposerDraftStore } from "../composerDraftStore";
+import type { OnSent } from "./tellIfLeft";
 import { goOn, goOnAfterSend, readUpNext } from "./upNextStore";
 
 const goesOn = (intent: ComposerSubmissionIntent | undefined) =>
   intent === "next" || intent === "nextUnread";
-
-/** Runs as the message leaves. `left` says that the user went on, so a failure needs a notice. */
-interface OnSent {
-  (): void;
-  left: boolean;
-}
 
 /**
  * `goOn` is the way on from an existing thread. A new thread has none, because its draft becomes a
@@ -39,17 +33,22 @@ export function leave(
   const draftId = typeof upNext?.route === "string" ? upNext.routeKey : null;
   const isFirstMessage = goOn === null && intent === "next" && draftId !== null;
   const way = isFirstMessage ? goOnAfterSend(draftId) : goOn;
-  const onSent: OnSent = Object.assign(
-    () => {
-      sent();
-      if (upNext === null || way === null || !isInView()) return;
-      way();
-      // A first message that fails has a notice of its own, which opens the draft.
-      onSent.left = !isFirstMessage;
+  let left = false;
+  const onSent = () => {
+    sent();
+    if (upNext === null || way === null || !isInView()) return;
+    way();
+    // A first message that fails has a notice of its own, which opens the draft.
+    left = !isFirstMessage;
+  };
+  return Object.assign(onSent, {
+    failed: (threadRef: ScopedThreadRef, cause: Cause.Cause<unknown>) => {
+      if (!left || Cause.hasInterruptsOnly(cause)) return;
+      // The composer tells about it itself when it cannot put the text back over a newer draft.
+      const draft = useComposerDraftStore.getState().getComposerDraft(threadRef);
+      if (!composerDraftHasUserContent(draft)) tellNotSent(threadRef, Cause.squash(cause));
     },
-    { left: false },
-  );
-  return onSent;
+  });
 }
 
 function tellNotSent(threadRef: ScopedThreadRef, error: unknown): void {
@@ -71,28 +70,6 @@ function tellNotSent(threadRef: ScopedThreadRef, error: unknown): void {
     });
   });
 }
-
-/** Tells the user about a message that failed after they left its thread. */
-export const tellIfLeft = <A, E, R>(
-  target: {
-    readonly environmentId: ScopedThreadRef["environmentId"];
-    readonly input: { readonly threadId: ThreadId; readonly onSent?: () => void };
-  },
-  send: Effect.Effect<A, E, R>,
-): Effect.Effect<A, E, R> =>
-  send.pipe(
-    Effect.tapCause((cause) =>
-      Effect.sync(() => {
-        const { environmentId, input } = target;
-        const threadRef = { environmentId, threadId: input.threadId };
-        const left = (input.onSent as Partial<OnSent> | undefined)?.left === true;
-        if (!left || Cause.hasInterruptsOnly(cause)) return;
-        // The composer tells about it itself when it cannot put the text back over a newer draft.
-        const draft = useComposerDraftStore.getState().getComposerDraft(threadRef);
-        if (!composerDraftHasUserContent(draft)) tellNotSent(threadRef, Cause.squash(cause));
-      }),
-    ),
-  );
 
 interface Answer {
   goOn: (() => void) | null;

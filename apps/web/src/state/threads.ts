@@ -38,7 +38,7 @@ import { serverEnvironment } from "./server";
 import { environmentShell } from "./shell";
 import { terminalEnvironment } from "./terminal";
 import { environmentPresentations } from "./presentation";
-import { tellIfLeft } from "../upNext/goOnWhenSent";
+import { tellIfLeft } from "../upNext/tellIfLeft";
 
 export const threadFamilies = createThreadFamilyAtoms(
   connectionAtomRuntime,

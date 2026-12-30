@@ -7,7 +7,8 @@ import * as Schema from "effect/Schema";
 
 import { ToastProvider } from "../components/ui/toast";
 import { render } from "../../test/render";
-import { answerOnward, goOnWithAnswer, isAnswerUnderway, leave, tellIfLeft } from "./goOnWhenSent";
+import { answerOnward, goOnWithAnswer, isAnswerUnderway, leave } from "./goOnWhenSent";
+import { tellIfLeft } from "./tellIfLeft";
 import {
   goOnAfterSend,
   publishUpNext,
