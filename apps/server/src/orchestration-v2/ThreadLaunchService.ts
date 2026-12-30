@@ -35,6 +35,10 @@ import {
   TASK_FOLDER_DEFAULT_REPOSITORIES_MAX,
   TaskFolderError,
 } from "@t3tools/contracts/workspaceFolders";
+import {
+  DRAFT_SETUP_STAGES,
+  makeDraftWorktreeReservations,
+} from "../fork/draftWorktreeReservations.ts";
 import { WORKTREE_SETUP_STAGE_ORDER } from "@t3tools/contracts/worktreeSetup";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -822,9 +826,7 @@ const make = Effect.gen(function* () {
         threadId,
         branch: input.workspaceStrategy.branch ?? null,
         baseRef: input.workspaceStrategy.baseRef,
-        stages: draft
-          ? WORKTREE_SETUP_STAGE_ORDER.filter((stage) => stage !== "agent")
-          : WORKTREE_SETUP_STAGE_ORDER,
+        stages: draft ? DRAFT_SETUP_STAGES : WORKTREE_SETUP_STAGE_ORDER,
         ...(input.projectCheckStartedAt && { projectCheckStartedAt: input.projectCheckStartedAt }),
         fiber: yield* Effect.fiber,
       });
@@ -2215,36 +2217,39 @@ const make = Effect.gen(function* () {
     );
   });
 
-  const prepareDraftWorktree: ThreadLaunchService["Service"]["prepareDraftWorktree"] = Effect.fn(
-    "ThreadLaunchService.prepareDraftWorktree",
-  )(function* (draft) {
-    const { projectId: _project, threadId: _thread, ...choice } = draft;
-    const workspaceStrategy = { type: "worktree", ...choice } as const;
-    const input: PreparationInput = {
-      commandId: CommandId.make(`fork-draft-worktree:${draft.threadId}:${yield* randomUuidV4}`),
-      projectId: draft.projectId,
-      workspaceStrategy,
-    };
+  const draftPreparation = (draft: ForkPrepareDraftWorktreeInput): PreparationInput => {
+    const { projectId, threadId, ...choice } = draft;
+    const commandId = CommandId.make(`fork-draft-worktree:${threadId}`);
+    return { commandId, projectId, workspaceStrategy: { type: "worktree", ...choice } };
+  };
+  const reserveDraft = makeDraftWorktreeReservations({
+    tracker: setupTracker,
+    scope: preparationScope,
+    failureDetail,
+  });
+  const prepareDraft = Effect.fn("ThreadLaunchService.prepareDraft")(function* (
+    draft: ForkPrepareDraftWorktreeInput,
+  ) {
+    const input = draftPreparation(draft);
+    const { workspaceStrategy } = input;
+    const refuse = mapError(input, "provision-worktree", draft.threadId);
     yield* checkWorktreeBase({ projectId: draft.projectId, workspaceStrategy });
     // A thread has its workspace already. Its setup script would run a second time.
     const existing = yield* threads
       .getThreadShell(draft.threadId)
       .pipe(Effect.mapError(mapError(input, "resolve-project", draft.threadId)));
-    if (existing !== null)
-      return yield* mapError(
-        input,
-        "resolve-project",
-        draft.threadId,
-      )("The draft is a thread already.");
+    if (existing !== null) return yield* refuse("The draft is a thread already.");
     const prepared = yield* prepareInBackground(input, draft.threadId, null, Effect.void, true);
     if (prepared === undefined)
-      return yield* mapError(
-        input,
-        "provision-worktree",
-        draft.threadId,
-      )("The worktree preparation ended without a worktree.");
+      return yield* refuse("The worktree preparation ended without a worktree.");
     return prepared;
   });
+  const prepareDraftWorktree: ThreadLaunchService["Service"]["prepareDraftWorktree"] = (draft) =>
+    reserveDraft(
+      draft,
+      prepareDraft(draft),
+      mapError(draftPreparation(draft), "provision-worktree", draft.threadId),
+    );
 
   const resolveClientWorkspaceStrategy: ThreadLaunchService["Service"]["resolveClientWorkspaceStrategy"] =
     Effect.fn("ThreadLaunchService.resolveClientWorkspaceStrategy")(function* (input) {

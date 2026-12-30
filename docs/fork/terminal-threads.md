@@ -41,6 +41,8 @@ program and subcommand of the command (`git push`, `npm run dev`), or after the 
   each chosen repository a worktree, as for a new chat. On mobile, choose New worktree in the
   new thread before you tap Terminal. If you change the choices while the worktree is made, the
   terminal does not take it, and you create it again. The first worktree stays on the disk.
+- A draft prepares one worktree at a time, also when several clients show it. Another client with
+  the same choices gets the same worktree. With other choices, cancel the running one first.
 - While the worktree is set up, Cancel stops it, and Work locally runs the shell in the
   project folder instead.
 

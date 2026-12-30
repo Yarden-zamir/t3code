@@ -82,7 +82,7 @@ it("a terminal draft with New worktree opens no shell in a plain folder of repos
     WS_METHODS.vcsPrepareDraftWorktree,
     (input: ForkPrepareDraftWorktreeInput) => {
       prepared.push(input);
-      return Deferred.await(worktree);
+      return prepared.length === 1 ? Deferred.await(worktree) : Effect.never;
     },
   );
   const draftId = DraftId.make("draft-terminal-shop");
@@ -134,6 +134,30 @@ it("a terminal draft with New worktree opens no shell in a plain folder of repos
     Effect.succeed({ worktreePath: "/worktrees/shop", branch: "t3/late" }),
   );
   await expect.element(page.getByText(/The choices for the worktree changed/)).toBeVisible();
+
+  // The composer reads the address of the page to tell a remount from a leave.
+  const { pathname } = window.location;
+  window.history.replaceState(null, "", `/draft/${draftId}`);
+  using _address = {
+    [Symbol.dispose]: () => window.history.replaceState(null, "", pathname),
+  };
+  // A second request with other choices is its own, also while the first one still runs.
+  for (const [repository, count] of [
+    ["api", 2],
+    ["web", 3],
+  ] as const) {
+    act(() => {
+      useComposerDraftStore.getState().setDraftThreadContext(draftId, {
+        worktreeRepositories: [`/workspace/shop/${repository}`],
+      });
+      setDraftTerminalMode(draftId, ENVIRONMENT_ID, false);
+    });
+    await expect.element(page.getByTestId("composer-editor")).toBeVisible();
+    act(() => setDraftTerminalMode(draftId, ENVIRONMENT_ID, true));
+    await page.getByRole("button", { name: "Create worktree" }).click();
+    await vi.waitFor(() => expect(prepared).toHaveLength(count));
+  }
+  expect(prepared[2]?.repositories).toEqual([{ path: "/workspace/shop/web" }]);
   expect(useComposerDraftStore.getState().getDraftSession(draftId)?.worktreePath).toBeNull();
   expect(shells).toEqual([]);
 });

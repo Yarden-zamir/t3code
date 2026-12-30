@@ -291,16 +291,12 @@ function NewWorktreePanel(props: {
       ? creation.message
       : null;
   const setup = useEnvironmentQuery(
-    creation.phase === "idle"
-      ? null
-      : vcsEnvironment.worktreeSetup({ environmentId, input: { threadId: draft.threadId } }),
+    vcsEnvironment.worktreeSetup({ environmentId, input: { threadId: draft.threadId } }),
   ).data;
-  // The tracker keeps a finished setup for a while, so an earlier attempt can still be there.
-  // A failed one shows only with the error of this attempt.
+  // A running one can also come from an earlier visit or another client, and Cancel ends it. The
+  // tracker keeps a finished one for a while, so a failed one shows only with this error.
   const setupCard =
-    setup && (creation.phase === "creating" ? setup.phase === "running" : setup.error === failure)
-      ? setup
-      : null;
+    setup?.phase === "running" || (failure !== null && setup?.error === failure) ? setup : null;
 
   // What the toolbar chose for the worktree. It stays editable while the worktree is made.
   const choices = () =>
@@ -414,7 +410,7 @@ function NewWorktreePanel(props: {
           />
         </div>
       ) : null}
-      {creation.phase === "creating" && setupCard !== null ? null : (
+      {setupCard?.phase === "running" ? null : (
         <Button
           size="sm"
           disabled={disabledReason !== null || creation.phase === "creating"}
@@ -429,7 +425,7 @@ function NewWorktreePanel(props: {
       {disabledReason !== null ? (
         <p className="text-muted-foreground text-xs">{disabledReason}</p>
       ) : null}
-      {failure !== null && setupCard === null ? (
+      {failure !== null && setupCard?.error !== failure ? (
         <p className="text-destructive text-xs">{failure}</p>
       ) : null}
     </div>
