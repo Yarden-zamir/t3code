@@ -4,6 +4,7 @@ import { userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
 import type { ChatComposerHandle } from "./ChatComposer";
+import { hasCitableSelection } from "./forkChatCommand";
 import { useChatShortcuts } from "./useChatShortcuts";
 
 const shortcutContext = {
@@ -133,4 +134,17 @@ it("a letter that cites goes to the composer only without a selection to cite", 
   press("Main reply");
   press("Side chat reply");
   expect(insertTextAtEnd).not.toHaveBeenCalled();
+});
+
+it("a popped-out thread has its own selection to cite", () => {
+  const frame = document.body.appendChild(document.createElement("iframe"));
+  using _frame = { [Symbol.dispose]: () => frame.remove() };
+  const popout = frame.contentDocument!;
+  popout.body.innerHTML =
+    '<div data-assistant-citation-viewport="true"><p data-assistant-citation-source="out">Reply</p></div>';
+  getSelection()!.removeAllRanges();
+  expect(hasCitableSelection(popout)).toBe(false);
+  popout.getSelection()!.selectAllChildren(popout.querySelector("p")!);
+  expect(hasCitableSelection(popout)).toBe(true);
+  expect(hasCitableSelection(document)).toBe(false);
 });
