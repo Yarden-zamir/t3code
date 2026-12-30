@@ -3685,6 +3685,7 @@
   "d3136d981487784d": "Puede que tu DNS o tu firewall estén bloqueando T3 Connect. Prueba con otra red, como otra Wi-Fi o datos móviles.",
   "6fe2a1d2cdd2b639": "Puede que esté sobrecargado, en reposo o fuera de la red.",
   "94bf1f38fc8b649e": [["host"], " no confirmó el mensaje en 60 segundos."],
+  "db7ddfd1bb3a4e54": "La máquina no respondió. Es posible que el cambio se haya realizado igualmente.",
   "43f8b64a91308514": "URL de Git",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Introduce el nombre completo propietario/repositorio.",

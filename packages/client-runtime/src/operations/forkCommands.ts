@@ -63,23 +63,24 @@ export const isGuarded = (command: OrchestrationV2Command) =>
   "onlyIfIdle" in command && command.onlyIfIdle === true;
 
 /**
- * These keep their own rules: they carry a text of the user, which a late failure must not touch.
- * `prepared-run.retry` answers only after an old checkout is gone, which can take long.
+ * What a click changes about the place of a thread, and what its Undo sends. Everything else keeps
+ * waiting: a rewind, for example, gives the text back to the composer when its answer comes.
  */
-const UNBOUNDED: ReadonlySet<OrchestrationV2Command["type"]> = new Set([
-  "message.dispatch",
-  "queued-run.edit",
-  "runtime-request.respond",
-  "thread.create",
-  "thread.fork",
-  "thread.metadata.update",
-  "thread.group.set",
-  "thread.tag.set",
-  "prepared-run.retry",
+const BOUNDED: ReadonlySet<OrchestrationV2Command["type"]> = new Set([
+  "thread.archive",
+  "thread.unarchive",
+  "thread.settle",
+  "thread.unsettle",
+  "thread.snooze",
+  "thread.unsnooze",
+  "thread.pin",
+  "thread.unpin",
+  "thread.pin.reorder",
+  "thread.active.reorder",
 ]);
 
 /**
- * Ends the wait for a server that took a command and does not answer. The change then no longer
+ * Ends the wait for a server that took such a change and does not answer. The change then no longer
  * shows, the next command of the thread goes out, and the list of the server says what happened.
  * The time starts when the command goes out, and not while it waits behind another one.
  * The error is not "unavailable", because the outbox would send such a change again.
@@ -88,20 +89,26 @@ export const boundAnswer = <A, E, R>(
   answer: Effect.Effect<A, E, R>,
   command: OrchestrationV2Command,
 ) =>
-  UNBOUNDED.has(command.type)
-    ? answer
-    : answer.pipe(
+  BOUNDED.has(command.type)
+    ? answer.pipe(
         Effect.timeoutOrElse({
           duration: "60 seconds",
-          orElse: () =>
-            Effect.fail(
-              new OrchestrationV2DispatchCommandError({
-                commandId: command.commandId,
-                commandType: command.type,
-                message:
-                  "The machine did not answer within 60 seconds. The change may still arrive.",
-                code: THREAD_OUTCOME_UNKNOWN_CODE,
-              }),
-            ),
+          orElse: () => Effect.fail(noAnswer(command)),
         }),
-      );
+      )
+    : answer;
+
+function noAnswer({ commandId, type }: OrchestrationV2Command) {
+  const text = translatableMessage(
+    msg("The machine did not answer. The change may still have happened."),
+  );
+  return Object.assign(
+    new OrchestrationV2DispatchCommandError({
+      commandId,
+      commandType: type,
+      message: text.message,
+      code: THREAD_OUTCOME_UNKNOWN_CODE,
+    }),
+    { i18nMessage: text.i18nMessage },
+  );
+}

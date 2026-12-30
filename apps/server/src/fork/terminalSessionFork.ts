@@ -191,7 +191,7 @@ export const unattachedThreadScreens = (
       programRuns: session.hasRunningSubprocess,
     }));
 
-type ProgramState = "program" | "customShell" | false;
+export type ProgramState = "program" | "openCommand" | "customShell" | false;
 /** False only when it is sure that no terminal of the thread runs anything. */
 export type MayRunProgram = (input: { readonly threadId: string }) => Effect.Effect<ProgramState>;
 
@@ -221,13 +221,12 @@ export const mayRunProgram = Effect.fn("terminal.mayRunProgram")(function* <E, F
   const live = sessions.filter(({ status }) => status === "starting" || status === "running");
   const isKnown = live.some(
     ({ pid, shell, fork }) =>
-      pid === null ||
-      shell === null ||
-      fork.commandIsOpen ||
-      fork.shell === "starting" ||
-      fork.shell === "running",
+      pid === null || shell === null || fork.shell === "starting" || fork.shell === "running",
   );
   if (isKnown) return "program";
+  // The shell said that a command started, and never that it ended. The command waits in the shell
+  // itself, or the shell stopped reporting, for example after `exec bash --norc`.
+  if (live.some(({ fork }) => fork.commandIsOpen)) return "openCommand";
   if (live.some(({ fork }) => fork.customShell)) return "customShell";
   if (live.length === 0) return false;
   const { inspector } = yield* look;

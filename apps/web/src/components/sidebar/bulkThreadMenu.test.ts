@@ -1,8 +1,16 @@
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { mSource } from "gt-react";
 import { expect, it } from "vite-plus/test";
 
 import type { SidebarThreadSummary } from "../../types";
-import { type BulkThreadAction, canTake, isAsLeft, settleTogether } from "./groupThreadAction";
+import {
+  type BulkThreadAction,
+  canTake,
+  isAsLeft,
+  leftNotice,
+  settleTogether,
+  undoNotice,
+} from "./groupThreadAction";
 
 const NOW = "2026-12-28T20:00:00.000Z";
 const thread = (more: object = {}) =>
@@ -113,4 +121,19 @@ it("keeps the guard for a selection of which one thread is left", async () => {
   expect((await settled("mac:gone"))._tag).toBe("Failure");
   expect(sent).toEqual([["last", { onlyIfIdle: true }]]);
   expect(settle([last], false)).toBeUndefined();
+});
+
+it("says nothing about the state of a thread whose Undo did not finish", () => {
+  const left = ["a", "b", "c", "d"].map((title) => ({
+    thread: thread({ title }),
+    why: "unknown" as const,
+  }));
+  expect(leftNotice("settle", left, 9, mSource).description).toBe(
+    "a, b, c +1: Their machine did not answer. They may still be settled.",
+  );
+  expect(undoNotice(left, mSource)).toEqual({
+    type: "info",
+    title: "Undo did not finish",
+    description: "a, b, c +1: Their machine did not answer.",
+  });
 });

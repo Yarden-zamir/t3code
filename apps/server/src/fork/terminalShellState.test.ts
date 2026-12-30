@@ -183,7 +183,7 @@ describe("mayRunProgram", () => {
         applyShellItems(session, [{ type: "commandStart", commandLine: "read x" }], t0);
         forgetUnconfirmedShellState(session, false, Date.parse(t0) + 24 * 60 * 60 * 1_000);
         expect(session).toMatchObject({ hasRunningSubprocess: false, fork: { shell: null } });
-        expect(yield* mayRun()).toBe("program");
+        expect(yield* mayRun()).toBe("openCommand");
 
         applyShellItems(session, [{ type: "commandEnd", exitCode: 0 }], tLong);
         expect(yield* mayRun()).toBe(false);

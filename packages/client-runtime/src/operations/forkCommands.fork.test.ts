@@ -22,6 +22,7 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
@@ -30,6 +31,7 @@ import { AVAILABLE_CONNECTION_STATE, BearerConnectionTarget } from "../connectio
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import type { RpcSession } from "../rpc/session.ts";
 import { EnvironmentThreads } from "../state/environmentThreads.ts";
+import { isAtomCommandOutcomeUnknown } from "../state/runtime.ts";
 import { createThreadEnvironmentAtoms } from "../state/threadCommands.ts";
 import { boundAnswer } from "./forkCommands.ts";
 import * as ThreadCommandQueue from "../state/threadCommandQueue.ts";
@@ -159,6 +161,12 @@ const makeMachine = Effect.fn("TestForkCommands.makeMachine")(function* (options
   return {
     sent,
     asked: Deferred.await(asked),
+    rewind: Effect.exit(
+      commands.revertCheckpoint.run(registry, {
+        environmentId,
+        input: { ...input, checkpointId: "checkpoint", scopeId: "scope" },
+      }),
+    ),
     pin: Effect.exit(
       commands.pin.run(registry, { environmentId, input: { ...input, orderKey: "a" } }),
     ),
@@ -261,15 +269,43 @@ it.effect("ends the wait for a pin too, which an Undo can send", () =>
   }).pipe(Effect.scoped),
 );
 
-it("ends no wait that holds a text of the user", () => {
+it("bounds only what a click changes about the place of a thread, and its Undo", () => {
   const never = Effect.never;
   const bounded = (type: string) =>
     boundAnswer(never, { type } as OrchestrationV2Command) !== never;
-  expect(["thread.pin", "thread.active.reorder", "thread.stop"].map(bounded)).toEqual([
-    true,
-    true,
-    true,
-  ]);
-  const texts = ["message.dispatch", "queued-run.edit", "runtime-request.respond"];
-  expect(texts.map(bounded)).toEqual([false, false, false]);
+  const placement = ["archive", "unarchive", "settle", "unsettle", "snooze", "unsnooze", "pin"];
+  const others = ["checkpoint.rollback", "message.dispatch", "thread.delete", "thread.stop"];
+  expect(
+    [
+      ...placement.map((name) => `thread.${name}`),
+      "thread.unpin",
+      "thread.pin.reorder",
+      "thread.active.reorder",
+    ].filter((type) => !bounded(type)),
+  ).toEqual([]);
+  expect(others.filter(bounded)).toEqual([]);
 });
+
+// The composer gets the text and the attachments back only when the rewind succeeds.
+it.effect("a rewind still succeeds when its answer takes longer than a minute", () =>
+  Effect.gen(function* () {
+    const machine = yield* makeMachine({
+      answer: Effect.succeed({ sequence: 1 }).pipe(Effect.delay("90 seconds")),
+    });
+    const rewind = yield* Effect.forkChild(machine.rewind, { startImmediately: true });
+    yield* machine.asked;
+    yield* TestClock.adjust("90 seconds");
+    expect(Exit.isSuccess(yield* Fiber.join(rewind))).toBe(true);
+  }).pipe(Effect.scoped),
+);
+
+it.effect("the shared test for an unknown outcome knows a change without an answer", () =>
+  Effect.gen(function* () {
+    const machine = yield* makeMachine({ answer: Effect.never });
+    const pin = yield* Effect.forkChild(machine.pin, { startImmediately: true });
+    yield* machine.asked;
+    yield* TestClock.adjust("60 seconds");
+    const exit = yield* Fiber.join(pin);
+    expect(isAtomCommandOutcomeUnknown(AsyncResult.fromExit(exit))).toBe(true);
+  }).pipe(Effect.scoped),
+);

@@ -16,12 +16,14 @@ import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { OnlyIfIdle } from "@t3tools/contracts/forkOnlyIfIdle";
+import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useGT, useMessages } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
 
 import { showThreadUndoNotice } from "../../hooks/showThreadUndoNotice";
 import { ThreadUndoBatch } from "../../hooks/threadUndoBatch";
+import type { MessageResolver } from "../../i18n/messages";
 import { readForkThreadMenuState } from "../../hooks/useForkTerminalThreadState";
 import { readThreadShell } from "../../state/entities";
 import { readEnvironmentScope } from "../../state/session";
@@ -152,53 +154,87 @@ const NOTICES = { archive: "Archived", settle: "Settled", snooze: "Snoozed" } as
 const isThere = (action: BulkThreadAction, thread: SidebarThreadSummary) =>
   action === "settle" && thread.settledOverride === "settled";
 
+type Left = ReadonlyArray<LeftThread<SidebarThreadSummary>>;
+
+/** Up to three names for each reason, and what is known about them. */
+function reasonLines(
+  left: Left,
+  m: MessageResolver,
+  reasonOf: Partial<Record<LeftReason, string>>,
+): string {
+  const byReason = Map.groupBy(left, ({ why }) => (typeof why === "object" ? "failed" : why));
+  return [...byReason]
+    .map(([why, threads]) => {
+      const names = threads.slice(0, NAMED).map(({ thread }) => thread.title);
+      const more = threads.length - names.length;
+      const [{ why: first }] = threads as [Left[number]];
+      const reason =
+        why === "failed"
+          ? thrownErrorMessage(typeof first === "object" ? first.error : null, m)
+          : m(reasonOf[why] ?? "");
+      return `${names.join(", ")}${more > 0 ? ` +${more}` : ""}: ${reason || m(msg("An error occurred."))}`;
+    })
+    .join("\n");
+}
+
+const MAY_STILL: Partial<Record<BulkThreadAction, string>> = {
+  archive: msg("Their machine did not answer. They may still be archived."),
+  settle: msg("Their machine did not answer. They may still be settled."),
+  snooze: msg("Their machine did not answer. They may still be snoozed."),
+};
+
+const LEFT_REASONS: Record<Exclude<LeftReason, "unknown">, string> = {
+  busy: msg("They have work or ask something."),
+  changed: msg("They changed or left the group."),
+  unreachable: msg("Their machine cannot be reached or changed from here."),
+  outdated: msg("Their machine needs a newer T3 Code for this."),
+  openCommand: msg(
+    "A command may still be waiting in their terminal. Close or restart that terminal to include them.",
+  ),
+  customShell: msg(
+    "Their terminal uses a custom shell, so T3 Code cannot see whether something runs.",
+  ),
+};
+
+/** What the action did not change, and why. */
+export function leftNotice(
+  action: BulkThreadAction,
+  left: Left,
+  total: number,
+  m: MessageResolver,
+) {
+  const unknown = left.filter(({ why }) => why === "unknown").length;
+  const leftCount = left.length - unknown;
+  return {
+    type: left.some(({ why }) => typeof why === "object") ? ("error" as const) : ("info" as const),
+    title:
+      unknown === 0
+        ? m(msg`Left ${{ leftCount }} of ${{ total }} threads as they are`)
+        : leftCount === 0
+          ? m(msg`No answer for ${{ unknown }} of ${{ total }} threads`)
+          : m(
+              msg`Left ${{ leftCount }} of ${{ total }} threads as they are, ${{ unknown }} unknown`,
+            ),
+    description: reasonLines(left, m, {
+      ...LEFT_REASONS,
+      unknown: MAY_STILL[action] ?? msg("Their machine did not answer. They may still change."),
+    }),
+  };
+}
+
+/** What an Undo did not take back. It can have done a part, so it says nothing about the state. */
+export const undoNotice = (left: Left, m: MessageResolver) => ({
+  type: "info" as const,
+  title: m(msg("Undo did not finish")),
+  description: reasonLines(left, m, {
+    changed: msg("They changed again since."),
+    unknown: msg("Their machine did not answer."),
+  }),
+});
+
 export function useGroupThreadAction() {
   const gt = useGT();
   const m = useMessages();
-
-  const sayLeft = (
-    action: BulkThreadAction,
-    left: ReadonlyArray<LeftThread<SidebarThreadSummary>>,
-    total: number,
-  ) => {
-    const failure = left.find(({ why }) => typeof why === "object");
-    const reasonOf = {
-      busy: gt`They have work or ask something.`,
-      changed: gt`They changed or left the group.`,
-      unreachable: gt`Their machine cannot be reached or changed from here.`,
-      outdated: gt`Their machine needs a newer T3 Code for this.`,
-      customShell: gt`Their terminal uses a custom shell, so T3 Code cannot see whether something runs.`,
-      unknown:
-        action === "archive"
-          ? gt`Their machine did not answer. They may still be archived.`
-          : action === "settle"
-            ? gt`Their machine did not answer. They may still be settled.`
-            : action === "snooze"
-              ? gt`Their machine did not answer. They may still be snoozed.`
-              : gt`Their machine did not answer. They may still change.`,
-      failed:
-        thrownErrorMessage(typeof failure?.why === "object" ? failure.why.error : null, m) ??
-        gt`An error occurred.`,
-    } satisfies Record<LeftReason | "failed", string>;
-    const byReason = Map.groupBy(left, ({ why }) => (typeof why === "object" ? "failed" : why));
-    const lines = [...byReason].map(([why, threads]) => {
-      const names = threads.slice(0, NAMED).map(({ thread }) => thread.title);
-      const more = threads.length - names.length;
-      return `${names.join(", ")}${more > 0 ? ` +${more}` : ""}: ${reasonOf[why]}`;
-    });
-    const unknown = byReason.get("unknown")?.length ?? 0;
-    const leftCount = left.length - unknown;
-    toastManager.add({
-      type: failure === undefined ? "info" : "error",
-      title:
-        unknown === 0
-          ? gt`Left ${{ leftCount }} of ${{ total }} threads as they are`
-          : leftCount === 0
-            ? gt`No answer for ${{ unknown }} of ${{ total }} threads`
-            : gt`Left ${{ leftCount }} of ${{ total }} threads as they are, ${{ unknown }} unknown`,
-      description: lines.join("\n"),
-    });
-  };
 
   /**
    * `group` is what the user saw, and `asked` the ones of it that the user agreed to. Right before
@@ -220,7 +256,7 @@ export function useGroupThreadAction() {
     const keep = (threadKey: string, why: "changed" | "unknown") => {
       const thread = group.find((member) => upNextThreadKey(member) === threadKey);
       if (thread && kept.push({ thread, why }) === 1)
-        queueMicrotask(() => sayLeft(action, kept.splice(0), group.length));
+        queueMicrotask(() => toastManager.add(undoNotice(kept.splice(0), m)));
       return SAID_ALREADY;
     };
     const askedKeys = new Set(asked.map(upNextThreadKey));
@@ -234,7 +270,7 @@ export function useGroupThreadAction() {
               // It changed again since, for example on another machine.
               if (!isAsLeft(action, ref && readThreadShell(ref), input.snoozedUntil))
                 return keep(threadKey, "changed");
-              const result = await undo();
+              const result = await ThreadUndo.ownedBy(askedKeys, undo);
               return result._tag !== "Refused" && whyLeft(result) === "unknown"
                 ? keep(threadKey, "unknown")
                 : result;
@@ -265,14 +301,16 @@ export function useGroupThreadAction() {
         if (!canOperate(current)) return "unreachable";
         // One that had work when the user was asked stays, also when that has ended by now.
         if (!askedKeys.has(key) || ableTo(action, [current]).length === 0) return "busy";
-        return batch ? batch.send(() => act(current)) : act(current);
+        return batch
+          ? batch.send(() => act(current))
+          : ThreadUndo.ownedBy(askedKeys, () => act(current));
       },
       () => batch?.isUndone === true,
     );
     batch?.close();
     if (working !== null) toastManager.close(working);
     const said = leftToSay(left, batch?.isUndone === true);
-    if (said.length > 0) sayLeft(action, said, group.length);
+    if (said.length > 0) toastManager.add(leftNotice(action, said, group.length, m));
   };
 }
 

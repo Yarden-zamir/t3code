@@ -18,6 +18,8 @@ export type OnlyIfIdle = typeof OnlyIfIdle.Type;
 export const THREAD_NOT_IDLE_CODE = "thread_not_idle";
 /** The `code` when a terminal has a custom shell, which can be the program itself. */
 export const THREAD_CUSTOM_SHELL_CODE = "thread_custom_shell";
+/** The `code` when a shell reported the start of a command and never its end. */
+export const THREAD_OPEN_COMMAND_CODE = "thread_open_command";
 /** The `code` when a client does not send the command, because the server would drop the field. */
 export const THREAD_GUARD_UNSUPPORTED_CODE = "thread_guard_unsupported";
 /** The `code` when a server took the command and did not answer: it can have changed the thread. */

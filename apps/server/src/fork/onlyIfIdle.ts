@@ -1,5 +1,9 @@
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
-import { THREAD_CUSTOM_SHELL_CODE, THREAD_NOT_IDLE_CODE } from "@t3tools/contracts/forkOnlyIfIdle";
+import {
+  THREAD_CUSTOM_SHELL_CODE,
+  THREAD_NOT_IDLE_CODE,
+  THREAD_OPEN_COMMAND_CODE,
+} from "@t3tools/contracts/forkOnlyIfIdle";
 import type { OrchestrationV2ServerCommand } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -18,13 +22,23 @@ export const THREAD_NOT_IDLE_MESSAGE =
 export const CUSTOM_SHELL_MESSAGE =
   "A terminal of this thread uses a custom shell, so T3 Code cannot see whether something runs in it. The thread stays as it is.";
 
+export const OPEN_COMMAND_MESSAGE =
+  "A command may still be waiting in a terminal of this thread. Close or restart that terminal to include the thread. It stays as it is.";
+
+const MESSAGES = {
+  program: THREAD_NOT_IDLE_MESSAGE,
+  openCommand: OPEN_COMMAND_MESSAGE,
+  customShell: CUSTOM_SHELL_MESSAGE,
+};
+
+const CODES = new Map([
+  [THREAD_NOT_IDLE_MESSAGE, THREAD_NOT_IDLE_CODE],
+  [OPEN_COMMAND_MESSAGE, THREAD_OPEN_COMMAND_CODE],
+  [CUSTOM_SHELL_MESSAGE, THREAD_CUSTOM_SHELL_CODE],
+]);
+
 /** The `code` of a refusal, by its text. */
-export const guardRefusalCode = (detail: string | undefined) =>
-  detail === THREAD_NOT_IDLE_MESSAGE
-    ? THREAD_NOT_IDLE_CODE
-    : detail === CUSTOM_SHELL_MESSAGE
-      ? THREAD_CUSTOM_SHELL_CODE
-      : undefined;
+export const guardRefusalCode = (detail: string | undefined) => CODES.get(detail ?? "");
 
 /**
  * Fork: refuses an archive or settle with `onlyIfIdle` while the thread has anything to lose. It
@@ -118,9 +132,6 @@ export const makeRefuseBusy = Effect.fn("OnlyIfIdle.make")(function* (
       return yield* Effect.fail(THREAD_NOT_IDLE_MESSAGE);
     // The dearest question comes last, because it can look at every process of the host.
     const program = yield* mayRunProgram(command.threadId);
-    if (program !== false)
-      return yield* Effect.fail(
-        program === "customShell" ? CUSTOM_SHELL_MESSAGE : THREAD_NOT_IDLE_MESSAGE,
-      );
+    if (program !== false) return yield* Effect.fail(MESSAGES[program]);
   });
 });

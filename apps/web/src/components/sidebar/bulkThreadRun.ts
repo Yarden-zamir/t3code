@@ -11,7 +11,7 @@ import {
   THREAD_CUSTOM_SHELL_CODE,
   THREAD_GUARD_UNSUPPORTED_CODE,
   THREAD_NOT_IDLE_CODE,
-  THREAD_OUTCOME_UNKNOWN_CODE,
+  THREAD_OPEN_COMMAND_CODE,
 } from "@t3tools/contracts/forkOnlyIfIdle";
 import { OrchestrationV2DispatchCommandError } from "@t3tools/contracts/orchestrationV2";
 import * as Schema from "effect/Schema";
@@ -22,6 +22,7 @@ const PARALLEL = 4;
 /** `unknown`: it was sent, and nobody knows what came of it. The others did not change. */
 export type LeftReason =
   | "busy"
+  | "openCommand"
   | "customShell"
   | "changed"
   | "unreachable"
@@ -43,9 +44,9 @@ export function whyLeft(result: Result): LeftThread<unknown>["why"] | null {
   if (result._tag === "Success") return null;
   if (isAtomCommandInterrupted(result) || isAtomCommandOutcomeUnknown(result)) return "unknown";
   const error = squashAtomCommandFailure(result);
-  if (isDispatchError(error) && error.code === THREAD_OUTCOME_UNKNOWN_CODE) return "unknown";
   if (isDispatchError(error) && error.code === THREAD_NOT_IDLE_CODE) return "busy";
   if (isDispatchError(error) && error.code === THREAD_CUSTOM_SHELL_CODE) return "customShell";
+  if (isDispatchError(error) && error.code === THREAD_OPEN_COMMAND_CODE) return "openCommand";
   if (isDispatchError(error) && error.code === THREAD_GUARD_UNSUPPORTED_CODE) return "outdated";
   return isUnreachable(error) ? "unreachable" : { error };
 }

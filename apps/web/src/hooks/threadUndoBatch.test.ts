@@ -1,4 +1,4 @@
-import { CommandId } from "@t3tools/contracts/baseSchemas";
+import { CommandId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   THREAD_CUSTOM_SHELL_CODE,
   THREAD_GUARD_UNSUPPORTED_CODE,
@@ -7,9 +7,11 @@ import {
 } from "@t3tools/contracts/forkOnlyIfIdle";
 import { OrchestrationV2DispatchCommandError } from "@t3tools/contracts/orchestrationV2";
 import { EnvironmentRpcUnavailableError } from "@t3tools/client-runtime/rpc";
+import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { mSource } from "gt-react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 import { leftToSay, runForThreads } from "../components/sidebar/bulkThreadRun";
@@ -19,6 +21,8 @@ import {
   threadUndoClaimsShortcut,
   useThreadUndoNotice,
 } from "./showThreadUndoNotice";
+import { toastManager } from "../components/ui/toast";
+import { sayUnknownOutcome } from "../state/forkUnknownOutcome";
 import { ThreadUndoBatch } from "./threadUndoBatch";
 
 beforeEach(() => void vi.useFakeTimers());
@@ -257,4 +261,26 @@ it("says why a thread stayed", async () => {
   for (const why of ["busy", "customShell", "outdated", "unreachable", "unknown", "changed"])
     expect(reasons.get(why)).toBe(why);
   expect(reasons.get("broken")).toMatchObject({ error: { message: "refused" } });
+});
+
+it("says for a single change without an answer that it may have happened, not that it failed", async () => {
+  const add = vi.spyOn(toastManager, "add").mockReturnValue("toast");
+  const target = {
+    environmentId: EnvironmentId.make("mac"),
+    input: { threadId: ThreadId.make("thread") },
+  };
+  const say = () =>
+    sayUnknownOutcome(Promise.resolve(NO_ANSWER), target, () => "My thread", mSource);
+  // Every caller passes over an interrupt, and none says "Failed to pin thread".
+  expect(isAtomCommandInterrupted(await say())).toBe(true);
+  expect(add).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      title: "No answer for “My thread”",
+      description: "The machine did not answer. The change may still have happened.",
+    }),
+  );
+  // A group has a notice of its own.
+  expect(await ThreadUndo.ownedBy({}, say)).toBe(NO_ANSWER);
+  expect(add).toHaveBeenCalledOnce();
+  add.mockRestore();
 });

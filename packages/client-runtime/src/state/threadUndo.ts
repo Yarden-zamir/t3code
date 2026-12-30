@@ -26,6 +26,8 @@ function notify() {
 }
 
 let owner: object | undefined;
+/** Fork: the owner of what begins now, see `ownedBy`. */
+export const currentOwner = () => owner;
 
 /** Fork: every claim that `act` begins before it first waits belongs to `next`. */
 export function ownedBy<A>(next: object, act: () => A): A {
