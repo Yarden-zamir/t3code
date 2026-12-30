@@ -8,6 +8,7 @@ import { buildThreadRuleContext } from "./threadRules.ts";
 import {
   buildUpNext,
   DEFAULT_UP_NEXT_ROWS,
+  groupOutsideUpNext,
   isOpenThreadKnown,
   isUpNextNews,
   upNextEvent,
@@ -607,5 +608,49 @@ describe("followRound", () => {
     ["a pick below the others", ["p", "c", "q", "d"], "q", ["p"]],
   ])("updates the picks after %s", (_, below, moved, picks) => {
     expect([...movePick(new Set(["p", "q"]), below, moved)]).toEqual(picks);
+  });
+});
+
+describe("groupOutsideUpNext", () => {
+  it("puts pinned and grouped threads that work in Working, the pinned ones first", () => {
+    const lineage = { parentThreadId: null, relationshipToParent: null };
+    const thread = (id: string, more: object = {}) => done(id, 5, { lineage, ...more } as never);
+    const busy = { runtime: { status: "running" } };
+    const pin = { pinnedAt: at(60) };
+    const waits = { blockedOnThreadWait: true };
+    const groups = groupOutsideUpNext(
+      [
+        thread("quiet"),
+        thread("pinned", { ...pin, group: { id: "other", name: "Other" } }),
+        thread("beside pinned", { group: { id: "other", name: "Other" } }),
+        thread("works", busy),
+        thread("pinned works", { ...busy, ...pin }),
+        thread("grouped works", { ...busy, group: { id: "group", name: "Group" } }),
+        thread("waits", { ...busy, ...waits }),
+        thread("pinned waits", { ...busy, ...pin, ...waits }),
+        thread("pinned sleeps", { ...pin, snoozedUntil: at(-60), snoozedAt: at(1) }),
+        thread("settled", { settledOverride: "settled" }),
+      ] as never,
+      NOW,
+    );
+    const names = Object.entries(groups).map(([group, threads]) => [
+      group,
+      threads.map(({ id }) => id as string),
+    ]);
+    expect(Object.fromEntries(names)).toEqual({
+      pinned: ["pinned"],
+      quiet: expect.toSatisfy(
+        (names: string[]) => names.toSorted().join() === "beside pinned,quiet",
+      ),
+      working: ["pinned works", expect.any(String), expect.any(String)],
+      waiting: ["pinned waits", "waits"],
+      snoozed: ["pinned sleeps"],
+      settled: ["settled"],
+    });
+    expect(groups.working.map(({ id }) => id as string).toSorted()).toEqual([
+      "grouped works",
+      "pinned works",
+      "works",
+    ]);
   });
 });

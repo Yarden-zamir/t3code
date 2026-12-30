@@ -11,16 +11,17 @@ import {
   type SensorOptions,
 } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { upNextThreadKey } from "@t3tools/client-runtime/fork/upNext";
+import { groupOutsideUpNext, upNextThreadKey } from "@t3tools/client-runtime/fork/upNext";
 import { fromCursor } from "@t3tools/client-runtime/fork/upNextRound";
-import { forkPartitionThreadList } from "@t3tools/client-runtime/state/fork-terminal-threads";
 import { THREAD_LIST_SETTLED_PAGE_COUNT } from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 import { T, useGT } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
 import {
+  cloneElement,
   type MouseEvent,
+  type ReactElement,
   type ReactNode,
   type RefObject,
   use,
@@ -59,7 +60,10 @@ const AUTO_SCROLL = { threshold: { x: 0, y: 0.1 } };
 
 interface QueueProps {
   readonly tabs: SidebarTabsState;
-  readonly renderRow: (thread: SidebarThreadSummary, section: SidebarSection) => ReactNode;
+  readonly renderRow: (
+    thread: SidebarThreadSummary,
+    section: SidebarSection,
+  ) => ReactElement<{ readonly navigationParent?: string | undefined }>;
   readonly drafts: ReactNode;
   /** The sensor of the sidebar: it also drops threads on a tab and in the chat. */
   readonly sensors: SensorDescriptor<SensorOptions>[];
@@ -85,7 +89,7 @@ interface QueueProps {
 /** Whether the queue is the list of the sidebar, also while it still loads. */
 export const useQueueShown = () => useClientSettings((settings) => settings.upNextEnabled);
 
-type FoldId = "quiet" | "working" | "waiting" | "snoozed" | "settled";
+type FoldId = "pinned" | "quiet" | "working" | "waiting" | "snoozed" | "settled";
 
 interface PageFold {
   readonly id: FoldId;
@@ -100,12 +104,14 @@ interface PageFold {
   readonly rows: ReadonlyArray<SidebarThreadSummary>;
 }
 
+const OPEN_FOLDS: ReadonlySet<FoldId> = new Set(["pinned", "quiet"]);
 const useFold = (id: FoldId) =>
-  useLocalStorage(`t3code:sidebar:${id}-expanded`, id === "quiet", Schema.Boolean);
+  useLocalStorage(`t3code:sidebar:${id}-expanded`, OPEN_FOLDS.has(id), Schema.Boolean);
 
-/** The shelves of the sidebar, open or closed as they are there. "Quiet" is only in the queue. */
+/** The shelves of the sidebar, open or closed as they are there. "Pinned" and "quiet" are only in the queue. */
 function useFolds() {
   return {
+    pinned: useFold("pinned"),
     quiet: useFold("quiet"),
     working: useFold("working"),
     waiting: useFold("waiting"),
@@ -127,11 +133,10 @@ function pageThreads(input: {
   const { order, openKey, settled } = input;
   const byKey = new Map(input.threads.map((thread) => [upNextThreadKey(thread), thread]));
   const queued = new Set(order);
-  const parts = forkPartitionThreadList({
-    threads: input.threads.filter((thread) => !queued.has(upNextThreadKey(thread))),
-    now: input.now,
-    workingShelfEnabled: true,
-  });
+  const groups = groupOutsideUpNext(
+    input.threads.filter((thread) => !queued.has(upNextThreadKey(thread))),
+    input.now,
+  );
   let room = settled === null ? PREVIEW_COUNT : Number.POSITIVE_INFINITY;
   const take = (threads: ReadonlyArray<SidebarThreadSummary>) => {
     const taken = threads.slice(0, room);
@@ -161,15 +166,16 @@ function pageThreads(input: {
   return {
     queue,
     folds: [
-      fold("quiet", "active", [...parts.pinnedThreads, ...parts.activeThreads]),
-      fold("working", "working", parts.workingThreads),
-      fold("waiting", "waiting", parts.waitingThreads),
-      fold("snoozed", "snoozed", parts.snoozedThreads),
+      fold("pinned", "active", groups.pinned),
+      fold("quiet", "active", groups.quiet),
+      fold("working", "working", groups.working),
+      fold("waiting", "waiting", groups.waiting),
+      fold("snoozed", "snoozed", groups.snoozed),
       {
-        ...fold("settled", "settled", parts.settledThreads),
+        ...fold("settled", "settled", groups.settled),
         ...(settled !== null && {
-          count: parts.settledThreads.length,
-          hasMore: settled.count > parts.settledThreads.length,
+          count: groups.settled.length,
+          hasMore: settled.count > groups.settled.length,
           rows: settled.rows,
         }),
       },
@@ -202,6 +208,7 @@ export function useQueueThreads(
 
 /** What the menu of a group offers for all of its threads. */
 const FOLD_ACTIONS: Record<FoldId, ReadonlyArray<BulkThreadAction>> = {
+  pinned: ["unread", "snooze", "settle", "archive"],
   quiet: ["unread", "snooze", "settle", "archive"],
   working: ["snooze"],
   waiting: ["snooze"],
@@ -382,6 +389,7 @@ function Page(
   };
   const ignoresRead = use(IgnoresRead);
   const labels: Record<FoldId, string> = {
+    pinned: gt({ context: "sidebar section" })`Pinned`,
     quiet: ignoresRead ? gt`Not in the list` : gt`Nothing new`,
     working: gt({ context: "sidebar section" })`Working`,
     waiting: gt({ context: "sidebar section" })`Waiting`,
@@ -456,7 +464,10 @@ function Page(
                       role="presentation"
                       data-queue-item={upNextThreadKey(thread)}
                     >
-                      {renderRow(thread, section)}
+                      {/* The arrow keys go from the heading to its rows and back. */}
+                      {cloneElement(renderRow(thread, section), {
+                        navigationParent: `shelf:${id}`,
+                      })}
                     </div>
                   ))}
                   {id === "settled" && isOpen && isExpanded ? (
