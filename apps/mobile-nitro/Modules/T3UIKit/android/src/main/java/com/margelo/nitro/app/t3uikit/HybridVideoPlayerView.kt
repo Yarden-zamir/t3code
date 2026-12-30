@@ -175,7 +175,7 @@ private constructor(
     override fun constructor(): HybridVideoPlayerView {
       val context = AndroidHost.context
       val root = FrameLayout(context).apply { setBackgroundColor(Color.BLACK) }
-      val videoView = VideoView(context)
+      val videoView = ForkVideoView(context)
       root.addView(
         videoView,
         FrameLayout.LayoutParams(

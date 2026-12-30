@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork: the same rule as fork_data_extraction_rules.xml, for Android 11 and older. -->
+<full-backup-content>
+  <exclude domain="sharedpref" path="com.t3tools.nitrotrial.secure-store.xml" />
+</full-backup-content>

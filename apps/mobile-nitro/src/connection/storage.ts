@@ -11,7 +11,6 @@ import {
   EMPTY_CONNECTION_CATALOG_DOCUMENT,
   lastConnectedRoutesFromCatalog,
   Persistence,
-  putCredentialInCatalog,
   putRemoteDpopTokenInCatalog,
   registerConnectionInCatalog,
   removeCatalogValue,
@@ -21,7 +20,6 @@ import {
   setConnectionEnabledInCatalog,
   setConnectionPinnedInCatalog,
   setLastConnectedRouteInCatalog,
-  updateRoutesInCatalog,
   ThreadTriageOutboxStore,
 } from "@t3tools/client-runtime/platform";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -34,6 +32,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { msg } from "gt-i18n";
 
+import * as Fork from "./forkStorage.ts";
 import { m as mNow } from "../i18n/messages.ts";
 import { randomUUID, t3Platform } from "../platform/native.ts";
 import { markStartupPhase } from "../platform/startupTrace.ts";
@@ -89,6 +88,7 @@ const makeCatalog = Effect.gen(function* () {
         ? EMPTY_CONNECTION_CATALOG_DOCUMENT
         : yield* decodeCatalog(raw).pipe(Effect.mapError(catalogError("decode")));
     yield* Ref.set(cached, Option.some(document));
+    Fork.setRequestHeaderRules(document.requestHeaders);
     markStartupPhase("Connection catalog decoded");
     return document;
   });
@@ -104,6 +104,7 @@ const makeCatalog = Effect.gen(function* () {
           catch: catalogError("save"),
         });
         yield* Ref.set(cached, Option.some(next));
+        Fork.setRequestHeaderRules(next.requestHeaders);
       }),
     );
 
@@ -190,7 +191,7 @@ export const layer = Layer.effectContext(
       setRoutes: Effect.fn("Persistence.ConnectionRegistrationStore.setRoutes")(
         (environmentId, routes, known) =>
           catalog
-            .update((document) => updateRoutesInCatalog(document, environmentId, routes, known))
+            .update(Fork.updateRoutes(environmentId, routes, known))
             .pipe(Effect.mapError(targetError("set-connection-routes"))),
       ),
       remove: Effect.fn("Persistence.ConnectionRegistrationStore.remove")(
@@ -266,7 +267,7 @@ export const layer = Layer.effectContext(
           ),
         ),
       put: (connectionId, credential) =>
-        catalog.update((document) => putCredentialInCatalog(document, connectionId, credential)),
+        catalog.update(Fork.putCredential(connectionId, credential)),
       remove: (connectionId) =>
         catalog.update((document) => ({
           ...document,
@@ -312,6 +313,7 @@ export const layer = Layer.effectContext(
       Context.add(OutboxPairings, pairings),
       Context.add(Persistence.ConnectionRegistrationStore, registrationStore),
       Context.add(PullRequestRoutingPermissions, routingPermissions),
+      Fork.addRequestHeaderStore(catalog),
       Context.add(ProfileStore.ConnectionProfileStore, profileStore),
       Context.add(CredentialStore.ConnectionCredentialStore, credentialStore),
       Context.add(TokenStore.RemoteDpopAccessTokenStore, tokenStore),

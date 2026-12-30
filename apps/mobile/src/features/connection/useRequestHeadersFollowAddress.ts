@@ -1,6 +1,10 @@
 import { requestHeaderOrigin } from "@t3tools/client-runtime/connection";
+import { HEADERS_STAYED_MESSAGE } from "@t3tools/client-runtime/fork/accessToken";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { msg, useMessages } from "gt-react-native";
 import { useCallback } from "react";
 
+import * as Dialog from "../../components/ui/Dialog";
 import { moveRequestHeaders } from "../../connection/requestHeaderCommands";
 import { useAtomCommand } from "../../state/use-atom-command";
 
@@ -11,6 +15,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 export function useRequestHeadersFollowAddress(
   environments: ReadonlyArray<{ readonly environmentId: string; readonly displayUrl: string }>,
 ) {
+  const m = useMessages();
   const moveHeaders = useAtomCommand(moveRequestHeaders, "request headers move");
   return useCallback(
     async (environmentId: string, displayUrl: string) => {
@@ -22,8 +27,11 @@ export function useRequestHeadersFollowAddress(
         (entry) =>
           entry.environmentId !== environmentId && requestHeaderOrigin(entry.displayUrl) === from,
       );
-      await moveHeaders({ from, to, keepFrom });
+      const moved = await moveHeaders({ from, to, keepFrom });
+      if (AsyncResult.isSuccess(moved) && !moved.value) {
+        Dialog.alert(m(msg("Service token not moved")), m(HEADERS_STAYED_MESSAGE));
+      }
     },
-    [environments, moveHeaders],
+    [environments, m, moveHeaders],
   );
 }

@@ -33,6 +33,12 @@ const refusedAtom = Atom.family((environmentId: EnvironmentId) =>
 export const hostRefusesSession = (environmentId: EnvironmentId): boolean =>
   appAtomRegistry.get(refusedAtom(environmentId));
 
+/** The machine refused the clock of this device, so a new pairing would fail the same way. */
+export const hostRefusesClock = (environmentId: EnvironmentId): boolean => {
+  const state = appAtomRegistry.get(environmentCatalog.stateAtom(environmentId));
+  return AsyncResult.isSuccess(state) && state.value.lastFailure?.failureCause === "clock_skew";
+};
+
 let signingIn: ReadonlySet<string> = new Set();
 const listeners = new Set<() => void>();
 

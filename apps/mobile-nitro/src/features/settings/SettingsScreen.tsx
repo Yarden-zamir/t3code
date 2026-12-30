@@ -42,6 +42,7 @@ import { NOT_AVAILABLE_YET } from "./controls.tsx";
 import { useSettingsEnvironmentMenu } from "./EnvironmentPicker.tsx";
 import { NAVIGATION_TAB_ICONS } from "./NavigationTabsScreen.tsx";
 import { filterSettingsSections } from "./settingsSearch.ts";
+import { withoutConnectRows } from "../../cloud/forkConnect.ts";
 import { openAccount } from "./T3ConnectProfilePage.tsx";
 
 type Navigation = StackNavigationProp<SettingsRoutes>;
@@ -729,7 +730,7 @@ export function SettingsScreen() {
   const environmentCount = catalog.entries.size;
   const { noServerTargets, hasAgentFeedback } = environmentMenu;
   const hiddenSettings = hiddenSettingsVisible(preferences);
-  const allSections = useMemo(
+  const upstreamSections = useMemo(
     () =>
       settingsSections({
         overflowTabs,
@@ -752,6 +753,7 @@ export function SettingsScreen() {
       m,
     ],
   );
+  const allSections = useMemo(() => withoutConnectRows(upstreamSections), [upstreamSections]);
   const sections = useMemo(
     () => (query.trim() === "" ? allSections : filterSettingsSections(allSections, query, m)),
     [allSections, query, m],

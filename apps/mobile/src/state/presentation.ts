@@ -1,3 +1,4 @@
+import { withAppTokenRepair } from "@t3tools/client-runtime/fork/appTokenRepairErrors";
 import { useAtomValue } from "@effect/atom-react";
 import type {
   EnvironmentConnectionPresentation,
@@ -12,13 +13,12 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Atom from "effect/reactivity/Atom";
 
 import { environmentCatalog } from "../connection/catalog";
-import { withAppTokenRepair } from "./forkAppTokenRepairErrors";
 import { environmentServerConfigsAtom, serverEnvironment } from "./server";
 import { createThreadListEnvironmentsAtom } from "./thread-list-environments";
 
 export const environmentPresentations = createEnvironmentPresentationAtoms({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
-  // Fork: the message of the app token repair (forkAppTokenRepairErrors.ts).
+  // Fork: the message of the app token repair (client-runtime fork/appTokenRepairErrors.ts).
   stateAtom: withAppTokenRepair(environmentCatalog.stateAtom),
   serverConfigValueAtom: serverEnvironment.configValueAtom,
 });

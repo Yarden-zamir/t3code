@@ -309,12 +309,6 @@ export const kitshnHostOf = (host: string): string | null => {
   return dot <= 0 ? null : `kitshn.${host.slice(dot + 1)}`;
 };
 
-/** The device machine list of the zone of `origin` (`https://t3-<machine>.<zone>`), or null. */
-export const deviceMachinesUrl = (origin: string): string | null => {
-  const host = kitshnHostOf(URL.parse(origin)?.hostname ?? "");
-  return host === null ? null : `https://${host}/device/machines`;
-};
-
 /**
  * K-1209: a kitshn URL that a client saved on the old admin host `kit.<zone>`, on
  * `kitshn.<zone>`. The old host stops with no redirect. Revisit: remove once no client holds a

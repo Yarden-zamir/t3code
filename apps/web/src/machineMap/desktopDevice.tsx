@@ -13,11 +13,11 @@ import {
 } from "@t3tools/client-runtime/connection";
 import {
   type DeviceTransport,
-  enrollWithDeviceInvite,
   exchangeDeviceInvite,
   parseDeviceInvite,
   readDeviceMachines,
 } from "@t3tools/client-runtime/fork/deviceInvite";
+import type { enrollWithDeviceInvite as EnrollWithDeviceInvite } from "@t3tools/client-runtime/fork/deviceEnroll";
 import type { CloudflareAccessServiceToken } from "@t3tools/client-runtime/connection";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { movedKitshnUrl } from "@t3tools/contracts/machineMap";
@@ -39,10 +39,12 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { SettingsRow } from "../components/settings/settingsLayout";
 import {
+  applyDeviceList,
   attemptAfterRefusal,
   deviceSyncStep,
   type DeviceSyncTrigger,
   listedOrigins,
+  loadZoneRule,
   nextPairAttempt,
   type PairAttempt,
   pairsDue,
@@ -50,7 +52,7 @@ import {
   type SavedEnvironment,
   signsInAgain,
 } from "./deviceMachines.logic";
-import { hostRefusesSession, setSigningInOrigins } from "./deviceSignIn";
+import { hostRefusesClock, hostRefusesSession, setSigningInOrigins } from "./deviceSignIn";
 
 const CLIENT_KEY = "t3code:kitshn:device-client";
 const MANAGED_KEY = "t3code:kitshn:device-origins";
@@ -212,6 +214,10 @@ async function movedClient(
   return moved;
 }
 
+/** Loads with the list of public suffixes, which only a desktop app with a device token needs. */
+const enrollDesktop: typeof EnrollWithDeviceInvite = async (invite, deps) =>
+  (await import("@t3tools/client-runtime/fork/deviceEnroll")).enrollWithDeviceInvite(invite, deps);
+
 /** The join of Settings > Machines; the `t3code://join-device` link runs the same. */
 export function useJoinWithDeviceInvite() {
   const steps = useDeviceSteps();
@@ -228,9 +234,8 @@ export function useJoinWithDeviceInvite() {
       };
     }
     const managed = readManaged();
-    const result = await enrollWithDeviceInvite(invite, {
+    const result = await enrollDesktop(invite, {
       exchange: (next) => exchangeDeviceInvite(next, desktopDeviceName(), desktopTransport),
-      origin: requestHeaderOrigin,
       saveToken: (origin, token) => {
         // A list read with the old token must not write it over this one.
         stopListReads();
@@ -252,7 +257,9 @@ export function useJoinWithDeviceInvite() {
       message: [
         `Joined as "${result.name}". Paired: ${result.paired.join(", ") || "none"}.`,
         ...result.failed.map((entry) => `${entry.name}: ${entry.reason}`),
-        result.failed.length > 0 ? "This app tries the other machines again by itself." : "",
+        result.failed.some((entry) => !entry.byHand)
+          ? "This app tries the other machines again by itself."
+          : "",
       ]
         .filter(Boolean)
         .join("\n"),
@@ -330,7 +337,14 @@ export function DesktopDeviceMachines() {
     if (!isReady || document.visibilityState === "hidden") return;
     const managed = readManaged();
     const due = pairsDue({
-      waiting: planDeviceMachines({ listed: [...managed], managed, saved }).pair,
+      waiting: planDeviceMachines({
+        listed: [...managed],
+        managed,
+        saved: saved.map((entry) => ({
+          ...entry,
+          clockWrong: hostRefusesClock(entry.environmentId),
+        })),
+      }).pair,
       offline: offlineOrigins,
       attempts: pairAttempts,
       nowMs: Date.now(),
@@ -345,6 +359,8 @@ export function DesktopDeviceMachines() {
 
   const syncList = async (nowMs: number, isStale: () => boolean) => {
     const stored = readClient();
+    // Before anything changes: without its rule for tokens, the app applies no list.
+    if (stored !== null) await loadZoneRule();
     const client = stored === null ? null : await movedClient(stored, steps);
     const listOrigin = client === null ? null : requestHeaderOrigin(client.machinesUrl);
     // Until the server knows its kitshn id, its own card could look like another machine.
@@ -383,27 +399,29 @@ export function DesktopDeviceMachines() {
       managed,
       saved,
     });
-    for (const { origin, environmentId } of plan.remove) {
-      if (isStale()) return;
-      if (environmentId !== null) {
-        const removed = await steps.removeEnvironment(environmentId);
-        if (removed._tag === "Failure") continue;
-      }
-      await steps.saveToken(origin, null);
-      pairAttempts.delete(origin);
-      managed.delete(origin);
-      writeManaged(managed);
-    }
-    for (const origin of plan.keep) {
-      if (isStale()) return;
-      managed.add(origin);
-      writeManaged(managed);
-      const current = await steps.tokenOf(origin);
-      if (isStale()) return;
-      if (current?.clientId !== token.clientId || current.clientSecret !== token.clientSecret) {
-        await steps.saveToken(origin, token);
-      }
-    }
+    await applyDeviceList({
+      plan,
+      loadRule: loadZoneRule,
+      remove: async ({ origin, environmentId }) => {
+        if (environmentId !== null) {
+          const removed = await steps.removeEnvironment(environmentId);
+          if (removed._tag === "Failure") return;
+        }
+        await steps.saveToken(origin, null);
+        pairAttempts.delete(origin);
+        managed.delete(origin);
+        writeManaged(managed);
+      },
+      machinesUrl: client.machinesUrl,
+      token,
+      manage: (origin) => {
+        managed.add(origin);
+        writeManaged(managed);
+      },
+      tokenOf: steps.tokenOf,
+      saveToken: steps.saveToken,
+      isStale,
+    });
   };
 
   const runStep = async (trigger: DeviceSyncTrigger) => {

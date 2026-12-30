@@ -493,6 +493,7 @@ patchedDependencies:
   micromark-extension-gfm-table@2.1.1: 696bb2bb5049cf01ab0f243b9d54f1059f8754b477bed2d76f1bf6af9d1eba73
   micromark-extension-llm-math@3.1.0: 3652a497931824c56cb3f80628e9ffccc1781ff89ca9e07c08d3395a776e7ff2
   micromark@4.0.2: 32ec954ba995c4df88b7ae7d27b226b8b0d8cf555a3fb967db47d4e499d5b42a
+  nitro-networking@0.6.1: 6bb29d399451ffb850abd361df40a288b2e36ee9599ab4260a46041196e98078
   nitro-ui-bundler@0.6.1: a551ae293bb32cf2aef5361ecdf9dad3bc8bfe325b29265652c47e6e06c7d22d
   nitro-ui-cli@0.6.1: 09b0db0e69af859c6ad78f54552a1ecc40fa8926872911db771d02298eba1fcc
   nitro-ui-dev@0.6.1: 3181fd30580eb6d844ddde83bbbea197c33dd4dcbfe9d8b369403834dc1860de
@@ -1127,7 +1128,7 @@ importers:
         version: 12.0.0(typescript@6.0.3)
       nitro-networking:
         specifier: 0.6.1
-        version: 0.6.1
+        version: 0.6.1(patch_hash=6bb29d399451ffb850abd361df40a288b2e36ee9599ab4260a46041196e98078)
       nitro-ui-cli:
         specifier: 0.6.1
         version: 0.6.1(patch_hash=09b0db0e69af859c6ad78f54552a1ecc40fa8926872911db771d02298eba1fcc)(@oxc-project/types@0.161.0)(@types/react@19.3.0)(oxc-parser@0.161.0)
@@ -2076,6 +2077,9 @@ importers:
       three:
         specifier: 0.180.0
         version: 0.180.0
+      tldts:
+        specifier: 'catalog:'
+        version: 7.4.2
       unbash:
         specifier: ^5.0.0
         version: 5.0.0
@@ -27281,7 +27285,7 @@ snapshots:
       nitro-hermes-linux-x64: 0.0.0-g563b73fc868409b3b59ca77278b9fad963e507aa.bd8fa4c217e528a82
       nitro-hermes-windows64: 0.0.0-g563b73fc868409b3b59ca77278b9fad963e507aa.bd8fa4c217e528a82
 
-  nitro-networking@0.6.1:
+  nitro-networking@0.6.1(patch_hash=6bb29d399451ffb850abd361df40a288b2e36ee9599ab4260a46041196e98078):
     dependencies:
       event-target-shim: 5.0.1
       nitro-core: 1.0.0-alpha.nightly.137.gd4793c40b8b8
@@ -27291,7 +27295,7 @@ snapshots:
     dependencies:
       launch-editor: 2.14.2
       nitro-hermes: 0.6.1
-      nitro-networking: 0.6.1
+      nitro-networking: 0.6.1(patch_hash=6bb29d399451ffb850abd361df40a288b2e36ee9599ab4260a46041196e98078)
       nitro-ui-core: 0.6.1
       nitro-ui-dev: 0.6.1(patch_hash=3181fd30580eb6d844ddde83bbbea197c33dd4dcbfe9d8b369403834dc1860de)
       nitro-ui-renderer: 0.6.1(patch_hash=c86328d56c63f6f4829b9f1cfa4f9dabe21019556f775b176a2295dca4749868)(@types/react@19.3.0)
@@ -27311,7 +27315,7 @@ snapshots:
     dependencies:
       nitro-core: 1.0.0-alpha.nightly.137.gd4793c40b8b8
       nitro-hermes: 0.6.1
-      nitro-networking: 0.6.1
+      nitro-networking: 0.6.1(patch_hash=6bb29d399451ffb850abd361df40a288b2e36ee9599ab4260a46041196e98078)
       nitro-ui-bundler: 0.6.1(patch_hash=a551ae293bb32cf2aef5361ecdf9dad3bc8bfe325b29265652c47e6e06c7d22d)(@oxc-project/types@0.161.0)(@types/react@19.3.0)(oxc-parser@0.161.0)
       nitro-ui-core: 0.6.1
       nitro-ui-dev: 0.6.1(patch_hash=3181fd30580eb6d844ddde83bbbea197c33dd4dcbfe9d8b369403834dc1860de)
@@ -27346,7 +27350,7 @@ snapshots:
 
   nitro-ui-harness@0.6.1(@oxc-project/types@0.161.0)(@types/react@19.3.0)(oxc-parser@0.161.0):
     dependencies:
-      nitro-networking: 0.6.1
+      nitro-networking: 0.6.1(patch_hash=6bb29d399451ffb850abd361df40a288b2e36ee9599ab4260a46041196e98078)
       nitro-ui-bundler: 0.6.1(patch_hash=a551ae293bb32cf2aef5361ecdf9dad3bc8bfe325b29265652c47e6e06c7d22d)(@oxc-project/types@0.161.0)(@types/react@19.3.0)(oxc-parser@0.161.0)
       nitro-ui-core: 0.6.1
       nitro-ui-dev: 0.6.1(patch_hash=3181fd30580eb6d844ddde83bbbea197c33dd4dcbfe9d8b369403834dc1860de)
@@ -27392,7 +27396,7 @@ snapshots:
   nitro-ui-runtime@0.6.1(patch_hash=8f0ab04c397f5a8b094bef519276c1231e21aacb16057b3cde9d571aa1a34718):
     dependencies:
       nitro-core: 1.0.0-alpha.nightly.137.gd4793c40b8b8
-      nitro-networking: 0.6.1
+      nitro-networking: 0.6.1(patch_hash=6bb29d399451ffb850abd361df40a288b2e36ee9599ab4260a46041196e98078)
       nitro-ui-core: 0.6.1
 
   nitrogen@0.37.2:

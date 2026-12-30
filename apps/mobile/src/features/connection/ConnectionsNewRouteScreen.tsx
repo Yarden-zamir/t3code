@@ -137,7 +137,7 @@ function PairingForm({
   // Wait for a tap when sign-in comes first, and park the camera after a good scan.
   const [scannerPaused, setScannerPaused] = useState(signInFirst);
   const cameraActive = cameraPermission?.granted === true && screenFocused && !scannerPaused;
-  const enrollInvite = useClientEnroll(setIsSubmitting, setSubmitError);
+  const enrollInvite = useClientEnroll(setIsSubmitting, setSubmitError, routeFor);
   const access = useAddEnvironmentCloudflareAccess({
     pairingUrl: buildPairingUrl(hostInput, codeInput),
     failure: pairingConnectionError,

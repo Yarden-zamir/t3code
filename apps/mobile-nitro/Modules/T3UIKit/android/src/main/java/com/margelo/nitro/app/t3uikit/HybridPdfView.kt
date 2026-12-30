@@ -16,6 +16,7 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import com.margelo.nitro.app.t3platform.ForkRequestHeaders
 import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.callAndForget
 import com.margelo.nitro.renderer.AndroidHost
@@ -24,8 +25,6 @@ import com.margelo.nitro.renderer.ViewOperations
 import com.margelo.nitro.renderer.ViewState
 import java.io.File
 import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.min
@@ -97,7 +96,7 @@ private constructor(
           File(Uri.parse(urlString).path ?: "")
         } else {
           val dest = File.createTempFile("t3pdf_", ".pdf", AndroidHost.context.cacheDir)
-          val conn = URL(urlString).openConnection() as HttpURLConnection
+          val conn = ForkRequestHeaders.open(urlString)
           conn.connectTimeout = 15_000
           conn.readTimeout = 30_000
           val status = conn.responseCode

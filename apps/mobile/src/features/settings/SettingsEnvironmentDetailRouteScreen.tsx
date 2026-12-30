@@ -331,12 +331,7 @@ function Environment({ presentation }: { readonly presentation: EnvironmentPrese
           }
           onAdd={() => navigation.navigate("SettingsEnvironmentNew", { routeFor: environmentId })}
         />
-        {summary === undefined ? null : (
-          <CloudflareAccessSection
-            environment={summary}
-            onSaved={() => connections.onReconnectEnvironment(environmentId)}
-          />
-        )}
+        {summary === undefined ? null : <CloudflareAccessSection environment={summary} />}
         {connected && (offersLinks || update.version !== null) ? (
           <SettingsSection separated>
             {offersLinks ? (

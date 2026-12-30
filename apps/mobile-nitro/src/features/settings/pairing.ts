@@ -1,3 +1,4 @@
+import { parseDeviceInvite } from "@t3tools/client-runtime/fork/deviceInvite";
 import { readHostedPairingRequest } from "@t3tools/shared/remote";
 import { msg } from "gt-i18n";
 
@@ -12,6 +13,8 @@ const MOBILE_PAIRING_DEEP_LINK_PROTOCOLS = new Set([
   "t3code-preview:",
   "t3nitro:",
   "t3nitro-dev:",
+  "t3nitro-fork:",
+  "t3nitro-fork-dev:",
 ]);
 
 function isIpLiteral(host: string): boolean {
@@ -47,6 +50,7 @@ export function buildPairingUrl(host: string, code: string): string {
 export function parsePairingUrl(url: string): { host: string; code: string } {
   const trimmed = url.trim();
   if (!trimmed) return { host: "", code: "" };
+  if (parseDeviceInvite(trimmed) !== null) return { host: trimmed, code: "" };
   try {
     const parsed = new URL(trimmed);
     const hosted = readHostedPairingRequest(parsed);

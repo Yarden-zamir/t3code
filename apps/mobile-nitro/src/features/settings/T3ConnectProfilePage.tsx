@@ -32,6 +32,7 @@ import {
   presentCloudAccount,
   relayEnvironmentDiscovery,
 } from "../../state/cloud.ts";
+import { T3_CONNECT } from "../../cloud/forkConnect.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
@@ -468,6 +469,7 @@ let connectPage: ViewController | undefined;
 
 /** Opens apps/mobile's T3 Account sheet. The T3 Connect page's React root is made once and reused. */
 export function openAccount(): void {
+  if (!T3_CONNECT) return;
   if (connectPage === undefined) {
     connectPage = new ViewController();
     renderRoot(

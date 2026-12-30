@@ -4,6 +4,7 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
+import com.margelo.nitro.app.t3platform.ForkRequestHeaders
 import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.callAndForget
 import kotlin.math.max
@@ -40,7 +41,7 @@ class HybridAudioPlayer : HybridAudioPlayerSpec() {
               .setUsage(AudioAttributes.USAGE_MEDIA)
               .build(),
           )
-          setDataSource(url)
+          ForkRequestHeaders.play(this, url)
           setOnPreparedListener {
             isLoaded = true
             emitStatus()

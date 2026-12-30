@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork: the encrypted store stays on this phone. Its key cannot leave the phone either. -->
+<data-extraction-rules>
+  <cloud-backup>
+    <exclude domain="sharedpref" path="com.t3tools.nitrotrial.secure-store.xml" />
+  </cloud-backup>
+  <device-transfer>
+    <exclude domain="sharedpref" path="com.t3tools.nitrotrial.secure-store.xml" />
+  </device-transfer>
+</data-extraction-rules>
