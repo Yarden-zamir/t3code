@@ -124,6 +124,13 @@ function TabLabel(props: {
   );
 }
 
+/** The open tab shows that it keeps the notifications of other tabs back. */
+function MuteMark({ tab }: { tab: SidebarTabItem }) {
+  return tab.mutesOtherTabs ? (
+    <BellOffIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+  ) : null;
+}
+
 const TAB_BOX_CLASS = "inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs";
 const TAB_DRAG_MODIFIERS = [restrictToHorizontalAxis, restrictToParentElement];
 
@@ -211,9 +218,7 @@ function TabButton(props: {
         }
       >
         <TabLabel tab={tab} project={props.project} squeezed={props.squeezed} />
-        {selected && tab.mutesOtherTabs ? (
-          <BellOffIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-        ) : null}
+        {selected ? <MuteMark tab={tab} /> : null}
       </ShortcutTrigger>
       <TooltipPopup side="bottom">
         {tooltip}
@@ -500,6 +505,7 @@ export function SidebarTabBar(props: {
                 tab={tab}
                 project={tab.singleThread === null ? null : props.projectFor(tab.singleThread)}
               />
+              <MuteMark tab={tab} />
             </span>
           ))}
           <span data-sidebar-tab-more="" className={cn(TAB_BOX_CLASS, "shrink-0 gap-0.5")}>

@@ -2,7 +2,7 @@
  * Fork: the sidebar tab that a thread notification comes from. A tab with `mutesOtherTabs` keeps
  * the notifications of other tabs waiting while it is open. See `forkInAppNotifications.tsx`.
  */
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   compileSidebarTabs,
   DEFAULT_SIDEBAR_TAB_ID,
@@ -11,84 +11,106 @@ import {
   sidebarTabShowsThread,
   sidebarTabThreadKey,
 } from "@t3tools/client-runtime/state/sidebarTabs";
-import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
+import {
+  quietThreadShellList,
+  resolveListedAncestorThreadRef,
+} from "@t3tools/client-runtime/state/threads";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 import { withLocalVisit } from "./components/sidebar/sidebarTabs.logic";
 import { useSidebarTabStore } from "./components/sidebar/sidebarTabStore";
 import { sidebarTabRuleContext } from "./components/sidebar/useSidebarTabs";
 import { getClientSettings, subscribeClientSettings } from "./hooks/useSettings";
+import {
+  readSharedPrimarySetting,
+  subscribeSharedPrimarySetting,
+} from "./hooks/useSharedPrimarySetting";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { environmentProjects } from "./state/projects";
-import { primaryServerConfigAtom, primaryServerSettingsAtom } from "./state/server";
+import { primaryServerConfigAtom } from "./state/server";
 import { environmentThreadShells } from "./state/threads";
 import { useUiStateStore } from "./uiStateStore";
 
-export interface OtherTab {
+interface OtherTab {
   readonly name: string;
   readonly icon: string | undefined;
   /** The open tab mutes the other tabs. */
   readonly isMuted: boolean;
 }
 
-const readThreads = () => appAtomRegistry.get(environmentThreadShells.visibleThreadShellsAtom);
-
-/** The tab that holds the thread, or null when the open tab shows it or there are no tabs. */
-export function otherTabOf(ref: ScopedThreadRef): OtherTab | null {
+/** The tabs and threads of this moment, for any number of notifications. */
+export function readNotificationTabs() {
+  const shells = appAtomRegistry.get(environmentThreadShells.visibleThreadShellsAtom);
+  const byKey = new Map(shells.map((shell) => [sidebarTabThreadKey(shell), shell]));
+  const visits = useUiStateStore.getState().threadLastVisitedAtById;
   // Before the primary config arrives, and in the hosted app, there are no tabs.
-  if (!getClientSettings().sidebarTabsEnabled || !appAtomRegistry.get(primaryServerConfigAtom))
-    return null;
-  const settings = appAtomRegistry.get(primaryServerSettingsAtom).sidebarTabs;
+  const hasTabs =
+    getClientSettings().sidebarTabsEnabled && appAtomRegistry.get(primaryServerConfigAtom) !== null;
+  const settings = readSharedPrimarySetting("sidebarTabs");
+  const compiled = compileSidebarTabs(settings);
+  const context = sidebarTabRuleContext(appAtomRegistry.get(environmentProjects.projectsAtom), 0);
   const { tabId: storedTabId, held } = useSidebarTabStore.getState();
   const openTab = settings.tabs.find((tab) => tab.id === storedTabId);
   const tabId = openTab?.id ?? DEFAULT_SIDEBAR_TAB_ID;
-  const threads = readThreads();
-  const listed = resolveListedAncestorThreadRef(ref, threads);
-  const shell = threads.find(
-    (thread) => thread.id === listed.threadId && thread.environmentId === listed.environmentId,
-  );
-  if (shell === undefined) return null;
-  const key = sidebarTabThreadKey(shell);
-  if (held?.phase === "held" && held.tabId === tabId && held.threadKey === key) return null;
-  const thread = withLocalVisit(shell, useUiStateStore.getState().threadLastVisitedAtById[key]);
-  const compiled = compileSidebarTabs(settings);
-  const context = sidebarTabRuleContext(appAtomRegistry.get(environmentProjects.projectsAtom), 0);
-  const threadTabId = resolveSidebarThreadTabId(thread, compiled, context);
-  if (sidebarTabShowsThread({ tabId, thread, threadTabId, compiled, context })) return null;
-  const tab = settings.tabs.find((candidate) => candidate.id === threadTabId);
+  const known = new Map<string, OtherTab | null>();
+
+  const findOtherTab = (ref: ScopedThreadRef): OtherTab | null => {
+    const key = scopedThreadKey(resolveListedAncestorThreadRef(ref, shells));
+    const shell = byKey.get(key);
+    if (shell === undefined) return null;
+    if (held?.phase === "held" && held.tabId === tabId && held.threadKey === key) return null;
+    const thread = withLocalVisit(shell, visits[key]);
+    const threadTabId = resolveSidebarThreadTabId(thread, compiled, context);
+    if (sidebarTabShowsThread({ tabId, thread, threadTabId, compiled, context })) return null;
+    const tab = settings.tabs.find((candidate) => candidate.id === threadTabId);
+    return {
+      name: tab?.name ?? sidebarDefaultTabName(settings),
+      icon: (tab ?? settings.defaultTab).icon,
+      isMuted: (openTab ?? settings.defaultTab).mutesOtherTabs === true,
+    };
+  };
   return {
-    name: tab?.name ?? sidebarDefaultTabName(settings),
-    icon: (tab ?? settings.defaultTab).icon,
-    isMuted: (openTab ?? settings.defaultTab).mutesOtherTabs === true,
+    /** The tab that holds the thread, or null when the open tab shows it or there are no tabs. */
+    otherTabOf(ref: ScopedThreadRef): OtherTab | null {
+      if (!hasTabs) return null;
+      const key = scopedThreadKey(ref);
+      const before = known.get(key);
+      if (before !== undefined) return before;
+      const tab = findOtherTab(ref);
+      known.set(key, tab);
+      return tab;
+    },
+    /** When the user last visited the thread, or undefined when it is gone or archived. */
+    visitOf(ref: ScopedThreadRef): string | null | undefined {
+      const key = scopedThreadKey(ref);
+      const shell = byKey.get(key);
+      if (shell === undefined || shell.archivedAt !== null) return undefined;
+      return withLocalVisit(shell, visits[key]).lastVisitedAt ?? null;
+    },
   };
 }
-
-/** Whether the user still has to hear of what happened in the thread at `since`. */
-export function isUnseenSince(ref: ScopedThreadRef, since: number): boolean {
-  const thread = readThreads().find(
-    (candidate) => candidate.id === ref.threadId && candidate.environmentId === ref.environmentId,
-  );
-  if (thread === undefined || thread.archivedAt !== null) return false;
-  const key = sidebarTabThreadKey(thread);
-  const { lastVisitedAt } = withLocalVisit(
-    thread,
-    useUiStateStore.getState().threadLastVisitedAtById[key],
-  );
-  return lastVisitedAt == null || Date.parse(lastVisitedAt) < since;
-}
+export type NotificationTabs = ReturnType<typeof readNotificationTabs>;
 
 /** Whether the open tab keeps the sound of this thread back. Without the focus no tab is in use. */
 export const isMutedByOpenTab = (ref: ScopedThreadRef): boolean =>
   document.visibilityState === "visible" &&
   document.hasFocus() &&
-  otherTabOf(scopeThreadRef(ref.environmentId, ref.threadId))?.isMuted === true;
+  readNotificationTabs().otherTabOf(ref)?.isMuted === true;
 
-/** Runs `run` when another tab opens or the tabs change. */
-export function observeOpenTab(run: () => void): () => void {
+// Streaming ticks do not reach it.
+const threadShellsAtom = quietThreadShellList(environmentThreadShells.visibleThreadShellsAtom);
+
+/** Runs `run` after a change of what `readNotificationTabs` reads. */
+export function observeNotificationTabs(run: () => void): () => void {
   const stops = [
     useSidebarTabStore.subscribe(run),
+    useUiStateStore.subscribe((state, before) => {
+      if (state.threadLastVisitedAtById !== before.threadLastVisitedAtById) run();
+    }),
     subscribeClientSettings(run),
-    appAtomRegistry.subscribe(primaryServerSettingsAtom, run),
+    subscribeSharedPrimarySetting("sidebarTabs", run),
+    appAtomRegistry.subscribe(threadShellsAtom, run),
+    appAtomRegistry.subscribe(environmentProjects.projectsAtom, run),
   ];
   return () => {
     for (const stop of stops) stop();

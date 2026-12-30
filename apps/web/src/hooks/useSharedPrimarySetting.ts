@@ -18,7 +18,12 @@ import { toastManager } from "../components/ui/toast";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { usePrimaryEnvironmentId } from "../state/environments";
 import { shareMachineMapSettings } from "../state/machineMap";
-import { primaryServerConfigAtom, serverEnvironment } from "../state/server";
+import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
+import {
+  primaryServerConfigAtom,
+  primaryServerSettingsAtom,
+  serverEnvironment,
+} from "../state/server";
 import { useEnvironmentScope } from "../state/session";
 import {
   createEditQueue,
@@ -101,6 +106,33 @@ function queueOf(environmentId: EnvironmentId, key: SharedKey) {
   appAtomRegistry.subscribe(settings, queue.follow);
   queues.set(id, queue);
   return queue;
+}
+
+/** The value of `useSharedPrimarySetting` outside React, also with the edits that wait. */
+export function readSharedPrimarySetting<Key extends SharedKey>(key: Key): ServerSettings[Key] {
+  const environmentId = appAtomRegistry.get(primaryEnvironmentIdAtom);
+  // The queue of a key holds only values of that key.
+  const waiting = useWaitingEdits.getState()[`${environmentId}:${key}`] as
+    | WaitingEdits<ServerSettings[Key]>
+    | undefined;
+  return withWaitingEdits(appAtomRegistry.get(primaryServerSettingsAtom)[key], waiting);
+}
+
+export function subscribeSharedPrimarySetting(key: SharedKey, run: () => void): () => void {
+  let value = readSharedPrimarySetting(key);
+  const check = () => {
+    const next = readSharedPrimarySetting(key);
+    if (next === value) return;
+    value = next;
+    run();
+  };
+  const stops = [
+    useWaitingEdits.subscribe(check),
+    appAtomRegistry.subscribe(primaryServerSettingsAtom, check),
+  ];
+  return () => {
+    for (const stop of stops) stop();
+  };
 }
 
 /**

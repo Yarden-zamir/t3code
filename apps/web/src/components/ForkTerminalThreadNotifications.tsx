@@ -150,9 +150,12 @@ function notifyTerminalThread(input: {
   const { title, toastType, icon } = OUTCOME_PRESENTATION[input.outcome];
   const openThread = () =>
     void router.navigate({ to: "/$environmentId/$threadId", params: { environmentId, threadId } });
-  if (hasNotificationSound(mode) && !isMutedByOpenTab({ environmentId, threadId })) {
-    void playNotificationSound(input.outcome === "input" ? "input" : "completion", () =>
-      hasNotificationSound(getClientSettings().notificationMode),
+  if (hasNotificationSound(mode)) {
+    void playNotificationSound(
+      input.outcome === "input" ? "input" : "completion",
+      () =>
+        hasNotificationSound(getClientSettings().notificationMode) &&
+        !isMutedByOpenTab({ environmentId, threadId }),
     );
   }
   const focused = document.visibilityState === "visible" && document.hasFocus();
