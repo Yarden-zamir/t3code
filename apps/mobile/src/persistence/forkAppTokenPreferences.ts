@@ -5,9 +5,7 @@ import * as Schema from "effect/Schema";
 export type AppTokenPreferences = AppTokenState;
 
 const isStringArray = Schema.is(Schema.Array(Schema.String));
-const isAppTokenClient = Schema.is(
-  Schema.Struct({ machinesUrl: Schema.String, clientId: Schema.optionalKey(Schema.String) }),
-);
+const isAppTokenClient = Schema.is(Schema.Struct({ machinesUrl: Schema.String }));
 
 /** The valid fields of a stored preferences document. */
 export function appTokenPreferences(parsed: Partial<Record<keyof AppTokenState, unknown>>) {

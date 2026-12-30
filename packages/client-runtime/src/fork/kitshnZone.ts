@@ -7,6 +7,12 @@
 import { kitshnHostOf } from "@t3tools/contracts/machineMap";
 import { getDomain } from "tldts";
 
+import {
+  type CloudflareAccessServiceToken,
+  cloudflareAccessServiceToken,
+} from "../connection/requestHeaders.ts";
+import { requestHeaderRules } from "./requestHeaderRules.ts";
+
 /** An `https:` host without the dot that a full DNS name can end with. */
 const secureHost = (address: string): string | null => {
   const url = URL.parse(address);
@@ -51,3 +57,31 @@ export const deviceMachinesUrl = (origin: string): string | null => {
   if (name !== "kitshn" && !(name.startsWith("t3-") && name.length > "t3-".length)) return null;
   return `https://${kitshnHostOf(host)}/device/machines`;
 };
+
+/** The saved token of `origin`, or null. */
+export const savedToken = (origin: string): CloudflareAccessServiceToken | null =>
+  cloudflareAccessServiceToken(
+    requestHeaderRules().find((rule) => rule.origin === origin)?.headers ?? [],
+  );
+
+/** The same id with another secret is another token. */
+export const isSameToken = (
+  left: CloudflareAccessServiceToken | null,
+  right: CloudflareAccessServiceToken | null,
+): boolean => left?.clientId === right?.clientId && left?.clientSecret === right?.clientSecret;
+
+/** The addresses of the kitshn at `machinesUrl` that hold `token`. */
+export const originsWithToken = (
+  machinesUrl: string,
+  token: CloudflareAccessServiceToken | null,
+): Set<string> =>
+  new Set(
+    requestHeaderRules()
+      .map((rule) => rule.origin)
+      .filter(
+        (origin) =>
+          token !== null &&
+          sameKitshnZone(origin, machinesUrl) &&
+          isSameToken(savedToken(origin), token),
+      ),
+  );

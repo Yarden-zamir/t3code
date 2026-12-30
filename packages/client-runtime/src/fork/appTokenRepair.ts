@@ -28,9 +28,8 @@ import {
 import type { Marked } from "../errors/translatable.ts";
 import { connectionRoutes, routeHttpBaseUrl } from "../connection/routes.ts";
 import {
-  appTokenOrigins,
   type DeviceListAnswer,
-  deviceTokensNewestFirst,
+  deviceTokenCandidates,
   deviceTokenWrites,
   firstDeviceList,
   type AppTokenEnvironment,
@@ -53,7 +52,14 @@ import {
 } from "./appTokenRepairErrors.ts";
 import { issueMachinePairingCredential, makeKitshnTransport } from "./clientEnroll.ts";
 import { type DeviceTransport, readDeviceMachines } from "./deviceInvite.ts";
-import { deviceMachinesUrl, deviceTokenOrigin, sameKitshnZone } from "./kitshnZone.ts";
+import {
+  deviceMachinesUrl,
+  deviceTokenOrigin,
+  isSameToken,
+  originsWithToken,
+  sameKitshnZone,
+  savedToken,
+} from "./kitshnZone.ts";
 import { requestHeaderRules } from "./requestHeaderRules.ts";
 
 /** The machine refused to issue a pairing credential, or could not be reached. */
@@ -64,7 +70,6 @@ class MachinePairingError extends Schema.TaggedError<MachinePairingError>()("Mac
 /** The app token client of a phone (MM-913) and its machine list (MM-914). */
 export interface AppTokenClient {
   readonly machinesUrl: string;
-  readonly clientId?: string;
 }
 
 /** What the repair saves in the preferences of the app. A missing field keeps its value. */
@@ -76,26 +81,18 @@ export interface AppTokenState {
   readonly appTokenRemovedOrigins?: ReadonlyArray<string>;
 }
 
-/**
- * Saves the enrollment of an invite that names the machines at `origins`. Returns the addresses of
- * the same kitshn that hold the token of the enrollment before: they get the new one too, because
- * later nothing tells that token from one that a person entered.
- */
+/** Saves the enrollment of an invite that names the machines at `origins`. */
 export function saveEnrollment(
   host: Pick<AppTokenHost, "readState" | "saveState">,
-  appTokenClient: AppTokenClient,
+  { machinesUrl }: AppTokenClient,
   origins: ReadonlyArray<string>,
-): ReadonlyArray<string> {
+): void {
   noteAppTokenChange();
-  const { appTokenClient: before, appTokenRemovedOrigins: removed = [] } = host.readState();
+  const { appTokenRemovedOrigins: removed = [] } = host.readState();
   host.saveState({
-    appTokenClient,
+    appTokenClient: { machinesUrl },
     appTokenRemovedOrigins: removed.filter((origin) => !origins.includes(origin)),
   });
-  if (before?.clientId === undefined) return [];
-  return [...appTokenOrigins(requestHeaderRules(), before.clientId)].filter(
-    (origin) => deviceTokenOrigin(origin, appTokenClient.machinesUrl) !== null,
-  );
 }
 
 /** What each mobile app does its own way. */
@@ -111,65 +108,45 @@ export interface AppTokenHost {
   readonly refusalOnMachines?: boolean;
 }
 
-/** The client id of the token of the enrollment, or null for an older record, which names none. */
-const namedEnrollment = (client: AppTokenClient | null): string | null =>
-  client?.clientId !== undefined &&
-  client.machinesUrl.endsWith("/device/machines") &&
-  appTokenOrigins(requestHeaderRules(), client.clientId).size > 0
-    ? client.clientId
-    : null;
-
-/**
- * kitshn's `GET /device/machines` (K-1601), read with the token of the enrollment. An older record
- * names none: then each saved token is tried, newest first, until one gets machines, because an old
- * portal token gets an empty list. A phone without an app token has none.
- */
+/** kitshn's `GET /device/machines` (K-1601). A phone without an app token has none. */
 const readKitshn = Effect.fn("mobile.appTokenRepair.readKitshn")(function* (
-  client: AppTokenClient | null,
+  savedMachinesUrl: string | null,
   transport: DeviceTransport,
 ) {
   const kitshnUrl =
-    client?.machinesUrl.endsWith("/device/machines") === true ? client.machinesUrl : null;
-  const named = namedEnrollment(client);
-  const candidates = deviceTokensNewestFirst(
+    savedMachinesUrl?.endsWith("/device/machines") === true ? savedMachinesUrl : null;
+  // K-1209: a URL saved on the old host reads the new one; the sync then saves the new URL.
+  const machinesUrlOf = (origin: string) =>
+    kitshnUrl === null ? deviceMachinesUrl(origin) : movedKitshnUrl(kitshnUrl);
+  const candidates = deviceTokenCandidates(
     requestHeaderRules().filter(
       ({ origin }) => kitshnUrl === null || sameKitshnZone(origin, kitshnUrl),
     ),
-    kitshnUrl === null ? null : requestHeaderOrigin(kitshnUrl),
-  ).filter(({ token }) => named === null || token.clientId === named);
+    (origin) =>
+      [machinesUrlOf(origin), kitshnUrl].some(
+        (url) => url !== null && requestHeaderOrigin(url) === origin,
+      ),
+  );
   return yield* Effect.promise(() =>
-    firstDeviceList(
-      candidates,
-      // K-1209: a URL saved on the old host reads the new one; the sync then saves the new URL.
-      (origin) => (kitshnUrl === null ? deviceMachinesUrl(origin) : movedKitshnUrl(kitshnUrl)),
-      (machinesUrl, token) => readDeviceMachines(machinesUrl, token, transport),
+    firstDeviceList(candidates, machinesUrlOf, (machinesUrl, token) =>
+      readDeviceMachines(machinesUrl, token, transport),
     ),
   );
 });
 
-/**
- * The kitshn token answered with machines: its listed origins and kitshn's own get it, for example
- * as the first token of a machine shared after the invite. Another token stays, because a person
- * can have entered it, unless `mayReplace` allows it.
- */
+/** Saves the token that kitshn answered at the addresses that get it (`deviceTokenWrites`). */
 const adoptKitshnToken = Effect.fn("mobile.appTokenRepair.adoptKitshnToken")(function* (
-  answer: Extract<DeviceListAnswer, { _tag: "machines" }>,
+  { machinesUrl, machines, token }: Extract<DeviceListAnswer, { _tag: "machines" }>,
   isStale: () => boolean,
-  mayReplace: (token: CloudflareAccessServiceToken) => Promise<boolean>,
+  byPerson: boolean,
 ) {
   const store = yield* RequestHeaderStore;
-  const origins = new Set(
-    [answer.machinesUrl, ...answer.machines.map((machine) => machine.origin)].flatMap(
-      (url) => deviceTokenOrigin(url, answer.machinesUrl) ?? [],
-    ),
-  );
-  for (const { origin } of deviceTokenWrites(requestHeaderRules(), origins, answer.token)) {
-    const headers = requestHeaderRules().find((rule) => rule.origin === origin)?.headers ?? [];
-    const current = cloudflareAccessServiceToken(headers);
-    if (current !== null && !(yield* Effect.promise(() => mayReplace(current)))) continue;
+  const urls = machines.length === 0 ? [] : [machinesUrl, ...machines.map(({ origin }) => origin)];
+  const listed = new Set(urls.flatMap((url) => deviceTokenOrigin(url, machinesUrl) ?? []));
+  const rules = requestHeaderRules();
+  for (const write of deviceTokenWrites({ rules, listed, machinesUrl, token, byPerson })) {
     if (isStale()) return;
-    const next = withCloudflareAccessServiceToken(headers, answer.token);
-    yield* store.set(origin, next).pipe(Effect.ignore);
+    yield* store.set(write.origin, write.headers).pipe(Effect.ignore);
   }
 });
 
@@ -180,7 +157,7 @@ const adoptKitshnToken = Effect.fn("mobile.appTokenRepair.adoptKitshnToken")(fun
 const dropMovedKitshnHeaders = Effect.fn("mobile.appTokenRepair.dropMovedKitshnHeaders")(function* (
   savedUrl: string,
   machinesUrl: string,
-  clientId: string,
+  token: CloudflareAccessServiceToken,
 ) {
   const oldOrigin = requestHeaderOrigin(savedUrl);
   const newOrigin = requestHeaderOrigin(machinesUrl);
@@ -192,9 +169,8 @@ const dropMovedKitshnHeaders = Effect.fn("mobile.appTokenRepair.dropMovedKitshnH
   ) {
     return;
   }
-  const rules = requestHeaderRules();
-  if (!appTokenOrigins(rules, clientId).has(newOrigin)) return;
-  const oldRule = rules.find((rule) => rule.origin === oldOrigin);
+  if (!isSameToken(savedToken(newOrigin), token)) return;
+  const oldRule = requestHeaderRules().find((rule) => rule.origin === oldOrigin);
   if (oldRule === undefined) return;
   const nextHeaders = withCloudflareAccessServiceToken(oldRule.headers, null);
   const store = yield* RequestHeaderStore;
@@ -264,7 +240,8 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
       }),
   );
   const repairOrigins = yield* SubscriptionRef.make<ReadonlyMap<EnvironmentId, string>>(new Map());
-  let tokenClientId: string | null = null;
+  /** The addresses of the kitshn that answered last, with its token. */
+  let enrolledOrigins = (): ReadonlySet<string> => new Set();
 
   const pair = (
     origin: string,
@@ -308,8 +285,7 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
   });
 
   const savedAppTokenEnvironments = Effect.fnUntraced(function* (listed: ReadonlySet<string>) {
-    if (tokenClientId === null) return [] as ReadonlyArray<AppTokenEnvironment>;
-    const origins = appTokenOrigins(requestHeaderRules(), tokenClientId);
+    const origins = enrolledOrigins();
     const entries = yield* SubscriptionRef.get(registry.entries);
     const saved: AppTokenEnvironment[] = [];
     for (const [environmentId, entry] of entries) {
@@ -325,8 +301,7 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
     byPerson: boolean,
   ) {
     const saved = host.readState().appTokenClient ?? null;
-    const named = namedEnrollment(saved) !== null;
-    const portal = yield* readKitshn(saved, transport);
+    const portal = yield* readKitshn(saved?.machinesUrl ?? null, transport);
     if (isStale() || portal._tag === "none") return;
     if (portal._tag === "refused") {
       yield* SubscriptionRef.set(repairOrigins, new Map());
@@ -345,31 +320,18 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
       }
       return;
     }
-    const token = portal.token.clientId;
-    tokenClientId = token;
+    const { machinesUrl, token } = portal;
+    enrolledOrigins = () => originsWithToken(machinesUrl, token);
     atomRegistry.set(appTokenProblemAtom, portal.machines.length === 0 ? EMPTY_LIST_MESSAGE : null);
-    if (portal.machines.length > 0) {
-      yield* adoptKitshnToken(portal, isStale, async (current) => {
-        if (byPerson) return true;
-        // An older record: only a token that kitshn knows came from there.
-        return (
-          !named &&
-          (await readDeviceMachines(portal.machinesUrl, current, transport))._tag === "machines"
-        );
-      });
+    yield* adoptKitshnToken(portal, isStale, byPerson);
+    if (isStale()) return;
+    if (portal.machines.length > 0 && saved !== null) {
+      yield* dropMovedKitshnHeaders(saved.machinesUrl, machinesUrl, token);
       if (isStale()) return;
-      if (saved !== null) {
-        yield* dropMovedKitshnHeaders(saved.machinesUrl, portal.machinesUrl, token);
-        if (isStale()) return;
-      }
     }
-    if (saved?.machinesUrl !== portal.machinesUrl || saved.clientId !== token) {
-      host.saveState({
-        appTokenClient: { ...saved, machinesUrl: portal.machinesUrl, clientId: token },
-      });
-    }
+    if (saved?.machinesUrl !== machinesUrl) host.saveState({ appTokenClient: { machinesUrl } });
     const machines = portal.machines.flatMap((machine) => {
-      const origin = deviceTokenOrigin(machine.origin, portal.machinesUrl);
+      const origin = deviceTokenOrigin(machine.origin, machinesUrl);
       return origin === null ? [] : [{ ...machine, origin }];
     });
     const savedEnvironments = yield* savedAppTokenEnvironments(
@@ -393,9 +355,6 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
       saved: savedEnvironments,
       disabledByRepair: disabledByRepair(),
       removedOrigins: new Set(removed),
-      ignoredOrigins: new Set(
-        portal.machines.map((machine) => requestHeaderOrigin(machine.origin)),
-      ),
     });
     yield* SubscriptionRef.set(repairOrigins, plan.repairOrigins);
     if (machines.length === 0) {
@@ -427,7 +386,7 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
     for (const machine of plan.pair) {
       if (savedOrigins.has(machine.origin)) continue;
       // It needs the token headers for its origin first.
-      if (!appTokenOrigins(requestHeaderRules(), token).has(machine.origin)) {
+      if (!enrolledOrigins().has(machine.origin)) {
         unanswered = true;
         continue;
       }
@@ -481,10 +440,9 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
       if (Option.isNone(state) || !isRefusedSession(state.value)) return;
       const origin = (yield* SubscriptionRef.get(repairOrigins)).get(environmentId);
       if (
-        tokenClientId === null ||
         origin === undefined ||
         !bearerOrigins(entry).includes(origin) ||
-        !appTokenOrigins(requestHeaderRules(), tokenClientId).has(origin)
+        !enrolledOrigins().has(origin)
       ) {
         return;
       }

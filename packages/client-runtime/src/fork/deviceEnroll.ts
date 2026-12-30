@@ -6,7 +6,7 @@ import {
 } from "@t3tools/contracts/machineMap";
 
 import type { DeviceInvite } from "./deviceInvite.ts";
-import { deviceTokenOrigin } from "./kitshnZone.ts";
+import { deviceTokenOrigin, originsWithToken, savedToken } from "./kitshnZone.ts";
 
 export interface DeviceEnrollResult {
   readonly name: string;
@@ -35,14 +35,11 @@ export async function enrollWithDeviceInvite(
       origin: string,
       token: ClientEnrollResponse["serviceToken"],
     ) => Promise<void>;
-    /**
-     * `machines`: the origins that the invite names and that get the token. Returns further origins
-     * that get it, in place of the token of the enrollment before.
-     */
+    /** `machines`: the origins that the invite names and that get the token. */
     readonly saveClient: (
       client: { readonly machinesUrl: string; readonly clientId: string },
       machines: ReadonlyArray<string>,
-    ) => ReadonlyArray<string> | void;
+    ) => void;
     /** Pairs with one machine; throws with the reason when it fails. */
     readonly pair: (machine: ClientMachine) => Promise<void>;
   },
@@ -51,6 +48,9 @@ export async function enrollWithDeviceInvite(
   // The list belongs to the kitshn that answered, so its token goes to no other one.
   const listOrigin = deviceTokenOrigin(enrolled.machinesUrl, invite.exchangeUrl);
   if (listOrigin === null) throw new Error("kitshn sent an invalid machine list URL.");
+  // The enrollment is the token at this address, so its addresses are known only before the save.
+  const renewed = originsWithToken(enrolled.machinesUrl, savedToken(listOrigin));
+  renewed.delete(listOrigin);
   try {
     await deps.saveToken(listOrigin, enrolled.serviceToken);
   } catch (cause) {
@@ -60,13 +60,12 @@ export async function enrollWithDeviceInvite(
     );
   }
   const { machines } = t3AppMachines(enrolled);
-  // The id of the token itself, which finds the token later.
-  const renewed = deps.saveClient(
-    { machinesUrl: enrolled.machinesUrl, clientId: enrolled.serviceToken.clientId },
+  deps.saveClient(
+    { machinesUrl: enrolled.machinesUrl, clientId: enrolled.clientId },
     machines.flatMap((machine) => deviceTokenOrigin(machine.origin, invite.exchangeUrl) ?? []),
   );
 
-  for (const origin of renewed ?? []) {
+  for (const origin of renewed) {
     // A failure keeps the old token there, which the person can change by hand.
     await deps.saveToken(origin, enrolled.serviceToken).catch(() => undefined);
   }
@@ -82,6 +81,7 @@ export async function enrollWithDeviceInvite(
     }
     try {
       await deps.saveToken(origin, enrolled.serviceToken);
+      if (machine.online === false) throw new Error("It is offline now.");
       await deps.pair({ ...machine, origin });
       paired.push(machine.name);
     } catch (cause) {

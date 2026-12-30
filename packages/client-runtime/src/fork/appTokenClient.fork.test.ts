@@ -8,9 +8,7 @@ import * as TestClock from "effect/testing/TestClock";
 
 import type { DeviceMachineList } from "./deviceInvite.ts";
 import {
-  appTokenOrigins,
-  deviceTokensNewestFirst,
-  deviceTokenWrites,
+  deviceTokenCandidates,
   EMPTY_LIST_MESSAGE,
   TOKEN_REFUSED_MESSAGE,
   REPAIRING_MESSAGE,
@@ -130,46 +128,6 @@ describe("repairDelayMs", () => {
   });
 });
 
-describe("appTokenOrigins", () => {
-  it("keeps the origins that hold the service token of the client", () => {
-    const token = (clientId: string) => [
-      { name: "CF-Access-Client-Id", value: clientId },
-      { name: "CF-Access-Client-Secret", value: "secret" },
-    ];
-    expect(
-      appTokenOrigins(
-        [
-          { origin: mac.origin, headers: token("app.access") },
-          { origin: vps.origin, headers: token("other.access") },
-        ],
-        "app.access",
-      ),
-    ).toEqual(new Set([mac.origin]));
-  });
-});
-
-describe("deviceTokenWrites", () => {
-  it("gives the list's token to a listed origin without headers, so the phone pairs it", () => {
-    const device = { clientId: "device.access", clientSecret: "secret" };
-    const rules = [
-      {
-        origin: mac.origin,
-        headers: [
-          { name: "CF-Access-Client-Id", value: device.clientId },
-          { name: "CF-Access-Client-Secret", value: device.clientSecret },
-        ],
-      },
-    ];
-    // vps was shared after the invite: listed, but no saved headers yet.
-    const writes = deviceTokenWrites(rules, new Set([mac.origin, vps.origin]), device);
-    expect(writes.map((write) => write.origin)).toEqual([vps.origin]);
-    // The pair loop pairs only an origin that holds the token.
-    expect(appTokenOrigins([...rules, ...writes], device.clientId)).toEqual(
-      new Set([mac.origin, vps.origin]),
-    );
-  });
-});
-
 describe("isRefusedSession", () => {
   it("repairs a refused session, not a pause or a retry", () => {
     expect(isRefusedSession({ phase: "blocked", lastFailure: { reason: "authentication" } })).toBe(
@@ -193,27 +151,28 @@ describe("isRefusedSession", () => {
   });
 });
 
-describe("deviceTokensNewestFirst", () => {
-  it("tries the device invite's token before an old portal token that comes first", () => {
-    const token = (clientId: string) => [
-      { name: "CF-Access-Client-Id", value: clientId },
-      { name: "CF-Access-Client-Secret", value: "secret" },
-    ];
+describe("deviceTokenCandidates", () => {
+  it("asks with the token at the address of kitshn, else with each token once, newest first", () => {
+    const rule = (origin: string, clientId: string) => ({
+      origin,
+      headers: [
+        { name: "CF-Access-Client-Id", value: clientId },
+        { name: "CF-Access-Client-Secret", value: "secret" },
+      ],
+    });
+    const kitshn = "https://kitshn.example.com";
     const rules = [
-      { origin: mac.origin, headers: token("portal.access") },
-      { origin: vps.origin, headers: token("portal.access") },
-      { origin: "https://kitshn.example.com", headers: token("device.access") },
+      rule(mac.origin, "portal.access"),
+      rule(kitshn, "device.access"),
+      rule(vps.origin, "portal.access"),
       { origin: "https://other.example.com", headers: [] },
     ];
-    expect(
-      deviceTokensNewestFirst(rules, "https://kitshn.example.com").map(
-        (entry) => entry.token.clientId,
-      ),
-    ).toEqual(["device.access", "portal.access"]);
-    // Without a saved kitshn origin, the newest rule still comes first.
-    expect(deviceTokensNewestFirst(rules, null).map((entry) => entry.origin)).toEqual([
-      "https://kitshn.example.com",
-      vps.origin,
+    const ids = (isKitshn: (origin: string) => boolean) =>
+      deviceTokenCandidates(rules, isKitshn).map(({ origin, token }) => [origin, token.clientId]);
+    expect(ids((origin) => origin === kitshn)).toEqual([[kitshn, "device.access"]]);
+    expect(ids(() => false)).toEqual([
+      [vps.origin, "portal.access"],
+      [kitshn, "device.access"],
     ]);
   });
 });

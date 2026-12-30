@@ -29,9 +29,7 @@ const STATE_KEY = "t3code.fork.app-token.v1";
 
 const StateJson = Schema.fromJsonString(
   Schema.Struct({
-    appTokenClient: Schema.optionalKey(
-      Schema.Struct({ machinesUrl: Schema.String, clientId: Schema.optionalKey(Schema.String) }),
-    ),
+    appTokenClient: Schema.optionalKey(Schema.Struct({ machinesUrl: Schema.String })),
     appTokenDisabledEnvironmentIds: Schema.optionalKey(Schema.Array(Schema.String)),
     appTokenRemovedOrigins: Schema.optionalKey(Schema.Array(Schema.String)),
   }),
