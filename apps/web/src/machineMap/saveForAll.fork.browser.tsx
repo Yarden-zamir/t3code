@@ -48,7 +48,7 @@ async function updateServer() {
   const response = await fetch("/.well-known/t3/environment");
   const environment = decodeDescriptor(await response.json());
   const capabilities = { ...environment.capabilities, saveForAll: true };
-  act(() => publishFakeServerConfig({ environment: { ...environment, capabilities } }));
+  await act(() => publishFakeServerConfig({ environment: { ...environment, capabilities } }));
 }
 
 it("a save for all environments is one command, and a failed share offers its old value", async () => {
@@ -124,10 +124,8 @@ it("a slider for all environments shares its last value once, and no value of on
   // Without a wait between two steps, so a slow machine cannot end the pause in between.
   const slide = (name: string, value: number) => {
     const slider = page.getByRole("slider", { name }).element();
-    act(() => {
-      setValue.call(slider, String(value));
-      slider.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    setValue.call(slider, String(value));
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
     // This app shows each step at once.
     expect(getClientSettings()).toMatchObject({ [KEYS[name]!]: value });
   };
