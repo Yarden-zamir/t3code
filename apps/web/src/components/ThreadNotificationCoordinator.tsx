@@ -441,7 +441,7 @@ export function startThreadNotifications(
         presentCurrentAttention(watched.get(environmentId), thread.id, (now, nowKind) =>
           present(environmentId, now, nowKind, m),
         );
-      const toastId: ToastId = threadToasts(threadRef, kind, askAgain).add({
+      const toastId: ToastId = threadToasts(threadRef, kind, state, askAgain).add({
         type: kind === "completion" ? "success" : status === "failed" ? "error" : "warning",
         title,
         description: thread.title,

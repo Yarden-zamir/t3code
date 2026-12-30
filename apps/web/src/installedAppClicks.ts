@@ -3,7 +3,6 @@ import { isElectron } from "./env";
 
 const NOTIFICATION_CLICK = "t3code:notification-click";
 const OPEN_URL = "t3code:open-url";
-const CAN_OPEN = "t3code:can-open";
 
 // Click actions of worker notifications, by tag. A tag is one thread or one guide run, so a newer
 // notification replaces the older action and the map stays as small as the thread list.
@@ -23,20 +22,29 @@ function ownPath(url: string): string | null {
     : null;
 }
 
+/** Starts the navigation of a click. False when this page cannot, so that another window gets it. */
+function openClicked(message: object): boolean {
+  if ("tag" in message && typeof message.tag === "string" && "type" in message) {
+    const action = message.type === NOTIFICATION_CLICK ? clickActions.get(message.tag) : undefined;
+    if (action) {
+      clickActions.delete(message.tag);
+      action();
+      return true;
+    }
+  }
+  const path = "url" in message && typeof message.url === "string" ? ownPath(message.url) : null;
+  if (path === null || openPath === null) return false;
+  openPath(path);
+  return true;
+}
+
 function onWorkerMessage(event: MessageEvent<unknown>): void {
   const message = event.data;
   if (typeof message !== "object" || message === null || !("type" in message)) return;
-  // The worker gives a click only to a window that says yes.
-  if (message.type === CAN_OPEN) return event.ports[0]?.postMessage(openPath !== null);
   if (message.type !== OPEN_URL && message.type !== NOTIFICATION_CLICK) return;
-  if (message.type === NOTIFICATION_CLICK && "tag" in message && typeof message.tag === "string") {
-    const action = clickActions.get(message.tag);
-    clickActions.delete(message.tag);
-    if (action) return action();
-  }
-  if (!("url" in message) || typeof message.url !== "string") return;
-  const path = ownPath(message.url);
-  if (path !== null) openPath?.(path);
+  const isOpening = openClicked(message);
+  // An older worker sends no port and waits for no answer.
+  event.ports[0]?.postMessage(isOpening);
 }
 if (!isElectron && "serviceWorker" in navigator) {
   navigator.serviceWorker.addEventListener("message", onWorkerMessage);

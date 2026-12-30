@@ -83,19 +83,19 @@ self.addEventListener("push", (event) => {
   );
 });
 
-/** Whether the app runs in the window, so that it can open a path. Other pages do not answer. */
-function canOpen(client) {
+/** Sends the click to a window. True when it opens the thread, false without an answer in time. */
+function opens(client, click, ms) {
   return new Promise((resolve) => {
     const { port1, port2 } = new MessageChannel();
     port1.onmessage = (event) => resolve(event.data === true);
-    setTimeout(() => resolve(false), 400);
-    client.postMessage({ type: "t3code:can-open" }, [port2]);
+    setTimeout(() => resolve(false), ms);
+    client.postMessage(click, [port2]);
   });
 }
 
-// Page notifications come from `showInstalledAppNotification`. A click goes to one window that can
-// open the thread, the one in front first. That window runs its click action for the tag, or opens
-// the path when another window showed the notification. Without such a window, a new one opens.
+// A click goes to one window after the other, the one in front first, until one answers that it opens
+// the thread, else to a new window. A late answer can then open it twice, which is better than not at
+// all. The browser allows one `focus` or `openWindow`, about a second after the click at the latest.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const { tag, data } = event.notification;
@@ -109,19 +109,17 @@ self.addEventListener("notificationclick", (event) => {
     (async () => {
       // The push workers control no page, so they also look at windows they do not control.
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-      const answers = await Promise.all(windows.map(canOpen));
-      const able = windows.filter((_client, index) => answers[index]);
-      const client = able.find((candidate) => candidate.focused) ?? able[0];
-      try {
-        await client.focus();
-      } catch {
-        // No window, or it closed meanwhile, or the browser does not let it come to the front.
-        await self.clients.openWindow(url);
+      const type = data?.push === true ? "t3code:open-url" : "t3code:notification-click";
+      const deadline = Date.now() + 800;
+      for (const client of windows.toSorted((one, other) => other.focused - one.focused)) {
+        const ms = Math.min(300, deadline - Date.now());
+        if (ms <= 0) break;
+        if (!(await opens(client, { type, tag, url }, ms))) continue;
+        // Refused, the thread is open there all the same, and a new window would be refused too.
+        await client.focus().catch(() => undefined);
         return;
       }
-      const type = data?.push === true ? "t3code:open-url" : "t3code:notification-click";
-      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- `Client.postMessage` has no target origin. The clients of a worker share its origin.
-      client.postMessage({ type, tag, url });
+      await self.clients.openWindow(url);
     })(),
   );
 });

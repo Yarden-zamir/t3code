@@ -197,14 +197,14 @@ export function createSwipePager() {
     else go(to, { tell: true });
   };
 
-  let isSpent = false;
-  let spentAt: number | null = null;
+  /** The last moment of a swipe that went back or forward. */
+  let spentAt = -Infinity;
   const onWheel = (event: WheelEvent) => {
     const now = event.timeStamp;
-    if (isSpent) {
-      isSpent = now - (spentAt ?? now) < SPENT_GAP_MS;
+    const isSideways = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+    if (isSideways && now - spentAt < SPENT_GAP_MS) {
       spentAt = now;
-      if (isSpent) return event.preventDefault();
+      return event.preventDefault();
     }
     const size = Math.abs(event.deltaX);
     const direction = Math.sign(event.deltaX);
@@ -316,12 +316,9 @@ export function createSwipePager() {
     takesSwipe: (path: readonly EventTarget[]) =>
       pages.hasTabs && path.some((element) => areas.has(element)),
     /** This swipe went back or forward, so the rest of it changes no tab. */
-    spendSwipe: () => {
-      isSpent = true;
-      spentAt = null;
-    },
+    spendSwipe: () => void (spentAt = performance.now()),
     /** The fingers begin a new swipe. */
-    startSwipe: () => void (isSpent = false),
+    startSwipe: () => void (spentAt = -Infinity),
     /** Slides to the page and opens its tab. */
     go: (to: number) => go(to, { tell: true }),
     /** Opens the tab of the page that shows, when the slide is not over yet. */

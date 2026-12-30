@@ -482,11 +482,15 @@ it("the cite shortcut takes a selection that just became short enough", async ()
   const text = screen.getByText(/^word word/);
   await expect.element(text).toBeVisible();
   const words = text.element().firstChild!;
-  await userEvent.keyboard("{Shift}");
-  getSelection()!.setBaseAndExtent(words, 0, words, long.length);
-  await expect
-    .element(page.getByRole("button", { name: "Selection is too long to cite" }))
-    .toBeVisible();
+  const tooLong = page.getByRole("button", { name: "Selection is too long to cite" });
+  // The chat still moves to its end, and a scroll can dismiss the first selection.
+  await vi.waitFor(() => {
+    if (tooLong.query()) return;
+    text.element().dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true }));
+    getSelection()!.removeAllRanges();
+    getSelection()!.setBaseAndExtent(words, 0, words, long.length);
+    throw new Error("The prompt does not show yet.");
+  });
   // The end of the reply, because the chat stands there.
   getSelection()!.setBaseAndExtent(words, long.length - 4, words, long.length);
   text.element().dispatchEvent(

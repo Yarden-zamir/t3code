@@ -50,6 +50,7 @@ describe("createThreadNotificationList", () => {
       },
       update: () => {},
       hide: (toastId) => close(toastId),
+      replace: () => {},
       onEnd: (title) => ended.push(title),
     });
     const close = (toastId: string) => {

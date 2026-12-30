@@ -61,3 +61,76 @@ it("sends from a send key only in the composer editor, not in another field", as
   await userEvent.keyboard("{Control>}y{/Control}");
   expect(submitCommand).toHaveBeenCalledWith("composer.sendBackground", expect.any(KeyboardEvent));
 });
+
+function ChatWithCiteLetter(props: { insertTextAtEnd: ChatComposerHandle["insertTextAtEnd"] }) {
+  useChatShortcuts({
+    enabled: true,
+    keybindings: [
+      {
+        command: "chat.citeSelection",
+        shortcut: {
+          key: "q",
+          metaKey: false,
+          ctrlKey: false,
+          shiftKey: false,
+          altKey: false,
+          modKey: false,
+        },
+      },
+    ],
+    scriptKeybindings: [],
+    getShortcutContext: () => shortcutContext,
+    threadFindActive: false,
+    composerRef: {
+      current: {
+        insertTextAtEnd: props.insertTextAtEnd,
+      } as Partial<ChatComposerHandle> as ChatComposerHandle,
+    },
+    branchToolbarRef: { current: null },
+    closeThreadFind: () => {},
+    commands: {},
+    fallback: () => undefined,
+  });
+  return (
+    <>
+      <p>Not a reply</p>
+      <div data-assistant-citation-viewport="true">
+        <p data-assistant-citation-source="main">Main reply</p>
+      </div>
+      <aside>
+        <div data-assistant-citation-viewport="true">
+          <p data-assistant-citation-source="side">Side chat reply</p>
+        </div>
+      </aside>
+      {/* The prompt of a selection that is gone. */}
+      <button type="button" data-assistant-cite-action="enabled">
+        Cite
+      </button>
+    </>
+  );
+}
+
+it("a letter that cites goes to the composer only without a selection to cite", async () => {
+  const insertTextAtEnd = vi.fn<ChatComposerHandle["insertTextAtEnd"]>(() => true);
+  await using screen = await render(
+    <ChatWithCiteLetter insertTextAtEnd={insertTextAtEnd} />,
+    options,
+  );
+  const press = (text: string) => {
+    getSelection()!.selectAllChildren(screen.getByText(text).element());
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "q", code: "KeyQ", bubbles: true, cancelable: true }),
+    );
+  };
+  press("Not a reply");
+  expect(insertTextAtEnd).toHaveBeenCalledExactlyOnceWith("q");
+  insertTextAtEnd.mockClear();
+  // Right after the selection, before its prompt shows.
+  screen
+    .getByRole("button", { name: "Cite" })
+    .element()
+    .removeAttribute("data-assistant-cite-action");
+  press("Main reply");
+  press("Side chat reply");
+  expect(insertTextAtEnd).not.toHaveBeenCalled();
+});

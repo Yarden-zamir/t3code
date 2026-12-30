@@ -62,6 +62,8 @@ export function createThreadNotificationList<Content, View>(host: {
     view: View,
   ) => void;
   readonly hide: (toastId: string) => void;
+  /** Newer news of the thread takes the place of older news that nobody saw. */
+  readonly replace: (older: Content, newer: Content) => void;
   readonly onEnd: (content: Content) => void;
 }) {
   const all = new Set<ThreadNotification<Content>>();
@@ -83,6 +85,13 @@ export function createThreadNotificationList<Content, View>(host: {
     end(notification);
     if (notification.toast !== null) host.hide(notification.toast.id);
   };
+  const replace = (
+    older: ThreadNotification<Content>,
+    newer: Pick<ThreadNotification<Content>, "content">,
+  ) => {
+    host.replace(older.content, newer.content);
+    end(older);
+  };
   /** The notification waits for the next chance. Of a thread that waits, only the last news counts. */
   const takeToast = (notification: ThreadNotification<Content>) => {
     const { toast } = notification;
@@ -92,8 +101,8 @@ export function createThreadNotificationList<Content, View>(host: {
     for (const other of all) {
       if (other === notification) isOlder = false;
       else if (other.threadKey !== notification.threadKey) continue;
-      else if (!isOlder) return end(notification);
-      else if (other.toast === null) end(other);
+      else if (!isOlder) return replace(notification, other);
+      else if (other.toast === null) replace(other, notification);
     }
   };
   /** Shows, hides or updates each toast for the open tab. */
@@ -127,7 +136,7 @@ export function createThreadNotificationList<Content, View>(host: {
     isEmpty: () => all.size === 0,
     add(threadKey: string, content: Content, view: View): string {
       for (const other of all)
-        if (other.toast === null && other.threadKey === threadKey) end(other);
+        if (other.toast === null && other.threadKey === threadKey) replace(other, { content });
       const notification: ThreadNotification<Content> = {
         id: host.newId(),
         threadKey,

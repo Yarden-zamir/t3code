@@ -70,6 +70,8 @@ function makeBrowser() {
         listen: () =>
           app.listenForInstalledAppNotificationClicks((url) => went.push(`${name} ${url}`)),
         focus: () => window.client.focus(),
+        /** The window does not answer any more. */
+        mute: () => void (window.client.postMessage = () => true),
         close: () => windows.splice(windows.indexOf(window), 1),
       };
     },
@@ -136,12 +138,12 @@ describe("a click on a notification of the installed app", () => {
     expect(went).toEqual([`A ${path}`]);
   });
 
-  it("opens a new window when the open one does not come to the front", async () => {
+  it("opens the thread once, also in a window that does not come to the front", async () => {
     const browser = makeBrowser();
     const went: string[] = [];
     (await browser.open("A", went, { focuses: false })).listen();
     await browser.worker.click({ url: "/one/thread", push: true });
-    expect([went, browser.opened]).toEqual([[], ["/one/thread"]]);
+    expect([went, browser.opened]).toEqual([["A /one/thread"], []]);
   });
 
   it("opens the path of a push message", async () => {
@@ -150,5 +152,35 @@ describe("a click on a notification of the installed app", () => {
     (await browser.open("A", went)).listen();
     await browser.worker.click({ url: "/one/thread", push: true });
     expect(went).toEqual(["A /one/thread"]);
+  });
+
+  it("tries the next window when the first one left the app, and is bounded in time", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const browser = makeBrowser();
+    const went: string[] = [];
+    const a = await browser.open("A", went);
+    const leave = a.listen();
+    const silent = await browser.open("silent", went);
+    silent.mute();
+    const b = await browser.open("B", went);
+    b.listen();
+    await a.focus();
+    const clicked = browser.worker.click("/one/thread");
+    // "A" can leave the app shell right after it, and the other windows are not asked.
+    await vi.waitFor(() => expect(went).toEqual(["A /one/thread"]));
+    leave();
+    await vi.advanceTimersByTimeAsync(2000);
+    await clicked;
+    expect([went, browser.opened]).toEqual([["A /one/thread"], []]);
+
+    b.close();
+    const more = await Promise.all(["C", "D", "E", "F"].map((name) => browser.open(name, went)));
+    for (const window of more) window.mute();
+    went.length = 0;
+    const late = browser.worker.click("/one/thread");
+    await vi.advanceTimersByTimeAsync(1000);
+    await late;
+    expect([went, browser.opened]).toEqual([[], ["/one/thread"]]);
+    vi.useRealTimers();
   });
 });

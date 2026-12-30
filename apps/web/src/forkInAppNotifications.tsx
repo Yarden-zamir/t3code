@@ -5,6 +5,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { T, Var } from "gt-react";
 import { useEffect } from "react";
 
+import type { ThreadNotificationObservation } from "./components/ThreadNotificationCoordinator.logic";
 import { SidebarTabIcon } from "./components/AppIcon";
 import { type ThreadToastData, toastManager } from "./components/ui/toast";
 import {
@@ -33,6 +34,11 @@ interface Content {
   options: ToastOptions;
   /** The last visit of the thread when the notification came. */
   readonly visitedAt: string | null | undefined;
+  /**
+   * What the thread announced since the user last saw news of it. A notification that waited tells
+   * only one of these, so nothing old comes back and nothing shows before its own announcement.
+   */
+  readonly announced: Set<string>;
   readonly askAgain: AskAgain;
   /** What the toast shows besides its options, to update it only on a change. */
   shown: string;
@@ -46,7 +52,10 @@ type Notification = ThreadNotification<Content>;
 export type AskAgain = () => "unknown" | void;
 
 /** While a waiting notification asks its thread again, `add` hands its toast over here. */
-let reading: { readonly id: string; found: Pick<Content, "kind" | "options"> | null } | null = null;
+let reading: {
+  readonly id: string;
+  found: (Pick<Content, "kind" | "options"> & { readonly news: string }) | null;
+} | null = null;
 
 /** Reads what the thread asks now. Null when it cannot say, or while nobody looks at the window. */
 function readAgain(content: Content): boolean | null {
@@ -59,6 +68,7 @@ function readAgain(content: Content): boolean | null {
     reading = null;
   }
   if (current.found === null) return false;
+  if (!content.announced.has(current.found.news)) return null;
   content.kind = current.found.kind;
   content.options = current.found.options;
   return true;
@@ -77,12 +87,11 @@ const notifications = createThreadNotificationList<Content, NotificationTabs>({
   // It can have waited for long, so the user may know by now.
   isNews: (content, tabs) => {
     if (!getClientSettings().inAppNotificationsEnabled) return false;
+    const visit = tabs.visitOf(content.thread);
+    const isSeen = visit !== undefined && visit !== (content.visitedAt ?? null);
+    if (isSeen || tabs.isOpen(content.thread)) return false;
     const isAsking = readAgain(content);
-    if (!isAsking) return isAsking;
-    const { thread, kind, visitedAt } = content;
-    const visit = tabs.visitOf(thread);
-    const isUnseen = visit !== undefined && visit === (visitedAt ?? null);
-    return isUnseen && !tabs.isOpen(thread) && timeoutOf(kind) !== null;
+    return isAsking && visit !== undefined && timeoutOf(content.kind) !== null;
   },
   show: (notification, toast, tabs): string => {
     const { shown, ...parts } = toastParts(notification, toast, tabs);
@@ -103,6 +112,9 @@ const notifications = createThreadNotificationList<Content, NotificationTabs>({
     toastManager.update(toast.id, parts);
   },
   hide: (toastId) => toastManager.close(toastId),
+  replace: (older, newer) => {
+    for (const news of older.announced) newer.announced.add(news);
+  },
   onEnd: () => {},
 });
 
@@ -199,12 +211,14 @@ function observe(): void {
 export const threadToasts = (
   thread: ScopedThreadRef,
   kind: "completion" | "input",
+  { attention, completedAt }: Pick<ThreadNotificationObservation, "attention" | "completedAt">,
   askAgain: AskAgain,
 ) => ({
   add(options: ToastOptions): string {
     const inAppKind = kind === "input" ? "attention" : kind;
+    const news = attention ?? `completed:${completedAt}`;
     if (reading !== null) {
-      reading.found = { kind: inAppKind, options };
+      reading.found = { kind: inAppKind, options, news };
       return reading.id;
     }
     if (timeoutOf(inAppKind) === null) return randomUUID();
@@ -216,6 +230,7 @@ export const threadToasts = (
       kind: inAppKind,
       options,
       visitedAt,
+      announced: new Set([news]),
       askAgain,
       shown: "",
     };

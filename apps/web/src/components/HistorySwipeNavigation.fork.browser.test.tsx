@@ -19,6 +19,7 @@ async function setup(pages: number, hasTabs: boolean) {
   clock += 1000;
   sidebarPager.startSwipe();
   const stack = new AsyncDisposableStack();
+  stack.use(vi.spyOn(performance, "now").mockImplementation(() => clock));
   stack.use(vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel"));
   const back = stack.use(
     vi
@@ -93,5 +94,18 @@ it("the momentum of a swipe that went back does not change the tab, and the next
   expect(sidebarPager.index()).toBe(2);
   begin();
   swipe(app.card, -40, -36);
+  expect(sidebarPager.index()).toBe(1);
+});
+
+it("a swipe long after going back changes the tab, and a vertical scroll is never held", async () => {
+  await using app = await setup(3, true);
+  swipe(app.chat, -60, -80, -70, 0);
+  expect(app.back).toHaveBeenCalledOnce();
+  const scroll = new WheelEvent("wheel", { deltaY: 30, bubbles: true, cancelable: true });
+  Object.defineProperty(scroll, "timeStamp", { value: (clock += 16) });
+  app.card.dispatchEvent(scroll);
+  expect(scroll.defaultPrevented).toBe(false);
+  clock += 5000;
+  swipe(app.card, -60);
   expect(sidebarPager.index()).toBe(1);
 });

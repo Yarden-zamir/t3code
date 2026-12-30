@@ -28,7 +28,12 @@ const project = {
   repositoryIdentity: null,
 };
 
-function thread(id: string, request: string | null = null, kind = "command") {
+function thread(
+  id: string,
+  request: string | null = null,
+  kind = "command",
+  completedAt: DateTime.Utc | null = null,
+) {
   return {
     id,
     title: id,
@@ -46,7 +51,8 @@ function thread(id: string, request: string | null = null, kind = "command") {
     creationSource: "web",
     latestRunId: `run-${id}`,
     activeRunId: null,
-    status: "running",
+    status: completedAt ? "completed" : "running",
+    ...(completedAt && { latestRunCompletedAt: completedAt }),
     pendingRuntimeRequest: request && { id: request, kind, createdAt: AT },
     latestVisibleMessage: null,
     latestUserMessageAt: null,
@@ -184,6 +190,11 @@ function setup() {
 
 const NAMES = ["a", "b", "c", "d"];
 
+/** The gate announces after a promise, and the list fills a free place after another one. */
+const settled = async () => {
+  for (const _turn of Array.from({ length: 10 })) await Promise.resolve();
+};
+
 describe("notifications that wait", () => {
   it.each([
     ["was answered on another device", null, ["b", "c"]],
@@ -276,6 +287,61 @@ describe("what a waiting notification says", () => {
     expect(app.shown()).toEqual(["b", "c"]);
     app.setThreads(...asking(thread("a", "request-a")));
     await vi.waitFor(() => expect(app.shown()).toContain("a"));
+  });
+
+  it("shows once when the machine comes back with another question", async () => {
+    using app = setup();
+    await waiting(app);
+    app.closeToast("d");
+    app.closeToast("c");
+    // "a" shows now. Three newer ones push it back.
+    await vi.waitFor(() => expect(app.shown()).toEqual(["b", "a"]));
+    app.closeToast("b");
+    app.closeToast("a");
+    app.setThreads(...NAMES.map((name) => thread(name)));
+    app.setThreads(thread("a", "again"), ...NAMES.slice(1).map((name) => thread(name)));
+    await vi.waitFor(() => expect(app.shown()).toEqual(["a"]));
+    for (const [at, name] of NAMES.slice(1).entries()) {
+      app.setThreads(
+        thread("a", "again"),
+        ...NAMES.slice(1).map((other, index) =>
+          thread(other, index <= at ? `more-${other}` : null),
+        ),
+      );
+      await vi.waitFor(() => expect(app.shown()).toContain(name));
+    }
+    expect(app.shown()).toEqual(["b", "c", "d"]);
+    app.loseConnection();
+    app.closeToast("d");
+    app.closeToast("c");
+    app.setThreads(
+      thread("a", "other"),
+      ...NAMES.slice(1).map((name) => thread(name, `more-${name}`)),
+    );
+    await vi.waitFor(() => expect(app.shown()).toContain("a"));
+    await settled();
+    expect(app.shown().filter((name) => name === "a")).toHaveLength(1);
+  });
+
+  it("does not announce an old completion after the question was answered elsewhere", async () => {
+    using app = setup();
+    const done = thread("a", null, "command", AT);
+    const others = (count: number) =>
+      NAMES.slice(1).map((name, at) => thread(name, at < count ? `request-${name}` : null));
+    app.setThreads(done, ...others(0));
+    app.start();
+    const asks = thread("a", "request-a", "command", AT);
+    app.setThreads(asks, ...others(0));
+    await vi.waitFor(() => expect(app.shown()).toEqual(["a"]));
+    for (const count of [1, 2, 3]) {
+      app.setThreads(asks, ...others(count));
+      await vi.waitFor(() => expect(app.shown()).toContain(NAMES[count]));
+    }
+    expect(app.shown()).toEqual(["b", "c", "d"]);
+    app.setThreads(done, ...others(3));
+    app.closeToast("d");
+    await settled();
+    expect(app.shown()).toEqual(["b", "c"]);
   });
 
   it("keeps a bell while the terminals cannot be read", async () => {

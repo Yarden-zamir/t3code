@@ -1,3 +1,4 @@
+import { ASSISTANT_CITATION_MAX_TEXT_LENGTH } from "@t3tools/contracts/assistantCitations";
 import { mathWrapperOf } from "@t3tools/shared/markdownClipboard";
 
 import { captureAssistantTextRange, EXCLUDED_SELECTOR } from "./assistantTextSelection";
@@ -60,4 +61,15 @@ export function captureReplyRange(viewport: HTMLElement, range: Range) {
 export function captureReplySelection(viewport: HTMLElement, selection: Selection | null) {
   if (selection === null || selection.isCollapsed || selection.rangeCount !== 1) return null;
   return captureReplyRange(viewport, selection.getRangeAt(0));
+}
+
+/** Whether the document has a selection now that a reply on it can cite, in any of its chats. */
+export function hasCitableSelection(document: Document): boolean {
+  const selection = document.getSelection();
+  if (selection === null || selection.isCollapsed) return false;
+  const chats = document.querySelectorAll<HTMLElement>("[data-assistant-citation-viewport]");
+  return [...chats].some((chat) => {
+    const captured = captureReplySelection(chat, selection);
+    return captured != null && captured.selector.text.length <= ASSISTANT_CITATION_MAX_TEXT_LENGTH;
+  });
 }

@@ -108,6 +108,7 @@ export function watchForkTerminalThreadNotifications(input: {
         : Number.NEGATIVE_INFINITY,
       outcome: attention.kind === "bell" ? "input" : failed ? "failed" : "done",
       viewing: activeThreadId() === threadId,
+      attention: attention.at,
       askAgain: () => present(threadId),
       router,
       trackNotification,
@@ -170,6 +171,8 @@ function notifyTerminalThread(input: {
   readonly visitedAtMs: number;
   readonly outcome: keyof typeof OUTCOME_PRESENTATION;
   readonly viewing: boolean;
+  /** When the terminal asked, which names this attention. */
+  readonly attention: string;
   readonly askAgain: AskAgain;
   readonly router: AnyRouter;
   readonly trackNotification: TrackNotification;
@@ -189,6 +192,7 @@ function notifyTerminalThread(input: {
     const toastId: string = threadToasts(
       { environmentId, threadId },
       input.outcome === "done" ? "completion" : "input",
+      { attention: input.attention, completedAt: null },
       input.askAgain,
     ).add({
       type: toastType,
