@@ -137,7 +137,6 @@ import {
   pullRequestWatchChecksRunning,
   combineQueuedCheckNotice,
   type PullRequestWatchWake,
-  pullRequestWakeMessagePrefix,
 } from "./pullRequestWatch.ts";
 import { outputRequestProblem, wasCutOwingOutput } from "./runOutput.ts";
 import { BACKGROUND_WORK_REFUSALS, userFacingDispatchErrorMessage } from "./UserFacingErrors.ts";
@@ -283,6 +282,7 @@ import {
   isSilentRunForShell,
 } from "./ProjectionStore.ts";
 import { readLiveSideChatIds } from "../fork/liveSideChats.ts";
+import { readQueuedPullRequestWakes } from "../fork/queuedPullRequestWakes.ts";
 import { ProviderAdapterRegistryV2 } from "./ProviderAdapterRegistry.ts";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
@@ -5654,24 +5654,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   });
 
   // Fork: a wake waits in the queue while the thread works, so it can outlive its watch.
-  const queuedPullRequestWakes = Effect.fn("orchestrationV2.queuedPullRequestWakes")(function* (
-    command: Extract<
-      OrchestrationV2ServerCommand,
-      {
-        readonly type: "thread.pull-request.unlink" | "thread.pull-request-watch.sync";
-      }
-    >,
+  const queuedPullRequestWakes = (
+    command: Parameters<typeof readQueuedPullRequestWakes>[1],
     key = normalizeThreadPullRequestKey(command),
-  ) {
-    const prefix = pullRequestWakeMessagePrefix(key);
-    const { runs } = yield* projectionStore
-      .getThreadRecords(command.threadId, ["runs"])
-      .pipe(mapDispatchError(command));
-    return {
-      prefix,
-      runs: runs.filter((run) => run.status === "queued" && run.userMessageId.startsWith(prefix)),
-    };
-  });
+  ) => readQueuedPullRequestWakes(projectionStore, command, key).pipe(mapDispatchError(command));
 
   const cancelQueuedPullRequestWakes = Effect.fn("orchestrationV2.cancelQueuedPullRequestWakes")(
     function* (

@@ -24,7 +24,7 @@ export class OrchestratorIssueWakeHeldError extends Schema.TaggedError<Orchestra
   }
 }
 
-export const isWakeHeldError = Schema.is(OrchestratorPullRequestWakeHeldError);
+const isWakeHeldError = Schema.is(OrchestratorPullRequestWakeHeldError);
 export const isIssueWakeHeldError = Schema.is(OrchestratorIssueWakeHeldError);
 
 /** A held wake is expected while the thread works: the next sweep reads the pull request again. */
