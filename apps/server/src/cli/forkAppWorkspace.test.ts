@@ -113,13 +113,17 @@ it.layer(layer)("resolveOpenWorkspace", (it) => {
       expect(yield* opens(folder, "clone/src")).toBe("clone/src");
       expect(yield* opens(folder, "topic")).toBe("clone < topic (topic)");
       expect(yield* opens(folder, "plain")).toBe("plain");
-      // Git lists a worktree under the path that it got, here through a link.
-      NodeFS.symlinkSync(folder, NodePath.join(folder, "alias"));
-      const linked = NodePath.join(folder, "alias/linked");
-      git("-C", clone, "worktree", "add", "-q", "-b", "linked", linked);
-      const { repository } = yield* resolveOpenWorkspace(NodePath.join(folder, "linked"));
-      expect(repository?.openedPaths).toContain(NodePath.join(folder, "linked"));
+      // A folder that moved, with a link at its old place: Git still lists the old path.
+      const listed = NodePath.join(folder, "linked");
+      const physical = NodePath.join(folder, "elsewhere");
+      git("-C", clone, "worktree", "add", "-q", "-b", "linked", listed);
+      NodeFS.renameSync(listed, physical);
+      NodeFS.symlinkSync(physical, listed);
+      const { repository } = yield* resolveOpenWorkspace(physical);
+      expect(repository?.openedPaths).toEqual([physical, listed]);
       expect(repository?.openedCheckout?.branch).toBe("linked");
+      const { repository: sibling } = yield* resolveOpenWorkspace(NodePath.join(folder, "topic"));
+      expect(sibling?.checkouts).toEqual(expect.arrayContaining([listed, physical]));
       // A worktree that moved away by hand, with a new folder at its old place.
       NodeFS.renameSync(NodePath.join(folder, "topic"), NodePath.join(folder, "moved"));
       NodeFS.mkdirSync(NodePath.join(folder, "topic"));

@@ -53,6 +53,7 @@ export function activationWorkspace(
   const isReused =
     draft?.projectId === project.projectId &&
     draft.environmentId === project.environmentId &&
+    draft.group == null &&
     !hasPendingKeys(draftId) &&
     countPreparingComposerImages(draftId) === 0 &&
     !composerDraftHasUserContent(getComposerDraft(draftId));

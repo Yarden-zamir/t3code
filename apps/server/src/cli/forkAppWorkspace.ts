@@ -1,7 +1,7 @@
 /**
  * Fork: what `t3 app <path>` asks the desktop app for. A path in a worktree opens in the project
  * of its repository, in that checkout. The app knows its projects, so it gets every checkout of the
- * repository to look for one. See `docs/fork/features.md`, "Open a worktree from outside".
+ * repository to look for one. See `docs/fork/features.md`, "Open workspace with a checkout".
  */
 import type { DesktopAppActivationRequest } from "@t3tools/contracts/desktopAppActivation";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -138,17 +138,20 @@ export const resolveOpenWorkspace = Effect.fn("cli.app.resolveOpenWorkspace")(fu
       ? primary
       : ((yield* findCheckout(topLevel)) ?? { worktreePath: topLevel, branch: null });
   const root = primary ?? current;
+  // A project can have the path of Git or the physical one.
+  const folders = new Set<string>();
+  for (const { worktreePath } of checkouts)
+    folders.add(worktreePath).add(yield* realPath(worktreePath));
   let bytes = 0;
   const known = {
     openedPaths: [
       ...new Set([directory, topLevel, current?.worktreePath].filter((folder) => folder != null)),
     ],
-    checkouts: checkouts.flatMap(({ worktreePath }) => {
-      bytes += encoder.encode(JSON.stringify(worktreePath)).byteLength + 1;
-      return bytes <= MAX_CHECKOUTS_BYTES ? [worktreePath] : [];
+    checkouts: [...folders].filter((folder) => {
+      bytes += encoder.encode(JSON.stringify(folder)).byteLength + 1;
+      return bytes <= MAX_CHECKOUTS_BYTES;
     }),
   };
-  // A folder beside the worktrees, without a main checkout: only a project that is there helps.
   const beside: OpenWorkspace = { ...asFolder, repository: known };
   if (root === undefined || current === undefined) return beside;
   const inCheckout: OpenWorkspace = {
