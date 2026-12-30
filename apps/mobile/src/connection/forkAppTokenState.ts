@@ -2,7 +2,7 @@
 import {
   type AppTokenClient,
   type AppTokenState,
-  enrolledAppToken,
+  saveEnrollment,
 } from "@t3tools/client-runtime/fork/appTokenRepair";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 
@@ -16,5 +16,9 @@ export const readAppTokenState = (): AppTokenState => {
 };
 
 /** Saves the client of an invite that names the machines at `origins`. */
-export const saveEnrolledClient = (client: AppTokenClient, origins: ReadonlyArray<string>): void =>
-  saveMobilePreferencesInBackground(enrolledAppToken(readAppTokenState(), client, origins));
+export const saveEnrolledClient = (client: AppTokenClient, origins: ReadonlyArray<string>) =>
+  saveEnrollment(
+    { readState: readAppTokenState, saveState: saveMobilePreferencesInBackground },
+    client,
+    origins,
+  );

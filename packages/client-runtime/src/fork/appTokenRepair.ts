@@ -19,6 +19,7 @@ import type { ConnectionCatalogEntry } from "../connection/catalog.ts";
 import * as ConnectionOnboarding from "../connection/onboarding.ts";
 import * as EnvironmentRegistry from "../connection/registry.ts";
 import {
+  type CloudflareAccessServiceToken,
   cloudflareAccessServiceToken,
   RequestHeaderStore,
   requestHeaderOrigin,
@@ -75,18 +76,26 @@ export interface AppTokenState {
   readonly appTokenRemovedOrigins?: ReadonlyArray<string>;
 }
 
-/** What to save when a person uses an invite that names the machines at `origins`. */
-export function enrolledAppToken(
-  state: AppTokenState,
+/**
+ * Saves the enrollment of an invite that names the machines at `origins`. Returns the addresses of
+ * the same kitshn that hold the token of the enrollment before: they get the new one too, because
+ * later nothing tells that token from one that a person entered.
+ */
+export function saveEnrollment(
+  host: Pick<AppTokenHost, "readState" | "saveState">,
   appTokenClient: AppTokenClient,
   origins: ReadonlyArray<string>,
-): AppTokenState {
+): ReadonlyArray<string> {
   noteAppTokenChange();
-  const removed = state.appTokenRemovedOrigins ?? [];
-  return {
+  const { appTokenClient: before, appTokenRemovedOrigins: removed = [] } = host.readState();
+  host.saveState({
     appTokenClient,
     appTokenRemovedOrigins: removed.filter((origin) => !origins.includes(origin)),
-  };
+  });
+  if (before?.clientId === undefined) return [];
+  return [...appTokenOrigins(requestHeaderRules(), before.clientId)].filter(
+    (origin) => deviceTokenOrigin(origin, appTokenClient.machinesUrl) !== null,
+  );
 }
 
 /** What each mobile app does its own way. */
@@ -102,23 +111,28 @@ export interface AppTokenHost {
   readonly refusalOnMachines?: boolean;
 }
 
+/** The client id of the enrollment that a device invite saved, or null for an older record. */
+const namedEnrollment = (client: AppTokenClient | null): string | null =>
+  client?.machinesUrl.endsWith("/device/machines") === true ? (client.clientId ?? null) : null;
+
 /**
- * kitshn's `GET /device/machines` (K-1601). Each saved token is tried, newest first, until one
- * gets machines: an old portal token gets an empty list. A token that kitshn refuses counts as
- * refused. A phone without an app token has none.
+ * kitshn's `GET /device/machines` (K-1601), read with the token of the enrollment. An older record
+ * names none: then each saved token is tried, newest first, until one gets machines, because an old
+ * portal token gets an empty list. A phone without an app token has none.
  */
 const readKitshn = Effect.fn("mobile.appTokenRepair.readKitshn")(function* (
-  savedMachinesUrl: string | null,
+  client: AppTokenClient | null,
   transport: DeviceTransport,
 ) {
   const kitshnUrl =
-    savedMachinesUrl?.endsWith("/device/machines") === true ? savedMachinesUrl : null;
+    client?.machinesUrl.endsWith("/device/machines") === true ? client.machinesUrl : null;
+  const named = namedEnrollment(client);
   const candidates = deviceTokensNewestFirst(
     requestHeaderRules().filter(
       ({ origin }) => kitshnUrl === null || sameKitshnZone(origin, kitshnUrl),
     ),
     kitshnUrl === null ? null : requestHeaderOrigin(kitshnUrl),
-  );
+  ).filter(({ token }) => named === null || token.clientId === named);
   return yield* Effect.promise(() =>
     firstDeviceList(
       candidates,
@@ -130,13 +144,14 @@ const readKitshn = Effect.fn("mobile.appTokenRepair.readKitshn")(function* (
 });
 
 /**
- * The kitshn token answered with machines: its listed origins and kitshn's own get it, in place of
- * an old portal token or as the first token of a machine shared after the invite. So pairing and
- * the list use one token from now on.
+ * The kitshn token answered with machines: its listed origins and kitshn's own get it, for example
+ * as the first token of a machine shared after the invite. Another token stays, because a person
+ * can have entered it, unless `mayReplace` allows it.
  */
 const adoptKitshnToken = Effect.fn("mobile.appTokenRepair.adoptKitshnToken")(function* (
   answer: Extract<DeviceListAnswer, { _tag: "machines" }>,
   isStale: () => boolean,
+  mayReplace: (token: CloudflareAccessServiceToken) => Promise<boolean>,
 ) {
   const store = yield* RequestHeaderStore;
   const origins = new Set(
@@ -144,9 +159,13 @@ const adoptKitshnToken = Effect.fn("mobile.appTokenRepair.adoptKitshnToken")(fun
       (url) => deviceTokenOrigin(url, answer.machinesUrl) ?? [],
     ),
   );
-  for (const write of deviceTokenWrites(requestHeaderRules(), origins, answer.token)) {
+  for (const { origin } of deviceTokenWrites(requestHeaderRules(), origins, answer.token)) {
+    const headers = requestHeaderRules().find((rule) => rule.origin === origin)?.headers ?? [];
+    const current = cloudflareAccessServiceToken(headers);
+    if (current !== null && !(yield* Effect.promise(() => mayReplace(current)))) continue;
     if (isStale()) return;
-    yield* store.set(write.origin, write.headers).pipe(Effect.ignore);
+    const next = withCloudflareAccessServiceToken(headers, answer.token);
+    yield* store.set(origin, next).pipe(Effect.ignore);
   }
 });
 
@@ -189,7 +208,10 @@ function bearerOrigins(entry: ConnectionCatalogEntry): ReadonlyArray<string> {
 
 let requestSyncFromApp: (() => void) | null = null;
 
-/** Reads the machine list from kitshn now: after an enrollment, or from "Refresh machines". */
+/**
+ * Reads the machine list from kitshn now, because a person used an invite or pressed "Refresh
+ * machines". The listed machines then get the token of kitshn in place of any other one.
+ */
 export function requestAppTokenSync(): void {
   requestSyncFromApp?.();
 }
@@ -223,9 +245,14 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
     atomRegistry.set(appTokenRepairErrorAtom(environmentId), message);
   const syncRequests = yield* Queue.sliding<void>(1);
   const requestSync = () => Queue.offerUnsafe(syncRequests, undefined);
+  /** Set while a refresh of a person waits: whether they changed a token after it. */
+  let changedSincePress: (() => boolean) | null = null;
   yield* Effect.acquireRelease(
     Effect.sync(() => {
-      requestSyncFromApp = requestSync;
+      requestSyncFromApp = () => {
+        changedSincePress = watchAppTokenChanges();
+        requestSync();
+      };
     }),
     () =>
       Effect.sync(() => {
@@ -289,9 +316,12 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
     return saved;
   });
 
-  const sync = Effect.fn("mobile.appTokenRepair.sync")(function* (isStale: () => boolean) {
+  const sync = Effect.fn("mobile.appTokenRepair.sync")(function* (
+    isStale: () => boolean,
+    byPerson: boolean,
+  ) {
     const saved = host.readState().appTokenClient ?? null;
-    const portal = yield* readKitshn(saved?.machinesUrl ?? null, transport);
+    const portal = yield* readKitshn(saved, transport);
     if (isStale() || portal._tag === "none") return;
     if (portal._tag === "refused") {
       yield* SubscriptionRef.set(repairOrigins, new Map());
@@ -314,7 +344,14 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
     tokenClientId = token;
     atomRegistry.set(appTokenProblemAtom, portal.machines.length === 0 ? EMPTY_LIST_MESSAGE : null);
     if (portal.machines.length > 0) {
-      yield* adoptKitshnToken(portal, isStale);
+      yield* adoptKitshnToken(portal, isStale, async (current) => {
+        if (byPerson) return true;
+        // An older record: only a token that kitshn knows came from there.
+        return (
+          namedEnrollment(saved) === null &&
+          (await readDeviceMachines(portal.machinesUrl, current, transport))._tag === "machines"
+        );
+      });
       if (isStale()) return;
       if (saved !== null) {
         yield* dropMovedKitshnHeaders(saved.machinesUrl, portal.machinesUrl, token);
@@ -333,7 +370,10 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
     const savedEnvironments = yield* savedAppTokenEnvironments(
       new Set(machines.map((machine) => machine.origin)),
     );
-    const savedOrigins = new Set(savedEnvironments.map((environment) => environment.origin));
+    // Also the ones that a person gave another token.
+    const savedOrigins = new Set(
+      [...(yield* SubscriptionRef.get(registry.entries)).values()].flatMap(bearerOrigins),
+    );
     // Somebody added these again.
     const removed = removedOrigins().filter((origin) => !savedOrigins.has(origin));
     if (removed.length !== removedOrigins().length) {
@@ -378,8 +418,9 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
           savedEnvironments.some((saved) => saved.environmentId === id),
       ),
     ]);
-    let unanswered = false;
+    let unanswered = plan.offline.some((machine) => !savedOrigins.has(machine.origin));
     for (const machine of plan.pair) {
+      if (savedOrigins.has(machine.origin)) continue;
       // It needs the token headers for its origin first.
       if (!appTokenOrigins(requestHeaderRules(), token).has(machine.origin)) {
         unanswered = true;
@@ -400,12 +441,11 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
       if (isStale()) return;
       unanswered ||= Option.isNone(paired);
     }
-    for (const environmentId of plan.disable) {
-      if (!lost.has(environmentId)) continue;
+    for (const environmentId of lost) {
       if (isStale()) return;
       setError(environmentId, NO_ACCESS_MESSAGE);
       // The one that did not answer can be this machine, at its new address.
-      if (unanswered) continue;
+      if (unanswered || !plan.disable.includes(environmentId)) continue;
       const switched = yield* registry.setEnabled(environmentId, false).pipe(Effect.option);
       // Somebody who turned it off a moment before did it, not the repair.
       if (Option.getOrElse(switched, () => false)) setDisabledByRepair(environmentId, true);
@@ -528,7 +568,9 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
     Stream.debounce("500 millis"),
     Stream.runForEach(() => {
       const isStale = watchAppTokenChanges();
-      return sync(isStale).pipe(
+      const byPerson = changedSincePress?.() === false;
+      changedSincePress = null;
+      return sync(isStale, byPerson).pipe(
         Effect.ignoreCause,
         Effect.andThen(Effect.sync(() => (isStale() ? requestSync() : undefined))),
       );

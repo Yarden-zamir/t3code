@@ -78,12 +78,37 @@ export function listedOrigins(
   );
 }
 
+/** Loads with the list of public suffixes, which only a desktop app with a device token needs. */
+export const loadZoneRule = () => import("@t3tools/client-runtime/fork/kitshnZone");
+
+/**
+ * Applies a list: removes the machines that it dropped, then gives the token to the others. The
+ * zone rule loads first, so a failure to load it changes nothing.
+ */
+export async function applyDeviceList(
+  input: Omit<Parameters<typeof giveDeviceToken>[0], "origins" | "deviceTokenOrigin"> & {
+    readonly plan: Pick<DeviceMachinesPlan, "keep" | "remove">;
+    readonly loadRule: () => Promise<
+      Pick<Parameters<typeof giveDeviceToken>[0], "deviceTokenOrigin">
+    >;
+    readonly remove: (machine: DeviceMachinesPlan["remove"][number]) => Promise<void>;
+  },
+): Promise<void> {
+  const { deviceTokenOrigin } = await input.loadRule();
+  for (const machine of input.plan.remove) {
+    if (input.isStale()) return;
+    await input.remove(machine);
+  }
+  await giveDeviceToken({ ...input, origins: input.plan.keep, deviceTokenOrigin });
+}
+
 /**
  * After a list read: the app manages each of `origins` in the main zone of the kitshn that
  * answered, and gives it the device token. A machine in an additional zone keeps what it has.
  */
-export async function giveDeviceToken(input: {
+async function giveDeviceToken(input: {
   readonly origins: ReadonlyArray<string>;
+  readonly deviceTokenOrigin: (url: string, kitshnUrl: string) => string | null;
   /** The machine list of the kitshn that answered. */
   readonly machinesUrl: string;
   readonly token: CloudflareAccessServiceToken;
@@ -92,8 +117,7 @@ export async function giveDeviceToken(input: {
   readonly saveToken: (origin: string, token: CloudflareAccessServiceToken) => Promise<void>;
   readonly isStale: () => boolean;
 }): Promise<void> {
-  const { token, isStale } = input;
-  const { deviceTokenOrigin } = await import("@t3tools/client-runtime/fork/kitshnZone");
+  const { token, isStale, deviceTokenOrigin } = input;
   for (const origin of input.origins) {
     if (isStale()) return;
     if (deviceTokenOrigin(origin, input.machinesUrl) === null) continue;

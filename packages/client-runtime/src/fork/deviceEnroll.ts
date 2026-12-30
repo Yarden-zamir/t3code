@@ -35,11 +35,14 @@ export async function enrollWithDeviceInvite(
       origin: string,
       token: ClientEnrollResponse["serviceToken"],
     ) => Promise<void>;
-    /** `machines`: the origins that the invite names and that get the token. */
+    /**
+     * `machines`: the origins that the invite names and that get the token. Returns further origins
+     * that get it, in place of the token of the enrollment before.
+     */
     readonly saveClient: (
       client: { readonly machinesUrl: string; readonly clientId: string },
       machines: ReadonlyArray<string>,
-    ) => void;
+    ) => ReadonlyArray<string> | void;
     /** Pairs with one machine; throws with the reason when it fails. */
     readonly pair: (machine: ClientMachine) => Promise<void>;
   },
@@ -57,10 +60,15 @@ export async function enrollWithDeviceInvite(
     );
   }
   const { machines } = t3AppMachines(enrolled);
-  deps.saveClient(
+  const renewed = deps.saveClient(
     { machinesUrl: enrolled.machinesUrl, clientId: enrolled.clientId },
     machines.flatMap((machine) => deviceTokenOrigin(machine.origin, invite.exchangeUrl) ?? []),
   );
+
+  for (const origin of renewed ?? []) {
+    // A failure keeps the old token there, which the person can change by hand.
+    await deps.saveToken(origin, enrolled.serviceToken).catch(() => undefined);
+  }
 
   const paired: Array<string> = [];
   const failed: Array<DeviceEnrollResult["failed"][number]> = [];

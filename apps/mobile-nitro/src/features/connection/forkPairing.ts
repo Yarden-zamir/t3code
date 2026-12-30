@@ -8,7 +8,7 @@ import {
   type AccessTokenForm,
   accessTokenFromForm,
 } from "@t3tools/client-runtime/fork/accessToken";
-import { enrolledAppToken, requestAppTokenSync } from "@t3tools/client-runtime/fork/appTokenRepair";
+import { requestAppTokenSync, saveEnrollment } from "@t3tools/client-runtime/fork/appTokenRepair";
 import { enrollWithDeviceInvite } from "@t3tools/client-runtime/fork/deviceEnroll";
 import {
   type DeviceInvite,
@@ -63,8 +63,13 @@ async function enroll(invite: DeviceInvite): Promise<Outcome> {
         if ("error" in saved) throw new Error(m(saved.error));
       },
       saveClient: (client, machines) =>
-        saveAppTokenState(
-          enrolledAppToken(appAtomRegistry.get(appTokenStateAtom), client, machines),
+        saveEnrollment(
+          {
+            readState: () => appAtomRegistry.get(appTokenStateAtom),
+            saveState: saveAppTokenState,
+          },
+          client,
+          machines,
         ),
       pair: async (machine) => {
         const credential = await issueMachinePairingCredential(machine.origin);

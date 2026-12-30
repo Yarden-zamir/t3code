@@ -55,7 +55,13 @@ describe("planMachineSync", () => {
       saved: [{ environmentId: macEnvironment, origin: mac.origin, enabled: true }],
       disabledByRepair: new Set(),
     });
-    expect(plan).toEqual({ pair: [], disable: [], enable: [], repairOrigins: new Map() });
+    expect(plan).toEqual({
+      pair: [],
+      offline: [],
+      disable: [],
+      enable: [],
+      repairOrigins: new Map(),
+    });
   });
 
   it("enables again only the environments that the repair disabled", () => {

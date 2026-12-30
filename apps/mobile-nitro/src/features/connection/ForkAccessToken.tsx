@@ -19,6 +19,7 @@ import {
   accessTokenStore,
   moveRequestHeaders,
   readRequestHeaders,
+  reconnectWithToken,
 } from "../../connection/forkRequestHeaderCommands.ts";
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import { SENDS_REQUEST_HEADERS } from "../../platform/forkFetch.ts";
@@ -28,7 +29,6 @@ import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { showAlert } from "../../ui/uikit.ts";
 import { FieldRow } from "../settings/controls.tsx";
-import { reconnectEnvironment } from "../settings/environmentActions.ts";
 import { accessTokenBelongsElsewhere, asksForAccessToken } from "./forkAccessTokenTarget.ts";
 
 const TITLE = msg("Cloudflare Access service token");
@@ -164,7 +164,7 @@ function OriginAccessToken(props: {
     setForm(null);
     setGeneration((value) => value + 1);
     setMessage({ text: done, failed: false });
-    reconnectEnvironment(environmentId);
+    reconnectWithToken(environmentId);
   };
   const save = () => {
     const clientId = shown.clientId.trim();

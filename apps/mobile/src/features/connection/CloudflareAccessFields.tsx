@@ -15,6 +15,7 @@ import {
   EMPTY_ACCESS_TOKEN_FORM,
   makeAccessTokenStore,
 } from "@t3tools/client-runtime/fork/accessToken";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactElement, useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
@@ -22,7 +23,11 @@ import { Pressable, View } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import * as Dialog from "../../components/ui/Dialog";
 import { AppText as Text } from "../../components/ui/AppText";
-import { readRequestHeaders, saveRequestHeaders } from "../../connection/requestHeaderCommands";
+import {
+  readRequestHeaders,
+  reconnectWithToken,
+  saveRequestHeaders,
+} from "../../connection/requestHeaderCommands";
 import { isCloudflareAccessChallenged } from "../../connection/requestHeaders";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { setPendingConnectionError } from "../../state/use-remote-environment-registry";
@@ -204,7 +209,7 @@ function useSavedCloudflareAccess(
  */
 function CloudflareAccessOriginSection(props: {
   readonly origin: string;
-  readonly onSaved: () => void;
+  readonly environmentId: EnvironmentId;
 }) {
   const loaded = useSavedCloudflareAccess(props.origin);
   // The state after the last save on this screen; null until then.
@@ -213,6 +218,7 @@ function CloudflareAccessOriginSection(props: {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const store = useCloudflareAccessStore();
+  const reconnect = useAtomCommand(reconnectWithToken, "environment retry");
   const saved = stored ?? loaded;
   if (saved === null) return null;
   const current = form ?? { clientId: saved.clientId, clientSecret: "" };
@@ -229,7 +235,7 @@ function CloudflareAccessOriginSection(props: {
     const next = change(cloudflareAccessServiceToken(result.previous));
     setStored({ clientId: next?.clientId ?? "", hasSecret: next !== null });
     setForm(null);
-    props.onSaved();
+    void reconnect(props.environmentId);
   };
 
   const save = () => {
@@ -285,14 +291,21 @@ function CloudflareAccessOriginSection(props: {
 
 /** Environment settings: the token section, or nothing for a relay environment. */
 export function CloudflareAccessSection(props: {
-  readonly environment: { readonly isRelayManaged: boolean; readonly displayUrl: string };
-  readonly onSaved: () => void;
+  readonly environment: {
+    readonly environmentId: EnvironmentId;
+    readonly isRelayManaged: boolean;
+    readonly displayUrl: string;
+  };
 }) {
   const origin = props.environment.isRelayManaged
     ? null
     : requestHeaderOrigin(props.environment.displayUrl);
   return origin === null ? null : (
-    <CloudflareAccessOriginSection key={origin} origin={origin} onSaved={props.onSaved} />
+    <CloudflareAccessOriginSection
+      key={origin}
+      origin={origin}
+      environmentId={props.environment.environmentId}
+    />
   );
 }
 

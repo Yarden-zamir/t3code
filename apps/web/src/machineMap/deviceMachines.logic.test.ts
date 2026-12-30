@@ -3,12 +3,13 @@ import { MachineId } from "@t3tools/contracts/machineMap";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  applyDeviceList,
   attemptAfterRefusal,
   deviceSyncStep,
-  giveDeviceToken,
   LIST_EVENT_GAP_MS,
   LIST_INTERVAL_MS,
   listedOrigins,
+  loadZoneRule,
   nextPairAttempt,
   PAIR_RETRY_MAX_MS,
   PAIR_RETRY_MIN_MS,
@@ -158,14 +159,16 @@ describe("deviceSyncStep", () => {
   });
 });
 
-describe("giveDeviceToken", () => {
+describe("applyDeviceList", () => {
   const device = { clientId: "device.access", clientSecret: "made-up" };
   const byHand = { clientId: "by-hand.access", clientSecret: "made-up" };
   const refresh = async (saved: ReadonlyArray<readonly [string, typeof device]>, stale = false) => {
     const tokens = new Map(saved);
     const managed: Array<string> = [];
-    await giveDeviceToken({
-      origins: [VPS, NAS, PLAIN],
+    await applyDeviceList({
+      plan: { keep: [VPS, NAS, PLAIN], remove: [] },
+      loadRule: loadZoneRule,
+      remove: async () => undefined,
       machinesUrl: "https://kitshn.example.com/device/machines",
       token: device,
       manage: (origin) => void managed.push(origin),
@@ -177,6 +180,24 @@ describe("giveDeviceToken", () => {
   };
   const NAS = "https://t3-nas.extra-zone.test";
   const PLAIN = "http://t3-old.example.com";
+
+  it("changes nothing when its zone rule does not load", async () => {
+    const changed: Array<string> = [];
+    const note = async (what: string) => void changed.push(what);
+    const failing = applyDeviceList({
+      plan: { keep: [VPS], remove: [{ origin: MAC, environmentId: EnvironmentId.make(MAC) }] },
+      loadRule: () => Promise.reject(new Error("offline")),
+      remove: () => note("remove"),
+      machinesUrl: "https://kitshn.example.com/device/machines",
+      token: device,
+      manage: () => void changed.push("manage"),
+      tokenOf: async () => null,
+      saveToken: () => note("token"),
+      isStale: () => false,
+    });
+    await expect(failing).rejects.toThrow("offline");
+    expect(changed).toEqual([]);
+  });
 
   it("gives the token to the machines of the main zone, and leaves the others as they are", async () => {
     const { tokens, managed } = await refresh([

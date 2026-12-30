@@ -18,6 +18,7 @@ import {
   setConnectionEnabledInCatalog,
   setRoutesInCatalog,
 } from "../platform/storageDocument.ts";
+import { reconnectWithToken } from "../fork/tokenReconnect.ts";
 import * as RpcHttp from "../rpc/http.ts";
 import * as Connectivity from "./connectivity.ts";
 import * as ConnectionCredentialStore from "./credentialStore.ts";
@@ -200,6 +201,19 @@ describe("automatic pairing", () => {
       // Somebody adds it again.
       yield* app.onboarding.registerPairing({ pairingUrl });
       expect(Option.isSome(yield* app.mac)).toBe(true);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("a changed token does not turn a machine on that is switched off", () =>
+    Effect.gen(function* () {
+      const app = yield* startApp();
+      const reconnect = reconnectWithToken(macId).pipe(
+        Effect.provideService(EnvironmentRegistry.EnvironmentRegistry, app.registry),
+      );
+      yield* app.registry.setEnabled(macId, false);
+      yield* reconnect;
+      expect(Option.map(yield* app.mac, (entry) => entry.enabled)).toEqual(Option.some(false));
+      expect(app.stored().disabledEnvironmentIds).toEqual([macId]);
     }).pipe(Effect.scoped),
   );
 

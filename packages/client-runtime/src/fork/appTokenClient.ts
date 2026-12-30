@@ -102,6 +102,8 @@ export interface MachineSyncPlan {
   readonly repairOrigins: ReadonlyMap<EnvironmentId, string>;
   /** Machines that the portal lists and that no saved environment reaches: pair with them. */
   readonly pair: ReadonlyArray<ClientMachine>;
+  /** The same, but offline now. A later list pairs them. */
+  readonly offline: ReadonlyArray<ClientMachine>;
   /** Environments of machines that kitshn no longer lists for this phone. */
   readonly disable: ReadonlyArray<EnvironmentId>;
   /** Environments that the repair disabled before and that the portal lists again. */
@@ -125,7 +127,7 @@ export function planMachineSync(input: {
   const listed = new Set(input.machines.map((machine) => machine.origin));
   const repairOrigins = new Map<EnvironmentId, string>();
   // An empty list says nothing about access, for example before cards have addresses.
-  if (listed.size === 0) return { pair: [], disable: [], enable: [], repairOrigins };
+  if (listed.size === 0) return { pair: [], offline: [], disable: [], enable: [], repairOrigins };
   const available = new Set(
     input.machines.filter((machine) => machine.online !== false).map((machine) => machine.origin),
   );
@@ -135,11 +137,13 @@ export function planMachineSync(input: {
     }
   }
   const savedOrigins = new Set(input.saved.map((environment) => environment.origin));
+  const unsaved = input.machines.filter(
+    (machine) => !savedOrigins.has(machine.origin) && !input.removedOrigins?.has(machine.origin),
+  );
   return {
     repairOrigins,
-    pair: input.machines.filter(
-      (machine) => !savedOrigins.has(machine.origin) && !input.removedOrigins?.has(machine.origin),
-    ),
+    pair: unsaved.filter((machine) => available.has(machine.origin)),
+    offline: unsaved.filter((machine) => !available.has(machine.origin)),
     disable: input.saved
       .filter(
         (environment) =>
@@ -176,6 +180,10 @@ export const newAddressMessage = (origin: string) =>
 export const EMPTY_LIST_MESSAGE = msg(
   "kitshn lists no machines for this phone yet. The saved machines stay as they are.",
 );
+
+/** What the list says about the machine itself. It holds also while the machine is connected. */
+export const isMachineNotice = (message: Marked): boolean =>
+  message === NO_ACCESS_MESSAGE || typeof message !== "string";
 
 export function clearedByMachineList(error: Marked, canRepair: boolean): boolean {
   return (

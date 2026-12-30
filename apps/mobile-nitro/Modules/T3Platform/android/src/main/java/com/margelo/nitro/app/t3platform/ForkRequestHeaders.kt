@@ -204,6 +204,7 @@ object ForkRequestHeaders {
       }
       if (length < 0) length = checkNotNull(response.body).contentLength()
       stream = response
+      streamAt = 0
       return readOn(start)
     }
 
@@ -230,6 +231,9 @@ object ForkRequestHeaders {
       try {
         checkNotNull(response.body).source().skip(start - streamAt)
       } catch (_: EOFException) {
+        // The skip used the answer up, so the next read asks again.
+        response.close()
+        stream = null
         return ByteArray(0)
       }
       streamAt = start

@@ -30,6 +30,7 @@ import {
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
+import { ForkMachineNotices } from "./ForkMachineNotices";
 import { AvailableEnvironmentRow, EnvironmentListRow, useOpenSwipe } from "./EnvironmentListRows";
 import { refreshServerUpdates, UpdateAllServersSection } from "./UpdateAllServersSection";
 
@@ -142,6 +143,7 @@ export function SettingsEnvironmentsRouteScreen() {
           {environments.length === 0 && available.length === 0 && listError === null && !loading ? (
             <NoEnvironments onAdd={add} />
           ) : null}
+          <ForkMachineNotices />
           <UpdateAllServersSection />
           {pinned.length === 0 ? null : (
             <SettingsSection

@@ -182,6 +182,21 @@ describe("enrollWithDeviceInvite", () => {
     expect(result).toEqual({ name: "Pixel", paired: ["VPS"], failed: [] });
   });
 
+  it("gives the new token to the addresses of the enrollment before, and goes on without one", async () => {
+    const saved: Array<string> = [];
+    const result = await enrollWithDeviceInvite(INVITE, {
+      exchange: async () => ({ ...ENROLLED, machines: [] }),
+      saveToken: async (origin) => {
+        if (origin.includes("t3-old")) throw new Error("disk full");
+        saved.push(origin);
+      },
+      saveClient: () => ["https://t3-old.example.com", "https://t3-mac.example.com"],
+      pair: async () => undefined,
+    });
+    expect(saved).toEqual(["https://kitshn.example.com", "https://t3-mac.example.com"]);
+    expect(result.failed).toEqual([]);
+  });
+
   it("keeps the token with the kitshn that answered, at secure addresses", async () => {
     const saved: Array<string> = [];
     const enroll = (answer: Partial<typeof ENROLLED>) =>

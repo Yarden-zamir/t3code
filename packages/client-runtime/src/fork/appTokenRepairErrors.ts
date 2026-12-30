@@ -5,7 +5,7 @@ import * as Atom from "effect/reactivity/Atom";
 import { PAIRING_REVOKED_MESSAGE } from "../connection/errors.ts";
 import { ConnectionBlockedError, type SupervisorConnectionState } from "../connection/model.ts";
 import { type Marked, translatableDetail } from "../errors/translatable.ts";
-import { REPAIRING_MESSAGE } from "./appTokenClient.ts";
+import { isMachineNotice, REPAIRING_MESSAGE } from "./appTokenClient.ts";
 
 /**
  * Fork: why the app token repair (appTokenRepair.ts) cannot reconnect an
@@ -24,6 +24,14 @@ export const appTokenProblemAtom = Atom.make<string | null>(null).pipe(Atom.keep
 /** The environments that the app token repair pairs again, from its last portal read. */
 export const appTokenEnvironmentIdsAtom = Atom.make<ReadonlyArray<EnvironmentId>>([]).pipe(
   Atom.keepAlive,
+);
+
+/** The machines that the list says something about, for Environments: also a connected one. */
+export const appTokenNoticesAtom = Atom.make((get) =>
+  get(appTokenEnvironmentIdsAtom).flatMap((environmentId) => {
+    const message = get(appTokenRepairErrorAtom(environmentId));
+    return message !== null && isMachineNotice(message) ? [{ environmentId, message }] : [];
+  }),
 );
 
 /**

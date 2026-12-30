@@ -25,8 +25,13 @@ import {
   NO_ACCESS_MESSAGE,
   TOKEN_REFUSED_MESSAGE,
 } from "./appTokenClient.ts";
+import { noteAppTokenChange } from "./appTokenChanges.ts";
 import * as AppTokenRepair from "./appTokenRepair.ts";
-import { appTokenProblemAtom, appTokenRepairErrorAtom } from "./appTokenRepairErrors.ts";
+import {
+  appTokenNoticesAtom,
+  appTokenProblemAtom,
+  appTokenRepairErrorAtom,
+} from "./appTokenRepairErrors.ts";
 import { requestHeaderRules, setRequestHeaderRules } from "./requestHeaderRules.ts";
 
 const KITSHN = "https://kitshn.example.com";
@@ -79,6 +84,18 @@ const refused: SupervisorConnectionState = {
   lastFailure: new ConnectionBlockedError({ reason: "authentication", detail: "refused" }),
 };
 
+const tokenWithId = (origin: string, clientId: string): OriginRequestHeaders => ({
+  origin,
+  headers: [
+    { name: "CF-Access-Client-Id", value: clientId },
+    { name: "CF-Access-Client-Secret", value: "made-up" },
+  ],
+});
+const clientIdAt = (origin: string) =>
+  cloudflareAccessServiceToken(
+    requestHeaderRules().find((rule) => rule.origin === origin)?.headers ?? [],
+  )?.clientId;
+
 /** One phone with the Mac saved, and a kitshn that answers with `kitshn.answer`. */
 const startPhone = Effect.fn("startPhone")(function* (options: {
   readonly macEnabled?: boolean;
@@ -87,9 +104,13 @@ const startPhone = Effect.fn("startPhone")(function* (options: {
   readonly empty?: boolean;
   readonly saved?: AppTokenRepair.AppTokenState;
   readonly macOrigin?: string;
+  readonly unknownTokens?: ReadonlyArray<string>;
   /** Tokens of other addresses. */
   readonly otherRules?: ReadonlyArray<OriginRequestHeaders>;
-  readonly answer: { status: number; machines: ReadonlyArray<ReturnType<typeof listed>> };
+  readonly answer: {
+    status: number;
+    machines: ReadonlyArray<ReturnType<typeof listed> & { online?: boolean }>;
+  };
 }) {
   const otherRules = options.otherRules ?? [];
   const macToken = token(options.macOrigin ?? macOrigin);
@@ -117,10 +138,14 @@ const startPhone = Effect.fn("startPhone")(function* (options: {
     beforeSwitch: Effect.void,
   };
   let saved: AppTokenRepair.AppTokenState = {
-    ...options.saved,
     appTokenClient: { machinesUrl: `${KITSHN}/device/machines`, clientId: "phone.access" },
+    ...options.saved,
   };
+  let foreground: () => void = () => undefined;
   const asked: Array<string> = [];
+  /** Tokens that kitshn refuses, and tokens that it answers with an empty list. */
+  const unknownTokens = new Set<string>(options.unknownTokens);
+  const emptyFor = new Set<string>();
   /** What happens while kitshn has not answered yet. */
   const hooks: { onList?: () => void } = {};
   /** The saved machine that answers at an address of the list. */
@@ -129,11 +154,13 @@ const startPhone = Effect.fn("startPhone")(function* (options: {
     const url = String(input);
     if (url.startsWith(KITSHN)) hooks.onList?.();
     asked.push(`${new Headers(init?.headers).get("CF-Access-Client-Id") ?? ""} ${url}`);
+    const clientId = new Headers(init?.headers).get("CF-Access-Client-Id") ?? "";
+    const known = !unknownTokens.has(clientId);
     const body = url.startsWith(KITSHN)
-      ? { machines: answer.machines }
+      ? { machines: emptyFor.has(clientId) ? [] : answer.machines }
       : { id: "pairing", credential: "CODE", expiresAt: "2027-01-01T00:00:00.000Z" };
     const response = Response.json(body, {
-      status: url.startsWith(KITSHN) ? answer.status : 200,
+      status: url.startsWith(KITSHN) ? (known ? answer.status : 403) : 200,
     });
     Object.defineProperty(response, "url", { value: url });
     return response;
@@ -146,7 +173,10 @@ const startPhone = Effect.fn("startPhone")(function* (options: {
       saveState: (update) => {
         saved = { ...saved, ...update };
       },
-      onForeground: () => () => undefined,
+      onForeground: (listener) => {
+        foreground = listener;
+        return () => undefined;
+      },
     },
     {
       registry: {
@@ -223,6 +253,7 @@ const startPhone = Effect.fn("startPhone")(function* (options: {
     written,
     asked,
     hooks,
+    emptyFor,
     answersAt,
     entries,
     failing,
@@ -231,9 +262,15 @@ const startPhone = Effect.fn("startPhone")(function* (options: {
     retried,
     settle,
     saved: () => saved,
-    save: (update: AppTokenRepair.AppTokenState) => {
-      saved = { ...saved, ...update };
+    host: {
+      readState: () => saved,
+      saveState: (update: AppTokenRepair.AppTokenState) => {
+        saved = { ...saved, ...update };
+      },
     },
+    /** As when the app returns to the foreground: nobody asked for it. */
+    foreground: () => foreground(),
+    notices: () => atomRegistry.get(appTokenNoticesAtom),
     error: () => atomRegistry.get(appTokenRepairErrorAtom(macId)),
     problem: () => atomRegistry.get(appTokenProblemAtom),
   };
@@ -312,6 +349,131 @@ describe("appTokenRepair", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("counts the enrollment made last, also while its list is empty", () =>
+    Effect.gen(function* () {
+      const phone = yield* startPhone({ answer: { status: 200, machines: [listed("mac")] } });
+      phone.emptyFor.add("new.access");
+      setRequestHeaderRules([token(macOrigin), tokenWithId(KITSHN, "new.access")]);
+      const client = { machinesUrl: `${KITSHN}/device/machines`, clientId: "new.access" };
+      AppTokenRepair.saveEnrollment(phone.host, client, []);
+      AppTokenRepair.requestAppTokenSync();
+      yield* phone.settle;
+      expect(phone.saved().appTokenClient).toEqual(client);
+      expect(clientIdAt(KITSHN)).toBe("new.access");
+      expect(phone.problem()).toBe(EMPTY_LIST_MESSAGE);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("renews the token of the enrollment before, and no token entered by hand", () =>
+    Effect.gen(function* () {
+      const vps = "https://t3-vps.example.com";
+      const phone = yield* startPhone({
+        otherRules: [tokenWithId(vps, "by-hand.access")],
+        answer: { status: 200, machines: [] },
+      });
+      const client = { machinesUrl: `${KITSHN}/device/machines`, clientId: "new.access" };
+      expect(AppTokenRepair.saveEnrollment(phone.host, client, [])).toEqual([macOrigin, KITSHN]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps a token entered by hand until the person refreshes the machines", () =>
+    Effect.gen(function* () {
+      const phone = yield* startPhone({ answer: { status: 200, machines: [listed("mac")] } });
+      // Entered while a refresh runs, which then starts again.
+      phone.hooks.onList = () => {
+        delete phone.hooks.onList;
+        setRequestHeaderRules([tokenWithId(macOrigin, "by-hand.access"), token(KITSHN)]);
+        noteAppTokenChange();
+      };
+      AppTokenRepair.requestAppTokenSync();
+      yield* phone.settle;
+      expect(clientIdAt(macOrigin)).toBe("by-hand.access");
+      phone.foreground();
+      yield* phone.settle;
+      expect(clientIdAt(macOrigin)).toBe("by-hand.access");
+      // It is a saved machine all the same.
+      expect(phone.paired).toEqual([]);
+      expect(phone.switched).toEqual([]);
+      AppTokenRepair.requestAppTokenSync();
+      yield* phone.settle;
+      expect(clientIdAt(macOrigin)).toBe("phone.access");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("a refresh of the person does not cover a token entered or listed after it", () =>
+    Effect.gen(function* () {
+      const phone = yield* startPhone({ answer: { status: 200, machines: [listed("mac")] } });
+      const enter = () => {
+        setRequestHeaderRules([tokenWithId(macOrigin, "by-hand.access"), token(KITSHN)]);
+        noteAppTokenChange();
+      };
+      AppTokenRepair.requestAppTokenSync();
+      // Before the refresh starts.
+      enter();
+      yield* phone.settle;
+      expect(clientIdAt(macOrigin)).toBe("by-hand.access");
+      phone.answer.machines = [];
+      AppTokenRepair.requestAppTokenSync();
+      yield* phone.settle;
+      phone.answer.machines = [listed("mac")];
+      phone.foreground();
+      yield* phone.settle;
+      expect(clientIdAt(macOrigin)).toBe("by-hand.access");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("a listed machine with a token entered by hand delays no switch-off", () =>
+    Effect.gen(function* () {
+      const phone = yield* startPhone({
+        otherRules: [
+          tokenWithId(macOrigin, "by-hand.access"),
+          tokenWithId("https://t3-old.example.com", "phone.access"),
+        ],
+        answer: { status: 200, machines: [] },
+      });
+      const oldId = EnvironmentId.make("environment-old");
+      yield* SubscriptionRef.update(phone.entries, (current) =>
+        new Map(current).set(oldId, macEntry(true, "https://t3-old.example.com")),
+      );
+      phone.answer.machines = [listed("mac")];
+      phone.foreground();
+      yield* phone.settle;
+      expect(phone.switched).toEqual([[oldId, false]]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("an older record replaces only tokens that kitshn knows", () =>
+    Effect.gen(function* () {
+      const nas = "https://t3-nas.example.com";
+      const phone = yield* startPhone({
+        saved: { appTokenClient: { machinesUrl: `${KITSHN}/portal/machines`, clientId: "x" } },
+        otherRules: [tokenWithId(macOrigin, "portal.access"), tokenWithId(nas, "by-hand.access")],
+        unknownTokens: ["by-hand.access"],
+        answer: { status: 200, machines: [listed("mac"), listed("nas")] },
+      });
+      expect(clientIdAt(macOrigin)).toBe("phone.access");
+      expect(clientIdAt(nas)).toBe("by-hand.access");
+      expect(phone.saved().appTokenClient?.clientId).toBe("phone.access");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("does not ask a new machine that is offline, and turns none off meanwhile", () =>
+    Effect.gen(function* () {
+      const phone = yield* startPhone({
+        answer: { status: 200, machines: [{ ...listed("other"), online: false }] },
+      });
+      expect(phone.asked.filter((entry) => entry.includes("t3-other"))).toEqual([]);
+      expect(phone.paired).toEqual([]);
+      expect(phone.switched).toEqual([]);
+      expect(phone.notices()).toEqual([{ environmentId: macId, message: NO_ACCESS_MESSAGE }]);
+      phone.answer.machines = [listed("other")];
+      phone.foreground();
+      yield* phone.settle;
+      expect(phone.paired).toHaveLength(1);
+      expect(phone.switched).toEqual([[macId, false]]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("keeps tokens with the kitshn they belong to", () =>
     Effect.gen(function* () {
       const other = (origin: string, id: string): OriginRequestHeaders => ({
@@ -363,6 +525,8 @@ describe("appTokenRepair", () => {
       const unknown = { ...listed("new"), origin: "https://t3-new.extra-zone.test" };
       const vps = listed("vps");
       const phone = yield* startPhone({
+        // An older record names no enrollment, and kitshn knows the token of the VPS.
+        saved: { appTokenClient: { machinesUrl: `${KITSHN}/device/machines` } },
         macOrigin: extra.origin,
         otherRules: [other(extra.origin), other(vps.origin)],
         answer: { status: 200, machines: [vps, extra, unknown] },
@@ -387,12 +551,12 @@ describe("appTokenRepair", () => {
       expect(phone.saved().appTokenRemovedOrigins).toEqual([macOrigin]);
       expect(phone.paired).toEqual([]);
       const client = { machinesUrl: `${KITSHN}/device/machines`, clientId: "phone.access" };
-      phone.save(AppTokenRepair.enrolledAppToken(phone.saved(), client, ["https://t3-x.test"]));
+      AppTokenRepair.saveEnrollment(phone.host, client, ["https://t3-x.test"]);
       AppTokenRepair.requestAppTokenSync();
       yield* phone.settle;
       expect(phone.paired).toEqual([]);
       // The invite could not reach the machine, so a later list pairs it.
-      phone.save(AppTokenRepair.enrolledAppToken(phone.saved(), client, [macOrigin]));
+      AppTokenRepair.saveEnrollment(phone.host, client, [macOrigin]);
       AppTokenRepair.requestAppTokenSync();
       yield* phone.settle;
       expect(phone.paired.map(({ url, applies }) => [url, applies])).toEqual([
@@ -416,7 +580,7 @@ describe("appTokenRepair", () => {
       phone.hooks.onList = () => {
         delete phone.hooks.onList;
         setRequestHeaderRules([token(macOrigin), invited]);
-        phone.save(AppTokenRepair.enrolledAppToken(phone.saved(), client, []));
+        AppTokenRepair.saveEnrollment(phone.host, client, []);
       };
       AppTokenRepair.requestAppTokenSync();
       yield* phone.settle;
@@ -436,7 +600,7 @@ describe("appTokenRepair", () => {
       const client = { machinesUrl: `${KITSHN}/device/machines`, clientId: "phone.access" };
       phone.hooks.onList = () => {
         phone.answer.status = 403;
-        phone.save(AppTokenRepair.enrolledAppToken(phone.saved(), client, []));
+        AppTokenRepair.saveEnrollment(phone.host, client, []);
         // The next list does not arrive, so it cannot clear a refusal.
         phone.hooks.onList = () => {
           phone.answer.status = 500;
@@ -512,7 +676,10 @@ describe("appTokenRepair", () => {
       yield* phone.settle;
       expect(phone.switched).toEqual([]);
       expect(phone.paired).toEqual([]);
-      expect(phone.error()).toEqual(newAddressMessage(renamed.origin));
+      const message = newAddressMessage(renamed.origin);
+      expect(phone.error()).toEqual(message);
+      // Environments shows it although the machine has no connection error.
+      expect(phone.notices()).toEqual([{ environmentId: macId, message }]);
       // The person adds it as a route, next to the old one.
       yield* SubscriptionRef.set(
         phone.entries,

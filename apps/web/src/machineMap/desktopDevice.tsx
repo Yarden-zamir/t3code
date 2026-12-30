@@ -39,11 +39,12 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { SettingsRow } from "../components/settings/settingsLayout";
 import {
+  applyDeviceList,
   attemptAfterRefusal,
   deviceSyncStep,
-  giveDeviceToken,
   type DeviceSyncTrigger,
   listedOrigins,
+  loadZoneRule,
   nextPairAttempt,
   type PairAttempt,
   pairsDue,
@@ -358,6 +359,8 @@ export function DesktopDeviceMachines() {
 
   const syncList = async (nowMs: number, isStale: () => boolean) => {
     const stored = readClient();
+    // Before anything changes: without its rule for tokens, the app applies no list.
+    if (stored !== null) await loadZoneRule();
     const client = stored === null ? null : await movedClient(stored, steps);
     const listOrigin = client === null ? null : requestHeaderOrigin(client.machinesUrl);
     // Until the server knows its kitshn id, its own card could look like another machine.
@@ -396,19 +399,19 @@ export function DesktopDeviceMachines() {
       managed,
       saved,
     });
-    for (const { origin, environmentId } of plan.remove) {
-      if (isStale()) return;
-      if (environmentId !== null) {
-        const removed = await steps.removeEnvironment(environmentId);
-        if (removed._tag === "Failure") continue;
-      }
-      await steps.saveToken(origin, null);
-      pairAttempts.delete(origin);
-      managed.delete(origin);
-      writeManaged(managed);
-    }
-    await giveDeviceToken({
-      origins: plan.keep,
+    await applyDeviceList({
+      plan,
+      loadRule: loadZoneRule,
+      remove: async ({ origin, environmentId }) => {
+        if (environmentId !== null) {
+          const removed = await steps.removeEnvironment(environmentId);
+          if (removed._tag === "Failure") return;
+        }
+        await steps.saveToken(origin, null);
+        pairAttempts.delete(origin);
+        managed.delete(origin);
+        writeManaged(managed);
+      },
       machinesUrl: client.machinesUrl,
       token,
       manage: (origin) => {
