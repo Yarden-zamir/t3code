@@ -435,6 +435,19 @@ Selects which comments and reviews wake an agent that watches a pull request.
 - Check, conflict and push news and the comment wake limit do not change.
 - **Limits:** a GitHub App bot has no role, and only GitHub reports roles. On other hosts, and for bots, use `authorLogins`.
 
+### Subagents watch pull requests
+
+A subagent watches the pull requests that it opened, and each result goes to its parent. Upstream lets only the parent watch. See [Subagents and delegation](../user/subagents.md).
+
+- One thread watches a pull request among an outermost parent and all subagents below it, at any depth.
+- Archiving or settling a parent ends the watches below it within two minutes, without a wake. No wake starts a turn meanwhile. A parent that comes back before that hears its subagents as before. Nobody can start a watch below an archived or settled parent. T3 says so and asks to open the parent again. Another thread of the family can take over the pull request at once.
+- Automatic settling waits until the watches below a thread ended. A thread with such a watch therefore stays in the active list.
+- To end a watch below without a wake, merge with `pull_request_merge`. It ends the watches for exactly the pull requests that it merged, also without a number and in a stack. After a merge or close in the shell, the subagent wakes once and reports it.
+- The newest work decides whether a cancelled subagent reports. A message of another agent does not count.
+- **Setting:** no toggle.
+- **Works on:** server, for every provider with T3's agent tools. Not for a subagent on a linked machine.
+- **Limits:** the subagent also wakes once when a merge that the host only queued lands, and when T3 reads the merge before the tool ended the watch.
+
 ### Agent session import limits
 
 Sets how far back recent Claude Code and Codex sessions are offered for import, and how many messages an imported session keeps.

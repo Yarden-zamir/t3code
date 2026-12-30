@@ -328,7 +328,6 @@ import { resolveForkSourcePoint } from "./forkNativeSource.ts";
 import {
   forkCommandReleasedQueue,
   forkIsChildWake,
-  forkParentCancelledChild,
   forkProviderFailureRunToQueueBehind,
 } from "./forkDelegatedWork.ts";
 import { ISSUE_WATCH_MESSAGE_PREFIX, issueWatchPaused } from "./issueWatch.ts";
@@ -3339,6 +3338,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ) {
         return;
       }
+      const heard = yield* PrWatch.heardWatches(projectionStore, projection.thread);
       let storedQueuedRun =
         options?.queuedRunId === undefined
           ? nextQueuedRun(projection)
@@ -3347,7 +3347,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             );
       while (
         storedQueuedRun !== undefined &&
-        isStalePullRequestWatchWake(projection, storedQueuedRun)
+        isStalePullRequestWatchWake(heard(projection), storedQueuedRun)
       ) {
         yield* writeSystemEvents(
           queuedRunCancellationEvents(
@@ -5715,7 +5715,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         thread.settledAt !== null ||
         thread.handoff?.state === "departing" ||
         thread.handoff?.state === "departed" ||
-        isProviderNativeSubagentThread(thread);
+        isProviderNativeSubagentThread(thread) ||
+        (yield* PrWatch.wakesNobody(projectionStore, thread, command).pipe(
+          mapDispatchError(command),
+        ));
       // An idle thread dispatches immediately, bypassing queued-wake validation.
       const outdated = entries.map(
         ({ entry, link }) =>
@@ -13112,20 +13115,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       latestFollowupId = (followups.find((row) => workRunIds.has(row.id)) ?? followups[0])
         ?.delegatedTaskId;
     }
-    if (forkIsChildWake(command)) {
-      const known = [...parent.subagents, ...followupTasks];
-      const latest =
-        latestFollowupId === undefined || known.some((task) => task.id === latestFollowupId)
-          ? []
-          : (yield* projectionStore
-              .getThreadRecords(parentThreadId, ["subagents"], { subagentIds: [latestFollowupId] })
-              .pipe(mapDispatchError(command))).subagents;
-      const newestTasks = [
-        ...parent.subagents,
-        ...[...followupTasks, ...latest].filter((task) => task.id === latestFollowupId),
-      ];
-      if (forkParentCancelledChild(newestTasks, child.id)) return;
-    }
+    if (yield* PrWatch.leadIgnores(projectionStore, child, command).pipe(mapDispatchError(command)))
+      return;
     const openFollowup = openFollowups.find(
       (task) => task.id === latestFollowupId && !PrWatch.isPullRequestWake(command),
     );
@@ -20499,6 +20490,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             cause: `Thread ${command.threadId} has a queued run that may still start.`,
           });
         }
+        yield* PrWatch.refuseWatched(projectionStore, command).pipe(mapDispatchError(command));
         yield* dispatchThreadMutation(
           {
             type: "thread.settle",
@@ -21772,10 +21764,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ? withSubagentParentLock(message.threadId, dispatch)
           : dispatch,
       );
+    const withLeads = yield* PrWatch.leadLocks(projectionStore, threadDispatch, command).pipe(
+      mapDispatchError(command),
+    );
     // Answering a message-mode question can also start a follow-up.
-    return yield* command.type === "runtime-request.respond" || PrWatch.needsParentLock(command)
+    return yield* command.type === "runtime-request.respond"
       ? withSubagentParentLock(command.threadId, dispatch)
-      : dispatch;
+      : withLeads(dispatch);
   });
 
   const interruptRunFollowingRestart: OrchestratorV2Shape["interruptRunFollowingRestart"] =

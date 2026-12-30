@@ -77,6 +77,7 @@ The fork uses the same data folder as upstream, `~/.t3`, and gets its updates fr
 - **[Continue on the next account](docs/fork/features.md#continue-on-the-next-account):** at a usage limit, a thread continues on another account of the same provider that has room, in the same thread and with the same conversation.
 - **[Background work details](docs/fork/features.md#background-work-details):** background work notifications name their tasks and output files.
 - **[Pull requests from origin](docs/fork/features.md#pull-requests-from-origin):** a fork checkout uses the pull requests of its fork, not of upstream.
+- **[Subagents watch pull requests](docs/fork/features.md#subagents-watch-pull-requests):** a subagent handles the checks and comments of the pull requests it opened and reports each result to its parent.
 - **[Pull request watch remark filter](docs/fork/features.md#pull-request-watch-remark-filter):** select which comments and reviews wake a watching agent.
 - **[Agent session import limits](docs/fork/features.md#agent-session-import-limits):** the import window and the message limit for imported sessions.
 - **[Issue tracker bindings for agents](docs/fork/features.md#issue-tracker-bindings-for-agents):** agents list tracker accounts and bind projects to Jira projects or Linear teams.
