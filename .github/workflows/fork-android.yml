@@ -12,6 +12,8 @@ on:
   workflow_run:
     workflows: [Fork Release]
     types: [completed]
+  push:
+    branches: [nitro-1a-a-fork-build-with-its-own]
   workflow_dispatch:
     inputs:
       sha:
