@@ -135,7 +135,7 @@ import { UnifiedSettings } from "@t3tools/contracts/settings";
 
 const isElementContextDetails = Schema.is(ElementContextDetails);
 import { ReviewCommentContextSchema, type ReviewCommentContext } from "./reviewCommentContext";
-import { joinUnsavedContent } from "~/unsavedContent";
+import { draftWrites, joinUnsavedDrafts } from "~/forkUnsavedDrafts";
 const isRuntimeMode = Schema.is(RuntimeMode);
 const isProviderDriverKind = Schema.is(ProviderDriverKind);
 const isReviewCommentContext = Schema.is(ReviewCommentContextSchema);
@@ -288,10 +288,12 @@ const composerDebouncedStorage = createDeferredStorage<StorageValue<ComposerPers
           for (const key of composerDraftPendingWrite.cleared) composerDraftClearedKeys.delete(key);
           confirmWrittenAttachments(composerDraftLastWrite.merged);
         }
+        draftWrites.areFailing = false;
         if (typeof window !== "undefined") {
           void window.desktopBridge?.flushLocalStorage?.().catch(() => undefined);
         }
       } catch {
+        draftWrites.areFailing = true;
         // Leave composerDraftLastWrite unchanged so attachment verification detects failed writes.
       }
     },
@@ -4969,21 +4971,14 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
 composerDraftLoadedState = partializeComposerDraftStoreState(composerDraftStore.getState());
 
 export const useComposerDraftStore = composerDraftStore;
-/** An attachment that has neither an upload nor stored bytes. A file without bytes is lost already. */
-export const hasLosableAttachment = (
-  draft: Pick<
-    ComposerThreadDraftState,
-    "images" | "files" | "nonPersistedImageIds" | "persistedAttachments"
-  >,
-): boolean =>
-  draft.images.some(
-    ({ id }) =>
-      draft.nonPersistedImageIds.includes(id) ||
-      !draft.persistedAttachments.some((stored) => stored.id === id),
-  ) || draft.files.some((file) => file.file !== null && file.uploadedAttachmentId === undefined);
-joinUnsavedContent("an attachment that is not stored", () =>
-  Object.values(composerDraftStore.getState().draftsByThreadKey).some(hasLosableAttachment),
-);
+joinUnsavedDrafts({
+  read: () => composerDraftStore.getState().draftsByThreadKey,
+  hasContent: composerDraftHasUserContent,
+  write: (again) => {
+    if (again) composerDraftStore.setState({});
+    return composerDebouncedStorage.flush();
+  },
+});
 
 export function subscribeComposerDraftModelReconciliation(input: {
   readonly registry: AtomRegistry.AtomRegistry;

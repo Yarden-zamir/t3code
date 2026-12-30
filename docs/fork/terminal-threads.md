@@ -37,6 +37,12 @@ program and subcommand of the command (`git push`, `npm run dev`), or after the 
   script. The shell starts in the worktree when the setup script starts. A setup script
   that is not async must end first. If that setup script fails, the worktree is removed.
   An async setup script that fails keeps the worktree, and the setup progress shows the failure.
+- In a project folder that is no Git repository but tracks repositories, New worktree gives
+  each chosen repository a worktree, as for a new chat. On mobile, choose New worktree in the
+  new thread before you tap Terminal. If you change the choices while the worktree is made, the
+  terminal does not take it, and you create it again. The first worktree stays on the disk.
+- A draft prepares one worktree at a time, also when several clients show it. Another client with
+  the same choices gets the same worktree. With other choices, cancel the running one first.
 - While the worktree is set up, Cancel stops it, and Work locally runs the shell in the
   project folder instead.
 

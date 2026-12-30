@@ -540,13 +540,63 @@ describe("run", () => {
     }).pipe(Effect.provide(machineLayer())),
   );
 
+  it.effect(
+    "a record that cannot be read resets no local setting, and reads at a later tick",
+    () => {
+      const warnings: Array<string> = [];
+      const logger = Logger.make(({ logLevel, message }) => {
+        if (logLevel === "Warn") warnings.push(String(message));
+      });
+      return Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const machine = yield* makeMachine();
+        yield* machine.live([both({}, SHARED)]);
+        yield* machine.editBoth;
+        const away = `${machine.recordPath}.away`;
+        yield* fs.rename(machine.recordPath, away);
+        // A folder in its place refuses the read.
+        yield* fs.makeDirectory(machine.recordPath);
+        const next = both({}, { ...SHARED, terminalThreads: true });
+        const heal = fs
+          .remove(machine.recordPath, { recursive: true })
+          .pipe(Effect.andThen(fs.rename(away, machine.recordPath)));
+        const held: Array<ReadonlyArray<string>> = [];
+        const note = Effect.gen(function* () {
+          held.push([
+            ...(yield* machine.commands()),
+            (yield* machine.settings.getSettings).branchNamePrefix,
+          ]);
+        });
+        yield* machine.live([next, next, note, heal, next]);
+        expect(held).toEqual([LOCAL]);
+        expect(yield* machine.holds).toEqual(LOCAL);
+        expect((yield* machine.settings.getSettings).terminalThreads).toBe(true);
+        expect(warnings.filter((text) => text.includes("could not apply"))).toHaveLength(1);
+      }).pipe(Effect.provide(Layer.merge(machineLayer(), Logger.layer([logger]))));
+    },
+  );
+
+  it.effect("a damaged record resets no local setting, and later changes of kitshn apply", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const machine = yield* makeMachine();
+      yield* machine.live([FIRST]);
+      yield* machine.editBoth;
+      yield* fs.writeFileString(machine.recordPath, "{ broken");
+      yield* machine.live([FIRST]);
+      expect(yield* machine.holds).toEqual(LOCAL);
+      yield* machine.live([both({}, KITSHN)]);
+      expect(yield* machine.holds).toEqual(FROM_KITSHN);
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
   it.effect("a record that could not be written is written at the next tick", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const machine = yield* makeMachine();
-      // A folder in its place refuses the write.
-      yield* fs.makeDirectory(`${machine.recordPath}/blocked`, { recursive: true });
       yield* machine.live([
+        // A folder in its place refuses the write.
+        fs.makeDirectory(`${machine.recordPath}/blocked`, { recursive: true }),
         FIRST,
         machine.editBoth,
         fs.remove(machine.recordPath, { recursive: true }),

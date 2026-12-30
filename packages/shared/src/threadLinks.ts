@@ -16,6 +16,7 @@ import { DEFAULT_HOSTED_APP_URL } from "./connectAuth.ts";
 import { decodeMarkdownString, UNFINISHED_DRIVE_PATH } from "./markdownLinks.ts";
 import { scanRawHtmlAnchors } from "./markdownRawHtmlAnchors.ts";
 import { remarkKeepWindowsPaths } from "./markdownWindowsPaths.ts";
+import { BARE_MESSAGE_FRAGMENT } from "./threadMessageLinks.ts";
 import { parseUrl } from "./url.ts";
 
 export const THREAD_LINK_PROTOCOL = "t3-thread";
@@ -23,7 +24,7 @@ const V1_PREFIX = `${THREAD_LINK_PROTOCOL}://v1/`;
 const V2_PREFIX = `${THREAD_LINK_PROTOCOL}://v2/`;
 const HOSTED_PREFIX = `${DEFAULT_HOSTED_APP_URL}/threads/`;
 const HOSTED_SEGMENT = "[A-Za-z0-9_%-]+(?:\\.+[A-Za-z0-9_%-]+)*";
-const HOSTED_LINK = `${HOSTED_PREFIX.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}${HOSTED_SEGMENT}/${HOSTED_SEGMENT}`;
+const HOSTED_LINK = `${HOSTED_PREFIX.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}${HOSTED_SEGMENT}/${HOSTED_SEGMENT}${BARE_MESSAGE_FRAGMENT}`;
 // GFM autolinks drop these after a URL, so a `?` followed only by them ends a sentence.
 const TRAILING_PUNCTUATION = String.raw`[?!.,:;*_~'")]`;
 // A redirect target belongs to the surrounding URL. Do not shorten an unrecognized URL
@@ -32,7 +33,7 @@ const BARE_START = /(?<![A-Za-z0-9%/?#=&@+<\\-])(?<![\]/?#=&\\]\()/y;
 const BARE_END = String.raw`(?!(?:\\?${TRAILING_PUNCTUATION}|&[A-Za-z]+;)*(?:[\w%/#+=@$(-]|\\(?!${TRAILING_PUNCTUATION})|&(?![A-Za-z]+;)))`;
 // Custom IDs can contain colons and thread IDs can span path segments. Keep sentence punctuation out.
 const CUSTOM_SEGMENT = "[A-Za-z0-9_%-]+(?:[.:]+[A-Za-z0-9_%-]+)*";
-const CUSTOM_LINK = String.raw`${THREAD_LINK_PROTOCOL}://(?:v1/|v2/${CUSTOM_SEGMENT}/)${CUSTOM_SEGMENT}(?:/${CUSTOM_SEGMENT})*`;
+const CUSTOM_LINK = String.raw`${THREAD_LINK_PROTOCOL}://(?:v1/|v2/${CUSTOM_SEGMENT}/)${CUSTOM_SEGMENT}(?:/${CUSTOM_SEGMENT})*${BARE_MESSAGE_FRAGMENT}`;
 const WHOLE_CUSTOM_LINK = new RegExp(`^${CUSTOM_LINK}$`);
 const HOSTED_AUTOLINK = new RegExp(`^${HOSTED_LINK}${BARE_END}`);
 const BARE_LINK = new RegExp(
@@ -551,10 +552,7 @@ function readThreadLinks(markdown: string) {
   return step.value;
 }
 
-/**
- * Rewrites each link outside code `replace` answers for. `label` is a Markdown link's own text.
- * Fork: `href` is the link as written, so a rewrite keeps its message fragment.
- */
+/** Rewrites each link outside code `replace` answers for. `label` is a Markdown link's own text. */
 export function replaceThreadLinks(
   input: string | ParsedThreadLinks,
   replace: (link: ThreadLink, label: string | undefined, href: string) => string | undefined,

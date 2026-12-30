@@ -7,6 +7,7 @@ import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import { getClientSettings } from "~/hooks/useSettings";
 import { showInstalledAppNotification } from "~/installedApp";
+import { guideAddress } from "./forkGuideAddress";
 import { observedPullRequestTitle, pullRequestEnvironment } from "~/state/pullRequests";
 import {
   hasDesktopNotifications,
@@ -161,7 +162,7 @@ function watchGuideRun(
     } catch {
       // Some browsers expose Notification but reject desktop presentation.
       // Fork: the installed app shows it through its service worker.
-      const options = { body, tag: `guide:${runKey}`, url: "/pull-requests" };
+      const options = { body, tag: `guide:${runKey}`, url: guideAddress(router, runKey, watch) };
       void showInstalledAppNotification(title, options, open).catch(() => undefined);
     }
   };

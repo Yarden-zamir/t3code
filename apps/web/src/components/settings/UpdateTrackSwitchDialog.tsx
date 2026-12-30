@@ -13,6 +13,7 @@ import { isLocalEnvironmentDisabled } from "~/localEnvironment";
 import { useDesktopUpdateState, useRunningAppVersion } from "~/state/desktopUpdate";
 import { useEnvironments } from "~/state/environments";
 import { npmReleaseAtom, npmReleaseFailureMessage } from "~/state/npmRelease";
+import { mayLoseUnsavedContent } from "../../reloadWindow";
 import { downloadLocalUpdate, installLocalUpdate } from "../sidebar/SidebarUpdatePill";
 import { UpdateEverythingDialog } from "../sidebar/UpdateEverythingDialog";
 import {
@@ -177,7 +178,8 @@ function SwitchPlan({
                 }
                 return downloadedVersion;
               },
-              installLocal: (reportError, version) =>
+              installLocal: async (reportError, version) =>
+                (await mayLoseUnsavedContent()) &&
                 installLocalUpdate(bridge, version, reportError, { pinned: true }),
             },
       ),

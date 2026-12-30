@@ -11,7 +11,13 @@ function mountPager() {
   document.body.append(box);
   const stop = pager.listen(box);
   const opened: number[] = [];
-  const page = { index: 0, count: 4, order: "a,b,c,d", onSelect: (at: number) => opened.push(at) };
+  const page = {
+    index: 0,
+    count: 4,
+    hasTabs: true,
+    order: "a,b,c,d",
+    onSelect: (at: number) => opened.push(at),
+  };
   pager.attachPages(box.firstElementChild as HTMLElement, page);
   onTestFinished(() => {
     pager.attachPages(null, page);

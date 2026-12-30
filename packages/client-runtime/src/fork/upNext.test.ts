@@ -419,6 +419,12 @@ describe("upNextMove", () => {
     ["the open tab comes first", move(press(), quiet, listOf(elsewhere, a)), key("a")],
     ["a press leaves the tab", move(press(), quiet, listOf(elsewhere)), key("far")],
     ["or asks before it does", move(press(), quiet, listOf(elsewhere), { tabs: "one" }), "tab"],
+    ...[
+      ["Later", move(later("open"), asking, listOf(elsewhere), { tabs: "one" })],
+      ["settling", move(parked(), quiet, listOf(elsewhere), { tabs: "one" })],
+      ["a sent message", move(sent(), quiet, listOf(elsewhere), { tabs: "one" })],
+      ["a new thread", move(press(), null, listOf(elsewhere), { tabs: "one" })],
+    ].map(([what, actual]): [string, string, string] => [`${what} asks too`, actual!, "tab"]),
     [
       "and leaves with the second press",
       move(press(true), quiet, listOf(elsewhere), { tabs: "one" }),

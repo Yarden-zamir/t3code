@@ -13,7 +13,7 @@ import {
   type VcsRepositoryIdentity,
   VcsUnsupportedOperationError,
 } from "@t3tools/contracts/vcs";
-import { handleProbeErrors } from "../fork/repositoryDetection.ts";
+import { probeRepository } from "../fork/repositoryDetection.ts";
 import * as GitVcsDriver from "./GitVcsDriver.ts";
 import * as VcsProjectConfig from "./VcsProjectConfig.ts";
 import * as VcsDriver from "./VcsDriver.ts";
@@ -201,11 +201,11 @@ const make = Effect.gen(function* () {
 
   // Like an unreadable one, a work tree Git redirects elsewhere reads as none; resolve says why.
   const detectOrNone: VcsDriverRegistry["Service"]["detect"] = (input, mode) =>
-    detect(input).pipe(handleProbeErrors(mode ?? "display"));
+    probeRepository(fileSystem, detect, input, mode ?? "display");
 
   const resolve: VcsDriverRegistry["Service"]["resolve"] = Effect.fn("VcsDriverRegistry.resolve")(
     function* (input) {
-      const detected = yield* detect(input).pipe(handleProbeErrors("resolve"));
+      const detected = yield* probeRepository(fileSystem, detect, input, "resolve");
       if (detected) {
         return detected;
       }

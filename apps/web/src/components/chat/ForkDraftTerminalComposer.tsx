@@ -10,6 +10,7 @@ import {
   terminalShellOptions,
   terminalThreadCreateInput,
 } from "@t3tools/client-runtime/state/fork-terminal-thread-creation";
+import { resolveWorktreeRepositorySelection } from "@t3tools/client-runtime/state/thread-repositories";
 import { DEFAULT_TERMINAL_ID } from "@t3tools/contracts/terminal";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
@@ -18,6 +19,7 @@ import { TERMINAL_THREAD_INSTANCE_ID } from "@t3tools/contracts/forkTerminalThre
 import { resolveProjectScripts, setupProjectScript } from "@t3tools/shared/projectScripts";
 import { terminalThreadLaunch } from "@t3tools/shared/terminalThreadLaunch";
 import { useNavigate } from "@tanstack/react-router";
+import { getMessages, msg, T } from "gt-react";
 import {
   BotIcon,
   FolderGit2Icon,
@@ -37,13 +39,14 @@ import {
   restoreFailedDraftThread,
   useComposerDraftStore,
 } from "../../composerDraftStore";
+import { useWorktreeRepositoryChoices } from "../../hooks/useWorktreeRepositoryChoices";
 import { newThreadId } from "../../lib/utils";
 import {
   setDraftTerminalMode,
   setDraftTerminalShell,
   useDraftOpensAsThread,
 } from "../../forkDraftTerminalStore";
-import { resolveDraftTerminalWorkspace } from "../../forkDraftTerminalWorkspace";
+import { resolveDraftTerminalWorkspace, worktreeChoices } from "../../forkDraftTerminalWorkspace";
 import { terminalThreadOpenInput } from "../../forkTerminalThreadOpen";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useProject } from "../../state/entities";
@@ -56,6 +59,11 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { vcsEnvironment } from "../../state/vcs";
 import { waitForAtomValue } from "../../state/waitForAtomValue";
+import {
+  readWorktreeBaseBranch,
+  useRememberedWorktreeRepositories,
+  useWorktreeBaseBranch,
+} from "../../worktreeRepositoryChoiceStore";
 import { basenameOfPath } from "../../pierre-icons";
 import { recallCheckoutIsRepo } from "../ChatView.logic";
 import { ForkShellTerminal, ShellNotFoundMark } from "../ForkShellTerminal";
@@ -246,7 +254,7 @@ type WorktreeCreation =
   | {
       readonly phase: "failed";
       readonly workspaceRoot: string;
-      readonly baseBranch: string;
+      readonly baseBranch: string | null;
       readonly message: string;
     };
 
@@ -261,8 +269,10 @@ function NewWorktreePanel(props: {
   readonly workspaceRoot: string;
   readonly baseBranch: string | null;
   readonly startFromOrigin: boolean;
+  /** The repositories that a plain project folder gives a worktree. Undefined for the default. */
+  readonly repositories: ReadonlyArray<{ readonly path: string }> | undefined;
 }) {
-  const { draft, draftId, baseBranch } = props;
+  const { draft, draftId, baseBranch, repositories } = props;
   const environmentId = draft.environmentId;
   const prepareWorktree = useAtomCommand(vcsEnvironment.prepareDraftWorktree, {
     reportFailure: false,
@@ -277,23 +287,26 @@ function NewWorktreePanel(props: {
   const failure =
     creation.phase === "failed" &&
     creation.workspaceRoot === props.workspaceRoot &&
-    creation.baseBranch === baseBranch
+    (creation.baseBranch === null || creation.baseBranch === baseBranch)
       ? creation.message
       : null;
   const setup = useEnvironmentQuery(
-    creation.phase === "idle"
-      ? null
-      : vcsEnvironment.worktreeSetup({ environmentId, input: { threadId: draft.threadId } }),
+    vcsEnvironment.worktreeSetup({ environmentId, input: { threadId: draft.threadId } }),
   ).data;
-  // The tracker keeps a finished setup for a while, so an earlier attempt can still be there.
-  // A failed one shows only with the error of this attempt.
+  // A running one can also come from an earlier visit or another client, and Cancel ends it. The
+  // tracker keeps a finished one for a while, so a failed one shows only with this error.
   const setupCard =
-    setup && (creation.phase === "creating" ? setup.phase === "running" : setup.error === failure)
-      ? setup
-      : null;
+    setup?.phase === "running" || (failure !== null && setup?.error === failure) ? setup : null;
 
+  // What the toolbar chose for the worktree. It stays editable while the worktree is made.
+  const choices = () =>
+    worktreeChoices(
+      useComposerDraftStore.getState().getDraftSession(draftId),
+      readWorktreeBaseBranch({ environmentId, id: draft.projectId }),
+    );
   const create = async (base: string) => {
     setCreation({ phase: "creating" });
+    const requested = choices();
     const result = await prepareWorktree({
       environmentId,
       input: {
@@ -301,6 +314,7 @@ function NewWorktreePanel(props: {
         threadId: draft.threadId,
         baseRef: base,
         startFromOrigin: props.startFromOrigin,
+        ...(repositories === undefined ? {} : { repositories }),
       },
     });
     if (result._tag === "Failure") {
@@ -331,6 +345,17 @@ function NewWorktreePanel(props: {
     ) {
       return;
     }
+    if (choices() !== requested) {
+      const m = await getMessages();
+      setCreation({
+        phase: "failed",
+        workspaceRoot: props.workspaceRoot,
+        // The user can have changed the base branch, and the message must still show.
+        baseBranch: null,
+        message: m(msg("The choices for the worktree changed while it was made. Create it again.")),
+      });
+      return;
+    }
     store.setDraftThreadContext(draftId, {
       worktreePath: result.value.worktreePath,
       branch: result.value.branch,
@@ -351,7 +376,11 @@ function NewWorktreePanel(props: {
     <div className="m-auto flex max-h-full w-full max-w-sm flex-col items-center gap-3 scrollbar-gutter-both overflow-y-auto px-4 py-2 text-center text-sm">
       <FolderGit2Icon className="size-5 text-muted-foreground" />
       <p>This terminal runs in a new worktree.</p>
-      {baseBranch !== null ? (
+      {baseBranch === "HEAD" ? (
+        <p className="text-muted-foreground text-xs">
+          <T>Each repository starts from its default branch.</T>
+        </p>
+      ) : baseBranch !== null ? (
         <p className="text-muted-foreground text-xs">
           From <span className="font-mono">{baseBranch}</span>
           {props.startFromOrigin ? " on origin, fetched first." : "."}
@@ -381,7 +410,9 @@ function NewWorktreePanel(props: {
           />
         </div>
       ) : null}
-      {creation.phase === "creating" && setupCard !== null ? null : (
+      {/* A checkout that is ready can have a script that runs on, which holds nothing back. */}
+      {setupCard?.phase === "running" &&
+      (creation.phase === "creating" || setupCard.worktreePath === null) ? null : (
         <Button
           size="sm"
           disabled={disabledReason !== null || creation.phase === "creating"}
@@ -396,7 +427,7 @@ function NewWorktreePanel(props: {
       {disabledReason !== null ? (
         <p className="text-muted-foreground text-xs">{disabledReason}</p>
       ) : null}
-      {failure !== null && setupCard === null ? (
+      {failure !== null && setupCard?.error !== failure ? (
         <p className="text-destructive text-xs">{failure}</p>
       ) : null}
     </div>
@@ -429,7 +460,16 @@ export function ForkDraftTerminalComposer(props: {
   // The same default as ChatView: a checkout that has not reported yet counts as Git.
   const isGitRepo =
     gitStatus.data?.isRepo ?? recallCheckoutIsRepo(environmentId, props.workspaceRoot) ?? true;
-  const workspace = resolveDraftTerminalWorkspace(draft, isGitRepo);
+  const project = useProject(scopeProjectRef(environmentId, draft.projectId));
+  const { choices, tracksGitRepositories } = useWorktreeRepositoryChoices(project);
+  const plainProjectBaseBranch = useWorktreeBaseBranch(project);
+  const rememberedRepositories = useRememberedWorktreeRepositories(project);
+  const workspace = resolveDraftTerminalWorkspace(draft, {
+    isGitRepo,
+    // Until the project is here, its folders are unknown, so the shell stays closed.
+    tracksGitRepositories: project === null || tracksGitRepositories,
+    plainProjectBaseBranch,
+  });
   const worktreePath = workspace.kind === "folder" ? workspace.worktreePath : null;
   const branch = workspace.kind === "folder" ? workspace.branch : null;
   const shells = terminalShellOptions(props.providers);
@@ -607,6 +647,12 @@ export function ForkDraftTerminalComposer(props: {
             workspaceRoot={props.workspaceRoot}
             baseBranch={workspace.baseBranch}
             startFromOrigin={workspace.startFromOrigin}
+            repositories={
+              resolveWorktreeRepositorySelection({
+                choices,
+                chosen: draft.worktreeRepositories ?? rememberedRepositories,
+              }).strategyRepositories
+            }
           />
         ) : shellsKnown ? (
           <ForkShellTerminal

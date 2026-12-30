@@ -32,6 +32,7 @@ import {
 } from "../composerDraftStore";
 import { getClientSettings } from "../hooks/useSettings";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { isInSideChatPane } from "../lib/sideChatPane";
 import { runKeybindingCommand } from "../shortcuts/commandRunner";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { environmentThreadDetails } from "../state/threads";
@@ -141,13 +142,17 @@ export function goOn(reason: FromHere | Extract<UpNextReason, { kind: "sent" }>)
   const { snapshot, stop } = state;
   if (snapshot === null || (reason.kind === "press" && keyRepeats)) return;
   const at = performance.now();
-  const pending = reason.kind === "press" ? currentUpNextStop(state) : null;
+  // "Later" can confirm the stop too, because it only goes on.
+  const canConfirm = reason.kind === "press" || reason.kind === "later";
+  const pending = canConfirm ? currentUpNextStop(state) : null;
   if (stop !== null && pending !== null && at - stop.at < UP_NEXT_SECOND_PRESS_MS) {
     return setState({ stop: { ...stop, at } });
   }
   const from = snapshot.routeKey;
   const to = upNextMove(
-    reason.kind === "press" ? { ...reason, confirms: pending !== null, from } : { from, ...reason },
+    reason.kind === "press" || pending !== null
+      ? { kind: "press", confirms: pending !== null, from }
+      : { from, ...reason },
     snapshot,
   );
   const stays = to.kind === "stay" ? to.stop : null;
@@ -224,22 +229,30 @@ export function beforeUpNextInput(run: () => void): () => void {
   return () => void beforeInput.delete(run);
 }
 
+/** These change the text, while other shortcuts only open something, such as the command palette. */
+const EDIT_KEYS = new Set(["v", "x", "y", "z"]);
+
+/** Whether a key or a click is work on the open thread, not on a menu or another part of the app. */
+export function worksInThread(event: KeyboardEvent | PointerEvent): boolean {
+  const { target } = event;
+  if (!(target instanceof Element) || !target.closest("[data-chat-column]")) return false;
+  if (isInSideChatPane(target)) return false;
+  if (target.closest("[data-up-next-line], [data-chat-header]")) return false;
+  if (!(event instanceof KeyboardEvent)) return true;
+  if (MODIFIER_KEYS.has(event.key) || FOCUS_KEYS.has(event.key) || event.key === "Escape")
+    return false;
+  // The next key can be bound to a chord that edits text.
+  if (isNextKey(event)) return false;
+  return !(event.metaKey || event.ctrlKey) || EDIT_KEYS.has(event.key.toLowerCase());
+}
+
 /** Sees each key and click first: a held key is no second press, and typing ends a stop. */
 export function observeUpNextInput(event: KeyboardEvent | PointerEvent): void {
   keyRepeats = event instanceof KeyboardEvent && event.type === "keydown" && event.repeat;
   if (event.type === "keyup") return;
   for (const run of beforeInput) run();
-  const passes =
-    event instanceof KeyboardEvent &&
-    (MODIFIER_KEYS.has(event.key) || FOCUS_KEYS.has(event.key) || isNextKey(event));
-  // Picking the next thread is not work on the draft, so the next key must still not send it.
-  if (
-    !passes &&
-    getState().passingDraft !== null &&
-    !(event.target instanceof Element && event.target.closest("[data-up-next-pick]"))
-  ) {
-    setState({ passingDraft: null });
-  }
+  // Until the user works in the thread, the next key must not send its draft.
+  if (getState().passingDraft !== null && worksInThread(event)) setState({ passingDraft: null });
   const types = event instanceof KeyboardEvent && event.key.length === 1;
   if (types && !event.metaKey && !event.ctrlKey && getState().stop !== null) {
     setState({ stop: null });
@@ -247,9 +260,9 @@ export function observeUpNextInput(event: KeyboardEvent | PointerEvent): void {
 }
 
 /**
- * Called when a message starts to leave the thread `threadKey` with the intent to go on. `answers` is the
- * request that it answers. Call the result once the server took it: the user goes on if this thread
- * still is in the main window since then. Null while Up next is off.
+ * Called when a message starts to leave the thread or the draft `threadKey` with the intent to go on. `answers` is the
+ * request that it answers. Call the result once it left: the user goes on if this thread still is in
+ * the main window since then. Null while Up next is off.
  */
 export function goOnAfterSend(
   threadKey: string,
@@ -258,15 +271,17 @@ export function goOnAfterSend(
   const { snapshot } = getState();
   if (snapshot === null) return null;
   const sentIn = visit;
-  // A new thread shows as its draft until the send opens it. No side chat is beside it yet.
-  const isDraft = typeof snapshot.route === "string";
-  const from = isDraft ? snapshot.routeKey : threadKey;
+  let isUsed = false;
   return () => {
-    if (sentIn === visit) goOn({ kind: "sent", answers, from });
+    // Once: the user may have begun something else in the thread before the server answers.
+    if (isUsed || sentIn !== visit) return;
+    isUsed = true;
+    goOn({ kind: "sent", answers, from: threadKey });
   };
 }
 
-export function isNextKey(event: KeyboardEvent): boolean {
+/** Whether the key is the next key. `sends` asks for the one that the line shows beside a text. */
+export function isNextKey(event: KeyboardEvent, { sends = false } = {}): boolean {
   const { open, route, routeKey } = readUpNext() ?? {};
   const keybindings = appAtomRegistry.get(primaryServerKeybindingsAtom);
   const context = {
@@ -278,8 +293,8 @@ export function isNextKey(event: KeyboardEvent): boolean {
       route !== null &&
       appAtomRegistry.get(environmentThreadDetails.queuedCountAtom(route)) > 0,
   };
-  if (matchesNextKey(event, keybindings, context)) return true;
-  if (!route || getState().passingDraft !== routeKey) return false;
+  if (!sends && matchesNextKey(event, keybindings, context)) return true;
+  if (!route || (!sends && getState().passingDraft !== routeKey)) return false;
   // With something in the composer another key can be the one that goes on.
   const prompt = useComposerDraftStore.getState().getComposerDraft(route)?.prompt ?? "";
   return matchesNextKey(event, keybindings, { ...context, prompt, hasContent: true });

@@ -107,7 +107,7 @@ function lockSwipeAxis(
   ) {
     return { kind: "ignored" };
   }
-  if (hasHorizontalScroller(path) || sidebarPager.takesSwipe(path)) return { kind: "ignored" };
+  if (hasHorizontalScroller(path)) return { kind: "ignored" };
   const direction = sumX < 0 ? "back" : "forward";
   if (!canNavigateHistory(direction)) return { kind: "ignored" };
   return {
@@ -159,12 +159,14 @@ export function HistorySwipeNavigation() {
         gesture.distance >= SWIPE_TRIGGER_DISTANCE
       ) {
         navigateHistory(gesture.direction);
+        sidebarPager.spendSwipe();
       }
       gesture = { kind: "ignored" };
       hideIndicator();
     };
     // Chromium brackets each trackpad scroll, momentum included, with these.
     const unsubscribeScrollBegin = window.desktopBridge?.onTrackpadScrollBegin(() => {
+      sidebarPager.startSwipe();
       if (gesture?.kind === "ignored") gesture = null;
     });
     const unsubscribeScrollEnd = window.desktopBridge?.onTrackpadScrollEnd(() => {
@@ -172,7 +174,7 @@ export function HistorySwipeNavigation() {
       gesture = null;
     });
     const onWheel = (event: WheelEvent) => {
-      if (event.shiftKey) {
+      if (event.shiftKey || sidebarPager.takesSwipe(event.composedPath())) {
         if (gesture?.kind === "tracking") hideIndicator();
         gesture = { kind: "ignored" };
         return;

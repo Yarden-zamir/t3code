@@ -37,6 +37,9 @@ import { SettingsRow } from "./settingsLayout";
 
 export { ForkConnectionNotices } from "../ForkSavedConnections";
 export { ForkSettingsSlot } from "./ForkSettingsSlot";
+export type { PrefilledPairingLinkIntent } from "@t3tools/shared/forkPairingLink";
+export { readAskingBridge } from "./forkAskingBridge";
+export { useForkPairingIntent } from "./ForkPairingIntent";
 export { BrowserExtensionsSection } from "./ForkBrowserExtensionsSettings";
 
 /** Request headers and the Access state of one saved backend row. */

@@ -1,5 +1,6 @@
 import type { DesktopBridge } from "@t3tools/contracts/ipc";
 
+import { mayLoseUnsavedContent } from "../../reloadWindow";
 import {
   getDesktopUpdateActionError,
   resolveDesktopUpdateButtonAction,
@@ -11,6 +12,17 @@ type ReportUpdateError = (title: string, description: string) => void;
 const toastUpdateError: ReportUpdateError = (title, description) => {
   toastManager.add(stackedThreadToast({ type: "error", title, description }));
 };
+
+/**
+ * Fork: the last step before an install that a person started. The update restarts the app, so it
+ * asks while something is not saved. Null without a yes, and after a reported error.
+ */
+export async function prepareClickedUpdateInstall(
+  ...input: Parameters<typeof prepareNewestUpdateInstall>
+): Promise<string | null> {
+  const version = await prepareNewestUpdateInstall(...input);
+  return version !== null && (await mayLoseUnsavedContent()) ? version : null;
+}
 
 /**
  * Fork update policy: an install takes the newest release. Call right before

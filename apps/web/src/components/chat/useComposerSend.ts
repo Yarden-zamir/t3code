@@ -78,7 +78,7 @@ import {
 import { newMessageId, newThreadId } from "~/lib/utils";
 import { planAdvanceToNextThread } from "../../advanceToNextThread";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
-import { openNextUnreadThread } from "./emptyComposerAdvance";
+import { go, openNextUnreadThread } from "./emptyComposerAdvance";
 import { isEmptyDraft, waitForDraftDefault as readPendingWorkspaceDefault } from "./draftSendWait";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import {
@@ -1771,7 +1771,7 @@ export function useComposerSend(input: ComposerSendInput) {
           ...(bootstrap ? { bootstrap } : {}),
           createdAt: messageCreatedAt,
           waitForSession: true,
-          onSent: markMessageSent,
+          onSent: go(submissionIntent, isCurrentRouteThread, advanceToNextThread, markMessageSent),
         },
       });
       const startPromise = finishProjectCheck ? launch.finally(finishProjectCheck) : launch;
