@@ -65,6 +65,8 @@ export interface PairingConnectionInput {
   readonly host?: string;
   readonly pairingCode?: string;
   readonly expectedEnvironmentId?: EnvironmentId;
+  /** Fork: nobody chose this machine now, so one that is off stays off. */
+  readonly automatic?: { readonly onlyIf?: (saved: boolean) => boolean };
 }
 
 export interface SshConnectionInput {
@@ -240,10 +242,12 @@ const registerPairingConnection = Effect.fn(
   const registration = yield* preparePairingRegistration(input);
   const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
   const knownAddressOnly = input.expectedEnvironmentId === undefined;
-  if (!(yield* registry.register(registration, { knownAddressOnly }))) {
+  const onlyIf = input.automatic?.onlyIf;
+  if (!(yield* registry.register(registration, { knownAddressOnly, onlyIf }))) {
     return registration.target.environmentId;
   }
   yield* registry.setCompatibility(registration.target.environmentId, null);
+  if (input.automatic !== undefined) return registration.target.environmentId;
   yield* registry
     .setEnabled(registration.target.environmentId, true)
     .pipe(Effect.catchTags({ EnvironmentNotRegisteredError: () => Effect.void }));

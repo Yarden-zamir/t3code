@@ -1,5 +1,6 @@
 package com.margelo.nitro.app.t3uikit
 
+import com.margelo.nitro.app.t3platform.ForkRequestHeaders
 import java.io.DataInputStream
 import java.io.IOException
 import java.io.OutputStream
@@ -67,7 +68,7 @@ internal class TunnelAccessBroker {
   }
 }
 
-private val tunnelHttpClient = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build()
+private val tunnelHttpClient = OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).let(ForkRequestHeaders::sockets)
 
 private fun isLoopbackName(name: String): Boolean {
   val host = name.lowercase().removeSuffix(".")

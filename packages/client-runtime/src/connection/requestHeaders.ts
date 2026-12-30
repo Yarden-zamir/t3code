@@ -4,6 +4,12 @@ import * as Schema from "effect/Schema";
 
 import type { ConnectionTransientError } from "./model.ts";
 
+export {
+  isCloudflareAccessChallenge,
+  requestHeaderOrigin,
+  requestHeadersForUrl,
+} from "../fork/requestHeaderRules.ts";
+
 /**
  * Extra request headers that the desktop app adds to every request to one
  * origin, for example a Cloudflare Access service token. Values are secrets.
@@ -105,74 +111,6 @@ export function requestHeadersError(headers: ReadonlyArray<RequestHeader>): stri
     }
   }
   return null;
-}
-
-/**
- * The http(s) origin that request headers for `url` are stored under. A
- * WebSocket URL maps to the origin of its HTTP scheme. Returns null for any
- * other scheme or an unparsable URL.
- */
-export function requestHeaderOrigin(url: string): string | null {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return null;
-  }
-  const protocol =
-    parsed.protocol === "ws:" ? "http:" : parsed.protocol === "wss:" ? "https:" : parsed.protocol;
-  if (protocol !== "http:" && protocol !== "https:") return null;
-  // `host` omits the default port of the original scheme, which is also the
-  // default port of the mapped scheme (ws/http 80, wss/https 443).
-  return `${protocol}//${parsed.host}`;
-}
-
-/** The headers for the origin of `url`. Other origins never get them. */
-export function requestHeadersForUrl(
-  rules: ReadonlyArray<OriginRequestHeaders>,
-  url: string,
-): ReadonlyArray<RequestHeader> {
-  const origin = requestHeaderOrigin(url);
-  if (origin === null) return [];
-  return rules.find((rule) => rule.origin === origin)?.headers ?? [];
-}
-
-function headerValues(
-  headers: Readonly<Record<string, string | ReadonlyArray<string>>>,
-  name: string,
-): ReadonlyArray<string> {
-  const values: string[] = [];
-  for (const [key, value] of Object.entries(headers)) {
-    if (key.toLowerCase() !== name) continue;
-    if (typeof value === "string") values.push(value);
-    else values.push(...value);
-  }
-  return values;
-}
-
-function isCloudflareAccessHost(url: string): boolean {
-  try {
-    return new URL(url).hostname.endsWith(".cloudflareaccess.com");
-  } catch {
-    return false;
-  }
-}
-
-/**
- * True when a response is Cloudflare Access asking for a login: a redirect
- * to `*.cloudflareaccess.com`, or a 401/403 that carries `cf-access-*` headers.
- */
-export function isCloudflareAccessChallenge(
-  statusCode: number,
-  headers: Readonly<Record<string, string | ReadonlyArray<string>>>,
-): boolean {
-  if (statusCode >= 300 && statusCode < 400) {
-    return headerValues(headers, "location").some(isCloudflareAccessHost);
-  }
-  if (statusCode === 401 || statusCode === 403) {
-    return Object.keys(headers).some((name) => name.toLowerCase().startsWith("cf-access-"));
-  }
-  return false;
 }
 
 /** A Cloudflare Access service token, as the two headers that carry it. */

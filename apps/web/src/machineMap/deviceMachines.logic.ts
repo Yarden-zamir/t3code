@@ -1,5 +1,8 @@
 /** Fork: the desktop app's machines from its kitshn device token (K-1617), as pure decisions. */
-import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
+import type {
+  CloudflareAccessServiceToken,
+  EnvironmentConnectionPhase,
+} from "@t3tools/client-runtime/connection";
 import type { ClientMachine } from "@t3tools/contracts/machineMap";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
@@ -8,6 +11,8 @@ export interface SavedEnvironment {
   /** The http(s) origin of its saved route, or null. */
   readonly origin: string | null;
   readonly phase: EnvironmentConnectionPhase;
+  /** The machine refused the clock of this device. A new pairing does not set it right. */
+  readonly clockWrong?: boolean;
 }
 
 export interface DeviceMachinesPlan {
@@ -44,7 +49,8 @@ export function planDeviceMachines(input: {
     const saved = savedByOrigin.get(origin);
     if (saved !== undefined && !input.managed.has(origin)) continue;
     keep.push(origin);
-    if (saved === undefined || saved.phase === "error") pair.push(origin);
+    if (saved === undefined || (saved.phase === "error" && saved.clockWrong !== true))
+      pair.push(origin);
   }
   const remove =
     listed.size === 0
@@ -70,6 +76,58 @@ export function listedOrigins(
   return machines.flatMap((machine) =>
     machine.id === ownMachineId ? [] : (originOf(machine.origin) ?? []),
   );
+}
+
+/** Loads with the list of public suffixes, which only a desktop app with a device token needs. */
+export const loadZoneRule = () => import("@t3tools/client-runtime/fork/kitshnZone");
+
+/**
+ * Applies a list: removes the machines that it dropped, then gives the token to the others. The
+ * zone rule loads first, so a failure to load it changes nothing.
+ */
+export async function applyDeviceList(
+  input: Omit<Parameters<typeof giveDeviceToken>[0], "origins" | "deviceTokenOrigin"> & {
+    readonly plan: Pick<DeviceMachinesPlan, "keep" | "remove">;
+    readonly loadRule: () => Promise<
+      Pick<Parameters<typeof giveDeviceToken>[0], "deviceTokenOrigin">
+    >;
+    readonly remove: (machine: DeviceMachinesPlan["remove"][number]) => Promise<void>;
+  },
+): Promise<void> {
+  const { deviceTokenOrigin } = await input.loadRule();
+  for (const machine of input.plan.remove) {
+    if (input.isStale()) return;
+    await input.remove(machine);
+  }
+  await giveDeviceToken({ ...input, origins: input.plan.keep, deviceTokenOrigin });
+}
+
+/**
+ * After a list read: the app manages each of `origins` in the main zone of the kitshn that
+ * answered, and gives it the device token. A machine in an additional zone keeps what it has.
+ */
+async function giveDeviceToken(input: {
+  readonly origins: ReadonlyArray<string>;
+  readonly deviceTokenOrigin: (url: string, kitshnUrl: string) => string | null;
+  /** The machine list of the kitshn that answered. */
+  readonly machinesUrl: string;
+  readonly token: CloudflareAccessServiceToken;
+  readonly manage: (origin: string) => void;
+  readonly tokenOf: (origin: string) => Promise<CloudflareAccessServiceToken | null>;
+  readonly saveToken: (origin: string, token: CloudflareAccessServiceToken) => Promise<void>;
+  readonly isStale: () => boolean;
+}): Promise<void> {
+  const { token, isStale, deviceTokenOrigin } = input;
+  for (const origin of input.origins) {
+    if (isStale()) return;
+    if (deviceTokenOrigin(origin, input.machinesUrl) === null) continue;
+    input.manage(origin);
+    const current = await input.tokenOf(origin);
+    if (isStale()) return;
+    if (current?.clientId !== token.clientId || current.clientSecret !== token.clientSecret) {
+      await input.saveToken(origin, token);
+    }
+  }
 }
 
 /** The least time between two reads of the machine list from the timer, while visible. */

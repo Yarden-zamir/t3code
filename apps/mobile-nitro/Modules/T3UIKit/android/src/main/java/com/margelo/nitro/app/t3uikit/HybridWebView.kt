@@ -14,6 +14,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.margelo.nitro.app.t3platform.ForkRequestHeaders
 import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.callAndForget
 import com.margelo.nitro.renderer.AndroidHost
@@ -132,6 +133,9 @@ private constructor(
     }
     webView.addJavascriptInterface(Bridge(), "ReactNativeWebView")
     webView.webViewClient = object : WebViewClient() {
+      override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
+        ForkRequestHeaders.intercept(request)
+
       override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         val target = request.url?.toString() ?: return false
         if (target == "about:blank") return false

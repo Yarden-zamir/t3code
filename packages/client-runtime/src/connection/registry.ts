@@ -28,6 +28,7 @@ import {
 } from "./catalog.ts";
 import * as ConnectionCredentialStore from "./credentialStore.ts";
 import * as ConnectionProfileStore from "./profileStore.ts";
+import { saveChangedRoutes } from "./forkStoredRoutes.ts";
 import * as Connectivity from "./connectivity.ts";
 import type {
   ConnectionAttemptError,
@@ -100,6 +101,8 @@ export class PlatformEnvironmentRemovalError extends Schema.TaggedError<Platform
 
 interface RegistrationOptions {
   readonly knownAddressOnly?: boolean;
+  /** Fork: asked under the lock of the environment, with whether it is saved. False changes nothing. */
+  readonly onlyIf?: ((saved: boolean) => boolean) | undefined;
   readonly sshTunnelClaim?: string;
   readonly adopt?: number;
   readonly directPairing?: { readonly generation: number; readonly routeId: string };
@@ -196,11 +199,12 @@ export class EnvironmentRegistry extends Context.Service<
       | PlatformEnvironmentRemovalError
     >;
     readonly retryNow: (environmentId: EnvironmentId) => Effect.Effect<void>;
+    /** Fork: true if this call switched it, false if it already was so. */
     readonly setEnabled: (
       environmentId: EnvironmentId,
       enabled: boolean,
     ) => Effect.Effect<
-      void,
+      boolean,
       | EnvironmentNotRegisteredError
       | Persistence.ConnectionPersistenceError
       | ConnectionBlockedError
@@ -748,6 +752,7 @@ export const make = Effect.gen(function* () {
           yield* assertKnownAddress(incoming);
         }
         const previous = (yield* SubscriptionRef.get(entries)).get(environmentId);
+        if (options?.onlyIf?.(previous !== undefined) === false) return false;
         if (options?.adopt !== undefined) {
           if (
             options.adopt !== (yield* Ref.get(relayGeneration)) ||
@@ -819,11 +824,7 @@ export const make = Effect.gen(function* () {
     if (next.addressesChanged) {
       yield* forgetRoutingTrust(environmentId, "set-connection-routes");
     }
-    yield* registrations.setRoutes(
-      environmentId,
-      persistedRoutes(next.entry),
-      persistedRoutes(previous),
-    );
+    yield* saveChangedRoutes(registrations, next.entry, previous);
     yield* installEntryLocked(next.entry);
   });
 
@@ -1200,11 +1201,7 @@ export const make = Effect.gen(function* () {
           }
           yield* profiles.put(profile);
         }
-        yield* registrations.setRoutes(
-          input.environmentId,
-          persistedRoutes(next),
-          persistedRoutes(entry),
-        );
+        yield* saveChangedRoutes(registrations, next, entry);
         const lease = (yield* SubscriptionRef.get(serviceScopes)).get(input.environmentId);
         if (lease !== undefined) {
           yield* lease.supervisor.updateEntry?.(next) ?? Effect.void;
@@ -1329,11 +1326,7 @@ export const make = Effect.gen(function* () {
         if (routes === null) return Option.none<ConnectionCatalogEntry>();
         const next = entryWithRoutes(entry, routes);
         if (!(yield* Ref.get(platformEnvironmentIds)).has(environmentId)) {
-          yield* registrations.setRoutes(
-            environmentId,
-            persistedRoutes(next),
-            persistedRoutes(entry),
-          );
+          yield* saveChangedRoutes(registrations, next, entry);
         }
         // The live service keeps running: only the labels changed.
         const lease = (yield* SubscriptionRef.get(serviceScopes)).get(environmentId);
@@ -1413,7 +1406,7 @@ export const make = Effect.gen(function* () {
     environmentId: EnvironmentId,
     enabled: boolean,
   ) {
-    yield* withLeaseLock(
+    return yield* withLeaseLock(
       environmentId,
       Effect.gen(function* () {
         const entry = yield* getEntry(environmentId);
@@ -1425,7 +1418,7 @@ export const make = Effect.gen(function* () {
           });
         }
         if (entry.enabled === enabled && !retryUnsupported) {
-          return;
+          return false;
         }
         if (!(yield* Ref.get(platformEnvironmentIds)).has(environmentId)) {
           yield* registrations.setEnabled(environmentId, enabled);
@@ -1463,6 +1456,7 @@ export const make = Effect.gen(function* () {
             }
           }
         }
+        return true;
       }),
     );
   });

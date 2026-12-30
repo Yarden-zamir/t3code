@@ -298,7 +298,7 @@ class HybridT3Platform : HybridT3PlatformSpec() {
       val call = uploadClient.newCall(request)
       activeUploads[id] = call
       try {
-        call.execute().use { response -> response.code.toDouble() }
+        call.execute().use(ForkRequestHeaders::uploadStatus)
       } finally {
         activeUploads.remove(id, call)
       }
@@ -712,7 +712,7 @@ class HybridT3Platform : HybridT3PlatformSpec() {
     private const val KEY_ASKED_NOTIF = "asked_post_notifications"
     private val DIGESTS = setOf("MD5", "SHA-1", "SHA-256", "SHA-384", "SHA-512")
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val uploadClient = OkHttpClient()
+    private val uploadClient = ForkRequestHeaders.uploads()
     private val activeUploads = ConcurrentHashMap<String, Call>()
     private val requestSeq = AtomicInteger(0)
     @Volatile private var cachedPushToken: String? = null
@@ -838,6 +838,7 @@ private object AndroidStartupPrefetch {
   private val entries = ConcurrentHashMap<String, Entry>()
 
   fun start(appContext: Context) {
+    if (!ForkRequestHeaders.STARTUP_PREFETCH) return
     executor.execute {
       val raw = AndroidSecureStore.getWithContext(appContext, CATALOG_KEY) ?: return@execute
       val urls = extractDescriptorUrls(raw)
@@ -947,7 +948,7 @@ private object AndroidStartupPrefetch {
   }
 }
 
-private object AndroidSecureStore {
+internal object AndroidSecureStore {
   private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
   private const val KEY_ALIAS = "com.t3tools.nitrotrial.secure-store.v1"
   private const val PREFS_NAME = "com.t3tools.nitrotrial.secure-store"

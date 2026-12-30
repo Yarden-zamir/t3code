@@ -1,6 +1,7 @@
 // Must load before any module that touches these globals. Nitro UI's runtime has no `crypto`.
 // Installs fetch and the other runtime globals; release builds do it only on this import.
 import "nitro-ui-runtime";
+import "./forkFetch.ts";
 import { randomUUID, t3Platform } from "./native.ts";
 import { markPerf, markStartupPhase, setStartupTraceSink } from "./startupTrace.ts";
 

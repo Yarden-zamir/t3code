@@ -6,11 +6,16 @@
 import {
   type CloudflareAccessServiceToken,
   cloudflareAccessServiceToken,
-  type RequestHeader,
   requestHeaderOrigin,
-  requestHeadersError,
-  withCloudflareAccessServiceToken,
 } from "@t3tools/client-runtime/connection";
+import {
+  type AccessTokenForm,
+  type AccessTokenUpdate,
+  accessTokenFromForm,
+  EMPTY_ACCESS_TOKEN_FORM,
+  makeAccessTokenStore,
+} from "@t3tools/client-runtime/fork/accessToken";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactElement, useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
@@ -18,7 +23,11 @@ import { Pressable, View } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import * as Dialog from "../../components/ui/Dialog";
 import { AppText as Text } from "../../components/ui/AppText";
-import { readRequestHeaders, saveRequestHeaders } from "../../connection/requestHeaderCommands";
+import {
+  readRequestHeaders,
+  reconnectWithToken,
+  saveRequestHeaders,
+} from "../../connection/requestHeaderCommands";
 import { isCloudflareAccessChallenged } from "../../connection/requestHeaders";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { setPendingConnectionError } from "../../state/use-remote-environment-registry";
@@ -26,16 +35,6 @@ import { SettingsActionRow } from "../settings/components/SettingsActionRow";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import { ConnectionFormField } from "./ConnectionFormField";
 import { buildPairingUrl, parsePairingUrl } from "./pairing";
-
-interface CloudflareAccessForm {
-  readonly clientId: string;
-  readonly clientSecret: string;
-}
-
-const EMPTY_CLOUDFLARE_ACCESS_FORM: CloudflareAccessForm = {
-  clientId: "",
-  clientSecret: "",
-};
 
 /**
  * The origin of the server that a pairing URL pairs with. A hosted pairing
@@ -49,52 +48,23 @@ function pairingTargetOrigin(pairingUrl: string): string | null {
   return requestHeaderOrigin(buildPairingUrl(host, "origin"));
 }
 
-type TokenUpdate = (
-  current: CloudflareAccessServiceToken | null,
-) => CloudflareAccessServiceToken | null;
-
 /** Reads and writes the service token of one origin, keeping its other headers. */
 function useCloudflareAccessStore() {
   const read = useAtomCommand(readRequestHeaders, { reportFailure: false });
   const save = useAtomCommand(saveRequestHeaders, { reportFailure: false });
-  const write = useCallback(
-    async (origin: string, headers: ReadonlyArray<RequestHeader>): Promise<string | null> => {
-      const error = requestHeadersError(headers);
-      if (error !== null) return error;
-      const saved = await save({ origin, headers });
-      return AsyncResult.isSuccess(saved) ? null : "Could not save the service token.";
-    },
-    [save],
+  return useMemo(
+    () => ({
+      read,
+      ...makeAccessTokenStore({
+        read: async (origin) => {
+          const current = await read(origin);
+          return AsyncResult.isSuccess(current) ? current.value : null;
+        },
+        save: async (origin, headers) => AsyncResult.isSuccess(await save({ origin, headers })),
+      }),
+    }),
+    [read, save],
   );
-  /** Applies `update` to the saved token. Returns the headers before the change, or an error. */
-  const update = useCallback(
-    async (
-      origin: string,
-      change: TokenUpdate,
-    ): Promise<
-      { readonly previous: ReadonlyArray<RequestHeader> } | { readonly error: string }
-    > => {
-      const current = await read(origin);
-      if (!AsyncResult.isSuccess(current)) return { error: "Could not read the saved headers." };
-      const next = change(cloudflareAccessServiceToken(current.value));
-      const error = await write(origin, withCloudflareAccessServiceToken(current.value, next));
-      return error === null ? { previous: current.value } : { error };
-    },
-    [read, write],
-  );
-  return useMemo(() => ({ read, write, update }), [read, update, write]);
-}
-
-/** The token to store (null removes it), or an error message for the user. */
-function cloudflareAccessTokenFromForm(
-  form: CloudflareAccessForm,
-): { readonly token: CloudflareAccessServiceToken | null } | { readonly error: string } {
-  const clientId = form.clientId.trim();
-  const clientSecret = form.clientSecret.trim();
-  if ((clientId === "") !== (clientSecret === "")) {
-    return { error: "Enter both the Client ID and the Client Secret, or neither." };
-  }
-  return { token: clientId === "" ? null : { clientId, clientSecret } };
 }
 
 /** A saved token. `undo` puts back the old headers and returns an error message if it cannot. */
@@ -124,9 +94,9 @@ function useStageCloudflareAccessToken() {
   return useCallback(
     async (
       pairingUrl: string,
-      form: CloudflareAccessForm,
+      form: AccessTokenForm,
     ): Promise<SavedCloudflareAccessToken | { readonly error: string }> => {
-      const parsed = cloudflareAccessTokenFromForm(form);
+      const parsed = accessTokenFromForm(form);
       if ("error" in parsed) return parsed;
       const origin = pairingTargetOrigin(pairingUrl);
       if (parsed.token === null || origin === null) return { undo: async () => null };
@@ -138,8 +108,8 @@ function useStageCloudflareAccessToken() {
 
 /** Client ID and Client Secret inputs. The secret stays masked. */
 function CloudflareAccessFields(props: {
-  readonly form: CloudflareAccessForm;
-  readonly onChange: (form: CloudflareAccessForm) => void;
+  readonly form: AccessTokenForm;
+  readonly onChange: (form: AccessTokenForm) => void;
   readonly disabled?: boolean;
   readonly secretSaved?: boolean;
 }) {
@@ -173,8 +143,8 @@ function CloudflareAccessFields(props: {
 
 /** Add environment: the collapsible token section. A Cloudflare Access login keeps it open. */
 function AddEnvironmentCloudflareAccess(props: {
-  readonly form: CloudflareAccessForm;
-  readonly onChange: (form: CloudflareAccessForm) => void;
+  readonly form: AccessTokenForm;
+  readonly onChange: (form: AccessTokenForm) => void;
   readonly challenged: boolean;
   readonly disabled: boolean;
 }) {
@@ -239,20 +209,21 @@ function useSavedCloudflareAccess(
  */
 function CloudflareAccessOriginSection(props: {
   readonly origin: string;
-  readonly onSaved: () => void;
+  readonly environmentId: EnvironmentId;
 }) {
   const loaded = useSavedCloudflareAccess(props.origin);
   // The state after the last save on this screen; null until then.
   const [stored, setStored] = useState<{ clientId: string; hasSecret: boolean } | null>(null);
-  const [form, setForm] = useState<CloudflareAccessForm | null>(null);
+  const [form, setForm] = useState<AccessTokenForm | null>(null);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const store = useCloudflareAccessStore();
+  const reconnect = useAtomCommand(reconnectWithToken, "environment retry");
   const saved = stored ?? loaded;
   if (saved === null) return null;
   const current = form ?? { clientId: saved.clientId, clientSecret: "" };
 
-  const apply = async (change: TokenUpdate, done: string) => {
+  const apply = async (change: AccessTokenUpdate, done: string) => {
     setPending(true);
     const result = await store.update(props.origin, change);
     setPending(false);
@@ -264,7 +235,7 @@ function CloudflareAccessOriginSection(props: {
     const next = change(cloudflareAccessServiceToken(result.previous));
     setStored({ clientId: next?.clientId ?? "", hasSecret: next !== null });
     setForm(null);
-    props.onSaved();
+    void reconnect(props.environmentId);
   };
 
   const save = () => {
@@ -320,14 +291,21 @@ function CloudflareAccessOriginSection(props: {
 
 /** Environment settings: the token section, or nothing for a relay environment. */
 export function CloudflareAccessSection(props: {
-  readonly environment: { readonly isRelayManaged: boolean; readonly displayUrl: string };
-  readonly onSaved: () => void;
+  readonly environment: {
+    readonly environmentId: EnvironmentId;
+    readonly isRelayManaged: boolean;
+    readonly displayUrl: string;
+  };
 }) {
   const origin = props.environment.isRelayManaged
     ? null
     : requestHeaderOrigin(props.environment.displayUrl);
   return origin === null ? null : (
-    <CloudflareAccessOriginSection key={origin} origin={origin} onSaved={props.onSaved} />
+    <CloudflareAccessOriginSection
+      key={origin}
+      origin={origin}
+      environmentId={props.environment.environmentId}
+    />
   );
 }
 
@@ -347,7 +325,7 @@ export function useAddEnvironmentCloudflareAccess(input: {
     { readonly undo: () => Promise<void> } | { readonly error: string }
   >;
 } {
-  const [form, setForm] = useState<CloudflareAccessForm>(EMPTY_CLOUDFLARE_ACCESS_FORM);
+  const [form, setForm] = useState<AccessTokenForm>(EMPTY_ACCESS_TOKEN_FORM);
   const stageToken = useStageCloudflareAccessToken();
   const origin = pairingTargetOrigin(input.pairingUrl);
   const challenged =

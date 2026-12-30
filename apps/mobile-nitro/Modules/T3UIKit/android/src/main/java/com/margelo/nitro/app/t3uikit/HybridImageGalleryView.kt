@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import com.margelo.nitro.app.t3platform.ForkRequestHeaders
 import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.callAndForget
 import com.margelo.nitro.renderer.AndroidHost
@@ -22,7 +23,6 @@ import com.margelo.nitro.renderer.NativeView
 import com.margelo.nitro.renderer.ViewOperations
 import com.margelo.nitro.renderer.ViewState
 import java.io.File
-import java.net.URL
 import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.min
@@ -300,7 +300,7 @@ private class ZoomableImageView(context: Context) : ImageView(context) {
             File(Uri.parse(urlString).path ?: "").takeIf { it.isFile }?.readBytes()
           }
           else -> {
-            URL(urlString).openStream().use { it.readBytes() }
+            ForkRequestHeaders.open(urlString).inputStream.use { it.readBytes() }
           }
         }
         bytes?.let { decodeBytes(it, urlString) }

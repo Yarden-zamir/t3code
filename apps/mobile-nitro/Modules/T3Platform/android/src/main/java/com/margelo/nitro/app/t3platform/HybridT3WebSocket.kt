@@ -227,7 +227,7 @@ class HybridT3WebSocket private constructor(
     private val sharedClient: OkHttpClient = OkHttpClient.Builder()
       .pingInterval(25, TimeUnit.SECONDS)
       .readTimeout(0, TimeUnit.MILLISECONDS)
-      .build()
+      .let(ForkRequestHeaders::sockets)
 
     override fun constructor(url: String, headers: Map<String, String>) =
       HybridT3WebSocket(url, headers)

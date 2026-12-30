@@ -18,6 +18,7 @@ import { t3Platform } from "../platform/native.ts";
 import { markStartupPhase, startupTraceIsActive } from "../platform/startupTrace.ts";
 import * as NitroWebSocket from "../platform/webSocket.ts";
 import * as BackgroundActivity from "./backgroundActivity.ts";
+import * as ForkAppToken from "./forkAppToken.ts";
 import * as ConnectionPlatform from "./platform.ts";
 import * as Relay from "./relay.ts";
 import * as ConnectionStorage from "./storage.ts";
@@ -187,7 +188,9 @@ const layerConnection = layerClientState.pipe(
   Layer.provideMerge(Layer.mergeAll(layerHostWithRelay, BackgroundActivity.layerObserver)),
 );
 
-export const connectionAtomRuntime = Atom.runtime(layerConnection);
+export const connectionAtomRuntime = Atom.runtime(
+  ForkAppToken.layer.pipe(Layer.provideMerge(layerConnection)),
+);
 
 /** The relay client alone, for account queries (T3 Connect's registered servers). */
 export const relayAtomRuntime = Atom.runtime(layerHostWithRelay.pipe(Layer.orDie));

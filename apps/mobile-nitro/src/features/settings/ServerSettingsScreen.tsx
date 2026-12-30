@@ -84,6 +84,7 @@ import { ProjectAccountSection } from "./SourceControlAccounts.tsx";
 import { VersionControlSection } from "./VersionControlSection.tsx";
 import { DatabaseStorageNotice } from "./DatabaseStorageNotice.tsx";
 import { ForkAccountsLinkRow } from "./ForkAccounts.tsx";
+import { ForkBackgroundNetworkSection } from "./ForkBackgroundNetwork.tsx";
 import { saveSettingsWrites } from "./settingsWrites.ts";
 import { SettingSwitch } from "./SettingSwitch.tsx";
 import { SourceControlWritingSections } from "./SourceControlWriting.tsx";
@@ -1098,6 +1099,7 @@ export function ServerSettingsScreen() {
           </>
         ) : null}
 
+        {page === "maintenance" ? <ForkBackgroundNetworkSection key="fork-network" /> : null}
         {page === "maintenance" ? (
           <MaintenanceSections
             projectSelected={projectSelected}

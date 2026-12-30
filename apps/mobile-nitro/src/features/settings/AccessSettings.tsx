@@ -27,6 +27,7 @@ import { msg } from "gt-i18n";
 import { type ReactNode, useEffect } from "react";
 
 import { RELAY_URL } from "../../cloud/config.ts";
+import { T3_CONNECT } from "../../cloud/forkConnect.ts";
 import { connectionAtomRuntime } from "../../connection/runtime.ts";
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import { openUrl } from "../../platform/native.ts";
@@ -109,7 +110,7 @@ export function AccessSettingsSection(props: {
         const presence = accessSettingPresence(id, settings);
         if (presence === "hidden") return null;
         if (account && !signedIn) {
-          return id === "tunnel" ? (
+          return T3_CONNECT && id === "tunnel" ? (
             <MatrixListRow
               key={id}
               leading={<Icon name={ICONS[id]} size={22} color={theme.icon} />}

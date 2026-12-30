@@ -3,31 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Socket from "effect/socket/Socket";
 import { vi } from "vite-plus/test";
 
-import {
-  layerWebSocketConstructor,
-  mergeWebSocketHeaders,
-  setRequestHeaderRules,
-} from "./requestHeaders";
-
-describe("mergeWebSocketHeaders", () => {
-  it("merges per-origin headers with caller headers and lets caller headers win case-insensitively", () => {
-    expect(mergeWebSocketHeaders(undefined, undefined)).toBeUndefined();
-    expect(
-      mergeWebSocketHeaders(
-        {
-          "CF-Access-Client-Id": "id-1",
-          "CF-Access-Client-Secret": "secret-1",
-          Authorization: "Bearer old",
-        },
-        { authorization: "Bearer fresh" },
-      ),
-    ).toEqual({
-      "CF-Access-Client-Id": "id-1",
-      "CF-Access-Client-Secret": "secret-1",
-      authorization: "Bearer fresh",
-    });
-  });
-});
+import { layerWebSocketConstructor, setRequestHeaderRules } from "./requestHeaders";
 
 describe("layerWebSocketConstructor", () => {
   it.effect("merges per-origin Cloudflare headers with direct bearer WebSocket headers", () =>

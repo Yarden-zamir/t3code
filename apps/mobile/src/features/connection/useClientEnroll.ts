@@ -3,15 +3,20 @@
  * Cloudflare Access service token for kitshn and every machine, then pairs with each machine. A
  * failed machine does not stop the others; the app token repair pairs it later.
  */
-import { requestHeaderOrigin } from "@t3tools/client-runtime/connection";
+import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { useGT } from "gt-react-native";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
 import { useCallback } from "react";
 
 import {
   type DeviceEnrollResult,
-  type DeviceInvite,
   enrollWithDeviceInvite,
+} from "@t3tools/client-runtime/fork/deviceEnroll";
+import {
+  type DeviceInvite,
   exchangeDeviceInvite,
   parseDeviceInvite,
 } from "@t3tools/client-runtime/fork/deviceInvite";
@@ -22,10 +27,11 @@ import {
   kitshnTransport,
 } from "../../connection/clientEnroll";
 import { requestAppTokenSync } from "../../connection/forkAppTokenRepair";
-import { useRemoteConnections } from "../../state/use-remote-environment-registry";
+import { saveEnrolledClient } from "../../connection/forkAppTokenState";
+import { pairInvitedMachine } from "../../connection/requestHeaderCommands";
 import { useSaveCloudflareAccessToken } from "./CloudflareAccessFields";
 import { buildPairingUrl } from "./pairing";
-import { saveMobilePreferencesInBackground } from "../../state/forkSavePreferences";
+import { useAtomCommand } from "../../state/use-atom-command";
 
 function message(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
@@ -33,35 +39,37 @@ function message(cause: unknown): string {
 
 function useEnrollClient() {
   const saveToken = useSaveCloudflareAccessToken();
-  const { onConnectPress } = useRemoteConnections();
+  const pairMachine = useAtomCommand(pairInvitedMachine, { reportFailure: false });
   return useCallback(
     (invite: DeviceInvite): Promise<DeviceEnrollResult> =>
       enrollWithDeviceInvite(invite, {
         exchange: (next) => exchangeDeviceInvite(next, deviceName(), kitshnTransport),
-        origin: requestHeaderOrigin,
         saveToken: async (origin, token) => {
           const saved = await saveToken(origin, token);
           if ("error" in saved) throw new Error(saved.error);
         },
-        saveClient: (client) => saveMobilePreferencesInBackground({ appTokenClient: client }),
+        saveClient: saveEnrolledClient,
         pair: async (machine) => {
           const credential = await issueMachinePairingCredential(machine.origin);
-          const outcome = await onConnectPress(buildPairingUrl(machine.origin, credential));
-          if (!outcome.ok) throw new Error(outcome.error ?? "Could not pair with the machine.");
+          const paired = await pairMachine(buildPairingUrl(machine.origin, credential));
+          if (!AsyncResult.isSuccess(paired)) throw squashAtomCommandFailure(paired);
         },
       }),
-    [onConnectPress, saveToken],
+    [pairMachine, saveToken],
   );
 }
 
 /**
  * Returns `enrollInvite(text)`. It starts the enroll and returns true when
- * `text` is a kitshn device invite, and returns false for any other text.
+ * `text` is a kitshn device invite, and returns false for any other text. "Add route" (`routeFor`)
+ * refuses an invite, because it would pair every machine.
  */
 export function useClientEnroll(
   setSubmitting: (submitting: boolean) => void,
   setError: (error: string | null) => void,
+  routeFor: EnvironmentId | undefined,
 ) {
+  const gt = useGT();
   const enrollClient = useEnrollClient();
   const navigation = useNavigation();
   const run = useCallback(
@@ -96,7 +104,9 @@ export function useClientEnroll(
           : [
               `Paired: ${result.paired.join(", ") || "none"}.`,
               ...failures,
-              "This phone keeps the app token and tries the other machines again by itself.",
+              ...(result.failed.some((entry) => !entry.byHand)
+                ? ["This phone keeps the app token and tries the other machines again by itself."]
+                : []),
             ].join("\n"),
       );
     },
@@ -106,9 +116,14 @@ export function useClientEnroll(
     (text: string): boolean => {
       const invite = parseDeviceInvite(text);
       if (invite === null) return false;
-      void run(invite);
+      if (routeFor === undefined) void run(invite);
+      else {
+        setError(
+          gt`This is a kitshn invite for the whole phone, not a route of one machine. Use it in Settings > Environments > Add environment.`,
+        );
+      }
       return true;
     },
-    [run],
+    [gt, routeFor, run, setError],
   );
 }

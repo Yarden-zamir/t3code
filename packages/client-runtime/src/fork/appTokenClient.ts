@@ -1,5 +1,5 @@
 /**
- * Fork: the decisions of the app token repair (forkAppTokenRepair.ts).
+ * Fork: the decisions of the app token repair (appTokenRepair.ts).
  * An app token client is a phone that a portal invite enrolled
  * (MM-913); it reaches each machine with its own Cloudflare Access service token.
  */
@@ -8,11 +8,14 @@ import {
   cloudflareAccessServiceToken,
   type OriginRequestHeaders,
   withCloudflareAccessServiceToken,
-} from "@t3tools/client-runtime/connection";
-import type { DeviceMachineList } from "@t3tools/client-runtime/fork/deviceInvite";
+} from "../connection/requestHeaders.ts";
+import type { Marked } from "../errors/translatable.ts";
+import type { DeviceMachineList } from "./deviceInvite.ts";
 import type { ClientMachine } from "@t3tools/contracts/machineMap";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isSameToken, sameKitshnZone } from "./kitshnZone.ts";
 import * as Stream from "effect/Stream";
+import { msg } from "gt-i18n";
 
 /**
  * A session that the machine refused: the level of the client changed, its arrow expired, the
@@ -21,11 +24,16 @@ import * as Stream from "effect/Stream";
  */
 interface SessionState {
   readonly phase: string;
-  readonly lastFailure?: { readonly reason: string } | null;
+  readonly lastFailure?: { readonly reason: string; readonly failureCause?: string } | null;
 }
 
 export function isRefusedSession(state: SessionState): boolean {
-  return state.phase === "blocked" && state.lastFailure?.reason === "authentication";
+  return (
+    state.phase === "blocked" &&
+    state.lastFailure?.reason === "authentication" &&
+    // A new pairing does not set a wrong clock right.
+    state.lastFailure.failureCause !== "clock_skew"
+  );
 }
 
 /** Discovery can finish after the last refusal. Only a change for this machine wakes its watcher. */
@@ -54,31 +62,28 @@ export function repairDelayMs(failures: number): number {
   return Math.min(max, first * 2 ** Math.max(0, failures - 1));
 }
 
-/** The origins that hold the service token with this client id: the app token origins. */
-export function appTokenOrigins(
-  rules: ReadonlyArray<OriginRequestHeaders>,
-  tokenClientId: string,
-): ReadonlySet<string> {
-  return new Set(
-    rules
-      .filter((rule) => cloudflareAccessServiceToken(rule.headers)?.clientId === tokenClientId)
-      .map((rule) => rule.origin),
-  );
-}
-
 /**
- * The headers to save after kitshn answered with machines: each of `origins` (the listed machines
- * and kitshn's own) gets the token that opened the list, also an origin without saved headers, as
- * a device invite saves it. An origin that the list does not name keeps its headers.
+ * The addresses that get the token of the enrollment after kitshn answered: a listed one without a
+ * token, and each one of this kitshn with an older secret of the same id. A token with another id
+ * can be one that a person entered. So only a refresh that a person asked for replaces it.
  */
-export function deviceTokenWrites(
-  rules: ReadonlyArray<OriginRequestHeaders>,
-  origins: ReadonlySet<string>,
-  token: CloudflareAccessServiceToken,
-): ReadonlyArray<OriginRequestHeaders> {
-  return [...origins].flatMap((origin) => {
+export function deviceTokenWrites(input: {
+  readonly rules: ReadonlyArray<OriginRequestHeaders>;
+  readonly listed: ReadonlySet<string>;
+  readonly machinesUrl: string;
+  readonly token: CloudflareAccessServiceToken;
+  readonly byPerson: boolean;
+}): ReadonlyArray<OriginRequestHeaders> {
+  const { rules, listed, machinesUrl, token } = input;
+  const own = rules
+    .map((rule) => rule.origin)
+    .filter((origin) => sameKitshnZone(origin, machinesUrl));
+  return [...new Set([...listed, ...own])].flatMap((origin) => {
     const headers = rules.find((rule) => rule.origin === origin)?.headers ?? [];
-    if (cloudflareAccessServiceToken(headers)?.clientId === token.clientId) return [];
+    const current = cloudflareAccessServiceToken(headers);
+    const renews = current?.clientId === token.clientId;
+    const gets = renews || (listed.has(origin) && (current === null || input.byPerson));
+    if (!gets || isSameToken(current, token)) return [];
     return [{ origin, headers: withCloudflareAccessServiceToken(headers, token) }];
   });
 }
@@ -95,6 +100,8 @@ export interface MachineSyncPlan {
   readonly repairOrigins: ReadonlyMap<EnvironmentId, string>;
   /** Machines that the portal lists and that no saved environment reaches: pair with them. */
   readonly pair: ReadonlyArray<ClientMachine>;
+  /** The same, but offline now. A later list pairs them. */
+  readonly offline: ReadonlyArray<ClientMachine>;
   /** Environments of machines that kitshn no longer lists for this phone. */
   readonly disable: ReadonlyArray<EnvironmentId>;
   /** Environments that the repair disabled before and that the portal lists again. */
@@ -110,11 +117,13 @@ export function planMachineSync(input: {
   readonly machines: ReadonlyArray<ClientMachine>;
   readonly saved: ReadonlyArray<AppTokenEnvironment>;
   readonly disabledByRepair: ReadonlySet<EnvironmentId>;
+  /** Machines that somebody removed here. They stay removed until somebody adds them again. */
+  readonly removedOrigins?: ReadonlySet<string>;
 }): MachineSyncPlan {
   const listed = new Set(input.machines.map((machine) => machine.origin));
   const repairOrigins = new Map<EnvironmentId, string>();
   // An empty list says nothing about access, for example before cards have addresses.
-  if (listed.size === 0) return { pair: [], disable: [], enable: [], repairOrigins };
+  if (listed.size === 0) return { pair: [], offline: [], disable: [], enable: [], repairOrigins };
   const available = new Set(
     input.machines.filter((machine) => machine.online !== false).map((machine) => machine.origin),
   );
@@ -124,9 +133,13 @@ export function planMachineSync(input: {
     }
   }
   const savedOrigins = new Set(input.saved.map((environment) => environment.origin));
+  const unsaved = input.machines.filter(
+    (machine) => !savedOrigins.has(machine.origin) && !input.removedOrigins?.has(machine.origin),
+  );
   return {
     repairOrigins,
-    pair: input.machines.filter((machine) => !savedOrigins.has(machine.origin)),
+    pair: unsaved.filter((machine) => available.has(machine.origin)),
+    offline: unsaved.filter((machine) => !available.has(machine.origin)),
     disable: input.saved
       .filter((environment) => environment.enabled && !listed.has(environment.origin))
       .map((environment) => environment.environmentId),
@@ -142,18 +155,28 @@ export function planMachineSync(input: {
 }
 
 // The action comes first, because the lists cut a long reason after a few words.
-export const TOKEN_REFUSED_MESSAGE =
-  "Add this phone on the kitshn map again: kitshn refused its device token.";
+export const TOKEN_REFUSED_MESSAGE = msg(
+  "Add this phone on the kitshn map again: kitshn refused its device token.",
+);
 
-export const REPAIRING_MESSAGE = "Pairing again with the app token of this phone...";
+export const REPAIRING_MESSAGE = msg("Pairing again with the app token of this phone...");
 
-export const NO_ACCESS_MESSAGE =
-  "No access to this machine now. Share its T3 app card with this phone on the kitshn map.";
+export const NO_ACCESS_MESSAGE = msg(
+  "No access to this machine now. Share its T3 app card with this phone on the kitshn map.",
+);
 
-export const EMPTY_LIST_MESSAGE =
-  "kitshn lists no machines for this phone yet. The saved machines stay as they are.";
+export const newAddressMessage = (origin: string) =>
+  msg`kitshn lists this machine at a new address, ${{ address: origin }}. Open this machine in Settings > Environments and use "Add route" with it.`;
 
-export function clearedByMachineList(error: string, canRepair: boolean): boolean {
+export const EMPTY_LIST_MESSAGE = msg(
+  "kitshn lists no machines for this phone yet. The saved machines stay as they are.",
+);
+
+/** What the list says about the machine itself. It holds also while the machine is connected. */
+export const isMachineNotice = (message: Marked): boolean =>
+  message === NO_ACCESS_MESSAGE || typeof message !== "string";
+
+export function clearedByMachineList(error: Marked, canRepair: boolean): boolean {
   return (
     error === TOKEN_REFUSED_MESSAGE ||
     error === EMPTY_LIST_MESSAGE ||
@@ -162,26 +185,24 @@ export function clearedByMachineList(error: string, canRepair: boolean): boolean
 }
 
 /**
- * K-1601: the saved service tokens to read kitshn's machine list with, newest first, each once.
- * A rule saved later is newer, and the token saved for kitshn's own origin comes first. So a
- * phone that holds an old portal token reads its list with the token of its device invite.
+ * The saved service tokens to read kitshn's machine list with. The enrollment is the token at the
+ * address of the kitshn itself, so only that one asks. A phone of an old portal has none there:
+ * then each token is tried once, newest first.
  */
-export function deviceTokensNewestFirst(
+export function deviceTokenCandidates(
   rules: ReadonlyArray<OriginRequestHeaders>,
-  kitshnOrigin: string | null,
+  isKitshn: (origin: string) => boolean,
 ): ReadonlyArray<{ readonly origin: string; readonly token: CloudflareAccessServiceToken }> {
-  const newestFirst = [...rules]
-    .reverse()
-    .sort(
-      (left, right) => Number(right.origin === kitshnOrigin) - Number(left.origin === kitshnOrigin),
-    );
-  const seen = new Set<string>();
-  return newestFirst.flatMap((rule) => {
-    const token = cloudflareAccessServiceToken(rule.headers);
-    if (token === null || seen.has(token.clientId)) return [];
-    seen.add(token.clientId);
-    return [{ origin: rule.origin, token }];
+  const newestFirst = [...rules].reverse().flatMap(({ origin, headers }) => {
+    const token = cloudflareAccessServiceToken(headers);
+    return token === null ? [] : [{ origin, token }];
   });
+  const enrollment = newestFirst.find(({ origin }) => isKitshn(origin));
+  if (enrollment !== undefined) return [enrollment];
+  return newestFirst.filter(
+    ({ token }, index) =>
+      newestFirst.findIndex((other) => isSameToken(other.token, token)) === index,
+  );
 }
 
 export type DeviceListAnswer =
@@ -197,6 +218,7 @@ export type DeviceListAnswer =
 /**
  * Reads the machine list with each candidate token in turn and keeps the first list with
  * machines. An empty list falls through, because kitshn answers an old portal token with one.
+ * Without machines, only the answer to the newest token counts: it is the token of this phone.
  */
 export async function firstDeviceList(
   candidates: ReadonlyArray<{
@@ -206,25 +228,17 @@ export async function firstDeviceList(
   machinesUrlOf: (origin: string) => string | null,
   read: (machinesUrl: string, token: CloudflareAccessServiceToken) => Promise<DeviceMachineList>,
 ): Promise<DeviceListAnswer> {
-  let refused = 0;
-  let empty: DeviceListAnswer | null = null;
+  let newest: DeviceListAnswer | null = null;
   for (const { origin, token } of candidates) {
     const machinesUrl = machinesUrlOf(origin);
     if (machinesUrl === null) continue;
     const list = await read(machinesUrl, token);
-    if (list._tag === "refused") refused++;
-    if (list._tag !== "machines") continue;
-    const answer: DeviceListAnswer = {
-      _tag: "machines",
-      machinesUrl,
-      token,
-      machines: list.machines,
-    };
-    if (list.machines.length > 0) return answer;
-    empty ??= answer;
+    const answer: DeviceListAnswer =
+      list._tag === "machines"
+        ? { _tag: "machines", machinesUrl, token, machines: list.machines }
+        : { _tag: list._tag === "refused" ? "refused" : "none" };
+    if (answer._tag === "machines" && answer.machines.length > 0) return answer;
+    newest ??= answer;
   }
-  if (empty !== null) return empty;
-  return candidates.length > 0 && refused === candidates.length
-    ? { _tag: "refused" }
-    : { _tag: "none" };
+  return newest ?? { _tag: "none" };
 }
