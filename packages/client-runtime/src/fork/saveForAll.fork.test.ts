@@ -3,22 +3,29 @@ import * as Layer from "effect/Layer";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 
 import { createSaveForAll } from "./saveForAll.ts";
 
 const MAC = EnvironmentId.make("mac");
 const PI = EnvironmentId.make("pi");
-type Machine = { readonly kitshn: boolean; readonly canShare: boolean; readonly phase?: string };
+/** `kitshn` is null while the app does not know it yet. */
+type Machine = {
+  readonly kitshn: boolean | null;
+  readonly canShare: boolean;
+  readonly phase?: string;
+};
 
 const appWith = (machines: Readonly<Record<string, Machine>>) => {
   const shown: Array<readonly [string, boolean]> = [];
   const state = ({ environmentId }: { readonly environmentId: EnvironmentId }) =>
     Atom.make(
-      AsyncResult.success({
-        joined: machines[environmentId]!.kitshn,
-        settings: { server: {}, client: {} },
-      } as never),
+      machines[environmentId]!.kitshn === null
+        ? AsyncResult.initial()
+        : AsyncResult.success({
+            joined: machines[environmentId]!.kitshn,
+            settings: { server: {}, client: {} },
+          } as never),
     );
   const presentations = Object.entries(machines).map(([id, { canShare, phase = "connected" }]) => [
     EnvironmentId.make(id),
@@ -27,21 +34,27 @@ const appWith = (machines: Readonly<Record<string, Machine>>) => {
       serverConfig: { environment: { capabilities: { saveForAll: canShare } } },
     },
   ]);
+  const connected = Atom.make(new Map(presentations as never));
+  const registry = AtomRegistry.make();
+  const steps: Array<() => void> = [];
   const forAll = createSaveForAll({
     runtime: Atom.runtime(Layer.empty) as never,
-    registry: AtomRegistry.make(),
-    presentationsAtom: Atom.make(new Map(presentations as never)) as never,
+    registry,
+    presentationsAtom: connected as never,
     machineMapState: state as never,
     updateSettings: null as never,
     canWrite: () => true,
-    later: () => undefined,
+    later: (share) => steps.push(share),
     show: (key, isShared) => shown.push([key, isShared]),
   });
-  return { forAll, shown };
+  const disconnect = () => registry.set(connected, new Map());
+  const endPause = () => steps.splice(0).forEach((share) => share());
+  return { forAll, shown, disconnect, endPause };
 };
 const CURRENT = { kitshn: true, canShare: true };
 const OLD = { kitshn: true, canShare: false };
 const APART = { kitshn: false, canShare: true };
+const UNKNOWN = { kitshn: null, canShare: true };
 
 it.each([
   { who: "the first of two", mac: CURRENT, pi: CURRENT, publisher: MAC, tells: false },
@@ -52,6 +65,14 @@ it.each([
     pi: APART,
     publisher: null,
     tells: true,
+  },
+  { who: "one known on kitshn first", mac: UNKNOWN, pi: CURRENT, publisher: PI, tells: false },
+  {
+    who: "one that can and may be on kitshn",
+    mac: APART,
+    pi: UNKNOWN,
+    publisher: PI,
+    tells: false,
   },
   { who: "nobody, without kitshn", mac: APART, pi: APART, publisher: null, tells: false },
   {
@@ -74,4 +95,24 @@ it("says so when the publisher did not save, but another machine did", () => {
   forAll.settle(MAC, [PI], { branchNamePrefix: "all" });
   forAll.settle(MAC, [], { branchNamePrefix: "all" });
   expect(shown).toEqual([["branchNamePrefix", false]]);
+});
+
+it("a request that the publisher does not answer is told, also when it is gone by then", async () => {
+  const { forAll, shown, disconnect, endPause } = appWith({ mac: CURRENT, pi: APART });
+  forAll.shareLater(MAC, { glassOpacity: 60, voiceMicrophone: "desk" });
+  disconnect();
+  endPause();
+  await vi.waitFor(() => expect(shown).toEqual([["glassOpacity", false]]));
+  forAll.settle(MAC, [PI], { branchNamePrefix: "all" });
+  expect(shown[1]).toEqual(["branchNamePrefix", false]);
+});
+
+it("a new value takes the place of a waiting one, also when nobody can publish it", async () => {
+  const { forAll, shown, endPause } = appWith({ mac: APART, pi: APART });
+  forAll.shareLater(MAC, { glassOpacity: 60 });
+  forAll.shareLater(null, { glassOpacity: 65 });
+  forAll.shareLater(MAC, { appearanceContrast: 120 });
+  endPause();
+  // Each request here fails, and they go out in order.
+  await vi.waitFor(() => expect(shown).toEqual([["appearanceContrast", false]]));
 });

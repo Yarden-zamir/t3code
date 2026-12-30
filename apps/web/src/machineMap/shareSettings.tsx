@@ -17,6 +17,7 @@ import {
 import { toastManager } from "../components/ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
 import { usePrimaryEnvironmentId } from "../state/environments";
+import { appAtomRegistry } from "../rpc/atomRegistry";
 import { useMachineMapState } from "../state/machineMap";
 import { serverEnvironment } from "../state/server";
 import { useAtomCommand } from "../state/use-atom-command";
@@ -62,13 +63,15 @@ export function useKeybindingSave<K extends "upsertKeybinding" | "removeKeybindi
       if (target?.settings.keybindingSync === true) {
         return forAll.save(publisher, { [kind]: input }, { reportFailure: false });
       }
-      toastManager.add({
-        type: "info",
-        title: "Keybindings not shared",
-        description: "Turn on Sync keybindings to share them through kitshn.",
-      });
+      if (appAtomRegistry.get(forAll.machinesAtom).get(publisher)?.isOnKitshn === true) {
+        toastManager.add({
+          type: "info",
+          title: "Keybindings not shared",
+          description: "Turn on Sync keybindings to share them through kitshn.",
+        });
+      }
     } else if (publisher === null && environmentId === ids[0]) {
-      forAll.notShared("server", { keybindings: true });
+      forAll.notShared("server", { keybindings: true }, null);
     }
     return save(request as never);
   };

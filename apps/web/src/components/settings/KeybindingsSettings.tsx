@@ -1787,10 +1787,10 @@ export function KeybindingsSettingsPanel() {
       setSavingCommand(null);
       const result = results.find((entry) => entry._tag === "Failure") ?? results[0];
       if (
-        result?._tag === "Success" ||
-        reportPartialWrite("remove", primaryEnvironment, connectedEnvironments, results, gt, m)
+        result?._tag === "Failure" &&
+        !reportPartialWrite("remove", primaryEnvironment, connectedEnvironments, results, gt, m) &&
+        !isAtomCommandInterrupted(result)
       ) {
-      } else if (result?._tag === "Failure" && !isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
         toastManager.add({
           title: gt`Unable to remove keybinding`,

@@ -148,6 +148,7 @@ const makeMachine = Effect.fn("test.makeMachine")(function* () {
     commands,
     edit,
     kitshn,
+    sync: () => sync,
     /** One save with "All environments", as `machineMap.saveForAll` does it. */
     saveForAll: (patch: ServerSettingsPatch, client?: Values) =>
       Effect.suspend(() =>
@@ -658,6 +659,23 @@ describe("saveForAll", () => {
       kitshn.shared = { server: prefix("theirs"), client: {} };
       yield* machine.live([machine.saveForAll(prefix("again"))]);
       expect(kitshn.shared.server).toEqual(prefix("again"));
+    }).pipe(Effect.provide(machineLayer())),
+  );
+
+  it.effect("keybindings stay here while their sync is off", () =>
+    Effect.gen(function* () {
+      const machine = yield* makeMachine();
+      const save = Effect.succeed({ keybindings: rules("chat.new") });
+      const statuses: Array<string> = [];
+      const share = Effect.suspend(() => machine.sync().saveForAll(save)).pipe(
+        Effect.map(({ status, keys }) => statuses.push(`${status} ${keys.length}`)),
+      );
+      const turn = (keybindingSync: boolean) => machine.settings.updateSettings({ keybindingSync });
+      yield* machine.live([turn(false), share]);
+      expect(machine.kitshn.shared.server).toEqual({});
+      yield* machine.live([turn(true), share]);
+      expect(machine.kitshn.shared.server).toEqual({ keybindings: rules("chat.new") });
+      expect(statuses).toEqual(["notOnKitshn 0", "published 1"]);
     }).pipe(Effect.provide(machineLayer())),
   );
 

@@ -40,7 +40,7 @@ const firstSharedClientSettings = Atom.family((joinedIds: string) =>
  */
 export function ForkSharedClientSettings() {
   const { environments } = useEnvironments();
-  useAtomMount(forAll.kitshnMachinesAtom);
+  useAtomMount(forAll.machinesAtom);
   const desired = useAtomValue(
     firstSharedClientSettings(
       environments.map(({ environmentId }) => environmentId).join("\u0000"),

@@ -5,6 +5,7 @@ import {
   isMachineLocalSetting,
   type SettingScope,
   type SettingValues,
+  withoutMachineLocalSettings,
 } from "@t3tools/contracts/machineMap";
 import type { MachineMapClientState } from "@t3tools/contracts/machineMapClient";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
@@ -60,34 +61,42 @@ export function createSaveForAll<R, E, SaveError>(app: {
     tag: WS_METHODS.machineMapSaveForAll,
     concurrency: { mode: "serial", key: ({ environmentId }) => environmentId },
   });
-  /** The connected machines on kitshn. Mounted, because a save reads it at once. */
-  const kitshnMachinesAtom = Atom.make((get) => {
-    const machines = new Map<EnvironmentId, { canShare: boolean }>();
+  /** The connected machines. Mounted, because a save reads them at once. */
+  const machinesAtom = Atom.make((get) => {
+    const machines = new Map<EnvironmentId, { canShare: boolean; isOnKitshn: boolean | null }>();
     for (const [environmentId, { connection, serverConfig }] of get(app.presentationsAtom)) {
       if (connection.phase !== "connected") continue;
       const result = get(app.machineMapState({ environmentId, input: {} }));
-      if (!AsyncResult.isSuccess(result) || !result.value.joined) continue;
       machines.set(environmentId, {
         canShare: serverConfig?.environment.capabilities.saveForAll === true,
+        // Null: the app does not know it yet, for example right after its start.
+        isOnKitshn: AsyncResult.isSuccess(result) ? result.value.joined : null,
       });
     }
     return machines;
   });
-  const kitshnMachines = () => app.registry.get(kitshnMachinesAtom);
+  const machines = () => app.registry.get(machinesAtom);
 
-  /** The machine that publishes: the first of `connected` that is on kitshn and can share. */
-  const publisherOf = (connected: ReadonlyArray<EnvironmentId>) =>
-    connected.find((id) => kitshnMachines().get(id)?.canShare === true && app.canWrite(id)) ?? null;
+  /** The machine that publishes: one on kitshn, else one that may be on it and then says so. */
+  const publisherOf = (connected: ReadonlyArray<EnvironmentId>) => {
+    const able = connected.filter(
+      (id) => machines().get(id)?.canShare === true && app.canWrite(id),
+    );
+    const find = (isOnKitshn: true | null) =>
+      able.find((id) => machines().get(id)?.isOnKitshn === isOnKitshn);
+    return find(true) ?? find(null) ?? null;
+  };
 
   const tell = (status: SaveForAllResult["status"], keys: ReadonlyArray<string>) => {
     // Without kitshn on a connected machine, nobody expects a share.
-    if (status === "notOnKitshn" && kitshnMachines().size === 0) return;
+    const isExpected = [...machines().values()].some(({ isOnKitshn }) => isOnKitshn === true);
+    if (status === "notOnKitshn" && !isExpected) return;
     for (const key of keys) app.show(key, status === "published");
   };
-  /** These settings are saved, but not for all machines. */
-  const notShared = (scope: SettingScope, patch: object) =>
+  /** These settings are saved, but not for all machines: no publisher, or it did not answer. */
+  const notShared = (scope: SettingScope, patch: object, publisher: EnvironmentId | null) =>
     tell(
-      "notOnKitshn",
+      publisher === null ? "notOnKitshn" : "failed",
       Object.keys(patch).filter((key) => !isMachineLocalSetting(scope, key)),
     );
 
@@ -97,7 +106,7 @@ export function createSaveForAll<R, E, SaveError>(app: {
     void sent.then((result) => {
       if (result._tag === "Success") tell(result.value.status, result.value.keys);
       // The app holds these already, so no error of a save tells that the request was lost.
-      else if (input.client) notShared("client", input.client);
+      else if (input.client) notShared("client", input.client, publisher);
     });
     return sent;
   };
@@ -124,7 +133,8 @@ export function createSaveForAll<R, E, SaveError>(app: {
     saved: ReadonlyArray<EnvironmentId>,
     patch: ServerSettingsPatch,
   ) => {
-    if (saved.length > 0 && !saved.some((id) => id === publisher)) notShared("server", patch);
+    if (saved.length > 0 && !saved.some((id) => id === publisher))
+      notShared("server", patch, publisher);
   };
 
   interface Step {
@@ -139,15 +149,17 @@ export function createSaveForAll<R, E, SaveError>(app: {
     if (keys.length > 0) void save(step.publisher, { client: Struct.pick(step.values, keys) });
   };
   return {
-    kitshnMachinesAtom,
+    machinesAtom,
     publisherOf,
     notShared,
     save,
     saveSettings,
     settle,
     /** Shares what this app stored for all machines, one pause after the last step of each value. */
-    shareLater: (publisher: EnvironmentId | null, values: SettingValues) => {
-      if (publisher === null) return notShared("client", values);
+    shareLater: (publisher: EnvironmentId | null, stored: SettingValues) => {
+      const values = withoutMachineLocalSettings("client", stored);
+      for (const key of Object.keys(values)) waiting.delete(key);
+      if (publisher === null) return notShared("client", values, null);
       const step = { publisher, values };
       for (const key of Object.keys(values)) waiting.set(key, step);
       app.later(() => shareStep(step));

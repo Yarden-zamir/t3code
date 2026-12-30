@@ -41,7 +41,7 @@ function readApplied(): AppliedSharedSettings {
  */
 export function KitshnClientSettings() {
   const environmentId = usePrimaryEnvironmentId();
-  useAtomMount(forAll.kitshnMachinesAtom);
+  useAtomMount(forAll.machinesAtom);
   return environmentId === null ? null : <BrowserSettingsSync environmentId={environmentId} />;
 }
 

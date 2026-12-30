@@ -385,10 +385,17 @@ const make = Effect.gen(function* () {
     client: SettingValues = {},
   ) {
     const written = { server: yield* save, client };
+    // Another window can turn the sync off meanwhile, and then the rules stay here.
+    const syncsRules = yield* settings.getSettings.pipe(
+      Effect.map(({ keybindingSync }) => keybindingSync),
+      Effect.orElseSucceed(() => false),
+    );
     const valid = (scope: SettingScope) =>
       Object.fromEntries(
         Object.entries(written[scope]).filter(
-          ([key, value]) => settingChangeProblem({ scope, key, value }, {}) === null,
+          ([key, value]) =>
+            (syncsRules || key !== KEYBINDINGS_SETTING_KEY) &&
+            settingChangeProblem({ scope, key, value }, {}) === null,
         ),
       );
     const values = { server: valid("server"), client: valid("client") };
