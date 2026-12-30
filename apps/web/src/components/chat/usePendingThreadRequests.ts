@@ -418,13 +418,15 @@ export function usePendingThreadRequests(input: {
     const pendingInput = pendingUserInputs.find((input) => input.requestId === requestId);
     if (!pendingInput || pendingInput.responseCapability === "not_resumable") return;
     const responseKey = JSON.stringify([environmentId, activeThreadId, requestId]);
-    if (userInputResponsesInFlight.current.has(responseKey)) return;
-    userInputResponsesInFlight.current.add(responseKey);
     const threadRef = { environmentId, threadId: activeThreadId };
     const goOnToNextThread =
       intent === "next" || intent === "nextUnread"
         ? goOnAfterSend(scopedThreadKey(threadRef), requestId)
         : null;
+    const goOnNow = goOnWhenSent(scopedThreadKey(threadRef), () => true, goOnToNextThread);
+    // A picked option can send the answer by itself, before the user presses the key to go on.
+    if (userInputResponsesInFlight.current.has(responseKey)) return goOnNow();
+    userInputResponsesInFlight.current.add(responseKey);
     const answerDraftKey = userInputDraftKey(environmentId, activeThreadId, requestId);
     const answerDraftBeforePreparation = usePendingUserInputAnswers.getState()[answerDraftKey];
     setRespondingUserInputRequestIds((existing) =>
@@ -506,7 +508,7 @@ export function usePendingThreadRequests(input: {
         return;
       }
       if (questionDrafts.some(({ target }) => notifyIfDraftWorkPending(target, m))) return;
-      goOnWhenSent(scopedThreadKey(threadRef), () => true, goOnToNextThread)();
+      goOnNow();
       const result = await respondToThreadUserInput({
         environmentId,
         input: {
