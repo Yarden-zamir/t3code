@@ -11,7 +11,7 @@ export interface UpNextRound {
   readonly cursor: string | null;
   /** The rules that made the order. Other rules make another one. */
   readonly rules: string;
-  /** The waiting threads that their pin put first. */
+  /** The pinned threads that already stand where their pin puts them. */
   readonly pinned?: ReadonlySet<string>;
 }
 
@@ -29,45 +29,63 @@ export function followRound(
     readonly rules: string;
     /** What the user put first, in that order. It always stands right below the cursor. */
     readonly picks?: ReadonlySet<string>;
-    /** A thread that joins or leaves these moves to its new place, except the open one. */
+    /** All pinned threads, also the ones that do not wait, when a pin decides the order. */
     readonly pinned?: ReadonlySet<string>;
+    /** Threads of one group show together: the open tab, or another one. */
+    readonly groupOf?: (key: string) => string;
   },
 ): UpNextRound {
-  const { openKey, rules, pinned = new Set<string>() } = now;
+  const { openKey, rules, pinned = new Set<string>(), groupOf = () => "" } = now;
   const isWaiting = new Set(now.waiting);
   const picks = [...(now.picks ?? [])].filter((key) => isWaiting.has(key));
   const isPick = new Set(picks);
   const waiting = now.waiting.filter((key) => !isPick.has(key));
   const before = round.rules === rules ? round.order : [];
-  const isRepinned = (key: string) =>
-    key !== openKey &&
-    key !== round.cursor &&
-    isWaiting.has(key) &&
-    pinned.has(key) !== (round.pinned?.has(key) ?? false);
+  const wasPinned = (key: string) => round.pinned?.has(key) === true;
+  const isRepinned = (key: string) => before.includes(key) && pinned.has(key) !== wasPinned(key);
+  // The open card stands still, and a card that does not wait has no new place yet.
+  const isLater = (key: string) => isRepinned(key) && (key === openKey || !isWaiting.has(key));
+  const isMoving = (key: string) => isRepinned(key) && !isLater(key);
+  const settledPins = new Set([
+    ...[...pinned].filter((key) => !isLater(key)),
+    ...before.filter((key) => isLater(key) && wasPinned(key)),
+  ]);
   const placed = before.filter(
-    (key) => !isPick.has(key) && !isRepinned(key) && (isWaiting.has(key) || now.isListed(key)),
+    (key) => !isPick.has(key) && !isMoving(key) && (isWaiting.has(key) || now.isListed(key)),
   );
   let order = placed.length === 0 ? [...waiting] : placed;
-  // A new thread goes below the one that the rules put before it.
+  // A new thread goes below the one that the rules put before it in its group.
   const isPlaced = new Set(order);
   waiting.forEach((key, index) => {
     if (isPlaced.has(key)) return;
-    order.splice(index === 0 ? 0 : order.indexOf(waiting[index - 1]!) + 1, 0, key);
+    const isPeer = (other: string) => groupOf(other) === groupOf(key);
+    const above = waiting.slice(0, index).findLast(isPeer);
+    const first = order.findIndex(isPeer);
+    const before = above ?? (first === -1 ? waiting[index - 1] : undefined);
+    const at = before === undefined ? Math.max(first, 0) : order.indexOf(before) + 1;
+    order.splice(at, 0, key);
   });
   const withPicks = (cursor: string | null): UpNextRound => {
     const at = cursor === null ? 0 : order.indexOf(cursor) + 1;
-    return { order: [...order.slice(0, at), ...picks, ...order.slice(at)], cursor, rules, pinned };
+    return {
+      order: [...order.slice(0, at), ...picks, ...order.slice(at)],
+      cursor,
+      rules,
+      pinned: settledPins,
+    };
   };
   if (openKey !== null && order.includes(openKey)) {
     // Going back up starts a new round, without the threads that no longer wait. A thread that
     // joins while it is open went nowhere.
-    if (before.includes(openKey) && order.indexOf(openKey) < order.indexOf(round.cursor ?? ""))
+    const last = round.cursor ?? "";
+    const wentUp = before.includes(openKey) && before.indexOf(openKey) < before.indexOf(last);
+    if (wentUp && order.includes(last))
       order = order.filter((key) => key === openKey || isWaiting.has(key));
     return withPicks(openKey);
   }
-  // A thread that was settled leaves the cursor above its place, so the next one stays below it.
+  // A thread that left or moved leaves the cursor above its place, so the next one stays below it.
   const above = before.slice(0, before.indexOf(round.cursor ?? "") + 1);
-  return withPicks(above.findLast((key) => order.includes(key)) ?? null);
+  return withPicks(above.findLast((key) => order.includes(key) && !isMoving(key)) ?? null);
 }
 
 /**

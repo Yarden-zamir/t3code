@@ -626,7 +626,7 @@ Tabs under the sidebar search hold threads. A thread lives in one tab, so the ta
 
 One ordered list of the threads that want you, from every machine. The next key follows it, so you can go through 30 threads with one key.
 
-- **Setting:** client settings `upNextEnabled` (off by default), `upNextIgnoresRead` ("Threads wait until you decide", on by default), `upNextTabs` ("This tab first") and `upNextThreadKeys` ("Rows of the sidebar"). Settings > General > Sidebar > "Up next". The rows are the server setting `upNextRules` of the primary environment, and kitshn syncs them.
+- **Setting:** client settings `upNextEnabled` (off by default), `upNextIgnoresRead` ("Threads wait until you decide", on by default), `upNextPinnedFirst` ("Pinned threads first", on by default), `upNextTabs` ("This tab first") and `upNextThreadKeys` ("Rows of the sidebar"). Settings > General > Sidebar > "Up next". The rows are the server setting `upNextRules` of the primary environment, and kitshn syncs them.
 - **Works on:** web and desktop. The mobile apps ignore the settings. It comes to `apps/mobile-nitro` later, and `apps/mobile` gets no list.
 - **The list:** it replaces the thread list of the sidebar. The threads that want you are on top. The others are in groups at the bottom: Nothing new, Working, Waiting, Snoozed and Settled.
   - Every thread that no agent works on is your turn, also after you read it. It leaves the list when you reply, settle, snooze or archive it. Nothing is read or unread then: no Done label, no Mark read and no Mark unread. A pinned thread is never settled, so it comes up only with news, a failure or a question. The group Nothing new becomes **Not in the list**, with the pinned threads and the ones that your rules leave out.
@@ -643,7 +643,7 @@ One ordered list of the threads that want you, from every machine. The next key 
   - At the end the key stays. Press it again to open a new thread. With Up next off, the key opens a new thread at once.
   - A message that you send with the key stays in the thread while a request is open that the message did not answer. A send from a side chat never moves the main window. A click on an answer, Approve or Decline stays.
   - "Later" goes on, too. Its arrow offers the snooze times. T3 Code cannot snooze an approval, so an approval has no arrow.
-- **Order:** pinned threads, then threads that need an answer, then woken, failed, done and usage limit, then the ones without a result, such as a stopped run. In a row the longest wait is first. The key stays in the open tab while something waits there. A thread that you pin or unpin moves to its new place at once, except the open one. **Pinned threads first** in the rules turns the first part off (`pinnedFirst` in `upNextRules`, on by default).
+- **Order:** pinned threads, then threads that need an answer, then woken, failed, done and usage limit, then the ones without a result, such as a stopped run. In a row the longest wait is first. The key stays in the open tab while something waits there. A thread that you pin or unpin moves to its new place at once, and the open one after you leave it.
 - **Rows:** Settings and the menu of the tabs open the same editor. Rows use the rules of [sidebar tabs](#sidebar-tabs). "Leave out" keeps threads out of every row.
 - **Not listed:** settled, archived and snoozed threads, helper threads (their parent stands for them), and threads that a sidebar filter hides. Threads of an offline machine are counted as hidden.
 - **Limits:**

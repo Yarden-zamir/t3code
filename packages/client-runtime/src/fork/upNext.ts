@@ -169,6 +169,8 @@ export interface UpNextInput<T extends UpNextThread = UpNextThread> {
   readonly queued?: ReadonlySet<string>;
   /** Reading a thread does not end its wait. See `outlastsVisits`. */
   readonly ignoresRead: boolean;
+  /** Pinned threads come before all others of their tab. */
+  readonly pinnedFirst: boolean;
   readonly rules: UpNextRules;
   readonly context: ThreadRuleContext;
   readonly tabs: UpNextTabs;
@@ -184,12 +186,6 @@ const usableRules = (rules: UpNextRow["rules"]) => {
   const known = knownRules(rules);
   return known.length === rules.length && known.length > 0 ? known : null;
 };
-
-/** Whether the pin of the thread puts it before the threads without one. */
-export const isPinnedFirst = (
-  thread: { readonly pinnedAt?: string | null | undefined },
-  rules: UpNextRules,
-) => rules.pinnedFirst && thread.pinnedAt != null;
 
 /** The threads that want the user, in the order of the rules. */
 export function buildUpNext<T extends UpNextThread>(
@@ -245,7 +241,7 @@ export function buildUpNext<T extends UpNextThread>(
     };
     found.push({ index, entry });
   }
-  const isFirst = (entry: UpNextEntry) => isPinnedFirst(entry.thread, input.rules);
+  const isFirst = ({ thread }: UpNextEntry) => input.pinnedFirst && thread.pinnedAt != null;
   found.sort(
     (a, b) =>
       Number(a.entry.elsewhere) - Number(b.entry.elsewhere) ||

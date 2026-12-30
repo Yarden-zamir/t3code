@@ -32,7 +32,5 @@ export const UpNextRules = Schema.Struct({
   ),
   /** Threads that match all of these rules are in no row. */
   leaveOut: Schema.Array(StoredThreadRule).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
-  /** Pinned threads come before all others of their tab, whatever their row. */
-  pinnedFirst: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
 });
 export type UpNextRules = typeof UpNextRules.Type;

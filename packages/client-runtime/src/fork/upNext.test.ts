@@ -76,7 +76,8 @@ const list = (threads: UpNextThread[], more: Partial<UpNextInput> = {}) =>
     helpers: new Map(),
     drafts: new Set(),
     ignoresRead: false,
-    rules: { rows: null, leaveOut: [], pinnedFirst: true },
+    pinnedFirst: true,
+    rules: { rows: null, leaveOut: [] },
     context: buildThreadRuleContext([], NOW),
     tabs: "first",
     inOpenTab: () => true,
@@ -220,9 +221,7 @@ describe("buildUpNext", () => {
     const drafts = new Set([key("draft"), key("a")]);
     expect(ids(list(threads, { drafts }))).toEqual(["a", "draft"]);
     const leaveOut = [{ field: "title", operator: "is", values: ["draft"] }];
-    expect(
-      ids(list(threads, { drafts, rules: { rows: null, leaveOut, pinnedFirst: true } })),
-    ).toEqual(["a", "draft"]);
+    expect(ids(list(threads, { drafts, rules: { rows: null, leaveOut } }))).toEqual(["a", "draft"]);
     const settled = seen(done("draft", 90, { settledOverride: "settled" }));
     expect(ids(list([settled], { drafts }))).toEqual([]);
   });
@@ -249,14 +248,12 @@ describe("buildUpNext", () => {
       { id: "off", name: "off", on: false, rules: title("a") },
       { id: "on", name: "on", on: true, rules: title("nothing") },
     ];
-    expect(
-      ids(list(threads, { ignoresRead: true, rules: { rows, leaveOut: [], pinnedFirst: true } })),
-    ).toEqual(["b"]);
+    expect(ids(list(threads, { ignoresRead: true, rules: { rows, leaveOut: [] } }))).toEqual(["b"]);
     expect(
       ids(
         list(threads, {
           ignoresRead: true,
-          rules: { rows: null, leaveOut: title("b"), pinnedFirst: true },
+          rules: { rows: null, leaveOut: title("b") },
         }),
       ),
     ).toEqual(["a"]);
@@ -274,7 +271,7 @@ describe("buildUpNext", () => {
     expect(ids(list(threads, { ignoresRead: true }))).toEqual(["asks"]);
     // The row for woken threads is off, and the one for finished threads does not take them over.
     const rows = DEFAULT_UP_NEXT_ROWS.map((row) => ({ ...row, on: row.id !== "woke" }));
-    const rules = { rows, leaveOut: [], pinnedFirst: true };
+    const rules = { rows, leaveOut: [] };
     const awake = [seen(done("a", 50, woke)), done("b", 40)];
     expect(ids(list(awake, { ignoresRead: true, rules }))).toEqual(["b"]);
   });
@@ -282,7 +279,7 @@ describe("buildUpNext", () => {
   it("leaves threads out, and matches nothing with a rule it does not know", () => {
     const thread = done("a", 50);
     const title = { field: "title", operator: "is", values: ["a"] };
-    const leaveOut: UpNextRules = { rows: null, leaveOut: [title], pinnedFirst: true };
+    const leaveOut: UpNextRules = { rows: null, leaveOut: [title] };
     expect(ids(list([thread], { rules: leaveOut }))).toEqual([]);
     const future = {
       id: "f",
@@ -290,9 +287,7 @@ describe("buildUpNext", () => {
       on: true,
       rules: [title, { field: "mood", operator: "is", values: ["x"] }],
     };
-    expect(
-      ids(list([thread], { rules: { rows: [future], leaveOut: [], pinnedFirst: true } })),
-    ).toEqual([]);
+    expect(ids(list([thread], { rules: { rows: [future], leaveOut: [] } }))).toEqual([]);
   });
 
   it("puts pinned threads before all others of their tab, unless that is off", () => {
@@ -309,8 +304,8 @@ describe("buildUpNext", () => {
     const order = ["pinned-longer", "pinned", "ask", "long", "pinned-far"];
     expect(ids(list(threads, { inOpenTab }))).toEqual(order);
     expect(ids(list(threads, { inOpenTab, tabs: "all" }))[0]).toBe("pinned-far");
-    const rules = { rows: null, leaveOut: [], pinnedFirst: false };
-    expect(ids(list(threads, { rules })).slice(0, 2)).toEqual(["ask", "long"]);
+    const unpinned = list(threads, { pinnedFirst: false });
+    expect(ids(unpinned).slice(0, 2)).toEqual(["ask", "long"]);
   });
 
   it("accepts a notification outside the rules once, without reviving parked threads", () => {
@@ -326,7 +321,6 @@ describe("buildUpNext", () => {
     const rules: UpNextRules = {
       rows: null,
       leaveOut: [{ field: "title", operator: "is", values: ["picked"] }],
-      pinnedFirst: true,
     };
     const queued = new Set(["picked", "asleep", "settled", "archived"].map(key));
     expect(ids(list(threads, { rules, queued }))).toEqual(["ask", "picked"]);
@@ -487,15 +481,46 @@ describe("followRound", () => {
     });
   });
 
-  it("moves a thread when it is pinned or unpinned, but not the open one or by itself", () => {
-    const pin = (from: typeof start, waiting: string[], ...pinned: string[]) =>
-      followRound(from, { ...now(waiting, "b"), pinned: new Set(pinned) });
-    const pinned = pin(inB, ["c", "a", "b"], "c");
-    expect(pinned).toMatchObject({ order: ["c", "a", "b"], cursor: "b" });
-    const dragged = moveInRound(pinned, "c", "b");
-    expect(pin(dragged, ["c", "a", "b"], "c").order).toEqual(["a", "b", "c"]);
-    expect(pin(pinned, ["a", "c", "b"]).order).toEqual(["a", "c", "b"]);
-    expect(pin(inB, ["b", "a", "c"], "b").order).toEqual(["a", "b", "c"]);
+  describe("pins", () => {
+    const pin = (
+      from: typeof start,
+      waiting: string[],
+      openKey: string | null,
+      pinned: string[],
+      more: Partial<Parameters<typeof followRound>[1]> = {},
+    ) => followRound(from, { ...now(waiting, openKey), pinned: new Set(pinned), ...more });
+
+    it("move a thread at once, but leave a card that the user dragged since", () => {
+      const pinned = pin(inB, ["c", "a", "b"], "b", ["c"]);
+      expect(pinned).toMatchObject({ order: ["c", "a", "b"], cursor: "b" });
+      const dragged = moveInRound(pinned, "c", "b");
+      expect(pin(dragged, ["c", "a", "b"], "b", ["c"]).order).toEqual(["a", "b", "c"]);
+      // It stops waiting and gets news again: still the same pin.
+      const quiet = pin(dragged, ["a", "b"], "b", ["c"]);
+      expect(pin(quiet, ["c", "a", "b"], "b", ["c"]).order).toEqual(["a", "b", "c"]);
+      expect(pin(pinned, ["a", "c", "b"], "b", []).order).toEqual(["a", "c", "b"]);
+    });
+
+    it("move the open thread only after the user left it, and keep their place", () => {
+      const open = pin(inB, ["b", "a", "c"], "b", ["b"]);
+      expect(open).toMatchObject({ order: ["a", "b", "c"], cursor: "b" });
+      expect(pin(open, ["b", "a", "c"], "c", ["b"])).toMatchObject({
+        order: ["b", "a", "c"],
+        cursor: "c",
+      });
+      // In a new chat no thread is open. The next one is still "c".
+      expect(pin(inB, ["b", "a", "c"], null, ["b"])).toMatchObject({
+        order: ["b", "a", "c"],
+        cursor: "a",
+      });
+    });
+
+    it("move a thread among the cards of its own tab", () => {
+      const groupOf = (key: string) => (key.startsWith("far") ? "far" : "");
+      const round = { order: ["far-ask", "far-done", "a"], cursor: "a", rules: "" };
+      const moved = pin(round, ["a", "far-done", "far-ask"], "a", ["far-done"], { groupOf });
+      expect(moved.order).toEqual(["far-done", "far-ask", "a"]);
+    });
   });
 
   it("drops what no longer waits once the user goes back up, also with a click", () => {

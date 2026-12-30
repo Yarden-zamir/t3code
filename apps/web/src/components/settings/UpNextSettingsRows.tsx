@@ -74,6 +74,8 @@ export function UpNextSettingsRows() {
   const tabs = useClientSettings((settings) => settings.upNextTabs);
   const threadKeys = useClientSettings((settings) => settings.upNextThreadKeys);
   const ignoresRead = useClientSettings((settings) => settings.upNextIgnoresRead);
+  const pinnedFirst = useClientSettings((settings) => settings.upNextPinnedFirst);
+  const setPinnedFirst = (upNextPinnedFirst: boolean) => update({ upNextPinnedFirst });
   const setIgnoresRead = (upNextIgnoresRead: boolean) => update({ upNextIgnoresRead });
   const key = useNextKeyLabel() ?? gt`The next key`;
   const setEnabled = (upNextEnabled: boolean) => update({ upNextEnabled });
@@ -116,6 +118,25 @@ export function UpNextSettingsRows() {
                 checked={ignoresRead}
                 onCheckedChange={(checked) => setIgnoresRead(Boolean(checked))}
                 aria-label={gt`Threads wait until you decide`}
+              />
+            }
+          />
+          <SettingsRow
+            {...searchableSetting("up-next-pinned")}
+            description={gt`A pinned thread that wants you comes before all others of its tab, also before a question.`}
+            resetAction={
+              pinnedFirst === DEFAULT_CLIENT_SETTINGS.upNextPinnedFirst ? null : (
+                <SettingResetButton
+                  ariaLabel={gt`Reset ${{ name: gt`Pinned threads first` }} to default`}
+                  onClick={() => setPinnedFirst(DEFAULT_CLIENT_SETTINGS.upNextPinnedFirst)}
+                />
+              )
+            }
+            control={
+              <Switch
+                checked={pinnedFirst}
+                onCheckedChange={(checked) => setPinnedFirst(Boolean(checked))}
+                aria-label={gt`Pinned threads first`}
               />
             }
           />

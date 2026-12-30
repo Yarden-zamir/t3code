@@ -61,14 +61,6 @@ export function UpNextRulesEditor() {
       <p className="text-muted-foreground">
         <T>A thread goes to the first row whose rules all match it. The longest wait is first.</T>
       </p>
-      <label className="flex items-center gap-2 border-b border-border pb-3 font-medium">
-        <Switch
-          checked={rules.pinnedFirst}
-          onCheckedChange={(on) => edit((current) => ({ ...current, pinnedFirst: Boolean(on) }))}
-          disabled={!canEdit}
-        />
-        <T>Pinned threads first</T>
-      </label>
       {rows.map((row, index) => {
         const isDefault = DEFAULT_UP_NEXT_ROWS.some(({ name }) => name === row.name);
         const name = isDefault ? m(row.name) : row.name;
@@ -157,8 +149,8 @@ export function UpNextRulesEditor() {
         <Button
           size="xs"
           variant="ghost-muted"
-          disabled={rules.rows === null && rules.leaveOut.length === 0 && rules.pinnedFirst}
-          onClick={() => edit(() => ({ rows: null, leaveOut: [], pinnedFirst: true }))}
+          disabled={rules.rows === null && rules.leaveOut.length === 0}
+          onClick={() => edit(() => ({ rows: null, leaveOut: [] }))}
         >
           <T>Use the default rows</T>
         </Button>

@@ -39,6 +39,6 @@ Right-click a group, such as **Snoozed** or **Settled**. You can snooze, wake, s
 
 ## Rules
 
-To change which threads want you, choose **Rules of Up next** in the menu of a tab, or open the settings. Turn off **Pinned threads first** there to sort pinned threads like all others.
+To change which threads want you, choose **Rules of Up next** in the menu of a tab, or open the settings. Turn off **Pinned threads first** in the settings to sort pinned threads like all others.
 
 If you prefer that opening a thread takes it off the list, turn off **Threads wait until you decide** in the settings. Read and unread then work as before.

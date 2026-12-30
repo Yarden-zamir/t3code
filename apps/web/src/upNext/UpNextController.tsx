@@ -4,7 +4,6 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import {
   buildUpNext,
   isOpenThreadKnown,
-  isPinnedFirst,
   outlastsVisits,
   upNextEvent,
   type UpNextThread,
@@ -130,6 +129,7 @@ function ActiveUpNextController() {
   const { value: rules } = useSharedPrimarySetting("upNextRules");
   const tabsMode = useClientSettings((settings) => settings.upNextTabs);
   const ignoresRead = useClientSettings((settings) => settings.upNextIgnoresRead);
+  const pinnedFirst = useClientSettings((settings) => settings.upNextPinnedFirst);
   const machines = useEnvironmentIdentities();
   const connected = new Set(useConnectedEnvironmentIds());
   const isOnline = (thread: EnvironmentThreadShell) => connected.has(thread.environmentId);
@@ -176,6 +176,7 @@ function ActiveUpNextController() {
       drafts,
       queued,
       ignoresRead,
+      pinnedFirst,
       rules,
       context,
       tabs: tabsMode,
@@ -253,9 +254,15 @@ function ActiveUpNextController() {
       );
     },
     pinned: new Set(
-      waiting.flatMap(({ key, thread }) => (isPinnedFirst(thread, rules) ? key : [])),
+      pinnedFirst
+        ? shells.flatMap((thread) => (thread.pinnedAt == null ? [] : upNextThreadKey(thread)))
+        : [],
     ),
-    rules: JSON.stringify([rules, ignoresRead]),
+    groupOf: (key: string) => {
+      const thread = threads.get(key);
+      return !thread || tabsMode === "all" || inOpenTab(thread) ? "" : tabIdOf(thread);
+    },
+    rules: JSON.stringify([rules, ignoresRead, pinnedFirst]),
     tabNames: tabs?.names ?? NO_NAMES,
     workingCount: listed.filter(
       (thread) => isOnline(thread) && threadRuleRowStatus(thread) === "working",
