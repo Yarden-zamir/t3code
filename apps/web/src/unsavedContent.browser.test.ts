@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { joinUnsavedContent, unsavedContent } from "./unsavedContent";
+import { joinUnsavedContent } from "./unsavedContent";
+import { unsavedContent } from "./windowContent";
 
 describe("unsavedContent", () => {
   it("names each kind of content once, only while something holds it", () => {

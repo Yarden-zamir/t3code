@@ -4,7 +4,7 @@ import { useEffect } from "react";
 
 import { toastManager } from "../components/ui/toast";
 import { isConfirmDialogActive } from "../confirmDialog";
-import { unsavedContent } from "../unsavedContent";
+import { unsavedContent } from "../windowContent";
 import { isPageTouched, savedConnectionsAtom } from "./forkSavedConnections";
 
 const RELOADED_KEY = "t3code:fork:late-connections-reloaded";

@@ -13,7 +13,7 @@ import { useDesktopUpdateState } from "../../state/desktopUpdate";
 import { primaryEnvironmentIdAtom } from "../../state/primaryEnvironment";
 import { serverEnvironment } from "../../state/server";
 import { environmentThreadShells } from "../../state/threads";
-import { unsavedContent, windowDocuments } from "../../unsavedContent";
+import { unsavedContent, windowDocuments } from "../../windowContent";
 import { watchWindowUse, windowUsedRecently } from "../../windowUse";
 import {
   countRunningAgentTurns,
