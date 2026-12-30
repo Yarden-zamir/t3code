@@ -66,25 +66,57 @@ async function releasePage(page, env) {
 
 const ofApp = (app, list) => list.filter((asset) => app.apk.test(asset.name));
 
+/** The tag in the download address of an asset, `.../download/<tag>/<name>`. */
+const tagOf = (asset) => decodeURIComponent(asset.url.split("/").at(-2));
+
 /**
- * The APKs of both apps, newest first. An app whose newest APK is on an older release, or whose page
- * GitHub refuses, keeps the APKs of the last list. `complete` is false when a page was refused, so
- * an app without an APK may still have one.
+ * The APKs of one app, newest first. The kept list holds both apps, and fills in only for an app that
+ * GitHub's answer lacks. `unknown` names the apps without an APK whose search GitHub refused.
  */
-async function releases(env, ctx) {
+async function apksOf(app, env, ctx) {
   const key = new Request(`https://releases.invalid/${env.REPO}`);
-  const kept = await caches.default.match(key).then((hit) => hit?.json());
-  if (kept && Date.now() - kept.fetchedAt < INDEX_TTL * 1000)
-    return { list: kept.list, complete: true };
+  let state = await caches.default.match(key).then((hit) => hit?.json());
+  const fresh = state && Date.now() - state.fetchedAt < INDEX_TTL * 1000;
+  if (!fresh || state.unknown?.includes(app.title)) {
+    const { found, tags, refused, ended } = await search(env);
+    // An APK is gone when its release answered without it, or when no release is left to ask.
+    const kept = (state?.list ?? []).filter((asset) => !ended && !tags.has(tagOf(asset)));
+    const lists = APPS.map((entry) => {
+      const own = ofApp(entry, found);
+      return own.length > 0 ? own : ofApp(entry, kept);
+    });
+    state = {
+      fetchedAt: Date.now(),
+      list: lists.flat().sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)),
+      unknown: refused
+        ? APPS.filter((_, index) => lists[index].length === 0).map((entry) => entry.title)
+        : [],
+    };
+    // Without any answer there is nothing new to keep.
+    if (tags.size > 0 || !refused)
+      ctx.waitUntil(
+        caches.default.put(
+          key,
+          new Response(JSON.stringify(state), {
+            headers: { "cache-control": `max-age=${LIST_KEEP}` },
+          }),
+        ),
+      );
+  }
+  if (state.unknown?.includes(app.title))
+    throw new NoReleaseList("GitHub refused the release list, and no list is kept yet");
+  return ofApp(app, state.list);
+}
+
+/** Reads releases, newest first, until each app has an APK, GitHub refuses or the limit is reached. */
+async function search(env) {
   const found = [];
-  let complete = true;
+  const tags = new Set();
   for (let page = 1; page <= MAX_PAGES; page++) {
     const batch = await releasePage(page, env);
-    if (!batch) {
-      complete = false;
-      break;
-    }
-    for (const release of batch)
+    if (!batch) return { found, tags, refused: true, ended: false };
+    for (const release of batch) {
+      tags.add(release.tag_name);
       for (const asset of release.assets) {
         // An interrupted upload leaves an empty asset that is not "uploaded".
         if (asset.state !== "uploaded" || !(asset.size > 0)) continue;
@@ -96,33 +128,11 @@ async function releases(env, ctx) {
           publishedAt: release.published_at,
         });
       }
-    // An app with a kept APK needs no search in older releases.
-    if (batch.length < PAGE_SIZE) break;
-    if (APPS.every((app) => ofApp(app, [...found, ...(kept?.list ?? [])]).length > 0)) break;
+    }
+    if (batch.length < PAGE_SIZE) return { found, tags, refused: false, ended: true };
+    if (APPS.every((app) => ofApp(app, found).length > 0)) break;
   }
-  const list = APPS.flatMap((app) => {
-    const own = ofApp(app, found);
-    return own.length > 0 ? own : ofApp(app, kept?.list ?? []);
-  }).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
-  if (complete)
-    ctx.waitUntil(
-      caches.default.put(
-        key,
-        new Response(JSON.stringify({ fetchedAt: Date.now(), list }), {
-          headers: { "cache-control": `max-age=${LIST_KEEP}` },
-        }),
-      ),
-    );
-  return { list, complete };
-}
-
-/** The APKs of one app. Throws when there are none only because GitHub refused. */
-async function apksOf(app, env, ctx) {
-  const { list, complete } = await releases(env, ctx);
-  const own = ofApp(app, list);
-  if (own.length === 0 && !complete)
-    throw new NoReleaseList("GitHub refused the release list, and no list is kept yet");
-  return own;
+  return { found, tags, refused: false, ended: false };
 }
 
 async function index(app, env, ctx) {

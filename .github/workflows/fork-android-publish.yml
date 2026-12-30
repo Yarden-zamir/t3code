@@ -87,7 +87,7 @@ jobs:
     name: Add to the release
     needs: sign
     if: inputs.publish == 'true'
-    # A second upload to one release waits, because --clobber deletes the file first.
+    # Two runs for one release must not upload at the same time.
     concurrency:
       group: ${{ inputs.artifact }}-${{ inputs.tag }}
       cancel-in-progress: false
@@ -102,5 +102,30 @@ jobs:
           path: signed
       - env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ inputs.tag }}
-        run: gh release upload "$TAG" signed/* --repo "$GITHUB_REPOSITORY" --clobber
+          FILE: ${{ inputs.file }}
+        run: |
+          set -euo pipefail
+          # Never replace a working APK: a failed upload would then leave the release without one.
+          state="$(gh release view "$TAG" --json assets --jq '
+            [.assets[] | select(.name == env.FILE)][0]
+            | if . == null then "missing"
+              elif .state == "uploaded" and .size > 0 then "ready"
+              else "incomplete" end')"
+          case "$state" in
+            ready)
+              echo "::notice title=APK kept::${TAG} already has ${FILE}. Skipping the upload."
+              exit 0
+              ;;
+            incomplete)
+              echo "${FILE} on ${TAG} is an unfinished upload. Replacing it."
+              gh release delete-asset "$TAG" "$FILE" --yes
+              ;;
+            missing) ;;
+            *)
+              echo "Unexpected state of ${FILE}: ${state}" >&2
+              exit 1
+              ;;
+          esac
+          gh release upload "$TAG" "signed/$FILE"
