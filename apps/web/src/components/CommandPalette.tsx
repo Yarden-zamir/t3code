@@ -681,7 +681,6 @@ function OpenCommandPaletteDialog(props: {
     const draftId = addProjectDraftId;
     const request = Symbol();
     latestProjectOpen.set(draftId, request);
-    announceMoveToProject(draftId, browseEnvironmentId);
     let draftProjectChanged = false;
     const assignment =
       draftId === null ? null : useComposerDraftStore.getState().getDraftSession(draftId);
@@ -2237,13 +2236,8 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
-  const rootGroups = buildRootGroups(
-    {
-      actionItems: forkHideChatOnlyItems(actionItems, activeThread),
-      recentThreadItems,
-    },
-    messages,
-  );
+  const shownItems = forkHideChatOnlyItems(actionItems, activeThread);
+  const rootGroups = buildRootGroups({ actionItems: shownItems, recentThreadItems }, messages);
   const sourceSelectionViewValue =
     addProjectEnvironmentId === null ? null : `sources:${addProjectEnvironmentId}`;
   const activeGroups =
@@ -2532,6 +2526,7 @@ function OpenCommandPaletteDialog(props: {
       );
       return;
     }
+    announceMoveToProject(addProjectDraftId, input.environmentId);
     using projectOpen = captureProjectOpen();
     onProjectOpen(projectOpen.claim);
     const projectId = newProjectId();
@@ -2675,6 +2670,7 @@ function OpenCommandPaletteDialog(props: {
       return;
     }
     const closeProjectView = captureProjectViewClose();
+    announceMoveToProject(addProjectDraftId, newProjectFlow.environmentId);
     using projectOpen = captureProjectOpen();
     newProjectSubmittingRef.current = true;
     setIsCreatingNewProject(true);
@@ -2885,6 +2881,7 @@ function OpenCommandPaletteDialog(props: {
 
     const paletteAtStart = useCommandPaletteStore.getState();
     const flowGeneration = cloneLookupGeneration.current;
+    announceMoveToProject(addProjectDraftId, addProjectCloneFlow.environmentId);
     using projectOpen = captureProjectOpen();
     setIsRemoteProjectCloning(true);
     const startResult = await startProjectClone({

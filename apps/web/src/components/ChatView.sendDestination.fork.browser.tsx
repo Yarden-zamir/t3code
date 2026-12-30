@@ -9,6 +9,7 @@ import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import { pastedSecretReference } from "@t3tools/client-runtime/secret-request";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   ORCHESTRATION_V2_WS_METHODS,
@@ -26,6 +27,8 @@ import { draftFanoutSelectionsAtom } from "./chat/chatViewSend";
 import { createNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { __setClientSettingsForTests, getClientSettings } from "~/hooks/useSettings";
 import { openAddProjectToMachine } from "./AddProjectToMachineDialog";
+import { openCommandPalette } from "~/commandPaletteBus";
+import { watchDeparture } from "~/lib/forkSendDestination";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import {
   answerRpc,
@@ -35,7 +38,7 @@ import {
 } from "../../test/fakeEnvironment";
 import { readEnvironment } from "~/state/environments";
 import { openApp } from "../../test/openApp";
-import { act } from "../../test/render";
+import { act, stubGlobal } from "../../test/render";
 import {
   addPreparingComposerImages,
   removePreparingComposerImages,
@@ -127,9 +130,8 @@ const finishImage = (draftId: DraftId) =>
   act(() => removePreparingComposerImages(draftId, new Set(["shot"])));
 
 /** Pairs a second machine that has the same projects. */
-async function pairMachine(id: string) {
+async function pairMachine(id: string, connectionId = `bearer:${id}`) {
   const environmentId = EnvironmentId.make(id);
-  const connectionId = `bearer:${id}`;
   await runAtomCommand(
     appAtomRegistry,
     environmentCatalog.register,
@@ -849,5 +851,119 @@ it("adding a project to a machine ends the held message of a draft that moves al
       expect(appAtomRegistry.get(selectionsOn(other.environmentId))).toEqual(selections);
     }
     await expect.element(folder).not.toBeInTheDocument();
+  }
+});
+
+it("a picked worktree survives a checkout dialog that is only looked at, and ends with a submitted one", async () => {
+  await using _start = await startTest();
+  const projectId = ProjectId.make("project-slow-pick");
+  using _environment = installFakeEnvironment([], {
+    extraProjects: [{ id: projectId, title: "slow-pick" }],
+  });
+  using _files = answerRpc(WS_METHODS.projectsReadFile, () => Effect.succeed(noFile));
+  let confirm: () => void = () => {};
+  const ref = { current: false, isDefault: false };
+  using _refs = answerRpc(WS_METHODS.vcsListRefs, (input: { readonly limit?: number }) => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    if (input.limit === 1) confirm = resolve;
+    else resolve();
+    return Effect.promise(() => promise).pipe(
+      Effect.as({
+        refs: [
+          { ...ref, name: "main", current: true, isDefault: true, worktreePath: null },
+          { ...ref, name: "feature", worktreePath: "/worktrees/feature" },
+        ],
+        isRepo: true,
+        hasPrimaryRemote: false,
+        nextCursor: null,
+        totalCount: 2,
+      }),
+    );
+  });
+  const pullRequest = {
+    number: 1,
+    title: "pr-1",
+    url: "https://github.com/owner/repo/pull/1",
+    baseBranch: "main",
+    headBranch: "pr-1",
+    state: "open",
+  };
+  using _resolve = answerRpc(WS_METHODS.gitResolvePullRequest, () =>
+    Effect.succeed({ pullRequest }),
+  );
+  using _status = answerRpc(WS_METHODS.vcsRefreshStatus, () => Effect.die("No status here"));
+  using _branch = answerRpc(WS_METHODS.vcsRefreshBranch, () => Effect.die("No branch here"));
+  const prepared = vi.fn();
+  using _checkout = answerRpc(WS_METHODS.gitPreparePullRequestThread, () => {
+    prepared();
+    return Effect.die("No checkout here");
+  });
+  await using app = await openApp("/");
+  const newThread = createNewThreadHandler(app.router);
+  const dialog = page.getByRole("dialog", { name: /^Checkout pull request/ });
+  const branches = page.getByRole("combobox", { name: /^Branch: / }).first();
+  for (const submits of [true, false]) {
+    const { draftId } = (await act(() => newThread({ environmentId: ENVIRONMENT_ID, projectId })))!;
+    await userEvent.click(branches);
+    await userEvent.click(page.getByRole("option", { name: /^feature/ }));
+    await userEvent.click(branches);
+    await userEvent.fill(page.getByPlaceholder("Search refs..."), pullRequest.url);
+    await userEvent.click(page.getByRole("option", { name: /^Checkout pull request/ }));
+    if (submits) {
+      await dialog.getByRole("button", { name: "Worktree" }).click();
+      await vi.waitFor(() => expect(prepared).toHaveBeenCalled());
+    }
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    await act(async () => confirm());
+    if (submits) expect(draftOf(draftId).worktreePath).toBeNull();
+    else await vi.waitFor(() => expect(draftOf(draftId).worktreePath).toBe("/worktrees/feature"));
+  }
+});
+
+it("a folder picked in Ubuntu counts for Ubuntu, and not for the Windows that shows it", async () => {
+  await using _start = await startTest();
+  const projectId = ProjectId.make("project-from-windows");
+  using _environment = installFakeEnvironment([], {
+    extraProjects: [{ id: projectId, title: "from-windows" }],
+  });
+  using _files = answerRpc(WS_METHODS.projectsReadFile, () => Effect.succeed(noFile));
+  using _refs = answerRefs();
+  const added: string[] = [];
+  using _add = answerRpc(WS_METHODS.projectsMutate, (_input: never, environmentId) => {
+    added.push(environmentId);
+    return Effect.die("No project here");
+  });
+  await using app = await openApp("/");
+  await using ubuntu = await pairMachine("environment-ubuntu", "local:wsl:Ubuntu");
+  // A saved key keeps its draft on its machine, so only a project there takes the draft along.
+  const key = pastedSecretReference("TOKEN", `/home/me/secrets/files/${"a".repeat(32)}`);
+  for (const [environmentId, moves] of [
+    [ENVIRONMENT_ID, false],
+    [ubuntu.environmentId, true],
+  ] as const) {
+    const { draftId } = (await act(() =>
+      createNewThreadHandler(app.router)(
+        { environmentId, projectId },
+        { environmentSelection: "manual" },
+      ),
+    ))!;
+    await act(() => useComposerDraftStore.getState().setPrompt(draftId, `use ${key}`));
+    const left = vi.fn();
+    const stopWatching = watchDeparture(draftId, left);
+    await act(() => openCommandPalette({ open: "add-project", draftId }));
+    await userEvent.click(page.getByRole("option", { name: /This device/ }));
+    // Only for the picker: the app would expect the whole bridge.
+    using _bridge = stubGlobal("desktopBridge", {
+      getWslState: async () => null,
+      getLocalEnvironmentBootstraps: () => [],
+      pickFolder: async () => "\\\\wsl.localhost\\Ubuntu\\home\\me\\app",
+    });
+    await userEvent.fill(page.getByRole("dialog").getByRole("combobox"), "/workspace/");
+    await userEvent.click(page.getByRole("button", { name: /^Open in/ }));
+    await vi.waitFor(() => expect(added.splice(0)).toEqual([ubuntu.environmentId]));
+    expect(left).toHaveBeenCalledTimes(moves ? 1 : 0);
+    stopWatching();
+    await userEvent.keyboard("{Escape}");
   }
 });
