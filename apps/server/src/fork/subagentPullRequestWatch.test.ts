@@ -5,7 +5,14 @@ import type {
 } from "@t3tools/contracts/threadPullRequest";
 import { describe, expect, it } from "@effect/vitest";
 
-import { endWatchOf, familyWatcherOf, ownsWatchOf } from "./subagentPullRequestWatch.ts";
+import * as Effect from "effect/Effect";
+
+import {
+  endWatchOf,
+  familyWatcherOf,
+  ownsWatchOf,
+  parentEndsOf,
+} from "./subagentPullRequestWatch.ts";
 
 const thread = (id: string, relationshipToParent: "subagent" | "fork" | null) => ({
   id: ThreadId.make(id),
@@ -22,6 +29,12 @@ describe("a merge by the lead", () => {
   it("ends the watch of its subagent without a wake, and of no other child", () => {
     expect(endWatchOf(thread("child", "subagent"), ends)).toEqual([merged]);
     expect(endWatchOf(thread("fork", "fork"), ends)).toEqual([]);
+    // The parent can mean another pull request when it names none.
+    const unnamed = new Map([
+      [ThreadId.make("lead"), new Map([["merge", { ...merged, named: "any" as const }]])],
+    ]);
+    expect(endWatchOf(thread("child", "subagent"), unnamed)).toEqual([]);
+    expect(endWatchOf(thread("lead", null), unnamed)).toHaveLength(1);
     expect(endWatchOf(thread("lead", null), ends)).toEqual([merged]);
     const watchers = [thread("lead", null), thread("child", "subagent"), thread("fork", "fork")];
     expect(watchers.filter(ownsWatchOf(ThreadId.make("lead"))).map(({ id }) => id)).toEqual([
@@ -30,6 +43,17 @@ describe("a merge by the lead", () => {
     ]);
   });
 });
+
+it.effect("a wait counts the merge of the parent, and its own commands once", () =>
+  Effect.gen(function* () {
+    const read = (child: ReturnType<typeof thread>, byThread: Map<ThreadId, typeof lead>) =>
+      parentEndsOf(byThread)({ getThread: () => Effect.succeed(child as never) }, child.id);
+    const lead = new Map([["merge", merged]]);
+    const child = thread("child", "subagent");
+    expect(yield* read(child, new Map([[ThreadId.make("lead"), lead]]))).toEqual([merged]);
+    expect(yield* read(child, new Map([[child.id, lead]]))).toEqual([]);
+  }),
+);
 
 describe("familyWatcherOf", () => {
   const child = (id: string, parentThreadId: string) => ({

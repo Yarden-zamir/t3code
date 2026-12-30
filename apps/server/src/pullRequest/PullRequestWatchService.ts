@@ -15,10 +15,7 @@ import * as Schema from "effect/Schema";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
-import {
-  PullRequestWatchedBySubagentError,
-  familyWatcherOf,
-} from "../fork/subagentPullRequestWatch.ts";
+import { PullRequestWatchRefusedError, familyWatcherOf } from "../fork/subagentPullRequestWatch.ts";
 import * as PullRequestService from "./PullRequestService.ts";
 import {
   namesPullRequest,
@@ -85,7 +82,7 @@ export class PullRequestWatchService extends Context.Service<
       },
       | PullRequestWatchFailedError
       | PullRequestWatchFromSubagentError
-      | PullRequestWatchedBySubagentError
+      | PullRequestWatchRefusedError
       | PullRequestWatchThreadNotFoundError
       | PullRequestTargetError
       | PullRequestBranchHasNoneError
@@ -176,11 +173,14 @@ const make = Effect.gen(function* () {
         (link) => link.source !== "stack-dismissed" && threadPullRequestKeysEqual(link, key),
       );
     if (watching) {
+      if (thread.delegatedFrom != null)
+        return yield* new PullRequestWatchRefusedError({ watcherId: null });
       const candidates = yield* projections
         .getThreadsWithPullRequests(undefined, { watchCandidatesOnly: true })
         .pipe(Effect.mapError((cause) => new PullRequestWatchFailedError({ cause })));
       const watcher = familyWatcherOf(thread, target, before, candidates);
-      if (watcher?.isSubagentOfCaller) return yield* new PullRequestWatchedBySubagentError(watcher);
+      if (watcher?.isSubagentOfCaller)
+        return yield* new PullRequestWatchRefusedError({ watcherId: watcher.threadId });
       if (watcher) return yield* new PullRequestWatchFromSubagentError();
     }
     const wasWatching = before?.watch !== undefined;

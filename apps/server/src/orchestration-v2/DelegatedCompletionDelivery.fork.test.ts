@@ -412,12 +412,12 @@ const delegatedChildWithResult = (name: string) =>
   });
 
 /** The child watches its own PR, and T3 wakes it on a failed check or a comment. */
-const watchedPullRequestWake = (childThreadId: ThreadId, outcome: "failed" | "updated") =>
+const watchedPullRequestWake = (childThreadId: ThreadId, outcome: "failed" | "updated", nth = 1) =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
     yield* orchestrator.dispatch({
       type: "thread.pull-request.watch",
-      commandId: CommandId.make(`watch:${childThreadId}`),
+      commandId: CommandId.make(`watch:${childThreadId}:${nth}`),
       threadId: childThreadId,
       host: "github.com",
       repository: "acme/app",
@@ -431,11 +431,11 @@ const watchedPullRequestWake = (childThreadId: ThreadId, outcome: "failed" | "up
     if (watch === undefined) return MessageId.make("no-watch");
     // The way of the watch itself, not a message of a test.
     const messageId = MessageId.make(
-      `${pullRequestWakeMessagePrefix({ host: "github.com", repository: "acme/app", number: 7 })}1`,
+      `${pullRequestWakeMessagePrefix({ host: "github.com", repository: "acme/app", number: 7 })}${nth}`,
     );
     yield* orchestrator.dispatch({
       type: "thread.pull-request-watch.sync",
-      commandId: CommandId.make(`watch-sync:${childThreadId}`),
+      commandId: CommandId.make(`watch-sync:${childThreadId}:${nth}`),
       threadId: childThreadId,
       host: "github.com",
       repository: "acme/app",
@@ -627,5 +627,49 @@ it.effect("a delegated child's own wake does not report to a parent that cancell
     const child = yield* orchestrator.getThreadProjection(childThreadId);
     assert.isUndefined(child.runs.find((run) => run.userMessageId === wake)?.delegatedTaskId);
     assert.lengthOf((yield* orchestrator.getThreadProjection(parentThreadId)).subagents, 1);
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("each wake of a watched pull request has its own result, also when they overlap", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const { parentThreadId, childThreadId } = yield* delegatedChildWithResult("overlap");
+    const first = yield* watchedPullRequestWake(childThreadId, "failed");
+    const second = yield* watchedPullRequestWake(childThreadId, "updated", 2);
+    const { runs } = yield* orchestrator.getThreadProjection(childThreadId);
+    const taskIds = [first, second].map(
+      (id) => runs.find((run) => run.userMessageId === id)?.delegatedTaskId,
+    );
+    assert.isDefined(taskIds[0]);
+    assert.isDefined(taskIds[1]);
+    assert.notEqual(taskIds[0], taskIds[1]);
+    assert.lengthOf((yield* orchestrator.getThreadProjection(parentThreadId)).subagents, 3);
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("a lead and its subagent that ask at the same time get one watch", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const { parentThreadId, childThreadId } = yield* delegatedChildWithResult("one watcher");
+    const watch = (threadId: ThreadId, watching = true) =>
+      orchestrator
+        .dispatch({
+          type: "thread.pull-request.watch",
+          commandId: CommandId.make(`one-watch:${watching}:${threadId}`),
+          threadId,
+          host: "github.com",
+          repository: "acme/app",
+          number: 7,
+          watching,
+          link: { url: "https://github.com/acme/app/pull/7", source: "agent" },
+        })
+        .pipe(Effect.exit);
+    yield* Effect.all([watch(parentThreadId), watch(childThreadId)], { concurrency: "unbounded" });
+    const watchers = yield* Effect.filter([parentThreadId, childThreadId], (threadId) =>
+      orchestrator
+        .getThreadRecords(threadId, [])
+        .pipe(Effect.map(({ thread }) => thread.pullRequests?.[0]?.watch !== undefined)),
+    );
+    assert.lengthOf(watchers, 1);
   }).pipe(Effect.provide(layerTest)),
 );

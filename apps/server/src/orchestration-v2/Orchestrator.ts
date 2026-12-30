@@ -333,7 +333,7 @@ import {
 } from "./forkDelegatedWork.ts";
 import { ISSUE_WATCH_MESSAGE_PREFIX, issueWatchPaused } from "./issueWatch.ts";
 import * as InstanceRollover from "../fork/InstanceRollover.ts";
-import { isPullRequestWake, syncsPullRequestWake } from "../fork/subagentPullRequestWatch.ts";
+import * as PrWatch from "../fork/subagentPullRequestWatch.ts";
 import * as WakeHeldErrors from "../fork/wakeHeldErrors.ts";
 
 const isMessageQuestionAnswer = Schema.is(
@@ -1205,7 +1205,7 @@ function mayStartSubagentFollowup(
     return false;
   if (isCompactionCommandMessage({ role: "user", ...command })) return false;
   // Fork: a nested task that ended or asked, or a pull request, wakes this child for a follow-up.
-  if (command.delegatedCompletion !== undefined || isPullRequestWake(command)) return true;
+  if (command.delegatedCompletion !== undefined || PrWatch.isPullRequestWake(command)) return true;
   if (command.notification !== undefined)
     return (
       command.notification.source.kind !== "monitor" || command.notification.outcome !== "updated"
@@ -6129,6 +6129,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: `Thread ${command.threadId} is settled or archived and cannot watch pull requests.`,
       });
     }
+    yield* PrWatch.refuseSecond(projectionStore, command, thread).pipe(mapDispatchError(command));
     // Agent watches use the latest executed run to catch calls racing Stop; users can still watch.
     if (
       command.type === "thread.pull-request.watch" &&
@@ -13125,7 +13126,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ];
       if (forkParentCancelledChild(newestTasks, child.id)) return;
     }
-    const openFollowup = openFollowups.find((task) => task.id === latestFollowupId);
+    // Fork: each wake of a pull request has a result of its own, also while an earlier one works.
+    const openFollowup = openFollowups.find(
+      (task) => task.id === latestFollowupId && !PrWatch.isPullRequestWake(command),
+    );
     if (openFollowup !== undefined) {
       yield* emit(
         events,
@@ -21770,7 +21774,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           : dispatch,
       );
     // Answering a message-mode question can also start a follow-up.
-    return yield* command.type === "runtime-request.respond" || syncsPullRequestWake(command)
+    return yield* command.type === "runtime-request.respond" || PrWatch.needsParentLock(command)
       ? withSubagentParentLock(command.threadId, dispatch)
       : dispatch;
   });

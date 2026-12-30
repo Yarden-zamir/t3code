@@ -2,7 +2,7 @@ import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAda
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
-import type * as KitshnConnection from "./KitshnConnection.ts";
+import * as KitshnConnection from "./KitshnConnection.ts";
 
 /**
  * Fork: every start, resume and compaction reads whether a kitshn daemon is registered now. A path
@@ -26,3 +26,5 @@ export const withKitshnFlag = (
     ...(runtime.compactThread && { compactThread: flagged(runtime.compactThread) }),
   });
 };
+
+export const kitshnConnectionOption = Effect.serviceOption(KitshnConnection.KitshnConnection);

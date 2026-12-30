@@ -83,8 +83,7 @@ import {
 import { readLoginShellVariables } from "../os-jank.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { beforeIdleServerScan } from "../fork/idleServerScan.ts";
-import * as KitshnConnection from "../fork/kitshn/KitshnConnection.ts";
-import { withKitshnFlag } from "../fork/kitshn/kitshnTurnFlag.ts";
+import { kitshnConnectionOption, withKitshnFlag } from "../fork/kitshn/kitshnTurnFlag.ts";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import * as AgentPullRequestEnds from "./AgentPullRequestEnds.ts";
@@ -577,7 +576,7 @@ export const layerWithOptions = (
       const agentPullRequestEnds = yield* AgentPullRequestEnds.AgentPullRequestEnds;
       /** Unreadable settings must preserve explicit browser-access opt-outs. */
       const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
-      const kitshnConnection = yield* Effect.serviceOption(KitshnConnection.KitshnConnection);
+      const kitshnConnection = yield* kitshnConnectionOption;
       const projectService = yield* Effect.serviceOption(ProjectService.ProjectService);
       const spawner = yield* Effect.serviceOption(ChildProcessSpawner.ChildProcessSpawner);
       const withEnvironmentReferences = Effect.fn(
@@ -1042,6 +1041,7 @@ export const layerWithOptions = (
                 // Before the watches: a command gone from here has already ended its watch.
                 const agentEnds = [
                   ...(agentPullRequestEnds.byThread.get(threadId)?.values() ?? []),
+                  ...(yield* agentPullRequestEnds.ofParent(projectionStore, threadId)),
                 ];
                 const { thread, waiting } = yield* readDelegatedTaskWait(threadId);
                 if (waiting) return true;
