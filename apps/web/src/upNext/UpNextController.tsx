@@ -4,7 +4,6 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import {
   buildUpNext,
   isOpenThreadKnown,
-  outlastsVisits,
   upNextEvent,
   type UpNextThread,
   upNextThreadKey,
@@ -220,9 +219,10 @@ function ActiveUpNextController() {
       .map(upNextThreadKey),
   );
   // Opening a finished thread can end its wait. A question and an unsent message stay.
-  const outlasts = ignoresRead && openThread !== undefined && outlastsVisits(openThread);
   const openStays =
-    event?.waitsFor != null || outlasts || (openKey !== null && drafts.has(openKey))
+    event?.waitsFor != null ||
+    (ignoresRead && openThread !== undefined) ||
+    (openKey !== null && drafts.has(openKey))
       ? openKey
       : null;
   const snapshot = {

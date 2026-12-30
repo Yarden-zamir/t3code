@@ -89,7 +89,11 @@ interface QueueProps {
 /** Whether the queue is the list of the sidebar, also while it still loads. */
 export const useQueueShown = () => useClientSettings((settings) => settings.upNextEnabled);
 
-type FoldId = "pinned" | "quiet" | "working" | "waiting" | "snoozed" | "settled";
+type FoldId = "quiet" | "working" | "waiting" | "snoozed" | "settled";
+
+/** A pinned thread shows it at a glance. The line is on the row itself, so it moves with a drag. */
+const PINNED_ROW =
+  "[&>li]:relative [&>li]:before:pointer-events-none [&>li]:before:absolute [&>li]:before:inset-y-2 [&>li]:before:start-0 [&>li]:before:z-10 [&>li]:before:w-0.75 [&>li]:before:rounded-full [&>li]:before:bg-primary [&_.lucide-pin]:fill-current [&_.lucide-pin]:text-primary";
 
 interface PageFold {
   readonly id: FoldId;
@@ -104,14 +108,12 @@ interface PageFold {
   readonly rows: ReadonlyArray<SidebarThreadSummary>;
 }
 
-const OPEN_FOLDS: ReadonlySet<FoldId> = new Set(["pinned", "quiet"]);
 const useFold = (id: FoldId) =>
-  useLocalStorage(`t3code:sidebar:${id}-expanded`, OPEN_FOLDS.has(id), Schema.Boolean);
+  useLocalStorage(`t3code:sidebar:${id}-expanded`, id === "quiet", Schema.Boolean);
 
-/** The shelves of the sidebar, open or closed as they are there. "Pinned" and "quiet" are only in the queue. */
+/** The shelves of the sidebar, open or closed as they are there. "Quiet" is only in the queue. */
 function useFolds() {
   return {
-    pinned: useFold("pinned"),
     quiet: useFold("quiet"),
     working: useFold("working"),
     waiting: useFold("waiting"),
@@ -166,7 +168,6 @@ function pageThreads(input: {
   return {
     queue,
     folds: [
-      fold("pinned", "active", groups.pinned),
       fold("quiet", "active", groups.quiet),
       fold("working", "working", groups.working),
       fold("waiting", "waiting", groups.waiting),
@@ -208,7 +209,6 @@ export function useQueueThreads(
 
 /** What the menu of a group offers for all of its threads. */
 const FOLD_ACTIONS: Record<FoldId, ReadonlyArray<BulkThreadAction>> = {
-  pinned: ["unread", "snooze", "settle", "archive"],
   quiet: ["unread", "snooze", "settle", "archive"],
   working: ["snooze"],
   waiting: ["snooze"],
@@ -363,6 +363,11 @@ function Page(
   const nextTab = next === null ? undefined : snapshot.tabNames.get(next.tabId);
   const isNextElsewhere = next !== null && !here.has(next.key);
 
+  // A card layout can leave the pin out, so a screen reader takes it from here.
+  const pinnedRole = (thread: SidebarThreadSummary) =>
+    thread.pinnedAt == null
+      ? { role: "presentation" }
+      : { role: "group", "aria-label": gt`Pinned` };
   const card = (thread: SidebarThreadSummary) => {
     const key = upNextThreadKey(thread);
     const isNext = key === nextKey;
@@ -371,12 +376,14 @@ function Page(
     return (
       <div
         key={key}
-        role="presentation"
+        {...pinnedRole(thread)}
         data-queue-item={key}
         data-queue-next={isNext ? "" : undefined}
         data-queue-done={isDone ? "" : undefined}
+        data-queue-pinned={thread.pinnedAt == null ? undefined : ""}
         className={cn(
           "relative rounded-lg transition-opacity",
+          thread.pinnedAt != null && PINNED_ROW,
           isDone && "opacity-45",
           isNext &&
             "bg-foreground/4 outline-1 -outline-offset-1 outline-foreground/30 outline-dashed",
@@ -389,7 +396,6 @@ function Page(
   };
   const ignoresRead = use(IgnoresRead);
   const labels: Record<FoldId, string> = {
-    pinned: gt({ context: "sidebar section" })`Pinned`,
     quiet: ignoresRead ? gt`Not in the list` : gt`Nothing new`,
     working: gt({ context: "sidebar section" })`Working`,
     waiting: gt({ context: "sidebar section" })`Waiting`,
@@ -461,8 +467,10 @@ function Page(
                   {rows.map((thread) => (
                     <div
                       key={upNextThreadKey(thread)}
-                      role="presentation"
+                      {...pinnedRole(thread)}
                       data-queue-item={upNextThreadKey(thread)}
+                      data-queue-pinned={thread.pinnedAt == null ? undefined : ""}
+                      className={cn(thread.pinnedAt != null && PINNED_ROW)}
                     >
                       {/* The arrow keys go from the heading to its rows and back. */}
                       {cloneElement(renderRow(thread, section), {

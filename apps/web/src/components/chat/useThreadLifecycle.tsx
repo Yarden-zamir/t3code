@@ -769,7 +769,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       const thread = readThreadShell(activeThreadRef);
       if (
         !thread ||
-        !hasReadState(thread) ||
+        !hasReadState() ||
         (thread.lastVisitedAt !== undefined &&
           !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) ||
         !canMarkLatestRunUnread(thread.latestRun) ||

@@ -68,13 +68,6 @@ const TURN_ROW: UpNextRow = { id: "turn", name: msg("Your turn"), on: true, rule
 /** The visit of a thread that nobody opened yet. */
 export const NEVER_VISITED = "1970-01-01T00:00:00.000Z";
 
-/**
- * Whether a look at the thread changes nothing, because only a decision ends the turn of the user.
- * A pinned thread is never settled, so a look still ends its news.
- */
-export const outlastsVisits = (thread: { readonly pinnedAt?: string | null | undefined }) =>
-  thread.pinnedAt == null;
-
 /** After the rows of the rules: a message that the user began waits for them to send or discard it. */
 const DRAFT_ROW: UpNextRow = { id: "draft", name: msg("Unsent draft"), on: true, rules: [] };
 
@@ -172,7 +165,7 @@ export interface UpNextInput<T extends UpNextThread = UpNextThread> {
   readonly drafts: ReadonlySet<string>;
   /** Explicit picks in this window, the newest first. They survive the row filters until opened. */
   readonly queued?: ReadonlySet<string>;
-  /** Reading a thread does not end its wait. See `outlastsVisits`. */
+  /** Reading a thread does not end its wait: only a decision ends the turn of the user. */
   readonly ignoresRead: boolean;
   /** Pinned threads come before all others of their tab. */
   readonly pinnedFirst: boolean;
@@ -209,8 +202,7 @@ export function buildUpNext<T extends UpNextThread>(
     if (thread.settledOverride === "settled") continue;
     if (forkEffectiveSnoozed(thread, { now: context.now })) continue;
     const tabId = input.tabIdOf(thread);
-    const isTurn = input.ignoresRead && outlastsVisits(thread);
-    const ruled = isTurn ? { ...thread, lastVisitedAt: NEVER_VISITED } : thread;
+    const ruled = input.ignoresRead ? { ...thread, lastVisitedAt: NEVER_VISITED } : thread;
     const matches = (rules: ReadonlyArray<ThreadRule>) =>
       rules.every((rule) => threadRuleMatches(rule, ruled, context, tabId));
     const event = upNextEvent(thread, input.helpers.get(key) ?? [], context.now);
@@ -224,11 +216,11 @@ export function buildUpNext<T extends UpNextThread>(
     // Without "read" the first row that matches decides, so one that is off keeps its threads out.
     const matched = isOut
       ? -1
-      : rows.findIndex(({ row, rules }) => (row.on || isTurn) && matches(rules));
+      : rows.findIndex(({ row, rules }) => (row.on || input.ignoresRead) && matches(rules));
     const isOff = matched !== -1 && !rows[matched]!.row.on;
     const ruledBy = isOff ? -1 : matched;
     const queued = input.queued?.has(key) === true;
-    const isYours = isTurn && !isOut && !isOff;
+    const isYours = input.ignoresRead && !isOut && !isOff;
     if (ruledBy === -1 && !input.drafts.has(key) && !queued && !isYours) continue;
     const index = ruledBy === -1 ? rows.length : ruledBy;
     const inOpenTab = input.inOpenTab(thread);
@@ -370,11 +362,8 @@ export function groupOutsideUpNext<T extends EnvironmentThreadShell>(
     ...group.filter((thread) => thread.pinnedAt != null),
     ...group.filter((thread) => thread.pinnedAt == null),
   ];
-  // A pinned member takes its whole thread group to the pinned ones, but no group shows here.
-  const idle = [...parts.pinnedThreads, ...parts.activeThreads];
   return {
-    pinned: idle.filter((thread) => thread.pinnedAt != null),
-    quiet: idle.filter((thread) => thread.pinnedAt == null),
+    quiet: pinnedFirst([...parts.pinnedThreads, ...parts.activeThreads]),
     working: pinnedFirst(parts.workingThreads),
     waiting: pinnedFirst(parts.waitingThreads),
     snoozed: parts.snoozedThreads,
