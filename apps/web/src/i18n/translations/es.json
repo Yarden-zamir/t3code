@@ -13232,6 +13232,7 @@
   "1f90c1f2a2c1f766": "Al día",
   "8d2cb3d4ce5db6a9": ["Vuelve a pulsar ", ["key"], " para cambiar a ", ["tab"]],
   "05045f61259260a7": ["Esta pestaña está lista. ", ["key"], " otra vez para ", ["tab"]],
+  "c5c7767bb513bc79": "Primero los hilos fijados",
   "83f305be207635d5": ["Este es el último hilo. ", ["key"], " otra vez para un hilo nuevo"],
   "ff3876dd2df1e13d": ["Al día. ", ["key"], " otra vez para un hilo nuevo"],
   "a684cdcebe8ece3c": [["askCount"], " necesitan respuesta"],

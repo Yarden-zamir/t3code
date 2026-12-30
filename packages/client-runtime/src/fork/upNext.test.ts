@@ -76,7 +76,7 @@ const list = (threads: UpNextThread[], more: Partial<UpNextInput> = {}) =>
     helpers: new Map(),
     drafts: new Set(),
     ignoresRead: false,
-    rules: { rows: null, leaveOut: [] },
+    rules: { rows: null, leaveOut: [], pinnedFirst: true },
     context: buildThreadRuleContext([], NOW),
     tabs: "first",
     inOpenTab: () => true,
@@ -220,7 +220,9 @@ describe("buildUpNext", () => {
     const drafts = new Set([key("draft"), key("a")]);
     expect(ids(list(threads, { drafts }))).toEqual(["a", "draft"]);
     const leaveOut = [{ field: "title", operator: "is", values: ["draft"] }];
-    expect(ids(list(threads, { drafts, rules: { rows: null, leaveOut } }))).toEqual(["a", "draft"]);
+    expect(
+      ids(list(threads, { drafts, rules: { rows: null, leaveOut, pinnedFirst: true } })),
+    ).toEqual(["a", "draft"]);
     const settled = seen(done("draft", 90, { settledOverride: "settled" }));
     expect(ids(list([settled], { drafts }))).toEqual([]);
   });
@@ -236,8 +238,8 @@ describe("buildUpNext", () => {
       done("news", 30, { pinnedAt: at(900) }),
       seen(done("settled", 20, { settledOverride: "settled" })),
     ];
-    expect(ids(list(threads))).toEqual(["ask", "news"]);
-    expect(ids(list(threads, { ignoresRead: true }))).toEqual(["ask", "read", "news", "stopped"]);
+    expect(ids(list(threads))).toEqual(["news", "ask"]);
+    expect(ids(list(threads, { ignoresRead: true }))).toEqual(["news", "ask", "read", "stopped"]);
   });
 
   it("keeps out what a rule or a row that is off leaves out, also when reading does not count", () => {
@@ -247,9 +249,16 @@ describe("buildUpNext", () => {
       { id: "off", name: "off", on: false, rules: title("a") },
       { id: "on", name: "on", on: true, rules: title("nothing") },
     ];
-    expect(ids(list(threads, { ignoresRead: true, rules: { rows, leaveOut: [] } }))).toEqual(["b"]);
     expect(
-      ids(list(threads, { ignoresRead: true, rules: { rows: null, leaveOut: title("b") } })),
+      ids(list(threads, { ignoresRead: true, rules: { rows, leaveOut: [], pinnedFirst: true } })),
+    ).toEqual(["b"]);
+    expect(
+      ids(
+        list(threads, {
+          ignoresRead: true,
+          rules: { rows: null, leaveOut: title("b"), pinnedFirst: true },
+        }),
+      ),
     ).toEqual(["a"]);
   });
 
@@ -265,7 +274,7 @@ describe("buildUpNext", () => {
     expect(ids(list(threads, { ignoresRead: true }))).toEqual(["asks"]);
     // The row for woken threads is off, and the one for finished threads does not take them over.
     const rows = DEFAULT_UP_NEXT_ROWS.map((row) => ({ ...row, on: row.id !== "woke" }));
-    const rules = { rows, leaveOut: [] };
+    const rules = { rows, leaveOut: [], pinnedFirst: true };
     const awake = [seen(done("a", 50, woke)), done("b", 40)];
     expect(ids(list(awake, { ignoresRead: true, rules }))).toEqual(["b"]);
   });
@@ -273,7 +282,7 @@ describe("buildUpNext", () => {
   it("leaves threads out, and matches nothing with a rule it does not know", () => {
     const thread = done("a", 50);
     const title = { field: "title", operator: "is", values: ["a"] };
-    const leaveOut: UpNextRules = { rows: null, leaveOut: [title] };
+    const leaveOut: UpNextRules = { rows: null, leaveOut: [title], pinnedFirst: true };
     expect(ids(list([thread], { rules: leaveOut }))).toEqual([]);
     const future = {
       id: "f",
@@ -281,7 +290,27 @@ describe("buildUpNext", () => {
       on: true,
       rules: [title, { field: "mood", operator: "is", values: ["x"] }],
     };
-    expect(ids(list([thread], { rules: { rows: [future], leaveOut: [] } }))).toEqual([]);
+    expect(
+      ids(list([thread], { rules: { rows: [future], leaveOut: [], pinnedFirst: true } })),
+    ).toEqual([]);
+  });
+
+  it("puts pinned threads before all others of their tab, unless that is off", () => {
+    const pinnedAt = at(900);
+    const threads = [
+      approval("ask", 5),
+      done("long", 90),
+      done("pinned", 2, { pinnedAt }),
+      done("pinned-longer", 3, { pinnedAt }),
+      done("pinned-far", 50, { pinnedAt }),
+      seen(done("pinned-quiet", 4, { pinnedAt })),
+    ];
+    const inOpenTab = (thread: UpNextThread) => thread.id !== "pinned-far";
+    const order = ["pinned-longer", "pinned", "ask", "long", "pinned-far"];
+    expect(ids(list(threads, { inOpenTab }))).toEqual(order);
+    expect(ids(list(threads, { inOpenTab, tabs: "all" }))[0]).toBe("pinned-far");
+    const rules = { rows: null, leaveOut: [], pinnedFirst: false };
+    expect(ids(list(threads, { rules })).slice(0, 2)).toEqual(["ask", "long"]);
   });
 
   it("accepts a notification outside the rules once, without reviving parked threads", () => {
@@ -297,6 +326,7 @@ describe("buildUpNext", () => {
     const rules: UpNextRules = {
       rows: null,
       leaveOut: [{ field: "title", operator: "is", values: ["picked"] }],
+      pinnedFirst: true,
     };
     const queued = new Set(["picked", "asleep", "settled", "archived"].map(key));
     expect(ids(list(threads, { rules, queued }))).toEqual(["ask", "picked"]);
@@ -455,6 +485,17 @@ describe("followRound", () => {
       order: ["x", "y", "a", "b", "c"],
       cursor: "y",
     });
+  });
+
+  it("moves a thread when it is pinned or unpinned, but not the open one or by itself", () => {
+    const pin = (from: typeof start, waiting: string[], ...pinned: string[]) =>
+      followRound(from, { ...now(waiting, "b"), pinned: new Set(pinned) });
+    const pinned = pin(inB, ["c", "a", "b"], "c");
+    expect(pinned).toMatchObject({ order: ["c", "a", "b"], cursor: "b" });
+    const dragged = moveInRound(pinned, "c", "b");
+    expect(pin(dragged, ["c", "a", "b"], "c").order).toEqual(["a", "b", "c"]);
+    expect(pin(pinned, ["a", "c", "b"]).order).toEqual(["a", "c", "b"]);
+    expect(pin(inB, ["b", "a", "c"], "b").order).toEqual(["a", "b", "c"]);
   });
 
   it("drops what no longer waits once the user goes back up, also with a click", () => {

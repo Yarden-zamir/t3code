@@ -62,6 +62,8 @@ export interface UpNextSnapshot {
   /** Whether the open tab shows the thread. Always true without tabs, or with all as one list. */
   readonly isInOpenTab: (key: string) => boolean;
   readonly canQueue: (key: string) => boolean;
+  /** The waiting threads that their pin puts first. */
+  readonly pinned: ReadonlySet<string>;
   /** The rules as text: other rules make another order. */
   readonly rules: string;
   readonly tabNames: ReadonlyMap<string, string>;

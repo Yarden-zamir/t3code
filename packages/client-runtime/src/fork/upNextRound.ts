@@ -11,6 +11,8 @@ export interface UpNextRound {
   readonly cursor: string | null;
   /** The rules that made the order. Other rules make another one. */
   readonly rules: string;
+  /** The waiting threads that their pin put first. */
+  readonly pinned?: ReadonlySet<string>;
 }
 
 export const NEW_ROUND: UpNextRound = { order: [], cursor: null, rules: "" };
@@ -27,16 +29,23 @@ export function followRound(
     readonly rules: string;
     /** What the user put first, in that order. It always stands right below the cursor. */
     readonly picks?: ReadonlySet<string>;
+    /** A thread that joins or leaves these moves to its new place, except the open one. */
+    readonly pinned?: ReadonlySet<string>;
   },
 ): UpNextRound {
-  const { openKey, rules } = now;
+  const { openKey, rules, pinned = new Set<string>() } = now;
   const isWaiting = new Set(now.waiting);
   const picks = [...(now.picks ?? [])].filter((key) => isWaiting.has(key));
   const isPick = new Set(picks);
   const waiting = now.waiting.filter((key) => !isPick.has(key));
   const before = round.rules === rules ? round.order : [];
+  const isRepinned = (key: string) =>
+    key !== openKey &&
+    key !== round.cursor &&
+    isWaiting.has(key) &&
+    pinned.has(key) !== (round.pinned?.has(key) ?? false);
   const placed = before.filter(
-    (key) => !isPick.has(key) && (isWaiting.has(key) || now.isListed(key)),
+    (key) => !isPick.has(key) && !isRepinned(key) && (isWaiting.has(key) || now.isListed(key)),
   );
   let order = placed.length === 0 ? [...waiting] : placed;
   // A new thread goes below the one that the rules put before it.
@@ -47,7 +56,7 @@ export function followRound(
   });
   const withPicks = (cursor: string | null): UpNextRound => {
     const at = cursor === null ? 0 : order.indexOf(cursor) + 1;
-    return { order: [...order.slice(0, at), ...picks, ...order.slice(at)], cursor, rules };
+    return { order: [...order.slice(0, at), ...picks, ...order.slice(at)], cursor, rules, pinned };
   };
   if (openKey !== null && order.includes(openKey)) {
     // Going back up starts a new round, without the threads that no longer wait. A thread that

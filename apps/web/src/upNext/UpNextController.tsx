@@ -4,6 +4,7 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import {
   buildUpNext,
   isOpenThreadKnown,
+  isPinnedFirst,
   outlastsVisits,
   upNextEvent,
   type UpNextThread,
@@ -251,6 +252,9 @@ function ActiveUpNextController() {
         isOnline(thread)
       );
     },
+    pinned: new Set(
+      waiting.flatMap(({ key, thread }) => (isPinnedFirst(thread, rules) ? key : [])),
+    ),
     rules: JSON.stringify([rules, ignoresRead]),
     tabNames: tabs?.names ?? NO_NAMES,
     workingCount: listed.filter(

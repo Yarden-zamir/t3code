@@ -185,6 +185,12 @@ const usableRules = (rules: UpNextRow["rules"]) => {
   return known.length === rules.length && known.length > 0 ? known : null;
 };
 
+/** Whether the pin of the thread puts it before the threads without one. */
+export const isPinnedFirst = (
+  thread: { readonly pinnedAt?: string | null | undefined },
+  rules: UpNextRules,
+) => rules.pinnedFirst && thread.pinnedAt != null;
+
 /** The threads that want the user, in the order of the rules. */
 export function buildUpNext<T extends UpNextThread>(
   input: UpNextInput<T>,
@@ -239,9 +245,11 @@ export function buildUpNext<T extends UpNextThread>(
     };
     found.push({ index, entry });
   }
+  const isFirst = (entry: UpNextEntry) => isPinnedFirst(entry.thread, input.rules);
   found.sort(
     (a, b) =>
       Number(a.entry.elsewhere) - Number(b.entry.elsewhere) ||
+      Number(isFirst(b.entry)) - Number(isFirst(a.entry)) ||
       a.index - b.index ||
       a.entry.since - b.entry.since ||
       (a.entry.key < b.entry.key ? -1 : a.entry.key > b.entry.key ? 1 : 0),
