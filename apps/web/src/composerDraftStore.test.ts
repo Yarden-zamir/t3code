@@ -85,11 +85,11 @@ import {
   composerFileNeedsReattach,
   hydrateImagesFromPersisted,
   partializeComposerDraftStoreState,
-  hasLosableAttachment,
   queuedRunEditDraftId,
   useComposerDraftStore,
   DraftId,
 } from "./composerDraftStore";
+import { hasLosableAttachment } from "./forkUnsavedDrafts";
 import { waitForDraftHeroTransition } from "./components/chat/draftHeroTransition";
 import {
   addPreparingComposerImages,

@@ -10,4 +10,7 @@ export * from "./shellCacheEncoding.ts";
 export * from "./threadCacheEncoding.ts";
 export * as PlatformConnectionSource from "./source.ts";
 export * from "./storageDocument.ts";
+export * from "./forkCatalogUpdates.ts";
+// Fork: the named export goes before the one of `storageDocument.ts`.
+export { registerConnectionInCatalog } from "./forkCatalogUpdates.ts";
 export * from "./threadTriageOutboxStore.ts";

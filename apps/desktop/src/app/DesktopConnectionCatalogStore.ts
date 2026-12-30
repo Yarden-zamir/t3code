@@ -29,6 +29,7 @@ import * as Schema from "effect/Schema";
 import * as ElectronSafeStorage from "../electron/ElectronSafeStorage.ts";
 import * as DesktopSavedEnvironments from "../settings/DesktopSavedEnvironments.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
+import { type NewCatalogResult, withRecovery } from "./forkNewConnectionCatalog.ts";
 
 const EncryptedConnectionCatalogDocument = Schema.Struct({
   version: Schema.Literal(1),
@@ -172,6 +173,8 @@ export class DesktopConnectionCatalogStore extends Context.Service<
       boolean,
       DesktopConnectionCatalogStoreWriteError | DesktopConnectionCatalogStoreProtectionError
     >;
+    readonly startNew: Effect.Effect<NewCatalogResult>;
+    readonly newestSaved: (catalog: string) => Effect.Effect<string>;
   }
 >()("@t3tools/desktop/app/DesktopConnectionCatalogStore") {}
 
@@ -226,6 +229,7 @@ const writeDocument = Effect.fn("desktop.connectionCatalogStore.writeDocument")(
   readonly catalogPath: string;
   readonly contents: string;
   readonly suffix: string;
+  readonly beforeReplace?: Effect.Effect<void, DesktopConnectionCatalogStoreWriteError>;
 }): Effect.fn.Return<void, DesktopConnectionCatalogStoreWriteError> {
   const directory = input.path.dirname(input.catalogPath);
   const tempPath = `${input.catalogPath}.${process.pid}.${input.suffix}.tmp`;
@@ -250,6 +254,7 @@ const writeDocument = Effect.fn("desktop.connectionCatalogStore.writeDocument")(
           }),
       ),
     );
+    yield* input.beforeReplace ?? Effect.void;
     yield* input.fileSystem.rename(tempPath, input.catalogPath).pipe(
       Effect.mapError(
         (cause) =>
@@ -411,6 +416,7 @@ export const make = Effect.gen(function* () {
 
   const writeCatalog = Effect.fn("desktop.connectionCatalogStore.writeCatalog")(function* (
     catalog: string,
+    beforeReplace: Effect.Effect<void, DesktopConnectionCatalogStoreWriteError> = Effect.void,
   ) {
     const encryptedCatalog = Base64.encode(
       yield* safeStorage.encryptString(catalog).pipe(
@@ -444,6 +450,7 @@ export const make = Effect.gen(function* () {
       catalogPath,
       contents: `${encoded}\n`,
       suffix,
+      beforeReplace,
     });
   });
 
@@ -559,7 +566,7 @@ export const make = Effect.gen(function* () {
     return Option.some(encoded);
   });
 
-  return DesktopConnectionCatalogStore.of({
+  const store: Pick<DesktopConnectionCatalogStore["Service"], "get" | "set"> = {
     get: Effect.gen(function* () {
       const document = yield* readDocument(fileSystem, catalogPath);
       if (Option.isNone(document)) {
@@ -578,6 +585,13 @@ export const make = Effect.gen(function* () {
       yield* writeCatalog(catalog);
       return true;
     }),
+  };
+  return yield* withRecovery(store, {
+    fileSystem,
+    catalogPath,
+    encryptionAvailable,
+    preserve: preserveUndecryptableCatalog,
+    write: writeCatalog,
   });
 });
 

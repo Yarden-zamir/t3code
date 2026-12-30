@@ -49,7 +49,7 @@ vi.mock("./ForkSidebarUpdate", () => ({
   useForkChangelog: () => ({ enabled: false, open: false, setOpen: () => {} }),
   useIdleInstallArmed: () => false,
   openIdleInstallPromptIfWorkRuns: () => false,
-  prepareNewestUpdateInstall: async (_bridge: unknown, version: string) => version,
+  prepareClickedUpdateInstall: async (_bridge: unknown, version: string) => version,
   ForkUpdatePopoverChanges: () => null,
   ForkChangelogDialogHost: () => null,
 }));

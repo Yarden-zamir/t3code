@@ -405,7 +405,8 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   downloadUpdate: () => ipcRenderer.invoke(IpcChannels.UPDATE_DOWNLOAD_CHANNEL),
   installUpdate: (expectedVersion) =>
     ipcRenderer.invoke(IpcChannels.UPDATE_INSTALL_CHANNEL, expectedVersion),
-  retrySavedConnections: () => ipcRenderer.invoke(IpcChannels.RETRY_SAVED_CONNECTIONS_CHANNEL),
+  recoverSavedConnections: (way) =>
+    ipcRenderer.invoke(IpcChannels.RECOVER_SAVED_CONNECTIONS_CHANNEL, way),
   checkBeforeUpdateInstall: (automatic) =>
     ipcRenderer.invoke(IpcChannels.UPDATE_CHECK_BEFORE_INSTALL_CHANNEL, automatic),
   installUpdateUnattended: (version) =>

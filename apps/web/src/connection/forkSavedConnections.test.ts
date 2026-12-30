@@ -1,5 +1,6 @@
 import { ConnectionTransientError } from "@t3tools/client-runtime/connection";
 import { EMPTY_CONNECTION_CATALOG_DOCUMENT } from "@t3tools/client-runtime/platform";
+import type { DesktopBridge } from "@t3tools/contracts/ipc";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { translatableDetail } from "@t3tools/client-runtime/errors";
 import { describe, expect, it } from "@effect/vitest";
@@ -104,6 +105,27 @@ describe("ForkSavedConnections", () => {
     }),
   );
 
+  it.effect("starts from the first answer when a second read never ends", () =>
+    Effect.gen(function* () {
+      vi.stubGlobal("navigator", { platform: "MacIntel" });
+      yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllGlobals()));
+      let reads = 0;
+      const store = yield* makeCatalogStore({
+        read: Effect.suspend(() => ((reads += 1) === 1 ? Effect.succeed(stored) : Effect.never)),
+        write: () => Effect.void,
+      });
+      const catalog = yield* ForkSavedConnections.openCatalogWithin(store);
+      const start = yield* Effect.forkChild(catalog.readStored, { startImmediately: true });
+      yield* TestClock.adjust("1 minute");
+      const list = start.pollUnsafe();
+      expect(list && Exit.isSuccess(list) && list.value.disabledEnvironmentIds).toEqual(["saved"]);
+      // A later read decides about removals, so it asks for the stored list again.
+      const later = yield* Effect.forkChild(catalog.readStored, { startImmediately: true });
+      expect(later.pollUnsafe()).toBeUndefined();
+      expect(reads).toBe(2);
+    }),
+  );
+
   it.effect("does not blame the keychain for a damaged list", () =>
     Effect.gen(function* () {
       const { answer, writes, opening } = yield* open();
@@ -148,4 +170,24 @@ describe("ForkSavedConnections", () => {
       expect(writes()).toBe(0);
     }),
   );
+
+  it.each([
+    ["ready", "loaded"],
+    // Electron asks once per process, so only the notice with the restart helps.
+    ["denied", "unavailable"],
+    ["failed", "unreadable"],
+    ["never answered", "unreadable"],
+  ] as const)("a new list that is %s shows the notice for %s", async (answer, expected) => {
+    vi.stubGlobal("navigator", { platform: "MacIntel" });
+    appAtomRegistry.set(ForkSavedConnections.savedConnectionsAtom, "unreadable");
+    const started = await ForkSavedConnections.startNewSavedConnections({
+      recoverSavedConnections: async () => {
+        if (answer === "never answered") throw new Error("the app ends");
+        return answer;
+      },
+    } as unknown as DesktopBridge);
+    vi.unstubAllGlobals();
+    expect(started).toBe(answer === "ready");
+    expect(state()).toBe(expected);
+  });
 });

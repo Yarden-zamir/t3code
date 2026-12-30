@@ -13,7 +13,7 @@ import { SidebarMenu, SidebarProvider } from "./ui/sidebar";
 function installBridge() {
   let retries = 0;
   window.desktopBridge = {
-    retrySavedConnections: async () => void (retries += 1),
+    recoverSavedConnections: async (way: string) => void (retries += way === "restart" ? 1 : 0),
   } as unknown as DesktopBridge;
   return {
     retries: () => retries,

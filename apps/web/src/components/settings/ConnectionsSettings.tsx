@@ -36,7 +36,6 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import * as Cause from "effect/Cause";
-import type { PrefilledPairingLinkIntent } from "@t3tools/shared/forkPairingLink";
 
 import { isPinnedSectionBoundary } from "../../hooks/useEnvironmentPin";
 import { isLocalEnvironmentDisabled } from "../../localEnvironment";
@@ -159,7 +158,6 @@ import {
   SavedBackendListRow,
 } from "./SavedEnvironmentRows";
 import { AddEnvironmentDialog } from "./AddEnvironmentDialog";
-import { useForkPairingIntent } from "./ForkPairingIntent";
 import * as ForkConnections from "./ForkConnectionsSettings";
 
 const DEFAULT_TAILSCALE_SERVE_PORT = 443;
@@ -207,7 +205,7 @@ function AccessSettings() {
   const { search } = useSettingsScope();
   const gt = useGT();
   const m = useMessages();
-  const pairingIntent = useForkPairingIntent();
+  const pairingIntent = ForkConnections.useForkPairingIntent();
   const navigate = useNavigate({ from: "/settings/access" });
   const machine = search.machine === undefined ? null : EnvironmentId.make(search.machine);
   const { candidates, environment } = useAccessEnvironment(machine);
@@ -327,7 +325,7 @@ function ConnectionsSettingsContent({
     readonly createLink: ReactNode;
     readonly sharing: PairingLinkSharing;
   }) => ReactNode;
-  readonly initialPairingIntent?: PrefilledPairingLinkIntent | null;
+  readonly initialPairingIntent?: ForkConnections.PrefilledPairingLinkIntent | null;
   readonly pairingIntentKey?: string;
   readonly onPairingIntentConsumed?: () => void;
 }) {
@@ -335,7 +333,7 @@ function ConnectionsSettingsContent({
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
   const m = useMessages();
-  const desktopBridge = window.desktopBridge;
+  const desktopBridge = ForkConnections.readAskingBridge();
   const { environments } = useEnvironments();
   const primaryEnvironment = usePrimaryEnvironment();
   const peerLinkHosts = usePeerLinkHosts();
