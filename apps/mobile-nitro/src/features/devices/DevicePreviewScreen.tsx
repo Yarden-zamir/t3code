@@ -16,6 +16,7 @@ import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import { useAppForeground, useIsFocused } from "../../lib/screenState.ts";
 import { t3Platform } from "../../platform/native.ts";
 import type { DetailRoutes } from "../../routes.ts";
+import { useViewerRefusals } from "./forkGatedViewer.ts";
 import { deviceEnvironment, useDeviceHubAccess } from "../../state/device.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
@@ -411,8 +412,10 @@ function OpenDevicePreview({
   const theme = useTheme();
   const m = useMessages();
   const [viewer] = useState(() => `nitro-device-viewer-${++nextViewerId}-${Date.now()}`);
-  const { access, error, refresh } = useDeviceHubAccess(environmentId, session.hostId, viewer);
-  return access ? (
+  const { access, ...hub } = useDeviceHubAccess(environmentId, session.hostId, viewer);
+  const refusals = useViewerRefusals(access?.httpBase, hub.refresh);
+  const error = refusals.message ?? hub.error;
+  return access && refusals.message === null ? (
     <DeviceStreamWebView
       ref={streamRef}
       access={access}
@@ -427,8 +430,11 @@ function OpenDevicePreview({
         buttonForeground: theme.secondaryFillForeground,
         buttonBorder: theme.border,
       }}
-      onUnauthorized={refresh}
-      onInputConnected={onInputConnected}
+      onUnauthorized={refusals.onUnauthorized}
+      onInputConnected={(connected) => {
+        refusals.onInputConnected(connected);
+        onInputConnected(connected);
+      }}
     />
   ) : (
     <View
@@ -446,7 +452,7 @@ function OpenDevicePreview({
           <Text fontSize={14} color={theme.muted} textAlign="center" numberOfLines={0}>
             {error}
           </Text>
-          <Button label={m(msg("Retry"))} tone="secondary" onPress={refresh} />
+          <Button label={m(msg("Retry"))} tone="secondary" onPress={refusals.retry} />
         </>
       ) : (
         <>

@@ -9,6 +9,11 @@ import {
   withCloudflareAccessServiceToken,
 } from "../connection/requestHeaders.ts";
 
+/** After an address changed from `https:` to `http:`. */
+export const HEADERS_STAYED_MESSAGE = msg(
+  "The service token stays at the old address, because the new one is not encrypted. The new address has no token.",
+);
+
 export interface AccessTokenForm {
   readonly clientId: string;
   readonly clientSecret: string;

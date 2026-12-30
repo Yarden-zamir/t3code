@@ -169,7 +169,6 @@ describe("enrollWithDeviceInvite", () => {
     const steps: Array<string> = [];
     const result = await enrollWithDeviceInvite(INVITE, {
       exchange: async () => ENROLLED,
-      origin: (url) => URL.parse(url)?.origin ?? null,
       saveToken: async (origin) => void steps.push(`save ${origin}`),
       saveClient: () => void steps.push("client"),
       pair: async (paired) => void steps.push(`pair ${paired.id}`),
@@ -181,5 +180,28 @@ describe("enrollWithDeviceInvite", () => {
       "pair vps",
     ]);
     expect(result).toEqual({ name: "Pixel", paired: ["VPS"], failed: [] });
+  });
+
+  it("keeps the token with the kitshn that answered, at secure addresses", async () => {
+    const saved: Array<string> = [];
+    const enroll = (answer: Partial<typeof ENROLLED>) =>
+      enrollWithDeviceInvite(INVITE, {
+        exchange: async () => ({ ...ENROLLED, ...answer }),
+        saveToken: async (origin) => void saved.push(origin),
+        saveClient: () => undefined,
+        pair: async () => undefined,
+      });
+    await expect(
+      enroll({ machinesUrl: "https://kitshn.elsewhere.test/device/machines" }),
+    ).rejects.toThrow("invalid machine list");
+    await expect(
+      enroll({ machinesUrl: "http://kitshn.example.com/device/machines" }),
+    ).rejects.toThrow("invalid machine list");
+    expect(saved).toEqual([]);
+    const [vps] = ENROLLED.machines;
+    const result = await enroll({ machines: [{ ...vps!, origin: "http://t3-vps.example.com" }] });
+    expect(result.paired).toEqual([]);
+    expect(result.failed).toHaveLength(1);
+    expect(saved).toEqual(["https://kitshn.example.com"]);
   });
 });

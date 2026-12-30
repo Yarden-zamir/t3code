@@ -11,9 +11,9 @@ type OpenSocket = Socket.WebSocketConstructor["Service"];
  * pick the native socket that can send them, see `usesNitroNetworking`.
  */
 export const withRequestHeaderRules =
-  (open: OpenSocket): OpenSocket =>
+  (os: "ios" | "android", open: OpenSocket): OpenSocket =>
   (url, options) => {
-    const saved = requestHeadersRecord(url);
+    const saved = os === "android" ? requestHeadersRecord(url) : undefined;
     if (saved === undefined || typeof options === "string") return open(url, options);
     if (options === undefined || Array.isArray(options)) {
       return open(url, {

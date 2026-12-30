@@ -33,7 +33,8 @@ export function createRequestHeaderCommands<R, ER>(
     /**
      * Moves the headers of `from` to `to` after an environment's address changes, so its token is
      * neither stranded nor lost. Headers already saved for `to` win. `keepFrom` leaves `from` alone
-     * while another saved environment uses it.
+     * while another saved environment uses it. Headers never move from `https:` to `http:`: false
+     * says that they stayed at the old address.
      */
     moveRequestHeaders: createRuntimeCommand(runtime, {
       label: `${app}:connection:move-request-headers`,
@@ -47,9 +48,11 @@ export function createRequestHeaderCommands<R, ER>(
           Effect.flatMap((store) =>
             Effect.gen(function* () {
               const moved = yield* store.get(input.from);
-              if (moved.length === 0) return;
+              if (moved.length === 0) return true;
+              if (input.from.startsWith("https:") && !input.to.startsWith("https:")) return false;
               if ((yield* store.get(input.to)).length === 0) yield* store.set(input.to, moved);
               if (!input.keepFrom) yield* store.set(input.from, []);
+              return true;
             }),
           ),
         ),

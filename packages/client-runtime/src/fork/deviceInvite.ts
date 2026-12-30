@@ -8,9 +8,16 @@ import {
   type ClientMachine,
   DeviceMachine,
   DeviceMachinesResponse,
+  sameKitshnZone,
   t3AppMachines,
 } from "@t3tools/contracts/machineMap";
 import * as Schema from "effect/Schema";
+
+/** The origin of an `https:` URL, or null. A device token goes to no other address. */
+export function secureOrigin(url: string): string | null {
+  const parsed = URL.parse(url);
+  return parsed?.protocol === "https:" ? parsed.origin : null;
+}
 
 const INVITE_PATH = "/join/device";
 const CODE_LENGTH = 32;
@@ -203,8 +210,6 @@ export async function enrollWithDeviceInvite(
   invite: DeviceInvite,
   deps: {
     readonly exchange: (invite: DeviceInvite) => Promise<ClientEnrollResponse>;
-    /** The origin of a URL, or null for an invalid URL. */
-    readonly origin: (url: string) => string | null;
     /** Saves the token for one origin; throws with the reason when it fails. */
     readonly saveToken: (
       origin: string,
@@ -219,7 +224,10 @@ export async function enrollWithDeviceInvite(
   },
 ): Promise<DeviceEnrollResult> {
   const enrolled = await deps.exchange(invite);
-  const listOrigin = deps.origin(enrolled.machinesUrl);
+  // The list belongs to the kitshn that answered, so its token goes to no other one.
+  const listOrigin = sameKitshnZone(enrolled.machinesUrl, invite.exchangeUrl)
+    ? secureOrigin(enrolled.machinesUrl)
+    : null;
   if (listOrigin === null) throw new Error("kitshn sent an invalid machine list URL.");
   try {
     await deps.saveToken(listOrigin, enrolled.serviceToken);
@@ -235,7 +243,7 @@ export async function enrollWithDeviceInvite(
   const failed: Array<{ name: string; reason: string }> = [];
   for (const machine of t3AppMachines(enrolled).machines) {
     try {
-      const origin = deps.origin(machine.origin);
+      const origin = secureOrigin(machine.origin);
       if (origin === null) throw new Error("kitshn sent an invalid machine address.");
       await deps.saveToken(origin, enrolled.serviceToken);
       await deps.pair({ ...machine, origin });

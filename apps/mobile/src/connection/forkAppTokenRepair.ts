@@ -17,6 +17,7 @@ export const layer = AppTokenRepair.layer({
     return AsyncResult.isSuccess(preferences) ? preferences.value : {};
   },
   saveState: saveMobilePreferencesInBackground,
+  refusalOnMachines: true,
   onForeground: (listener) => {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") listener();

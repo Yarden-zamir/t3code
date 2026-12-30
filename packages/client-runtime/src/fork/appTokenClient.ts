@@ -22,11 +22,16 @@ import { msg } from "gt-i18n";
  */
 interface SessionState {
   readonly phase: string;
-  readonly lastFailure?: { readonly reason: string } | null;
+  readonly lastFailure?: { readonly reason: string; readonly failureCause?: string } | null;
 }
 
 export function isRefusedSession(state: SessionState): boolean {
-  return state.phase === "blocked" && state.lastFailure?.reason === "authentication";
+  return (
+    state.phase === "blocked" &&
+    state.lastFailure?.reason === "authentication" &&
+    // A new pairing does not set a wrong clock right.
+    state.lastFailure.failureCause !== "clock_skew"
+  );
 }
 
 /** Discovery can finish after the last refusal. Only a change for this machine wakes its watcher. */
@@ -111,6 +116,10 @@ export function planMachineSync(input: {
   readonly machines: ReadonlyArray<ClientMachine>;
   readonly saved: ReadonlyArray<AppTokenEnvironment>;
   readonly disabledByRepair: ReadonlySet<EnvironmentId>;
+  /** Machines that somebody removed here. They stay removed until somebody adds them again. */
+  readonly removedOrigins?: ReadonlySet<string>;
+  /** Every listed origin, also one that is not used. Such an entry says nothing about access. */
+  readonly ignoredOrigins?: ReadonlySet<string | null>;
 }): MachineSyncPlan {
   const listed = new Set(input.machines.map((machine) => machine.origin));
   const repairOrigins = new Map<EnvironmentId, string>();
@@ -127,9 +136,16 @@ export function planMachineSync(input: {
   const savedOrigins = new Set(input.saved.map((environment) => environment.origin));
   return {
     repairOrigins,
-    pair: input.machines.filter((machine) => !savedOrigins.has(machine.origin)),
+    pair: input.machines.filter(
+      (machine) => !savedOrigins.has(machine.origin) && !input.removedOrigins?.has(machine.origin),
+    ),
     disable: input.saved
-      .filter((environment) => environment.enabled && !listed.has(environment.origin))
+      .filter(
+        (environment) =>
+          environment.enabled &&
+          !listed.has(environment.origin) &&
+          !input.ignoredOrigins?.has(environment.origin),
+      )
       .map((environment) => environment.environmentId),
     enable: input.saved
       .filter(
@@ -201,6 +217,7 @@ export type DeviceListAnswer =
 /**
  * Reads the machine list with each candidate token in turn and keeps the first list with
  * machines. An empty list falls through, because kitshn answers an old portal token with one.
+ * Without machines, only the answer to the newest token counts: it is the token of this phone.
  */
 export async function firstDeviceList(
   candidates: ReadonlyArray<{
@@ -210,25 +227,17 @@ export async function firstDeviceList(
   machinesUrlOf: (origin: string) => string | null,
   read: (machinesUrl: string, token: CloudflareAccessServiceToken) => Promise<DeviceMachineList>,
 ): Promise<DeviceListAnswer> {
-  let refused = 0;
-  let empty: DeviceListAnswer | null = null;
+  let newest: DeviceListAnswer | null = null;
   for (const { origin, token } of candidates) {
     const machinesUrl = machinesUrlOf(origin);
     if (machinesUrl === null) continue;
     const list = await read(machinesUrl, token);
-    if (list._tag === "refused") refused++;
-    if (list._tag !== "machines") continue;
-    const answer: DeviceListAnswer = {
-      _tag: "machines",
-      machinesUrl,
-      token,
-      machines: list.machines,
-    };
-    if (list.machines.length > 0) return answer;
-    empty ??= answer;
+    const answer: DeviceListAnswer =
+      list._tag === "machines"
+        ? { _tag: "machines", machinesUrl, token, machines: list.machines }
+        : { _tag: list._tag === "refused" ? "refused" : "none" };
+    if (answer._tag === "machines" && answer.machines.length > 0) return answer;
+    newest ??= answer;
   }
-  if (empty !== null) return empty;
-  return candidates.length > 0 && refused === candidates.length
-    ? { _tag: "refused" }
-    : { _tag: "none" };
+  return newest ?? { _tag: "none" };
 }

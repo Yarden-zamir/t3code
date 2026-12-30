@@ -34,6 +34,7 @@ function openPlatformSocket(url: string, headers: Readonly<Record<string, string
 }
 
 const openSocket = withRequestHeaderRules(
+  Platform.OS,
   makeConstructor((url, headers = {}) =>
     usesNitroNetworking(Platform.OS, headers)
       ? new NitroWebSocket(url)

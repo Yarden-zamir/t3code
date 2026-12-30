@@ -132,7 +132,34 @@ export function isCloudflareAccessChallenged(url: string): boolean {
   return origin !== null && challengedOrigins.has(origin);
 }
 
-/** Wraps `send` to add the headers of the request origin and record Access logins. */
+let loginPageMessage = () =>
+  "The login page of the access gate answered instead of the machine. Check its access token.";
+
+/** Sets the text of `LoginPageError` in the language of the app, which loads later than this. */
+export function setLoginPageMessage(message: () => string): void {
+  loginPageMessage = message;
+}
+
+/** A gate answered with its login page. No caller may take that page for a file or an answer. */
+// oxlint-disable-next-line effecttsgo/extends-native-error -- a plain fetch throws it, and this module loads before Effect.
+export class LoginPageError extends Error {
+  override readonly name = "LoginPageError";
+}
+
+/** A successful page of a gate, for an origin that sends headers or from Cloudflare Access. */
+function isLoginPage(response: Response, origin: string, sentHeaders: boolean): boolean {
+  if (!response.ok) return false;
+  const answeredBy = requestHeaderOrigin(response.url);
+  return (
+    isCloudflareAccessResponse(response) ||
+    (sentHeaders && answeredBy !== null && answeredBy !== origin)
+  );
+}
+
+/**
+ * Wraps `send` to add the headers of the request origin and record Access logins. A login page
+ * that a redirect led to is an error, so that nobody shows, saves or caches it.
+ */
 export const addRequestHeadersTo =
   (send: typeof fetch): typeof fetch =>
   async (input, init) => {
@@ -151,8 +178,10 @@ export const addRequestHeadersTo =
     }
     const origin = requestHeaderOrigin(url);
     if (origin !== null) {
-      if (isCloudflareAccessResponse(response)) challengedOrigins.add(origin);
+      const loginPage = isLoginPage(response, origin, extra.length > 0);
+      if (loginPage || isCloudflareAccessResponse(response)) challengedOrigins.add(origin);
       else challengedOrigins.delete(origin);
+      if (loginPage) throw new LoginPageError(loginPageMessage());
     }
     return response;
   };

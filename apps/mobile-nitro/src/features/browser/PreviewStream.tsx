@@ -29,6 +29,7 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { chooseOption, prompt, promptSecrets, shareUrl, showAlert } from "../../ui/uikit.ts";
 import { type RunScript, WebView } from "../../ui/WebView.tsx";
+import { gatedViewerMessage } from "../devices/forkGatedViewer.ts";
 import previewStreamScript from "./previewStream.generated.ts";
 import {
   previewStreamDocument,
@@ -203,6 +204,7 @@ function AuthorizedPreviewStream(
 function PreviewStreamDocumentView(
   props: StreamBridge & {
     readonly configuration: string;
+    readonly access: PreviewStreamConfiguration["access"];
     readonly background: string;
     readonly onUnauthorizedMessage: () => boolean;
     readonly onRetry: () => void;
@@ -376,7 +378,10 @@ function PreviewStreamDocumentView(
       }
       case "unauthorized":
         if (!current.onUnauthorizedMessage()) {
-          fail(m(msg("This session can't open the browser stream. Reconnect to try again.")));
+          fail(
+            gatedViewerMessage(current.access.httpBase, m) ??
+              m(msg("This session can't open the browser stream. Reconnect to try again.")),
+          );
         }
         return;
       case "gone":

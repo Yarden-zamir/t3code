@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "@effect/vitest";
 import {
   addRequestHeadersTo,
   isCloudflareAccessChallenged,
+  LoginPageError,
   mergeWebSocketHeaders,
   setRequestHeaderRules,
   withRequestHeaders,
@@ -59,11 +60,27 @@ describe("addRequestHeadersTo", () => {
   it("reports a request that a redirect took to the login page, until the machine answers", async () => {
     saveToken();
     const login = recordingFetch({ url: "https://team.cloudflareaccess.com/cdn-cgi/access/login" });
-    await login.send(`${machine}/api/x`);
+    await expect(login.send(`${machine}/api/x`)).rejects.toThrow(LoginPageError);
     expect(isCloudflareAccessChallenged(machine)).toBe(true);
     await recordingFetch().send(`${machine}/api/x`);
     expect(isCloudflareAccessChallenged(machine)).toBe(false);
   });
+});
+
+it("never hands the login page of a gate to a caller that would save it as a file", async () => {
+  saveToken();
+  const gate = recordingFetch({ url: "https://login.gate.test/" });
+  const error = await gate.send(`${machine}/api/assets/x/doc.pdf`).then(
+    () => null,
+    (cause: unknown) => cause,
+  );
+  expect(error).toBeInstanceOf(LoginPageError);
+  expect(String(error)).not.toContain("id-1");
+  // Without headers for the origin, a redirect is an ordinary one, such as to a CDN.
+  const cdn = recordingFetch({ url: "https://cdn.test/a.png" });
+  expect((await cdn.send("https://avatars.test/a.png")).ok).toBe(true);
+  // A refusal is an answer: the caller reads its status.
+  expect((await recordingFetch({ status: 403 }).send(`${machine}/api/x`)).status).toBe(403);
 });
 
 it("gives an image source the headers of its own origin only", () => {

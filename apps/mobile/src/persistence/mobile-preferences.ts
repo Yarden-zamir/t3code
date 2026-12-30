@@ -156,6 +156,7 @@ const AppTokenClient = Schema.Struct({
 });
 export type AppTokenClient = typeof AppTokenClient.Type;
 const isAppTokenClient = Schema.is(AppTokenClient);
+const isStringArray = Schema.is(Schema.Array(Schema.String));
 const ThreadProject = Schema.Struct({
   environmentId: Schema.NonEmptyString,
   projectId: Schema.NonEmptyString,
@@ -270,6 +271,7 @@ export interface Preferences {
   readonly sidebarTabId?: string;
   /** Fork: environments that the app token repair disabled because the portal no longer lists them. */
   readonly appTokenDisabledEnvironmentIds?: ReadonlyArray<string>;
+  readonly appTokenRemovedOrigins?: ReadonlyArray<string>;
   /** Fork: the app token client of this phone (MM-913) and its machine list (MM-914). */
   readonly appTokenClient?: AppTokenClient;
   /** Fork, MM-416: the shared client values that the app applied last. */
@@ -404,6 +406,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     newThreadProjectMode?: MobileNewThreadProject;
     sidebarTabId?: string;
     appTokenDisabledEnvironmentIds?: ReadonlyArray<string>;
+    appTokenRemovedOrigins?: ReadonlyArray<string>;
     appTokenClient?: AppTokenClient;
     machineMapAppliedClientSettings?: Readonly<Record<string, string>>;
     voice?: VoicePreferences;
@@ -704,6 +707,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     parsed.appTokenDisabledEnvironmentIds.every((value: unknown) => typeof value === "string")
   ) {
     preferences.appTokenDisabledEnvironmentIds = parsed.appTokenDisabledEnvironmentIds;
+  }
+  if (isStringArray(parsed.appTokenRemovedOrigins)) {
+    preferences.appTokenRemovedOrigins = parsed.appTokenRemovedOrigins;
   }
   if (isAppTokenClient(parsed.appTokenClient)) {
     preferences.appTokenClient = parsed.appTokenClient;

@@ -15,8 +15,9 @@ import {
   exchangeDeviceInvite,
   parseDeviceInvite,
 } from "@t3tools/client-runtime/fork/deviceInvite";
-import { isCloudflareAccessChallenged } from "@t3tools/client-runtime/fork/requestHeaderRules";
+import { createInvitePairingCommand } from "@t3tools/client-runtime/fork/invitePairing";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Cause from "effect/Cause";
 import { msg } from "gt-i18n";
 
@@ -27,10 +28,14 @@ import {
 } from "../../connection/forkAppToken.ts";
 import { accessTokenStore } from "../../connection/forkRequestHeaderCommands.ts";
 import { m } from "../../i18n/messages.ts";
+import { SENDS_REQUEST_HEADERS } from "../../platform/forkFetch.ts";
 import { t3Platform } from "../../platform/native.ts";
-import { connectPairingUrl } from "../../state/environments.ts";
+import { connectionAtomRuntime } from "../../connection/runtime.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { buildPairingUrl } from "../settings/pairing.ts";
+import { routeRefusal } from "./forkInviteRoute.ts";
+
+const pairInvitedMachine = createInvitePairingCommand(connectionAtomRuntime, "nitro");
 
 type Outcome =
   | { readonly _tag: "Success" }
@@ -48,17 +53,17 @@ async function enroll(invite: DeviceInvite): Promise<Outcome> {
   try {
     result = await enrollWithDeviceInvite(invite, {
       exchange: (next) => exchangeDeviceInvite(next, name, kitshnTransport),
-      origin: requestHeaderOrigin,
       saveToken: async (origin, token) => {
         const saved = await accessTokenStore.update(origin, () => token);
         if ("error" in saved) throw new Error(m(saved.error));
       },
-      saveClient: (client) => saveAppTokenState({ appTokenClient: client }),
+      saveClient: (client) =>
+        saveAppTokenState({ appTokenClient: client, appTokenRemovedOrigins: [] }),
       pair: async (machine) => {
         const credential = await issueMachinePairingCredential(machine.origin);
         const paired = await runAtomCommand(
           appAtomRegistry,
-          connectPairingUrl,
+          pairInvitedMachine,
           buildPairingUrl(machine.origin, credential),
         );
         if (paired._tag !== "Success") throw squashAtomCommandFailure(paired);
@@ -93,8 +98,14 @@ export async function pairWithAccess(
   pairingUrl: string,
   form: AccessTokenForm,
   pair: () => Promise<Outcome>,
+  routeFor?: EnvironmentId,
 ): Promise<Outcome> {
   const invite = parseDeviceInvite(pairingUrl);
+  const refusal = routeRefusal(pairingUrl, routeFor, m);
+  if (refusal !== null) return failure(refusal);
+  if (invite !== null && !SENDS_REQUEST_HEADERS) {
+    return failure(m(msg("This app cannot use a kitshn invite on iPhone and iPad yet.")));
+  }
   if (invite !== null) return enroll(invite);
   const parsed = accessTokenFromForm(form);
   if ("error" in parsed) return failure(m(parsed.error));
@@ -114,7 +125,3 @@ export async function pairWithAccess(
   }
   return outcome;
 }
-
-/** Whether the last answer from the address was the login page of Cloudflare Access. */
-export const asksForAccessToken = (host: string) =>
-  isCloudflareAccessChallenged(buildPairingUrl(host, "origin"));

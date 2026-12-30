@@ -22,6 +22,7 @@ it("sends the headers of a machine with every kind of handshake to its exact ori
   ]);
   const opened: Array<Readonly<Record<string, string>>> = [];
   const open = withRequestHeaderRules(
+    "android",
     makeConstructor((_url, headers = {}) => {
       opened.push(headers);
       return native;

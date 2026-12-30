@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import { hasRelayRoute } from "@t3tools/client-runtime/connection";
-import { EMPTY_ACCESS_TOKEN_FORM } from "@t3tools/client-runtime/fork/accessToken";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import * as Cause from "effect/Cause";
 import { msg } from "gt-i18n";
@@ -29,7 +28,7 @@ import { cameraPermission, QrScanner, requestCameraPermission } from "../../ui/Q
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { dismissKeyboard, showAlert } from "../../ui/uikit.ts";
-import { ForkAddAccessToken } from "../connection/ForkAccessToken.tsx";
+import { useAddAccessToken } from "../connection/ForkAccessToken.tsx";
 import { pairWithAccess } from "../connection/forkPairing.ts";
 import { FieldRow } from "./controls.tsx";
 import { CloudEnvironmentRows } from "./EnvironmentRows.tsx";
@@ -71,7 +70,8 @@ export function AddEnvironmentScreen() {
   const signedIn = useAtomValue(cloudAccountAtom) !== null;
   const loaded = useAtomValue(cloudAccountLoadedAtom);
   const routeFor = params?.routeFor;
-  const [accessToken, setAccessToken] = useState(EMPTY_ACCESS_TOKEN_FORM);
+  const failed = error !== null;
+  const accessToken = useAddAccessToken({ host, linkKey: fieldsKey, failed, disabled: connecting });
   const showSignIn = T3_CONNECT && !signedIn && params?.mode !== "direct" && routeFor === undefined;
   const signInFirst = showSignIn && !linkedPairingUrl;
   // Wait for a tap when sign-in comes first, and park the camera after a good scan.
@@ -157,7 +157,7 @@ export function AddEnvironmentScreen() {
             pairingUrl,
             expectedEnvironmentId: routeFor,
           });
-    void pairWithAccess(pairingUrl, accessToken, pair).then((result) => {
+    void pairWithAccess(pairingUrl, accessToken.form, pair, routeFor).then((result) => {
       if (!mountedRef.current) return;
       setConnecting(false);
       if (result._tag !== "Success") {
@@ -334,14 +334,7 @@ export function AddEnvironmentScreen() {
           </Text>
         </View>
 
-        <ForkAddAccessToken
-          key="access-token"
-          host={host}
-          failed={error !== null}
-          disabled={connecting}
-          form={accessToken}
-          onChange={setAccessToken}
-        />
+        {accessToken.section}
 
         {signedIn && routeFor === undefined ? <T3ConnectSection key="connect" /> : null}
         {!signInFirst ? signIn : null}

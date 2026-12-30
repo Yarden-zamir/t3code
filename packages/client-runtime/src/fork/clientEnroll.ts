@@ -12,7 +12,7 @@ import type { DeviceTransport } from "./deviceInvite.ts";
 import {
   addRequestHeadersTo,
   isCloudflareAccessChallenged,
-  requestHeaderOrigin,
+  LoginPageError,
 } from "./requestHeaderRules.ts";
 
 const decodePairingCredential = Schema.decodeUnknownSync(
@@ -62,33 +62,34 @@ export async function issueMachinePairingCredential(
 ): Promise<string> {
   const sendWithHeaders = addRequestHeadersTo(send);
   for (let attempt = 0; ; attempt++) {
+    // Null: a login page answered, so the gate refused the token.
     const response = await sendWithHeaders(
       `${origin}/api/auth/cloudflare-access/pairing-credential`,
       { method: "POST" },
-    );
-    // fetch follows the login redirect of a gate, so a refused token can end as a 200 login page.
-    const answeredElsewhere =
-      response.url !== "" && requestHeaderOrigin(response.url) !== requestHeaderOrigin(origin);
+    ).catch((cause: unknown) => {
+      if (cause instanceof LoginPageError) return null;
+      throw cause;
+    });
     const refused =
+      response === null ||
       response.status === 401 ||
       response.status === 403 ||
-      answeredElsewhere ||
       isCloudflareAccessChallenged(origin);
-    if (response.ok && !refused) return decodePairingCredential(await response.json()).credential;
+    if (!refused && response.ok) return decodePairingCredential(await response.json()).credential;
     // Right after sleep, the machine or its tunnel answers 5xx until kitshn is back.
-    const notReady = response.status >= 500;
+    const notReady = response !== null && response.status >= 500;
     const delay = PAIRING_RETRY_DELAYS_MS[attempt];
     if ((refused || notReady) && delay !== undefined) {
       await new Promise((resolve) => setTimeout(resolve, delay));
       continue;
     }
-    const status = response.ok ? "Cloudflare Access login" : response.status;
+    const status = response?.ok === false ? response.status : "Cloudflare Access login";
     throw new Error(
       refused
         ? `The machine refused this phone (${status}). Cloudflare Access may not accept the new token yet, or the machine runs a version without app invites; update it, then use a new invite.`
         : notReady
-          ? `The machine is not ready yet (${response.status}).`
-          : `The machine refused this phone (${response.status}).`,
+          ? `The machine is not ready yet (${status}).`
+          : `The machine refused this phone (${status}).`,
     );
   }
 }

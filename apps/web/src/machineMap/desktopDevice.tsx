@@ -230,7 +230,6 @@ export function useJoinWithDeviceInvite() {
     const managed = readManaged();
     const result = await enrollWithDeviceInvite(invite, {
       exchange: (next) => exchangeDeviceInvite(next, desktopDeviceName(), desktopTransport),
-      origin: requestHeaderOrigin,
       saveToken: (origin, token) => {
         // A list read with the old token must not write it over this one.
         stopListReads();

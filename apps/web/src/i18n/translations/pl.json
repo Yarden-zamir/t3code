@@ -1037,6 +1037,7 @@
   "65dacd78e64ee408": "Ta przeglądarka nie może dekodować strumienia tego urządzenia (WebCodecs niedostępne).",
   "d3136d981487784d": "Twoje DNS lub zapora sieciowa może blokować T3 Connect. Spróbuj innej sieci, na przykład innego Wi-Fi lub danych komórkowych.",
   "6fe2a1d2cdd2b639": "Może być przeciążony, uśpiony lub poza siecią.",
+  "03c90d1207952681": "Token usługi pozostaje pod starym adresem, ponieważ nowy nie jest szyfrowany. Nowy adres nie ma tokenu.",
   "5d17bcb353ae37a7": "Wpisz Client ID i Client Secret albo zostaw oba pola puste.",
   "abe814414545e21a": "Nie udało się zapisać tokenu usługi.",
   "3ef7d367c574771c": "Nie udało się odczytać zapisanych nagłówków.",

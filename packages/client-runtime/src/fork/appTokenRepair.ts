@@ -3,7 +3,7 @@
  * start and on each return to the foreground, it reads its machines from kitshn (K-1601). An
  * empty or refused list disables nothing and shows its reason.
  */
-import { deviceMachinesUrl, movedKitshnUrl } from "@t3tools/contracts/machineMap";
+import { deviceMachinesUrl, movedKitshnUrl, sameKitshnZone } from "@t3tools/contracts/machineMap";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -42,9 +42,13 @@ import {
   sessionRepairRequests,
   TOKEN_REFUSED_MESSAGE,
 } from "./appTokenClient.ts";
-import { appTokenEnvironmentIdsAtom, appTokenRepairErrorAtom } from "./appTokenRepairErrors.ts";
+import {
+  appTokenEnvironmentIdsAtom,
+  appTokenProblemAtom,
+  appTokenRepairErrorAtom,
+} from "./appTokenRepairErrors.ts";
 import { issueMachinePairingCredential, makeKitshnTransport } from "./clientEnroll.ts";
-import { type DeviceTransport, readDeviceMachines } from "./deviceInvite.ts";
+import { type DeviceTransport, readDeviceMachines, secureOrigin } from "./deviceInvite.ts";
 import { requestHeaderRules } from "./requestHeaderRules.ts";
 
 /** The machine refused to issue a pairing credential, or could not be reached. */
@@ -63,6 +67,8 @@ export interface AppTokenState {
   readonly appTokenClient?: AppTokenClient;
   /** The environments that the repair turned off, the only ones that it turns on again. */
   readonly appTokenDisabledEnvironmentIds?: ReadonlyArray<string>;
+  /** Listed machines that somebody removed here. A device invite empties it. */
+  readonly appTokenRemovedOrigins?: ReadonlyArray<string>;
 }
 
 /** What each mobile app does its own way. */
@@ -74,6 +80,8 @@ export interface AppTokenHost {
   readonly saveState: (update: AppTokenState) => void;
   /** Calls `listener` on each return to the foreground. Returns how to stop. */
   readonly onForeground: (listener: () => void) => () => void;
+  /** Also shows a refused device token on each machine, for an app without a place for the phone. */
+  readonly refusalOnMachines?: boolean;
 }
 
 /**
@@ -88,7 +96,9 @@ const readKitshn = Effect.fn("mobile.appTokenRepair.readKitshn")(function* (
   const kitshnUrl =
     savedMachinesUrl?.endsWith("/device/machines") === true ? savedMachinesUrl : null;
   const candidates = deviceTokensNewestFirst(
-    requestHeaderRules(),
+    requestHeaderRules().filter(
+      ({ origin }) => kitshnUrl === null || sameKitshnZone(origin, kitshnUrl),
+    ),
     kitshnUrl === null ? null : requestHeaderOrigin(kitshnUrl),
   );
   return yield* Effect.promise(() =>
@@ -112,7 +122,7 @@ const adoptKitshnToken = Effect.fn("mobile.appTokenRepair.adoptKitshnToken")(fun
   const store = yield* RequestHeaderStore;
   const origins = new Set(
     [answer.machinesUrl, ...answer.machines.map((machine) => machine.origin)].flatMap(
-      (url) => requestHeaderOrigin(url) ?? [],
+      (url) => secureOrigin(url) ?? [],
     ),
   );
   for (const write of deviceTokenWrites(requestHeaderRules(), origins, answer.token)) {
@@ -215,9 +225,33 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
       Effect.flatMap((credential) =>
         onboarding.registerPairing({
           pairingUrl: machinePairingUrl(origin, credential),
+          automatic: "repair",
           ...(expectedEnvironmentId === undefined ? {} : { expectedEnvironmentId }),
         }),
       ),
+    );
+
+  const isSaved = (environmentId: EnvironmentId) =>
+    SubscriptionRef.get(registry.entries).pipe(Effect.map((entries) => entries.has(environmentId)));
+
+  const disabledByRepair = (): ReadonlySet<EnvironmentId> =>
+    new Set(
+      (host.readState().appTokenDisabledEnvironmentIds ?? []) as ReadonlyArray<EnvironmentId>,
+    );
+  const setDisabledByRepair = (environmentId: EnvironmentId, disabled: boolean) => {
+    const current = disabledByRepair();
+    if (current.has(environmentId) === disabled) return;
+    host.saveState({
+      appTokenDisabledEnvironmentIds: disabled
+        ? [...current, environmentId]
+        : [...current].filter((id) => id !== environmentId),
+    });
+  };
+  /** Whether the switch was saved. A failure keeps the mark, so the next list tries again. */
+  const switchMachine = (environmentId: EnvironmentId, enabled: boolean) =>
+    registry.setEnabled(environmentId, enabled).pipe(
+      Effect.as(true),
+      Effect.orElseSucceed(() => false),
     );
 
   const savedAppTokenEnvironments = Effect.gen(function* () {
@@ -240,6 +274,8 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
     if (portal._tag === "none") return;
     if (portal._tag === "refused") {
       yield* SubscriptionRef.set(repairOrigins, new Map());
+      atomRegistry.set(appTokenProblemAtom, TOKEN_REFUSED_MESSAGE);
+      if (host.refusalOnMachines !== true) return;
       // Access refused the token on every origin that holds one, so each of them is affected.
       const tokenOrigins = new Set(
         requestHeaderRules()
@@ -256,6 +292,7 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
     }
     const token = portal.token.clientId;
     tokenClientId = token;
+    atomRegistry.set(appTokenProblemAtom, portal.machines.length === 0 ? EMPTY_LIST_MESSAGE : null);
     if (portal.machines.length > 0) {
       yield* adoptKitshnToken(portal);
       if (saved !== null) {
@@ -268,13 +305,17 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
       });
     }
     const machines = portal.machines.flatMap((machine) => {
-      const origin = requestHeaderOrigin(machine.origin);
+      const origin = secureOrigin(machine.origin);
       return origin === null ? [] : [{ ...machine, origin }];
     });
-    const disabled = new Set(
-      (host.readState().appTokenDisabledEnvironmentIds ?? []) as ReadonlyArray<EnvironmentId>,
-    );
     const savedEnvironments = yield* savedAppTokenEnvironments;
+    const savedOrigins = new Set(savedEnvironments.map((environment) => environment.origin));
+    const { appTokenRemovedOrigins = [] } = host.readState();
+    // Somebody added these again.
+    const removed = appTokenRemovedOrigins.filter((origin) => !savedOrigins.has(origin));
+    if (removed.length !== appTokenRemovedOrigins.length) {
+      host.saveState({ appTokenRemovedOrigins: removed });
+    }
     atomRegistry.set(
       appTokenEnvironmentIdsAtom,
       savedEnvironments.map((environment) => environment.environmentId),
@@ -282,7 +323,11 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
     const plan = planMachineSync({
       machines,
       saved: savedEnvironments,
-      disabledByRepair: disabled,
+      disabledByRepair: disabledByRepair(),
+      removedOrigins: new Set(removed),
+      ignoredOrigins: new Set(
+        portal.machines.map((machine) => requestHeaderOrigin(machine.origin)),
+      ),
     });
     yield* SubscriptionRef.set(repairOrigins, plan.repairOrigins);
     if (machines.length === 0) {
@@ -298,24 +343,26 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
       }
     }
     for (const environmentId of plan.disable) {
-      yield* registry.setEnabled(environmentId, false).pipe(Effect.ignore);
+      if (!(yield* switchMachine(environmentId, false))) continue;
+      setDisabledByRepair(environmentId, true);
       setError(environmentId, NO_ACCESS_MESSAGE);
     }
     for (const environmentId of plan.enable) {
-      yield* registry.setEnabled(environmentId, true).pipe(Effect.ignore);
+      // Somebody can have switched it since the plan was made.
+      if (!disabledByRepair().has(environmentId)) continue;
+      if (!(yield* switchMachine(environmentId, true))) continue;
+      setDisabledByRepair(environmentId, false);
       setError(environmentId, null);
-    }
-    const nextDisabled = new Set([...disabled, ...plan.disable]);
-    for (const environmentId of plan.enable) nextDisabled.delete(environmentId);
-    if (nextDisabled.size !== disabled.size || plan.enable.length > 0) {
-      host.saveState({
-        appTokenDisabledEnvironmentIds: [...nextDisabled],
-      });
     }
     // A machine that gained an arrow; it needs the token headers for its origin first.
     for (const machine of plan.pair) {
       if (!appTokenOrigins(requestHeaderRules(), token).has(machine.origin)) continue;
-      yield* pair(machine.origin).pipe(Effect.ignore);
+      const paired = yield* pair(machine.origin).pipe(Effect.option);
+      // The registry kept a removed machine removed, so later lists need not ask it again.
+      if (Option.isSome(paired) && !(yield* isSaved(paired.value))) {
+        const { appTokenRemovedOrigins = [] } = host.readState();
+        host.saveState({ appTokenRemovedOrigins: [...appTokenRemovedOrigins, machine.origin] });
+      }
     }
   }).pipe(Effect.withSpan("mobile.appTokenRepair.sync"));
 
@@ -357,7 +404,8 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
       const paired = yield* pair(origin, environmentId).pipe(Effect.exit);
       if (paired._tag === "Success") {
         setError(environmentId, null);
-        yield* registry.retryNow(environmentId);
+        const current = (yield* SubscriptionRef.get(registry.entries)).get(environmentId);
+        if (current?.enabled === true) yield* registry.retryNow(environmentId);
         return;
       }
       // The machine refused the pairing: read the portal for why (token gone, or no arrow).
@@ -396,6 +444,10 @@ export const start = Effect.fn("mobile.appTokenRepair.start")(function* (
           if (entries.has(environmentId)) continue;
           yield* Fiber.interrupt(fiber);
           watched.delete(environmentId);
+        }
+        // A machine that is on again is no longer one that the repair turned off.
+        for (const environmentId of disabledByRepair()) {
+          if (entries.get(environmentId)?.enabled) setDisabledByRepair(environmentId, false);
         }
         let added = false;
         for (const environmentId of entries.keys()) {

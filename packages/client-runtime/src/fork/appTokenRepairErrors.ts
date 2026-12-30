@@ -15,6 +15,12 @@ export const appTokenRepairErrorAtom = Atom.family((_environmentId: EnvironmentI
   Atom.make<string | null>(null).pipe(Atom.keepAlive),
 );
 
+/**
+ * What keeps the device token of this phone from listing machines, or null. It belongs to the phone
+ * and not to a machine, so it holds also while no machine is saved.
+ */
+export const appTokenProblemAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive);
+
 /** The environments that the app token repair pairs again, from its last portal read. */
 export const appTokenEnvironmentIdsAtom = Atom.make<ReadonlyArray<EnvironmentId>>([]).pipe(
   Atom.keepAlive,

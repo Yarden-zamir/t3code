@@ -100,6 +100,8 @@ export class PlatformEnvironmentRemovalError extends Schema.TaggedError<Platform
 
 interface RegistrationOptions {
   readonly knownAddressOnly?: boolean;
+  /** Fork: changes nothing for an environment that somebody removed here. */
+  readonly keepRemoved?: boolean;
   readonly sshTunnelClaim?: string;
   readonly adopt?: number;
   readonly directPairing?: { readonly generation: number; readonly routeId: string };
@@ -748,6 +750,9 @@ export const make = Effect.gen(function* () {
           yield* assertKnownAddress(incoming);
         }
         const previous = (yield* SubscriptionRef.get(entries)).get(environmentId);
+        if (options?.keepRemoved === true && previous === undefined) {
+          if ((yield* storage.listRemoved).includes(environmentId)) return false;
+        }
         if (options?.adopt !== undefined) {
           if (
             options.adopt !== (yield* Ref.get(relayGeneration)) ||

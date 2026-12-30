@@ -309,10 +309,40 @@ export const kitshnHostOf = (host: string): string | null => {
   return dot <= 0 ? null : `kitshn.${host.slice(dot + 1)}`;
 };
 
-/** The device machine list of the zone of `origin` (`https://t3-<machine>.<zone>`), or null. */
+/** The labels of the DNS zone below the first label of `hostname`, or null for an IP or a bare name. */
+const zoneLabels = (hostname: string): ReadonlyArray<string> | null => {
+  const [, ...zone] = hostname.split(".");
+  return zone.length < 2 || hostname.includes(":") || /^[\d.]+$/.test(hostname) ? null : zone;
+};
+
+/**
+ * Whether `origin` is an `https:` address of the kitshn at `kitshnUrl` (`kitshn.<zone>`): on its own
+ * host, or in its zone. A device token stays with the kitshn that made it.
+ */
+export const sameKitshnZone = (origin: string, kitshnUrl: string): boolean => {
+  const url = URL.parse(origin);
+  const kitshn = URL.parse(kitshnUrl);
+  if (url?.protocol !== "https:" || kitshn?.protocol !== "https:") return false;
+  if (url.hostname === kitshn.hostname) return true;
+  const zone = zoneLabels(kitshn.hostname);
+  const labels = url.hostname.split(".");
+  return (
+    zone !== null &&
+    labels.length > zone.length &&
+    zone.every((label, index) => label === labels[labels.length - zone.length + index])
+  );
+};
+
+/**
+ * The device machine list of the zone of `origin`, or null. Only the names that kitshn gives its
+ * hosts (`t3-<machine>.<zone>`, `kitshn.<zone>`) tell the zone of a kitshn.
+ */
 export const deviceMachinesUrl = (origin: string): string | null => {
-  const host = kitshnHostOf(URL.parse(origin)?.hostname ?? "");
-  return host === null ? null : `https://${host}/device/machines`;
+  const url = URL.parse(origin);
+  if (url?.protocol !== "https:" || zoneLabels(url.hostname) === null) return null;
+  const [name = ""] = url.hostname.split(".");
+  if (name !== "kitshn" && !(name.startsWith("t3-") && name.length > "t3-".length)) return null;
+  return `https://${kitshnHostOf(url.hostname)}/device/machines`;
 };
 
 /**

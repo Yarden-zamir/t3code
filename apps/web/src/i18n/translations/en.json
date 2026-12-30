@@ -731,6 +731,7 @@
   "65dacd78e64ee408": "This browser cannot decode this device's stream (WebCodecs unavailable).",
   "d3136d981487784d": "Your DNS or firewall may be blocking T3 Connect. Try another network, such as a different Wi-Fi or mobile data.",
   "6fe2a1d2cdd2b639": "It may be overloaded, asleep, or off the network.",
+  "03c90d1207952681": "The service token stays at the old address, because the new one is not encrypted. The new address has no token.",
   "5d17bcb353ae37a7": "Enter both the Client ID and the Client Secret, or neither.",
   "abe814414545e21a": "Could not save the service token.",
   "3ef7d367c574771c": "Could not read the saved headers.",

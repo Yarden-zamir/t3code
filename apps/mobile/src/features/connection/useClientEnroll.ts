@@ -3,7 +3,8 @@
  * Cloudflare Access service token for kitshn and every machine, then pairs with each machine. A
  * failed machine does not stop the others; the app token repair pairs it later.
  */
-import { requestHeaderOrigin } from "@t3tools/client-runtime/connection";
+import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
 import { useCallback } from "react";
@@ -22,9 +23,10 @@ import {
   kitshnTransport,
 } from "../../connection/clientEnroll";
 import { requestAppTokenSync } from "../../connection/forkAppTokenRepair";
-import { useRemoteConnections } from "../../state/use-remote-environment-registry";
+import { pairInvitedMachine } from "../../connection/requestHeaderCommands";
 import { useSaveCloudflareAccessToken } from "./CloudflareAccessFields";
 import { buildPairingUrl } from "./pairing";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { saveMobilePreferencesInBackground } from "../../state/forkSavePreferences";
 
 function message(cause: unknown): string {
@@ -33,24 +35,24 @@ function message(cause: unknown): string {
 
 function useEnrollClient() {
   const saveToken = useSaveCloudflareAccessToken();
-  const { onConnectPress } = useRemoteConnections();
+  const pairMachine = useAtomCommand(pairInvitedMachine, { reportFailure: false });
   return useCallback(
     (invite: DeviceInvite): Promise<DeviceEnrollResult> =>
       enrollWithDeviceInvite(invite, {
         exchange: (next) => exchangeDeviceInvite(next, deviceName(), kitshnTransport),
-        origin: requestHeaderOrigin,
         saveToken: async (origin, token) => {
           const saved = await saveToken(origin, token);
           if ("error" in saved) throw new Error(saved.error);
         },
-        saveClient: (client) => saveMobilePreferencesInBackground({ appTokenClient: client }),
+        saveClient: (client) =>
+          saveMobilePreferencesInBackground({ appTokenClient: client, appTokenRemovedOrigins: [] }),
         pair: async (machine) => {
           const credential = await issueMachinePairingCredential(machine.origin);
-          const outcome = await onConnectPress(buildPairingUrl(machine.origin, credential));
-          if (!outcome.ok) throw new Error(outcome.error ?? "Could not pair with the machine.");
+          const paired = await pairMachine(buildPairingUrl(machine.origin, credential));
+          if (!AsyncResult.isSuccess(paired)) throw squashAtomCommandFailure(paired);
         },
       }),
-    [onConnectPress, saveToken],
+    [pairMachine, saveToken],
   );
 }
 

@@ -63,7 +63,6 @@ import {
 import { EnvironmentHeader, toneColor } from "./EnvironmentHeader.tsx";
 import { EnvironmentIconPicker } from "./EnvironmentIconPicker.tsx";
 import { EnvironmentPageContext, useEnvironmentPage } from "./environmentPage.ts";
-import { ForkAppTokenProblem } from "./ForkAppTokenSection.tsx";
 import { showReason } from "./ProblemRow.tsx";
 import { useEnvironmentUpdate } from "./useEnvironmentUpdate.ts";
 
@@ -92,7 +91,6 @@ const BEFORE: ReadonlyArray<PageBlock> = [
   { key: "header", node: <EnvironmentHeader /> },
   { key: "update", node: <UpdateBlock />, gap: 0 },
   { key: "problem", node: <ProblemBlock />, gap: 0 },
-  { key: "fork-token", node: <ForkAppTokenProblem />, gap: 0 },
   { key: "use", node: <UseBlock /> },
   { key: "routes-title", node: <RoutesTitle />, gap: rem(0.5) },
 ];

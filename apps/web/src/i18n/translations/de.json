@@ -740,6 +740,7 @@
   "65dacd78e64ee408": "Dieser Browser kann den Stream dieses Geräts nicht decodieren (WebCodecs nicht verfügbar).",
   "d3136d981487784d": "Dein DNS oder deine Firewall blockiert möglicherweise T3 Connect. Versuche ein anderes Netzwerk, etwa ein anderes WLAN oder mobile Daten.",
   "6fe2a1d2cdd2b639": "Er ist möglicherweise überlastet, im Ruhezustand oder nicht im Netzwerk.",
+  "03c90d1207952681": "Das Diensttoken bleibt bei der alten Adresse, weil die neue nicht verschlüsselt ist. Die neue Adresse hat kein Token.",
   "5d17bcb353ae37a7": "Gib Client-ID und Client Secret ein oder keines von beiden.",
   "abe814414545e21a": "Das Diensttoken konnte nicht gespeichert werden.",
   "3ef7d367c574771c": "Die gespeicherten Header konnten nicht gelesen werden.",

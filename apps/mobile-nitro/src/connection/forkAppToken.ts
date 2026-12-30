@@ -5,14 +5,25 @@
  */
 import * as AppTokenRepair from "@t3tools/client-runtime/fork/appTokenRepair";
 import * as ClientEnroll from "@t3tools/client-runtime/fork/clientEnroll";
+import { setLoginPageMessage } from "@t3tools/client-runtime/fork/requestHeaderRules";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
+import { msg } from "gt-i18n";
 
+import { m } from "../i18n/messages.ts";
 import { onAppStateChange } from "../platform/deviceSignals.ts";
 import { plainFetch } from "../platform/forkFetch.ts";
 import { t3Platform } from "../platform/native.ts";
 import { appAtomRegistry } from "../state/registry.ts";
+
+setLoginPageMessage(() =>
+  m(
+    msg(
+      "The login page of the access gate answered instead of the machine. Check its access token.",
+    ),
+  ),
+);
 
 const STATE_KEY = "t3code.fork.app-token.v1";
 
@@ -22,6 +33,7 @@ const StateJson = Schema.fromJsonString(
       Schema.Struct({ machinesUrl: Schema.String, clientId: Schema.optionalKey(Schema.String) }),
     ),
     appTokenDisabledEnvironmentIds: Schema.optionalKey(Schema.Array(Schema.String)),
+    appTokenRemovedOrigins: Schema.optionalKey(Schema.Array(Schema.String)),
   }),
 );
 const decodeState = Schema.decodeUnknownOption(StateJson);

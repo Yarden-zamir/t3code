@@ -733,6 +733,7 @@
   "65dacd78e64ee408": "Ce navigateur ne peut pas décoder le flux de cet appareil (WebCodecs indisponible).",
   "d3136d981487784d": "Votre DNS ou votre pare-feu bloque peut-être T3 Connect. Essayez un autre réseau, comme un autre Wi-Fi ou les données mobiles.",
   "6fe2a1d2cdd2b639": "Il est peut-être surchargé, en veille ou hors réseau.",
+  "03c90d1207952681": "Le jeton de service reste à l’ancienne adresse, car la nouvelle n’est pas chiffrée. La nouvelle adresse n’a pas de jeton.",
   "5d17bcb353ae37a7": "Saisissez le Client ID et le Client Secret, ou aucun des deux.",
   "abe814414545e21a": "Impossible d’enregistrer le jeton de service.",
   "3ef7d367c574771c": "Impossible de lire les en-têtes enregistrés.",

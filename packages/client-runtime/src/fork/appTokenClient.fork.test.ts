@@ -6,6 +6,7 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
 
+import type { DeviceMachineList } from "./deviceInvite.ts";
 import {
   appTokenOrigins,
   deviceTokensNewestFirst,
@@ -176,6 +177,13 @@ describe("isRefusedSession", () => {
       false,
     );
     expect(isRefusedSession({ phase: "connecting", lastFailure: null })).toBe(false);
+    // A new pairing does not set a wrong clock right.
+    expect(
+      isRefusedSession({
+        phase: "blocked",
+        lastFailure: { reason: "authentication", failureCause: "clock_skew" },
+      }),
+    ).toBe(false);
   });
 });
 
@@ -205,6 +213,22 @@ describe("deviceTokensNewestFirst", () => {
 });
 
 describe("firstDeviceList", () => {
+  it("reports the refusal of the phone's token, not the empty list of an older one", async () => {
+    const newest = {
+      origin: "https://kitshn.example.com",
+      token: { clientId: "new", clientSecret: "a" },
+    };
+    const older = { origin: mac.origin, token: { clientId: "old", clientSecret: "b" } };
+    const read = (answer: DeviceMachineList) => (_url: string, token: { clientId: string }) =>
+      Promise.resolve<DeviceMachineList>(
+        token.clientId === "new" ? answer : { _tag: "machines", machines: [] },
+      );
+    const ask = (answer: DeviceMachineList) =>
+      firstDeviceList([newest, older], () => "https://kitshn.example.com/m", read(answer));
+    expect(await ask({ _tag: "refused" })).toEqual({ _tag: "refused" });
+    expect(await ask({ _tag: "unreachable" })).toEqual({ _tag: "none" });
+  });
+
   it("falls through an old portal token's empty list to the device token's machines", async () => {
     const portal = { clientId: "portal.access", clientSecret: "a" };
     const device = { clientId: "device.access", clientSecret: "b" };

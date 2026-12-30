@@ -9,6 +9,7 @@ import {
   type AccessTokenForm,
   type AccessTokenUpdate,
   EMPTY_ACCESS_TOKEN_FORM,
+  HEADERS_STAYED_MESSAGE,
 } from "@t3tools/client-runtime/fork/accessToken";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { msg } from "gt-i18n";
@@ -19,14 +20,16 @@ import {
   moveRequestHeaders,
   readRequestHeaders,
 } from "../../connection/forkRequestHeaderCommands.ts";
-import { useMessages } from "../../i18n/messages.ts";
+import { m as mNow, useMessages } from "../../i18n/messages.ts";
+import { SENDS_REQUEST_HEADERS } from "../../platform/forkFetch.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { showAlert } from "../../ui/uikit.ts";
 import { FieldRow } from "../settings/controls.tsx";
 import { reconnectEnvironment } from "../settings/environmentActions.ts";
-import { asksForAccessToken } from "./forkPairing.ts";
+import { accessTokenBelongsElsewhere, asksForAccessToken } from "./forkAccessTokenTarget.ts";
 
 const TITLE = msg("Cloudflare Access service token");
 const FOOTER = msg(
@@ -64,26 +67,35 @@ function TokenFields(props: {
   );
 }
 
-/** Add environment: the token for the address of the form. A login page of Access opens it. */
-export function ForkAddAccessToken(props: {
+/**
+ * Add environment: the token for the address of the form. `linkKey` changes when a link fills the
+ * form. A link to another address empties the token, which was typed for the address before it.
+ */
+export function useAddAccessToken(props: {
   readonly host: string;
+  readonly linkKey: number;
   readonly failed: boolean;
   readonly disabled: boolean;
-  readonly form: AccessTokenForm;
-  readonly onChange: (form: AccessTokenForm) => void;
 }) {
+  const { host, linkKey } = props;
   const m = useMessages();
   const [open, setOpen] = useState(false);
-  const challenged = props.failed && asksForAccessToken(props.host);
-  if (!open && !challenged) {
-    return (
-      <GroupedSection>
-        <GroupedRow icon="lock" title={m(TITLE)} chevron onPress={() => setOpen(true)} />
-      </GroupedSection>
-    );
+  const [form, setForm] = useState(EMPTY_ACCESS_TOKEN_FORM);
+  const [seen, setSeen] = useState({ host, linkKey, generation: 0 });
+  if (seen.host !== host || seen.linkKey !== linkKey) {
+    const emptied = accessTokenBelongsElsewhere(seen, { host, linkKey });
+    if (emptied) setForm(EMPTY_ACCESS_TOKEN_FORM);
+    // Remounts the uncontrolled fields.
+    setSeen({ host, linkKey, generation: seen.generation + (emptied ? 1 : 0) });
   }
-  return (
+  const challenged = props.failed && asksForAccessToken(host);
+  const section = !SENDS_REQUEST_HEADERS ? null : !open && !challenged ? (
+    <GroupedSection key="access-token">
+      <GroupedRow icon="lock" title={m(TITLE)} chevron onPress={() => setOpen(true)} />
+    </GroupedSection>
+  ) : (
     <GroupedSection
+      key="access-token"
       separated
       title={m(TITLE)}
       footer={m(FOOTER)}
@@ -95,9 +107,10 @@ export function ForkAddAccessToken(props: {
           }
         : {})}
     >
-      <TokenFields form={props.form} disabled={props.disabled} onChange={props.onChange} />
+      <TokenFields key={seen.generation} form={form} disabled={props.disabled} onChange={setForm} />
     </GroupedSection>
   );
+  return { form, section };
 }
 
 /** One route of an environment: edits the token of its origin. The saved secret is never shown. */
@@ -106,7 +119,7 @@ export function ForkRouteAccessToken(props: {
   readonly address: string;
 }) {
   const origin = requestHeaderOrigin(props.address);
-  return origin === null ? null : (
+  return origin === null || !SENDS_REQUEST_HEADERS ? null : (
     <OriginAccessToken key={origin} origin={origin} environmentId={props.environmentId} />
   );
 }
@@ -221,5 +234,10 @@ export async function moveAccessToken(from: string, to: string): Promise<void> {
       (route) => requestHeaderOrigin(routeHttpBaseUrl(route) ?? "") === oldOrigin,
     ),
   );
-  await moveRequestHeaders({ from: oldOrigin, to: newOrigin, keepFrom });
+  const moved = await moveRequestHeaders({ from: oldOrigin, to: newOrigin, keepFrom });
+  if (moved._tag === "Success" && !moved.value) {
+    await showAlert(mNow(msg("Service token not moved")), mNow(HEADERS_STAYED_MESSAGE), [
+      { title: mNow(msg("OK")), style: "cancel" },
+    ]);
+  }
 }

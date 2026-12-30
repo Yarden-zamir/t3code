@@ -14,9 +14,10 @@ import {
   type SupervisorConnectionState,
 } from "../connection/model.ts";
 import { type OriginRequestHeaders, RequestHeaderStore } from "../connection/requestHeaders.ts";
+import * as Persistence from "../platform/persistence.ts";
 import { EMPTY_LIST_MESSAGE, TOKEN_REFUSED_MESSAGE } from "./appTokenClient.ts";
 import * as AppTokenRepair from "./appTokenRepair.ts";
-import { appTokenRepairErrorAtom } from "./appTokenRepairErrors.ts";
+import { appTokenProblemAtom, appTokenRepairErrorAtom } from "./appTokenRepairErrors.ts";
 import { requestHeaderRules, setRequestHeaderRules } from "./requestHeaderRules.ts";
 
 const KITSHN = "https://kitshn.example.com";
@@ -40,7 +41,7 @@ const listed = (id: string) => ({
   level: "control",
 });
 
-function macEntry(enabled: boolean): ConnectionCatalogEntry {
+function macEntry(enabled: boolean, origin = macOrigin): ConnectionCatalogEntry {
   const connectionId = "connection-mac";
   return {
     target: new BearerConnectionTarget({ environmentId: macId, label: "Mac", connectionId }),
@@ -49,7 +50,7 @@ function macEntry(enabled: boolean): ConnectionCatalogEntry {
         environmentId: macId,
         label: "Mac",
         connectionId,
-        httpBaseUrl: `${macOrigin}/`,
+        httpBaseUrl: `${origin}/`,
         wsBaseUrl: "wss://t3-mac.example.com/",
       }),
     ),
@@ -67,23 +68,41 @@ const refused: SupervisorConnectionState = {
 const startPhone = Effect.fn("startPhone")(function* (options: {
   readonly macEnabled?: boolean;
   readonly macState?: SupervisorConnectionState;
+  /** No machine is saved. */
+  readonly empty?: boolean;
+  readonly saved?: AppTokenRepair.AppTokenState;
+  readonly macOrigin?: string;
+  /** Tokens of other addresses. */
+  readonly otherRules?: ReadonlyArray<OriginRequestHeaders>;
   readonly answer: { status: number; machines: ReadonlyArray<ReturnType<typeof listed>> };
 }) {
-  setRequestHeaderRules([token(macOrigin), token(KITSHN)]);
+  setRequestHeaderRules([
+    token(options.macOrigin ?? macOrigin),
+    token(KITSHN),
+    ...(options.otherRules ?? []),
+  ]);
   const { answer } = options;
   const entries = yield* SubscriptionRef.make<ReadonlyMap<EnvironmentId, ConnectionCatalogEntry>>(
-    new Map([[macId, macEntry(options.macEnabled ?? true)]]),
+    new Map(
+      options.empty === true
+        ? []
+        : [[macId, macEntry(options.macEnabled ?? true, options.macOrigin)]],
+    ),
   );
   const state = yield* SubscriptionRef.make(options.macState ?? AVAILABLE_CONNECTION_STATE);
   const atomRegistry = AtomRegistry.make();
   const paired: Array<{ readonly url: string; readonly expected: string | undefined }> = [];
   const switched: Array<readonly [string, boolean]> = [];
   const retried: Array<string> = [];
+  const failing = { setEnabled: false };
   let saved: AppTokenRepair.AppTokenState = {
+    ...options.saved,
     appTokenClient: { machinesUrl: `${KITSHN}/device/machines`, clientId: "phone.access" },
   };
-  const send: typeof fetch = async (input) => {
+  const asked: Array<string> = [];
+  const send: typeof fetch = async (input, init) => {
     const url = String(input);
+    asked.push(`${new Headers(init?.headers).get("CF-Access-Client-Id") ?? ""} ${url}`);
     const body = url.startsWith(KITSHN)
       ? { machines: answer.machines }
       : { id: "pairing", credential: "CODE", expiresAt: "2027-01-01T00:00:00.000Z" };
@@ -108,7 +127,21 @@ const startPhone = Effect.fn("startPhone")(function* (options: {
         entries,
         state: () => SubscriptionRef.get(state),
         stateChanges: () => SubscriptionRef.changes(state),
-        setEnabled: (id, enabled) => Effect.sync(() => void switched.push([id, enabled])),
+        setEnabled: (id, enabled) =>
+          failing.setEnabled
+            ? Effect.fail(
+                new Persistence.ConnectionPersistenceError({
+                  operation: "set-connection-enabled",
+                  message: "disk full",
+                }),
+              )
+            : Effect.sync(() => void switched.push([id, enabled])).pipe(
+                Effect.andThen(
+                  SubscriptionRef.update(entries, (current) =>
+                    new Map(current).set(id, macEntry(enabled)),
+                  ),
+                ),
+              ),
         retryNow: (id) =>
           Effect.sync(() => void retried.push(id)).pipe(
             Effect.andThen(SubscriptionRef.set(state, AVAILABLE_CONNECTION_STATE)),
@@ -141,12 +174,16 @@ const startPhone = Effect.fn("startPhone")(function* (options: {
   yield* settle;
   return {
     answer,
+    asked,
+    entries,
+    failing,
     paired,
     switched,
     retried,
     settle,
     saved: () => saved,
     error: () => atomRegistry.get(appTokenRepairErrorAtom(macId)),
+    problem: () => atomRegistry.get(appTokenProblemAtom),
   };
 });
 
@@ -200,7 +237,9 @@ describe("appTokenRepair", () => {
   it.effect("asks for a new invite, and recovers with Refresh machines while none connects", () =>
     Effect.gen(function* () {
       const phone = yield* startPhone({ macState: refused, answer: { status: 403, machines: [] } });
-      expect(phone.error()).toBe(TOKEN_REFUSED_MESSAGE);
+      expect(phone.problem()).toBe(TOKEN_REFUSED_MESSAGE);
+      // It belongs to the phone, not to a machine.
+      expect(phone.error()).toBeNull();
       expect(phone.switched).toEqual([]);
       expect(phone.paired).toEqual([]);
       phone.answer.status = 200;
@@ -208,7 +247,109 @@ describe("appTokenRepair", () => {
       AppTokenRepair.requestAppTokenSync();
       yield* phone.settle;
       expect(phone.retried).toEqual([macId]);
-      expect(phone.error()).toBeNull();
+      expect(phone.problem()).toBeNull();
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("says that the token was refused while no machine is saved", () =>
+    Effect.gen(function* () {
+      const phone = yield* startPhone({ empty: true, answer: { status: 403, machines: [] } });
+      expect(phone.problem()).toBe(TOKEN_REFUSED_MESSAGE);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps tokens with the kitshn they belong to", () =>
+    Effect.gen(function* () {
+      const other = (origin: string, id: string): OriginRequestHeaders => ({
+        origin,
+        headers: [
+          { name: "CF-Access-Client-Id", value: id },
+          { name: "CF-Access-Client-Secret", value: "made-up" },
+        ],
+      });
+      const phone = yield* startPhone({
+        otherRules: [
+          other("https://t3-nas.elsewhere.test", "elsewhere.access"),
+          other("http://t3-old.example.com", "plain.access"),
+        ],
+        answer: { status: 403, machines: [] },
+      });
+      const lists = phone.asked.filter((entry) => entry.includes("/device/machines"));
+      expect(lists).toEqual([`phone.access ${KITSHN}/device/machines`]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps a machine and its token when its entry on the list has no secure address", () =>
+    Effect.gen(function* () {
+      const plain = { ...listed("mac"), origin: "http://t3-mac.example.com" };
+      const phone = yield* startPhone({
+        answer: { status: 200, machines: [listed("other"), plain] },
+        macOrigin: plain.origin,
+      });
+      expect(phone.switched).toEqual([]);
+      expect(requestHeaderRules().filter(({ origin }) => origin === plain.origin)).toEqual([
+        token(plain.origin),
+      ]);
+      expect(phone.paired.map(({ url }) => url)).toEqual([
+        "https://t3-other.example.com/#token=CODE",
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("asks a machine that somebody removed only once", () =>
+    Effect.gen(function* () {
+      const phone = yield* startPhone({
+        empty: true,
+        answer: { status: 200, machines: [listed("mac")] },
+      });
+      // The registry here adds nothing, as it does for a removed machine.
+      expect(phone.paired).toHaveLength(1);
+      expect(phone.saved().appTokenRemovedOrigins).toEqual([macOrigin]);
+      AppTokenRepair.requestAppTokenSync();
+      yield* phone.settle;
+      expect(phone.paired).toHaveLength(1);
+      // Somebody added it again.
+      yield* SubscriptionRef.set(phone.entries, new Map([[macId, macEntry(true)]]));
+      yield* phone.settle;
+      expect(phone.saved().appTokenRemovedOrigins).toEqual([]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("tries again to turn on what it turned off, when the first save failed", () =>
+    Effect.gen(function* () {
+      const phone = yield* startPhone({
+        macEnabled: false,
+        saved: { appTokenDisabledEnvironmentIds: [macId] },
+        answer: { status: 200, machines: [] },
+      });
+      phone.failing.setEnabled = true;
+      phone.answer.machines = [listed("mac")];
+      AppTokenRepair.requestAppTokenSync();
+      yield* phone.settle;
+      expect(phone.saved().appTokenDisabledEnvironmentIds).toEqual([macId]);
+      phone.failing.setEnabled = false;
+      AppTokenRepair.requestAppTokenSync();
+      yield* phone.settle;
+      expect(phone.switched).toEqual([[macId, true]]);
+      expect(phone.saved().appTokenDisabledEnvironmentIds).toEqual([]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("forgets that it turned a machine off once somebody switched it", () =>
+    Effect.gen(function* () {
+      const phone = yield* startPhone({
+        macEnabled: false,
+        saved: { appTokenDisabledEnvironmentIds: [macId] },
+        answer: { status: 200, machines: [] },
+      });
+      yield* SubscriptionRef.set(phone.entries, new Map([[macId, macEntry(true)]]));
+      yield* phone.settle;
+      yield* SubscriptionRef.set(phone.entries, new Map([[macId, macEntry(false)]]));
+      phone.answer.machines = [listed("mac")];
+      yield* phone.settle;
+      AppTokenRepair.requestAppTokenSync();
+      yield* phone.settle;
+      expect(phone.switched).toEqual([]);
     }).pipe(Effect.scoped),
   );
 });
