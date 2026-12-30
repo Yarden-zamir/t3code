@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { hasRelayRoute } from "@t3tools/client-runtime/connection";
+import { EMPTY_ACCESS_TOKEN_FORM } from "@t3tools/client-runtime/fork/accessToken";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import * as Cause from "effect/Cause";
 import { msg } from "gt-i18n";
@@ -8,6 +9,7 @@ import { useNavigation, useRoute } from "nitro-ui-navigation";
 import type { StackNavigationProp } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
 
+import { T3_CONNECT } from "../../cloud/forkConnect.ts";
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import { t3Platform } from "../../platform/native.ts";
 import type { SettingsRoutes } from "../../routes.ts";
@@ -27,6 +29,8 @@ import { cameraPermission, QrScanner, requestCameraPermission } from "../../ui/Q
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { dismissKeyboard, showAlert } from "../../ui/uikit.ts";
+import { ForkAddAccessToken } from "../connection/ForkAccessToken.tsx";
+import { pairWithAccess } from "../connection/forkPairing.ts";
 import { FieldRow } from "./controls.tsx";
 import { CloudEnvironmentRows } from "./EnvironmentRows.tsx";
 import { buildPairingUrl, extractPairingUrlFromQrPayload, parsePairingUrl } from "./pairing.ts";
@@ -67,7 +71,8 @@ export function AddEnvironmentScreen() {
   const signedIn = useAtomValue(cloudAccountAtom) !== null;
   const loaded = useAtomValue(cloudAccountLoadedAtom);
   const routeFor = params?.routeFor;
-  const showSignIn = !signedIn && params?.mode !== "direct" && routeFor === undefined;
+  const [accessToken, setAccessToken] = useState(EMPTY_ACCESS_TOKEN_FORM);
+  const showSignIn = T3_CONNECT && !signedIn && params?.mode !== "direct" && routeFor === undefined;
   const signInFirst = showSignIn && !linkedPairingUrl;
   // Wait for a tap when sign-in comes first, and park the camera after a good scan.
   const [scannerPaused, setScannerPaused] = useState(signInFirst);
@@ -145,14 +150,14 @@ export function AddEnvironmentScreen() {
     setConnecting(true);
     setError(null);
     const pairingUrl = buildPairingUrl(host, code);
-    const paired =
+    const pair = () =>
       routeFor === undefined
         ? runAtomCommand(appAtomRegistry, connectPairingUrl, pairingUrl)
         : runAtomCommand(appAtomRegistry, connectExpectedPairingUrl, {
             pairingUrl,
             expectedEnvironmentId: routeFor,
           });
-    void paired.then((result) => {
+    void pairWithAccess(pairingUrl, accessToken, pair).then((result) => {
       if (!mountedRef.current) return;
       setConnecting(false);
       if (result._tag !== "Success") {
@@ -328,6 +333,15 @@ export function AddEnvironmentScreen() {
               )}
           </Text>
         </View>
+
+        <ForkAddAccessToken
+          key="access-token"
+          host={host}
+          failed={error !== null}
+          disabled={connecting}
+          form={accessToken}
+          onChange={setAccessToken}
+        />
 
         {signedIn && routeFor === undefined ? <T3ConnectSection key="connect" /> : null}
         {!signInFirst ? signIn : null}

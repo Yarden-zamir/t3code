@@ -5,6 +5,7 @@ import {
   makePullRequestRoutingPermissions,
   ProfileStore,
   PullRequestRoutingPermissions,
+  RequestHeaderStore,
 } from "@t3tools/client-runtime/connection";
 import {
   ConnectionCatalogDocument,
@@ -23,6 +24,8 @@ import {
   setRoutesInCatalog,
   ThreadTriageOutboxStore,
 } from "@t3tools/client-runtime/platform";
+import { setRequestHeaderRules } from "@t3tools/client-runtime/fork/requestHeaderRules";
+import { makeRequestHeaderStore } from "@t3tools/client-runtime/fork/requestHeaderStore";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -88,6 +91,7 @@ const makeCatalog = Effect.gen(function* () {
         ? EMPTY_CONNECTION_CATALOG_DOCUMENT
         : yield* decodeCatalog(raw).pipe(Effect.mapError(catalogError("decode")));
     yield* Ref.set(cached, Option.some(document));
+    setRequestHeaderRules(document.requestHeaders);
     markStartupPhase("Connection catalog decoded");
     return document;
   });
@@ -103,6 +107,7 @@ const makeCatalog = Effect.gen(function* () {
           catch: catalogError("save"),
         });
         yield* Ref.set(cached, Option.some(next));
+        setRequestHeaderRules(next.requestHeaders);
       }),
     );
 
@@ -317,6 +322,7 @@ export const layer = Layer.effectContext(
       Context.add(OutboxPairings, pairings),
       Context.add(Persistence.ConnectionRegistrationStore, registrationStore),
       Context.add(PullRequestRoutingPermissions, routingPermissions),
+      Context.add(RequestHeaderStore, makeRequestHeaderStore(catalog)),
       Context.add(ProfileStore.ConnectionProfileStore, profileStore),
       Context.add(CredentialStore.ConnectionCredentialStore, credentialStore),
       Context.add(TokenStore.RemoteDpopAccessTokenStore, tokenStore),

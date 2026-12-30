@@ -46,6 +46,7 @@ import android.view.ViewGroup
 import android.text.StaticLayout
 import android.view.accessibility.AccessibilityNodeInfo
 import com.margelo.nitro.app.t3highlights.T3HighlightsNative
+import com.margelo.nitro.app.t3platform.ForkRequestHeaders
 import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.callAndForget
 import com.margelo.nitro.renderer.AndroidHost
@@ -64,7 +65,6 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.min
 import kotlin.math.roundToInt
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -367,7 +367,7 @@ private constructor(
       override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
     private val pendingImageWaiters = ConcurrentHashMap<String, MutableSet<() -> Unit>>()
-    private val imageHttpClient = OkHttpClient()
+    private val imageHttpClient = ForkRequestHeaders.loads()
     private val imageExecutor = Executors.newFixedThreadPool(3) { r ->
       Thread(r, "t3-md-image").apply { isDaemon = true }
     }

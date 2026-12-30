@@ -5,7 +5,6 @@ import android.content.ClipboardManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.MediaPlayer
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -14,6 +13,7 @@ import android.widget.FrameLayout
 import android.widget.MediaController
 import android.widget.VideoView
 import androidx.core.content.FileProvider
+import com.margelo.nitro.app.t3platform.ForkRequestHeaders
 import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.Promise
 import com.margelo.nitro.core.callAndForget
@@ -164,7 +164,7 @@ private constructor(
       onErrorListener?.callAndForget("Could not play video ($what/$extra).")
       true
     }
-    videoView.setVideoURI(Uri.parse(urlString))
+    ForkRequestHeaders.play(videoView, urlString) { loadedUrl == urlString }
   }
 
   init {

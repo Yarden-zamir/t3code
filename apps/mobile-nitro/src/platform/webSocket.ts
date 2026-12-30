@@ -4,6 +4,7 @@ import * as Socket from "effect/socket/Socket";
 import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
 import { WebSocket as NitroWebSocket } from "nitro-networking";
 import { Platform } from "nitro-ui-core";
+import { withRequestHeaderRules } from "./forkSocketHeaders.ts";
 import { markStartupPhase, startupTraceIsActive } from "./startupTrace.ts";
 
 import { makeConstructor, usesNitroNetworking, type NativeSocket } from "./webSocketConnection.ts";
@@ -32,10 +33,12 @@ function openPlatformSocket(url: string, headers: Readonly<Record<string, string
   };
 }
 
-const openSocket = makeConstructor((url, headers = {}) =>
-  usesNitroNetworking(Platform.OS, headers)
-    ? new NitroWebSocket(url)
-    : openPlatformSocket(url, headers),
+const openSocket = withRequestHeaderRules(
+  makeConstructor((url, headers = {}) =>
+    usesNitroNetworking(Platform.OS, headers)
+      ? new NitroWebSocket(url)
+      : openPlatformSocket(url, headers),
+  ),
 );
 let tracedSocketCount = 0;
 const shellRequestTag = JSON.stringify(ORCHESTRATION_V2_WS_METHODS.subscribeShell);

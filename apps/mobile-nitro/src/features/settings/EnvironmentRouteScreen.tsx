@@ -43,6 +43,7 @@ import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { confirm, dismissKeyboard } from "../../ui/uikit.ts";
+import { ForkRouteAccessToken, moveAccessToken } from "../connection/ForkAccessToken.tsx";
 import { FieldRow, Note, SettingsPage } from "./controls.tsx";
 import { useEnvironmentAccess } from "./environmentActions.ts";
 import { showReason } from "./ProblemRow.tsx";
@@ -104,6 +105,7 @@ function Route(props: {
     );
     setBusy(null);
     if (result._tag === "Success") {
+      await moveAccessToken(saved, draft.trim());
       // An address typed while this one was saved is kept.
       setDraft((current) => (current === draft ? null : current));
       if (navigation.isFocused()) navigation.goBack();
@@ -229,6 +231,9 @@ function Route(props: {
             }
           />
         </GroupedSection>
+        {relay ? null : (
+          <ForkRouteAccessToken key="access" environmentId={environmentId} address={saved} />
+        )}
         {canPair ? (
           <GroupedSection
             key="pair"

@@ -65,6 +65,7 @@ import com.google.android.material.shape.MaterialShapeDrawable
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.timepicker.MaterialTimePicker
 import com.google.android.material.timepicker.TimeFormat
+import com.margelo.nitro.app.t3platform.ForkRequestHeaders
 import com.margelo.nitro.core.ArrayBuffer
 import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.Promise
@@ -80,8 +81,6 @@ import com.margelo.nitro.renderer.TextInputTheme
 import com.t3tools.media.beginBackgroundDownload
 import com.t3tools.media.endBackgroundDownload
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import java.nio.ByteBuffer
 import java.time.Instant
 import java.time.ZoneId
@@ -673,7 +672,7 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
         runCatching {
           val parsed = Uri.parse(url)
           if (parsed.scheme == "http" || parsed.scheme == "https") {
-            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            val connection = ForkRequestHeaders.open(url).apply {
               connectTimeout = 15_000
               readTimeout = 60_000
               instanceFollowRedirects = true
@@ -1354,7 +1353,7 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
         val retriever = android.media.MediaMetadataRetriever()
         try {
           if (url.startsWith("file://")) retriever.setDataSource(android.net.Uri.parse(url).path)
-          else retriever.setDataSource(url, HashMap())
+          else ForkRequestHeaders.inspect(retriever, url)
           val edge = maxEdge.toInt()
           val metadata = { key: Int -> retriever.extractMetadata(key)?.toIntOrNull() ?: 0 }
           val codedWidth = metadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)

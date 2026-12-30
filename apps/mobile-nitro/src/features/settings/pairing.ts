@@ -1,3 +1,4 @@
+import { parseDeviceInvite } from "@t3tools/client-runtime/fork/deviceInvite";
 import { readHostedPairingRequest } from "@t3tools/shared/remote";
 import { msg } from "gt-i18n";
 
@@ -47,6 +48,7 @@ export function buildPairingUrl(host: string, code: string): string {
 export function parsePairingUrl(url: string): { host: string; code: string } {
   const trimmed = url.trim();
   if (!trimmed) return { host: "", code: "" };
+  if (parseDeviceInvite(trimmed) !== null) return { host: trimmed, code: "" };
   try {
     const parsed = new URL(trimmed);
     const hosted = readHostedPairingRequest(parsed);

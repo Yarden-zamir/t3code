@@ -1,0 +1,34 @@
+diff --git a/android/src/main/java/com/margelo/nitro/networking/FetchRequest.kt b/android/src/main/java/com/margelo/nitro/networking/FetchRequest.kt
+index cece65cc22691cadf097ba35282dabbec60e7abc..19af4c7796650ebe38e7408d1983aa7bf8bd0627 100644
+--- a/android/src/main/java/com/margelo/nitro/networking/FetchRequest.kt
++++ b/android/src/main/java/com/margelo/nitro/networking/FetchRequest.kt
+@@ -97,7 +97,7 @@ internal class FetchRequest(
+ 
+   private fun startRequest(engine: CronetEngine, url: String, data: RequestData) {
+     if (terminal.get()) return
+-    if (data.headers.keys.any { it.lowercase(Locale.ROOT) in credentialHeaders }) credentialedRequest = data
++    if (data.headers.keys.any { it.lowercase(Locale.ROOT) !in plainHeaders }) credentialedRequest = data
+     val builder = engine.newUrlRequestBuilder(url, this, CronetTransport.directExecutor)
+     builder.allowDirectExecutor()
+     builder.setHttpMethod(data.method.stringValue)
+@@ -147,7 +147,7 @@ internal class FetchRequest(
+       val destination = originOf(newLocationUrl)
+       if (source == null || source != destination) {
+         // Cronet cannot remove an individual request header in followRedirect().
+-        val headers = next.headers.filterKeys { it.lowercase(Locale.ROOT) !in credentialHeaders }
++        val headers = next.headers.filterKeys { it.lowercase(Locale.ROOT) in plainHeaders }
+         val redirected = next.copy(headers = headers)
+         credentialedRequest = null
+         this.request = null
+@@ -345,8 +345,9 @@ internal class FetchRequest(
+ 
+ private const val STREAM_BUFFER_LIMIT = 1024 * 1024
+ 
+-/** Removed from requests that a redirect sends to another origin. */
+-private val credentialHeaders = setOf("authorization", "cookie")
++/** The only headers that a redirect may carry to another origin: every other one can be a secret. */
++private val plainHeaders =
++  setOf("accept", "accept-language", "cache-control", "content-encoding", "content-language", "content-type", "range")
+ 
+ private data class RequestData(
+   val method: RequestMethod,

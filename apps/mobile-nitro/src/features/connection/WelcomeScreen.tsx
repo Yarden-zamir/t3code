@@ -2,6 +2,7 @@ import { msg } from "gt-i18n";
 import { ScrollView, ScrollViewContent, Text, useRootContext, View } from "nitro-ui-renderer";
 
 import { WelcomeIntro } from "./WelcomeIntro.tsx";
+import { T3_CONNECT } from "../../cloud/forkConnect.ts";
 import { useMessages } from "../../i18n/messages.ts";
 import { useViewControllerSize } from "../../navigation/createSheetStackNavigator.tsx";
 import { Icon } from "../../ui/Icon.tsx";
@@ -28,6 +29,9 @@ const buttonLayout = {
   paddingTop: 12,
   paddingBottom: 12,
 } as const;
+
+/** Fork: without T3 Connect the first button pairs already, so there is no second one. */
+const LocalPressable: typeof Pressable = T3_CONNECT ? Pressable : () => <View />;
 
 export function WelcomeScreen(props: {
   readonly onSignIn: () => void;
@@ -80,10 +84,12 @@ export function WelcomeScreen(props: {
             textAlign="center"
             layout={{ marginTop: 12, maxWidth: 246 }}
           >
-            {m(msg("Sign in once to connect to all your computers."))}
+            {T3_CONNECT
+              ? m(msg("Sign in once to connect to all your computers."))
+              : m(msg("Add the computer where your agents run."))}
           </Text>
           <Pressable
-            onPress={props.onSignIn}
+            onPress={T3_CONNECT ? props.onSignIn : props.onPair}
             layout={{
               marginTop: 36,
               ...buttonLayout,
@@ -98,18 +104,20 @@ export function WelcomeScreen(props: {
               textAlign="center"
               layout={{ flexShrink: 1 }}
             >
-              {m(msg`Sign in to ${{ product: "T3 Connect" }}`)}
+              {T3_CONNECT
+                ? m(msg`Sign in to ${{ product: "T3 Connect" }}`)
+                : m(msg("Add environment"))}
             </Text>
             <Icon name="arrow.right" size={17} color={colors.background} />
           </Pressable>
-          <Pressable onPress={props.onPair} layout={{ ...buttonLayout, marginTop: 6 }}>
+          <LocalPressable onPress={props.onPair} layout={{ ...buttonLayout, marginTop: 6 }}>
             <View layout={{ maxWidth: "100%" }}>
               <Text fontSize={15} color={colors.muted} numberOfLines={0} textAlign="center">
                 {m(msg("Connect locally instead"))}
               </Text>
               <View layout={{ height: 1 }} style={{ background: colors.underline }} />
             </View>
-          </Pressable>
+          </LocalPressable>
         </WelcomeIntro>
       </ScrollViewContent>
     </ScrollView>

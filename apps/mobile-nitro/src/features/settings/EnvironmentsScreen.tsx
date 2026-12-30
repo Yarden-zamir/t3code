@@ -47,6 +47,7 @@ import { SettingsPage } from "./controls.tsx";
 import { runEnvironmentAction, useEnvironmentAccess } from "./environmentActions.ts";
 import { toneColor } from "./EnvironmentHeader.tsx";
 import { phaseColor } from "./environmentStatus.ts";
+import { ForkAppTokenSection } from "./ForkAppTokenSection.tsx";
 import { refreshServerUpdates, UpdateAllServersSection } from "./UpdateAllServersSection.tsx";
 
 /** apps/mobile's Environments page: every machine once, pinned ones first. */
@@ -121,6 +122,7 @@ export function EnvironmentsScreen() {
           </GroupedSection>
         )}
         {signedIn ? <AccountSection key="account" /> : null}
+        <ForkAppTokenSection key="fork-app-token" />
         {catalog.entries.size < 2 ? null : (
           <GroupedSection
             key="all"

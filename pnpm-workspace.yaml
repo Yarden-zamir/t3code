@@ -367,6 +367,8 @@ patchedDependencies:
   nitro-ui-cli@0.6.1: patches/nitro-ui-cli@0.6.1.patch
   nitro-ui-renderer@0.6.1: patches/nitro-ui-renderer@0.6.1.patch
   nitro-ui-navigation@0.6.1: patches/nitro-ui-navigation@0.6.1.patch
+  # Fork, Android: a redirect to another origin carries none of the caller's own headers along.
+  nitro-networking@0.6.1: patches/nitro-networking@0.6.1.patch
   # Dev bundles carried each font as a decimal byte array; the 2.6 MB mono font alone made Hermes run
   # an Android emulator out of memory compiling it.
   nitro-ui-bundler@0.6.1: patches/nitro-ui-bundler@0.6.1.patch
