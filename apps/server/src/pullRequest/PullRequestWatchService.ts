@@ -14,9 +14,10 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import {
   PullRequestWatchedBySubagentError,
-  findFamilyWatcher,
+  familyWatcherOf,
 } from "../fork/subagentPullRequestWatch.ts";
 import * as PullRequestService from "./PullRequestService.ts";
 import {
@@ -95,6 +96,7 @@ export class PullRequestWatchService extends Context.Service<
 
 const make = Effect.gen(function* () {
   const engine = yield* Orchestrator.OrchestratorV2;
+  const projections = yield* ProjectionStore.ProjectionStoreV2;
   const pullRequests = yield* PullRequestService.PullRequestService;
   const random = yield* SecureRandom.SecureRandom;
   // Calls are ordered as they arrive. A start must not register its watch after a later stop
@@ -174,10 +176,10 @@ const make = Effect.gen(function* () {
         (link) => link.source !== "stack-dismissed" && threadPullRequestKeysEqual(link, key),
       );
     if (watching) {
-      const isWatching = (other: typeof thread) => watchedLink(other)?.watch !== undefined;
-      const watcher = yield* findFamilyWatcher(engine, thread, isWatching).pipe(
-        Effect.mapError((cause) => new PullRequestWatchFailedError({ cause })),
-      );
+      const candidates = yield* projections
+        .getThreadsWithPullRequests(undefined, { watchCandidatesOnly: true })
+        .pipe(Effect.mapError((cause) => new PullRequestWatchFailedError({ cause })));
+      const watcher = familyWatcherOf(thread, target, before, candidates);
       if (watcher?.isSubagentOfCaller) return yield* new PullRequestWatchedBySubagentError(watcher);
       if (watcher) return yield* new PullRequestWatchFromSubagentError();
     }

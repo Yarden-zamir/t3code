@@ -281,7 +281,7 @@ import {
   isQuietRunForShell,
   isSilentRunForShell,
 } from "./ProjectionStore.ts";
-import { readLiveSideChatIds } from "../fork/liveSideChats.ts";
+import { readLiveSideChatIds, readSideChatAncestorIds } from "../fork/liveSideChats.ts";
 import { readQueuedPullRequestWakes } from "../fork/queuedPullRequestWakes.ts";
 import { ProviderAdapterRegistryV2 } from "./ProviderAdapterRegistry.ts";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
@@ -333,6 +333,7 @@ import {
 } from "./forkDelegatedWork.ts";
 import { ISSUE_WATCH_MESSAGE_PREFIX, issueWatchPaused } from "./issueWatch.ts";
 import * as InstanceRollover from "../fork/InstanceRollover.ts";
+import { isPullRequestWake, syncsPullRequestWake } from "../fork/subagentPullRequestWatch.ts";
 import * as WakeHeldErrors from "../fork/wakeHeldErrors.ts";
 
 const isMessageQuestionAnswer = Schema.is(
@@ -1203,8 +1204,8 @@ function mayStartSubagentFollowup(
   if (command.scheduledTaskId !== undefined || command.restartContinuationOfRunId !== undefined)
     return false;
   if (isCompactionCommandMessage({ role: "user", ...command })) return false;
-  // Fork: a nested task that ended or asked wakes this child, and that can start a follow-up.
-  if (command.delegatedCompletion !== undefined) return true;
+  // Fork: a nested task that ended or asked, or a pull request, wakes this child for a follow-up.
+  if (command.delegatedCompletion !== undefined || isPullRequestWake(command)) return true;
   if (command.notification !== undefined)
     return (
       command.notification.source.kind !== "monitor" || command.notification.outcome !== "updated"
@@ -2627,19 +2628,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   });
 
   /** The threads a side chat lives inside, outermost first: its parent, and further up while that is a side chat too. */
-  const sideChatAncestorIds = Effect.fnUntraced(function* (threadId: ThreadId) {
-    const ancestors: Array<ThreadId> = [];
-    const visited = new Set<ThreadId>([threadId]);
-    let current = yield* findThread(threadId);
-    while (current?.lineage.sideChat === true && current.lineage.parentThreadId !== null) {
-      const parentId = current.lineage.parentThreadId;
-      if (visited.has(parentId)) break;
-      visited.add(parentId);
-      ancestors.unshift(parentId);
-      current = yield* findThread(parentId);
-    }
-    return ancestors;
-  });
+  const sideChatAncestorIds = (threadId: ThreadId) => readSideChatAncestorIds(findThread, threadId);
 
   const getProjectionWithPendingEvents =
     /* This helper runs for individual orchestration events; the enclosing operation owns the span. */
@@ -21781,7 +21770,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           : dispatch,
       );
     // Answering a message-mode question can also start a follow-up.
-    return yield* command.type === "runtime-request.respond"
+    return yield* command.type === "runtime-request.respond" || syncsPullRequestWake(command)
       ? withSubagentParentLock(command.threadId, dispatch)
       : dispatch;
   });

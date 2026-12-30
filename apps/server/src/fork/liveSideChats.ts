@@ -31,3 +31,26 @@ export const readLiveSideChatIds = Effect.fn("Orchestrator.liveSideChatIds")(fun
   }
   return queue.slice(1);
 });
+
+/** Fork: the threads that a side chat lives inside, outermost first. */
+export const readSideChatAncestorIds = Effect.fnUntraced(function* <E>(
+  findThread: (
+    threadId: ThreadId,
+  ) => Effect.Effect<
+    Effect.Success<ReturnType<ProjectionStore.ProjectionStoreV2["Service"]["findThread"]>>,
+    E
+  >,
+  threadId: ThreadId,
+) {
+  const ancestors: Array<ThreadId> = [];
+  const visited = new Set<ThreadId>([threadId]);
+  let current = yield* findThread(threadId);
+  while (current?.lineage.sideChat === true && current.lineage.parentThreadId !== null) {
+    const parentId = current.lineage.parentThreadId;
+    if (visited.has(parentId)) break;
+    visited.add(parentId);
+    ancestors.unshift(parentId);
+    current = yield* findThread(parentId);
+  }
+  return ancestors;
+});

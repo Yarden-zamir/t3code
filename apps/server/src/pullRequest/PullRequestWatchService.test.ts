@@ -21,6 +21,7 @@ import * as Ref from "effect/Ref";
 
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
@@ -142,7 +143,11 @@ const makeHarness = Effect.fn("makePullRequestWatchHarness")(function* (
   const runtimeLayer = ProviderReplayHarness.layerWithRegistry(
     { name: "pr-watch-service" },
     ProviderAdapterRegistry.layerFromAdapters([]),
-  ).pipe(Layer.provide(NodeCrypto.layerDigest), Layer.provide(databaseLayer));
+  ).pipe(
+    Layer.provideMerge(ProjectionStore.layer),
+    Layer.provide(NodeCrypto.layerDigest),
+    Layer.provide(databaseLayer),
+  );
 
   const runtimeContext = yield* Layer.build(runtimeLayer);
   const engine = Context.get(runtimeContext, Orchestrator.OrchestratorV2);
@@ -200,6 +205,10 @@ const makeHarness = Effect.fn("makePullRequestWatchHarness")(function* (
 
   const dependencies = Layer.mergeAll(
     observedOrchestrator,
+    Layer.succeed(
+      ProjectionStore.ProjectionStoreV2,
+      Context.get(runtimeContext, ProjectionStore.ProjectionStoreV2),
+    ),
     prHarness.layer,
     Layer.succeed(SecureRandom.SecureRandom, testCrypto),
   );

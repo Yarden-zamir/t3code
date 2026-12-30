@@ -1,8 +1,11 @@
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  ThreadPullRequestLink,
+  ThreadPullRequestWatch,
+} from "@t3tools/contracts/threadPullRequest";
 import { describe, expect, it } from "@effect/vitest";
-import * as Effect from "effect/Effect";
 
-import { endWatchOf, findFamilyWatcher, ownsWatchOf } from "./subagentPullRequestWatch.ts";
+import { endWatchOf, familyWatcherOf, ownsWatchOf } from "./subagentPullRequestWatch.ts";
 
 const thread = (id: string, relationshipToParent: "subagent" | "fork" | null) => ({
   id: ThreadId.make(id),
@@ -28,32 +31,62 @@ describe("a merge by the lead", () => {
   });
 });
 
-describe("findFamilyWatcher", () => {
+describe("familyWatcherOf", () => {
+  const child = (id: string, parentThreadId: string) => ({
+    ...thread(id, "subagent"),
+    lineage: { ...thread(id, "subagent").lineage, parentThreadId: ThreadId.make(parentThreadId) },
+  });
   const lead = thread("lead", null);
-  const [older, newer] = [thread("older", "subagent"), thread("newer", "subagent")];
-  const family = [lead, older, newer].map((item) => ({ ...item, deletedAt: null }));
-  type Engine = Parameters<typeof findFamilyWatcher>[0];
-  const engine = {
-    listAppOwnedChildThreadIds: (id: ThreadId) =>
-      Effect.succeed(id === lead.id ? [older.id, newer.id] : []),
-    getThreadShell: (id: ThreadId) => Effect.succeed(family.find((item) => item.id === id) ?? null),
-  } as unknown as Engine;
-  const find = (caller: typeof lead, ...watching: string[]) =>
-    findFamilyWatcher(engine, caller, (other) => watching.includes(other.id));
+  const [older, newer] = [child("older", "lead"), child("newer", "lead")];
+  const nested = child("nested", "older");
+  const link = (repository: string, urlRepository = repository): ThreadPullRequestLink => ({
+    host: "github.com",
+    repository,
+    number: 7,
+    url: `https://github.com/${urlRepository}/pull/7`,
+    source: "agent",
+    linkedAt: "2026-08-10T00:00:00.000Z",
+    snapshot: null,
+    stack: null,
+  });
+  const watch = {
+    startedAt: "2026-08-10T00:00:00.000Z",
+    headSha: null,
+    failedChecks: [],
+    passed: false,
+  } as unknown as ThreadPullRequestWatch;
+  const watching = (other: ReturnType<typeof thread>, own = link("acme/app")) => ({
+    ...other,
+    projectId: ProjectId.make("project"),
+    settledOverride: null,
+    settledAt: null,
+    pullRequests: [{ ...own, watch }],
+  });
+  const target = { host: "github.com", repository: "acme/app", number: 7 };
 
-  it.effect("finds the lead or another subagent, never the caller itself", () =>
-    Effect.gen(function* () {
-      expect(yield* find(lead, "lead")).toBeNull();
-      expect(yield* find(newer, "newer")).toBeNull();
-      expect(yield* find(lead, "older", "newer")).toEqual({
-        threadId: newer.id,
-        isSubagentOfCaller: true,
-      });
-      expect(yield* find(newer, "lead")).toEqual({ threadId: lead.id, isSubagentOfCaller: false });
-      expect(yield* find(newer, "older")).toEqual({
-        threadId: older.id,
-        isSubagentOfCaller: false,
-      });
-    }),
-  );
+  it("finds the parent, a sibling or an own subagent, never the caller or a fork", () => {
+    const find = (caller: typeof lead, ...others: ReadonlyArray<typeof lead>) =>
+      familyWatcherOf(
+        caller,
+        target,
+        undefined,
+        others.map((other) => watching(other)),
+      );
+    expect(find(lead, lead)).toBeNull();
+    expect(find(newer, newer)).toBeNull();
+    expect(find(lead, thread("fork", "fork"))).toBeNull();
+    expect(find(lead, newer)).toEqual({ threadId: newer.id, isSubagentOfCaller: true });
+    expect(find(newer, lead)).toEqual({ threadId: lead.id, isSubagentOfCaller: false });
+    expect(find(newer, older)).toEqual({ threadId: older.id, isSubagentOfCaller: false });
+    // A subagent with a subagent of its own, in both orders.
+    expect(find(older, nested)).toEqual({ threadId: nested.id, isSubagentOfCaller: true });
+    expect(find(nested, older)).toEqual({ threadId: older.id, isSubagentOfCaller: false });
+  });
+
+  it("finds a watch under the old or the new name of a renamed repository", () => {
+    const [before, after] = [link("acme/old", "acme/app"), link("acme/app")];
+    expect(familyWatcherOf(lead, target, undefined, [watching(newer, before)])).not.toBeNull();
+    expect(familyWatcherOf(lead, before, before, [watching(newer, after)])).not.toBeNull();
+    expect(familyWatcherOf(lead, target, after, [watching(newer, link("acme/other"))])).toBeNull();
+  });
 });

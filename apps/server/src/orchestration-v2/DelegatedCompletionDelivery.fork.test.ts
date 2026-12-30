@@ -411,8 +411,8 @@ const delegatedChildWithResult = (name: string) =>
     return { parentThreadId, childThreadId, originalId: original.id, apply, now };
   });
 
-/** The child watches its own PR, and T3 wakes it on a failed check. */
-const watchedPullRequestWake = (childThreadId: ThreadId) =>
+/** The child watches its own PR, and T3 wakes it on a failed check or a comment. */
+const watchedPullRequestWake = (childThreadId: ThreadId, outcome: "failed" | "updated") =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
     yield* orchestrator.dispatch({
@@ -444,11 +444,11 @@ const watchedPullRequestWake = (childThreadId: ThreadId) =>
       watch: { ...watch, headSha: "abc1234" },
       wake: {
         messageId,
-        text: "Checks failed on pull request #7",
+        text: "Pull request #7 changed",
         notification: {
           source: { kind: "monitor" },
-          outcome: "failed",
-          summary: "#7: checks failed",
+          outcome,
+          summary: "#7 changed",
         },
       },
     });
@@ -523,10 +523,11 @@ const nestedDelegatedCompletion = (childThreadId: ThreadId, name: string) =>
     return messageId;
   });
 
-// The third is t3_worktree_handoff with threadId: the lead restarts a delegate in a new worktree.
+// The last is t3_worktree_handoff with threadId: the lead restarts a delegate in a new worktree.
 it.effect.each([
   "a background command",
-  "a watched pull request",
+  "a failed check of a watched pull request",
+  "a comment on a watched pull request",
   "a nested delegated task",
   "the lead's continuation",
 ])("a delegated child's later run from %s reaches the parent once, as its own task", (source) =>
@@ -538,28 +539,30 @@ it.effect.each([
       (task) => task.id === originalId,
     );
 
-    const messageId =
-      source === "a watched pull request"
-        ? yield* watchedPullRequestWake(childThreadId)
-        : source === "a background command"
-          ? yield* send(childThreadId, "background command finished", {
+    const messageId = source.endsWith("a watched pull request")
+      ? yield* watchedPullRequestWake(
+          childThreadId,
+          source.startsWith("a failed check") ? "failed" : "updated",
+        )
+      : source === "a background command"
+        ? yield* send(childThreadId, "background command finished", {
+            createdBy: "agent",
+            creationSource: "provider",
+            dispatchMode: { type: "queue_after_active" },
+            notification: {
+              source: { kind: "command" },
+              outcome: "completed",
+              summary: "Command finished",
+            },
+          })
+        : source === "a nested delegated task"
+          ? yield* nestedDelegatedCompletion(childThreadId, source)
+          : yield* send(childThreadId, "continue in the new worktree", {
               createdBy: "agent",
-              creationSource: "provider",
+              creationSource: "mcp",
               dispatchMode: { type: "queue_after_active" },
-              notification: {
-                source: { kind: "command" },
-                outcome: "completed",
-                summary: "Command finished",
-              },
-            })
-          : source === "a nested delegated task"
-            ? yield* nestedDelegatedCompletion(childThreadId, source)
-            : yield* send(childThreadId, "continue in the new worktree", {
-                createdBy: "agent",
-                creationSource: "mcp",
-                dispatchMode: { type: "queue_after_active" },
-                senderThreadId: parentThreadId,
-              });
+              senderThreadId: parentThreadId,
+            });
 
     const wakeRun = (yield* orchestrator.getThreadProjection(childThreadId)).runs.find(
       (run) => run.userMessageId === messageId,
