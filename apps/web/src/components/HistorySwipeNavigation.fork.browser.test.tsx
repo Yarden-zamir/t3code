@@ -17,7 +17,7 @@ it.each([
   const sidebar = screen.container.appendChild(document.createElement("div"));
   sidebar.innerHTML = "<div><p>Card</p></div>";
   const stop = sidebarPager.listen(sidebar);
-  const page = { index: 0, count: pages, order: "", onSelect: () => {} };
+  const page = { index: pages - 1, count: pages, order: "", onSelect: () => {} };
   sidebarPager.attachPages(sidebar.querySelector("div"), page);
   onTestFinished(() => {
     sidebarPager.attachPages(null, { ...page, count: 0 });
@@ -30,4 +30,5 @@ it.each([
     sidebar.querySelector("p")!.dispatchEvent(event);
   }
   expect(back).toHaveBeenCalledTimes(moves);
+  expect(sidebarPager.index()).toBe(Math.max(0, pages - 2));
 });
